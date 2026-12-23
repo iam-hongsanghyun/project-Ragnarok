@@ -1,223 +1,223 @@
-# Ragnarok 작업 현황과 할 일
+# Ragnarok work status and to-do list
 
-갱신: 2026-12-17. 관리: Ragnarok Central 세션.
-설계 문서: [optimisation-chain.md](optimisation-chain.md) (체인 단계는 5절). PLEXOS와의 기능 차이 목록: [plexos-gap.md](plexos-gap.md).
+Updated: 2026-12-17. Kept by: the Ragnarok Central session.
+Design document: [optimisation-chain.md](optimisation-chain.md) (the chain stages are in section 5). List of feature gaps to PLEXOS: [plexos-gap.md](plexos-gap.md).
 
-## 1. 현재 상태
+## 1. Current state
 
-- GitHub에는 `main`만 있음. 할 일 1~6번이 모두 병합됨. 웹 빌드, 서버 재시작, 결과 화면 확인도 끝남. d 업그레이드([chain-d-upgrade-plan.md](chain-d-upgrade-plan.md))는 U1~U8 모두 완료. 예비력 R9~R12 완료. 다음은 PLEXOS 차이를 줄이는 G1~G10 (2절).
-- 체인(LT-PASA-MT-ST)에서 main에 들어간 단계:
+- GitHub has only `main`. To-do items 1–6 are all merged. The web build, server restart and check of the result screens are done too. The d upgrade ([chain-d-upgrade-plan.md](chain-d-upgrade-plan.md)) is done, U1–U8. Reserve R9–R12 done. Next is G1–G10, which narrows the gap to PLEXOS (section 2).
+- Stages of the chain (LT-PASA-MT-ST) that are in main:
 
-| 단계 | 내용 | 상태 |
+| Stage | Content | Status |
 |---|---|---|
-| 0 | 롤링·적정성 결과 수리 | 완료 |
-| a1 | 경로 규칙 (`target` / `hard` / `price`) | 완료 |
-| a2-1, a2-2, a2-3 | MT 계획, MT와 ST 한 번에 실행, MT-ST 비교와 ST 재실행 | 완료 |
-| a3 | Chain 탭: 카드로 구성, 템플릿 | 완료 (순서는 LT-PASA-MT-ST 안에서만, 아래 4절) |
-| b | LT 투자 단계 | 완료 |
-| c1 | PASA 정비 배치 | 완료 |
-| c2 | ST에 강제정지 반영 | 완료 |
-| c3 | LT-PASA 반복 (LOLE 목표) | 완료 |
-| d | 다년도 | 완료 (U1~U8 포함: 신뢰도 목표, 기간 예산, 기간 사이 인계) |
-| e | 더 빠른 ST (휴리스틱) | 계획에서 뺌 (2026-12-17) |
+| 0 | Repair of the rolling and adequacy results | Done |
+| a1 | Path rules (`target` / `hard` / `price`) | Done |
+| a2-1, a2-2, a2-3 | MT plan, running MT and ST in one go, MT-ST comparison and ST rerun | Done |
+| a3 | Chain tab: built from cards, templates | Done (order only within LT-PASA-MT-ST, section 4 below) |
+| b | LT investment stage | Done |
+| c1 | PASA maintenance placing | Done |
+| c2 | Forced outages in ST | Done |
+| c3 | LT-PASA loop (LOLE target) | Done |
+| d | Multi-year | Done (U1–U8 included: reliability target, period budgets, handover between periods) |
+| e | Faster ST (heuristics) | Taken out of the plan (2026-12-17) |
 
-- 웹 빌드: 2026-12-17에 d 업그레이드까지 넣어 다시 빌드함. 포트 8000(앱)과 8765(MCP)를 새 코드로 재시작함.
-- 테스트는 `.venv-pypsa/Scripts/python.exe -m pytest`로 관련 파일만 돌림 (`uv run pytest`는 이 PC에서 안 됨). U3, U4, U6 병합 후 백엔드 관련 438개와 2기간 모델 S 5개, Chain 탭 32개 통과, 타입 검사 통과.
-- mypy는 한 번도 돌리지 않음 (환경에 없음).
+- Web build: rebuilt on 2026-12-17 with everything up to the d upgrade. Ports 8000 (app) and 8765 (MCP) were restarted with the new code.
+- Tests: only the related files are run, with `.venv-pypsa/Scripts/python.exe -m pytest` (`uv run pytest` does not work on this PC). After merging U3, U4 and U6, 438 related backend tests, 5 tests of the 2-period model S and 32 Chain tab tests passed, and the type check passed.
+- mypy has never been run (not in the environment).
 
-## 2. 할 일
+## 2. To do
 
-### 2.0 전체 순서 (2026-12-22 확정)
+### 2.0 Overall order (fixed 2026-12-22)
 
-M 모듈 정리 → R 예비력 마무리 (2.2) → F 유연성 → G 업그레이드 (2.3). PyPSA는 그대로 쓰고 Ragnarok 모듈만 더함. 모든 단계는 화면과 MCP를 함께 만들고 확인함.
+M module tidy-up → R finishing reserve (2.2) → F flexibility → G upgrades (2.3). PyPSA is used as it is, and only Ragnarok modules are added. Every stage builds and checks the screens and MCP together.
 
-**M 모듈 정리.** 원칙: 기능 하나 = 폴더 하나 (계산, 훅, API, MCP 도구, 설정). 묶음: `core` 기반, `model` 모델 만들기·편집, `modules` 풀이를 바꾸는 것, `run` 실행, `results` 결과 읽기, `studies` 풀이 뒤 분석, `risk` 기후·입지.
+**M module tidy-up.** Principle: one feature = one folder (calculation, hooks, API, MCP tools, settings). Groups: `core` the base, `model` building and editing models, `modules` what changes the solve, `run` running, `results` reading results, `studies` analysis after the solve, `risk` climate and siting.
 
-| # | 할 일 | 확인 |
+| # | Work | Check |
 |---|---|---|
-| M1 (완료) | 모듈 지도 문서 [module-map.md](module-map.md). 2026-12-22 승인. MCP 도구는 `backend/mcp/tools`, 화면은 `features`에 두고 묶음과 기능 이름을 같게 함 | 승인됨 |
-| M2 (완료) | 백엔드를 묶음별로 옮김. 동작은 그대로 | 관련 테스트, 저장된 프로젝트가 열림 |
-| M3 (완료) | API와 MCP 도구를 기능 폴더로 나눔. 이름과 주소는 그대로 | MCP 도구 목록이 전과 같음 |
-| M4 (완료) | 화면 코드를 같은 이름으로 맞춤 | 빌드와 화면 테스트 |
-| M5 (완료) | 지도 밖 파일이 있으면 실패하는 테스트, 문서 갱신 | 일부러 어긋나게 두면 실패 |
+| M1 (done) | Module map document [module-map.md](module-map.md). Approved 2026-12-22. MCP tools stay in `backend/mcp/tools` and screens in `features`, with the same group and feature names | Approved |
+| M2 (done) | Move the backend group by group. Behaviour unchanged | Related tests, saved projects open |
+| M3 (done) | Split the API and MCP tools into feature folders. Names and addresses unchanged | The MCP tool list is the same as before |
+| M4 (done) | Give the screen code the same names | Build and screen tests |
+| M5 (done) | A test that fails if a file is outside the map, documents updated | Fails when something is put out of place on purpose |
 
-준비 단계(0.1~0.4)는 2026-12-22 완료: 경로 기준 `backend/paths.py`, 묶음 폴더의 훅 찾기, 옛 파일 31개 삭제, API·MCP 이름 감시 테스트.
+The preparation steps (0.1–0.4) were done on 2026-12-22: path base `backend/paths.py`, finding hooks in the group folders, 31 old files deleted, a test that watches the API and MCP names.
 
-M1~M5 완료 (2026-12-22): 백엔드·API·MCP 도구·화면이 같은 묶음(`core`, `model`, `modules`, `run`, `studies`, `results`, `risk`, 화면의 `training`)으로 정리됨. 왼쪽 레일은 위쪽 드롭다운 메뉴 바로 바뀜. 감시 테스트 `test_module_map.py`. 웹 앱 리빌드함.
+M1–M5 done (2026-12-22): backend, API, MCP tools and screens are arranged in the same groups (`core`, `model`, `modules`, `run`, `studies`, `results`, `risk`, and `training` in the screens). The left rail was replaced by a drop-down menu bar at the top. Watching test `test_module_map.py`. The web app was rebuilt.
 
-M2~M4는 한 번에 세션 하나만.
+M2–M4 only one session at a time.
 
-옮긴 뒤에도 남길 옛 경로는 두 개: `backend/app/run_store.py` (예제 플러그인)와 `backend/app/sqlite_store.py` (`oep` 저장소의 `ragnarok_writer.py`가 `build_file`을 씀). `oep`는 PyPSA 없이 `backend.pypsa.pypsa_schema`와 `backend.pypsa.network.cost_basis`를 가짜 모듈로 바꿔 넣고 부르므로, 2.10에서 이 방식 그대로 불러지는지 확인함.
+Two old paths stay after the move: `backend/app/run_store.py` (example plugins) and `backend/app/sqlite_store.py` (`ragnarok_writer.py` of the `oep` repository uses `build_file`). `oep` calls it without PyPSA, putting in fake modules for `backend.pypsa.pypsa_schema` and `backend.pypsa.network.cost_basis`, so check in 2.10 that it still loads in this way.
 
-**F 유연성 프레임워크** (수요 모듈 안에 만듦).
+**F flexibility framework** (built inside the demand module).
 
-| # | 항목 | 확인 |
+| # | Item | Check |
 |---|---|---|
-| F1 | 유연 수요 공통 형식 (완료, 2026-12-22): 출력 상·하한, 옮길 에너지, 마감, 변화 속도, 비용. 이동·감축·마감 작업의 세 종류. 설계는 [flexible-demand.md](flexible-demand.md) | 기존 수요반응 결과가 같음 |
-| F2 | 시간 이동 보강 (완료, 2026-12-22): 마감, 기간(일·주·월·연·시간)마다의 총량, 이동 비용과 시간 창, 롤링과 체인에서 전체 기간 유지 | 손으로 푼 문제 |
-| F3 | 공간 이동 (완료, 2026-12-22): 수요를 가상 노드에 두고 각 지점(`site`)에서 연결 (DC 클러스터, 여러 곳에서 충전하는 EV), 시간 이동과 함께 사용 | 2지점 문제, 송전 흐름 감소 |
-| F4 | 수요 감소 보강 (완료, 2026-12-22): 호출 횟수, 최단·최장 지속시간, 호출 사이 휴지 시간, 감속 단계. LT, MT, Force LP에서는 완화하고 결과에 표시 | 한도를 넘지 않음 |
-| F5 | 유연성의 예비력 제공 (완료, 2026-12-23): 상품과 방향마다 `includeFlexDemand`. 호출 뒤에도 일을 마칠 수 있는 만큼만 맡고, 같은 MW를 두 번 세지 않음. 식은 [ALGORITHM.md](ALGORITHM.md#reserve-from-flexible-demand) | 예비력 가격이 같거나 내려감 |
-| F6 | 유연성의 값과 구매 적용 (단일 가격 대 LMP, PPA, 시간대별 매칭) (완료, 2026-12-23): 구매자의 전기요금은 Procurement 화면의 Value of flexible demand와 MCP `value_flexible_demand`, 계통의 값은 `flexDemandFixed`로 돌린 실행과의 비용 차이. 식은 [ALGORITHM.md](ALGORITHM.md#value-of-flexible-demand) | 유연성 0이면 차이 0 |
+| F1 | Common form of flexible demand (done, 2026-12-22): upper and lower power limits, energy to move, deadline, rate of change, cost. Three kinds: shift, reduction, job with a deadline. The design is in [flexible-demand.md](flexible-demand.md) | Existing demand response results are the same |
+| F2 | Stronger shifting in time (done, 2026-12-22): deadline, total per period (day, week, month, year, hours), shift cost and time window, kept over the whole horizon in rolling runs and the chain | Problems solved by hand |
+| F3 | Shifting in space (done, 2026-12-22): demand sits on a virtual node and is linked from each place (`site`) (data centre clusters, EVs that charge in several places), used together with shifting in time | 2-place problem, lower transmission flow |
+| F4 | Stronger demand reduction (done, 2026-12-22): number of calls, shortest and longest duration, rest time between calls, slow-down steps. Relaxed in LT, MT and Force LP, and shown in the results | Limits are not exceeded |
+| F5 | Reserve from flexibility (done, 2026-12-23): `includeFlexDemand` for each product and direction. It takes on only as much as still lets the job finish after a call, and does not count the same MW twice. Equations in [ALGORITHM.md](ALGORITHM.md#reserve-from-flexible-demand) | Reserve prices are equal or lower |
+| F6 | The value of flexibility and its use in procurement (single price versus LMP, PPA, hourly matching) (done, 2026-12-23): the buyer's electricity bill is in Value of flexible demand on the Procurement screen and MCP `value_flexible_demand`; the value to the system is the cost difference from a run with `flexDemandFixed`. Equations in [ALGORITHM.md](ALGORITHM.md#value-of-flexible-demand) | With flexibility 0, the difference is 0 |
 
-### 2.1 먼저 정리할 것 (작음)
+### 2.1 To tidy up first (small)
 
-| # | 할 일 | 내용 |
+| # | Work | Content |
 |---|---|---|
-| R1 | 머리말의 프로젝트 이름 (완료) | 웹 화면은 작업 세션 `default`, MCP는 `bifrost`를 씀. MCP 세션은 Settings의 Sessions나 `?session=bifrost`로 봄. 세션마다 자기 프로젝트 이름을 가지고, MCP로 불러온 프로젝트도 이름이 남음 |
-| R2 | 글 길이 한도 (완료) | 테스트와 MCP 도구 목록에 임의로 들어가 있던 글 길이·줄 수 한도를 모두 없앰. 도구 목록은 이제 잘리지 않음 |
-| R3 | 예비력과 체인 (완료) | 예비력이 LT, MT, ST, 다년도의 각 해에서 함께 풀리고 가격이 모든 창에서 나옴. PASA는 설정 `pasaReserve`를 켜면 예비력을 셈 (`optimisation-chain.md` 1.10) |
-| R4 | 화면 확인 (완료) | 다년도 신뢰도 목표 표, 기간 사이 인계, Queue의 기간별 진행, 수력 캐스케이드 추가와 풀이 (3절) |
-| R5 | 시장 시뮬레이션의 비용 (완료) | 시간별 `marginal_cost`(연료비 모듈이 쓰는 값 포함)와 그 시간의 탄소비로 입찰하고 이익을 계산 |
-| R6 | 새 기능의 화면·MCP 연결 대조 (완료) | 체인 설정, API, 실행 옵션, 모듈을 대조. 빠졌던 세 곳을 채움: 발전기별 입찰(고정가, 비용+가산, 물량 빼기)의 화면과 MCP 설명, 적정성 요약 끄기의 화면과 MCP 설정, 발전기별 예비력 상한의 MCP 설명 |
-| R7 | 고정 한도를 설정으로 (완료) | Settings의 Limits에 한도 21개. 비우면 한도 없음이고, 그것이 시작값. 걸리면 거부하거나 줄였다고 알림. 표본 수 같은 입력칸의 상한은 없앰. 긴 표는 스크롤로 모두 보여 줌. 남긴 것은 2.1 아래 목록 |
+| R1 | Project name in the header (done) | The web screen uses the working session `default`, MCP uses `bifrost`. The MCP session is seen through Sessions in Settings or `?session=bifrost`. Each session has its own project name, and a project loaded through MCP keeps its name too |
+| R2 | Text length limits (done) | All text length and line count limits that had been put into tests and the MCP tool list without being asked for were removed. The tool list is no longer cut |
+| R3 | Reserve and the chain (done) | Reserve is solved together in LT, MT, ST and each year of a multi-year run, and prices come out in every window. PASA counts reserve when the setting `pasaReserve` is on (`optimisation-chain.md` 1.10) |
+| R4 | Screen check (done) | Multi-year reliability target table, handover between periods, progress by period in the Queue, adding and solving a hydro cascade (section 3) |
+| R5 | Costs in the market simulation (done) | Bids and profits use the hourly `marginal_cost` (including values written by the fuel cost module) and the carbon cost of that hour |
+| R6 | Check of screen and MCP connections of new features (done) | Chain settings, API, run options and modules were compared. Three gaps were filled: the screen and MCP description of bids by generator (fixed price, cost plus margin, withheld quantity), the screen and MCP setting to switch off the adequacy summary, and the MCP description of the reserve cap by generator |
+| R7 | Fixed limits become settings (done) | 21 limits in Limits in Settings. Empty means no limit, and that is the default. When one is hit, it says that it refused or reduced. Upper limits on input fields such as the number of samples were removed. Long tables show everything by scrolling. What was kept is in the list below 2.1 |
 
-R7에서 남긴 고정값과 이유:
-- 수학·물리·데이터가 정하는 범위: 0~100% 비율, 자기자본 비율 95%, 저장 손실 99%, CVaR 수준 0.5~1, 정비 52주(1년의 주 수), 고장률 합 0.95, 최소 표본 수(리스크 10개), KPG193 365일(자료 전체), PyPSA-Earth 비용 연도 2020~2050, 달력 연도, 엑셀 시트 이름 31자와 셀 3만 자
-- 압축 폭탄 방지: 플러그인 500 MB, 탭 모듈 200 MB까지 압축 해제. 환경 변수로 바꾸거나 0으로 끔. 사용자 설정으로 옮길지는 미정
-- 그리는 점만 줄임 (표와 내려받기는 전체): 가격 형성 산점도 2,500점, 스크리닝 시계열 500점, 비교 화면 발전 시계열 600점
-- 페이지 나누기: MCP의 `get_study_result`, `get_run_totals`, `list_plants`, `get_demand_db_slice`, 시트 페이지. 남은 수를 알리고 인수로 전부 읽을 수 있음
-- 해저드 준비 스크립트의 지형 격자 약 250칸(`physical_risk_worker/ingest.py`): 앱이 부르지 않는 준비용. 해일 계산의 해상도와 메모리를 정함
+Fixed values kept in R7, and why:
+- Ranges set by mathematics, physics or data: 0–100% ratios, equity ratio 95%, storage loss 99%, CVaR level 0.5–1, maintenance 52 weeks (weeks in a year), sum of outage rates 0.95, minimum number of samples (10 for risk), KPG193 365 days (all of the data), PyPSA-Earth cost years 2020–2050, calendar years, Excel sheet names of 31 characters and cells of 30,000 characters
+- Protection against zip bombs: unpacking up to 500 MB for plugins and 200 MB for tab modules. Changed by an environment variable, or switched off with 0. Whether to move them to user settings is not decided
+- Only the drawn points are reduced (tables and downloads are complete): price formation scatter 2,500 points, screening time series 500 points, generation time series on the comparison screen 600 points
+- Paging: MCP `get_study_result`, `get_run_totals`, `list_plants`, `get_demand_db_slice`, sheet pages. They say how many remain, and everything can be read with arguments
+- About 250 terrain grid cells in the hazard preparation script (`physical_risk_worker/ingest.py`): for preparation, not called by the app. Sets the resolution and memory of the storm surge calculation
 
-### 2.2 다음 단계 1: 예비력 마무리 (R9~R12 완료)
+### 2.2 Next step 1: finishing reserve (R9–R12 done)
 
-R3에서 남은 문제. G4(예비력 여러 상품)가 이 위에 만들어지므로 G1보다 먼저 함. R9~R11은 세션 하나, R12는 따로.
+Problems left from R3. G4 (several reserve products) is built on this, so it comes before G1. R9–R11 are one session, R12 is separate.
 
-| # | 할 일 | 방법 | 확인 방법 |
+| # | Work | Method | How to check |
 |---|---|---|---|
-| R8 | 남은 한도를 설정으로 (완료) | R7에 합침: 한도 21개, 남긴 고정값과 이유는 위 목록 | 화면과 MCP |
-| R9 | 예비력 부족의 벌칙 가격 (완료) | 설정 `shortfallPrice` (MW·시간당). 비우면 꼭 지켜야 하는 제약. 부족량, 시간, 비용을 LT, MT, ST 결과와 체인 비교표, MCP에 표시하고 비용 내역에 넣음. 가격 없이 해가 없으면 예비력이 원인일 수 있다고 알림 (롤링 창과 정지 표본 포함). 식은 [ALGORITHM.md](ALGORITHM.md#operating-reserve). 화면에서 롤링·다년도일 때 예비력을 못 켜던 것도 풀었음 | 손으로 푼 문제에서 부족량과 가격 = 벌칙 가격. 가격에 닿지 않으면 급전이 전과 같음 |
-| R10 | 예비력 오류가 나면 실행을 멈춤 (완료) | 예비력을 넣지 못하면 실행이 이유와 함께 실패함. 같은 방식으로 넘기던 곳도 고침: 알 수 없는 항목의 사용자 제약, 읽을 수 없는 플랜트·P2X 등록 행, 읽을 수 없는 DSL 줄(화면에서 실행 전에 막음), 불러오지 못한 모듈. Queue 카드에 실패 이유를 보여 줌 | 일부러 낸 오류에서 단일, 롤링, 작업 실행이 모두 실패하고 이유가 화면(Queue 카드)과 MCP(`get_queue`)에 나옴 |
-| R11 | LT의 예비력 계산 (완료) | `largestUnit`이 LT가 고르는 용량을 따름: 변수 L이 모든 크기 변수보다 크거나 같다는 선형식, 기간마다 하나 ([ALGORITHM.md](ALGORITHM.md#operating-reserve)). LT가 크기를 정하는 저장장치(`storage_units`)의 예비력도 셈. 기동정지와 크기를 함께 정하는 발전기의 여유 용량도 고침. 발전기·저장장치별 예비력을 시간별로 저장(`generators-r`, `storage_units-r`)하고 자산 차트와 MCP에서 봄. 한 행은 한 대로 셈 (`outage_unit_mw`는 쓰지 않음) | 빈 계통에서 시작한 LT, MT, ST가 모두 200 MW를 요구하고 MT가 풀림. 다년도도 기간마다 같음 |
-| R12 | PASA에 예비력 반영 (완료) | 체인 설정 `pasaReserve` (시작값 `off`). 켜면 예비력 몫을 LOLE, 공급 부족량, 모자란 확정 용량, 용량 가치, 고장 표본 순위, 정비 배치에서 뺌. 요구량은 실행과 같은 함수 하나로 계산. 가장 큰 발전기는 정지 중에도 정격 용량으로 셈. 결과(체인 비교, 정비 계획, 표본 순위, 실행 설명, MCP)에 예비력을 셌는지와 이유를 표시. 식은 [ALGORITHM.md](ALGORITHM.md#operating-reserve-in-pasa) | 끄거나 예비력이 0이면 결과가 전과 똑같음. 고장 상태를 모두 센 손계산과 LOLE, EUE가 같음. 켜면 LOLE가 같거나 올라가고 정비가 예비력을 뺀 여유가 큰 주로 옮겨 감 |
+| R8 | Remaining limits become settings (done) | Merged into R7: 21 limits; the fixed values kept and the reasons are in the list above | Screens and MCP |
+| R9 | Penalty price for a reserve shortfall (done) | Setting `shortfallPrice` (per MW and hour). Empty means a constraint that must be met. The shortfall, hours and cost are shown in the LT, MT and ST results, the chain comparison table and MCP, and are part of the cost breakdown. If there is no solution without a price, it says that reserve may be the cause (rolling windows and outage samples included). Equations in [ALGORITHM.md](ALGORITHM.md#operating-reserve). Reserve could not be switched on in the screen for rolling and multi-year runs; that was lifted too | In a problem solved by hand, the shortfall and the price = the penalty price. If the price is not reached, dispatch is the same as before |
+| R10 | Stop the run on a reserve error (done) | If reserve cannot be added, the run fails with the reason. Other places that passed over errors in the same way were fixed too: custom constraints with an unknown item, plant and P2X register rows that cannot be read, DSL lines that cannot be read (blocked on screen before the run), modules that did not load. The Queue card shows the reason for the failure | With an error made on purpose, single, rolling and job runs all fail, and the reason appears on screen (Queue card) and in MCP (`get_queue`) |
+| R11 | Reserve calculation in LT (done) | `largestUnit` follows the capacity LT chooses: a linear expression in which a variable L is greater than or equal to every size variable, one per period ([ALGORITHM.md](ALGORITHM.md#operating-reserve)). Reserve of storage sized by LT (`storage_units`) is counted too. The spare capacity of generators whose commitment and size are decided together was also fixed. Reserve by generator and storage unit is saved hourly (`generators-r`, `storage_units-r`) and seen in the asset charts and MCP. One row counts as one unit (`outage_unit_mw` is not used) | LT, MT and ST that start from an empty system all require 200 MW, and MT solves. Multi-year is the same in every period |
+| R12 | Reserve in PASA (done) | Chain setting `pasaReserve` (default `off`). When on, the reserve share is taken out of LOLE, supply shortfall, missing firm capacity, capacity value, outage sample ranking and maintenance placing. The requirement is calculated by the same single function as the run. The largest generator is counted at rated capacity even when it is out. The results (chain comparison, maintenance plan, sample ranking, run description, MCP) show whether reserve was counted and why. Equations in [ALGORITHM.md](ALGORITHM.md#operating-reserve-in-pasa) | When off or with reserve 0, results are exactly as before. LOLE and EUE equal a hand calculation that counts every outage state. When on, LOLE is equal or higher and maintenance moves to weeks with more margin after reserve |
 
-정할 것 (급하지 않음): MT-ST `target`의 밴드 시작값 0.25와 0.5 중 선택 (6절).
+To decide (not urgent): the default band of MT-ST `target`, 0.25 or 0.5 (section 6).
 
-### 2.3 다음 단계 2: 업그레이드 (G1~G10, 완료)
+### 2.3 Next step 2: upgrades (G1–G10, done)
 
-방법, 확인 방법, 순서의 이유는 [plexos-gap.md](plexos-gap.md) 8절.
+The methods, checks and reasons for the order are in section 8 of [plexos-gap.md](plexos-gap.md).
 
-| 순서 | # | 항목 | 크기 |
+| Order | # | Item | Size |
 |---|---|---|---|
-| 1 | G1 | 발전기 부분 고장 (완료: `generators`·`links`의 열 `partial_outage_rate`, `partial_outage_capacity_pu`, `partial_outage_repair_hours`. Chain 탭의 Partial outages와 MCP `set_partial_outages`로 입력. 식은 [ALGORITHM.md](ALGORITHM.md#forced-outages-with-a-partial-state)) | 작음 |
-| 2 | G2 | SOx·NOx·먼지 배출 (완료): 배출계수, 가격, 연간 한도와 잠재가격, 저감 설비. 단일·롤링·다년도·체인, 화면과 MCP(`get_pollutants`, `set_pollutants`). 계수가 없는 발전기는 0이 아니라 "세지 않음"으로 표시 | 작음~중간 |
-| 3 | G3 | 연료 계약과 의무 인수 (완료): 연간 계약 물량, 계약 단가, 운송비, 의무량과 안 쓴 물량의 지급액, 현물 구매 여부. 단일·롤링·다년도·체인, 화면과 MCP(`get_fuel_contracts`, `set_fuel_contracts`). 체인 계획이 없는 롤링은 시간 비율로 나누므로 계약 물량이 남을 수 있음 | 중간 |
-| 4 | G4 | 예비력 여러 상품 (올림·내림) (완료: `reserveConfig.products`. Reserve 화면의 More products와 MCP `set_run_settings`로 입력. 응답 시간, 풍력·태양광 예측 오차 항도 있음. 식은 [ALGORITHM.md](ALGORITHM.md#several-reserve-products). 지역별 예비력 (완료, 2026-12-23): 상품마다 `regionColumn`, `regions`, `regionSharing`. 지역마다 요구량과 가격이 따로 있고, 다른 지역이 대신 맡는 양은 적어 둔 MW까지. 같은 MW는 한 지역이나 계통 전체 중 한 곳에만 셈. 송전선 여유는 확인하지 않음. 식은 [ALGORITHM.md](ALGORITHM.md#reserve-by-region)) | 중간 |
-| 5 | G5 | 실행 중 MT 계획 갱신 (완료: 체인 설정 `mtUpdate` = `off`(시작값)·`every`·`deviation`·`both`. Chain 탭과 MCP `set_chain_settings`로 입력, 갱신 시각과 이유는 `chainUpdates`. 모델 S 측정값은 6절. 식은 [ALGORITHM.md](ALGORITHM.md#plans-made-again-during-a-rolling-run)) | 중간 |
-| 6 | G10 | 경매 클리어링 엔진 (완료): 시간별 호가, 블록 호가(부분·연결·배타), 구역·노드, 기동정지·램프, 가격과 정산(보전금 포함), 예비력 상품(상향·하향) 동시 클리어링과 상품별 가격·정산. 시장 시뮬레이션 설정에서 `쌓기`(시작값)와 `경매` 중 선택. 화면과 MCP(`get_auction_inputs`, `set_auction_inputs`) | 중간~큼 |
-| 7 | G6 | 하루 전 / 실시간 실행 (완료: `dayAheadConfig`. Settings의 Day-ahead and real time과 MCP `set_run_settings`로 입력, 결과는 `dayAhead`와 카드. 롤링 창 하나가 하루 전 결정 하나. 하루 전 단계는 비용 최소화이고, 호가는 G10 뒤. 유연 수요(F1~F5)와 그 예비력, 연료 계약, 배출 한도, `mtUpdate`와 함께 쓸 수 있음: 한도와 상태는 실시간에 실제로 쓴 양으로 셈. 시장 시뮬레이션(G10 경매 포함)과는 함께 못 쓰고, 실행 전에 이유를 보여 주며 거절함. 식과 비교 조건은 [ALGORITHM.md](ALGORITHM.md#day-ahead-and-real-time)) | 큼 |
-| 8 | G7 | PASA의 송전 제약 (완료): 체인 설정 `pasaNetwork`(시작값 `off`, `column`은 모선 열, `auto`는 자동), `pasaRegionColumn`, `pasaRegions`. LOLE, 공급 부족량, 모자란 확정 용량, 용량 가치, 고장 표본 순위가 지역 사이 용량을 셈. 결과에 지역별 부족량과 걸린 절단. Chain 탭의 Transmission limits in PASA와 MCP `get_pasa_regions`. 정비 배치는 한 모선 그대로. 식은 [ALGORITHM.md](ALGORITHM.md#transmission-limits-in-pasa) | 중간~큼 |
-| 9 | G8 | 물 가치. 1단계 시나리오 평균 (완료): 체인 설정 `inflowScenarios`(시작값 `off`)와 `cascadePlans`(시작값 `off`, 댐 계통에도 계획을 줌). 유입 시나리오는 시트 `RAGNAROK_InflowScenarios`(모델 유입 × 배율, 다른 해, 직접 준 시계열)와 확률, 개수 제한 없음. 결과는 저장설비별·시각별 물 가치, 평균, 표준편차. Chain 탭의 Water values from inflow scenarios와 MCP(`get_inflow_scenarios`, `set_inflow_scenarios`, `get_water_values`). ST가 평균 가치만 따르게 하려면 저장 계획의 방식을 `price`로 둠. 시나리오마다 앞날을 다 알므로 기다리는 가치는 빠짐. 식은 [ALGORITHM.md](ALGORITHM.md#water-values-from-inflow-scenarios). 2단계 SDDP (완료): `inflowScenarios` = `sddp`. 다음 단계의 유입을 모르는 채로 결정한다고 보고, 남은 물의 미래 비용을 수위의 함수(시트 `RAGNAROK_WaterCuts`)로 만들어 ST 창 끝에 붙임(계획 방식 `cuts`). 단계 길이, 유입 지속성, 표본 수, 허용 오차 등은 설정. 여러 저수지와 직렬 댐, 다년도, `mtUpdate`와 함께 씀. 순환 저장, 제곱 비용은 실행 전에 거절. 결과는 수렴 이력, 모의 비용의 신뢰구간, 물 가치와 수위 범위, 수위별 미래 비용(Chain 탭, MCP `get_water_values`). 식은 [ALGORITHM.md](ALGORITHM.md#water-values-when-the-next-inflow-is-not-known-sddp) | 중간, 큼 |
-| 10 | G9 | 복합화력 운전 구성 전환 (완료): 플랜트(`ccgt`, `cofiring_network`)마다 구성(이름, 출력 범위, 효율이나 열소비율, 변동 운영비, 최소 시간, 램프)과 허용되는 전환(비용, 연료, 시간, 전환 중 출력)을 개수 제한 없이 입력. 링크 하나로 두므로 용량·연료·배출·예비력을 한 번만 셈. 단일·롤링·하루 전/실시간·체인. Plants 화면의 Operating configurations와 MCP(`add_plant`, `edit_plant`, `get_plant_results`). 결과는 시간별 구성, 구성별 시간·발전량·연료·평균 효율, 전환 횟수와 비용. 구성이 하나면 지금과 같은 결과. 크기를 고르는 플랜트, 다년도, 확률 시나리오, 시장 시뮬레이션과는 함께 못 쓰고 실행 전에 이유를 보여 주며 거절함. 식은 [ALGORITHM.md](ALGORITHM.md#operating-configurations-of-a-combined-cycle-plant) | 중간 |
-| 11 | - | 경제성에 따른 폐지와 용량 시장 (완료): `retirementConfig`, `capacityMarketConfig`(시작값 꺼짐). 단일 투자 실행과 체인의 LT에서 한 번의 풀이로 함께 결정하고 MT·ST가 줄어든 용량을 받음. 피할 수 있는 고정비는 열 `retirement_fixed_cost`. 용량 시장은 요구량의 가격 또는 정해진 용량요금이고 지급액은 시스템 비용에 넣지 않음. Settings의 Economic retirement와 Capacity market, MCP `set_run_settings`로 입력, 결과는 카드와 `get_study_result`(`retirement`, `capacity-market`), 회사 결과의 `capacityIncome`. 다년도 실행의 폐지 시점은 고르지 않음. 식은 [ALGORITHM.md](ALGORITHM.md#economic-retirement-and-the-capacity-market) | 중간 |
+| 1 | G1 | Partial generator outages (done: columns `partial_outage_rate`, `partial_outage_capacity_pu`, `partial_outage_repair_hours` of `generators` and `links`. Entered with Partial outages in the Chain tab and MCP `set_partial_outages`. Equations in [ALGORITHM.md](ALGORITHM.md#forced-outages-with-a-partial-state)) | Small |
+| 2 | G2 | SOx, NOx and dust emissions (done): emission factors, prices, yearly limits and shadow prices, abatement equipment. Single, rolling, multi-year and chain, screens and MCP (`get_pollutants`, `set_pollutants`). A generator without a factor is shown as "not counted", not as 0 | Small to medium |
+| 3 | G3 | Fuel contracts and take-or-pay (done): yearly contract quantity, contract price, transport cost, take-or-pay quantity and payment for the unused quantity, whether spot purchase is allowed. Single, rolling, multi-year and chain, screens and MCP (`get_fuel_contracts`, `set_fuel_contracts`). A rolling run without a chain plan splits by share of time, so some contract quantity can be left over | Medium |
+| 4 | G4 | Several reserve products (up and down) (done: `reserveConfig.products`. Entered with More products on the Reserve screen and MCP `set_run_settings`. Also response time and a term for wind and solar forecast errors. Equations in [ALGORITHM.md](ALGORITHM.md#several-reserve-products). Reserve by region (done, 2026-12-23): `regionColumn`, `regions`, `regionSharing` for each product. Each region has its own requirement and price, and another region covers only up to the MW written down. The same MW is counted in only one region or in the whole system. The room on the lines is not checked. Equations in [ALGORITHM.md](ALGORITHM.md#reserve-by-region)) | Medium |
+| 5 | G5 | Updating the MT plan during a run (done: chain setting `mtUpdate` = `off` (default), `every`, `deviation`, `both`. Entered in the Chain tab and MCP `set_chain_settings`; the update times and reasons are in `chainUpdates`. Measured values on model S are in section 6. Equations in [ALGORITHM.md](ALGORITHM.md#plans-made-again-during-a-rolling-run)) | Medium |
+| 6 | G10 | Auction clearing engine (done): hourly offers, block offers (partial, linked, exclusive), zones and nodes, unit commitment and ramps, prices and settlement (make-whole payments included), reserve products (up and down) cleared together, with price and settlement by product. In the market simulation settings, choose between `stack` (default) and `auction`. Screens and MCP (`get_auction_inputs`, `set_auction_inputs`) | Medium to large |
+| 7 | G6 | Day-ahead / real-time run (done: `dayAheadConfig`. Entered with Day-ahead and real time in Settings and MCP `set_run_settings`; results in `dayAhead` and a card. One rolling window is one day-ahead decision. The day-ahead stage minimises cost, and offers come after G10. Works with flexible demand (F1–F5) and its reserve, fuel contracts, emission limits and `mtUpdate`: limits and states are counted with what was actually used in real time. Cannot be used with the market simulation (G10 auction included), and is refused before the run with the reason shown. Equations and conditions of comparison in [ALGORITHM.md](ALGORITHM.md#day-ahead-and-real-time)) | Large |
+| 8 | G7 | Transmission limits in PASA (done): chain settings `pasaNetwork` (default `off`, `column` is a bus column, `auto` is automatic), `pasaRegionColumn`, `pasaRegions`. LOLE, supply shortfall, missing firm capacity, capacity value and outage sample ranking count the capacity between regions. The results have the shortfall by region and the binding cut. Transmission limits in PASA in the Chain tab and MCP `get_pasa_regions`. Maintenance placing still uses one bus. Equations in [ALGORITHM.md](ALGORITHM.md#transmission-limits-in-pasa) | Medium to large |
+| 9 | G8 | Water values. Step 1, scenario average (done): chain settings `inflowScenarios` (default `off`) and `cascadePlans` (default `off`, gives plans to dam systems too). Inflow scenarios are in the sheet `RAGNAROK_InflowScenarios` (model inflow × factor, another year, a series given directly) with probabilities, any number. The results are water values by storage unit and time, their average and standard deviation. Water values from inflow scenarios in the Chain tab and MCP (`get_inflow_scenarios`, `set_inflow_scenarios`, `get_water_values`). To make ST follow only the average value, set the way of the storage plan to `price`. Each scenario knows its whole future, so the value of waiting is left out. Equations in [ALGORITHM.md](ALGORITHM.md#water-values-from-inflow-scenarios). Step 2, SDDP (done): `inflowScenarios` = `sddp`. It assumes decisions are made without knowing the inflow of the next stage, builds the future cost of the remaining water as a function of the level (sheet `RAGNAROK_WaterCuts`) and attaches it to the end of the ST window (plan way `cuts`). Stage length, inflow persistence, number of samples, tolerance and so on are settings. Works with several reservoirs and dams in series, multi-year and `mtUpdate`. Cyclic storage and quadratic costs are refused before the run. The results are the convergence history, the confidence interval of the simulated cost, water values and level ranges, and future cost by level (Chain tab, MCP `get_water_values`). Equations in [ALGORITHM.md](ALGORITHM.md#water-values-when-the-next-inflow-is-not-known-sddp) | Medium, large |
+| 10 | G9 | Switching operating configurations of a combined cycle plant (done): for each plant (`ccgt`, `cofiring_network`), any number of configurations (name, output range, efficiency or heat rate, variable operating cost, minimum time, ramp) and allowed transitions (cost, fuel, time, output during the transition). It is kept as one link, so capacity, fuel, emissions and reserve are counted once. Single, rolling, day-ahead/real time and chain. Operating configurations on the Plants screen and MCP (`add_plant`, `edit_plant`, `get_plant_results`). The results are the configuration by hour; hours, output, fuel and average efficiency by configuration; and the number and cost of transitions. With one configuration, same result as now. Cannot be used with plants whose size is chosen, multi-year, stochastic scenarios or the market simulation, and is refused before the run with the reason shown. Equations in [ALGORITHM.md](ALGORITHM.md#operating-configurations-of-a-combined-cycle-plant) | Medium |
+| 11 | - | Economic retirement and the capacity market (done): `retirementConfig`, `capacityMarketConfig` (off by default). Decided together in one solve in a single investment run and in the chain's LT, and MT and ST receive the reduced capacity. Avoidable fixed cost is the column `retirement_fixed_cost`. The capacity market is the price of the requirement or a set capacity payment, and the payment is not put into the system cost. Entered with Economic retirement and Capacity market in Settings and MCP `set_run_settings`; results in cards, `get_study_result` (`retirement`, `capacity-market`) and `capacityIncome` in the company results. The time of retirement in a multi-year run is not chosen. Equations in [ALGORITHM.md](ALGORITHM.md#economic-retirement-and-the-capacity-market) | Medium |
 
-### 2.4 끝난 것
+### 2.4 Finished
 
-미결을 먼저 끝내고, a3 나머지, 그다음 다년도. 기능마다 서브세션 하나, 끝나면 Central이 검토·병합·푸시·정리.
+Open points were finished first, then the rest of a3, then multi-year. One sub-session per feature; when it ends, Central reviews, merges, pushes and cleans up.
 
-| # | 할 일 | 내용 | 상태 |
+| # | Work | Content | Status |
 |---|---|---|---|
-| 1 | c3 이분 횟수를 설정으로 | `adequacy_loop.py`의 고정값 `_CREDIT_STEPS = 10`을 체인 설정 `creditSteps`(`loop` 그룹, 시작값 10)로 옮김 | 완료 |
-| 2 | ST 고장 표본을 PASA 순위로 선택 | 지금은 앞의 K개. PASA의 N개 표본을 한 모선 시험으로 순위 매겨 K개를 고름. 설정 `outagePick`: `first`(시작값, 지금과 같음) / `middle` / `groups` | 완료 |
-| 3 | 적정성 계산에 저수지 유입 반영 | 저장장치 모델이 유입을 무시해 수력 계통이 실제보다 불안정하게 나옴. 유입·월류를 에너지 수지에 넣음. 유입 없는 계통은 결과가 그대로 | 완료 |
-| 4 | 모델 S 검증 | S(3모선, 60일 시간별)에서 실제 격차와 보고 격차, c3 반복 후 LOLE. c3에서 빠졌고 이전 단계도 빠진 것이 있으면 함께 | 완료 (49개 통과, 아래 6절) |
-| 5 | a3 나머지 | 단계·순서·단계별 기능·연결별 인계 방식을 화면에서 자유롭게 구성, LT-PASA-MT-ST 템플릿 | 완료 |
-| 6 | d 다년도 | LT를 경로 한 번으로 풀고, 기간마다 단년도 모델로 PASA-MT-ST. 첫 버전은 LT-PASA 반복 끔 | 완료 |
-| 7 | 웹 빌드와 화면 확인 (한 번에) | 빌드 1회, 포트 8000 재시작, 아래 3절 목록 확인 | 빌드·재시작 완료. Chain 탭(템플릿, 단계 카드, 연결 표, 강제정지, 신뢰도 목표)과 History가 오류 없이 뜨는 것 확인. 결과 화면도 20일 모델 S로 확인함 (3절) |
+| 1 | Number of bisection steps in c3 becomes a setting | The fixed value `_CREDIT_STEPS = 10` in `adequacy_loop.py` was moved to the chain setting `creditSteps` (group `loop`, default 10) | Done |
+| 2 | Choose ST outage samples by PASA ranking | Now it takes the first K. The N samples of PASA are ranked by a one-bus test and K are chosen. Setting `outagePick`: `first` (default, same as now) / `middle` / `groups` | Done |
+| 3 | Reservoir inflow in the adequacy calculation | The storage model ignored inflow, so hydro systems came out less reliable than they are. Inflow and spill go into the energy balance. Systems without inflow have unchanged results | Done |
+| 4 | Check on model S | Real gap and reported gap on S (3 buses, 60 days hourly), LOLE after the c3 loop. It was left out in c3; earlier stages that were left out are included | Done (49 passed, section 6 below) |
+| 5 | Rest of a3 | Freely arrange on screen the stages, their order, the features of each stage and the handover way of each link; LT-PASA-MT-ST templates | Done |
+| 6 | d multi-year | Solve LT once as a pathway, then PASA-MT-ST on a single-year model for each period. The first version has the LT-PASA loop off | Done |
+| 7 | Web build and screen check (in one go) | One build, restart of port 8000, check of the list in section 3 below | Build and restart done. Confirmed that the Chain tab (templates, stage cards, link table, forced outages, reliability target) and History open without errors. The result screens were also checked with a 20-day model S (section 3) |
 
-## 3. 화면 확인
+## 3. Screen check
 
-2026-12-17에 20일짜리 모델 S(강제정지 표본 3개, `outagePick=middle`, 신뢰도 목표 켬, `hard`)로 체인을 한 번 돌려 확인함.
+Checked on 2026-12-17 by running the chain once on a 20-day model S (3 forced outage samples, `outagePick=middle`, reliability target on, `hard`).
 
-확인한 것:
-- Queue: 실행 중인 체인이 단계와 함께 표시됨 ("LT, pass 1: ...").
-- 결과: MT-ST 비교 표, 계획 추종 표, 표본 순위 설명, 신뢰도 목표 회차 표, LT가 고른 용량, PASA 정비 배치, ST 재실행.
-- History: 한 체인의 실행이 "Chain: 3 runs"로 묶임.
-- 콘솔 오류 없음.
+Confirmed:
+- Queue: the running chain is shown with its stage ("LT, pass 1: ...").
+- Results: MT-ST comparison table, plan tracking table, sample ranking description, table of reliability target passes, capacity chosen by LT, PASA maintenance placing, ST rerun.
+- History: the runs of one chain are grouped as "Chain: 3 runs".
+- No console errors.
 
-고친 것: 해가 없는 표본을 알리는 문구가 표본 번호를 개수처럼 적던 것 ("sample 45 of 3"). 
+Fixed: the message about samples without a solution wrote the sample number as if it were a count ("sample 45 of 3").
 
-2기간 모델 S로 확인한 것 (U2, 2026-12-17): 기간별 표와 가중 합계, 기간 버튼(Show 2030 / Show 2040), 기간별 용량 열, History 묶음("Chain: 5 runs, periods 2030, 2040"), 두 기간이 동시에 풀림. LT 용량과 CO2 몫이 U1의 4시간 측정값과 같음. 고친 것: 창 길이를 안 적은 실행이 "windows of None snapshots"로 나오고, 계획이 필요한 한도를 고를 때 창을 0시간으로 보던 것 (풀이가 쓰는 168 스냅숏으로 맞춤).
+Confirmed with the 2-period model S (U2, 2026-12-17): table by period and weighted total, period buttons (Show 2030 / Show 2040), capacity columns by period, History group ("Chain: 5 runs, periods 2030, 2040"), two periods solved at the same time. LT capacity and CO2 shares equal the 4-hour measured values of U1. Fixed: a run without a window length showed "windows of None snapshots", and the window was taken as 0 hours when choosing the limits that need a plan (now set to the 168 snapshots that the solve uses).
 
-R4로 확인한 것 (2026-12-17):
-- 다년도 신뢰도 목표: 회차마다 기간별 LOLE와 확정용량이 표에 나오고, 못 채운 기간을 경고에 이름으로 알림.
-- 기간 사이 인계: 실행 노트에 남은 한도와 저장 수위가 나옴. 문구("-0 MWh", is/are)를 고침.
-- Queue: "Periods: 0 of 2 finished"와 기간마다 "ST 2030, outage sample 11 of 30".
-- 수력 캐스케이드: 댐 두 개를 추가하고 풀어 Composites 탭에서 봄. 댐별 물 수지와 발전량이 손계산과 같음.
+Confirmed in R4 (2026-12-17):
+- Multi-year reliability target: LOLE and firm capacity by period appear in the table for each pass, and periods that miss the target are named in the warning.
+- Handover between periods: the remaining limits and storage levels appear in the run notes. Wording ("-0 MWh", is/are) was fixed.
+- Queue: "Periods: 0 of 2 finished", and for each period "ST 2030, outage sample 11 of 30".
+- Hydro cascade: two dams were added, solved and viewed in the Composites tab. The water balance and output of each dam equal the hand calculation.
 
-2026-12-17 오후에 실제 앱에서 확인한 것:
-- 예비력(부하의 10 %, 화력만)을 켠 LT-PASA-MT-ST: 20일 모델에서 세 단계 모두 모든 시간의 요구량을 지킴. ST 부하 차단은 예비력 없이 11,149, 켜고 13,654 MWh. 부하를 끊으면서도 예비력을 잡아 두기 때문임. 벌칙 가격(R9)을 부하 차단 비용보다 낮게 두면 예비력을 먼저 놓음. 결과 화면과 MCP에 나옴.
-- 한도 20개 모두 걸리고 알림이 나옴 (`limitRiskEvents`는 공급망 계산이 한 번의 풀이가 되면서 없앰).
-- 기후 리스크: `.climada-env`를 설치함 (CLIMADA 6.2). 피해액, 불확실성, 비용편익, 공급망이 실제로 계산됨. 공급망은 연평균 피해를 자산의 나라와 업종에 넣어 한 번 풂 (시험 모델: 직접 100만, 간접 147만 달러/년). 계산할 수 없으면 숫자 없이 이유만 나옴. 확인하지 못한 것: 태풍 예보(받을 경로 자료가 없었음), 피해 곡선 보정(EM-DAT 파일 필요), 태풍 밖의 재해, OECD23과 EXIOBASE3 표.
+Confirmed in the real app on the afternoon of 2026-12-17:
+- LT-PASA-MT-ST with reserve on (10 % of load, thermal only): on the 20-day model all three stages keep to the requirement in every hour. ST load shedding is 11,149 MWh without reserve and 13,654 MWh with it, because reserve is held even while load is shed. If the penalty price (R9) is set below the cost of load shedding, reserve is given up first. It appears in the result screens and MCP.
+- All 20 limits take effect and give a notice (`limitRiskEvents` was removed because the supply chain calculation became a single solve).
+- Climate risk: `.climada-env` was installed (CLIMADA 6.2). Damage, uncertainty, cost-benefit and supply chain are really calculated. The supply chain puts the average yearly damage into the country and industry of the asset and solves once (test model: direct 1.00 million, indirect 1.47 million dollars/year). If it cannot be calculated, only the reason appears, without a number. Not confirmed: typhoon forecasts (there was no track data to receive), damage curve calibration (needs the EM-DAT file), hazards other than typhoons, the OECD23 and EXIOBASE3 tables.
 
-이 실행에서 본 것 (결함 아님):
-- 신뢰도 목표가 5회차까지 가도 미달 (LOLE 7.9, 목표 3). 가스 행에 `outage_unit_mw`가 없어 통째로 고장 나는 4절의 한계와 같은 모습.
-- `hard`에 부하 차단이 꺼져 있으면 표본 하나가 해가 없어 평균과 범위가 안 나옴. 화면이 부하 차단을 켜라고 안내함.
+Seen in this run (not defects):
+- The reliability target is still missed after 5 passes (LOLE 7.9, target 3). The gas row has no `outage_unit_mw`, so this looks the same as the limitation in section 4 where the whole row fails at once.
+- With `hard` and load shedding off, one sample has no solution, so the average and range do not appear. The screen advises switching load shedding on.
 
-## 4. 알려진 한계 (할 일로 잡지 않은 것)
+## 4. Known limitations (not taken as work)
 
-- a3: 단계 순서는 LT, PASA, MT, ST 순서 안에서만 됨 (LT와 PASA는 뺄 수 있음). 다른 순서, 같은 종류 단계 두 개, MT나 ST 없는 체인은 검사에서 카드에 이유를 표시하고 거부함. 러너가 실행할 수 없기 때문.
-- a3: 연결 방식(`target` / `hard` / `price`)은 MT에서 ST로 가는 연간 한도와 저장 수위에만 고를 수 있음. 용량과 정비는 항상 고정값.
-- a3: 자기 템플릿을 이름으로 저장, 끌어서 옮기기, 화살표 그림은 없음. 템플릿은 단계 조합 4가지 × 수준 4가지.
+- a3: the order of stages works only within LT, PASA, MT, ST (LT and PASA can be left out). Another order, two stages of the same kind, or a chain without MT or ST is refused by the check, with the reason on the card, because the runner cannot run it.
+- a3: the link way (`target` / `hard` / `price`) can be chosen only for the yearly limits and storage levels that go from MT to ST. Capacity and maintenance are always fixed values.
+- a3: there is no saving of your own templates by name, no dragging and no arrow drawing. The templates are 4 stage combinations × 4 levels.
 
-- `outage_unit_mw`가 없는 확장 가능 행은 통째로 고장 나는 것으로 처리됨. 더 지어도 LOLE가 안 내려갈 수 있고, 결과에 해당 행이 표시됨.
-- c3에서 확장 가능한 풍력·태양광·저장장치가 많으면 자산마다 탐색이 한 번씩 추가되어 느려질 수 있음. 측정하지 않음.
-- 댐에서 방류한 물이 하류 댐으로 넘어가지 않음. 캐스케이드는 여전히 실제보다 조금 덜 안정적으로 나옴.
-- 저수지 없는 댐만으로 된 캐스케이드는 적정성 연구에서 유입이 여전히 MW로 더해짐.
-- 적정성 결과의 `storageEnergyMWh`가 수력 저수지 부피(천 m³)를 MWh처럼 더함 (이전부터).
-- 유입 반영으로 달라지는 숫자: 캐스케이드 저수지는 이제 가진 물만큼만 터빈이 돌아 체인의 LOLE가 올라갈 수 있고, EV 플릿은 주행 에너지가 저장량을 깎아 신뢰도 숫자가 달라짐.
-- `outagePick`의 순위 표본은 `outageSeed`로 뽑음. c3 반복이 LOLE를 재는 표본(`loleSeed`)과는 다른 표본임.
-- 링크가 달린 store는 크레딧 0 (측정되는 LOLE에는 포함).
-- PASA는 한 모선으로 보므로 선로 뒤의 부족은 못 봄. ST가 봄.
+- An extendable row without `outage_unit_mw` is treated as failing as a whole. Building more may not lower the LOLE, and the row is marked in the results.
+- In c3, many extendable wind, solar and storage assets can make it slow, as one more search is added for each asset. Not measured.
+- Water released from a dam does not pass to the dam downstream. A cascade still comes out a little less reliable than it is.
+- In the adequacy study, inflow is still added as MW for a cascade made only of dams without reservoirs.
+- `storageEnergyMWh` in the adequacy results adds the volume of hydro reservoirs (thousand m³) as if it were MWh (since before).
+- Numbers that change because inflow is reflected: a cascade reservoir now runs its turbine only as far as it has water, so the chain's LOLE can rise; for EV fleets, driving energy reduces the stored energy, so the reliability numbers differ.
+- The ranking samples of `outagePick` are drawn with `outageSeed`. They are different samples from those with which the c3 loop measures the LOLE (`loleSeed`).
+- A store with links attached has a credit of 0 (it is included in the measured LOLE).
+- PASA sees one bus, so it does not see a shortfall behind a line. ST does.
 
-## 5. d(다년도)의 한계
+## 5. Limitations of d (multi-year)
 
-- 신뢰도 목표(`adequacyLoop`)는 기간마다 지킴 (U4). LT 단계가 있어야 하고, 모든 기간이 같은 목표값을 씀. LT-PASA 회차는 차례로 풂.
-- 남은 한도와 저장 수위를 다음 기간에 넘기는 설정 `carryLimits`, `carryStorage` (U6, 시작값 꺼짐). 켜면 기간을 차례로 풀고, 실패한 기간에서 멈춤. 기간 예산과 사용자 제약의 몫은 넘기지 않음.
-- 경로(pathway)에서는 비율형 사용자 제약(CO2 집약도, 비중, 이용률)을 메시지와 함께 거부함. 기간 예산, 출력 상한·하한, 합계형 사용자 제약은 됨 (U3).
-- LT 없는 경로는 됨 (U8). 전 기간 한도는 연수로만 나누고, 확장 가능한 자산이 있으면 거부함.
-- 기간들은 Queue의 병렬 실행 설정 안에서 나란히 풂 (U5). 설정이 1이면 차례로 풂.
-- 계획은 기간을 적은 것만 그 기간에서 쓰임 (U7). 기간이 없는 계획은 빼고 실행 노트에 적음.
-- 2기간 모델 S 검증 (U1): 전체 경로 풀이와의 실제 격차는 LT 1시간 0.019 %, 4시간 0.316 %, 6시간 0.501 %. 부하 차단 없음. LT 간격이 길수록 배터리를 적게 지음. LT가 다 쓰지 않는 전 기간 한도는 재지 않음.
-- 전 기간 `<=` 한도는 기간마다 LT가 쓴 만큼 주고 남는 것은 연수 비율로 나눔.
+- The reliability target (`adequacyLoop`) is kept in each period (U4). The LT stage is required, and all periods use the same target value. The LT-PASA passes are solved in turn.
+- Settings `carryLimits` and `carryStorage` pass the remaining limits and storage levels to the next period (U6, off by default). When on, the periods are solved in turn, and it stops at a period that fails. Shares of period budgets and custom constraints are not passed on.
+- In a pathway, ratio-type custom constraints (CO2 intensity, share, utilisation) are refused with a message. Period budgets, output upper and lower limits and sum-type custom constraints work (U3).
+- A pathway without LT works (U8). Whole-horizon limits are split only by years, and it is refused if there are extendable assets.
+- Periods are solved side by side within the Queue's parallel run setting (U5). With a setting of 1 they are solved in turn.
+- A plan is used only in the period written on it (U7). Plans without a period are left out and noted in the run notes.
+- Check on the 2-period model S (U1): the real gap to the whole pathway solve is 0.019 % with LT at 1 hour, 0.316 % at 4 hours and 0.501 % at 6 hours. No load shedding. The longer the LT step, the fewer batteries are built. Whole-horizon limits that LT does not fully use were not measured.
+- A whole-horizon `<=` limit gives each period what LT used, and the rest is split in proportion to the years.
 
-## 6. 모델 S 검증에서 나온 것
+## 6. Findings from the check on model S
 
-전체를 한 번에 푼 답과 비교 (`backend/tests/test_chain_model_s.py`, 약 6분).
+Compared with the answer of solving the whole in one go (`backend/tests/test_chain_model_s.py`, about 6 minutes).
 
-| 단계 | 결과 |
+| Stage | Result |
 |---|---|
-| a2 MT→ST, `hard` | 격차 0.01~0.02 %, 부하 차단 없음 |
-| a2 MT→ST, `target` 밴드 0.25 (시작값) | MT 3시간 3.4 %, 6시간 9.1 %, 부하 차단 498 / 1,320 MWh |
-| b LT | 1시간 0.015 %, 4시간 0.06 %, 6시간 0.54 % |
-| c1 정비 배치 | `rule` 0.04 %, `exact` 0.29 % |
-| c2 강제정지 표본 10개 | `hard` 6.8 %, `target` 29.4 % (평균 4,583 MWh 차단) |
-| c3 반복 | LOLE 97.9 → 2.85 h/yr, 새 시드로 3.33 ± 0.36 (목표 3) |
+| a2 MT→ST, `hard` | Gap 0.01–0.02 %, no load shedding |
+| a2 MT→ST, `target` band 0.25 (default) | MT 3 hours 3.4 %, 6 hours 9.1 %, load shedding 498 / 1,320 MWh |
+| b LT | 1 hour 0.015 %, 4 hours 0.06 %, 6 hours 0.54 % |
+| c1 maintenance placing | `rule` 0.04 %, `exact` 0.29 % |
+| c2 10 forced outage samples | `hard` 6.8 %, `target` 29.4 % (4,583 MWh shed on average) |
+| c3 loop | LOLE 97.9 → 2.85 h/yr, 3.33 ± 0.36 with a new seed (target 3) |
 
-정할 것:
-- `target`의 밴드 시작값 0.25는 CO2 상한이 빡빡하면 초반에 CO2를 다 쓰고 끝에서 부하를 차단함. 0.5면 `hard`와 같은 결과.
-- 강제정지가 있으면 `hard`도 손실이 큼. MT 계획을 평균 손실로 한 번만 만들고 고장 때 고치지 않기 때문. 실행 중 계획 갱신(G5)이 일부만 줄임. 모델 S, 표본 10개, 1주 창 9개:
+To decide:
+- With the default `target` band of 0.25, a tight CO2 cap makes it use all the CO2 early and shed load at the end. With 0.5 the result is the same as `hard`.
+- With forced outages, `hard` also has a large loss. The MT plan is made only once with average losses and is not changed when outages happen. Updating the plan during the run (G5) removes only part of it. Model S, 10 samples, 9 windows of 1 week:
 
-| 방법 | 갱신 | 격차 | 평균 차단 |
+| Way | Update | Gap | Average shedding |
 |---|---|---|---|
-| `hard` | 없음 | 6.8 % | 191 MWh |
-| `hard` | 창마다 | 5.9 % | 290 MWh |
-| `hard` | `deviation`, 시작값 5 % / 5 % | 7.0 % | 191 MWh |
+| `hard` | None | 6.8 % | 191 MWh |
+| `hard` | Every window | 5.9 % | 290 MWh |
+| `hard` | `deviation`, defaults 5 % / 5 % | 7.0 % | 191 MWh |
 | `hard` | `deviation`, 1 % / 1 % | 6.0 % | 263 MWh |
-| `target` 0.25 | 없음 | 29.4 % | 4,583 MWh |
-| `target` 0.25 | 창마다 | 8.0 % | 577 MWh |
+| `target` 0.25 | None | 29.4 % | 4,583 MWh |
+| `target` 0.25 | Every window | 8.0 % | 577 MWh |
 | `target` 0.25 | `deviation`, 5 % / 5 % | 27.1 % | 4,244 MWh |
-| `target` 0.5 | 창마다 | 7.8 % | 553 MWh |
+| `target` 0.5 | Every window | 7.8 % | 553 MWh |
 
-  - `hard`를 창마다 갱신하면 표본 10개 중 7개가 싸지고 1개는 같고 2개는 비싸짐 (표본 3은 차단 1,833 → 2,651 MWh). 새 계획이 앞으로의 고장을 평균으로만 보기 때문.
-  - 앞으로의 고장을 MT에 알려 주면(시험용, 실제로는 알 수 없음) 2.1 %까지 줄어듦. 5.9 %와의 차이는 고장을 미리 모르는 데서 옴.
-  - `target`에서 효과가 큼. `deviation`의 시작값 5 %는 이 모델에서 거의 걸리지 않음(실행당 0~2번). 창마다 갱신하면 실행 시간은 약 3배.
+  - With `hard` updated every window, 7 of the 10 samples become cheaper, 1 stays the same and 2 become more expensive (sample 3 sheds 1,833 → 2,651 MWh), because the new plan sees future outages only as an average.
+  - If MT is told the future outages (for testing; in reality they cannot be known), it falls to 2.1 %. The difference from 5.9 % comes from not knowing outages in advance.
+  - The effect is large with `target`. The `deviation` default of 5 % is hardly ever triggered on this model (0–2 times per run). Updating every window takes about 3 times the run time.
 
-## 7. 체인 밖
+## 7. Outside the chain
 
-| 항목 | 상태 |
+| Item | Status |
 |---|---|
-| 모델 빌드·메모리 | 확인함 (2026-12-17), 추가 작업 없음. build-speed가 두 가지를 넣음: (1) 기간 예산을 자기 기간의 스냅숏으로만 만듦, 연간 모델 빌드 270초 중 243초를 쓰던 부분. (2) 실행 옵션 `fixedLimitsAsBounds`(시작값 꺼짐): 고정 용량의 출력 한도를 제약 행 대신 변수 경계로 넘김. 연간 모델에서 1,295만 행 중 995만 행이 없어지고 풀이 최대 메모리 19.2 → 10.7 GB, 속도는 같음. 꺼 둔 이유는 퇴화된 문제에서 다른 최적점이 나올 수 있어서 |
-| 솔버 연구 (crossover, analyse 재사용) | crossover 옵션 병합됨. 벤치마크는 하지 않기로 함 |
+| Model build and memory | Checked (2026-12-17), no further work. build-speed added two things: (1) period budgets are built only from the snapshots of their own period; this had taken 243 of the 270 seconds of building a full-year model. (2) Run option `fixedLimitsAsBounds` (off by default): the output limits of fixed capacity are passed as variable bounds instead of constraint rows. On a full-year model 9.95 of 12.95 million rows disappear and peak solve memory goes 19.2 → 10.7 GB, at the same speed. It is off because a degenerate problem can give a different optimal point |
+| Solver research (crossover, reuse of analyse) | The crossover option is merged. It was decided not to benchmark |
 
-계획에서 뺀 것 (2026-12-17): Ragnarok for Mago, HIPO 업그레이드 계획, 휴리스틱(더 빠른 ST, UC 휴리스틱, 선로 제약 지연 추가).
+Taken out of the plan (2026-12-17): Ragnarok for Mago, the HIPO upgrade plan, heuristics (faster ST, UC heuristics, adding line constraints late).

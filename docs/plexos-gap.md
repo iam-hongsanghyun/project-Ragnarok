@@ -1,158 +1,158 @@
-# PLEXOS와의 기능 차이
+# Feature gap to PLEXOS
 
-작성: 2026-12-17. 관리: Ragnarok Central 세션. 목록만 있음, 작업으로 잡은 것은 아님.
+Written: 2026-12-17. Kept by: the Ragnarok Central session. This is only a list; it is not scheduled work.
 
-비교 대상은 PyPSA 1.4.0, Ragnarok(PyPSA 위에 얹은 우리 코드), PLEXOS.
+It compares PyPSA 1.4.0, Ragnarok (our code on top of PyPSA) and PLEXOS.
 
-읽는 법:
-- PyPSA와 Ragnarok 칸은 이 저장소의 코드와 문서로 확인함.
-- PLEXOS 칸의 **[확인]** 은 Energy Exemplar 공개 문서에서 확인한 것(9절), **[일반]** 은 일반적으로 알려진 내용이고 문서로 확인하지 않은 것. PLEXOS를 직접 돌려 본 비교가 아님.
-- 상태: **됨** / **일부** / **없음**.
+How to read it:
+- The PyPSA and Ragnarok columns were confirmed from the code and documents of this repository.
+- In the PLEXOS column, **[confirmed]** was confirmed in public Energy Exemplar documents (section 9), and **[general]** is generally known and was not confirmed in documents. PLEXOS itself was not run for this comparison.
+- Status: **yes** / **partly** / **no**.
 
-## 1. 단계 연결 (LT-PASA-MT-ST)
+## 1. Linking the stages (LT-PASA-MT-ST)
 
-| 기능 | PLEXOS | PyPSA | Ragnarok | 상태 | 남은 차이 |
+| Feature | PLEXOS | PyPSA | Ragnarok | Status | Remaining gap |
 |---|---|---|---|---|---|
-| 네 단계를 이어서 실행 | 단계가 통합됨 [확인] | 없음 | 체인 | 됨 | 순서는 LT-PASA-MT-ST 안에서만 |
-| MT가 연간 한도와 저장 수위를 나눠 ST에 넘김 | 있음 [일반] | 없음 | `target` / `hard` / `price` | 됨 | 실행 중 MT 계획 갱신은 `mtUpdate`로 켬 (시작값 꺼짐). 강제정지가 있으면 손실이 남음 (모델 S에서 `hard` 6.8 %, 창마다 갱신하면 5.9 %) |
-| MT·LT를 부하지속곡선(LDC)으로 풀기 | LT는 시간순과 LDC 중 선택 [확인] | 없음 | 시간 간격을 늘린 시간순만 | 없음 | 긴 기간을 빨리 풀 때 차이가 남 |
-| 다년도 투자 | LT Plan [확인] | 경로(pathway) | LT가 전 기간을 풀고 기간마다 PASA-MT-ST | 됨 | 비율형 사용자 제약(CO2 집약도, 비중, 이용률)은 기간이 둘 이상이면 거부 |
-| 하루 전 시장과 실시간을 번갈아 실행 | Interleaved 실행 [확인] | 없음 | 롤링 창마다 하루 전(예측)과 실시간(실제 값). 정산 포함 | 됨 | 하루 전 단계는 비용 최소화이고 호가는 없음(G10). 예측은 시간마다 하나이고 하루 중에 갱신되지 않음 |
+| Running the four stages one after another | Stages are integrated [confirmed] | No | Chain | yes | Order only within LT-PASA-MT-ST |
+| MT splits yearly limits and storage levels and passes them to ST | Yes [general] | No | `target` / `hard` / `price` | yes | Updating the MT plan during a run is switched on with `mtUpdate` (off by default). With forced outages a loss remains (6.8 % with `hard` on model S, 5.9 % when updated every window) |
+| Solving MT and LT with a load duration curve (LDC) | LT chooses between chronological and LDC [confirmed] | No | Chronological only, with a longer time step | no | Makes a difference when a long horizon must be solved fast |
+| Multi-year investment | LT Plan [confirmed] | Pathway | LT solves the whole horizon, then PASA-MT-ST for each period | yes | Ratio-type custom constraints (CO2 intensity, share, utilisation) are refused with two or more periods |
+| Alternating the day-ahead market and real time | Interleaved run [confirmed] | No | Day-ahead (forecast) and real time (actual values) for each rolling window. Settlement included | yes | The day-ahead stage minimises cost and has no offers (G10). There is one forecast per hour, not updated during the day |
 
-## 2. 신뢰도와 정비 (PASA)
+## 2. Reliability and maintenance (PASA)
 
-| 기능 | PLEXOS | PyPSA | Ragnarok | 상태 | 남은 차이 |
+| Feature | PLEXOS | PyPSA | Ragnarok | Status | Remaining gap |
 |---|---|---|---|---|---|
-| 정비 일정 자동 배치 | PASA [확인] | 날짜 변수만 있음 | 규칙 / 최적 배치 | 됨 | |
-| 송전 용량을 고려한 신뢰도와 정비 | PASA가 송전 용량을 반영 [확인] | 없음 | 신뢰도는 지역 사이 용량을 셈 (선택), 정비 배치는 한 모선 | 일부 | G7. 전압각과 보내는 쪽 손실은 빠짐 |
-| 강제정지 표본 | MT는 몬테카를로, LT는 용량 감소 [확인] | 없음 | ST는 표본 또는 평균, LT와 MT는 평균 | 됨 | MT에서는 표본을 쓰지 않음 |
-| 일부만 고장 나는 상태 (부분 정지) | 있음 [일반] | 없음 | 정상 / 일부 / 정지 세 상태 | 됨 | G1. 일부 상태는 하나, 정상과의 사이에서만 오감 |
-| LOLE, EENS, ELCC | LOLE 등 [일반] | 없음 | 있음 | 됨 | |
-| 신뢰도 목표에 맞춘 투자 | 예비율·신뢰도 조건 [일반] | 없음 | LT-PASA 반복 | 됨 | 다년도도 됨. 기간마다 다른 목표값은 없음 |
-| 용량 시장 | 있음 [일반] | 없음 | 용량 요구량과 그 가격(쌍대값), 또는 정해진 용량요금. 기존·신규 발전기가 같은 풀이에서 경쟁. 요구량은 최대수요 + 예비율, MW, 체인의 신뢰도 목표 중 선택. 식은 [ALGORITHM.md](ALGORITHM.md#economic-retirement-and-the-capacity-market) | 됨 | 한 구역, 한 기간. 용량 입찰, 구역별 가격, 미이행 벌금은 없음 |
+| Automatic placing of the maintenance schedule | PASA [confirmed] | Only date variables | Rule / optimal placing | yes | |
+| Reliability and maintenance that consider transmission capacity | PASA reflects transmission capacity [confirmed] | No | Reliability counts the capacity between regions (optional), maintenance placing uses one bus | partly | G7. Voltage angles and sending-end losses are left out |
+| Forced outage samples | Monte Carlo in MT, capacity reduction in LT [confirmed] | No | Samples or the average in ST, the average in LT and MT | yes | MT does not use samples |
+| A state where only part fails (partial outage) | Yes [general] | No | Three states: normal / partial / out | yes | G1. There is one partial state, reached only from and to normal |
+| LOLE, EENS, ELCC | LOLE and others [general] | No | Yes | yes | |
+| Investment to meet a reliability target | Reserve margin and reliability conditions [general] | No | LT-PASA loop | yes | Works for multi-year too. No different target by period |
+| Capacity market | Yes [general] | No | A capacity requirement and its price (dual value), or a set capacity payment. Existing and new generators compete in the same solve. The requirement is chosen from peak demand + reserve margin, MW, or the chain's reliability target. Equations in [ALGORITHM.md](ALGORITHM.md#economic-retirement-and-the-capacity-market) | yes | One zone, one period. No capacity bids, prices by zone or penalties for non-delivery |
 
-## 3. 예비력과 보조서비스
+## 3. Reserve and ancillary services
 
-| 기능 | PLEXOS | PyPSA | Ragnarok | 상태 | 남은 차이 |
+| Feature | PLEXOS | PyPSA | Ragnarok | Status | Remaining gap |
 |---|---|---|---|---|---|
-| 에너지와 예비력 동시 최적화 | LT·MT에도 같은 모형 [확인] | 없음 | 예비력 모듈 | 일부 | LT·MT·ST에서 함께 풀림. 모자라면 벌칙 가격 |
-| 여러 상품 (올림/내림, 주파수 조정, 대체 예비력) | 상품별로 있음 [확인] | 없음 | 상품마다 방향, 요구량, 응답 시간, 지속 시간, 가격 | 됨 | G4. 저장장치는 응답 시간에 따른 램프 제한 없음 |
-| 지역별 예비력과 지역 간 공유 | 있음 [일반] | 없음 | 상품마다 모선 열로 지역을 나눔. 지역별 요구량·부족 가격·예비력 가격, 지역 쌍이나 받는 지역마다 공유 한도(MW) | 됨 | 공유할 때 송전선 여유는 확인하지 않음(한도 MW로 적음). 경매와 `pasaNetwork`에서는 거절 |
-| 저장장치의 예비력 | 있음 [일반] | 없음 | 양수·배터리 (`storage_units`), LT가 크기를 정하는 것도 | 일부 | 저장소와 링크로 만든 배터리는 안 됨 |
-| 관성·주파수 제약 | 있음 [일반] | 없음 | 없음 (사용자 제약으로 흉내는 가능) | 없음 | |
+| Co-optimisation of energy and reserve | The same model in LT and MT [confirmed] | No | Reserve module | partly | Solved together in LT, MT and ST. A penalty price when short |
+| Several products (up/down, frequency regulation, replacement reserve) | Yes, by product [confirmed] | No | Direction, requirement, response time, duration and price for each product | yes | G4. Storage has no ramp limit from the response time |
+| Reserve by region and sharing between regions | Yes [general] | No | Regions by a bus column for each product. Requirement, shortfall price and reserve price by region, sharing limit (MW) by pair of regions or by receiving region | yes | Sharing does not check the room on the lines (it is stated as a limit in MW). Refused with the auction and with `pasaNetwork` |
+| Reserve from storage | Yes [general] | No | Pumped hydro and batteries (`storage_units`), also those sized by LT | partly | Not for batteries built from a store and links |
+| Inertia and frequency constraints | Yes [general] | No | No (can be imitated with custom constraints) | no | |
 
-## 4. 발전기와 연료
+## 4. Generators and fuel
 
-| 기능 | PLEXOS | PyPSA | Ragnarok | 상태 | 남은 차이 |
+| Feature | PLEXOS | PyPSA | Ragnarok | Status | Remaining gap |
 |---|---|---|---|---|---|
-| 기동정지, 최소 운전·정지 시간, 램프 | 있음 [확인] | 있음 | 있음 | 됨 | |
-| 열소비율 곡선 | 단계별로 상세도 선택 [확인] | 구간별 선형 곡선 | 두 점 부분부하 효율 | 일부 | 단계(LT·MT·ST)별로 곡선 상세도를 따로 고르는 것은 없음 |
-| 연료 가격, 효율, 배출계수로 변동비 결정 | 연료와 배출을 따로 두고 계산 [일반] | `marginal_cost`를 사람이 계산해 넣음. 배출계수는 CO2 한도에만 쓰임. 연료 버스와 링크로 조립하면 가능 | 연료비 모듈(연료 가격 시계열 / 효율 + 변동 운영비)과 탄소가격(배출계수 / 효율 × 가격)을 목적함수에 넣음. 연료비와 탄소비가 결과에서 나뉨 | 됨 | 연료비 모듈은 연료 가격(`carriers`의 `fuel_cost_thermal` 열이나 `RAGNAROK_FuelPrices` 시트) 또는 `RAGNAROK_VariableOM` 시트가 있을 때 켜지고, 효율이 비어 있으면 실행을 거부함. 배출계수는 carrier 단위라 같은 석탄이라도 탄종이 다르면 carrier를 나눠야 함 |
-| 한 발전기가 여러 연료 중 싼 것을 골라 씀 | 있음 [일반] | 연료 버스와 링크로 조립 | 가스-수소 혼소만 전용 모듈, 나머지는 조립 | 일부 | 탄종 혼합, 유류 대체 연료는 전용 입력이 없음 |
-| 연료 운송비, 물량에 따라 달라지는 가격 | 운송비 [확인], 물량별 가격 [일반] | 조립 | 운송비는 연료 계약에 넣음. 계약 물량과 현물의 가격을 따로 둠 | 일부 | 물량 구간이 여러 개인 가격은 전용 입력이 없음 |
-| 고온·온·냉 기동 비용 | 있음 [일반] | 기동비 하나 | 있음 | 됨 | 한 풀이 구간 안에서의 이야기. 창 경계는 확인하지 않음 |
-| 복합화력 운전 구성 전환 (1GT, 2GT+ST) | 있음 [일반] | 없음 | 구성과 전환을 개수 제한 없이 입력. 전환 비용·연료·시간, 구성별 최소 시간과 램프 | 됨 | LT가 크기를 고르는 플랜트에는 못 씀. 어느 터빈이 고장인지는 구분하지 않음 |
-| 연료 계약과 의무 인수(take-or-pay) | 있음 [확인] | 없음 | 계약 물량, 단가, 운송비, 의무량과 안 쓴 물량의 지급액, 현물 구매 여부 | 됨 | G3 |
-| 배출 한도와 가격 | 여러 물질, 저감 포함 [확인] | CO2 한도 | CO2와 SOx·NOx·먼지의 배출계수, 가격, 연간 한도, 저감 설비 | 됨 | G2 |
-| 경제성에 따른 폐지 | LT에서 [일반] | 없음 (고정비를 넣어 흉내) | 단일 투자 실행과 LT가 기존 설비를 얼마나 남길지 고름. 피할 수 있는 고정비만 셈. 일부 MW 또는 호기 단위 | 일부 | 모델 기간 하나의 답이고, 폐지 시점은 고르지 않음 (다년도 실행은 거절) |
+| Unit commitment, minimum up and down time, ramps | Yes [confirmed] | Yes | Yes | yes | |
+| Heat rate curve | Level of detail chosen by stage [confirmed] | Piecewise linear curve | Two-point part-load efficiency | partly | The level of detail of the curve cannot be chosen separately by stage (LT, MT, ST) |
+| Variable cost from fuel price, efficiency and emission factor | Fuel and emissions kept separately and calculated [general] | A person calculates `marginal_cost` and enters it. The emission factor is used only for the CO2 limit. Possible by assembling fuel buses and links | The fuel cost module (fuel price series / efficiency + variable operating cost) and the carbon price (emission factor / efficiency × price) go into the objective function. Fuel cost and carbon cost are separate in the results | yes | The fuel cost module switches on when there is a fuel price (the `fuel_cost_thermal` column of `carriers`, or the `RAGNAROK_FuelPrices` sheet) or a `RAGNAROK_VariableOM` sheet, and refuses to run if an efficiency is empty. The emission factor is per carrier, so coal of different grades needs separate carriers |
+| One generator picks the cheapest of several fuels | Yes [general] | Assembled from fuel buses and links | A dedicated module only for gas-hydrogen co-firing, the rest is assembled | partly | No dedicated input for blending coal grades or for substitute oil |
+| Fuel transport cost, prices that depend on quantity | Transport cost [confirmed], price by quantity [general] | Assembled | Transport cost is part of the fuel contract. Contract and spot quantities have separate prices | partly | No dedicated input for prices with several quantity bands |
+| Hot, warm and cold start cost | Yes [general] | One start-up cost | Yes | yes | Holds within one solve window. Window boundaries were not checked |
+| Switching operating configurations of a combined cycle plant (1GT, 2GT+ST) | Yes [general] | No | Any number of configurations and transitions. Transition cost, fuel and time, minimum time and ramp by configuration | yes | Not for plants sized by LT. Does not tell which turbine has failed |
+| Fuel contracts and take-or-pay | Yes [confirmed] | No | Contract quantity, unit price, transport cost, take-or-pay quantity and payment for the unused quantity, whether spot purchase is allowed | yes | G3 |
+| Emission limits and prices | Several substances, abatement included [confirmed] | CO2 limit | Emission factors, prices, yearly limits and abatement equipment for CO2 and for SOx, NOx and dust | yes | G2 |
+| Economic retirement | In LT [general] | No (imitated by entering fixed cost) | A single investment run and LT choose how much existing plant to keep. Counts only avoidable fixed cost. By part of the MW or by unit | partly | The answer for one model period; the time of retirement is not chosen (multi-year runs are refused) |
 
-## 5. 수력
+## 5. Hydro
 
-| 기능 | PLEXOS | PyPSA | Ragnarok | 상태 | 남은 차이 |
+| Feature | PLEXOS | PyPSA | Ragnarok | Status | Remaining gap |
 |---|---|---|---|---|---|
-| 댐 여러 개의 물 흐름 (캐스케이드) | Storage·Waterway [확인] | 직접 조립해야 함 | 캐스케이드 모듈, 흐름 지연 포함 | 됨 | 신뢰도 계산은 방류가 하류로 넘어가는 것을 못 봄 |
-| 수위에 따른 효율 변화 (낙차) | 있음 [일반] | 없음 | 낙차 고정 | 없음 | |
-| 불확실한 유입에서의 물 가치 (SDDP) | 있음 [확인] | 없음 | 유입 시나리오마다 푼 MT 쌍대값의 평균, 또는 SDDP (선택) | 있음 | G8 1·2단계. SDDP는 단계마다 유입을 뽑고, 남은 물의 미래 비용을 ST 창 끝에 붙임. 불확실한 것은 유입뿐 |
+| Water flow through several dams (cascade) | Storage and Waterway [confirmed] | Must be assembled by hand | Cascade module, flow delay included | yes | The reliability calculation does not see releases passing downstream |
+| Efficiency that changes with water level (head) | Yes [general] | No | Fixed head | no | |
+| Water value with uncertain inflow (SDDP) | Yes [confirmed] | No | The average of the MT dual values solved for each inflow scenario, or SDDP (optional) | yes | G8 steps 1 and 2. SDDP draws the inflow at each stage and attaches the future cost of the remaining water to the end of the ST window. Only inflow is uncertain |
 
-## 6. 불확실성, 시장, 다른 에너지
+## 6. Uncertainty, markets, other energy
 
-| 기능 | PLEXOS | PyPSA | Ragnarok | 상태 | 남은 차이 |
+| Feature | PLEXOS | PyPSA | Ragnarok | Status | Remaining gap |
 |---|---|---|---|---|---|
-| 2단계 확률 최적화 | 있음 [확인] | 있음 | 있음, CVaR 포함 | 됨 | 체인과 함께 쓸 수 없음 |
-| 여러 단계 확률 최적화 (시나리오 나무) | 있음 [확인] | 없음 | 없음 | 없음 | |
-| 경매 시장 클리어링 | 입찰 기반 급전과 가격 [일반] | 최적화의 쌍대값이 가격. 입찰이라는 개념은 없음 | 시장 시뮬레이션에서 둘 중 선택. 쌓기: 시간마다 싼 순서로 쌓는 한 구역 경매. 경매: 후생을 가장 크게 하는 클리어링, 시간별 여러 단의 호가, 블록 호가(부분·연결·배타), 구역이나 노드, 기동비·최소출력·램프, 보전금. 예비력 상품(상향·하향)을 에너지와 함께 클리어링. 둘 다 계단형 수요 호가, 단일가·입찰가 정산, 발전사별 손익 | 일부 | 구역별 예비력 필요량, 수요 블록 호가, 흐름 기반(flow-based) 구역 용량이 없음 |
-| 과점 경쟁 | Cournot 결과 항목이 있음 [확인] | 없음 | 가격 올리기·물량 줄이기의 최선 대응 탐색, 단일 구역 | 일부 | 송전망이 있는 시장에서는 안 됨 |
-| 계약, 금융 (PPA 등) | 있음 [일반] | 없음 | PPA, 머천트, 조달, 회사별 손익 | 됨 | |
-| 가스망과 배관 저장(linepack) | 가스 모델과 전력-가스 동시 최적화 [확인], linepack [일반] | 링크·저장으로 조립 | 같음 | 일부 | 배관 압력과 linepack 전용 모형 없음 |
-| 열, 수소 | 열 저장 [확인], 수소 [일반] | 조립 가능 | P2X 모듈 (수소, 암모니아, 메탄올, e-fuel) | 됨 | |
+| Two-stage stochastic optimisation | Yes [confirmed] | Yes | Yes, CVaR included | yes | Cannot be used with the chain |
+| Multi-stage stochastic optimisation (scenario tree) | Yes [confirmed] | No | No | no | |
+| Clearing of an auction market | Bid-based dispatch and prices [general] | The dual value of the optimisation is the price. There is no notion of a bid | One of two is chosen in the market simulation. Stack: a one-zone auction that stacks from the cheapest, hour by hour. Auction: clearing that maximises welfare, hourly offers with several steps, block offers (partial, linked, exclusive), zones or nodes, start-up cost, minimum output and ramps, make-whole payments. Reserve products (up and down) are cleared together with energy. Both have stepped demand bids, uniform-price and pay-as-bid settlement, and profit and loss by generating company | partly | No reserve requirement by zone, demand block bids or flow-based zone capacity |
+| Oligopoly competition | Has Cournot result items [confirmed] | No | Best-response search over raising prices and withholding quantity, one zone | partly | Not in a market with a transmission network |
+| Contracts, finance (PPA and others) | Yes [general] | No | PPA, merchant, procurement, profit and loss by company | yes | |
+| Gas network and storage in pipelines (linepack) | Gas model and power-gas co-optimisation [confirmed], linepack [general] | Assembled from links and stores | Same | partly | No dedicated model of pipeline pressure and linepack |
+| Heat, hydrogen | Heat storage [confirmed], hydrogen [general] | Can be assembled | P2X module (hydrogen, ammonia, methanol, e-fuel) | yes | |
 
-## 7. 송전망
+## 7. Transmission network
 
-| 기능 | PLEXOS | PyPSA | Ragnarok | 상태 | 남은 차이 |
+| Feature | PLEXOS | PyPSA | Ragnarok | Status | Remaining gap |
 |---|---|---|---|---|---|
-| 직류 조류, 손실, 노드 가격 | 있음 [일반] | 있음 | 있음, 가격 분해 포함 | 됨 | |
-| N-1을 지키는 최적화 | 있음 [일반] | 있음 | 있음 | 됨 | 롤링 풀이와 함께 쓰는 것은 확인하지 않음 |
-| 위반되는 선로 제약만 나중에 추가 | 있음 [일반] | 없음 | 없음 | 없음 | 속도 기능. 계획에서 뺀 휴리스틱에 속함 |
-| 비선형 교류 조류 | 없음 (PyPSA 2018년 논문의 비교) | 있음 | 있음 | 됨 | Ragnarok 쪽이 앞섬 |
+| DC power flow, losses, nodal prices | Yes [general] | Yes | Yes, price breakdown included | yes | |
+| Optimisation that keeps to N-1 | Yes [general] | Yes | Yes | yes | Use with rolling solves was not checked |
+| Adding only the violated line constraints afterwards | Yes [general] | No | No | no | A speed feature. Belongs to the heuristics taken out of the plan |
+| Non-linear AC power flow | No (comparison in the PyPSA paper of 2018) | Yes | Yes | yes | Ragnarok is ahead |
 
-## 8. 업그레이드 계획 (G1~G10)
+## 8. Upgrade plan (G1–G10)
 
-2026-12-17에 방법만 정한 것. 시작한 것은 없음. 항목 하나가 서브세션 하나 이상이고, 화면과 MCP를 함께 만듦. 아래에 나오는 수치(응답 시간, 블록 수, 시나리오 수 등)는 모두 모듈 설정으로 둠.
-진행 상태는 [STATUS.md](STATUS.md) 2절에 적음.
+The methods were decided on 2026-12-17; the table says which items are done. One item is one or more sub-sessions, and the screens and MCP are built together. All the numbers that appear below (response time, number of blocks, number of scenarios and so on) are module settings.
+Progress is written in section 2 of [STATUS.md](STATUS.md).
 
-| # | 항목 | 방법 | 이미 있는 것 | 확인 방법 | 크기 | 앞서 필요한 것 |
+| # | Item | Method | Already there | How to check | Size | Needed first |
 |---|---|---|---|---|---|---|
-| G1 | 발전기 부분 고장 (완료) | 고장 표본에 "일부 출력" 상태를 더함 (정상 / 일부 / 정지). 상태마다 확률, 남는 출력 비율, 복구 시간. PASA와 ST가 같은 표본을 씀 | 강제정지 표본, 적정성 계산 | 한 발전기의 상태별 시간 비율이 입력과 같음. 부분 상태를 끄면 지금과 같은 결과 | 작음 | 없음 |
-| G2 | SOx·NOx·먼지 (완료) | 물질마다 배출계수, 가격, 한도. CO2용 코드를 물질 목록으로 일반화. 저감 설비는 배출 감소율, 변동비, 효율 손실로 표현. 식은 [ALGORITHM.md](ALGORITHM.md#pollutants-sox-nox-dust) | 배출 집계, 탄소가격, 기간 예산, 체인의 한도 나누기 | 손으로 푼 2발전기 문제. CO2만 있으면 지금과 같은 결과 | 작음~중간 | 없음 |
-| G3 | 연료 계약과 의무 인수 (완료) | 연료마다 계약 물량과 의무량. 연간 사용량이 의무량보다 모자라면 그만큼 값을 냄(모자란 양을 변수로 둠). 계약 물량을 넘으면 다른 가격(현물). 운송비와 물량별 가격도 여기서. MT가 연간 물량을 나누고 ST가 따라감. 식은 [ALGORITHM.md](ALGORITHM.md#fuel-contracts-and-take-or-pay) | 연료비 모듈, 기간 예산, MT 계획의 `target` / `price` | 의무량이 걸릴 때와 안 걸릴 때를 손으로 푼 답과 비교. 체인에서 부분의 합이 전체와 같음 | 중간 | 없음 |
-| G4 | 예비력 여러 상품 (완료) | 상품마다 방향(올림·내림), 요구량, 응답 시간, 지속 시간. 올림은 남은 용량, 내림은 최소출력까지의 여유, 둘 다 응답 시간 안의 램프 이내. 한 발전기의 같은 여유를 두 상품이 겹쳐 쓰지 못하게 함. 요구량에 풍력·태양광 예측 오차 항을 둘 수 있음 | 예비력 모듈 (올림 한 종류, 양수·배터리 포함) | 손으로 푼 3발전기 문제의 예비력 가격. 상품 하나면 지금과 같은 결과. MT와 ST에서 함께 풀리는지 | 중간 | 예비력 모듈이 체인 단계에서 도는지 먼저 확인 |
-| G5 | 실행 중 MT 계획 갱신 (완료) | ST가 몇 개의 창을 지날 때마다, 또는 고장으로 계획에서 벗어날 때, 남은 기간의 MT를 지금 상태(남은 한도, 저장 수위, 고장)에서 다시 풀어 계획을 바꿈 | MT, 롤링 풀이, 강제정지 표본 | 모델 S의 강제정지 손실(`hard` 6.8 %)이 줄어드는지: 창마다 갱신하면 5.9 %, `target`은 29.4 → 8.0 % | 중간 | 없음 |
-| G6 | 하루 전 / 실시간 (완료, 하루 전 클리어링은 비용 최소화) | 아래 8.1 | ST 롤링 풀이, MT 계획 | 예측이 정확하면 지금의 ST와 같은 결과. 오차가 있으면 비용이 그보다 크거나 같음 (정확한 조건은 [ALGORITHM.md](ALGORITHM.md#day-ahead-and-real-time)) | 큼 | G4. G5와 "상태를 넘겨 다시 풀기"를 함께 씀 |
-| G7 | PASA의 송전 제약 (완료) | 모선을 5~10개 안팎의 지역으로 묶음. 지역 묶음마다 "수요 − 공급 − 들어올 수 있는 양"을 계산해 가장 큰 값을 그 시간의 부족량으로 함(최대유량-최소절단). 지역 n개면 묶음이 2^n개라 최적화 없이 표본을 빠르게 처리함. 직류 조류의 전압각 조건은 무시하므로 부족량의 아래쪽 근사임 | PASA 표본, 군집화 | 지역 사이 용량이 무한이면 지금과 같음. 작은 사례는 최적화로 푼 부족량과 비교 | 중간~큼 | G1 뒤가 나음 (같은 표본 코드) |
-| G8 | 물 가치 (1·2단계 완료) | 1단계: 유입 시나리오 여러 개로 MT를 풀어 물 가치의 평균을 ST에 줌. 2단계: 주 단위로 "남은 물의 미래 가치"를 꺾은선으로 만들어(SDDP) ST 창 끝에 붙임. 여러 단계 확률 최적화는 2단계와 같은 틀이라 따로 만들지 않음 | MT 쌍대값, `price` 방식, 2단계 확률 최적화 | 시나리오가 하나면 지금의 MT와 같음(확인), 같은 시나리오 둘은 하나와 같음(확인), 가뭄·보통·홍수를 손으로 푼 값과 같음(확인). 작은 문제에서 SDDP의 하한과 첫 결정이 시나리오 나무를 통째로 푼 답과 0.1 % 안에서 같음(확인) | 1단계 중간, 2단계 큼 | - |
-| G9 | 복합화력 운전 구성 전환 (완료) | 링크 하나에 구성마다, 전환마다 0/1 변수를 둠. 가상 발전기 여러 대로 나누지 않으므로 용량·배출·예비력을 겹쳐 세지 않음. 식은 [ALGORITHM.md](ALGORITHM.md#operating-configurations-of-a-combined-cycle-plant) | 플랜트 모듈, 기동정지 | 구성이 하나면 지금과 같음(확인). 전환이 이득인 문제와 아닌 문제, 최소 시간, 램프, 창 경계를 모든 경로를 세어 비교(확인) | 중간 | 쓸 발전기의 구성별 자료 |
-| G10 | 경매 클리어링 엔진 (완료) | 아래 8.2. 식은 [ALGORITHM.md](ALGORITHM.md#auction-clearing) | 시장 시뮬레이션, 전략적 입찰, 노드 가격 분해 | 블록과 구역이 없으면 지금의 쌓기 방식과 같은 가격. 작은 블록 호가 문제는 모든 조합을 세어 비교 | 중간~큼 | G4 (예비력 동시 입찰, 완료) |
+| G1 | Partial generator outages (done) | Add a "partial output" state to the outage samples (normal / partial / out). For each state a probability, the share of output left and the repair time. PASA and ST use the same samples | Forced outage samples, adequacy calculation | The share of time a generator spends in each state equals the input. With the partial state off, same result as now | Small | None |
+| G2 | SOx, NOx, dust (done) | Emission factor, price and limit for each substance. The CO2 code is generalised to a list of substances. Abatement equipment is described by emission reduction rate, variable cost and efficiency loss. Equations in [ALGORITHM.md](ALGORITHM.md#pollutants-sox-nox-dust) | Emission totals, carbon price, period budgets, the chain's splitting of limits | A 2-generator problem solved by hand. With CO2 only, same result as now | Small to medium | None |
+| G3 | Fuel contracts and take-or-pay (done) | Contract quantity and take-or-pay quantity for each fuel. If yearly use is below the take-or-pay quantity, the difference is paid for (the shortfall is a variable). Above the contract quantity another price applies (spot). Transport cost and price by quantity are also here. MT splits the yearly quantity and ST follows. Equations in [ALGORITHM.md](ALGORITHM.md#fuel-contracts-and-take-or-pay) | Fuel cost module, period budgets, `target` / `price` of the MT plan | Compared with hand solutions where the take-or-pay quantity binds and where it does not. In the chain, the parts add up to the whole | Medium | None |
+| G4 | Several reserve products (done) | Direction (up, down), requirement, response time and duration for each product. Up is the remaining capacity, down is the room to minimum output, both within the ramp in the response time. Two products cannot use the same room of one generator twice. The requirement can have a term for wind and solar forecast errors | Reserve module (up only, pumped hydro and batteries included) | Reserve prices of a 3-generator problem solved by hand. With one product, same result as now. Whether it is solved together in MT and ST | Medium | First check that the reserve module runs in the chain stages |
+| G5 | Updating the MT plan during a run (done) | Every few windows of ST, or when an outage takes it off the plan, the MT of the remaining horizon is solved again from the current state (remaining limits, storage levels, outages) and the plan is replaced | MT, rolling solve, forced outage samples | Whether the forced outage loss of model S (`hard` 6.8 %) shrinks: updated every window it is 5.9 %, and `target` goes 29.4 → 8.0 % | Medium | None |
+| G6 | Day-ahead / real time (done, day-ahead clearing minimises cost) | 8.1 below | ST rolling solve, MT plan | With an exact forecast, same result as today's ST. With errors, the cost is greater or equal (exact conditions in [ALGORITHM.md](ALGORITHM.md#day-ahead-and-real-time)) | Large | G4. Shares with G5 the solving again from a state passed on |
+| G7 | Transmission limits in PASA (done) | Buses are grouped into about 5–10 regions. For each set of regions, "demand − supply − what can come in" is calculated, and the largest value is the shortfall of that hour (max-flow min-cut). With n regions there are 2^n sets, so samples are processed fast without optimisation. The voltage angle condition of DC power flow is ignored, so it is an approximation from below of the shortfall | PASA samples, clustering | With unlimited capacity between regions, same as now. Small cases are compared with the shortfall solved by optimisation | Medium to large | Better after G1 (same sample code) |
+| G8 | Water values (steps 1 and 2 done) | Step 1: solve MT with several inflow scenarios and give ST the average water value. Step 2: build the future value of the remaining water week by week as a piecewise linear function (SDDP) and attach it to the end of the ST window. Multi-stage stochastic optimisation has the same frame as step 2, so it is not built separately | MT dual values, the `price` way, two-stage stochastic optimisation | With one scenario, same as today's MT (confirmed); two equal scenarios equal one (confirmed); drought, normal and flood equal the values solved by hand (confirmed). On a small problem, the SDDP lower bound and first decision equal the answer of the whole scenario tree within 0.1 % (confirmed) | Step 1 medium, step 2 large | - |
+| G9 | Switching operating configurations of a combined cycle plant (done) | One link has a 0/1 variable for each configuration and each transition. It is not split into several virtual generators, so capacity, emissions and reserve are not counted twice. Equations in [ALGORITHM.md](ALGORITHM.md#operating-configurations-of-a-combined-cycle-plant) | Plant module, unit commitment | With one configuration, same as now (confirmed). Problems where switching pays and where it does not, minimum times, ramps and window boundaries compared by counting every path (confirmed) | Medium | Data by configuration for the generators to be used |
+| G10 | Auction clearing engine (done) | 8.2 below. Equations in [ALGORITHM.md](ALGORITHM.md#auction-clearing) | Market simulation, strategic bidding, nodal price breakdown | Without blocks and zones, same price as today's stack. Small block offer problems compared by counting every combination | Medium to large | G4 (reserve bid together, done) |
 
-### 8.1 G6: 하루 전 / 실시간의 구조
+### 8.1 G6: structure of day-ahead / real time
 
-시간을 진행시키는 바깥은 시뮬레이션이고, 매 단계 안은 최적화임.
+The outside, which moves time forward, is a simulation, and the inside of each step is an optimisation.
 
-1. **하루 전**: 예측한 수요와 풍력·태양광으로 하루(와 앞보기)를 최적화해 기동정지와 예비력을 정함.
-2. **실시간**: 실제 값을 넣고 짧은 간격으로 다시 최적화함. 느린 발전기의 기동은 하루 전 결정에 묶이고, 출력, 저장장치, 빠른 발전기만 바뀜. 잡아 둔 예비력을 여기서 씀.
-3. 하루가 끝나면 실제 저장 수위와 발전기 상태를 다음 날의 하루 전에 넘김.
+1. **Day-ahead**: optimise the day (and a look-ahead) with the forecast demand, wind and solar, and set the unit commitment and reserve.
+2. **Real time**: put in the actual values and optimise again at short intervals. The starts of slow generators are bound by the day-ahead decision; only output, storage and fast generators change. The reserve that was held is used here.
+3. At the end of the day, the actual storage levels and generator states are passed to the day-ahead of the next day.
 
-- 1년 전체 최적화는 이 안에서 쓰지 않음. 미래를 모르는 것이 이 실행의 목적이기 때문. MT가 주는 연간 한도와 저장 계획은 그대로 쓰고, 미래를 다 아는 전체 풀이는 비교 기준으로만 씀.
-- 예측: 모델에 예측 시계열을 적거나, 오차 모형에서 표본을 뽑음(시드 고정).
-- 정산: 하루 전 물량은 하루 전 가격으로, 실시간 차이는 실시간 가격으로.
-- 하루 전 단계의 클리어링은 G10의 엔진을 씀. 호가가 비용과 같으면 비용 최소화와 같은 결과.
+- Optimisation of the whole year is not used in here, because not knowing the future is the purpose of this run. The yearly limits and storage plans from MT are used as they are, and the whole solve that knows the full future is used only as a standard to compare with.
+- Forecast: a forecast series is written in the model, or samples are drawn from an error model (fixed seed).
+- Settlement: day-ahead quantities at the day-ahead price, real-time differences at the real-time price.
+- Clearing in the day-ahead stage uses the engine of G10. If offers equal costs, the result is the same as cost minimisation.
 
-### 8.2 G10: 경매 클리어링 엔진의 구조
+### 8.2 G10: structure of the auction clearing engine
 
-지금 것은 시간마다 싼 순서로 쌓는 계산이라 시간이나 구역이 얽힌 호가를 다룰 수 없음. 클리어링을 "수요 호가 − 공급 호가"의 합(사회적 후생)을 가장 크게 하는 최적화로 바꿈.
+Today's method stacks from the cheapest, hour by hour, so it cannot handle offers that link hours or zones. Clearing is changed to an optimisation that maximises the sum of "demand bids − supply offers" (social welfare).
 
-1. **호가**: 발전기마다 시간별 여러 단의 가격·물량. 블록 호가(여러 시간을 통째로 받거나 거절), 연결·배타 블록. 호가를 안 적으면 비용(연료비 모듈 포함)에서 만듦.
-2. **망**: 한 구역, 구역 사이 용량, 노드 중 선택.
-3. **운전 제약**: 기동비·최소출력·램프를 클리어링 안에 넣을지 선택.
-4. **가격**: 블록과 기동은 켜고 끄는 결정이라 쌍대값이 바로 나오지 않음. 결정을 고정하고 다시 풀어 시간·구역별 가격을 얻음.
-5. **예비력**: 예비력 모듈의 상품을 같은 문제에서 함께 받음. 호가를 안 적으면 보유 비용(비어 있으면 0). 가격에는 예비력 때문에 포기한 에너지 이익이 들어감.
-6. **정산**: 단일가, 입찰가, 그리고 가격만으로 비용을 못 건진 발전기의 보전금(make-whole). 예비력 수입도 포함. 손해 보는 블록이 생기면 표시하거나 다시 품.
+1. **Offers**: several steps of price and quantity for each generator and hour. Block offers (several hours accepted or rejected as a whole), linked and exclusive blocks. If no offer is written, it is made from cost (fuel cost module included).
+2. **Network**: choose from one zone, capacity between zones, or nodes.
+3. **Operating constraints**: choose whether to put start-up cost, minimum output and ramps inside the clearing.
+4. **Prices**: blocks and starts are on/off decisions, so dual values do not come out directly. The decisions are fixed and it is solved again to get prices by hour and zone.
+5. **Reserve**: the products of the reserve module are accepted in the same problem. If no offer is written, the holding cost is used (0 if empty). The price includes the energy profit given up for reserve.
+6. **Settlement**: uniform price, pay-as-bid, and a make-whole payment for generators that could not recover their cost from prices alone. Reserve income is included. If a block makes a loss, it is marked or solved again.
 
-지금의 쌓기 방식은 빠른 선택지로 남김. 특정 시장의 규칙은 엔진에 박아 넣지 않고 위 선택지의 조합으로 만듦. 시장별 규칙은 만들 때 공식 문서로 확인해야 함.
+Today's stack stays as the fast option. The rules of a particular market are not fixed in the engine; they are made by combining the options above. The rules of each market must be confirmed in official documents when they are built.
 
-### 8.3 순서
+### 8.3 Order
 
-G1, G2 → G3 → G4 → G5 → G10 → G6 → G7 → G8 1단계 → G8 2단계, G9. 모두 완료.
+G1, G2 → G3 → G4 → G5 → G10 → G6 → G7 → G8 step 1 → G8 step 2, G9. All done.
 
-- 작고 다른 것에 기대지 않는 G1, G2를 먼저.
-- G4가 G6보다 앞: 하루 전에 잡아 둔 예비력을 실시간에 쓰는 것이 G6의 핵심.
-- G10이 G6보다 앞: 하루 전 시장과 실시간 시장이 이 엔진을 씀.
-- G5가 G6보다 앞: 둘 다 "지금 상태에서 다시 풀기"가 필요하고 G5가 더 작음.
-- 연료 장기계약이 크거나 수요가 한곳에 몰린 계통이면 G3과 G7을 앞당길 이유가 있음.
+- G1 and G2 first, as they are small and do not rely on anything else.
+- G4 before G6: using in real time the reserve held day-ahead is the core of G6.
+- G10 before G6: the day-ahead and real-time markets use this engine.
+- G5 before G6: both need solving again from the current state, and G5 is smaller.
+- For a system with large long-term fuel contracts or demand concentrated in one place, there is a reason to bring G3 and G7 forward.
 
-### 8.4 계획에 넣지 않은 것
+### 8.4 Not in the plan
 
-낙차 효과, 부하지속곡선 LT, 관성 제약, LT의 폐지 시점 선택, 배관 linepack, 송전망이 있는 과점 경쟁. 필요해지면 다시 봄.
+Head effect, LT with a load duration curve, inertia constraints, choosing the time of retirement in LT, pipeline linepack, oligopoly competition with a transmission network. Looked at again if needed.
 
-## 9. 출처 (PLEXOS [확인] 항목)
+## 9. Sources (PLEXOS [confirmed] items)
 
 - [LT Plan Class](https://portal.energyexemplar.com/help/plexos/Main.LTPLan.html), [LT Plan - Ancillary Services](https://portal.energyexemplar.com/help/plexos/Main.LTPlan11.html)
 - [PASA Class](https://portal.energyexemplar.com/help/plexos/Main.PASA.html), [MT Schedule Class](https://portal.energyexemplar.com/help/plexos/Main.MTSchedule.html), [ST Schedule Class](https://portal.energyexemplar.com/help/plexos/Main.STSchedule.html)
 - [Model Class](https://portal.energyexemplar.com/help/plexos/Main.Model.html), [6.206 Release Notes](https://portal.energyexemplar.com/help/robotest/Main.6206.html) (Interleaved)
-- [Unit Commitment](https://portal.energyexemplar.com/help/plexos/Article.UnitCommitment.html), [6.202 Release Notes](https://portal.energyexemplar.com/help/robotest/Main.6202.html) (단계별 열소비율 상세도)
-- [6.300 Release Notes](https://portal.energyexemplar.com/help/robotest/Main.6300.html) (가스, 여러 단계 확률 최적화, 열 저장), [8.300 Release Notes](https://portal.energyexemplar.com/help/robotest/Main.8300.html) (시나리오 나무)
-- [Output List](https://portal.energyexemplar.com/unified-help/plexos-cloud/assets/docs/PLEXOS%20Output%20List%20for%20In%20AppReporting.pdf) (예비력 상품, 의무 인수, 배출, Cournot)
-- [Power Core Certification Course Catalog](http://portal.energyexemplar.com/help/walkme//xPert/xPert/PLEXOS%20Power%20Core%20Certification%20Course%20Catalog%20(2).pdf) (연료 가격과 운송비)
-- [Stochastic Hydro Optimization](https://portal.energyexemplar.com/unified-help/plexos-desktop/assets/docs/PLEXOS_Stochastic_Hydro_Optimization_V01.pdf) (SDDP, Storage와 Waterway)
-- [PyPSA 논문, arXiv 1707.09913](https://arxiv.org/pdf/1707.09913) (비선형 조류 비교)
+- [Unit Commitment](https://portal.energyexemplar.com/help/plexos/Article.UnitCommitment.html), [6.202 Release Notes](https://portal.energyexemplar.com/help/robotest/Main.6202.html) (heat rate detail by stage)
+- [6.300 Release Notes](https://portal.energyexemplar.com/help/robotest/Main.6300.html) (gas, multi-stage stochastic optimisation, heat storage), [8.300 Release Notes](https://portal.energyexemplar.com/help/robotest/Main.8300.html) (scenario tree)
+- [Output List](https://portal.energyexemplar.com/unified-help/plexos-cloud/assets/docs/PLEXOS%20Output%20List%20for%20In%20AppReporting.pdf) (reserve products, take-or-pay, emissions, Cournot)
+- [Power Core Certification Course Catalog](http://portal.energyexemplar.com/help/walkme//xPert/xPert/PLEXOS%20Power%20Core%20Certification%20Course%20Catalog%20(2).pdf) (fuel price and transport cost)
+- [Stochastic Hydro Optimization](https://portal.energyexemplar.com/unified-help/plexos-desktop/assets/docs/PLEXOS_Stochastic_Hydro_Optimization_V01.pdf) (SDDP, Storage and Waterway)
+- [PyPSA paper, arXiv 1707.09913](https://arxiv.org/pdf/1707.09913) (comparison of non-linear power flow)
 
-문서는 검색 결과의 요약으로 읽었고, 일부는 옛 버전의 릴리스 노트임. 계약이나 구매 판단에 쓰려면 현재 버전 문서로 다시 확인해야 함.
+The documents were read as summaries in search results, and some are release notes of old versions. Before using this for a contract or purchase decision, confirm it again in the documents of the current version.

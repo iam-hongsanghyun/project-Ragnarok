@@ -1,508 +1,508 @@
-# 구상: 최적화를 기준선으로 가진 전력시장 시뮬레이션
+# Concept: a power market simulation with optimisation as its baseline
 
-2026-12-23. 0가 단계(주고받는 표와 가상 예시)를 [market-exchange.md](market-exchange.md)에 정했다. 프로그램은 시작하지 않았다. 제도와 자료에 관한 내용 중 확인하지 않은 것은 [11. 확인할 것](#11-확인할-것)에 모았다.
+2026-12-23. Stage 0a (the tables that are exchanged and an invented example) is set out in [market-exchange.md](market-exchange.md). The module set `market` is being built from it. Statements about rules and data that have not been checked are gathered in [11. To check](#11-to-check).
 
-## 1. 요약
+## 1. Summary
 
-지금의 Ragnarok은 한 주체가 앞날을 알고 전체 비용을 최소로 만든다. 현실에서는 여러 주체가 각자의 목표로, 앞날을 모른 채, 제도와 자금 사정 안에서 결정한다. 이 구상은 그 결정들을 해마다, 날마다 이어서 시뮬레이션하고, 최적화는 그 안의 부품과 비교 기준으로 쓴다.
+Today's Ragnarok has one actor that knows the future and makes the total cost as small as possible. In reality many actors decide, each with its own goal, without knowing the future, within the rules and the money they have. This concept simulates those decisions one after another, year by year and day by day, and uses optimisation as a part inside it and as the standard to compare with.
 
-같은 계통 자료를 세 방식으로 돌려 비교한다.
+The same system data is run in three ways and compared.
 
-| 방식 | 투자 결정 | 답하는 질문 |
+| Way | Investment decision | Question it answers |
 |---|---|---|
-| 1. 전 기간 최적화 | 앞날을 모두 알고 한꺼번에 | 이상적으로 가장 싼 경로 |
-| 2. 순차 최적화 | 해마다 그때까지의 정보로 | 앞날을 모를 때의 최소 비용 |
-| 3. 주체별 시뮬레이션 | 해마다 각 주체가 자기 수익과 자금으로 | 실제로 무슨 일이 벌어지는가 |
+| 1. Whole-horizon optimisation | All at once, knowing the whole future | The cheapest path in the ideal case |
+| 2. Sequential optimisation | Each year, with the information up to then | The least cost when the future is not known |
+| 3. Simulation by actor | Each year, each actor with its own returns and money | What really happens |
 
-1과 2의 차이는 **앞날을 모르는 비용**이고, 2와 3의 차이는 **자금, 제도, 각자의 이해 때문에 생기는 비용**이다. 정책은 3을 2에 얼마나 가깝게 만드는지로 비교할 수 있다.
+The difference between 1 and 2 is the **cost of not knowing the future**. The difference between 2 and 3 is the **cost that comes from money, rules and each actor's own interest**. A policy can be judged by how close it brings 3 to 2.
 
-답하려는 연구 질문은 셋이다.
+There are three research questions to answer.
 
-1. 각 정책은 어떤 경로로 기술별 WACC를 얼마나 바꾸는가.
-2. 그 결과 발전, 저장, 송전 투자와 배출은 어떻게 달라지는가.
-3. 줄어든 금융비용은 실제 절감인가, 정부, 전기 판매자, 소비자에게 옮겨 간 위험인가.
+1. By which path, and by how much, does each policy change the WACC of each technology?
+2. As a result, how do investment in generation, storage and transmission, and emissions, change?
+3. Is the lower financing cost a real saving, or a risk moved to the government, the seller and the consumers?
 
-## 2. 정한 방향
+## 2. Directions decided
 
-논의에서 정해진 것이다.
+These were settled in discussion.
 
-- **만드는 것은 숫자가 아니라 프레임워크다.** 주체, 결정, 규칙, 상태, 장부와 그 연결을 만든다. 비용, 금리, 보상 여부, 예측 오차 같은 값은 모두 사용자가 넣는 입력이고, 도구가 값을 지어내지 않는다. 비어 있으면 무엇이 비었는지 알린다.
-- 주체, 프로젝트, 정책 수단, 시장 규칙은 개수와 종류를 정해 두지 않고 더하거나 바꿀 수 있게 한다. 특정 나라의 제도와 회사는 코드, 열 이름, 기본값, 문구에 넣지 않는다. K0~K7은 그 위에 올리는 예시 정책 묶음이다.
-- 프레임워크는 답을 아는 작은 가상 사례로 검증한다. 실제 자료로 하는 과거 재현은 실제 사례를 믿을 수 있는지 보는 별도의 일이다.
-- LT, MT, ST마다 시스템이 아니라 각 주체가 결정한다.
-- LT는 연간으로 본다. 자세해도 월간까지다. **투자 결정도 매년 한다.**
-- 되먹임에는 시간차가 있다. 같은 해의 균형을 찾는 반복 계산이 아니다. 순차 투자가 기본이고 전 기간 최적화는 비교용이다.
-- 정책을 최적화하지 않는다. 정책 묶음(K0~K7)을 각각 시행한 결과를 비교한다.
-- ST에서 발전사는 전력망을 고려하지 않는다. 망은 계통운영자와 송전망 소유자의 몫이다.
-- MT는 월간으로 보고, 각 발전사가 어느 발전기를 언제 정비할지 정한다.
-- ST는 하루 단위로 돌고, 하루가 끝날 때마다 상태를 갱신한다. 1년을 한꺼번에 풀지 않는다.
-- 연간 최소 발전량 같은 제약은 없애거나, 계통운영자 등 주인이 있는 규칙으로 바꾼다.
-- 하루 전 시장에서 계통운영자가 최소한 필요한 제약발전을 정하고, 그 위에 장기 계획이 있다.
-- 기존 발전사뿐 아니라 새로 들어오는 발전사도 있다.
-- 지난 결과를 보고 각 기업의 운영 방법이 바뀔 수 있다.
-- **입지가 중요하고, 비용은 프로젝트마다 다르다.** 같은 기술이라도 전국 평균 단가 하나를 쓰지 않는다.
-- 투자는 준공할 해의 전망으로 정하고, 이미 건설 중인 설비를 넣는다.
-- 송전망 소유, 전기 판매, 다른 회사의 모회사는 어느 주체에나 줄 수 있는 역할이다. 한 주체가 여럿을 맡으면 판매 손실이 송전 투자 여력으로 이어진다. 특정 주체만의 장부나 규칙은 두지 않는다.
-- 전 기간 최적화, 매년 순차 최적화, 주체별 시뮬레이션의 세 방식을 비교한다.
-- 접속비는 한 곳에서만 센다.
-- **Ragnarok이 가운데에 있고, mago와 PyPSA는 서로 모른다.** 주체의 결정은 매일 하는 것까지 모두 mago가, 급전은 PyPSA가 맡는다. 숫자는 전부 Ragnarok에 있다.
-- 프레임워크를 먼저 만들고, 실제 사례를 올릴 때 과거 1~2년을 재현해 패턴을 본 뒤 각자의 규칙을 넣는다.
+- **What is built is a framework, not numbers.** It builds actors, decisions, rules, states, accounts and the links between them. Values such as costs, interest rates, whether compensation is paid, and forecast errors are all inputs from the user; the tool does not make values up. If something is empty, it says what is empty.
+- Actors, projects, policy instruments and market rules can be added or changed; their number and kinds are not fixed. No particular country's rules or companies go into code, column names, defaults or wording. K0–K7 are an example set of policies placed on top.
+- The framework is verified with small invented cases whose answer is known. Reproducing the past with real data is a separate job that shows whether a real case can be trusted.
+- In LT, MT and ST, each actor decides, not the system.
+- LT is yearly. At most it is monthly. **Investment decisions are also made every year.**
+- Feedback has a time lag. It is not an iteration that looks for an equilibrium within the same year. Sequential investment is the default, and whole-horizon optimisation is for comparison.
+- Policies are not optimised. The results of carrying out each policy set (K0–K7) are compared.
+- In ST, generating companies do not consider the network. The network is the job of the system operator and the line owner.
+- MT is monthly, and each generating company decides which generator to maintain and when.
+- ST runs one day at a time and updates the state at the end of each day. A year is not solved in one go.
+- Constraints such as a minimum yearly output are removed, or turned into rules that have an owner, such as the system operator.
+- In the day-ahead market the system operator sets the least constrained running that is needed, and the long-term plan sits above that.
+- There are not only existing generating companies but also new ones entering.
+- Each company's way of operating can change after it sees past results.
+- **Location matters, and cost differs by project.** Even for the same technology, no single national average unit cost is used.
+- Investment is decided on the outlook for the year of completion, and plant already under construction is included.
+- Owning the lines, selling electricity and being the parent of another company are roles that any actor can be given. If one actor holds several, a loss on sales carries over to its room for transmission investment. There are no accounts or rules for one particular actor only.
+- Three ways are compared: whole-horizon optimisation, yearly sequential optimisation, and simulation by actor.
+- Connection cost is counted in one place only.
+- **Ragnarok is in the middle, and mago and PyPSA do not know each other.** mago makes all of the actors' decisions, including the daily ones, and PyPSA does the dispatch. All numbers are in Ragnarok.
+- The framework is built first. When a real case is put on it, the past 1–2 years are reproduced to see the patterns, and then each actor's rules are added.
 
-## 3. 전체 구조
+## 3. Overall structure
 
-### 단계의 순서
+### Order of the stages
 
-> LT(매년) → PASA → MT(매월) → PASA → ST(매일: 하루 전 시장, 필요하면 당일 조정, 정산)
+> LT (every year) → PASA → MT (every month) → PASA → ST (every day: day-ahead market, same-day adjustment if needed, settlement)
 
-하루 전 시장은 ST 다음의 단계가 아니라 ST 안에서 매일 도는 시장이다.
+The day-ahead market is not a stage after ST. It is a market that runs every day inside ST.
 
-### 정보가 오가는 길
+### How information travels
 
 ```
-사용자 -> Ragnarok -- 전력 팩 --> mago     주체의 결정 (투자, 폐지, 정비, 입찰, 수요)
-                  <-- 전력 팩 --
-          Ragnarok -------------> PyPSA    ST 급전 (공급 최적화)
-                  <-------------           발전량, 가격, 제약발전
+User -> Ragnarok -- power pack --> mago     actors' decisions (investment, retirement, maintenance, bids, demand)
+                 <-- power pack --
+        Ragnarok ----------------> PyPSA    ST dispatch (supply optimisation)
+                 <----------------          output, prices, constrained running
 ```
 
-| 때 | mago에서 받는 것 | PyPSA에서 받는 것 | Ragnarok이 하는 것 |
+| When | Received from mago | Received from PyPSA | What Ragnarok does |
 |---|---|---|---|
-| 연초 | 투자, 폐지, 진입, 사업장과 연간 수요 | 비교용 실행에서만 투자 최적화 | 금융 계산, 준공 처리 |
-| 매월 | 정비, 연료, 월별 수요 | | PASA로 공급 여력 확인 |
-| 매일 | 수요, 가용 물량이나 입찰 | 급전, 제약발전 | 시장 규칙으로 SMP, 정산, 상태 저장 |
-| 연말 | | | 장부 맞추기, 다음 해로 넘길 상태 |
+| Start of year | Investment, retirement, entry, sites and yearly demand | Investment optimisation, only in comparison runs | Finance calculation, completion of plant |
+| Every month | Maintenance, fuel, monthly demand | | Checks supply margin with PASA |
+| Every day | Demand, available quantity or bids | Dispatch, constrained running | SMP by the market rules, settlement, saving the state |
+| End of year | | | Balancing the accounts, the state to pass to the next year |
 
-사용자는 Ragnarok에서 한 번 실행한다. 왕복은 Ragnarok이 하고, 결과도 Ragnarok 화면과 MCP에서 본다. PyPSA의 잠재가격을 그대로 SMP로 쓰지 않는다. SMP는 시장 규칙으로 계산한다.
+The user runs it once in Ragnarok. Ragnarok makes the round trips, and the results are also seen in the Ragnarok screens and MCP. PyPSA's shadow price is not used as the SMP as it is. The SMP is calculated by the market rules.
 
-### 세 주기
+### Three cycles
 
-| 단계 | 주기 | 결정 | 넘겨주는 것 |
+| Stage | Cycle | Decision | What it passes on |
 |---|---|---|---|
-| 상위 계획 | 정부가 고칠 때 | 장기 계획의 설비 목표와 폐지 일정, 송전 계획, 제도 | 목표, 허가와 입찰 물량, 규칙 |
-| LT | 연간 | 투자, 교체, 폐지, 진입, 퇴출 | 그해 설비, 새 송전선, 계약 물량 |
-| PASA | LT 뒤, MT 뒤 | 공급 여력 확인. 안정적이면 통과 | 부족하면 용량 확보, 폐지 연기, 정비 조정 |
-| MT | 월간 | 정비 시기, 연료 계약, 물과 배출 한도의 배분 | 정비 일정, 월별 배분, 물 가치 |
-| ST | 하루 단위 결정, 시간별 계산 | 가용 물량(또는 입찰), 제약발전, 낙찰 | 가격, 발전량, 회사별 손익, 갱신된 상태 |
+| Upper plan | When the government revises it | Capacity targets and retirement schedule of the long-term plan, transmission plan, rules | Targets, permitted and tendered quantities, rules |
+| LT | Yearly | Investment, replacement, retirement, entry, exit | That year's plant, new lines, contracted quantities |
+| PASA | After LT, after MT | Checks supply margin. Passes if it is stable | If short: securing capacity, delaying retirement, adjusting maintenance |
+| MT | Monthly | Maintenance timing, fuel contracts, sharing out water and emission limits | Maintenance schedule, monthly shares, water value |
+| ST | Decisions by day, calculation by hour | Available quantity (or bids), constrained running, awards | Prices, output, profit and loss by company, the updated state |
 
-PASA는 MT 뒤에 한 번 더 본다. 정비가 공급 여력을 바꾸기 때문이다.
+PASA is checked once more after MT, because maintenance changes the supply margin.
 
-### 하루의 흐름
+### The course of a day
 
-1. 전날 상태를 이어받는다: 켜진 발전기와 켜진 시간, 마지막 출력, 저장량, 남은 약정과 한도.
-2. 각 주체가 예측을 보고 가용 물량(가격입찰제라면 가격도)을 낸다.
-3. 계통운영자가 제약발전을 정한다.
-4. 시장을 청산한다.
-5. 선택: 실제 날씨, 고장, 수요로 당일 급전을 다시 맞춘다. 예측 오차의 비용을 볼 때만 필요하다.
-6. 정산하고 회사별 손익을 계산한다.
-7. 상태와 잔고, 예측을 갱신하고 다음 날로 간다.
+1. Take over the state of the day before: which generators are on and for how long, last output, stored energy, remaining commitments and limits.
+2. Each actor looks at the forecast and submits its available quantity (and a price too, under a price-bidding market).
+3. The system operator sets the constrained running.
+4. The market is cleared.
+5. Optional: same-day dispatch is matched again to real weather, outages and demand. This is needed only to see the cost of forecast errors.
+6. Settle, and calculate profit and loss by company.
+7. Update states, balances and forecasts, and go to the next day.
 
-딱 24시간만 풀면 저장설비가 자정까지 다 방전하고, 밤에 끈 발전기를 아침에 못 켠다. 그래서 36~48시간을 풀고 앞의 24시간만 확정한다. 더 긴 저장은 MT에서 받은 물 가치를 하루의 끝에 붙인다.
+If exactly 24 hours are solved, storage empties itself by midnight, and generators switched off at night cannot start in the morning. So 36–48 hours are solved and only the first 24 are fixed. For longer storage, the water value from MT is attached to the end of the day.
 
-### 한 해의 흐름
+### The course of a year
 
-매년 같은 순서를 밟고, 연말 상태를 다음 해로 넘긴다.
+Every year follows the same order, and the end-of-year state is passed to the next year.
 
-0. **수요:** 새 사업장과 없어지는 사업장, 용도별 연간 사용량을 정한다.
-1. **A 금융:** 정책과 전년도 말 상태로 사업별 자금 조건, WACC, 필요단가를 계산한다.
-2. **투자 결정:** 발전사와 신규 사업자가 수익성을 보고, 송전망 소유자가 망을 보고 결정한다. 비교용 실행에서는 이 자리에 순차 최적화(B)를 넣는다.
-3. **준공:** 몇 년 전에 결정한 설비와 선로가 올해 가동에 들어온다.
-4. **운영:** MT가 정비와 연료를 나누고, ST가 하루씩 돈다.
-5. **C 시장과 장부:** SMP와 정산, 주체별 손익과 잔액을 계산한다.
-6. 연말 상태를 저장한다.
+0. **Demand:** set new sites and closing sites, and yearly use by purpose.
+1. **A Finance:** from the policies and the state at the end of last year, calculate each project's financing terms, WACC and needed price.
+2. **Investment decision:** generating companies and new entrants decide on profitability, and the line owner decides on the network. In comparison runs, sequential optimisation (B) takes this place.
+3. **Completion:** plant and lines decided some years ago come into operation this year.
+4. **Operation:** MT shares out maintenance and fuel, and ST runs one day at a time.
+5. **C Market and accounts:** calculate the SMP and settlement, and each actor's profit and loss and balance.
+6. Save the end-of-year state.
 
-연말 상태: 주체별 차입잔액과 조달금리, 준공연도별 설비, 건설 중인 설비와 선로, 사업별 대출잔액, 보증잔액, 지역과 기술별 출력제한율, SMP, 정부 누적지출. 올해 시작 상태는 전년도 말 상태와 같아야 한다. 첫해 상태는 실적자료로 정하고 출처를 단다.
+End-of-year state: each actor's outstanding debt and borrowing rate, plant by year of completion, plant and lines under construction, outstanding loan by project, outstanding guarantees, curtailment rate by region and technology, SMP, and the government's cumulative spending. The state at the start of this year must equal the state at the end of last year. The first year's state is set from actual records, with the source given.
 
-**매년 결정할 때 지킬 것**
+**What to keep to when deciding every year**
 
-- 올해 결정한 설비는 몇 년 뒤에 돈다. 그래서 올해의 가격이 아니라 **준공할 해의 전망**으로 결정한다. 순차 최적화도 마찬가지로 준공할 해의 수요와 이미 건설 중인 설비를 넣고 푼다.
-- 건설 중인 설비를 빼먹으면 해마다 같은 부족을 보고 중복해서 짓는다.
-- 해마다 지을 수 있는 양에 상한을 둔다.
-- 새 금융조건은 그해 신규 사업에만 적용한다. 기존 대출은 바꾸지 않는다.
+- Plant decided this year runs some years later. So the decision uses the **outlook for the year of completion**, not this year's prices. Sequential optimisation likewise solves with the demand of the year of completion and with the plant already under construction.
+- If plant under construction is left out, the same shortage is seen every year and is built for twice.
+- There is an upper limit on how much can be built each year.
+- New financing terms apply only to that year's new projects. Existing loans are not changed.
 
-LT는 시간별 급전을 풀지 않지만, 시간대의 가치는 들어 있어야 한다. 태양광은 낮에만 팔고, 저장은 가격 차이로 벌고, LNG는 몇백 시간의 높은 가격과 용량요금에 기대기 때문이다. 그래서 ST가 다음을 전원별로 요약해 넘긴다: 실제로 받은 평균 가격, 이용률, 출력 제한량, kW당 연간 마진, 공급 부족 시간.
+LT does not solve hourly dispatch, but the value of the time of day must be in it. Solar sells only in the daytime, storage earns from price differences, and LNG relies on a few hundred hours of high prices and on the capacity payment. So ST passes on a summary by type of plant: the average price actually received, utilisation, curtailed energy, yearly margin per kW, and hours of supply shortage.
 
-### 무엇이 언제 바뀌나
+### What changes when
 
-- **매일:** 설비 상태, 저장량, 남은 약정, 예측. 가격입찰제라면 입찰 이윤 폭.
-- **매월:** 평가 연료비, 정비 계획.
-- **매년:** 정산 계수, 회사 전략, 투자.
-- **정해진 날:** 정부의 제도 변경.
+- **Every day:** plant state, stored energy, remaining commitments, forecasts. Under a price-bidding market, the bid margin.
+- **Every month:** assessed fuel cost, maintenance plan.
+- **Every year:** settlement coefficients, company strategy, investment.
+- **On set dates:** the government's changes to the rules.
 
-## 4. 주체
+## 4. Actors
 
-| 주체 | LT | MT | ST |
+| Actor | LT | MT | ST |
 |---|---|---|---|
-| 정부 | 장기 계획, 보조금, 이자 지원, 배출 목표 | 계절별 석탄 제한 | |
-| 계통운영자 | 용량 확보, 공급 여력 점검 | 발전기와 선로 정비 조정 | 망을 반영한 제약발전, 낙찰 |
-| 송전망 소유자 | 송전망 증설 | 선로 정비 | 주어진 망을 제공 |
-| 전기 판매자 | PPA, 장기계약, 차입 | 요금 | 구매, 정산 |
-| 금융기관 | 대출 한도, 금리, DSCR | | |
-| 자회사인 발전사 | 교체, 폐지 | 정비, 연료 | 가용 물량 |
-| 민간 LNG | 신규, 직도입 | 연료 계약, 정비 | 가용 물량 |
-| 재생에너지 사업자 | 진입, 입지 | | 예측 제출 |
-| 저장·유연성 사업자 | 진입 | | 충전과 방전 |
-| 수요 기업, 데이터센터 | 입지, PPA, 자가발전 | 계약 | 수요 감축, 시간 이동, 공간 이동 |
-| 일반 소비자 | | | 요금을 냄 (결정하지 않음) |
+| Government | Long-term plan, subsidies, interest support, emission targets | Seasonal coal limits | |
+| System operator | Securing capacity, checking supply margin | Coordinating generator and line maintenance | Constrained running that reflects the network, awards |
+| Line owner | Transmission expansion | Line maintenance | Provides the given network |
+| Seller | PPAs, long-term contracts, borrowing | Tariffs | Purchase, settlement |
+| Financial institutions | Loan limits, interest rates, DSCR | | |
+| Generating companies that are subsidiaries | Replacement, retirement | Maintenance, fuel | Available quantity |
+| Private LNG | New plant, direct fuel import | Fuel contracts, maintenance | Available quantity |
+| Renewable developers | Entry, location | | Submit forecasts |
+| Storage and flexibility operators | Entry | | Charging and discharging |
+| Large users, data centres | Location, PPAs, own generation | Contracts | Demand reduction, shifting in time, shifting in space |
+| General consumers | | | Pay the tariff (do not decide) |
 
-모든 주체를 같은 틀로 적는다: **보는 것, 가진 것, 목표, 할 수 있는 결정, 기억.** 새 유형을 코드 없이 표로 더할 수 있게 하기 위해서다. 큰 회사 10여 곳은 따로 두고 소규모는 유형과 지역으로 묶는다.
+Every actor is written in the same form: **what it sees, what it has, its goal, the decisions it can make, its memory.** This is so that a new type can be added as a table, without code. Some 10 large companies are kept separate, and small ones are grouped by type and region.
 
-### 수요는 한 덩어리가 아니다
+### Demand is not one lump
 
-지역의 수요는 합계가 아니라 **어떤 수요인지가 적힌 수요들의 모음**이다. 움직일 수 있는 범위는 수요의 속성에서 나온다.
+A region's demand is not a total but **a collection of demands, each labelled with what kind of demand it is**. How far it can move comes from the attributes of the demand.
 
-> 회사(누가 결정하나) → 사업장(어디에 있고 얼마까지 받나) → 용도(무엇에 쓰고 어떻게 움직이나)
+> Company (who decides) → site (where it is and how much it can take) → use (what it is for and how it moves)
 
-| 속성 | 정하는 것 |
+| Attribute | What it sets |
 |---|---|
-| 회사 | 결정하는 주체. 수요는 같은 회사의 사업장 사이에서만 옮긴다. |
-| 사업장 | 모선, 설비 용량, 접속 용량 |
-| 용도 | 줄일 수 있나, 시간을 옮길 수 있나, 장소를 옮길 수 있나. 예: 데이터센터의 실시간 서비스는 고정, 학습 작업은 이동 가능 |
-| 범위 | 옮길 수 있는 몫, 옮길 수 있는 사업장, 마감 시간, 변화 속도, 비용 |
-| 계약 | 요금제, PPA, 감축 계약 |
+| Company | The actor that decides. Demand moves only between sites of the same company. |
+| Site | Bus, plant capacity, connection capacity |
+| Use | Can it be reduced, can it move in time, can it move in place? Example: a data centre's live services are fixed, training jobs can move |
+| Range | The share that can move, the sites it can move to, deadline, rate of change, cost |
+| Contract | Tariff, PPA, demand reduction contract |
 
-**수요의 정의가 지금과 달라진다.** 지금의 부하는 "모선에 붙은 시간별 MW"다. 프레임워크에서는 수요가 먼저 있고, 시간별 MW는 그 속성 가운데 하나(움직이기 전의 기준 사용량)다.
+**The definition of demand differs from today's.** Today's load is "hourly MW attached to a bus". In the framework demand comes first, and hourly MW is one of its attributes (the baseline use before anything moves).
 
-| 표 | 한 줄이 뜻하는 것 | 주요 열 |
+| Table | What one row means | Main columns |
 |---|---|---|
-| 회사 | 결정하는 주체 하나 | 이름, 업종 |
-| 사업장 | 회사의 장소 하나 | 회사, 모선, 설비 용량, 접속 용량 |
-| 수요 | 한 사업장의 한 용도 | 사업장, 용도, 기준 사용량(시간별 MW), 범위, 계약 |
-| 이동 | 옮길 수 있는 사업장의 짝 | 수요, 받는 사업장, 최대 MW, 비용, 손실 |
+| Company | One deciding actor | Name, industry |
+| Site | One place of a company | Company, bus, plant capacity, connection capacity |
+| Demand | One use at one site | Site, use, baseline use (hourly MW), range, contract |
+| Move | A pair of sites demand can move between | Demand, receiving site, maximum MW, cost, loss |
 
-- **수요는 시뮬레이션이, 공급은 PyPSA가 맡는다.** 회사, 사업장, 용도, 이동은 시뮬레이션 안에만 있다. PyPSA는 결정이 끝난 수요를 모선별 시간별 합계로 받아 공급만 최적화한다.
-- 수요가 시장에 감축을 파는 경우만 예외다. 이때 감축은 공급 쪽의 입찰(모선, MW, 가격)로 넘긴다. 누구의 어떤 수요인지는 PyPSA가 모른다.
-- PyPSA의 가격은 수요 주체에게 돌아가 다음 결정에 쓰인다. 같은 날 다시 풀어 맞추지 않는다.
-- 결과는 시뮬레이션의 표로 다시 회사, 사업장, 용도로 나눠 보여 준다.
-- 지금의 부하만 있는 모델은 부하 하나를 움직이지 않는 수요 하나로 읽는다. 그래서 예전 모델도 그대로 돈다.
+- **The simulation handles demand, and PyPSA handles supply.** Companies, sites, uses and moves exist only inside the simulation. PyPSA receives the demand, already decided, as totals by bus and hour, and optimises only the supply.
+- The one exception is demand that sells reductions to the market. The reduction is then passed as a supply-side bid (bus, MW, price). PyPSA does not know whose demand it is or of what kind.
+- PyPSA's prices go back to the demand actors and are used in their next decision. The same day is not solved again to make them match.
+- Results are split again by company, site and use with the simulation's tables, and shown.
+- A model that has only today's loads is read with each load as one demand that does not move. So older models still run as they are.
 
-- 다른 회사로 옮기는 것은 이동이 아니라 고객이 바뀌는 일이다. ST에서는 일어나지 않는다. 필요하면 LT의 계약 변경으로 다룬다.
-- 받는 사업장의 한도는 그곳에 원래 있던 수요와 옮겨 온 수요를 **합쳐서** 센다.
-- 속성을 적지 않은 수요는 움직이지 않는 수요로 둔다.
-- 묶을 때는 회사, 지역, 용도와 범위가 같은 것끼리만 묶는다. 어느 수요가 어느 묶음에 들어갔는지 남긴다.
+- Moving to another company is not a move but a change of customer. It does not happen in ST. If needed, it is handled as a contract change in LT.
+- The limit of a receiving site counts the demand that was already there and the demand that moved in **together**.
+- Demand with no attributes written is treated as demand that does not move.
+- When grouping, only demands with the same company, region, use and range are grouped. A record is kept of which demand went into which group.
 
-**수요는 단계마다 다른 것을 정한다.** 장기 수요를 시간별로 예측하지 않는다.
+**Demand decides different things at each stage.** Long-term demand is not forecast hour by hour.
 
-| 단계 | 정하는 것 | 단위 |
+| Stage | What is set | Unit |
 |---|---|---|
-| LT | 사업장이 생기고 없어지는 것, 용도별 연간 사용량, 계약(PPA, 요금제) | 연간 MWh, 설비 용량 MW |
-| MT | 계절과 월의 배분, 설비 정기보수 | 월간 MWh |
-| ST | 언제 어디서 쓸지 | 시간별 MW |
+| LT | Sites opening and closing, yearly use by purpose, contracts (PPA, tariff) | Yearly MWh, plant capacity MW |
+| MT | Split by season and month, regular plant maintenance | Monthly MWh |
+| ST | When and where to use it | Hourly MW |
 
-- 시간별 모양은 용도의 속성이다. 연간 사용량에 용도별 모양을 곱하고 더하면 지역의 시간별 수요가 된다. 용도의 구성이 바뀌면(전기차, 데이터센터, 난방 전환) 전체 모양도 저절로 바뀐다.
-- LT의 공급 투자에는 시간대의 차이가 필요하다. 최대 수요와 태양광의 가치가 거기서 나오기 때문이다. 시간별 예측 대신 위의 모양으로 만든 대표 기간이나 부하지속곡선을 쓴다.
-- ST에서 바뀐 사용 방식은 다음 해 용도별 모양과 최대 수요에 반영된다.
+- The hourly shape is an attribute of the use. Yearly use multiplied by the shape of each use, then added up, gives the region's hourly demand. When the mix of uses changes (electric vehicles, data centres, the switch to electric heating), the overall shape changes by itself.
+- LT supply investment needs the differences between hours, because peak demand and the value of solar come from there. Instead of an hourly forecast, it uses representative periods or a load duration curve made from the shapes above.
+- Patterns of use that change in ST are reflected in the next year's shapes by use and in peak demand.
 
-### 신규 진입과 퇴출
+### New entry and exit
 
-예상 수익률이 요구 수익률을 넘음 → 일부가 신청 → 허가와 계통 접속 대기 → 일부 탈락 → 건설 → 가동 → 새 발전사로 등록.
+Expected return exceeds the required return → some apply → permits and waiting for grid connection → some drop out → construction → operation → registered as a new generating company.
 
-- 유형마다 요구 수익률, 자금 규모, 정보가 다르다.
-- 수익률이 높을수록 더 많이 들어온다. 기준을 넘는 순간 모두 짓게 하지 않는다.
-- 신청 물량과 가동 물량의 차이는 대기 줄에서 생긴다.
-- 손실이 이어지면 매각, 휴지, 폐지한다.
+- The required return, size of funds and information differ by type.
+- The higher the return, the more enter. It is not made so that everyone builds the moment the threshold is passed.
+- The difference between the quantity applied for and the quantity in operation comes from the queue.
+- If losses continue, plant is sold, mothballed or retired.
 
-### 한 주체가 여러 역할을 맡을 수 있다
+### One actor can hold several roles
 
-송전망 소유, 전기 구매와 판매, 모회사는 역할이고, 사용자가 어느 주체에나 준다. 장부는 모든 주체가 같은 것을 쓰고 모회사는 합쳐서 본다. 한 주체가 판매와 송전을 함께 맡은 경우를 보자. 요금이 비용보다 낮으면 차입이 늘고, 차입이 늘면 송전망을 지을 여력이 준다. **판매의 손실이 망 투자로 번지는 이 연결**이 되먹임의 핵심 가운데 하나다.
+Owning the lines, buying and selling electricity, and being a parent company are roles, and the user gives them to any actor. All actors use the same accounts, and a parent company is viewed as a consolidated whole. Take the case where one actor both sells electricity and owns the lines. If the tariff is below cost, borrowing grows, and as borrowing grows there is less room to build lines. **This link, where a loss on sales spreads to network investment**, is one of the core feedbacks.
 
-### 투자자는 앞을 얼마나 보나
+### How far ahead do investors look
 
-지난해 마진만 보고 모두 지으면 과잉투자와 부족이 번갈아 온다. 남이 짓고 있는 설비까지 완전히 보면 이론적 균형에 가까워진다. 주체마다 다르게 두는 설정으로 만든다. 완전 경쟁에 정보와 할인율까지 같으면 결과가 전체 최적화와 거의 같아지므로, **주체마다 무엇이 다른지**가 핵심 입력이다.
+If all build by looking only at last year's margin, over-investment and shortage take turns. If they see everything others are building, the result gets close to the theoretical equilibrium. This is a setting that can differ by actor. With perfect competition and the same information and discount rate, the result is almost the same as the overall optimisation, so **what differs between actors** is the key input.
 
-## 5. 전력망은 누가 고려하나
+## 5. Who considers the network
 
-| 단계 | 발전사 | 계통운영자 | 송전망 소유자 |
+| Stage | Generating company | System operator | Line owner |
 |---|---|---|---|
-| ST | 비용과 가용 물량만 낸다. 망은 보지 않는다 | 주어진 망 자료로 제약발전과 급전을 정한다 | 주어진 망을 제공한다 |
-| MT | 자기 발전기의 정비 시기 | 발전기와 선로 정비가 겹치지 않게 조정 | 선로 정비 시기 |
-| LT | 접속 가능 여부와 과거 출력제한을 보고 **입지**를 정한다 | 필요한 보강을 알린다 | 어느 선로를 언제 늘릴지 정한다 |
+| ST | Submits only cost and available quantity. Does not look at the network | Sets constrained running and dispatch from the given network data | Provides the given network |
+| MT | When to maintain its own generators | Coordinates so that generator and line maintenance do not overlap | When to maintain the lines |
+| LT | Chooses the **location** from whether it can connect and from past curtailment | Reports the reinforcement needed | Decides which line to expand and when |
 
-- **ST의 망은 입력이다.** 선로 용량과 정비, 고장은 주어진 자료이고, 그 위에서 계통운영자의 급전을 시뮬레이션한다. 누구도 ST에서 망을 바꾸지 않는다.
-- **발전사는 결과만 받는다.** "망 때문에 얼마나 못 돌았고 얼마를 정산받았는가"가 다음 해 투자 판단에 들어간다.
-- **송전망 소유자의 증설 규칙:** 기존 계획을 바탕으로, 혼잡 때문에 더 든 발전비용과 선로 비용을 비교하고, 차입 여력과 건설기간 안에서 고른다. 비교용 최적화에서는 송전선 용량이 실제 투자변수이고, 기존 계획은 하한이다.
-- **비용을 나눈다:** 사업자가 내는 접속설비는 사업의 투자비(A)에, 공용 송전망은 송전망 소유자의 투자비에 넣는다. 양쪽에 다 넣지 않는다.
+- **In ST the network is an input.** Line capacity, maintenance and outages are given data, and the system operator's dispatch is simulated on top of them. Nobody changes the network in ST.
+- **The generating company receives only the result.** How much it could not run because of the network, and how much it was paid in settlement, goes into next year's investment decision.
+- **The line owner's expansion rule:** starting from the existing plan, it compares the extra generation cost caused by congestion with the cost of the line, and chooses within its borrowing room and the construction time. In the comparison optimisation, line capacity is a real investment variable and the existing plan is the lower bound.
+- **Costs are split:** connection assets paid by the developer go into the project's investment cost (A), and the shared transmission network goes into the line owner's investment cost. They are not put in both.
 
-### 입지 신호가 있어야 한다
+### There must be a location signal
 
-전국이 같은 SMP를 받고, 출력제한을 모두 보상받는다면 발전사는 혼잡한 곳을 피할 이유가 없다. 그러면 망 부족은 발전사의 결정이 아니라 송전망 소유자의 비용으로만 쌓인다. 입지를 바꾸는 신호는 넷이다: 접속 거부와 대기, 보상 없는 출력제한, 지역별 가격(LMP), 지역별 접속비나 송전요금. **어느 신호를 켜는지가 제도 설정**이며, 결과를 크게 바꾼다.
+If the whole country receives the same SMP and all curtailment is compensated, a generating company has no reason to avoid a congested place. The network shortage then builds up only as a cost of the line owner, not in the decisions of the generating companies. Four signals change location: refused connection and waiting, curtailment without compensation, prices by location (LMP), and connection costs or transmission charges by region. **Which signals are switched on is a setting of the rules**, and it changes the result greatly.
 
-### 비용은 프로젝트마다 다르다
+### Cost differs by project
 
-발전사는 기술이 아니라 **후보 프로젝트**를 고른다. 위의 신호가 없어도 부지에 따라 비용과 수익이 다르다.
+A generating company chooses a **candidate project**, not a technology. Even without the signals above, cost and revenue differ by site.
 
-| 항목 | 프로젝트마다 다른 이유 |
+| Item | Why it differs by project |
 |---|---|
-| 이용률 | 일사량, 풍속, 냉각수와 연료 공급 여건 |
-| 투자비 | 지형, 토지비, 규모, 해상풍력의 수심과 이안거리 |
-| 접속비 | 변전소까지의 거리, 남은 접속 용량, 필요한 보강 |
-| 기간 | 인허가, 주민 협의, 접속 대기. 늦어지면 건설 중 이자가 는다. |
-| 출력제한 | 그 지역의 과거 출력제한율과 앞으로 들어올 설비 |
-| 금융조건 | 수입 변동성, 규모, 사업자의 신용 |
+| Utilisation | Sunlight, wind speed, cooling water and fuel supply conditions |
+| Investment cost | Terrain, land price, size, water depth and distance from shore for offshore wind |
+| Connection cost | Distance to the substation, remaining connection capacity, reinforcement needed |
+| Time | Permits, talks with residents, waiting for connection. Delay raises the interest during construction. |
+| Curtailment | Past curtailment rate of the region and plant still to come in |
+| Financing terms | Revenue variability, size, the developer's credit |
 
-- 후보마다 모선(또는 지역), 최대 용량, 위 항목의 값을 둔다. 좋은 부지부터 소진되므로, 뒤에 짓는 사업일수록 비싸진다.
-- 필요단가와 WACC는 후보마다 계산하고, 발전사는 기대수입이 필요단가를 넘는 후보 가운데서 고른다.
-- 부지별 자료가 없으면 지역 × 비용구간으로 묶어 시작하고, 자료가 생기는 곳부터 개별 프로젝트로 바꾼다.
+- Each candidate has a bus (or region), a maximum capacity and values for the items above. Good sites are used up first, so projects built later cost more.
+- The needed price and the WACC are calculated for each candidate, and the generating company chooses among the candidates whose expected revenue exceeds the needed price.
+- Where there is no data by site, start by grouping into region × cost band, and change to individual projects as data becomes available.
 
-## 6. 제도
+## 6. Rules
 
-### CBP가 기본
+### CBP is the default
 
-- **계통운영자**는 평가된 비용으로 전체 발전비용을 최소화한다. 지금의 PyPSA 최적화와 거의 같다.
-- **발전사**는 이익을 최대화한다. 망과 가격을 자기가 정하지 않으므로 연료 조달, 가용 용량과 정비 시기, 효율, 투자로 움직인다.
+- The **system operator** minimises total generation cost using assessed costs. This is almost the same as today's PyPSA optimisation.
+- The **generating company** maximises its profit. It does not set the network or the price itself, so it acts through fuel procurement, available capacity and maintenance timing, efficiency, and investment.
 
-> 이익 = (SMP − 실제 비용) × 발전량 + 용량요금 × 가용 용량 ± 정산 조정
+> Profit = (SMP − actual cost) × output + capacity payment × available capacity ± settlement adjustment
 
-급전 순위는 평가 비용으로, 손익은 실제 비용으로 정해진다. 자회사인 발전사는 정산 조정 때문에 비용을 줄일 이유가 민간보다 약하므로 목적함수를 다르게 둔다. 여러 대를 가진 회사는 정비 시기와 가용 물량으로 SMP를 움직일 수 있다.
+The dispatch order is set by assessed cost, and profit and loss by actual cost. A generating company that is a subsidiary has less reason than a private one to cut costs, because of the settlement adjustment, so its objective function is set differently. A company with many units can move the SMP through maintenance timing and available quantity.
 
-### 가격입찰제는 시나리오
+### Price bidding is a scenario
 
-입찰가 = 연료비 + 변동 운영비 + 탄소비 + 기동비 배분 + 기회비용(물, 저장, 연료 약정) + 이윤. 물량 = 가용 용량 − 정비와 고장 − 예비력 − 이미 계약한 물량. 고정비는 보통 넣지 않고 시장가격과의 차액과 용량요금으로 회수한다.
+Bid price = fuel cost + variable operating cost + carbon cost + share of start-up cost + opportunity cost (water, storage, fuel commitments) + margin. Quantity = available capacity − maintenance and outages − reserve − quantity already contracted. Fixed cost is usually not included; it is recovered from the difference to the market price and from the capacity payment.
 
-### 제약발전
+### Constrained running
 
-| 이유 | 만드는 법 |
+| Reason | How it is made |
 |---|---|
-| 송전 한계, 예비력 | 계통 계산에서 나옴 |
-| 전압, 관성 | 지역별 최소 대수 같은 규칙 |
-| 지역난방 열 공급 | 열병합 규칙 |
-| 계절별 석탄 제한 | 정부 규칙 |
+| Transmission limits, reserve | Comes out of the network calculation |
+| Voltage, inertia | Rules such as a minimum number of units by region |
+| Heat supply for district heating | Combined heat and power rules |
+| Seasonal coal limits | Government rules |
 
-제약 없이 한 번, 제약을 넣고 한 번 푼다. 둘의 차이가 제약의 비용이다. SMP를 어느 쪽에서 정하고 차이를 어떻게 정산하는지는 설정으로 둔다.
+Solve once without the constraints and once with them. The difference between the two is the cost of the constraints. Which of the two sets the SMP, and how the difference is settled, are settings.
 
-### 장기 계획은 제약이 아니라 계획
+### The long-term plan is a plan, not a constraint
 
-목표 → 허가와 입찰로 유도 → 발전사의 결정 → 송전 지연 → 실제 설비. 거의 계획대로 가는 설비는 확정으로 두고, 수익성에 달린 설비는 발전사가 정한다. "계획대로 되는가, 안 되면 어디서 왜 막히는가"가 대표 용도다.
+Targets → steering through permits and tenders → decisions of the generating companies → transmission delays → actual plant. Plant that goes almost to plan is taken as fixed, and plant that depends on profitability is decided by the generating companies. The typical use is to ask whether things go to plan and, if not, where and why they get stuck.
 
-### 지금의 연간 제약은 주인을 찾아간다
+### Today's yearly constraints find their owners
 
-| 지금의 제약 | 바뀐 모습 | 주인 |
+| Today's constraint | What it becomes | Owner |
 |---|---|---|
-| 현실에 맞추려는 연간 최소 발전량, 이용률 | 없앤다. 결과로 나와야 한다 | 없음 |
-| 의무 가동, 예비력, 석탄 제한 | 매일의 급전 규칙 | 계통운영자, 정부 |
-| LNG 약정 | 남은 약정을 보고 매일 조절 | 발전사, 가스공사 |
-| 배출권, RPS | 잔고를 보고 구매, 감발, 투자 | 발전사 |
-| PPA | 계약 의무와 정산 | 계약 당사자 |
-| 저수지 물 | 물 가치 | 수력 운영자 |
+| Minimum yearly output or utilisation, set to match reality | Removed. It must come out as a result | None |
+| Must-run, reserve, coal limits | Daily dispatch rules | System operator, government |
+| LNG commitment | Adjusted every day in view of the remaining commitment | Generating company, gas supplier |
+| Emission allowances, RPS | Buying, reducing output or investing in view of the balance | Generating company |
+| PPA | Contract obligation and settlement | Parties to the contract |
+| Reservoir water | Water value | Hydro operator |
 
-"올해 안에"라는 의무는 주체가 잔고를 들고 하루씩 갱신한다. MT가 월별로 나누고 ST가 어긋난 만큼 조정한다. 끝내 못 지키면 해가 없다고 멈추는 대신 위약금을 내거나 부족분을 산다. 최적화 방식의 연간 제약 기능은 기준선으로 남긴다.
+For an obligation of the kind "within this year", the actor holds a balance and updates it one day at a time. MT splits it by month and ST adjusts for the deviation. If it cannot be met in the end, the run does not stop as infeasible; the actor pays a penalty or buys the shortfall. The yearly constraint feature of the optimisation approach stays as the baseline.
 
-## 7. 금융과 정책
+## 7. Finance and policy
 
-### A. 사업 금융모형
+### A. Project finance model
 
-사업 단위는 후보 프로젝트다. 자료가 없는 곳은 기술 × 지역 × 비용구간으로 묶는다. 비용이 프로젝트마다 다른 이유는 [5장](#비용은-프로젝트마다-다르다)에 있다.
+The unit of a project is the candidate project. Where there is no data, projects are grouped by technology × region × cost band. Why cost differs by project is in [chapter 5](#cost-differs-by-project).
 
-> CFADS = 매출 − 운영비 − 세금
-> r_d = 기준금리 + 가산금리(수입 위험, 보증)
-> 부채 D = min(최대부채비율 × 순투자비, 대출 만기까지 CFADS(P90) ÷ DSCR의 현재가치)
-> 필요단가 = 자기자본 현금흐름을 r_e로 할인한 NPV가 0이 되는 단가
+> CFADS = revenue − operating cost − tax
+> r_d = base rate + spread (revenue risk, guarantee)
+> Debt D = min(maximum debt ratio × net investment cost, present value of CFADS(P90) ÷ DSCR until the loan matures)
+> Needed price = the unit price at which the NPV of the equity cash flow, discounted at r_e, is 0
 
-WACC는 입력이 아니라 계산 결과다. r_e는 가정이며 **정책 사이에서 같은 값**을 쓴다. 회사 유형마다 다르게 두는 것은 괜찮다.
+The WACC is a calculated result, not an input. r_e is an assumption, and the **same value is used across policies**. It may differ by type of company.
 
-| 정책 수단 | 바꾸는 항목 |
+| Policy instrument | Item it changes |
 |---|---|
-| 보조금 | 순투자비 |
-| 이자 지원, 정책대출 | r_d, 저리 대출의 비중과 만기 |
-| 보증 | 가산금리, DSCR |
-| 장기계약 | 매출 변동성 → DSCR, 가산금리 |
-| 망 공공재원 | 송전망 자본비용 |
-| 탄소가격 | 화력 변동비, 도매가격 |
-| 비용반영 요금 | 전기 판매자의 수입과 차입 |
-| 기준금리 | 전 기술 r_d, 주체별 조달금리 |
+| Subsidy | Net investment cost |
+| Interest support, policy loans | r_d, share and maturity of low-interest loans |
+| Guarantee | Spread, DSCR |
+| Long-term contract | Revenue variability → DSCR, spread |
+| Public funding of the network | Capital cost of the transmission network |
+| Carbon price | Variable cost of thermal plant, wholesale price |
+| Cost-reflective tariff | Revenue and borrowing of the seller |
+| Base rate | r_d of all technologies, borrowing rate of each actor |
 
-| 시나리오 | 내용 |
+| Scenario | Content |
 |---|---|
-| K0 | RPS 유지 |
-| K1 | K0 + 보조금 + 이자 지원 |
-| K2 | K0 + 정책대출 + 보증 |
-| K3 | 장기계약 |
-| K4 | K3 + 보조금 + 이자 지원 |
-| K5 | K3 + 망 공공재원 |
-| K6 | K3 + 탄소가격 하한 + 유상할당 확대 |
-| K7 | K6 + 비용반영 요금 + 환급 |
+| K0 | RPS kept |
+| K1 | K0 + subsidy + interest support |
+| K2 | K0 + policy loans + guarantee |
+| K3 | Long-term contract |
+| K4 | K3 + subsidy + interest support |
+| K5 | K3 + public funding of the network |
+| K6 | K3 + carbon price floor + more paid allowances |
+| K7 | K6 + cost-reflective tariff + rebate |
 
-정책 비교에서는 학습을 끄고 같은 난수를 쓴다. 정책의 효과와 우연을 섞지 않기 위해서다.
+When policies are compared, learning is switched off and the same random numbers are used, so that the effect of a policy is not mixed with chance.
 
-### 정책의 선택, 함께 쓰기, 한도
+### Choosing policies, using them together, limits
 
-2026-12-23에 정했다. 모든 정책에 똑같이 적용한다. 값은 모두 사용자가 정책 탭에서 넣는다.
+Decided on 2026-12-23. It applies to every policy in the same way. The user enters all values in the policy tab.
 
-**적용 방식.** 정책마다 하나를 고른다.
+**How it applies.** One is chosen for each policy.
 
-| 방식 | 뜻 |
+| Way | Meaning |
 |---|---|
-| 강제 | 대상이면 적용. 함께 쓰기 표에 나오지 않고 개수에도 세지 않는다 |
-| 자동 | 조건이 맞으면 받는다. 함께 쓰기 표를 따르고, 부딪히면 정책 목록에서 위에 있는 것이 먼저다 |
-| 기업 선택 | 기업이 허용된 조합마다 이익을 견주어 신청한다. 이미 받은 자동 지원과 함께 쓸 수 없는 것은 고를 수 없다 |
+| Forced | Applies to everything eligible. It does not appear in the combination table and is not counted |
+| Automatic | Received if the conditions are met. It follows the combination table, and in a conflict the one higher in the policy list comes first |
+| Company's choice | The company compares its profit under each allowed combination and applies. It cannot choose one that may not be used with automatic support it already receives |
 
-**함께 쓰기.** 켜 둔 정책의 짝마다 됨 / 안 됨을 누르는 표 하나와, 한 프로젝트가 받을 수 있는 최대 개수 하나. 처음에는 모두 됨이고, 최대 개수를 비우면 제한이 없다. 묶음, 최소 개수, "있어야 가능" 조건은 두지 않는다. 짝이 됨이어도 같은 MWh가 두 번 팔리지는 않는다.
+**Using them together.** One table where each pair of switched-on policies is clicked to allowed / not allowed, and one maximum number that a project can receive. At first everything is allowed, and an empty maximum means no limit. There are no groups, no minimum number and no conditions that require another policy. Even if a pair is allowed, the same MWh is not sold twice.
 
-**연도별 한도.** 정책마다 해마다 비용, 용량(MW), 발전량(MWh)으로 둔다. 여럿이면 먼저 닿는 것에서 멈춘다. 신청이 넘칠 때의 배분(입찰, 우선순위, 비례), 예산을 세는 기준(그해 지출 또는 약정 총액), 남은 한도의 이월은 사용자가 고른다. 떨어진 기업은 다음으로 유리한 조합을 신청하거나, 짓지 않거나, 다음 해에 다시 신청한다.
+**Limits by year.** Set for each policy and year as cost, capacity (MW) and output (MWh). If there are several, it stops at the one reached first. The user chooses how to share out when there are too many applications (tender, priority, pro rata), how the budget is counted (that year's spending or the total commitment), and whether what is left carries over. A company that is not awarded applies for its next best combination, does not build, or applies again the next year.
 
-### PPA와 RPS
+### PPA and RPS
 
-- 전기는 PPA도 전력망으로 흐르고 똑같이 급전된다. 계약은 돈의 흐름만 바꾼다. 사업장 안의 온사이트 PPA만 수요에서 먼저 뺀다.
-- 발전사의 최저 가격 = 다른 방식으로 팔 때와 자기자본 이익이 같아지는 계약가격(계약으로 바뀌는 대출 조건 포함). 다른 방식이 손해면 계약이 있을 때의 필요단가.
-- 수요자의 최고 가격 = 계약으로 덜 사는 시간의 요금 − 망 이용료 − 부가비용 + 재생에너지 사용의 가치. 요금은 평균이 아니라 발전하는 시간의 요금이다.
-- 최저 ≤ 최고이면 맺고, 그 사이의 가격은 나누는 규칙으로 정한다. 이득이 큰 짝부터 맺고 남은 물량으로 다음 짝을 찾는다.
-- take-or-pay: 지급액 = 가격 × max(받은 양, 최소 비율 × 계약량). 최소 공급량: 위약금 = max(0, 최소 공급량 − 공급량) × 위약 단가, 또는 시장에서 사서 채움. 정산 기간, 못 쓴 전력, 출력제한 때의 의무, 최소 계약 규모, 계약 형태는 계약마다 정하고, 비우면 쓴 만큼만 정산한다.
-- RPS 의무를 켜면 의무 대상 회사가 비율만큼 REC를 확보한다. REC 가격은 직접 넣거나, 의무량과 공급량이 만나 정해지고 과징금이 상한이 된다.
-- 비용을 최소로 하는 LT에서는 돈을 주고받는 것만으로 투자가 바뀌지 않는다. PPA나 CfD의 투자 효과는 LT를 시뮬레이션으로 돌려야 나온다.
+- PPA electricity also flows through the grid and is dispatched in the same way. A contract changes only the flow of money. Only an on-site PPA, inside the site, is subtracted from demand first.
+- The generating company's lowest price = the contract price at which the equity profit equals that of selling another way (including the loan terms that change with the contract). If the other way makes a loss, it is the needed price with the contract.
+- The buyer's highest price = the tariff in the hours where less is bought because of the contract − network charge − additional charges + the value of using renewable energy. The tariff is that of the hours of generation, not the average.
+- If lowest ≤ highest, the contract is made, and the price between them is set by a sharing rule. The pair with the largest gain contracts first, and the next pair is found with the remaining quantity.
+- take-or-pay: payment = price × max(quantity taken, minimum share × contract quantity). Minimum supply: penalty = max(0, minimum supply − supply) × penalty rate, or it is filled by buying in the market. The settlement period, unused electricity, obligations during curtailment, minimum contract size and form of contract are set for each contract; if left empty, only what was used is settled.
+- If the RPS obligation is switched on, the obliged companies obtain RECs for their share. The REC price is entered directly, or is set where the obligation meets the supply, with the penalty as the upper limit.
+- In an LT that minimises cost, money changing hands does not by itself change investment. The investment effect of a PPA or a CfD appears only when LT is run as a simulation.
 
-### C. 시장과 장부
+### C. Market and accounts
 
-사업자, 금융기관, 송전망 소유자, 전기 판매자, 정부, 소비자의 장부를 해마다 만든다. 이전지출의 합은 0이다. SMP는 고른 시장 규칙대로 정하고, 최적화의 잠재가격을 SMP라 부르지 않는다.
+The accounts of developers, financial institutions, the line owner, the seller, the government and consumers are made every year. Transfers sum to 0. The SMP is set by the chosen market rule, and the shadow price of the optimisation is not called the SMP.
 
-### 고쳐야 할 세 곳
+### Three things to fix
 
-1. **WACC로 만든 연간비용과 필요단가가 어긋날 수 있다.** 대출이 사업 수명보다 먼저 끝나 부채 비중이 해마다 줄지만, 첫해 비중의 WACC는 이를 모른다. 투자 계산에는 필요단가와 같은 값을 내는 연간비용을 거꾸로 구해 넘긴다.
-2. **연구 질문 3의 답이 가정 하나로 정해질 수 있다.** 보증 비용을 부도확률 × 손실률 × 잔액으로만 잡으면 평균 손실만 들어가고, 위험을 떠안는 대가가 빠진다. 평균 손실만 넣은 결과와 위험의 대가까지 넣은 결과를 둘 다 낸다.
-3. **같은 혜택이 두 번 들어가기 쉽다.** 장기계약은 A의 위험과 C의 수입을 모두 바꾸므로 계약표 하나에서 나오게 한다. 접속설비는 A의 투자비와 최적화의 변수 중 한 곳에만 둔다.
+1. **The yearly cost made from the WACC and the needed price can disagree.** The loan ends before the project's life, so the debt share falls every year, but a WACC with the first year's share does not know this. For the investment calculation, the yearly cost that gives the same value as the needed price is worked out backwards and passed on.
+2. **The answer to research question 3 can be decided by one assumption.** If the cost of a guarantee is taken only as default probability × loss rate × outstanding amount, only the average loss is included, and the price of taking on the risk is missing. Both results are given: with the average loss only, and with the price of risk as well.
+3. **The same benefit is easily counted twice.** A long-term contract changes both the risk in A and the income in C, so both must come from one contract table. Connection assets are placed in only one of the investment cost in A and the variables of the optimisation.
 
-## 8. 학습
+## 8. Learning
 
-| 주기 | 보는 결과 | 바뀌는 것 |
+| Cycle | Result it looks at | What changes |
 |---|---|---|
-| ST | 낙찰, 받은 가격, 놓친 이익 | 입찰 이윤 폭, 물량 |
-| MT | 정비 기간의 가격, 연료 계약 손익 | 정비 달, 장기계약 비율 |
-| LT | 예상과 실제 수익의 차이 | 가격 전망, 요구 수익률, 투자 규모 |
+| ST | Awards, price received, profit missed | Bid margin, quantity |
+| MT | Prices during maintenance, profit and loss on fuel contracts | Month of maintenance, share of long-term contracts |
+| LT | Difference between expected and actual return | Price outlook, required return, size of investment |
 
-방식은 세 가지다: 조정 규칙(잘되면 올리고 안되면 내림), 경험 비교(잘된 전략을 더 자주 고름), 강화학습. 이유를 기록으로 남길 수 있는 **경험 비교**를 제안한다.
+There are three methods: adjustment rules (raise when it goes well, lower when it does not), comparison of experience (choose strategies that did well more often), and reinforcement learning. **Comparison of experience** is proposed, because the reasons can be kept as a record.
 
-- CBP에서는 가격을 써내지 않으므로 입찰 학습은 가격입찰제 시나리오에서만 의미가 있다.
-- 합의 없이도 가격이 함께 오를 수 있다. 시장지배력인지 학습 방식 탓인지 구분해야 한다.
-- 시작값과 난수에 따라 답이 다르므로 여러 번 돌려 범위로 본다.
+- Under CBP no price is submitted, so learning to bid makes sense only in the price-bidding scenario.
+- Prices can rise together even without an agreement. It must be told apart whether this is market power or an effect of the learning method.
+- The answer differs with the starting values and random numbers, so it is run many times and read as a range.
 
-## 9. 도구의 역할
+## 9. Roles of the tools
 
-| 도구 | 맡는 일 |
+| Tool | What it does |
 |---|---|
-| Ragnarok | 계통 자료, 연도와 하루의 시계, 금융모형, 정산과 장부, PASA, 결과, 화면, MCP |
-| PyPSA | 정해진 수요에 대한 공급 최적화: 계통운영자의 급전과 제약발전, 기동정지, 예비력, 송전망, 두 가지 최적화 기준선 |
-| mago | 주체의 규칙, 기억, 투자와 진입 판단, 수요의 결정(얼마를 언제 어디서 쓸지) |
+| Ragnarok | System data, the clock of years and days, finance model, settlement and accounts, PASA, results, screens, MCP |
+| PyPSA | Supply optimisation for the given demand: the system operator's dispatch and constrained running, unit commitment, reserve, transmission network, the two optimisation baselines |
+| mago | The actors' rules, memory, investment and entry judgements, demand decisions (how much to use, when and where) |
 
-코드와 설명서를 읽어 확인한 상태다. 돌려 보지는 않았다. mago 쪽은 최신 설명서 기준이며, Ragnarok에 설치된 것은 그보다 앞선 커밋이다.
+This was confirmed by reading the code and the manuals. It was not run. The mago side is based on the latest manual, and the version installed in Ragnarok is an earlier commit.
 
-- **Ragnarok에 있는 것:** 상태를 이어받는 나눠 풀기, 하루 전·실시간 운영, 예측 오차, 확률 고장, 예비력, 정비 계획, 유연 수요, 연료 계약, 입찰 경매, 물 가치, 송전선 증설, 한 소유자의 이익 최대화, 회사 재무 계산.
-- **Ragnarok에 없는 것:** 날마다 이어 주는 시계, 주체별 규칙, 결과를 보고 행동을 바꾸는 과정, 순차 투자(지금의 연도별 투자는 전 기간을 한꺼번에 푼다).
-- **Ragnarok에서 찾지 못한 것:** RPS와 REC 수입, 정책대출과 보증, 주체별 장부.
-- **mago 엔진에 있는 것:** 주체별 규칙과 기억, 결정 이유 기록, 매 시점의 시장가격, 지연, 과거 자료로 값을 맞추는 기능.
-- **mago 전력 팩에 없는 것:** 기동정지, 램프, 서로 다른 시장 사이의 송전. 기업별 투자, 폐지, 정비 결정도 설명서에서 찾지 못했다. 스스로 이윤 폭을 바꾸는 완성된 학습 규칙도 찾지 못했다.
+- **In Ragnarok:** split solves that carry the state over, day-ahead and real-time operation, forecast errors, random outages, reserve, maintenance plans, flexible demand, fuel contracts, bid auctions, water values, line expansion, profit maximisation for one owner, company finance calculation.
+- **Not in Ragnarok:** a clock that links day to day, rules by actor, a process where behaviour changes after seeing results, sequential investment (today's investment by year solves the whole horizon at once).
+- **Not found in Ragnarok:** RPS and REC income, policy loans and guarantees, accounts by actor.
+- **In the mago engine:** rules and memory by actor, a record of the reasons for decisions, the market price at each step, delays, a feature that fits values to past data.
+- **Not in the mago power pack:** unit commitment, ramps, transmission between different markets. Investment, retirement and maintenance decisions by company were not found in the manual either. A finished learning rule that changes the margin by itself was not found either.
 
-### mago는 연결부와 전력 팩으로만 쓴다
+### mago is used only through the connector and the power pack
 
-Ragnarok은 mago를 직접 부르지 않는다. 길은 하나다.
+Ragnarok does not call mago directly. There is one path.
 
-> Ragnarok 프로젝트(`project.db`) → 연결부(`backend/mago`) → 전력 팩(`mago-ragnarok`) → mago 엔진 → 실행 결과 파일 → Ragnarok
+> Ragnarok project (`project.db`) → connector (`backend/mago`) → power pack (`mago-ragnarok`) → mago engine → run result file → Ragnarok
 
-- **숫자는 Ragnarok에만 있다.** 회사, 프로젝트, 비용, 수요, 계약, 상태, 장부가 프로젝트 파일에 저장된다. 팩과 mago는 값을 갖고 있지 않다.
-- **연결부**는 얇다. 프로젝트를 넘기고 결과를 읽기만 한다.
-- **전력 팩**은 변환기다. 프로젝트의 표를 주체, 규칙, 상태로 옮기고 스스로 풀지 않는다.
-- **mago 엔진**이 주체를 움직인다.
-- **지금 되는 것:** 프로젝트를 통째로 한 번 넘기고, 시장 청산 결과를 한 번 받는다.
-- **팩에 더 있어야 하는 것:** 후보 프로젝트와 투자·폐지·정비 결정을 규칙으로 옮기는 말, 건설 중인 설비와 현금 같은 상태를 받아서 돌려주는 것, 한 해나 하루만 도는 것.
-- **엔진은 고치지 않는다.** 한 번의 실행이 한 단계다. 시작 상태를 표로 받아 돌고, 끝난 상태를 표로 돌려준다. 다음 단계는 그 표로 새로 시작하므로, 엔진이 멈췄다가 이어 갈 필요가 없다.
+- **Numbers are only in Ragnarok.** Companies, projects, costs, demand, contracts, states and accounts are saved in the project file. The pack and mago hold no values.
+- **The connector** is thin. It only hands over the project and reads the results.
+- **The power pack** is a translator. It turns the project's tables into actors, rules and states, and does not solve anything itself.
+- **The mago engine** moves the actors.
+- **What works now:** the whole project is handed over once, and the market clearing result is received once.
+- **What the pack still needs:** words that turn candidate projects and investment, retirement and maintenance decisions into rules; taking in and giving back states such as plant under construction and cash; running just one year or one day.
+- **The engine is not changed.** One run is one step. It takes the starting state as tables, runs, and gives back the end state as tables. The next step starts fresh from those tables, so the engine does not need to pause and resume.
 
-**Ragnarok과 팩이 주고받을 표**는 [market-exchange.md](market-exchange.md)에 있다. mago의 형식은 이미 있는 것을 따르고, 거기에 맞추는 일은 팩이 한다. 팩의 설계와 개발은 mago 쪽(Mago Central)의 일이다.
+**The tables that Ragnarok and the pack exchange** are in [market-exchange.md](market-exchange.md). mago's format follows what already exists, and the pack does the work of fitting to it. Design and development of the pack belong to the mago side (Mago Central).
 
-**하루마다 오가는 방법.** 내일의 결정에는 오늘의 가격이 필요하고, 가격은 PyPSA가 낸다. 그래서 mago가 1년을 혼자 달릴 수 없고, 하루마다 Ragnarok으로 돌아와야 한다. mago의 실행 한 번을 하루로 두고, 기억과 상태는 표로 넘긴다. 한 해에 mago와 PyPSA를 각각 365번 부르므로 **한 번 부르는 시간**이 실행 시간을 정한다. 지금의 연결부로 아주 작은 모델(발전기 2대, 4시간)을 부르면 한 번에 약 0.2초다(2026-12-23 측정). 365번이면 1분 남짓이다. 주체 수십 개와 24시간으로 커졌을 때의 시간과 PyPSA 쪽 시간은 재지 않았다. 느리면 결정이 바뀌지 않는 날을 묶어 부르거나, 대표 주간만 하루씩 돈다.
+**How it goes back and forth every day.** Tomorrow's decision needs today's price, and PyPSA produces the price. So mago cannot run a year alone; it must return to Ragnarok every day. One mago run is one day, and memory and state are passed as tables. mago and PyPSA are each called 365 times a year, so the **time per call** sets the run time. With today's connector, a very small model (2 generators, 4 hours) takes about 0.2 seconds per call (measured on 2026-12-23). For 365 calls that is a little over 1 minute. The time with dozens of actors and 24 hours, and the time on the PyPSA side, were not measured. If it is slow, days on which decisions do not change are grouped into one call, or only representative weeks are run day by day.
 
-## 10. 진행 순서
+## 10. Order of work
 
-금융 연구와 시장 시뮬레이션은 앞부분이 겹친다. 장부(C)가 맞으려면 SMP와 발전량을 재현해야 하고, 그것은 시뮬레이션의 첫 단계이기도 하다.
+The finance research and the market simulation overlap in their first part. For the accounts (C) to be right, the SMP and output must be reproduced, and that is also the first stage of the simulation.
 
-| 단계 | 할 일 | 얻는 것 |
+| Stage | Work | What it gives |
 |---|---|---|
-| 0가 | 프레임워크의 틀: 주체, 결정, 규칙, 상태, 장부의 표 형식 | 모든 단계가 쓰는 공통 형식 |
-| 0나 | 전력 팩과 연결부: 0가의 표를 mago가 받아 한 단계 돌고 상태를 돌려줌 | 주체 결정을 mago에 맡길 수 있음 |
-| 0다 | 발전사 두세 곳, 지역 두 곳의 가상 사례로 한 해를 끝까지 돌림 | 틀이 맞는지 확인 |
-| 1가 | 태양광 사업 하나로 금융모형 손계산 (K0~K3) | 정책이 WACC를 바꾸는 경로 |
-| 1나 | 과거 1~2년의 하루 단위 운영 재현 | 급전, 제약발전, SMP, 규칙 |
-| 2 | 금융모형 전체, 정산과 다섯 장부 | 연구 질문 1과 3의 일부 |
-| 3 | 매년 순차 최적화와 송전 증설 | 정책별 투자와 배출 (연구 질문 2) |
-| 4 | 시간차 되먹임 (출력제한과 SMP → 금융, 주체의 차입 → 송전) | 해마다 이어지는 경로 |
-| 5 | 투자를 주체별 결정으로 교체, 정비와 신규 진입 | 세 방식의 비교 |
-| 6 | 가격입찰제, 학습, 수요 주체 | 제도 변화에 대한 적응 |
+| 0a | The frame of the framework: table formats for actors, decisions, rules, states and accounts | A common format that every stage uses |
+| 0b | Power pack and connector: mago takes the tables of 0a, runs one step and gives back the state | Actors' decisions can be left to mago |
+| 0c | Run one year to the end with an invented case of two or three generating companies and two regions | Check that the frame is right |
+| 1a | Finance model worked by hand for one solar project (K0–K3) | The path by which policies change the WACC |
+| 1b | Reproduce the daily operation of the past 1–2 years | Dispatch, constrained running, SMP, rules |
+| 2 | The whole finance model, settlement and five accounts | Research question 1 and part of 3 |
+| 3 | Yearly sequential optimisation and transmission expansion | Investment and emissions by policy (research question 2) |
+| 4 | Lagged feedback (curtailment and SMP → finance, actors' borrowing → transmission) | The path that continues from year to year |
+| 5 | Replace investment with decisions by actor, maintenance and new entry | Comparison of the three ways |
+| 6 | Price bidding, learning, demand actors | Adaptation to changes in the rules |
 
-### 병렬로 만들기
+### Building in parallel
 
-0가의 표가 정해지면 다음을 동시에 만든다. 같은 가상 예시로 시험하고, 다른 갈래가 없어도 혼자 시험할 수 있게 한다.
+Once the tables of 0a are set, the following are built at the same time. They are tested on the same invented example, and each strand can be tested alone without the others.
 
-| 갈래 | 만드는 것 | 혼자 시험하는 방법 | 맡는 곳 |
+| Strand | What is built | How it is tested alone | Who does it |
 |---|---|---|---|
-| 가. 시계와 상태 | 해, 달, 하루를 돌리고 상태를 넘김 | 항상 같은 답을 내는 가짜 주체 | Ragnarok |
-| 나. 하루 급전 | 정해진 수요와 입찰로 PyPSA 급전, 제약발전, SMP 규칙 | 고정된 수요와 물량 | Ragnarok |
-| 다. 금융과 준공 | 프로젝트별 WACC, 필요단가, 준공 대기 | 손으로 푼 사업 하나 | Ragnarok |
-| 라. 정산과 장부 | 주체 사이의 돈, 합계 0 | 고정된 가격과 발전량 | Ragnarok |
-| 마. 주체의 결정 | 전력 팩의 변환, 연결부 | 고정된 시작 상태 | mago 쪽 |
+| a. Clock and state | Runs years, months and days and passes the state on | Fake actors that always give the same answer | Ragnarok |
+| b. Daily dispatch | PyPSA dispatch from the given demand and bids, constrained running, SMP rules | Fixed demand and quantities | Ragnarok |
+| c. Finance and completion | WACC and needed price by project, waiting for completion | One project solved by hand | Ragnarok |
+| d. Settlement and accounts | Money between actors, sum 0 | Fixed prices and output | Ragnarok |
+| e. Actors' decisions | The power pack's translation, the connector | Fixed starting state | mago side |
 
-갈래마다 화면과 MCP를 함께 만든다. 다 되면 합쳐서 가상 예시로 한 해를 돌린다(0다).
+Each strand builds its screens and MCP together. When all are done, they are joined and one year is run on the invented example (0c).
 
-0단계는 자료 없이 할 수 있다. 1가와 1나는 서로 기다리지 않고 따로 할 수 있다. 4단계까지가 금융 연구이고, 5단계부터가 시뮬레이션이다. 6단계는 연구에 가까우며 앞의 결과를 보고 정한다. 단계마다 멈춰서 결과를 보고 다음을 정한다.
+Stage 0 can be done without data. 1a and 1b can be done separately without waiting for each other. Up to stage 4 is the finance research, and from stage 5 on is the simulation. Stage 6 is closer to research and is decided after seeing the earlier results. Each stage stops, looks at the results and decides what comes next.
 
-### 1나: 과거 재현
+### 1b: reproducing the past
 
-범위는 큰 회사 몇 곳, CBP, 제약발전 규칙, 하루 단위 ST, 회사별 정산이다.
+The scope is a few large companies, CBP, constrained running rules, daily ST, and settlement by company.
 
-1. 비용만으로 하루씩 급전한다.
-2. 실제와 언제, 어느 발전기가, 얼마나 다른지 본다.
-3. 이유를 찾아 규칙을 하나씩 넣고, 차이가 얼마나 줄었는지 기록한다.
-4. 규칙을 만드는 데 쓰지 않은 다른 해에 그대로 적용해 확인한다. 연료 가격이 크게 다른 해가 좋다.
+1. Dispatch one day at a time on cost alone.
+2. See when, which generator, and by how much it differs from reality.
+3. Find the reason, add rules one at a time, and record how much the difference shrank.
+4. Check by applying them unchanged to another year that was not used to make the rules. A year with very different fuel prices is good.
 
-| 자료에 보이는 것 | 짐작되는 이유 | 주인 |
+| What the data shows | Likely reason | Owner |
 |---|---|---|
-| 비싼데도 늘 켜져 있음 | 전압, 열 공급, 송전 | 계통운영자 |
-| 싼데도 출력이 눌려 있음 | 송전 한계, 석탄 제한 | 계통운영자, 정부 |
-| 연말에 LNG 사용이 바뀜 | 약정 물량 | 발전사 |
-| 봄과 가을에 몰려서 멈춤 | 정비 관행 | 발전사, 계통운영자 |
-| 손해를 보면서도 밤에 안 끔 | 기동비, 재기동 시간 | 발전기 |
-| 자회사와 민간의 가동률 차이 | 정산, 연료 조달 | 회사 |
+| Always on although expensive | Voltage, heat supply, transmission | System operator |
+| Output held down although cheap | Transmission limits, coal limits | System operator, government |
+| LNG use changes at the end of the year | Committed quantity | Generating company |
+| Stops cluster in spring and autumn | Maintenance practice | Generating company, system operator |
+| Not switched off at night even at a loss | Start-up cost, restart time | Generator |
+| Running rates differ between subsidiaries and private companies | Settlement, fuel procurement | Company |
 
-규칙은 패턴이 아니라 **이유**로 넣는다. "이용률 60%"가 아니라 "이 지역에 최소 3대가 필요하다"로 적어야 제도나 설비가 바뀌어도 맞는다. 이유를 못 찾은 차이는 억지로 맞추지 않고 "설명 안 된 차이"로 크기를 보여 준다.
+Rules are added as **reasons**, not patterns. It must be written as "this region needs at least 3 units", not "utilisation 60%", so that it still holds when the rules or the plant change. A difference whose reason is not found is not forced to fit; its size is shown as an "unexplained difference".
 
-**판정:** 연간 최소 발전 같은 억지 제약 없이, 실제 SMP와 연료별 발전량을 지금의 최적화보다 잘 재현하는가. 안 되면 여기서 멈춘다. 그래도 하루 단위 급전, 제약발전, 회사별 정산은 Ragnarok에 남는다.
+**Verdict:** without forced constraints such as a minimum yearly output, does it reproduce the actual SMP and output by fuel better than today's optimisation? If not, it stops here. Even then, daily dispatch, constrained running and settlement by company stay in Ragnarok.
 
-투자는 1~2년으로 패턴이 안 보인다. 과거 장기 계획 여러 차수의 내용과 실제 준공, 송전선의 계획과 준공을 비교해 지연과 취소를 본다.
+For investment, 1–2 years show no pattern. Delays and cancellations are studied by comparing several past editions of the long-term plan with actual completions, and planned with completed lines.
 
-### 지킬 원칙
+### Principles to keep
 
-- 예측 오차, 규칙, 학습을 하나씩 켜고 끌 수 있다.
-- 하루 운영은 예측 오차, 규칙, 학습을 모두 끄면 같은 창으로 푼 최적화와 같은 답이 나와야 한다.
-- 모든 정책 수단을 끄면 기준안과 같고, 되먹임을 끄면 A → 투자 → C만 실행한 결과와 같아야 한다.
-- 송전 비용을 아주 높이면 증설이 0, 아주 낮추면 혼잡이 사라져야 한다. 기존 계획 하한은 빼고 시험한다.
-- 매년 시작 잔액은 전년도 말 잔액과 같다. 이전지출의 합은 0이다.
-- 모든 입력에 공식자료, 실제사례, 가정, 계산 중 하나와 출처, 단위를 단다. 근거가 없으면 범위로 돌린다.
-- 명목과 실질, 세전과 세후를 섞지 않는다.
-- 과거로 확인하지 못한 규칙은 결과에 "가정"이라고 표시한다.
-- 주체를 똑똑하게 만들어도 결과가 안 바뀌면 단순한 규칙으로 되돌린다.
+- Forecast errors, rules and learning can be switched on and off one by one.
+- With forecast errors, rules and learning all switched off, daily operation must give the same answer as the optimisation solved with the same window.
+- With all policy instruments switched off, it must equal the reference case, and with feedback switched off, it must equal the result of running only A → investment → C.
+- With transmission cost set very high, expansion must be 0; set very low, congestion must disappear. This is tested without the lower bound from the existing plan.
+- The opening balance of each year equals the closing balance of the year before. Transfers sum to 0.
+- Every input carries one of official data, actual case, assumption or calculation, with its source and unit. Without a basis, it is run as a range.
+- Nominal and real, before tax and after tax, are not mixed.
+- A rule that could not be confirmed against the past is marked "assumption" in the results.
+- If making actors smarter does not change the result, go back to the simple rule.
 
-## 11. 확인할 것
+## 11. To check
 
-### 위험
+### Risks
 
-- **자료:** 회사별 실제 연료비, 자금 비용, 계약 물량은 비공개인 것이 많다. 추정하거나 범위로 둔다.
-- **검증:** 투자는 사례가 적어 규칙이 맞는지 확인하기 어렵다. LT 결과는 예측이 아니라 "이런 조건이면 이렇게 된다"로 말한다.
-- **계산 시간:** 15년을 매일, 난수로 20번 돌리면 하루 문제를 약 11만 번 푼다. 정책 8가지를 비교하면 그 8배다. 하루에 10초라고 가정하면 한 줄로 12일이 넘는다. 실제 시간은 재지 않았다. 달마다 대표 주간 하나, 단순화한 송전망, 동시 실행으로 줄인다. 365일 결과와 대표 주간 결과의 차이는 1나 단계에서 잰다. 금융과 장부는 시간별 문제가 아니라서 매년 계산해도 부담이 작다.
-- **범위:** 다 넣으려다 끝나지 않는 것.
+- **Data:** much of each company's actual fuel cost, cost of funds and contracted quantity is not public. It is estimated or given as a range.
+- **Verification:** there are few cases of investment, so it is hard to confirm that the rules are right. LT results are stated not as a forecast but as what happens under given conditions.
+- **Run time:** running 15 years day by day, 20 times with random numbers, solves about 110,000 daily problems. Comparing 8 policies is 8 times that. Assuming 10 seconds per day, it takes over 12 days in a single line. The actual time was not measured. It is reduced with one representative week per month, a simplified transmission network and parallel runs. The difference between the 365-day result and the representative-week result is measured in stage 1b. Finance and accounts are not hourly problems, so calculating them every year is a small load.
+- **Scope:** trying to put everything in and never finishing.
 
-### 아직 확인하지 않은 것
+### Not checked yet
 
-- [ ] 시간별 SMP, 발전기별 또는 연료별 발전량, 평가 비용, 정비와 고장 기록이 어디까지 공개되는지. **1나 단계를 할 수 있는지가 여기에 달렸다.**
-- [ ] 현행 전력시장운영규칙: SMP 결정 방식, 제약발전 정산, 정산조정계수, 용량요금
-- [ ] 출력제한의 보상 여부와 접속비 분담. 입지 신호가 여기서 정해진다.
-- [ ] 프로젝트별 비용 자료: 발전사업 허가와 준공 실적, 부지별 이용률, 변전소별 접속 여유 용량, 실제 접속비. 어디까지 공개되는지
-- [ ] 국내 사업의 실제 조달조건: 부채비율, 금리, DSCR, 만기
-- [ ] 송전망 소유자의 투자 기준과 차입 한도
-- [ ] 비슷한 도구: AMIRIS, PowerACE, ASSUME. 무엇이 이미 되고 무엇이 다른지
-- [ ] 48시간 문제 하나를 푸는 데 걸리는 시간
+- [ ] How much is public of hourly SMP, output by generator or by fuel, assessed costs, and maintenance and outage records. **Whether stage 1b can be done depends on this.**
+- [ ] The current operating rules of the power market: how the SMP is set, settlement of constrained running, settlement adjustment coefficients, capacity payment
+- [ ] Whether curtailment is compensated and how connection cost is shared. The location signal is set here.
+- [ ] Cost data by project: generation permits and completions, utilisation by site, spare connection capacity by substation, actual connection costs. How much is public
+- [ ] Actual financing terms of domestic projects: debt ratio, interest rate, DSCR, maturity
+- [ ] The line owner's investment criteria and borrowing limit
+- [ ] Similar tools: AMIRIS, PowerACE, ASSUME. What already works and what is different
+- [ ] The time to solve one 48-hour problem
 
-### 아직 정하지 않은 것
+### Not decided yet
 
-- 세 방식을 비교할 때 수요를 어떻게 맞출지. 용도별 연간 사용량과 모양을 같게 두고, 시간별 수요는 방식마다 달라지게 두는 안을 제안한다. 공급 쪽의 차이만 떼어 보려면 시간별 수요까지 같게 둔 실행을 하나 더한다.
-- 되먹임 시차. 1년을 기본으로 두고 2년, 3년과 비교한다.
-- 켤 입지 신호: 접속 대기, 출력제한 보상, LMP, 지역별 접속비
-- 매년 ST를 365일로 돌릴 해와 대표 주간으로 돌릴 해
-- 재현할 해
-- 따로 둘 회사와 묶을 회사
-- 최적화와의 차이를 원인별로 나누는 기준. 켜는 순서에 따라 몫이 달라진다.
-- Ragnarok의 실행 방식 하나로 둘지, 별도 도구로 둘지
+- How to align demand when comparing the three ways. The proposal is to keep yearly use by purpose and the shapes the same, and to let hourly demand differ by way. To isolate the difference on the supply side, one more run is added with hourly demand also kept the same.
+- Feedback lag. 1 year is the default, compared with 2 and 3 years.
+- Location signals to switch on: waiting for connection, curtailment compensation, LMP, connection cost by region
+- Years in which ST runs all 365 days, and years in which it runs representative weeks
+- The year to reproduce
+- Companies to keep separate and companies to group
+- The basis for splitting the difference from the optimisation by cause. The shares depend on the order in which things are switched on.
+- Whether to make it one run mode of Ragnarok or a separate tool

@@ -1,60 +1,60 @@
-# d(다년도) 업그레이드 계획
+# Upgrade plan for d (multi-year)
 
-작성: 2026-12-17. 관리: Ragnarok Central 세션. 상태: U1~U8 모두 완료.
-설계: [optimisation-chain.md](optimisation-chain.md) 5.2절의 d 블록. 현황: [STATUS.md](STATUS.md).
+Written: 2026-12-17. Kept by: the Ragnarok Central session. Status: U1–U8 all done.
+Design: block d in section 5.2 of [optimisation-chain.md](optimisation-chain.md). Current state: [STATUS.md](STATUS.md).
 
-## 1. 지금의 d
+## 1. d today
 
-- LT가 전 기간을 거친 시간 간격으로 한 번에 풂.
-- 기간마다 그 기간에 있는 자산만 가진 단년도 모델을 만들어 PASA, MT, ST를 차례로 돎.
-- 한도 나누기: 기간에 붙은 한도는 `years`로 나눔. 전 기간 `<=` 한도는 LT가 쓴 만큼 주고 남는 것은 연수 비율로 나눔. `>=`, `==`는 LT가 쓴 비율로만 나눔.
-- 합계 = Σ 기간 가중치 × (투자비 + 연간 비용).
-- 코드: `backend/pypsa/chain/periods.py`, `backend/app/run/chain/pathway.py`, `runner.py`, `report.py`. 테스트: `test_chain_periods.py`.
+- LT solves the whole horizon at once with a coarse time step.
+- For each period, a single-year model with only the assets of that period is made, and PASA, MT and ST run on it in turn.
+- Splitting limits: a limit attached to a period is divided by `years`. A whole-horizon `<=` limit gives each period what LT used, and the rest is split in proportion to the years. `>=` and `==` are split only in proportion to what LT used.
+- Total = Σ period weight × (investment cost + yearly cost).
+- Code: `backend/pypsa/chain/periods.py`, `backend/app/run/chain/pathway.py`, `runner.py`, `report.py`. Test: `test_chain_periods.py`.
 
-## 2. 업그레이드 항목
+## 2. Upgrade items
 
-순서는 "먼저 재고, 그다음 막힌 것을 풀고, 마지막에 새 기능"임. 항목 하나가 서브세션 하나.
+The order is: measure first, then unblock what is blocked, and new features last. One item is one sub-session.
 
-| # | 항목 | 지금 | 바꿀 것 | 확인 방법 | 앞서 필요한 것 |
+| # | Item | Now | What to change | How to check | Needed first |
 |---|---|---|---|---|---|
-| U1 (완료) | 2기간 모델 S 검증 | 완료 (아래 결과) | 모델 S를 2기간으로 만들어 전체 경로를 시간별로 한 번에 푼 답과 체인을 비교. 기간별 격차와 한도 사용량을 기준값으로 잡음 | `test_chain_model_s.py`에 2기간 검증 추가 | 없음 |
-| U2 (완료) | 기간별 결과 화면 확인 | 완료 ([STATUS.md](STATUS.md) 3절) | 2기간 작은 모델로 체인을 돌려 기간별 표, 기간별 용량 열, 기간 버튼, History 묶음을 화면에서 확인 | 화면과 MCP `get_chain_run` | U1의 모델 |
-| U3 (완료) | 거부하는 입력 받기 | `RAGNAROK_PeriodBudgets`, carrier 출력 상한·하한 시트, 사용자 제약이 있으면 실행 거부 | 한 기간 안에 드는 것은 그 기간의 단년도 모델에 그대로 넘김. 여러 기간에 걸친 것은 전 기간 한도와 같은 규칙(LT 사용량)으로 나눔. 나눌 수 없는 사용자 제약만 계속 거부하고 이유를 표시 | 종류마다 2기간 테스트: 부분의 합이 전체와 같음 | U1 |
-| U4 (완료) | 다년도 신뢰도 목표 | `adequacyLoop`를 거부 | 기간마다 PASA가 LOLE를 재고, LT에 기간별 확정용량 요구를 넣어 다시 풂. 모든 기간이 목표 안에 들면 끝 | 2기간 모델 S: 반복 후 기간별 LOLE가 목표 안 | U1. **완료**: 목표를 못 채운 기간마다 확정용량 요구와 크레딧을 따로 둠. 2기간 모델 S의 LOLE 162.8 / 81.0 → 2.71 / 2.83 h/년 |
-| U5 (완료) | 기간을 Queue에서 나란히 | 한 작업 안에서 차례로 풂 | LT 뒤에 기간마다 작업 하나. Queue의 병렬 실행 설정을 따름. 체인 결과는 기간 작업이 모두 끝나면 합침 | 차례로 푼 결과와 같음. Queue에 기간별 진행 표시 | 없음 |
-| U6 (완료) | 기간 사이 인계 | 기간은 서로 독립. 저장은 기간마다 정해진 수위에서 시작. 남은 한도는 다음 기간으로 넘어가지 않음 | 설정으로 켬: 앞 기간에서 덜 쓴 전 기간 한도를 뒤 기간에 더함. 저장 끝 수위를 다음 기간 시작 수위로 넘김(기간이 이어진 해일 때만 의미 있음) | 2기간 테스트: 넘긴 양이 맞음. 끄면 지금과 같은 결과 | U1. U5와 함께 켜면 기간을 차례로 풀어야 함 |
-| U7 (완료) | 프로젝트 자체 계획 | 경로 실행에서는 빼놓음 | 계획에 기간을 적을 수 있게 하고, 해당 기간의 단년도 모델에 넘김 | 기간별 계획 테스트 | 없음. **완료**: `RAGNAROK_ChainPaths`의 `period` 열, 화면과 MCP `set_chain_path`의 `period`. 기간이 없는 계획은 빼고 실행 노트에 적음 |
-| U8 (완료) | LT 없는 경로 | LT 단계가 꼭 필요 | LT를 빼면 전 기간 한도를 연수 비율로만 나눔. 용량은 모델에 적힌 값 | 고정 용량 2기간 테스트 | 없음 |
+| U1 (done) | Check on model S with 2 periods | Done (results below) | Make model S with 2 periods and compare the chain with the answer of the whole pathway solved hourly in one go. Take the gap and the limit use by period as the baseline | Add a 2-period check to `test_chain_model_s.py` | None |
+| U2 (done) | Check the result screens by period | Done ([STATUS.md](STATUS.md) section 3) | Run the chain on a small 2-period model and check on screen the table by period, the capacity columns by period, the period buttons and the History group | Screens and MCP `get_chain_run` | The model of U1 |
+| U3 (done) | Accept the inputs that are refused | The run is refused if there is a `RAGNAROK_PeriodBudgets` sheet, a carrier output upper or lower limit sheet, or a custom constraint | What fits inside one period is passed unchanged to that period's single-year model. What spans several periods is split by the same rule as whole-horizon limits (LT use). Only custom constraints that cannot be split are still refused, with the reason shown | A 2-period test for each kind: the parts add up to the whole | U1 |
+| U4 (done) | Multi-year reliability target | `adequacyLoop` is refused | PASA measures the LOLE of each period, and LT is solved again with a firm capacity requirement by period. It ends when every period is within the target | 2-period model S: LOLE by period within the target after the loop | U1. **Done**: each period that misses the target has its own firm capacity requirement and credits. LOLE of the 2-period model S 162.8 / 81.0 → 2.71 / 2.83 h/year |
+| U5 (done) | Periods side by side in the Queue | Solved in turn inside one job | One job per period after LT. Follows the Queue's parallel run setting. The chain result is joined when all period jobs have finished | Same result as solving in turn. Progress by period shown in the Queue | None |
+| U6 (done) | Handover between periods | Periods are independent. Storage starts each period at a set level. What is left of a limit does not carry over to the next period | Switched on by a setting: what an earlier period did not use of a whole-horizon limit is added to later periods. The end storage level is passed on as the start level of the next period (meaningful only when the periods are consecutive years) | 2-period test: the amount passed on is right. When off, same result as now | U1. If switched on with U5, the periods must be solved in turn |
+| U7 (done) | The project's own plans | Left out in a pathway run | A plan can state its period, and is passed to that period's single-year model | Test of plans by period | None. **Done**: the `period` column of `RAGNAROK_ChainPaths`, and `period` on the screen and in MCP `set_chain_path`. Plans without a period are left out and noted in the run notes |
+| U8 (done) | Pathway without LT | The LT stage is required | Without LT, whole-horizon limits are split only in proportion to the years. Capacities are the values written in the model | 2-period test with fixed capacities | None |
 
-U6은 됨: 체인 설정 `carryLimits`, `carryStorage`(둘 다 처음에는 꺼짐). 남은 한도는 뒤 기간에 연수로 나누어 더하고, 저장 끝 수위는 다음 기간의 시작 수위가 됨.
-하나라도 켜면 병렬 설정과 관계없이 기간을 차례로 풀고, 실패한 기간에서 멈춤. 한 해의 MT와 ST는 다음 해를 모르므로 저장이 빈 채로 해를 끝낼 수 있음.
+U6 works: chain settings `carryLimits` and `carryStorage` (both off at first). What is left of a limit is added to the later periods, split by years, and the end storage level becomes the start level of the next period.
+If either is on, the periods are solved in turn whatever the parallel setting, and it stops at a period that fails. The MT and ST of one year do not know the next year, so storage can end the year empty.
 
-U8은 됨: `pathway.by_years`가 LT 없이 기간별 한도를 연수로 나누고, 용량은 모델에 적힌 값을 씀. 테스트는 `test_chain_periods.py`.
-확장 가능한 자산이 있으면 실행을 거부하고 LT가 있는 체인을 쓰라고 안내함.
+U8 works: `pathway.by_years` splits the limits by period in proportion to the years without LT, and capacities are the values written in the model. The test is `test_chain_periods.py`.
+If there are extendable assets, the run is refused with advice to use a chain that has LT.
 
-U3은 됨: 기간 예산, carrier 출력 상한·하한, 합계형 사용자 제약을 LT와 각 해가 모두 지키고, 여러 기간에 걸친 것은 LT 사용량으로 나눔 (`modules/constraints/investment_periods.py`).
-비율형 사용자 제약(CO2 집약도, 비중, 이용률)만 기간이 둘 이상일 때 이름을 들어 거부함. 테스트는 `test_chain_periods.py`.
+U3 works: LT and every year keep to the period budgets, the carrier output upper and lower limits and the sum-type custom constraints, and what spans several periods is split by LT use (`modules/constraints/investment_periods.py`).
+Only ratio-type custom constraints (CO2 intensity, share, utilisation) are refused, by name, when there are two or more periods. The test is `test_chain_periods.py`.
 
-**U1 결과 (2026-12-17).** 2기간 모델 S(기간마다 30일, `pathway_s`)를 시간별 전체 풀이와 비교함. 실제 격차는 LT 1시간 간격 0.019 %, 4시간 0.316 %, 6시간 0.501 %이고 보고 격차(0.019, 0.967, 1.397 %)를 넘지 않음.
-CO2 한도의 기간별 몫은 전체 풀이의 사용량과 0.5 % 안에서 같고, 합은 전체 한도와 같음. 모든 기간이 자기 몫 안에 있고 부하 차단은 0.
-LT 간격이 길수록 배터리를 적게 지음(128 MW가 4시간에서 88 MW, 6시간에서 2040년분을 합해 64 MW). d의 결함은 나오지 않음. 표는 [optimisation-chain.md](optimisation-chain.md)의 d 메모.
+**U1 results (2026-12-17).** The 2-period model S (30 days per period, `pathway_s`) was compared with the hourly solve of the whole. The real gap is 0.019 % with an LT step of 1 hour, 0.316 % with 4 hours and 0.501 % with 6 hours, and does not exceed the reported gap (0.019, 0.967, 1.397 %).
+The share of the CO2 limit by period equals the use in the whole solve within 0.5 %, and the sum equals the whole limit. Every period is within its share, and load shedding is 0.
+The longer the LT step, the fewer batteries are built (128 MW falls to 88 MW at 4 hours, and to 64 MW at 6 hours including the 2040 part). No defect of d was found. The table is in the d note of [optimisation-chain.md](optimisation-chain.md).
 
-## 3. 권장 순서
+## 3. Recommended order
 
-1. U1, U2: 지금의 d가 얼마나 맞는지 먼저 숫자로 확인. 결과에 따라 아래 순서가 바뀔 수 있음.
-2. U3: 실제 모델이 이 시트들을 쓰면 d를 아예 못 돌리므로 가장 먼저 막힌 것.
-3. U4: 체인의 신뢰도 목표를 다년도에서도 쓰게 함. 가장 큰 작업.
-4. U5: 풀이 시간. **완료 (2026-12-17)**: Queue 작업은 하나로 두고, LT 뒤에 기간마다 프로세스를 하나씩 띄움. 동시에 도는 수는 Queue의 병렬 실행 설정과 빈 자리를 따름.
-   결과는 차례로 푼 것과 같고, Queue에 기간별 진행이 보임. 실패한 기간은 이름을 알리고 나머지는 끝까지 풂.
-5. U6, U7, U8: 필요할 때.
+1. U1, U2: first confirm in numbers how right today's d is. The order below may change with the results.
+2. U3: if a real model uses these sheets, d cannot run at all, so this is the first thing blocked.
+3. U4: makes the chain's reliability target usable for multi-year too. The largest job.
+4. U5: solve time. **Done (2026-12-17)**: the Queue keeps one job, and after LT one process is started per period. The number that run at once follows the Queue's parallel run setting and the free slots.
+   The result is the same as solving in turn, and the Queue shows progress by period. A period that fails is named, and the rest are solved to the end.
+5. U6, U7, U8: when needed.
 
-## 4. 정한 것과 남은 것
+## 4. Decided and left open
 
-- U3: 비율형 사용자 제약은 계속 거부함.
-- U4: 모든 기간이 같은 `loleTarget`을 씀. 기간별 값은 체인 설정이 숫자와 선택지만 받아 빠졌음. 필요하면 별도 작업.
-- U6: 시작값은 꺼짐. 켜면 U5보다 우선해 기간을 차례로 풂. 여러 기간에 걸친 기간 예산과 사용자 제약의 몫은 넘기지 않음.
+- U3: ratio-type custom constraints are still refused.
+- U4: every period uses the same `loleTarget`. Values by period were left out because chain settings accept only numbers and choices. A separate job if needed.
+- U6: off by default. When on, it takes priority over U5 and the periods are solved in turn. Shares of period budgets and custom constraints that span several periods are not passed on.
 
-## 5. 범위 밖
+## 5. Out of scope
 
-- 기간 안의 연도마다 따로 풀기(한 기간 = 대표 연도 하나를 유지).
-- 더 빠른 ST(휴리스틱), 솔버 업그레이드: 계획에서 뺌 (2026-12-17).
+- Solving each year inside a period separately (one period = one representative year stays).
+- Faster ST (heuristics), solver upgrades: taken out of the plan (2026-12-17).

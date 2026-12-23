@@ -1511,7 +1511,7 @@ only `co2_cap` intensity rows. Test: `test_native_constraint_routing.py` (each r
 
 The same module reads `RAGNAROK_CarrierOutputFloor`, the same shape with a lower bound (sum >= floor, linopy name
 `carrier_output_floor_<column>`, dual source `carrier_output_floor`). In either sheet a column is a carrier name or a
-selector `column=value` joined by `&` (alternatives by `|`), e.g. `fuel=lng`, `fuel=coal&region=서울경기`; the column is read
+selector `column=value` joined by `&` (alternatives by `|`), e.g. `fuel=lng`, `fuel=coal&region=north`; the column is read
 on the generator's own row, else on its bus (`model_frames`, `group_members`). A floor above what the group can give makes
 the LP infeasible.
 
@@ -2037,7 +2037,7 @@ writes ONE SQLite file `backend/data/runs/<name>.db`. The run name is
 `<label>_<UTC timestamp>` (e.g. `north-sea-2030_2026-06-09T14-30-00`); the
 label comes from `options["runLabel"]`, the scenario label, or the model
 filename stem. Sanitisation is a **denylist** (path separators, traversal,
-control characters), so non-Latin scenario names (한글, 日本語, …) survive into
+control characters), so non-Latin scenario names (日本語, …) survive into
 the run name. Generic default filenames (`ragnarok_case.xlsx` etc.) contribute
 no label.
 
