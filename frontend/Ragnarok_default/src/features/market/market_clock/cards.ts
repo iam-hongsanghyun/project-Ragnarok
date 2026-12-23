@@ -12,6 +12,7 @@ import type { OnEdit, Sheets } from '../market_rules/ruleEdits';
 import { RunDispatchCard, TryDayCard } from '../market_dispatch/DispatchCards';
 import { OffersGameCard } from '../market_game/OffersGameCard';
 import { StatementCard } from '../market_ledger/StatementCard';
+import { PriceOutlookCard } from '../market_price_outlook/PriceOutlookCard';
 import { ProjectFinanceCard } from '../project_finance/ProjectFinanceCard';
 import { AdequacyCard } from '../market_pasa/AdequacyCard';
 import { PoliciesCard } from '../market_policies/PoliciesCard';
@@ -40,6 +41,7 @@ export const MARKET_CARDS: readonly MarketCard[] = [
   { id: 'company-rules', title: 'Company rules', place: 'inputs', Card: CompanyRulesCard },
   { id: 'policies', title: 'Policies', place: 'inputs', Card: PoliciesCard },
   { id: 'project-finance', title: 'Finance of projects', place: 'inputs', Card: ProjectFinanceCard },
+  { id: 'price-outlook', title: 'Expected price without a daily market', place: 'inputs', Card: PriceOutlookCard },
   { id: 'try-day', title: 'Try one day', place: 'inputs', Card: TryDayCard },
   { id: 'offers-game', title: 'Offers of a day as a game', place: 'inputs', Card: OffersGameCard },
   { id: 'three-ways', title: 'Three ways side by side', place: 'inputs', Card: WayComparisonCard },

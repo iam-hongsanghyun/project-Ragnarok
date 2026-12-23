@@ -537,6 +537,9 @@ class RagnarokClient:
     async def try_market_day(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/market/dispatch", {"sessionId": self.session_id, **req})
 
+    async def price_outlook(self, req: dict[str, Any]) -> Any:
+        return await self._request("POST", "/api/market/price-outlook", json={"sessionId": self.session_id, **req}, timeout=self._until_done())
+
     async def decide_market_baseline(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/market/baseline/decide", {"sessionId": self.session_id, **req})
 

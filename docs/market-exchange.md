@@ -34,6 +34,8 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 3. **ST**: 주체 → 급전 → 장부
 4. **한 해의 끝**: 장부를 그해의 LT `step`으로 한 번 더 부른다. 고정비, 건설비, 대출, 차입 이자를 적는다.
 
+지난해에 ST가 없었으면 LT의 첫 금융 앞에 **가격 전망**(`backend/app/market/market_price_outlook`)이 그 자리를 채운다. `outlook(tables, step)`은 `RAGNAROK_SimOutlookDays`의 날들을 준공할 해의 설비와 비용으로 급전해, 지난해의 날들과 같은 모양의 `prices`, `dispatch`, `step`을 준다. 모든 설비가 변동비로 입찰하고, 가격은 `RAGNAROK_SimMarket`의 규칙이 정한다. 날을 적지 않으면 무엇이 빠졌는지 말하고 멈춘다. 식과 한계: [ALGORITHM.md](ALGORITHM.md#price-outlook-without-a-daily-market).
+
 금융은 지난해들의 `prices`와 `dispatch`를 받고, 그 날들의 `weight`는 `step`의 지난 ST 줄에 있다. 급전은 그해의 정비(`outage`)와 월간 연료 결정도 `decisions`로 받는데, 이 줄의 `step`은 결정한 때의 번호다. 결정이 없는 것과 수량 0은 다르다: 줄이 없으면 하던 대로이고, `demand` 0은 쓰지 않는다는 결정이다.
 
 **하루(ST) 한 차례**
@@ -388,6 +390,17 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `price` | 통화/MWh | 예 | 판 전력이 받은 평균 가격 |
 | `sold_share` | 0-1 |  | 낼 수 있는 전력 가운데 가격이 변동비 이상인 몫. `in_merit`면 필요 |
 | `curtailed_share` | 0-1 |  | 팔 전력 가운데 망 때문에 못 낸 몫. `curtailment`가 `ignored`가 아니면 필요 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimOutlookDays`
+
+한 줄: 하루 전 시장을 돌리지 않을 때 비용과 시장 구조로 가격을 내다보려고 급전하는 기간 하나. 키: `from`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `from` | - |  | 첫날 `MM-DD`. `from`과 `to`를 모두 비운 한 줄은 `snapshots`에 있는 모든 날이다 |
+| `to` | - |  | 마지막 날 `MM-DD` |
+| `weight` | 일 | 예 | 기간의 하루가 대신하는 날 수. 모든 날을 풀면 1 |
 | `source` | - |  | 출처 |
 
 #### `RAGNAROK_SimContracts`
@@ -850,6 +863,7 @@ N에 석탄(300 MW, 40), S에 가스(200 MW, 80)와 가스(100 MW, 100)가 있�
 |---|---|---|
 | 나. 하루 급전 | `decisions`, `RAGNAROK_SimMarket`, `RAGNAROK_SimMustRun`, 상태, PyPSA의 표 | `dispatch`, `prices`, `shortage`, `state_operation` |
 | 다. 금융과 준공 | 프로젝트, 자금 조건, 정책, 계약, 전망, 건설 한도, `decisions`, 지난해의 `prices`와 `dispatch` | `seen`의 `needed_price`, `expected_price`, `buildable_mw`, `under_construction`, `state_assets`, `state_loans`, `state_loan_payments` |
+| 가격 전망 (ST가 없을 때 다의 앞) | 그해의 모든 시트, `RAGNAROK_SimOutlookDays`, 상태 | 준공할 해의 `prices`, `dispatch`, `step`. 다만 읽고, 저장하지 않는다 |
 | 가. 시계와 상태 | 모두 | `step`, `seen`, `demand`, 상태 |
 | PASA (시계가 부른다) | 그해의 모든 시트, 상태, `decisions` | `pasa` |
 | 라. 정산과 장부 | `dispatch`, `prices`, `demand`, 계약, 대출 | `ledger`, `state_accounts`, `state_balances` |

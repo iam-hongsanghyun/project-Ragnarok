@@ -770,6 +770,40 @@
   ]
  },
  {
+  "name": "RAGNAROK_SimOutlookDays",
+  "part": "input",
+  "row": "하루 전 시장을 돌리지 않을 때 비용과 시장 구조로 가격을 내다보려고 급전하는 기간 하나",
+  "key": [
+   "from"
+  ],
+  "columns": [
+   {
+    "name": "from",
+    "unit": "-",
+    "need": "no",
+    "meaning": "첫날 `MM-DD`. `from`과 `to`를 모두 비운 한 줄은 `snapshots`에 있는 모든 날이다"
+   },
+   {
+    "name": "to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "마지막 날 `MM-DD`"
+   },
+   {
+    "name": "weight",
+    "unit": "일",
+    "need": "yes",
+    "meaning": "기간의 하루가 대신하는 날 수. 모든 날을 풀면 1"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
   "name": "RAGNAROK_SimContracts",
   "part": "input",
   "row": "계약 하나",

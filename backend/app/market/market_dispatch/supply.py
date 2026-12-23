@@ -264,8 +264,19 @@ def _within(market: Market, price: float, where: str, cost: np.ndarray | None = 
         raise ExchangeError(f"{said}; a unit dearer than the cap may offer up to its own cost, which is {least:g}")
 
 
-def _offers(tables: Tables, step: Row, s: Supply, market: Market) -> None:
-    """Limit units to what they offer and, with ``offer_rule = offer``, dispatch them by its price."""
+def _at_cost(name: str, given: np.ndarray, s: Supply, market: Market) -> np.ndarray:
+    """The price offers of a unit (currency/MWh), with its own cost in the hours without one, held to the limits of the market like any other offer."""
+    own = s.cost[name].to_numpy()[: s.window.days]
+    for t in np.flatnonzero(np.isnan(given)):
+        _within(market, float(own[t]), f"{name} offers its cost, {s.window.day_labels[t]}", own[[t]])
+    return np.where(np.isnan(given), own, given)
+
+
+def _offers(tables: Tables, step: Row, s: Supply, market: Market, *, at_cost: bool = False) -> None:
+    """Limit units to what they offer and, with ``offer_rule = offer``, dispatch them by its price.
+
+    ``at_cost``: a unit without a price offers its own variable cost; without it such a unit stops the day.
+    """
     n, w = s.n, s.window
     quantity: dict[str, np.ndarray] = {}
     price: dict[str, np.ndarray] = {}
@@ -293,6 +304,8 @@ def _offers(tables: Tables, step: Row, s: Supply, market: Market) -> None:
         same_hour = _same_hour(w)
         for name in sorted(units):
             given = price.get(name, np.full(w.days, np.nan))
+            if at_cost:
+                given = _at_cost(name, given, s, market)
             if np.isnan(given).any():
                 raise ExchangeError(f"decisions: {name} has no offer with a price for {w.day_labels[int(np.isnan(given).argmax())]}, and offer_rule is offer")
             _put(n, "generators", "marginal_cost", name, given[same_hour], s.sns)
@@ -465,8 +478,8 @@ def sheets_of(tables: Tables, step: Row, window: Window) -> tuple[dict[str, Any]
     return model, state, demand
 
 
-def build(tables: Tables, step: Row, market: Market, window: Window) -> Supply:
-    """The network of the day, ready to be written as a problem."""
+def build(tables: Tables, step: Row, market: Market, window: Window, *, at_cost: bool = False) -> Supply:
+    """The network of the day, ready to be written as a problem. ``at_cost``: a unit without an offer offers its variable cost."""
     model, state, demand = sheets_of(tables, step, window)
     unlisted = {(sheet, str(r["name"])): r.pop("_unlisted") for sheet in PLANTS for r in model.get(sheet) or [] if "_unlisted" in r}
     rows, series, whose = _reductions(tables, step, window, demand, market)
@@ -500,7 +513,7 @@ def build(tables: Tables, step: Row, market: Market, window: Window) -> Supply:
         raise ExchangeError(f"state_assets: no row for {missing[0][1]} ({missing[0][0]}, row {unlisted[missing[0]]})")
     _charge(s, tables, step, state, market)
     _start(n, tables, window)
-    _offers(tables, step, s, market)
+    _offers(tables, step, s, market, at_cost=at_cost)
     _limit_shedding(s, demand)
     n.meta["ragnarok_rolling_step"] = window.days
     left = [k for k in (*LONG_LIMITS, *OTHER_DEMAND) if tables.get(k)]

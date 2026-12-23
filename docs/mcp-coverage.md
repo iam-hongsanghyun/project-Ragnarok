@@ -2,7 +2,7 @@
 
 Audit of 2026-12-23. Everything a person can set, run, read or undo in Ragnarok was listed from the code (routes, run settings and options, input sheets, screen actions, studies, result cards) and compared with the MCP tools. A gap is something the screen can do and an agent cannot, or a tool text that leads to a wrong call.
 
-326 tools reach 316 of 327 API operations; the other 11 have a reason (section 4). 277 tools were called for real on a separate server with small models. The market simulation came after that count.
+327 tools reach 317 of 328 API operations; the other 11 have a reason (section 4). 277 tools were called for real on a separate server with small models. The market simulation came after that count.
 
 The tool list is in [bifrost-agent.md](bifrost-agent.md). An agent finds its way with `tool_catalogue`: areas, recipes, and with `area='sheets'` every `RAGNAROK_` sheet and the tools for it.
 
@@ -80,6 +80,7 @@ A new button that works only in the browser is not seen by a test.
 | Procurement, value of flexible demand | Post-analysis: Procurement strategy | `/api/procurement/flexibility`, `/api/procurement/optimize`, `/api/runs/{name}` | `optimize_procurement`, `value_flexible_demand` | all 2 |
 | Market simulation: finance of candidate projects, policies side by side | Market simulation (actors) | `/api/market/project-finance`, `/api/market/project-finance/compare`, `/api/market/project-finance/formulas` | `get_project_finance`, `compare_project_policies`, `get_finance_formulas` | all 3 |
 | Market simulation: one day of dispatch and its price | Market simulation (actors) | `/api/market/dispatch` | `try_market_day` | all 1 |
+| Market simulation: price expected from costs, without a daily market | Market simulation (actors) | `/api/market/price-outlook` | `get_price_outlook` | not called on a server; tested with the example |
 | Market simulation: optimisation in the place of the actors, three ways side by side | Market simulation (actors) | `/api/market/baseline/decide`, `/api/market/baseline/compare` | `decide_market_baseline`, `compare_market_ways` | all 2 |
 | Companies | Post-analysis: Company / ownership | `/api/runs/{name}` | `compare_companies` | all 1 |
 | Reports | Reporting | `/api/reports/perspectives`, `/api/reports/{run_name}` | `list_report_perspectives`, `get_report` | all 2 |
