@@ -178,6 +178,11 @@ const bidding = (o: PolicyOption) => {
   const highest = o.highest_bid == null ? '' : `, and at most ${num(o.highest_bid)} is allowed`;
   return o.break_even_bid == null ? (o.bid_why ? `No break-even bid: ${o.bid_why}` : '') : `At a bid of ${num(o.break_even_bid)} ${o.bid_unit ?? ''} the equity earns just its required return${highest}`;
 };
+/** The ppa the project would sign if nobody else wanted its buyers, and the certificate price used. */
+const signing = (o: PolicyOption) => [
+  o.buyer ? `PPA with ${o.buyer} for ${num(o.contract_mw ?? null)} MW and ${num(o.contract_mwh ?? null, 0)} MWh a year at ${num(o.contract_price ?? null)} currency/MWh, if no other project of the year takes the buyer` : '',
+  o.certificate_price == null ? '' : `Certificates counted at ${num(o.certificate_price)} each`,
+];
 const share = (v: number | null) => (v === null ? '-' : `${num(v * 100)} %`);
 
 /** Every combination a project may have, with what its company is shown. */
@@ -233,7 +238,7 @@ export function Options({ said, sheets, saved }: { said: Policies; sheets: Sheet
                   <td className="num">{num(o.equity_profit, 0)}</td><td className="num">{num(o.equity_profit_at_decision ?? null, 0)}</td><td className="num">{num(o.invested ?? null, 0)}</td>
                   <td className="num">{share(o.debt_share)}</td><td className="num">{share(o.loan_rate)}</td><td className="num">{num(o.tenor)}</td><td className="num">{num(o.dscr)}</td>
                   <td>{[o.available === 'yes' ? '' : `Not possible: ${o.why ?? ''}`, o.if_refused ? `Only once refused: ${o.if_refused.split(' + ').map(words).join(', ')}` : '',
-                    o.needs_bid ? `Needs a bid for ${o.needs_bid.split(', ').map(words).join(', ')}` : '', bidding(o)].filter(Boolean).join('. ')}</td>
+                    o.needs_bid ? `Needs a bid for ${o.needs_bid.split(', ').map(words).join(', ')}` : '', bidding(o), ...signing(o)].filter(Boolean).join('. ')}</td>
                 </tr>
               ))}
             </tbody>

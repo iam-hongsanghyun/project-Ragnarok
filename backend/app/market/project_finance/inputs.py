@@ -323,7 +323,10 @@ def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[st
     used: list[str] = []
     buyers: list[str] = []
     by_hour: list[dict[str, Any]] | None = None
-    for c in rows_of(case.tables, CONTRACTS):
+    contracts, hourly = rows_of(case.tables, CONTRACTS), _any_terms(case, named, opened)
+    if hourly:  # a ppa takes its output before a contract for difference does, as in the ledger
+        contracts.sort(key=lambda c: c.row["kind"] != "ppa")
+    for c in contracts:
         kind, name = str(c.row["kind"]), str(c.row["contract"])
         if kind not in ("ppa", "cfd", "capacity") or (name in opened and name != named) or c.row.get("status") == "offered":
             continue  # an offered contract is in force only once it is signed
@@ -334,7 +337,7 @@ def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[st
         wanted = "currency/MW/year" if kind == "capacity" else "currency/MWh"
         if unit != wanted:
             raise c.stop(f"price_unit of a {kind} is {c.row['price_unit']!r}; it must be {wanted}")
-        if kind == "ppa" and by_hour is None and _any_terms(case, named, opened):
+        if kind == "ppa" and by_hour is None and hourly:
             by_hour = _by_hour(case, energy, life, named, held or Held())
         if kind == "ppa" and by_hour is not None:
             if c.has("quantity") and not c.has("subject"):

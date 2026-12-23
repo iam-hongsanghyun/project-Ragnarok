@@ -8,7 +8,7 @@ export interface Block { block: string; group: string; title: string; about: str
 export interface Instrument {
   name: string;
   block: string;
-  kind: 'number' | 'whole' | 'contract' | 'actor';
+  kind: 'number' | 'whole' | 'contract' | 'offer' | 'actor';
   units: string[];
   about: string;
   /** What holds without a row, of a part that a block can do without. */
@@ -81,6 +81,8 @@ export interface PolicyOption {
   debt_share: number | null; loan_rate: number | null; tenor: number | null; dscr: number | null;
   buildable_mw: number; equity_profit_at_decision?: number | null; invested?: number | null; equity_invested?: number | null;
   break_even_bid?: number | null; bid_unit?: string | null; highest_bid?: number | null; bid_why?: string | null;
+  /** The ppa the project would sign alone, and the certificate price its income is worked out with. */
+  buyer?: string | null; contract_price?: number | null; contract_mw?: number | null; contract_mwh?: number | null; certificate_price?: number | null;
 }
 
 export interface Policies {
@@ -90,6 +92,8 @@ export interface Policies {
   instruments: Instrument[];
   targets: Target[];
   contracts: Contract[];
+  /** Names in RAGNAROK_SimPpaOffers. */
+  offers: string[];
   actors: string[];
   sets: { policy: string; rows: number; on: number }[];
   asks: Asks[];

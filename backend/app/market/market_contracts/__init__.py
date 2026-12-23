@@ -6,7 +6,14 @@ rows for ``RAGNAROK_SimContracts``. They are for the yearly decision (LT), after
 
 from __future__ import annotations
 
-from .matching import Matches, Signed, match, ranges
+from .matching import (
+    Matches,
+    Signed,
+    match,
+    match_projects,
+    ranges,
+    seller_share,
+)
 from .ranges import Buyer, Pair, Plant, Seller, buyer_highest, judge, seller_lowest
 
-__all__ = ["Buyer", "Matches", "Pair", "Plant", "Seller", "Signed", "buyer_highest", "judge", "match", "ranges", "seller_lowest"]
+__all__ = ["Buyer", "Matches", "Pair", "Plant", "Seller", "Signed", "buyer_highest", "judge", "match", "match_projects", "ranges", "seller_lowest", "seller_share"]

@@ -129,12 +129,13 @@ def buyers_in(tables: Tables, year: int) -> list[str]:
 
 
 Key = tuple[int, str, str, str]
+Pairs = dict[Key, tuple[Cells, Plant, str]]
 
 
-def _pairs(tables: Tables, year: int, policy: str, only: Iterable[str]) -> dict[Key, tuple[Cells, Plant, str]]:
-    kinds, plants, buyers = types(tables), plants_in(tables, year, policy), buyers_in(tables, year)
+def _pairs(tables: Tables, year: int, plants: list[Plant], only: Iterable[str]) -> Pairs:
+    kinds, buyers = types(tables), buyers_in(tables, year)
     standing = {p.name for p in plants if not p.new}
-    out: dict[Key, tuple[Cells, Plant, str]] = {}
+    out: Pairs = {}
     for offer in offers_in(tables, year, only):
         subjects = names(offer.row.get("subject"))
         known = {p.name for p in plants} | {str(p.case.project.row.get("built_from")) for p in plants}
@@ -171,7 +172,7 @@ def ranges(tables: Tables, year: int, policy: str = "", *, only: Iterable[str] =
     """
     _checked(tables, year)
     history, others = History(tables), others or {}
-    return [judge(offer, plant, buyer, history, others.get((plant.name, plant.seller))) for offer, plant, buyer in _pairs(tables, year, policy, only).values()]
+    return [judge(offer, plant, buyer, history, others.get((plant.name, plant.seller))) for offer, plant, buyer in _pairs(tables, year, plants_in(tables, year, policy), only).values()]
 
 
 def match(tables: Tables, year: int, policy: str = "", *, only: Iterable[str] = (), others: Mapping[tuple[str, str], float] | None = None) -> Matches:
@@ -181,8 +182,33 @@ def match(tables: Tables, year: int, policy: str = "", *, only: Iterable[str] = 
         ExchangeError: ``ppa_price_rule`` is not stated, or a sheet is not right. What a single pair lacks is in :attr:`Matches.missing`.
     """
     _checked(tables, year)
-    share, history, others = seller_share(tables, year), History(tables), dict(others or {})
-    pairs = _pairs(tables, year, policy, only)
+    share = seller_share(tables, year)
+    return _sign(_pairs(tables, year, plants_in(tables, year, policy), only), share, History(tables), dict(others or {}))
+
+
+def match_projects(tables: Tables, year: int, wanted: list[tuple[Case, tuple[str, ...]]], history: History, others: Mapping[tuple[str, str], float]) -> Matches:
+    """The contracts of projects that are not built, all of a year at once: no two of them get the same use of a buyer.
+
+    Args:
+        tables: The exchanged tables.
+        year: Year of the decision.
+        wanted: Each project as it would be built, with its size and policies, and the names of its offers.
+        history: Of the same tables. What it knows of projects that sign is as before afterwards.
+        others: As in :func:`match`.
+    """
+    pairs: Pairs = {}
+    for case, only in wanted:
+        pairs |= _pairs(tables, year, [Plant(case.name, case.actor, case, True)], only)
+    before = dict(history.coming)
+    try:
+        return _sign(pairs, seller_share(tables, year), history, dict(others))
+    finally:
+        history.coming = before
+
+
+def _sign(pairs: Pairs, share: float, history: History, others: dict[tuple[str, str], float]) -> Matches:
+    """Sign the pair with the largest gain, judge the rest again on what it leaves, and so on."""
+    own = {k: p.case.tables for k, (_, p, _) in pairs.items()}
     now = {k: judge(o, p, b, history, others.get((p.name, p.seller))) for k, (o, p, b) in pairs.items()}
     first, signed, added = list(now.values()), list[Signed](), list[Row]()
     while fits := [k for k, p in now.items() if p.fits]:
@@ -193,7 +219,6 @@ def match(tables: Tables, year: int, policy: str = "", *, only: Iterable[str] = 
         row = {**pair.contract, "price": price}
         signed.append(Signed(row, pair))
         added.append(row)
-        after: Tables = {**tables, CONTRACTS: [*(tables.get(CONTRACTS) or []), *added]}
         _, plant, seller, buyer = best
         sold = pairs[best][1]
         if sold.new:
@@ -203,7 +228,7 @@ def match(tables: Tables, year: int, policy: str = "", *, only: Iterable[str] = 
                 del now[k]  # another actor can no longer build it
                 continue
             offer, p, b = pairs[k]
-            p = replace(p, case=replace(p.case, tables=after))
+            p = replace(p, case=replace(p.case, tables={**own[k], CONTRACTS: [*(own[k].get(CONTRACTS) or []), *added]}))
             pairs[k] = (offer, p, b)
             if k[1] == plant or k[3] == buyer:  # with a contract signed, the other way of the plant is the market for the rest
                 now[k] = judge(offer, p, b, history, None if k[1] == plant else others.get((p.name, p.seller)))

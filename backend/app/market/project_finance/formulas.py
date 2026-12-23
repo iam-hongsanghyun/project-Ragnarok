@@ -129,6 +129,8 @@ FORMULAS: dict[str, dict[str, Any]] = {
                      "SMP market price, REC certificate price (currency/MWh), weight (-)", ("kim2015", "States the revenue of renewable developers under the Korean RPS as REC price * multiplier + SMP (slide 7).")),
     "certificate_income": _f("Income from the obligation (RPS)", "P = SMP + weight * p_c", "Certificates at the price expected from the obligation: the stated one, or the one found in the year before. Energy under a contract earns them only where the user says so.", ASSUMPTION,
                              "p_c certificate price (currency/certificate), weight (certificates/MWh)", no_reference="It takes the last price for all later years and all certificates as sold. Neither is a forecast."),
+    "ppa_price": _f("Price of a new PPA", "p = p_low + sigma * (p_high - p_low)", "The seller earns at p_low what its best other way of selling gives; the buyer pays at p_high what it no longer pays its supplier.", ASSUMPTION,
+                    "p in currency/MWh; sigma share of the seller (-), from ppa_price_rule", no_reference="Where in the range two parties meet is a choice of the user."),
     "carbon_cost": _f("Carbon price in the variable cost", "v = variable cost + co2 * carbon price", "Each MWh pays for what it emits, at the price of the policy.", DEFINITION,
                       "variable cost in currency/MWh, co2 emissions of the project (t/MWh), carbon price (currency/t)", no_reference="It is bookkeeping: a price times a quantity."),
     "present_value": _f("Present value of who pays", "V = sum(x_t / (1 + rho)^t)", "Outlays of others at their own stated discount rate, on the start-up day.", DEFINITION, "rho discount rate of the payer (1/yr)",
@@ -179,6 +181,6 @@ def used_by(s: Setup, from_risk: bool) -> list[str]:
         "debt_size": loan, "fixed_point": from_risk, "needed_price": True, "wacc": True, "wacc_first_year": True, "present_value": s.payer_rate is not None,
         "policy_loan_cost": s.payer_rate is not None and any(x.name == "policy" for x in s.terms.loans),
         "guarantee_cost": loan and (s.guaranteed > 0 or s.fee > 0), "guarantee_risk": loan and s.guaranteed > 0,
-        "cfd": s.payer_rate is not None and any(s.sale.cfd), "avoided_rec": s.payer_rate is not None and s.rec > 0,
+        "ppa_price": any(s.sale.ppa), "cfd": s.payer_rate is not None and any(s.sale.cfd), "avoided_rec": s.payer_rate is not None and s.rec > 0,
     }
     return [name for name, used in chosen.items() if used]

@@ -167,6 +167,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | 대출 조건 | `hedging_cost` | `0-1` | `foreign_share`, `foreign_rate` | 환헤지 비용 |
 | 대출 조건 | `base_rate` | `0-1` |  | 기준금리를 이 값으로 바꾼다 |
 | 수입의 확실성과 수준 | `long_contract` | `계약` |  | 값은 `RAGNAROK_SimContracts`의 계약 이름. 이 수단에 이름이 적힌 계약은 그 정책에서만 살아 있다. 줄을 꺼도 그 계약은 닫혀 있다. 이 줄이 걸리는 프로젝트와 있는 설비만 그 계약으로 판다 |
+| 수입의 확실성과 수준 | `ppa` | `offer` |  | 값은 `RAGNAROK_SimPpaOffers`의 제안 이름. 여럿이면 쉼표로 나눈다. 그해 신청한 사업을 모두 모아 한 번에 상대를 찾고, 찾은 계약을 `RAGNAROK_SimContracts`에 넣는다. `automatic`이나 `chosen`이어야 하고, 아직 짓지 않은 프로젝트에만 걸린다 |
 | 수입의 확실성과 수준 | `rec_price` | `통화/MWh` | `rec_weight`, `rec_payer` | REC 가격. 계약이 없는 전력의 가격 = SMP + 가중치 × REC 가격. 사업을 판단할 때 세고, 하루의 정산에서 지은 사업과 있는 설비에 준다(`certificates`). 입찰가와 급전은 바꾸지 않는다. 더 싸게 입찰할지는 회사의 규칙이다. RPS를 다루는 한 가지 방법이고, 의무량을 어떻게 다룰지는 아직 정하지 않았다 |
 | 수입의 확실성과 수준 | `rec_weight` | `-` | `rec_price`, `rec_payer` | REC 가중치 |
 | 수입의 확실성과 수준 | `rec_payer` | `주체` | `rec_price`, `rec_weight` | REC 값을 내는 주체. 정하지 않으면 멈춘다. 모형 밖이면 `outside` |
@@ -241,7 +242,21 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 선정되면 그 MW로 `build`가 된다. 첫 선택이 거절되면 다음 줄을 보고, 줄이 더 없으면 짓지 않는다. 다음 해에 다시 신청할 수 있다. `if_refused`가 있는 조합은 그 정책이 거절된 뒤에만 열린다. 같은 사업에 `build`와 `apply`를 함께 낼 수 없다. `build`만 내면 의무와 자동 정책을 받는다. 정책마다의 결과는 `policy_years`, 신청마다의 결과는 `policy_requests`에 남는다.
 
-**PPA.** `ppa`도 정책 하나로 다룬다. 계약은 갈아 끼울 수 있는 함수 `matcher(case, history, date)`가 찾는다(`backend/app/market/policy_choice/options.py`의 `Match`: 파는 쪽의 가장 낮은 가격, 사는 쪽의 가장 높은 가격, 맺은 계약의 줄). 연결되지 않으면 `ppa`가 든 조합은 고를 수 없고 까닭이 적힌다. 찾은 계약은 다른 계약과 똑같이 계산하므로 한 MWh는 한 번만 팔린다.
+### 정책의 PPA
+
+수단 `ppa`를 켜면 회사는 PPA를 시장과 인증서, 장기 계약, 다른 지원과 나란히 견준다. 값은 `RAGNAROK_SimPpaOffers`의 제안 이름이고, 여럿이면 쉼표로 나눈다. 줄이 없으면 아무것도 달라지지 않는다. `RAGNAROK_SimPolicyRules`에서 `automatic`이나 `chosen`이어야 한다. 상대가 없을 수 있으므로 의무로 둘 수 없다. `ppa_price_rule`도 필요하다. 빠진 것은 실행 전에 이름을 말한다.
+
+1. **첫 판단.** 주체가 결정하기 전에 `policy_options`에 `ppa`가 든 조합의 `buyer`, `lowest_price`, `highest_price`, `contract_price`, `contract_mw`, `contract_mwh`가 있다. **그해의 다른 새 사업은 아무도 같은 구매자를 찾지 않는다고 보고** 그 사업만 짝지은 값이다. 이미 맺은 계약이 덮은 사용량은 뺀다. 그래서 여럿이 같은 구매자를 볼 수 있다.
+2. **신청.** 회사는 다른 조합처럼 `apply`로 신청하고 다음 선택을 `rank`로 적는다.
+3. **한꺼번에 짝 찾기.** 한도를 나눈 뒤, `ppa`로 뽑힌 사업을 모두 모아 이익이 큰 짝부터 맺는다. 같은 사용량은 두 번 팔리지 않는다. 짝이 없거나 혼자일 때보다 적은 전력량만 남은 사업은 그 선택에서 떨어지고(`policy_requests.why`) 다음 선택으로 간다. `least_mw`를 적었고 계약의 MW가 그 이상이면 적은 계약도 받는다. 떨어진 사업이 쓰던 한도는 다른 사업에게 가므로, 달라지는 것이 없을 때까지 다시 나눈다. 다음 선택도 없으면 짓지 않는다.
+4. **맺은 계약.** 가격이 든 줄이 `RAGNAROK_SimContracts`에 들어가고, 대출, 자기자본의 이익, 장부, 구매자의 비용이 모두 그 줄을 읽는다. 기간 동안 이어지며 다음 해에는 덮이지 않은 사용량만 판단한다.
+
+- 판매자의 최저 가격은 `ppa` 없이 그 사업이 가질 수 있는 조합 가운데 가장 나은 것과 자기자본의 이익이 같아지는 가격이다. 정책에 적은 값으로 견주고, 입찰가로 값을 받는 조합은 아직 값이 없으므로 뺀다. 이익이 나는 다른 길이 없으면 필요한 가격이다. 구매자는 자기 최고 가격보다 비싸면 맺지 않는다. 그래서 망 이용료가 오르면 짝이 사라지고 장기 계약이 남는다.
+- 사용자가 적거나 직접 맺은 PPA는 그대로 있고, 그 사용량은 이미 덮인 것이다. 실행이 맺은 계약은 그 사업이 지어지지 않으면 빠지고, 구매자의 사용량은 다시 빈다.
+- **나누어 팔기.** `ppa`와 `long_contract`를 함께 쓸 수 있게 두면 PPA가 먼저 가져가고 나머지에 장기 계약의 가격이 붙는다. 짝을 막으면 한쪽만 고른다.
+- **인증서.** PPA와 장기 계약의 전기가 인증서를 받는지는 `under_ppa`와 `under_long_contract`를 따르고, 선택과 장부가 같다. 정책의 `rec_income`은 계약에 없는 전기에만 준다. 결정에 쓴 의무의 인증서 가격은 `policy_options.certificate_price`에 있다: `stated`면 적은 가격, `found`면 그 전해까지 마지막으로 찾은 가격, 아직 없으면 `certificate_price`다. 그 가격이 끝까지 이어진다고 본다.
+- 일부가 이미 서 있는 프로젝트는 `ppa`를 고를 수 없다. 계약이 두 부분을 가르지 못하기 때문이다.
+- `find_partners(wants, history, date)`가 두 짝 찾기를 모두 한다(`backend/app/market/policy_choice/partners.py`). `RAGNAROK_MARKET_PARTS`의 `ppa`로 갈아 끼울 수 있다.
 
 ### 비교용 최적화의 설정(`RAGNAROK_SimBaseline.name`)
 
@@ -1096,6 +1111,11 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `bid_why` | - |  | 손익분기 입찰가가 없는 이유 |
 | `lowest_price` | 통화/MWh |  | 계약을 찾아 맺는 정책(`ppa`)에서 파는 쪽의 최저 가격 |
 | `highest_price` | 통화/MWh |  | 사는 쪽의 최고 가격 |
+| `buyer` | - |  | `ppa`: 계약하는 소비 주체. 여럿이면 쉼표로 나눈다 |
+| `contract_price` | 통화/MWh |  | `ppa`: 계약 가격. 계약이 여럿이면 전력량으로 평균한다 |
+| `contract_mw` | MW |  | `ppa`: 계약이 가져가는 가장 큰 출력 |
+| `contract_mwh` | MWh |  | `ppa`: 계약이 첫해에 가져가는 전력량 |
+| `certificate_price` | 통화/인증서 |  | 결정에 쓴 의무(RPS) 인증서 가격: 정한 가격, 또는 지난 해에 찾은 마지막 가격. 아직 찾은 가격이 없으면 `certificate_price`. 인증서 수입이 없으면 비운다 |
 
 #### `policy_requests`
 
@@ -1115,6 +1135,10 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `outcome` | - | 예 | `selected`, `refused`, `not_used`(앞의 선택이 선정됨) |
 | `given_mw` | MW | 예 | 선정된 용량 |
 | `why` | - |  | 떨어지거나 줄어든 이유 |
+| `buyer` | - |  | `ppa`: 계약하는 소비 주체. 여럿이면 쉼표로 나눈다 |
+| `contract_price` | 통화/MWh |  | `ppa`: 계약 가격. 계약이 여럿이면 전력량으로 평균한다 |
+| `contract_mw` | MW |  | `ppa`: 계약이 가져가는 가장 큰 출력 |
+| `contract_mwh` | MWh |  | `ppa`: 계약이 첫해에 가져가는 전력량 |
 
 #### `policy_years`
 
@@ -1189,7 +1213,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 **짝 찾기.** `RAGNAROK_SimPpaOffers`는 누가 누구와 어떤 조건으로 맺을 수 있는지만 적는다. 판매자의 최저 가격은 다른 방법으로 팔 때와 자기자본의 이익이 같아지는 가격이고, 다른 방법이 손해면 그 계약으로 필요한 가격이다. 구매자의 최고 가격은 설비가 내고 사업장이 쓰는 시각에 안 내게 된 공급 요금에서 망 이용료와 부과금을 빼고 재생에너지 사용의 값을 더한 것이다. 최저가 최고보다 높지 않으면 맺고, 가격은 `ppa_price_rule`로 정한다. 이익이 큰 짝부터 맺고, 남은 물량으로 나머지를 다시 판단한다. 맺은 계약은 기간 동안 이어지므로 다음 해에는 남은 물량만 판단한다.
 
-지금은 화면과 MCP에서 찾아 계약에 넣는다. 시계는 스스로 부르지 않는다. 부를 자리는 LT에서 금융의 첫 계산 뒤, 주체의 결정 앞이다(`market_contracts.match(tables, year, policy)`).
+화면과 MCP에서 찾아 계약에 직접 넣을 수 있다. 정책 `ppa`를 켜면 새 사업의 PPA는 시계가 해마다 찾는다([정책의 PPA](#정책의-ppa)). 이미 서 있는 설비의 PPA는 시계가 찾지 않는다.
 
 알고 있을 한계: 쓰는 양은 지금의 것이다. 공급 요금의 앞날은 `RAGNAROK_SimTariffs`의 해마다의 줄이고, 없는 시각이 있으면 이름을 말한다. 새 설비가 시장에서 손해라면 한 짝의 계약이 필요한 돈을 모두 채워야 한다.
 

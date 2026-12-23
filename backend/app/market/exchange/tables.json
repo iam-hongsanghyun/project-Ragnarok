@@ -3289,6 +3289,36 @@
     "unit": "통화/MWh",
     "need": "no",
     "meaning": "사는 쪽의 최고 가격"
+   },
+   {
+    "name": "buyer",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`ppa`: 계약하는 소비 주체. 여럿이면 쉼표로 나눈다"
+   },
+   {
+    "name": "contract_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "`ppa`: 계약 가격. 계약이 여럿이면 전력량으로 평균한다"
+   },
+   {
+    "name": "contract_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "`ppa`: 계약이 가져가는 가장 큰 출력"
+   },
+   {
+    "name": "contract_mwh",
+    "unit": "MWh",
+    "need": "no",
+    "meaning": "`ppa`: 계약이 첫해에 가져가는 전력량"
+   },
+   {
+    "name": "certificate_price",
+    "unit": "통화/인증서",
+    "need": "no",
+    "meaning": "결정에 쓴 의무(RPS) 인증서 가격: 정한 가격, 또는 지난 해에 찾은 마지막 가격. 아직 찾은 가격이 없으면 `certificate_price`. 인증서 수입이 없으면 비운다"
    }
   ]
  },
@@ -3374,6 +3404,30 @@
     "unit": "-",
     "need": "no",
     "meaning": "떨어지거나 줄어든 이유"
+   },
+   {
+    "name": "buyer",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`ppa`: 계약하는 소비 주체. 여럿이면 쉼표로 나눈다"
+   },
+   {
+    "name": "contract_price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "`ppa`: 계약 가격. 계약이 여럿이면 전력량으로 평균한다"
+   },
+   {
+    "name": "contract_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "`ppa`: 계약이 가져가는 가장 큰 출력"
+   },
+   {
+    "name": "contract_mwh",
+    "unit": "MWh",
+    "need": "no",
+    "meaning": "`ppa`: 계약이 첫해에 가져가는 전력량"
    }
   ]
  },

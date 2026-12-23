@@ -22,6 +22,7 @@ from ..exchange.policy_reach import (
     ties,
     year_for,
 )
+from ..market_contracts.ranges import OFFERS
 from ..project_finance.formulas import FORMULAS
 from ..project_finance.inputs import (
     ACTORS,
@@ -116,7 +117,7 @@ def _said(ask: Callable[[], object]) -> str | None:
     return None
 
 
-def _wrong(c: Cells, reach: dict[str, dict[str, Any]], contracts: set[str], lenders: set[str]) -> str | None:
+def _wrong(c: Cells, reach: dict[str, dict[str, Any]], contracts: set[str], lenders: set[str], offers: list[str]) -> str | None:
     """Why a row cannot act as it stands."""
     if why := _said(lambda: listed.is_on(c.row, c.number)):
         return why
@@ -130,6 +131,8 @@ def _wrong(c: Cells, reach: dict[str, dict[str, Any]], contracts: set[str], lend
         return why
     if known["kind"] == "contract" and text(c.row["value"]) not in contracts:
         return f"{c.row['value']} is not in {CONTRACTS}"
+    if known["kind"] == "offer" and (lost := [n for n in names_in(c.row["value"]) if n not in offers]):
+        return f"{', '.join(lost)} is not in {OFFERS}"
     if known["kind"] == "actor" and text(c.row["value"]) not in lenders:
         return f"{c.row['value']} is not in {ACTORS}"
     target = reach.get(name_of(c.row["applies_to"]))
@@ -279,7 +282,7 @@ def policies(sheets: Tables, policy: str = "", year: int | None = None, look: Ro
         look: A target not stated yet (``instrument`` or block, ``applies_to``, ``region``), to see whom it would reach.
 
     Returns:
-        ``groups``, ``blocks``, ``instruments`` (the list), ``formulas`` (the names of its formulas that are in the registry), ``targets``, ``contracts`` and ``actors``
+        ``groups``, ``blocks``, ``instruments`` (the list), ``formulas`` (the names of its formulas that are in the registry), ``targets``, ``contracts``, ``offers`` and ``actors``
         (what can be chosen), ``sets``, ``asks``; and of the set: ``policy``, ``rows`` (with ``block``: ``None`` = no part reads the instrument, ``on``, ``wrong``
         and ``reaches``, see :func:`reached`), ``plants`` (see :func:`on_plants`), ``regions`` (``name``, ``buses``) with ``region_columns`` and ``region_hint`` (what to fill in), ``look``,
         ``rules`` (see :func:`.rules.rules`), ``projects`` (see :func:`holding`: the rows that are for it, also of a policy its company would have to choose), ``unreached`` (projects no row that is on reaches), ``year`` and ``problems``.
@@ -289,6 +292,7 @@ def policies(sheets: Tables, policy: str = "", year: int | None = None, look: Ro
     policy = policy or (names[0]["policy"] if names else "")
     reach = {t["name"]: t for t in targets(sheets)}
     contracts = [{k: r[k] for k in ("contract", "kind", "seller", "buyer", "subject", "price", "price_unit", "status")} for r in sheets[CONTRACTS] if text(r["contract"])]
+    offers = [n for r in sheets.get(OFFERS) or [] if (n := text(r.get("offer")))]
     actors = [text(r["actor"]) for r in sheets[ACTORS] if text(r["actor"])]
     offered, lenders = {text(c["contract"]) for c in contracts}, {*actors, OUTSIDE}
     rows, trouble = [], faults(sheets, listed.rows_of_set(sheets, policy))
@@ -296,7 +300,7 @@ def policies(sheets: Tables, policy: str = "", year: int | None = None, look: Ro
         known = listed.entries().get(text(r["instrument"]))
         rows.append({"row": i, **{k: v for k, v in r.items() if k not in ("policy", "active")}, "block": known["block"] if known else None, "on": _on(r, i),
                      "region": ", ".join(names_in(r["region"])) or None, "leave_out": list(names_in(r["leave_out"])),
-                     "target": reach.get(name_of(r["applies_to"]), {}).get("kind"), "wrong": _wrong(Cells(POLICIES, i, r), reach, offered, lenders) or trouble.get(i),
+                     "target": reach.get(name_of(r["applies_to"]), {}).get("kind"), "wrong": _wrong(Cells(POLICIES, i, r), reach, offered, lenders, offers) or trouble.get(i),
                      "in_year": _said(lambda i=i, r=r: holds_in(i, r, 0)) is None and (year is None or holds_in(i, r, year)),
                      "reaches": [] if i in trouble else reached(sheets, r, (text(r["instrument"]),), i)})
     problems = [why for why in (_said(lambda: check(POLICIES, sheets[POLICIES])),) if why]
@@ -317,7 +321,7 @@ def policies(sheets: Tables, policy: str = "", year: int | None = None, look: Ro
     return {
         "rules": rules(sheets, policy, year),
         **listed.listed(), "formulas": sorted({f for e in listed.entries().values() for f in e["formulas"] if f in FORMULAS}),
-        "targets": list(reach.values()), "contracts": contracts, "actors": [*actors, OUTSIDE], "sets": names, "asks": asks(sheets),
+        "targets": list(reach.values()), "contracts": contracts, "offers": offers, "actors": [*actors, OUTSIDE], "sets": names, "asks": asks(sheets),
         "policy": policy, "year": year, "rows": rows, "projects": projects,
         "unreached": [n for n in dict.fromkeys(p["project"] for p in projects) if n not in has_a_row], "problems": problems,
         "plants": plants, "regions": [{"name": n, "buses": len(b)} for n, b in where.regions.items() if b is not None], "region_columns": list(where.columns), "region_hint": where.hint,

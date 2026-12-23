@@ -12,7 +12,7 @@ from ..exchange.policy_reach import Reach, faults, name_of, names_in, not_on_pla
 from ..exchange.sheet_plan import SheetPlan, only
 from .rules import KIND as OF_RULES
 from .rules import with_set
-from .view import ACTORS, CONTRACTS, POLICIES, suits, targets, text
+from .view import ACTORS, CONTRACTS, OFFERS, POLICIES, suits, targets, text
 
 
 def _refuse(why: str) -> ExchangeError:
@@ -138,6 +138,10 @@ def _cell(sheets: Tables, name: str, value: Any, unit: str) -> Any:
     """The value as the sheet holds it, a name only where the project has it."""
     out = listed.cell(name, value, unit)
     kind = listed.entry(name)["kind"]
+    if kind == "offer":
+        there = [n for r in sheets.get(OFFERS) or [] if (n := text(r.get("offer")))]
+        if lost := [n for n in names_in(out) if n not in there]:
+            raise ValueError(f"{name}: {', '.join(lost)} is not in {OFFERS}; there are {', '.join(there) or 'none'}")
     if kind in ("contract", "actor"):
         sheet, more = (CONTRACTS, []) if kind == "contract" else (ACTORS, [OUTSIDE])
         there = [n for r in sheets.get(sheet) or [] if (n := text(r.get(kind)))] + more

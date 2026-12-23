@@ -1,7 +1,7 @@
 """Which functions a run calls: the parts of the simulation, by import path, and where the decisions come from.
 
 ``RAGNAROK_MARKET_PARTS`` adds or replaces connections: ``name=module:function`` with commas between, for ``dispatch``, ``finance``,
-``ledger``, ``pasa``, ``ppa`` (finds the contracts of that policy, :data:`..policy_choice.Matcher`; none is connected yet) and ``actors.<name>``. The power pack is ``actors.mago`` (:mod:`.pack`); ``actors.whole`` and
+``ledger``, ``pasa``, ``ppa`` (finds the contracts of that policy, :data:`..policy_choice.Matcher`) and ``actors.<name>``. The power pack is ``actors.mago`` (:mod:`.pack`); ``actors.whole`` and
 ``actors.yearly`` are the optimisation baselines, which decide in the place of the actors. This package holds no rule of an actor.
 """
 
@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..exchange import ExchangeError, Part, Row, Tables
-from ..policy_choice import Matcher
+from ..policy_choice import Matcher, find_partners
 from . import pack
 from .state import opening_rows
 
@@ -26,6 +26,7 @@ _PATHS = {
     "finance": "backend.app.market.project_finance:run",
     "ledger": "backend.app.market.market_ledger:run",
     "pasa": "backend.app.market.market_pasa:run",
+    "ppa": "backend.app.market.policy_choice:find_partners",
     f"actors.{pack.NAME}": "backend.app.market.market_clock.pack:decide",
     "actors.whole": "backend.app.market.market_baseline:run_whole",
     "actors.yearly": "backend.app.market.market_baseline:run_yearly",
@@ -45,7 +46,7 @@ class Parts:
     ledger: Part
     finance: Part | None = None
     pasa: Pasa | None = None
-    matcher: Matcher | None = None
+    matcher: Matcher | None = find_partners
 
     @property
     def places(self) -> Places | None:
@@ -58,7 +59,7 @@ def paths() -> dict[str, str]:
     out = dict(_PATHS)
     for item in filter(None, (s.strip() for s in os.environ.get(ENV, "").split(","))):
         name, _, path = item.partition("=")
-        if ":" not in path or not (name.startswith("actors.") or name in (*_PATHS, "ppa")):
+        if ":" not in path or not (name.startswith("actors.") or name in _PATHS):
             raise ExchangeError(f"{ENV}: {item!r} is not name=module:function with name dispatch, finance, ledger, pasa, ppa or actors.<name>")
         out[name] = path
     return out

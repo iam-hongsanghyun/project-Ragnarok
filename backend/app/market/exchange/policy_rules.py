@@ -36,6 +36,8 @@ MEASURES = {"cost": "currency", "mw": "MW", "mwh": "MWh"}
 #: ``block`` of the row that holds for the set as a whole.
 WHOLE = "all"
 NONE, JOIN = "none", " + "
+#: Policies that can refuse a project without a limit, because a partner has to be found first.
+MATCHED = ("ppa",)
 
 
 def name_combination(taken: Collection[str], order: Iterable[str]) -> str:
@@ -126,7 +128,7 @@ class PolicyRules:
         return found
 
     def after_refusals(self, there: Collection[str]) -> list[tuple[frozenset[str], frozenset[str]]]:
-        """``(refused, combination)``: the combinations, and those that open when limited automatic policies were refused."""
+        """``(refused, combination)``: the combinations, and those that open when automatic policies refused it, by a limit or for want of a partner."""
         out: list[tuple[frozenset[str], frozenset[str]]] = []
         done, wait = set(), [frozenset[str]()]
         while wait:
@@ -136,7 +138,7 @@ class PolicyRules:
             done.add(refused)
             left = frozenset(there) - refused
             out += [(refused, c) for c in self.combinations(left)]
-            wait += [refused | {b} for b in self.order if b in self.automatic(left) and b in self.limited]
+            wait += [refused | {b} for b in self.order if b in self.automatic(left) and (b in self.limited or b in MATCHED)]
         return out
 
 

@@ -1699,6 +1699,7 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 | **Public connection cost** `I = capex + (connection - C_pub) - subsidy` | definition | No reference found: It is bookkeeping: who pays an amount. |
 | **Income from certificates** `P = SMP + weight * REC` | practice | Kim, Y. 2015 (opened): States the revenue of renewable developers under the Korean RPS as REC price * multiplier + SMP (slide 7). |
 | **Income from the obligation (RPS)** `P = SMP + weight * p_c` | assumption | No reference found: It takes the last price for all later years and all certificates as sold. Neither is a forecast. |
+| **Price of a new PPA** `p = p_low + sigma * (p_high - p_low)` | assumption | No reference found: Where in the range two parties meet is a choice of the user. |
 | **Carbon price in the variable cost** `v = variable cost + co2 * carbon price` | definition | No reference found: It is bookkeeping: a price times a quantity. |
 | **Present value of who pays** `V = sum(x_t / (1 + rho)^t)` | definition | No reference found: It is the definition of present value. The rate is an input. |
 | **Cost of a cheap loan** `C = sum(lent / (1 + rho)^tau) - sum(service / (1 + rho)^t)` | definition | No reference found: It is the present value of the loan's own payments. |
@@ -1783,6 +1784,24 @@ ASCII: `take j if sum over those taken and j of use(price = bid of j) * q <= lim
 
 and the price is that of the last one taken. When a selected project leaves because another policy refused it, prices and uses are found again from the start. Where a budget is the limit, one price needs the finance of each selected project at each later bid, so at
 most $n(n+1)/2$ solves for $n$ bidders, each different price once; a limit in MW or MWh needs one solve per project at the final price. A bid is accepted only for amounts of money (`bid` in `policy_instruments.json`), and a grant only up to the investment it is for.
+**A ppa among the policies** (`partners.py`, `step.py`, `market_contracts/matching.py`). $C_i$: the combinations of project $i$ without a ppa that are not paid by a bid, $W_i(c)$: value of its equity on the start-up day
+in combination $c$ at the expected prices (currency/MW). The lowest price of the seller is judged against
+
+$$ NPV^E_{0,i} = \max\Big(0,\ \max_{c \in C_i} W_i(c)\Big) $$
+
+ASCII: `NPV_E0[i] = max(0, max of W[i](c) over combinations c without a ppa)`
+
+The first look matches $\{i\}$ alone and gives the energy $Q^1_i$ (MWh in the first year): it assumes that no other new project of the year wants the same buyers. The answer that counts matches all selected projects $A$
+at once and gives $Q_i(A)$ and the largest MW taken $q_i(A)$. Project $i$ keeps its ppa where
+
+$$ Q_i(A) \ge Q^1_i \quad \text{or} \quad q_i(A) \ge q^{least}_i, \qquad Q_i(A) > 0 $$
+
+ASCII: `keeps it if Q_i(A) > 0 and (Q_i(A) >= Q1_i or q_i(A) >= least_mw_i)`
+
+Otherwise the choice is refused, and limits and partners are shared out again. Of several that got less only the first to sign is refused in a round, since the others may be short because of it; when a limit puts out a
+project that had a partner, those refused before are tried once more. Each round refuses a choice or lets one that is out stay out, so it ends. As with the matching itself this is a rule, not a search for the largest sum.
+$q^{least}$: `least_mw` of the application (MW). Tests by hand: `backend/tests/test_market_policy_ppa.py`.
+
 **What a company is shown to bid and compare with** (`break_even.py`, `options.py`). $NPV_E(b)$: value of the equity on the start-up day at the expected prices with the bid $b$ in the place of the stated value [currency/MW], $\underline b, \overline b$: the least and the most the policy can pay
 (a grant: 0 and what it is for), $s_\tau$: money spent after grants at the time $\tau \le 0$ [currency/MW], $r_e$: return of equity [1/yr], $d$: debt share, $Y$: start-up year, $y$: year of the decision.
 

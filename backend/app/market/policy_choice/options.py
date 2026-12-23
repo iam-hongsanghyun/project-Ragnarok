@@ -1,43 +1,31 @@
 """The combinations of policies a project may have, each worked out with the finance of the project.
 
-``ppa`` is a policy like the others, but its contracts have to be found first: a :data:`Matcher` does that, given from outside. It gets the project with
-all other policies of the combination and answers with the seller's lowest price, the buyer's highest price and the contracts that were matched, as rows of
-``RAGNAROK_SimContracts``. The finance then values them as any other contract, so one MWh is sold once.
+``ppa`` is a policy like the others, but its contracts have to be found first (:mod:`.partners`). The finance then values them as any other contract, so one MWh is
+sold once. What a company is shown is the first look: the contracts the project would sign if no other project of the year wanted the same buyers.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
 from ..exchange import ExchangeError, Row, Tables
+from ..exchange.obligations import expected_price
 from ..exchange.policy_bids import Paid, with_paid
 from ..exchange.policy_reach import Reach
-from ..exchange.policy_rules import PolicyRules, name_combination
+from ..exchange.policy_rules import (
+    MATCHED,
+    STATED,
+    PolicyRules,
+    name_combination,
+)
 from ..project_finance.cashflow import CashFlow, NoAnswer
 from ..project_finance.inputs import CONTRACTS, Case, TooMuch, check_inputs
 from ..project_finance.outlook import History
 from ..project_finance.project import Finance, cases, work_out
 from ..project_finance.risk import LoanTermsError
 from .break_even import Bid, break_even
-
-#: Policies whose contracts are found by a matcher.
-MATCHED = ("ppa",)
-
-
-@dataclass(frozen=True)
-class Match:
-    """What was found for one project: prices in currency/MWh in money of the start-up day, and the contracts; none: ``why``."""
-
-    lowest: float | None = None
-    highest: float | None = None
-    contracts: tuple[Row, ...] = ()
-    why: str | None = None
-
-
-#: ``matcher(case, history, date) -> Match``: ``case`` has the other policies of the combination and the size asked for.
-Matcher = Callable[[Case, History, str], Match]
+from .partners import Match, Matcher, Want, find_partners
 
 
 @dataclass(frozen=True)
@@ -58,20 +46,59 @@ def allowed(rules: PolicyRules, case: Case) -> list[tuple[frozenset[str], frozen
     return rules.after_refusals(Reach(case.tables).there(case.policy, case.subject(), case.year))
 
 
-def evaluate(case: Case, history: History, date: str, combination: frozenset[str], matcher: Matcher | None = None, paid: Paid | None = None) -> Option:
-    """The finance of the project with the mandatory policies and these ones. ``paid``: what one of them pays by a bid, in place of its stated value.
+def _worth(option: Option) -> float | None:
+    """Worth of the equity on the start-up day at the expected prices (currency/MW)."""
+    f = option.finance
+    return None if f is None or f.at_expected is None else f.at_expected.npv_equity
+
+
+def without_partner(case: Case, history: History, date: str) -> float:
+    """Worth of the equity in the best way to sell without a ppa that the project may have (currency/MW on the start-up day): what the seller gives up by signing one.
+
+    A combination that is paid by a bid counts for nothing, since the bid is not made yet and at the break-even one the equity earns no more than its return.
+    0 where there is no other way.
+    """
+    case = replace(case, tables=history.tables, taken=None, selected=None)
+
+    def best() -> float:
+        rules = Reach(case.tables).rules(case.policy)
+        ways = [c for refused, c in allowed(rules, case) if refused <= set(MATCHED) and not c & set(MATCHED) and all(rules.rules[b].pays == STATED for b in c)]
+        return max((w for c in dict.fromkeys(ways) if (w := _worth(_plain(case, history, date, c))) is not None), default=0.0)
+
+    return history.once(("without ppa", case.name, case.actor, case.year, case.policy, case.size, date), best)
+
+
+def _plain(case: Case, history: History, date: str, combination: frozenset[str]) -> Option:
+    """A combination without a ppa at the stated values, worked out once for a size."""
+    return history.once(("option", case.name, case.actor, case.year, case.policy, case.size, date, combination), lambda: evaluate(case, history, date, combination))
+
+
+def evaluate(case: Case, history: History, date: str, combination: frozenset[str], matcher: Matcher | None = find_partners, paid: Paid | None = None,
+             match: Match | None = None, signed: tuple[Row, ...] = ()) -> Option:
+    """The finance of the project with the mandatory policies and these ones.
+
+    Args:
+        case: The project, its actor, size and policy set.
+        history: Of the tables before the decisions of the year.
+        date: Day of the decision.
+        combination: The policies besides the mandatory ones.
+        matcher: Finds the contracts of ``ppa``.
+        paid: What one policy pays by a bid, in place of its stated value.
+        match: The contracts that were found already; blank: they are looked for, for this project alone.
+        signed: With ``match``: all contracts of the year in the order they were signed.
 
     Raises:
         ExchangeError: a value the finance needs is missing or does not fit.
     """
-    case, match = replace(case, taken=combination, selected=case.year, tables=with_paid(case.tables, case.policy, paid)), None
+    case = replace(case, taken=combination, selected=case.year, tables=with_paid(case.tables, case.policy, paid))
     if found := [b for b in MATCHED if b in combination]:
         if matcher is None:
             return Option(combination, why=f"{found[0]}: no part is connected that finds its contracts")
-        match = matcher(replace(case, taken=combination - set(found)), history, date)
+        if match is None:
+            match = matcher([Want(case, without_partner(case, history, date))], history, date)[0]
         if not match.contracts:
             return Option(combination, match=match, why=match.why or f"{found[0]}: no contract was found")
-        case = replace(case, tables={**case.tables, CONTRACTS: [*(case.tables.get(CONTRACTS) or []), *match.contracts]})
+        case = replace(case, tables={**case.tables, CONTRACTS: [*(case.tables.get(CONTRACTS) or []), *(signed or match.contracts)]})
     try:
         return Option(combination, finance=work_out(case, history, date), match=match)
     except NoAnswer as why:
@@ -84,14 +111,13 @@ def evaluate(case: Case, history: History, date: str, combination: frozenset[str
         raise
 
 
-
-def options(rules: PolicyRules, case: Case, history: History, date: str, matcher: Matcher | None = None) -> list[Option]:
+def options(rules: PolicyRules, case: Case, history: History, date: str, matcher: Matcher | None = find_partners) -> list[Option]:
     """Every combination the project may have, worked out once each."""
     done: dict[frozenset[str], Option] = {}
     out = []
     for refused, combination in allowed(rules, case):
         if combination not in done:
-            option = evaluate(case, history, date, combination, matcher)
+            option = evaluate(case, history, date, combination, matcher) if combination & set(MATCHED) else _plain(case, history, date, combination)
             bid = None if option.finance is None else break_even(option.finance, needs_bid(rules, combination),
                                                                  lambda paid, c=combination: evaluate(case, history, date, c, matcher, paid).finance)  # type: ignore[misc]
             done[combination] = replace(option, bid=bid)
@@ -123,9 +149,11 @@ def row_of(rules: PolicyRules, case: Case, option: Option) -> Row:
         out |= {"break_even_bid": option.bid.value, "bid_unit": option.bid.unit or None, "bid_why": option.bid.why,
                 "highest_bid": min((h for b in asked if (h := rules.rules[b].highest) is not None), default=None)}
     if option.match is not None:
-        out |= {"lowest_price": option.match.lowest, "highest_price": option.match.highest}
+        out |= {"lowest_price": option.match.lowest, "highest_price": option.match.highest} | option.match.cells()
     f = option.finance
     if f is not None:
+        if any(f.setup.certificates):
+            out["certificate_price"] = expected_price(case.tables, case.year)
         flow, terms = f.at_expected, f.at_expected_terms
         lent = flow is not None and flow.drawn > 0
         out |= {"needed_price": f.needed, "expected_price": f.expected, "equity_profit": None if flow is None else flow.npv_equity, "energy": f.setup.terms.energy,
@@ -139,7 +167,8 @@ def needs_bid(rules: PolicyRules, combination: frozenset[str]) -> list[str]:
     return [b for b in rules.by_bids if b in combination]
 
 
-def describe(tables: Tables, project: str, year: int, policy: str, actor: str | None = None, mw: float | None = None, matcher: Matcher | None = None) -> dict[str, Any]:
+def describe(tables: Tables, project: str, year: int, policy: str, actor: str | None = None, mw: float | None = None,
+             matcher: Matcher | None = find_partners) -> dict[str, Any]:
     """The combinations of one project with their finance, for the screen and the MCP tools.
 
     Args:
@@ -159,4 +188,4 @@ def describe(tables: Tables, project: str, year: int, policy: str, actor: str | 
             "options": [row_of(rules, case, o) for o in found]}
 
 
-__all__ = ["MATCHED", "Match", "Matcher", "Option", "allowed", "describe", "evaluate", "needs_bid", "options", "row_of"]
+__all__ = ["Option", "allowed", "describe", "evaluate", "needs_bid", "options", "row_of", "without_partner"]

@@ -16,6 +16,7 @@ const no = { needed_price: null, expected_price: null, equity_profit: null, debt
 const OPTIONS = [
   { ...no, combination: 'investment_subsidy + carbon_price', available: 'yes', why: null, if_refused: null, needs_bid: 'investment_subsidy', buildable_mw: 100, break_even_bid: 57610.5, bid_unit: 'currency/MW', highest_bid: 90000, equity_profit_at_decision: 10390, needed_price: 45.5, expected_price: 50, equity_profit: 12345, debt_share: 0.6 },
   { ...no, combination: 'none', available: 'no', why: 'guarantee is missing', if_refused: 'carbon_price', needs_bid: null, buildable_mw: 0 },
+  { ...no, combination: 'ppa', available: 'yes', why: null, if_refused: null, needs_bid: null, buildable_mw: 100, buyer: 'Factory', contract_price: 83, contract_mw: 50, contract_mwh: 219000, certificate_price: 7 },
 ];
 const registry = {
   kinds: { definition: 'true by definition' }, seen: {},
@@ -290,6 +291,16 @@ it('states what a selected project is paid, only where a bid can be paid', async
   expect(text()).toContain('so nobody can be paid a bid');
 });
 
+it('states a ppa by its offers, several at once', async () => {
+  answer = { ...fixture.answer, offers: ['sun', 'wind'], rows: [...fixture.answer.rows, { ...fixture.answer.rows[0], row: 20, instrument: 'ppa', block: 'ppa', value: 'sun', unit: 'offer', applies_to: 'all' }] };
+  await show();
+  const picks = () => Array.from(at<HTMLElement>('PPA for all')?.querySelectorAll('input') ?? []);
+  expect(picks().map((i) => i.checked)).toEqual([true, false]);
+  await click(picks()[1]);
+  await wait();
+  expect(planned()).toMatchObject([{ kind: 'values', applies_to: 'all', values: { ppa: 'sun, wind' }, units: { ppa: 'offer' } }]);
+});
+
 it('shows the combinations a project may choose', async () => {
   await show();
   await setValue(at('Project that chooses'), 'pv2');
@@ -300,6 +311,7 @@ it('shows the combinations a project may choose', async () => {
   expect(at('Combinations')?.textContent).toContain('Investment subsidy + Carbon price45.55010012,34510,390-60 %');
   expect(at('Combinations')?.textContent).toContain('Needs a bid for Investment subsidy. At a bid of 57,610.5 currency/MW the equity earns just its required return, and at most 90,000 is allowed');
   expect(at('Combinations')?.textContent).toContain('Not possible: guarantee is missing. Only once refused: Carbon price');
+  expect(at('Combinations')?.textContent).toContain('PPA with Factory for 50 MW and 219,000 MWh a year at 83 currency/MWh, if no other project of the year takes the buyer. Certificates counted at 7 each');
 });
 
 it('compares the set that is shown with another one', async () => {

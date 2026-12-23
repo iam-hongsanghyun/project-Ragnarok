@@ -7,7 +7,7 @@ is none, a project has the one combination ``none``, and an application for it i
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -22,9 +22,10 @@ from ..exchange.policy_bids import (
     pays_money,
     unit_asked,
     with_bids,
+    with_paid,
 )
-from ..exchange.policy_instruments import acting, blocks
-from ..exchange.policy_reach import Reach, applicants, chooses
+from ..exchange.policy_instruments import SHEET, acting, blocks
+from ..exchange.policy_reach import Reach, applicants, chooses, names_in
 from ..exchange.policy_rules import (
     AWARDS,
     BIDS,
@@ -40,6 +41,7 @@ from ..exchange.policy_rules import (
     blocks_in,
     name_combination,
 )
+from ..market_contracts.ranges import OFFERS
 from ..project_finance.assets import ASSETS, DECISIONS
 from ..project_finance.inputs import (
     PROJECTS,
@@ -52,8 +54,17 @@ from ..project_finance.inputs import (
 )
 from ..project_finance.outlook import History
 from .allocate import Limit, Request, Tried, Wish, allocate
-from .options import Matcher, Option, allowed, evaluate, needs_bid, options, row_of
+from .options import (
+    Option,
+    allowed,
+    evaluate,
+    needs_bid,
+    options,
+    row_of,
+    without_partner,
+)
 from .outlay import COSTED, ByYear, energy, most_payable, outlay
+from .partners import PPA, Match, Matcher, Want, find_partners
 
 COSTS, LEFT = "state_award_costs", "state_policy_left"
 OPTIONS, REQUESTS, YEARS = "policy_options", "policy_requests", "policy_years"
@@ -81,7 +92,7 @@ def _left(tables: Tables, project: str, most: float) -> float:
     return most - sum(float(a["mw"]) for a in tables.get(ASSETS) or [] if project in (a.get("project"), a["asset"]) and a["status"] != "retired")
 
 
-def offer(tables: Tables, step: Row, matcher: Matcher | None = None) -> Tables:
+def offer(tables: Tables, step: Row, matcher: Matcher | None = find_partners) -> Tables:
     """What the companies are shown: every combination each of them may choose for each project, worked out with its finance."""
     policy, year = _policy(step), step_year(step)
     rules, history, out = Reach(tables).rules(policy), History(tables), []
@@ -131,6 +142,10 @@ class _Asked:
     request: Request = field(default_factory=lambda: Request([]))
     options: dict[int, Option] = field(default_factory=dict)  # by the id of the wish
     worked: dict[tuple[frozenset[str], float, Paid | None], Option] = field(default_factory=dict)
+    #: Choices that take a ppa with less energy than the project could sign alone -> the least MW of it, by the id of the wish.
+    less: dict[int, float] = field(default_factory=dict)
+    #: How many choices the request states itself; those after them are found as others are refused.
+    stated: int = 0
 
     def option(self, combination: frozenset[str], mw: float, paid: Paid | None) -> Option:
         """A combination with its finance at what is paid, worked out once."""
@@ -169,21 +184,32 @@ class _Asked:
         option = self.option(combination, size, paid)
         if option.finance is None and paid is not None:  # the bid is what cannot be: the company goes on to its next choice
             barred, option = (paid.block, f"{paid.block}: the bid of {paid.value:g} cannot be paid: {option.why}"), self.option(combination, size, None)
-        if option.finance is None:
+        if option.match is not None and not option.match.contracts:  # nobody to sign with: the company goes on to its next choice
+            barred = barred or (PPA, str(option.why))
+        elif option.finance is None:
             raise ExchangeError(f"{where}: {self.case.actor} cannot have {self.case.name} with {name_combination(combination, self.rules.order)}: {option.why}")
         if price is None and (bids := needs_bid(self.rules, combination)):
             raise ExchangeError(f"{where}: {self.case.actor}, {r['kind']} of {self.case.name}: price is blank, and {', '.join(bids)} is given to the lowest bids. "
                                 f"State it in a decision of the kind {APPLY}")
         made = Wish(combination, size, {}, 0.0 if is_blank(r.get("least_mw")) else number(DECISIONS, i, r, "least_mw"), price, after, barred,
-                    most=None if block is None else most_payable(option.finance, block))
+                    most=None if block is None or option.finance is None else most_payable(option.finance, block))
         self.options[id(made)] = option
+        if not is_blank(r.get("least_mw")):
+            self.less[id(made)] = made.least
         return made
 
     def build(self, i: int, r: Row) -> None:
         """A build that names no policies gets the automatic ones, and where one refuses it those that are then left."""
         there = Reach(self.case.tables).there(self.case.policy, self.case.subject(), self.case.year)
-        self.request.wishes = [self.wish(self.rules.automatic(there), i, r)]
-        self.request.more = lambda refused: self.wish(self.rules.automatic(there - refused), i, r)
+        made: dict[frozenset[str], Wish] = {}
+
+        def wish(refused: frozenset[str]) -> Wish:
+            combination = self.rules.automatic(there - refused)
+            if combination not in made:
+                made[combination] = self.wish(combination, i, r)
+            return made[combination]
+
+        self.request.wishes, self.request.more, self.stated = [wish(frozenset())], wish, 1
 
     def apply(self, rows: list[tuple[int, Row]]) -> None:
         """The choices of the company, the first rank first."""
@@ -195,6 +221,7 @@ class _Asked:
                 raise ExchangeError(f"{DECISIONS}, row {i}: {self.case.actor} may not combine {r.get('combination')!r} for {self.case.name}; it may have "
                                     + ", ".join(dict.fromkeys(name_combination(c, self.rules.order) for _, c in may)))
             self.request.wishes.append(self.wish(combination, i, r, after))
+        self.stated = len(self.request.wishes)
 
 
 class _Year:
@@ -287,8 +314,8 @@ def _requests(tables: Tables, step: Row, rules: PolicyRules, decisions: list[Row
     return out
 
 
-def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | None = None) -> Settled:
-    """Share the limits of the year out among the builds and applications, and keep what each selected project gets.
+def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | None = find_partners) -> Settled:
+    """Share the limits of the year and the use of the buyers of ppas out among the builds and applications, and keep what each selected project gets.
 
     Args:
         tables: The tables of the step with the state before the decisions.
@@ -321,7 +348,12 @@ def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | N
         option = a.option(w.combination, w.mw, a.paid(w.combination, price))
         return None if option.finance is None else uses(option)
 
+    filled: set[int] = set()
+
     def fill(a: _Asked, w: Wish) -> Wish:
+        if id(w) in filled or a.options[id(w)].finance is None:
+            return w
+        filled.add(id(w))
         w.use = uses(a.options[id(w)])
         if a.by_bid(w.combination) in one_price:
             w.at = lambda price: at_price(a, w, price)
@@ -332,27 +364,31 @@ def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | N
             fill(a, w)
         if a.request.more is not None:
             a.request.more = lambda refused, a=a, more=a.request.more: fill(a, more(refused))  # type: ignore[misc]
-    results = allocate([a.request for a in asked], caps, {b: str(rules.rules[b].allocation) for b in limited}, year, one_price)
+
+    def share() -> list[list[Tried]]:
+        for a in asked:
+            del a.request.wishes[a.stated:]
+        return allocate([a.request for a in asked], caps, {b: str(rules.rules[b].allocation) for b in limited}, year, one_price)
+
+    results, contracts = _with_partners(asked, share, uses, matcher)
 
     chosen = [(a, t) for a, tried in zip(asked, results, strict=True) for t in tried if t.outcome == "selected"]
     # From here on the finance, the costs and the award are those at the price that is paid.
     paid = {id(t): a.paid(t.wish.combination, t.wish.price if t.paid is None else t.paid) for a, t in chosen}
     for a, t in chosen:
+        if PPA in t.wish.combination:
+            continue  # worked out with the contracts that were signed
         a.options[id(t.wish)] = option = a.option(t.wish.combination, t.wish.mw, paid[id(t)])
         if option.finance is None:
             raise ExchangeError(f"{a.case.actor} cannot have {a.case.name} with {name_combination(t.wish.combination, rules.order)} at the price of all, {t.paid:g}: {option.why}")
     built = {(a.case.actor, a.case.name): t.given for a, t in chosen}
     out: list[Row] = []
-    contracts: list[Row] = []
     for r in decisions:
         if r["kind"] not in ("build", APPLY) or float(r["quantity"]) <= 0:
             out.append(r)
     for a, t in chosen:
         kept = {k: a.row[k] for k in ("step", "actor", "subject", "place", "time", "unit", "reason") if k in a.row}
         out.append(kept | {"kind": "build", "quantity": built[a.case.actor, a.case.name]})
-        match = a.options[id(t.wish)].match
-        for c in match.contracts if match else ():
-            contracts.append(c | ({} if is_blank(c.get("quantity")) else {"quantity": float(c["quantity"]) * t.given / t.wish.mw}))
 
     awards = [*(tables.get(AWARDS) or []), *({"project": a.case.name, "actor": a.case.actor, "year": year, "policy": policy,
                                               "combination": name_combination(t.wish.combination, rules.order), "mw": t.given} | cells(paid[id(t)]) for a, t in chosen)]
@@ -368,6 +404,71 @@ def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | N
     return Settled(out, states | {REQUESTS: _said(year, rules, asked, results, paid), YEARS: years}, contracts)
 
 
+def _with_partners(asked: list[_Asked], share: Callable[[], list[list[Tried]]], uses: Callable[[Option], dict[Limit, float]],
+                   matcher: Matcher | None) -> tuple[list[list[Tried]], list[Row]]:
+    """The limits shared out, with a partner for everyone who is selected with a ppa, and the contracts in the order they are signed.
+
+    All that are selected with a ppa are matched at once. One that finds nobody, or less energy than it could sign alone, is refused and goes on to its next choice;
+    then all is shared out again, so what it had taken is free for the others. Where one with less energy is among them only the first to sign is refused at a time:
+    the others may have been short because of it.
+    """
+    before: dict[int, Wish] = {}
+    refused: list[Wish] = []
+    lost: set[int] = set()
+    while True:
+        results = share()
+        claims = [(a, t) for a, tried in zip(asked, results, strict=True) for t in tried if t.outcome == "selected" and PPA in t.wish.combination]
+        now = {id(t.wish): t.wish for _, t in claims}
+        gone = {i for i, w in before.items() if i not in now and w.barred is None} - lost
+        before = now
+        if gone and refused:  # a limit has put out one that had a partner, so the use of its buyer may be free again
+            lost |= gone
+            for w in refused:
+                w.barred = None
+            refused, before = [], {}
+            continue
+        if not claims or matcher is None:
+            return results, []
+        history, date = claims[0][0].history, claims[0][0].date
+        paid = [a.paid(t.wish.combination, t.wish.price if t.paid is None else t.paid) for a, t in claims]
+        cases = [replace(a.case, mw=t.given, taken=t.wish.combination, selected=a.case.year, tables=with_paid(a.case.tables, a.case.policy, p)) for (a, t), p in zip(claims, paid, strict=True)]
+        found = matcher([Want(c, without_partner(c, history, date)) for c in cases], history, date)
+        short = [(m.places[0] if m.places else None, t.wish, why) for (a, t), p, m in zip(claims, paid, found, strict=True)
+                 if (why := _too_little(a.option(t.wish.combination, t.given, p).match, m, a.less.get(id(t.wish))))]
+        if short:
+            first = min((x[0] for x in short if x[0] is not None), default=None)
+            for place, w, why in short:
+                if place == first:
+                    w.barred = (PPA, why)
+                    refused.append(w)
+            continue
+        rows = tuple(c for _, c in sorted(((i, c) for m in found for i, c in zip(m.places, m.contracts, strict=True)), key=lambda x: x[0]))
+        grew, others = False, dict(history.coming)
+        try:
+            history.coming = others | {c.name: (c.actor, c.size, c.start) for c in cases}
+            for (a, t), p, m in zip(claims, paid, found, strict=True):
+                option = evaluate(replace(a.case, mw=t.given), history, date, t.wish.combination, matcher, p, m, rows)
+                if option.finance is None:
+                    raise ExchangeError(f"{a.case.actor} cannot have {a.case.name} with the ppa that was found: {option.why}")
+                a.options[id(t.wish)] = option
+                for k, x in uses(option).items():  # a loan or a contract of another policy may cost more with it
+                    if x > t.wish.use.get(k, 0.0) + 1e-9 * max(1.0, abs(x)):
+                        t.wish.use[k], grew = x, True
+        finally:
+            history.coming = others
+        if not grew:
+            return results, list(rows)
+
+
+def _too_little(alone: Match | None, found: Match, least: float | None) -> str | None:
+    """Why the contracts of a project are not what it applied for; ``None``: they are. ``least``: the MW from which on it takes less energy than it could sign alone."""
+    if not found.contracts:
+        return found.why or f"{PPA}: no contract was found"
+    if alone is None or found.mwh >= alone.mwh * (1 - 1e-6) or (least is not None and found.mw >= least):
+        return None
+    return f"{PPA}: other projects signed first, and {found.mwh:.6g} of the {alone.mwh:.6g} MWh a year it could sign alone are left"
+
+
 class _Amounts:
     """What each policy of an option pays and reaches per MW, worked out once."""
 
@@ -379,8 +480,7 @@ class _Amounts:
         """The policies of an option that have a row for the project, the mandatory ones among them."""
         key = (id(option), "")
         if key not in self._found:
-            assert option.finance is not None
-            self._found[key] = [b for b in dict.fromkeys(lever(i) for i in policy_rows(option.finance.case)) if b in blocks()]
+            self._found[key] = list(option.combination) if option.finance is None else [b for b in dict.fromkeys(lever(i) for i in policy_rows(option.finance.case)) if b in blocks()]
         return self._found[key]
 
     def costs(self, option: Option, block: str) -> ByYear:
@@ -403,6 +503,7 @@ def _said(year: int, rules: PolicyRules, asked: list[_Asked], results: list[list
     return [{"year": year, "actor": a.case.actor, "project": a.case.name, "rank": rank, "combination": name_combination(t.wish.combination, rules.order), "mw": t.wish.mw,
              "price": t.wish.price, "outcome": t.outcome, "given_mw": t.given, "why": t.why or None}
             | ({} if (p := paid.get(id(t))) is None else {"paid": p.value, "paid_unit": p.unit})
+            | (m.cells() if t.outcome == "selected" and (m := a.options[id(t.wish)].match) is not None else {})
             for a, tried in zip(asked, results, strict=True) for rank, t in enumerate(tried, start=1)]
 
 
@@ -476,9 +577,21 @@ def _bid_faults(rules: PolicyRules, tables: Tables) -> list[str]:
     return out
 
 
+def _offer_faults(rules: PolicyRules, tables: Tables) -> list[str]:
+    """What the ppa of a set leaves open."""
+    rows, out = acting(tables, rules.policy, "ppa"), []
+    if rows and rules.applies(PPA) == MANDATORY:
+        out.append(f"{RULES}: {PPA} of {rules.policy} is mandatory, and nobody can be made to sign one. State whether it is automatic or chosen")
+    there = {str(o.get("offer")) for o in tables.get(OFFERS) or []}
+    for i, r in rows:
+        if lost := [n for n in names_in(r.get("value")) if n not in there]:
+            out.append(f"{SHEET}, row {i}: {', '.join(lost)} is not in {OFFERS}")
+    return out
+
+
 def faults(rules: PolicyRules, tables: Tables) -> list[str]:
     """What the rules of a set leave open: each limit needs to know how it is shared out, what it counts and whether what is left goes on, and a payment by bids what is bid."""
-    out = []
+    out = _offer_faults(rules, tables)
     for b in rules.limited:
         r, measures = rules.rules[b], {m for (block, _), of in rules.limits.items() if block == b for m in of}
         if r.applies == MANDATORY:

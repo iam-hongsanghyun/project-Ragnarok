@@ -91,7 +91,7 @@ def _contract(f: Finance) -> ByYear:
         return {}
     s = f.setup
     rows = {i: c for i, c in policy_rows(f.case).items() if i != "long_contract"}
-    without = contracts_of(f.case, s.terms.energy, s.terms.life, basis(finance_row(f.case))[0], rows)
+    without = contracts_of(f.case, s.terms.energy, s.terms.life, basis(finance_row(f.case))[0], rows, f.held)
     market = price_path(s.terms, f.outlook.price)
 
     def income(sale: object) -> Array:
@@ -128,9 +128,11 @@ def energy(f: Finance, block: str) -> float:
     s, all_of_it = f.setup, f.setup.terms.energy
     if block == "rec_income":
         return all_of_it * (1 - s.sale.covered[0])
+    if block == "ppa":
+        return s.sale.ppa[0]
     if block == "long_contract":
         rows = {i: c for i, c in policy_rows(f.case).items() if i != block}
-        without = contracts_of(f.case, all_of_it, s.terms.life, basis(finance_row(f.case))[0], rows)
+        without = contracts_of(f.case, all_of_it, s.terms.life, basis(finance_row(f.case))[0], rows, f.held)
         return all_of_it * (s.sale.covered[0] - without.covered[0])
     return all_of_it
 

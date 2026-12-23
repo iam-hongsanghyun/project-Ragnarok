@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import copy
 import json
 import sqlite3
 from collections.abc import Callable
@@ -21,7 +20,6 @@ from backend.app.market.exchange import (
     ExchangeError,
     Row,
     Tables,
-    policy_instruments,
     run_part,
 )
 from backend.app.market.exchange.policy_reach import Certificates, Reach, Subject
@@ -33,6 +31,7 @@ from backend.app.market.market_clock.store import RunStore, run_path
 from backend.app.market.market_policies import edit, view
 from backend.app.market.policy_choice import (
     Match,
+    Want,
     describe,
     offer,
     options,
@@ -172,37 +171,31 @@ def test_a_policy_that_is_not_chosen_does_not_count_for_the_price_a_company_sees
     assert any("company has to choose" in n and SUBSIDY in n for n in notes)
 
 
-def test_ppa_contracts_come_from_the_function_that_is_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    listed = copy.deepcopy(policy_instruments.listed())
-    listed["blocks"].append({"block": "ppa", "group": "income", "title": "PPA", "about": ""})
-    listed["instruments"].append({"name": "ppa", "block": "ppa", "kind": "number", "units": ["-"], "need": "yes", "about": "", "meaning": "", "formulas": []})
-    monkeypatch.setattr(policy_instruments, "listed", lambda: listed)
-    for cached in (policy_instruments.entries, policy_instruments.blocks):
-        cached.cache_clear()
-    try:
-        tables = case_of(said("ppa"), said("rec_income"), projects=1)
-        tables["RAGNAROK_SimPolicies"] = [rule("K", "ppa", 1, "-"), rule("K", "rec_price", 40, "currency/MWh"), rule("K", "rec_weight", 1, "-"), rule("K", "rec_payer", "Bank", "actor")]
-        rows = {r["combination"]: r for r in describe(tables, "p1", 2030, "K")["options"]}
-        assert rows["ppa"]["available"] == "no" and "no part is connected" in rows["ppa"]["why"]
-        asked = []
+def test_ppa_contracts_come_from_the_function_that_is_given() -> None:
+    tables = case_of(said("ppa"), said("rec_income"), projects=1)
+    tables["RAGNAROK_SimPolicies"] = [rule("K", "ppa", "o", "offer"), rule("K", "rec_price", 40, "currency/MWh"), rule("K", "rec_weight", 1, "-"), rule("K", "rec_payer", "Bank", "actor")]
+    tables["RAGNAROK_SimPpaOffers"] = [{"offer": "o", "seller": "all", "years": 20}]
+    rows = {r["combination"]: r for r in describe(tables, "p1", 2030, "K", matcher=None)["options"]}
+    assert rows["ppa"]["available"] == "no" and "no part is connected" in rows["ppa"]["why"]
+    asked = []
 
-        def matcher(case: Case, history: History, date: str) -> Match:
-            asked.append(case.taken)
-            return Match(60.0, 90.0, ({"contract": "matched", "kind": "ppa", "seller": case.actor, "buyer": "Bank", "subject": case.name, "price": 80,
-                                       "price_unit": "currency/MWh", "quantity": case.size, "quantity_unit": "MW"},))
+    def matcher(wants: list[Want], history: History, date: str) -> list[Match]:
+        asked.append([w.case.taken for w in wants])
+        return [Match(60.0, 90.0, ({"contract": f"matched {w.case.name}", "kind": "ppa", "seller": w.case.actor, "buyer": "Bank", "subject": w.case.name, "price": 80,
+                                    "price_unit": "currency/MWh", "quantity": w.case.size, "quantity_unit": "MW"},), mw=w.case.size, mwh=w.case.size, places=(i,), price=80.0)
+                for i, w in enumerate(wants)]
 
-        rows = {r["combination"]: r for r in describe(tables, "p1", 2030, "K", matcher=matcher)["options"]}
-        assert asked == [set(), {"rec_income"}] and (rows["ppa"]["lowest_price"], rows["ppa"]["highest_price"]) == (60, 90)
-        assert rows["ppa"]["expected_price"] == pytest.approx(80) and rows["rec_income"]["expected_price"] == pytest.approx(70 + 40)
-        # one MWh is sold once: under the contract it earns no certificate, though the pair is allowed
-        assert rows["rec_income + ppa"]["expected_price"] == pytest.approx(80)
-        out = settle(tables, step(2030, policy="K"), [ask("p1", "ppa", 50)], matcher)
-        assert [(c["contract"], c["quantity"]) for c in out.contracts] == [("matched", 50)]
-        refuses = describe(tables, "p1", 2030, "K", matcher=lambda *_: Match(90.0, 60.0, why="the lowest price is above the highest"))["options"]
-        assert "lowest price is above" in next(r["why"] for r in refuses if r["combination"] == "ppa")
-    finally:
-        for cached in (policy_instruments.entries, policy_instruments.blocks):
-            cached.cache_clear()
+    rows = {r["combination"]: r for r in describe(tables, "p1", 2030, "K", matcher=matcher)["options"]}
+    assert asked == [[{"ppa"}], [{"ppa", "rec_income"}]]
+    assert (rows["ppa"]["lowest_price"], rows["ppa"]["highest_price"], rows["ppa"]["contract_price"]) == (60, 90, 80)
+    assert rows["ppa"]["expected_price"] == pytest.approx(80) and rows["rec_income"]["expected_price"] == pytest.approx(70 + 40)
+    # one MWh is sold once: under the contract it earns no certificate, though the pair is allowed
+    both = next(r for c, r in rows.items() if set(c.split(" + ")) == {"ppa", "rec_income"})
+    assert both["expected_price"] == pytest.approx(80)
+    out = settle(tables, step(2030, policy="K"), [ask("p1", "ppa", 50)], matcher)
+    assert [(c["contract"], c["quantity"]) for c in out.contracts] == [("matched p1", 50)]
+    refuses = describe(tables, "p1", 2030, "K", matcher=lambda wants, *_: [Match(90.0, 60.0, why="the lowest price is above the highest")])["options"]
+    assert "lowest price is above" in next(r["why"] for r in refuses if r["combination"] == "ppa")
 
 
 # ── sharing out: numbers only ─────────────────────────────────────────────────

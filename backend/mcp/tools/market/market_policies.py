@@ -66,7 +66,7 @@ async def list_policy_sets(policy: str = "", year: int | None = None, project: s
         "State instruments of a policy set (정책 수단과 값 넣기) in RAGNAROK_SimPolicies; a new policy name makes the set. values = {instrument: value}, null removes that row; names, units, limits and what works only "
         "together (all of a block in one call): list_policy_sets. units = {instrument: unit}, needed for a new row where there is a choice (currency/MW or 0-1, a share; rates are 0-1, 0.02 = 2 %). applies_to: all, a "
         "carrier, a type, an actor, a project or, for what acts on it (carbon_price, long_contract, REC income), a plant that stands; the narrowest holds. region: only in these regions of list_policy_sets (list or commas), together with applies_to, such as solar in one region; blank = everywhere. leave_out: projects and plants it does not hold for, [] clears. Several carriers for one value: a row each, move_policy_instrument(also=true). from_year, to_year: years of the decision it holds in; one instrument can have a row per span of years. region and from_year name the row, so leave it blank for the "
-        "row without them. source: where the numbers come from. terms: real or nominal, for rates. What is not given stays, '' clears. long_contract takes the name of a contract of RAGNAROK_SimContracts. "
+        "row without them. source: where the numbers come from. terms: real or nominal, for rates. What is not given stays, '' clears. long_contract takes the name of a contract of RAGNAROK_SimContracts; ppa that of an offer of RAGNAROK_SimPpaOffers (several with commas), and it must be automatic or chosen (set_policy_rules) and needs ppa_price_rule. "
         "Nothing has a default: ask the user for every number. Afterwards list_policy_sets shows what is still missing. Guarded when autonomy=manual."
     ),
 )
@@ -181,7 +181,7 @@ async def set_policy_limit(
     description=(
         "Every combination of policies a candidate project may have (사업이 고를 수 있는 정책 조합), each with the MW it lets be built, the price it needs and expects (currency/MWh), profit of the equity (currency/MW, on the start-up day "
         "and as equity_profit_at_decision, which compares projects of different building times), money invested (invested, equity_invested), loan terms, and why one is not available. needs_bid: the policy that takes a bid; "
-        "break_even_bid: the bid at which equity earns just its required return, in bid_unit; the lower bid wins, and one above highest_bid is refused. if_refused: open only once these automatic policies were refused. year of the decision: blank = first year of the run settings. actor: who builds, needed when more than one may. mw: blank = max_mw. The "
+        "break_even_bid: the bid at which equity earns just its required return, in bid_unit; the lower bid wins, and one above highest_bid is refused. if_refused: open only once these automatic policies were refused. With ppa: lowest_price, highest_price, buyer, contract_price, contract_mw and contract_mwh of the contract the project could sign if no other project of the year took the buyer; the run matches all of them at once. certificate_price: the RPS price its certificate income uses. year of the decision: blank = first year of the run settings. actor: who builds, needed when more than one may. mw: blank = max_mw. The "
         "number of combinations doubles with every policy that is not mandatory, unless max_policies or pairs bound it. Nothing is changed."
     ),
 )
@@ -193,7 +193,7 @@ async def list_policy_options(project: str, policy: str, year: int | None = None
     annotations=_RO,
     description=(
         "Results of the policies in a market run (정책별 결과: 신청, 선정, 쓴 금액, 무엇이 막았나). years: by year and policy the requests and MW asked for and selected, cost, MWh, the limits with what was carried over, and limited_by = which limit "
-        "stopped requests. requests: each application, by rank, with selected, refused or not_used, the MW given, what is paid where a bid is paid, and why; offset and limit page them. year, block, project: only these. A run whose policies are all mandatory has none."
+        "stopped requests. requests: each application, by rank, with selected, refused or not_used, the MW given, what is paid where a bid is paid, the buyer, price and size of a ppa that was signed, and why; offset and limit page them. year, block, project: only these. A run whose policies are all mandatory has none."
     ),
 )
 async def get_policy_results(run: str, year: int | None = None, block: str = "", project: str = "", offset: int = 0, limit: int | None = None) -> Any:

@@ -39,6 +39,7 @@ ACTOR_SHEETS = ("RAGNAROK_SimActors", "RAGNAROK_SimRules", "RAGNAROK_SimRuleValu
                 "RAGNAROK_SimRuleDocuments")
 #: Sheets they get besides where they choose among policies.
 _CHOICE_SHEETS = ("RAGNAROK_SimPolicyRules", "RAGNAROK_SimPolicyPairs", "RAGNAROK_SimPolicyLimits")
+CONTRACTS = "RAGNAROK_SimContracts"
 #: Results of the dispatch and the ledger that a run keeps for a day.
 _OF_A_DAY = tuple(t for part in ("market_dispatch", "market_ledger") for t in WRITES[part] if definitions()[t]["part"] != "state")
 #: ``(first year, last year) -> prices, dispatch and step`` (the days with their weights): what a finance part looks back at.
@@ -178,11 +179,12 @@ class Simulation:
                 settled = policy_choice.settle(tables | after["books"], step, decisions, self._parts.matcher)
                 found = run_part("policy_choice", lambda _tables, _step: settled.tables, tables, step)
                 after["tables"] |= {n: found[n] for n in policy_choice.STATES}
-                after["books"]["RAGNAROK_SimContracts"] += settled.contracts
+                after["books"][CONTRACTS] += settled.contracts
                 decisions = settled.decisions
                 done.results = {n: rows for n, rows in found.items() if n not in policy_choice.STATES} | {"policy_options": tables.get("policy_options", [])}
             if self._parts.finance is not None:
                 self._part("project_finance", self._parts.finance, tables | after["tables"] | after["books"] | {"decisions": decisions}, step, after)
+                after["books"][CONTRACTS] = policy_choice.with_plants(after["books"][CONTRACTS], after["tables"]["state_assets"], {str(c["contract"]) for c in self._sheets.get(CONTRACTS, [])})
             return after
 
         self._decide(entry, state, done, tables, step, carry_out)

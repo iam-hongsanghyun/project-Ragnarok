@@ -187,6 +187,15 @@ def test_the_day_is_settled_at_the_price_of_the_award(kind: str, wanted: float) 
     assert amounts(tables, kind) == pytest.approx({"c": wanted})
 
 
+def test_a_ppa_that_is_settled_by_month_has_the_price_of_the_award() -> None:
+    tables = coal(CONTRACT, 55, "currency/MWh")
+    tables["RAGNAROK_SimContracts"].append({"contract": "c", "kind": "ppa", "seller": "GenA", "buyer": "Kepco", "price": 50, "price_unit": "currency/MWh",
+                                            "settlement": "month", "quantity": 200, "quantity_unit": "MW", "take_or_pay": 0.9, "untaken": "seller"})
+    tables["RAGNAROK_SimPolicies"] = [{"policy": "p", "instrument": CONTRACT, "applies_to": "coal_project", "value": "c", "unit": "contract"}]
+    out = run_part("market_ledger", market_ledger.run, tables, day_step(1, policy="p"))
+    assert {round(r["amount"] / r["quantity"], 9) for r in out["ledger"] if r["reason"] == "ppa"} == {55}
+
+
 def test_the_certificates_of_the_day_have_the_price_of_the_award() -> None:
     tables = coal(REC, 25, "currency/MWh")
     tables["RAGNAROK_SimPolicies"] = [{"policy": "p", "instrument": i, "applies_to": "coal_project", "value": v, "unit": u}

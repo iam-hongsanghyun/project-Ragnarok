@@ -10,7 +10,7 @@ import numpy as np
 from ..exchange import ExchangeError, Row, Tables
 from ..exchange.policy_instruments import acting, blocks, entries
 from ..exchange.policy_reach import Reach
-from ..exchange.policy_rules import CHOSEN
+from ..exchange.policy_rules import CHOSEN, MATCHED
 from .cashflow import (
     Array,
     CashFlow,
@@ -67,6 +67,7 @@ class Finance:
     loan: Settled | None = None  # loan terms at the needed price, where they follow from risk
     expected_loan: Settled | None = None  # the same at the expected prices
     at_expected_terms: Terms | None = None  # the terms ``at_expected`` was made with
+    held: Held | None = None  # what the grid holds back, for who reads its contracts again
 
 
 def _path(s: Setup, market: float) -> np.ndarray:
@@ -176,7 +177,7 @@ def work_out(case: Case, history: History, date: str) -> Finance:
     s = _with_loan(s, terms, loan)
     flow = loan.flow if loan else cash_flow(terms, price_path(terms, needed))
     return Finance(case, s, needed, flow, wacc(terms, flow), outlook, _level(terms, path) if path is not None else None,
-                   at_expected, loan, expected_loan, given if path is not None else None)
+                   at_expected, loan, expected_loan, given if path is not None else None, _held(case, history, outlook))
 
 
 def guarantee_cost(s: Setup, flow: CashFlow) -> dict[str, float]:
@@ -313,8 +314,9 @@ def not_counted(case: Case) -> list[str]:
         return []
     rules = Reach(case.tables).rules(case.policy)
     held = {lever(str(c.row["instrument"])) for c in switched_on(case.tables, case.policy)}
+    partner = [f"Not counted: {b}, whose contract is found together with the other projects of the year." for b in MATCHED if b in held and rules.applies(b) != CHOSEN]
     left = [b for b in rules.order if b in held and rules.applies(b) == CHOSEN]
-    return [f"Not counted, because a company has to choose it: {', '.join(left)}."] if left else []
+    return partner + ([f"Not counted, because a company has to choose it: {', '.join(left)}."] if left else [])
 
 
 def _no_loan(f: Finance) -> list[str]:

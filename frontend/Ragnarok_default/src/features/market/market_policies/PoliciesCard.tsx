@@ -17,7 +17,7 @@ import { Options, RulesPart } from './RulesPart';
 const POLICIES = 'RAGNAROK_SimPolicies';
 /** The sheets that a choice edits. */
 const EDITED = [POLICIES, 'RAGNAROK_SimPolicyRules', 'RAGNAROK_SimPolicyPairs', 'RAGNAROK_SimPolicyLimits'];
-const READS = [...EDITED, 'RAGNAROK_SimActors', 'RAGNAROK_SimProjects', 'RAGNAROK_SimFinance', 'RAGNAROK_SimContracts', 'RAGNAROK_SimMarket', 'RAGNAROK_Sim_state_assets', 'buses'];
+const READS = [...EDITED, 'RAGNAROK_SimActors', 'RAGNAROK_SimProjects', 'RAGNAROK_SimFinance', 'RAGNAROK_SimContracts', 'RAGNAROK_SimPpaOffers', 'RAGNAROK_SimMarket', 'RAGNAROK_Sim_state_assets', 'buses'];
 /** Sheets with plants, and what a target, a region and an owner need of them. */
 const PLANTS = ['generators', 'storage_units', 'stores', 'links'];
 const COLUMNS = ['name', 'carrier', 'bus', 'bus1', 'owner'];

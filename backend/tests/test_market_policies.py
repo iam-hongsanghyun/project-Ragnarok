@@ -110,7 +110,7 @@ def test_the_list_is_whole() -> None:
     blocks = {b["block"]: b for b in listed.listed()["blocks"]}
     assert {b["group"] for b in blocks.values()} == groups
     for e in listed.entries().values():
-        assert e["block"] in blocks and e["units"] and e["about"] and e["meaning"] and e["kind"] in ("number", "whole", "contract", "actor")
+        assert e["block"] in blocks and e["units"] and e["about"] and e["meaning"] and e["kind"] in ("number", "whole", "contract", "offer", "actor")
         assert e["formulas"] and set(e["formulas"]) <= set(FORMULAS), e["name"]
         assert e["units"] == [listed.unit_of(u) for u in e["units"]]
         assert (e["need"] == "stated") == ("from_risk" in e) and (e["need"] != "no" or e["unstated"])

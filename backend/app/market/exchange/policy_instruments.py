@@ -1,7 +1,7 @@
 """The instruments a row of ``RAGNAROK_SimPolicies`` may have: ``policy_instruments.json`` is the one list, with meaning, units and limits.
 
 Every part takes its instruments, their units and limits from here, and asks here whether a row is switched on. ``instruments`` have ``name``, ``block``
-(those of a block only work together), ``kind`` (number, whole, contract, actor), ``units``, ``need`` (``yes``: the block needs it; ``stated``: where
+(those of a block only work together), ``kind`` (number, whole, contract, offer, actor), ``units``, ``need`` (``yes``: the block needs it; ``stated``: where
 the loan terms of the project are stated; ``no``), ``from_risk`` (what it is where the loan terms follow from risk: ``unused`` or ``optional``), ``least``,
 ``rate`` (a rate, real or nominal), ``plants`` (the component sheets whose standing plants it acts on), ``plant_year`` (``decided``: for a
 plant whose year of decision is known that one counts, not the year of operation), ``bid`` (the units in which a company can bid for it), ``formulas`` (names in ``project_finance/formulas.py``), ``about`` and
@@ -22,7 +22,7 @@ from .market_names import NO, YES
 SHEET = "RAGNAROK_SimPolicies"
 #: No instrument: policies are compared at the same required return of equity.
 EQUITY_RETURN = "equity_return"
-_WORDS = {"통화": "currency", "원": "currency", "년": "year", "yr": "year", "주체": "actor", "계약": "contract", "tco2": "t"}
+_WORDS = {"통화": "currency", "원": "currency", "년": "year", "yr": "year", "주체": "actor", "계약": "contract", "제안": "offer", "tco2": "t"}
 
 
 @lru_cache(maxsize=1)
@@ -112,7 +112,7 @@ def cell(name: str, value: Any, unit: str) -> Any:
         raise ValueError(f"unit of {name} is {unit!r}; it can be {', '.join(e['units'])}")
     if is_blank(value) or not str(value).strip():
         raise ValueError(f"{name}: the value is blank")
-    if e["kind"] in ("contract", "actor"):
+    if e["kind"] in ("contract", "offer", "actor"):
         return str(value).strip()
     try:
         out = math.nan if isinstance(value, bool) else float(value)
