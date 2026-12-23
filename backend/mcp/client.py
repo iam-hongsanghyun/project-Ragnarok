@@ -448,6 +448,10 @@ class RagnarokClient:
     async def compare_project_policies(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/market/project-finance/compare", {"sessionId": self.session_id, **req})
 
+    # ── market simulation: one day of dispatch ─────────────────────────────────
+    async def try_market_day(self, req: dict[str, Any]) -> Any:
+        return await self._post("/api/market/dispatch", {"sessionId": self.session_id, **req})
+
     # ── procurement optimizer (CVaR-constrained hedging mix) ───────────────────
     async def flexibility_value(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/procurement/flexibility", req)

@@ -75,6 +75,7 @@ A new button that works only in the browser is not seen by a test.
 | Auction inputs (offers, blocks, limits, reserves) | Settings: Market simulation | `/api/market/auction-inputs` | `get_auction_inputs`, `set_auction_inputs` | all 2 |
 | Procurement, value of flexible demand | Post-analysis: Procurement strategy | `/api/procurement/flexibility`, `/api/procurement/optimize`, `/api/runs/{name}` | `optimize_procurement`, `value_flexible_demand` | all 2 |
 | Market simulation: finance of candidate projects, policies side by side | Card, not yet in a screen | `/api/market/project-finance`, `/api/market/project-finance/compare` | `get_project_finance`, `compare_project_policies` | all 2 |
+| Market simulation: one day of dispatch and its price | Card, not yet in a screen | `/api/market/dispatch` | `try_market_day` | all 1 |
 | Companies | Post-analysis: Company / ownership | `/api/runs/{name}` | `compare_companies` | all 1 |
 | Reports | Reporting | `/api/reports/perspectives`, `/api/reports/{run_name}` | `list_report_perspectives`, `get_report` | all 2 |
 

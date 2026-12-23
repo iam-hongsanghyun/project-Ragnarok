@@ -173,6 +173,8 @@ A group may import another one only by a row of this table; a row that nothing u
 | `model/model_check` | `modules/constraints`, `modules/demand_response` | checks of constraints and of flexible demand |
 | `model/p2x` | `results/assets` | result tables |
 | `model/plants` | `modules/fuel_costs`, `modules/reserves` | a plant with operating configurations holds reserve, and its O&M is told apart from a fuel price on its Link |
+| `market/market_dispatch` | `modules/carbon_pricing`, `modules/constraints`, `modules/emissions`, `modules/reserves` | a day pays the same charges, holds the same reserve and picks the units of a rule in the same way as any other run |
+| `market/market_dispatch` | `run/chain`, `studies/adequacy` | which buses carry electricity, and which links belong to a storage |
 | `modules` | `run/options` | previews use the run guards |
 | `modules/annual_budgets` | `results/stored_run` | its report reads a stored run |
 | `modules/constraints`, `modules/fuel_costs` | `run/chain` | budgets and contract quantities across windows |

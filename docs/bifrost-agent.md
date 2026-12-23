@@ -687,6 +687,8 @@ Recipes:
 
 **`studies`** - Reliability, market and company studies. Studies that ride a normal solve as options: adequacy (LOLE / EENS), reserves, outage Monte Carlo, ELCC, LMP decomposition, price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; procurement hedging, value of flexible demand; finance of candidate projects and policies. Auction clearing with block offers, zones, reserve and settlement.
 
+**`studies`** - Reliability, market and company studies. Studies that ride a normal solve as options: adequacy (LOLE / EENS), reserves, outage Monte Carlo, ELCC, LMP decomposition, price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; procurement hedging, value of flexible demand; one day of the market simulation. Auction clearing with block offers, zones, reserve and settlement.
+
 | Tool | Mode | What it does |
 |---|---|---|
 | `compare_project_policies` | R | Compare policies (정책 비교: subsidy, interest support, policy loan, guarantee, long contract, base rate, carbon price) for one or more candida… |
@@ -697,6 +699,7 @@ Recipes:
 | `get_study_result` | R | One study's result of a stored run (연구 결과 읽기), without the rest of the analytics payload: study is an id from describe_studies (adequacy, r… |
 | `optimize_procurement` | R | Optimise a power-procurement hedging mix: CVaR-constrained least-cost blend of PPA / forward / retail instruments over a price series, plus… |
 | `set_auction_inputs` | W+confirm | Set the offers, block offers, zone limits and reserve offers of the auction (호가, 블록 호가, 구역 간 용량, 예비력 호가) |
+| `try_market_day` | R | Try one day of the market simulation on the loaded model (하루 급전, SMP, 송전 제약, 의무 운전, 부족) |
 | `value_flexible_demand` | R | What the flexible demand of a stored run (list_flex_demand) is worth |
 
 Recipes:
@@ -707,6 +710,8 @@ Recipes:
 - storage business case: describe_studies(study=ess) -> submit_solve(confirm=true) -> get_study_result(study=ess)
 - hedge power procurement: optimize_procurement
 - how a policy changes WACC and needed price of a project: get_sheet_page(sheet=RAGNAROK_SimProjects) -> get_project_finance -> compare_project_policies
+
+- one day of the market: price, dispatch with and without the grid, cost of must-run rules: get_sheet_page(sheet=RAGNAROK_SimMarket) -> edit_sheet -> try_market_day -> try_market_day(compare_rules=true)
 - value of flexible demand: set_run_settings(flexDemandFixed=true) -> submit_solve(confirm=true) -> set_run_settings(flexDemandFixed=false) -> submit_solve(confirm=true) -> value_flexible_demand
 - clear a day-ahead auction with block offers, zones and reserve: get_auction_inputs -> set_auction_inputs(confirm=true) -> set_run_settings(confirm=true) -> submit_solve(confirm=true) -> get_study_result(study=market-simulation)
 

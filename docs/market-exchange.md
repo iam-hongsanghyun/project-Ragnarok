@@ -60,6 +60,18 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `constrained_on` | 제약 때문에 더 낸 전력의 정산. `cost`, `price`, `none` |
 | `constrained_off` | 제약 때문에 못 낸 전력의 정산. `lost_margin`, `none` |
 | `buyer` | 전력을 사서 파는 주체 |
+| `payment_rule` | `market_price`: 모두 시장 가격으로 정산. 비우면 이것. `as_offered`: 받아들여진 전력을 저마다 제시한 가격(`dispatch.offer_price`)으로 정산. `offer_rule`이 `offer`일 때만 쓴다. 급전은 둘이 같다 |
+| `price_cap`, `price_floor` | 입찰과 감축 판매 가격의 상한과 하한(통화/MWh). 비우면 없음. 벗어난 가격은 고치지 않고, 그 행을 밝히고 멈춘다 |
+| `offer_above_cap` | 자기 비용이 상한보다 높은 설비의 입찰. `at_cost`: 자기 비용까지 받는다. `refuse`: 멈춘다. 그런 입찰이 있으면 꼭 정한다 |
+| `lookahead_hours` | 하루 뒤로 더 푸는 시간(h). 결과로는 그날만 쓴다. 비우면 0 |
+| `shortage_value` | 전력 부족의 값(통화/MWh). 비우면 부족을 허용하지 않고, 모자라면 멈춘다 |
+| `shortage_sets_price` | 부족한 시각의 가격을 그 값으로 할지. `yes`, `no`. 비우면 `yes` |
+| `commitment_in_price` | `uniform` 가격에 기동비와 무부하비를 넣는 방식. `none`, `no_load`, `no_load_and_start`. 그런 비용이 있는 설비가 있으면 꼭 정한다 |
+| `price_setters` | `uniform` 가격을 정할 수 있는 carrier. 쉼표로 나눈다. 비우면 모든 발전기와 판 감축 |
+| `reserve.<항목>`, `reserve.<상품>.<항목>` | 예비력. 항목 이름은 예비력 모듈의 설정과 같다(`requirementMw`, `shortfallPrice` 등) |
+| `reserve_in_market` | 제약 없는 계획에도 예비력을 넣을지. `yes`, `no`. 비우면 `no` |
+| `mip_gap` | 기동정지 문제의 허용 오차(0-1). 비우면 HiGHS의 기본값 |
+| `outage_sample` | 고장 표본의 번호 |
 
 계약이 없는 주체는 시장 가격으로 산다. `tariff` 계약이 있으면 그 가격으로 산다.
 
@@ -313,6 +325,25 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `from_date` | - |  | 이날부터. 비우면 처음부터 |
 | `source` | - |  | 출처 |
 
+#### `RAGNAROK_SimMustRun`
+
+한 줄: 시장 밖의 이유로 지켜야 하는 급전 규칙 하나. 실제 급전에만 쓴다. 키: `rule`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `rule` | - | 예 | 이름 |
+| `reason` | - | 예 | 이유: 전압, 열 공급, 계절 제한 등 |
+| `owner` | - | 예 | 규칙의 주인인 주체 |
+| `units` | - | 예 | 발전기를 고르는 조건. `열=값\|값&열2=값`. 발전기 표의 열을 보고, 비어 있으면 모선의 열을 본다. `=`가 없으면 carrier 이름 |
+| `kind` | - | 예 | `min_units`(켜 둘 최소 대수), `min_mw`(합계 최소 출력), `max_mw`(합계 최대 출력), `max_share`(합계 최대 출력을 설비 용량 합의 비율로) |
+| `value` | 대, MW, 0-1 | 예 | `kind`의 값 |
+| `miss_cost` | 통화/대/h 또는 통화/MWh |  | 못 지킨 만큼의 비용. 비우면 반드시 지키고, 못 지키면 멈춘다 |
+| `months` | - |  | 달. `12,1-3`처럼 쓴다. 비우면 모든 달 |
+| `hours` | - |  | 시각(0-23). `22-23,0-5`처럼 쓴다. 비우면 모든 시각 |
+| `from_date` | - |  | 이날부터. 비우면 처음부터 |
+| `to_date` | - |  | 이날까지. 비우면 끝까지 |
+| `source` | - |  | 출처 |
+
 ### 상태 (Ragnarok이 보관하고 차례마다 넘김)
 
 #### `state_assets`
@@ -465,6 +496,13 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `market_mw` | MW | 예 | 제약 없이 정한 양 |
 | `mw` | MW | 예 | 제약을 넣고 실제로 낸 양 |
 | `available_mw` | MW | 예 | 낼 수 있던 양 |
+| `cost` | 통화/MWh |  | 평가된 변동비. 탄소와 오염 비용을 넣고, 기동비와 무부하비는 뺀다 |
+| `commitment_cost` | 통화 |  | 실제 급전의 기동비와 무부하비. 그 시각에 쓴 돈 |
+| `offer_price` | 통화/MWh |  | 이 설비를 급전한 가격. `offer_rule`이 `offer`면 제시한 가격, `cost`면 평가된 변동비 |
+| `offer_mw` | MW |  | 제시한 양. `offer` 결정이 없으면 낼 수 있던 양 |
+| `refused_price_mw` | MW |  | 낼 수 있었지만 가격 순서에 밀려 못 판 양 |
+| `refused_grid_mw` | MW |  | 가격은 맞았지만 송전 한계 때문에 못 낸 양 |
+| `rule` | - |  | 실제 급전에서 이 설비를 켜 두거나 묶은 규칙. `RAGNAROK_SimMustRun`의 이름 |
 
 #### `prices`
 
@@ -476,6 +514,21 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `place` | - |  | 모선이나 지역. 전국 하나면 비운다 |
 | `snapshot` | - | 예 | 시각 |
 | `value` | 통화/MWh | 예 | 가격 |
+| `set_by` | - |  | `smp`를 정한 설비. 부족으로 정해졌으면 `shortage` |
+
+#### `shortage`
+
+한 줄: 채우지 못한 것 하나의 한 시각. 모자란 시각만 적는다. 키: `what`, `name`, `snapshot`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `what` | - | 예 | `load`(공급하지 못한 수요), `reserve`(못 채운 예비력), `rule`(못 지킨 규칙) |
+| `name` | - | 예 | 모선, 예비력 상품, 규칙 |
+| `snapshot` | - | 예 | 시각 |
+| `market` | unit 열 | 예 | 제약 없이 정할 때 모자란 양 |
+| `actual` | unit 열 | 예 | 제약을 넣고 모자란 양 |
+| `unit` | - | 예 | `MW` 또는 `units` |
+| `value` | 통화/MWh |  | 한 단위가 모자랄 때의 값 |
 
 #### `ledger`
 
@@ -559,7 +612,7 @@ N에 석탄(300 MW, 40), S에 가스(200 MW, 80)와 가스(100 MW, 100)가 있�
 | 갈래 | 읽는 표 | 쓰는 표 |
 |---|---|---|
 | 가. 시계와 상태 | 모두 | `step`, `seen`, 상태 |
-| 나. 하루 급전 | `decisions`, `RAGNAROK_SimMarket`, PyPSA의 표 | `dispatch`, `prices`, `state_operation` |
+| 나. 하루 급전 | `decisions`, `RAGNAROK_SimMarket`, `RAGNAROK_SimMustRun`, 상태, PyPSA의 표 | `dispatch`, `prices`, `shortage`, `state_operation` |
 | 다. 금융과 준공 | 프로젝트, 자금 조건, 정책, 계약, 전망, 건설 한도, `decisions`, 지난해의 `prices`와 `dispatch` | `seen`의 `needed_price`, `expected_price`, `buildable_mw`, `under_construction`, `state_assets`, `state_loans`, `state_loan_payments` |
 | 라. 정산과 장부 | `dispatch`, `prices`, 계약, 대출 | `ledger`, `state_accounts`, `state_balances` |
 | 마. 주체의 결정 (mago 쪽) | `step`, `seen`, 상태, 규칙 | `decisions`, `state_memory` |

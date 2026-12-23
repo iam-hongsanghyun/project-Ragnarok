@@ -20,7 +20,7 @@ OUTSIDE = "outside"
 #: Which part writes which table. ``seen`` is put together by the clock; project_finance gives its rows of it.
 WRITES: dict[str, tuple[str, ...]] = {
     "market_clock": ("step", "seen"),
-    "market_dispatch": ("dispatch", "prices", "state_operation"),
+    "market_dispatch": ("dispatch", "prices", "shortage", "state_operation"),
     "project_finance": ("seen", "state_assets", "state_loans", "state_loan_payments"),
     "market_ledger": ("ledger", "state_accounts", "state_balances"),
     "actors": ("decisions", "state_memory"),

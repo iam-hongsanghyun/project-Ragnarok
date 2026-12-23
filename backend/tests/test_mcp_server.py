@@ -339,6 +339,7 @@ def test_tool_catalog_and_annotations() -> None:
         "run_plugin_analysis",
         "optimize_procurement", "value_flexible_demand",
         "get_project_finance", "compare_project_policies",
+        "try_market_day",
         # Tab-modules (a whole tab, not a plugin — docs/module.md). Only the
         # listing is read-only; install/enable/remove are gated writes.
         "list_tab_modules",

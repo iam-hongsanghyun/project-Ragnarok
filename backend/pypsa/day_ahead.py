@@ -319,7 +319,7 @@ def _output_frames(n: Any) -> dict[tuple[str, str], pd.DataFrame]:
     return out
 
 
-def _price(n: Any, kwargs: dict[str, Any]) -> bool:
+def solve_for_prices(n: Any, kwargs: dict[str, Any]) -> bool:
     """Solve ``n.model`` once more with its on/off decisions fixed, which gives it prices. False when it has none afterwards."""
     m = n.model
     whole = [*m.binaries, *m.integers]
@@ -442,7 +442,7 @@ class Runner:
             base(net, snapshots)
 
         status, condition = n.optimize(n.snapshots[start:end], **{**kwargs, "extra_functionality": both})
-        if status == "ok" and price and not _price(n, kwargs):
+        if status == "ok" and price and not solve_for_prices(n, kwargs):
             self.out.priced = False
         return str(status), str(condition)
 

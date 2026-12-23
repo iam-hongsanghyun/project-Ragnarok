@@ -1442,3 +1442,92 @@ ASCII: `G = sum(pi*lambda*gamma*b[t-1]/(1+r_b)^t); G_risk = sum((pi*lambda + rho
 at that moment, sized at the expected prices, with every payment to the end; later rates and policies do not change it.
 
 Checked by hand (`backend/tests/test_market_project_finance.py`): 1,000 per MW, 10 MWh/yr, 2 years, half lent for 1 year at 5 %, tax 20 % with refund, $r_e$ 10 %. $605 = 0.88R - 462 + 0.8R + 100$, so $R = 575.60$ and $p^* = 57.56$.
+
+## One day of the market simulation
+
+One day of supply for a demand that is already decided (`backend/app/market/market_dispatch`). PyPSA dispatches; who decides, and settlement, are elsewhere. The network holds
+one load per bus and no company or use. Tables and settings: [market-exchange.md](market-exchange.md).
+
+**Demand** (`demand.py`). A demand that nobody decided on is its base demand; decisions replace it for the whole day, and the hours of the look-ahead are always the base demand:
+
+$$ D_{d,t} = \frac{E_d}{H_y}\,\frac{s_{d,t}}{\bar s_{d,y}}, \qquad L_{b,t} = \sum_{d,\,p:\,b(p)=b} \begin{cases} q_{d,p,t} & \text{decided} \\ D_{d,t}\,[p = \text{home of } d] & \text{not decided} \end{cases} $$
+
+ASCII: `D[d,t] = E[d]/H[y] * s[d,t]/mean(s[d] in y);  L[b,t] = sum of the decided q[d,p,t], or of D[d,t] at its own site`
+
+$E$: annual use (MWh/a), $H_y$: hours of the year (h), $s$: shape (-), $\bar s$: its mean over the year, weighted by hours, $q$: decided demand (MW), $D, L$: demand and load (MW).
+
+**Supply** (`supply.py`). Every charge is part of one cost, which the dispatch, the price and the settlement share. A unit gives at most what it offers:
+
+$$ c_{g,t} = m_{g,t} + \kappa_{g,t} + \pi r_{g,t}, \qquad \pi_{g,t} = \begin{cases} c_{g,t} & \text{offer\_rule = cost} \\ b_{g,t} & \text{offer\_rule = offer} \end{cases}, \qquad \bar P_{g,t} = \min(\bar p_{g,t} P_g,\ q_{g,t}) $$
+
+ASCII: `c = m + kappa + carbon price * r;  price = c or the offer b;  Pmax = min(pmax*P, q)`
+
+$m$: fuel and O&M, $\kappa$: charges on pollutants, $b$: price of the offer (currency/MWh), $\pi$ without an index: carbon price of the policy (currency/t), $r$: emission (t/MWh), $P$: size (MW),
+$\bar p$: available share after outages, $q$: offered quantity (MW). With offers, start and no-load costs do not count in the dispatch: the offer stands for them. A sold reduction is a unit
+at the bus of the demand with its stated quantity and price; lost load at a bus is at most the load less what is sold there.
+
+**The two solves** (`problem.py`). With $x$ the dispatch, $X$ what units and storage can do, $N$ the grid, and $R$ the must-run rules and the reserve:
+
+$$ x^M = \arg\min_{x \in X} C(x), \qquad x^A = \arg\min_{x \in X \cap N \cap R} C(x), \qquad C(x) = \sum_t w_t \Big( \sum_g \pi_{g,t}\,p_{g,t} + z_g\,u_{g,t} + V\,\ell_t \Big) + \sum_{g,t} K_g\,v_{g,t} $$
+
+ASCII: `market: min C over X;  actual: min C over X, N and R;  C = sum w*(pi*p + z*u + V*lost) + sum K*start`
+
+$p$: output (MW), $u$: on, $v$: start, $z$: no-load cost (currency/h), $K$: start cost (currency), $V$: stated value of lost load (currency/MWh), $\ell$: lost load (MW), $w$: length of a
+row (h). Under `price_rule = uniform` both are solved, on one written problem: for $x^M$ each electric bus is also joined to a hub without limits. Under `zonal` only $x^A$ is solved.
+
+Many schedules can cost the same, and a difference between two of them is no constraint. So the actual dispatch is the one closest to the market among those of least cost:
+
+$$ \min \sum_{g,t} w_t\,|p^A_{g,t} - p^M_{g,t}| \quad \text{s.t.}\quad C(x^A) \le C^{A*},\ u = u^{A*} $$
+
+ASCII: `min sum w*|pA - pM| subject to C(xA) <= C*, on/off as solved`. When $x^M$ fits $N$ and $R$ at the same cost, it is the actual dispatch itself.
+
+**Three markets.** Cost based: `offer_rule = cost`. Auction: `offer_rule = offer`, and all accepted energy is paid the market price. Paid as offered: also `payment_rule = as_offered`.
+The dispatch and the published price do not depend on the payment rule; the ledger pays $\sum_t w_t\,p^M_{g,t}\,b_{g,t}$ in place of $\sum_t w_t\,p^M_{g,t}\,SMP_t$. An offer outside
+`price_floor` and `price_cap` stops the day with its row; it is never cut. A unit whose own cost $c$ is above the cap may offer up to $c$ if `offer_above_cap = at_cost`.
+
+**What was refused** (`day.py: _refused`), in MW. The order of prices refuses a unit that is not below the price; the grid refuses what the market took, or what another bus would have paid for:
+
+$$ r^{price}_{g,t} = [\pi_{g,t} \ge SMP_t]\,(\bar P_{g,t} - p^M_{g,t})^+, \qquad r^{grid}_{g,t} = [\text{grid binds}]\,(p^M_{g,t} - p^A_{g,t})^+ \qquad (\text{uniform}) $$
+
+$$ r^{price}_{g,t} = [\pi_{g,t} \ge \max_b \lambda_{b,t}]\,(\bar P_{g,t} - p^A_{g,t})^+, \qquad r^{grid}_{g,t} = [\lambda_{b(g),t} \le \pi_{g,t} < \max_b \lambda_{b,t}]\,(\bar P_{g,t} - p^A_{g,t})^+ \qquad (\text{zonal}) $$
+
+ASCII: `uniform: r_price = (Pmax - pM)+ where pi >= SMP;  r_grid = (pM - pA)+ where the grid binds`
+ASCII: `zonal: r_price = (Pmax - pA)+ where pi >= max lambda;  r_grid = (Pmax - pA)+ where lambda(own bus) <= pi < max lambda`
+
+$\lambda$: price of a bus (currency/MWh). The grid binds in an hour in which a line or link is at its limit, and always when there is neither a rule nor a reserve that only the actual
+dispatch holds. In an hour with both a full line and such a rule, what the rule displaced is counted as the grid too. What is in neither was held by the unit's own limits, a rule or the reserve.
+
+**Look-ahead and state.** The problem has the rows of the day and `lookahead_hours` more; only the day is kept. On/off and hours in that state, last output and stored energy go to the
+next day, so days solved in turn are the rolling optimisation with that window. The value of water after the window is the user's plan (`RAGNAROK_ChainPaths`).
+
+**Must-run rules** (`rules.py`, sheet `RAGNAROK_SimMustRun`), in the actual solve only. Rule $k$ with units $G_k$, in the hours in which it holds:
+
+$$ \sum_{g \in G_k} u_{g,t} + s_{k,t} \ge v_k, \quad \sum_{g \in G_k} p_{g,t} + s_{k,t} \ge v_k, \quad \sum_{g \in G_k} p_{g,t} - s_{k,t} \le v_k \ \text{ or } \ v_k \sum_{g \in G_k} P_g $$
+
+ASCII: `min_units: sum u + s >= v;  min_mw: sum p + s >= v;  max_mw: sum p - s <= v;  max_share: sum p - s <= v * sum P`
+
+$v$: value of the rule (units, MW or share), $s$: what is missing, at `miss_cost`; without a stated cost $s = 0$. The cost of the rules is $C(x^A)$ with them less $C(x^A)$ without them, both
+at evaluated cost on the day itself.
+
+**Price** (`price.py`). Under `uniform` the price is a rule on the market schedule, not a dual. Of the units $S$ that may set it (`price_setters`), those count that run and could have given less:
+
+$$ SMP_t = \max\big\{ \pi^+_{g,t} : g \in S,\ p_{g,t} > \max(\underline P_{g,t} u_{g,t},\ p_{g,t-1} - \rho^-_g,\ p_{g,t+1} - \rho^+_g,\ 0) \big\} $$
+
+ASCII: `SMP[t] = max of pi+[g,t] over the setters with p[g,t] > max(Pmin*u, p[t-1] - rampdown, p[t+1] - rampup, 0)`
+
+A unit held up by its minimum load or a ramp does not set the price; one at its full output can. If none is left, the cheapest setter that runs and can give more sets it, then the cheapest
+one that is available. In an hour with lost load the price is $V$, unless `shortage_sets_price` is no. What it costs to be on enters by `commitment_in_price`:
+
+$$ \pi^+_{g,t} = \pi_{g,t}\ (\text{none}), \qquad + \frac{z_g}{p_{g,t}}\ (\text{no\_load}), \qquad + \frac{K_g}{\sum_{\tau \in B} w_\tau p_{g,\tau}}\ (\text{no\_load\_and\_start}) $$
+
+ASCII: `pi+ = pi;  + z/p;  + K / (MWh of the run B that the start began)`. A run that began on an earlier day has no start cost left in it. $\underline P$: minimum load (MW), $\rho^\pm$: ramps (MW per row).
+
+Under `zonal` the price of a bus is the dual of its balance, with the on/off decisions fixed as solved.
+
+**What it does not do.** A day does not hold limits over a month or a year (budgets, fuel contracts, global constraints); a remark names the sheets that were left out. Cost curves, cyclic
+storage and start costs by hours of rest stop with the reason. Storage does not set the uniform price.
+
+**Checked by hand** (`backend/tests/test_market_dispatch*.py`). 130 MW by cost: 100 at 10 and 30 at 30, price 30; with offers of 40, 35 and 60 the second goes first, the price is 40 and the
+third is priced out; paid as offered the hour costs $30 \cdot 40 + 100 \cdot 35 = 4{,}700$ in place of 5,200. The two-region example gives its dispatch and prices under both rules. One unit must be on in a region: gas gives its minimum of 30 MW
+for 4 h at 80 in place of coal at 40, so the rule costs $4 \cdot 30 \cdot (80-40) = 4{,}800$ and the price stays 40. A unit of 60 MW for 4 h with a start of 1,200 and 300/h at 20/MWh sets 20, 25 or 30.
+Days solved in turn equal `optimize_windows` with the same window, with unit commitment, ramps, storage and wind, hour by hour within $2 \cdot 10^{-5}$ MW.
