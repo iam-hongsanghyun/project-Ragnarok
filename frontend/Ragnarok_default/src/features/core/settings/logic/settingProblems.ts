@@ -19,6 +19,8 @@ export const SECTION_OF_SETTING: Record<string, string> = {
   pathwayConfig: 'planning',
   rollingConfig: 'rolling',
   dayAheadConfig: 'dayAhead',
+  retirementConfig: 'retirement',
+  capacityMarketConfig: 'capacityMarket',
   samplingConfig: 'window',
   stochasticConfig: 'stochastic',
   securityConstrainedConfig: 'sclopf',

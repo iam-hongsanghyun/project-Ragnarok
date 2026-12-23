@@ -182,6 +182,8 @@ export interface ChainPreview {
   waiting?: string[];
   /** Assets LT would choose the capacity of. */
   free?: string[];
+  /** Units may retire: LT chooses how much of them is kept. */
+  retirement?: boolean;
   /** The chain as it would run; only when it can. */
   definition?: ChainDefinition;
   lt?: { ltStepHours: number; ltCommitment: string };
