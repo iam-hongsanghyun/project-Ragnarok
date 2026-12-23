@@ -13,6 +13,7 @@ import pandas as pd
 from backend.app.market.exchange import Row, Tables, check, definitions, is_blank
 from backend.pypsa.utils.shedding import SUFFIX
 
+from . import limits
 from . import rules as must_run
 from .price import smp
 from .problem import Problem, Values
@@ -125,7 +126,7 @@ def _refused(s: Supply, f: Fleet, market: Market, obliged: bool, planned: pd.Dat
         All in MW; prices in currency/MWh.
 
     The grid binds where a line or link is at its limit, and always when there are neither rules nor an extra reserve, because then nothing else differs between
-    the two schedules. In an hour with both a full line and such a rule, what the rule displaced is counted as the grid too. What is in neither column was held by the unit's own limits (start, minimum times, ramps), a must-run rule or the reserve.
+    the two schedules. In an hour with both a full line and such a rule, what the rule displaced is counted as the grid too. What is in neither column was held by the unit's own limits (start, minimum times, ramps), a must-run rule, the reserve or a limit over a longer time.
     """
     k, tol = s.window.days, 1e-5
     offer, most = f.price.iloc[:k], f.most.iloc[:k]
@@ -239,7 +240,7 @@ def _state(s: Supply, tables: Tables, actual: Values) -> list[Row]:
             out.append(row)
     for x, (_, _, _, level) in storage(s, actual).items():
         out.append({"asset": x, "mwh": float(_clean(level.iloc[k - 1]))})
-    return out
+    return out + limits.state(s.limits, tables, actual, s.window)
 
 
 def tables_links(s: Supply) -> set[str]:

@@ -1346,7 +1346,7 @@
     "name": "asset",
     "unit": "-",
     "need": "yes",
-    "meaning": "발전기나 저장"
+    "meaning": "발전기나 저장. `limit: <이름>`은 계획을 따르는 긴 기간 제한"
    },
    {
     "name": "on",
@@ -1371,6 +1371,18 @@
     "unit": "MWh",
     "need": "no",
     "meaning": "저장량"
+   },
+   {
+    "name": "used",
+    "unit": "제한의 단위",
+    "need": "no",
+    "meaning": "그 제한에서 지금까지 쓴 양"
+   },
+   {
+    "name": "until",
+    "unit": "-",
+    "need": "no",
+    "meaning": "제한의 기간이 끝나는 시각. 지나면 쓴 양은 0부터 다시 센다"
    }
   ]
  },
@@ -1580,8 +1592,8 @@
    {
     "name": "market_mw",
     "unit": "MW",
-    "need": "yes",
-    "meaning": "제약 없이 정한 양"
+    "need": "no",
+    "meaning": "제약 없이 정한 양. 제약 없는 급전을 따로 풀지 않은 결과(최적화한 ST)에는 없다"
    },
    {
     "name": "mw",
@@ -1712,8 +1724,8 @@
    {
     "name": "market",
     "unit": "unit 열",
-    "need": "yes",
-    "meaning": "제약 없이 정할 때 모자란 양"
+    "need": "no",
+    "meaning": "제약 없이 정할 때 모자란 양. 제약 없는 급전을 따로 풀지 않은 결과에는 없다"
    },
    {
     "name": "actual",

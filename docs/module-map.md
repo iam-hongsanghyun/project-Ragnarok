@@ -102,6 +102,7 @@ backend/app/
     market_game/          the offers of a day as a game between companies
     project_finance/      WACC and needed price of a project, loan terms from risk, who pays, formulas and references, projects and lines under construction
     market_baseline/      optimisation in the place of the actors, and the three ways side by side
+    market_optimise/      LT, PASA, MT and ST solved for least cost in the place of the simulated ones
     market_rules/         choosing the rules of the market and of each company
     market_ledger/        settlement and the accounts of the actors
   risk/                   where to build and what can go wrong
@@ -180,8 +181,9 @@ A group may import another one only by a row of this table; a row that nothing u
 | `model/model_check` | `modules/constraints`, `modules/demand_response` | checks of constraints and of flexible demand |
 | `model/p2x` | `results/assets` | result tables |
 | `model/plants` | `modules/fuel_costs`, `modules/reserves` | a plant with operating configurations holds reserve, and its O&M is told apart from a fuel price on its Link |
-| `market/market_dispatch` | `modules/carbon_pricing`, `modules/constraints`, `modules/emissions`, `modules/reserves` | a day pays the same charges, holds the same reserve and picks the units of a rule in the same way as any other run |
-| `market/market_dispatch` | `run/chain`, `studies/adequacy` | which buses carry electricity, and which links belong to a storage |
+| `market/market_dispatch` | `modules/annual_budgets`, `modules/carbon_pricing`, `modules/constraints`, `modules/emissions`, `modules/reserves` | a day pays the same charges, holds the same reserve and picks the units of a rule in the same way as any other run |
+| `market/market_dispatch` | `run/chain`, `studies/adequacy` | which buses carry electricity, which links belong to a storage, and how closely a plan is followed |
+| `market/market_optimise` | `modules/constraints`, `run/chain` | the placement, the plan of MT, its settings and its limits are those of the chain |
 | `market/market_pasa` | `run/chain`, `studies/adequacy` | the regions, cuts, storage and reserve of the PASA of the chain |
 | `modules` | `run/options` | previews use the run guards |
 | `modules/annual_budgets` | `results/stored_run` | its report reads a stored run |

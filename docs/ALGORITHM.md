@@ -1797,7 +1797,7 @@ ASCII: `pi+ = pi;  + z/p;  + K / (MWh of the run B that the start began)`. A run
 
 Under `zonal` the price of a bus is the dual of its balance, with the on/off decisions fixed as solved.
 
-**What it does not do.** A day does not hold limits over a month or a year (budgets, fuel contracts, global constraints); a remark names the sheets that were left out. Cost curves, cyclic
+**What it does not do.** A day holds a limit over a month or a year (budgets, global constraints, pollutants) only by a plan of [MT](#optimised-stages-in-a-run-of-the-market), and no fuel contracts; a remark names what was left out. Cost curves, cyclic
 storage and start costs by hours of rest stop with the reason. Storage does not set the uniform price.
 
 **Checked by hand** (`backend/tests/test_market_dispatch*.py`). 130 MW by cost: 100 at 10 and 30 at 30, price 30; with offers of 40, 35 and 60 the second goes first, the price is 40 and the
@@ -1872,6 +1872,79 @@ not change when it is widened. Plants built from projects do not close before th
 
 Checked by hand (`backend/tests/test_market_baseline.py`): a project of 180,485 per MW and year that saves 876,000 is decided two years ahead and once; use that falls from 100 to 10 MW after the decision leaves 40 of 50 MW idle in `yearly` and builds 10 in
 `whole`; a line whose MW saves 350,400 a year is widened by exactly the 40 MW that are short at 90 % of that cost and not at 101 %; without surprises both ways decide the same.
+
+## Optimised stages in a run of the market
+
+`backend/app/market/market_optimise`. Each of LT, PASA, MT and ST is off, optimised or simulated, in any combination. An optimised stage is solved for the least cost of the whole
+system with the parts of the [optimisation chain](optimisation-chain.md) and gives the tables that the simulated one gives.
+
+| Function | Takes besides the project's sheets | Gives |
+|---|---|---|
+| `lt(tables, step, way)` | `state_assets`, `state_memory`; `way` = `yearly` or `whole` | `decisions` (`build`, `retire`, `annual_demand`), `state_memory` |
+| `pasa(tables, step, settings)` | `state_assets`, outages that are dated already | `decisions` (`outage`, time = first day/last day), `pasa`, `state_memory` |
+| `mt(tables, step, lookahead_hours, settings)` | `state_assets`, `state_operation`, outages | `RAGNAROK_ChainPaths`, `state_memory` |
+| `st(tables, step, window_hours, lookahead_hours, settings)` | the same, `demand`, the plan of MT | `dispatch`, `prices`, `shortage`, `state_operation`, `state_memory` |
+| `settle(tables, step)` | what `st` gave, contracts, accounts | `ledger`, `state_accounts`, `state_balances` |
+
+A step may have any length. `settings` are settings of the chain by name over those of the project. `state_memory` has the notes: what the stage could not do and which policy did not reach it.
+
+**LT** (`lt.py`). The model of [the baselines](#optimisation-baselines-and-the-three-ways-market-simulation). `yearly` decides year $v$ with what is known in it; a step over the years $v_1 \dots v_n$
+is decided at once with what is known in $v_1$, for the target years $\{v+\ell : v_1 \le v \le v_n\}$, $\ell$: lead times (yr). `whole` solves all years at once.
+
+**PASA** (`pasa.py`). The placement of the [chain](optimisation-chain.md) for the fleet of the year, one calendar year at a time, then the shortage of [market PASA](#market-pasa) with old and new
+outages. Dated outages stay. The chain can solve LT again when reliability is missed; here nothing is built or kept, whoever decided LT, and the shortage is reported.
+
+**MT** (`mt.py`). The stage MT of the chain on the stretch $T$ from the start of the step to the end of its look-ahead. For a limit $B$ over a period $Y$ (a calendar year when none is stated):
+
+$$ \min_p \sum_{t \in T} w_t \Big( \sum_g c_{g,t}\,p_{g,t} + V\,\ell_t \Big) \quad \text{s.t.} \quad \sum_{t \in T \cap Y} w_t \sum_g a_g\,p_{g,t} \le (B - U)\,\frac{H(T \cap Y)}{H(Y \setminus \text{past})}, \qquad e_0 = E $$
+
+ASCII: `min sum w*(sum c*p + V*l)  s.t.  use in T and Y <= (B - U) * H(T and Y)/H(rest of Y);  storage starts at E`
+
+$c$: running cost with charges and the carbon price of the policy (currency/MWh), $p$: output (MW), $w$: length of a step (h), $\ell$: lost load (MW), $V$: its price (currency/MWh), $a$: use per MWh
+(1, or t/MWh), $U$: used before (MWh or t), $H$: hours of the project's snapshots (h), $E$: stored energy (MWh). A yearly amount counts as $B = B_{year}\,H(Y)/8760$.
+The rows of a limit count from the start of its period; where the stretch reaches a new year they count on.
+
+**A day that follows the plan of a limit** (`market_dispatch/limits.py`). With the plan $\hat A$ and its price $\hat\lambda$, a day $[s,e)$ that stands for $W$ days gets a limit and a plan of its own:
+
+$$ B^{day} = \frac{B - U}{W}, \qquad \hat A^{day}(t) = \min\Big(\hat A(t) - \hat A(s) + \frac{\hat A(s) - U}{W},\ B^{day}\Big), \qquad U' = U + W \sum_{t \in [s,e)} w_t \sum_g a_g\,p_{g,t} $$
+
+ASCII: `Bday = (B - U)/W;  Aday(t) = min(A(t) - A(s) + (A(s) - U)/W, Bday);  U' = U + W * sum w*a*p`
+
+and follows them by the rule of a rolling run (`pypsa/chain/paths.py`: `apply_limit_path`). With $W = 1$ that is the rule itself. For $\ge$ and $=$ the minimum with $B^{day}$ is left out. $U$ is a row
+`limit: <name>` of `state_operation` (`used`, `until`); once `until` has passed it is 0. Held are limits of `RAGNAROK_PeriodBudgets`, `RAGNAROK_AnnualBudgets`, `global_constraints`,
+`e_sum_min` / `e_sum_max` and `RAGNAROK_Pollutants`; without rows of kind `yearly_limits` a day holds none of them and says so. Fuel contracts, output caps by hour and own constraints get no plan and are not held.
+
+*The price.* A binding limit adds $a_g \hat\lambda$ to what a unit costs the dispatch. Under `zonal` the price of a bus is a dual, so it holds that amount when such a unit is marginal. Under `uniform` the
+price is the cost or offer of the unit that sets it, without $a_g \hat\lambda$: the limit moves the price only when another unit sets it.
+
+**ST** (`st.py`). The windows of the chain (`pypsa/rolling.py`) one after the other, each with the problem $x^A$ of [a day](#one-day-of-the-market-simulation) under `offer_rule = cost`:
+
+$$ \lambda_{b,t} = \frac{\partial C}{\partial d_{b,t}}, \qquad \lambda_t = \frac{\sum_b d_{b,t}\,\lambda_{b,t}}{\sum_b d_{b,t}}\ (\text{uniform}) $$
+
+ASCII: `lambda[b,t] = dC/dd[b,t];  smp[t] = sum d*lambda[b] / sum d (the plain mean where nothing is used)`
+
+$C$: cost of the window (currency), $d$: load (MWh), prices in currency/MWh, on/off fixed as solved. $\lambda_t$ is what one more MWh costs when every load grows in proportion; without a full line it is the
+price of every bus. It is a marginal cost, not the rule $SMP_t$ of a simulated day: a unit held at its minimum or by a limit gives another number. A limit without a plan gets the part of $B - U$ that belongs to the hours solved.
+
+*What does not exist.* Nobody offers, and nothing is solved without the grid, so `market_mw`, `offer_price`, `offer_mw`, `refused_*` and `market` of `shortage` are absent and not 0. The ledger then takes
+what was sold as what was made: no `constrained_on` or `constrained_off`. `payment_rule = as_offered` stops, since it pays offers.
+
+*Settlement.* `settle` closes the books day by day in the order of time, so a payment has the date of its day, and limits of contracts and accounts go on from one day to the next.
+
+**Policy.** A planner sees what is part of a cost:
+
+| Instrument | LT | MT, ST |
+|---|---|---|
+| `carbon_price` | running cost | running cost |
+| `investment_subsidy`, `public_connection`, `interest_support`, `policy_loan_*`, `guarantee*`, `foreign_*`, `hedging_cost`, `base_rate` | yearly cost of the project (not with `project_cost = no_policy`) | - |
+| `long_contract` | only through the loan terms that come with it | - |
+| `rec_price`, `rec_weight` | - | - |
+
+A contract for difference, a tariff, a certificate and a capacity payment move money between actors and not cost, so they cannot change a least-cost plan. The ledger settles them all the same. PASA has no cost.
+
+**Checked by hand** (`backend/tests/test_market_optimise_*.py`). Coal at 10 and gas at 50 serve 50 MW for four days, and coal may give 2,400 of the 4,800 MWh: the plan ends at 2,400 with the price 40, and four days, simulated under
+either price rule or optimised, use 2,400. Over a new year with 1,200 MWh a year, two days use 1,200 on each side. A lake of 960 MWh is kept for the dear days. Three simulated days with cost offers and an
+optimised ST with windows of a day give the same dispatch and cost, with a unit that has starts and minimum times. Loads of 100 and 50 MW at 10 and 40 give one price of 20.
 
 ## Market clock
 

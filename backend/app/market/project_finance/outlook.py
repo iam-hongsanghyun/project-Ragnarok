@@ -82,7 +82,8 @@ class History:
         for r in self.tables.get("dispatch") or []:
             key, w = (str(r["asset"]), year_of(r["snapshot"])), self.weight(str(r["snapshot"]))
             sold, lost = out.get(key, (0.0, 0.0))
-            market, real = float(r["market_mw"]), float(r["mw"])
+            real = float(r["mw"])
+            market = real if is_blank(r.get("market_mw")) else float(r["market_mw"])  # an optimised ST has no schedule without the grid
             out[key] = (sold + w * market, lost + w * max(market - real, 0.0))
         return out
 

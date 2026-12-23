@@ -19,7 +19,6 @@ Algorithm:
 
 from __future__ import annotations
 
-import calendar
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -42,7 +41,9 @@ from backend.app.modules.carbon_pricing import (
     adder_frame,
     charge_frame,
 )
+from backend.app.modules.constraints import period_budgets
 from backend.app.modules.emissions import pollutants
+from backend.app.run.chain import settings as chain_settings
 from backend.app.run.chain.maintenance import electric_buses
 from backend.app.studies.adequacy.adequacy import store_link_pairs
 from backend.pypsa import maintenance_schedule
@@ -56,6 +57,7 @@ from backend.pypsa.rolling import (
 )
 from backend.pypsa.utils.shedding import REDUCTION_PREFIX, SUFFIX
 
+from . import limits
 from .demand import Demand, mw_quantity, of_kind
 from .settings import Market, number
 from .window import Window, rows_at
@@ -64,11 +66,13 @@ from .window import Window, rows_at
 SIZE = {"generators": "p_nom", "storage_units": "p_nom", "stores": None, "links": "p_nom", "lines": "s_nom", "transformers": "s_nom"}
 #: Plants: every one that is on needs a row in ``state_assets``. The grid only where its size changed.
 PLANTS = ("generators", "storage_units", "stores")
-#: Limits over more than a day. Their share of a day is not known here, so a day does not hold them; whoever plans the month or the year does.
+#: Limits over more than a day. Their share of a day is not known here, so a day holds only those that MT made a plan for (:mod:`.limits`).
 LONG_LIMITS = (
     "global_constraints", "RAGNAROK_AnnualBudgets", "RAGNAROK_PeriodBudgets", "RAGNAROK_CarrierOutputCap", "RAGNAROK_CarrierOutputFloor",
     "RAGNAROK_FuelContracts", "RAGNAROK_Constraints", "RAGNAROK_CustomDSL",
 )
+#: Those of them that :mod:`.limits` reads.
+LIMIT_SHEETS = ("global_constraints", "RAGNAROK_AnnualBudgets", "RAGNAROK_PeriodBudgets")
 #: Demand that the model moves itself. Here the actors move it.
 OTHER_DEMAND = ("RAGNAROK_FlexDemand", "RAGNAROK_FlexDemandMin", "RAGNAROK_FlexDemandMax")
 #: Columns a dispatch does not use: what is built, and limits on the energy of the whole horizon.
@@ -98,6 +102,8 @@ class Supply:
     offered: dict[str, np.ndarray] = field(default_factory=dict)
     #: What being on really costs a generator (``start_up_cost`` ...), also where an offer stands for it in the dispatch.
     on_cost: dict[str, pd.DataFrame] = field(default_factory=dict)
+    #: Limits over more than the day that it holds by a plan.
+    limits: list[limits.Limit] = field(default_factory=list)
 
     def dense(self, component: str, attr: str) -> pd.DataFrame:
         """An input of a component on the solved rows."""
@@ -134,7 +140,7 @@ def _own(tables: Tables) -> dict[str, Any]:
 
 
 def _plans(rows: list[Row]) -> list[Row]:
-    """Storage levels only: plans of yearly limits are of no use without the limits."""
+    """Storage levels only: plans of yearly limits are of no use without the limits, which :mod:`.limits` adds."""
     return [r for r in rows if str(r.get("kind")) == paths.STORAGE]
 
 
@@ -203,8 +209,24 @@ def _built(name: str, held: Row, project: Row, model: dict[str, Any], window: Wi
     return {**row, "p_max_pu": 1.0 if is_blank(static.get("p_max_pu")) else number(static["p_max_pu"], f"generators ({like}): p_max_pu")}
 
 
+def _dates(time: str, where: str) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """First and last day of an outage: those of a month such as 2030-04, or stated as 2030-04-05/2030-04-18."""
+    begins, dash, ends = time.partition("/")
+    try:
+        if dash:
+            first, last = pd.Timestamp(begins).normalize(), pd.Timestamp(ends).normalize()
+        else:
+            month = pd.Period(time, freq="M")
+            first, last = month.start_time, month.end_time.normalize()
+    except ValueError:
+        raise ExchangeError(f"{where}: time {time!r} is not a month such as 2030-04, nor two days such as 2030-04-05/2030-04-18") from None
+    if last < first:
+        raise ExchangeError(f"{where}: time {time!r} ends before it begins")
+    return first, last
+
+
 def _outages(tables: Tables, window: Window, state: list[Row]) -> list[Row]:
-    """The ``outage`` decisions as rows of the maintenance schedule: the asset gives that much less in the month."""
+    """The ``outage`` decisions as rows of the maintenance schedule: the asset gives that much less in the month, or on the days that are stated."""
     sizes = {str(r["asset"]): r for r in state}
     out = []
     for i, row in enumerate(tables.get("decisions") or [], start=1):
@@ -218,18 +240,16 @@ def _outages(tables: Tables, window: Window, state: list[Row]) -> list[Row]:
             continue
         if is_blank(row.get("time")):
             raise ExchangeError(f"{where}: time is blank (the month of the outage)")
-        try:
-            month = pd.Period(str(row["time"]), freq="M")
-        except ValueError:
-            raise ExchangeError(f"{where}: time {row['time']!r} is not a month such as 2030-04") from None
+        first, last = _dates(str(row["time"]), where)
         size, mw = float(held["mw"]), mw_quantity(row, where)
         if mw > size * (1 + 1e-9):
             raise ExchangeError(f"{where}: {mw:g} MW is more than its size of {size:g} MW")
-        if mw and month.start_time <= window.times[-1] and month.end_time >= window.all_times[window.taken][0]:
-            last = calendar.monthrange(month.year, month.month)[1]
+        if mw and first <= window.times[-1] and last + pd.Timedelta(days=1) > window.all_times[window.taken][0]:
             out.append({
-                "component": held["component"], "name": name, "start": f"{month}-01", "end": f"{month}-{last:02d}", "share_out": min(1.0, mw / size), "source": "outage decision",
+                "component": held["component"], "name": name, "start": f"{first:%Y-%m-%d}", "end": f"{last:%Y-%m-%d}", "share_out": min(1.0, mw / size), "source": "outage decision",
             })
+        elif mw:  # its maintenance is decided, for other days: it has none here and none to place
+            out.append({"component": held["component"], "name": name, "start": None, "end": None, "share_out": 1.0, "source": "outage decision"})
     return out
 
 
@@ -467,21 +487,34 @@ def sheets_of(tables: Tables, step: Row, window: Window) -> tuple[dict[str, Any]
     return model, state, demand
 
 
-def build(tables: Tables, step: Row, market: Market, window: Window) -> Supply:
-    """The network of the day, ready to be written as a problem."""
-    model, state, demand = sheets_of(tables, step, window)
-    unlisted = {(sheet, str(r["name"])): r.pop("_unlisted") for sheet in PLANTS for r in model.get(sheet) or [] if "_unlisted" in r}
-    rows, series, whose = _reductions(tables, step, window, demand, market)
-    model["generators"] = [*(model.get("generators") or []), *rows]
-    skip = window.first - window.taken.start
-    size = window.end - window.first
-    options: dict[str, Any] = {"rollingConfig": {"enabled": True, "horizonSnapshots": size, "overlapSnapshots": size - window.days}}
+def options_of(market: Market) -> dict[str, Any]:
+    """What the market rules ask of a run: lost load at its price, the sample of outages that happens, the reserve."""
+    options: dict[str, Any] = {}
     if market.shortage_value is not None:
         options |= {"enableLoadShedding": True, "loadSheddingCost": market.shortage_value}
     if market.outage_sample is not None:
         options[outages.OPTION_KEY] = market.outage_sample
     if market.reserve:
         options["reserveConfig"] = market.reserve
+    return options
+
+
+def build(tables: Tables, step: Row, market: Market, window: Window, *, period: bool = False) -> Supply:
+    """The network of the day, ready to be written as a problem.
+
+    ``period``: the step is optimised as a whole and may be long. Charges follow the year of each row, and limits over a longer time get their part also without a plan.
+    """
+    model, state, demand = sheets_of(tables, step, window)
+    unlisted = {(sheet, str(r["name"])): r.pop("_unlisted") for sheet in PLANTS for r in model.get(sheet) or [] if "_unlisted" in r}
+    rows, series, whose = _reductions(tables, step, window, demand, market)
+    model["generators"] = [*(model.get("generators") or []), *rows]
+    out = limits.add_sheets(tables, model, None if period else names) if (names := limits.planned(tables)) or period else []
+    skip = window.first - window.taken.start
+    size = window.end - window.first
+    options: dict[str, Any] = {"rollingConfig": {"enabled": True, "horizonSnapshots": size, "overlapSnapshots": size - window.days}}
+    options |= options_of(market)
+    if names or period:  # how closely a plan is followed is the user's
+        options[chain_settings.OPTION_KEY] = chain_settings.for_run(tables, {})
     ctx = mh.RunContext(model=model, options=options, rolling=parse_rolling_config(options["rollingConfig"]), snapshot_count=size)
     try:
         mh.run_guards(ctx)
@@ -490,22 +523,31 @@ def build(tables: Tables, step: Row, market: Market, window: Window) -> Supply:
         raise ExchangeError(str(exc.detail)) from exc
     ctx.network, ctx.notes = n, notes
     _refuse(n, tables)
+    try:
+        held = limits.follow(n, model, tables, step, window, notes, period=period)
+    except HTTPException as exc:
+        raise ExchangeError(str(exc.detail)) from exc
     maintenance_schedule.open_window(n, skip)
     sns = n.snapshots[skip : skip + size]
     electric = electric_buses(n)
     for name, parts in series.items():
         for attr, values in parts.items():
             _put(n, "generators", attr, name, values, sns)
-    s = Supply(n, window, sns, model, ctx, lambda *_: None, electric, pd.DataFrame(), whose, notes)
+    s = Supply(n, window, sns, model, ctx, lambda *_: None, electric, pd.DataFrame(), whose, notes, limits=held)
     listed = {("generators", g) for g in s.generators} | {(c, str(x)) for c in ("storage_units", "stores") for x in n.components[c].static.index}
     if missing := [k for k in unlisted if k in listed]:
         raise ExchangeError(f"state_assets: no row for {missing[0][1]} ({missing[0][0]}, row {unlisted[missing[0]]})")
-    _charge(s, tables, step, state, market)
+    s.cost = charge(n, tables, step, state, window.day, period=period).loc[sns]
     _start(n, tables, window)
     _offers(tables, step, s, market)
     _limit_shedding(s, demand)
     n.meta["ragnarok_rolling_step"] = window.days
-    left = [k for k in (*LONG_LIMITS, *OTHER_DEMAND) if tables.get(k)]
+    if period and len(n.global_constraints):
+        notes.append(f"These limits cannot be followed over windows and are not held: {', '.join(map(str, n.global_constraints.index))}.")
+        n.remove("GlobalConstraint", list(n.global_constraints.index))
+    if out:
+        notes.append(f"A day does not hold these limits, because they have no plan in {paths.SHEET}: {', '.join(out)}.")
+    left = [k for k in (*LONG_LIMITS, *OTHER_DEMAND) if tables.get(k) and not ((names or period) and k in LIMIT_SHEETS)]
     if left:
         notes.append(f"A day does not hold these sheets, which are about longer times or move demand by themselves: {', '.join(left)}.")
     return s
@@ -521,17 +563,24 @@ def prepare(s: Supply) -> None:
         raise ExchangeError(f"{', '.join(map(str, carried))}: state_operation has no place for what this module carries from day to day")
 
 
-def _charge(s: Supply, tables: Tables, step: Row, state: list[Row], market: Market) -> None:
-    """Put every charge into ``marginal_cost``, so that one number is the cost of a unit for the dispatch, the price and the settlement alike."""
-    n = s.n
+def charge(n: pypsa.Network, tables: Tables, step: Row, state: list[Row], day: pd.DatetimeIndex, *, period: bool = False) -> pd.DataFrame:
+    """Put every charge into ``marginal_cost``, so that one number is the cost of a unit for the dispatch, the price and the settlement alike.
+
+    ``day``: the rows that are kept; a carbon price is that of their year. ``period``: that of the year of each row. Returns the cost on every row (currency/MWh).
+    """
+    years = np.asarray(n.snapshots.year) if period else np.full(len(n.snapshots), day[0].year)
+    carbon = pd.concat([_carbon(n, tables, step, state, int(y)).loc[years == y] for y in dict.fromkeys(years)]).fillna(0.0)
     cost = n.get_switchable_as_dense("Generator", "marginal_cost").astype(float)
-    charges = charge_frame(n).add(_carbon(n, tables, step, state, int(s.window.day[0].year)), fill_value=0.0)
-    pollutants.clear(n)
+    charges = charge_frame(n).add(carbon, fill_value=0.0)
+    if any(d.get("pollutant") for d in n.meta.get(period_budgets.META_KEY) or []):
+        pollutants.without_charges(n)  # a limit still counts by the rates
+    else:
+        pollutants.clear(n)
     for g in charges.columns.intersection(cost.columns):
         if charges[g].any() and not g.endswith(SUFFIX):
             cost[g] = cost[g] + charges[g]
             n.generators_t.marginal_cost[g] = cost[g]
-    s.cost = cost.loc[s.sns]
+    return cost
 
 
 def _limit_shedding(s: Supply, demand: Demand) -> None:
