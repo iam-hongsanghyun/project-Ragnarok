@@ -23,6 +23,8 @@ from .assets import (
     start_building,
 )
 from .cashflow import NoAnswer
+from .grid import STATE, Grid
+from .grid import used as grid_is_financed
 from .inputs import (
     GRID,
     PROJECTS,
@@ -50,7 +52,7 @@ def run(tables: Tables, step: Row) -> Tables:
         step: The row of ``step``. A step of another stage than ``LT`` returns nothing.
 
     Returns:
-        Whole ``state_assets``, ``state_loans`` and ``state_loan_payments``, and this part's rows of ``seen``. A project that
+        Whole ``state_assets``, ``state_loans`` and ``state_loan_payments``, ``state_grid`` where the project says who finances the grid, and this part's rows of ``seen``. A project that
         is built to its full size has no rows in ``seen``, nor has one that sells nothing (logged).
 
     Raises:
@@ -71,7 +73,10 @@ def run(tables: Tables, step: Row) -> Tables:
     finish_lines(tables, assets, year)
     advance(assets, year)
     retire(tables, step, assets, year)
-    expand(tables, step, assets, year)
+    grid = Grid(tables, policy, loans, payments) if grid_is_financed(tables) else None
+    if grid is not None:
+        grid.stand(year)
+    expand(tables, step, assets, year, grid)
     build(tables, step, assets, year)
     begun = start_building(tables, assets, year)
     now = {**tables, ASSETS: assets}
@@ -120,4 +125,4 @@ def run(tables: Tables, step: Row) -> Tables:
             seen += [{"actor": actor, "name": n, "item": name, "time": f.case.start, "value": v, "unit": u} for n, v, u in (
                 ("needed_price", f.needed, "currency/MWh"), ("expected_price", f.expected, "currency/MWh"), ("buildable_mw", left, "MW"))]
     _log.info("project finance %d: %d assets, %d begun, %d loans, %d rows seen", year, len(assets), len(begun), len(loans), len(seen))
-    return {"seen": seen, ASSETS: assets, LOANS: loans, PAYMENTS: payments}
+    return {"seen": seen, ASSETS: assets, LOANS: loans, PAYMENTS: payments} | ({} if grid is None else {STATE: grid.rows})

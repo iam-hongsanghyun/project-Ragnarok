@@ -44,6 +44,10 @@ SOURCES: dict[str, dict[str, Any]] = {
                     "url": "https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/289356/CfD_Metering_-_Baseload_Duel_Scheme_Facilities_and_BioConversions_finalised.pdf", "seen": OPENED},
     "udel": {"authors": "University of Delaware", "year": None, "title": "Debt and Taxes I, page 2 (lecture notes FINC851)", "in": "University of Delaware",
              "url": "https://www1.udel.edu/Finance/dandeli/FINC851/lectures/l5/l5p2.htm", "seen": OPENED},
+    "homer_crf": {"authors": "HOMER Energy", "year": None, "title": "Capital Recovery Factor", "in": "HOMER Pro 3.16 documentation",
+                  "url": "https://homerenergy.com/products/pro/docs/latest/capital_recovery_factor.html", "seen": OPENED},
+    "lazar2016": {"authors": "Lazar, J.", "year": 2016, "title": "Electricity Regulation in the US: A Guide. Second Edition", "in": "The Regulatory Assistance Project",
+                  "url": "https://www.raponline.org/wp-content/uploads/2023/09/rap-lazar-electricity-regulation-US-june-2016.pdf", "seen": OPENED},
     "steffen2020": {"authors": "Steffen, B.", "year": 2020, "title": "Estimating the cost of capital for renewable energy projects", "in": "Energy Economics 88, 104783",
                     "doi": "10.1016/j.eneco.2020.104783", "seen": RECORD},
     "egli2018": {"authors": "Egli, F.; Steffen, B.; Schmidt, T. S.", "year": 2018, "title": "A dynamic analysis of financing conditions for renewable energy technologies",
@@ -145,6 +149,13 @@ FORMULAS: dict[str, dict[str, Any]] = {
               ("energyact2013", "Describes payments in both directions between strike and reference price (paragraphs 12 and 13).")),
     "avoided_rec": _f("Avoided certificates", "avoided = -sum(weight * REC * Q_market / (1 + rho)^t) of the comparison policy", "Certificates paid under the comparison policy are saved when another policy takes its place.", ASSUMPTION,
                       "Q_market energy without a contract (MWh/MW/yr)", no_reference="It is our bookkeeping. It assumes that the certificates of the project would have been bought at the stated price and are not replaced by others."),
+    "grid_recovery": _f("Yearly cost of a line", "A = (V_own + sum(V_i * crf(r_i, T_i) * a(rho, T_i))) / a(rho, L)",
+                        "The equal amount each year of the life that serves the loans and earns the owner's money its rate. A grant is not in it, and a cheap loan makes it smaller.", ASSUMPTION,
+                        "V money of a source on the first day of operation, with interest while it is built (currency), r and T rate and term of a loan, rho rate of the owner's money (1/yr), "
+                        "L life (years), a(rho, T) = sum((1 + rho)^-t), crf = 1 / a",
+                        ("homer_crf", "States that the factor turns a present value into equal yearly payments, and that 1000 at 7 % over 5 years is paid back with 243.90 a year. Its equation is a picture and was not read."),
+                        ("lazar2016", "Gives a utility's yearly need as rate base times rate of return plus operating expenses (Figure 8-1). There the need falls as the investment is written off; here it is level."),
+                        no_reference="Joining sources of different rates and terms into one level amount is worked out here, not taken from a text."),
 }
 
 

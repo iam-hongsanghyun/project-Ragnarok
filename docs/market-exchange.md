@@ -171,6 +171,12 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | 수입의 확실성과 수준 | `rec_weight` | `-` | `rec_price`, `rec_payer` | REC 가중치 |
 | 수입의 확실성과 수준 | `rec_payer` | `주체` | `rec_price`, `rec_weight` | REC 값을 내는 주체. 정하지 않으면 멈춘다. 모형 밖이면 `outside` |
 | 운영 비용 | `carbon_price` | `통화/t` |  | 프로젝트의 변동비에 `co2`를 곱해 더한다. 하루의 시장에서는 있는 발전기에도 그 운영 연도의 값이 붙고, 발전기 이름도 `applies_to`가 될 수 있다 |
+| 망의 자금 | `grid_grant_share` | `0-1` | `grid_grant_payer` | 공공이 보조하는 송전 투자비의 몫. 시작한 해로 정한다. `applies_to`는 선로, 소유자, 유형, `all`이고, 지역에는 한쪽 끝이라도 있으면 된다 |
+| 망의 자금 | `grid_grant_payer` | `주체` | `grid_grant_share` | 그 보조를 내는 주체. 모형 밖이면 `outside` |
+| 망의 자금 | `grid_loan_share` | `0-1` | `grid_loan_rate`, `grid_loan_tenor`, `grid_loan_lender` | 공공이 빌려주는 송전 투자비의 몫. 시작한 해로 정한다 |
+| 망의 자금 | `grid_loan_rate` | `0-1` | `grid_loan_share`, `grid_loan_tenor`, `grid_loan_lender` | 그 대출의 금리. 망의 다른 출처처럼 물가를 뺀 값 |
+| 망의 자금 | `grid_loan_tenor` | `년` | `grid_loan_share`, `grid_loan_rate`, `grid_loan_lender` | 그 대출의 만기. 가동한 해부터 센다 |
+| 망의 자금 | `grid_loan_lender` | `주체` | `grid_loan_share`, `grid_loan_rate`, `grid_loan_tenor` | 빌려주는 주체. 모형 밖이면 `outside` |
 <!-- policy-instruments:end -->
 
 자금 조건의 `loan_terms`가 `from_risk`면 `guarantee`에는 `guarantee_risk_price`만 함께 있으면 된다. 가산금리, 부도 확률, 손실률은 변동성에서 계산하므로 적어도 쓰지 않는다. `guarantee_dscr`는 `dscr_rule`이 `stated`일 때 있으면 쓴다. 계산식과 출처는 [ALGORITHM.md](ALGORITHM.md)의 "Finance of a candidate project"에 있다.
@@ -584,6 +590,47 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `mw` | MW | 예 | 그해에 새로 더하는 용량 |
 | `source` | - |  | 출처 |
 
+#### `RAGNAROK_SimGridFinance`
+
+한 줄: 송전선 투자비의 한 출처. 줄이 있어야 망의 자금과 비용을 계산한다. 한 선로의 몫을 더하면 1이다. 키: `line`, `from_year`, `source`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `line` | - | 예 | `RAGNAROK_SimLines`나 `RAGNAROK_SimGridAssets`의 이름, 또는 `all`. 이름이 적힌 줄이 앞선다 |
+| `from_year` | 년 |  | 이해에 시작하는 투자부터. 여러 해가 있으면 지난 것 가운데 가장 나중. 비우면 처음부터 |
+| `source` | - | 예 | 출처의 이름 |
+| `kind` | - | 예 | `loan`(망 소유자의 대출), `own`(자기 돈). 공공의 보조와 대출은 정책 묶음의 `grid_grant_*`, `grid_loan_*` |
+| `share` | 0-1 | 예 | 공공의 몫을 뺀 투자비에서 차지하는 몫 |
+| `rate` | 1/년 | 예 | 대출의 금리, 또는 자기 돈이 벌어야 하는 수익률. 비용을 적힌 대로 쓰므로 물가를 뺀 값 |
+| `years` | 년 |  | 대출의 만기. 가동한 해부터 같은 금액으로 갚는다. `loan`이면 필요 |
+| `provider` | - |  | 빌려주는 주체, 또는 `outside`. `loan`이면 필요 |
+| `note` | - |  | 출처 |
+
+#### `RAGNAROK_SimGridAssets`
+
+한 줄: 이미 있는 망의 한 덩어리. 선로 하나일 수도, 모형에 없는 배전망일 수도 있다. 키: `asset`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `asset` | - | 예 | `lines`나 `links`의 이름, 또는 새 이름 |
+| `actor` | - | 예 | 소유한 주체 |
+| `value` | 통화 | 예 | `value_year` 첫날에 아직 회수하지 않은 가치 |
+| `value_year` | 년 | 예 | 그 가치의 해. 실행의 첫해보다 늦을 수 없다 |
+| `life_years` | 년 | 예 | 그해부터 남은 회수 햇수 |
+| `fixed_cost` | 통화/년 |  | 운영비. 비우면 선로의 `fom_cost` × 용량. `lines`나 `links`에 없는 이름이면 필요 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimDebtLimits`
+
+한 줄: 한 주체가 질 수 있는 빚의 한도. 키: `actor`, `from_year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `actor` | - | 예 | 망 소유자 |
+| `from_year` | 년 |  | 이해부터. 비우면 처음부터 |
+| `debt_limit` | 통화 | 예 | `debt` 계정, 대출의 원금, 앞으로 받을 대출을 더한 한도. 새 선로가 이를 넘기면 시작하지 않고 까닭을 남긴다 |
+| `source` | - |  | 출처 |
+
 #### `RAGNAROK_SimDemandPath`
 
 한 줄: 한 수요의 한 해 사용량. 줄이 하나도 없는 수요는 `annual_mwh`가 이어진다. 줄이 있는 수요는 푸는 해마다 줄이 있어야 한다. 키: `demand`, `year`, `known_from`
@@ -683,6 +730,27 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `repaid` | 통화 | 예 | 그해에 갚은 원금 |
 | `balance` | 통화 | 예 | 해가 끝난 때의 원금 |
 
+#### `state_grid`
+
+한 줄: 망에 넣은 투자 하나. `RAGNAROK_SimGridFinance`가 있을 때만 있다. 키: `investment`, `begun`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `investment` | - | 예 | 이름. 늘린 선로는 선로와 시작한 해 |
+| `line` | - | 예 | 선로 |
+| `actor` | - | 예 | 소유한 주체 |
+| `status` | - | 예 | `standing`(있던 것), `added`(늘린 것), `held`(빚의 한도 때문에 시작하지 못한 것) |
+| `mw` | MW |  | 더한 용량 |
+| `begun` | 년 | 예 | 시작한 해. 있던 것은 가치의 해 |
+| `online` | 년 |  | 가동하는 해 |
+| `life_years` | 년 |  | 회수하는 햇수 |
+| `cost` | 통화 | 예 | 투자비, 또는 남은 가치 |
+| `grant` | 통화 |  | 공공이 보조한 금액 |
+| `granter` | - |  | 보조한 주체 |
+| `recovery` | 통화/년 |  | 회수하는 해마다의 금액 |
+| `fixed_cost` | 통화/년 |  | 가동한 뒤의 운영비 |
+| `note` | - |  | 시작하지 못한 까닭 |
+
 #### `state_balances`
 
 한 줄: 올해 의무나 한도의 남은 양. 키: `contract`
@@ -750,6 +818,24 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `traded` | 인증서 | 예 | 사고판 양 |
 | `short` | 인증서 | 예 | 모자라 과징금을 낸 양 |
 | `left` | 인증서 | 예 | 다음 해로 넘긴 양 |
+
+#### `state_grid_years`
+
+한 줄: 한 망 소유자의 한 해. 키: `year`, `actor`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 해 |
+| `actor` | - | 예 | 망 소유자 |
+| `recovery` | 통화 | 예 | 투자비의 회수 |
+| `operation` | 통화 | 예 | 운영비 |
+| `cost` | 통화 | 예 | 망의 비용. 둘의 합. 요금의 원가에 들어가는 값이다 |
+| `invested` | 통화 | 예 | 그해에 짓는 데 쓴 돈 |
+| `granted` | 통화 | 예 | 그 가운데 공공의 보조 |
+| `drawn` | 통화 | 예 | 망의 대출로 받은 돈 |
+| `interest` | 통화 | 예 | 그 이자 |
+| `repaid` | 통화 | 예 | 갚은 원금 |
+| `debt` | 통화 | 예 | 해가 끝난 때의 망 대출 |
 
 #### `state_memory`
 

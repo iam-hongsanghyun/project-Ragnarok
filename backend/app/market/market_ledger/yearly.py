@@ -15,6 +15,8 @@ from ..exchange.lookups import Plants, number, step_year
 from .book import Book, accounts_after, debt_of
 from .certificates import Obliged
 from .contracts import in_force
+from .grid import YEARS, built, own_mw, years_after
+from .grid import pay as pay_grid
 from .periods import Periods
 
 
@@ -23,6 +25,7 @@ def close(tables: Tables, step: Row) -> Tables:
     year = step_year(step)
     book = Book(f"{year:04d}")
     _assets(tables, book, year)
+    pay_grid(tables, book, year)
     _loans(tables, book, year)
     for i, r, debt in debt_of(tables):
         rate = number("state_accounts", i, r, "rate", why=f"interest on the debt of {r['actor']}; 0 = none")
@@ -32,7 +35,8 @@ def close(tables: Tables, step: Row) -> Tables:
     obliged = Obliged(tables, year)
     obliged.close(book)
     ledger = book.rows() + periods.ledger
-    return {"ledger": ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": [dict(r) for r in tables.get("state_balances", [])], **periods.state(), **obliged.state()}
+    grid = {YEARS: years_after(tables, year)} if built(tables) else {}
+    return {"ledger": ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": [dict(r) for r in tables.get("state_balances", [])], **periods.state(), **obliged.state(), **grid}
 
 
 def _assets(tables: Tables, book: Book, year: int) -> None:
@@ -42,7 +46,8 @@ def _assets(tables: Tables, book: Book, year: int) -> None:
         project = plants.project(name)
         if state["status"] == "running":
             plant = plants.get(name, "state_assets")
-            book.pay(plant.actor, OUTSIDE, "fixed_cost", name, plants.fixed_cost(plant) * plant.mw, plant.mw, "MW")
+            mw = own_mw(tables, name, plant.mw, year) if plant.sheet in ("lines", "links") else plant.mw
+            book.pay(plant.actor, OUTSIDE, "fixed_cost", name, plants.fixed_cost(plant) * mw, mw, "MW")
         if project is None or state["status"] not in ("building", "running") or is_blank(state.get("online_year")):
             continue
         row, values = project

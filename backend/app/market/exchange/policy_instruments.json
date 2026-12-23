@@ -3,7 +3,8 @@
   {"group": "cost", "title": "Cost of the project", "meaning": "사업의 비용"},
   {"group": "loan", "title": "Terms of the loan", "meaning": "대출 조건"},
   {"group": "income", "title": "Certainty and level of income", "meaning": "수입의 확실성과 수준"},
-  {"group": "running", "title": "Running cost", "meaning": "운영 비용"}
+  {"group": "running", "title": "Running cost", "meaning": "운영 비용"},
+  {"group": "grid", "title": "Money for the grid", "meaning": "망의 자금"}
  ],
  "blocks": [
   {"block": "investment_subsidy", "group": "cost", "title": "Investment subsidy", "about": "The state pays a part of the investment, so the project invests less."},
@@ -15,7 +16,9 @@
   {"block": "base_rate", "group": "loan", "title": "Base rate", "about": "The base rate of the loan is this one, in place of that of the finance row."},
   {"block": "long_contract", "group": "income", "title": "Long contract", "about": "A project or a plant that stands sells under a contract that only this policy opens."},
   {"block": "rec_income", "group": "income", "title": "REC income", "about": "Energy sold in the market without a contract also earns a certificate price, times a weight: it counts when a project is judged, and is paid day by day to the projects that were built and the plants that stand. It changes no offer and no dispatch: whether a plant offers lower for it is a rule of its company."},
-  {"block": "carbon_price", "group": "running", "title": "Carbon price", "about": "Every tonne that is emitted costs this much, in the market and in the variable cost of a project."}
+  {"block": "carbon_price", "group": "running", "title": "Carbon price", "about": "Every tonne that is emitted costs this much, in the market and in the variable cost of a project."},
+  {"block": "grid_grant", "group": "grid", "title": "Public grant for lines", "about": "The public pays a share of the lines that are begun in these years. It is not paid back, so the yearly cost of the grid is lower."},
+  {"block": "grid_loan", "group": "grid", "title": "Public loan for lines", "about": "The public lends a share of the lines that are begun in these years, at its own rate and tenor. The other sources of the owner share the rest."}
  ],
  "instruments": [
   {"name": "investment_subsidy", "block": "investment_subsidy", "kind": "number", "units": ["currency/MW", "0-1"], "need": "yes", "about": "An amount per MW, or a share (0-1) of investment and connection cost.", "meaning": "순투자비를 줄인다. `0-1`은 투자비와 접속비의 몫", "formulas": ["public_connection"], "least": 0},
@@ -40,6 +43,12 @@
   {"name": "rec_price", "block": "rec_income", "kind": "number", "units": ["currency/MWh"], "need": "yes", "about": "Price of a certificate. For a built project, and a plant whose year of decision is known, the row of that year holds as long as it runs; for another plant the row of the year of operation.", "meaning": "REC 가격. 계약이 없는 전력의 가격 = SMP + 가중치 × REC 가격. 사업을 판단할 때 세고, 하루의 정산에서 지은 사업과 있는 설비에 준다(`certificates`). 입찰가와 급전은 바꾸지 않는다. 더 싸게 입찰할지는 회사의 규칙이다. RPS를 다루는 한 가지 방법이고, 의무량을 어떻게 다룰지는 아직 정하지 않았다", "formulas": ["rec_income", "avoided_rec"], "least": 0, "plants": ["generators", "storage_units", "stores", "links"], "plant_year": "decided"},
   {"name": "rec_weight", "block": "rec_income", "kind": "number", "units": ["-"], "need": "yes", "about": "Certificates per MWh.", "meaning": "REC 가중치", "formulas": ["rec_income"], "least": 0, "plants": ["generators", "storage_units", "stores", "links"], "plant_year": "decided"},
   {"name": "rec_payer", "block": "rec_income", "kind": "actor", "units": ["actor"], "need": "yes", "about": "Who pays for the certificates: an actor, or outside.", "meaning": "REC 값을 내는 주체. 정하지 않으면 멈춘다. 모형 밖이면 `outside`", "formulas": ["rec_income"], "plants": ["generators", "storage_units", "stores", "links"], "plant_year": "decided"},
-  {"name": "carbon_price", "block": "carbon_price", "kind": "number", "units": ["currency/t"], "need": "yes", "about": "Price of a tonne of CO2. It holds in the years stated: for a project the year of the decision, in the market the year of operation, there also for plants that exist.", "meaning": "프로젝트의 변동비에 `co2`를 곱해 더한다. 하루의 시장에서는 있는 발전기에도 그 운영 연도의 값이 붙고, 발전기 이름도 `applies_to`가 될 수 있다", "formulas": ["carbon_cost"], "least": 0, "plants": ["generators"]}
+  {"name": "carbon_price", "block": "carbon_price", "kind": "number", "units": ["currency/t"], "need": "yes", "about": "Price of a tonne of CO2. It holds in the years stated: for a project the year of the decision, in the market the year of operation, there also for plants that exist.", "meaning": "프로젝트의 변동비에 `co2`를 곱해 더한다. 하루의 시장에서는 있는 발전기에도 그 운영 연도의 값이 붙고, 발전기 이름도 `applies_to`가 될 수 있다", "formulas": ["carbon_cost"], "least": 0, "plants": ["generators"]},
+  {"name": "grid_grant_share", "block": "grid_grant", "kind": "number", "units": ["0-1"], "need": "yes", "about": "Share of the cost of a line, by the year in which it is begun.", "meaning": "공공이 보조하는 송전 투자비의 몫. 시작한 해로 정한다. `applies_to`는 선로, 소유자, 유형, `all`이고, 지역에는 한쪽 끝이라도 있으면 된다", "formulas": ["grid_recovery"], "lines": true, "least": 0},
+  {"name": "grid_grant_payer", "block": "grid_grant", "kind": "actor", "units": ["actor"], "need": "yes", "about": "Who pays it: an actor, or outside.", "meaning": "그 보조를 내는 주체. 모형 밖이면 `outside`", "formulas": ["grid_recovery"], "lines": true},
+  {"name": "grid_loan_share", "block": "grid_loan", "kind": "number", "units": ["0-1"], "need": "yes", "about": "Share of the cost of a line, by the year in which it is begun.", "meaning": "공공이 빌려주는 송전 투자비의 몫. 시작한 해로 정한다", "formulas": ["grid_recovery"], "lines": true, "least": 0},
+  {"name": "grid_loan_rate", "block": "grid_loan", "kind": "number", "units": ["0-1"], "need": "yes", "about": "Rate of the public loan (1/yr), without inflation, as the other sources of the grid.", "meaning": "그 대출의 금리. 망의 다른 출처처럼 물가를 뺀 값", "formulas": ["grid_recovery"], "lines": true, "least": 0},
+  {"name": "grid_loan_tenor", "block": "grid_loan", "kind": "whole", "units": ["year"], "need": "yes", "about": "Years over which it is paid back once the line runs.", "meaning": "그 대출의 만기. 가동한 해부터 센다", "formulas": ["grid_recovery"], "lines": true, "least": 1},
+  {"name": "grid_loan_lender", "block": "grid_loan", "kind": "actor", "units": ["actor"], "need": "yes", "about": "Who lends it: an actor, or outside.", "meaning": "빌려주는 주체. 모형 밖이면 `outside`", "formulas": ["grid_recovery"], "lines": true}
  ]
 }

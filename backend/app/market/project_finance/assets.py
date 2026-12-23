@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
+from .grid import Grid, due_of_plan
 from .inputs import LIMITS, LINES, PROJECTS, Cells, actors_of, find, in_years, rows_of
 from .project import Finance
 
@@ -52,8 +53,12 @@ def finish_lines(tables: Tables, assets: list[Row], year: int) -> None:
         assets.remove(c.row)
 
 
-def expand(tables: Tables, step: Row, assets: list[Row], year: int) -> None:
-    """Begin the decided expansions. The MW come online ``lead_years`` later. One that is there already is not taken twice."""
+def expand(tables: Tables, step: Row, assets: list[Row], year: int, grid: Grid | None = None) -> None:
+    """Begin the decided expansions. The MW come online ``lead_years`` later. One that is there already is not taken twice.
+
+    ``grid``: who finances the grid, where the project says so. An expansion that does not fit under the debt limit of its owner is then not begun, and once the
+    decisions are made the MW of the stated plan that nobody decided are begun too.
+    """
     for c in _own_decisions(tables, step, "expand_line"):
         name, mw = str(c.row["subject"]), c.number_in("quantity")
         spec = find(tables, LINES, "line", name, f"{DECISIONS}, row {c.number}")
@@ -72,6 +77,26 @@ def expand(tables: Tables, step: Row, assets: list[Row], year: int) -> None:
         added, most = now - stated + sum(float(a["mw"]) for a in mine), spec.number_in("max_mw", 0)
         if added + mw > most * (1 + 1e-9):
             raise c.stop(f"{name} would have {added + mw:g} MW more than its sheet says, and max_mw is {most:g}")
+        _widen(assets, spec, sheet, mw, year, grid)
+    if grid is not None and DECISIONS in tables:
+        for spec in rows_of(tables, LINES):
+            name, online = spec.text("line"), year + spec.whole("lead_years", 1)
+            sheet, stated = line_of(tables, name, f"{LINES}, row {spec.number}")
+            if any(r["line"] == name and r["begun"] == year and r["status"] == "held" for r in grid.rows) or any(is_expansion(a) and str(a["project"]) == name and a.get("decided_year") == year for a in assets):
+                continue  # what was decided this year is the answer to the plan of this year; what it leaves is due again next year
+            now = next((float(a["mw"]) for a in assets if str(a["asset"]) == name and a["component"] == sheet), stated)
+            added = now - stated + sum(float(a["mw"]) for a in assets if is_expansion(a) and str(a["project"]) == name)
+            missing = due_of_plan(tables, name, online) - added
+            if missing > 1e-9:
+                if added + missing > spec.number_in("max_mw", 0) * (1 + 1e-9):
+                    raise spec.stop(f"the stated plan of {name} asks for {added + missing:g} MW by {online}, more than max_mw")
+                _widen(assets, spec, sheet, missing, year, grid)
+
+
+def _widen(assets: list[Row], spec: Cells, sheet: str, mw: float, year: int, grid: Grid | None) -> None:
+    """Put MW of a line into building, unless its owner cannot borrow for them."""
+    name = str(spec.row["line"])
+    if grid is None or grid.begin(spec, f"{name} {year}", mw, year):
         assets.append({"asset": f"{name} {year}", "component": sheet, "actor": spec.row["actor"], "status": "building", "mw": mw, "decided_year": year,
                        "online_year": year + spec.whole("lead_years", 1), "project": name})
 

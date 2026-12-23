@@ -19,6 +19,7 @@ from ..exchange.tariffs import Tariffs
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
+from ..project_finance.grid import lacking as grid_lacks
 from ..project_finance.inputs import lacking_certificates
 from ..project_finance.outlook import lacking
 from . import pack
@@ -104,6 +105,10 @@ def _links(sheets: Tables, found: _Found) -> None:
         ("RAGNAROK_SimPpaOffers", "on_site", sites, "RAGNAROK_SimSites"),
         ("RAGNAROK_SimCertificates", "applies_to", who | plants | projects | {"all"} | names("generators", "carrier") | names("links", "carrier") | names("RAGNAROK_SimProjects", "carrier"),
          "the actors, plants, projects and carriers"),
+        ("RAGNAROK_SimGridFinance", "line", {"all"} | names("RAGNAROK_SimLines", "line") | names("RAGNAROK_SimGridAssets", "asset"), "RAGNAROK_SimLines or RAGNAROK_SimGridAssets, nor all"),
+        ("RAGNAROK_SimGridFinance", "provider", actors | {OUTSIDE}, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimGridAssets", "actor", actors, "RAGNAROK_SimActors"),
+        ("RAGNAROK_SimDebtLimits", "actor", actors, "RAGNAROK_SimActors"),
         ("RAGNAROK_SimContracts", "subject", plants | projects | demands, "the plants, projects and demands"),
     ):
         for i, r in enumerate(sheets.get(table, []), start=1):
@@ -228,6 +233,7 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
         if r.get("name") in ("offers_published", "offers_published_after_days"):
             rows = [{"name": "offers_published", "value": "yes"}] if r["name"] == "offers_published_after_days" else []
             found.attempt(lambda r=r, rows=rows: published_after({"RAGNAROK_SimMarket": [*rows, r]}, "9999-12-31"))  # type: ignore[misc]
+    found.problems += found.attempt(lambda: grid_lacks(sheets, "" if is_blank(settings.get("policy")) else str(settings["policy"]), dict.fromkeys(e.year for e in entries))) or []
     pool = next((r.get("value") for r in sheets.get("RAGNAROK_SimMarket", []) if r.get("name") == "buyer"), None)
     if pool and pool not in {r.get("actor") for r in sheets.get("RAGNAROK_SimActors", [])}:
         found.problems.append(f"RAGNAROK_SimMarket: buyer {pool} is not in RAGNAROK_SimActors")

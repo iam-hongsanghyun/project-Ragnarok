@@ -169,6 +169,7 @@ class Simulation:
             return after
 
         self._decide(entry, state, done, tables, step, carry_out)
+        done.notes += [str(r["note"]) for r in state["tables"].get("state_grid", []) if r["status"] == "held" and r["begun"] == entry.year]
 
     def _month(self, entry: Entry, state: dict[str, Any], done: Done) -> None:
         step = step_row(entry, self._run, self._settings)

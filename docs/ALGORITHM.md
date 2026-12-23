@@ -1705,6 +1705,7 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 | **Guarantee with a price of risk** `C_risk = C + sum(phi * price of risk * balance / (1 + rho)^t)` | assumption | Congressional Budget Office 2012 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support.<br>Merton, R. C. 1977 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support.<br>No reference found: No text was read that supports a constant yearly rate on the guaranteed balance. It keeps the mean loss and the risk apart. |
 | **Contract for difference** `C = sum((P_strike - SMP) * Q / (1 + rho)^t)` | definition | Government of the United Kingdom 2014 (opened): Says that generators receive or pay the product of metered output and the difference between strike and reference price (page 2).<br>United Kingdom 2013 (opened): Describes payments in both directions between strike and reference price (paragraphs 12 and 13). |
 | **Avoided certificates** `avoided = -sum(weight * REC * Q_market / (1 + rho)^t) of the comparison policy` | assumption | No reference found: It is our bookkeeping. It assumes that the certificates of the project would have been bought at the stated price and are not replaced by others. |
+| **Yearly cost of a line** `A = (V_own + sum(V_i * crf(r_i, T_i) * a(rho, T_i))) / a(rho, L)` | assumption | HOMER Energy (opened): States that the factor turns a present value into equal yearly payments, and that 1000 at 7 % over 5 years is paid back with 243.90 a year. Its equation is a picture and was not read.<br>Lazar, J. 2016 (opened): Gives a utility's yearly need as rate base times rate of return plus operating expenses (Figure 8-1). There the need falls as the investment is written off; here it is level.<br>No reference found: Joining sources of different rates and terms into one level amount is worked out here, not taken from a text. |
 
 `opened`: the text was read. `record`: only the bibliographic record was confirmed.
 
@@ -1728,6 +1729,8 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 - Congressional Budget Office (2012). Fair-Value Accounting for Federal Credit Programs. Congressional Budget Office. <https://www.cbo.gov/publication/43027> [record]
 - Government of the United Kingdom (2014). CfD - Metering Policy: Baseload Dual Scheme Facilities and Biomass Conversions. GOV.UK. <https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/289356/CfD_Metering_-_Baseload_Duel_Scheme_Facilities_and_BioConversions_finalised.pdf> [opened]
 - United Kingdom (2013). Energy Act 2013, Explanatory Notes, Chapter 2: Contracts for difference. legislation.gov.uk. <https://www.legislation.gov.uk/ukpga/2013/32/notes/division/2/2/2?view=plain> [opened]
+- HOMER Energy. Capital Recovery Factor. HOMER Pro 3.16 documentation. <https://homerenergy.com/products/pro/docs/latest/capital_recovery_factor.html> [opened]
+- Lazar, J. (2016). Electricity Regulation in the US: A Guide. Second Edition. The Regulatory Assistance Project. <https://www.raponline.org/wp-content/uploads/2023/09/rap-lazar-electricity-regulation-US-june-2016.pdf> [opened]
 
 <!-- finance-formulas:end -->
 
