@@ -41,6 +41,7 @@ from ..project_finance.inputs import (
     switched_on,
     value_of,
 )
+from .rules import rules
 
 _TERMS = ("real", "nominal")
 
@@ -281,7 +282,7 @@ def policies(sheets: Tables, policy: str = "", year: int | None = None, look: Ro
         ``groups``, ``blocks``, ``instruments`` (the list), ``formulas`` (the names of its formulas that are in the registry), ``targets``, ``contracts`` and ``actors``
         (what can be chosen), ``sets``, ``asks``; and of the set: ``policy``, ``rows`` (with ``block``: ``None`` = no part reads the instrument, ``on``, ``wrong``
         and ``reaches``, see :func:`reached`), ``plants`` (see :func:`on_plants`), ``regions`` (``name``, ``buses``) with ``region_columns`` and ``region_hint`` (what to fill in), ``look``,
-        ``projects`` (see :func:`holding`), ``unreached`` (projects no row that is on reaches), ``year`` and ``problems``.
+        ``rules`` (see :func:`.rules.rules`), ``projects`` (see :func:`holding`: the rows that are for it, also of a policy its company would have to choose), ``unreached`` (projects no row that is on reaches), ``year`` and ``problems``.
     """
     sheets = filled(sheets)
     names = sets(sheets)
@@ -314,6 +315,7 @@ def policies(sheets: Tables, policy: str = "", year: int | None = None, look: Ro
     has_a_row = {p["project"] for p in projects if p["held"]}
     where = Reach(sheets)
     return {
+        "rules": rules(sheets, policy, year),
         **listed.listed(), "formulas": sorted({f for e in listed.entries().values() for f in e["formulas"] if f in FORMULAS}),
         "targets": list(reach.values()), "contracts": contracts, "actors": [*actors, OUTSIDE], "sets": names, "asks": asks(sheets),
         "policy": policy, "year": year, "rows": rows, "projects": projects,

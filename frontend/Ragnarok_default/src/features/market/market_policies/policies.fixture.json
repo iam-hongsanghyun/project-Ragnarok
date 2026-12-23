@@ -161,6 +161,25 @@
     "leave_out": "old2"
    }
   ],
+  "RAGNAROK_SimPolicyRules": [
+   {
+    "policy": "K0",
+    "block": "investment_subsidy",
+    "applies": "chosen"
+   },
+   {
+    "policy": "K0",
+    "block": "carbon_price",
+    "applies": "automatic"
+   }
+  ],
+  "RAGNAROK_SimPolicyLimits": [
+   {
+    "policy": "K0",
+    "block": "investment_subsidy",
+    "cost": 5000000.0
+   }
+  ],
   "RAGNAROK_SimMarket": [
    {
     "name": "pasa_region_column",
@@ -193,6 +212,142 @@
   ]
  },
  "answer": {
+  "rules": {
+   "blocks": [
+    {
+     "block": "investment_subsidy",
+     "on": true,
+     "applies": "chosen",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": true,
+     "limits": [
+      {
+       "year": null,
+       "cost": 5000000.0,
+       "mw": null,
+       "mwh": null
+      }
+     ]
+    },
+    {
+     "block": "public_connection",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": true,
+     "limits": []
+    },
+    {
+     "block": "interest_support",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": true,
+     "limits": []
+    },
+    {
+     "block": "policy_loan",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": true,
+     "limits": []
+    },
+    {
+     "block": "guarantee",
+     "on": true,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": true,
+     "limits": []
+    },
+    {
+     "block": "foreign_capital",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": false,
+     "limits": []
+    },
+    {
+     "block": "base_rate",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": false,
+     "limits": []
+    },
+    {
+     "block": "long_contract",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": true,
+     "limits": []
+    },
+    {
+     "block": "rec_income",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": true,
+     "limits": []
+    },
+    {
+     "block": "carbon_price",
+     "on": true,
+     "applies": "automatic",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": false,
+     "limits": []
+    }
+   ],
+   "max_policies": null,
+   "forbidden": [],
+   "active": true,
+   "modes": [
+    "mandatory",
+    "automatic",
+    "chosen"
+   ],
+   "allocations": [
+    "bids",
+    "priority",
+    "pro_rata"
+   ],
+   "counts": [
+    "spending",
+    "commitment"
+   ],
+   "problems": [
+    "RAGNAROK_SimPolicyRules: allocation, carry_over, budget_counts of investment_subsidy in K0 is blank, and investment_subsidy has a yearly limit",
+    "RAGNAROK_SimPolicies: policy 'K0' has guarantee_risk_price for pv but no row for guarantee, guarantee_spread, guarantee_dscr, guarantee_default, guarantee_loss",
+    "RAGNAROK_SimPolicies: policy 'K0' has guarantee_risk_price for pv2 but no row for guarantee"
+   ],
+   "notes": [
+    "policy: a project may have up to 2 combinations of policies, and the finance of each is worked out in every yearly step"
+   ]
+  },
   "groups": [
    {
     "group": "cost",

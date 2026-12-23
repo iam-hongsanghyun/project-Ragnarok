@@ -51,7 +51,7 @@ MARKET = REPO_ROOT / "backend/app/market"
 def choose(tables: Tables, kind: str, **given: Any) -> Tables:
     """The sheets after a choice, edited as the session store does it."""
     plan = edit.KIND[kind](tables, given)
-    return tables | {plan["sheet"]: _apply_ops(tables.get(plan["sheet"], []), plan["ops"])}
+    return tables | {p["sheet"]: _apply_ops(tables.get(p["sheet"], []), p["ops"]) for p in (plan, *plan.get("also", []))}
 
 
 def switched(tables: Tables, policy: str, active: str = "no") -> Tables:
@@ -632,6 +632,13 @@ def test_the_tools_ask_first_and_make_the_same_edits_as_the_screen(monkeypatch: 
          {"policy": "loan", "instrument": "interest_support", "region": "N", "to": {"applies_to": "solar", "leave_out": []}, "also": True}),
         (tools.switch_policy_instrument("loan", "interest_support", False, region="N", confirm=True), "switch",
          {"policy": "loan", "instrument": "interest_support", "region": "N", "active": False}),
+        (tools.set_policy_rules("loan", "policy_loan", applies="chosen", allocation="bids", carry_over="no", confirm=True), "rules",
+         {"policy": "loan", "block": "policy_loan", "applies": "chosen", "allocation": "bids", "carry_over": "no"}),
+        (tools.set_policy_rules("loan", max_policies=1, confirm=True), "rules", {"policy": "loan", "max_policies": 1}),
+        (tools.order_policies("loan", ["policy_loan"], confirm=True), "order", {"policy": "loan", "order": ["policy_loan"]}),
+        (tools.set_policy_pair("loan", "policy_loan", "interest_support", False, confirm=True), "pair",
+         {"policy": "loan", "first": "policy_loan", "second": "interest_support", "together": "no"}),
+        (tools.set_policy_limit("loan", "policy_loan", 2031, mw=50, confirm=True), "limit", {"policy": "loan", "block": "policy_loan", "year": 2031, "mw": 50}),
         (tools.change_policy_set("copy", "loan", "K1", confirm=True), "copy", {"policy": "loan", "new_name": "K1"}),
         (tools.change_policy_set("rename", "loan", "K0", confirm=True), "rename", {"policy": "loan", "new_name": "K0"}),
         (tools.change_policy_set("delete", "K1", confirm=True), "delete", {"policy": "K1"}),
@@ -665,6 +672,8 @@ def card_example() -> dict[str, Any]:
     kept[SHEET] = [rule("K0", "investment_subsidy", 0.1, "0-1"), rule("K0", "investment_subsidy", 0.2, "0-1", "pv"), rule("K0", "guarantee", 0.8, "0-1", active="no"),
                    rule("K0", "guarantee_risk_price", 0.01, "0-1"), rule("K0", "grid_fee", 3, "currency/MWh"), rule("K1", "base_rate", 0.02, "0-1"),
                    rule("K0", "carbon_price", 30, "currency/t", region="north", leave_out="old2")]
+    kept["RAGNAROK_SimPolicyRules"] = [{"policy": "K0", "block": "investment_subsidy", "applies": "chosen"}, {"policy": "K0", "block": "carbon_price", "applies": "automatic"}]
+    kept["RAGNAROK_SimPolicyLimits"] = [{"policy": "K0", "block": "investment_subsidy", "cost": 5e6}]
     kept["RAGNAROK_SimMarket"] = [{"name": "pasa_region_column", "value": "province"}]
     kept["buses"] = [{"name": "N", "province": "north"}, {"name": "S", "province": "south"}]
     kept["generators"] = [{"name": n, "carrier": "coal", "bus": "N", "owner": "Wind"} for n in ("old", "old2")]

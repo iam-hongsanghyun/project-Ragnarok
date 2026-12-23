@@ -673,6 +673,10 @@ AREAS: dict[str, Area] = {
                     ("list_market_rules", "set_market_rule", "list_company_rules", "set_company_rule", "set_company_rule_values", "check_market_inputs"),
                 ),
                 (
+                    "let companies choose among policies with yearly limits, and see who got what",
+                    ("list_policy_sets", "set_policy_rules", "set_policy_pair", "set_policy_limit", "list_policy_options", "check_market_inputs", "start_market_run", "get_policy_results"),
+                ),
+                (
                     "make a policy set, copy it with more in it, and compare the two",
                     ("list_policy_sets", "set_policy_values", "change_policy_set(action=copy)", "set_policy_values", "switch_policy_instrument", "list_policy_sets", "compare_project_policies",
                      "set_market_settings"),
@@ -877,6 +881,9 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_SimFinance": ("market simulation: loan, tax and return of equity", ("get_sheet_page", "edit_sheet", "get_project_finance", "get_finance_formulas", "check_market_inputs")),
     "RAGNAROK_SimContracts": ("market simulation: tariffs, PPAs, CfDs, capacity contracts", ("get_sheet_page", "edit_sheet", "get_project_finance", "check_market_inputs")),
     "RAGNAROK_SimPolicies": ("market simulation: policies, a row per instrument", ("list_policy_sets", "set_policy_values", "switch_policy_instrument", "change_policy_set", "get_sheet_page", "edit_sheet", "compare_project_policies", "try_market_day", "check_market_inputs")),
+    "RAGNAROK_SimPolicyRules": ("market simulation: how each policy applies, its order and how its limit is shared out", ("list_policy_sets", "set_policy_rules", "order_policies", "list_policy_options", "get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimPolicyPairs": ("market simulation: pairs of policies that do not go together", ("list_policy_sets", "set_policy_pair", "list_policy_options", "get_sheet_page", "edit_sheet")),
+    "RAGNAROK_SimPolicyLimits": ("market simulation: yearly limits of a policy by cost, MW and MWh", ("list_policy_sets", "set_policy_limit", "get_policy_results", "get_sheet_page", "edit_sheet", "check_market_inputs")),
     "RAGNAROK_SimMarket": ("market simulation: rules of the market", ("list_market_rules", "set_market_rule", "get_sheet_page", "edit_sheet", "get_project_finance", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimOutlooks": ("market simulation: how a project looks at the price of its first year", ("get_sheet_page", "edit_sheet", "get_project_finance", "check_market_inputs")),
     "RAGNAROK_SimOutlookValues": ("market simulation: stated prices and sales by year", ("get_sheet_page", "edit_sheet", "get_project_finance")),

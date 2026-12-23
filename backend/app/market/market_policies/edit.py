@@ -10,6 +10,8 @@ from ..exchange import policy_instruments as listed
 from ..exchange.market_names import NO, YES
 from ..exchange.policy_reach import Reach, faults, name_of, names_in, not_on_plants
 from ..exchange.sheet_plan import SheetPlan, only
+from .rules import KIND as OF_RULES
+from .rules import with_set
 from .view import ACTORS, CONTRACTS, POLICIES, suits, targets, text
 
 
@@ -294,13 +296,13 @@ def _whole(sheets: Tables, given: dict[str, Any]) -> tuple[str, list[tuple[int, 
 
 
 def copy(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
-    """All rows of a set again under ``new_name``, those that are off and those no part reads among them."""
+    """All rows of a set again under ``new_name``, those that are off and those no part reads among them. ``also``: the edits of the sheets with its rules, pairs and limits."""
     only(given, "policy", "new_name")
     _, rows = _whole(sheets, given)
     name, plan = _new_name(sheets, given), _plan(sheets)
     for _, r in rows:
         plan.add(**r | {"policy": name})
-    return plan.said() | {"policy": name}
+    return plan.said() | {"policy": name, "also": with_set(sheets, str(given["policy"]), lambda p, _i, r: p.add(**r | {"policy": name}))}
 
 
 def rename(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
@@ -310,7 +312,7 @@ def rename(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
     name, plan = _new_name(sheets, given), _plan(sheets)
     for i, _ in rows:
         plan.change(i, policy=name)
-    return plan.said() | {"policy": name, "renamed": {"from": policy, "to": name}}
+    return plan.said() | {"policy": name, "renamed": {"from": policy, "to": name}, "also": with_set(sheets, policy, lambda p, i, _r: p.change(i, policy=name))}
 
 
 def delete(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
@@ -324,7 +326,7 @@ def delete(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
     left = {str(r.get("value")) for i, r in enumerate(plan.rows, start=1) if i not in gone and r.get("instrument") == "long_contract"}
     if freed := sorted({str(r.get("value")) for _, r in rows if r.get("instrument") == "long_contract"} - left):
         plan.notes.append(f"No other set names {', '.join(freed)}, so it is then in force without a policy. Remove it from {CONTRACTS} where that is not meant.")
-    return plan.said() | {"policy": policy}
+    return plan.said() | {"policy": policy, "also": with_set(sheets, policy, lambda p, i, _r: p.remove(i))}
 
 
-KIND: dict[str, Callable[[Tables, dict[str, Any]], dict[str, Any]]] = {"values": values, "switch": switch, "move": move, "copy": copy, "rename": rename, "delete": delete}
+KIND: dict[str, Callable[[Tables, dict[str, Any]], dict[str, Any]]] = {"values": values, "switch": switch, "move": move, "copy": copy, "rename": rename, "delete": delete, **OF_RULES}

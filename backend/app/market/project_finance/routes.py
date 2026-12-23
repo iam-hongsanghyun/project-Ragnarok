@@ -40,13 +40,17 @@ class CompareRequest(_Request):
 
 
 def _tables(req: _Request) -> Tables:
+    return tables_of(req.sessionId, req.tables)
+
+
+def tables_of(session: str, given: Tables) -> Tables:
     """The sheets of the working model, with the given tables in their place."""
-    model = model_store.load_full_model(req.sessionId, static_only=True) or {}
-    tables: Tables = {**model, **req.tables}
+    model = model_store.load_full_model(session, static_only=True) or {}
+    tables: Tables = {**model, **given}
     if not tables.get(PROJECTS):
         raise HTTPException(422, f"The model has no {PROJECTS}. Add the candidate projects first.")
     if _PROFILES not in tables and any(not is_blank(p.get("availability_like")) for p in tables[PROJECTS]):
-        page = model_store.get_sheet_page(req.sessionId, _PROFILES, 0, _ALL_ROWS) or {}
+        page = model_store.get_sheet_page(session, _PROFILES, 0, _ALL_ROWS) or {}
         tables[_PROFILES] = [dict(r) for r in page.get("rows") or []]
     return tables
 
