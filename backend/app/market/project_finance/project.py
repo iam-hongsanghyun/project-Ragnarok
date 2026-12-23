@@ -9,6 +9,8 @@ import numpy as np
 
 from ..exchange import ExchangeError, Row, Tables
 from ..exchange.policy_instruments import acting, blocks, entries
+from ..exchange.policy_reach import Reach
+from ..exchange.policy_rules import CHOSEN
 from .cashflow import (
     Array,
     CashFlow,
@@ -40,6 +42,7 @@ from .inputs import (
     rec_income,
     rows_of,
     setup,
+    switched_on,
     variable_cost,
 )
 from .outlook import Expected, History, look
@@ -118,7 +121,9 @@ def work_out(case: Case, history: History, date: str) -> Finance:
         NoAnswer: the project sells nothing, or no price pays for it.
     """
     rows = policy_rows(case)
-    outlook = look(case, history, variable_cost(case, rows), basis(finance_row(case)), date, rec_income(rows))
+    cost, certificates = variable_cost(case, rows), rec_income(rows)
+    outlook = history.once(("outlook", case.name, case.actor, case.actor_type, case.year, date, cost, certificates),
+                           lambda: look(case, history, cost, basis(finance_row(case)), date, certificates))
     energy = outlook.energy if outlook else HOURS * history.yearly_availability(case.project)
     s = setup(case, rows, energy)
     if s.rec and outlook and outlook.delivered < 1:
@@ -126,17 +131,18 @@ def work_out(case: Case, history: History, date: str) -> Finance:
     path = _path(s, outlook.price) if outlook else None
     given, expected_loan = s.terms, None
     try:
-        terms, needed, loan = solve_needed(s)
+        terms, needed, loan = history.once(("needed", s.terms, s.risk), lambda: solve_needed(s))
         if loan is not None and path is not None and outlook is not None and s.risk is not None:
             market = price_path(given, outlook.price + s.rec)
             expected_loan = settle(given, s.risk, lambda _terms: (path, market), refuse=False)
             given = expected_loan.terms
+        at_expected = None if path is None else history.once(("flow", given, path.tobytes()), lambda: cash_flow(given, path))
     except LoanTermsError as why:
         raise finance_row(case).stop(f"{case.name}{f' under {case.policy}' if case.policy else ''}: {why}") from why
     s = _with_loan(s, terms, loan)
     flow = loan.flow if loan else cash_flow(terms, price_path(terms, needed))
     return Finance(case, s, needed, flow, wacc(terms, flow), outlook, _level(terms, path) if path is not None else None,
-                   cash_flow(given, path) if path is not None else None, loan, expected_loan, given if path is not None else None)
+                   at_expected, loan, expected_loan, given if path is not None else None)
 
 
 def guarantee_cost(s: Setup, flow: CashFlow) -> dict[str, float]:
@@ -263,8 +269,18 @@ def describe(tables: Tables, project: str, year: int, policy: str = "", actor: s
                                                "curtailed_is_paid": look_.compensated, "price_change_by_building": look_.from_building, "years": list(look_.years)},
         "cash_flow": _table(f, f.flow), "cash_flow_at_expected_price": _table(f, f.at_expected) if f.at_expected else None,
         "not_used_here": _elsewhere(case),
-        "notes": [*f.setup.notes, *_no_loan(f), *([] if look_ else ["RAGNAROK_SimOutlooks has no row for the project: all available energy is sold and there is no expected price."])],
+        "notes": [*f.setup.notes, *_no_loan(f), *not_counted(case), *([] if look_ else ["RAGNAROK_SimOutlooks has no row for the project: all available energy is sold and there is no expected price."])],
     }
+
+
+def not_counted(case: Case) -> list[str]:
+    """Said where a policy is for the project and only holds once its company chooses it."""
+    if not case.policy or case.taken is not None:
+        return []
+    rules = Reach(case.tables).rules(case.policy)
+    held = {lever(str(c.row["instrument"])) for c in switched_on(case.tables, case.policy)}
+    left = [b for b in rules.order if b in held and rules.applies(b) == CHOSEN]
+    return [f"Not counted, because a company has to choose it: {', '.join(left)}."] if left else []
 
 
 def _no_loan(f: Finance) -> list[str]:
@@ -330,7 +346,7 @@ def compare(tables: Tables, projects: list[str], policies: list[str], year: int,
             results.append({"policy": policy, "numbers": _numbers(full), "public_money": _public(full.setup, full.flow),
                             "from_risk": _loan_terms(full.loan, full), "who_pays": who_pays(full.setup, full.flow, full.outlook.price if full.outlook else None, base_pays),
                             "formulas": used_by(full.setup, full.loan is not None), "contracts": list(full.setup.sale.names),
-                            "alone": alone, "together": together, "interaction": left, "not_used_here": _elsewhere(whole), "notes": [*full.setup.notes, *_no_loan(full)]})
+                            "alone": alone, "together": together, "interaction": left, "not_used_here": _elsewhere(whole), "notes": [*full.setup.notes, *_no_loan(full), *not_counted(whole)]})
         out.append({"project": case.name, "actor": case.actor, "equity_return": base.setup.terms.equity_return, "base": _numbers(base), "policies": results,
                     "loan_terms": "from_risk" if follows_risk(finance_row(case)) else "stated", "base_from_risk": _loan_terms(base.loan, base), "base_who_pays": base_pays,
                     "base_notes": [*base.setup.notes, *_no_loan(base)], "formulas": used_by(base.setup, base.loan is not None)})

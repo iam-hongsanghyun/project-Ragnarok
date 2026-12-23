@@ -17,7 +17,7 @@
 
 | 차례 | 묻는 때 | `decisions`의 `kind` | Ragnarok이 답을 받아 하는 일 |
 |---|---|---|---|
-| LT | 해마다 한 번 | `build`, `retire`, `annual_demand`, `open_site`, `close_site`, `sign`, `expand_line` | `state_assets`를 고치고, 준공을 처리하고, PASA로 확인 |
+| LT | 해마다 한 번 | `build`, `apply`, `retire`, `annual_demand`, `open_site`, `close_site`, `sign`, `expand_line` | `state_assets`를 고치고, 준공을 처리하고, PASA로 확인 |
 | MT | 달마다 한 번 | `outage`, `monthly_demand`, `monthly_fuel` | 정비를 넣고 PASA로 다시 확인 |
 | ST | 날마다 한 번 | `demand`, `offer`, `sell_reduction` | 모선별로 합쳐 PyPSA로 급전, 가격과 정산 계산, 상태 저장 |
 
@@ -29,7 +29,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 시계가 부르는 순서는 이렇다.
 
-1. **LT**: 금융(`decisions` 없이: 그해로 넘어온 대출, 준공, 필요단가) → 주체 → 금융(`decisions`와 함께: 건설과 폐지) → PASA
+1. **LT**: 금융(`decisions` 없이: 그해로 넘어온 대출, 준공, 필요단가) → 정책 조합 계산(`policy_options`) → 주체 → 신청 배정 → 금융(`decisions`와 함께: 건설과 폐지) → PASA
 2. **MT**: 주체 → PASA
 3. **ST**: 주체 → 급전 → 장부
 4. **한 해의 끝**: 장부를 그해의 LT `step`으로 한 번 더 부른다. 고정비, 건설비, 대출, 차입 이자를 적는다.
@@ -173,6 +173,40 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 다른 이름은 금융 계산에 쓰지 않고, 쓰지 않았다고 알린다. 자기자본 요구수익률을 바꾸는 정책은 받지 않는다.
 
+### 정책의 적용 방식, 함께 쓰기, 한도
+
+"정책" 하나는 함께 쓰는 수단의 묶음이다(위 목록의 `block`). 아래 세 표가 없거나 모두 `mandatory`면 결과는 이 표가 생기기 전과 같다.
+
+| `applies` | 뜻 |
+|---|---|
+| `mandatory` | 대상이면 모두 받는다. 적지 않으면 이것이다. 짝 표에 없고 최대 개수에 세지 않는다 |
+| `automatic` | 대상이면 저절로 받는다. 서로 함께 쓸 수 없거나 최대 개수를 넘으면 목록의 순서(`order`)대로 넣고, 나머지는 뺀다. 한도 때문에 거절되면 없이 지을 수 있다 |
+| `chosen` | 회사가 `apply`로 신청해야 받는다 |
+
+- **함께 쓰기**: `RAGNAROK_SimPolicyPairs`에 있는 짝만 함께 쓸 수 없다. 한 사업의 최대 개수는 `RAGNAROK_SimPolicyRules`의 `block` = `all`인 줄의 `max_policies`다. 비우면 제한이 없다.
+- **한도**: 금액, MW, MWh를 함께 둘 수 있고, 먼저 닿은 것이 막는다. MW와 MWh(운전 첫해의 전력량)는 그해에 새로 선정된 사업으로 센다. 금액은 `budget_counts`가 `commitment`면 앞으로 줄 돈 전부를 결정한 해에 세고, `spending`이면 돈이 나가는 해마다 그해의 한도로 센다. 이때 앞서 약속한 돈을 먼저 뺀다.
+- **넘칠 때**(`allocation`): `bids` 낮은 가격부터, `priority` `RAGNAROK_SimProjects.priority`의 작은 수부터, `pro_rata` 같은 비율로 줄인다. 같으면 `decisions`의 앞줄이 먼저다. 앞의 둘은 다 들어가지 않는 신청을 거절하고 다음 신청을 본다.
+- **이월**(`carry_over`): `yes`면 남은 것이 다음 해 한도에 더해진다. 한도가 없는 해는 그대로 지나간다.
+- 한도가 있는데 `allocation`, `carry_over`, `budget_counts`가 비면 실행 전에 말하고 시작하지 않는다. 무엇이 드는지 모르는 정책(`base_rate`, `foreign_capital`, `carbon_price`)에는 금액 한도를 두지 못한다.
+- 한 번 선정된 사업은 조건을 지킨다. 착공이 늦어도 결정한 해의 정책으로 금융을 짠다(`state_awards`). 금액은 결정할 때 예상한 값이고 나중에 고치지 않는다.
+- 있는 설비에는 신청한 일이 없으므로 `automatic`인 정책은 걸리고 `chosen`인 정책은 걸리지 않는다.
+
+**회사가 받는 것과 답하는 것.** 의무가 아닌 정책이 하나라도 켜져 있으면 LT에 `policy_options`와 위의 세 표, `state_awards`, `state_award_costs`, `state_policy_left`를 더 받는다. `policy_options`의 한 줄은 한 사업이 가질 수 있는 조합 하나이고, 그 조합의 필요단가, 예상 가격, 자기자본의 이익, 대출 조건이 있다. 조합은 정책 이름을 ` + `로 잇고, 하나도 없으면 `none`이다.
+
+답은 `kind` = `apply`인 줄이다. 한 사업에 줄을 여럿 두어 `rank` 1, 2, 3으로 다음 선택을 적는다.
+
+| 열 | 뜻 |
+|---|---|
+| `subject`, `quantity`, `unit` | 사업, 신청하는 크기, `MW` |
+| `combination` | `policy_options.combination` 하나 |
+| `rank` | 몇 번째 선택인지. 한 줄이면 비워도 된다 |
+| `price` | 입찰 가격(통화/MWh). `needs_bid`에 이름이 있는 조합이면 꼭 적는다. 순서만 정하고, 받는 조건은 정책의 값 그대로다 |
+| `least_mw` | 비율로 줄일 때 받아들이는 가장 작은 MW. 비우면 얼마든 받아들인다 |
+
+선정되면 그 MW로 `build`가 된다. 첫 선택이 거절되면 다음 줄을 보고, 줄이 더 없으면 짓지 않는다. 다음 해에 다시 신청할 수 있다. `if_refused`가 있는 조합은 그 정책이 거절된 뒤에만 열린다. 같은 사업에 `build`와 `apply`를 함께 낼 수 없다. `build`만 내면 의무와 자동 정책을 받는다. 정책마다의 결과는 `policy_years`, 신청마다의 결과는 `policy_requests`에 남는다.
+
+**PPA.** `ppa`도 정책 하나로 다룬다. 계약은 갈아 끼울 수 있는 함수 `matcher(case, history, date)`가 찾는다(`backend/app/market/policy_choice/options.py`의 `Match`: 파는 쪽의 가장 낮은 가격, 사는 쪽의 가장 높은 가격, 맺은 계약의 줄). 연결되지 않으면 `ppa`가 든 조합은 고를 수 없고 까닭이 적힌다. 찾은 계약은 다른 계약과 똑같이 계산하므로 한 MWh는 한 번만 팔린다.
+
 ### 비교용 최적화의 설정(`RAGNAROK_SimBaseline.name`)
 
 주체의 결정 자리에 최적화를 넣는 두 방식(`market_baseline`)이 쓴다. `whole`은 전 기간을 한 번에, `yearly`는 해마다 그때 아는 것만으로 다시 푼다. 정해 둔 기본값은 없다. 필요한 값이 비면 멈춘다.
@@ -309,6 +343,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `building_years` | 년 |  | 투자비를 나눠 내는 햇수(정수, `lead_years` 이하). 가동일 앞의 해마다 같은 몫을 해의 가운데에 낸다. 비우면 가동일에 한꺼번에 내고 건설 중 이자가 없다 |
 | `debt_energy` | 0-1 |  | 대출 한도를 정하는 경우(P90 등)의 판매량 ÷ 기대 판매량. 부채를 쓰면 필요 |
 | `co2` | t/MWh |  | 판매한 전력 1 MWh의 배출. 이 프로젝트에 `carbon_price`가 걸리면 필요. `variable_cost`에는 그 탄소 비용을 넣지 않는다 |
+| `priority` | - |  | 정책의 한도를 `priority`로 나눌 때의 순서. 작은 수가 먼저다. 그런 정책이 있으면 필요하다 |
 
 #### `RAGNAROK_SimBuildLimits`
 
@@ -429,6 +464,44 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `active` | - |  | 끄면 값은 남고 작용하지 않는다. 그 줄이 여는 계약도 닫힌다. 비우면 켬 |
 | `region` | - |  | `applies_to`와 함께 맞아야 하는 지역. 여럿이면 쉼표로 나눈다. 비우면 어디나. 같은 `applies_to`에서는 지역이 있는 줄이 앞선다 |
 | `leave_out` | - |  | 이 줄이 걸리지 않는 프로젝트와 있는 설비의 이름. 여럿이면 쉼표로 나눈다. 비우면 없음 |
+
+#### `RAGNAROK_SimPolicyRules`
+
+한 줄: 정책 묶음의 한 정책을 어떻게 적용하는가. 표가 없으면 모두 강제다. 키: `policy`, `block`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `policy` | - | 예 | 정책 묶음 이름 |
+| `block` | - | 예 | 정책. `RAGNAROK_SimPolicies`의 수단이 속한 묶음 이름(`investment_subsidy`, `policy_loan`, `guarantee` ...). `all`이면 묶음 전체의 줄이고 `max_policies`만 쓴다 |
+| `applies` | - |  | `mandatory`: 대상이면 적용. `automatic`: 허용되면 받는다. `chosen`: 회사가 신청한다. 비우면 `mandatory` |
+| `order` | - |  | 자동 정책이 부딪힐 때의 순서. 작은 수가 먼저다. 비우면 수가 있는 정책 뒤에, 정책 목록의 순서로 온다 |
+| `allocation` | - |  | 신청이 한도를 넘을 때의 배분: `bids`(낮은 입찰부터), `priority`(`RAGNAROK_SimProjects.priority`가 작은 것부터), `pro_rata`(같은 비율로 줄인다). 한도가 있으면 필요하다 |
+| `budget_counts` | - |  | 비용 한도가 세는 것: `spending`(그해에 나가는 돈) 또는 `commitment`(그해에 선정한 것의 약정 총액). 비용 한도가 있으면 필요하다 |
+| `carry_over` | - |  | 남은 한도를 다음 해로 넘기는가(`yes`, `no`). 한도가 있으면 필요하다 |
+| `max_policies` | - |  | 한 프로젝트가 받을 수 있는 최대 개수. `block`이 `all`인 줄에만 쓴다. 강제 정책은 세지 않는다. 비우면 제한이 없다 |
+
+#### `RAGNAROK_SimPolicyPairs`
+
+한 줄: 함께 쓸 수 없는 정책 한 짝. 줄이 없는 짝은 함께 쓸 수 있다. 키: `policy`, `first`, `second`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `policy` | - | 예 | 정책 묶음 이름 |
+| `first` | - | 예 | 정책 |
+| `second` | - | 예 | 다른 정책 |
+
+#### `RAGNAROK_SimPolicyLimits`
+
+한 줄: 한 정책의 한 해 한도. 여럿이면 먼저 닿는 것에서 멈춘다. 키: `policy`, `block`, `year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `policy` | - | 예 | 정책 묶음 이름 |
+| `block` | - | 예 | 정책 |
+| `year` | 년 |  | 한도의 해. 비우면 자기 줄이 없는 모든 해 |
+| `cost` | 통화 |  | 비용. 비우면 비용 한도가 없다 |
+| `mw` | MW |  | 그해에 새로 선정하는 용량. 비우면 없다 |
+| `mwh` | MWh |  | 그해에 새로 선정하는 설비에서 이 정책이 미치는 한 해 발전량(운전 첫해 기준). 비우면 없다 |
 
 #### `RAGNAROK_SimMarket`
 
@@ -623,6 +696,44 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `mw` | MW |  | 마지막 출력 |
 | `mwh` | MWh |  | 저장량 |
 
+#### `state_awards`
+
+한 줄: 정책의 적용 방식을 정했을 때, 지은 프로젝트 하나가 받은 정책. 이 조건은 끝까지 간다. 키: `project`, `actor`, `year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `project` | - | 예 | 프로젝트 |
+| `actor` | - | 예 | 주체 |
+| `year` | 년 | 예 | 선정한 해. `state_assets.decided_year`와 같다 |
+| `policy` | - | 예 | 정책 묶음 이름 |
+| `combination` | - | 예 | 받은 정책을 ` + `로 이은 것. 강제 정책은 넣지 않는다. 없으면 `none` |
+| `mw` | MW | 예 | 선정한 용량 |
+
+#### `state_award_costs`
+
+한 줄: 선정한 프로젝트에 한 정책이 한 해에 쓰는 돈. 선정할 때 어림한 값이고 뒤에 고치지 않는다. 키: `project`, `actor`, `decided_year`, `block`, `year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `project` | - | 예 | 프로젝트 |
+| `actor` | - | 예 | 주체 |
+| `decided_year` | 년 | 예 | 선정한 해 |
+| `block` | - | 예 | 정책 |
+| `year` | 년 | 예 | 돈이 나가는 해 |
+| `cost` | 통화 | 예 | 그해의 돈 |
+
+#### `state_policy_left`
+
+한 줄: 한 해를 마친 뒤 남은 한도. `carry_over`가 `yes`인 정책만. 키: `policy`, `block`, `limit`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `policy` | - | 예 | 정책 묶음 이름 |
+| `block` | - | 예 | 정책 |
+| `limit` | - | 예 | `cost`, `mw`, `mwh` |
+| `year` | 년 | 예 | 이 해를 마쳤을 때 |
+| `left` | limit의 단위 | 예 | 다음 해로 넘어가는 양 |
+
 ### Ragnarok이 묻는 표
 
 #### `step`
@@ -657,7 +768,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 #### `decisions`
 
-한 줄: 결정 하나. 키: `step`, `actor`, `kind`, `subject`, `place`, `time`
+한 줄: 결정 하나. 키: `step`, `actor`, `kind`, `subject`, `place`, `time`, `rank`
 
 | 열 | 단위 | 필요 | 뜻 |
 |---|---|---|---|
@@ -669,8 +780,11 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `time` | - |  | 시각, 달, 해 |
 | `quantity` | unit 열 | 예 | 양 |
 | `unit` | - | 예 | 단위 |
-| `price` | 통화/MWh |  | 입찰 가격 |
+| `price` | 통화/MWh |  | 입찰 가격. `apply`에서는 이 정책들에 낸 입찰(낮은 것이 먼저) |
 | `reason` | - |  | 규칙에 적힌 이유 |
+| `combination` | - |  | `apply`: 신청하는 정책 조합. `policy_options.combination`의 값 |
+| `rank` | - |  | `apply`: 같은 프로젝트의 몇 번째 선택인가. 작은 수가 먼저다. 하나뿐이면 비운다 |
+| `least_mw` | MW |  | `apply`: 받아들이는 가장 작은 용량. 비우면 줄어든 만큼도 받는다 |
 
 ### Ragnarok이 남기는 결과
 
@@ -760,6 +874,70 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `mw` | MW | 예 | 그곳에서 쓰는 전력. 모선의 부하는 그 모선 사업장의 합 |
 | `base_mw` | MW | 예 | 움직이기 전에 그곳에서 쓰던 전력 |
 
+#### `policy_options`
+
+한 줄: 한 주체가 한 프로젝트에서 고를 수 있는 정책 조합 하나와 그 금융. 주체에게 보인다. 키: `year`, `actor`, `project`, `combination`, `if_refused`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 결정하는 해 |
+| `actor` | - | 예 | 지을 수 있는 주체 |
+| `project` | - | 예 | 프로젝트 |
+| `combination` | - | 예 | 정책을 ` + `로 이은 것. 강제 정책은 늘 함께 들어 있고 이름에는 없다. 없으면 `none` |
+| `if_refused` | - |  | 이 자동 정책이 한도 때문에 떨어진 다음에만 고를 수 있다 |
+| `available` | - | 예 | `yes`, `no` |
+| `why` | - |  | 고를 수 없는 이유 |
+| `mw` | MW | 예 | 평가한 용량. 아직 지을 수 있는 MW |
+| `needed_price` | 통화/MWh |  | 필요단가. 준공일의 돈 |
+| `expected_price` | 통화/MWh |  | 예상단가. 준공일의 돈 |
+| `equity_profit` | 통화/MW |  | 예상단가에서 자기자본의 순현재가치. 준공일의 값 |
+| `debt_share` | 0-1 |  | 부채 비율 |
+| `loan_rate` | 0-1 |  | 대출 금리 |
+| `tenor` | 년 |  | 시장 대출의 만기 |
+| `dscr` | - |  | 가장 낮은 DSCR |
+| `energy` | MWh/MW/년 |  | 팔 전력 |
+| `needs_bid` | - |  | 입찰 가격이 필요한 정책. 여럿이면 쉼표로 나눈다 |
+| `lowest_price` | 통화/MWh |  | 계약을 찾아 맺는 정책(`ppa`)에서 파는 쪽의 최저 가격 |
+| `highest_price` | 통화/MWh |  | 사는 쪽의 최고 가격 |
+
+#### `policy_requests`
+
+한 줄: 한 프로젝트의 한 신청과 그 결과. 키: `year`, `actor`, `project`, `rank`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 신청한 해 |
+| `actor` | - | 예 | 주체 |
+| `project` | - | 예 | 프로젝트 |
+| `rank` | - | 예 | 몇 번째 선택인가. 1이 가장 바란 것 |
+| `combination` | - | 예 | 신청한 조합 |
+| `mw` | MW | 예 | 신청한 용량 |
+| `price` | 통화/MWh |  | 입찰 가격 |
+| `outcome` | - | 예 | `selected`, `refused`, `not_used`(앞의 선택이 선정됨) |
+| `given_mw` | MW | 예 | 선정된 용량 |
+| `why` | - |  | 떨어지거나 줄어든 이유 |
+
+#### `policy_years`
+
+한 줄: 한 정책의 한 해 결과. 키: `year`, `block`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `year` | 년 | 예 | 해 |
+| `block` | - | 예 | 정책 |
+| `applies` | - | 예 | 적용 방식 |
+| `requests` | - | 예 | 신청한 프로젝트 수. 강제 정책이면 대상이 된 프로젝트 |
+| `requested_mw` | MW | 예 | 신청한 용량 |
+| `selected` | - | 예 | 선정한 프로젝트 수 |
+| `selected_mw` | MW | 예 | 선정한 용량 |
+| `cost` | 통화 |  | 그해에 센 비용. 비용을 알 수 없는 정책이면 비운다 |
+| `counts` | - |  | `spending`, `commitment`. 정하지 않았으면 `spending`으로 적는다 |
+| `mwh` | MWh | 예 | 새로 선정한 설비의 한 해 발전량 |
+| `cost_limit` | 통화 |  | 넘어온 몫을 더한 한도 |
+| `mw_limit` | MW |  | 넘어온 몫을 더한 한도 |
+| `mwh_limit` | MWh |  | 넘어온 몫을 더한 한도 |
+| `limited_by` | - |  | 신청을 막거나 줄인 한도. 비용이면 그 해도 적는다. 비우면 막은 것이 없다 |
+
 <!-- tables:end -->
 
 ## 3가. 규칙을 고르는 곳
@@ -778,6 +956,12 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | 수단이나 함께 쓰는 수단 전체를 켜고 끈다 | Policies | `switch_policy_instrument` |
 | 적용 대상, 지역, 기간, 제외할 이름을 바꾸거나 같은 값을 다른 대상에도 둔다 | Policies | `move_policy_instrument` |
 | 묶음을 복사하고, 이름을 바꾸고, 지운다 | Policies | `change_policy_set` |
+| 정책이 적용되는 방식(의무, 자동, 선택), 넘칠 때 나누는 방법, 최대 개수 | Policies | `set_policy_rules` |
+| 자동 정책의 순서 | Policies | `order_policies` |
+| 두 정책을 함께 쓸 수 있는지 | Policies | `set_policy_pair` |
+| 해마다의 한도 | Policies | `set_policy_limit` |
+| 한 사업이 고를 수 있는 조합과 그 금융 | Policies | `list_policy_options` |
+| 실행의 정책별, 연도별 결과와 신청 | Policies by year | `get_policy_results` |
 | 묶음을 정책이 없을 때나 다른 묶음과 견준다(WACC, 필요한 가격) | Policies, Finance of projects | `compare_project_policies` |
 
 주체의 줄은 유형의 줄보다 앞선다. 값은 하나씩 따로 보고, 목록은 주체의 것이 하나라도 있으면 주체의 목록만 쓴다. 주체의 줄을 끄면(`active` = `no`) 유형의 규칙으로도 결정하지 않는다. 팩이 연결되지 않으면 무엇이 없는지 말하고, 있는 줄은 보인다.
@@ -793,6 +977,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 - 옮긴 뒤에도 용도마다 필요한 전력량이 채워진다. 줄인 것은 줄였다고 적힌 경우만 빠진다.
 - 사업장의 수요 합이 접속 용량과 설비 용량 안에 있다.
 - 같은 프로젝트를 `max_mw`보다 많이 짓지 않는다. 짓고 있는 것까지 센다.
+- `apply`는 허용된 조합만 말하고, 입찰이 필요한 조합에는 `price`가 있다. 한 사업의 여러 선택은 하나만 지어지므로 `max_mw`에는 가장 큰 것만 센다.
 - `ledger`의 모든 줄에 낸 주체와 받은 주체가 있다. 그래서 합은 저절로 0이다. 모델 밖(연료 공급자, 건설사)은 `outside`로 적는다.
 
 ## 5. mago의 무엇이 되나
@@ -851,6 +1036,7 @@ N에 석탄(300 MW, 40), S에 가스(200 MW, 80)와 가스(100 MW, 100)가 있�
 | 나. 하루 급전 | `decisions`, `RAGNAROK_SimMarket`, `RAGNAROK_SimMustRun`, 상태, PyPSA의 표 | `dispatch`, `prices`, `shortage`, `state_operation` |
 | 다. 금융과 준공 | 프로젝트, 자금 조건, 정책, 계약, 전망, 건설 한도, `decisions`, 지난해의 `prices`와 `dispatch` | `seen`의 `needed_price`, `expected_price`, `buildable_mw`, `under_construction`, `state_assets`, `state_loans`, `state_loan_payments` |
 | 가. 시계와 상태 | 모두 | `step`, `seen`, `demand`, 상태 |
+| 정책의 선택과 배정 (시계가 부른다) | 다가 읽는 표, 정책의 세 표, `decisions`, 앞선 해의 배정 | `policy_options`, `policy_requests`, `policy_years`, `state_awards`, `state_award_costs`, `state_policy_left` |
 | PASA (시계가 부른다) | 그해의 모든 시트, 상태, `decisions` | `pasa` |
 | 라. 정산과 장부 | `dispatch`, `prices`, `demand`, 계약, 대출 | `ledger`, `state_accounts`, `state_balances` |
 | 마. 주체의 결정 (mago 쪽) | `step`, `seen`, 상태, 규칙 | `decisions`, `state_memory` |

@@ -25,6 +25,7 @@ WRITES: dict[str, tuple[str, ...]] = {
     "market_ledger": ("ledger", "state_accounts", "state_balances"),
     "actors": ("decisions", "state_memory"),
     "market_pasa": ("pasa",),
+    "policy_choice": ("policy_options", "policy_requests", "policy_years", "state_awards", "state_award_costs", "state_policy_left"),
 }
 
 

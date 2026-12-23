@@ -1562,6 +1562,7 @@ ASCII: `row = the smallest (n, g) among the rows that are on, hold in year y, na
 
 $n$: 1 plant, 2 project, 3 actor, 4 type, 5 carrier, 6 `all`. $g$: 0 for a row with a region, 1 for one without (blank = every bus). The target decides first, the region only between rows with the same target; one region is not narrower than two.
 Two rows with the same $(n, g)$ stop the calculation. A blank `from_year` or `to_year` is no bound. $y$ is the year of the decision for a project, and the year of operation for a plant; a contract goes by `decided_year` where the plant has one.
+Where the set says that a policy is not mandatory, its row holds only for a project that was given it (`state_awards`), and for a plant without an award only if the policy is automatic.
 The one implementation is `exchange/policy_reach.py`. The finance, the carbon price of the daily market, the contracts of the ledger and the baselines use it, and the card *Policies* and `list_policy_sets` show it.
 
 The parts of a block (policy loan, guarantee, foreign capital, certificates) are taken one by one in this way, and the block must then be whole; what a guarantee needs depends on `loan_terms`. A row that is off counts as if it were not there, with one
@@ -1729,6 +1730,42 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 - United Kingdom (2013). Energy Act 2013, Explanatory Notes, Chapter 2: Contracts for difference. legislation.gov.uk. <https://www.legislation.gov.uk/ukpga/2013/32/notes/division/2/2/2?view=plain> [opened]
 
 <!-- finance-formulas:end -->
+
+## Choosing among policies and sharing out their limits (market simulation)
+
+`backend/app/market/policy_choice`, with the rules read in `exchange/policy_rules.py`. A policy here is a block of instruments. Nothing in this section runs where every policy of the set is mandatory.
+
+**Combinations.** $A$: automatic policies with a row for the project, in the order of the list, $C$: chosen ones, $F$: forbidden pairs, $m$: most policies of a project (none = $\infty$), $R$: automatic policies that have refused it.
+
+$$ g(R) = \text{the greedy pick from } A \setminus R:\ a \text{ joins if } |g| < m \text{ and } \{a, b\} \notin F\ \forall b \in g, \qquad
+\mathcal{O}(R) = \{\, g(R) \cup S : S \subseteq C,\ |g(R) \cup S| \le m,\ \text{no pair in } F \,\} $$
+
+ASCII: `g = automatic ones, taken in order while they fit; options = g with every set of chosen ones that keeps the number and has no forbidden pair`
+
+With $R = \emptyset$ these are open at once; the others only after the refusals. Without pairs, $n$ policies that are not mandatory give at most $\sum_{k \le m} \binom{n}{k}$ combinations, $2^n$ without $m$: each more policy
+doubles them, $m = 2$ gives $1 + n(n+1)/2$. The finance is solved once for each different set of terms, so equal projects and combinations with the same terms cost nothing more. Measured here for one project with stated
+loan terms: 16 combinations 0.2 s, 64 in 0.8 s, 256 in 2.8 s (about 11 ms each); with `loan_terms` from risk about 35 ms each. There is no cap: the check before a run says how many there are.
+
+**What a selection uses.** Per MW of project $i$ and policy $p$, from the finance of its combination: $c_{ip}(y)$ cost in year $y$ (currency/MW), $e_{ip}$ energy reached in the first year of operation (MWh/MW). $D$: year of the decision, $q$: MW.
+
+$$ \text{MW: } \sum_i q_i \le L^{MW}_p(D), \qquad \text{MWh: } \sum_i e_{ip} q_i \le L^{MWh}_p(D) $$
+
+$$ \text{commitment: } \sum_i q_i \sum_y c_{ip}(y) \le L^{cost}_p(D), \qquad \text{spending: } \sum_i q_i\, c_{ip}(y) \le L^{cost}_p(y) - B_p(y)\ \ \forall y \ge D $$
+
+ASCII: `commitment: sum q*(all payments) <= limit of the year; spending: sum q*payment(y) <= limit(y) - promised before(y), for every year y that has a limit`
+
+$L_p(y)$: limit stated for year $y$, $B_p(y)$: payments promised in earlier years (`state_award_costs`). With carry-over a year has $L_p(y) + \ell_p(y-1)$, where $\ell_p$ is what was left; for spending the sum of payments up to each year is
+held against the sum of the limits up to it. A year without a limit passes $\ell_p$ on. The costs are those expected at the decision: the subsidy and public connection cost at start-up, the support $s \cdot$ balance of each year, the
+policy loan as the money lent (repayments are not netted), the guarantee as the mean loss, a CfD, a capacity contract and certificates as what their payer pays, income of the payer not netted. `base_rate`, `foreign_capital` and `carbon_price` have no cost here.
+
+**Sharing out.** `bids` and `priority`: down the list, lowest number first, ties by the order of the decisions; what fits whole is taken, what does not is refused, and the next is tried. `pro_rata`, with $q_i$ asked and $u_{ik}$ the use of limit $k$ per MW:
+
+$$ x_i = \lambda_i q_i, \qquad \lambda = \min_k \frac{L_k - \sum_{i\ stopped} u_{ik} x_i}{\sum_{i\ running} u_{ik} q_i} $$
+
+ASCII: `raise one share for all until a limit is full; those that use it stop there, the others go on`
+
+Money and energy are linear in MW: the finance of a project is not solved again for the MW after a cut. A request that is refused, or gets less than its `least_mw`, goes to its next choice and all are shared out again, so the
+number of rounds is at most the number of choices. A request with several limited policies gets the least any of them gives; what the others then have left is not shared out again. At the end a request moves up to a better choice where that fits whole beside all others.
 
 ## One day of the market simulation
 

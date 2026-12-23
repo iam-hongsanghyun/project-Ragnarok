@@ -1,0 +1,11 @@
+"""How companies choose among the policies of a set: the combinations a project may have, the finance of each, and who gets what where a year has limits.
+
+What the user states is read by :mod:`..exchange.policy_rules`. :func:`offer` and :func:`settle` are called by the clock in the yearly step, before and after the
+companies decide; :func:`describe` is the same for one project outside a run.
+"""
+
+from .check import problems
+from .options import Match, Matcher, Option, describe, evaluate, options
+from .step import APPLY, STATES, Settled, active, offer, settle
+
+__all__ = ["APPLY", "STATES", "Match", "Matcher", "Option", "Settled", "active", "describe", "evaluate", "offer", "options", "problems", "settle"]

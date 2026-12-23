@@ -70,6 +70,13 @@ class History:
 
     def __init__(self, tables: Tables) -> None:
         self.tables = tables
+        self._found: dict[Any, Any] = {}
+
+    def once(self, key: tuple[Any, ...], work: Callable[[], Any]) -> Any:
+        """The answer of ``work``, found once for a key that names everything it depends on besides these tables."""
+        if key not in self._found:
+            self._found[key] = work()
+        return self._found[key]
 
     @cached_property
     def _prices(self) -> dict[tuple[str, str, int], dict[str, float]]:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Collection, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ..exchange import OUTSIDE, ExchangeError, Row, Tables, check, is_blank
@@ -29,6 +29,7 @@ from ..exchange.policy_reach import (
     standing,
     year_for,
 )
+from ..exchange.policy_rules import MANDATORY
 from .cashflow import Loan, Terms
 from .risk import Rate, Risk
 
@@ -138,6 +139,10 @@ class Case:
     against: str = ""
     #: Capacity it would have; blank = ``max_mw``. It matters for contracts of a stated quantity.
     mw: float | None = None
+    #: The policies it has besides the mandatory ones, where the set says how each applies; ``None`` = those it gets automatically.
+    taken: frozenset[str] | None = None
+    #: The year it was selected in, whose rows it keeps for ``taken``; ``None`` = ``year``.
+    selected: int | None = None
 
     @property
     def name(self) -> str:
@@ -201,7 +206,15 @@ def _rows_of_policy(case: Case, policy: str) -> dict[str, Cells]:
         if c.row["instrument"] == EQUITY_RETURN:
             raise c.stop("equity_return is no policy: policies are compared at the same required return of equity")
     reach = Reach(case.tables)
-    found = {i: row_for(case, rows, i, reach) for i in dict.fromkeys(str(c.row["instrument"]) for c in rows)}
+    rules, names = reach.rules(policy), list(dict.fromkeys(str(c.row["instrument"]) for c in rows))
+    if not rules.active:
+        found = {i: row_for(case, rows, i, reach) for i in names}
+    else:
+        own = policy == case.policy and case.taken is not None
+        taken = case.taken if own and case.taken is not None else reach.taken(policy, case.subject(), case.year)
+        kept = replace(case, year=case.selected) if own and case.selected is not None else case
+        asked = {i: rules.applies(lever(i)) != MANDATORY for i in names}
+        found = {i: row_for(kept if asked[i] else case, rows, i, reach) for i in names if not asked[i] or lever(i) in taken}
     out = {i: c for i, c in found.items() if c}
     for name, missing in lacking_parts(case, out).items():
         given = next(i for i in out if lever(i) == name)
@@ -217,7 +230,7 @@ def switched_on(tables: Tables, policy: str) -> list[Cells]:
 def row_for(case: Case, rows: list[Cells], instrument: str, reach: Reach | None = None) -> Cells | None:
     """The row of an instrument that holds for the project in the year of the decision (:mod:`..exchange.policy_reach`)."""
     mine = {c.number: c for c in rows if str(c.row["instrument"]) == instrument}
-    held = (reach or Reach(case.tables)).winner([(i, c.row) for i, c in mine.items()], case.subject(), case.year)
+    held = (reach or Reach(case.tables)).first([(i, c.row) for i, c in mine.items()], case.subject(), case.year)
     return None if held is None else mine[held.number]
 
 

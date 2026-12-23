@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 
 from ..exchange import Row, Tables, is_blank
+from ..exchange.policy_rules import awards
 from .assets import (
     ASSETS,
     LOANS,
@@ -75,7 +76,7 @@ def run(tables: Tables, step: Row) -> Tables:
     build(tables, step, assets, year)
     begun = start_building(tables, assets, year)
     now = {**tables, ASSETS: assets}
-    history = History(now)
+    history, selected = History(now), awards(now, policy)
 
     for asset in begun:
         project = find(now, PROJECTS, "project", asset["project"], ASSETS)
@@ -83,7 +84,10 @@ def run(tables: Tables, step: Row) -> Tables:
         # The plant itself is not competition for its own price.
         others = {**now, ASSETS: [a for a in assets if a is not asset]}
         try:
-            found = work_out(Case(others, project, str(asset["actor"]), kind, year, policy, mw=float(asset["mw"])), History(others), date)
+            own = selected.get((str(asset["project"]), str(asset["actor"]), int(asset["decided_year"]))) if selected and not is_blank(asset.get("decided_year")) else None
+            case = Case(others, project, str(asset["actor"]), kind, year, policy, mw=float(asset["mw"]), taken=own,
+                        selected=None if own is None else int(asset["decided_year"]))
+            found = work_out(case, History(others), date)
         except NoAnswer as why:
             raise project.stop(str(why)) from why
         if found.at_expected is None and found.setup.terms.loans:
