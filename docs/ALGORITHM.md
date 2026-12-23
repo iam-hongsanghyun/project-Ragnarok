@@ -1442,3 +1442,71 @@ ASCII: `G = sum(pi*lambda*gamma*b[t-1]/(1+r_b)^t); G_risk = sum((pi*lambda + rho
 at that moment, sized at the expected prices, with every payment to the end; later rates and policies do not change it.
 
 Checked by hand (`backend/tests/test_market_project_finance.py`): 1,000 per MW, 10 MWh/yr, 2 years, half lent for 1 year at 5 %, tax 20 % with refund, $r_e$ 10 %. $605 = 0.88R - 462 + 0.8R + 100$, so $R = 575.60$ and $p^* = 57.56$.
+
+## Optimisation baselines and the three ways (market simulation)
+
+`backend/app/market/market_baseline`. The same system is run three times through the same clock, daily dispatch and ledger; only who decides differs.
+
+| Way | Who decides | What it knows |
+|---|---|---|
+| `whole` | one optimisation of all years to `last_year` | everything that will ever be known |
+| `yearly` | an optimisation made again every year | what is known in that year |
+| `actors` | the actors by their rules | what `seen` holds |
+
+**Decisions.** $b_{p,v}$ and $e_{\ell,v}$ are the MW of project $p$ and of line $\ell$ decided in year $v$; $z_{g,y} \in \{0,1\}$ says whether plant $g$ still stands in year $y$ (a plant closes as a whole).
+
+$$\min \sum_y \beta_y \Big[ \sum_{p,\,v+\ell_p \le y} A_{p,v,y}\,b_{p,v} + \sum_{\ell,\,v+\ell_\ell \le y} A_\ell\,e_{\ell,v} + \sum_g F_g P_g z_{g,y} + \sum_{t \in y} w_t \Big( \sum_g c_{g,t} q_{g,t} + V u_t \Big) \Big]$$
+
+subject to the hourly balance and flow equations of PyPSA and
+
+$$q_{p,t} \le a_{p,t} \sum_{v+\ell_p \le y(t)} b_{p,v}, \qquad q_{g,t} \le a_{g,t} P_g z_{g,y(t)}, \qquad |f_{\ell,t}| \le a_{\ell,t}\Big(S_{\ell,y(t)} + \sum_{v+\ell_\ell \le y(t)} e_{\ell,v}\Big)$$
+
+$$\sum_v b_{p,v} \le \bar B_p, \qquad \sum_{p \in k} b_{p,v} \le M_{k,v}, \qquad \sum_{v+\ell_\ell \le y} e_{\ell,v} \ge \Pi_{\ell,y}, \qquad z_{g,y+1} \le z_{g,y}$$
+
+ASCII: `min sum_y beta*( sum A*b + sum A*e + sum F*P*z + sum_t w*(sum c*q + V*u) )`; `q[p,t] <= a*sum(b decided by y - lead)`; `q[g,t] <= a*P*z`; `|f| <= a*(S + sum e)`;
+`sum_v b <= Bmax`; `sum over limit k of b[.,v] <= M[k,v]`; `sum e >= Pi`; `z[y+1] <= z[y]`
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $\ell_p$, $\ell_\ell$ | years from decision to operation | yr |
+| $A_{p,v,y}$ | yearly cost of a project; only its fixed cost after `life_years` | currency/MW/yr |
+| $A_\ell$ | $I_\ell\, r / (1-(1+r)^{-N}) + F_\ell$ (`capex`, `rate`, `life_years`, `fixed_cost`) | currency/MW/yr |
+| $F_g$, $P_g$ | avoidable fixed cost (`retirement_fixed_cost`, else `fom_cost`), size | currency/MW/yr, MW |
+| $S_{\ell,y}$ | size of a line with what is being built | MW |
+| $\bar B_p$, $M_{k,v}$ | MW left of a project; MW that may still begin under limit $k$ in year $v$, after the plants that wait | MW |
+| $\Pi_{\ell,y}$ | stated line plan up to year $y$ less what is there or being built | MW |
+| $q$, $f$, $u$, $a$ | output, flow, load not served, available share | MW, MW, MW, - |
+| $c$, $V$ | running cost with the carbon price of the run's policy; `shortage_value` | currency/MWh |
+| $w_t$ | hours of the year that a row stands for | h |
+| $\beta_y$ | $(1+r)^{-(y-first)}$ for `whole` (`discount_rate`), 1 for `yearly` | - |
+
+**Cost of a project.** From the project finance part, so the optimiser pays what the cheapest builder needs: $A = (p^* - v\,x_0)\,E / x_0$, with needed price $p^*$, variable cost $v$ (currency/MWh), $E$ the MWh of a MW in a year and
+$x_0$ the money of the start-up day per money of `money_year`. ASCII: `A = (needed_price - var_cost*x0)*E/x0`. A capacity contract is a payment between actors and is not taken off.
+
+**Yearly way.** In year $Y$, for each lead time $L$ in rising order: solve year $Y+L$ with everything of a lead time $\le L$ open. Keep only what has exactly the lead time $L$ and is decided in $Y$: the rest can still be decided later. What is kept is
+fixed in the solves of the longer lead times. Nothing that comes online after `last_year` is decided, in either optimisation. A single solved year does not see later years: this is what `whole` does better.
+
+**Known use.** `RAGNAROK_SimDemandPath` can state the use of a year more than once, with the year from which each value is known. `yearly` uses the latest value known when it decides, `whole` the last one, and the last one is what happens.
+
+**Hours.** `time` = `all` solves every snapshot. With `periods` the stated runs of days are solved in their true hours, and the days of highest use (`peak_days`) are added as periods that stand for themselves:
+
+$$w_t = h_t m_t \frac{H_y - \sum_{peak} h}{\sum_{t \notin peak} h_t m_t}, \qquad w_t = h_t \text{ on an added peak day}, \qquad s_{first-1} := s_{last} \text{ in each period}$$
+
+ASCII: `w = h*m*(H - hours of peak days)/sum(h*m)`; `w = h` on a peak day; storage ends a period as it began it. $h$: hours of a row, $m$: days that a day of the period stands for, $H$: hours of the year, $s$: energy in storage (MWh).
+
+What this loses is reported, not assumed: `all_hours` fixes the decisions, solves every hour, and gives the difference in cost, generation, emissions and load not served. The comparison gives the same difference against what the days of the run did.
+
+**Comparison.** For each year, from what the runs did:
+
+$$S_y = \sum n_t h_t\, q\, c + \sum n_t U + \sum_{old} F P + \sum_{new} A\, b + \sum_\ell A_\ell e + V \sum n_t h_t u, \qquad \Delta^{foresight} = S^{yearly} - S^{whole}, \qquad \Delta^{actors} = S^{actors} - S^{yearly}$$
+
+ASCII: `S = sum n*h*q*c + sum n*U + sum F*P + sum A*b + sum A*e + V*sum n*h*u`. $c$: running cost without any charge of a policy (currency/MWh), $U$: start and no-load cost (currency), $n$: days that a simulated day stands for.
+
+Transfers (carbon payments, taxes, supports, contracts) are not in $S$. A new plant costs the same per MW in every way; a dearer loan of an actor shows in what gets built, not as a cost of the system. The effects are switched on in the order foresight, then
+actors. They act on each other, so another order would share them differently; only their sum does not depend on it. The result says so. In one year `yearly` can be cheaper than `whole`: `whole` is the cheapest over all years together, by the solve's own hours.
+
+**Not in the investment solve:** on/off decisions with their start costs and minimum outputs, ramps, reserves, and limits over a year or month. The days of the run have the first three. A project is a generator, so storage is not a candidate. The reactance of a line does
+not change when it is widened. Plants built from projects do not close before the end.
+
+Checked by hand (`backend/tests/test_market_baseline.py`): a project of 180,485 per MW and year that saves 876,000 is decided two years ahead and once; use that falls from 100 to 10 MW after the decision leaves 40 of 50 MW idle in `yearly` and builds 10 in
+`whole`; a line whose MW saves 350,400 a year is widened by exactly the 40 MW that are short at 90 % of that cost and not at 101 %; without surprises both ways decide the same.

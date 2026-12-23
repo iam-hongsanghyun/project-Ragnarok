@@ -239,6 +239,9 @@ app.include_router(_market_studies_router.router)
 # Market simulation: finance of candidate projects and the effect of policies on it.
 from .market.project_finance import routes as _project_finance_router  # noqa: E402
 app.include_router(_project_finance_router.router)
+# Market simulation: optimisation in the place of the actors, and the three ways side by side.
+from .market.market_baseline import routes as _market_baseline_router  # noqa: E402
+app.include_router(_market_baseline_router.router)
 from .model.piecewise import routes as _piecewise_router  # noqa: E402
 app.include_router(_piecewise_router.router)
 

@@ -1,0 +1,116 @@
+r"""What a new project and a wider line cost in a year. All in money of the projects' own costs (``money_year``, or real).
+
+Algorithm:
+    $$ A_{p,v} = \frac{(p^*_{p,v} - v_p\,x_0)\,E_p}{x_0}, \qquad K_{p,v} = A_{p,v} - F_p, \qquad A_\ell = \frac{I_\ell\,r_\ell}{1 - (1+r_\ell)^{-N_\ell}} + F_\ell $$
+    ASCII: A[p,v] = (needed price - variable cost*x0) * E / x0;  K = A - F;  A[line] = I * r / (1 - (1+r)^-N) + F
+
+    p*: needed price of a decision in year v from the finance part (currency/MWh of the start-up day), v_p: variable cost (currency/MWh), E: MWh that one MW can give a year,
+    x0: money of the start-up day per money of money_year (-), A: yearly cost, K: the part that is there whether the plant runs on or not, F: fixed cost
+    (all currency/MW/yr), I: investment (currency/MW), r: rate (1/yr), N: years.
+
+A capacity contract is a payment between actors, so its income is not taken off the cost. With ``project_cost`` = ``no_policy`` nor is anything a policy pays.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, replace
+
+from ..exchange import Tables, is_blank
+from ..project_finance.cashflow import NoAnswer, needed_price, yearly_cost
+from ..project_finance.inputs import (
+    HOURS,
+    LINES,
+    PROJECTS,
+    Case,
+    Cells,
+    actors_of,
+    policy_rows,
+    rows_of,
+    setup,
+)
+from ..project_finance.outlook import History
+from .assets import PLANTS
+
+_log = logging.getLogger("pypsa.solver")
+
+
+@dataclass(frozen=True)
+class Cost:
+    """Yearly cost of one MW decided in one year, for its cheapest builder."""
+
+    actor: str
+    capital: float  # currency/MW/yr for ``life`` years
+    fixed: float  # currency/MW/yr as long as it stands
+    life: int
+
+    def in_year(self, age: int) -> float:
+        """Cost in the ``age``-th year of operation, counted from 0."""
+        return self.fixed + (self.capital if age < self.life else 0.0)
+
+
+def project_cost(tables: Tables, project: Cells, year: int, policy: str, mw: float | None = None) -> Cost | None:
+    """The cost for a decision of ``year``; ``None`` when the project can give no energy."""
+    energy = HOURS * History(tables).yearly_availability(project)
+    best: Cost | None = None
+    for actor, kind in actors_of(tables, project):
+        case = Case(tables, project, actor, kind, year, policy, mw=mw)
+        terms = replace(setup(case, policy_rows(case), energy).terms, capacity_income=())
+        try:
+            whole = yearly_cost(terms, needed_price(terms)) / float(terms.index(0))
+        except NoAnswer as why:
+            _log.warning("market baseline: %s cannot be built: %s", project.row["project"], why)
+            return None
+        if best is None or whole < best.capital + best.fixed - 1e-9 * abs(whole):
+            best = Cost(actor, whole - terms.fixed_cost, terms.fixed_cost, terms.life)
+    return best
+
+
+def project_costs(tables: Tables, years: list[int], policy: str, size: dict[str, float]) -> dict[tuple[str, int], Cost]:
+    """``(project, year of decision) -> cost`` for the projects with MW left. Years with the same terms are worked out once."""
+    out: dict[tuple[str, int], Cost] = {}
+    for p in rows_of(tables, PROJECTS):
+        name = str(p.row["project"])
+        if size.get(name, 0) <= 0:
+            continue
+        for year in years:
+            found = project_cost(tables, p, year, policy, size[name])
+            if found is None:
+                break
+            out[name, year] = found
+    return out
+
+
+def line_cost(spec: Cells) -> float:
+    """Currency/MW/yr of a wider line."""
+    rate, years = spec.number_in("rate", 0), spec.whole("life_years", 1)
+    capex = spec.number_in("capex", 0)
+    return (capex / years if rate == 0 else capex * rate / (1 - (1 + rate) ** -years)) + spec.number_in("fixed_cost", 0)
+
+
+def lines(tables: Tables) -> dict[str, Cells]:
+    return {str(c.row["line"]): c for c in rows_of(tables, LINES)}
+
+
+def avoidable(tables: Tables, component: str, name: str, needed: bool = True) -> float | None:
+    """Currency/MW/yr that ends when a plant closes: ``retirement_fixed_cost``, else ``fom_cost``.
+
+    ``None``: ``can_retire`` is off or the plant is not in the sheets. A blank cost stops when it is ``needed``, and is ``None`` otherwise.
+    """
+    for c in rows_of(tables, component) if component in PLANTS else []:
+        if str(c.row.get("name")) == name:
+            if str(c.row.get("can_retire", "")).strip().lower() in ("false", "0", "0.0", "no"):
+                return None
+            for column in ("retirement_fixed_cost", "fom_cost"):
+                if not is_blank(c.row.get(column)):
+                    return c.number_in(column, 0)
+            if needed:
+                raise c.stop(f"fom_cost is blank ({name} may retire; write 0 if closing it saves nothing, or can_retire = false)")
+            return None
+    return None
+
+
+def fixed_cost(tables: Tables, component: str, name: str) -> float | None:
+    """``fom_cost`` of a plant (currency/MW/yr); ``None`` when it is blank."""
+    row = next((c for c in rows_of(tables, component) if str(c.row.get("name")) == name), None)
+    return None if row is None or not row.has("fom_cost") else row.number_in("fom_cost", 0)

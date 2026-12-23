@@ -448,6 +448,12 @@ class RagnarokClient:
     async def compare_project_policies(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/market/project-finance/compare", {"sessionId": self.session_id, **req})
 
+    async def decide_market_baseline(self, req: dict[str, Any]) -> Any:
+        return await self._post("/api/market/baseline/decide", {"sessionId": self.session_id, **req})
+
+    async def compare_market_ways(self, req: dict[str, Any]) -> Any:
+        return await self._post("/api/market/baseline/compare", req)
+
     # ── procurement optimizer (CVaR-constrained hedging mix) ───────────────────
     async def flexibility_value(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/procurement/flexibility", req)
