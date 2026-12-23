@@ -11,7 +11,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..exchange import ExchangeError, Row, Tables, is_blank, run_part
+from ..exchange import (
+    WRITES,
+    ExchangeError,
+    Row,
+    Tables,
+    definitions,
+    is_blank,
+    run_part,
+)
 from ..exchange import check as check_table
 from ..exchange.demands import Shapes
 from ..exchange.lookups import market_value, number, window
@@ -26,6 +34,8 @@ _log = logging.getLogger("pypsa_gui.market_clock")
 ACTOR_SHEETS = ("RAGNAROK_SimActors", "RAGNAROK_SimRules", "RAGNAROK_SimRuleValues", "RAGNAROK_SimSites", "RAGNAROK_SimDemands", "RAGNAROK_SimMoves",
                 "RAGNAROK_SimProjects", "RAGNAROK_SimFinance", "RAGNAROK_SimContracts", "RAGNAROK_SimPolicies", "RAGNAROK_SimMarket",
                 "RAGNAROK_SimRuleDocuments")
+#: Results of the dispatch and the ledger that a run keeps for a day.
+_OF_A_DAY = tuple(t for part in ("market_dispatch", "market_ledger") for t in WRITES[part] if definitions()[t]["part"] != "state")
 #: ``(first year, last year) -> prices, dispatch and step`` (the days with their weights): what a finance part looks back at.
 History = Callable[[int, int], Tables]
 
@@ -106,7 +116,10 @@ class Simulation:
         return rows
 
     def _ask(self, tables: Tables, step: Row, more: Tables | None = None) -> Tables:
-        """Ask the actors. They get their sheets, the states, ``step`` and ``seen``, and nothing else.
+        return run_part("actors", self._parts.actors, self._for_actors(tables, step) | (more or {}), step)
+
+    def _for_actors(self, tables: Tables, step: Row) -> Tables:
+        """What the actors get: their sheets, the states, ``step`` and ``seen``, and nothing else.
 
         For a day also its snapshots with their hours, and the bus of each generator; costs and series stay out.
         """
@@ -118,7 +131,7 @@ class Simulation:
             if not seen.first_prices(tables["seen"]):  # still listed, so that the rows of the table keep their numbers
                 given["RAGNAROK_SimRules"] = [r | {"active": False} if (r.get("stage"), r.get("decision")) == ("ST", "demand") else r
                                               for r in given["RAGNAROK_SimRules"]]
-        return run_part("actors", self._parts.actors, given | (more or {}), step)
+        return given
 
     def _check(self, tables: Tables, step: Row, decisions: list[Row], state: dict[str, Any], entry: Entry, ruler: str | None = None) -> list[Row]:
         return answer.check(tables | {"decisions": decisions}, step, decisions, self._of_year(entry.year)[1], state["monthly"], ruler)
@@ -209,17 +222,29 @@ class Simulation:
         return short, found
 
     def _day(self, entry: Entry, state: dict[str, Any], done: Done) -> None:
-        step = step_row(entry, self._run, self._settings)
-        tables = self._tables(entry, state, step)
-        tables["seen"] = self._show(tables, step, entry, state, [])
+        step, tables = self._morning(entry, state)
         if not seen.first_prices(tables["seen"]) and any((r.get("stage"), r.get("decision")) == ("ST", "demand") for r in tables.get("RAGNAROK_SimRules", [])):
             done.notes.append("no price of an earlier day: nobody is asked where to use power, and all demand stays as it is")
         given = self._ask(tables, step)
         decisions = given.get("decisions", [])
+        tables = self._carry_out_day(entry, state, tables, step, decisions, given.get("state_memory", []))
+        state["past"] = seen.record_day(state["past"], tables, step, entry.year)
+        done.results = {"decisions": decisions} | {k: tables[k] for k in ("seen", "demand", *_OF_A_DAY) if k in tables}
+        done.info = figures(tables, step)
+
+    def _morning(self, entry: Entry, state: dict[str, Any]) -> tuple[Row, Tables]:
+        """A day before anyone was asked: its step, and its tables with what is seen."""
+        step = step_row(entry, self._run, self._settings)
+        tables = self._tables(entry, state, step)
+        tables["seen"] = self._show(tables, step, entry, state, [])
+        return step, tables
+
+    def _carry_out_day(self, entry: Entry, state: dict[str, Any], tables: Tables, step: Row, decisions: list[Row], memory: list[Row]) -> Tables:
+        """Check, dispatch and settle a day. The new states go into ``state``; the tables with the results are returned."""
         demand = self._check(tables, step, decisions, state, entry)
         check_table("demand", demand)
-        self._remember(state, tables, given.get("state_memory", []))
-        tables |= {"decisions": decisions + state["standing"], "demand": demand}
+        self._remember(state, tables, memory)
+        tables = tables | {"decisions": decisions + state["standing"], "demand": demand}
         try:
             supply = self._part("market_dispatch", self._parts.dispatch, tables, step, state)
         except ExchangeError as exc:
@@ -230,12 +255,27 @@ class Simulation:
             if name not in supply:
                 raise ExchangeError(f"market_dispatch returned no {name}")
         tables |= supply
-        money = self._part("market_ledger", self._parts.ledger, tables, step, state)
-        tables["ledger"] = money["ledger"]
-        state["past"] = seen.record_day(state["past"], tables, step, entry.year)
-        results = {k: v for k, v in (supply | money).items() if k not in state_tables()}
-        done.results = {"decisions": decisions, "seen": tables["seen"], "demand": demand} | results
-        done.info = _figures(tables, step)
+        return tables | self._part("market_ledger", self._parts.ledger, tables, step, state)
+
+    # one day again and again, for whoever compares sets of decisions
+
+    def ask_day(self) -> Tables:
+        """What the actors get for the next step, which is a day. Nothing is decided and the state stays."""
+        step, tables = self._morning(self._next_day(), self.state)
+        return self._for_actors(tables, step)
+
+    def try_day(self, decisions: list[Row]) -> Tables:
+        """The next day as it would be with these decisions: its tables with ``demand``, dispatch, prices and ledger. The state stays."""
+        entry = self._next_day()
+        state = {**self.state, "tables": dict(self.state["tables"])}
+        step, tables = self._morning(entry, state)
+        return self._carry_out_day(entry, state, tables, step, [d | {"step": step["step"]} for d in decisions], [])
+
+    def _next_day(self) -> Entry:
+        entry = None if self.finished else self.plan[self.state["next"]]
+        if entry is None or entry.stage != "ST":
+            raise ExchangeError("the next step of the plan is no day")
+        return entry
 
     def _year_ends(self, entry: Entry, state: dict[str, Any], done: Done) -> None:
         step = step_row(entry, self._run, self._settings)
@@ -252,7 +292,7 @@ def _short_text(r: Row, still: str = "") -> str:
     return out + (f" ({', '.join(more)})" if more else "")
 
 
-def _figures(tables: Tables, step: Row) -> dict[str, Any]:
+def figures(tables: Tables, step: Row) -> dict[str, Any]:
     """The mean prices of a day by place (blank = the whole system) and its use, to draw a run without reading its rows."""
     hours = dict(window(tables, step))
     total = sum(hours.values())
