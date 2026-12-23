@@ -5,11 +5,12 @@ A planner that minimises cost sees costs. What a policy adds to a cost or takes 
 
 from __future__ import annotations
 
-from ..exchange import Row, Tables, is_blank
+from ..exchange import Row, Tables
+from ..exchange.policy_instruments import acting, entries
+from ..exchange.policy_reach import holds_in
 from ..market_baseline.inputs import SETTINGS, settings_of
-from ..project_finance.inputs import INSTRUMENTS, lever
+from ..project_finance.inputs import lever
 
-POLICIES = "RAGNAROK_SimPolicies"
 #: The yearly cost of a project (LT).
 PROJECT_COST = "the yearly cost of a project"
 #: The cost of running a plant (LT, MT, ST).
@@ -27,15 +28,10 @@ WITHOUT: dict[str, str] = {
 
 
 def chosen(tables: Tables, step: Row) -> list[str]:
-    """The instruments that the policy set of the run states for the years of the step."""
-    name, first, last = step.get("policy"), int(str(step["start"])[:4]), int(str(step["end"])[:4])
-    if is_blank(name):
-        return []
-    out = [
-        lever(str(r["instrument"])) for r in tables.get(POLICIES) or []
-        if str(r["policy"]) == str(name) and (is_blank(r.get("from_year")) or int(r["from_year"]) <= last) and (is_blank(r.get("to_year")) or int(r["to_year"]) >= first)
-    ]
-    return list(dict.fromkeys(out))
+    """The instruments that the policy set of the run has in the years of the step, by the one rule of the sheet: a row that is off is none."""
+    first, last = int(str(step["start"])[:4]), int(str(step["end"])[:4])
+    rows = acting(tables, step.get("policy"))
+    return list(dict.fromkeys(lever(str(r["instrument"])) for i, r in rows if any(holds_in(i, r, y) for y in range(first, last + 1))))
 
 
 def notes(tables: Tables, step: Row, stage: str) -> list[str]:
@@ -52,4 +48,4 @@ def notes(tables: Tables, step: Row, stage: str) -> list[str]:
 
 def covered() -> set[str]:
     """Every instrument that this file knows, as the sheet names them."""
-    return {i for i in INSTRUMENTS if lever(i) in ACTS or lever(i) in WITHOUT}
+    return {i for i in entries() if lever(i) in ACTS or lever(i) in WITHOUT}

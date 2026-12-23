@@ -22,7 +22,7 @@ import numpy as np
 from .cashflow import CashFlow, price_path
 from .inputs import Setup
 
-PUBLIC, REC_BUYERS = "public", "buyers of certificates"
+PUBLIC = "public"
 
 
 def who_pays(s: Setup, flow: CashFlow, smp: float | None, base: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -77,10 +77,10 @@ def who_pays(s: Setup, flow: CashFlow, smp: float | None, base: dict[str, Any] |
             gap = np.asarray(s.sale.cfd_price) - price_path(s.terms, smp)
             add("cfd", ", ".join(s.sale.cfd_buyers), float((np.asarray(s.sale.cfd) * gap * worth).sum()))
     if s.rec:
-        add("rec_payment", REC_BUYERS, float((s.terms.energy * (1 - np.asarray(s.sale.covered)) * price_path(s.terms, s.rec) * worth).sum()))
-    avoided = next((x["value"] for x in (base or {}).get("items", []) if x["item"] == "rec_payment"), 0.0)
-    if avoided:
-        add("avoided_rec_payment", REC_BUYERS, -avoided)
+        add("rec_payment", s.rec_payer, float((s.terms.energy * (1 - np.asarray(s.sale.covered)) * price_path(s.terms, s.rec) * worth).sum()))
+    for x in (base or {}).get("items", []):
+        if x["item"] == "rec_payment" and x["value"]:
+            add("avoided_rec_payment", x["payer"], -x["value"])
 
     mean = None if missing else sum(x["value"] for x in items)
     risk = s.guaranteed * s.risk_price * balance if s.guaranteed and flow.drawn > 0 and "market" in flow.balances else 0.0

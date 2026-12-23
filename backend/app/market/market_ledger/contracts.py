@@ -8,6 +8,7 @@ import numpy as np
 
 from ..exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
 from ..exchange.lookups import is_named, number, types
+from ..exchange.policy_instruments import closed_contracts
 
 TABLE = "RAGNAROK_SimContracts"
 KINDS = ("tariff", "ppa", "cfd", "capacity", "reduction")
@@ -40,6 +41,8 @@ class Contract:
     cap_mw: float | None
     left_mwh: float | None
     years: int | None = None
+    #: Only a policy opens it, so it is for the plants that the row of the policy holds for.
+    by_policy: bool = False
 
     def buys(self, actor: str, kinds: dict[str, str]) -> bool:
         return is_named(self.buyer, actor, kinds)
@@ -56,18 +59,12 @@ class Contract:
         return out
 
 
-def _closed_by_policy(tables: Tables, policy: object) -> set[str]:
-    """Contracts that only a policy opens (instrument ``long_contract``) and the policy of the run does not."""
-    rows = [r for r in tables.get("RAGNAROK_SimPolicies", []) if r["instrument"] == "long_contract"]
-    return {str(r["value"]) for r in rows} - {str(r["value"]) for r in rows if r["policy"] == policy}
-
-
 def in_force(tables: Tables, year: int, policy: object = None) -> list[Contract]:
     """The contracts that hold in a year, in the order of the table, with what the balances say is left of a yearly quantity.
 
-    A seller that is a type (or ``all``) stands for each actor of it. ``years`` counts from the first year of the plant and is applied plant by plant.
+    A contract that a policy opens has ``by_policy``: which plants it is for is asked plant by plant. A seller that is a type (or ``all``) stands for each actor of it. ``years`` counts from the first year of the plant and is applied plant by plant.
     """
-    kinds, closed = types(tables), _closed_by_policy(tables, policy)
+    kinds, closed, offered = types(tables), closed_contracts(tables, policy), closed_contracts(tables)
     left = {r["contract"]: r for r in tables.get("state_balances", [])}
     out = []
     for i, r in enumerate(tables.get(TABLE, []), start=1):
@@ -96,7 +93,7 @@ def in_force(tables: Tables, year: int, policy: object = None) -> list[Contract]
             raise ExchangeError(f"{TABLE}, row {i}: a price per MW and year needs a quantity in MW")
         years = None if is_blank(r.get("years")) else int(number(TABLE, i, r, "years"))
         one = Contract(i, r["contract"], r["kind"], r["seller"], r["buyer"], None if is_blank(r.get("subject")) else r["subject"],
-                       number(TABLE, i, r, "price"), price_unit == "MW/year", cap, yearly, years)
+                       number(TABLE, i, r, "price"), price_unit == "MW/year", cap, yearly, years, str(r["contract"]) in offered)
         sellers = [r["seller"]] if r["seller"] in kinds or r["seller"] == OUTSIDE else [a for a, t in kinds.items() if r["seller"] in (t, "all")]
         if not sellers:
             raise ExchangeError(f"{TABLE}, row {i}: seller {r['seller']!r} is neither an actor nor a type")

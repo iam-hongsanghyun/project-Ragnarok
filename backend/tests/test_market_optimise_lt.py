@@ -7,10 +7,10 @@ from typing import Any
 import pytest
 
 from backend.app.market.exchange import ExchangeError, Row, Tables
+from backend.app.market.exchange.policy_instruments import entries
 from backend.app.market.market_baseline import decide_year
 from backend.app.market.market_optimise import lt, notes, policy
 from backend.app.market.market_optimise.lt import of_year
-from backend.app.market.project_finance.inputs import INSTRUMENTS
 from backend.tests.test_market_baseline import path, project, settings, step, system
 
 
@@ -65,7 +65,7 @@ def _policy(*rows: tuple[str, Any, str]) -> list[Row]:
 
 
 def test_every_instrument_is_known_to_act_or_not() -> None:
-    assert policy.covered() == set(INSTRUMENTS)
+    assert policy.covered() == set(entries())
     assert not set(policy.ACTS) & set(policy.WITHOUT)
 
 
@@ -76,7 +76,7 @@ def test_a_subsidy_and_a_carbon_price_move_the_plan_and_a_certificate_does_not()
     assert _builds(lt(helped, step(2030, "P"), "yearly")) == pytest.approx({("new", "2030"): 50})
     priced = dear | {"RAGNAROK_SimPolicies": _policy(("carbon_price", 100, "currency/t")), "carriers": [{"name": "gas", "co2_emissions": 0.5}, {"name": "new", "co2_emissions": 0}]}
     assert _builds(lt(priced, step(2030, "P"), "yearly")) == pytest.approx({("new", "2030"): 50})
-    paid = dear | {"RAGNAROK_SimPolicies": _policy(("rec_price", 500, "currency/MWh"), ("rec_weight", 1, "-"))}
+    paid = dear | {"RAGNAROK_SimPolicies": _policy(("rec_price", 500, "currency/MWh"), ("rec_weight", 1, "-"), ("rec_payer", "C", "actor"))}
     found = lt(paid, step(2030, "P"), "yearly")
     assert _builds(found) == {}
     assert any("rec_income does not act on an optimised LT" in n for n in notes.read(found["state_memory"]))
@@ -86,3 +86,10 @@ def test_a_subsidy_and_a_carbon_price_move_the_plan_and_a_certificate_does_not()
 def test_what_a_policy_pays_is_left_out_when_the_user_says_so() -> None:
     sheets = system(RAGNAROK_SimPolicies=_policy(("investment_subsidy", 0.5, "0-1")), RAGNAROK_SimBaseline=settings(project_cost="no_policy"))
     assert any("project_cost is no_policy" in n for n in notes.read(lt(sheets, step(2030, "P"), "yearly")["state_memory"]))
+
+
+def test_a_row_that_is_off_or_of_other_years_is_no_instrument_of_the_step() -> None:
+    rows = _policy(("rec_price", 500, "currency/MWh"), ("carbon_price", 1, "currency/t"), ("investment_subsidy", 0.5, "0-1"))
+    rows[0]["active"], rows[1]["from_year"] = "no", 2031
+    assert policy.chosen(system(RAGNAROK_SimPolicies=rows), step(2030, "P")) == ["investment_subsidy"]
+    assert policy.chosen(system(RAGNAROK_SimPolicies=rows), _long(2030, 2031, "P")) == ["carbon_price", "investment_subsidy"]

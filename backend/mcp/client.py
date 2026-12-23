@@ -501,6 +501,13 @@ class RagnarokClient:
     async def plan_market_choice(self, kind: str, choice: dict[str, Any]) -> Any:
         return await self._post("/api/market/rules/plan", {"sessionId": self.session_id, "kind": kind, "choice": choice})
 
+    # ── market simulation: policy sets ─────────────────────────────────────────
+    async def get_policy_sets(self, policy: str, year: int | None) -> Any:
+        return await self._post("/api/market/policies", {"sessionId": self.session_id, "policy": policy, "year": year})
+
+    async def plan_policy_choice(self, kind: str, choice: dict[str, Any]) -> Any:
+        return await self._post("/api/market/policies/plan", {"sessionId": self.session_id, "kind": kind, "choice": choice})
+
     # ── market simulation: the offers of a day as a game ───────────────────────
     async def check_market_game(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/market/games/check", {"sessionId": self.session_id, **req})
@@ -529,6 +536,9 @@ class RagnarokClient:
     # ── market simulation: one day of dispatch ─────────────────────────────────
     async def try_market_day(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/market/dispatch", {"sessionId": self.session_id, **req})
+
+    async def price_outlook(self, req: dict[str, Any]) -> Any:
+        return await self._request("POST", "/api/market/price-outlook", json={"sessionId": self.session_id, **req}, timeout=self._until_done())
 
     async def decide_market_baseline(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/market/baseline/decide", {"sessionId": self.session_id, **req})

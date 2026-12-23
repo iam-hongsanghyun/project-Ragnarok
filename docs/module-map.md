@@ -101,9 +101,11 @@ backend/app/
     market_pasa/          whether the decisions of a year or month can serve the load
     market_game/          the offers of a day as a game between companies
     project_finance/      WACC and needed price of a project, loan terms from risk, who pays, formulas and references, projects and lines under construction
+    market_price_outlook/ the price a yearly decision expects from costs, when no daily market has run
     market_baseline/      optimisation in the place of the actors, and the three ways side by side
     market_optimise/      LT, PASA, MT and ST solved for least cost in the place of the simulated ones
     market_rules/         choosing the rules of the market and of each company
+    market_policies/      policy sets: their instruments, which row holds for a project, and edits
     market_ledger/        settlement and the accounts of the actors
   risk/                   where to build and what can go wrong
     physical_risk/        climate damage, finance, outage uplift

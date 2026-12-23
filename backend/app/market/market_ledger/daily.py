@@ -8,11 +8,14 @@ Algorithm:
     ASCII: mean[t] = (sum_g o*m + sum_c k*x) / sum_d P    m: here without what a contract took, x: output the market's buyer took under a ppa at price k (MW)
     q: actual output (MW), m: output without grid limits (MW), h: hours (h), price and running cost c in currency/MWh,
     u: c, price or 0 by the rule ``constrained_on``; the last term only with ``constrained_off`` = ``lost_margin``
+    Certificates of the policy, on what is sold in the market and no contract covers:
+    $$C_g = w_g P^{REC}_g \\sum_t h_t\\max(\\min(q_{g,t}, m_{g,t}) - x_{g,t}, 0)$$
+    ASCII: C[g] = weight * P_rec * sum_t h * max(min(q,m) - x, 0)    x: output under a ppa or a cfd (MW), P_rec in currency/MWh, weight without a unit
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -29,6 +32,15 @@ from ..exchange.lookups import (
     window,
 )
 from ..exchange.market_names import choices
+from ..exchange.policy_instruments import acting
+from ..exchange.policy_reach import (
+    Certificates,
+    Reach,
+    Subject,
+    acts_on,
+    name_of,
+    year_for,
+)
 from .book import Book, accounts_after
 from .contracts import Contract, balances_after, in_force
 
@@ -52,6 +64,8 @@ class _Supply:
     online: int | None = None
     commitment: float = 0.0
     offer: Hours | None = None
+    #: Output that a cfd covers. It is still settled at the market price, and the contract price is its whole income.
+    cfd_mw: Hours | float = 0.0
 
 
 @dataclass
@@ -84,9 +98,32 @@ class _Day:
         self._mean_offer: Hours | None = None
         self.sites = {r["site"]: r for r in tables.get("RAGNAROK_SimSites", [])}
         self.demands = {r["demand"]: (i, r) for i, r in enumerate(tables.get("RAGNAROK_SimDemands", []), start=1)}
+        self._plants, self._states = Plants(tables), {r["asset"]: r for r in tables.get("state_assets", [])}
+        self._reach, self._long, self._opened = Reach(tables), acting(tables, step.get("policy"), "long_contract"), dict[str, str | None]()
+        self._certificates = Certificates(tables, step.get("policy"))
         self._prices = self._read_prices()
         self.uses = self._read_uses()
         self.supplies = self._read_supplies()
+
+    def opened(self, s: _Supply) -> str | None:
+        """The contract that the policy of the run opens for a plant (:mod:`...exchange.policy_reach`)."""
+        if s.name not in self._opened:
+            held = self._reach.winner(self._long, *self._as_target(s, "long_contract"))
+            self._opened[s.name] = None if held is None else str(held.row["value"])
+        return self._opened[s.name]
+
+    def _as_target(self, s: _Supply, instrument: str) -> tuple[Subject, int]:
+        """A plant as a row of a policy can name it, and the year that counts for it."""
+        decided = self._states[s.name].get("decided_year")
+        carrier = name_of(self._plants.get(s.name, "dispatch").values.get("carrier"))
+        return (Subject(s.name, s.project or "", s.actor, str(self.kinds.get(s.actor, "")), carrier, s.bus),
+                year_for(instrument, None if is_blank(decided) else int(decided), self.year))
+
+    def certificates(self, s: _Supply) -> tuple[float, str] | None:
+        """What a MWh of a plant earns by certificates (currency/MWh) and who pays it."""
+        if not self._certificates or s.is_reduction or not acts_on("rec_price", str(self._states[s.name]["component"])):
+            return None
+        return self._certificates.of(*self._as_target(s, "rec_price"))
 
     def _slot(self, table: str, i: int, row: Row) -> int:
         slot = self.at.get(str(row["snapshot"]))
@@ -156,12 +193,11 @@ class _Day:
         return list(found.values())
 
     def _read_supplies(self) -> list[_Supply]:
-        plants, n = Plants(self.tables), len(self.labels)
+        plants, n = self._plants, len(self.labels)
         rows: dict[str, tuple[Hours, Hours, Hours]] = {}
         stated: dict[str, Hours] = {}
         offers: dict[str, Hours] = {}
         commitment: dict[str, float] = {}
-        states = {r["asset"]: r for r in self.tables.get("state_assets", [])}
         for i, r in enumerate(self.tables.get("dispatch", []), start=1):
             arrays = rows.setdefault(r["asset"], (np.zeros(n), np.zeros(n), np.zeros(n)))
             for array, column in zip(arrays, ("mw", "market_mw", "available_mw")):
@@ -190,7 +226,7 @@ class _Day:
                 cost = np.nan_to_num(cost)
             else:
                 cost = np.array([plants.running_cost(plant, t) if np.isnan(c) else c for t, c in zip(self.labels, cost)])
-            project, online = plants.project(name), states[name].get("online_year")
+            project, online = plants.project(name), self._states[name].get("online_year")
             out.append(_Supply(name, plant.actor, plant.bus, actual, market, available, np.minimum(actual, market), cost, False,
                                project[1]["project"] if project else None, None if is_blank(online) else int(online), commitment[name], offers.get(name)))
         return out
@@ -231,6 +267,7 @@ def settle(tables: Tables, step: Row) -> Tables:
             if contract.kind == kind:
                 act(day, book, contract)
     _market(day, book)
+    _certificates(day, book)
     _moves(day, book)
     ledger = book.rows()
     return {"ledger": ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": balances_after(tables, contracts, day.year)}
@@ -244,8 +281,10 @@ def _share(parts: list[Hours], taken: Hours) -> list[Hours]:
 
 
 def _sold_by(day: _Day, c: Contract, *, reductions: bool = False) -> list[_Supply]:
-    """The assets of the seller the contract is about."""
+    """The assets of the seller the contract is about; of a contract that a policy opens those that its row holds for."""
     found = [s for s in day.supplies if s.is_reduction == reductions and s.actor == c.seller and c.subject in (None, s.name, s.project or s.name)]
+    if c.by_policy and not reductions:
+        found = [s for s in found if day.opened(s) == c.name]
     if c.years is None:
         return found
     for s in found:
@@ -324,17 +363,27 @@ def _cfd(day: _Day, book: Book, c: Contract) -> None:
     if c.per_mw_year:
         raise ExchangeError(f"RAGNAROK_SimContracts, row {c.index}: a cfd has a price per MWh")
     buyer = _one_buyer(day, c)
+    supplies: list[_Supply] = []
     if c.subject in day.demands:
         legs = [(u.bus, u.total) for u in day.uses if u.demand == c.subject]
     else:
-        legs = [(s.bus, np.maximum(s.actual, 0)) for s in _sold_by(day, c)]
+        supplies = _sold_by(day, c)
+        legs = [(s.bus, np.maximum(s.actual, 0)) for s in supplies]
+        if c.by_policy and not legs and _sold_by(day, replace(c, by_policy=False)):
+            return  # there are plants it could be for, and the policy opens it for none of them
     if c.cap_mw is not None:  # a fixed quantity does not depend on the output
         buses = {bus for bus, _ in legs}
         if day.zonal and len(buses) != 1:
             raise ExchangeError(f"RAGNAROK_SimContracts, row {c.index}: subject must name one asset, because prices differ by bus")
+        output = [mw for _, mw in legs]
+        for s, part in zip(supplies, _share(output, np.minimum(sum(output, np.zeros(len(day.labels))), c.cap_mw))):
+            s.cfd_mw = s.cfd_mw + part
         legs = [(buses.pop() if buses else "", np.full(len(day.labels), c.cap_mw))]
-    for bus, mw in legs:
-        mwh = (mw if c.cap_mw is not None else c.take(mw, day.hours, day.weight)) * day.hours
+    for i, (bus, mw) in enumerate(legs):
+        taken = mw if c.cap_mw is not None else c.take(mw, day.hours, day.weight)
+        if supplies and c.cap_mw is None:
+            supplies[i].cfd_mw = supplies[i].cfd_mw + taken
+        mwh = taken * day.hours
         book.pay(buyer, c.seller, "cfd", c.name, float((mwh * (c.price - day.price(bus))).sum()), float(mwh.sum()))
 
 
@@ -393,6 +442,14 @@ def _market(day: _Day, book: Book) -> None:
     for u in day.uses:
         mwh = u.open_mw * day.hours
         book.pay(u.actor, day.pool, "energy", u.demand, float((mwh * day.charged(u.bus)).sum()), float(mwh.sum()))
+
+
+def _certificates(day: _Day, book: Book) -> None:
+    """Certificates of the policy for what a plant sold in the market without a contract. A contract price is the whole income of its energy."""
+    for s in day.supplies:
+        if (paid := day.certificates(s)) is not None:
+            mwh = float((np.maximum(s.open_mw - s.cfd_mw, 0) * day.hours).sum())
+            book.pay(paid[1], s.actor, "certificates", s.name, mwh * paid[0], mwh)
 
 
 def _moves(day: _Day, book: Book) -> None:

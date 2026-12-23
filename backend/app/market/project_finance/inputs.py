@@ -8,6 +8,27 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..exchange import OUTSIDE, ExchangeError, Row, Tables, check, is_blank
+from ..exchange.policy_instruments import (
+    EQUITY_RETURN,
+    acting,
+    blocks,
+    closed_contracts,
+    entries,
+    entry,
+    limits,
+    needed,
+    rows_of_set,
+    unit_of,
+)
+from ..exchange.policy_reach import (
+    Certificates,
+    Reach,
+    Subject,
+    acts_on,
+    name_of,
+    standing,
+    year_for,
+)
 from .cashflow import Loan, Terms
 from .risk import Rate, Risk
 
@@ -20,52 +41,10 @@ READS = (ACTORS, PROJECTS, FINANCE, CONTRACTS, POLICIES, MARKET, OUTLOOKS, OUTLO
 GRID = ("lines", "links", "transformers")
 HOURS = 8760.0
 
-#: What each policy instrument is stated in. ``guarantee`` is the share of the loan that is guaranteed.
-INSTRUMENTS: dict[str, tuple[str, ...]] = {
-    "investment_subsidy": ("currency/MW", "0-1"),
-    "public_connection": ("currency/MW", "0-1"),
-    "interest_support": ("0-1",),
-    "policy_loan_share": ("0-1",),
-    "policy_loan_rate": ("0-1",),
-    "policy_loan_tenor": ("year",),
-    "policy_loan_lender": ("actor",),
-    "guarantee": ("0-1",),
-    "guarantee_spread": ("0-1",),
-    "guarantee_dscr": ("-",),
-    "guarantee_default": ("0-1",),
-    "guarantee_loss": ("0-1",),
-    "guarantee_risk_price": ("0-1",),
-    "guarantee_fee": ("0-1",),
-    "foreign_share": ("0-1",),
-    "foreign_rate": ("0-1",),
-    "hedging_cost": ("0-1",),
-    "rec_price": ("currency/MWh",),
-    "rec_weight": ("-",),
-    "long_contract": ("contract",),
-    "base_rate": ("0-1",),
-    "carbon_price": ("currency/t",),
-}
-#: Instruments that only mean something together.
-SETS: dict[str, tuple[str, ...]] = {
-    "policy_loan": ("policy_loan_share", "policy_loan_rate", "policy_loan_tenor"),
-    "guarantee": ("guarantee", "guarantee_spread", "guarantee_dscr", "guarantee_default", "guarantee_loss", "guarantee_risk_price"),
-    "foreign_capital": ("foreign_share", "foreign_rate", "hedging_cost"),
-    "rec_income": ("rec_price", "rec_weight"),
-}
-#: Under ``loan_terms = from_risk`` the rest of the guarantee follows from risk.
-_GUARANTEE_FROM_RISK = ("guarantee", "guarantee_risk_price")
-_RATES = {"interest_support", "policy_loan_rate", "guarantee_spread", "base_rate", "guarantee_fee", "foreign_rate", "hedging_cost"}
-_WORDS = {"통화": "currency", "원": "currency", "년": "year", "yr": "year", "주체": "actor", "계약": "contract", "tco2": "t"}
-
 
 def lever(instrument: str) -> str:
     """The policy instrument a row belongs to: ``policy_loan_rate`` is a part of ``policy_loan``."""
-    return next((name for name, parts in SETS.items() if instrument in parts or instrument.startswith(f"{name}_")), instrument)
-
-
-def unit_of(text: Any) -> str:
-    """A unit in one spelling: ``통화/MW/년`` and ``currency/MW/yr`` are the same."""
-    return "/".join(_WORDS.get(w.strip().lower(), w.strip()) for w in str(text).split("/"))
+    return entries()[instrument]["block"] if instrument in entries() else instrument
 
 
 @dataclass(frozen=True)
@@ -176,6 +155,11 @@ class Case:
             raise self.project.stop("max_mw is 0; it must be more")
         return size
 
+    def subject(self) -> Subject:
+        """The project as a row of a policy can name it."""
+        row = self.project.row
+        return Subject(project=self.name, actor=self.actor, type=self.actor_type, carrier=name_of(row.get("carrier")), bus=name_of(row.get("bus")))
+
     def places(self) -> list[Collection[str]]:
         """From narrow to wide: project, actor, type, carrier, all."""
         return [{self.name}, {self.actor}, {self.actor_type}, {str(self.project.row["carrier"])}, {"all"}]
@@ -210,23 +194,42 @@ def policy_rows(case: Case) -> dict[str, Cells]:
 def _rows_of_policy(case: Case, policy: str) -> dict[str, Cells]:
     if not policy:
         return {}
-    rows = [c for c in rows_of(case.tables, POLICIES) if str(c.row["policy"]) == policy]
-    if not rows:
+    if not rows_of_set(case.tables, policy):
         raise ExchangeError(f"{POLICIES}: no row with policy {policy!r}. Leave the policy blank for the case without one")
-    out: dict[str, Cells] = {}
-    for instrument in dict.fromkeys(str(c.row["instrument"]) for c in rows):
-        if instrument == "equity_return":
-            raise next(c for c in rows if c.row["instrument"] == instrument).stop("equity_return is no policy: policies are compared at the same required return of equity")
-        found = narrowest([c for c in rows if str(c.row["instrument"]) == instrument and in_years(c, case.year)], case.places())
-        if found:
-            out[instrument] = found
-    for name, parts in SETS.items():
-        given = [i for i in out if lever(i) == name]
-        if name == "guarantee" and given and follows_risk(finance_row(case)):
-            parts = _GUARANTEE_FROM_RISK
-        missing = [p for p in parts if p not in out]
-        if given and missing:
-            raise ExchangeError(f"{POLICIES}: policy {policy!r} has {given[0]} for {case.name} but no row for {', '.join(missing)}")
+    rows = switched_on(case.tables, policy)
+    for c in rows:
+        if c.row["instrument"] == EQUITY_RETURN:
+            raise c.stop("equity_return is no policy: policies are compared at the same required return of equity")
+    reach = Reach(case.tables)
+    found = {i: row_for(case, rows, i, reach) for i in dict.fromkeys(str(c.row["instrument"]) for c in rows)}
+    out = {i: c for i, c in found.items() if c}
+    for name, missing in lacking_parts(case, out).items():
+        given = next(i for i in out if lever(i) == name)
+        raise ExchangeError(f"{POLICIES}: policy {policy!r} has {given} for {case.name} but no row for {', '.join(missing)}")
+    return out
+
+
+def switched_on(tables: Tables, policy: str) -> list[Cells]:
+    """The rows of a policy set that act."""
+    return [Cells(POLICIES, i, r) for i, r in acting(tables, policy)]
+
+
+def row_for(case: Case, rows: list[Cells], instrument: str, reach: Reach | None = None) -> Cells | None:
+    """The row of an instrument that holds for the project in the year of the decision (:mod:`..exchange.policy_reach`)."""
+    mine = {c.number: c for c in rows if str(c.row["instrument"]) == instrument}
+    held = (reach or Reach(case.tables)).winner([(i, c.row) for i, c in mine.items()], case.subject(), case.year)
+    return None if held is None else mine[held.number]
+
+
+def lacking_parts(case: Case, found: dict[str, Cells]) -> dict[str, list[str]]:
+    """Block -> what it still needs for the project, of the blocks that have a row for it."""
+    out: dict[str, list[str]] = {}
+    for name in dict.fromkeys(lever(i) for i in found if i in entries()):
+        parts = blocks()[name]
+        # only where a row can be missing does the finance row matter
+        from_risk = any(entry(p)["need"] == "stated" for p in parts) and follows_risk(finance_row(case))
+        if missing := [p for p in needed(name, from_risk) if p not in found]:
+            out[name] = missing
     return out
 
 
@@ -235,16 +238,17 @@ def follows_risk(finance: Cells) -> bool:
     return finance.has("loan_terms") and finance.text("loan_terms", ("stated", "from_risk")) == "from_risk"
 
 
-def _value(rows: dict[str, Cells], instrument: str, terms: str, low: float | None = 0, high: float | None = None) -> float | None:
-    c = rows.get(instrument)
+def value_of(rows: dict[str, Cells], instrument: str, terms: str) -> float | None:
+    """The number an instrument has for the project, in the unit of its row; ``None``: no row holds. Its unit, limits and ``terms`` are checked."""
+    known, c = entry(instrument), rows.get(instrument)
     if c is None:
         return None
     unit = unit_of(c.text("unit"))
-    if unit not in INSTRUMENTS[instrument]:
-        raise c.stop(f"unit of {instrument} is {c.row['unit']!r}; it can be {', '.join(INSTRUMENTS[instrument])}")
-    if instrument in _RATES:
+    if unit not in known["units"]:
+        raise c.stop(f"unit of {instrument} is {c.row['unit']!r}; it can be {', '.join(known['units'])}")
+    if known.get("rate"):
         same_terms(c, terms)
-    return c.number_in("value", low, 1 if unit == "0-1" and high is None else high)
+    return c.number_in("value", *limits(instrument, unit))
 
 
 def same_terms(c: Cells, terms: str) -> None:
@@ -253,8 +257,8 @@ def same_terms(c: Cells, terms: str) -> None:
 
 
 def contracts_offered_by_policy(tables: Tables) -> set[str]:
-    """Contracts that some policy opens (``long_contract``). They are in force only under a policy that names them."""
-    return {str(c.row["value"]) for c in rows_of(tables, POLICIES) if c.row["instrument"] == "long_contract"}
+    """Contracts that some policy opens (``long_contract``), also by a row that is off. They are in force only under a policy that names them."""
+    return closed_contracts(tables)
 
 
 @dataclass(frozen=True)
@@ -368,8 +372,10 @@ class Setup:
     fee: float = 0.0  # guarantee fee on the domestic market loan (1/yr)
     foreign_share: float = 0.0  # of the market loan
     public_connection: float = 0.0  # connection cost paid by the public (currency/MW)
-    rec: float = 0.0  # income from certificates, weight x price (currency/MWh)
+    rec: float = 0.0  # income from certificates, weight x price, per MWh that is paid for (currency/MWh)
+    rec_payer: str = OUTSIDE
     payer_rate: float | None = None  # discount rate of who pays (1/yr); None = not stated
+    carbon_price: float = 0.0  # of the policy, in the variable cost (currency/t)
     #: What the loan terms follow from; ``None`` = they are stated, or there is no loan.
     risk: Risk | None = None
 
@@ -378,7 +384,7 @@ def _subsidy(rows: dict[str, Cells], gross: float) -> float:
     c = rows.get("investment_subsidy")
     if c is None:
         return 0.0
-    value = _value(rows, "investment_subsidy", "", 0)
+    value = value_of(rows, "investment_subsidy", "")
     assert value is not None
     amount = value * gross if unit_of(c.row["unit"]) == "0-1" else value
     if amount > gross:
@@ -390,7 +396,7 @@ def _public_connection(rows: dict[str, Cells], connection: float) -> float:
     c = rows.get("public_connection")
     if c is None:
         return 0.0
-    value = _value(rows, "public_connection", "", 0)
+    value = value_of(rows, "public_connection", "")
     assert value is not None
     amount = value * connection if unit_of(c.row["unit"]) == "0-1" else value
     if amount > connection:
@@ -398,9 +404,23 @@ def _public_connection(rows: dict[str, Cells], connection: float) -> float:
     return amount
 
 
+def lacking_certificates(tables: Tables, policy: str, year: int) -> list[str]:
+    """Why the certificates of a policy cannot be paid in a year, to a plant that stands or to a project decided then: each reason once, with one it is about."""
+    rows = Certificates(tables, policy)
+    if not rows:
+        return []
+    subjects = [(s, year_for("rec_price", decided, year)) for s, sheet, decided in standing(tables) if acts_on("rec_price", sheet)]
+    subjects += [(Case(tables, p, actor, kind, year).subject(), year) for p in rows_of(tables, PROJECTS) for actor, kind in actors_of(tables, p)]
+    out: dict[str, str] = {}
+    for s, at in subjects:
+        if why := rows.fault(rows.held(s, at)):
+            out.setdefault(why, f"{why} ({s})")
+    return list(out.values())
+
+
 def rec_income(rows: dict[str, Cells]) -> float:
     """Income from certificates per MWh sold in the market: weight x price (currency/MWh)."""
-    return (_value(rows, "rec_price", "") or 0.0) * (_value(rows, "rec_weight", "") or 0.0)
+    return (value_of(rows, "rec_price", "") or 0.0) * (value_of(rows, "rec_weight", "") or 0.0)
 
 
 def _risk(f: Cells, rows: dict[str, Cells], rate: Rate, guaranteed: float, covered: Collection[float]) -> Risk:
@@ -435,7 +455,7 @@ def _risk(f: Cells, rows: dict[str, Cells], rate: Rate, guaranteed: float, cover
 def variable_cost(case: Case, rows: dict[str, Cells]) -> float:
     """Variable cost with the carbon price of the policy (currency/MWh)."""
     own = case.project.number_in("variable_cost")
-    price = _value(rows, "carbon_price", "", 0)
+    price = value_of(rows, "carbon_price", "")
     return own if price is None else own + price * case.project.number_in("co2", 0, why=f"the carbon price of {case.policy} is for this project")
 
 
@@ -459,17 +479,17 @@ def setup(case: Case, rows: dict[str, Cells], energy: float) -> Setup:
     chosen = rows.get("long_contract")
     if chosen is not None and find(case.tables, CONTRACTS, "contract", chosen.row["value"], POLICIES).row.get("status") == "offered":
         notes.append(f"{chosen.row['value']} is offered and not signed yet, so the policy changes nothing.")
-    support = _value(rows, "interest_support", terms) or 0.0
-    guaranteed = _value(rows, "guarantee", terms) or 0.0
-    policy_share = _value(rows, "policy_loan_share", terms) or 0.0
-    new_base = _value(rows, "base_rate", terms, None)
+    support = value_of(rows, "interest_support", terms) or 0.0
+    guaranteed = value_of(rows, "guarantee", terms) or 0.0
+    policy_share = value_of(rows, "policy_loan_share", terms) or 0.0
+    new_base = value_of(rows, "base_rate", terms)
     base = f.number_in("base_rate") if new_base is None else new_base
     tenor = f.whole("tenor_years", 1)
 
     from_risk = follows_risk(f)
-    fee = _value(rows, "guarantee_fee", terms) or 0.0
-    foreign_share = _value(rows, "foreign_share", terms) or 0.0
-    foreign_rate = (_value(rows, "foreign_rate", terms, None) or 0.0) + (_value(rows, "hedging_cost", terms, None) or 0.0)
+    fee = value_of(rows, "guarantee_fee", terms) or 0.0
+    foreign_share = value_of(rows, "foreign_share", terms) or 0.0
+    foreign_rate = (value_of(rows, "foreign_rate", terms) or 0.0) + (value_of(rows, "hedging_cost", terms) or 0.0)
     dscr = contract_dscr = 1.0
     risk: Risk | None = None
     if not from_risk:
@@ -483,7 +503,7 @@ def setup(case: Case, rows: dict[str, Cells], energy: float) -> Setup:
             dscr = f.number_in("dscr", 1, why="dscr_rule is stated")
             contract_dscr = f.optional("contract_dscr", dscr, 1)
             if "guarantee_dscr" in rows:
-                asked = _value(rows, "guarantee_dscr", terms, 1)
+                asked = value_of(rows, "guarantee_dscr", terms)
                 assert asked is not None
                 dscr, contract_dscr = asked, min(contract_dscr, asked)
         else:
@@ -497,7 +517,7 @@ def setup(case: Case, rows: dict[str, Cells], energy: float) -> Setup:
         debt_energy = p.number_in("debt_energy", 0, why="the project uses debt")
         dscr = contract_dscr = f.number_in("dscr", 1)
         if "guarantee" in rows:
-            guaranteed_dscr, guaranteed_spread = _value(rows, "guarantee_dscr", terms, 1), _value(rows, "guarantee_spread", terms)
+            guaranteed_dscr, guaranteed_spread = value_of(rows, "guarantee_dscr", terms), value_of(rows, "guarantee_spread", terms)
             assert guaranteed_dscr is not None and guaranteed_spread is not None
             dscr = contract_dscr = guaranteed_dscr
             spread = guaranteed_spread
@@ -513,9 +533,9 @@ def setup(case: Case, rows: dict[str, Cells], energy: float) -> Setup:
             raise rows["interest_support"].stop(f"value takes the loan rate below 0: {base:g} + {spread:g} - {support:g}") if support else f.stop("the loan rate is -100% or less")
         loans = (Loan("market", 1 - policy_share, rate, tenor),)
         if policy_share:
-            years, policy_rate = rows["policy_loan_tenor"], _value(rows, "policy_loan_rate", terms)
+            years, policy_rate = rows["policy_loan_tenor"], value_of(rows, "policy_loan_rate", terms)
             assert policy_rate is not None
-            _value(rows, "policy_loan_tenor", terms)
+            value_of(rows, "policy_loan_tenor", terms)
             loans += (Loan("policy", policy_share, policy_rate, years.whole("value", 1)),)
         long = max(x.tenor for x in loans if x.share > 0)
         if long > life:
@@ -552,8 +572,9 @@ def setup(case: Case, rows: dict[str, Cells], energy: float) -> Setup:
         policy_lender = rows["policy_loan_lender"].text("value")
     return Setup(
         terms=result, sale=sale, items=items, base_rate=base, support=support, guaranteed=guaranteed,
-        default_rate=_value(rows, "guarantee_default", terms) or 0.0, loss_share=_value(rows, "guarantee_loss", terms) or 0.0,
-        risk_price=_value(rows, "guarantee_risk_price", terms) or 0.0, lender=lender, policy_lender=policy_lender, notes=tuple(notes),
+        default_rate=value_of(rows, "guarantee_default", terms) or 0.0, loss_share=value_of(rows, "guarantee_loss", terms) or 0.0,
+        risk_price=value_of(rows, "guarantee_risk_price", terms) or 0.0, lender=lender, policy_lender=policy_lender, notes=tuple(notes),
         fee=fee, foreign_share=foreign_share, public_connection=public, rec=rec_income(rows),
-        payer_rate=f.number_in("payer_discount_rate", 0) if f.has("payer_discount_rate") else None, risk=risk,
+        rec_payer=rows["rec_payer"].text("value") if "rec_payer" in rows else OUTSIDE,
+        payer_rate=f.number_in("payer_discount_rate", 0) if f.has("payer_discount_rate") else None, risk=risk, carbon_price=value_of(rows, "carbon_price", "") or 0.0,
     )

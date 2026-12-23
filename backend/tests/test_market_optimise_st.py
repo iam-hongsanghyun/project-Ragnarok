@@ -7,6 +7,7 @@ import pytest
 from backend.app.market import market_dispatch, market_ledger
 from backend.app.market.exchange import ExchangeError, Tables, check
 from backend.app.market.market_optimise import mt, settle, st
+from backend.app.run.chain import stages
 from backend.tests._market_dispatch_case import by, case, smp, step_of
 
 PATHS = "RAGNAROK_ChainPaths"
@@ -15,6 +16,16 @@ UNITS = [
     {"name": "base", "carrier": "coal", "p_nom": 80, "marginal_cost": 10, "committable": True, "p_min_pu": 0.5, "start_up_cost": 500, "min_up_time": 6, "min_down_time": 5, "up_time_before": 1},
     {"name": "mid", "p_nom": 60, "marginal_cost": 30}, {"name": "peak", "p_nom": 60, "marginal_cost": 90},
 ]
+
+
+def pypsa_network_of_mt(tables: Tables, step: dict):
+    """The network that MT solves."""
+    seen = {}
+    with pytest.MonkeyPatch.context() as patch:
+        made = stages.make_plan
+        patch.setattr(stages, "make_plan", lambda ctx: seen.setdefault("n", ctx.network) is None or made(ctx))
+        mt(tables, step, 0, {"stepHours": 1})
+    return seen["n"]
 
 
 def cost(rows: list[dict]) -> float:
@@ -152,3 +163,21 @@ def test_rules_and_the_reserve_hold_in_every_window():
     assert by(out["dispatch"], "mw")["b"] == pytest.approx([20.0] * 48)
     assert set(by(out["dispatch"], "rule")["b"]) == {"keep b"}
     assert len([r for r in out["prices"] if r["name"] == "reserve"]) == 48
+
+
+def test_every_stage_charges_the_same_plants_the_same_carbon_price():
+    """A price for the region of A, another for one plant, one plant left out, and a row that is off."""
+    units = [{"name": n, "bus": b, "carrier": "coal", "p_nom": 100, "marginal_cost": 10} for n, b in (("a", "A"), ("own", "A"), ("free", "A"), ("b", "B"))]
+    tables = case({"A": [50.0] * 24, "B": [50.0] * 24}, units, {"price_rule": "zonal", "pasa_region_column": "region"}, carriers=[{"name": "coal", "co2_emissions": 1.0}])
+    tables["buses"] = [{**r, "region": f"R{r['name']}"} for r in tables["buses"]]
+    price = {"policy": "P", "instrument": "carbon_price", "unit": "KRW/t"}
+    tables["RAGNAROK_SimPolicies"] = [
+        {**price, "applies_to": "coal", "region": "RA", "leave_out": "free", "value": 30}, {**price, "applies_to": "own", "value": 70}, {**price, "applies_to": "all", "value": 99, "active": "no"},
+    ]
+    want = {"a": 40.0, "own": 80.0, "free": 10.0, "b": 10.0}
+    step = step_of(policy="P")
+    for out in (market_dispatch.run(tables, step), st(tables, step, 24, 0)):
+        assert {n: c[0] for n, c in by(out["dispatch"], "cost").items()} == want
+    tables["RAGNAROK_PeriodBudgets"] = [{"name": "coal cap", "measure": "energy", "carrier": "coal", "sense": "<=", "value": 1e9, "period": "2030"}]
+    n = pypsa_network_of_mt(tables, step)
+    assert n.get_switchable_as_dense("Generator", "marginal_cost").iloc[0][list(want)].to_dict() == want

@@ -770,6 +770,40 @@
   ]
  },
  {
+  "name": "RAGNAROK_SimOutlookDays",
+  "part": "input",
+  "row": "하루 전 시장을 돌리지 않을 때 비용과 시장 구조로 가격을 내다보려고 급전하는 기간 하나",
+  "key": [
+   "from"
+  ],
+  "columns": [
+   {
+    "name": "from",
+    "unit": "-",
+    "need": "no",
+    "meaning": "첫날 `MM-DD`. `from`과 `to`를 모두 비운 한 줄은 `snapshots`에 있는 모든 날이다"
+   },
+   {
+    "name": "to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "마지막 날 `MM-DD`"
+   },
+   {
+    "name": "weight",
+    "unit": "일",
+    "need": "yes",
+    "meaning": "기간의 하루가 대신하는 날 수. 모든 날을 풀면 1"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
   "name": "RAGNAROK_SimContracts",
   "part": "input",
   "row": "계약 하나",
@@ -871,6 +905,7 @@
    "policy",
    "instrument",
    "applies_to",
+   "region",
    "from_year"
   ],
   "columns": [
@@ -890,13 +925,13 @@
     "name": "applies_to",
     "unit": "-",
     "need": "yes",
-    "meaning": "프로젝트, 주체, 유형, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다"
+    "meaning": "있는 설비, 프로젝트, 주체, 유형, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다"
    },
    {
     "name": "value",
     "unit": "unit 열",
     "need": "yes",
-    "meaning": "값. `long_contract`면 계약 이름, `policy_loan_lender`면 주체 이름"
+    "meaning": "값. `long_contract`면 계약 이름, `policy_loan_lender`와 `rec_payer`면 주체 이름"
    },
    {
     "name": "unit",
@@ -927,6 +962,24 @@
     "unit": "-",
     "need": "no",
     "meaning": "금리를 바꾸는 수단의 기준: `real` 또는 `nominal`. 비우면 자금 조건과 같다고 본다. 다르면 멈춘다"
+   },
+   {
+    "name": "active",
+    "unit": "-",
+    "need": "no",
+    "meaning": "끄면 값은 남고 작용하지 않는다. 그 줄이 여는 계약도 닫힌다. 비우면 켬"
+   },
+   {
+    "name": "region",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`applies_to`와 함께 맞아야 하는 지역. 여럿이면 쉼표로 나눈다. 비우면 어디나. 같은 `applies_to`에서는 지역이 있는 줄이 앞선다"
+   },
+   {
+    "name": "leave_out",
+    "unit": "-",
+    "need": "no",
+    "meaning": "이 줄이 걸리지 않는 프로젝트와 있는 설비의 이름. 여럿이면 쉼표로 나눈다. 비우면 없음"
    }
   ]
  },

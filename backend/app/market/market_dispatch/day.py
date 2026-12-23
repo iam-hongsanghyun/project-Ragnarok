@@ -288,13 +288,15 @@ def _actual(problem: Problem, planned: Values, cost: float, *, rules: bool, rese
     return problem.nearest(planned, found, least), False
 
 
-def solve_day(tables: Tables, step: Row, *, compare_rules: bool = False) -> Day:
+def solve_day(tables: Tables, step: Row, *, compare_rules: bool = False, at_cost: bool = False) -> Day:
     """Dispatch and price one day.
 
     Args:
         tables: as for :func:`backend.app.market.market_dispatch.run`.
         step: the row of the table ``step``.
         compare_rules: solve the actual day once more without the must-run rules, to know what they cost.
+        at_cost: under ``offer_rule = offer`` a unit without an offer offers its variable cost, instead of stopping the day. Nobody made an offer yet
+            where a price is looked for ahead (:mod:`backend.app.market.market_price_outlook`).
 
     Returns:
         The day with its tables, costs, flows and times.
@@ -304,7 +306,7 @@ def solve_day(tables: Tables, step: Row, *, compare_rules: bool = False) -> Day:
         check(name, tables.get(name) or [])
     market = read(tables.get("RAGNAROK_SimMarket") or [], date_of(step.get("start"), "step: start").normalize())
     window: Window = of_step(tables, step, market.lookahead_hours)
-    s = build(tables, step, market, window)
+    s = build(tables, step, market, window, at_cost=at_cost)
     built = time.perf_counter() - begun
     prepare(s)
     uniform = market.price_rule == "uniform"

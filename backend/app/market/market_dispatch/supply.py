@@ -36,6 +36,8 @@ from backend.app.market.exchange import (
     definitions,
     is_blank,
 )
+from backend.app.market.exchange.policy_instruments import acting
+from backend.app.market.exchange.policy_reach import Reach, Subject, holds_in
 from backend.app.modules.carbon_pricing import (
     CarbonPriceConfig,
     adder_frame,
@@ -282,8 +284,19 @@ def _within(market: Market, price: float, where: str, cost: np.ndarray | None = 
         raise ExchangeError(f"{said}; a unit dearer than the cap may offer up to its own cost, which is {least:g}")
 
 
-def _offers(tables: Tables, step: Row, s: Supply, market: Market) -> None:
-    """Limit units to what they offer and, with ``offer_rule = offer``, dispatch them by its price."""
+def _at_cost(name: str, given: np.ndarray, s: Supply, market: Market) -> np.ndarray:
+    """The price offers of a unit (currency/MWh), with its own cost in the hours without one, held to the limits of the market like any other offer."""
+    own = s.cost[name].to_numpy()[: s.window.days]
+    for t in np.flatnonzero(np.isnan(given)):
+        _within(market, float(own[t]), f"{name} offers its cost, {s.window.day_labels[t]}", own[[t]])
+    return np.where(np.isnan(given), own, given)
+
+
+def _offers(tables: Tables, step: Row, s: Supply, market: Market, *, at_cost: bool = False) -> None:
+    """Limit units to what they offer and, with ``offer_rule = offer``, dispatch them by its price.
+
+    ``at_cost``: a unit without a price offers its own variable cost; without it such a unit stops the day.
+    """
     n, w = s.n, s.window
     quantity: dict[str, np.ndarray] = {}
     price: dict[str, np.ndarray] = {}
@@ -311,6 +324,8 @@ def _offers(tables: Tables, step: Row, s: Supply, market: Market) -> None:
         same_hour = _same_hour(w)
         for name in sorted(units):
             given = price.get(name, np.full(w.days, np.nan))
+            if at_cost:
+                given = _at_cost(name, given, s, market)
             if np.isnan(given).any():
                 raise ExchangeError(f"decisions: {name} has no offer with a price for {w.day_labels[int(np.isnan(given).argmax())]}, and offer_rule is offer")
             _put(n, "generators", "marginal_cost", name, given[same_hour], s.sns)
@@ -376,24 +391,18 @@ def _reductions(tables: Tables, step: Row, w: Window, demand: Demand, market: Ma
 
 
 def _carbon(n: pypsa.Network, tables: Tables, step: Row, state: list[Row], year: int) -> pd.DataFrame:
-    """Currency/MWh that the carbon price of the policy adds to each generator. The most particular row counts: plant, owner, type, carrier, all."""
-    policy, name = tables.get("RAGNAROK_SimPolicies") or [], step.get("policy")
+    """Currency/MWh that the carbon price of the policy adds to each generator. The narrowest row counts (:mod:`...exchange.policy_reach`)."""
     empty = pd.DataFrame(index=n.snapshots, dtype=float)
-    prices: dict[str, float] = {}
-    if is_blank(name):
-        return empty
-    for i, row in enumerate(policy, start=1):
-        if str(row["policy"]) != str(name) or row["instrument"] != "carbon_price":
-            continue
+    rows: list[tuple[int, Row]] = []
+    prices: dict[int, float] = {}
+    for i, row in acting(tables, step.get("policy"), "carbon_price"):
         where = f"RAGNAROK_SimPolicies, row {i} (carbon_price)"
-        begins, ends = (None if is_blank(row.get(k)) else number(row[k], f"{where}: {k}") for k in ("from_year", "to_year"))
-        if (begins is not None and year < begins) or (ends is not None and year > ends):
+        if not holds_in(i, row, year):
             continue
         if str(row["unit"]).split("/")[-1].strip().lower() not in ("t", "tco2"):
             raise ExchangeError(f"{where}: unit is {row['unit']!r}, not currency/t")
-        if str(row["applies_to"]) in prices:
-            raise ExchangeError(f"{where}: {row['applies_to']} has two carbon prices in {year}")
-        prices[str(row["applies_to"])] = number(row["value"], f"{where}: value", least=0)
+        rows.append((i, row))
+        prices[i] = number(row["value"], f"{where}: value", least=0)
     if not prices:
         return empty
     kinds = {str(r["actor"]): str(r["type"]) for r in tables.get("RAGNAROK_SimActors") or []}
@@ -401,11 +410,13 @@ def _carbon(n: pypsa.Network, tables: Tables, step: Row, state: list[Row], year:
     projects = {str(r["project"]): r for r in tables.get("RAGNAROK_SimProjects") or []}
     sheet = {str(r.get("name")) for r in tables.get("generators") or []}
     rate = adder_frame(n, CarbonPriceConfig(scalar=1.0, schedule=(), enabled=True))  # at a price of 1: t/MWh
-    out = {}
+    out, reach = {}, Reach(tables)
     for g in n.generators.index:
         row = held.get(g, {})
         actor, project = str(row.get("actor", "")), str(g if is_blank(row.get("project")) else row["project"])
-        price = next((prices[k] for k in (g, project, actor, kinds.get(actor, ""), str(n.generators.at[g, "carrier"]), "all") if k in prices), 0.0)
+        plant = Subject(g, project if project in projects else "", actor, kinds.get(actor, ""), *(str(n.generators.at[g, c]) for c in ("carrier", "bus")))
+        narrowest = reach.winner(rows, plant, year)
+        price = prices[narrowest.number] if narrowest else 0.0
         own = projects.get(project) if g not in sheet else None
         if price and own is not None and not is_blank(own.get("co2")):
             out[g] = pd.Series(price * number(own["co2"], f"RAGNAROK_SimProjects ({project}): co2", least=0), index=n.snapshots)
@@ -499,10 +510,11 @@ def options_of(market: Market) -> dict[str, Any]:
     return options
 
 
-def build(tables: Tables, step: Row, market: Market, window: Window, *, period: bool = False) -> Supply:
+def build(tables: Tables, step: Row, market: Market, window: Window, *, period: bool = False, at_cost: bool = False) -> Supply:
     """The network of the day, ready to be written as a problem.
 
     ``period``: the step is optimised as a whole and may be long. Charges follow the year of each row, and limits over a longer time get their part also without a plan.
+    ``at_cost``: a unit without an offer offers its variable cost.
     """
     model, state, demand = sheets_of(tables, step, window)
     unlisted = {(sheet, str(r["name"])): r.pop("_unlisted") for sheet in PLANTS for r in model.get(sheet) or [] if "_unlisted" in r}
@@ -539,7 +551,7 @@ def build(tables: Tables, step: Row, market: Market, window: Window, *, period: 
         raise ExchangeError(f"state_assets: no row for {missing[0][1]} ({missing[0][0]}, row {unlisted[missing[0]]})")
     s.cost = charge(n, tables, step, state, window.day, period=period).loc[sns]
     _start(n, tables, window)
-    _offers(tables, step, s, market)
+    _offers(tables, step, s, market, at_cost=at_cost)
     _limit_shedding(s, demand)
     n.meta["ragnarok_rolling_step"] = window.days
     if period and len(n.global_constraints):
