@@ -65,7 +65,7 @@ from .settings import (
     stand_in,
     step_hours,
 )
-from .state import OPENING, assets_of, opening_rows, state_tables
+from .state import OPENING, assets_of, opening_rows, plant_links, state_tables
 
 SCHEDULE = "RAGNAROK_MaintenanceSchedule"
 #: Market rules that may be left out and are looked at with those that may not.
@@ -115,6 +115,8 @@ def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
     _loads_too(sheets, found)
     if "ST" in simulated(settings):
         found.notes += unheld(sheets, planning="MT" in optimised(settings))
+        if (burners := plant_links(sheets)) and any(r.get("name") == "offer_rule" and r.get("value") == "offer" for r in sheets.get("RAGNAROK_SimMarket", [])):
+            found.problems.append(f"RAGNAROK_SimMarket (offer_rule): {', '.join(sorted(burners))} is a link, which has no offer. Use offer_rule = cost, or model it as a generator")
     steps = _steps(sheets, settings, found)
     there = connected()
     _connections(sheets, there, settings, found)
@@ -301,10 +303,12 @@ def _results_before(sheets: Tables, settings: dict[str, Any], asks: dict[str, se
     first = int(settings["fromYear"])
     assets = found.attempt(lambda: opening_rows(sheets, "state_assets") or assets_of(sheets)) or []
     rows = found.attempt(lambda: opening_rows(sheets, "seen")) or []
+    burners = plant_links(sheets)
     there = {(r["actor"], r["name"], r["item"]) for r in rows if len(str(r.get("time"))) == 7 and str(r["time"]) < str(first)}
     for actor, (i, r) in deciders(sheets, "MT", "outage").items():
         for name in sorted(asks.get(str(r.get("rule")), set()) & set(OF_PLANTS)):
-            without = [str(a["asset"]) for a in assets if a["actor"] == actor and a["component"] in PLANT_SHEETS and a["status"] == "running" and float(a.get("mw") or 0) > 0
+            without = [str(a["asset"]) for a in assets if a["actor"] == actor and (a["component"] in PLANT_SHEETS or a["asset"] in burners)
+                       and a["status"] == "running" and float(a.get("mw") or 0) > 0
                        and (is_blank(a.get("online_year")) or int(a["online_year"]) < first) and (actor, name, a["asset"]) not in there]
             if without:
                 found.problems.append(f"{OPENING}seen: no {name} of {', '.join(without)} in a month before {first}. {r['rule']} of {actor} (RAGNAROK_SimRules, row {i}) decides by it")

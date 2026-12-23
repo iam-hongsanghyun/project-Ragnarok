@@ -10,14 +10,13 @@ import copy
 from typing import Any
 
 from ..exchange import ExchangeError, Row, Tables, check, definitions, is_blank
-from ..exchange.lookups import ASSET_SHEETS, PLANT_SHEETS, blank_error, number
+from ..exchange.lookups import ASSET_SHEETS, ELECTRIC, PLANT_SHEETS, blank_error, number
 from .seen import empty_past
 
 OPENING = "RAGNAROK_Sim_"
 #: Sheets that decisions change: a run has its own copy.
 BOOKS = ("RAGNAROK_SimDemands", "RAGNAROK_SimSites", "RAGNAROK_SimContracts")
 #: Carriers of a bus that make it electric (:func:`backend.app.run.chain.maintenance.electric_buses`).
-_ELECTRIC = ("ac", "dc", "", "electricity")
 _CAPACITY = {"generators": "p_nom", "storage_units": "p_nom", "links": "p_nom", "lines": "s_nom", "transformers": "s_nom"}
 
 
@@ -41,21 +40,33 @@ def _is_off(row: Row) -> bool:
     return str(row.get("active", "")).strip().lower() in ("false", "0", "0.0")
 
 
+def _electric(sheets: Tables) -> set[str]:
+    carrier = {str(b.get("name")): "" if is_blank(b.get("carrier")) else str(b["carrier"]).strip().lower() for b in sheets.get("buses", [])}
+    return {b for b, c in carrier.items() if c in ELECTRIC} or set(carrier)
+
+
+def plant_links(sheets: Tables) -> set[str]:
+    """Links that are plants: from a fuel bus to an electric one. The others are the grid, or the way in and out of a store."""
+    electric, stored = _electric(sheets), {str(s.get("bus")) for s in sheets.get("stores", [])}
+    return {str(r.get("name")) for r in sheets.get("links", []) if str(r.get("bus1")) in electric and str(r.get("bus0")) not in electric | stored}
+
+
 def assets_of(sheets: Tables) -> list[Row]:
     """``state_assets`` at the start: every plant of the model, running, with its ``owner``, and the lines and links that have an owner.
 
-    A link from a fuel to an electric bus is a plant and needs one; a supply of fuel sells no electricity and needs none.
+    A link from a fuel to an electric bus is a plant and needs one. A supply of fuel sells no electricity: it needs none, and with one it is still no
+    plant its owner makes offers for.
     """
     out: list[Row] = []
-    carrier = {str(b.get("name")): "" if is_blank(b.get("carrier")) else str(b["carrier"]).strip().lower() for b in sheets.get("buses", [])}
-    electric = {b for b, c in carrier.items() if c in _ELECTRIC} or set(carrier)
-    stored = {str(s.get("bus")) for s in sheets.get("stores", [])}
+    electric, burners = _electric(sheets), plant_links(sheets)
     for sheet in ASSET_SHEETS:
         for i, r in enumerate(sheets.get(sheet, []), start=1):
             if is_blank(r.get("name")) or _is_off(r):
                 continue
+            if sheet == "generators" and str(r.get("bus")) not in electric:
+                continue
             if is_blank(r.get("owner")):
-                burns = sheet == "links" and str(r.get("bus1")) in electric and str(r.get("bus0")) not in electric | stored
+                burns = sheet == "links" and str(r["name"]) in burners
                 sells = sheet in PLANT_SHEETS and (sheet == "stores" or str(r.get("bus")) in electric)
                 if burns or sells:
                     raise blank_error(sheet, i, "owner", f"the actor that owns {r['name']}")

@@ -154,9 +154,19 @@ def _own(tables: Tables) -> dict[str, Any]:
     return {k: v for k, v in tables.items() if k not in skip and not k.startswith("loads-") and not k.removeprefix("RAGNAROK_").startswith("Sim") and isinstance(v, list)}
 
 
-def _plans(rows: list[Row]) -> list[Row]:
-    """Storage levels only: plans of yearly limits are of no use without the limits, which :mod:`.limits` adds."""
-    return [r for r in rows if str(r.get("kind")) == paths.STORAGE]
+def _plans(rows: list[Row], window: Window) -> list[Row]:
+    """Storage levels only: plans of yearly limits are of no use without the limits, which :mod:`.limits` adds.
+
+    A plan that reaches the end of what is solved keeps its last level to the end of the network, which has a row more. After a gap between the days of
+    a project that row is far away, and no plan was made for the time between.
+    """
+    out = [r for r in rows if str(r.get("kind")) == paths.STORAGE]
+    solved, whole = (paths.end_instants(window.all_times[a])[-1] for a in (slice(window.end), window.taken))
+    last: dict[str, tuple[pd.Timestamp, Row]] = {}
+    for r in out:
+        if not is_blank(r.get("time")) and (at := pd.Timestamp(str(r["time"]))) >= last.get(str(r.get("name")), (at, r))[0]:
+            last[str(r.get("name"))] = (at, r)
+    return out + [r | {"time": whole.isoformat()} for at, r in last.values() if solved <= at < whole]
 
 
 def _assets(tables: Tables, model: dict[str, Any], window: Window) -> list[Row]:
@@ -510,6 +520,24 @@ def _start(n: pypsa.Network, tables: Tables, w: Window) -> None:
                 static.loc[[name], ["up_time_before", "down_time_before"]] = [rows_before, 0] if on else [0, rows_before]
             if not is_blank(held.get("mw")):
                 static.at[name, "p_init"] = min(number(held["mw"], f"{where}: mw"), float(static.at[name, size]))
+                _free_first_ramp(n, component, str(name), w.first - w.taken.start)
+
+
+def _free_first_ramp(n: pypsa.Network, component: str, name: str, row: int) -> None:
+    """Lift a ramp limit in the first solved row where the unit cannot keep to it from its last output, as at the first and last row of an outage.
+
+    An outage from the first row of the year has no row before it that would tell that it begins there.
+    """
+    static = n.components[component].static
+    size, last = float(static.at[name, "p_nom"]), float(static.at[name, "p_init"])
+    at = {a: float(n.get_switchable_as_dense(component, a)[name].iloc[row]) for a in ("p_max_pu", "p_min_pu", "ramp_limit_up", "ramp_limit_down") if a in static}
+    least = 0.0 if bool(static.at[name, "committable"]) else at["p_min_pu"] * size  # a unit that may be off need not reach its minimum
+    down, up = at.get("ramp_limit_down", np.nan), at.get("ramp_limit_up", np.nan)
+    for attr, held in (("ramp_limit_down", last - down * size > at["p_max_pu"] * size + 1e-9), ("ramp_limit_up", last + up * size < least - 1e-9)):
+        if held:  # False without a limit, which is NaN
+            values = n.get_switchable_as_dense(component, attr)[name].to_numpy(dtype=float).copy()
+            values[row] = np.nan
+            _put(n, component, attr, name, values, n.snapshots)
 
 
 def _refuse(n: pypsa.Network, tables: Tables) -> None:
@@ -538,7 +566,7 @@ def sheets_of(tables: Tables, step: Row, window: Window) -> tuple[dict[str, Any]
             model[sheet] = window.cut(model[sheet], sheet)
     model["snapshots"] = tables["snapshots"][window.taken]
     if model.get(paths.SHEET):
-        model[paths.SHEET] = _plans(model[paths.SHEET])
+        model[paths.SHEET] = _plans(model[paths.SHEET], window)
     demand = Demand(tables, step, window)
     state = _assets(tables, model, window)
     model[maintenance_schedule.SHEET] = [*(model.get(maintenance_schedule.SHEET) or []), *_outages(tables, window, state)]

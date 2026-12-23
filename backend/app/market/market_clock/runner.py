@@ -37,7 +37,14 @@ from ..exchange import (
 )
 from ..exchange import check as check_table
 from ..exchange.demands import Shapes
-from ..exchange.lookups import Plants, days_in, market_value, number, window
+from ..exchange.lookups import (
+    PLANT_SHEETS,
+    Plants,
+    days_in,
+    market_value,
+    number,
+    window,
+)
 from ..exchange.policy_instruments import SHEET as POLICIES
 from ..exchange.policy_instruments import switched_on
 from ..market_baseline import line_answer
@@ -55,7 +62,7 @@ from .parts import Parts
 from .resolution import coarser
 from .settings import STAGES, running, simulated, stand_in, step_hours
 from .settings import optimised as optimised_in
-from .state import merge_memory, opening, opening_rows, state_tables
+from .state import merge_memory, opening, opening_rows, plant_links, state_tables
 
 _log = logging.getLogger("pypsa_gui.market_clock")
 
@@ -198,7 +205,7 @@ class Simulation:
     def _for_actors(self, tables: Tables, step: Row) -> Tables:
         """What the actors get: their sheets, the states, ``step`` and ``seen``, and nothing else.
 
-        For a year also the buses with their regions; for a day its snapshots with their hours, and the bus and stated carrier of each generator,
+        For a year also the buses with their regions; for a month only the assets that are plants; for a day its snapshots with their hours, and the bus and stated carrier of each generator,
         the running ones built from projects among them. Costs and series stay out.
         """
         names = (*ACTOR_SHEETS, *state_tables(), "step", "seen")
@@ -212,6 +219,9 @@ class Simulation:
             given["RAGNAROK_SimRules"] = rules_of(given["RAGNAROK_SimRules"], self._simulated)
         if step["stage"] == "LT":
             given["buses"] = tables.get("buses", [])  # which region a project is in
+        if step["stage"] == "MT":  # an outage is of a plant: the grid has no margin or output its owner could go by
+            burners = plant_links(self._sheets)
+            given["state_assets"] = [r for r in given["state_assets"] if r["component"] in PLANT_SHEETS or r["asset"] in burners]
         if step["stage"] == "ST":
             given["snapshots"] = [{"snapshot": t, "generators": h} for t, h in window(tables, step)]
             given["generators"] = _generators(tables)
