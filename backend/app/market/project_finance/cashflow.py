@@ -10,6 +10,7 @@ Algorithm:
     ASCII: CFADS = revenue - operating cost - tax; D0 = min(share * I * g, sum CFADS_P90 / DSCR / (1 + r_d)^t);
     p* is the price at which equity spent, grown at r_e to time 0, equals the equity cash flow discounted at r_e.
 
+    O holds what carbon costs in the year (:mod:`..exchange.carbon`), or its price in the variable cost.
     Symbols: R revenue, O operating cost, T tax, S debt service [currency/MW/yr]; I net investment [currency/MW]; delta most debt
     share [-]; g growth of the drawn loan by interest during building [-]; r_d loan rate, r_e return of equity [1/yr]; N tenor [yr].
 """
@@ -21,6 +22,8 @@ from typing import Any
 
 import numpy as np
 from scipy.optimize import brentq
+
+from ..exchange.carbon import Terms as Carbon
 
 Array = np.ndarray
 
@@ -65,6 +68,8 @@ class Terms:
     inflation: float = 0.0
     years_to_start: int = 0  # start-up year minus money_year
     cushion: tuple[float, ...] = ()  # 1 / DSCR by operating year; empty = from dscr and contract_dscr
+    carbon: tuple[Carbon, ...] = ()  # what carbon costs one MW, by operating year; empty = it is in variable_cost
+    co2: float = 0.0  # t/MWh, used with ``carbon``
 
     @property
     def net_investment(self) -> float:
@@ -74,6 +79,20 @@ class Terms:
     def index(self, t: Any) -> Any:
         """Money of time ``t`` per money of ``money_year``."""
         return (1 + self.inflation) ** (self.years_to_start + np.asarray(t, dtype=float))
+
+    def carbon_cost(self, energy: float) -> Array:
+        """What carbon costs for ``energy`` MWh/MW, by operating year (currency/MW in money of ``money_year``)."""
+        return np.array([c.cost(energy, self.co2 * energy) for c in self.carbon]) if self.carbon else np.zeros(self.life)
+
+    @property
+    def variable_level(self) -> float:
+        """Variable cost with carbon in money of the start-up day (currency/MWh): the one price worth as much as the cost by year at the return of equity."""
+        own = self.variable_cost * float(self.index(0))
+        if not self.carbon or self.energy <= 0:
+            return own
+        years = np.arange(1.0, self.life + 1)
+        worth = (1 + self.equity_return) ** -years
+        return own + float((self.index(years) * self.carbon_cost(self.energy) * worth).sum() / ((1 + self.inflation) ** years * worth).sum()) / self.energy
 
     def by_year(self, values: tuple[float, ...]) -> Array:
         return np.asarray(values, dtype=float) if values else np.zeros(self.life)
@@ -177,6 +196,10 @@ def cash_flow(terms: Terms, price: Array) -> CashFlow:
     cost = index * (terms.fixed_cost + terms.variable_cost * terms.energy)
     lent_energy = terms.debt_energy * terms.energy
     margin_debt = price * lent_energy + other - index * (terms.fixed_cost + terms.variable_cost * lent_energy)
+
+    if terms.carbon:
+        cost = cost + index * terms.carbon_cost(terms.energy)
+        margin_debt = margin_debt - index * terms.carbon_cost(lent_energy)
 
     n = terms.building_years
     times = -(np.arange(n, 0, -1) - 0.5) if n else np.zeros(1)
@@ -304,7 +327,7 @@ def yearly_cost(terms: Terms, price: float) -> float:
 
     It is found backwards from the needed price: ``(p* - variable cost) * energy``.
     """
-    return (price - terms.variable_cost * float(terms.index(0))) * terms.energy
+    return (price - terms.variable_level) * terms.energy
 
 
 def yearly_cost_by_annuity(terms: Terms, rate: float) -> float:

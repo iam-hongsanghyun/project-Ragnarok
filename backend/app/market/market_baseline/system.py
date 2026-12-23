@@ -20,6 +20,7 @@ from backend.pypsa.network import build_network
 from backend.pypsa.utils.shedding import SUFFIX
 
 from ..exchange import ExchangeError, Row, Tables, definitions, is_blank
+from ..exchange.carbon import Carbon, on_fuel
 from ..exchange.policy_instruments import acting, unit_of
 from ..exchange.policy_reach import Reach, Subject
 from ..project_finance.assets import is_expansion, line_of
@@ -57,6 +58,7 @@ class YearSystem:
     peak: float  # highest demand of the year (MW)
     peak_solved: float
     carbon: pd.DataFrame  # charge of the policy (currency/MWh), rows of ``n``
+    paid: pd.DataFrame  # the part of it that is paid (currency/MWh); less where free allowances count in the offered cost
     rate: pd.DataFrame  # t/MWh
     at: np.ndarray  # solved row -> row of ``n``
     notes: list[str]
@@ -178,20 +180,30 @@ def build_year(tables: Tables, settings: Settings, fleet: Fleet, years: list[int
     rate = _rates(n, projects, named)
     rows, kinds = policy_charge(tables, policy, year), {str(a["actor"]): str(a["type"]) for a in tables.get(ACTORS) or []}
     carbon, reach = pd.DataFrame(0.0, index=n.snapshots, columns=n.generators.index), Reach(tables)
-    for g in rate.columns if rows else ():
+    paid, own, yearly, places = carbon.copy(), Carbon(tables, policy), False, electric(n)
+    for g in rate.columns if rows or own else ():
         project = g.removeprefix(CANDIDATE) if g.startswith(CANDIDATE) else str(named.get(g, {}).get("project", g))
         actor = str(named[g]["actor"]) if g in named else builders.get(project, "")
         plant = Subject("" if g.startswith(CANDIDATE) else g, project if project in projects else "", actor, kinds.get(actor, ""),
                         *(str(n.generators.at[g, c]) for c in ("carrier", "bus")))
+        if own.on(plant):
+            terms = own.terms(plant, year)
+            if plant.bus not in places:
+                on_fuel(terms, plant)
+            carbon[g], paid[g] = terms.offered(rate[g].to_numpy(float)), terms.marginal(rate[g].to_numpy(float))
+            yearly = yearly or terms.amount + terms.amount_per_mw > 0
+            continue
         price = charge_of(rows, reach, plant, year)
-        carbon[g] = price * rate[g]
+        carbon[g] = paid[g] = price * rate[g]
     notes = list(hours.notes)
+    if yearly:
+        notes.append("The carbon payments do not hold the free allowances of a year (carbon_free_amount): they change no running cost")
     if onoff:
         notes.append(f"{sum(map(len, onoff.values()))} units with on/off decisions run freely between 0 and their size here; the daily dispatch holds their starts and minimum outputs")
     if held := [k for k in LONG_LIMITS if tables.get(k)]:
         notes.append(f"No way holds {', '.join(held)}: limits over a year belong to an actor in the simulation")
     peak = np.nan_to_num(np.asarray(total))
-    return YearSystem(year, n, hours, float(peak.max()), float(peak[hours.take].max()), carbon, rate, np.searchsorted(unique, hours.take), notes)
+    return YearSystem(year, n, hours, float(peak.max()), float(peak[hours.take].max()), carbon, paid, rate, np.searchsorted(unique, hours.take), notes)
 
 
 def _network(model: dict[str, Any], options: dict[str, Any], year: int) -> pypsa.Network:

@@ -173,6 +173,7 @@ def used_by(s: Setup, from_risk: bool) -> list[str]:
     risk, loan = s.risk, bool(s.terms.loans)
     chosen = {
         "cfads": True, "public_connection": s.public_connection > 0, "rec_income": s.rec > 0, "certificate_income": any(s.certificates), "carbon_cost": s.carbon_price > 0,
+        "carbon_floor": any(c.floor is not None for c in s.terms.carbon), "carbon_paid": bool(s.terms.carbon), "carbon_offer": bool(s.terms.carbon),
         "cfads_cv": from_risk and risk is not None and risk.stated_cv is None, "mixed_cv": from_risk and risk is not None and risk.stated_cv is not None and any(s.sale.covered),
         "shortfall_chance": from_risk, "default_rate": from_risk, "spread": from_risk, "stated_spread": loan and not from_risk and any(s.sale.covered),
         "market_loan_rate": loan, "foreign_rate": loan and s.foreign_share > 0, "required_dscr": from_risk and risk is not None and risk.accepted is not None,

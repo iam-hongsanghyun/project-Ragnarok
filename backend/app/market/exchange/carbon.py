@@ -27,7 +27,7 @@ Algorithm:
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -87,6 +87,17 @@ class Terms:
         short = emissions - self.free(output, emissions, mw)
         return self.paid * short if short >= 0 else self.price * short if self.buyer is not None else 0.0
 
+    def edge(self, output: float, rate: float) -> float:
+        """What one more MWh costs a plant with this output of a year (MWh) and emissions of ``rate`` (t/MWh); the yearly amount decides whether it buys or sells."""
+        if not self.allotted:
+            return self.paid * self.share * rate
+        short = rate * output - self.free(output, rate * output)
+        return (self.paid if short >= 0 else self.price if self.buyer is not None else 0.0) * (rate - self.free_per_mwh)
+
+    def per_mw(self, mw: float) -> Terms:
+        """The same for one MW of a plant of ``mw``: its yearly amount is shared over its size."""
+        return replace(self, amount=self.amount / mw + self.amount_per_mw, amount_per_mw=0.0)
+
     def marginal(self, rate: Any) -> Any:
         """What one more MWh costs a plant that has to buy (currency/MWh). ``rate``: emissions (t/MWh), a number or an array."""
         if not self.allotted:
@@ -128,6 +139,10 @@ class Carbon:
     def held(self, s: Subject, year: int) -> dict[str, Fit]:
         """The row of each instrument that holds for a subject in a year."""
         return {n: f for n, rows in self._rows.items() if (f := self._reach.winner(rows, s, year))}
+
+    def without_price(self, s: Subject, first: int, last: int) -> list[int]:
+        """The years from ``first`` to ``last`` in which no row of ``carbon_price`` holds for a subject."""
+        return [y for y in range(first, last + 1) if self._reach.winner(self._rows.get(PRICE, []), s, y) is None]
 
     def _offer_share(self, year: int, day: str | None) -> float | None:
         """Share of the value of free allowances in the offered cost; ``None``: the rule is not stated."""

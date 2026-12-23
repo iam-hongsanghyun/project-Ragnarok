@@ -102,6 +102,8 @@ def cfads_cv(risk: Risk, terms: Terms, flow: CashFlow, market: Array) -> Array:
         return np.where(flow.cfads > 0, mixed_cv(*risk.stated_cv, risk.correlation, covered), np.nan)
     years = np.arange(1, terms.life + 1)
     by_output = terms.energy * (flow.price - terms.index(years) * terms.variable_cost) * risk.output_cv
+    if terms.carbon:
+        by_output = by_output - terms.energy * terms.index(years) * np.array([c.edge(terms.energy, terms.co2) for c in terms.carbon]) * risk.output_cv
     by_price = terms.energy * (1 - covered) * market * risk.price_cv
     sigma = np.sqrt(np.maximum(by_output**2 + by_price**2 + 2 * risk.correlation * by_output * by_price, 0.0))
     if terms.tax_losses == "refund":

@@ -10,9 +10,14 @@ from backend.app.market import market_ledger
 from backend.app.market.exchange import ExchangeError, Row, Tables, check
 from backend.app.market.exchange.carbon import Carbon, Terms
 from backend.app.market.exchange.policy_reach import Subject
+from backend.app.market.market_baseline.ways import decide_year
 from backend.app.market.market_clock import seen
 from backend.app.market.market_dispatch import run as dispatch
 from backend.app.market.market_ledger.allowances import carbon_income
+from backend.app.market.project_finance import compare, describe
+from backend.app.market.project_finance.inputs import lacking_carbon
+from backend.tests import test_market_baseline as baseline
+from backend.tests import test_market_project_finance as finance
 from backend.tests._market_dispatch_case import by, case, smp, step_of
 
 COAL = Subject("coal", "", "Gen", "generator", "coal", "A")
@@ -232,3 +237,88 @@ def test_what_a_plant_paid_is_in_the_margin_its_owner_sees() -> None:
     after = seen.record_year(past, end["ledger"], 2030)
     assert after["months"]["2030-01"]["assets"]["coal"]["cost"] == pytest.approx(200 * 28 - 100 * 20)
     assert past["months"]["2030-01"]["assets"]["coal"]["cost"] == pytest.approx(200 * 28)
+
+
+# ── the finance of a project, and the optimised years ──────────────────────────
+def project(*parts: tuple[Any, ...], market: list[Row] | None = None, **more: Any) -> Tables:
+    """10 MWh per MW and year for three years from 2030, 300 per MW, 5 per MWh and 0.5 t/MWh; no loan, no tax, no return."""
+    tables = finance.world(equity_return=0, max_debt_share=0, tax_rate=0)
+    tables["RAGNAROK_SimProjects"][0] |= {"capex": 300, "connection_cost": 0, "fixed_cost": 0, "variable_cost": 5, "availability": 10 / 8760, "lead_years": 0, "life_years": 3,
+                                          "carrier": "gas", "co2": 0.5} | more
+    tables["RAGNAROK_SimActors"] += [{"actor": a, "type": "state"} for a in ("State", "Fund")]
+    tables["RAGNAROK_SimPolicies"] = rows(*parts)
+    tables["RAGNAROK_SimMarket"] += market or []
+    return tables
+
+
+def test_the_needed_price_holds_the_carbon_of_every_year() -> None:
+    """0, 50 and 100 % of 5 t are paid at 20, 30 and 40: 0 + 75 + 200. With 300 of investment and 150 of fuel over 30 MWh the price is 725 / 30."""
+    parts = [("carbon_price", p, "currency/t", {"from_year": y, "to_year": y}) for y, p in ((2030, 20), (2031, 30), (2032, 40))]
+    parts += [("carbon_paid_share", s, "0-1", {"from_year": y, "to_year": y}) for y, s in ((2030, 0), (2031, 0.5), (2032, 1))]
+    out = describe(project(*parts, TO), "pv", 2030, "P")
+    assert out["numbers"]["needed_price"] == pytest.approx(725 / 30)
+    assert [r["cost"] for r in out["carbon"]] == pytest.approx([0, 75, 200])
+    assert out["items"]["variable_cost"]["value"] == pytest.approx(5 + 275 / 30)
+    assert {"carbon_paid", "carbon_offer"} <= set(out["formulas"]) and "carbon_cost" not in out["formulas"]
+    assert out["numbers"]["yearly_cost"] == pytest.approx(100)  # what is left for the investment
+
+
+def test_a_year_after_the_last_row_has_no_price_and_that_is_said() -> None:
+    tables = project(("carbon_price", 20, "currency/t", {"to_year": 2030}), TO)
+    out = describe(tables, "pv", 2030, "P")
+    assert out["numbers"]["needed_price"] == pytest.approx((300 + 150 + 100) / 30)
+    assert any("No row of carbon_price holds in 2031-2032" in n for n in out["notes"])
+    # the old price alone is that of the decision for the whole life, as before
+    assert describe(project(("carbon_price", 20, "currency/t", {"to_year": 2030})), "pv", 2030, "P")["numbers"]["needed_price"] == pytest.approx((450 + 300) / 30)
+
+
+def test_a_policy_against_another_counts_rows_of_later_years() -> None:
+    tables = project(PRICE, TO, ("carbon_floor", 50, "currency/t", {"from_year": 2032}))
+    found = compare(tables, ["pv"], ["P"], 2030)["projects"][0]["policies"][0]
+    assert found["together"]["results"]["needed_price"]["change"] == pytest.approx((100 + 100 + 250) / 30)
+    assert [x["instrument"] for x in found["alone"]] == ["carbon_price"] and found["interaction"]["needed_price"] == pytest.approx(0)
+
+
+@pytest.mark.parametrize(("rule", "share"), [("full", 0.5), ("paid", 1.0)])
+def test_what_would_have_been_sold_follows_the_offer(rule: str, share: float) -> None:
+    """Prices of 15 and 35 last year. All allowances are free, so it is dispatched from 5 on, or from 5 + 0.5 * 40 = 25 at the full price."""
+    tables = project(("carbon_price", 40, "currency/t"), TO, ("carbon_paid_share", 0, "0-1"), market=[{"name": "carbon_in_offer", "value": rule}])
+    tables["RAGNAROK_SimOutlooks"][0] |= {"price": "last_year", "sells": "in_merit"}
+    tables["prices"] = [{"name": "smp", "snapshot": f"2029-01-01 {h}", "value": v} for h, v in (("00:00", 15), ("12:00", 35))]
+    assert describe(tables, "pv", 2030, "P")["outlook"]["sold_share"] == pytest.approx(share)
+
+
+@pytest.mark.parametrize("more", [[], [("carbon_free_benchmark", 0.4, "t/MWh"), ("carbon_free_amount", 800, "t/MW/year")],
+                                  [("carbon_free_benchmark", 1.1, "t/MWh"), ("carbon_free_amount", 5000, "t/year"), ("carbon_surplus_buyer", "Fund", "actor")]])
+def test_the_finance_pays_what_the_ledger_books(more: list[tuple[Any, ...]]) -> None:
+    """100 MW of coal at full output all year: the two hours of the day stand for the 8,760 of the year."""
+    parts = [PRICE, TO, ("carbon_floor", 30, "currency/t"), ("carbon_floor_receiver", "Fund", "actor"), ("carbon_paid_share", 0.3, "0-1"), *more]
+    tables = world(*parts, carbon_in_offer="paid")
+    tables["generators"][1]["marginal_cost"] = 500  # coal always runs
+    _, money = play(tables, weight=4380.0)
+    booked = sums([r for r in money["ledger"] + close(tables, money)["ledger"] if r["subject"] == "coal"])
+    paid = sum(booked.get(("coal", r), 0.0) * s for r, s in (("carbon", 1), ("carbon_floor", 1), ("carbon_returned", -1), ("carbon_surplus", -1)))
+    out = describe(project(*parts, availability=1, co2=0.9, market=[{"name": "carbon_in_offer", "value": "paid"}]), "pv", 2030, "P")
+    assert out["carbon"][0]["cost"] * 100 == pytest.approx(paid) and paid != 0
+
+
+def test_what_stops_a_run_is_said_before_it() -> None:
+    tables = project(PRICE, ("carbon_paid_share", 0.5, "0-1"))
+    assert [("no row of carbon_receiver" in t) for t in lacking_carbon(tables, "P", 2030)] == [True]
+    with pytest.raises(ExchangeError, match="policy 'P' has carbon_price for pv but no row for carbon_receiver"):
+        describe(tables, "pv", 2030, "P")
+    assert "no row named carbon_in_offer" in lacking_carbon(project(PRICE, TO, ("carbon_paid_share", 0.5, "0-1")), "P", 2030)[0]
+    assert lacking_carbon(project(PRICE), "P", 2030) == []
+
+
+def test_the_optimised_years_see_the_offer_and_count_what_is_paid() -> None:
+    """As with a price of 20 alone (test_market_baseline), but half of the 0.5 t/MWh is free: the choice is by the full price, the payment half of it."""
+    capex = (105 * baseline.FULL - 20_000) / baseline.annuity(0.05, 20)
+    sheets = baseline.system(RAGNAROK_SimProjects=[baseline.project("new", capex=capex, co2=0)], carriers=[{"name": "gas", "co2_emissions": 0.5}, {"name": "new", "co2_emissions": 0}],
+                             RAGNAROK_SimDemandPath=baseline.path((2033, 100, None)), RAGNAROK_SimPolicies=rows(PRICE, ("carbon_receiver", "outside", "actor"), ("carbon_paid_share", 0.5, "0-1")))
+    sheets["RAGNAROK_SimMarket"].append({"name": "carbon_in_offer", "value": "full"})
+    choice, answers = decide_year(sheets, 2031, "P")
+    assert choice == pytest.approx({("build", "new", 2031): 50})
+    assert answers[2033].years[2033]["carbon_payments"] == pytest.approx(0.5 * 20 * 0.5 * 50 * baseline.FULL)
+    sheets["RAGNAROK_SimMarket"][-1]["value"] = "paid"  # 5 per MWh is less than the project lacks
+    assert decide_year(sheets, 2031, "P")[0] in ({}, pytest.approx({("build", "new", 2031): 50}))
