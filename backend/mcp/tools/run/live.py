@@ -25,7 +25,7 @@ _IN_SETTINGS = ("discountRate", "enableLoadShedding", "loadSheddingCost")
 _TOP = ("carbonPrice", "carbonPriceSchedule", "snapshotStart", "snapshotEnd", "snapshotWeight", "forceLp", "constraints",
         "rollingConfig", "samplingConfig", "pathwayConfig")
 #: Every field of a saved scenario that is a run control (all but label, notes and modelOverrides).
-FIELDS = (*_TOP, *_IN_SETTINGS, "ownerColumn", "stochasticConfig", "securityConstrainedConfig", "reserveConfig", "dayAheadConfig", "outageMcConfig",
+FIELDS = (*_TOP, *_IN_SETTINGS, "ownerColumn", "stochasticConfig", "securityConstrainedConfig", "reserveConfig", "dayAheadConfig", "retirementConfig", "capacityMarketConfig", "outageMcConfig",
           "correlatedSamplingConfig", "rampConfig", "elccConfig", "convergenceConfig", "lmpDecompositionConfig", "powerFlowConfig",
           "marketSimConfig", "contingencyConfig", "mgaConfig", "merchantConfig", "bidStrategyConfig", "assetSwapConfig", "essConfig",
           "ppaConfig", "demandResponseConfig", "financeConfig")
