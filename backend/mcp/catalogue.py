@@ -628,7 +628,7 @@ AREAS: dict[str, Area] = {
                 ),
                 (
                     "one day of the market: price, dispatch with and without the grid, cost of must-run rules",
-                    ("get_sheet_page(sheet=RAGNAROK_SimMarket)", "edit_sheet", "try_market_day", "try_market_day(compare_rules=true)"),
+                    ("list_market_rules", "set_market_rule", "try_market_day", "try_market_day(compare_rules=true)"),
                 ),
                 (
                     "what an optimiser would build in the place of the actors, and what foresight and the actors cost",
@@ -653,17 +653,23 @@ AREAS: dict[str, Area] = {
         Area(
             "market",
             "Market simulation (companies decide by year, month and day)",
-            "Each company decides on its own plants and demand, dispatch and prices follow, and every payment is booked: check the inputs, "
+            "Each company decides on its own plants and demand, dispatch and prices follow, and every payment is booked: choose the rules, check the inputs, "
             "run, stop and continue, read decisions with reasons, prices, payments and statements; the offers of a day as a game between companies.",
             (
+                "list_market_rules",
+                "list_company_rules",
                 "check_market_inputs",
                 "start_market_run",
                 "get_market_run",
                 "get_market_statement",
             ),
             "market simulation actor agent company decision reason clock year month day settlement ledger statement cash debt cfd ppa "
-            "tariff data centre move demand stop continue game nash equilibrium markup offer strategic market power 게임 균형 마크업 입찰 전략 시장지배력 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서",
+            "tariff data centre move demand stop continue game nash equilibrium markup offer strategic market power 게임 균형 마크업 입찰 전략 시장지배력 규칙 제도 선택 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서",
             (
+                (
+                    "choose the rules of the market and what each company decides by",
+                    ("list_market_rules", "set_market_rule", "list_company_rules", "set_company_rule", "set_company_rule_values", "check_market_inputs"),
+                ),
                 (
                     "simulate how companies decide",
                     ("get_market_settings", "set_market_settings", "check_market_inputs", "start_market_run", "start_market_run(confirm=true)", "get_market_run"),
@@ -678,7 +684,7 @@ AREAS: dict[str, Area] = {
                 ),
                 (
                     "which offers of the companies are an equilibrium on a day",
-                    ("get_sheet_page(sheet=RAGNAROK_SimRuleValues)", "set_market_game_settings", "check_market_game", "start_market_game", "start_market_game(confirm=true)", "get_market_game"),
+                    ("list_company_rules(decision=offer)", "set_company_rule_values", "set_market_game_settings", "check_market_game", "start_market_game", "start_market_game(confirm=true)", "get_market_game"),
                 ),
             ),
         ),
@@ -856,15 +862,15 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_Rolling": ("rolling set-up of a stored run", ("get_run_settings", "set_run_settings")),
     "RAGNAROK_SimActors": ("market simulation: who decides, and its type", ("get_sheet_page", "edit_sheet", "get_project_finance", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimProjects": ("market simulation: candidate projects with their own costs", ("get_sheet_page", "edit_sheet", "get_project_finance", "try_market_day", "check_market_inputs")),
-    "RAGNAROK_SimRules": ("market simulation: which rule decides what", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
-    "RAGNAROK_SimRuleValues": ("market simulation: values of those rules", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimRules": ("market simulation: which rule decides what", ("list_company_rules", "set_company_rule", "get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimRuleValues": ("market simulation: values of those rules", ("list_company_rules", "set_company_rule_values", "get_sheet_page", "edit_sheet", "check_market_inputs")),
     "RAGNAROK_SimSites": ("market simulation: sites of a company, with bus and limits", ("get_sheet_page", "edit_sheet", "decide_market_baseline", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimDemands": ("market simulation: demands of a site, by use", ("get_sheet_page", "edit_sheet", "decide_market_baseline", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimShapes": ("market simulation: their shapes over time", ("get_sheet_page", "edit_sheet", "decide_market_baseline", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimFinance": ("market simulation: loan, tax and return of equity", ("get_sheet_page", "edit_sheet", "get_project_finance", "check_market_inputs")),
     "RAGNAROK_SimContracts": ("market simulation: tariffs, PPAs, CfDs, capacity contracts", ("get_sheet_page", "edit_sheet", "get_project_finance", "check_market_inputs")),
     "RAGNAROK_SimPolicies": ("market simulation: policies, a row per instrument", ("get_sheet_page", "edit_sheet", "compare_project_policies", "try_market_day", "check_market_inputs")),
-    "RAGNAROK_SimMarket": ("market simulation: rules of the market", ("get_sheet_page", "edit_sheet", "get_project_finance", "try_market_day", "check_market_inputs")),
+    "RAGNAROK_SimMarket": ("market simulation: rules of the market", ("list_market_rules", "set_market_rule", "get_sheet_page", "edit_sheet", "get_project_finance", "try_market_day", "check_market_inputs")),
     "RAGNAROK_SimOutlooks": ("market simulation: how a project looks at the price of its first year", ("get_sheet_page", "edit_sheet", "get_project_finance", "check_market_inputs")),
     "RAGNAROK_SimOutlookValues": ("market simulation: stated prices and sales by year", ("get_sheet_page", "edit_sheet", "get_project_finance")),
     "RAGNAROK_SimBuildLimits": ("market simulation: MW that may begin building per year, by carrier or bus", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),
@@ -874,7 +880,7 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_SimDemandPath": ("market simulation: use of later years and when it is known", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),
     "RAGNAROK_SimBaseline": ("market simulation: settings of the two optimisations", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),
     "RAGNAROK_SimBaselinePeriods": ("market simulation: representative periods of the optimisations", ("get_sheet_page", "edit_sheet", "decide_market_baseline")),
-    "RAGNAROK_SimRuleDocuments": ("market simulation: the user's own decision rules, as JSON documents", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimRuleDocuments": ("market simulation: the user's own decision rules, as JSON documents", ("list_company_rules", "get_sheet_page", "edit_sheet", "check_market_inputs")),
     "RAGNAROK_SimMoves": ("market simulation: where a demand may move", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
 }
 

@@ -28,6 +28,7 @@ from ..exchange.lookups import (
     types,
     window,
 )
+from ..exchange.market_names import choices
 from .book import Book, accounts_after
 from .contracts import Contract, balances_after, in_force
 
@@ -77,8 +78,8 @@ class _Day:
         self.hours = np.array([h for _, h in spans])
         self.kinds = types(tables)
         self.pool = str(market_value(tables, "buyer", step))
-        self.zonal = market_value(tables, "price_rule", step, ("uniform", "zonal")) == "zonal"
-        self.as_offered = market_value(tables, "payment_rule", step, ("market_price", "as_offered"), needed=False) == "as_offered"
+        self.zonal = market_value(tables, "price_rule", step, choices("price_rule")) == "zonal"
+        self.as_offered = market_value(tables, "payment_rule", step, choices("payment_rule"), needed=False) == "as_offered"
         self.ppa_cost = np.zeros(len(self.labels))
         self._mean_offer: Hours | None = None
         self.sites = {r["site"]: r for r in tables.get("RAGNAROK_SimSites", [])}
@@ -376,12 +377,12 @@ def _market(day: _Day, book: Book) -> None:
         more = np.maximum(s.actual - s.market, 0) * day.hours
         less = np.maximum(s.market - s.actual, 0) * day.hours
         if more.any():
-            rule = market_value(day.tables, "constrained_on", day.step, ("cost", "price", "none"))
+            rule = market_value(day.tables, "constrained_on", day.step, choices("constrained_on"))
             if rule == "cost" and np.isnan(s.cost[more > 0]).any():
                 raise ExchangeError(f"decisions: {s.name} was reduced for the grid, but the price it was offered at is blank")
             if rule != "none":
                 book.pay(day.pool, s.actor, "constrained_on", s.name, float((more * (np.nan_to_num(s.cost) if rule == "cost" else price)).sum()), float(more.sum()))
-        if less.any() and not s.is_reduction and market_value(day.tables, "constrained_off", day.step, ("lost_margin", "none")) == "lost_margin":
+        if less.any() and not s.is_reduction and market_value(day.tables, "constrained_off", day.step, choices("constrained_off")) == "lost_margin":
             book.pay(day.pool, s.actor, "constrained_off", s.name, float((less * np.maximum(price - s.cost, 0)).sum()), float(less.sum()))
         if s.is_reduction:
             continue

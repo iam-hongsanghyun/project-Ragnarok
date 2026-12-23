@@ -30,6 +30,7 @@ from fastapi import HTTPException
 from backend.app.market.exchange import ExchangeError, Row, Tables, is_blank
 from backend.app.market.exchange.demands import decided_demand
 from backend.app.market.exchange.lookups import market_value
+from backend.app.market.exchange.market_names import limits
 from backend.app.market.market_dispatch import settings as day_rules
 from backend.app.market.market_dispatch.supply import sheets_of
 from backend.app.market.market_dispatch.window import Window, of_step
@@ -66,14 +67,14 @@ def read(tables: Tables, step: Row) -> Rules:
     margin, column, regions, reserve = (get(name) for name in NAMES)
     if column and regions:
         raise ExchangeError("RAGNAROK_SimMarket: state pasa_region_column or pasa_regions, not both")
-    number = None if regions is None else day_rules.number(*regions, least=1)
+    number = None if regions is None else day_rules.number(*regions, **limits("pasa_regions"))
     if regions and number is not None and not number.is_integer():
         raise ExchangeError(f"{regions[1]}: {regions[0]} is not a whole number")
     if column and not any(not is_blank(b.get(column[0])) for b in tables.get("buses", [])):
         raise ExchangeError(f"{column[1]}: buses has no values in a column {column[0]}")
     if reserve and reserve[0].lower() not in (*day_rules.YES, *day_rules.NO):
         raise ExchangeError(f"{reserve[1]}: {reserve[0]!r} is not yes or no")
-    return Rules(0.0 if margin is None else day_rules.number(*margin, least=0), column[0] if column else None, None if number is None else int(number),
+    return Rules(0.0 if margin is None else day_rules.number(*margin, **limits("pasa_margin")), column[0] if column else None, None if number is None else int(number),
                  reserve is not None and reserve[0].lower() in day_rules.YES)
 
 

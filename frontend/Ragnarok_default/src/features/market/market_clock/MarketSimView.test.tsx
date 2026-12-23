@@ -43,6 +43,10 @@ function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Response> 
   calls.push({ method, path, query: url.searchParams, body: init?.body ? JSON.parse(String(init.body)) : null });
   if (path === '/settings') return Promise.resolve(reply({ connected: { dispatch: true, ledger: true, finance: false, pasa: false, 'actors.table': true, 'actors.mago': false } }));
   if (path === '/check') return Promise.resolve(reply({ ok: false, problems: ['seed: is not set'], notes: ['2 days'], tables: { RAGNAROK_SimActors: 4 }, steps: null, connected: { dispatch: true } }));
+  if (path === '/rules') {
+    return Promise.resolve(reply({ groups: [{ group: 'price', title: 'Price' }], names: [{ name: 'price_cap', group: 'price', kind: 'number', unit: 'currency/MWh', about: 'Highest price.' }] }));
+  }
+  if (path === '/rules/companies') return Promise.resolve(reply({ connected: true, why: null, decisions: [], rules: [], missing: [] }));
   if (path === '/games') return Promise.resolve(reply({ games: [] }));
   if (path === '/runs' && method === 'POST') return Promise.resolve(refused ? reply({ detail: refused }, 422) : reply(run));
   if (path === '/runs') return Promise.resolve(reply({ runs: [run] }));
@@ -61,7 +65,7 @@ const last = (path: string) => calls.filter((c) => c.path === path).slice(-1)[0]
 const field = (label: string) => view.container.querySelector<HTMLInputElement>(`[aria-label="${label}"]`);
 const stored = () => JSON.parse(window.localStorage.getItem(MARKET_SETTINGS_KEY) ?? 'null');
 const show = async () => {
-  view = await mount(<MarketSimView model={{ RAGNAROK_SimPolicies: [{ policy: 'cfd' }, { policy: 'cfd' }, { policy: 'loans' }] }} pollSeconds={2} />);
+  view = await mount(<MarketSimView model={{ RAGNAROK_SimPolicies: [{ policy: 'cfd' }, { policy: 'cfd' }, { policy: 'loans' }] }} onEdit={async () => undefined} pollSeconds={2} />);
   for (let i = 0; i < 5; i += 1) await settle();
 };
 const wait = async () => { for (let i = 0; i < 5; i += 1) await settle(); };
@@ -76,6 +80,24 @@ beforeEach(() => {
 afterEach(async () => { jest.useRealTimers(); await view?.unmount(); });
 
 describe('settings', () => {
+  it('checks the inputs after an edit of a rule has reached the session', async () => {
+    let arrive = () => {};
+    const edits: unknown[] = [];
+    const onEdit = (sheet: string, ops: unknown[]) => { edits.push([sheet, ops]); return new Promise<void>((done) => { arrive = done; }); };
+    view = await mount(<MarketSimView model={{}} onEdit={onEdit} pollSeconds={2} />);
+    await wait();
+    await click(view.container.querySelector('summary'));
+    await setValue(field('price_cap'), '500');
+    await act(async () => { field('price_cap')?.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
+    expect(edits).toEqual([['RAGNAROK_SimMarket', [{ op: 'addRow', values: { name: 'price_cap', value: 500, unit: 'currency/MWh' } }]]]);
+    await click(button(view.container, 'Check inputs'));
+    await wait();
+    expect(last('/check')).toBeUndefined();
+    await act(async () => { arrive(); });
+    await wait();
+    expect(last('/check')).toBeTruthy();
+  });
+
   it('starts blank, keeps what is typed in the project, and sends a blank one as null', async () => {
     await show();
     expect(field('First year')?.value).toBe('');

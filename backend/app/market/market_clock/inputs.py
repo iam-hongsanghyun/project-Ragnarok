@@ -11,6 +11,7 @@ from typing import Any
 
 from ..exchange import OUTSIDE, Tables, check, definitions, is_blank
 from ..exchange.lookups import PLANT_SHEETS, market_value, number
+from ..exchange.market_names import choices, needed
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
@@ -23,9 +24,8 @@ from .settings import missing
 from .state import OPENING, assets_of, opening_rows, state_tables
 
 _NEEDED = ("RAGNAROK_SimActors", "RAGNAROK_SimMarket", "snapshots", "buses")
-_RULES = {"price_rule": ("uniform", "zonal"), "constrained_on": ("cost", "price", "none"), "constrained_off": ("lost_margin", "none"), "buyer": ()}
-#: Rules that may be left out.
-_OPTIONAL = {"payment_rule": ("market_price", "as_offered"), "offer_rule": ("cost", "offer")}
+#: Market rules that may be left out and are looked at with those that may not.
+_OPTIONAL = ("payment_rule", "offer_rule")
 
 
 class _Found:
@@ -177,11 +177,11 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
     entries = found.attempt(lambda: plan(sheets, settings))
     if entries is None:
         return None
-    for name, choices in (_RULES | _OPTIONAL).items():
+    for name in (*needed(), *_OPTIONAL):
         for e in entries:
             if e.stage == "LT":
                 step = step_row(e, "check", settings)
-                found.attempt(lambda name=name, step=step, choices=choices: market_value(sheets, name, step, choices, needed=name in _RULES))  # type: ignore[misc]
+                found.attempt(lambda name=name, step=step: market_value(sheets, name, step, choices(name), needed=name in needed()))  # type: ignore[misc]
                 found.attempt(lambda e=e: in_force(sheets, e.year, settings.get("policy")))  # type: ignore[misc]
     for r in sheets.get("RAGNAROK_SimMarket", []):
         if r.get("name") in ("offers_published", "offers_published_after_days"):

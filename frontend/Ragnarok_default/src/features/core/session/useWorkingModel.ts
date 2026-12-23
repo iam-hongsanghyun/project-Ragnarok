@@ -36,10 +36,10 @@ export function useWorkingModel({ settings, tab }: { settings: AppSettings; tab:
   staticResyncTickRef.current = staticResyncTick;
   const requestStaticResync = useCallback(() => setStaticResyncTick((t) => t + 1), []);
   const pushStaticOps = useCallback(
-    (sheet: SheetName, ops: SheetEditOp[]) => {
+    (sheet: SheetName, ops: SheetEditOp[]): Promise<void> => {
       // On any failure (e.g. the sheet has no session table yet) fall back to a
       // full static merge so the backend can never silently drift from the UI.
-      void patchSheet(String(sheet), ops).catch(() => requestStaticResync());
+      return patchSheet(String(sheet), ops).then(() => undefined, () => requestStaticResync());
     },
     [requestStaticResync],
   );

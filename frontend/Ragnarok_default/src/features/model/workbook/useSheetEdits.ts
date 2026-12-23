@@ -1,4 +1,4 @@
-import { getSheetPage, patchSheet } from 'features/core/session/api/session';
+import { getSheetPage, patchSheet, type SheetEditOp } from 'features/core/session/api/session';
 import type { WorkingModel } from 'features/core/session/useWorkingModel';
 import type { AppSettings } from 'features/core/settings/logic/types';
 import { previewDetach } from 'features/model/plants/api';
@@ -9,6 +9,7 @@ import { canonicalizeTemporalRows } from 'lib/workbook/workbook';
 import { useDialog } from 'shared/components/Dialog';
 import { useToast } from 'shared/components/Toast';
 import type { Views } from 'shell/useViews';
+import { applyOps } from './sheetOps';
 
 /** Edits of rows, columns and series sheets from the grids, each sent to the session. */
 export function useSheetEdits({
@@ -90,6 +91,14 @@ export function useSheetEdits({
       ...edits.map((e) => ({ op: 'set' as const, row: e.rowIndex, column: e.col, value: e.val })),
     ]);
     setStatus(`Pasted ${edits.length} cell${edits.length === 1 ? '' : 's'} into ${sheet}${extraRows > 0 ? ` (+${extraRows} rows)` : ''}.`);
+  };
+
+  /** Several edits of one sheet as one undoable step, for a screen that edits a sheet without its grid. Settles when the session has them. */
+  const editRows = (sheet: SheetName, ops: SheetEditOp[]): Promise<void> => {
+    if (ops.length === 0) return Promise.resolve();
+    pushHistory();
+    setModel((current) => ({ ...current, [sheet]: applyOps(current[sheet] ?? [], ops) }));
+    return pushStaticOps(sheet, ops);
   };
 
   const addRow = (sheet: SheetName) => {
@@ -229,6 +238,6 @@ export function useSheetEdits({
   };
 
   return {
-    updateRowValue, bulkPaste, addRow, deleteRow, reorderRow, addColumn, deleteColumn, renameColumn, clearSheet, handleImportTsSheet,
+    updateRowValue, bulkPaste, editRows, addRow, deleteRow, reorderRow, addColumn, deleteColumn, renameColumn, clearSheet, handleImportTsSheet,
   };
 }

@@ -154,6 +154,8 @@ def test_constraints_schedule_and_owner_reach_a_run_and_go_back() -> None:
     ({"mgaConfig": {"slak": 0.1}}, "valid: carriers, dimensions, directions, enabled, maxParallel, minMax, slack"),
 ])
 def test_a_wrong_row_or_block_is_refused_with_the_valid_input(values: dict, reason: str) -> None:
+    import backend.app.main  # noqa: F401  (each feature adds its run options to the reference when the app loads it)
+
     with pytest.raises(HTTPException) as err:
         rs.apply({}, values)
     assert reason in err.value.detail

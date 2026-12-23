@@ -488,6 +488,16 @@ class RagnarokClient:
     async def compare_project_policies(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/market/project-finance/compare", {"sessionId": self.session_id, **req})
 
+    # ── market simulation: choosing the rules ──────────────────────────────────
+    async def get_market_rules(self) -> Any:
+        return await self._get("/api/market/rules", {"session_id": self.session_id})
+
+    async def get_company_rules(self) -> Any:
+        return await self._post("/api/market/rules/companies", {"sessionId": self.session_id})
+
+    async def plan_market_choice(self, kind: str, choice: dict[str, Any]) -> Any:
+        return await self._post("/api/market/rules/plan", {"sessionId": self.session_id, "kind": kind, "choice": choice})
+
     # ── market simulation: the offers of a day as a game ───────────────────────
     async def check_market_game(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/market/games/check", {"sessionId": self.session_id, **req})

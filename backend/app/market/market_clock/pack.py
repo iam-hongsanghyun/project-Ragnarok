@@ -88,16 +88,26 @@ def game_defaults() -> dict[str, Any]:
     return {name: stated[name].default for name in ("turn", "gain", "most_rounds", "ties", "random_starts", "seed")} | {"ask": "round"}
 
 
-def rules(sheets: Tables) -> tuple[list[str], dict[str, set[str]]]:
-    """What the rules of a project miss, with table, row and column, and the names of ``seen`` each rule asks for."""
+def market_rules(sheets: Tables) -> Tables:
+    """The pack's tables ``rules`` (the rules a company can decide by, the user's own among them), ``asks`` (what each needs) and ``missing``
+    (what the project's rules lack: table, row, column, what)."""
     try:
         said = _function("operations", "market_rules")({n: sheets.get(n, []) for n in _RULE_SHEETS})
     except RuntimeError as exc:
         raise ExchangeError(f"power pack: {exc}") from exc
-    laid = {t["name"]: [dict(zip(t["columns"], r)) for r in t["rows"]] for t in said["tables"]}
+    return {t["name"]: [dict(zip(t["columns"], r)) for r in t["rows"]] for t in said["tables"]}
+
+
+def lack(r: Row) -> str:
+    """A row of ``missing`` as a sentence."""
+    return f"{r['table']}{'' if r['row'] is None else ', row ' + str(r['row'])}, column {r['column']}: {r['what']}"
+
+
+def rules(sheets: Tables) -> tuple[list[str], dict[str, set[str]]]:
+    """What the rules of a project miss, with table, row and column, and the names of ``seen`` each rule asks for."""
+    laid = market_rules(sheets)
     asks: dict[str, set[str]] = {}
     for r in laid["asks"]:
         if r["kind"] == "seen":
             asks.setdefault(r["rule"], set()).add(r["name"])
-    lacks = [f"{r['table']}{'' if r['row'] is None else ', row ' + str(r['row'])}, column {r['column']}: {r['what']}" for r in laid["missing"]]
-    return lacks, asks
+    return [lack(r) for r in laid["missing"]], asks

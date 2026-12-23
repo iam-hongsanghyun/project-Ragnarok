@@ -250,6 +250,8 @@ from .market.market_game import routes as _market_game_router  # noqa: E402
 app.include_router(_market_game_router.router)
 from .market.market_ledger import routes as _market_ledger_router  # noqa: E402
 app.include_router(_market_ledger_router.router)
+from .market.market_rules import routes as _market_rules_router  # noqa: E402
+app.include_router(_market_rules_router.router)
 from .model.piecewise import routes as _piecewise_router  # noqa: E402
 app.include_router(_piecewise_router.router)
 

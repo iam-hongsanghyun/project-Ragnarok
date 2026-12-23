@@ -8,6 +8,7 @@ from functools import cached_property
 from typing import Any
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
+from ..exchange.market_names import choices
 from .inputs import (
     GRID,
     HOURS,
@@ -51,12 +52,12 @@ def _moment(snapshot: Any) -> str:
     return str(snapshot).replace("T", " ")[:16]
 
 
-def market_rule(tables: Tables, name: str, date: str, allowed: tuple[str, ...]) -> str:
+def market_rule(tables: Tables, name: str, date: str) -> str:
     """The value of a market rule on ``date``: the latest row that has begun."""
     rows = [c for c in rows_of(tables, MARKET) if c.row["name"] == name and (not c.has("from_date") or str(c.row["from_date"]) <= date)]
     if not rows:
         raise ExchangeError(f"{MARKET}: no row with name {name!r} on {date}")
-    return max(rows, key=lambda c: str(c.row["from_date"]) if c.has("from_date") else "").text("value", allowed)
+    return max(rows, key=lambda c: str(c.row["from_date"]) if c.has("from_date") else "").text("value", choices(name))
 
 
 class History:
@@ -205,7 +206,7 @@ def look(case: Case, history: History, variable_cost: float, money: tuple[str, f
     if row is None:
         return None
     terms, inflation, money_year = money
-    rule = market_rule(case.tables, "price_rule", date, ("uniform", "zonal"))
+    rule = market_rule(case.tables, "price_rule", date)
     method = row.text("price", ("last_year", "mean_years", "stated"))
     in_merit = row.text("sells", ("available", "in_merit")) == "in_merit"
     curtail = row.text("curtailment", ("ignored", "bus", "bus_carrier"))
@@ -253,6 +254,6 @@ def look(case: Case, history: History, variable_cost: float, money: tuple[str, f
             and (is_blank(a.get("online_year")) or float(a["online_year"]) <= case.start)
         )
         drop = -coming * row.number_in("building_effect", 0, why="building is counted")
-    compensated = curtailed > 0 and market_rule(case.tables, "constrained_off", date, ("lost_margin", "none")) == "lost_margin"
+    compensated = curtailed > 0 and market_rule(case.tables, "constrained_off", date) == "lost_margin"
     energy = HOURS * history.yearly_availability(case.project) * sold_share * (1 if compensated else 1 - curtailed)
     return Expected(price + drop, energy, sold_share, curtailed, compensated, drop, years)

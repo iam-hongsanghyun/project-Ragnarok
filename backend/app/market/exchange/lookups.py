@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Any
 
 from . import ExchangeError, Row, Tables, is_blank
+from .market_names import entry
 
 #: Component sheets whose rows always produce or store power. A link does when the dispatch gives it an output, as a plant that burns a fuel.
 PLANT_SHEETS = ("generators", "storage_units", "stores")
@@ -72,6 +73,7 @@ def window(tables: Tables, step: Row) -> list[tuple[str, float]]:
 
 def market_value(tables: Tables, name: str, step: Row, choices: tuple[str, ...] = (), *, needed: bool = True) -> str | None:
     """The value of a market rule on the first day of the step: the row with the latest ``from_date`` that has come."""
+    entry(name)  # a name no user is shown must not be read
     day = str(step["start"])[:10]
     best: tuple[str, int, Any] | None = None
     for i, row in enumerate(tables.get("RAGNAROK_SimMarket", []), start=1):

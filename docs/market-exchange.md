@@ -1,6 +1,6 @@
 # Ragnarok과 전력 팩이 주고받는 표
 
-[시장 시뮬레이션 구상](market-simulation-concept.md)의 0가 단계. 표의 정의는 [tables.json](../backend/app/market/exchange/tables.json)이 원본이고, 아래 표는 `scripts/gen_market_exchange_doc.py`가 거기서 만든다. 예시는 [two_regions.json](market-exchange/two_regions.json)이다. 시계(`market_clock`)와 장부(`market_ledger`)가 이 표로 움직인다. 식은 [ALGORITHM.md](ALGORITHM.md#market-clock)에 있다.
+[시장 시뮬레이션 구상](market-simulation-concept.md)의 0가 단계. 표의 정의는 [tables.json](../backend/app/market/exchange/tables.json)이 원본이고, 아래 표는 `scripts/gen_market_exchange_doc.py`가 거기서 만든다. 표를 직접 고치지 않고 고르는 방법은 [3가](#3가-규칙을-고르는-곳)에 있다. 예시는 [two_regions.json](market-exchange/two_regions.json)이다. 시계(`market_clock`)와 장부(`market_ledger`)가 이 표로 움직인다. 식은 [ALGORITHM.md](ALGORITHM.md#market-clock)에 있다.
 
 ## 1. 원칙
 
@@ -73,32 +73,56 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 ### 시장 제도(`RAGNAROK_SimMarket`)의 이름
 
-| 이름 | 값 |
-|---|---|
-| `price_rule` | `uniform`: 송전 한계를 빼고 정한 전국 하나의 가격. `zonal`: 모선별 가격 |
-| `offer_rule` | `cost`: 평가된 비용으로 급전. `offer`: `offer` 결정의 가격으로 급전 |
-| `constrained_on` | 제약 때문에 더 낸 전력의 정산. `cost`, `price`, `none` |
-| `constrained_off` | 제약 때문에 못 낸 전력의 정산. `lost_margin`, `none` |
-| `payment_rule` | `market_price`: 모두 시장 가격으로 정산. 비우면 이것. `as_offered`: 받아들여진 전력을 저마다 제시한 가격(`dispatch.offer_price`)으로 정산하고, 쓰는 쪽은 그 합을 사용량대로 나누어 낸다. `offer_rule`이 `offer`일 때만 쓴다. 급전은 둘이 같다 |
-| `offers_published` | `yes`, `no`: 발전기들의 지난 입찰을 모두에게 보이는지. 비우면 `no`. 그 차례의 날에 유효한 값을 쓴다 |
-| `offers_published_after_days` | 입찰한 날부터 공개까지의 날수. 1 이상의 정수. 비우면 1(다음 날) |
-| `buyer` | 전력을 사서 파는 주체 |
-| `price_cap`, `price_floor` | 입찰과 감축 판매 가격의 상한과 하한(통화/MWh). 비우면 없음. 벗어난 가격은 고치지 않고, 그 행을 밝히고 멈춘다 |
-| `offer_above_cap` | 자기 비용이 상한보다 높은 설비의 입찰. `at_cost`: 자기 비용까지 받는다. `refuse`: 멈춘다. 그런 입찰이 있으면 꼭 정한다 |
-| `lookahead_hours` | 하루 뒤로 더 푸는 시간(h). 결과로는 그날만 쓴다. 비우면 0 |
-| `shortage_value` | 전력 부족의 값(통화/MWh). 비우면 부족을 허용하지 않고, 모자라면 멈춘다 |
-| `shortage_sets_price` | 부족한 시각의 가격을 그 값으로 할지. `yes`, `no`. 비우면 `yes` |
-| `commitment_in_price` | `uniform` 가격에 기동비와 무부하비를 넣는 방식. `none`, `no_load`, `no_load_and_start`. 그런 비용이 있는 설비가 있으면 꼭 정한다 |
-| `price_setters` | `uniform` 가격을 정할 수 있는 carrier. 쉼표로 나눈다. 비우면 모든 발전기와 판 감축 |
-| `reserve.<항목>`, `reserve.<상품>.<항목>` | 예비력. 항목 이름은 예비력 모듈의 설정과 같다(`requirementMw`, `shortfallPrice` 등) |
-| `reserve_in_market` | 제약 없는 계획에도 예비력을 넣을지. `yes`, `no`. 비우면 `no` |
-| `mip_gap` | 기동정지 문제의 허용 오차(0-1). 비우면 HiGHS의 기본값 |
-| `outage_sample` | 고장 표본의 번호 |
-| `operator` | PASA가 부족하다고 할 때 한 번 더 묻는 주체. 없으면 묻지 않고 그렇게 적는다 |
-| `pasa_margin` | PASA가 수요에 더해 요구하는 여유(수요의 몫, 0.1은 10 %). 비우면 0: 수요를 채울 수 있는지만 본다 |
-| `pasa_region_column` | PASA의 지역을 적은 `buses`의 열. 비우면 모선 하나가 한 지역이다 |
-| `pasa_regions` | 송전망에서 만들 지역의 수. `pasa_region_column`과 함께 쓰지 않는다. 지역이 하나 늘면 계산이 두 배가 된다 |
-| `pasa_reserve` | PASA가 시장의 예비력(`reserve.<항목>`)도 비워 둘지. `yes`, `no`. 비우면 `no` |
+원본은 [market_names.json](../backend/app/market/exchange/market_names.json)이고, 시장 화면, MCP, 급전, 시계, 장부, PASA가 모두 이 목록을 읽는다. `필요`가 `예`인 이름이 없으면 실행하지 않는다. 예비력 상품을 더하면 `reserve.<상품>.<항목>`으로 적는다.
+
+<!-- market-names:start -->
+
+| 묶음 | 이름 | 단위 | 필요 | 값 |
+|---|---|---|---|---|
+| 급전 | `offer_rule` | - |  | 급전의 기준. `cost`: 평가된 비용으로 급전. `offer`: `offer` 결정의 가격으로 급전. 비우면 `cost`. |
+| 급전 | `lookahead_hours` | h |  | 하루 뒤로 더 푸는 시간. 결과로는 그날만 쓴다. 비우면 0. |
+| 급전 | `mip_gap` | 0-1 |  | 기동정지 문제의 허용 오차. 비우면 HiGHS의 기본값. |
+| 급전 | `outage_sample` | - |  | 고장 표본(`RAGNAROK_OutageSamples`)의 번호. 비우면 고장 없음. |
+| 가격 | `price_rule` | - | 예 | 가격을 정하는 방식. `uniform`: 송전 한계를 빼고 정한 전국 하나의 가격. `zonal`: 모선별 가격. |
+| 가격 | `price_cap` | currency/MWh |  | 입찰과 감축 판매 가격의 상한. 벗어난 가격은 고치지 않고, 그 행을 밝히고 멈춘다. 비우면 없음. |
+| 가격 | `price_floor` | currency/MWh |  | 입찰과 감축 판매 가격의 하한. 벗어나면 상한과 같다. 비우면 없음. |
+| 가격 | `offer_above_cap` | - |  | 자기 비용이 상한보다 높은 설비의 입찰. 그런 입찰이 있으면 꼭 정한다. `at_cost`: 자기 비용까지 받는다. `refuse`: 멈춘다. |
+| 가격 | `commitment_in_price` | - |  | `uniform` 가격에 기동비와 무부하비를 넣는 방식. 그런 비용이 있는 설비가 있으면 꼭 정한다. `none`: 넣지 않는다. `no_load`: 무부하비. `no_load_and_start`: 무부하비와 기동비. |
+| 가격 | `price_setters` | - |  | `uniform` 가격을 정할 수 있는 carrier. 쉼표로 나눈다. 비우면 모든 발전기와 판 감축. |
+| 가격 | `shortage_value` | currency/MWh |  | 전력 부족의 값. 비우면 부족을 허용하지 않고, 모자라면 멈춘다. |
+| 가격 | `shortage_sets_price` | - |  | 부족한 시각의 가격을 그 값으로 할지. `yes`, `no`. 비우면 `yes`. |
+| 정산 | `constrained_on` | - | 예 | 제약 때문에 더 낸 전력의 정산. `cost`: 그 설비의 비용. `price`: 시장 가격. `none`: 주지 않는다. |
+| 정산 | `constrained_off` | - | 예 | 제약 때문에 못 낸 전력의 정산. `lost_margin`: 가격에서 비용을 뺀 이익. `none`: 주지 않는다. |
+| 정산 | `buyer` | - | 예 | 전력을 사서 파는 주체. |
+| 정산 | `payment_rule` | - |  | 받아들여진 전력의 정산. 급전은 둘이 같다. `market_price`: 모두 시장 가격으로 정산. `as_offered`: 저마다 제시한 가격(`dispatch.offer_price`)으로 정산하고, 쓰는 쪽은 그 합을 사용량대로 나누어 낸다. `offer_rule`이 `offer`일 때만 쓴다. 비우면 `market_price`. |
+| 입찰 공개 | `offers_published` | - |  | 발전기들의 지난 입찰을 모두에게 보이는지. 그 차례의 날에 유효한 값을 쓴다. `yes`, `no`. 비우면 `no`. |
+| 입찰 공개 | `offers_published_after_days` | day |  | 입찰한 날부터 공개까지의 날수. 비우면 1(다음 날). |
+| 예비력 | `reserve_in_market` | - |  | 제약 없는 계획에도 예비력을 넣을지. `yes`, `no`. 비우면 `no`. |
+| 예비력 | `reserve.requirementType` | - |  | 필요한 예비력을 정하는 방식. 다른 `reserve.<항목>`이 있으면 꼭 정한다. `fraction`: 수요의 몫. `largestUnit`: 가장 큰 발전기. `both`: 둘의 합. `fixed`: 정한 MW. |
+| 예비력 | `reserve.fraction` | 0-1 |  | 예비력으로 둘 수요의 몫. `requirementType`이 `fraction`이나 `both`면 꼭 정한다. |
+| 예비력 | `reserve.requirementMw` | MW |  | 더하는 MW. `fixed`면 이것이 전부다. 비우면 0. |
+| 예비력 | `reserve.windError` | 0-1 |  | 더하는 풍력 가능 출력의 몫. 비우면 0. |
+| 예비력 | `reserve.solarError` | 0-1 |  | 더하는 태양광 가능 출력의 몫. 비우면 0. |
+| 예비력 | `reserve.direction` | - |  | 이름이 있는 상품의 방향. 첫 예비력은 상향이다. 상품마다 꼭 정한다. `up`: 상향. `down`: 하향. |
+| 예비력 | `reserve.name` | - |  | 결과에 보일 첫 예비력의 이름. 비우면 `Reserve`. |
+| 예비력 | `reserve.providers` | - |  | 예비력을 맡을 수 있는 발전기. `all`: 모든 발전기. `thermal`: 변동성 재생에너지를 뺀 발전기. 비우면 `all`. |
+| 예비력 | `reserve.providerSelector` | - |  | 조건에 맞는 발전기만. `열=값\|값&열2=값`. 비우면 모두. |
+| 예비력 | `reserve.spinning` | - |  | 돌고 있는 발전기만 맡는지. `reserve.minStableLoad`가 필요하다. `yes`, `no`. 비우면 `no`. |
+| 예비력 | `reserve.minStableLoad` | 0-1 |  | 돌고 있는 발전기의 최소 출력(낼 수 있는 출력의 몫). 모든 상품에 쓴다. `spinning`이 `yes`면 꼭 정한다. |
+| 예비력 | `reserve.responseMinutes` | min |  | 이 시간 안에 올리거나 내릴 수 있는 만큼만 맡는다. 비우면 제한 없음. |
+| 예비력 | `reserve.includeStorageUnits` | - |  | 저장장치도 맡는지. `yes`, `no`. 비우면 `no`. |
+| 예비력 | `reserve.reserveDurationHours` | h |  | 저장장치와 유연 수요가 이어 낼 수 있어야 하는 시간. 비우면 1. |
+| 예비력 | `reserve.includeFlexDemand` | - |  | 유연 수요도 맡는지. `yes`, `no`. 비우면 `no`. |
+| 예비력 | `reserve.flexDemandNames` | - |  | 맡을 유연 수요의 이름. 쉼표로 나눈다. 비우면 모두. |
+| 예비력 | `reserve.reserveCost` | currency/MW/h |  | 1 MW를 1시간 맡는 비용. 비우면 0. |
+| 예비력 | `reserve.shortfallPrice` | currency/MW/h |  | 1 MW가 1시간 모자랄 때의 값. 비우면 예비력을 꼭 채운다. |
+| 예비력 | `reserve.regionColumn` | - |  | 지역마다 예비력을 따로 둘 때, 지역을 적은 `buses`의 열. 비우면 전체에 하나. |
+| 적정성 | `pasa_margin` | 0-1 |  | PASA가 수요에 더해 요구하는 여유(수요의 몫, 0.1은 10 %). 비우면 0: 수요를 채울 수 있는지만 본다. |
+| 적정성 | `pasa_region_column` | - |  | PASA의 지역을 적은 `buses`의 열. 비우면 모선 하나가 한 지역이다. |
+| 적정성 | `pasa_regions` | - |  | 송전망에서 만들 지역의 수. `pasa_region_column`과 함께 쓰지 않는다. 지역이 하나 늘면 계산이 두 배가 된다. |
+| 적정성 | `pasa_reserve` | - |  | PASA가 시장의 예비력(`reserve.<항목>`)도 비워 둘지. `yes`, `no`. 비우면 `no`. |
+| 시장운영자 | `operator` | - |  | PASA가 부족하다고 할 때 한 번 더 묻는 주체. 없으면 묻지 않고 그렇게 적는다. |
+<!-- market-names:end -->
 
 계약이 없는 주체는 시장 가격으로 산다. `tariff` 계약이 있으면 그 가격으로 산다.
 
@@ -692,6 +716,20 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `base_mw` | MW | 예 | 움직이기 전에 그곳에서 쓰던 전력 |
 
 <!-- tables:end -->
+
+## 3가. 규칙을 고르는 곳
+
+시장 화면(Actor market)의 두 카드와 MCP 도구가 같은 일을 한다. 둘 다 위의 시트를 고칠 뿐이고, 따로 보관하는 것은 없다. 적지 않은 값은 적지 않은 것으로 보이고, 채워 넣지 않는다. 모르는 줄과 열은 그대로 둔다.
+
+| 하는 일 | 화면 | MCP |
+|---|---|---|
+| 시장 제도의 이름, 고를 수 있는 값, 지금 값(날짜별) | Market rules | `list_market_rules` |
+| 시장 제도 하나를 정하거나 지운다 | Market rules | `set_market_rule` |
+| 연결된 팩의 규칙과 그 규칙이 묻는 값, 누구에게 무엇이 적용되는지, 빠진 것 | Company rules | `list_company_rules` |
+| 주체나 유형의 규칙, 켬과 끔, 순서 | Company rules | `set_company_rule` |
+| 그 규칙이 묻는 값(`markup/1`, `markup/2` 같은 목록은 통째로) | Company rules | `set_company_rule_values` |
+
+주체의 줄은 유형의 줄보다 앞선다. 값은 하나씩 따로 보고, 목록은 주체의 것이 하나라도 있으면 주체의 목록만 쓴다. 주체의 줄을 끄면(`active` = `no`) 유형의 규칙으로도 결정하지 않는다. 팩이 연결되지 않으면 무엇이 없는지 말하고, 있는 줄은 보인다.
 
 ## 4. Ragnarok이 답을 검사하는 것
 
