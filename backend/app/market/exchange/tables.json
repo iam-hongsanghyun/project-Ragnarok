@@ -1879,7 +1879,7 @@
     "name": "price",
     "unit": "통화/MWh",
     "need": "no",
-    "meaning": "입찰 가격. `apply`에서는 이 정책들에 낸 입찰(낮은 것이 먼저). 조합에 `own_bid`나 `last_bid`인 정책이 있으면 그 정책에서 받으려는 값이고, 단위도 그 값의 단위다(계약과 REC는 통화/MWh, 지원금은 통화/MW)"
+    "meaning": "입찰 가격. `apply`에서는 `needs_bid`의 정책에 낸 입찰(낮은 것이 먼저)이고, 단위는 `policy_options.bid_unit`이다. 그 정책의 `pays`가 `own_bid`나 `last_bid`면 받으려는 값이다"
    },
    {
     "name": "reason",
@@ -2536,6 +2536,12 @@
     "meaning": "평가한 용량. 아직 지을 수 있는 MW"
    },
    {
+    "name": "buildable_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "이 조합으로 지을 수 있는 MW. 자금 조건을 맞출 수 없으면 0. `seen`의 `buildable_mw`는 고르는 정책 없이 센 것이다"
+   },
+   {
     "name": "needed_price",
     "unit": "통화/MWh",
     "need": "no",
@@ -2552,6 +2558,24 @@
     "unit": "통화/MW",
     "need": "no",
     "meaning": "예상단가에서 자기자본의 순현재가치. 준공일의 값"
+   },
+   {
+    "name": "equity_profit_at_decision",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "`equity_profit`를 자기자본 요구수익률로 결정하는 해의 첫날까지 할인한 값. 건설 기간이 다른 사업을 이것으로 비교한다"
+   },
+   {
+    "name": "invested",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "지원금을 뺀 투자비와 접속비. 자기자본 요구수익률로 준공일까지 옮긴 값이라 `equity_profit`와 같은 날의 같은 돈이다"
+   },
+   {
+    "name": "equity_invested",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "그 가운데 자기자본. `invested` × (1 - `debt_share`)"
    },
    {
     "name": "debt_share",
@@ -2588,6 +2612,30 @@
     "unit": "-",
     "need": "no",
     "meaning": "입찰 가격이 필요한 정책. 여럿이면 쉼표로 나눈다"
+   },
+   {
+    "name": "break_even_bid",
+    "unit": "`bid_unit`",
+    "need": "no",
+    "meaning": "손익분기 입찰가. 조합의 나머지는 적은 값 그대로일 때 자기자본이 요구수익률만 얻는 값. 어느 정책이든 낮은 입찰이 이긴다"
+   },
+   {
+    "name": "bid_unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "입찰가의 단위. 돈을 주는 정책이면 그 값의 단위이고, 금리나 몫을 주는 정책이면 `통화/MWh`이다. 뒤의 것은 필요단가로 순서만 정한다"
+   },
+   {
+    "name": "highest_bid",
+    "unit": "`bid_unit`",
+    "need": "no",
+    "meaning": "허용하는 가장 높은 입찰가. 비우면 없다"
+   },
+   {
+    "name": "bid_why",
+    "unit": "-",
+    "need": "no",
+    "meaning": "손익분기 입찰가가 없는 이유"
    },
    {
     "name": "lowest_price",

@@ -259,7 +259,8 @@ def share_of_cost(tables: Tables) -> None:
     ([said(SUBSIDY, **SHARE, pays="own_bid")], share_of_cost, "unit of investment_subsidy is 0-1, and investment_subsidy is paid by a bid. A bid is an amount of money, in currency/MW"),
     ([said(SUBSIDY, **SHARE, pays="own_bid"), said(SUPPORT, **SHARE)], None, "both take bids"),
     ([said(SUBSIDY, **SHARE, pays="own_bid"), said(SUPPORT, **SHARE), said("all", "", max_policies=1)], None, None),
-    ([said(SUBSIDY, **SHARE), said(SUPPORT, **SHARE)], None, None), ([said(SUBSIDY, **SHARE, pays="own_bid")], None, None),
+    # where bids only set the order, one that is money and one that is a needed price are not one number; two needed prices are
+    ([said(SUBSIDY, **SHARE), said(SUPPORT, **SHARE)], None, "both take bids, in currency/MW and currency/MWh"), ([said(LOANS, **SHARE), said(SUPPORT, **SHARE)], None, None), ([said(SUBSIDY, **SHARE, pays="own_bid")], None, None),
 ])
 def test_where_a_bid_has_no_meaning_the_setting_is_refused(rules: list[Row], change: Any, wanted: str | None) -> None:
     tables = case_of(*rules, limits=tuple(limit(r["block"], mw=100) for r in rules if r["block"] != "all"), projects=1)

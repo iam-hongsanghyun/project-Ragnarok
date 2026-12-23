@@ -739,7 +739,7 @@ Recipes:
 | `list_company_rules` | R | What companies of the market simulation decide by (회사별 의사결정 규칙, 입찰 전략 고르기): rules = those the connected power pack offers and the user's ow… |
 | `list_market_rules` | R | Every rule the market of the market simulation can have (시장 제도 목록: 가격 결정, 정산, 상한, 예비력, 적정성), by group: name, what it means, unit, choices w… |
 | `list_market_runs` | R | Stored market runs, newest first: title, status, steps done of all, settings |
-| `list_policy_options` | R | Every combination of policies a candidate project may have (사업이 고를 수 있는 정책 조합), each with the price it needs and expects (currency/MWh), pr… |
+| `list_policy_options` | R | Every combination of policies a candidate project may have (사업이 고를 수 있는 정책 조합), each with the MW it lets be built, the price it needs and e… |
 | `list_policy_sets` | R | Policy sets of the market simulation (정책 묶음: 보조금, 정책대출, 보증, 장기계약, 탄소가격) and one of them in full |
 | `move_policy_instrument` | W+confirm | Give an instrument or a whole block of a policy set another target, region or years, or leave single projects and plants out (정책 적용 대상, 지역,… |
 | `order_policies` | W+confirm | The order in which the automatic policies of a set are taken where two do not go together or there are more than max_policies (자동 정책의 순서) |

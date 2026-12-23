@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
-from .. import policy_choice
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange import check as check_table
 from ..exchange.demands import MonthlyUse, Shapes, base_demand, decided_demand, is_open
@@ -107,8 +106,7 @@ class _Check:
         self._this_year(say, r)
         if is_blank(r.get("combination")):
             raise ExchangeError(f"{say}: combination is blank (one of policy_options, or none)")
-        if not policy_choice.active(self.tables, self.step):
-            raise ExchangeError(f"{say}: every policy of the run is mandatory, so there is none to apply for. Decide build")
+
         if any(d["kind"] == "build" and (d["actor"], d["subject"]) == (r["actor"], r["subject"]) for d in self.tables["decisions"]):
             raise ExchangeError(f"{say}: there is a build of it too. An application that is selected is built")
 

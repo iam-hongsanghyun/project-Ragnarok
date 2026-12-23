@@ -96,6 +96,18 @@ def types(tables: Tables) -> dict[str, str]:
     return {r["actor"]: r["type"] for r in tables.get("RAGNAROK_SimActors", [])}
 
 
+def deciding(sheets: Tables, stage: str, decision: str) -> dict[str, tuple[int, Row]]:
+    """Actor -> the row of ``RAGNAROK_SimRules`` it decides by; a row for its name goes before one for its type."""
+    rows = {str(r.get("applies_to")): (i, r) for i, r in enumerate(sheets.get("RAGNAROK_SimRules", []), start=1)
+            if r.get("stage") == stage and r.get("decision") == decision}
+    out = {}
+    for a in sheets.get("RAGNAROK_SimActors", []):
+        row = rows.get(str(a.get("actor"))) or rows.get(str(a.get("type")))
+        if row and (is_blank(row[1].get("active")) or str(row[1]["active"]).strip().lower() in ("true", "yes", "1", "1.0")):
+            out[str(a.get("actor"))] = row
+    return out
+
+
 def is_named(value: Any, actor: str, kinds: dict[str, str]) -> bool:
     """Whether a cell that holds an actor or a type (blank = everyone) means ``actor``."""
     return is_blank(value) or value == actor or value == kinds.get(actor)

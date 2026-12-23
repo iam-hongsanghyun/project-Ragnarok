@@ -64,7 +64,7 @@ export interface BlockRule {
   /** What a project selected by its bid is paid: `stated`, `own_bid` or `last_bid`. */
   pays: string;
   highest_bid: number | null;
-  /** A project can be paid its bid: the value is an amount of money. `bid_unit`: its unit. */
+  /** A project can be paid its bid: the value is an amount of money. `bid_unit`: of every bid for it, paid or only setting the order. */
   can_bid: boolean;
   bid_unit: string | null;
   limits: { year: number | null; cost: number | null; mw: number | null; mwh: number | null }[];
@@ -74,11 +74,13 @@ export interface Rules {
   blocks: BlockRule[]; max_policies: number | null; forbidden: [string, string][]; active: boolean;
   modes: string[]; allocations: string[]; counts: string[]; payments: string[]; problems: string[]; notes: string[];
 }
-/** A combination a project may have. `if_refused`: open only once these automatic policies were refused. */
+/** A combination a project may have. `if_refused`: open only once these automatic policies were refused. `break_even_bid`: at which equity earns just its required return, in `bid_unit`. */
 export interface PolicyOption {
   combination: string; available: string; why: string | null; if_refused: string | null; needs_bid: string | null;
   needed_price: number | null; expected_price: number | null; equity_profit: number | null;
   debt_share: number | null; loan_rate: number | null; tenor: number | null; dscr: number | null;
+  buildable_mw: number; equity_profit_at_decision?: number | null; invested?: number | null; equity_invested?: number | null;
+  break_even_bid?: number | null; bid_unit?: string | null; highest_bid?: number | null; bid_why?: string | null;
 }
 
 export interface Policies {

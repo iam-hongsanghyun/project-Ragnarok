@@ -1733,7 +1733,7 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 
 ## Choosing among policies and sharing out their limits (market simulation)
 
-`backend/app/market/policy_choice`, with the rules read in `exchange/policy_rules.py`. A policy here is a block of instruments. Nothing in this section runs where every policy of the set is mandatory.
+`backend/app/market/policy_choice`, with the rules read in `exchange/policy_rules.py`. A policy here is a block of instruments. Where every policy of the set is mandatory it runs only for a company with a rule for `apply`, and then gives what `build` gives.
 
 **Combinations.** $A$: automatic policies with a row for the project, in the order of the list, $C$: chosen ones, $F$: forbidden pairs, $m$: most policies of a project (none = $\infty$), $R$: automatic policies that have refused it.
 
@@ -1782,6 +1782,16 @@ ASCII: `take j if sum over those taken and j of use(price = bid of j) * q <= lim
 
 and the price is that of the last one taken. When a selected project leaves because another policy refused it, prices and uses are found again from the start. Where a budget is the limit, one price needs the finance of each selected project at each later bid, so at
 most $n(n+1)/2$ solves for $n$ bidders, each different price once; a limit in MW or MWh needs one solve per project at the final price. A bid is accepted only for amounts of money (`bid` in `policy_instruments.json`), and a grant only up to the investment it is for.
+**What a company is shown to bid and compare with** (`break_even.py`, `options.py`). $NPV_E(b)$: value of the equity on the start-up day at the expected prices with the bid $b$ in the place of the stated value [currency/MW], $\underline b, \overline b$: the least and the most the policy can pay
+(a grant: 0 and what it is for), $s_\tau$: money spent after grants at the time $\tau \le 0$ [currency/MW], $r_e$: return of equity [1/yr], $d$: debt share, $Y$: start-up year, $y$: year of the decision.
+
+$$ b^* = \min\{ b \in [\underline b, \overline b] : NPV_E(b) \ge 0 \}, \qquad I = \sum_\tau s_\tau (1+r_e)^{-\tau}, \quad I_E = (1-d)\,I, \qquad NPV_0 = NPV_E\,(1+r_e)^{-(Y-y)} $$
+
+ASCII: `b* = the lowest bid at which the equity is worth at least 0; I = sum s*(1+r_e)^-tau; I_E = (1-d)*I; NPV_0 = NPV_E/(1+r_e)^(Y-y)`
+
+$b^*$ is found on the line between a bid that is too low and one that is enough, with a halving every third step, to $10^{-10}$ of the investment. It takes up to about 15 more solves for each combination that needs a bid; measured here
+a price took about 20 ms, a grant about 5 ms or less. A policy that pays a rate or a share has the needed price of the combination as its bid. Tests: `backend/tests/test_market_policy_break_even.py`.
+
 Contracts with several plants at different prices are settled per plant; a fixed quantity over several plants is paid their mean price of the hour, weighted by output. Tests: `backend/tests/test_market_policy_bids.py`.
 
 ## One day of the market simulation

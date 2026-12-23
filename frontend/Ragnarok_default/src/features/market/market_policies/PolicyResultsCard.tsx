@@ -6,7 +6,7 @@ import { RunTable } from '../market_clock/RunTable';
 export function PolicyResultsCard({ run, done }: RunCardProps) {
   return (
     <>
-      <p className="msim-note">There are rows only where some policy of the set is automatic or chosen. Cost is in currency; MW and MWh are those of the projects selected in the year. Paid is what those selected by a bid get, on average by MW, or for each one; blank: the value stated in the policy.</p>
+      <p className="msim-note">There are rows only where some policy of the set is automatic or chosen, or a company decides by a rule for apply. Cost is in currency; MW and MWh are those of the projects selected in the year. Paid is what those selected by a bid get, on average by MW, or for each one; blank: the value stated in the policy.</p>
       <RunTable run={run} done={done} table="policy_years" filters={['year', 'block']}
         columns={['year', 'block', 'applies', 'requests', 'requested_mw', 'selected', 'selected_mw', 'cost', 'counts', 'mwh', 'paid', 'paid_unit', 'cost_limit', 'mw_limit', 'mwh_limit', 'limited_by']} />
       <h4>Requests</h4>
@@ -14,7 +14,8 @@ export function PolicyResultsCard({ run, done }: RunCardProps) {
         columns={['year', 'actor', 'project', 'rank', 'combination', 'mw', 'price', 'outcome', 'given_mw', 'paid', 'paid_unit', 'why']} />
       <h4>What the companies could choose</h4>
       <RunTable run={run} done={done} table="policy_options" filters={['year', 'actor', 'project']}
-        columns={['year', 'actor', 'project', 'combination', 'if_refused', 'available', 'needed_price', 'expected_price', 'equity_profit', 'loan_rate', 'debt_share', 'needs_bid', 'why']} />
+        columns={['year', 'actor', 'project', 'combination', 'if_refused', 'available', 'buildable_mw', 'needed_price', 'expected_price', 'equity_profit', 'equity_profit_at_decision', 'invested', 'equity_invested',
+          'loan_rate', 'debt_share', 'needs_bid', 'break_even_bid', 'bid_unit', 'highest_bid', 'bid_why', 'why']} />
     </>
   );
 }

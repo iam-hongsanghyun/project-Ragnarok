@@ -8,7 +8,7 @@ from typing import Any
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange import policy_instruments as listed
 from ..exchange.market_names import NO, YES
-from ..exchange.policy_bids import bid_for, bid_unit, with_bids
+from ..exchange.policy_bids import bid_for, unit_asked, with_bids
 from ..exchange.policy_reach import name_of
 from ..exchange.policy_rules import (
     ALLOCATIONS,
@@ -38,7 +38,7 @@ def rules(sheets: Tables, policy: str, year: int | None) -> dict[str, Any]:
 
     Returns:
         ``blocks`` in the order of the list (``block``, ``on``: some row of it is switched on, ``applies``, ``allocation``, ``budget_counts``, ``carry_over``, ``costed``: its cost is
-        known, ``pays``, ``highest_bid``, ``can_bid``: a project can be paid its bid, ``bid_unit``: of such a bid, ``limits`` with ``year``, ``cost``, ``mw``, ``mwh``), ``max_policies``, ``forbidden`` (pairs), ``active`` (some policy that is on is not
+        known, ``pays``, ``highest_bid``, ``can_bid``: a project can be paid its bid, ``bid_unit``: of the bids for it, ``limits`` with ``year``, ``cost``, ``mw``, ``mwh``), ``max_policies``, ``forbidden`` (pairs), ``active`` (some policy that is on is not
         mandatory), the words each column can have, ``problems`` and ``notes``.
     """
     words = {"modes": list(MODES), "allocations": list(ALLOCATIONS), "counts": list(COUNTS), "payments": list(PAYS)}
@@ -57,7 +57,7 @@ def rules(sheets: Tables, policy: str, year: int | None) -> dict[str, Any]:
     return {
         "blocks": [{"block": b, "on": b in on, "applies": r.applies, "allocation": r.allocation, "budget_counts": r.counts,
                     "carry_over": None if r.carries is None else "yes" if r.carries else "no", "costed": b in COSTED,
-                    "pays": r.pays, "highest_bid": r.highest, "can_bid": bid_for(b) is not None, "bid_unit": _bid_unit(sheets, policy, b),
+                    "pays": r.pays, "highest_bid": r.highest, "can_bid": bid_for(b) is not None, "bid_unit": _bid_unit(sheets, policy, b),  # of every bid for it, paid or not
                     "limits": sorted(limits[b], key=lambda x: (x["year"] is not None, x["year"] or 0))} for b, r in found.rules.items()],
         "max_policies": found.most, "forbidden": [sorted(p, key=list(found.rules).index) for p in found.forbidden],
         "active": any(b in on for b in found.order), **words, "problems": wrong, "notes": notes if year is not None else []}
@@ -71,9 +71,9 @@ def _is_on(sheets: Tables, policy: str, instrument: str) -> bool:
 
 
 def _bid_unit(sheets: Tables, policy: str, block: str) -> str | None:
-    """The unit of a bid that is paid; ``None``: there is none, or not one for all rows, which :func:`..policy_choice.problems` says."""
+    """The unit of the bids for a policy; ``None``: no row of it is on, or its rows cannot be read."""
     try:
-        return bid_unit(sheets, policy, block)
+        return unit_asked(sheets, policy, block)
     except ExchangeError:
         return None
 

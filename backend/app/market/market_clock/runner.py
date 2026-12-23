@@ -164,9 +164,9 @@ class Simulation:
             _nothing_to_carry(tables, entry.year, self._settings["fromYear"])
             done.notes.append("no finance part is connected: nothing can be built or retired, and no loan is taken")
         tables["seen"] = self._show(tables, step, entry, state, prices)
-        choosing = self._parts.finance is not None and policy_choice.active(tables, step)
-        if choosing:
+        if self._parts.finance is not None and policy_choice.asked(tables, step):
             tables |= run_part("policy_choice", lambda t, s: policy_choice.offer(t, s, self._parts.matcher), tables, step)
+            tables["seen"] = policy_choice.open_to_applicants(tables, tables["seen"], tables["policy_options"])
 
         def carry_out(decisions: list[Row]) -> dict[str, Any]:
             wanted = [d for d in decisions if d["kind"] in (*apply.FINANCE, policy_choice.APPLY) and d["quantity"]]
@@ -174,13 +174,13 @@ class Simulation:
                 raise ExchangeError(f"decisions: {wanted[0]['actor']}, {wanted[0]['kind']} of {wanted[0]['subject']}: no finance part is connected to carry it out")
             after = {**state, "tables": dict(state["tables"])}
             after["books"] = apply.yearly(state["books"], decisions, entry.year)
-            if choosing:
+            if "policy_options" in tables or any(d["kind"] == policy_choice.APPLY for d in wanted):
                 settled = policy_choice.settle(tables | after["books"], step, decisions, self._parts.matcher)
                 found = run_part("policy_choice", lambda _tables, _step: settled.tables, tables, step)
                 after["tables"] |= {n: found[n] for n in policy_choice.STATES}
                 after["books"]["RAGNAROK_SimContracts"] += settled.contracts
                 decisions = settled.decisions
-                done.results = {n: rows for n, rows in found.items() if n not in policy_choice.STATES} | {"policy_options": tables["policy_options"]}
+                done.results = {n: rows for n, rows in found.items() if n not in policy_choice.STATES} | {"policy_options": tables.get("policy_options", [])}
             if self._parts.finance is not None:
                 self._part("project_finance", self._parts.finance, tables | after["tables"] | after["books"] | {"decisions": decisions}, step, after)
             return after

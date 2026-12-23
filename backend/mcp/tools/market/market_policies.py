@@ -179,8 +179,9 @@ async def set_policy_limit(
 @mcp.tool(
     annotations=_RO,
     description=(
-        "Every combination of policies a candidate project may have (사업이 고를 수 있는 정책 조합), each with the price it needs and expects (currency/MWh), profit of the equity (currency/MW), loan terms, whether it needs a bid, and why one is "
-        "not available. if_refused: open only once these automatic policies were refused. year of the decision: blank = first year of the run settings. actor: who builds, needed when more than one may. mw: blank = max_mw. The "
+        "Every combination of policies a candidate project may have (사업이 고를 수 있는 정책 조합), each with the MW it lets be built, the price it needs and expects (currency/MWh), profit of the equity (currency/MW, on the start-up day "
+        "and as equity_profit_at_decision, which compares projects of different building times), money invested (invested, equity_invested), loan terms, and why one is not available. needs_bid: the policy that takes a bid; "
+        "break_even_bid: the bid at which equity earns just its required return, in bid_unit; the lower bid wins, and one above highest_bid is refused. if_refused: open only once these automatic policies were refused. year of the decision: blank = first year of the run settings. actor: who builds, needed when more than one may. mw: blank = max_mw. The "
         "number of combinations doubles with every policy that is not mandatory, unless max_policies or pairs bound it. Nothing is changed."
     ),
 )

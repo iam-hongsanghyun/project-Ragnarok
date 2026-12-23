@@ -12,11 +12,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from . import ExchangeError, Row, Tables, is_blank
+from .lookups import number
 from .policy_instruments import SHEET, acting, blocks, entries, limits, unit_of
 from .policy_rules import AWARDS
 
 CONTRACTS = "RAGNAROK_SimContracts"
 CONTRACT = "long_contract"
+#: The unit of a bid for a policy that pays no amount of money: the needed price of the project.
+ORDER_UNIT = "currency/MWh"
 
 
 @dataclass(frozen=True)
@@ -66,6 +69,34 @@ def bid_unit(tables: Tables, policy: str, block: str) -> str | None:
     return next(iter(units), None)
 
 
+def pays_money(tables: Tables, policy: str, block: str) -> bool:
+    """Whether a policy of a set pays one kind of amount of money, so that a bid can say how much."""
+    try:
+        return bid_unit(tables, policy, block) is not None
+    except ExchangeError:
+        return False
+
+
+def unit_asked(tables: Tables, policy: str, block: str) -> str | None:
+    """The unit of every bid for a policy: of the amount it pays, or currency/MWh where it pays none and a bid only sets the order.
+
+    ``None``: it could pay an amount, and no row of it is on.
+    """
+    try:
+        return ORDER_UNIT if bid_for(block) is None else bid_unit(tables, policy, block)
+    except ExchangeError:
+        return ORDER_UNIT
+
+
+def stated_value(tables: Tables, policy: str, block: str) -> float:
+    """An amount the policy states: a place to begin a search at, since rows of other projects may state others."""
+    name = bid_for(block)
+    if name == CONTRACT:
+        named = _contracts(tables, policy)
+        return next(number(CONTRACTS, i, r, "price") for i, r in enumerate(tables.get(CONTRACTS) or [], start=1) if str(r.get("contract")) in named)
+    return next(number(SHEET, i, r, "value") for i, r in acting(tables, policy, name))
+
+
 def least_bid(block: str, unit: str) -> float | None:
     """The least a bid for a policy may be; ``None``: any number."""
     name = bid_for(block)
@@ -95,4 +126,4 @@ def paid_of(tables: Tables, policy: object) -> dict[tuple[str, str, int], Paid]:
             for r in tables.get(AWARDS) or [] if str(r.get("policy")) == str(policy) and not is_blank(r.get("paid_policy"))}
 
 
-__all__ = ["Paid", "bid_for", "bid_unit", "cells", "least_bid", "paid_of", "with_bids", "with_paid"]
+__all__ = ["Paid", "bid_for", "bid_unit", "cells", "least_bid", "paid_of", "pays_money", "stated_value", "unit_asked", "with_bids", "with_paid"]

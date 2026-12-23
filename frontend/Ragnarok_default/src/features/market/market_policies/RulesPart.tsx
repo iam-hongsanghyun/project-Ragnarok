@@ -133,7 +133,7 @@ function Limits({ rule: b, said, title, send }: { rule: BlockRule; said: Policie
                 onPick={(pays) => void set({ pays })} /></label>
           )}
           {(b.allocation === 'bids' || b.highest_bid !== null) && (
-            <label className="msim-field"><span>Highest bid allowed{b.pays !== 'stated' && b.bid_unit ? ` (${b.bid_unit})` : ''}</span>
+            <label className="msim-field"><span>Highest bid allowed{b.bid_unit ? ` (${b.bid_unit})` : ''}</span>
               <NumberCell label={`Highest bid for ${title}`} blank="none" value={b.highest_bid} onSend={(highest_bid) => set({ highest_bid })} /></label>
           )}
           <label className="msim-field"><span>What is left goes on to the next year</span>
@@ -172,6 +172,12 @@ function Limits({ rule: b, said, title, send }: { rule: BlockRule; said: Policie
 }
 
 const num = (v: number | null, digits = 2) => (v === null ? '-' : v.toLocaleString('en-US', { maximumFractionDigits: digits }));
+/** What a company needs to bid, and the most it may. */
+const bidding = (o: PolicyOption) => {
+  if (!o.needs_bid) return '';
+  const highest = o.highest_bid == null ? '' : `, and at most ${num(o.highest_bid)} is allowed`;
+  return o.break_even_bid == null ? (o.bid_why ? `No break-even bid: ${o.bid_why}` : '') : `At a bid of ${num(o.break_even_bid)} ${o.bid_unit ?? ''} the equity earns just its required return${highest}`;
+};
 const share = (v: number | null) => (v === null ? '-' : `${num(v * 100)} %`);
 
 /** Every combination a project may have, with what its company is shown. */
@@ -216,16 +222,18 @@ export function Options({ said, sheets, saved }: { said: Policies; sheets: Sheet
       {found && (
         <div className="msim-scroll-x">
           <table className="msim-table" aria-label="Combinations">
-            <thead><tr><th>Policies</th><th className="num">Needed price (currency/MWh)</th><th className="num">Expected price (currency/MWh)</th><th className="num">Equity profit (currency/MW)</th>
+            <thead><tr><th>Policies</th><th className="num">Needed price (currency/MWh)</th><th className="num">Expected price (currency/MWh)</th><th className="num">Can be built (MW)</th>
+              <th className="num">Equity profit (currency/MW)</th><th className="num">The same on the day of the decision</th><th className="num">Money invested (currency/MW)</th>
               <th className="num">Debt share</th><th className="num">Loan rate</th><th className="num">Years</th><th className="num">DSCR</th><th>Note</th></tr></thead>
             <tbody>
               {found.map((o) => (
                 <tr key={`${o.combination}/${o.if_refused}`}>
                   <td>{o.combination.split(' + ').map(words).join(' + ')}</td>
-                  <td className="num">{num(o.needed_price)}</td><td className="num">{num(o.expected_price)}</td><td className="num">{num(o.equity_profit, 0)}</td>
+                  <td className="num">{num(o.needed_price)}</td><td className="num">{num(o.expected_price)}</td><td className="num">{num(o.buildable_mw)}</td>
+                  <td className="num">{num(o.equity_profit, 0)}</td><td className="num">{num(o.equity_profit_at_decision ?? null, 0)}</td><td className="num">{num(o.invested ?? null, 0)}</td>
                   <td className="num">{share(o.debt_share)}</td><td className="num">{share(o.loan_rate)}</td><td className="num">{num(o.tenor)}</td><td className="num">{num(o.dscr)}</td>
                   <td>{[o.available === 'yes' ? '' : `Not possible: ${o.why ?? ''}`, o.if_refused ? `Only once refused: ${o.if_refused.split(' + ').map(words).join(', ')}` : '',
-                    o.needs_bid ? `Needs a bid for ${o.needs_bid.split(', ').map(words).join(', ')}` : ''].filter(Boolean).join('. ')}</td>
+                    o.needs_bid ? `Needs a bid for ${o.needs_bid.split(', ').map(words).join(', ')}` : '', bidding(o)].filter(Boolean).join('. ')}</td>
                 </tr>
               ))}
             </tbody>

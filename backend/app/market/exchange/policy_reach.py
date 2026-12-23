@@ -27,7 +27,7 @@ from functools import cached_property
 from typing import Any
 
 from . import OUTSIDE, ExchangeError, Row, Tables, is_blank
-from .lookups import PLANT_SHEETS, number, types
+from .lookups import PLANT_SHEETS, deciding, number, types
 from .policy_bids import Paid, paid_of
 from .policy_instruments import SHEET, acting, blocks, cell, entries
 from .policy_rules import MANDATORY, PolicyRules, awards, rules_of
@@ -51,6 +51,17 @@ def names_in(value: Any) -> tuple[str, ...]:
     """The names in a cell (commas between them) or a list, each once."""
     cells = value if isinstance(value, (list, tuple)) else name_of(value).split(",")
     return tuple(dict.fromkeys(n for c in cells if (n := name_of(c))))
+
+
+def chooses(tables: Tables, policy: object) -> bool:
+    """Whether some policy of the set that is switched on is not mandatory."""
+    name = name_of(policy)
+    return bool(name) and any(acting(tables, name, n) for b in rules_of(tables, name).order for n in blocks()[b])
+
+
+def applicants(tables: Tables) -> set[str]:
+    """The actors whose rule decides ``apply``: they choose among the combinations of policies also where there is but one."""
+    return set(deciding(tables, "LT", "apply"))
 
 
 @dataclass(frozen=True)

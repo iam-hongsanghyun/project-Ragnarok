@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import logging
 
-from ..exchange import Row, Tables, is_blank
+from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange.policy_bids import paid_of, with_paid
+from ..exchange.policy_reach import applicants, chooses
 from ..exchange.policy_rules import awards
 from .assets import (
     ASSETS,
@@ -38,6 +39,7 @@ from .inputs import (
 )
 from .outlook import History, year_of
 from .project import compare, describe, work_out
+from .risk import LoanTermsError
 
 __all__ = ["NoAnswer", "compare", "contracts_offered_by_policy", "describe", "run"]
 _log = logging.getLogger("pypsa.solver")
@@ -110,6 +112,7 @@ def run(tables: Tables, step: Row) -> Tables:
     projects = rows_of(now, PROJECTS)
     if projects:
         one_basis(now, [p.text("finance") for p in projects])
+    chosen = chooses(now, policy) or bool(applicants(now))
     for p in projects:
         name = str(p.row["project"])
         left = p.number_in("max_mw", 0) - sum(float(a["mw"]) for a in assets if a.get("project") == name and a["status"] != "retired")
@@ -118,7 +121,10 @@ def run(tables: Tables, step: Row) -> Tables:
         for actor, kind in actors_of(now, p):
             try:
                 f = work_out(Case(now, p, actor, kind, year, policy, mw=left), history, date)
-            except NoAnswer as why:
+            except (NoAnswer, ExchangeError) as why:
+                # Where companies choose among policies, one of those may be what brings the loan, so a project without one is not a fault.
+                if isinstance(why, ExchangeError) and not (chosen and isinstance(why.__cause__, LoanTermsError)):
+                    raise
                 _log.warning("project finance: %s cannot be built by %s in %d: %s", name, actor, year, why)
                 seen.append({"actor": actor, "name": "buildable_mw", "item": name, "time": year, "value": 0, "unit": "MW"})
                 continue

@@ -225,7 +225,7 @@
      "pays": "stated",
      "highest_bid": null,
      "can_bid": true,
-     "bid_unit": null,
+     "bid_unit": "currency/MWh",
      "limits": [
       {
        "year": null,
@@ -260,7 +260,7 @@
      "pays": "stated",
      "highest_bid": null,
      "can_bid": false,
-     "bid_unit": null,
+     "bid_unit": "currency/MWh",
      "limits": []
     },
     {
@@ -274,7 +274,7 @@
      "pays": "stated",
      "highest_bid": null,
      "can_bid": false,
-     "bid_unit": null,
+     "bid_unit": "currency/MWh",
      "limits": []
     },
     {
@@ -288,7 +288,7 @@
      "pays": "stated",
      "highest_bid": null,
      "can_bid": false,
-     "bid_unit": null,
+     "bid_unit": "currency/MWh",
      "limits": []
     },
     {
@@ -302,7 +302,7 @@
      "pays": "stated",
      "highest_bid": null,
      "can_bid": false,
-     "bid_unit": null,
+     "bid_unit": "currency/MWh",
      "limits": []
     },
     {
@@ -316,7 +316,7 @@
      "pays": "stated",
      "highest_bid": null,
      "can_bid": false,
-     "bid_unit": null,
+     "bid_unit": "currency/MWh",
      "limits": []
     },
     {
@@ -358,7 +358,7 @@
      "pays": "stated",
      "highest_bid": null,
      "can_bid": false,
-     "bid_unit": null,
+     "bid_unit": "currency/MWh",
      "limits": []
     }
    ],

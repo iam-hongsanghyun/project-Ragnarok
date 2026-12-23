@@ -11,7 +11,7 @@ from typing import Any
 
 from .. import policy_choice
 from ..exchange import OUTSIDE, Tables, check, definitions, is_blank
-from ..exchange.lookups import PLANT_SHEETS, market_value, number
+from ..exchange.lookups import PLANT_SHEETS, deciding, market_value, number
 from ..exchange.market_names import choices, needed
 from ..exchange.policy_instruments import acting, rows_of_set, switched_on
 from ..exchange.policy_reach import faults, ties
@@ -130,21 +130,9 @@ def _opening(sheets: Tables, found: _Found) -> None:
         found.notes.append(f"{', '.join(without)}: no cash row in {sheet}, so payments are kept and no balance is")
 
 
-def _deciding(sheets: Tables, stage: str, decision: str) -> dict[str, tuple[int, dict[str, Any]]]:
-    """Actor -> the row of ``RAGNAROK_SimRules`` it decides by; a row for its name goes before one for its type."""
-    rows = {str(r.get("applies_to")): (i, r) for i, r in enumerate(sheets.get("RAGNAROK_SimRules", []), start=1)
-            if r.get("stage") == stage and r.get("decision") == decision}
-    out = {}
-    for a in sheets.get("RAGNAROK_SimActors", []):
-        row = rows.get(str(a.get("actor"))) or rows.get(str(a.get("type")))
-        if row and (is_blank(row[1].get("active")) or str(row[1]["active"]).strip().lower() in ("true", "yes", "1", "1.0")):
-            out[str(a.get("actor"))] = row
-    return out
-
-
 def _orders(sheets: Tables, found: _Found) -> None:
     """Builders of one project that do not know of each other: together they may want more than it has, and then the step stops."""
-    builders, kinds = _deciding(sheets, "LT", "build"), {str(a.get("actor")): a.get("type") for a in sheets.get("RAGNAROK_SimActors", [])}
+    builders, kinds = deciding(sheets, "LT", "build"), {str(a.get("actor")): a.get("type") for a in sheets.get("RAGNAROK_SimActors", [])}
     for i, p in enumerate(sheets.get("RAGNAROK_SimProjects", []), start=1):
         same: dict[str, list[str]] = {}
         for actor, (_, rule) in builders.items():
@@ -167,11 +155,11 @@ def _rules(sheets: Tables, found: _Found) -> None:
     found.problems += lacks
     late = [i for i, r in enumerate(sheets.get("RAGNAROK_SimMarket", []), start=1)
             if r.get("name") == "offers_published_after_days" and str(r.get("value")) not in ("1", "1.0")]
-    for actor, (i, r) in _deciding(sheets, "ST", "offer").items():
+    for actor, (i, r) in deciding(sheets, "ST", "offer").items():
         if late and "offered_mw" in asks.get(str(r.get("rule")), ()):
             found.problems.append(f"RAGNAROK_SimMarket, row {late[0]}, column value: {r['rule']} of {actor} (RAGNAROK_SimRules, row {i}) needs the offers of the "
                                   "day before from its second day on, and they are published later")
-    if _deciding(sheets, "ST", "demand") and not first_prices(sheets.get(f"{OPENING}seen", [])):
+    if deciding(sheets, "ST", "demand") and not first_prices(sheets.get(f"{OPENING}seen", [])):
         found.notes.append(f"demand is not decided on the first day, because no price of an earlier day is stated ({OPENING}seen, name price, time a snapshot)")
 
 
@@ -274,7 +262,7 @@ def _adequacy(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:
         elif operator not in actors:
             problem = f"RAGNAROK_SimMarket: operator {operator} is not in RAGNAROK_SimActors"
             found.problems += [problem] if problem not in found.problems else []
-        elif settings.get("actors") == pack.NAME and not any(operator in _deciding(sheets, *k) for k in (("LT", "retire"), ("LT", "build"), ("MT", "outage"))):
+        elif settings.get("actors") == pack.NAME and not any(operator in deciding(sheets, *k) for k in (("LT", "retire"), ("LT", "build"), ("MT", "outage"))):
             said[f"PASA: operator {operator} has no active rule in RAGNAROK_SimRules for retire, build (LT) or outage (MT), so a shortage is only reported"] = None
     found.notes += said
 

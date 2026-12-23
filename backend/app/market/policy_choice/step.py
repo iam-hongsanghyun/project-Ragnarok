@@ -1,6 +1,7 @@
 """The policy choice in the yearly step of the clock: :func:`offer` before the companies decide, :func:`settle` after, before the finance carries it out.
 
-Both do nothing where every policy of the set is mandatory (:func:`active`).
+Both are asked where some policy of the set is not mandatory, or a company decides by a rule for ``apply`` (:func:`asked`). Where every policy is mandatory, or there
+is none, a project has the one combination ``none``, and an application for it is a ``build``: nothing is kept in the states.
 """
 
 from __future__ import annotations
@@ -11,17 +12,19 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
-from ..exchange.lookups import number, step_year
+from ..exchange.lookups import deciding, number, step_year
 from ..exchange.policy_bids import (
     Paid,
     bid_for,
     bid_unit,
     cells,
     least_bid,
+    pays_money,
+    unit_asked,
     with_bids,
 )
 from ..exchange.policy_instruments import acting, blocks
-from ..exchange.policy_reach import Reach
+from ..exchange.policy_reach import Reach, applicants, chooses
 from ..exchange.policy_rules import (
     AWARDS,
     BIDS,
@@ -65,11 +68,12 @@ def _policy(step: Row) -> str:
 
 def active(tables: Tables, step: Row) -> bool:
     """Whether some policy of the set that is switched on is not mandatory."""
-    policy = _policy(step)
-    if not policy:
-        return False
-    rules = Reach(tables).rules(policy)
-    return any(acting(tables, policy, n) for b in rules.order for n in blocks()[b])
+    return chooses(tables, _policy(step))
+
+
+def asked(tables: Tables, step: Row) -> bool:
+    """Whether the companies are shown combinations: there is something to choose, or a rule that always chooses among them."""
+    return active(tables, step) or bool(applicants(tables))
 
 
 def _left(tables: Tables, project: str, most: float) -> float:
@@ -87,6 +91,20 @@ def offer(tables: Tables, step: Row, matcher: Matcher | None = None) -> Tables:
             case = Case(tables, p, actor, kind, year, policy, mw=left)
             out += [row_of(rules, case, o) for o in options(rules, case, history, str(step["start"]), matcher)]
     return {OPTIONS: out}
+
+
+def open_to_applicants(tables: Tables, seen: list[Row], offered: list[Row]) -> list[Row]:
+    """``seen`` with the ``buildable_mw`` of who applies and never builds without a choice: the most that some combination lets it build.
+
+    The finance part gives the MW without any chosen policy. For a ``build`` that is right, but a project that only a chosen policy lets be financed would look closed.
+    """
+    only = applicants(tables) - set(deciding(tables, "LT", "build"))
+    most: dict[tuple[str, str], float] = {}
+    for r in offered:
+        if r["actor"] in only:
+            key = str(r["actor"]), str(r["project"])
+            most[key] = max(most.get(key, 0.0), r["buildable_mw"])
+    return [r | {"value": most[key]} if r["name"] == "buildable_mw" and (key := (str(r["actor"]), str(r.get("item")))) in most else r for r in seen]
 
 
 @dataclass
@@ -346,7 +364,8 @@ def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | N
                       for y, x in sorted(amounts.costs(option, b).items())]
     years = [_result(b, book, amounts, asked, results, chosen) | _mean_paid(b, [(t.given, p) for _, t in chosen if (p := paid[id(t)]) is not None]) for b in on]
     left = _carry(book, limited, {str(r["block"]): r for r in years})
-    return Settled(out, {AWARDS: awards, COSTS: costs, LEFT: left, REQUESTS: _said(year, rules, asked, results, paid), YEARS: years}, contracts)
+    states = {AWARDS: awards, COSTS: costs, LEFT: left} if active(tables, step) else {n: list(tables.get(n) or []) for n in STATES}
+    return Settled(out, states | {REQUESTS: _said(year, rules, asked, results, paid), YEARS: years}, contracts)
 
 
 class _Amounts:
@@ -446,11 +465,14 @@ def _bid_faults(rules: PolicyRules, tables: Tables) -> list[str]:
             bid_unit(tables, rules.policy, b)
         except ExchangeError as exc:
             out.append(str(exc))
-        # one application states one bid, and here it is an amount of money in the unit of this policy
-        for other in (o for o in rules.order if o != b and o in rules.by_bids and rules.most not in (0, 1) and frozenset((b, o)) not in rules.forbidden):
-            if rules.rules[other].pays == STATED or rules.order.index(b) < rules.order.index(other):
-                out.append(f"{RULES}: {b} and {other} of {rules.policy} both take bids, and {b} {what}. An application states one bid, which cannot be for both: "
-                           f"do not let them go together ({PAIRS}), or share out {other} another way")
+    # One application states one bid. Two policies can share it only where it is the needed price of the project for both, and no amount one of them pays.
+    taking = [b for b in rules.order if b in rules.by_bids and any(acting(tables, rules.policy, n) for n in blocks()[b])]
+    for k, b in enumerate(taking):
+        for other in taking[k + 1:]:
+            if rules.most in (0, 1) or frozenset((b, other)) in rules.forbidden or not any(pays_money(tables, rules.policy, x) for x in (b, other)):
+                continue
+            out.append(f"{RULES}: {b} and {other} of {rules.policy} both take bids, in {unit_asked(tables, rules.policy, b)} and {unit_asked(tables, rules.policy, other)}. "
+                       f"An application states one bid, which cannot be for both: do not let them go together ({PAIRS}), or share out one of them another way")
     return out
 
 

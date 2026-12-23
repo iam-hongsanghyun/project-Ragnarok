@@ -15,11 +15,12 @@ from ..exchange import ExchangeError, Row, Tables
 from ..exchange.policy_bids import Paid, with_paid
 from ..exchange.policy_reach import Reach
 from ..exchange.policy_rules import PolicyRules, name_combination
-from ..project_finance.cashflow import NoAnswer
+from ..project_finance.cashflow import CashFlow, NoAnswer
 from ..project_finance.inputs import CONTRACTS, Case, TooMuch, check_inputs
 from ..project_finance.outlook import History
 from ..project_finance.project import Finance, cases, work_out
 from ..project_finance.risk import LoanTermsError
+from .break_even import Bid, break_even
 
 #: Policies whose contracts are found by a matcher.
 MATCHED = ("ppa",)
@@ -48,6 +49,8 @@ class Option:
     finance: Finance | None = None
     match: Match | None = None
     why: str | None = None
+    #: For a combination that needs a bid: the one at which the equity earns just its required return.
+    bid: Bid | None = None
 
 
 def allowed(rules: PolicyRules, case: Case) -> list[tuple[frozenset[str], frozenset[str]]]:
@@ -81,22 +84,44 @@ def evaluate(case: Case, history: History, date: str, combination: frozenset[str
         raise
 
 
+
 def options(rules: PolicyRules, case: Case, history: History, date: str, matcher: Matcher | None = None) -> list[Option]:
     """Every combination the project may have, worked out once each."""
     done: dict[frozenset[str], Option] = {}
     out = []
     for refused, combination in allowed(rules, case):
         if combination not in done:
-            done[combination] = evaluate(case, history, date, combination, matcher)
+            option = evaluate(case, history, date, combination, matcher)
+            bid = None if option.finance is None else break_even(option.finance, needs_bid(rules, combination),
+                                                                 lambda paid, c=combination: evaluate(case, history, date, c, matcher, paid).finance)  # type: ignore[misc]
+            done[combination] = replace(option, bid=bid)
         out.append(replace(done[combination], refused=refused))
     return out
+
+
+def _invested(case: Case, flow: CashFlow, equity_return: float) -> Row:
+    r"""The money invested as it is worth beside ``equity_profit``, and that profit on the day of the decision.
+
+    Algorithm:
+        $$ I = \sum_\tau s_\tau (1+r_e)^{-\tau}, \qquad I_E = (1 - d)\,I, \qquad NPV_0 = NPV_E\,(1+r_e)^{-(Y - y)} $$
+        ASCII: I = sum of s * (1 + r_e)^-tau; I_E = (1 - d) * I; NPV_0 = NPV_E / (1 + r_e)^(Y - y)
+
+        Symbols: s money spent on the project after grants [currency/MW] at the time tau <= 0 before the start-up day [yr]; r_e return of equity [1/yr]; d debt share [-];
+        NPV_E equity_profit on the start-up day [currency/MW]; Y start-up year; y year of the decision.
+    """
+    worth = float((flow.spend * (1 + equity_return) ** -flow.spend_times).sum())
+    return {"invested": worth, "equity_invested": worth * (1 - flow.debt_share), "equity_profit_at_decision": flow.npv_equity * (1 + equity_return) ** -(case.start - case.year)}
 
 
 def row_of(rules: PolicyRules, case: Case, option: Option) -> Row:
     """An option as a row of ``policy_options``."""
     out: Row = {"year": case.year, "actor": case.actor, "project": case.name, "combination": name_combination(option.combination, rules.order),
                 "if_refused": name_combination(option.refused, rules.order) if option.refused else None, "available": "no" if option.finance is None else "yes",
-                "why": option.why, "mw": case.size, "needs_bid": ", ".join(needs_bid(rules, option.combination)) or None}
+                "why": option.why, "mw": case.size, "buildable_mw": 0.0 if option.finance is None else case.size,
+                "needs_bid": ", ".join(asked := needs_bid(rules, option.combination)) or None}
+    if option.bid is not None:
+        out |= {"break_even_bid": option.bid.value, "bid_unit": option.bid.unit or None, "bid_why": option.bid.why,
+                "highest_bid": min((h for b in asked if (h := rules.rules[b].highest) is not None), default=None)}
     if option.match is not None:
         out |= {"lowest_price": option.match.lowest, "highest_price": option.match.highest}
     f = option.finance
@@ -105,7 +130,7 @@ def row_of(rules: PolicyRules, case: Case, option: Option) -> Row:
         lent = flow is not None and flow.drawn > 0
         out |= {"needed_price": f.needed, "expected_price": f.expected, "equity_profit": None if flow is None else flow.npv_equity, "energy": f.setup.terms.energy,
                 "debt_share": None if flow is None else flow.debt_share, "loan_rate": sum(x.share * x.rate for x in terms.loans) if terms is not None and lent else None,
-                "tenor": f.setup.items["tenor"][0] if lent else None, "dscr": flow.lowest_dscr if flow is not None and lent else None}
+                **({} if flow is None else _invested(case, flow, f.setup.terms.equity_return)), "tenor": f.setup.items["tenor"][0] if lent else None, "dscr": flow.lowest_dscr if flow is not None and lent else None}
     return out
 
 

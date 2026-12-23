@@ -487,12 +487,36 @@ def test_without_these_sheets_or_with_every_policy_mandatory_nothing_changes() -
     assert a[1] == b[1] and a[0].state == b[0].state and not {"policy_options", "policy_years"} & set(a[1])
 
 
-def test_an_application_needs_a_policy_to_apply_for() -> None:
-    def who(tables: Tables, step: Row) -> Tables:
-        return {"decisions": [{"step": step["step"], "actor": "Entrant", "kind": "apply", "subject": "wind_n", "quantity": 50, "unit": "MW", "combination": "none"}]}
+def test_an_application_without_anything_to_choose_is_a_build() -> None:
+    """Every policy is mandatory, or none is on: ``apply`` for none gives the assets, loans and days of ``build``, and no award."""
+    def who(kind: str) -> Any:
+        one = {"actor": "Entrant", "kind": kind, "subject": "wind_n", "quantity": 50, "unit": "MW", **({"combination": "none"} if kind == "apply" else {})}
+        return lambda tables, step: {"decisions": [{"step": step["step"], **one}]} if step["stage"] == "LT" else actors(tables, step)
 
-    with pytest.raises(ExchangeError, match="every policy of the run is mandatory"):
-        go(example(), who)
+    plain = example()
+    off = plain | {"RAGNAROK_SimPolicies": [r | {"active": "no"} for r in plain["RAGNAROK_SimPolicies"]]}
+    for tables in (plain, off):
+        (applied, out), (built, before) = go(tables, who("apply")), go(tables, who("build"))
+        assert applied.state == built.state and out["ledger"] == before["ledger"] and not applied.state["tables"]["state_awards"]
+        assert [(r["project"], r["combination"], r["outcome"]) for r in out["policy_requests"]] == [("wind_n", "none", "selected")]
+
+
+def test_a_company_with_a_rule_for_apply_is_always_shown_its_combinations() -> None:
+    shown: list[Tables] = []
+
+    def who(tables: Tables, step: Row) -> Tables:
+        if step["stage"] == "LT":
+            shown.append(tables)
+        return stand_in(tables, step)
+
+    tables = example()
+    tables["RAGNAROK_SimRules"] = [r for r in tables["RAGNAROK_SimRules"] if (r["applies_to"], r["decision"]) != ("Entrant", "build")]
+    go(tables, who)
+    assert "policy_options" not in shown.pop()
+    tables["RAGNAROK_SimRules"].append({"applies_to": "Entrant", "stage": "LT", "decision": "apply", "rule": "r"})
+    sim, out = go(tables, who)
+    assert {(r["project"], r["combination"]) for r in shown[0]["policy_options"]} == {("wind_n", "none"), ("wind_s", "none")}
+    assert {a["asset"] for a in sim.state["tables"]["state_assets"] if a.get("decided_year") == 2030} == {"wind_n", "wind_s"} and len(out["policy_options"]) == 2
 
 
 # ── stating the rules, and showing them ───────────────────────────────────────

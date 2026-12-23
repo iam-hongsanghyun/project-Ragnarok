@@ -6,6 +6,16 @@ companies decide; :func:`describe` is the same for one project outside a run.
 
 from .check import problems
 from .options import Match, Matcher, Option, describe, evaluate, options
-from .step import APPLY, STATES, Settled, active, offer, settle
+from .step import (
+    APPLY,
+    STATES,
+    Settled,
+    active,
+    asked,
+    offer,
+    open_to_applicants,
+    settle,
+)
 
-__all__ = ["APPLY", "STATES", "Match", "Matcher", "Option", "Settled", "active", "describe", "evaluate", "offer", "options", "problems", "settle"]
+__all__ = ["APPLY", "STATES", "Match", "Matcher", "Option", "Settled", "active", "asked", "describe", "evaluate", "offer", "open_to_applicants", "options", "problems",
+           "settle"]
