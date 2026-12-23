@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import asyncio
 import importlib.util
 from pathlib import Path
 from typing import Any
@@ -218,3 +219,46 @@ def test_the_addresses(monkeypatch: pytest.MonkeyPatch) -> None:
     assert planned["ops"] == [{"op": "set", "row": 0, "column": "value", "value": "zonal"}]
     refused = client.post("/api/market/rules/plan", json={"kind": "market", "choice": {"name": "price_rule", "value": "nodal"}})
     assert refused.status_code == 422 and "uniform, zonal" in refused.json()["detail"]
+
+
+# ── the tools ─────────────────────────────────────────────────────────────────
+
+
+class _Client:
+    """The API of a project held here: the plan comes from the backend's own code, and an edit is applied as the session store does it."""
+
+    def __init__(self) -> None:
+        self.tables = sheets()
+
+    async def get_market_rules(self) -> Any:
+        return view.market(self.tables)
+
+    async def get_company_rules(self) -> Any:
+        return view.companies(self.tables)
+
+    async def plan_market_choice(self, kind: str, choice: dict[str, Any]) -> Any:
+        return edit.KIND[kind](self.tables, choice)
+
+    async def patch_sheet(self, name: str, ops: list[dict[str, Any]]) -> Any:
+        self.tables[name] = _apply_ops(self.tables.get(name, []), ops)
+
+
+@needs_pack
+def test_the_tools_show_choose_and_ask_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.mcp.tools.market import market_rules as tools
+
+    client = _Client()
+    monkeypatch.setattr(tools, "get_client", lambda: client)
+    monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "manual")
+    asked = asyncio.run(tools.set_market_rule("price_rule", "zonal"))
+    assert asked["status"] == "preview" and asked["plan"]["changes"][0]["after"]["value"] == "zonal"
+    assert client.tables["RAGNAROK_SimMarket"][0]["value"] == "uniform"
+    assert asyncio.run(tools.set_market_rule("price_rule", "zonal", confirm=True))["status"] == "applied"
+    shown = asyncio.run(tools.list_market_rules("price"))
+    assert {e["group"] for e in shown["names"]} == {"price"} and [r["value"] for r in shown["rows"]] == ["zonal"]
+    asyncio.run(tools.set_company_rule("generator", "ST", "offer", "offer_for_profit", confirm=True))
+    asyncio.run(tools.set_company_rule_values("generator", "offer", {"markup": [0, 10], "price_cap": 200, "trying": 0, "forgetting": 0.5}, confirm=True))
+    seen = asyncio.run(tools.list_company_rules("GenA", "offer"))
+    assert seen["missing"] == [] and [h["rule"] for h in seen["held"]] == ["offer_for_profit"] and {r["decision"] for r in seen["rules"]} == {"offer"}
+    assert "no actor" in asyncio.run(tools.list_company_rules("Nobody"))["error"]
+    assert asyncio.run(tools.set_market_rule("price_rule", "zonal", confirm=True))["status"] == "unchanged"
