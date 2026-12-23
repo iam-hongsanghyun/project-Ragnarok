@@ -2,7 +2,7 @@
 
 Audit of 2026-12-23. Everything a person can set, run, read or undo in Ragnarok was listed from the code (routes, run settings and options, input sheets, screen actions, studies, result cards) and compared with the MCP tools. A gap is something the screen can do and an agent cannot, or a tool text that leads to a wrong call.
 
-315 tools reach 310 of 321 API operations; the other 11 have a reason (section 4). 277 tools were called for real on a separate server with small models. The market simulation came after that count.
+316 tools reach 311 of 322 API operations; the other 11 have a reason (section 4). 277 tools were called for real on a separate server with small models. The market simulation came after that count.
 
 The tool list is in [bifrost-agent.md](bifrost-agent.md). An agent finds its way with `tool_catalogue`: areas, recipes, and with `area='sheets'` every `RAGNAROK_` sheet and the tools for it.
 
@@ -76,7 +76,7 @@ A new button that works only in the browser is not seen by a test.
 | Market simulation: the offers of a day as a game | Actor market | `/api/market/games`, `/api/market/games/{game}` | `check_market_game`, `set_market_game_settings`, `start_market_game`, `get_market_game`, `stop_market_game`, `continue_market_game`, `delete_market_game` | not called on a server; tested with a stand-in client |
 | Auction inputs (offers, blocks, limits, reserves) | Settings: Market simulation | `/api/market/auction-inputs` | `get_auction_inputs`, `set_auction_inputs` | all 2 |
 | Procurement, value of flexible demand | Post-analysis: Procurement strategy | `/api/procurement/flexibility`, `/api/procurement/optimize`, `/api/runs/{name}` | `optimize_procurement`, `value_flexible_demand` | all 2 |
-| Market simulation: finance of candidate projects, policies side by side | Market simulation (actors) | `/api/market/project-finance`, `/api/market/project-finance/compare` | `get_project_finance`, `compare_project_policies` | all 2 |
+| Market simulation: finance of candidate projects, policies side by side | Market simulation (actors) | `/api/market/project-finance`, `/api/market/project-finance/compare`, `/api/market/project-finance/formulas` | `get_project_finance`, `compare_project_policies`, `get_finance_formulas` | all 3 |
 | Market simulation: one day of dispatch and its price | Market simulation (actors) | `/api/market/dispatch` | `try_market_day` | all 1 |
 | Market simulation: optimisation in the place of the actors, three ways side by side | Market simulation (actors) | `/api/market/baseline/decide`, `/api/market/baseline/compare` | `decide_market_baseline`, `compare_market_ways` | all 2 |
 | Companies | Post-analysis: Company / ownership | `/api/runs/{name}` | `compare_companies` | all 1 |

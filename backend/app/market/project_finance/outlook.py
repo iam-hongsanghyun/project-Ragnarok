@@ -199,8 +199,12 @@ def lacking(tables: Tables, year: int, there: dict[str, float]) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def look(case: Case, history: History, variable_cost: float, money: tuple[str, float, int | None], date: str) -> Expected | None:
-    """The outlook of one project, or ``None`` when ``RAGNAROK_SimOutlooks`` has no row for it."""
+def look(case: Case, history: History, variable_cost: float, money: tuple[str, float, int | None], date: str,
+         certificates: float = 0.0) -> Expected | None:
+    """The outlook of one project, or ``None`` when ``RAGNAROK_SimOutlooks`` has no row for it.
+
+    ``certificates`` is earned beside the price (currency/MWh in money of the start-up day), so the project sells at a price that much lower.
+    """
     row = narrowest(rows_of(case.tables, OUTLOOKS), case.places())
     if row is None:
         return None
@@ -227,6 +231,8 @@ def look(case: Case, history: History, variable_cost: float, money: tuple[str, f
             return (c.number_in("price"), c.number_in("sold_share", 0, 1, "sells is in_merit") if in_merit else 1.0,
                     0.0 if curtail == "ignored" else c.number_in("curtailed_share", 0, 1, f"curtailment is {curtail}"))
         cost = variable_cost * (1 + inflation) ** (year + 1 - money_year if money_year is not None else 0)
+        if certificates:
+            cost -= certificates * (1 + inflation) ** (year + 1 - case.start)
         could = sold = paid = 0.0
         for snapshot, price in prices.items():
             energy = history.weight(snapshot) * available(snapshot)

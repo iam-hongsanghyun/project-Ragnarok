@@ -109,15 +109,21 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | 이름 | 단위 | 바꾸는 것 |
 |---|---|---|
 | `investment_subsidy` | `통화/MW` 또는 `0-1`(투자비와 접속비의 몫) | 순투자비 |
-| `interest_support` | `0-1` | 시장 대출의 금리에서 뺀다 |
+| `public_connection` | `통화/MW` 또는 `0-1`(접속비의 몫) | 공공이 내는 접속비. 순투자비에서 빼고, 내는 쪽의 비용으로 적는다. `investment_subsidy`의 몫은 그 뒤에 남은 투자비에 곱한다 |
+| `interest_support` | `0-1` | 시장 대출(국내 몫)의 금리에서 뺀다 |
+| `foreign_share`, `foreign_rate`, `hedging_cost` | `0-1` | 시장 대출 가운데 해외 자본의 몫 h, 해외 금리, 환헤지 비용. 금리 = (1-h) × 국내 금리 + h × (해외 금리 + 환헤지 비용). 셋 다 있어야 한다 |
+| `rec_price`, `rec_weight` | `통화/MWh`, `-` | REC 수입: 계약이 없는 전력의 가격 = SMP + 가중치 × REC 가격. 둘 다 있어야 한다. RPS를 다루는 한 가지 방법이고, 의무량을 어떻게 다룰지는 아직 정하지 않았다 |
 | `policy_loan_share`, `policy_loan_rate`, `policy_loan_tenor` | `0-1`, `0-1`, `년` | 대출 가운데 정책대출의 몫, 금리, 만기. 셋 다 있어야 한다 |
 | `policy_loan_lender` | `주체` | 정책대출을 해 주는 주체. 없으면 `outside` |
 | `guarantee` | `0-1` | 시장 대출 가운데 보증하는 몫. 아래 다섯과 함께 있어야 한다 |
 | `guarantee_spread`, `guarantee_dscr` | `0-1`, `-` | 보증을 받은 대출의 가산금리와 DSCR |
 | `guarantee_default`, `guarantee_loss`, `guarantee_risk_price` | `0-1` | 한 해의 부도 확률, 손실률, 보증 잔액에 붙는 한 해의 위험 가격. 평균 손실과 위험 가격을 더한 비용을 둘 다 낸다 |
+| `guarantee_fee` | `0-1` | 보증료. 보증한 몫이 아니라 국내 시장 대출 전체에 붙는 금리이고, 보증하는 쪽의 수입이다. 없으면 보증료가 없다 |
 | `long_contract` | `계약` | 값은 `RAGNAROK_SimContracts`의 계약 이름. 이 수단에 이름이 적힌 계약은 그 정책에서만 살아 있다 |
 | `base_rate` | `0-1` | 기준금리를 이 값으로 바꾼다 |
 | `carbon_price` | `통화/t` | 프로젝트의 변동비에 `co2`를 곱해 더한다 |
+
+자금 조건의 `loan_terms`가 `from_risk`면 `guarantee`에는 `guarantee_risk_price`만 함께 있으면 된다. 가산금리, 부도 확률, 손실률은 변동성에서 계산하므로 적어도 쓰지 않는다. `guarantee_dscr`는 `dscr_rule`이 `stated`일 때 있으면 쓴다. 계산식과 출처는 [ALGORITHM.md](ALGORITHM.md)의 "Finance of a candidate project"에 있다.
 
 다른 이름은 금융 계산에 쓰지 않고, 쓰지 않았다고 알린다. 자기자본 요구수익률을 바꾸는 정책은 받지 않는다.
 
@@ -279,21 +285,35 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 |---|---|---|---|
 | `finance` | - | 예 | 이름 |
 | `base_rate` | 0-1 | 예 | 기준금리 |
-| `spread` | 0-1 | 예 | 가산금리 |
+| `spread` | 0-1 |  | 가산금리. `loan_terms`가 `stated`면 필요. `from_risk`면 쓰지 않는다 |
 | `max_debt_share` | 0-1 | 예 | 최대 부채비율 |
-| `dscr` | - | 예 | 원리금 상환 능력 비율 |
+| `dscr` | - |  | 원리금 상환 능력 비율. `loan_terms`나 `dscr_rule`이 `stated`면 필요. `from_shortfall`이면 쓰지 않는다 |
 | `tenor_years` | 년 | 예 | 대출 만기 |
 | `equity_return` | 0-1 | 예 | 자기자본 요구수익률 |
 | `tax_rate` | 0-1 | 예 | 세율 |
 | `terms` | - | 예 | `real` 또는 `nominal` |
-| `contract_spread` | 0-1 |  | 계약으로 가격이 정해진 몫의 가산금리. 부채를 쓰는 프로젝트에 계약이 있으면 필요 |
-| `contract_dscr` | - |  | 계약으로 가격이 정해진 몫의 DSCR. 부채를 쓰는 프로젝트에 계약이 있으면 필요 |
+| `contract_spread` | 0-1 |  | 계약으로 가격이 정해진 몫의 가산금리. `loan_terms`가 `stated`이고 부채를 쓰는 프로젝트에 계약이 있으면 필요 |
+| `contract_dscr` | - |  | 계약으로 가격이 정해진 몫의 DSCR. `loan_terms`가 `stated`이고 부채를 쓰는 프로젝트에 계약이 있으면 필요. `from_risk`에서 비우면 `dscr`와 같다 |
 | `return_basis` | - |  | `equity_return`의 기준. `after_tax`(법인세 뒤)만 받는다. 세율이 0보다 크면 필요 |
 | `depreciation_years` | 년 |  | 세금 계산의 정액 상각 햇수. 수명이 더 짧으면 마지막 해에 남은 것을 모두 턴다. 세율이 0보다 크면 필요 |
 | `tax_losses` | - |  | 손실이 난 해의 세금. `carry`: 다음 해들의 이익에서 뺀다. `refund`: 그해 다른 이익에서 빼 세금을 돌려받는다. `none`: 버린다. 세율이 0보다 크면 필요 |
 | `inflation` | 0-1/년 |  | 물가상승률. `nominal`이면 필요, `real`이면 비운다 |
 | `money_year` | 년 |  | 프로젝트의 비용이 어느 해 초의 돈인가. `nominal`이면 필요 |
 | `lender` | - |  | 빌려주는 주체. 비우면 `outside` |
+| `loan_terms` | - |  | 가산금리와 DSCR을 정하는 방법. `stated`: 적은 값 그대로. `from_risk`: 현금흐름의 변동성에서 계산한다. 비우면 `stated` |
+| `volatility` | - |  | CFADS의 변동성(표준편차 ÷ 평균)을 얻는 방법. `stated`: 아래 두 `cv_`를 적는다. `from_market`: 가격과 판매량의 변동성에서 계산한다. `from_risk`면 필요 |
+| `cv_uncontracted` | - |  | 계약이 없을 때 한 해 CFADS의 변동성. 매출이 아니라 CFADS의 값이다. `volatility`가 `stated`면 필요 |
+| `cv_contracted` | - |  | 모든 전력에 계약이 있을 때 한 해 CFADS의 변동성. `cv_uncontracted` 이하. `volatility`가 `stated`면 필요 |
+| `price_cv` | - |  | 한 해 평균 시장 가격의 변동성(REC 수입이 있으면 더한 가격). `volatility`가 `from_market`이면 필요 |
+| `output_cv` | - |  | 한 해 판매량의 변동성. `volatility`가 `from_market`이면 필요 |
+| `price_output_correlation` | - |  | 한 해 평균 가격과 판매량의 상관계수(-1에서 1). `from_market`이면 필요하고, `stated`면 계약이 전력의 일부만 덮을 때 필요 |
+| `default_calibration` | - |  | 보정 계수 k. 부도 확률 = k × 원리금을 못 내는 해의 확률. 그 확률은 부도 확률이 아니므로 사용자가 실제 부도율이나 가산금리에 맞춰 정한다. `from_risk`면 필요 |
+| `loss_given_default` | 0-1 |  | 부도 때 잃는 몫(LGD). `from_risk`면 필요 |
+| `lender_margin` | 0-1/년 |  | 평균 손실에 더하는 은행의 마진. `from_risk`면 필요 |
+| `dscr_rule` | - |  | 요구 DSCR을 정하는 방법. `stated`: `dscr`. `from_shortfall`: 은행이 받아들이는 확률에서 계산하고 `debt_energy`는 쓰지 않는다. `from_risk`면 필요 |
+| `accepted_shortfall` | 0-1 |  | 은행이 받아들이는, 한 해 CFADS가 원리금보다 적을 확률. 0과 0.5 사이. `dscr_rule`이 `from_shortfall`이면 필요 |
+| `payer_discount_rate` | 0-1/년 |  | 비용을 대는 쪽의 할인율. 비우면 누가 얼마를 내는지(`who_pays`)를 계산하지 않는다 |
+| `source` | - |  | 출처. 값마다 적을 수 있다 |
 
 #### `RAGNAROK_SimOutlooks`
 

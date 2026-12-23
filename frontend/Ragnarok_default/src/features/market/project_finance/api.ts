@@ -1,4 +1,4 @@
-/** Finance of candidate projects and policies side by side: `POST /api/market/project-finance/compare`. */
+/** Finance of candidate projects and policies side by side: `POST /api/market/project-finance/compare`, and the formulas behind it. */
 import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 import { API_BASE } from 'lib/constants';
 
@@ -9,11 +9,49 @@ export interface FinanceNumbers {
   debt_share: number;
   debt_limited_by: 'share' | 'dscr' | 'none';
   yearly_cost: number;
+  loan_rate?: number | null;
+  lowest_dscr?: number | null;
 }
+
+/** The steps from risk to the loan rate, means over the years with debt service. `null` where the loan terms are stated. */
+export interface FromRisk {
+  cv: number | null;
+  shortfall_chance: number | null;
+  accepted_shortfall: number | null;
+  default_rate: number;
+  spread: number;
+  market_loan_rate: number;
+  /** The lowest of the years. */
+  dscr: number | null;
+}
+
+/** Outlays of others per MW, worth on the start-up day at the payer's own rate. Below 0 = income of the payer. */
+export interface WhoPays {
+  rate: number | null;
+  items: Array<{ item: string; payer: string; value: number }>;
+  total: number | null;
+  total_with_risk_price: number | null;
+  missing: string | null;
+}
+
+export interface Reference { authors: string; year: number | string | null; title: string; in: string; doi: string | null; url: string; seen: string; supports: string }
+
+export interface Formula {
+  id: string;
+  name: string;
+  formula: string;
+  says: string;
+  kind: string;
+  symbols: string;
+  references: Reference[];
+  no_reference: string | null;
+}
+
+export interface FormulaRegistry { kinds: Record<string, string>; seen: Record<string, string>; formulas: Formula[] }
 
 export interface Move { from: number | null; to: number | null; change: number | null }
 
-/** What one instrument, or a whole policy, changes against the case without a policy. */
+/** What one instrument, or a whole policy, changes against the case compared with. */
 export interface PolicyStep {
   items: Array<{ item: string; from: number; to: number; change: number; unit: string }>;
   results: Record<'wacc_after_tax' | 'needed_price' | 'debt_share', Move> & Record<string, Move>;
@@ -29,6 +67,10 @@ export interface PolicyResult {
   interaction: { wacc_after_tax?: number; needed_price?: number };
   not_used_here: string[];
   notes: string[];
+  from_risk?: FromRisk | null;
+  who_pays?: WhoPays;
+  /** Ids in the registry. */
+  formulas?: string[];
 }
 
 export interface ProjectResult {
@@ -37,21 +79,36 @@ export interface ProjectResult {
   equity_return: number;
   base: FinanceNumbers;
   policies: PolicyResult[];
+  base_from_risk?: FromRisk | null;
+  base_who_pays?: WhoPays;
+  base_notes?: string[];
+  formulas?: string[];
 }
 
 export interface PolicyComparison {
   year: number;
+  /** The policy compared with; blank = no policy. */
+  against?: string;
   money: { terms: 'real' | 'nominal' };
   projects: ProjectResult[];
 }
 
-/** All projects the actor may build and all policies of the model, decided in `year`. */
-export async function comparePolicies(year: number, actor: string): Promise<PolicyComparison> {
-  const resp = await fetch(`${API_BASE}/api/market/project-finance/compare`, {
+/** All projects the actor may build and all policies of the model, decided in `year`, each against the policy `against` or none. */
+export function comparePolicies(year: number, actor: string, against: string): Promise<PolicyComparison> {
+  return answer('/compare', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, year, actor: actor || null }),
+    body: JSON.stringify({ sessionId: DEFAULT_SESSION_ID, year, actor: actor || null, against }),
   });
+}
+
+/** Every formula with its kind, meaning and references. */
+export function getFormulas(): Promise<FormulaRegistry> {
+  return answer('/formulas');
+}
+
+async function answer<T>(path: string, init?: RequestInit): Promise<T> {
+  const resp = await fetch(`${API_BASE}/api/market/project-finance${path}`, init);
   if (!resp.ok) {
     let detail: unknown = resp.statusText;
     try {

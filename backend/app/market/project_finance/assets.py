@@ -200,8 +200,8 @@ def new_loans(asset: Row, finance: Finance, loans: list[Row], payments: list[Row
     if any(x.get("asset") == asset["asset"] for x in loans):
         return
     flow, s, mw, start = finance.at_expected, finance.setup, float(asset["mw"]), finance.case.start
-    assert flow is not None
-    for part in s.terms.loans:
+    assert flow is not None and finance.at_expected_terms is not None
+    for part in finance.at_expected_terms.loans:
         if flow.drawn <= 0 or part.share <= 0:
             continue
         name = str(asset["asset"]) if part.name == "market" else f"{asset['asset']} {part.name}"

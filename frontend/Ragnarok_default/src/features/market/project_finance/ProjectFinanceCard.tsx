@@ -3,13 +3,20 @@
  * to them. The server works everything out; the year and the actor are saved in the project.
  */
 import React from 'react';
+import { InfoPopup } from 'shared/components/InfoPopup';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
-import { comparePolicies, type PolicyComparison, type PolicyResult, type PolicyStep, type ProjectResult } from './api';
+import {
+  comparePolicies, getFormulas, type FinanceNumbers, type Formula, type FormulaRegistry, type FromRisk, type PolicyComparison, type PolicyResult, type PolicyStep,
+  type ProjectResult, type WhoPays,
+} from './api';
 
 const ITEM: Record<string, string> = {
   net_investment: 'Net investment', variable_cost: 'Variable cost', base_rate: 'Base rate', spread: 'Spread', interest_support: 'Interest support',
   loan_rate: 'Loan rate', policy_loan_share: 'Policy loan share', tenor: 'Tenor', dscr: 'DSCR', contracted_share: 'Contracted share', capacity_income: 'Capacity income',
+  cv: 'Volatility of CFADS', shortfall_chance: 'Chance of a shortfall', default_rate: 'Default rate', guarantee_fee: 'Guarantee fee', foreign_share: 'Foreign share',
+  rec_income: 'REC income',
 };
+const PAID: Record<string, string> = { cfd: 'CfD', rec_payment: 'REC payment', avoided_rec_payment: 'REC payment avoided' };
 const LIMIT = { share: 'debt share', dscr: 'DSCR', none: 'no loan' };
 const words = (name: string) => { const t = name.replace(/_/g, ' '); return t[0].toUpperCase() + t.slice(1); };
 const fixed = (v: number, digits: number) => v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -20,8 +27,10 @@ const points = (v: number | null | undefined) => (v == null ? '-' : `${signed(10
 const inUnit = (v: number, unit: string) => (unit === '0-1' ? pct(v) : unit === 'year' ? `${v} years` : `${fixed(v, 2)}${unit === '-' ? '' : ` ${unit}`}`);
 
 export function ProjectFinanceCard() {
-  const [cfg, setCfg] = usePersistedState<{ year: string; actor: string }>('ui:market:project-finance', { year: '', actor: '' });
+  const [cfg, setCfg] = usePersistedState<{ year: string; actor: string; against?: string }>('ui:market:project-finance', { year: '', actor: '' });
   const [result, setResult] = React.useState<PolicyComparison | null>(null);
+  const [registry, setRegistry] = React.useState<FormulaRegistry | null>(null);
+  const [noFormulas, setNoFormulas] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const year = Number(cfg.year);
@@ -30,7 +39,10 @@ export function ProjectFinanceCard() {
     setBusy(true);
     setError(null);
     try {
-      setResult(await comparePolicies(year, cfg.actor.trim()));
+      setResult(await comparePolicies(year, cfg.actor.trim(), (cfg.against ?? '').trim()));
+      if (!registry) {
+        getFormulas().then((r) => { setRegistry(r); setNoFormulas(null); }, (e: unknown) => setNoFormulas(e instanceof Error ? e.message : String(e)));
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setResult(null);
@@ -54,18 +66,28 @@ export function ProjectFinanceCard() {
           Actor
           <input type="text" className="sg-text-input" placeholder="the only one who may build" value={cfg.actor} onChange={(e) => setCfg({ ...cfg, actor: e.target.value })} />
         </label>
+        <label className="sg-setting-label">
+          Compare with
+          <input type="text" className="sg-text-input" placeholder="no policy" value={cfg.against ?? ''} onChange={(e) => setCfg({ ...cfg, against: e.target.value })} />
+        </label>
         <button className="tb-btn tb-btn--active" disabled={busy || !Number.isInteger(year) || year <= 0} onClick={() => void work()}>{busy ? 'Working...' : 'Compare policies'}</button>
       </div>
       {error && <p className="sg-setting-hint" role="alert" style={{ color: 'var(--danger, #dc2626)' }}>{error}</p>}
-      {result?.projects.map((p) => <ProjectResultView key={p.project} result={p} terms={result.money.terms} />)}
+      {result?.projects.map((p) => <ProjectResultView key={p.project} result={p} terms={result.money.terms} against={result.against} registry={registry} />)}
+      {result && noFormulas && <p className="econ-note" role="status">The formulas could not be read: {noFormulas}</p>}
     </section>
   );
 }
 
-export function ProjectResultView({ result, terms }: { result: ProjectResult; terms: 'real' | 'nominal' }) {
+export function ProjectResultView({ result, terms, against, registry }: {
+  result: ProjectResult; terms: 'real' | 'nominal'; against?: string; registry: FormulaRegistry | null;
+}) {
   const [chosen, setChosen] = React.useState('');
   const shown = result.policies.find((p) => p.policy === chosen) ?? result.policies[0];
-  const rows = [{ policy: 'No policy', numbers: result.base, money: null as PolicyResult['public_money'] | null },
+  const base = against || 'No policy';
+  const used = new Set([...(result.formulas ?? []), ...(shown?.formulas ?? [])]);
+  const formulas = registry?.formulas.filter((f) => used.has(f.id)) ?? [];
+  const rows = [{ policy: base, numbers: result.base, money: null as PolicyResult['public_money'] | null },
     ...result.policies.map((p) => ({ policy: p.policy, numbers: p.numbers, money: p.public_money }))];
   return (
     <div className="econ-card" style={{ marginTop: 12 }}>
@@ -100,6 +122,10 @@ export function ProjectResultView({ result, terms }: { result: ProjectResult; te
           <PolicyPath policy={shown} />
         </>
       )}
+      <LoanSteps base={{ name: base, numbers: result.base, risk: result.base_from_risk }} policy={shown && { name: shown.policy, numbers: shown.numbers, risk: shown.from_risk }} formulas={formulas} registry={registry} />
+      {(result.base_notes ?? []).filter((n) => !shown?.notes.includes(n)).map((n) => <p key={n} className="econ-note">{base}: {n}</p>)}
+      <Outlays base={against ? { name: against, pays: result.base_who_pays } : null} policy={shown && { name: shown.policy, pays: shown.who_pays }} formulas={formulas} registry={registry} />
+      {registry && formulas.length > 0 && <FormulaTable formulas={formulas} registry={registry} />}
       <p className="econ-footnote">
         Prices per MWh, {terms}. Return of equity {pct(result.equity_return)}. The expected price counts contracts; the needed price counts their effect on the loan only.
       </p>
@@ -107,9 +133,9 @@ export function ProjectResultView({ result, terms }: { result: ProjectResult; te
   );
 }
 
-/** Subsidy, interest support and cheap loans; a guarantee adds its mean loss, or that and the price of risk. */
+/** Subsidy, connection, interest support and cheap loans, less the guarantee fee; a guarantee adds its mean loss, or that and the price of risk. */
 function PublicMoney({ money }: { money: Record<string, number> }) {
-  const paid = (money.subsidy ?? 0) + (money.interest_support ?? 0) + (money.cheap_loan ?? 0);
+  const paid = (money.subsidy ?? 0) + (money.interest_support ?? 0) + (money.cheap_loan ?? 0) + (money.public_connection ?? 0) + (money.guarantee_fee ?? 0);
   const low = paid + (money.guarantee_mean_loss ?? 0);
   const high = paid + (money.guarantee_with_risk_price ?? 0);
   return <>{Math.round(low) === Math.round(high) ? fixed(low, 0) : `${fixed(low, 0)} (with price of risk ${fixed(high, 0)})`}</>;
@@ -147,6 +173,131 @@ function PolicyPath({ policy }: { policy: PolicyResult }) {
       </div>
       {policy.not_used_here.length > 0 && <p className="econ-note">Not part of project finance: {policy.not_used_here.map(words).join(', ')}.</p>}
       {policy.notes.map((n) => <p key={n} className="econ-note">{n}</p>)}
+    </>
+  );
+}
+
+/** What a formula is, in one line, and what each source says about it. */
+function About({ ids, formulas, registry }: { ids: string[]; formulas: Formula[]; registry: FormulaRegistry | null }) {
+  return (
+    <>
+      {registry && formulas.filter((f) => ids.includes(f.id)).map((f) => (
+        <InfoPopup key={f.id} title={f.name}>
+          <strong>{f.name}</strong>
+          <code>{f.formula}</code>
+          <span>{words(f.kind)}: {registry.kinds[f.kind]}.</span>
+          <span>{f.says}</span>
+          {f.references.map((r) => (
+            <span key={r.url + r.supports}>
+              {r.authors}{r.year ? ` (${r.year})` : ''}. <a href={r.url} target="_blank" rel="noreferrer">{r.title}</a>. {r.in}. {r.supports} [{r.seen}: {registry.seen[r.seen]}]
+            </span>
+          ))}
+          {f.no_reference && <span>No reference found. {f.no_reference}</span>}
+        </InfoPopup>
+      ))}
+    </>
+  );
+}
+
+interface Side { name: string; numbers: FinanceNumbers; risk?: FromRisk | null }
+
+/** The way from risk to the needed price, before and under the policy. Stated loan terms start at the loan rate. */
+function LoanSteps({ base, policy, formulas, registry }: { base: Side; policy?: Side; formulas: Formula[]; registry: FormulaRegistry | null }) {
+  const risky = Boolean(base.risk || policy?.risk);
+  const dscr = (v: number | null | undefined) => (v == null ? '-' : fixed(v, 3));
+  const steps: Array<[string, string[], (s: Side) => string]> = [
+    ...(risky ? [
+      ['Volatility of CFADS (cv)', ['cfads_cv', 'mixed_cv'], (s) => pct(s.risk?.cv)],
+      ['Chance of a shortfall', ['shortfall_chance'], (s) => pct(s.risk?.shortfall_chance)],
+      ['Default rate', ['default_rate'], (s) => pct(s.risk?.default_rate)],
+      ['Spread', ['spread'], (s) => pct(s.risk?.spread)],
+    ] as Array<[string, string[], (s: Side) => string]> : []),
+    ['Rate of all loans', ['market_loan_rate', 'foreign_rate', 'stated_spread'], (s) => pct(s.numbers.loan_rate)],
+    ['Lowest DSCR', ['required_dscr'], (s) => dscr(s.numbers.lowest_dscr)],
+    ['Debt share', ['debt_size'], (s) => pct(s.numbers.debt_share)],
+    ['WACC after tax', ['wacc'], (s) => pct(s.numbers.wacc_after_tax)],
+    ['Needed price', ['needed_price'], (s) => price(s.numbers.needed_price)],
+  ];
+  return (
+    <>
+      <p className="econ-section-label">{risky ? 'From risk to the needed price' : 'From the loan to the needed price'}</p>
+      <div className="econ-table-wrap">
+        <table className="econ-table">
+          <thead><tr><th>Step</th><th className="num">{base.name}</th>{policy && <th className="num">{policy.name}</th>}</tr></thead>
+          <tbody>
+            {steps.map(([name, ids, value]) => (
+              <tr key={name}>
+                <td>{name}<About ids={ids} formulas={formulas} registry={registry} /></td>
+                <td className="num">{value(base)}</td>{policy && <td className="num">{value(policy)}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+/** What the state, a policy lender and buyers put in, each at its worth on the start-up day. */
+function Outlays({ base, policy, formulas, registry }: {
+  base: { name: string; pays?: WhoPays } | null; policy?: { name: string; pays?: WhoPays }; formulas: Formula[]; registry: FormulaRegistry | null;
+}) {
+  const sides = [base, policy].filter((s): s is { name: string; pays: WhoPays } => Boolean(s?.pays));
+  if (!sides.length) return null;
+  const missing = Array.from(new Set(sides.map((s) => s.pays.missing).filter(Boolean)));
+  const known = sides.filter((s) => s.pays.rate != null);
+  const items = Array.from(new Map(known.flatMap((s) => s.pays.items).map((x) => [`${x.item} ${x.payer}`, x])).values());
+  const value = (pays: WhoPays, item: string, payer: string) => pays.items.find((x) => x.item === item && x.payer === payer)?.value;
+  const amount = (v: number | null | undefined) => (v == null ? '-' : fixed(v, 0));
+  const ids: Record<string, string[]> = {
+    policy_loan: ['policy_loan_cost'], guarantee_mean_loss: ['guarantee_cost'], cfd: ['cfd'], rec_payment: ['rec_income'], avoided_rec_payment: ['avoided_rec'],
+  };
+  return (
+    <>
+      <p className="econ-section-label">Who pays<About ids={['present_value']} formulas={formulas} registry={registry} /></p>
+      {missing.map((m) => <p key={m} className="econ-note">Not worked out in full: {m}.</p>)}
+      {known.length > 0 && !items.length && <p className="econ-note">Nobody but the project pays.</p>}
+      {items.length > 0 && (
+        <div className="econ-table-wrap">
+          <table className="econ-table">
+            <thead><tr><th>Outlay</th><th>Payer</th>{known.map((s) => <th key={s.name} className="num">{s.name}, per MW</th>)}</tr></thead>
+            <tbody>
+              {items.map((x) => (
+                <tr key={`${x.item} ${x.payer}`}>
+                  <td>{PAID[x.item] ?? words(x.item)}<About ids={ids[x.item] ?? []} formulas={formulas} registry={registry} /></td><td>{x.payer}</td>
+                  {known.map((s) => <td key={s.name} className="num">{amount(value(s.pays, x.item, x.payer))}</td>)}
+                </tr>
+              ))}
+              <tr><td>Total</td><td />{known.map((s) => <td key={s.name} className="num">{amount(s.pays.total)}</td>)}</tr>
+              {known.some((s) => s.pays.total_with_risk_price !== s.pays.total) && (
+                <tr>
+                  <td>Total with the price of risk<About ids={['guarantee_risk']} formulas={formulas} registry={registry} /></td><td />
+                  {known.map((s) => <td key={s.name} className="num">{amount(s.pays.total_with_risk_price)}</td>)}
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {known.length > 0 && <p className="econ-footnote">Worth on the start-up day at the payer&apos;s rate of {pct(known[0].pays.rate)}. Below 0 is income of the payer.</p>}
+    </>
+  );
+}
+
+function FormulaTable({ formulas, registry }: { formulas: Formula[]; registry: FormulaRegistry }) {
+  return (
+    <>
+      <p className="econ-section-label">Formulas used</p>
+      <div className="econ-table-wrap">
+        <table className="econ-table">
+          <thead><tr><th>Name</th><th>Formula</th><th>Kind</th></tr></thead>
+          <tbody>
+            {formulas.map((f) => (
+              <tr key={f.id}><td>{f.name}<About ids={[f.id]} formulas={formulas} registry={registry} /></td><td><code>{f.formula}</code></td><td>{words(f.kind)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }
