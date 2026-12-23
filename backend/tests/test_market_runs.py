@@ -206,3 +206,25 @@ def test_a_missing_or_old_power_pack_is_named(monkeypatch: pytest.MonkeyPatch, t
         monkeypatch.setattr("backend.app.market.market_clock.pack.importlib.util.find_spec", lambda name, there=there: Spec() if name in there else None)
         found = check_inputs(sheets(), SETTINGS | {"actors": "mago"})
         assert not found["connected"]["actors.mago"] and any(message in p for p in found["problems"])
+
+
+def test_the_screen_mode_and_the_stages_are_kept_in_the_project_and_a_run_of_one_stage_says_so(client: TestClient) -> None:
+    model_store.save_model(SID, sheets("zonal"))
+    first = client.get("/api/market/settings", params={"session_id": SID}).json()
+    assert (first["mode"], first["stages"]) == ("optimisation", ["LT", "PASA", "MT", "ST"])
+    assert client.post("/api/market/settings", json={"sessionId": SID, "mode": "both"}).status_code == 422
+    assert client.post("/api/market/settings", json={"sessionId": SID, "settings": {"stages": ["XX"]}}).status_code == 422
+    client.post("/api/market/settings", json={"sessionId": SID, "settings": {"fromYear": 2030, "toYear": 2030, "stages": ["PASA"]}})
+    now = client.post("/api/market/settings", json={"sessionId": SID, "mode": "simulation"}).json()
+    assert (now["mode"], now["stages"], now["missing"], now["settings"]["fromYear"]) == ("simulation", ["PASA"], [], 2030)
+    assert (model_store.get_app_state(SID) or {})["ragnarok:market:mode"] == '"simulation"'
+
+    run = client.post("/api/market/runs", json={"sessionId": SID}).json()["run"]
+    until = time.time() + 60
+    while (now := client.get(f"/api/market/runs/{run}").json())["status"] in ("starting", "running") and time.time() < until:
+        time.sleep(0.2)
+    assert (now["status"], now["error"], now["stages"]) == ("done", None, ["PASA"])
+    assert client.get(f"/api/market/runs/{run}/table", params={"table": "pasa"}).json()["total"] == 2
+    assert client.get(f"/api/market/runs/{run}/table", params={"table": "prices"}).json()["total"] == 0
+    said = client.get(f"/api/market/runs/{run}/statement").json()
+    assert said["year"] is None and said["note"] == "Neither LT nor ST ran, so nothing was paid"

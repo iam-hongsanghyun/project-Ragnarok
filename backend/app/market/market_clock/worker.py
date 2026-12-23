@@ -9,6 +9,7 @@ import time
 from ..exchange import ExchangeError
 from .parts import resolve
 from .runner import Simulation
+from .settings import running
 from .store import RunStore
 
 _log = logging.getLogger("pypsa_gui.market_clock")
@@ -27,7 +28,7 @@ def work(run: str) -> str:
         try:
             meta, sheets = store.meta(), store.sheets()
             settings = meta["settings"]
-            sim = Simulation(sheets, settings, resolve(sheets, settings["actors"]), run, store.state(), store.history)
+            sim = Simulation(sheets, settings, resolve(sheets, settings.get("actors"), running(settings)), run, store.state(), store.history)
             while not sim.finished:
                 if store.meta()["stop"]:
                     status = "stopped"

@@ -26,7 +26,7 @@ export function StatementCard({ run, done }: RunCardProps) {
 
   if (error) return <p className="msim-error" role="alert">{error}</p>;
   if (!found) return <p className="msim-note">Reading...</p>;
-  if (found.year === null) return <p className="msim-note">No payments yet.</p>;
+  if (found.year === null) return <p className="msim-note">{found.note ?? 'No payments yet.'}</p>;
   const chosen = who.startsWith(PARENT) ? found.parents.find((s) => PARENT + s.actor === who) : found.actors.find((s) => s.actor === who);
   const shown = chosen ?? found.actors[0];
   return (
@@ -47,7 +47,8 @@ export function StatementCard({ run, done }: RunCardProps) {
         </label>
       </div>
       {!found.closed && <p className="msim-warning">{found.year} is not finished: its yearly costs are not in here yet.</p>}
-      {shown && <StatementTable statement={shown} />}
+      {found.note && <p className="msim-warning">{found.note}.</p>}
+      {shown && <StatementTable statement={shown} balances={!found.note} />}
       <h4>Payments</h4>
       <RunTable run={run} done={done} table="ledger" filters={['payer', 'receiver', 'reason', 'subject']}
         columns={['time', 'payer', 'receiver', 'reason', 'subject', 'amount', 'quantity', 'unit']} />
@@ -55,7 +56,7 @@ export function StatementCard({ run, done }: RunCardProps) {
   );
 }
 
-export function StatementTable({ statement: s }: { statement: Statement }) {
+export function StatementTable({ statement: s, balances = true }: { statement: Statement; balances?: boolean }) {
   const reasons = Array.from(new Set([...Object.keys(s.received), ...Object.keys(s.paid)])).sort();
   const wrong = s.unexplained !== null && Math.abs(s.unexplained) > 1e-6 * Math.max(1, Math.abs(s.net));
   return (
@@ -69,7 +70,7 @@ export function StatementTable({ statement: s }: { statement: Statement }) {
           </tbody>
         </table>
       </div>
-      <div className="msim-scroll-x">
+      {balances && <div className="msim-scroll-x">
         <table className="msim-table">
           <thead><tr><th>Balance (currency)</th><th className="num">Opening</th><th className="num">Closing</th></tr></thead>
           <tbody>
@@ -77,9 +78,9 @@ export function StatementTable({ statement: s }: { statement: Statement }) {
             <tr><td>Debt</td><td className="num">{money(s.opening.debt)}</td><td className="num">{money(s.closing.debt)}</td></tr>
           </tbody>
         </table>
-      </div>
+      </div>}
       {s.members.length > 1 && <p className="msim-note">{s.members.join(', ')} together; payments between them are left out.</p>}
-      {s.unexplained === null && <p className="msim-note">No cash account in RAGNAROK_Sim_state_accounts for {s.members.length > 1 ? 'all of them' : s.actor}, so the balances are not checked.</p>}
+      {balances && s.unexplained === null && <p className="msim-note">No cash account in RAGNAROK_Sim_state_accounts for {s.members.length > 1 ? 'all of them' : s.actor}, so the balances are not checked.</p>}
       {wrong && <p className="msim-error" role="alert">The balances and the payments differ by {money(s.unexplained)}.</p>}
     </>
   );

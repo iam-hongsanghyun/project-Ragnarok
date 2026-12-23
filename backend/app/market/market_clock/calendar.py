@@ -2,6 +2,15 @@
 
 A year is: ``LT``, then for every month with a simulated day ``MT`` and its days ``ST``, then the end of the year (``END``), which closes
 the books with the year's ``LT`` step. Numbers count LT, MT and ST steps from 1.
+
+Any of the stages can be off (``stages`` of the settings):
+
+* without ``LT`` the year begins with ``OPEN``, which decides nothing and carries out what is due;
+* ``PASA`` looks at the end of the steps ``LT`` and ``MT``; it is a step of its own, over the whole year, when neither of them runs;
+* without ``MT`` the days follow each other; without ``ST`` ``MT`` has every month that has snapshots.
+
+Every year and every month takes its number whether its stage runs or not, and ``PASA`` and ``END`` use the one of their year. So a day has the
+same number, and draws the same, with and without LT, PASA and MT.
 """
 
 from __future__ import annotations
@@ -14,8 +23,11 @@ import numpy as np
 
 from ..exchange import ExchangeError, Row, Tables
 from ..exchange.lookups import when
+from .settings import STAGES, running
 
 END = "END"
+#: The begin of a year in which LT does not run.
+OPEN = "OPEN"
 
 
 @dataclass(frozen=True)
@@ -84,33 +96,44 @@ def _real_day(day: str, year: int) -> str:
 def plan(sheets: Tables, settings: dict[str, Any]) -> list[Entry]:
     """Every step of a run, in order."""
     out: list[Entry] = []
-    number = 0
+    number, stages = 0, running(settings)
     for year in range(settings["fromYear"], settings["toYear"] + 1):
-        days = days_of(sheets, year, settings)
+        days = days_of(sheets, year, settings) if "ST" in stages else []
         rows = year_sheets({"snapshots": sheets["snapshots"]}, year, settings.get("seriesYear"))["snapshots"]
         first, last = str(rows[0]["snapshot"]), str(rows[-1]["snapshot"])
         number += 1
-        whole = Entry(number, "LT", year, first, last)
+        whole = Entry(number, "LT" if "LT" in stages else OPEN, year, first, last)
         out.append(whole)
-        month = ""
-        for day, start, end, weight in days:
-            if day[:7] != month:
-                month = day[:7]
-                labels = [str(r["snapshot"]) for r in rows if str(r["snapshot"])[:7] == month]
-                number += 1
-                out.append(Entry(number, "MT", year, labels[0], labels[-1]))
+        if "PASA" in stages and not {"LT", "MT"} & set(stages):
+            out.append(Entry(number, "PASA", year, first, last))
+        months: dict[str, list[str]] = {}
+        for r in rows:
+            months.setdefault(str(r["snapshot"])[:7], []).append(str(r["snapshot"]))
+        for month, labels in months.items():
+            own = [d for d in days if d[0][:7] == month]
+            if "ST" in stages and not own:
+                continue
             number += 1
-            out.append(Entry(number, "ST", year, start, end, weight))
+            if "MT" in stages:
+                out.append(Entry(number, "MT", year, labels[0], labels[-1]))
+            for _, start, end, weight in own:
+                number += 1
+                out.append(Entry(number, "ST", year, start, end, weight))
         out.append(Entry(whole.number, END, year, first, last))
     return out
 
 
 def step_row(entry: Entry, run: str, settings: dict[str, Any]) -> Row:
-    """The ``step`` table of an entry. The end of a year has the year's ``LT`` step."""
-    return {
-        "step": entry.number, "stage": "LT" if entry.stage == END else entry.stage, "start": entry.start, "end": entry.end, "run": run,
-        "policy": settings.get("policy"), "seed": step_seed(settings["seed"], entry.number), "weight": entry.weight,
+    """The ``step`` table of an entry. Whatever is done for a whole year has the year's ``LT`` step.
+
+    ``stages`` is there when not all of them run, so that a part knows what nobody works out in this run.
+    """
+    seed, stages = settings.get("seed"), running(settings)
+    out: Row = {
+        "step": entry.number, "stage": "LT" if entry.stage in (END, OPEN, "PASA") else entry.stage, "start": entry.start, "end": entry.end, "run": run,
+        "policy": settings.get("policy"), "seed": None if seed is None else step_seed(seed, entry.number), "weight": entry.weight,
     }
+    return out if stages == STAGES else out | {"stages": ", ".join(stages)}
 
 
 def step_seed(seed: int, number: int) -> int:

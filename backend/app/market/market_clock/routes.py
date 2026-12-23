@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -65,23 +65,26 @@ class StartRequest(CheckRequest):
 
 class SettingsRequest(BaseModel):
     sessionId: str = "default"
-    settings: dict[str, Any] = Field(..., description="Settings to change; null removes one.")
+    settings: dict[str, Any] = Field({}, description="Settings to change; null removes one.")
+    mode: Literal["optimisation", "simulation"] | None = Field(None, description="What the Chain tab shows; blank leaves it.")
 
 
 @router.get("/settings")
 def get_settings(session_id: str = "default") -> dict[str, Any]:
-    """The settings of the project, what is missing, and the parts that are connected."""
+    """The settings of the project, the stages that run, what is missing, the parts that are connected, and what the Chain tab shows."""
     now = _settings(session_id)
-    return {"settings": now, "missing": run_settings.missing(now), "connected": _answer(connected)}
+    return {"mode": run_settings.mode(_state(session_id)), "settings": now, "stages": list(run_settings.running(now)), "missing": run_settings.missing(now), "connected": _answer(connected)}
 
 
 @router.post("/settings")
 def set_settings(body: SettingsRequest) -> dict[str, Any]:
     """Change settings of the project."""
     now = _settings(body.sessionId, body.settings)
-    if model_store.set_app_state(body.sessionId, {run_settings.STATE_KEY: json.dumps(now, ensure_ascii=False)}, replace=False) is None:
+    changed = {run_settings.STATE_KEY: json.dumps(now, ensure_ascii=False)} if body.settings else {}
+    changed |= {run_settings.MODE_KEY: json.dumps(body.mode)} if body.mode else {}
+    if model_store.set_app_state(body.sessionId, changed, replace=False) is None:
         raise HTTPException(409, f"No project in session {body.sessionId!r}.")
-    events_bus.publish(body.sessionId, "session.appState", {"keys": [run_settings.STATE_KEY]})
+    events_bus.publish(body.sessionId, "session.appState", {"keys": list(changed)})
     return get_settings(body.sessionId)
 
 

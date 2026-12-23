@@ -722,21 +722,21 @@ Recipes:
 | Tool | Mode | What it does |
 |---|---|---|
 | `check_market_game` | R | How many dispatches the game of a day's offers may take (입찰 게임, 균형 전 계산량), before it is started: the companies with their lists of markups,… |
-| `check_market_inputs` | R | Check the inputs of a market run (시장 시뮬레이션 입력 검사), in which each company decides year by year (LT), month by month (MT) and day by day (ST) |
+| `check_market_inputs` | R | Check the inputs of a market run (시장 시뮬레이션 입력 검사), in which each company decides year by year (LT), month by month (MT) and day by day (ST)… |
 | `continue_market_game` | W | Go on with a game of a day's offers that was stopped, interrupted or failed |
 | `continue_market_run` | W | Go on with a market run that was stopped, interrupted or failed, from its last whole step, with the inputs and settings it began with |
 | `delete_market_game` | W+confirm | Delete a stored game of a day's offers for good |
 | `delete_market_run` | W+confirm | Delete a stored market run for good |
 | `get_market_game` | R | One game of a day's offers, or all stored ones without game |
 | `get_market_ledger` | R | A page of the ledger of a market run: every payment with time, payer, receiver, reason (energy, constrained_on, constrained_off, fuel, comm… |
-| `get_market_run` | R | One market run: status (starting, running, stopping, stopped, interrupted, failed, done), the error with the step it is in, steps done of a… |
-| `get_market_settings` | R | Settings of market runs in this project, which of them are missing, and the connected parts (dispatch, finance, ledger, PASA) and sources o… |
+| `get_market_run` | R | One market run: status (starting, running, stopping, stopped, interrupted, failed, done), the stages it runs, the error with the step it is… |
+| `get_market_settings` | R | Settings of market runs in this project, the stages that run (LT, PASA, MT, ST), which settings are missing, what the Chain tab shows (mode… |
 | `get_market_state` | R | States of a market run: plants with status and years, accounts, loans, contract balances, what rules remember, last output |
 | `get_market_statement` | R | Statement of each actor and parent company of a market run for a year (주체별 손익, 장부): received and paid by reason, net, cash and debt at the… |
-| `get_market_table` | R | A page of a result table of a market run: decisions (who decided what, with quantity, price and reason, 결정과 이유), seen (what each actor was… |
+| `get_market_table` | R | A page of a result table of a market run |
 | `list_company_rules` | R | What companies of the market simulation decide by (회사별 의사결정 규칙, 입찰 전략 고르기): rules = those the connected power pack offers and the user's ow… |
 | `list_market_rules` | R | Every rule the market of the market simulation can have (시장 제도 목록: 가격 결정, 정산, 상한, 예비력, 적정성), by group: name, what it means, unit, choices w… |
-| `list_market_runs` | R | Stored market runs, newest first: title, status, steps done of all, settings |
+| `list_market_runs` | R | Stored market runs, newest first: title, status, steps done of all, settings, the stages each ran |
 | `set_company_rule` | W+confirm | Choose the rule an actor or a whole type of the market simulation decides by (회사 규칙 설정), in RAGNAROK_SimRules |
 | `set_company_rule_values` | W+confirm | Give the values a company's rule asks for (규칙의 값, 마크업 목록), in RAGNAROK_SimRuleValues: values = {name: number}, a list where the rule asks m… |
 | `set_market_game_settings` | W | Change how the game of a day's offers is searched, saved in the project |
@@ -751,6 +751,7 @@ Recipes:
 
 - choose the rules of the market and what each company decides by: list_market_rules -> set_market_rule -> list_company_rules -> set_company_rule -> set_company_rule_values -> check_market_inputs
 - simulate how companies decide: get_market_settings -> set_market_settings -> check_market_inputs -> start_market_run -> start_market_run(confirm=true) -> get_market_run
+- run only some stages of the simulation, such as the investments alone: set_market_settings(settings={stages:[LT]}) -> check_market_inputs -> start_market_run(confirm=true) -> get_market_run -> get_market_table(table=project_finance) -> get_market_table(table=fleet) -> get_market_table(table=loans)
 - why did a company do that and what did it earn: list_market_runs -> get_market_table(table=decisions) -> get_market_statement -> get_market_ledger
 - stop a long run and go on later: stop_market_run -> continue_market_run -> get_market_run
 - which offers of the companies are an equilibrium on a day: list_company_rules(decision=offer) -> set_company_rule_values -> set_market_game_settings -> check_market_game -> start_market_game -> start_market_game(confirm=true) -> get_market_game

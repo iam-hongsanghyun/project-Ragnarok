@@ -36,6 +36,17 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 금융은 지난해들의 `prices`와 `dispatch`를 받고, 그 날들의 `weight`는 `step`의 지난 ST 줄에 있다. 급전은 그해의 정비(`outage`)와 월간 연료 결정도 `decisions`로 받는데, 이 줄의 `step`은 결정한 때의 번호다. 결정이 없는 것과 수량 0은 다르다: 줄이 없으면 하던 대로이고, `demand` 0은 쓰지 않는다는 결정이다.
 
+**단계 켜고 끄기.** 프로젝트 설정 `stages`가 LT, PASA, MT, ST 가운데 무엇을 돌릴지 정한다. 어떤 조합이든 되고, 적지 않으면 넷 다 돈다. 꺼진 단계는 결과를 남기지 않고, 뒤 단계는 모델에 적힌 것을 쓴다.
+
+- **LT가 꺼지면** 해마다 금융만 `decisions` 없이 부른다. 짓고 있던 설비의 준공, 적어 둔 폐지, 대출 상환이 제 날짜에 처리된다. 주체에게는 묻지 않는다.
+- **MT가 꺼지면** 정비는 `RAGNAROK_MaintenanceSchedule`의 날짜대로다.
+- **PASA만 켜지거나 ST와만 켜지면** 해마다 한 번, 그해의 모든 시각을 모델에 적힌 설비와 정비로 본다. 부족해도 아무에게도 묻지 않는다.
+- **ST가 꺼지면** 가격, 급전, 회사의 수입이 없다. LT가 켜져 있으면 한 해의 끝에 고정비, 건설비, 대출만 적는다. 계좌 잔액은 적어 둔 그대로다.
+
+넷 다 돌지 않는 실행의 `step`에는 `stages` 열(예: `LT, ST`)이 있다. 꺼진 단계의 규칙은 `RAGNAROK_SimRules`에서 `active`가 꺼진 채로 넘어가서 줄 번호가 바뀌지 않는다.
+
+**LT가 보는 지난 가격.** ST가 계산한 해는 그 결과를, 없으면 `RAGNAROK_SimOutlookValues`를, 그것도 없으면 연결된 `outlook(tables, step)`의 `prices`, `dispatch`, `step`을 쓴다. 셋 다 없고 ST가 꺼져 있으면 WACC와 필요단가만 나오고 `expected_price`는 `seen`에 없다. 그 가격을 읽는 `build` 규칙은 그 프로젝트를 선택지에서 뺀다(`buildable_mw` 0으로 넘긴다).
+
 **하루(ST) 한 차례**
 
 1. Ragnarok이 `step`, 상태, `seen`을 넘긴다. `seen`에는 어제까지의 가격, 자기 손익, 내일 예측이 들어 있다.
@@ -612,8 +623,9 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `end` | - | 예 | 마지막 시각 |
 | `run` | - | 예 | 실행 이름 |
 | `policy` | - |  | 정책 묶음 |
-| `seed` | - | 예 | 난수 시작값. 실행의 값과 차례 번호로 정해진다 |
+| `seed` | - |  | 난수 시작값. 실행의 값과 차례 번호로 정해진다. 아무도 결정하지 않는 실행에서는 비어 있을 수 있다 |
 | `weight` | 일 |  | 이 하루가 대신하는 날 수. 장부의 금액과 양에 곱한다. 비우면 1 |
+| `stages` | - |  | 이 실행이 돌리는 단계(`LT, ST` 등). 네 단계를 모두 돌리면 비운다. 없는 단계의 값은 아무도 계산하지 않는다 |
 
 #### `seen`
 
@@ -734,6 +746,61 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | `snapshot` | - | 예 | 시각 |
 | `mw` | MW | 예 | 그곳에서 쓰는 전력. 모선의 부하는 그 모선 사업장의 합 |
 | `base_mw` | MW | 예 | 움직이기 전에 그곳에서 쓰던 전력 |
+
+#### `project_finance`
+
+한 줄: 한 주체가 한 해에 결정하기 전에 본 한 프로젝트의 자금 계산. LT가 돌 때만 있다. 키: `time`, `project`, `actor`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `time` | 년 | 예 | 결정하는 해 |
+| `project` | - | 예 | `RAGNAROK_SimProjects`의 프로젝트 |
+| `actor` | - | 예 | 지을 수 있는 주체 |
+| `start_year` | 년 | 예 | 올해 결정하면 가동하는 해 |
+| `mw` | MW | 예 | 아직 지을 수 있는 용량 |
+| `needed_price` | 통화/MWh |  | 필요한 가격. 비어 있으면 어떤 가격으로도 지을 수 없다(`note`) |
+| `expected_price` | 통화/MWh |  | 기대하는 가격. 비어 있으면 알 수 있는 가격이 없다 |
+| `wacc_after_tax` | 0-1 |  | 세후 WACC |
+| `wacc_before_tax` | 0-1 |  | 세전 WACC |
+| `debt_share` | 0-1 |  | 부채 비율 |
+| `loan_rate` | 0-1 |  | 대출 금리 |
+| `dscr` | - |  | 대출 기간에 가장 낮은 DSCR |
+| `note` | - |  | 계산하지 못한 까닭 |
+
+#### `fleet`
+
+한 줄: 한 해의 LT 결정을 실행한 뒤의 설비 하나. LT가 돌 때만 있다. 키: `time`, `asset`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `time` | 년 | 예 | 해 |
+| `asset` | - | 예 | 설비 |
+| `component` | - | 예 | PyPSA 표 이름 |
+| `actor` | - | 예 | 소유자 |
+| `status` | - | 예 | `state_assets`의 상태 |
+| `mw` | MW | 예 | 용량 |
+| `project` | - |  | 지은 프로젝트 |
+| `decided_year` | 년 |  | 결정한 해 |
+| `online_year` | 년 |  | 가동하는 해 |
+| `retire_year` | 년 |  | 폐지하는 해 |
+
+#### `loans`
+
+한 줄: 한 해의 LT 결정을 실행한 뒤의 대출 하나와 그해의 상환. LT가 돌 때만 있다. 키: `time`, `loan`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `time` | 년 | 예 | 해 |
+| `loan` | - | 예 | 대출 |
+| `borrower` | - | 예 | 빌린 주체 |
+| `lender` | - | 예 | 빌려준 주체 |
+| `asset` | - |  | 사업 |
+| `rate` | 0-1 | 예 | 금리 |
+| `end_year` | 년 | 예 | 마지막으로 갚는 해 |
+| `balance` | 통화 | 예 | 올해 첫날의 남은 원금 |
+| `drawn` | 통화 |  | 올해 새로 빌린 돈 |
+| `interest` | 통화 |  | 올해 이자 |
+| `repaid` | 통화 |  | 올해 갚은 원금 |
 
 <!-- tables:end -->
 

@@ -19,6 +19,9 @@ The goal is one structure that links four kinds of run, as PLEXOS chains its pha
 
 PyPSA has no such chain. Ragnarok has most of the parts, but nothing passes results from one run to the next.
 
+The *Chain* tab has a switch at the top, *Optimisation* or *Simulation*, while the module *Actor market* is on. This document is about the optimisation. The simulation has the same four stages, but there companies decide by their own
+rules and PyPSA only dispatches: [ALGORITHM.md](ALGORITHM.md#market-clock). The two share the tab and nothing else: neither reads the settings or the results of the other, and the switch changes no result.
+
 **The design in seven lines**
 
 1. A chain is data: a list of stages, links and loops. Templates give a start, the *Chain* tab edits them.

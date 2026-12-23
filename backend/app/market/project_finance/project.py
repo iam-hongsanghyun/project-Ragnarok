@@ -110,15 +110,18 @@ def _with_loan(s: Setup, terms: Terms, loan: Settled | None) -> Setup:
     return replace(s, terms=terms, items=items, default_rate=loan.default_rate, loss_share=s.risk.loss_share)
 
 
-def work_out(case: Case, history: History, date: str) -> Finance:
+def work_out(case: Case, history: History, date: str, expect: bool = True) -> Finance:
     """Finance of the project for its actor, the year of the decision and the policy.
 
+    ``expect`` = False leaves the outlook out: all available energy is sold and there is no expected price.
+
     Raises:
+        NoPrice: the outlook looks at a year without a price.
         ExchangeError: a value is missing or does not fit.
         NoAnswer: the project sells nothing, or no price pays for it.
     """
     rows = policy_rows(case)
-    outlook = look(case, history, variable_cost(case, rows), basis(finance_row(case)), date, rec_income(rows))
+    outlook = look(case, history, variable_cost(case, rows), basis(finance_row(case)), date, rec_income(rows)) if expect else None
     energy = outlook.energy if outlook else HOURS * history.yearly_availability(case.project)
     s = setup(case, rows, energy)
     path = _path(s, outlook.price) if outlook else None

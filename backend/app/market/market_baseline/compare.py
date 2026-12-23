@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from ..exchange import ExchangeError, Row, is_blank
+from ..market_clock.settings import STAGES
 from ..project_finance.assets import is_expansion, line_of
 from ..project_finance.inputs import LINES, PROJECTS, Cells, rows_of
 from .assets import PLANTS, opening
@@ -277,10 +278,16 @@ def compare(runs: dict[str, Results]) -> dict[str, Any]:
         raise ExchangeError(f"compare: {unknown[0]!r} is no way; there are {', '.join(WAYS)}")
     if len(runs) < 2:
         raise ExchangeError("compare: name the runs of at least two ways")
+    ran = {way: tuple(getattr(r, "stages", STAGES)) for way, r in runs.items()}
+    if without := [f"{runs[w].name} ({', '.join(s)})" for w, s in ran.items() if "ST" not in s]:
+        raise ExchangeError(f"compare: the comparison is of what the days cost and were paid, so it needs runs with ST. Without ST: {'; '.join(without)}")
     years = sorted(set.intersection(*(set(r.years()) for r in runs.values())))
     if not years:
         raise ExchangeError("compare: the runs have no finished year in common")
     notes, ways = [ORDER], {}
+    notes += [f"{runs[w].name}: LT did not run, so nobody decided to build or to retire in it" for w, s in ran.items() if "LT" not in s]
+    if len(set(ran.values())) > 1:
+        notes.append("The runs do not have the same stages, so part of a difference comes from that: " + "; ".join(f"{w} {', '.join(s)}" for w, s in ran.items()))
     for way in (w for w in WAYS if w in runs):
         run = runs[way]
         settings = settings_of(run.sheets)

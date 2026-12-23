@@ -2,6 +2,9 @@
 
 The yearly step asks this part twice: before the decisions, for what the actors may see, and after them, to apply them. Both
 are the same call, :func:`run`; it applies the decisions of the step that the tables hold, and never one twice.
+
+In a run without LT the same call only carries out what is due. In a run without ST a year may have no price: then the projects have a WACC and
+a needed price, and no expected price.
 """
 
 from __future__ import annotations
@@ -9,6 +12,7 @@ from __future__ import annotations
 import logging
 
 from ..exchange import Row, Tables, is_blank
+from ..exchange.lookups import runs_in
 from .assets import (
     ASSETS,
     LOANS,
@@ -34,8 +38,8 @@ from .inputs import (
     one_basis,
     rows_of,
 )
-from .outlook import History, year_of
-from .project import compare, describe, work_out
+from .outlook import History, NoPrice, year_of
+from .project import Finance, compare, describe, work_out
 
 __all__ = ["NoAnswer", "compare", "contracts_offered_by_policy", "describe", "run"]
 _log = logging.getLogger("pypsa.solver")
@@ -50,8 +54,8 @@ def run(tables: Tables, step: Row) -> Tables:
         step: The row of ``step``. A step of another stage than ``LT`` returns nothing.
 
     Returns:
-        Whole ``state_assets``, ``state_loans`` and ``state_loan_payments``, and this part's rows of ``seen``. A project that
-        is built to its full size has no rows in ``seen``, nor has one that sells nothing (logged).
+        Whole ``state_assets``, ``state_loans`` and ``state_loan_payments``, this part's rows of ``seen``, and ``project_finance`` with the
+        numbers behind them. A project that is built to its full size has no rows, and one that sells nothing only says why.
 
     Raises:
         ExchangeError: a value is missing, does not fit, or a decision breaks a rule.
@@ -83,16 +87,22 @@ def run(tables: Tables, step: Row) -> Tables:
         # The plant itself is not competition for its own price.
         others = {**now, ASSETS: [a for a in assets if a is not asset]}
         try:
-            found = work_out(Case(others, project, str(asset["actor"]), kind, year, policy, mw=float(asset["mw"])), History(others), date)
+            found, no_price = _worked_out(Case(others, project, str(asset["actor"]), kind, year, policy, mw=float(asset["mw"])), History(others), date, step)
         except NoAnswer as why:
             raise project.stop(str(why)) from why
+        if no_price is not None and found.setup.terms.loans:
+            raise project.stop(f"{asset['asset']} begins to be built, and its loan is sized at the expected price. {no_price}") from no_price
         if found.at_expected is None and found.setup.terms.loans:
             raise project.stop("RAGNAROK_SimOutlooks has no row for it, so its loan cannot be sized")
         if found.at_expected is not None:
             new_loans(asset, found, loans, payments)
     carry_loans(loans, payments, year)
+    if not runs_in(step, "LT"):
+        _log.info("project finance %d: LT does not run; %d assets, %d begun, %d loans", year, len(assets), len(begun), len(loans))
+        return {"seen": [], ASSETS: assets, LOANS: loans, PAYMENTS: payments}
 
     seen: list[Row] = []
+    numbers: list[Row] = []
     building: dict[str, float] = {}
     for a in assets:
         if a["status"] in ("waiting", "building") and a["component"] not in GRID:
@@ -110,14 +120,28 @@ def run(tables: Tables, step: Row) -> Tables:
             continue
         for actor, kind in actors_of(now, p):
             try:
-                f = work_out(Case(now, p, actor, kind, year, policy, mw=left), history, date)
+                f, _ = _worked_out(Case(now, p, actor, kind, year, policy, mw=left), history, date, step)
             except NoAnswer as why:
                 _log.warning("project finance: %s cannot be built by %s in %d: %s", name, actor, year, why)
                 seen.append({"actor": actor, "name": "buildable_mw", "item": name, "time": year, "value": 0, "unit": "MW"})
+                numbers.append({"time": year, "project": name, "actor": actor, "start_year": year + p.whole("lead_years"), "mw": left, "note": str(why)})
                 continue
-            if f.expected is None:
+            if f.expected is None and runs_in(step, "ST"):
                 raise p.stop("RAGNAROK_SimOutlooks has no row for it, so it has no expected price")
             seen += [{"actor": actor, "name": n, "item": name, "time": f.case.start, "value": v, "unit": u} for n, v, u in (
-                ("needed_price", f.needed, "currency/MWh"), ("expected_price", f.expected, "currency/MWh"), ("buildable_mw", left, "MW"))]
+                ("needed_price", f.needed, "currency/MWh"), ("expected_price", f.expected, "currency/MWh"), ("buildable_mw", left, "MW")) if v is not None]
+            numbers.append({"time": year, "project": name, "actor": actor, "start_year": f.case.start, "mw": left, "needed_price": f.needed,
+                            "expected_price": f.expected, "wacc_after_tax": f.wacc.after_tax, "wacc_before_tax": f.wacc.before_tax,
+                            "debt_share": f.flow.debt_share, "loan_rate": f.wacc.parts["loan_rate"], "dscr": f.flow.lowest_dscr})
     _log.info("project finance %d: %d assets, %d begun, %d loans, %d rows seen", year, len(assets), len(begun), len(loans), len(seen))
-    return {"seen": seen, ASSETS: assets, LOANS: loans, PAYMENTS: payments}
+    return {"seen": seen, "project_finance": numbers, ASSETS: assets, LOANS: loans, PAYMENTS: payments}
+
+
+def _worked_out(case: Case, history: History, date: str, step: Row) -> tuple[Finance, NoPrice | None]:
+    """The finance of a project, and why it has no expected price: only a run without ST may go on without one."""
+    try:
+        return work_out(case, history, date), None
+    except NoPrice as why:
+        if runs_in(step, "ST"):
+            raise
+        return work_out(case, history, date, expect=False), why

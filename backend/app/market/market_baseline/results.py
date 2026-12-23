@@ -81,6 +81,7 @@ class Stored:
         self.name, self.sheets, self._store = str(meta.get("title") or run), store.sheets(), store
         self.policy = str(meta["settings"].get("policy") or "")
         self.series_year = meta["settings"].get("seriesYear")
+        self.stages = store.stages()
         self._steps: list[dict[str, Any]] = store.steps()
 
     def years(self) -> list[int]:

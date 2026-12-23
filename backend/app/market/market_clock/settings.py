@@ -1,15 +1,18 @@
 """How a market run is set: a project setting (``_app_state``), nothing chosen for the user.
 
 ===============  ==========================================================================================
+``stages``       which of ``LT``, ``PASA``, ``MT``, ``ST`` run, in any combination; not stated = all four
 ``fromYear``     first year
 ``toYear``       last year
-``days``         ``all``: every day that has snapshots; ``periods``: the stated periods
+``days``         of ST. ``all``: every day that has snapshots; ``periods``: the stated periods
 ``periods``      ``[{from: MM-DD, to: MM-DD, weight}]``: every day from .. to stands for ``weight`` days
 ``seriesYear``   the year whose snapshots and series every simulated year uses; blank = each year has its own
 ``policy``       the policy set of ``RAGNAROK_SimPolicies``; blank = none
 ``seed``         whole number the seed of each step is made from
 ``actors``       where decisions come from (a name of :mod:`.parts`)
 ===============  ==========================================================================================
+
+A run is only asked for what a stage that runs needs: ``days`` and ``periods`` for ST, ``seed`` and ``actors`` for LT, MT and ST.
 """
 
 from __future__ import annotations
@@ -24,13 +27,29 @@ from ..exchange import is_blank
 
 #: The key in the project's app state (the screen's ``localStorage`` key).
 STATE_KEY = "ragnarok:market:settings"
-KEYS = ("fromYear", "toYear", "days", "periods", "seriesYear", "policy", "seed", "actors")
+#: What the Chain tab shows (``features/run/chain/mode.ts``). It only chooses the screen: both calculations can be started whatever it says.
+MODE_KEY = "ragnarok:market:mode"
+MODES = ("optimisation", "simulation")
+KEYS = ("stages", "fromYear", "toYear", "days", "periods", "seriesYear", "policy", "seed", "actors")
 DAYS = ("all", "periods")
+#: The stages a user can switch, in the order of a run.
+STAGES = ("LT", "PASA", "MT", "ST")
+#: Stages in which somebody decides.
+DECIDING = ("LT", "MT", "ST")
 _DAY = re.compile(r"^\d\d-\d\d$")
 
 
 class SettingsError(ValueError):
     """A setting has a value it cannot have."""
+
+
+def mode(state: dict[str, str]) -> str:
+    """Optimisation or simulation, from the project's app state; a project that says nothing shows the optimisation."""
+    try:
+        now = json.loads(state.get(MODE_KEY, "null"))
+    except ValueError:
+        now = None
+    return now if now in MODES else MODES[0]
 
 
 def _whole(key: str, value: Any, low: int, high: int | None = None) -> int:
@@ -67,6 +86,21 @@ def _period(i: int, row: Any) -> dict[str, Any]:
     return out
 
 
+def _stages(value: Any) -> list[str]:
+    """The stages that run, each once and in the order of a run. An empty list is kept: no stage is on."""
+    if not isinstance(value, (list, tuple)) or any(not isinstance(v, str) for v in value):
+        raise SettingsError(f"stages: must be a list of {', '.join(STAGES)}")
+    unknown = [v for v in value if v not in STAGES]
+    if unknown:
+        raise SettingsError(f"stages: {unknown[0]!r} is not one of {', '.join(STAGES)}")
+    return [s for s in STAGES if s in value]
+
+
+def running(settings: dict[str, Any]) -> tuple[str, ...]:
+    """The stages of a run. A project or a run that does not say runs all four."""
+    return tuple(settings.get("stages", STAGES))
+
+
 def clean(values: dict[str, Any]) -> dict[str, Any]:
     """The stated settings, checked. A blank one is left out."""
     unknown = sorted(set(values) - set(KEYS))
@@ -74,6 +108,9 @@ def clean(values: dict[str, Any]) -> dict[str, Any]:
         raise SettingsError(f"unknown market setting {', '.join(unknown)}; known: {', '.join(KEYS)}")
     out: dict[str, Any] = {}
     for key, value in values.items():
+        if key == "stages" and value is not None:
+            out[key] = _stages(value)
+            continue
         if is_blank(value) or value == []:
             continue
         if key in ("fromYear", "toYear", "seriesYear"):
@@ -99,11 +136,14 @@ def clean(values: dict[str, Any]) -> dict[str, Any]:
 
 
 def missing(settings: dict[str, Any]) -> list[str]:
-    """What a run needs and is not stated."""
-    needed = [("fromYear", "first year"), ("toYear", "last year"), ("days", "which days: all or periods"), ("seed", "seed"),
-              ("actors", "where the decisions come from")]
-    out = [f"{key} is not set ({text})" for key, text in needed if key not in settings]
-    if settings.get("days") == "periods" and not settings.get("periods"):
+    """What the stages that run need and is not stated."""
+    stages = running(settings)
+    if not stages:
+        return [f"stages: none is on; switch on at least one of {', '.join(STAGES)}"]
+    needed = [("fromYear", "first year", STAGES), ("toYear", "last year", STAGES), ("days", "which days ST does: all or periods", ("ST",)),
+              ("seed", "seed", DECIDING), ("actors", "where the decisions come from", DECIDING)]
+    out = [f"{key} is not set ({text})" for key, text, by in needed if key not in settings and set(by) & set(stages)]
+    if "ST" in stages and settings.get("days") == "periods" and not settings.get("periods"):
         out.append("periods is not set (days is periods)")
     if "fromYear" in settings and "toYear" in settings and settings["toYear"] < settings["fromYear"]:
         out.append("toYear is before fromYear")

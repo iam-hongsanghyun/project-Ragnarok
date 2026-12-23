@@ -5,10 +5,16 @@ import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 /** The project setting of a market run. Same key as `market_clock/settings.py`. */
 export const MARKET_SETTINGS_KEY = 'ragnarok:market:settings';
 
+/** The stages, in the order they run in a year. Any of them may be off. */
+export const STAGES = ['LT', 'PASA', 'MT', 'ST'] as const;
+export type Stage = typeof STAGES[number];
+
 /** One stretch of days; each day in it stands for `weight` days. A blank value is missing, not zero. */
 export interface Period { from?: string; to?: string; weight?: number }
 
 export interface MarketSettings {
+  /** The stages that run. Not stated: all of them. */
+  stages?: Stage[];
   fromYear?: number;
   toYear?: number;
   days?: 'all' | 'periods';
@@ -18,7 +24,7 @@ export interface MarketSettings {
   seed?: number;
   actors?: string;
 }
-const KEYS: (keyof MarketSettings)[] = ['fromYear', 'toYear', 'days', 'periods', 'seriesYear', 'policy', 'seed', 'actors'];
+const KEYS: (keyof MarketSettings)[] = ['stages', 'fromYear', 'toYear', 'days', 'periods', 'seriesYear', 'policy', 'seed', 'actors'];
 
 export type Connected = Record<string, boolean>;
 
@@ -27,7 +33,7 @@ export interface InputCheck {
   problems: string[];
   notes: string[];
   tables: Record<string, number>;
-  steps: { LT: number; MT: number; ST: number } | null;
+  steps: Record<Stage, number> | null;
   connected: Connected;
 }
 
@@ -40,6 +46,8 @@ export interface MarketRun {
   status: RunStatus;
   error: string | null;
   settings: MarketSettings;
+  /** The stages it was started with. */
+  stages: Stage[];
   /** Steps of the whole plan, and those that are done. */
   steps: number;
   done: number;

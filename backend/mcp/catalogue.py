@@ -664,7 +664,7 @@ AREAS: dict[str, Area] = {
                 "get_market_statement",
             ),
             "market simulation actor agent company decision reason clock year month day settlement ledger statement cash debt cfd ppa "
-            "tariff data centre move demand stop continue game nash equilibrium markup offer strategic market power 게임 균형 마크업 입찰 전략 시장지배력 규칙 제도 선택 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서",
+            "tariff data centre move demand stop continue stage stages lt pasa mt st only investments switch optimisation simulation 단계 켜기 끄기 투자만 최적화 시뮬레이션 전환 game nash equilibrium markup offer strategic market power 게임 균형 마크업 입찰 전략 시장지배력 규칙 제도 선택 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서",
             (
                 (
                     "choose the rules of the market and what each company decides by",
@@ -673,6 +673,11 @@ AREAS: dict[str, Area] = {
                 (
                     "simulate how companies decide",
                     ("get_market_settings", "set_market_settings", "check_market_inputs", "start_market_run", "start_market_run(confirm=true)", "get_market_run"),
+                ),
+                (
+                    "run only some stages of the simulation, such as the investments alone",
+                    ("set_market_settings(settings={stages:[LT]})", "check_market_inputs", "start_market_run(confirm=true)", "get_market_run",
+                     "get_market_table(table=project_finance)", "get_market_table(table=fleet)", "get_market_table(table=loans)"),
                 ),
                 (
                     "why did a company do that and what did it earn",

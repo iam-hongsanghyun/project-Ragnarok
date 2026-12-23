@@ -1881,6 +1881,33 @@ Tests: `backend/tests/test_market_clock.py`, `test_market_runs.py`.
 A year $y$ is one LT step, one MT step per month that has simulated days, one ST step per simulated day, and its closing. The step numbers of a plan are
 fixed by the settings alone.
 
+**Stages.** The project setting `stages` says which of LT, PASA, MT and ST run. Every combination may; a project that does not state it runs all four. The order never changes:
+
+| Step of a year | When | What it does |
+|---|---|---|
+| begin | LT runs | finance, actors, finance with their decisions, PASA of the year if PASA runs |
+| begin | LT is off | finance alone, without decisions: what is due by date |
+| PASA of the year | PASA runs and neither LT nor MT does | every snapshot of the year; nobody is asked |
+| each month | MT runs | actors, PASA of the month if PASA runs. Without ST: every month that has snapshots |
+| each day | ST runs | actors, dispatch, ledger |
+| end | LT or ST runs | ledger of the year |
+
+A month and a day have the same number whichever other stages run, so the seed of a day is the same with and without LT, PASA or MT.
+
+A stage that is off gives nothing. What the later ones take in its place:
+
+| Off | In its place |
+|---|---|
+| LT | the fleet of `RAGNAROK_Sim_state_assets`, or of the component sheets. Nobody decides to build or retire. On its date and as bookkeeping, a plant under construction comes into service (`online_year`), a stated `retire_year` ends one, a `waiting` project begins in its turn, and loans are served |
+| PASA | nothing: no shortage is looked for and no operator is asked |
+| MT | the outages of `RAGNAROK_MaintenanceSchedule` on their own dates (they count with MT too), and the yearly energy of a demand with its shape |
+| ST | nothing: no prices, dispatch or income. Balances stay as stated, and interest on the account `debt` is not worked out. With LT on, the ledger has the yearly payments that need no income: fixed cost, building, loans |
+
+**Past prices of LT.** For the earlier years a project looks back at, ST's results come first, then the rows of `RAGNAROK_SimOutlookValues`, then what the part `outlook` expects. `outlook(tables, step)` gives
+`prices`, `dispatch` and `step` in the shape of ST's results; it is asked once per LT step, only when a project needs a year that has neither of the first two, and its rows of years with ST results are left out. While it is
+not connected and ST is off, such a project has a WACC and a needed price and no expected price; a rule that reads the expected price leaves it out of the choice, and a loan that is sized at that price stops the run with
+the sheet, row and columns that are missing.
+
 | Symbol | Meaning | Unit |
 |---|---|---|
 | $E_d$ | yearly energy of a demand, `annual_mwh` | MWh/year |
@@ -1936,6 +1963,7 @@ Code: `backend/app/market/market_pasa/`, on the regions and cuts of the chain's 
 Tests: `backend/tests/test_market_pasa.py`, `test_market_all_parts.py`.
 
 After the decisions of a year (LT) and of a month (MT) it asks whether load can be served in every snapshot that the year or month has, simulated or not. Nothing is optimised.
+With one of the two off it looks after the other alone; with both off it looks once at every snapshot of each year, with the fleet and the outages the project states, and a shortage is reported without a question.
 
 | Symbol | Meaning | Unit |
 |---|---|---|

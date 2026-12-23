@@ -1,5 +1,5 @@
 /**
- * MarketSimView: the Actor market tab. Settings and check of the inputs, the stored runs, and the run that is open with its cards
+ * MarketSimView: the market simulation, under the switch of the Chain tab or, without that module, in a tab of its own. Settings and check of the inputs, the stored runs, and the run that is open with its cards
  * (`cards.ts`). Settings are a project setting (`MARKET_SETTINGS_KEY`); a run works in its own process on the server.
  */
 import React from 'react';
@@ -7,8 +7,8 @@ import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { useServerChange } from 'shared/hooks/useServerChange';
 import { ViewPaneHeader, ViewPanel } from 'shared/components/primitives';
 import {
-  checkInputs, continueRun, deleteRun, getConnected, getRun, isActive, listRuns, MARKET_SETTINGS_KEY, startRun, stopRun,
-  type Connected, type InputCheck, type MarketRun, type MarketRunDetail, type MarketSettings, type RunStatus,
+  checkInputs, continueRun, deleteRun, getConnected, getRun, isActive, listRuns, MARKET_SETTINGS_KEY, STAGES, startRun, stopRun,
+  type Connected, type InputCheck, type MarketRun, type MarketRunDetail, type MarketSettings, type RunStatus, type Stage,
 } from './api';
 import { MARKET_CARDS } from './cards';
 import type { OnEdit } from '../market_rules/ruleEdits';
@@ -20,7 +20,12 @@ const STATUS: Record<RunStatus, string> = {
 };
 const PART: Record<string, string> = { dispatch: 'Dispatch and prices', ledger: 'Ledger', finance: 'Project finance', pasa: 'PASA' };
 
+/** The steps that are no stage. */
+const STEP: Record<string, string> = { OPEN: 'Begin of', END: 'End of' };
+
 export interface MarketSimViewProps {
+  /** The switch between optimisation and simulation, when this is shown in the Chain tab. */
+  modeSwitch?: React.ReactNode;
   /** The browser's workbook: names of policies, and a check that no longer fits is dropped when it changes. */
   model: Record<string, unknown>;
   /** Edit a sheet of the workbook: undoable, and sent to the session. */
@@ -29,7 +34,7 @@ export interface MarketSimViewProps {
   pollSeconds: number;
 }
 
-export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps) {
+export function MarketSimView({ modeSwitch, model, onEdit, pollSeconds }: MarketSimViewProps) {
   const [settings, setSettings] = usePersistedState<MarketSettings>(MARKET_SETTINGS_KEY, {});
   const [open, setOpen] = usePersistedState<string | null>('ui:market:run', null);
   const [connected, setConnected] = React.useState<Connected | null>(null);
@@ -89,7 +94,7 @@ export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps
 
   return (
     <ViewPanel name="market-sim">
-      <ViewPaneHeader><div className="msim-header"><strong>Actor market</strong><span className="msim-note">Companies decide by year, month and day.</span></div></ViewPaneHeader>
+      <ViewPaneHeader><div className="msim-header"><strong>{modeSwitch ? 'Chain' : 'Actor market'}</strong>{modeSwitch}<span className="msim-note">Companies decide by year, month and day.</span></div></ViewPaneHeader>
       <div className="msim-scroll">
         <section className="msim-section">
           <h4>Settings</h4>
@@ -116,12 +121,13 @@ export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps
           {runs.length === 0 && !readError && <p className="msim-note">No runs yet.</p>}
           {runs.length > 0 && (
             <table className="msim-table">
-              <thead><tr><th>Run</th><th>Started</th><th>Status</th><th>Steps</th><th /></tr></thead>
+              <thead><tr><th>Run</th><th>Started</th><th>Stages</th><th>Status</th><th>Steps</th><th /></tr></thead>
               <tbody>
                 {runs.map((r) => (
                   <tr key={r.run} className={r.run === open ? 'is-open' : undefined}>
                     <td><button type="button" className="msim-link" onClick={() => setOpen(r.run)}>{r.title || r.run}</button></td>
                     <td>{r.created.slice(0, 16).replace('T', ' ')}</td>
+                    <td>{r.stages.join(', ')}</td>
                     <td>{STATUS[r.status]}</td>
                     <td><progress value={r.done} max={r.steps} aria-label={`Steps of ${r.title || r.run}`} /> {r.done} of {r.steps}{r.last ? `, ${r.last.start.slice(0, 10)}` : ''}</td>
                     <td className="msim-actions">
@@ -142,9 +148,12 @@ export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps
         {detail && detail.run === open && (
           <>
             <Remarks detail={detail} />
-            {MARKET_CARDS.map((c) => c.place === 'run' && (
+            {detail.stages.length < STAGES.length && (
+              <p className="msim-note">{STAGES.filter((s) => !detail.stages.includes(s)).join(', ')} did not run, so there is no result of {detail.stages.length === STAGES.length - 1 ? 'it' : 'them'}.</p>
+            )}
+            {MARKET_CARDS.map((c) => c.place === 'run' && c.stages.some((s) => detail.stages.includes(s)) && (
               <section key={c.id} className="msim-section" aria-label={c.title}>
-                <h4>{c.title}: {detail.title || detail.run}</h4>
+                <h4>{c.stages.filter((s) => detail.stages.includes(s)).join(', ')} | {c.title}: {detail.title || detail.run}</h4>
                 <c.Card run={detail.run} done={detail.done} detail={detail} />
               </section>
             ))}
@@ -155,6 +164,8 @@ export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps
   );
 }
 
+const UNIT: Record<Stage, string> = { LT: 'year(s)', PASA: 'year(s)', MT: 'month(s)', ST: 'day(s)' };
+
 function CheckResult({ checked }: { checked: InputCheck }) {
   const { steps, tables } = checked;
   return (
@@ -163,7 +174,7 @@ function CheckResult({ checked }: { checked: InputCheck }) {
         ? <p className="msim-note">The inputs are complete.</p>
         : <><p className="msim-error">{checked.problems.length} problem(s) stop a run:</p><ul className="msim-list">{checked.problems.map((p) => <li key={p}>{p}</li>)}</ul></>}
       {checked.notes.length > 0 && <ul className="msim-list msim-note">{checked.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-      {steps && <p className="msim-note">{steps.LT} year(s), {steps.MT} month(s), {steps.ST} day(s).</p>}
+      {steps && <p className="msim-note">{STAGES.filter((s) => steps[s]).map((s) => `${s}: ${steps[s]} ${UNIT[s]}`).join(', ')}.</p>}
       {Object.keys(tables).length > 0 && <p className="msim-note">{Object.entries(tables).map(([name, rows]) => `${name} ${rows}`).join(', ')} rows.</p>}
     </div>
   );
@@ -173,7 +184,7 @@ function CheckResult({ checked }: { checked: InputCheck }) {
 function Remarks({ detail }: { detail: MarketRunDetail }) {
   const remarks = React.useMemo(() => {
     const found = new Map<string, string[]>();
-    for (const s of detail.log) for (const n of s.notes) found.set(n, [...(found.get(n) ?? []), `${s.stage} ${s.start.slice(0, 10)}`]);
+    for (const s of detail.log) for (const n of s.notes) found.set(n, [...(found.get(n) ?? []), `${STEP[s.stage] ?? s.stage} ${STEP[s.stage] ? s.year : s.start.slice(0, 10)}`]);
     return Array.from(found);
   }, [detail.log]);
   if (!detail.error && remarks.length === 0) return null;

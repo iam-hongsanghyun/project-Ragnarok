@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
+from ..exchange.lookups import runs_in
 
 NAME = "mago"
 _NEEDS = "see the two pins in backend/requirements.txt"
@@ -47,10 +48,28 @@ def _function(module: str, name: str) -> Callable[..., Any]:
 def decide(tables: Tables, step: Row) -> Tables:
     """``decisions`` and ``state_memory`` of one step from the pack."""
     act = _function("step", "decide")
+    if step["stage"] == "LT" and not runs_in(step, "ST"):
+        tables = _with_price_only(tables)
     try:
         return act(_said_publishing(tables), step)
     except (ValueError, RuntimeError) as exc:
         raise ExchangeError(f"power pack: {exc}") from exc
+
+
+def _with_price_only(tables: Tables) -> Tables:
+    """In a run without ST a project may have no expected price. A build rule that reads one is handed that project as one that cannot be built in this
+    year (``buildable_mw`` 0), which the pack leaves out of the choice; the other projects stay in it."""
+    of = {n: {(r["actor"], r.get("item")) for r in tables["seen"] if r["name"] == n} for n in ("needed_price", "expected_price")}
+    without = of["needed_price"] - of["expected_price"]
+    if not without:
+        return tables
+    asks = rules(tables)[1]
+    chosen = {str(r["applies_to"]): r for r in tables["RAGNAROK_SimRules"] if (r.get("stage"), r.get("decision")) == ("LT", "build")}
+    kinds = {str(a["actor"]): str(a.get("type")) for a in tables["RAGNAROK_SimActors"]}
+    row_of = {actor: chosen.get(actor) or chosen.get(kinds.get(actor, "")) for actor, _ in without}
+    out = {(a, i) for a, i in without if (row := row_of[a]) and "expected_price" in asks.get(str(row["rule"]), ())}
+    seen = [r for r in tables["seen"] if r["name"] != "needed_price" or (r["actor"], r.get("item")) not in out]
+    return tables | {"seen": [r | {"value": 0} if r["name"] == "buildable_mw" and (r["actor"], r.get("item")) in out else r for r in seen]}
 
 
 def _said_publishing(tables: Tables) -> Tables:

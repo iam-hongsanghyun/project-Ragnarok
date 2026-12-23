@@ -23,6 +23,8 @@ export interface YearStatements {
   closed: boolean;
   actors: Statement[];
   parents: Statement[];
+  /** Why the statements are not whole, when a stage they need did not run. */
+  note: string | null;
 }
 
 export const getStatements = (run: string, year: number | undefined) =>

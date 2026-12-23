@@ -39,6 +39,7 @@ import { PhysicalRiskSubTab, PhysicalRiskView } from 'features/risk/physical_ris
 import type { SitingHandoff } from 'features/risk/screening/logic/screening';
 import { ScreeningView } from 'features/risk/screening/ScreeningView';
 import { SitingView } from 'features/risk/siting/SitingView';
+import { ChainTab } from 'features/run/chain/ChainTab';
 import { ChainView } from 'features/run/chain/ChainView';
 import { workbookResolution } from 'features/run/options/logic/resolution';
 import { normalizeRollingConfig } from 'features/run/options/logic/rolling';
@@ -575,14 +576,21 @@ function AppInner() {
           {tab === 'ControlPanel' && enabledModules.has('ControlPanel') && <ControlPanelView />}
 
           {tab === 'Chain' && enabledModules.has('Chain') && (
-            <ChainView
-              model={model}
-              hasModel={Object.values(model).some((rows) => Array.isArray(rows) && rows.length > 0)}
-              onSessionSync={handleSessionSync}
-              onSessionRefresh={refreshStaticFromSession}
-              buildRunBody={buildExportBody}
-              jobs={queueJobs}
-              onQueued={refreshQueue}
+            <ChainTab
+              simulation={enabledModules.has('MarketSim') && ((modeSwitch) => (
+                <MarketSimView modeSwitch={modeSwitch} model={model} onEdit={editRows} pollSeconds={settings.queuePollSeconds} />))}
+              optimisation={(modeSwitch) => (
+                <ChainView
+                  modeSwitch={modeSwitch}
+                  model={model}
+                  hasModel={Object.values(model).some((rows) => Array.isArray(rows) && rows.length > 0)}
+                  onSessionSync={handleSessionSync}
+                  onSessionRefresh={refreshStaticFromSession}
+                  buildRunBody={buildExportBody}
+                  jobs={queueJobs}
+                  onQueued={refreshQueue}
+                />
+              )}
             />
           )}
 

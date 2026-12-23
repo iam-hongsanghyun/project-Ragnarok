@@ -13,10 +13,13 @@ const EXTERNAL_ICON = lineIcon(<>
   <circle cx="10" cy="9.8" r="1.7" />
 </>);
 
+/** With the Chain module on, the market simulation is under the switch of that tab and has no entry of its own. */
+const inChainTab = (id: TabModuleId, enabled: ReadonlySet<TabModuleId>) => id === 'MarketSim' && enabled.has('Chain');
+
 export function viewsOnOffer(enabledModules: ReadonlySet<TabModuleId>, external: readonly ExternalTabModule[]): ViewEntry[] {
   return [
     ...CORE_VIEWS,
-    ...TAB_MODULES.filter((m) => enabledModules.has(m.id)).map((m) => ({
+    ...TAB_MODULES.filter((m) => enabledModules.has(m.id) && !inChainTab(m.id, enabledModules)).map((m) => ({
       id: m.id, label: m.label, hint: m.hint, icon: m.icon, order: m.order, place: m.area,
     })),
     ...external.filter((m) => m.enabled).map(({ manifest: m }) => ({

@@ -11,16 +11,22 @@ Algorithm:
 from __future__ import annotations
 
 from ..exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
-from ..exchange.lookups import Plants, number, step_year
+from ..exchange.lookups import Plants, number, runs_in, step_year
 from .book import Book, accounts_after, debt_of
 
 
 def close(tables: Tables, step: Row) -> Tables:
-    """The ledger of the end of a year, from the states as they are after its last day."""
+    """The ledger of the end of a year, from the states as they are after its last day.
+
+    In a run without ST nobody works out what the companies earn, so their balances are not known: only the payments that do not depend on them are
+    there, and ``state_accounts`` stays as it is.
+    """
     year = step_year(step)
     book = Book(f"{year:04d}")
     _assets(tables, book, year)
     _loans(tables, book, year)
+    if not runs_in(step, "ST"):
+        return {"ledger": book.rows()}
     for i, r, debt in debt_of(tables):
         rate = number("state_accounts", i, r, "rate", why=f"interest on the debt of {r['actor']}; 0 = none")
         book.pay(r["actor"], OUTSIDE, "interest", "debt", debt * rate, 0.0, "-")

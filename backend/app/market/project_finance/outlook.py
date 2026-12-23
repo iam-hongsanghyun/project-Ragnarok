@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
@@ -26,6 +26,10 @@ from .inputs import (
 )
 
 
+class NoPrice(ExchangeError):
+    """A year an outlook looks at was not simulated, is not stated, and nobody worked out a price for it."""
+
+
 @dataclass(frozen=True)
 class Expected:
     """Yearly sale of one MW and its price before contracts."""
@@ -37,6 +41,10 @@ class Expected:
     compensated: bool  # curtailed energy still earns its margin
     from_building: float  # price change by plants that are being built (currency/MWh)
     years: tuple[int, ...]
+
+
+#: ``source`` of a row of ``step`` whose prices were worked out for LT.
+OUTLOOK = "outlook"
 
 
 def year_of(snapshot: Any) -> int:
@@ -74,6 +82,15 @@ class History:
             place = "" if is_blank(r.get("place")) else str(r["place"])
             out.setdefault((str(r["name"]), place, year_of(r["snapshot"])), {})[str(r["snapshot"])] = float(r["value"])
         return out
+
+    @cached_property
+    def _outlook_years(self) -> set[int]:
+        """Years whose prices were worked out for LT and not by ST (rows of ``step`` with ``source`` = ``outlook``)."""
+        return {year_of(r["start"]) for r in self.tables.get("step") or [] if r.get("source") == OUTLOOK}
+
+    def simulated(self, year: int) -> bool:
+        """Whether the prices of a year, if there are any, come from ST."""
+        return year not in self._outlook_years
 
     @cached_property
     def _losses(self) -> dict[tuple[str, int], tuple[float, float]]:
@@ -179,25 +196,43 @@ def _years(case: Case, row: Cells, method: str) -> tuple[int, ...]:
     return tuple(case.year - k for k in range(1, 1 + (1 if method == "last_year" else row.whole("years", 1, "price is mean_years"))))
 
 
-def lacking(tables: Tables, year: int, there: dict[str, float]) -> list[str]:
-    """What the outlooks need for decisions in ``year``, before which nothing was simulated, and the user did not state.
+def lacking(tables: Tables, year: int, there: dict[str, float], known: Collection[int] = (), only: Collection[str] | None = None) -> list[str]:
+    """What the outlooks need for decisions in ``year`` and the user did not state (:func:`unstated`), as sentences."""
+    return list(dict.fromkeys(f"{OUTLOOK_VALUES}: no row for {name} in {y}, which {OUTLOOKS}, row {row}, needs for decisions in {year}"
+                              for name, y, row, _ in unstated(tables, year, there, known, only)))
 
-    ``there`` is the MW each project has already: one that is complete needs no price.
+
+def unstated(tables: Tables, year: int, there: dict[str, float], known: Collection[int] = (), only: Collection[str] | None = None) -> list[tuple[str, int, int, str]]:
+    """The prices the outlooks look at for decisions in ``year`` that no row of ``RAGNAROK_SimOutlookValues`` states.
+
+    Args:
+        tables: The project's sheets.
+        year: Year of the decisions.
+        there: MW each project has already: one that is complete needs no price.
+        known: Years whose prices ST has worked out. They serve every method but ``stated``.
+        only: Names of the projects to look at; blank = all.
+
+    Returns:
+        Project, year, row number in ``RAGNAROK_SimOutlooks`` and its method.
     """
-    out: list[str] = []
+    out: list[tuple[str, int, int, str]] = []
     for p in rows_of(tables, PROJECTS):
-        if p.number_in("max_mw", 0) <= there.get(str(p.row["project"]), 0.0):
+        name = str(p.row["project"])
+        if (name not in only) if only is not None else p.number_in("max_mw", 0) <= there.get(name, 0.0):
             continue
         for actor, kind in actors_of(tables, p):
             case = Case(tables, p, actor, kind, year)
             row = narrowest(rows_of(tables, OUTLOOKS), case.places())
             if row is None:
                 continue
-            for y in _years(case, row, row.text("price", ("last_year", "mean_years", "stated"))):
+            method = row.text("price", ("last_year", "mean_years", "stated"))
+            for y in _years(case, row, method):
+                if method != "stated" and y in known:
+                    continue
                 fit = [c for c in rows_of(tables, OUTLOOK_VALUES) if c.whole("year") == y]
                 if narrowest(fit, [{case.name}, {str(p.row["bus"])}, {str(p.row["carrier"])}, {"all"}]) is None:
-                    out.append(f"{OUTLOOK_VALUES}: no row for {case.name} in {y}, which {OUTLOOKS}, row {row.number}, needs for decisions in {year}")
-    return list(dict.fromkeys(out))
+                    out.append((case.name, y, row.number, method))
+    return out
 
 
 def look(case: Case, history: History, variable_cost: float, money: tuple[str, float, int | None], date: str,
@@ -220,13 +255,13 @@ def look(case: Case, history: History, variable_cost: float, money: tuple[str, f
     available = history.availability(case.project)
 
     def one(year: int) -> tuple[float, float, float]:
-        """Price, share sold and share curtailed of a year; simulated years come before stated ones."""
+        """Price, share sold and share curtailed of a year: from ST, else as stated, else as worked out for LT."""
         prices = {} if method == "stated" else history.prices(rule, bus, year)
-        if not prices:
-            fit = [c for c in rows_of(case.tables, OUTLOOK_VALUES) if c.whole("year") == year]
-            c = narrowest(fit, [{case.name}, {bus}, {carrier}, {"all"}])
+        fit = [] if prices and history.simulated(year) else [c for c in rows_of(case.tables, OUTLOOK_VALUES) if c.whole("year") == year]
+        c = narrowest(fit, [{case.name}, {bus}, {carrier}, {"all"}])
+        if c is not None or not prices:
             if c is None:
-                raise ExchangeError(f"{OUTLOOK_VALUES}: no row for {case.name} in {year}, which {OUTLOOKS}, row {row.number}, needs"
+                raise NoPrice(f"{OUTLOOK_VALUES}: no row for {case.name} in {year}, which {OUTLOOKS}, row {row.number}, needs"
                                     + ("" if method == "stated" else "; that year was not simulated either"))
             same_terms(row, terms)
             return (c.number_in("price"), c.number_in("sold_share", 0, 1, "sells is in_merit") if in_merit else 1.0,

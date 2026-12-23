@@ -1,12 +1,13 @@
 """Everything that would stop a run, found before it begins, and what a user should know about the inputs.
 
-``problems`` stop a run; ``notes`` do not. All of them are listed, not only the first.
+``problems`` stop a run; ``notes`` do not. All of them are listed, not only the first. Only what a stage that runs needs is asked for, and where a
+stage is off the notes say what the later ones take in its place.
 """
 
 from __future__ import annotations
 
 import calendar
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any
 
 from ..exchange import OUTSIDE, Tables, check, definitions, is_blank
@@ -15,15 +16,19 @@ from ..exchange.market_names import choices, needed
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
-from ..project_finance.outlook import lacking
+from ..project_finance.outlook import OUTLOOK_VALUES, lacking, unstated
 from . import pack
-from .calendar import plan, step_row
+from .calendar import END, OPEN, plan, step_row
 from .parts import TABLE, connected, not_connected
+from .parts import needed as needed_parts
+from .runner import rules_of
 from .seen import first_prices, published_after
-from .settings import missing
+from .settings import DECIDING, STAGES, missing, running
 from .state import OPENING, assets_of, opening_rows, state_tables
 
-_NEEDED = ("RAGNAROK_SimActors", "RAGNAROK_SimMarket", "snapshots", "buses")
+#: Sheet -> the stages that need it.
+_NEEDED = {"RAGNAROK_SimActors": DECIDING, "RAGNAROK_SimMarket": ("ST",), "snapshots": STAGES, "buses": STAGES}
+SCHEDULE = "RAGNAROK_MaintenanceSchedule"
 #: Market rules that may be left out and are looked at with those that may not.
 _OPTIONAL = ("payment_rule", "offer_rule")
 
@@ -47,21 +52,26 @@ def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
     """Check the tables and settings of a project for a market run."""
     found = _Found()
     found.problems += missing(settings)
-    for name in _NEEDED:
-        if not sheets.get(name):
-            found.problems.append(f"{name}: the sheet has no rows")
+    stages = running(settings)
+    for name, by in _NEEDED.items():
+        if not sheets.get(name) and (who := [s for s in by if s in stages]):
+            found.problems.append(f"{name}: the sheet has no rows" + ("" if stages == STAGES else f" ({', '.join(who)} needs it)"))
     counts = {}
     for name, table in definitions().items():
         if table["part"] == "input" and sheets.get(name):
             counts[name] = len(sheets[name])
             found.attempt(lambda name=name: check(name, sheets[name]))  # type: ignore[misc]
-    _links(sheets, found)
-    _opening(sheets, found)
-    _orders(sheets, found)
+    if sheets.get("RAGNAROK_SimActors") or set(DECIDING) & set(stages):
+        _links(sheets, found)
+    _opening(sheets, stages, found)
+    if "LT" in stages:
+        _orders(sheets, found)
     steps = _steps(sheets, settings, found)
     there = connected()
     _connections(sheets, there, settings, found)
-    return {"ok": not found.problems, "problems": found.problems, "notes": found.notes, "tables": counts, "steps": steps, "connected": there}
+    if stages and stages != STAGES:
+        _in_place(sheets, settings, there, found)
+    return {"ok": not found.problems, "stages": list(stages), "problems": found.problems, "notes": found.notes, "tables": counts, "steps": steps, "connected": there}
 
 
 def _links(sheets: Tables, found: _Found) -> None:
@@ -103,14 +113,16 @@ def _links(sheets: Tables, found: _Found) -> None:
     found.attempt(lambda: groups(sheets.get("RAGNAROK_SimActors", [])))
 
 
-def _opening(sheets: Tables, found: _Found) -> None:
+def _opening(sheets: Tables, stages: tuple[str, ...], found: _Found) -> None:
     """The opening states, and what the books need of them."""
     actors = {r.get("actor") for r in sheets.get("RAGNAROK_SimActors", [])}
     stated = {name: found.attempt(lambda name=name: opening_rows(sheets, name)) or [] for name in (*state_tables(), "seen", "decisions")}  # type: ignore[misc]
     assets = stated["state_assets"] or found.attempt(lambda: assets_of(sheets)) or []
     for a in assets:
-        if a["actor"] not in actors:
+        if a["actor"] not in actors and set(DECIDING) & set(stages):
             found.problems.append(f"{'state_assets' if stated['state_assets'] else a['component']}: owner {a['actor']} of {a['asset']} is not in RAGNAROK_SimActors")
+    if "ST" not in stages:
+        return  # without income no balance is worked out
     accounts = {(r["actor"], r["account"]): (i, r) for i, r in enumerate(stated["state_accounts"], start=1)}
     sheet = f"{OPENING}state_accounts"
     for (actor, account), (i, r) in accounts.items():
@@ -153,8 +165,9 @@ def _orders(sheets: Tables, found: _Found) -> None:
                                    "a step in which they want more than max_mw together stops. Give each a row with an order of its own")
 
 
-def _rules(sheets: Tables, found: _Found) -> None:
-    """What the rules of the power pack miss in the project."""
+def _rules(sheets: Tables, stages: tuple[str, ...], found: _Found) -> None:
+    """What the rules of the power pack miss in the project, of the stages that run."""
+    sheets = sheets | {"RAGNAROK_SimRules": rules_of(sheets.get("RAGNAROK_SimRules", []), stages)}
     said = found.attempt(lambda: pack.rules(sheets))
     if said is None:
         return
@@ -177,9 +190,11 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
     entries = found.attempt(lambda: plan(sheets, settings))
     if entries is None:
         return None
-    for name in (*needed(), *_OPTIONAL):
+    stages = running(settings)
+    names = (*needed(), *_OPTIONAL) if "ST" in stages else ("price_rule",) if "LT" in stages and sheets.get("RAGNAROK_SimOutlooks") else ()
+    for name in names:
         for e in entries:
-            if e.stage == "LT":
+            if e.stage in ("LT", OPEN):
                 step = step_row(e, "check", settings)
                 found.attempt(lambda name=name, step=step: market_value(sheets, name, step, choices(name), needed=name in needed()))  # type: ignore[misc]
                 found.attempt(lambda e=e: in_force(sheets, e.year, settings.get("policy")))  # type: ignore[misc]
@@ -195,6 +210,8 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
         found.problems.append(f"policy: {policy} is not in RAGNAROK_SimPolicies")
     years = {}
     for e in entries:
+        if "ST" not in stages:
+            break
         y = years.setdefault(str(e.year), {"days": 0, "standFor": 0.0, "daysInYear": 366 if calendar.isleap(e.year) else 365})
         if e.stage == "ST":
             y["days"] += 1
@@ -203,15 +220,16 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
         if abs(y["standFor"] - y["daysInYear"]) > 1e-9:
             found.notes.append(f"{year}: {y['days']} simulated days stand for {y['standFor']:g} of its {y['daysInYear']} days, so energy, money and use of the "
                                "year are for those days, and yearly costs are for the whole year")
-    _hours(sheets, entries, settings, found)
-    for i, r in enumerate(sheets.get("generators", []), start=1):
+    if "ST" in stages:
+        _hours(sheets, entries, settings, found)
+    for i, r in enumerate(sheets.get("generators", []) if "ST" in stages else [], start=1):
         if not is_blank(r.get("name")) and is_blank(r.get("marginal_cost")) and r["name"] not in (sheets.get("generators-marginal_cost") or [{}])[0]:
             found.notes.append(f"generators, row {i}: marginal_cost of {r['name']} is blank and counts as 0")
     if sheets.get("RAGNAROK_SimPolicies") and not policy:
         found.notes.append("RAGNAROK_SimPolicies has rows, but policy is not set, so none is applied")
-    counts = {s: sum(e.stage == s for e in entries) for s in ("LT", "MT", "ST")}
+    counts = {s: sum(e.stage == s for e in entries) for s in STAGES}
     return {"total": len(entries), **counts, "years": years,
-            "plan": [{"step": e.number, "stage": e.stage, "start": e.start, "end": e.end, "weight": e.weight} for e in entries if e.stage != "END"]}
+            "plan": [{"step": e.number, "stage": e.stage, "start": e.start, "end": e.end, "weight": e.weight} for e in entries if e.stage not in (END, OPEN)]}
 
 
 def _hours(sheets: Tables, entries: list[Any], settings: dict[str, Any], found: _Found) -> None:
@@ -238,10 +256,12 @@ def _built(sheets: Tables) -> dict[str, float]:
 
 
 def _adequacy(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:
-    """The rules of PASA in every year, and who is asked when it finds a shortage."""
-    if missing(settings) or not sheets.get("snapshots") or not sheets.get("RAGNAROK_SimMarket"):
+    """The rules of PASA in every year, what it looks at, and who is asked when it finds a shortage."""
+    if missing(settings) or not sheets.get("snapshots"):
         return
-    said: dict[str, None] = {}
+    stages = running(settings)
+    said: dict[str, None] = {f"PASA looks at {looked_at(stages)}": None}
+    asked = bool({"LT", "MT"} & set(stages))
     actors = {r.get("actor") for r in sheets.get("RAGNAROK_SimActors", [])}
     for year in range(settings["fromYear"], settings["toYear"] + 1):
         step = {"start": f"{year:04d}-01-01"}
@@ -251,33 +271,98 @@ def _adequacy(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:
             said[f"PASA: {'each bus is a region' if rules.column is None else f'the values of {rules.column} in buses are the regions'}: {len(names)} region(s), so "
                  f"2^{len(names)} - 1 cuts between them for every snapshot. One more region doubles the work; pasa_region_column or pasa_regions in "
                  "RAGNAROK_SimMarket makes fewer"] = None
+        if not asked:
+            said["PASA: neither LT nor MT runs, so a shortage is reported and nobody is asked about it"] = None
+            continue
         operator = found.attempt(lambda step=step: market_value(sheets, "operator", step, needed=False))  # type: ignore[misc]
         if operator is None:
             said["PASA: no operator is named in RAGNAROK_SimMarket, so a shortage is reported and nobody is asked about it"] = None
         elif operator not in actors:
             problem = f"RAGNAROK_SimMarket: operator {operator} is not in RAGNAROK_SimActors"
             found.problems += [problem] if problem not in found.problems else []
-        elif settings.get("actors") == pack.NAME and not any(operator in _deciding(sheets, *k) for k in (("LT", "retire"), ("LT", "build"), ("MT", "outage"))):
+        elif settings.get("actors") == pack.NAME and not any(operator in _deciding(sheets, *k) for k in (("LT", "retire"), ("LT", "build"), ("MT", "outage")) if k[0] in stages):
             said[f"PASA: operator {operator} has no active rule in RAGNAROK_SimRules for retire, build (LT) or outage (MT), so a shortage is only reported"] = None
     found.notes += said
 
 
 def _connections(sheets: Tables, there: dict[str, bool], settings: dict[str, Any], found: _Found) -> None:
-    for name in ("dispatch", "ledger"):
+    stages = running(settings)
+    for name in needed_parts(stages):
         if not there[name]:
             found.problems.append(f"{name}: the part is not connected")
-    actors = settings.get("actors")
+    actors = settings.get("actors") if set(DECIDING) & set(stages) else None
     if actors and not there.get(f"actors.{actors}"):
         found.problems.append(not_connected(actors))
     elif actors == pack.NAME:
-        _rules(sheets, found)
+        _rules(sheets, stages, found)
     if not there["finance"]:
-        found.notes.append("finance: not connected; a decision to build or retire stops the run")
-    elif settings.get("fromYear") and sheets.get("RAGNAROK_SimProjects"):
-        found.problems += found.attempt(lambda: lacking(sheets, int(settings["fromYear"]), _built(sheets))) or []
-    if not there["pasa"]:
+        found.notes += ["finance: not connected; a decision to build or retire stops the run"] if "LT" in stages else []
+    elif settings.get("fromYear") and sheets.get("RAGNAROK_SimProjects") and stages:
+        found.attempt(lambda: _prices(sheets, settings, stages, there["outlook"], found))
+    if "PASA" not in stages:
+        pass
+    elif not there["pasa"]:
         found.notes.append("PASA: not connected; adequacy is not checked")
     else:
         _adequacy(sheets, settings, found)
     if actors == TABLE:
         found.notes.append(f"decisions come from the sheet {OPENING}decisions; a step without rows decides nothing")
+
+
+def looked_at(stages: Collection[str]) -> str:
+    """The periods PASA looks at in a run of these stages."""
+    months = "each month that has a simulated day, after the decisions of MT" if "ST" in stages else "each month that has snapshots, after the decisions of MT"
+    out = ["every snapshot of each year, after the decisions of LT"] if "LT" in stages else []
+    out += [months] if "MT" in stages else []
+    return " and ".join(out) or "every snapshot of each year, with the fleet and the outages the project states"
+
+
+def _prices(sheets: Tables, settings: dict[str, Any], stages: tuple[str, ...], outlook: bool, found: _Found) -> None:
+    """The prices LT looks at, and those that size the loans of plants that wait to be built."""
+    first, last, there = int(settings["fromYear"]), int(settings.get("toYear", settings["fromYear"])), _built(sheets)
+    if "LT" not in stages:
+        rows = [a for a in opening_rows(sheets, "state_assets") if a["status"] == "waiting"]
+        debt = {str(f.get("finance")) for f in sheets.get("RAGNAROK_SimFinance", []) if not is_blank(f.get("max_debt_share")) and float(f["max_debt_share"]) > 0}
+        borrow = {str(p["project"]) for p in sheets["RAGNAROK_SimProjects"] if str(p.get("finance")) in debt}
+        only = {str(a.get("project") or a["asset"]) for a in rows} & borrow
+        if only and not outlook:
+            found.problems += [f"{text}. {OPENING}state_assets has it waiting, and its loan is sized at that price when it begins to be built" for text in lacking(sheets, first, there, only=only)]
+        return
+    if "ST" in stages:
+        found.problems += lacking(sheets, first, there, range(first) if outlook else ())
+        return
+    without: dict[int, dict[str, set[int]]] = {}
+    for year in range(first, last + 1):
+        for name, y, _, _ in unstated(sheets, year, there, range(year) if outlook else ()):
+            without.setdefault(year, {}).setdefault(name, set()).add(y)
+    if without:
+        said = "; ".join(f"for decisions in {year}: {', '.join(f'{n} in ' + ', '.join(map(str, sorted(y))) for n, y in names.items())}" for year, names in without.items())
+        found.notes.append(f"LT: no expected price is available, because ST does not run and {OUTLOOK_VALUES} (columns applies_to, year and price) has no row {said}. "
+                           "LT gives the WACC and the needed price of these projects; a rule that reads the expected price leaves them out, and a plant "
+                           "that begins to be built with a loan stops the run, because its loan is sized at that price")
+
+
+def _in_place(sheets: Tables, settings: dict[str, Any], there: dict[str, bool], found: _Found) -> None:
+    """What the later stages take in the place of a stage that is off."""
+    stages = running(settings)
+    if missing(settings):
+        return
+    first, last = settings["fromYear"], settings["toYear"]
+    if "LT" not in stages:
+        rows = found.attempt(lambda: opening_rows(sheets, "state_assets")) or []
+        due = [f"{a['asset']} {said} in {int(a[c])}" for a in rows for c, said, status in (("online_year", "comes into service", "building"), ("retire_year", "retires", None))
+               if not is_blank(a.get(c)) and int(a[c]) <= last and a["status"] in ((status,) if status else ("building", "running", "mothballed"))]
+        waits = [str(a["asset"]) for a in rows if a["status"] == "waiting"]
+        found.notes.append(f"LT does not run: nobody decides to build or to retire. The fleet is the one of {OPENING if rows else 'the component sheets, without '}"
+                           f"{'state_assets' if rows else OPENING + 'state_assets'}; " + (f"on their date {', '.join(due)}" if due else "nothing in it is due")
+                           + (f"; {', '.join(waits)} wait to be built and begin in their turn" if waits else ""))
+    if "MT" not in stages and {"PASA", "ST"} & set(stages):
+        years = [str(y) for y in range(first, last + 1)]
+        rows = [r for r in sheets.get(SCHEDULE, []) if not is_blank(r.get("start"))]
+        within = {y: sum(str(r["start"])[:4] <= y <= str(r.get("end") or r["start"])[:4] for r in rows) for y in years}
+        found.notes.append("MT does not run: nobody decides an outage or the use of a month. Outages are the rows of "
+                           f"{SCHEDULE} on their own dates ({', '.join(f'{n} in {y}' for y, n in within.items())}), and the use is that of the yearly energy and its shape")
+    if "ST" not in stages:
+        found.notes.append("ST does not run: no day is dispatched, so there are no prices, no dispatch and no income of a company, and the balances stay as they are stated")
+        if "MT" in stages:
+            found.notes.append(f"MT without ST: nobody works out what a plant earned in earlier months; a rule that reads it finds the rows of {OPENING}seen only")

@@ -11,7 +11,7 @@ jest.mock('shared/echarts/useEChart', () => ({ useEChart: () => ({ current: null
 
 const NOTE = 'no PASA is connected: adequacy is not checked';
 const base: MarketRunDetail = {
-  run: 'r1', title: 'two days', created: '2026-12-23T10:00:00', status: 'running', error: null, settings: {}, steps: 5, done: 3, seconds: 1,
+  run: 'r1', title: 'two days', created: '2026-12-23T10:00:00', status: 'running', error: null, settings: {}, stages: ['LT', 'PASA', 'MT', 'ST'], steps: 5, done: 3, seconds: 1,
   last: { stage: 'ST', start: '2030-01-01T00:00:00', year: 2030 }, tables: {},
   log: [
     { position: 0, step: 1, stage: 'LT', year: 2030, start: '2030-01-01T00:00:00', end: '', weight: 1, seconds: 0, notes: [NOTE], info: {} },
@@ -22,8 +22,8 @@ const base: MarketRunDetail = {
 const kepco = {
   actor: 'Kepco', members: ['Kepco'], received: { tariff: 300 }, paid: { energy: 100 }, net: 200, opening: { cash: 0, debt: 50 }, closing: { cash: 200, debt: 50 }, unexplained: 0,
 };
-const statements = {
-  run: 'r1', years: [2030], year: 2030, closed: false, actors: [kepco, { ...kepco, actor: 'KHNP', net: 7, unexplained: 3 }],
+const statements: Record<string, unknown> = {
+  run: 'r1', years: [2030], year: 2030, closed: false, note: null, actors: [kepco, { ...kepco, actor: 'KHNP', net: 7, unexplained: 3 }],
   parents: [{ ...kepco, members: ['Kepco', 'KHNP'], net: 207, unexplained: null }],
 };
 
@@ -113,11 +113,31 @@ describe('settings', () => {
     expect(stored().fromYear).toBeUndefined();
     await click(button(view.container, 'Check inputs'));
     expect(last('/check').body?.settings).toEqual({
+      stages: null,
       fromYear: null, toYear: null, days: 'periods', periods: [{ from: '01-01', weight: 182.5 }], seriesYear: null, policy: 'loans', seed: 0, actors: null,
     });
     expect(view.container.textContent).toContain('seed: is not set');
     await setValue(field('Seed'), '3'); // the check no longer fits
     expect(view.container.textContent).not.toContain('seed: is not set');
+  });
+
+  it('switches each stage by itself, and asks only for what those that run need', async () => {
+    await show();
+    await setValue(field('Days'), 'all');
+    for (const s of ['LT', 'PASA', 'MT', 'ST']) expect(field(s)?.checked).toBe(true);
+    await click(field('ST'));
+    expect(stored()).toEqual({ days: 'all', stages: ['LT', 'PASA', 'MT'] });
+    expect(field('Days')).toBeNull();
+    expect(field('Seed')).not.toBeNull();
+    await click(field('LT'));
+    await click(field('MT'));
+    expect(stored().stages).toEqual(['PASA']);
+    expect(view.container.querySelector('.msim-section [aria-label="Seed"]')?.closest('.msim-section')).not.toBe(view.container.querySelector('.msim-section'));
+    expect(field('Decisions from')).toBeNull();
+    await click(button(view.container, 'Check inputs'));
+    expect(last('/check').body?.settings).toMatchObject({ stages: ['PASA'], days: 'all' });
+    for (const s of ['LT', 'MT', 'ST']) await click(field(s));
+    expect(stored()).toEqual({ days: 'all' }); // all four, as in a project without the setting
   });
 
   it('offers only the connected sources of decisions', async () => {
@@ -210,6 +230,31 @@ describe('an open run', () => {
     expect(card.textContent).toContain('207');
     expect(card.textContent).toContain('Kepco, KHNP together');
   });
+});
+
+it('shows only the results of the stages that ran, and names the others', async () => {
+  run = { ...base, status: 'done', stages: ['LT'], log: [base.log[0], { ...base.log[0], position: 1, stage: 'END', notes: ['closed'] }] };
+  window.localStorage.setItem('ui:market:run', '"r1"');
+  await show();
+  const cards = MARKET_CARDS.filter((m) => m.place === 'run' && view.container.querySelector(`[aria-label="${m.title}"]`)).map((m) => m.id);
+  expect(cards).toEqual(['years', 'decisions', 'statement']);
+  const text = view.container.textContent ?? '';
+  expect(text).toContain('PASA, MT, ST did not run');
+  expect(text).toContain('closed (End of 2030)');
+  const read = calls.filter((c) => c.path === '/runs/r1/table').map((c) => [c.query.get('table'), c.query.get('kind')].filter(Boolean).join(' '));
+  expect(read).toEqual(expect.arrayContaining(['decisions build', 'decisions retire', 'project_finance', 'fleet', 'loans']));
+  expect(read).not.toContain('prices');
+});
+
+it('says why a statement has no income and shows no balance then', async () => {
+  run = { ...base, status: 'done', stages: ['LT'] };
+  statements.note = 'ST did not run';
+  window.localStorage.setItem('ui:market:run', '"r1"');
+  await show();
+  statements.note = null;
+  const card = view.container.querySelector('[aria-label="Statements"]') as HTMLElement;
+  expect(card.textContent).toContain('ST did not run.');
+  expect(card.textContent).not.toContain('Closing');
 });
 
 it('daily prices keep a gap where a place has none', () => {

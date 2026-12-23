@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react';
+import { storeMode } from 'features/run/chain/mode';
 import type { AppSettings } from 'features/core/settings/logic/types';
 import { WorkspaceTab } from 'lib/types';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
@@ -64,7 +65,9 @@ export function useViews({ settings }: { settings: AppSettings }) {
     const knownExternal = externalModules.installed.some(
       (m) => m.enabled && m.manifest.id === tab,
     );
-    if (isTabModule(tab) && !enabledModules.has(tab)) setTab('Welcome');
+    // With the Chain module on, the simulation is under the switch of that tab.
+    if (tab === 'MarketSim' && enabledModules.has('MarketSim') && enabledModules.has('Chain')) { storeMode('simulation'); setTab('Chain'); }
+    else if (isTabModule(tab) && !enabledModules.has(tab)) setTab('Welcome');
     else if (!isTabModule(tab) && !KNOWN_CORE_TABS.has(tab) && !knownExternal) setTab('Welcome');
   }, [tab, enabledModules, externalModules.installed, setTab]);
   const viewGroups = useMemo(() => groupViews(viewsOnOffer(enabledModules, externalModules.installed)), [enabledModules, externalModules.installed]);

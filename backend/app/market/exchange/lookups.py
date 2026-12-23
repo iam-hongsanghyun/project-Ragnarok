@@ -51,6 +51,12 @@ def step_year(step: Row) -> int:
     return when(step["start"], "step", 1).year
 
 
+def runs_in(step: Row, stage: str) -> bool:
+    """Whether a stage runs in the run of a step. A step that does not say has all four."""
+    said = step.get("stages")
+    return is_blank(said) or stage in [s.strip() for s in str(said).split(",")]
+
+
 def hours_in_year(year: int) -> int:
     """8760, or 8784 in a leap year."""
     return 8784 if calendar.isleap(year) else 8760
