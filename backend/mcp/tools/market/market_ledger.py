@@ -20,7 +20,7 @@ async def get_market_statement(run: str, year: int | None = None, actor: str | N
 
 @mcp.tool(
     annotations=_RO,
-    description="A page of the ledger of a market run: every payment with time, payer, receiver, reason (energy, constrained_on, constrained_off, fuel, carbon, carbon_floor = charge up to the floor, carbon_returned = settled back at the end of the year, carbon_surplus = allowances sold, commitment, tariff, ppa, cfd, capacity, reduction, certificates, move, shift, fixed_cost, building, loan, interest, principal), subject, amount and the quantity behind it. 'outside' is whoever is not in the model. A carbon price without any other carbon instrument is part of fuel. where={column: value} filters, such as {'payer': 'A', 'reason': 'fuel'}; since and until: first and last time ('2030-03').",
+    description="A page of the ledger of a market run: every payment with time, payer, receiver, reason (energy, constrained_on, constrained_off, fuel, carbon, carbon_floor = charge up to the floor, carbon_surplus = allowances sold, commitment, tariff, ppa, cfd, capacity, reduction, certificates, move, shift, fixed_cost, building, loan, interest, principal), subject, amount and the quantity behind it. 'outside' is whoever is not in the model. A carbon price without any other carbon instrument is part of fuel. What was free after all comes back at the end of the year under the same carbon reason with a quantity below 0. where={column: value} filters, such as {'payer': 'A', 'reason': 'fuel'}; since and until: first and last time ('2030-03').",
 )
 async def get_market_ledger(
     run: str, where: dict[str, Any] | None = None, since: str | None = None, until: str | None = None, offset: int = 0, limit: int | None = None

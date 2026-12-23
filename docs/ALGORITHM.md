@@ -2123,7 +2123,7 @@ $$ B_d = (E_{1..d} - N_{1..d})^+, \qquad \text{carbon} = a\,(B_d - B_{d-1}), \qq
 
 ASCII: `B[d] = max(E - N, 0) of the year so far; carbon = a*(B[d] - B[d-1]); carbon_floor = u*(B[d] - B[d-1])`
 
-A change below 0 is given back by the receivers as `carbon_returned`. The end of the year counts the yearly amount, gives back what was paid for it, and books the sale of what is left, `carbon_surplus` $= \sigma a (N-E)^+$ (ASCII: `sigma*a*max(N-E, 0)`).
+A change below 0 is given back by the receivers under the same reason, with a quantity (t) below 0, so what a receiver got less what it paid under a reason is its income. The end of the year counts the yearly amount, gives back what was paid for it, and books the sale of what is left, `carbon_surplus` $= \sigma a (N-E)^+$ (ASCII: `sigma*a*max(N-E, 0)`).
 Together the payments of a year are $C$. The sums of the year so far are kept in `state_carbon`.
 Of a year of which only a part is simulated, the same part of $A$ counts: hours simulated, with their weights, over the hours of the year. `market_ledger.allowances.carbon_income(ledger)` gives, by receiver and year, what came in, what was given back and paid for bought allowances, and the net amount.
 

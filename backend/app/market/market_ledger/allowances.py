@@ -23,9 +23,9 @@ from ..exchange.policy_reach import Subject, name_of
 from .book import Book
 from .contracts import Covered
 
-#: Reasons of the ledger. A plant pays ``carbon`` for allowances and ``carbon_floor``, the charge on top up to the floor. It gets ``carbon_returned`` for what it
-#: paid and had free after all, and ``carbon_surplus`` for allowances it sold.
-BOUGHT, TOP_UP, RETURNED, SOLD = REASONS = ("carbon", "carbon_floor", "carbon_returned", "carbon_surplus")
+#: Reasons of the ledger. A plant pays ``carbon`` for allowances and ``carbon_floor``, the charge on top up to the floor. What it paid and had free after all comes back
+#: under the same reason from the same receiver, with a quantity below 0, so what a receiver got less what it paid under a reason is its income. ``carbon_surplus``: allowances the plant sold.
+BOUGHT, TOP_UP, SOLD = REASONS = ("carbon", "carbon_floor", "carbon_surplus")
 _SUMS = ("emissions_t", "free_t", "bought_t", "hours")
 
 
@@ -78,10 +78,7 @@ class Allowances:
     def _settle(self, row: Row, terms: Terms, short: float) -> None:
         change, row["bought_t"] = short - row["bought_t"], short
         for receiver, price, reason in ((terms.receiver, terms.price, BOUGHT), (terms.floor_receiver, terms.top_up, TOP_UP)):
-            if change > 0:
-                self._book.pay(row["actor"], receiver, reason, row["asset"], change * price, change, "t")
-            elif change < 0:
-                self._book.pay(receiver, row["actor"], RETURNED, row["asset"], -change * price, -change if reason == BOUGHT else 0.0, "t")
+            self._book.pay(row["actor"], receiver, reason, row["asset"], change * price, change, "t")  # a change below 0 is paid the other way
 
     def close(self) -> None:
         """The end of the year: yearly amounts count, what was bought for them is paid back, and what is left is sold or lapses."""
@@ -115,7 +112,7 @@ def carbon_income(ledger: list[Row]) -> dict[tuple[str, int], dict[str, float]]:
     for r in ledger:
         if r["reason"] not in REASONS:
             continue
-        what = {RETURNED: "returned", SOLD: "bought"}.get(r["reason"], "received")
+        what = "bought" if r["reason"] == SOLD else "returned" if r["quantity"] < 0 else "received"
         row = out.setdefault((r["receiver" if what == "received" else "payer"], int(str(r["time"])[:4])), {"received": 0.0, "returned": 0.0, "bought": 0.0, "net": 0.0})
         row[what] += r["amount"]
         row["net"] += r["amount"] if what == "received" else -r["amount"]

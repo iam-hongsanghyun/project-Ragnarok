@@ -186,8 +186,11 @@ def test_a_yearly_amount_is_settled_at_the_end_for_the_simulated_time() -> None:
     state = next(r for r in money["state_carbon"] if r["asset"] == "coal")
     assert (state["emissions_t"], state["bought_t"], state["hours"]) == pytest.approx((emitted, emitted, 8760))
     end = close(tables, money)
-    assert sums(end["ledger"]) == {("coal", "carbon_returned"): pytest.approx(700_000 * 20)} and end["state_carbon"] == []
-    assert carbon_income(money["ledger"] + end["ledger"])["State", 2030]["net"] == pytest.approx((emitted - 700_000) * 20)
+    assert sums(end["ledger"]) == {("coal", "carbon"): pytest.approx(700_000 * 20)} and end["state_carbon"] == []
+    back = end["ledger"][0]
+    assert (back["payer"], back["quantity"]) == ("State", pytest.approx(-700_000))
+    assert carbon_income(money["ledger"] + end["ledger"])["State", 2030] == pytest.approx(
+        {"received": emitted * 20, "returned": 700_000 * 20, "bought": 0, "net": (emitted - 700_000) * 20})
 
 
 @pytest.mark.parametrize("buyer", [None, "Fund"])
@@ -303,8 +306,8 @@ def test_the_finance_pays_what_the_ledger_books(more: list[tuple[Any, ...]]) -> 
     tables = world(*parts, carbon_in_offer="paid")
     tables["generators"][1]["marginal_cost"] = 500  # coal always runs
     _, money = play(tables, weight=4380.0)
-    booked = sums([r for r in money["ledger"] + close(tables, money)["ledger"] if r["subject"] == "coal"])
-    paid = sum(booked.get(("coal", r), 0.0) * s for r, s in (("carbon", 1), ("carbon_floor", 1), ("carbon_returned", -1), ("carbon_surplus", -1)))
+    booked = [r for r in money["ledger"] + close(tables, money)["ledger"] if r["subject"] == "coal" and str(r["reason"]).startswith("carbon")]
+    paid = sum(r["amount"] * (1 if r["receiver"] in ("State", "Fund") and r["reason"] != "carbon_surplus" and r["quantity"] > 0 else -1) for r in booked)
     out = describe(project(*parts, availability=1, co2=0.9, market=[{"name": "carbon_in_offer", "value": "paid"}]), "pv", 2030, "P")
     assert out["carbon"][0]["cost"] * 100 == pytest.approx(paid) and paid != 0
 

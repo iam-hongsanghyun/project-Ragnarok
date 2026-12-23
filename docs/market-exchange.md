@@ -155,7 +155,7 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 
 유상할당 비율만 있을 때는 무상 배출권의 가치를 입찰가에 넣을지를 `RAGNAROK_SimMarket`의 `carbon_in_offer`(`full`, `paid`, `share`)로 정해야 한다. 정하지 않으면 멈추고 그 이름을 말한다. 발전량당 무상할당은 1 MWh를 더 만들 때마다 따라오므로 입찰가를 낮추고, 해마다 정해진 양은 입찰가를 바꾸지 않는다. 입찰가 규칙은 급전과 가격만 바꾸고, 내는 돈은 언제나 가격 × (배출 − 무상할당)이다.
 
-장부의 `reason`은 `carbon`(배출권), `carbon_floor`(하한까지의 차액), `carbon_surplus`(남은 배출권을 판 돈), `carbon_returned`(연말 정산에서 돌려준 돈)이다. 해마다 정해진 무상할당은 연말에 정산한다. 한 해의 일부만 모의하면 그 비율만큼만 인정한다. 이 줄들은 프로젝트에도 운영하는 해마다 적용된다. `to_year`를 비우면 마지막 값이 그 뒤에도 이어지고, `carbon_price` 줄이 없는 해에는 탄소비가 0이며 금융 계산이 그 해를 말한다. 개념 문서의 K6은 `long_contract`에 이 줄들을 더한 정책 묶음이다. 식은 [ALGORITHM.md](ALGORITHM.md#carbon-price-with-a-floor-and-free-allowances-market-simulation)에 있다.
+장부의 `reason`은 `carbon`(배출권), `carbon_floor`(하한까지의 차액), `carbon_surplus`(남은 배출권을 판 돈)이다. 연말 정산에서 돌려주는 돈은 같은 `reason`으로 받은 주체가 내고, 그 `quantity`는 0보다 작다. 해마다 정해진 무상할당은 연말에 정산한다. 한 해의 일부만 모의하면 그 비율만큼만 인정한다. 이 줄들은 프로젝트에도 운영하는 해마다 적용된다. `to_year`를 비우면 마지막 값이 그 뒤에도 이어지고, `carbon_price` 줄이 없는 해에는 탄소비가 0이며 금융 계산이 그 해를 말한다. 개념 문서의 K6은 `long_contract`에 이 줄들을 더한 정책 묶음이다. 식은 [ALGORITHM.md](ALGORITHM.md#carbon-price-with-a-floor-and-free-allowances-market-simulation)에 있다.
 
 `active`가 꺼진 줄(`no`)은 값만 남고 아무도 쓰지 않는다. 금융 계산, 하루의 시장, 장기계약, 비교용 최적화, 실행 전 검사, 팩이 받는 표가 모두 그렇다. 좁은 줄을 끄면 다음으로 좁은 줄이 그 자리를 갖는다. 꺼진 `long_contract` 줄에 적힌 계약은 정책이 여는 계약으로 남으므로 계속 닫혀 있다. 한 묶음의 줄이 모두 꺼져 있으면 그 묶음은 아무것도 바꾸지 않고, 검사가 그렇게 알린다.
 
