@@ -1361,3 +1361,84 @@ A link sums the first part over its buses. The payments of all assets at one bus
 Checked by hand: 6 h, load 60 MW, forecast 20 MW. Coal: 100 MW, at least 40 MW when on, 10/MWh, 1,000 per start, slow. Gas: 100 MW, 50/MWh. Day-ahead leaves coal off, so gas serves the
 load: $6 \cdot 60 \cdot 50 = 18{,}000$. With the load known, coal runs: $1{,}000 + 6 \cdot 60 \cdot 10 = 4{,}600$. With forecast 60 and load 20 MW, coal at 40 MW fits no solution. It is
 switched off and gas gives $6 \cdot 20 \cdot 50 = 6{,}000$.
+
+## Finance of a candidate project (market simulation)
+
+`backend/app/market/project_finance`. The needed price of a project, its cost of capital, its loan and what a policy does to them. All amounts are per MW. Tables:
+[market-exchange.md](market-exchange.md).
+
+**Time and money.** Time 0 is the first day of the start-up year $Y$. Operating year $t = 1..L$ is paid on its last day. With $B$ building years, equal parts of the
+investment are paid at $\tau = -(B-\tfrac12), \dots, -\tfrac12$; without them all is paid at 0. Real terms: $i = 0$. Nominal terms: costs are in money of 1 January of `money_year` $m$, and
+
+$$ x(t) = (1+i)^{Y-m+t}, \qquad p_t = p\,(1+i)^t $$
+
+ASCII: `x(t) = (1+i)^(Y-m+t); price in year t = p * (1+i)^t`
+
+$i$: inflation (1/yr), $p$: price in money of time 0 (currency/MWh). A contract price is a fixed amount in nominal terms. Real and nominal rows are never mixed: the calculation stops.
+
+**Cash flow.**
+
+$$ R_t = p_t E + C_t, \quad O_t = x(t)(F + vE), \quad T_t = \theta\,[R_t - O_t - W_t - J_t]^{*}, \quad CFADS_t = R_t - O_t - T_t $$
+
+ASCII: `R = p*E + C; O = x*(F + v*E); T = tax*(R - O - W - J); CFADS = R - O - T`
+
+$E$: energy that is paid for (MWh/MW/yr), $C$: capacity contracts (currency/MW/yr), $F$: fixed cost (currency/MW/yr), $v$: variable cost, with $co2 \cdot$ carbon price where a policy has one
+(currency/MWh), $\theta$: tax rate, $W$: straight-line depreciation of the net investment and the interest during building (currency/MW/yr), $J$: interest (currency/MW/yr). $[\cdot]^*$ treats losses as
+`tax_losses` says: carried on, refunded, or lost.
+
+Energy of a site: $E = 8760\,\bar a\,\sigma\,(1 - \kappa(1-c))$ with $\bar a$ the mean availability, $\sigma$ the share sold (1, or the hours with a price of at least $v$), $\kappa$ the share the grid holds
+back and $c = 1$ where `constrained_off` is `lost_margin`, else 0. A curtailed MWh with $c = 1$ earns $p - v$, the same as one that is sold.
+
+**Loan.** With net investment $I = $ capex + connection − subsidy and parts $k$ (market loan, policy loan) with share $s_k$, rate $r_k$, tenor $N_k$:
+
+$$ g_k = \tfrac1B\sum_\tau (1+r_k)^{-\tau}, \qquad D_0 = \min\Big(\delta I \sum_k s_k g_k,\ \sum_k\sum_{t \le N_k} \frac{S^{max}_{k,t}}{(1+r_k)^t}\Big), \qquad
+\sum_k S^{max}_{k,t} \le \max(CFADS^{P}_t, 0)\Big(\frac{q_t}{d_c} + \frac{1-q_t}{d}\Big) $$
+
+ASCII: `g = mean((1+r)^-tau); D0 = min(delta*I*sum(s*g), PV of S_max); sum S_max <= CFADS_P*(q/d_c + (1-q)/d)`
+
+$\delta$: most debt share, $g$: growth of the drawn loan by interest during building, $CFADS^P$: with $E$ times `debt_energy` (P90), $d$, $d_c$: DSCR without and with a contract, $q_t$: share of the
+energy under a contract. In nominal terms $I$ is each part in money of its day. The service is $S_{k,t} = S^{max}_{k,t}\,D_0/D^{max}$, so every year keeps its DSCR; with a level CFADS this is an annuity.
+Two loans share the capacity in a fixed proportion while both run, and the longer one has all of it afterwards; the proportion gives each its share $s_k g_k$ of $D_0$. Interest changes tax, tax changes CFADS, and CFADS changes the
+loan, so this is repeated until the interest stands still.
+
+$r_{market} = base + spread - support$, with $spread = \bar q\,spread_c + (1-\bar q)\,spread$ and $\bar q$ the mean of $q_t$ over the tenor.
+
+**Needed price** $p^*$: the root of
+
+$$ -\Big(1 - \frac{D}{I}\Big)\frac{I}{B}\sum_\tau (1+r_e)^{-\tau} + \sum_{t=1}^{L}\frac{CFADS_t - S_t}{(1+r_e)^t} = 0 $$
+
+ASCII: `-(1 - D/I) * I * mean((1+r_e)^-tau) + sum((CFADS - S)/(1+r_e)^t) = 0`
+
+$D$: money lent (currency/MW), $r_e$: required return of equity after tax (1/yr), an input that no policy may change.
+
+**WACC is a result.** It is the discount rate $w$ at which the cash flow without loans, at $p^*$, is worth 0:
+
+$$ -\frac{I}{B}\sum_\tau (1+w)^{-\tau} + \sum_t \frac{R_t - O_t - T^0_t}{(1+w)^t} = 0 $$
+
+ASCII: `-I*mean((1+w)^-tau) + sum((R - O - T0)/(1+w)^t) = 0`
+
+$T^0$: tax without interest. Before tax, $T^0 = 0$. The usual formula $\frac{D}{I} r_d(1-\theta) + (1-\frac{D}{I}) r_e$ is given beside it as `wacc_first_year`: it takes the debt share of the first day for the whole life, so an annuity at it does
+not give $p^*$.
+
+**Yearly cost for a capacity optimisation**, found backwards: $A = (p^* - v)\,E$, fixed cost included (currency/MW/yr). It gives $p^*$ exactly. `yearly_cost` holds the connection cost and `yearly_cost_without_connection` does not: use the second where
+the connection is a variable of the optimisation.
+
+**Expected price.** The market price of the start-up year by the outlook, held (nominal: rising with $i$) over the life. With contracts, the one price with the same worth at $r_e$:
+
+$$ \bar p = \frac{\sum_t (q_t P_t + (1-q_t)\,p_t)(1+r_e)^{-t}}{\sum_t (1+i)^t (1+r_e)^{-t}} $$
+
+ASCII: `p_bar = sum((q*P + (1-q)*p)/(1+r_e)^t) / sum((1+i)^t/(1+r_e)^t)`
+
+$P_t$: contract price (currency/MWh). So a contract acts once on each side: its risk on the loan, in $p^*$; its price on the income, in $\bar p$. Comparing $\bar p$ with $p^*$ is exact without debt and tax; the exact test with them is
+`equity_value_at_expected_price`, the worth of equity at the expected prices.
+
+**Guarantee.** With guaranteed share $\gamma$ of the balance $b_{t-1}$, default rate $\pi$ (1/yr), loss share $\lambda$, price of risk $\rho$ (1/yr) and base rate $r_b$:
+
+$$ G = \sum_t \frac{\pi\lambda\,\gamma b_{t-1}}{(1+r_b)^t}, \qquad G^{risk} = \sum_t \frac{(\pi\lambda + \rho)\,\gamma b_{t-1}}{(1+r_b)^t} $$
+
+ASCII: `G = sum(pi*lambda*gamma*b[t-1]/(1+r_b)^t); G_risk = sum((pi*lambda + rho)*gamma*b[t-1]/(1+r_b)^t)`
+
+**Building.** A decided plant waits until the yearly limits of its carrier and its bus let it begin, first decided first; nobody behind a waiting plant in the same queue goes first. It comes online `lead_years` after it begins. Its loan is made
+at that moment, sized at the expected prices, with every payment to the end; later rates and policies do not change it.
+
+Checked by hand (`backend/tests/test_market_project_finance.py`): 1,000 per MW, 10 MWh/yr, 2 years, half lent for 1 year at 5 %, tax 20 % with refund, $r_e$ 10 %. $605 = 0.88R - 462 + 0.8R + 100$, so $R = 575.60$ and $p^* = 57.56$.

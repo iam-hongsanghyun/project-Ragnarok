@@ -393,6 +393,72 @@
     "unit": "-",
     "need": "yes",
     "meaning": "`RAGNAROK_SimFinance`의 이름"
+   },
+   {
+    "name": "building_years",
+    "unit": "년",
+    "need": "no",
+    "meaning": "투자비를 나눠 내는 햇수(정수, `lead_years` 이하). 가동일 앞의 해마다 같은 몫을 해의 가운데에 낸다. 비우면 가동일에 한꺼번에 내고 건설 중 이자가 없다"
+   },
+   {
+    "name": "debt_energy",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "대출 한도를 정하는 경우(P90 등)의 판매량 ÷ 기대 판매량. 부채를 쓰면 필요"
+   },
+   {
+    "name": "co2",
+    "unit": "t/MWh",
+    "need": "no",
+    "meaning": "판매한 전력 1 MWh의 배출. 이 프로젝트에 `carbon_price`가 걸리면 필요. `variable_cost`에는 그 탄소 비용을 넣지 않는다"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimBuildLimits",
+  "part": "input",
+  "row": "한 해에 새로 짓기 시작할 수 있는 양의 한도 하나. 줄이 없으면 한도가 없다",
+  "key": [
+   "kind",
+   "applies_to",
+   "from_year"
+  ],
+  "columns": [
+   {
+    "name": "kind",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`building`: carrier의 건설 한도. `connection`: 모선의 접속 한도"
+   },
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`building`이면 carrier, `connection`이면 모선. `all`이면 전부를 합쳐 센다. 맞는 줄은 모두 지킨다"
+   },
+   {
+    "name": "mw",
+    "unit": "MW/년",
+    "need": "yes",
+    "meaning": "그해에 짓기 시작할 수 있는 용량. 넘는 것은 결정한 순서대로 다음 해를 기다린다"
+   },
+   {
+    "name": "from_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "시작"
+   },
+   {
+    "name": "to_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "마지막 해"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
    }
   ]
  },
@@ -457,6 +523,165 @@
     "unit": "-",
     "need": "yes",
     "meaning": "`real` 또는 `nominal`"
+   },
+   {
+    "name": "contract_spread",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "계약으로 가격이 정해진 몫의 가산금리. 부채를 쓰는 프로젝트에 계약이 있으면 필요"
+   },
+   {
+    "name": "contract_dscr",
+    "unit": "-",
+    "need": "no",
+    "meaning": "계약으로 가격이 정해진 몫의 DSCR. 부채를 쓰는 프로젝트에 계약이 있으면 필요"
+   },
+   {
+    "name": "return_basis",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`equity_return`의 기준. `after_tax`(법인세 뒤)만 받는다. 세율이 0보다 크면 필요"
+   },
+   {
+    "name": "depreciation_years",
+    "unit": "년",
+    "need": "no",
+    "meaning": "세금 계산의 정액 상각 햇수. 수명이 더 짧으면 마지막 해에 남은 것을 모두 턴다. 세율이 0보다 크면 필요"
+   },
+   {
+    "name": "tax_losses",
+    "unit": "-",
+    "need": "no",
+    "meaning": "손실이 난 해의 세금. `carry`: 다음 해들의 이익에서 뺀다. `refund`: 그해 다른 이익에서 빼 세금을 돌려받는다. `none`: 버린다. 세율이 0보다 크면 필요"
+   },
+   {
+    "name": "inflation",
+    "unit": "0-1/년",
+    "need": "no",
+    "meaning": "물가상승률. `nominal`이면 필요, `real`이면 비운다"
+   },
+   {
+    "name": "money_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "프로젝트의 비용이 어느 해 초의 돈인가. `nominal`이면 필요"
+   },
+   {
+    "name": "lender",
+    "unit": "-",
+    "need": "no",
+    "meaning": "빌려주는 주체. 비우면 `outside`"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimOutlooks",
+  "part": "input",
+  "row": "사업자가 준공할 해의 가격과 판매량을 내다보는 방법 하나",
+  "key": [
+   "applies_to"
+  ],
+  "columns": [
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "프로젝트, 주체, 유형, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다"
+   },
+   {
+    "name": "price",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`last_year`: 작년에 받은 평균 가격. `mean_years`: 지난 몇 해의 평균. `stated`: `RAGNAROK_SimOutlookValues`의 준공할 해 값"
+   },
+   {
+    "name": "years",
+    "unit": "년",
+    "need": "no",
+    "meaning": "`mean_years`가 평균하는 햇수"
+   },
+   {
+    "name": "sells",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`available`: 낼 수 있는 전력을 모두 판다. `in_merit`: 가격이 변동비 이상인 시각에만 판다"
+   },
+   {
+    "name": "curtailment",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "망 때문에 못 파는 몫. `ignored`: 보지 않는다. `bus`: 그 모선의 설비가 겪은 몫. `bus_carrier`: 그 모선의 같은 carrier가 겪은 몫"
+   },
+   {
+    "name": "building",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "짓고 있는 설비. `ignored`: 보지 않는다. `counted`: 준공할 해까지 들어올 같은 carrier의 MW만큼 가격을 낮춘다. 가격이 전국 하나면 모든 모선, 지역별이면 같은 모선을 센다"
+   },
+   {
+    "name": "building_effect",
+    "unit": "통화/MWh/MW",
+    "need": "no",
+    "meaning": "들어오는 1 MW가 낮추는 가격. `counted`면 필요"
+   },
+   {
+    "name": "terms",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`RAGNAROK_SimOutlookValues`의 가격이 `real`(`money_year`의 돈)인지 `nominal`(그해의 돈)인지. 비우면 자금 조건과 같다고 본다. 다르면 멈춘다"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimOutlookValues",
+  "part": "input",
+  "row": "사용자가 적은 한 해의 가격과 판매량. 시뮬레이션하지 않은 지난해(첫해의 작년)도 여기서 읽는다",
+  "key": [
+   "applies_to",
+   "year"
+  ],
+  "columns": [
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "프로젝트, 모선, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다"
+   },
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "해"
+   },
+   {
+    "name": "price",
+    "unit": "통화/MWh",
+    "need": "yes",
+    "meaning": "판 전력이 받은 평균 가격"
+   },
+   {
+    "name": "sold_share",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "낼 수 있는 전력 가운데 가격이 변동비 이상인 몫. `in_merit`면 필요"
+   },
+   {
+    "name": "curtailed_share",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "팔 전력 가운데 망 때문에 못 낸 몫. `curtailment`가 `ignored`가 아니면 필요"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
    }
   ]
  },
@@ -533,6 +758,18 @@
     "unit": "년",
     "need": "no",
     "meaning": "마지막 해"
+   },
+   {
+    "name": "years",
+    "unit": "년",
+    "need": "no",
+    "meaning": "프로젝트의 가동부터 이어지는 햇수. `to_year`와 함께 있으면 먼저 끝나는 쪽"
+   },
+   {
+    "name": "terms",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`real`(물가를 따라 오르는 가격) 또는 `nominal`(고정 금액). 비우면 자금 조건과 같다고 본다. 다르면 멈춘다"
    }
   ]
  },
@@ -557,19 +794,19 @@
     "name": "instrument",
     "unit": "-",
     "need": "yes",
-    "meaning": "`investment_subsidy`, `interest_support`, `guarantee`, `carbon_price` 등"
+    "meaning": "수단의 이름. 아래 정책 수단 목록"
    },
    {
     "name": "applies_to",
     "unit": "-",
     "need": "yes",
-    "meaning": "carrier, 주체, 프로젝트, 또는 `all`"
+    "meaning": "프로젝트, 주체, 유형, carrier, `all`. 앞의 것이 뒤의 것보다 앞선다"
    },
    {
     "name": "value",
     "unit": "unit 열",
     "need": "yes",
-    "meaning": "값"
+    "meaning": "값. `long_contract`면 계약 이름, `policy_loan_lender`면 주체 이름"
    },
    {
     "name": "unit",
@@ -594,6 +831,12 @@
     "unit": "-",
     "need": "no",
     "meaning": "출처"
+   },
+   {
+    "name": "terms",
+    "unit": "-",
+    "need": "no",
+    "meaning": "금리를 바꾸는 수단의 기준: `real` 또는 `nominal`. 비우면 자금 조건과 같다고 본다. 다르면 멈춘다"
    }
   ]
  },
@@ -693,6 +936,12 @@
     "unit": "년",
     "need": "no",
     "meaning": "폐지하는 해"
+   },
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "no",
+    "meaning": "이 설비를 지은 `RAGNAROK_SimProjects`의 프로젝트. 같은 프로젝트를 나눠 지으면 설비 이름이 다르다"
    }
   ]
  },
@@ -761,7 +1010,7 @@
     "name": "balance",
     "unit": "통화",
     "need": "yes",
-    "meaning": "남은 원금"
+    "meaning": "올해 첫날의 남은 원금. 그날 빌린 돈을 포함한다"
    },
    {
     "name": "rate",
@@ -773,7 +1022,54 @@
     "name": "end_year",
     "unit": "년",
     "need": "yes",
-    "meaning": "만기"
+    "meaning": "마지막으로 갚는 해"
+   }
+  ]
+ },
+ {
+  "name": "state_loan_payments",
+  "part": "state",
+  "row": "한 대출의 한 해. 빌릴 때 만기까지 모두 정해지고 바뀌지 않는다",
+  "key": [
+   "loan",
+   "year"
+  ],
+  "columns": [
+   {
+    "name": "loan",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "대출"
+   },
+   {
+    "name": "year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "해"
+   },
+   {
+    "name": "drawn",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "그해에 새로 빌린 돈. 건설 중에 원금에 더한 이자를 포함한다"
+   },
+   {
+    "name": "interest",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "그해의 이자"
+   },
+   {
+    "name": "repaid",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "그해에 갚은 원금"
+   },
+   {
+    "name": "balance",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "해가 끝난 때의 원금"
    }
   ]
  },

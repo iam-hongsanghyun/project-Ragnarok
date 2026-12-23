@@ -1,0 +1,231 @@
+"""What a project can expect to sell in its first year, by the outlook the user chose (``RAGNAROK_SimOutlooks``)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import cached_property
+from typing import Any
+
+from ..exchange import ExchangeError, Row, Tables, is_blank
+from .inputs import (
+    HOURS,
+    MARKET,
+    OUTLOOK_VALUES,
+    OUTLOOKS,
+    PROJECTS,
+    Case,
+    Cells,
+    find,
+    narrowest,
+    rows_of,
+    same_terms,
+)
+
+
+@dataclass(frozen=True)
+class Expected:
+    """Yearly sale of one MW and its price before contracts."""
+
+    price: float  # money of the start-up day (currency/MWh)
+    energy: float  # MWh per MW that are paid for
+    sold_share: float  # of the available energy
+    curtailed_share: float  # of what would be sold
+    compensated: bool  # curtailed energy still earns its margin
+    from_building: float  # price change by plants that are being built (currency/MWh)
+    years: tuple[int, ...]
+
+
+def year_of(snapshot: Any) -> int:
+    """The year of a snapshot or a date."""
+    try:
+        return int(str(snapshot)[:4])
+    except ValueError:
+        raise ExchangeError(f"{snapshot!r} does not begin with a year") from None
+
+
+def _moment(snapshot: Any) -> str:
+    """A snapshot to the minute in one spelling, with or without ``T`` and seconds."""
+    return str(snapshot).replace("T", " ")[:16]
+
+
+def market_rule(tables: Tables, name: str, date: str, allowed: tuple[str, ...]) -> str:
+    """The value of a market rule on ``date``: the latest row that has begun."""
+    rows = [c for c in rows_of(tables, MARKET) if c.row["name"] == name and (not c.has("from_date") or str(c.row["from_date"]) <= date)]
+    if not rows:
+        raise ExchangeError(f"{MARKET}: no row with name {name!r} on {date}")
+    return max(rows, key=lambda c: str(c.row["from_date"]) if c.has("from_date") else "").text("value", allowed)
+
+
+class History:
+    """Reads past prices and dispatch out of the result tables, each year once."""
+
+    def __init__(self, tables: Tables) -> None:
+        self.tables = tables
+
+    @cached_property
+    def _prices(self) -> dict[tuple[str, str, int], dict[str, float]]:
+        """Prices by name, place and year."""
+        out: dict[tuple[str, str, int], dict[str, float]] = {}
+        for r in self.tables.get("prices") or []:
+            place = "" if is_blank(r.get("place")) else str(r["place"])
+            out.setdefault((str(r["name"]), place, year_of(r["snapshot"])), {})[str(r["snapshot"])] = float(r["value"])
+        return out
+
+    @cached_property
+    def _losses(self) -> dict[tuple[str, int], tuple[float, float]]:
+        """MWh sold in the market and MWh of it that the grid did not let out, by plant and year."""
+        out: dict[tuple[str, int], tuple[float, float]] = {}
+        for r in self.tables.get("dispatch") or []:
+            key, w = (str(r["asset"]), year_of(r["snapshot"])), self.weight(str(r["snapshot"]))
+            sold, lost = out.get(key, (0.0, 0.0))
+            market, real = float(r["market_mw"]), float(r["mw"])
+            out[key] = (sold + w * market, lost + w * max(market - real, 0.0))
+        return out
+
+    @cached_property
+    def plants(self) -> dict[str, tuple[str, str]]:
+        """Bus and carrier of every generator, built projects included."""
+        out = {str(g["name"]): (str(g.get("bus")), str(g.get("carrier"))) for g in self.tables.get("generators") or []}
+        projects = {str(c.row["project"]): (str(c.row["bus"]), str(c.row["carrier"])) for c in rows_of(self.tables, PROJECTS)}
+        for a in self.tables.get("state_assets") or []:
+            if not is_blank(a.get("project")) and str(a["project"]) in projects:
+                out[str(a["asset"])] = projects[str(a["project"])]
+            elif is_blank(a.get("project")) and str(a["asset"]) in projects:  # built from the project of the same name
+                out.setdefault(str(a["asset"]), projects[str(a["asset"])])
+        return out
+
+    def place(self, asset: Row) -> tuple[str, str]:
+        """Bus and carrier of a row of ``state_assets``."""
+        found = self.plants.get(str(asset["asset"]))
+        if found is None:
+            raise ExchangeError(f"state_assets: {asset['asset']} is in neither generators nor {PROJECTS}, so its carrier is not known")
+        return found
+
+    @staticmethod
+    def _lookup(rows: list[Row], column: str, table: str) -> Callable[[str], float]:
+        """Value of a time series by snapshot. Another year uses the same day and hour of the series."""
+        exact = {_moment(r["snapshot"]): r.get(column) for r in rows if "snapshot" in r}
+        by_day = {k[5:]: v for k, v in exact.items()}
+
+        def at(snapshot: str) -> float:
+            moment = _moment(snapshot)
+            value = exact.get(moment, by_day.get(moment[5:]))
+            if is_blank(value):
+                raise ExchangeError(f"{table}, {snapshot}: {column} is blank or the snapshot is missing")
+            return float(value)  # type: ignore[arg-type]
+        return at
+
+    @cached_property
+    def weight(self) -> Callable[[str], float]:
+        """Hours of energy a snapshot stands for: column ``generators`` of ``snapshots``, 1 where it is blank or there is no table, as in PyPSA.
+
+        A day that stands for several counts that often: past rows of ``step`` with a ``weight`` say so.
+        """
+        rows = self.tables.get("snapshots") or []
+        hours = self._lookup([{**r, "generators": 1.0 if is_blank(r.get("generators")) else r["generators"]} for r in rows], "generators", "snapshots") if rows else None
+        days = {str(r["start"])[:10]: float(r["weight"]) for r in self.tables.get("step") or [] if r["stage"] == "ST" and not is_blank(r.get("weight"))}
+        return lambda snapshot: (hours(snapshot) if hours else 1.0) * days.get(str(snapshot)[:10], 1.0)
+
+    def prices(self, rule: str, bus: str, year: int) -> dict[str, float]:
+        """The price a plant at ``bus`` received, by snapshot of ``year``."""
+        name, place = ("smp", "") if rule == "uniform" else ("zone", bus)
+        return self._prices.get((name, place, year), {})
+
+    def availability(self, project: Cells) -> Callable[[str], float]:
+        """Share of the capacity that can run, by snapshot."""
+        if project.has("availability") == project.has("availability_like"):
+            raise project.stop("give availability or availability_like, one of them")
+        if project.has("availability"):
+            fixed = project.number_in("availability", 0, 1)
+            return lambda _snapshot: fixed
+        like = str(project.row["availability_like"])
+        series = self.tables.get("generators-p_max_pu") or []
+        if any(like in r for r in series):
+            return self._lookup(series, like, "generators-p_max_pu")
+        plant = find(self.tables, "generators", "name", like, f"{PROJECTS}, row {project.number}")
+        fixed = plant.number_in("p_max_pu", 0)
+        return lambda _snapshot: fixed
+
+    def yearly_availability(self, project: Cells) -> float:
+        """Mean share of the capacity that can run over the profile."""
+        at = self.availability(project)
+        if project.has("availability"):
+            return at("")
+        like = str(project.row["availability_like"])
+        times = [str(r["snapshot"]) for r in self.tables.get("generators-p_max_pu") or [] if like in r]
+        if not times:
+            return at("")
+        hours = {s: self.weight(s) for s in times}
+        return sum(hours[s] * at(s) for s in times) / sum(hours.values())
+
+    def curtailed(self, bus: str, carrier: str | None, year: int, row: Cells) -> float:
+        """Share of the energy sold in the market that the grid did not let out, of the plants at a bus."""
+        plants = {n for n, (b, c) in self.plants.items() if b == bus and carrier in (None, c)}
+        found = [v for (n, y), v in self._losses.items() if n in plants and y == year]
+        if not found:
+            raise row.stop(f"curtailment is {row.row['curtailment']}, but no {carrier or 'plant'} at {bus} has dispatch in {year}")
+        sold, lost = sum(v[0] for v in found), sum(v[1] for v in found)
+        return lost / sold if sold else 0.0
+
+
+def look(case: Case, history: History, variable_cost: float, money: tuple[str, float, int | None], date: str) -> Expected | None:
+    """The outlook of one project, or ``None`` when ``RAGNAROK_SimOutlooks`` has no row for it."""
+    row = narrowest(rows_of(case.tables, OUTLOOKS), case.places())
+    if row is None:
+        return None
+    terms, inflation, money_year = money
+    rule = market_rule(case.tables, "price_rule", date, ("uniform", "zonal"))
+    method = row.text("price", ("last_year", "mean_years", "stated"))
+    in_merit = row.text("sells", ("available", "in_merit")) == "in_merit"
+    curtail = row.text("curtailment", ("ignored", "bus", "bus_carrier"))
+    counted = row.text("building", ("ignored", "counted")) == "counted"
+    bus, carrier = str(case.project.row["bus"]), str(case.project.row["carrier"])
+    if method == "stated":
+        years: tuple[int, ...] = (case.start,)
+    else:
+        years = tuple(case.year - k for k in range(1, 1 + (1 if method == "last_year" else row.whole("years", 1, "price is mean_years"))))
+    available = history.availability(case.project)
+
+    def one(year: int) -> tuple[float, float, float]:
+        """Price, share sold and share curtailed of a year; simulated years come before stated ones."""
+        prices = {} if method == "stated" else history.prices(rule, bus, year)
+        if not prices:
+            fit = [c for c in rows_of(case.tables, OUTLOOK_VALUES) if c.whole("year") == year]
+            c = narrowest(fit, [{case.name}, {bus}, {carrier}, {"all"}])
+            if c is None:
+                raise ExchangeError(f"{OUTLOOK_VALUES}: no row for {case.name} in {year}, which {OUTLOOKS}, row {row.number}, needs"
+                                    + ("" if method == "stated" else "; that year was not simulated either"))
+            same_terms(row, terms)
+            return (c.number_in("price"), c.number_in("sold_share", 0, 1, "sells is in_merit") if in_merit else 1.0,
+                    0.0 if curtail == "ignored" else c.number_in("curtailed_share", 0, 1, f"curtailment is {curtail}"))
+        cost = variable_cost * (1 + inflation) ** (year + 1 - money_year if money_year is not None else 0)
+        could = sold = paid = 0.0
+        for snapshot, price in prices.items():
+            energy = history.weight(snapshot) * available(snapshot)
+            could += energy
+            if not in_merit or price >= cost:
+                sold += energy
+                paid += energy * price
+        if could <= 0:
+            raise case.project.stop(f"it had no available energy in {year}")
+        lost = 0.0 if curtail == "ignored" else history.curtailed(bus, None if curtail == "bus" else carrier, year, row)
+        return (paid / sold if sold else max(prices.values()), sold / could, lost)
+
+    # Money of a past year is counted at its last day, a stated year of start-up at its first.
+    found = [one(y) for y in years]
+    grow = [(1 + inflation) ** (case.start - y - (method != "stated")) for y in years]
+    n = len(years)
+    price = sum(f[0] * g for f, g in zip(found, grow)) / n
+    sold_share, curtailed = sum(f[1] for f in found) / n, sum(f[2] for f in found) / n
+    drop = 0.0
+    if counted:
+        coming = sum(
+            float(a["mw"]) for a in case.tables.get("state_assets") or [] if a["status"] in ("waiting", "building")
+            and history.place(a)[1] == carrier and (rule == "uniform" or history.place(a)[0] == bus)
+            and (is_blank(a.get("online_year")) or float(a["online_year"]) <= case.start)
+        )
+        drop = -coming * row.number_in("building_effect", 0, why="building is counted")
+    compensated = curtailed > 0 and market_rule(case.tables, "constrained_off", date, ("lost_margin", "none")) == "lost_margin"
+    energy = HOURS * history.yearly_availability(case.project) * sold_share * (1 if compensated else 1 - curtailed)
+    return Expected(price + drop, energy, sold_share, curtailed, compensated, drop, years)

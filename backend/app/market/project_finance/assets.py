@@ -1,0 +1,212 @@
+"""Applies the decisions to build and to retire, and keeps the state of plants and loans."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ..exchange import ExchangeError, Row, Tables, is_blank
+from .inputs import LIMITS, PROJECTS, Cells, actors_of, find, in_years, rows_of
+from .project import Finance
+
+ASSETS, LOANS, PAYMENTS, DECISIONS = "state_assets", "state_loans", "state_loan_payments", "decisions"
+_KINDS = ("building", "connection")
+
+
+def advance(assets: list[Row], year: int) -> None:
+    """What falls due on the first day of ``year``: plants come online and plants retire."""
+    for c in (Cells(ASSETS, i, a) for i, a in enumerate(assets, start=1)):
+        status = c.text("status", ("waiting", "building", "running", "mothballed", "retired"))
+        if status == "building" and c.whole("online_year", why="it is being built") <= year:
+            c.row["status"] = "running"
+        if status != "retired" and c.has("retire_year") and c.whole("retire_year") <= year:
+            c.row["status"] = "retired"
+
+
+def _own_decisions(tables: Tables, step: Row, kind: str) -> list[Cells]:
+    """The decisions of this step and kind; one of 0 is no decision."""
+    out = []
+    for c in rows_of(tables, DECISIONS):
+        if str(c.row["step"]) == str(step["step"]) and c.row["kind"] == kind:
+            if c.text("unit") != "MW":
+                raise c.stop(f"unit of {kind} is {c.row['unit']!r}; it must be MW")
+            if c.number_in("quantity", 0) > 0:
+                out.append(c)
+    return out
+
+
+def _year_of_decision(c: Cells, year: int) -> int:
+    text = str(c.row["time"])[:4] if c.has("time") else str(year)
+    if not text.isdigit():
+        raise c.stop(f"time is {c.row['time']!r}; it must be a year")
+    return int(text)
+
+
+def build(tables: Tables, step: Row, assets: list[Row], year: int) -> None:
+    """Put each new build decision into the queue. A decision that is already there is not taken twice."""
+    before: dict[tuple[str, str], Cells] = {}
+    for c in _own_decisions(tables, step, "build"):
+        name, actor = str(c.row["subject"]), str(c.row["actor"])
+        project = find(tables, PROJECTS, "project", name, f"{DECISIONS}, row {c.number}")
+        if actor not in [a[0] for a in actors_of(tables, project)]:
+            raise c.stop(f"{actor} may not build {name}")
+        if c.has("place") and str(c.row["place"]) != str(project.row["bus"]):
+            raise c.stop(f"place is {c.row['place']}, but {name} is at {project.row['bus']}")
+        if _year_of_decision(c, year) != year:
+            raise c.stop(f"time is {c.row['time']}, but the step decides for {year}")
+        if (name, actor) in before:
+            raise c.stop(f"{actor} already decides on {name} in row {before[name, actor].number}")
+        before[name, actor] = c
+        mw = c.number_in("quantity")
+        mine = [a for a in assets if a.get("project") == name]
+        same = next((a for a in mine if a["actor"] == actor and a.get("decided_year") == year), None)
+        if same is not None:
+            if abs(float(same["mw"]) - mw) > 1e-9 * mw:
+                raise c.stop(f"{actor} already decided {same['mw']:g} MW of {name} in {year}, now {mw:g} MW")
+            continue
+        most, there = project.number_in("max_mw", 0), sum(float(a["mw"]) for a in mine if a["status"] != "retired")
+        if there + mw > most * (1 + 1e-9):
+            raise c.stop(f"{name} would have {there + mw:g} MW, more than max_mw {most:g}")
+        names = {str(a["asset"]) for a in assets} | {str(g["name"]) for g in tables.get("generators") or []}
+        asset = next(n for n in (name, f"{name} {year}", f"{name} {year} {actor}") if n not in names)
+        assets.append({"asset": asset, "component": "generators", "actor": actor, "status": "waiting", "mw": mw, "decided_year": year, "project": name})
+
+
+def retire(tables: Tables, step: Row, assets: list[Row], year: int) -> None:
+    """Retire whole plants now, or in the year the decision names."""
+    for c in _own_decisions(tables, step, "retire"):
+        asset = next((a for a in assets if str(a["asset"]) == str(c.row["subject"])), None)
+        if asset is None:
+            raise c.stop(f"{ASSETS} has no asset {c.row['subject']!r}")
+        if str(asset["actor"]) != str(c.row["actor"]):
+            raise c.stop(f"{c.row['actor']} does not own {asset['asset']}; {asset['actor']} does")
+        when = _year_of_decision(c, year)
+        if asset["status"] == "retired" and asset.get("retire_year") == when:
+            continue
+        if asset["status"] not in ("running", "mothballed"):
+            raise c.stop(f"{asset['asset']} is {asset['status']}; only a plant that has come online can be retired")
+        if when < year:
+            raise c.stop(f"time is {when}, before the year of the step {year}")
+        if abs(c.number_in("quantity") - float(asset["mw"])) > 1e-9 * float(asset["mw"]):
+            raise c.stop(f"quantity is {c.row['quantity']} MW, but {asset['asset']} has {asset['mw']} MW. A plant retires as a whole")
+        asset["retire_year"] = when
+        if when == year:
+            asset["status"] = "retired"
+
+
+def start_building(tables: Tables, assets: list[Row], year: int) -> list[Row]:
+    """Begin the plants whose turn it is, first decided first, within the yearly limits. Returns those that begin now."""
+    limits = [c for c in rows_of(tables, LIMITS) if in_years(c, year)]
+    for c in limits:
+        c.text("kind", _KINDS)
+        c.number_in("mw", 0)
+    projects = {str(c.row["project"]): c for c in rows_of(tables, PROJECTS)}
+
+    def project_of(a: Row) -> Cells:
+        if str(a.get("project")) not in projects:
+            raise ExchangeError(f"{ASSETS}: {a['asset']} is {a['status']}, but its project {a.get('project')!r} is not in {PROJECTS}")
+        return projects[str(a["project"])]
+
+    def counts(limit: Cells, project: Cells) -> bool:
+        column = "carrier" if limit.row["kind"] == "building" else "bus"
+        return str(limit.row["applies_to"]) in ("all", str(project.row[column]))
+
+    used = [0.0] * len(limits)
+    for a in assets:  # what already began this year, when the step is asked twice
+        if not is_blank(a.get("project")) and not is_blank(a.get("online_year")) and a["status"] != "waiting":
+            project = projects.get(str(a["project"]))
+            if project and int(a["online_year"]) - project.whole("lead_years") == year:
+                used = [u + (float(a["mw"]) if counts(x, project) else 0) for u, x in zip(used, limits)]
+    closed: set[int] = set()
+    begun = []
+    waiting = [a for a in assets if a["status"] == "waiting"]
+    for a in sorted(waiting, key=lambda a: int(a["decided_year"]) if not is_blank(a.get("decided_year")) else year):
+        project, mw = project_of(a), float(a["mw"])
+        mine = [k for k, x in enumerate(limits) if counts(x, project)]
+        full = []
+        for k in mine:
+            most = float(limits[k].row["mw"])
+            if used[k] + mw > most * (1 + 1e-9):
+                full.append(k)
+                if mw > most > 0:
+                    raise limits[k].stop(f"mw is {most:g}, less than {a['asset']} with {mw:g} MW, which could never begin")
+        if full or closed & set(mine):
+            closed |= set(full)  # nobody behind it in the same queue goes first
+            continue
+        for k in mine:
+            used[k] += mw
+        lead = project.whole("lead_years")
+        a["online_year"] = year + lead
+        a["status"] = "building" if lead else "running"
+        begun.append(a)
+    return begun
+
+
+def new_loans(asset: Row, finance: Finance, loans: list[Row], payments: list[Row]) -> None:
+    """The loans of a plant that begins now, sized at the expected price, with every payment to the end."""
+    if any(x.get("asset") == asset["asset"] for x in loans):
+        return
+    flow, s, mw, start = finance.at_expected, finance.setup, float(asset["mw"]), finance.case.start
+    assert flow is not None
+    for part in s.terms.loans:
+        if flow.drawn <= 0 or part.share <= 0:
+            continue
+        name = str(asset["asset"]) if part.name == "market" else f"{asset['asset']} {part.name}"
+        moves: list[tuple[int, float, float, float]] = []  # year, drawn, interest, repaid per MW
+        lent = flow.drawn * part.share / float(flow.spend.sum()) * flow.spend
+        before = 0.0
+        for time, cash in zip(flow.spend_times, lent):
+            if time == 0:
+                moves.append((start, float(cash), 0.0, 0.0))
+                break
+            # Lent in the middle of the year; the interest of the year is added to the loan on its last day.
+            interest = before * part.rate + float(cash) * ((1 + part.rate) ** 0.5 - 1)
+            moves.append((start + int(np.floor(time)), float(cash) + interest, interest, 0.0))
+            before += float(cash) + interest
+        own = flow.balances[part.name]
+        for t in range(part.tenor):
+            interest = part.rate * float(own[t])
+            moves.append((start + t, 0.0, interest, float(flow.services[part.name][t]) - interest))
+        rows: dict[int, Row] = {}
+        balance = 0.0
+        for when, drawn, interest, repaid in moves:
+            balance += mw * (drawn - repaid)
+            r = rows.setdefault(when, {"loan": name, "year": when, "drawn": 0.0, "interest": 0.0, "repaid": 0.0})
+            r["drawn"] += mw * drawn
+            r["interest"] += mw * interest
+            r["repaid"] += mw * repaid
+            r["balance"] = balance
+        payments += rows.values()
+        loans.append({"loan": name, "borrower": asset["actor"], "lender": s.lender if part.name == "market" else s.policy_lender, "asset": asset["asset"],
+                      "balance": 0.0, "rate": part.rate, "end_year": start + part.tenor - 1})
+
+
+def carry_loans(loans: list[Row], payments: list[Row], year: int) -> None:
+    """Payments of loans that came without any, and the balance of every loan on the first day of ``year``."""
+    known: dict[str, list[Row]] = {}
+    for r in payments:
+        known.setdefault(str(r["loan"]), []).append(r)
+    for c in (Cells(LOANS, i, x) for i, x in enumerate(loans, start=1)):
+        name, rate, end = str(c.row["loan"]), c.number_in("rate"), c.whole("end_year")
+        if name not in known:
+            left, n = c.number_in("balance", 0), end - year + 1
+            if n < 1:
+                if left > 0:
+                    raise c.stop(f"end_year is {end}, before {year}, but the balance is {left:g}")
+                continue
+            pay = left / float(((1 + rate) ** -np.arange(1.0, n + 1)).sum())
+            rows = []
+            for y in range(year, end + 1):
+                interest = rate * left
+                left = left - (pay - interest) if y < end else 0.0
+                rows.append({"loan": name, "year": y, "drawn": 0.0, "interest": interest, "repaid": pay - interest, "balance": left})
+            payments += rows
+            known[name] = rows
+        now = next((r for r in known[name] if int(r["year"]) == year), None)
+        if now is not None:
+            # Money lent on the first day counts; in a year of building (nothing repaid) it is lent during the year.
+            same_day = float(now["drawn"]) if float(now["repaid"]) else 0.0
+            c.row["balance"] = float(now["balance"]) + float(now["repaid"]) - float(now["drawn"]) + same_day
+        else:
+            earlier = [r for r in known[name] if int(r["year"]) < year]
+            c.row["balance"] = float(max(earlier, key=lambda r: int(r["year"]))["balance"]) if earlier else 0.0
+

@@ -579,11 +579,12 @@ AREAS: dict[str, Area] = {
             "studies",
             "Reliability, market and company studies",
             "Studies that ride a normal solve as options: adequacy (LOLE / EENS), reserves, outage Monte Carlo, ELCC, LMP decomposition, "
-            "price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; procurement hedging, value of flexible demand. "
+            "price formation, merchant revenue, bid strategy, PPA, ESS, company finance, stochastic, near-optimal; procurement hedging, value of flexible demand; finance of candidate projects and policies. "
             "Auction clearing with block offers, zones, reserve and settlement.",
             ("describe_studies", "get_study_result", "describe_analytics", "optimize_procurement", "value_flexible_demand", "set_auction_inputs"),
             "study adequacy reliability lole eens reserve outage monte carlo elcc lmp congestion price formation merchant bid ppa "
             "ess asset swap company finance npv irr stochastic mga near-optimal procurement hedge cvar auction clearing block bid zone settlement make-whole reserve offer 경매 클리어링 블록 호가 구역 예비력 호가 정산 "
+            "project finance wacc needed price subsidy guarantee interest support policy comparison 정책 비교 필요단가 보조금 보증 "
             "신뢰도 예비력 공급 충분성 조달 시장 연구 분석",
             (
                 (
@@ -620,6 +621,10 @@ AREAS: dict[str, Area] = {
                 (
                     "hedge power procurement",
                     ("optimize_procurement",),
+                ),
+                (
+                    "how a policy changes WACC and needed price of a project",
+                    ("get_sheet_page(sheet=RAGNAROK_SimProjects)", "get_project_finance", "compare_project_policies"),
                 ),
                 (
                     "value of flexible demand",
@@ -809,6 +814,15 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_Pathway": ("pathway set-up of a stored run", ("get_run_settings", "set_run_settings")),
     "RAGNAROK_PathwayPeriods": ("its investment periods", ("get_run_settings", "set_run_settings")),
     "RAGNAROK_Rolling": ("rolling set-up of a stored run", ("get_run_settings", "set_run_settings")),
+    "RAGNAROK_SimActors": ("market simulation: who decides, and its type", ("get_sheet_page", "edit_sheet", "get_project_finance")),
+    "RAGNAROK_SimProjects": ("market simulation: candidate projects with their own costs", ("get_sheet_page", "edit_sheet", "get_project_finance")),
+    "RAGNAROK_SimFinance": ("market simulation: loan, tax and return of equity", ("get_sheet_page", "edit_sheet", "get_project_finance")),
+    "RAGNAROK_SimContracts": ("market simulation: tariffs, PPAs, CfDs, capacity contracts", ("get_sheet_page", "edit_sheet", "get_project_finance")),
+    "RAGNAROK_SimPolicies": ("market simulation: policies, a row per instrument", ("get_sheet_page", "edit_sheet", "compare_project_policies")),
+    "RAGNAROK_SimMarket": ("market simulation: rules of the market", ("get_sheet_page", "edit_sheet", "get_project_finance")),
+    "RAGNAROK_SimOutlooks": ("market simulation: how a project looks at the price of its first year", ("get_sheet_page", "edit_sheet", "get_project_finance")),
+    "RAGNAROK_SimOutlookValues": ("market simulation: stated prices and sales by year", ("get_sheet_page", "edit_sheet", "get_project_finance")),
+    "RAGNAROK_SimBuildLimits": ("market simulation: MW that may begin building per year, by carrier or bus", ("get_sheet_page", "edit_sheet")),
 }
 
 

@@ -441,6 +441,13 @@ class RagnarokClient:
             },
         )
 
+    # ── market simulation: finance of candidate projects ───────────────────────
+    async def project_finance(self, req: dict[str, Any]) -> Any:
+        return await self._post("/api/market/project-finance", {"sessionId": self.session_id, **req})
+
+    async def compare_project_policies(self, req: dict[str, Any]) -> Any:
+        return await self._post("/api/market/project-finance/compare", {"sessionId": self.session_id, **req})
+
     # ── procurement optimizer (CVaR-constrained hedging mix) ───────────────────
     async def flexibility_value(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/procurement/flexibility", req)
