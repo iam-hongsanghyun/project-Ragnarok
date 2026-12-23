@@ -215,7 +215,10 @@ def test_the_stages_are_kept_in_the_project_and_a_run_of_one_stage_says_so(clien
     assert client.post("/api/market/settings", json={"sessionId": SID, "settings": {"stages": {"LT": "on"}}}).status_code == 422
     client.post("/api/market/settings", json={"sessionId": SID, "settings": {"fromYear": 2030, "toYear": 2030, "stages": {"LT": "optimise", "ST": "off"}}})
     refused = client.post("/api/market/runs", json={"sessionId": SID})
-    assert refused.status_code == 422 and "LT is set to optimise, which is not connected yet" in refused.text
+    assert refused.status_code == 422 and "RAGNAROK_SimBaseline" not in refused.text and "seed is not set" in refused.text  # for the simulated MT
+    client.post("/api/market/settings", json={"sessionId": SID, "settings": {"stages": {"MT": "optimise"}}})
+    refused = client.post("/api/market/runs", json={"sessionId": SID})
+    assert refused.status_code == 422 and "RAGNAROK_SimBaseline" in refused.text and "seed" not in refused.text  # what the solve of LT needs
     now = client.post("/api/market/settings", json={"sessionId": SID, "settings": {"stages": {"LT": "off", "MT": "off"}}}).json()
     assert (now["stages"], now["missing"]) == ({"LT": "off", "PASA": "simulate", "MT": "off", "ST": "off"}, [])
 

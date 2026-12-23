@@ -2034,13 +2034,14 @@ optimised ST with windows of a day give the same dispatch and cost, with a unit 
 ## Market clock
 
 Code: `backend/app/market/market_clock/`, use of demands in `backend/app/market/exchange/demands.py`. Tables: [market-exchange.md](market-exchange.md).
-Tests: `backend/tests/test_market_clock.py`, `test_market_runs.py`, `test_market_stages.py`, `test_market_timing.py`.
+Tests: `backend/tests/test_market_clock.py`, `test_market_runs.py`, `test_market_stages.py`, `test_market_timing.py`,
+`test_market_stage_mix.py` (all 81 ways to set the stages), `test_market_stage_mix_values.py`.
 
 When nothing else is set, a year $y$ is one LT step, one MT step per month that has simulated days, one ST step per simulated day, and its closing. The step numbers of a plan are
 fixed by the settings alone.
 
-**Stages.** The project setting `stages` gives each of LT, PASA, MT and ST one of `off`, `optimise` and `simulate`, in any combination; one that is not stated is simulated. The clock runs those that are simulated;
-`optimise` is not connected in it yet, and the input check says so. "Runs" below means simulated. Within a year the order never changes:
+**Stages.** The project setting `stages` gives each of LT, PASA, MT and ST one of `off`, `optimise` and `simulate`, in any combination; one that is not stated is simulated. The clock runs every stage that is not off.
+"Runs" below means either; what an optimised stage does in its step is [below](#optimised-stages-in-the-clock). Within a year the order never changes:
 
 | Step of a year | When | What it does |
 |---|---|---|
@@ -2053,6 +2054,20 @@ fixed by the settings alone.
 
 A month and a day have the same number whichever other stages run, in either order and at every interval, so the seed of a day is the same with and without LT, PASA or MT. A step of several months or
 days has the number of its first one.
+
+<a id="optimised-stages-in-the-clock"></a>
+**Optimised stages in the clock** (`optimised.py`; the solves are [above](#optimised-stages-in-a-run-of-the-market)). The step asks nobody, so the run needs no seed, no source of decisions and no company rules for it.
+
+| Stage | What its step does | Timing |
+|---|---|---|
+| LT | `lt` in the place of the actors, with the sheets of all years; its decisions are checked and carried out by finance as those of companies are. With `every` = $n$ it decides $n$ years, and the decisions for a later year wait and are carried out when that year begins. `ltPlan`: `yearly` or `whole`; not stated, `whole` when `order` is `once` | `ahead` has no effect: it looks to `last_year` of `RAGNAROK_SimBaseline`. `hours`: time steps of the solve |
+| PASA | at the begin of each year (after LT, or in a step of its own) `pasa` places the maintenance; MT and ST have these outages. After MT it only looks at what is short | a whole year; `every` and `ahead` have no effect |
+| MT | `mt` plans storage and the limits over a longer time; the days that follow, simulated or optimised, hold to the plan. The project's own `RAGNAROK_ChainPaths` are not read | `ahead`: how far the plan reaches. It must cover what ST looks at |
+| ST | the days of the step are one solve, `st`, with the look-ahead of the step; `settle` pays | `every`: days solved together |
+
+A shortage after an optimised LT or MT is reported and nobody is asked about it. An expected price is needed only to size a loan. A need of maintenance (`maintainable`) is placed by an optimised PASA only;
+without one it is left out of the run, and the check says so. The check refuses, with the reason, `payment_rule` `as_offered` and a market rule that changes inside a step with an optimised ST, inflow scenarios with an
+optimised MT, a `last_year` before the last year that a `whole` plan decides, and a plan of MT that ends before the time ST looks at.
 
 A stage that is off gives nothing. What the later ones take in its place:
 

@@ -148,17 +148,20 @@ def _reserve(stated: dict[str, tuple[Any, str]]) -> dict[str, Any]:
     return out
 
 
-def read(rows: list[Row], day: pd.Timestamp) -> Market:
-    """The rules on ``day``. Names of other parts of the simulation (settlement) are left alone."""
+def read(rows: list[Row], day: pd.Timestamp, priced: bool = True) -> Market:
+    """The rules on ``day``. Names of other parts of the simulation (settlement) are left alone.
+
+    ``priced``: prices are made, so ``price_rule`` must be stated. A plan of the outages or of the use of storage makes none.
+    """
     stated = in_force(rows, day)
 
     def get(name: str) -> tuple[Any, str] | None:
         entry(name)  # a name no user is shown must not be read
         return stated.get(name)
 
-    if (rule := get("price_rule")) is None:
+    if (rule := get("price_rule")) is None and priced:
         raise ExchangeError(f"{SHEET}: price_rule is not stated for {day.date()}")
-    found: dict[str, Any] = {"price_rule": _word(*rule, choices("price_rule"))}
+    found: dict[str, Any] = {"price_rule": "" if rule is None else _word(*rule, choices("price_rule"))}
     if v := get("offer_rule"):
         found["offer_rule"] = _word(*v, choices("offer_rule"))
     if v := get("payment_rule"):

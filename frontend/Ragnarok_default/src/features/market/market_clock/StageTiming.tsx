@@ -20,12 +20,22 @@ const HOURS: Record<Stage, string> = {
   MT: 'Used by the PASA of the month.',
   ST: 'Used by demand, dispatch, prices and payments.',
 };
+/** What is different when the stage is optimised. */
+const SOLVED: Partial<Record<Stage, Partial<Record<keyof Timing, string>>>> = {
+  MT: { ahead: 'The plan reaches these months too. It must reach as far as the last day before the next MT looks.', hours: 'The plan is made on these steps.' },
+  LT: { hours: 'LT is solved on these steps, and finance and PASA of the year use them.' },
+  ST: { every: 'Blank: every day. These days are solved together.' },
+};
 
 export function StageTiming({ stage, settings, onChange }: { stage: Stage; settings: MarketSettings; onChange: (s: MarketSettings) => void }) {
   const timing = settings.timing?.[stage] ?? {};
   const set = (patch: Timing) => onChange({ ...settings, timing: { ...settings.timing, [stage]: { ...timing, ...patch } } });
   // PASA looks at the end of an LT or MT step, so it has an interval of its own only without them.
   const after = stage === 'PASA' ? (['LT', 'MT'] as const).filter((s) => wayOf(settings.stages, s) !== 'off') : [];
+  const solved = wayOf(settings.stages, stage) === 'optimise';
+  const said = (key: keyof Timing, about: string) => (solved && SOLVED[stage]?.[key]) || about;
+  // An optimised PASA takes a whole year at its begin, and an optimised LT looks to the last year of its own settings.
+  const wholeYear = solved && stage === 'PASA';
   const field = (key: keyof Timing, label: string, about: string) => (
     <tr>
       <td>{label}</td>
@@ -36,12 +46,13 @@ export function StageTiming({ stage, settings, onChange }: { stage: Stage; setti
   );
   return (
     <>
-      {after.length > 0 && <p className="msim-note">PASA checks after each decision of {after.join(' and ')}, so how often and how far it looks is stated there.</p>}
+      {wholeYear && <p className="msim-note">PASA places the maintenance of a whole year when the year begins.{after.length > 0 ? ' It checks again after each decision of MT, if MT runs.' : ''}</p>}
+      {!wholeYear && after.length > 0 && <p className="msim-note">PASA checks after each decision of {after.join(' and ')}, so how often and how far it looks is stated there.</p>}
       <table className="msim-table msim-table--narrow">
         <tbody>
-          {after.length === 0 && field('every', 'Decides every', EVERY[stage])}
-          {after.length === 0 && field('ahead', 'Looks further ahead', `${AHEAD[stage]} Blank: no further.`)}
-          {field('hours', 'Time step', `${HOURS[stage]} ${stage === 'PASA' ? '' : 'Blank: the snapshots of the project. '}Longer steps take the mean, so energy stays and peaks get lower.`)}
+          {!wholeYear && after.length === 0 && field('every', 'Decides every', said('every', EVERY[stage]))}
+          {!wholeYear && after.length === 0 && !(solved && stage === 'LT') && field('ahead', 'Looks further ahead', `${said('ahead', AHEAD[stage])} Blank: no further.`)}
+          {field('hours', 'Time step', `${said('hours', HOURS[stage])} ${stage === 'PASA' ? '' : 'Blank: the snapshots of the project. '}Longer steps take the mean, so energy stays and peaks get lower.`)}
         </tbody>
       </table>
       {stage === 'LT' && (timing.every ?? 1) > 1 && <RunYears every={timing.every ?? 1} years={settings.years ?? []} onChange={(years) => onChange({ ...settings, years: years.length ? years : undefined })} />}

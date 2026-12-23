@@ -68,7 +68,7 @@ def _place(tables: Tables, step: Row, window: Window, settings: Any, year: int) 
         for series in [k for k in model if k.startswith(f"{sheet}-") and not k.endswith("-pw")]:
             model[series] = [{k: v for k, v in r.items() if k in names or k == "snapshot"} for r in model[series]]
     options: dict[str, Any] = {}
-    if reserve := day_rules.read(tables.get("RAGNAROK_SimMarket") or [], window.day[0]).reserve:
+    if reserve := day_rules.read(tables.get("RAGNAROK_SimMarket") or [], window.day[0], priced=False).reserve:
         options["reserveConfig"] = reserve
     before = {_key(o.row()) for o in schedule.read(model)}
     try:

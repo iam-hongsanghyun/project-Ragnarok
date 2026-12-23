@@ -136,7 +136,7 @@ describe('settings', () => {
     expect(stored().fromYear).toBeUndefined();
     await click(button(view.container, 'Check inputs'));
     expect(last('/check').body?.settings).toEqual({
-      stages: null, order: null, timing: null, years: null,
+      stages: null, order: null, ltPlan: null, timing: null, years: null,
       fromYear: null, toYear: null, days: 'periods', periods: [{ from: '01-01', weight: 182.5 }], seriesYear: null, policy: 'loans', policies: null, seed: 0, actors: null,
     });
     expect(view.container.textContent).toContain('seed: is not set');
@@ -152,7 +152,8 @@ describe('settings', () => {
     expect(stored()).toEqual({ days: 'all', stages: { ST: 'off' } });
     await setValue(field('LT'), 'optimise');
     await setValue(field('MT'), 'off');
-    expect(field('Decisions from')).not.toBeNull();
+    // Nobody decides in an optimised LT, and PASA asks nobody.
+    expect(field('Decisions from')).toBeNull();
     await click(button(view.container, 'Check inputs'));
     expect(last('/check').body?.settings).toMatchObject({ stages: { LT: 'optimise', MT: 'off', ST: 'off' }, days: 'all' });
     await setValue(field('LT'), 'off');
@@ -217,18 +218,24 @@ describe('tabs', () => {
     expect(cardsOf('run', off).map((c) => c.id)).toEqual(['side-by-side', 'three-ways', 'years', 'adequacy', 'months', 'prices', 'dispatch', 'decisions', 'statement']);
   });
 
-  it('shows the years between two decisions on the tab of LT, and that a stage cannot be optimised yet', async () => {
+  it('shows the years between two decisions on the tab of LT, and what is different when it is optimised', async () => {
     window.localStorage.setItem(MARKET_SETTINGS_KEY, JSON.stringify({ stages: { LT: 'optimise' } }));
     await show();
     await go('LT');
-    expect(view.container.textContent).toContain('LT is set to optimise, which is not connected yet');
+    expect(view.container.textContent).toContain('no company decides in it');
+    expect(cards()).not.toContain('lt-rules');
+    expect(cards()).toContain('capacity-limits');
+    expect(field('LT: Looks further ahead')).toBeNull();
+    expect(field('Solve the years')?.value).toBe('yearly');
+    await setValue(field('Solve the years'), 'whole');
+    expect(stored().ltPlan).toBe('whole');
     expect(button(view.container, 'Add year')).toBeNull();
     await setValue(field('LT: Decides every'), '5');
     await click(button(view.container, 'Add year'));
     await setValue(field('Run year 1: year'), '1');
     await setValue(field('Run year 1: stands for'), '4');
     expect(view.container.textContent).toContain('together they stand for 4 of 5 years');
-    expect(stored()).toEqual({ stages: { LT: 'optimise' }, timing: { LT: { every: 5 } }, years: [{ year: 1, standsFor: 4 }] });
+    expect(stored()).toEqual({ stages: { LT: 'optimise' }, ltPlan: 'whole', timing: { LT: { every: 5 } }, years: [{ year: 1, standsFor: 4 }] });
     await click(button(view.container.querySelector('[data-tab="LT"]') as HTMLElement, 'Remove'));
     expect(stored().years).toBeUndefined();
   });

@@ -18,7 +18,8 @@ There are no offers and there is no second dispatch without the grid. Their colu
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import math
+from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -51,7 +52,7 @@ def st(tables: Tables, step: Row, window_hours: float | None, lookahead_hours: f
     Args:
         tables: the project's sheets, the states, the demand and the decisions that stand (outages, use, sold reductions). Offers are not read.
         step: any stretch of time under one set of market rules.
-        window_hours: hours that one window decides (h); ``None`` = a calendar month.
+        window_hours: hours that one window decides (h); ``None`` = a calendar month, ``math.inf`` = the whole step.
         lookahead_hours: hours that a window also solves and does not keep (h), beyond the end of the step for the last ones.
         settings: settings of the chain by name for following a plan of MT, over those of the project.
 
@@ -64,7 +65,7 @@ def st(tables: Tables, step: Row, window_hours: float | None, lookahead_hours: f
     for name in (x for x in day.READS if x in definitions()):
         check(name, tables.get(name) or [])
     window = of_step(tables, step, lookahead_hours)
-    market = _market(tables, window)
+    market = market_of(tables, window.day)
     values = chain_values(tables, settings)
     plain = {**tables, "decisions": [d for d in tables.get("decisions") or [] if d["kind"] != "offer"]}
     s = build(plain, step, market, window, period=True)
@@ -95,16 +96,16 @@ def st(tables: Tables, step: Row, window_hours: float | None, lookahead_hours: f
     for c, columns in began.items():
         n.components[c].static[list(columns)] = columns
     out["state_operation"] = day._state(s, tables, whole)
-    texts = [*policy.notes(tables, step, "ST"), *s.notes, "Least-cost operation: no offers were read, and there is no schedule without the grid to compare with."]
+    texts = [*policy.notes(tables, step, "ST"), *s.notes[s.told:], "Least-cost operation: no offers were read, and there is no schedule without the grid to compare with."]
     for name, rows in out.items():
         check(name, rows)
     return {**out, "state_memory": notes.rows("ST", step, texts)}
 
 
-def _market(tables: Tables, window: Window) -> day_rules.Market:
-    """The rules of the period, which must be the same on every day of it."""
+def market_of(tables: Tables, times: Iterable[pd.Timestamp]) -> day_rules.Market:
+    """The rules of a period, which must be the same on every day of it."""
     rows = tables.get("RAGNAROK_SimMarket") or []
-    days = list(dict.fromkeys(window.day.normalize()))
+    days = list(dict.fromkeys(t.normalize() for t in times))
     market = day_rules.read(rows, days[0])
     for at in days[1:]:
         if day_rules.read(rows, at) != market:
@@ -116,6 +117,8 @@ def _market(tables: Tables, window: Window) -> day_rules.Market:
 
 def _windows(window: Window, window_hours: float | None, lookahead_hours: float) -> list[tuple[int, int, int]]:
     """The windows of the chain on the rows of the step: first row, end of what is kept, end of what is solved."""
+    if window_hours == math.inf:
+        return [(0, window.days, len(window.times))]
     length = window.hours
     if lookahead_hours < 0 or (window_hours is not None and window_hours <= 0):
         raise ExchangeError("ST: the window must be longer than 0 h, and the look-ahead 0 h or more")

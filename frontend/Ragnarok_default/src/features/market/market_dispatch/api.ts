@@ -2,9 +2,9 @@
 import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 import { API_BASE } from 'lib/constants';
 
-/** MW of an asset in one hour: without the grid (`market_mw`) and with it (`mw`). Charging is below 0. */
+/** MW of an asset in one hour: without the grid (`market_mw`, not there for an optimised ST) and with it (`mw`). Charging is below 0. */
 export interface DispatchRow {
-  asset: string; snapshot: string; market_mw: number; mw: number; available_mw?: number; cost?: number; commitment_cost?: number; rule?: string | null;
+  asset: string; snapshot: string; market_mw?: number | null; mw: number; available_mw?: number; cost?: number; commitment_cost?: number; rule?: string | null;
   /** The price it was dispatched by (currency/MWh) and the MW it offered. */
   offer_price?: number; offer_mw?: number;
   /** MW it could give and did not sell: for its price, or for the grid. */

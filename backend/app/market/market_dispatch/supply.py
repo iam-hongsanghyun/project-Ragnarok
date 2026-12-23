@@ -106,6 +106,8 @@ class Supply:
     on_cost: dict[str, pd.DataFrame] = field(default_factory=dict)
     #: Limits over more than the day that it holds by a plan.
     limits: list[limits.Limit] = field(default_factory=list)
+    #: How many of the notes are about the building of the network and not about the market.
+    told: int = 0
 
     def dense(self, component: str, attr: str) -> pd.DataFrame:
         """An input of a component on the solved rows."""
@@ -533,7 +535,7 @@ def build(tables: Tables, step: Row, market: Market, window: Window, *, period: 
         n, notes = build_network(model, {}, options)
     except HTTPException as exc:
         raise ExchangeError(str(exc.detail)) from exc
-    ctx.network, ctx.notes = n, notes
+    ctx.network, ctx.notes, told = n, notes, len(notes)
     _refuse(n, tables)
     try:
         held = limits.follow(n, model, tables, step, window, notes, period=period)
@@ -545,7 +547,7 @@ def build(tables: Tables, step: Row, market: Market, window: Window, *, period: 
     for name, parts in series.items():
         for attr, values in parts.items():
             _put(n, "generators", attr, name, values, sns)
-    s = Supply(n, window, sns, model, ctx, lambda *_: None, electric, pd.DataFrame(), whose, notes, limits=held)
+    s = Supply(n, window, sns, model, ctx, lambda *_: None, electric, pd.DataFrame(), whose, notes, limits=held, told=told)
     listed = {("generators", g) for g in s.generators} | {(c, str(x)) for c in ("storage_units", "stores") for x in n.components[c].static.index}
     if missing := [k for k in unlisted if k in listed]:
         raise ExchangeError(f"state_assets: no row for {missing[0][1]} ({missing[0][0]}, row {unlisted[missing[0]]})")

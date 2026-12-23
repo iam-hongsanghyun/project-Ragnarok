@@ -63,6 +63,11 @@ def runs_in(step: Row, stage: str) -> bool:
     return is_blank(said) or stage in [s.strip() for s in str(said).split(",")]
 
 
+def is_optimised(step: Row, stage: str) -> bool:
+    """Whether a stage of the run is solved for the least cost of the system, so nobody decides in it."""
+    return stage in [s.strip() for s in str(step.get("optimised") or "").split(",")]
+
+
 def hours_in_year(year: int) -> int:
     """8760, or 8784 in a leap year."""
     return 8784 if calendar.isleap(year) else 8760

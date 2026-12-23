@@ -152,7 +152,7 @@ export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps
         <div key={t} className="msim-scroll" data-tab={t} style={t === tab ? undefined : { display: 'none' }}>
           {t === 'run' && first}
           {t !== 'run' && t !== 'policies' && <StageHead stage={t} settings={settings} onChange={setSettings} />}
-          {cardsOf(t, there).map((c) => c.place === 'inputs' && (
+          {cardsOf(t, there).map((c) => c.place === 'inputs' && (!c.asks || wayOf(settings.stages, c.asks) === 'simulate') && (
             <section key={c.id} className="msim-section" aria-label={c.title}><h4>{c.title}</h4><c.Card {...inputs} /></section>
           ))}
           {t !== 'policies' && (
@@ -168,10 +168,26 @@ function StageHead({ stage, settings, onChange }: { stage: Stage; settings: Mark
   return (
     <section className="msim-section" aria-label={`When ${stage} decides`}>
       <h4>When {stage} decides</h4>
-      {wayOf(settings.stages, stage) === 'optimise' && <p className="msim-warning" role="status">{stage} is set to optimise, which is not connected yet: a run does not start until it is simulated or off.</p>}
+      {wayOf(settings.stages, stage) === 'optimise' && <p className="msim-note">{stage} is optimised: it is solved for the least cost of the whole system, and no company decides in it.</p>}
+      {stage === 'LT' && wayOf(settings.stages, 'LT') === 'optimise' && <LtPlan settings={settings} onChange={onChange} />}
       <StageTiming stage={stage} settings={settings} onChange={onChange} />
       {stage === 'ST' && <RunDays settings={settings} onChange={onChange} />}
     </section>
+  );
+}
+
+/** How an optimised LT looks at the years. Until it is chosen it follows the order of the years. */
+function LtPlan({ settings, onChange }: { settings: MarketSettings; onChange: (s: MarketSettings) => void }) {
+  return (
+    <>
+      <label className="msim-field"><span>Solve the years</span>
+        <select aria-label="Solve the years" value={settings.ltPlan ?? (settings.order === 'once' ? 'whole' : 'yearly')} onChange={(e) => onChange({ ...settings, ltPlan: e.target.value as MarketSettings['ltPlan'] })}>
+          <option value="yearly">At every LT, with what is known then</option>
+          <option value="whole">All together, in the first LT</option>
+        </select>
+      </label>
+      <p className="msim-note">The hours it solves, its last year, whether plants may close and the discount rate are in the sheet RAGNAROK_SimBaseline. Check inputs names what is missing.</p>
+    </>
   );
 }
 

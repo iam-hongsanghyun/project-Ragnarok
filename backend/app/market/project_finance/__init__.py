@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 
 from ..exchange import Row, Tables, is_blank
-from ..exchange.lookups import runs_in
+from ..exchange.lookups import is_optimised, runs_in
 from .assets import (
     ASSETS,
     LOANS,
@@ -136,7 +136,7 @@ def run(tables: Tables, step: Row) -> Tables:
                 seen.append({"actor": actor, "name": "buildable_mw", "item": name, "time": year, "value": 0, "unit": "MW"})
                 numbers.append({"time": year, "project": name, "actor": actor, "start_year": year + p.whole("lead_years"), "mw": left, "note": str(why)})
                 continue
-            if f.expected is None and runs_in(step, "ST"):
+            if f.expected is None and _is_read(step):
                 raise p.stop("RAGNAROK_SimOutlooks has no row for it, so it has no expected price")
             seen += [{"actor": actor, "name": n, "item": name, "time": f.case.start, "value": v, "unit": u} for n, v, u in (
                 ("needed_price", f.needed, "currency/MWh"), ("expected_price", f.expected, "currency/MWh"), ("buildable_mw", left, "MW")) if v is not None]
@@ -147,12 +147,17 @@ def run(tables: Tables, step: Row) -> Tables:
     return {"seen": seen, "project_finance": numbers, ASSETS: assets, LOANS: loans, PAYMENTS: payments}
 
 
+def _is_read(step: Row) -> bool:
+    """Whether companies decide by the expected price, which ST can give."""
+    return runs_in(step, "ST") and not is_optimised(step, "LT")
+
+
 def _worked_out(case: Case, history: History, date: str, step: Row) -> tuple[Finance, NoPrice | None]:
-    """The finance of a project, and why it has no expected price: only a run without ST may go on without one."""
+    """The finance of a project, and why it has no expected price: only where nobody decides by it, or without ST, may a run go on without one."""
     try:
         return work_out(case, history, date), None
     except NoPrice as why:
-        if runs_in(step, "ST"):
+        if _is_read(step):
             raise
         return work_out(case, history, date, expect=False), why
 

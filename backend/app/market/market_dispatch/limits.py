@@ -189,6 +189,8 @@ def follow(n: Any, model: dict[str, Any], tables: Tables, step: Row, window: Win
         raise ExchangeError("step: weight must be above 0 where the step holds a limit over a longer time")
     last = paths.end_instants(window.all_times[window.taken])[-1]  # of the network: a row more than is solved
     solved = window.all_times[window.end] if window.end < len(window.all_times) else last
+    rows_to = window.all_times[: window.end]  # after a gap between the days of a project there is nothing to plan
+    reach = min(solved, paths.end_instants(rows_to)[-1]) if len(rows_to) > 1 else solved
     out, kept, day_rows = [], [], []
     silent = [b for b in known if b.name not in plans]
     if silent and period:
@@ -212,8 +214,8 @@ def follow(n: Any, model: dict[str, Any], tables: Tables, step: Row, window: Win
         for i, (start, until) in enumerate(periods(b, begins, last)):
             if start >= solved:
                 continue
-            if ends < min(until, solved):
-                raise ExchangeError(f"{paths.SHEET}: the plan of {name} ends at {ends}, and the step looks at the time to {min(until, solved)}. "
+            if ends < min(until, reach):
+                raise ExchangeError(f"{paths.SHEET}: the plan of {name} ends at {ends}, and the step looks at the time to {min(until, reach)}. "
                                     "MT must look as far ahead as the last step that follows its plan")
             before = used(tables, name, begins) if start <= begins else 0.0
             left = (whole(b, n, window, start, until) - before) / weight

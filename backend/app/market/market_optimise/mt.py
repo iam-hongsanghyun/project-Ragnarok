@@ -65,11 +65,8 @@ def mt(tables: Tables, step: Row, lookahead_hours: float, settings: Mapping[str,
         ExchangeError: a value is missing or wrong, or no plan keeps the limits.
     """
     window = of_step(tables, step, lookahead_hours)
-    market = day_rules.read(tables.get("RAGNAROK_SimMarket") or [], window.day[0])
-    values = chain_values(tables, settings)
-    asked = chain_settings.to_settings(values)
-    if asked.inflow_scenarios != "off":
-        raise ExchangeError(f"Chain settings: inflowScenarios is {asked.inflow_scenarios!r}. MT within the market run plans with the inflow of the model only; set it to off")
+    market = day_rules.read(tables.get("RAGNAROK_SimMarket") or [], window.day[0], priced=False)
+    values, asked = chosen(tables, settings)
     texts = policy.notes(tables, step, "MT")
     model, state = solved(tables, step, window, idle=True)
     limits.add_sheets(tables, model, None)
@@ -110,6 +107,15 @@ def mt(tables: Tables, step: Row, lookahead_hours: float, settings: Mapping[str,
         texts.append(f"The plan does not hold these sheets, and neither do the days: {', '.join(out)}.")
     texts += [f"No plan for {x}." for x in made["leftOut"]]
     return {paths.SHEET: _rows(made["rows"], parts, asked), "state_memory": notes.rows("MT", step, texts)}
+
+
+def chosen(tables: Tables, settings: Mapping[str, Any] | None = None) -> tuple[dict[str, Any], paths.Settings]:
+    """The settings of the chain a plan is made with. One that a run of the market cannot follow stops."""
+    values = chain_values(tables, settings)
+    asked = chain_settings.to_settings(values)
+    if asked.inflow_scenarios != "off":
+        raise ExchangeError(f"Chain settings: inflowScenarios is {asked.inflow_scenarios!r}. MT within the market run plans with the inflow of the model only; set it to off")
+    return values, asked
 
 
 def _listed(n: Any, model: dict[str, Any], state: list[Row]) -> None:

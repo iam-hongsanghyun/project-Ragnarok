@@ -58,9 +58,9 @@ interface Props { settings: MarketSettings; onChange: (s: MarketSettings) => voi
 export function RunSettings({ settings, onChange, policies, connected }: Props) {
   const set = (patch: MarketSettings) => onChange({ ...settings, ...patch });
   const sources = Object.keys(connected ?? {}).filter((k) => k.startsWith('actors.') && connected?.[k]).map((k) => k.slice('actors.'.length));
-  // A stage that is to be optimised keeps its fields: they are asked for again once it is simulated.
   const on = STAGES.filter((s) => wayOf(settings.stages, s) !== 'off');
-  const decides = on.some((s) => s !== 'PASA');
+  // Nobody decides in a stage that is optimised, so a run of such stages needs no source of decisions and no seed.
+  const decides = on.some((s) => s !== 'PASA' && wayOf(settings.stages, s) === 'simulate');
   const withNow = (choices: string[], now: string | undefined) => (now && !choices.includes(now) ? [...choices, now] : choices);
   return (
     <>
