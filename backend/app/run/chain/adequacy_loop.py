@@ -134,6 +134,7 @@ class System:
                 if share > 0 and bool(row.get("active", True)) and not skip:
                     shares[component, str(name)] = share
                     self.per_mw[component, str(name)] = share * limit[name].to_numpy(dtype=float)
+        self._shares = shares
         ms.apply_to_network(n, model, [])
         start, end = ms.spans(n.snapshots)
         self.network, self.settings = n, settings
@@ -177,6 +178,14 @@ class System:
             return str(row["bus"])
         ports = {"bus1": 1.0} if component == "links" else {c: maintenance._number(row.get(f"rate{c[3:]}"), 0.0) for c in row.index if c.startswith("bus") and c[3:].isdigit()}
         return str(row[max((c for c in ports if row[c] in electric), key=lambda c: ports[c])])
+
+    def planned(self) -> Shortfall:
+        """The shortfall by region when nothing fails: one sample, with planned outages, storage and reserve. Needs regions; :attr:`regions` tells how many cuts it takes."""
+        assert self.regions is not None
+        self._by_region = self._given(self._shares, [{}])
+        self._ties = self.regions.capacities({}, 1)
+        self._cuts = self._all_cuts(self._ties)
+        return self._measure(detail=True)
 
     def _ties_up(self, given: list[dict[tuple[str, str], np.ndarray]] | None, samples: int) -> dict[tuple[str, str], np.ndarray]:
         """Share of each link between regions that is up in every sample, ``(component, name) -> (N, T)``, for those that can fail."""

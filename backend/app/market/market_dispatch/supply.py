@@ -443,8 +443,11 @@ def _refuse(n: pypsa.Network, tables: Tables) -> None:
         raise ExchangeError(f"{curves[0]}: a cost or efficiency curve is not possible here, because the market price is the cost of a unit and must be one number")
 
 
-def build(tables: Tables, step: Row, market: Market, window: Window) -> Supply:
-    """The network of the day, ready to be written as a problem."""
+def sheets_of(tables: Tables, step: Row, window: Window) -> tuple[dict[str, Any], list[Row], Demand]:
+    """The project's sheets for a stretch of time: sizes and what runs from ``state_assets``, planned outages and the load of each bus in them.
+
+    A plant without a row in ``state_assets`` keeps the number of its row in ``_unlisted``. Also returns the rows of ``state_assets`` and the demand.
+    """
     model = _own(tables)
     for sheet in [k for k in model if "-" in k and not k.startswith("RAGNAROK_") and not k.endswith("-pw")]:
         if model[sheet]:
@@ -454,17 +457,23 @@ def build(tables: Tables, step: Row, market: Market, window: Window) -> Supply:
         model[paths.SHEET] = _plans(model[paths.SHEET])
     demand = Demand(tables, step, window)
     state = _assets(tables, model, window)
-    unlisted = {(sheet, str(r["name"])): r.pop("_unlisted") for sheet in PLANTS for r in model.get(sheet) or [] if "_unlisted" in r}
     model[maintenance_schedule.SHEET] = [*(model.get(maintenance_schedule.SHEET) or []), *_outages(tables, window, state)]
-    rows, series, whose = _reductions(tables, step, window, demand, market)
-    model["generators"] = [*(model.get("generators") or []), *rows]
     skip = window.first - window.taken.start
     behind = (window.taken.stop - window.taken.start) - skip - len(window.times)
     load = {f"load {bus}": (bus, np.pad(mw, (skip, behind), mode="edge")) for bus, mw in demand.by_bus().items()}
     labels = window.labels[window.taken]
     model["loads"] = [{"name": name, "bus": bus} for name, (bus, _) in load.items()]
     model["loads-p_set"] = [{"snapshot": t, **{name: float(mw[i]) for name, (_, mw) in load.items()}} for i, t in enumerate(labels)] if load else []
+    return model, state, demand
 
+
+def build(tables: Tables, step: Row, market: Market, window: Window) -> Supply:
+    """The network of the day, ready to be written as a problem."""
+    model, state, demand = sheets_of(tables, step, window)
+    unlisted = {(sheet, str(r["name"])): r.pop("_unlisted") for sheet in PLANTS for r in model.get(sheet) or [] if "_unlisted" in r}
+    rows, series, whose = _reductions(tables, step, window, demand, market)
+    model["generators"] = [*(model.get("generators") or []), *rows]
+    skip = window.first - window.taken.start
     size = window.end - window.first
     options: dict[str, Any] = {"rollingConfig": {"enabled": True, "horizonSnapshots": size, "overlapSnapshots": size - window.days}}
     if market.shortage_value is not None:

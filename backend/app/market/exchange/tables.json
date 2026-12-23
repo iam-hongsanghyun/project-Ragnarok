@@ -1652,6 +1652,60 @@
   ]
  },
  {
+  "name": "pasa",
+  "part": "result",
+  "row": "한 지역의 한 달. PASA가 본 달은 부족이 없어도 적는다",
+  "key": [
+   "asked",
+   "time",
+   "item"
+  ],
+  "columns": [
+   {
+    "name": "asked",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "1: 모두의 결정 뒤. 2: 부족해서 시장운영자에게 다시 물은 뒤"
+   },
+   {
+    "name": "time",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "달 (`2031-01`)"
+   },
+   {
+    "name": "item",
+    "unit": "-",
+    "need": "no",
+    "meaning": "지역. `pasa_region_column`이나 `pasa_regions`가 없으면 모선"
+   },
+   {
+    "name": "value",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "그 달에 가장 모자란 시각의 부족. 0이면 모자라지 않는다"
+   },
+   {
+    "name": "mwh",
+    "unit": "MWh",
+    "need": "no",
+    "meaning": "그 달의 시각들을 더한 부족. 시각의 길이만 곱하고, 하루가 며칠을 대신하는지는 곱하지 않는다"
+   },
+   {
+    "name": "snapshot",
+    "unit": "-",
+    "need": "no",
+    "meaning": "가장 모자란 시각"
+   },
+   {
+    "name": "limits",
+    "unit": "-",
+    "need": "no",
+    "meaning": "그 시각에 한계까지 쓴 선로와 링크. 비어 있으면 전국이 모자란다"
+   }
+  ]
+ },
+ {
   "name": "ledger",
   "part": "result",
   "row": "돈이 한 번 옮겨 간 것",

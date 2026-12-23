@@ -255,7 +255,7 @@ def test_a_short_pasa_asks_the_operator_once_more() -> None:
     _, done = _go(tables, replace(PARTS, actors=run, pasa=pasa))
     assert asked[:3] == [("LT", []), ("MT", []), ("MT", [200])]
     assert [(d["actor"], d["quantity"]) for d in done[1].results["decisions"]] == [("KPX", 0)]
-    assert done[1].notes == ["PASA: S is 200 MW short", "KPX replaced outage of gas1 decided by GenB"]
+    assert done[1].notes == ["PASA: S is 200 MW short in 2030-01", "KPX replaced outage of gas1 decided by GenB"]
 
 
 def test_a_finance_part_is_called_before_and_after_the_decisions() -> None:
@@ -356,6 +356,24 @@ def test_a_rival_sees_an_offer_only_when_the_rule_publishes_it(rules: dict[str, 
     assert {r["time"]: r["value"] for r in second["seen"] if r["name"] == "sold_mw" and r["actor"] == "all"} == dict(zip(times, (260, 310)))
     assert {(r["actor"], r["item"], r["value"]) for r in second["seen"] if r["name"] == "output_mw"} == {
         ("GenA", "coal", 200), ("GenB", "gas1", 60), ("GenB", "gas1", 110), ("GenA", "gas2", 0)}
+
+
+def test_an_owner_learns_why_it_could_not_sell() -> None:
+    asked: list[Tables] = []
+
+    def refusing(t: Tables, step: Row) -> Tables:
+        out = dispatch(t, step)
+        for r in out["dispatch"]:
+            r |= {"refused_price_mw": 100.0, "refused_grid_mw": 0.0} if r["asset"] == "gas2" else {"refused_grid_mw": 60.0} if r["asset"] == "coal" else {}
+        return out
+
+    _go(_offer_market(), replace(_offering(asked), dispatch=refusing))
+    times = ("2030-01-01 00:00", "2030-01-01 12:00")
+    assert not [r for r in asked[2]["seen"] if r["name"].startswith("refused")]
+    assert [(r["actor"], r["item"], r["name"], r["time"], r["value"]) for r in asked[3]["seen"] if r["name"].startswith("refused")] == [
+        ("GenA", asset, name, t, mw) for t in times for asset, name, mw in (("coal", "refused_grid_mw", 60), ("gas2", "refused_price_mw", 100), ("gas2", "refused_grid_mw", 0))]
+    with pytest.raises(ExchangeError, match="only its owner GenA may see it"):
+        seen.check(asked[3], asked[3]["step"][0], [{"actor": "GenB", "name": "refused_price_mw", "item": "gas2", "time": times[0], "value": 100, "unit": "MW"}])
 
 
 def test_offers_published_later_stay_until_newer_ones_are_public() -> None:
