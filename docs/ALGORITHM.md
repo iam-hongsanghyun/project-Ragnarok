@@ -1548,7 +1548,7 @@ $$ R_t = p_t E + C_t, \quad O_t = x(t)(F + vE), \quad T_t = \theta\,[R_t - O_t -
 ASCII: `R = p*E + C; O = x*(F + v*E); T = tax*(R - O - W - J); CFADS = R - O - T`
 
 $E$: energy that is paid for (MWh/MW/yr), $C$: capacity contracts (currency/MW/yr), $F$: fixed cost (currency/MW/yr), $v$: variable cost, with $co2 \cdot$ carbon price where a policy has one
-(currency/MWh), $\theta$: tax rate, $W$: straight-line depreciation of the net investment and the interest during building (currency/MW/yr), $J$: interest (currency/MW/yr). $[\cdot]^*$ treats losses as
+(currency/MWh). A policy with a floor, a paid share or free allowances gives a cost of carbon for each year instead (see [Carbon price with a floor and free allowances](#carbon-price-with-a-floor-and-free-allowances-market-simulation)). $\theta$: tax rate, $W$: straight-line depreciation of the net investment and the interest during building (currency/MW/yr), $J$: interest (currency/MW/yr). $[\cdot]^*$ treats losses as
 `tax_losses` says: carried on, refunded, or lost.
 
 Energy of a site: $E = 8760\,\bar a\,\sigma\,(1 - \kappa(1-c))$ with $\bar a$ the mean availability, $\sigma$ the share sold (1, or the hours with a price of at least $v$), $\kappa$ the share the grid holds
@@ -1699,6 +1699,9 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 | **Income from certificates** `P = SMP + weight * REC` | practice | Kim, Y. 2015 (opened): States the revenue of renewable developers under the Korean RPS as REC price * multiplier + SMP (slide 7). |
 | **Income from the obligation (RPS)** `P = SMP + weight * p_c` | assumption | No reference found: It takes the last price for all later years and all certificates as sold. Neither is a forecast. |
 | **Carbon price in the variable cost** `v = variable cost + co2 * carbon price` | definition | No reference found: It is bookkeeping: a price times a quantity. |
+| **Carbon price with a floor** `p = max(P, F); with a receiver of the floor: allowance price a = P, charge on top u = max(F - P, 0); without: a = max(P, F), u = 0` | definition | HM Revenue & Customs 2023 (opened): Describes a floor collected as a charge: the carbon price floor for power plants is made by taxing the fuels they burn (sections 1.1 and 2.1). Gives no formula with a market price.<br>No reference found: No text was read for the formula itself. It is the meaning of a floor. |
+| **What a plant pays for carbon** `C = p * max(E - N, 0) - sold * a * max(N - E, 0); N = (1 - beta) * (b * Q + A), or (1 - beta) * E where no b and A are stated` | definition | European Commission (opened): Says that free allocation is worked out from benchmarks for each product and may change when production changes much. Its rule has more factors than this one, and it is about industry.<br>No reference found: No text was read for the share beta on top of a benchmark. It is bookkeeping with what the user states. |
+| **Carbon in the offered cost** `c = p * r * (beta + s * (1 - beta)); with a benchmark or an amount: c = p * (r - (1 - beta) * b), or -sold * a * ((1 - beta) * b - r) below 0` | assumption | Fabra, N.; Reguant, M. 2013 (opened): Finds in its abstract that emissions costs are almost fully passed through to power prices. Only the abstract was read; it does not state this formula.<br>No reference found: No text was read for a share between full and paid. It is a rule the user states. |
 | **Present value of who pays** `V = sum(x_t / (1 + rho)^t)` | definition | No reference found: It is the definition of present value. The rate is an input. |
 | **Cost of a cheap loan** `C = sum(lent / (1 + rho)^tau) - sum(service / (1 + rho)^t)` | definition | No reference found: It is the present value of the loan's own payments. |
 | **Guarantee, mean loss less fee** `C = sum((phi * PD * LGD - fee) * balance / (1 + rho)^t)` | practice | Basel Committee on Banking Supervision 2005 (opened): Writes expected loss, as a share of the exposure, as PD * LGD (section 2, page 4). The guarantee itself is not treated there.<br>Merton, R. C. 1977 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support. |
@@ -1724,6 +1727,9 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 - Egli, F.; Steffen, B.; Schmidt, T. S. (2018). A dynamic analysis of financing conditions for renewable energy technologies. Nature Energy 3(12), 1084-1092. <https://doi.org/10.1038/s41560-018-0277-y> [record]
 - Farooquee, A. A.; Shrimali, G. (2015). Reaching India's Renewable Energy Targets Cost-Effectively: A Foreign Exchange Hedging Facility. Technical Paper. Climate Policy Initiative. <https://www.climatepolicyinitiative.org/wp-content/uploads/2015/06/Reaching-Indias-Renewable-Energy-Targets-Foreign-Exchange-Hedging-Facility_Technical-Paper.pdf> [opened]
 - Kim, Y. (2015). Slides on Korean policy for photovoltaics (the slides carry no title). Asia Clean Energy Forum, Asian Development Bank. <https://asiacleanenergyforum.adb.org/wp-content/uploads/2015/06/kim-yeonji-150611_ADB_발표3.pdf> [opened]
+- HM Revenue & Customs (2023). Excise Notice CCL1/6: a guide to carbon price floor. GOV.UK. <https://www.gov.uk/government/publications/excise-notice-ccl16-a-guide-to-carbon-price-floor/excise-notice-ccl16-a-guide-to-carbon-price-floor> [opened]
+- European Commission. Allocation to industrial installations. EU Emissions Trading System, Climate Action. <https://climate.ec.europa.eu/areas-action/carbon-markets/eu-emissions-trading-system-eu-ets/free-allocation/allocation-industrial-installations_en> [opened]
+- Fabra, N.; Reguant, M. (2013). Pass-through of Emissions Costs in Electricity Markets. NBER Working Paper 19613. <https://www.nber.org/papers/w19613> [opened]
 - Merton, R. C. (1977). An analytic derivation of the cost of deposit insurance and loan guarantees. Journal of Banking & Finance 1(1), 3-11. <https://doi.org/10.1016/0378-4266(77)90015-2> [record]
 - Congressional Budget Office (2012). Fair-Value Accounting for Federal Credit Programs. Congressional Budget Office. <https://www.cbo.gov/publication/43027> [record]
 - Government of the United Kingdom (2014). CfD - Metering Policy: Baseload Dual Scheme Facilities and Biomass Conversions. GOV.UK. <https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/289356/CfD_Metering_-_Baseload_Duel_Scheme_Facilities_and_BioConversions_finalised.pdf> [opened]
@@ -1751,6 +1757,7 @@ $$ c_{g,t} = m_{g,t} + \kappa_{g,t} + \pi r_{g,t}, \qquad \pi_{g,t} = \begin{cas
 ASCII: `c = m + kappa + carbon price * r;  price = c or the offer b;  Pmax = min(pmax*P, q)`
 
 $m$: fuel and O&M, $\kappa$: charges on pollutants, $b$: price of the offer (currency/MWh), $\pi$ without an index: carbon price of the policy (currency/t), $r$: emission (t/MWh), $P$: size (MW),
+Where a policy has more than a carbon price, the cost of carbon by year ([own section](#carbon-price-with-a-floor-and-free-allowances-market-simulation)) takes the place of $\pi r_{g,t}$.
 $\bar p$: available share after outages, $q$: offered quantity (MW). With offers, start and no-load costs do not count in the dispatch: the offer stands for them. A sold reduction is a unit
 at the bus of the demand with its stated quantity and price; lost load at a bus is at most the load less what is sold there.
 
@@ -1853,7 +1860,7 @@ ASCII: `min sum_y beta*( sum A*b + sum A*e + sum F*P*z + sum_t w*(sum c*q + V*u)
 | $\bar B_p$, $M_{k,v}$ | MW left of a project; MW that may still begin under limit $k$ in year $v$, after the plants that wait | MW |
 | $\Pi_{\ell,y}$ | stated line plan up to year $y$ less what is there or being built | MW |
 | $q$, $f$, $u$, $a$ | output, flow, load not served, available share | MW, MW, MW, - |
-| $c$, $V$ | running cost with the carbon price of the run's policy; `shortage_value` | currency/MWh |
+| $c$, $V$ | running cost with the carbon price of the run's policy, or the offered cost of carbon where free allowances are stated; `shortage_value` | currency/MWh |
 | $w_t$ | hours of the year that a row stands for | h |
 | $\beta_y$ | $(1+r)^{-(y-first)}$ for `whole` (`discount_rate`), 1 for `yearly` | - |
 
@@ -2066,9 +2073,74 @@ $$ \text{cash}' = \max(0,\ \text{cash} + N_a), \qquad \text{debt}' = \text{debt}
 ASCII: `cash' = max(0, cash + N);  debt' = debt + max(0, -(cash + N))`
 
 Cash left over does not repay `debt` by itself. In a statement, the change of cash less the change of debt less the net payments is 0.
-Not booked: subsidies, taxes and a carbon price as payments of their own (a carbon price reaches the books through the running cost).
+Not booked: subsidies and taxes. A carbon price alone reaches the books through the running cost (`fuel`, to `outside`); with a floor, a paid share, free allowances or a receiver it is booked by itself, and then it is not in `fuel`.
 
 Checked by hand: the two regions of [market-exchange.md](market-exchange.md) §6, day 1 at one price and day 2 at zonal prices.
+
+## Carbon price with a floor and free allowances (market simulation)
+
+Code: `market/exchange/carbon.py` (every formula here), used by `market_dispatch/supply.py`, `project_finance/`, `market_baseline/system.py` and `market_ledger/allowances.py`. Tests by hand: `test_market_carbon.py`.
+A plant or project that only has `carbon_price` does not come here: every tonne costs that price, in the running cost, as before.
+
+**Price of a tonne** in year $y$:
+
+$$ p = \max(P, F), \qquad (a, u) = \begin{cases} (P,\ \max(F-P, 0)) & \text{the floor has a receiver of its own} \\ (\max(P,F),\ 0) & \text{else} \end{cases} $$
+
+ASCII: `p = max(P, F);  a = P, u = max(F - P, 0) with carbon_floor_receiver;  else a = max(P, F), u = 0`
+
+**What a plant pays in a year**, with its free allowances $N$:
+
+$$ N = \begin{cases} (1-\beta)(b\,Q + A) & \text{a benchmark or an amount is stated} \\ (1-\beta)\,E & \text{else} \end{cases}, \qquad C = p\,\max(E - N, 0) - \sigma\,a\,\max(N - E, 0) $$
+
+ASCII: `N = (1-beta)*(b*Q + A), or (1-beta)*E;  C = p*max(E-N, 0) - sigma*a*max(N-E, 0)`
+
+So $C = p\,(E-N)$ as long as the plant is short. What is left is sold at the allowance price $a$, not at $p$: the charge on top is a tax on emissions, and nobody gets it back for an allowance.
+
+**What the offered cost holds** for one MWh with emissions $r$:
+
+$$ c = \begin{cases} p\,r\,(\beta + s(1-\beta)) & \text{no benchmark, no amount} \\ p\,(r - (1-\beta) b) & r \ge (1-\beta) b \\ -\sigma\,a\,((1-\beta) b - r) & \text{else} \end{cases} $$
+
+ASCII: `c = p*r*(beta + s*(1-beta));  with b or A: c = p*(r - (1-beta)*b), or -sigma*a*((1-beta)*b - r) below 0`
+
+- A **benchmark** comes with every MWh, so it lowers the cost of one more MWh and can change the merit order.
+- A **yearly amount** $A$ is the same whatever the plant does. It is not in $c$: dispatch and price are those without it, and the plant is only richer. An allowance used is one not sold, so $c$ keeps the full price.
+- With a **share** alone the free part follows the emissions of the plant itself. Whether its value is in the offer is the market rule `carbon_in_offer`: `full` ($s = 1$, what the allowance would bring), `paid` ($s = 0$), `share` ($s$ = `carbon_offer_share`).
+  The rule changes the offers, the price and who runs, never what a tonne costs: the ledger always books $C$.
+
+| Symbol | Meaning | Where | Unit |
+|---|---|---|---|
+| $P$, $F$ | market price, floor | `carbon_price`, `carbon_floor` | currency/t |
+| $a$, $u$, $p$ | allowance price, charge on top, both together | | currency/t |
+| $\beta$ | share to be bought; without a row 1, or 0 where a benchmark or an amount is stated | `carbon_paid_share` | - |
+| $b$, $A$ | free allowances per MWh, per year (per MW: times the size) | `carbon_free_benchmark`, `carbon_free_amount` | t/MWh, t/yr |
+| $\sigma$ | 1 with a buyer of what is left, else 0 (it lapses) | `carbon_surplus_buyer` | - |
+| $E$, $Q$, $r$ | emissions, output, emissions per MWh | `co2`, or `co2_emissions` of the carrier over the efficiency | t, MWh, t/MWh |
+| $s$ | counted share of the value of free allowances | `carbon_in_offer`, `carbon_offer_share` | - |
+
+**Ledger.** Every payment is between the owner of the plant and the stated receiver, so all payments add to 0. With the year so far (days with the days they stand for), a day pays for the change of what is short:
+
+$$ B_d = (E_{1..d} - N_{1..d})^+, \qquad \text{carbon} = a\,(B_d - B_{d-1}), \qquad \text{carbon\_floor} = u\,(B_d - B_{d-1}) $$
+
+ASCII: `B[d] = max(E - N, 0) of the year so far; carbon = a*(B[d] - B[d-1]); carbon_floor = u*(B[d] - B[d-1])`
+
+A change below 0 is given back by the receivers as `carbon_returned`. The end of the year counts the yearly amount, gives back what was paid for it, and books the sale of what is left, `carbon_surplus` $= \sigma a (N-E)^+$ (ASCII: `sigma*a*max(N-E, 0)`).
+Together the payments of a year are $C$. The sums of the year so far are kept in `state_carbon`.
+Of a year of which only a part is simulated, the same part of $A$ counts: hours simulated, with their weights, over the hours of the year. `market_ledger.allowances.carbon_income(ledger)` gives, by receiver and year, what came in, what was given back and paid for bought allowances, and the net amount.
+
+**Finance.** For operating year $t$ of a project, with the index $x(t)$ of the other running costs:
+
+$$ O_t = x(t)\,\big(F_{fix} + v\,E^{paid} + C_{Y+t-1}(E^{paid},\ r\,E^{paid})\big), \qquad v^{level} = v\,x(0) + \frac{\sum_t x(t)\,C_{Y+t-1}\,(1+r_e)^{-t}}{E^{paid} \sum_t (1+i)^t (1+r_e)^{-t}} $$
+
+ASCII: `O = x*(F_fix + v*E + C[year]);  v_level = v*x(0) + sum(x*C/(1+re)^t) / (E * sum((1+i)^t/(1+re)^t))`
+
+$E^{paid}$: energy (MWh/MW/yr), $r_e$: return of equity, $v^{level}$: the constant variable cost of the same worth, used for the yearly cost of a project in the baselines. An amount in t/year is for the whole project and is shared over its MW.
+Whether a project would have run last year (`sells` = `in_merit`) is asked with $c$ of the year, not with $C$. A plant that stands is judged by the payments of its ledger, so its `margin` holds $C$, also what is settled at the end of the year.
+
+*After the last stated year.* These rows hold by year of operation, for projects too. A row without `to_year` holds for all later years. In a year without a `carbon_price` row a tonne costs nothing, and the result names those years.
+A policy with only `carbon_price` keeps its old rule for a project: the price of the year of the decision holds for the whole life.
+
+**Not in it.** The baselines count $c$ in the choice and $\beta p r$ (or the marginal cost with a benchmark) as carbon payments; a yearly amount is not in that sum, and the result says so. Allowances are not kept for later years, and $P$ is stated, not found from a cap.
+Benchmarks and amounts are for plants, not for the supply of a fuel: there they stop the run.
 
 ## PPAs and the RPS (market simulation)
 

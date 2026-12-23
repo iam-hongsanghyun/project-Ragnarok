@@ -32,7 +32,7 @@ from typing import Any
 
 import numpy as np
 
-from . import OUTSIDE, ExchangeError, Row, Tables, is_blank
+from . import OUTSIDE, ExchangeError, Row, Tables
 from .lookups import market_value, types
 from .market_names import choices
 from .policy_instruments import SHEET, acting, blocks, cell, entries, unit_of
@@ -41,6 +41,8 @@ from .policy_reach import Fit, Reach, Subject, leaves_out, name_of
 BLOCK = PRICE = "carbon_price"
 FLOOR, FLOOR_TO, SHARE, BENCHMARK, AMOUNT, TO, BUYER = (
     "carbon_floor", "carbon_floor_receiver", "carbon_paid_share", "carbon_free_benchmark", "carbon_free_amount", "carbon_receiver", "carbon_surplus_buyer")
+#: The instruments read here by these names.
+READ = (PRICE, FLOOR, FLOOR_TO, SHARE, BENCHMARK, AMOUNT, TO, BUYER)
 #: Market rules: whether free allowances count in the offered cost, and the share that does.
 IN_OFFER, OFFER_SHARE = "carbon_in_offer", "carbon_offer_share"
 PER_MW = "t/MW/year"
@@ -147,12 +149,12 @@ class Carbon:
     def _offer_share(self, year: int, day: str | None) -> float | None:
         """Share of the value of free allowances in the offered cost; ``None``: the rule is not stated."""
         at = {"start": day or f"{year:04d}-01-01"}
-        rule = market_value(self._tables, IN_OFFER, at, choices(IN_OFFER), needed=False)
+        rule = market_value(self._tables, "carbon_in_offer", at, choices("carbon_in_offer"), needed=False)
         if rule is None:
             return None
         if rule != "share":
             return 1.0 if rule == "full" else 0.0
-        said = market_value(self._tables, OFFER_SHARE, at, needed=False)
+        said = market_value(self._tables, "carbon_offer_share", at, needed=False)
         if said is None:
             raise ExchangeError(f"RAGNAROK_SimMarket: {IN_OFFER} is share, and no row named {OFFER_SHARE} (0-1) holds on {at['start']}")
         try:

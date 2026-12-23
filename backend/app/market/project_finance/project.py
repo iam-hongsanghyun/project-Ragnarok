@@ -384,8 +384,8 @@ def compare(tables: Tables, projects: list[str], policies: list[str], year: int,
             results.append({"policy": policy, "numbers": _numbers(full), "public_money": _public(full.setup, full.flow),
                             "from_risk": _loan_terms(full.loan, full), "who_pays": who_pays(full.setup, full.flow, full.outlook.price if full.outlook else None, base_pays),
                             "formulas": used_by(full.setup, full.loan is not None), "contracts": list(full.setup.sale.names),
-                            "alone": alone, "together": together, "interaction": left, "not_used_here": _elsewhere(whole), "notes": [*full.setup.notes, *_no_loan(full)]})
+                            "alone": alone, "together": together, "interaction": left, "not_used_here": _elsewhere(whole), **_carbon(full), "notes": [*full.setup.notes, *_no_loan(full)]})
         out.append({"project": case.name, "actor": case.actor, "equity_return": base.setup.terms.equity_return, "base": _numbers(base), "policies": results,
                     "loan_terms": "from_risk" if follows_risk(finance_row(case)) else "stated", "base_from_risk": _loan_terms(base.loan, base), "base_who_pays": base_pays,
-                    "base_notes": [*base.setup.notes, *_no_loan(base)], "formulas": used_by(base.setup, base.loan is not None)})
+                    "base_notes": [*base.setup.notes, *_no_loan(base)], "formulas": used_by(base.setup, base.loan is not None), **{f"base_{k}": v for k, v in _carbon(base).items()}})
     return {"year": year, "against": against, "money": {"terms": terms, "inflation": inflation, "money_year": money_year}, "projects": out}

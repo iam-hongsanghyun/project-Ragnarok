@@ -19,7 +19,7 @@ from ...server import _RO, get_client, mcp
         "commitment_in_price (none, no_load, no_load_and_start: how start and no-load costs enter the smp), price_setters (carriers that may set it), reserve.<field>, reserve_in_market, mip_gap, outage_sample; "
         "RAGNAROK_SimMustRun {rule, reason, owner, units, kind (min_units, min_mw, max_mw, max_share), value, miss_cost, months, hours}. compare_rules=true also gives rule_cost, what those rules add to the day. "
         "tables={sheet: rows} replaces sheets for this call only; also decisions (kinds demand, offer, sell_reduction, outage), state_assets, state_operation (output of the day before). Without state_assets every plant runs. "
-        "policy = a name in RAGNAROK_SimPolicies, for its carbon price. rows = tables to return by hour: dispatch (with offer_price, offer_mw, refused_price_mw = too dear, refused_grid_mw = held back by the grid), state_operation, flows. "
+        "policy = a name in RAGNAROK_SimPolicies, for its carbon price, floor and free allowances. rows = tables to return by hour: dispatch (with offer_price, offer_mw, carbon_cost and co2 where a plant has carbon instruments beside carbon_price, refused_price_mw = too dear, refused_grid_mw = held back by the grid), state_operation, flows. "
         "An error names table, row and column of a missing value: ask the user for it, do not fill it in."
     ),
 )

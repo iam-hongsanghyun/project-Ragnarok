@@ -731,7 +731,7 @@ Recipes:
 | `delete_market_run` | W+confirm | Delete a stored market run for good |
 | `find_ppa_partners` | R | Who would sign a PPA with whom in a year, and at which price (PPA 짝 찾기, 가격 범위) |
 | `get_market_game` | R | One game of a day's offers, or all stored ones without game |
-| `get_market_ledger` | R | A page of the ledger of a market run: every payment with time, payer, receiver, reason (energy, constrained_on, constrained_off, fuel, comm… |
+| `get_market_ledger` | R | A page of the ledger of a market run: every payment with time, payer, receiver, reason (energy, constrained_on, constrained_off, fuel, carb… |
 | `get_market_run` | R | One market run: status (starting, running, stopping, stopped, interrupted, failed, done), the error with the step it is in, steps done of a… |
 | `get_market_settings` | R | Settings of market runs in this project, which of them are missing, and the connected parts (dispatch, finance, ledger, PASA) and sources o… |
 | `get_market_state` | R | States of a market run: plants with status and years, accounts, loans, contract balances, what rules remember, last output |

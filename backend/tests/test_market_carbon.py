@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -12,13 +13,19 @@ from backend.app.market.exchange.carbon import Carbon, Terms
 from backend.app.market.exchange.policy_reach import Subject
 from backend.app.market.market_baseline.ways import decide_year
 from backend.app.market.market_clock import seen
+from backend.app.market.market_clock.inputs import check_inputs
+from backend.app.market.market_clock.parts import resolve
+from backend.app.market.market_clock.runner import Simulation
 from backend.app.market.market_dispatch import run as dispatch
 from backend.app.market.market_ledger.allowances import carbon_income
+from backend.app.market.market_ledger.book import net_payments
+from backend.app.market.market_policies.view import policies
 from backend.app.market.project_finance import compare, describe
 from backend.app.market.project_finance.inputs import lacking_carbon
 from backend.tests import test_market_baseline as baseline
 from backend.tests import test_market_project_finance as finance
 from backend.tests._market_dispatch_case import by, case, smp, step_of
+from backend.tests._market_example import sheets as example_sheets
 
 COAL = Subject("coal", "", "Gen", "generator", "coal", "A")
 
@@ -150,7 +157,7 @@ def test_the_merit_order(parts: list[tuple[Any, ...]], coal: float, gas: float) 
 def test_carbon_is_booked_once_beside_the_fuel() -> None:
     """Coal runs 200 MWh and emits 180 t: 40 % are bought at 20 and 10 on top. Everything else stays with the fuel."""
     parts = [PRICE, TO, ("carbon_floor", 30, "currency/t"), ("carbon_floor_receiver", "Fund", "actor"), ("carbon_paid_share", 0.4, "0-1")]
-    out, money = play(world(*parts, carbon_in_offer="paid"))
+    _, money = play(world(*parts, carbon_in_offer="paid"))
     found = sums(money["ledger"])
     assert found["coal", "fuel"] == pytest.approx(200 * 10)
     assert found["coal", "carbon"] == pytest.approx(0.4 * 180 * 20) and found["coal", "carbon_floor"] == pytest.approx(0.4 * 180 * 10)
@@ -322,3 +329,55 @@ def test_the_optimised_years_see_the_offer_and_count_what_is_paid() -> None:
     assert answers[2033].years[2033]["carbon_payments"] == pytest.approx(0.5 * 20 * 0.5 * 50 * baseline.FULL)
     sheets["RAGNAROK_SimMarket"][-1]["value"] = "paid"  # 5 per MWh is less than the project lacks
     assert decide_year(sheets, 2031, "P")[0] in ({}, pytest.approx({("build", "new", 2031): 50}))
+
+
+def test_the_screen_and_the_tools_say_what_a_carbon_block_lacks() -> None:
+    def said(*parts: tuple[Any, ...]) -> dict[str, Any]:
+        return policies(project(*parts), "P", 2030)
+
+    assert said(PRICE)["projects"][0]["missing"] == {}
+    assert said(PRICE, ("carbon_paid_share", 0.5, "0-1"))["projects"][0]["missing"] == {"carbon_price": ["carbon_receiver"]}
+    assert said(TO, ("carbon_floor", 30, "currency/t"))["projects"][0]["missing"] == {"carbon_price": ["carbon_price"]}
+    whole = said(PRICE, TO, ("carbon_paid_share", 0.5, "0-1"))
+    assert whole["projects"][0]["missing"] == {} and {"carbon_floor", "carbon_paid", "carbon_offer"} <= set(whole["formulas"])
+
+
+def test_three_years_of_the_clock_with_a_floor_a_growing_share_and_a_yearly_amount() -> None:
+    """The real dispatch, finance and ledger. Per tonne 20 is paid to Kepco and 10 on top to the state fund, for 20, 60 and 100 % of the emissions; gas1 has 1,000 t a year instead."""
+    tables = example_sheets("uniform")
+    tables["RAGNAROK_SimActors"].append({"actor": "Fund", "type": "state"})
+    tables["RAGNAROK_SimMarket"] += [{"name": "shortage_value", "value": 3000}, {"name": "carbon_in_offer", "value": "full"}]
+    tables["carriers"] = [{"name": c, "co2_emissions": r} for c, r in (("coal", 0.9), ("gas", 0.4), ("wind", 0))]
+    tables["RAGNAROK_SimProjects"] = [r | {"co2": 0} for r in tables["RAGNAROK_SimProjects"]]
+    shares = {2030: 0.2, 2031: 0.6, 2032: 1.0}
+    tables["RAGNAROK_SimPolicies"] = [r | {"policy": "p"} for r in rows(
+        PRICE, ("carbon_floor", 30, "currency/t"), ("carbon_floor_receiver", "Fund", "actor"), ("carbon_receiver", "Kepco", "actor"),
+        *(("carbon_paid_share", s, "0-1", {"from_year": y, "to_year": y}) for y, s in shares.items()),
+        ("carbon_paid_share", 0, "0-1", {"applies_to": "gas1"}), ("carbon_free_amount", 1000, "t/year", {"applies_to": "gas1"}))]
+    settings = {"fromYear": 2030, "toYear": 2032, "days": "all", "seriesYear": 2030, "seed": 7, "actors": "table", "policy": "p"}
+    assert check_inputs(tables, settings)["problems"] == []
+    done: list[Any] = []
+
+    def history(first: int, last: int) -> Tables:
+        days = [d for d in done if d.entry.stage == "ST" and first <= d.entry.year <= last]
+        return {t: [r for d in days for r in d.results[t]] for t in ("prices", "dispatch")} | {
+            "step": [{"step": d.entry.number, "stage": "ST", "start": d.entry.start, "end": d.entry.end, "weight": d.entry.weight, "run": "c", "seed": 1} for d in days]}
+
+    sim = Simulation(tables, settings, replace(resolve(tables, "table"), actors=lambda _t, _s: {"decisions": []}), "carbon", history=history)
+    while not sim.finished:
+        done.append(sim.advance())
+    ledger = [r for d in done for r in d.results.get("ledger", [])]
+    tonnes: dict[tuple[int, str], float] = {}  # a day of the example has two rows of 12 hours
+    hours: dict[int, float] = {}
+    for d in (d for d in done if d.results.get("dispatch")):
+        assert sum(net_payments(d.results["ledger"]).values()) == pytest.approx(0, abs=1e-6)
+        hours[d.entry.year] = hours.get(d.entry.year, 0) + 24 * d.entry.weight
+        for r in d.results["dispatch"]:
+            if r.get("co2"):
+                tonnes[d.entry.year, r["asset"]] = tonnes.get((d.entry.year, r["asset"]), 0) + 12 * d.entry.weight * r["mw"] * r["co2"]
+    got = carbon_income(ledger)
+    for year, share in shares.items():
+        free = 1000 * hours[year] / (8784 if year == 2032 else 8760)
+        due = sum(t * share for (y, a), t in tonnes.items() if y == year and a != "gas1") + max(tonnes.get((year, "gas1"), 0) - free, 0)
+        assert due > 0 and got["Kepco", year]["net"] == pytest.approx(20 * due) and got["Fund", year]["net"] == pytest.approx(10 * due)
+    assert not [r for r in ledger if r["reason"] == "fuel" and r["receiver"] in ("Kepco", "Fund")]

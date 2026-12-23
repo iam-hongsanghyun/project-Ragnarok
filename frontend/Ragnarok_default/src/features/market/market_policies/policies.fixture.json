@@ -274,7 +274,7 @@
     "block": "carbon_price",
     "group": "running",
     "title": "Carbon price",
-    "about": "Every tonne that is emitted costs this much, in the market and in the variable cost of a project."
+    "about": "What a tonne of CO2 costs, in the market and for a project: a price, and with it a floor, a share that has to be bought, free allowances, and who gets the money."
    }
   ],
   "instruments": [
@@ -667,11 +667,147 @@
     "plants": [
      "generators"
     ]
+   },
+   {
+    "name": "carbon_floor",
+    "block": "carbon_price",
+    "kind": "number",
+    "units": [
+     "currency/t"
+    ],
+    "need": "no",
+    "about": "Lowest price of a tonne of CO2. The higher of this and carbon_price is paid, year by year.",
+    "unstated": "no floor",
+    "meaning": "탄소가격의 하한. 해마다 `carbon_price`와 이 값 중 높은 쪽을 낸다",
+    "formulas": [
+     "carbon_floor"
+    ],
+    "least": 0,
+    "plants": [
+     "generators"
+    ]
+   },
+   {
+    "name": "carbon_floor_receiver",
+    "block": "carbon_price",
+    "kind": "actor",
+    "units": [
+     "actor"
+    ],
+    "need": "no",
+    "about": "Who gets the charge on top, from the market price up to the floor. With it the floor is a charge beside the allowance; without it the allowance itself costs at least the floor.",
+    "unstated": "the floor is that of the allowance price",
+    "meaning": "하한까지의 차액을 따로 걷을 때 그 돈을 받는 주체. 모형 밖이면 `outside`",
+    "formulas": [
+     "carbon_floor"
+    ],
+    "plants": [
+     "generators"
+    ]
+   },
+   {
+    "name": "carbon_paid_share",
+    "block": "carbon_price",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "no",
+    "about": "Share of its allowances a plant has to buy. The rest is free: of its own emissions, or of the free allowances of carbon_free_benchmark and carbon_free_amount where one is stated.",
+    "unstated": "1 where no free allowances are stated, else 0",
+    "meaning": "사야 하는 배출권의 몫. 나머지는 무상이다. `carbon_free_benchmark`나 `carbon_free_amount`가 있으면 그 무상 할당에 1에서 이 몫을 뺀 값을 곱한다",
+    "formulas": [
+     "carbon_paid"
+    ],
+    "least": 0,
+    "plants": [
+     "generators"
+    ]
+   },
+   {
+    "name": "carbon_free_benchmark",
+    "block": "carbon_price",
+    "kind": "number",
+    "units": [
+     "t/MWh"
+    ],
+    "need": "no",
+    "about": "Free allowances for each MWh a plant puts out. They come with the output, so they lower the cost of one more MWh. A plant without emissions gets them too, if the row is for it.",
+    "unstated": "none",
+    "meaning": "낸 전력 1 MWh마다 주는 무상 배출권. 발전량에 따라 늘므로 한계비용을 낮춘다. 대상에 들면 배출이 없는 설비도 받는다",
+    "formulas": [
+     "carbon_paid",
+     "carbon_offer"
+    ],
+    "least": 0,
+    "plants": [
+     "generators"
+    ]
+   },
+   {
+    "name": "carbon_free_amount",
+    "block": "carbon_price",
+    "kind": "number",
+    "units": [
+     "t/year",
+     "t/MW/year"
+    ],
+    "need": "no",
+    "about": "Free allowances of a year, for each plant or for each MW of it. They do not depend on the output, so the cost of one more MWh stays. Settled when the year ends.",
+    "unstated": "none",
+    "meaning": "한 해의 무상 배출권. 설비마다, 또는 MW마다. 발전량과 상관없으므로 한계비용은 그대로다. 해가 끝날 때 정산한다",
+    "formulas": [
+     "carbon_paid"
+    ],
+    "least": 0,
+    "plants": [
+     "generators"
+    ]
+   },
+   {
+    "name": "carbon_receiver",
+    "block": "carbon_price",
+    "kind": "actor",
+    "units": [
+     "actor"
+    ],
+    "need": "no",
+    "about": "Who gets what plants pay for allowances: an actor, or outside. Needed with any other carbon instrument; alone with carbon_price it makes carbon a payment of its own in the ledger.",
+    "unstated": "carbon is a part of the fuel cost, paid to outside",
+    "meaning": "배출권 값을 받는 주체. 모형 밖이면 `outside`. 다른 탄소 수단을 하나라도 쓰면 꼭 정한다",
+    "formulas": [
+     "carbon_paid"
+    ],
+    "plants": [
+     "generators"
+    ]
+   },
+   {
+    "name": "carbon_surplus_buyer",
+    "block": "carbon_price",
+    "kind": "actor",
+    "units": [
+     "actor"
+    ],
+    "need": "no",
+    "about": "Who buys allowances a plant has left at the end of the year, at the allowance price: an actor, or outside.",
+    "unstated": "allowances that are left lapse",
+    "meaning": "해가 끝날 때 남은 배출권을 배출권 가격으로 사는 주체. 모형 밖이면 `outside`",
+    "formulas": [
+     "carbon_paid",
+     "carbon_offer"
+    ],
+    "plants": [
+     "generators"
+    ]
    }
   ],
   "formulas": [
    "avoided_rec",
    "carbon_cost",
+   "carbon_floor",
+   "carbon_offer",
+   "carbon_paid",
    "cfd",
    "debt_size",
    "foreign_rate",
@@ -866,7 +1002,15 @@
       "needed": [
        "carbon_price"
       ],
-      "optional": [],
+      "optional": [
+       "carbon_floor",
+       "carbon_floor_receiver",
+       "carbon_paid_share",
+       "carbon_free_benchmark",
+       "carbon_free_amount",
+       "carbon_receiver",
+       "carbon_surplus_buyer"
+      ],
       "unused": []
      }
     }
@@ -960,7 +1104,15 @@
       "needed": [
        "carbon_price"
       ],
-      "optional": [],
+      "optional": [
+       "carbon_floor",
+       "carbon_floor_receiver",
+       "carbon_paid_share",
+       "carbon_free_benchmark",
+       "carbon_free_amount",
+       "carbon_receiver",
+       "carbon_surplus_buyer"
+      ],
       "unused": []
      }
     }

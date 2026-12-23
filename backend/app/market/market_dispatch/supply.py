@@ -380,7 +380,7 @@ def _emitters(n: pypsa.Network, tables: Tables, state: list[Row]) -> list[tuple[
         if own is not None and not is_blank(own.get("co2")):
             out.append((g, plant, pd.Series(number(own["co2"], f"RAGNAROK_SimProjects ({project}): co2", least=0), index=n.snapshots)))
         else:
-            out.append((g, plant, rate[g] if g in rate else None))
+            out.append((g, plant, rate.get(g)))
     return out
 
 

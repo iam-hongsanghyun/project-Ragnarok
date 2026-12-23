@@ -6,7 +6,7 @@ import React from 'react';
 import { InfoPopup } from 'shared/components/InfoPopup';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import {
-  comparePolicies, getFormulas, type FinanceNumbers, type Formula, type FormulaRegistry, type FromRisk, type PolicyComparison, type PolicyResult, type PolicyStep,
+  comparePolicies, getFormulas, type CarbonYear, type FinanceNumbers, type Formula, type FormulaRegistry, type FromRisk, type PolicyComparison, type PolicyResult, type PolicyStep,
   type ProjectResult, type WhoPays,
 } from './api';
 
@@ -159,6 +159,8 @@ export function ProjectResultView({ result, terms, against, registry }: {
       <LoanSteps base={{ name: base, numbers: result.base, risk: result.base_from_risk }} policy={shown && { name: shown.policy, numbers: shown.numbers, risk: shown.from_risk }} formulas={formulas} registry={registry} />
       {(result.base_notes ?? []).filter((n) => !shown?.notes.includes(n)).map((n) => <p key={n} className="econ-note">{base}: {n}</p>)}
       <Outlays base={against ? { name: against, pays: result.base_who_pays } : null} policy={shown && { name: shown.policy, pays: shown.who_pays }} formulas={formulas} registry={registry} />
+      {result.base_carbon && <CarbonYears name={base} years={result.base_carbon} formulas={formulas} registry={registry} />}
+      {shown?.carbon && <CarbonYears name={shown.policy} years={shown.carbon} formulas={formulas} registry={registry} />}
       {registry && formulas.length > 0 && <FormulaTable formulas={formulas} registry={registry} />}
       <p className="econ-footnote">
         Prices per MWh, {terms}. Return of equity {pct(result.equity_return)}. The expected price counts contracts; the needed price counts their effect on the loan only.
@@ -207,6 +209,34 @@ function PolicyPath({ policy }: { policy: PolicyResult }) {
       </div>
       {policy.not_used_here.length > 0 && <p className="econ-note">Not part of project finance: {policy.not_used_here.map(words).join(', ')}.</p>}
       {policy.notes.map((n) => <p key={n} className="econ-note">{n}</p>)}
+    </>
+  );
+}
+
+/** Price, free allowances and cost of carbon in each year of operation. */
+function CarbonYears({ name, years, formulas, registry }: { name: string; years: CarbonYear[]; formulas: Formula[]; registry: FormulaRegistry | null }) {
+  return (
+    <>
+      <p className="econ-section-label">Carbon by year, {name} <About ids={['carbon_floor', 'carbon_paid', 'carbon_offer']} formulas={formulas} registry={registry} /></p>
+      <div className="econ-table-wrap">
+        <table className="econ-table">
+          <thead>
+            <tr>
+              <th>Year</th><th className="num">Market price per t</th><th className="num">Floor per t</th><th className="num">Charge on top per t</th>
+              <th className="num">Emissions (t/MW)</th><th className="num">Free (t/MW)</th><th className="num">Cost per MW</th>
+            </tr>
+          </thead>
+          <tbody>
+            {years.map((y) => (
+              <tr key={y.year}>
+                <td>{y.year}</td><td className="num">{fixed(y.price, 2)}</td><td className="num">{y.floor === null ? '-' : fixed(y.floor, 2)}</td><td className="num">{fixed(y.top_up, 2)}</td>
+                <td className="num">{fixed(y.emissions_t, 1)}</td><td className="num">{fixed(y.free_t, 1)}</td><td className="num">{fixed(y.cost, 0)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="econ-note">{years[0]?.sells_surplus ? 'Free allowances that are left are sold; a cost below 0 is income.' : 'Free allowances that are left lapse.'}</p>
     </>
   );
 }
