@@ -106,7 +106,7 @@ PyPSA's default.
 | `RAGNAROK_EmissionFactors` | `pollutant`, `carrier` or `generator`, `factor` (before abatement), `unit` (`g`, `kg` or `t` followed by `/MWh_fuel` or `/MWh_electric`). No row or a blank factor: not counted |
 | `RAGNAROK_Abatement` | `equipment`, `carrier` or `generator`, `pollutant`, `removal` (0-1), `variable_cost` (currency per MWh of electricity), `efficiency_loss` (0-1, part of the output) |
 | `RAGNAROK_TimeUnits` | Time units of time-based columns |
-| `RAGNAROK_MarketRules`, `RAGNAROK_MarketParameters` | The market the mago engine runs: its rules (`rule`, `values`, `source`) and its prices and tolerances (`name`, `value`, `unit`, `source`) |
+| `RAGNAROK_MarketRules`, `RAGNAROK_MarketParameters` | Not read. The market of the engine mago, gone since 2026-12-23; kept in an old project as sheets Ragnarok does not know |
 | `RAGNAROK_PeriodBudgets` | Energy or CO2 limits over a month, a year or any range (§8) |
 | `RAGNAROK_ChainPaths` | A plan that a rolling run follows: use of a limit, or level of a storage, over time (§8) |
 | `RAGNAROK_MaintenanceSchedule` | Planned outages on fixed dates; every run obeys them (§8) |
@@ -247,7 +247,7 @@ value leaves a setting as it is; `reset` lists settings to put back to their def
 
 | Setting | Unit | Meaning |
 |---|---|---|
-| `backend` | pypsa/mago | The engine: cost optimisation, or a power market on mago |
+| `backend` | pypsa | The engine. An old project can still say `mago`: it opens as it is, and a run is refused until this is set to `pypsa` |
 | `windowStart`, `windowEnd` | snapshot label | The snapshots the run solves (inclusive); blank = all |
 | `carbonPrice` | currency/tCO2 | Carbon price |
 | `discountRate` | fraction | Annualises overnight cost |

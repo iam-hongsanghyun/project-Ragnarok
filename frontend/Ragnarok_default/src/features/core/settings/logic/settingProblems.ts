@@ -16,6 +16,7 @@ export interface SettingProblem {
 
 /** Settings section that holds a run option. */
 export const SECTION_OF_SETTING: Record<string, string> = {
+  backend: 'solver',
   pathwayConfig: 'planning',
   rollingConfig: 'rolling',
   dayAheadConfig: 'dayAhead',

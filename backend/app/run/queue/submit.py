@@ -137,10 +137,6 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
     # physical-risk outage uplift and the session's P2X RFNBO settings. They run HERE, at submit time, so the
     # queued snapshot carries exactly what it will solve with; /api/queue and /api/validate both call this.
     data = module_hooks.run_submit(data)
-    if (data.get("options") or {}).get("backend") == "mago":
-        from backend.mago import market_sheets
-
-        data["model"] = {**data["model"], **market_sheets.missing(data["model"])}
     return RunPayload(**data)
 
 

@@ -23,7 +23,7 @@ import { normalizeSamplingConfig } from 'features/run/options/logic/sampling';
 import { advancedSolveToOptions, type AdvancedSolveOptions } from 'features/core/settings/logic/advancedSolve';
 
 export interface RunUiOptions {
-  /** What runs the project: 'pypsa' or 'mago'. */
+  /** The engine the project names: 'pypsa', or one that is gone in an old project (the run is then refused). */
   backend?: string;
   /** Label the stored run is tagged with (drives the Comparison pivot). For a
    *  single run: the active scenario's label; for a batch: each preset's label. */

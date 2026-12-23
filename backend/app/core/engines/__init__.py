@@ -10,7 +10,9 @@ from .base import Backend, BackendError
 from .registry import (
     DEFAULT_BACKEND,
     available_backends,
+    engine_problem,
     get_backend,
+    is_removed,
     register_backend,
 )
 
@@ -19,6 +21,8 @@ __all__ = [
     "BackendError",
     "DEFAULT_BACKEND",
     "available_backends",
+    "engine_problem",
     "get_backend",
+    "is_removed",
     "register_backend",
 ]

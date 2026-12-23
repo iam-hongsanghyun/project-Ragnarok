@@ -31,22 +31,12 @@ async def enqueue_run(payload: RunPayload, staged: bool = False) -> dict[str, An
     With ``options.dryRun`` (stated, or the project's setting) nothing is queued or
     solved: the reply says what was built (``run/queue/dry_run.py``).
     """
-    try:
-        get_backend((payload.options or {}).get("backend"))
-    except BackendError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
     # Snapshot the session model into the payload at submit time (see
     # _resolve_payload_model) so the queued run is immune to later edits.
-    from_session = bool(payload.sessionId) and payload.model is None
     payload = submit._resolve_payload_model(payload)
     submit._refuse_invalid_model(payload)
     if dry_run.asked(payload):
         return await dry_run.answer(payload)
-    if from_session and (payload.options or {}).get("backend") == "mago":
-        from backend.mago import market_sheets
-
-        market_sheets.ensure(payload.sessionId)  # the project keeps the market this run uses
     item, position = run_queue._enqueue_payload(payload)
     if staged:
         item.status = "staged"

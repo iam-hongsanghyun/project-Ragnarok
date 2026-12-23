@@ -25,26 +25,44 @@ def register_backend(backend: Backend) -> None:
 # Reference adapter is always available.
 register_backend(PypsaBackend())
 
-# mago (agent-based market) when the library is installed (backend/requirements.txt pins it).
-try:
-    import mago as _mago
-except ImportError:  # pragma: no cover - only when mago is not installed
-    _mago = None
-if _mago is not None:
-    from ....mago.adapter import MagoBackend
+#: Engines Ragnarok had once. An old project, scenario or queued run can still name one: it opens as it was saved, and a
+#: run of it stops with this text. It is never switched to another engine without the user.
+REMOVED_ENGINES: dict[str, str] = {
+    "mago": "This project is set to run on the engine 'mago', which is no longer part of Ragnarok. "
+            "To run it with PyPSA (least-cost dispatch, so other results), set the engine to PyPSA: Settings > Solver, "
+            "or the run setting backend = pypsa.",
+}
 
-    register_backend(MagoBackend())
+
+def _key(name: Any) -> str:
+    return str(name or DEFAULT_BACKEND).strip().lower() or DEFAULT_BACKEND
+
+
+def is_removed(name: Any) -> bool:
+    """Whether ``name`` is an engine Ragnarok had once."""
+    return _key(name) in REMOVED_ENGINES
+
+
+def engine_problem(options: dict[str, Any] | None) -> str | None:
+    """Why a run with these options has no engine to run on, or ``None``."""
+    try:
+        get_backend((options or {}).get("backend"))
+    except BackendError as exc:
+        return str(exc)
+    return None
 
 
 def get_backend(name: str | None = None) -> Backend:
     """Return the backend for ``name``, defaulting to PyPSA.
 
     Raises:
-        BackendError: if ``name`` is given but not registered.
+        BackendError: if ``name`` is given but not registered, or was removed.
     """
-    key = (name or DEFAULT_BACKEND).strip().lower() or DEFAULT_BACKEND
+    key = _key(name)
     backend = _BACKENDS.get(key)
     if backend is None:
+        if key in REMOVED_ENGINES:
+            raise BackendError(REMOVED_ENGINES[key])
         available = ", ".join(sorted(_BACKENDS)) or "(none)"
         raise BackendError(f"Unknown backend '{name}'. Available: {available}.")
     return backend

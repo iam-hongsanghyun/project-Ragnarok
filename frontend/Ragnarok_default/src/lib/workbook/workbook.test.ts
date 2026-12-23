@@ -126,7 +126,8 @@ describe('workbook project round-trip', () => {
 
   test('settings round-trip preserves field types', () => {
     const settings: AppSettings = {
-      backend: 'mago', dateFormat: 'dmy',
+      backend: 'mago', // an old project's engine is kept as it was saved
+      dateFormat: 'dmy',
       solverThreads: 4,
       solverType: 'ipm',
       solveAcceptance: 'strict',

@@ -287,18 +287,21 @@ def modes_on(options: dict[str, Any]) -> list[str]:
 
 
 def problems(scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any] | None) -> list[dict[str, str]]:
-    """What a run would refuse because of a mode that is on: ``[{setting, reason}]``.
+    """What a run would refuse because of a mode that is on, or of an engine that is gone: ``[{setting, reason}]``.
 
     A reason belongs to a mode when it goes away with that mode switched off, so faults of the model itself are not
     listed here (``/api/validate`` has them) and a clash of two modes is listed at both.
     """
+    from backend.app.core.engines import engine_problem
+
+    engine = engine_problem(options)
+    out: list[dict[str, str]] = [{"setting": "backend", "reason": engine}] if engine else []
     on = modes_on(options)
     if not on:
-        return []
+        return out
     all_reasons = refusals(scenario, options, model)
     if not all_reasons:
-        return []
-    out: list[dict[str, str]] = []
+        return out
     for key in on:
         off = {**options, key: {**options[key], "enabled": False}}
         if key == "pathwayConfig":
@@ -333,7 +336,7 @@ def session_problems(session_id: str) -> list[dict[str, str]]:
     from backend.app.core.settings import run_settings
 
     scenario, options = run_settings.payload_defaults(model_store.get_app_state(session_id))
-    return problems(scenario, options, session_model(session_id)) if modes_on(options) else []
+    return problems(scenario, options, session_model(session_id) if modes_on(options) else None)
 
 
 def session_model(session_id: str) -> dict[str, Any]:

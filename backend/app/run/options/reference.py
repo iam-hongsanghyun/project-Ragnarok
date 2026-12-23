@@ -89,7 +89,7 @@ _SCENARIO: list[RunOption] = [
 # ── options.* scalars ────────────────────────────────────────────────────────
 
 _SCALARS: list[RunOption] = [
-    RunOption("options.backend", "string", "Backend that runs the model: pypsa (optimisation) or mago (agent-based market, when the mago library is installed; the capability flags of describe_run_options list what each backend runs). mago runs the project as a power market: the rules and prices are the project's sheets RAGNAROK_MarketRules (rule, values, source) and RAGNAROK_MarketParameters (name, value, unit, source), written with assumed values when the project has none. What mago does not run it refuses, naming every reason.", "pypsa", allowed=["pypsa", "mago"], reader="backend/app/core/engines (get_backend)"),
+    RunOption("options.backend", "string", "Engine that runs the model. Only pypsa; any other name refuses the run, also one an old project was saved with.", "pypsa", allowed=["pypsa"], reader="backend/app/core/engines (get_backend)"),
     RunOption("options.snapshotStart", "integer", "First snapshot row (0-based index into the snapshots sheet) of the modelled window.", 0, "snapshot rows", reader=_NETWORK + " (windowing)"),
     RunOption("options.snapshotEnd", "integer", "End of the window, exclusive. Used as end - start when snapshotCount is absent. end <= start refuses the run.", None, "snapshot rows", reader=_NETWORK),
     RunOption("options.snapshotCount", "integer", "Number of snapshots modelled from snapshotStart. Wins over snapshotEnd. <= 0 refuses the run. Absent (with snapshotEnd) = every snapshot.", None, "snapshot rows", reader=_NETWORK),

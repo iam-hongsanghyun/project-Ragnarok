@@ -179,14 +179,12 @@ app.include_router(_pivot_routes.router)
 # the model; the frontend imports once and then fetches pages/windows on demand.
 from .core.session import routes as _session_routes  # noqa: E402
 from .core.settings import routes_project as _project_settings_routes  # noqa: E402
-from .core.engines import routes as _engine_routes  # noqa: E402
 from .core.extensions import routes_frontend_plugins as _frontend_plugins_routes  # noqa: E402
 from .core.server import routes_backends as _backends_routes  # noqa: E402
 from .model.temporal import routes_snapshots as _snapshots_routes  # noqa: E402
 from .model.demand_forecast import routes as _demand_forecast_routes  # noqa: E402
 app.include_router(_session_routes.router)
 app.include_router(_project_settings_routes.router)
-app.include_router(_engine_routes.router)
 app.include_router(_session_routes.sheets_router)
 app.include_router(_snapshots_routes.router)
 app.include_router(_demand_forecast_routes.router)

@@ -11,9 +11,12 @@ const realFetch = global.fetch;
 beforeEach(() => { global.fetch = jest.fn(async () => ({ ok: false })) as unknown as typeof fetch; });
 afterEach(async () => { await mounted?.unmount(); mounted = null; global.fetch = realFetch; });
 
-const section = (advancedSolve: AdvancedSolveOptions | undefined, onChange: (v: AdvancedSolveOptions) => void) => (
+const section = (
+  advancedSolve: AdvancedSolveOptions | undefined, onChange: (v: AdvancedSolveOptions) => void,
+  backend = 'pypsa', onBackendChange: (v: string) => void = noop,
+) => (
   <SolverSection
-    backend="pypsa" onBackendChange={noop}
+    backend={backend} onBackendChange={onBackendChange}
     solverThreads={0} solverType="hipo" solveAcceptance="lenient" objectiveAutoScale queuePollSeconds={2}
     advancedSolve={advancedSolve} onAdvancedSolveChange={onChange} onSolverThreadsChange={noop} onSolverTypeChange={noop}
     onSolveAcceptanceChange={noop} onObjectiveAutoScaleChange={noop} onQueuePollSecondsChange={noop}
@@ -48,5 +51,21 @@ describe('SolverSection fixed limits as bounds', () => {
   it('shows the stored value', async () => {
     mounted = await mount(section({ fixedLimitsAsBounds: true }, noop));
     expect(pressed(GROUP)).toEqual(['On']);
+  });
+});
+
+describe('SolverSection engine of an old project', () => {
+  const usePypsa = () => Array.from(mounted!.container.querySelectorAll('button')).find((b) => b.textContent === 'Use PyPSA');
+  it('says nothing about the engine of a PyPSA project', async () => {
+    mounted = await mount(section(undefined, noop));
+    expect(usePypsa()).toBeUndefined();
+  });
+  it('names an engine that is gone and changes it only on a click', async () => {
+    const onBackendChange = jest.fn<void, [string]>();
+    mounted = await mount(section(undefined, noop, 'mago', onBackendChange));
+    expect(mounted.container.textContent).toContain('"mago"');
+    expect(onBackendChange).not.toHaveBeenCalled();
+    await click(usePypsa()!);
+    expect(onBackendChange).toHaveBeenCalledWith('pypsa');
   });
 });

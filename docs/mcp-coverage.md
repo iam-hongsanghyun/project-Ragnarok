@@ -2,7 +2,7 @@
 
 Audit of 2026-12-23. Everything a person can set, run, read or undo in Ragnarok was listed from the code (routes, run settings and options, input sheets, screen actions, studies, result cards) and compared with the MCP tools. A gap is something the screen can do and an agent cannot, or a tool text that leads to a wrong call.
 
-291 tools reach 286 of 297 API operations; the other 11 have a reason (section 4). 278 tools were called for real on a separate server with small models.
+290 tools reach 285 of 296 API operations; the other 11 have a reason (section 4). 277 tools were called for real on a separate server with small models.
 
 The tool list is in [bifrost-agent.md](bifrost-agent.md). An agent finds its way with `tool_catalogue`: areas, recipes, and with `area='sheets'` every `RAGNAROK_` sheet and the tools for it.
 
@@ -66,7 +66,6 @@ A new button that works only in the browser is not seen by a test.
 | Scenarios | Settings: Scenarios | `/api/queue`, `/api/runs`, `/api/runs/{name}`, `/api/scenarios`, `/api/scenarios/carbon-schedules`, `/api/scenarios/dsl`, `/api/scenarios/resolve`, `/api/scenarios/{scenario_id}`, `/api/session`, `/api/validate` | `list_scenarios`, `describe_scenario`, `submit_scenario`, `submit_scenarios`, `save_scenario`, `compare_scenarios`, `set_active_scenario`, `delete_scenario` | all 8 |
 | LT-PASA-MT-ST chain, maintenance, outages, inflows, water values | Chain | `/api/chain`, `/api/chain/capacities`, `/api/chain/definition`, `/api/chain/inflow-scenarios`, `/api/chain/maintenance`, `/api/chain/partial-outages`, `/api/chain/pasa-regions`, `/api/chain/paths`, `/api/chain/plan`, `/api/chain/preview`, `/api/chain/runs`, `/api/chain/settings`, `/api/chain/water-values`, `/api/queue`, `/api/runs`, `/api/runs/{name}` | `get_chain_paths`, `set_chain_path`, `delete_chain_path`, `set_chain_settings`, `build_chain_paths`, `get_built_chain_paths`, `apply_chain_paths`, `get_chain_definition`, `set_chain_definition`, `preview_chain`, `submit_chain`, `list_chain_runs`, `get_chain_run`, `rerun_chain_st`, `apply_chain_capacities`, `get_maintenance_plan`, `get_pasa_regions`, `place_maintenance`, `set_maintenance_schedule`, `get_partial_outages`, `set_partial_outages`, `get_inflow_scenarios`, `set_inflow_scenarios`, `get_water_values` | all 24 |
 | History | History | `/api/import/result`, `/api/runs`, `/api/runs/{name}`, `/api/session` | `list_runs`, `get_run_series`, `promote_run`, `rename_run`, `delete_run`, `export_run`, `import_result`, `get_run_model_sheet` | all 8 |
-| mago market sheets | Settings: engine | `/api/session` | `ensure_market` | all 1 |
 
 ### Results and studies
 

@@ -134,11 +134,6 @@ backend/
       reporting/         Perspective-based report documents assembled from stored runs
     risk/                physical_risk/ siting/ screening/
     */*/routes.py          Each feature's API routes, beside its calculation; routes_<part>.py when it has several files
-  mago/
-    adapter.py           MagoBackend - options.backend = "mago": the project handed to mago's power pack, its run stored
-    project_run.py       the run's model and settings written as a project.db; the pack's run .db read back
-    market_sheets.py     RAGNAROK_MarketRules / RAGNAROK_MarketParameters written into a project that has none
-    market_defaults.json the rows it writes, each marked assumed
   pypsa/
     adapter.py           PypsaBackend — wraps run_pypsa behind the Backend protocol
     pathway.py           PathwayConfig, parse_pathway_config
@@ -305,25 +300,14 @@ adapter instances.
 | `available_backends()` | Returns `[b.capabilities() for b in _BACKENDS.values()]`. |
 
 `PypsaBackend` (in `backend/pypsa/adapter.py`) is the reference adapter.
-`MagoBackend` (in `backend/mago/adapter.py`, `options["backend"] = "mago"`) is a
-connector, registered when the `mago` library is installed. It writes the run's
-model and settings as a project file (`docs/project-file.md`), calls
-`power_project_run` of mago's power pack (`mago-ragnarok`), and returns the run
-file that comes back, which is stored like any run. It converts nothing: how a
-project is read as a power market, what is refused and how results are summed are
-the pack's (its `docs/ragnarok-db.md`). A project with something the pack does not
-run (pathways, unit commitment, custom constraints, ...) stops with every reason
-named; what it leaves out is in the run's notes.
+It is the only engine. The engine is the setting `backend` of the project.
 
-The market is in the project, in two sheets. `RAGNAROK_MarketRules` has a row a rule
-(`rule`, `values`: the sheet of the rule's values, `source`) and
-`RAGNAROK_MarketParameters` a row a value (`name`, `value`, `unit`, `source`:
-`price_floor`, `price_cap`, and `redispatch_tolerance` or `balance_tolerance`). The
-rules' names are the pack's. A project without them gets the rows of
-`market_defaults.json` (offer at cost, clear in merit order, 0 to 3000), each with a
-`source` that starts with `assumed`: when mago is chosen in Settings > Solver
-(`POST /api/session/market`; MCP `ensure_market`), set with `set_run_settings({backend: "mago"})`, or run.
-The engine is the setting `backend` of the project.
+`mago` was an engine until 2026-12-23 (`REMOVED_ENGINES` in the registry). A project saved with it opens
+unchanged, its sheets `RAGNAROK_MarketRules` and `RAGNAROK_MarketParameters` included.
+`GET /api/session/run-settings/problems` and `/api/validate` name the setting, and `/api/queue` refuses the run
+with the reason, until the user sets the engine to PyPSA (Settings > Solver, or `set_run_settings`). Nothing
+switches it silently. Runs it stored open like any run; the block `mago` of their result is kept in the file and
+shown nowhere.
 
 Each adapter satisfies the `Backend` protocol defined in `backend/app/core/engines/base.py`:
 `name`, `label`, `capabilities()`, and `run()`.
@@ -1916,7 +1900,7 @@ browser only receives what it draws.
 ### 11.5 Session routes — `/api/session/*`
 
 The model, its sheets and its series are in `core/session/routes.py`. Other features own the rest of the addresses: saved settings and run
-settings `core/settings/routes_project.py`, the market `core/engines/routes.py`, snapshot retarget `model/temporal/routes_snapshots.py`, the
+settings `core/settings/routes_project.py`, snapshot retarget `model/temporal/routes_snapshots.py`, the
 forecasts `model/demand_forecast/routes.py`, fragment merge `model/workbook/routes.py`.
 
 | Method | Path | Body / Params | Returns |

@@ -297,6 +297,8 @@ _NOT_AN_INPUT = {
     "RAGNAROK_AppState": "every setting of the screen; get_app_state and set_app_state",
     "RAGNAROK_Schema": "the version of the format, written by the app",
     "RAGNAROK_SheetNames": "names Excel cannot hold, written on export",
+    "RAGNAROK_MarketRules": "of an engine that is gone; kept in an old project, read by nothing",
+    "RAGNAROK_MarketParameters": "of an engine that is gone; kept in an old project, read by nothing",
     "RAGNAROK_Provenance": "source of imported data, get_import_provenance",
     "RAGNAROK_Bundle": "contents of an exported run",
     "RAGNAROK_Constraints": "report sheet of an exported run",

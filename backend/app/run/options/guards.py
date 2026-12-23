@@ -9,7 +9,8 @@ Guards (each mirrors a check in ``handleRunModel``):
 
 * empty / inverted snapshot window,
 * custom-constraint DSL text that does not parse (the text the solver will use),
-* an enabled carrier constraint whose carrier no generator carries.
+* an enabled carrier constraint whose carrier no generator carries,
+* an engine Ragnarok does not have (an old project can name one that is gone).
 
 DSL precedence (also documented in ``docs/backend.md``): the solver applies, in order,
 ``scenario.constraintSpecs`` (structured, what the UI sends) when the key is present,
@@ -116,9 +117,11 @@ def run_input_problems(
     model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None
 ) -> list[str]:
     """Every browser-side pre-run guard, as sentences (empty list = clear to run)."""
+    from ...core.engines import engine_problem
+
     problems = [
         p
-        for p in (window_problem(options), dsl_problem(scenario), carrier_problem(model, scenario))
+        for p in (engine_problem(options), window_problem(options), dsl_problem(scenario), carrier_problem(model, scenario))
         if p
     ]
     return problems

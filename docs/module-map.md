@@ -43,7 +43,7 @@ backend/app/
     events/               live messages to open screens, and who made a change
     settings/             saved app settings, run settings, limits, config files, data folder, secrets
     hook_registry/        the hook registry: how a feature plugs into a run
-    engines/              choice of solve engine (PyPSA, mago)
+    engines/              the solve engine behind one interface (PyPSA)
     server/               health, start-up status, log, other backends on this machine
     extensions/           plugins and installed tab modules
   model/                  build and edit the model
@@ -326,7 +326,7 @@ with several features are split. The order of the routes did not change, so a sp
 | `results_derived.py` | **Done.** split over the features of `results/`, the loader is `results/stored_run/stored_run.py`; `/api/runs/{name}/companies` to `studies/company/`; `/api/runs/{name}/annual-budgets` to `modules/annual_budgets/` |
 | `scenarios.py` | **Done.** `run/scenarios/`; `/api/run-options` to `run/options/` |
 | `screening.py` | **Done.** `risk/screening/` |
-| `session.py` | **Done.** `core/session/`; forecast, driver forecast and EV demand to `model/demand_forecast/`; retarget to `model/temporal/`; run settings and app state to `core/settings/`; backends and data folder to `core/server/`; market to `core/engines/` |
+| `session.py` | **Done.** `core/session/`; forecast, driver forecast and EV demand to `model/demand_forecast/`; retarget to `model/temporal/`; run settings and app state to `core/settings/`; backends and data folder to `core/server/` |
 | `siting.py` | `risk/siting/` |
 | `tab_modules.py` | `core/extensions/routes_tab_modules.py` |
 | `transforms.py` | **Done.** `model/forge/`; renewable profiles and hydro inflow to `model/importers/` (their code is in `importers/databases/openmeteo_renewable`) |
@@ -397,7 +397,7 @@ The import from a router was the wrong way round. Step 0.3 moved `_preserved_con
 | `tools_catalogue.py` | The `tool_catalogue` tool | `tools/catalogue.py` |
 | `tools_analysis.py`, `tools_chain.py`, `tools_components.py`, `tools_control_panel.py`, `tools_demand_db.py`, `tools_ev_fleet.py`, `tools_operations_modules.py`, `tools_optimise.py`, `tools_p2x.py`, `tools_piecewise.py`, `tools_plants.py`, `tools_policy_modules.py`, `tools_results_extra.py`, `tools_runspec.py`, `tools_screening.py`, `tools_studies.py` | Tools by topic. Gone since step 3.5 | `tools/<group>/<feature>.py`; see 3.2 |
 
-Not in this plan: `backend/mago`, `backend/physical_risk_worker`, `backend/scripts`, `backend/config`, `backend/data` and `backend/tests` stay where they are. Only their imports change.
+Not in this plan: `backend/physical_risk_worker`, `backend/scripts`, `backend/config`, `backend/data` and `backend/tests` stay where they are. Only their imports change.
 
 ### 2.5 Screen: `features`
 
@@ -538,7 +538,6 @@ Outside the four folders: `layout/` goes to `shell/`. From `shared/`, `MapPane` 
 |---|---|
 | `F/core/settings` | `Appearance`, `ProjectDefaults`, `ApiKeys`, `Limits`, `OptionRow`, `RunOptionSections.test` |
 | `F/core/session` | `Sessions` |
-| `F/core/engines` | `Engine` |
 | `F/core/extensions` | `Modules` |
 | `F/model/plants` | `Cofiring` |
 | `F/modules/...` | `AnnualBudgets`, `Carbon`, `Constraints` (file and folder), `DemandResponse`, `DemandResponseApply`, `EvFleets`, `Reserve`, `Stochastic` (folder), each to its feature |
@@ -590,7 +589,6 @@ Targets are under `backend/mcp/tools/`. Done in steps 3.5 and 3.6. The second co
 | `core/session` | `get_world_state`, `get_sheet_page`, `get_sheet_stats`, `get_series_window`, `get_distinct_values`, `derive_series`, `transform_series`, `list_sessions`, `clear_session` | |
 | `core/journal` | `get_journal`, `get_journal_diff`, `undo_journal_entry`, `revert_session` | |
 | `core/settings` | `get_run_settings`, `set_run_settings`, `get_app_state`, `set_app_state`, `reload_config`, `list_import_secrets`, `set_import_secret`, `delete_import_secret` | |
-| `core/engines` | `ensure_market` | |
 | `core/server` | `get_server_info`, `get_server_log`, `list_backends`, `stop_backend`, `get_data_folder`, `open_data_folder`, `set_default_data_folder` | |
 | `core/extensions` | `list_plugins`, `get_plugin`, `install_plugin`, `uninstall_plugin`, `list_frontend_plugins`, `install_frontend_plugin`, `uninstall_frontend_plugin`, `refresh_plugins`, `list_plugin_files`, `upload_plugin_file`, `delete_plugin_file`, `get_plugin_options`, `run_plugin_action`, `run_plugin_analysis`, `run_plugin_transform`, `run_plugin_contribute`, `list_tab_modules`, `install_tab_module`, `install_tab_module_zip`, `set_tab_module_enabled`, `remove_tab_module` | |
 | `model/workbook` | `list_components`, `describe_component`, `edit_sheet`, `add_bus`, `add_generator`, `add_load`, `add_line`, `add_storage`, `add_component`, `set_component`, `remove_component` | `merge_fragment`, `set_maintenance` |
@@ -676,7 +674,7 @@ They are switched on through run options and read through `get_study_result`. Th
 | 11 | Route order | The first matching route answers. `/api/scenarios/dsl` and `/carbon-schedules` must come before `/api/scenarios/{id}`. The web client must be last. | Keep those routes in one file. Step 0.4, done: `test_route_list.py` compares the route list (method, address, matching order) and the MCP tool names with `tests/fixtures/route_list.json`, and checks these orders. Note: FastAPI 0.165 keeps included routers nested, so `app.routes` alone does not list the routes; the test uses `fastapi.routing.iter_route_contexts` |
 | 12 | MCP checks read one folder only | `_mcp_reach.py` read `backend/mcp/*.py`. `test_mcp_settings_reach.py` read `server.py` as text. 22 test files imported `tools_*` files. | Steps 3.5 and 3.6, done: `_mcp_reach.py` reads the subfolders and follows names that one tool file imports from another |
 | 13 | Connector | `connector/server/index.js` starts `python -m backend.mcp` and reads both requirements files. `scripts/connector_manifest.py` and `scripts/gen_mcp_catalogue_doc.py` import `backend.mcp.server`. `test_connector_bundle.py` checks the tool list. | Keep these paths. `backend.mcp` must not import `backend.app` |
-| 14 | Scripts and mago | `scripts/restamp_examples.py` (also imports a router), `backend/scripts/make_examples.py`, `migrate_example_cost_basis.py`, `backend/mago/project_run.py`, `market_sheets.py` | Change in the same step. They are rarely run, so check that each one imports |
+| 14 | Scripts | `scripts/restamp_examples.py` (also imports a router), `backend/scripts/make_examples.py`, `migrate_example_cost_basis.py` | Change in the same step. They are rarely run, so check that each one imports |
 | 15 | Runs in progress | Workers import the code by module name while a run is going. Side-by-side parts pass data that names the classes. | Merge a move only when the queue is empty |
 | 16 | Backend tests that read screen files | `test_limits.py:65`, `test_mcp_settings_reach.py`, `test_run_options_reference.py` | Change in the matching M4 step. The last two skip only if `src` is missing |
 | 17 | Screen imports | About 910 imports start with `lib/`. About 28 `jest.mock` calls name a path as text; the compiler does not check those. | Search for the old path after each step |
