@@ -24,7 +24,7 @@ class Book:
         self._units: dict[tuple[str, str, str, str | None], str] = {}
 
     def pay(self, payer: str, receiver: str, reason: str, subject: str | None, amount: float, quantity: float = 0.0, unit: str = "MWh") -> None:
-        """Add a payment. A negative amount is a payment the other way."""
+        """Add a payment. A negative amount is a payment the other way; unit ``-`` = no quantity stands behind it."""
         key = (payer, receiver, reason, subject)
         self._sums[key][0] += amount * self._weight
         self._sums[key][1] += quantity * self._weight
@@ -46,7 +46,7 @@ class Book:
             unit = self._units.get(key) or self._units[receiver, payer, reason, subject]
             out[key] = {"time": self._time, "payer": payer, "receiver": receiver, "reason": reason, "subject": subject,
                         "amount": amount, "quantity": quantity, "unit": unit}
-        return list(out.values())
+        return [r | {"quantity": None, "unit": None} if r["unit"] == "-" else r for r in out.values()]
 
 
 def net_payments(rows: list[Row]) -> dict[str, float]:

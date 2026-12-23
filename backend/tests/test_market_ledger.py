@@ -111,9 +111,10 @@ def test_the_end_of_a_year_with_a_loan() -> None:
     # wind_n, 50 MW: half of 100 M over two years in 2030; lent 40 M; 5 % of 40 M; 2 M back; Kepco 10 % on 100 000; coal 1000 per MW.
     tables = day_tables("uniform", 1)
     tables["generators"][0]["fom_cost"] = 1000
-    tables["RAGNAROK_SimProjects"][0]["payment"] = "even"
+    tables["RAGNAROK_SimProjects"][0]["building_years"] = 2
     tables["state_assets"].append({"asset": "wind_n", "component": "generators", "actor": "Entrant", "status": "building", "mw": 50, "decided_year": 2030, "online_year": 2032})
-    tables["state_loans"] = [{"loan": "l", "borrower": "Entrant", "lender": "Bank", "asset": "wind_n", "balance": 40e6, "rate": 0.05, "end_year": 2045, "drawn": 40e6, "due": 2e6}]
+    tables["state_loans"] = [{"loan": "l", "borrower": "Entrant", "lender": "Bank", "asset": "wind_n", "balance": 40e6, "rate": 0.05, "end_year": 2045}]
+    tables["state_loan_payments"] = [{"loan": "l", "year": y, "drawn": d, "interest": 2e6, "repaid": 2e6, "balance": 0} for y, d in ((2030, 40e6), (2031, 7))]
     tables["RAGNAROK_SimActors"].append({"actor": "Bank", "type": "bank"})
     tables["state_accounts"] += [{"actor": "Entrant", "account": "cash", "value": 5e6}, {"actor": "Entrant", "account": "debt", "value": 0, "rate": 0.2}]
     out = _run(tables, YEAR)
@@ -123,6 +124,28 @@ def test_the_end_of_a_year_with_a_loan() -> None:
     assert _pick(out, "interest", "debt") == [("Kepco", "outside", 10000)] and _pick(out, "fixed_cost") == [("GenA", "outside", 300000)]
     # 5 + 40 - 50 - 2 - 2 = -9 M: no cash left, 9 M of debt.
     assert (_account(out, "Entrant", "cash"), _account(out, "Entrant", "debt")) == (0, pytest.approx(9e6))
+
+
+def test_a_contract_runs_from_the_first_year_of_the_plant_and_only_under_the_policy_that_opens_it() -> None:
+    # coal1 comes from project "coal_project" and began in 2029: 200 MW x 24 h at the difference 50 - (40, 80), for 1 or 2 years.
+    tables = day_tables("uniform", 1)
+    tables["RAGNAROK_SimProjects"].append({**tables["RAGNAROK_SimProjects"][0], "project": "coal_project"})
+    tables["state_assets"][0].update(project="coal_project", online_year=2029)
+    tables["RAGNAROK_SimContracts"] = _contract(kind="cfd", seller="generator", buyer="Kepco", subject="coal_project", price=50, years=2)
+    assert _pick(_run(tables), "cfd") == [("GenA", "Kepco", 200 * 12 * (-10 + 30))]
+    tables["RAGNAROK_SimPolicies"] = [{"policy": "p", "instrument": "long_contract", "applies_to": "all", "value": "c", "unit": "contract"}]
+    assert _pick(_run(tables), "cfd") == [] and len(_pick(_run(tables, day_step(1, policy="p")), "cfd")) == 1
+    tables["RAGNAROK_SimContracts"][-1]["years"] = 1
+    assert _pick(_run(tables, day_step(1, policy="p")), "cfd") == []
+
+
+def test_the_cost_and_start_cost_that_dispatch_states_are_paid() -> None:
+    tables = day_tables("uniform", 1)
+    for r in tables["dispatch"]:
+        if r["asset"] == "coal":
+            r.update(cost=45, commitment_cost=100)
+    out = _run(tables)
+    assert _pick(out, "fuel", "coal") == [("GenA", "outside", 200 * 24 * 45)] and _pick(out, "commitment") == [("GenA", "outside", 200)]
 
 
 def test_a_statement_matches_the_balances_and_a_parent_leaves_out_its_own_payments() -> None:

@@ -35,6 +35,9 @@ class _Supply:
     open_mw: Hours
     cost: Hours
     is_reduction: bool
+    project: str | None = None
+    online: int | None = None
+    commitment: float = 0.0
 
 
 @dataclass
@@ -111,10 +114,16 @@ class _Day:
     def _read_supplies(self) -> list[_Supply]:
         plants, n = Plants(self.tables), len(self.labels)
         rows: dict[str, tuple[Hours, Hours, Hours]] = {}
+        stated: dict[str, Hours] = {}
+        commitment: dict[str, float] = {}
+        states = {r["asset"]: r for r in self.tables.get("state_assets", [])}
         for i, r in enumerate(self.tables.get("dispatch", []), start=1):
             arrays = rows.setdefault(r["asset"], (np.zeros(n), np.zeros(n), np.zeros(n)))
             for array, column in zip(arrays, ("mw", "market_mw", "available_mw")):
                 array[self._slot("dispatch", i, r)] = number("dispatch", i, r, column)
+            if not is_blank(r.get("cost")):
+                stated.setdefault(r["asset"], np.full(n, np.nan))[self._slot("dispatch", i, r)] = number("dispatch", i, r, "cost")
+            commitment[r["asset"]] = commitment.get(r["asset"], 0.0) + number("dispatch", i, r, "commitment_cost", blank=0.0)
         out = []
         for name, (actual, market, available) in rows.items():
             if name in self.demands:
@@ -125,8 +134,11 @@ class _Day:
                 raise ExchangeError(f"dispatch: {name} is in {plant.sheet}; only {', '.join(PLANT_SHEETS)} and sold reductions are settled")
             if plant.sheet != "generators":
                 market = actual  # storage is paid for what it does: a changed schedule has no output of its own to pay for
-            cost = np.array([plants.running_cost(plant, t) for t in self.labels])
-            out.append(_Supply(name, plant.actor, plant.bus, actual, market, available, np.minimum(actual, market), cost, False))
+            cost = stated.get(name, np.full(n, np.nan))
+            cost = np.array([plants.running_cost(plant, t) if np.isnan(c) else c for t, c in zip(self.labels, cost)])
+            project, online = plants.project(name), states[name].get("online_year")
+            out.append(_Supply(name, plant.actor, plant.bus, actual, market, available, np.minimum(actual, market), cost, False,
+                               project[1]["project"] if project else None, None if is_blank(online) else int(online), commitment[name]))
         return out
 
     def _reduction(self, name: str, actual: Hours, market: Hours, available: Hours) -> _Supply:
@@ -157,7 +169,7 @@ def settle(tables: Tables, step: Row) -> Tables:
     """The ledger of one day. ``step.weight`` multiplies every amount and quantity: a day may stand for several."""
     day = _Day(tables, step)
     book = Book(str(step["start"])[:10], day.weight)
-    contracts = in_force(tables, day.year)
+    contracts = in_force(tables, day.year, step.get("policy"))
     for kind, act in (("ppa", _ppa), ("tariff", _tariff), ("reduction", _reduction_sold), ("cfd", _cfd), ("capacity", _capacity)):
         for contract in contracts:
             if contract.kind == kind:
@@ -177,8 +189,13 @@ def _share(parts: list[Hours], taken: Hours) -> list[Hours]:
 
 def _sold_by(day: _Day, c: Contract, *, reductions: bool = False) -> list[_Supply]:
     """The assets of the seller the contract is about."""
-    found = [s for s in day.supplies if s.is_reduction == reductions and s.actor == c.seller and c.subject in (None, s.name)]
-    return found
+    found = [s for s in day.supplies if s.is_reduction == reductions and s.actor == c.seller and c.subject in (None, s.name, s.project or s.name)]
+    if c.years is None:
+        return found
+    for s in found:
+        if s.online is None:
+            raise ExchangeError(f"state_assets: online_year of {s.name} is blank (contract {c.name} runs for {c.years} years from it)")
+    return [s for s in found if s.online is not None and s.online <= day.year < s.online + c.years]
 
 
 def _bought_by(day: _Day, c: Contract) -> list[_Use]:
@@ -315,6 +332,7 @@ def _market(day: _Day, book: Book) -> None:
             continue
         burnt = np.maximum(s.actual, 0) * day.hours
         book.pay(s.actor, OUTSIDE, "fuel", s.name, float((burnt * s.cost).sum()), float(burnt.sum()))
+        book.pay(s.actor, OUTSIDE, "commitment", s.name, s.commitment, 0.0, "-")
     for u in day.uses:
         mwh = u.open_mw * day.hours
         book.pay(u.actor, day.pool, "energy", u.demand, float((mwh * day.price(u.bus)).sum()), float(mwh.sum()))

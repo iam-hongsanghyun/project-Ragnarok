@@ -1,1 +1,1 @@
-"""Clock of the market simulation: years, months, days, and the state carried from one step to the next."""
+"""The clock of the market simulation: years, months and days, what each actor sees, and the state between the steps."""
