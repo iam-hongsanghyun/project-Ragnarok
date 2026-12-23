@@ -56,7 +56,7 @@ META = DatabaseMeta(
         Filter(id="utc_offset", label="Local UTC offset (hours)", kind="number",
                default=0, min=-12, max=14, step=1, unit="h",
                description="Shift snapshots from UTC to local time so the daily demand "
-                           "peak lands in local evening (e.g. 9 for Korea)."),
+                           "peak lands in local evening (e.g. 9 for UTC+9)."),
         Filter(id="annual_demand_gwh", label="Annual demand (GWh)", kind="number",
                default=10.0, min=0.0, step=1.0, unit="GWh",
                description="Total yearly energy the profile is scaled to."),

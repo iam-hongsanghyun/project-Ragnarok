@@ -294,7 +294,7 @@ function OptimiseStep({ model, bounds, onApplyFragment, expansionResults, curren
               <input
                 type="number" className="sg-number-input" min={-12} max={14} step={1}
                 value={utcOffset} onChange={(e) => setUtcOffset(Number(e.target.value) || 0)}
-                title="Shift snapshots from UTC to local time (e.g. 9 for Korea)"
+                title="Shift snapshots from UTC to local time (e.g. 9 for UTC+9)"
                 style={{ width: 64 }}
               />
             </div>

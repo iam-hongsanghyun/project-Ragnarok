@@ -104,7 +104,7 @@ async def set_company_rule(
     description=(
         "Give the values a company's rule asks for (규칙의 값, 마크업 목록), in RAGNAROK_SimRuleValues: values = {name: number}, a list where the rule asks many ({'markup': [0, 10, 20]} becomes markup/1, markup/2, "
         "...; the list replaces the one that is there), null removes one. Names and units: list_company_rules. applies_to: an actor or a type; an actor's value wins over its type's. A new row has the unit the "
-        "rule asks for; units={name: unit} states another, such as KRW/MWh. source: where the numbers come from. Nothing has a default: ask the user for every number. Guarded when autonomy=manual."
+        "rule asks for; units={name: unit} states another, such as EUR/MWh. source: where the numbers come from. Nothing has a default: ask the user for every number. Guarded when autonomy=manual."
     ),
 )
 async def set_company_rule_values(

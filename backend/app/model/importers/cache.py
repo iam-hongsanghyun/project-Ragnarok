@@ -4,7 +4,7 @@ The Open-Meteo weather cache (``databases/openmeteo_renewable/cache.py``) proved
 the shape: immutable upstream data keyed by request → cached JSON on disk. This
 generalises it for any source:
 
-    cache_get("ember", {"iso": "KOR", "from": "2023-01", "to": "2023-12"})
+    cache_get("ember", {"iso": "DEU", "from": "2023-01", "to": "2023-12"})
     cache_put("ember", key, payload, ttl_days=7)
 
 - Directory: ``RAGNAROK_IMPORT_CACHE`` (default ``backend/data/import_cache``),

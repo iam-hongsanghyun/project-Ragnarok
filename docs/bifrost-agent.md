@@ -1,7 +1,7 @@
 # Bifrost — the agentic AI model-builder for Ragnarok
 
 **Status:** design / roadmap (TODO items **L1** conversational builder, **L2** data-ask loop).
-**Goal:** a user states an intent in plain language ("build a 2030 Korea power system with 40% renewables and tell me the cost and emissions"), and an AI agent **builds the model in Ragnarok, runs it under the user's settings, and analyses the result** — with the human in the loop for anything expensive or irreversible.
+**Goal:** a user states an intent in plain language ("build a 2030 power system for a country with 40% renewables and tell me the cost and emissions"), and an AI agent **builds the model in Ragnarok, runs it under the user's settings, and analyses the result** — with the human in the loop for anything expensive or irreversible.
 
 The central insight: **Ragnarok's HTTP API + the session store already are a complete tool layer.** Everything a human does in the GUI is one REST call against a stateful working model. So Bifrost is not new modelling capability — it is (1) a **driver** (an LLM agent loop), (2) a **tool catalog** over the existing API, and (3) a **chat surface**. Nothing about the solver, importers, or analytics needs to change for the first working version.
 
@@ -359,7 +359,7 @@ Recipes:
 | `merge_fragment` | W+confirm | Merge a WorkbookFragment (from siting_scan with include_fragment, or one you wrote: {sheets: {sheet: rows}, snapshots: [labels]}) into the… |
 | `one_click_model` | W+confirm | One-click: import a country's power plants, network and demand: assemble a runnable model for a country from keyless global sources (OSM ne… |
 | `pypsa_earth_apply` | W+confirm | Load a finished PyPSA-Earth build into Ragnarok |
-| `pypsa_earth_build` | W+confirm | Start a PyPSA-Earth build for a country (country_iso is ISO-3, like 'KOR'): runs the snakemake workflow in the background (can take hours,… |
+| `pypsa_earth_build` | W+confirm | Start a PyPSA-Earth build for a country (country_iso is ISO-3, like 'DEU'): runs the snakemake workflow in the background (can take hours,… |
 | `pypsa_earth_build_status` | R | Status of one PyPSA-Earth build job (queued / running / done / error / stopped, phase, detail) |
 | `pypsa_earth_configure` | W+confirm | Point Ragnarok at a pypsa-earth checkout on the server (must contain a Snakefile) |
 | `pypsa_earth_status` | R | PyPSA-Earth: whether the workflow is set up on the server (and where), suggested checkout dirs, and every build job this backend knows about |
@@ -952,13 +952,13 @@ A new **Assistant** tab (top bar), consistent with the existing view shell:
 | Phase | Deliverable | Leans on |
 |---|---|---|
 | **0 · MCP prototype** ✅ *shipped* | An MCP server (`backend/mcp/`) — 328 tools spanning the full surface (§2.7 lists the ones added after the first set): introspect + **schema** (`list_components`/`describe_component`/`describe_run_options` over the live PyPSA registry) · data-in · edit · **generic component CRUD** (`add_component`/`set_component`/`remove_component` cover every PyPSA component + attribute) + typed `add_*` conveniences · series transforms · solve (all modes via free-form scenario/options) · analyse · plugins. Drivable from any MCP client with any model. See §10 to connect a client. | existing API |
-| **1 · Embedded agent (L1 shell)** | `LLMProvider` abstraction + Claude API adapter + the plan/act/observe loop + a minimal Assistant chat tab (stream + tool cards). Happy path: "build KOR, solve, report." | Phase 0 tools |
+| **1 · Embedded agent (L1 shell)** | `LLMProvider` abstraction + Claude API adapter + the plan/act/observe loop + a minimal Assistant chat tab (stream + tool cards). Happy path: "build a country, solve, report." | Phase 0 tools |
 | **2 · Guardrails & grounding** | confirmation gates, budgets, world-state summarisation, schema retrieval tools, exemplars. | pypsa_schema_builder |
 | **3 · Verification loop** | validate-before-solve, Q2 repair loop, Ember/adequacy sanity, cited report generator. | Q2, I7, A2 |
 | **4 · Local models** | Hermes/Ollama adapter + capability tiers + the eval harness (a benchmark of scored tasks). | Phase 1 |
 | **5 · L2 data-ask + scenarios** | agent asks for missing inputs conversationally; multi-scenario sweeps; scenario comparison via X6 multi-run plugins. | L2, X6 |
 
-**Evaluation harness** (built alongside Phase 1, run every phase): a fixed set of goals with checkable outcomes — *"KOR 2030 model solves feasibly"*, *"renewable share within X of Ember"*, *"report cites cost & emissions"* — scored per provider/tier so we can measure whether a change (or a weaker local model) still passes. This is the equivalent of the parity/analytical tests that already gate the numeric code.
+**Evaluation harness** (built alongside Phase 1, run every phase): a fixed set of goals with checkable outcomes — *"a 2030 country model solves feasibly"*, *"renewable share within X of Ember"*, *"report cites cost & emissions"* — scored per provider/tier so we can measure whether a change (or a weaker local model) still passes. This is the equivalent of the parity/analytical tests that already gate the numeric code.
 
 ---
 

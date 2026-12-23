@@ -1665,7 +1665,7 @@ ASCII: `V[support*b]; sum L/(1+rho)^tau - V[S_pol]; V[(phi*PD*LGD - f)*b]; V[rho
 
 In order: interest support, cheap policy loan ($L$ lent, $S^{pol}$ its service), guarantee less fee (mean loss), its price of risk $\rho_g$ (1/yr) on top, CfD, certificates. Subsidy and $C_{pub}$ are paid with the investment. Against a comparison
 policy (`against`) with certificates, what was paid for them there is booked as avoided. Support and fee on the interest during building are counted on the start-up day, losses only from then on. Losses on the policy loan and taxes are left out.
-Grid financing by KEPCO, paid allocation, tariffs and refunds are not project finance and are not here.
+Grid financing, paid allocation, tariffs and refunds are not project finance and are not here.
 
 **Building.** A decided plant waits until the yearly limits of its carrier and its bus let it begin, first decided first; nobody behind a waiting plant in the same queue goes first. It comes online `lead_years` after it begins. Its loan is made
 at that moment, sized at the expected prices, with every payment to the end; later rates and policies do not change it.
@@ -1696,7 +1696,7 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 | **DSCR from an accepted chance** `DSCR = 1 / (1 + cv * PHI^-1(PD*))` | assumption | Sánchez Canales, J.; Hirth, L. 2026 (opened): Names debt set so that the chance of missing a minimum DSCR stays below a threshold as a possible extension (page 18). Does not do it; its own rule is a DSCR of at least 1 in every year.<br>No reference found: No source was found for this formula. It is the shortfall formula solved for the DSCR and shares its assumptions. |
 | **Terms that agree with each other** `(spread, DSCR) = f(price, debt, tax, interest) of the project with that spread and DSCR` | assumption | No reference found: This is a way of solving, not a finding. A second point with a dearer loan could exist and is not looked for. |
 | **Public connection cost** `I = capex + (connection - C_pub) - subsidy` | definition | No reference found: It is bookkeeping: who pays an amount. |
-| **Income from certificates** `P = SMP + weight * REC` | practice | Kim, Y. 2015 (opened): States the revenue of renewable developers under the Korean RPS as REC price * multiplier + SMP (slide 7). |
+| **Income from certificates** `P = SMP + weight * REC` | definition | No reference found: It is bookkeeping: a price and a weight times a quantity. |
 | **Carbon price in the variable cost** `v = variable cost + co2 * carbon price` | definition | No reference found: It is bookkeeping: a price times a quantity. |
 | **Present value of who pays** `V = sum(x_t / (1 + rho)^t)` | definition | No reference found: It is the definition of present value. The rate is an input. |
 | **Cost of a cheap loan** `C = sum(lent / (1 + rho)^tau) - sum(service / (1 + rho)^t)` | definition | No reference found: It is the present value of the loan's own payments. |
@@ -1722,7 +1722,6 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 - Merton, R. C. (1974). On the Pricing of Corporate Debt: The Risk Structure of Interest Rates. The Journal of Finance 29(2), 449-470. <https://doi.org/10.1111/j.1540-6261.1974.tb03058.x> [record]
 - Egli, F.; Steffen, B.; Schmidt, T. S. (2018). A dynamic analysis of financing conditions for renewable energy technologies. Nature Energy 3(12), 1084-1092. <https://doi.org/10.1038/s41560-018-0277-y> [record]
 - Farooquee, A. A.; Shrimali, G. (2015). Reaching India's Renewable Energy Targets Cost-Effectively: A Foreign Exchange Hedging Facility. Technical Paper. Climate Policy Initiative. <https://www.climatepolicyinitiative.org/wp-content/uploads/2015/06/Reaching-Indias-Renewable-Energy-Targets-Foreign-Exchange-Hedging-Facility_Technical-Paper.pdf> [opened]
-- Kim, Y. (2015). Slides on Korean policy for photovoltaics (the slides carry no title). Asia Clean Energy Forum, Asian Development Bank. <https://asiacleanenergyforum.adb.org/wp-content/uploads/2015/06/kim-yeonji-150611_ADB_발표3.pdf> [opened]
 - Merton, R. C. (1977). An analytic derivation of the cost of deposit insurance and loan guarantees. Journal of Banking & Finance 1(1), 3-11. <https://doi.org/10.1016/0378-4266(77)90015-2> [record]
 - Congressional Budget Office (2012). Fair-Value Accounting for Federal Credit Programs. Congressional Budget Office. <https://www.cbo.gov/publication/43027> [record]
 - Government of the United Kingdom (2014). CfD - Metering Policy: Baseload Dual Scheme Facilities and Biomass Conversions. GOV.UK. <https://assets.publishing.service.gov.uk/government/uploads/system/uploads/attachment_data/file/289356/CfD_Metering_-_Baseload_Duel_Scheme_Facilities_and_BioConversions_finalised.pdf> [opened]

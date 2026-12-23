@@ -265,7 +265,7 @@ def cluster_model(
         elif method == "modularity":
             # Greedy modularity communities are built over the LINE graph only —
             # PyPSA never adds links as edges. On a link-only network (HVDC /
-            # transport-model workbooks, e.g. a Korean grid modelled entirely as
+            # transport-model workbooks, e.g. a grid modelled entirely as
             # links) the graph is edgeless, every bus is its own community, and
             # the "reduction" silently returns the network unchanged. Refuse
             # up-front with the actual reason rather than no-op.

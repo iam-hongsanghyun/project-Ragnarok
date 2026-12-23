@@ -122,7 +122,7 @@ def _meta_for(source_key: str) -> DatabaseMeta:
             Filter(id="utc_offset", label="Local UTC offset (hours)", kind="number",
                    default=0, min=-12, max=14, step=1, unit="h",
                    description="Shift snapshots from UTC to local time so the diurnal "
-                               "profile lines up with local demand (e.g. 9 for Korea). "
+                               "profile lines up with local demand (e.g. 9 for UTC+9). "
                                "Weather is always fetched in UTC."),
             Filter(id="technologies", label="Technologies", kind="multiselect",
                    default=["solar", "wind"], options=_TECHS),

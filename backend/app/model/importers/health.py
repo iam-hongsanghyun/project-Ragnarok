@@ -32,7 +32,7 @@ _TIMEOUT_S = 6.0
 # without auth-side effects; BYOK APIs return 401/403 (= reachable).
 HEALTH_PROBES: dict[str, str] = {
     "osm": "https://overpass-api.de/api/status",
-    "worldbank": "https://api.worldbank.org/v2/country/KOR?format=json",
+    "worldbank": "https://api.worldbank.org/v2/country/WLD?format=json",
     "eia": "https://api.eia.gov/v2/",
     "entsoe": "https://web-api.tp.entsoe.eu/api",
     "openelectricity": "https://api.openelectricity.org.au/v4/networks",

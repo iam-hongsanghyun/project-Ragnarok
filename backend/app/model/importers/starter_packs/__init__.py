@@ -4,7 +4,7 @@ A starter pack is a **recipe** — ``recipes/<ISO3>/<year>/recipe.json`` —
 that names, per model slot (network, demand, renewable capacity, renewable
 profile, …), which importer dataset(s) assemble it and with what filters. The
 executor runs each step's importer(s) for the chosen country and folds every
-fragment into one runnable workbook — generalising the hand-wired KPG193/Korea
+fragment into one runnable workbook — generalising one hand-wired
 pack to "state a country + year, get a model" for any recipe.
 
 Zero new data-source code: it sequences the shipped importer registry. The

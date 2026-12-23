@@ -7,7 +7,7 @@
  * `{z}/{y}/{x}` (row before column), unlike the OSM `{z}/{x}/{y}` scheme.
  *
  * The layer has no place names (a deliberate choice: the map shows the model, not a road atlas). Its detail is not uniform:
- * from zoom 14 outside cities the service answers with a "Map data not yet available" tile (checked on rural Korea,
+ * from zoom 14 outside cities the service answers with a "Map data not yet available" tile (checked on rural areas,
  * 2026-10-29), so tiles are requested up to zoom 13 only and Leaflet stretches them beyond that.
  */
 export const BASEMAP_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}';

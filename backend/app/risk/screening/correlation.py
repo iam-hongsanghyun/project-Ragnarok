@@ -104,7 +104,7 @@ def filter_window(
         end: last timestamp kept (a bare date keeps the whole day).
         months: calendar months (1-12) to keep, e.g. ``[6, 7, 8]`` for JJA only.
         utc_offset_hours: hours added to the UTC index before anything else
-            (e.g. 9 for Korea) so diurnal and daily bases follow local time.
+            (e.g. 9 for UTC+9) so diurnal and daily bases follow local time.
     """
     out = df
     if utc_offset_hours:

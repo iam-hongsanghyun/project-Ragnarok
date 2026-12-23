@@ -115,7 +115,7 @@ class RenewableProfilesRequest(BaseModel):
     dateTo: str = "2019-01-31"
     performanceRatio: float = 0.9
     source: str = "open-meteo"
-    # Shift snapshot labels from UTC to local time (e.g. 9 for Korea).
+    # Shift snapshot labels from UTC to local time (e.g. 9 for UTC+9).
     utcOffset: int = 0
     # Optional explicit carrier→tech mapping; otherwise names are classified by hint.
     solarCarriers: list[str] | None = None

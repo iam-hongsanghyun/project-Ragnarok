@@ -32,13 +32,6 @@
           "label": "No policy stress",
           "penalty": 0.0,
           "source": "Default — no dispatch reduction unless a plan or value is selected"
-        },
-        "korea_jeongibon": {
-          "label": "Korea 전기본 (전력수급기본계획)",
-          "edition": "10th plan (2023), MOTIE 제10차 전력수급기본계획",
-          "status": "placeholder",
-          "by_fuel": {},
-          "source": "MOTIE 제10차 전력수급기본계획 (2023) — CF/dispatch figures by fuel must be transcribed from the plan with citations (data-sourcing task); empty until populated"
         }
       }
     },

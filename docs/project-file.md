@@ -237,7 +237,7 @@ model = {
 }
 sqlite_store.build_file(
     model, Path("my_model.db"),
-    app_state={"project_ragnarok_settings": '{"currencyCode": "KRW", "currencySymbol": "₩"}'},
+    app_state={"project_ragnarok_settings": '{"currencyCode": "EUR", "currencySymbol": "€"}'},
     filename="my_model",
 )
 ```

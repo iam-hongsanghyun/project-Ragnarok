@@ -403,7 +403,7 @@ def _parse_timestamps(col: pd.Series, tz_name: str) -> tuple[pd.DatetimeIndex, s
     try:
         zone = ZoneInfo(tz_name)
     except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise DatasetError(f"Unknown time zone {tz_name!r} (use an IANA name such as 'UTC' or 'Asia/Seoul').") from exc
+        raise DatasetError(f"Unknown time zone {tz_name!r} (use an IANA name such as 'UTC' or 'Europe/Berlin').") from exc
     how = f"read in {tz_name}, converted to UTC" if tz_name.upper() != "UTC" else "read as UTC"
     if pd.api.types.is_datetime64_any_dtype(col):
         ts = pd.DatetimeIndex(col)

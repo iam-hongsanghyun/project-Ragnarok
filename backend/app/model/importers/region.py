@@ -149,7 +149,7 @@ def country_list() -> list[dict[str, Any]]:
 
 
 def iso2_for(country_iso3: str) -> str | None:
-    """ISO alpha-2 code for an alpha-3 country code (e.g. KOR → KR), or None.
+    """ISO alpha-2 code for an alpha-3 country code (e.g. DEU → DE), or None.
 
     Sourced from the same cached Natural Earth boundaries the map uses, so any
     country pickable in the Data view resolves.

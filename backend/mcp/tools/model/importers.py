@@ -232,7 +232,7 @@ async def attach_hydro_inflow(
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=False, openWorldHint=True
     ),
-    description="Import one source's datasets for a country and merge them into the working model. country_iso is ISO-3, like 'KOR' (list_import_countries); dataset_ids from list_importers, the datasets they depend on are fetched with them. filters = {filter id: value} with the filter ids and choices list_importers gives for the dataset; a filter that is left out has its default. A dataset that lists requires_secrets needs that API key on the backend (list_import_secrets). preview_only=true fetches the data and returns its summary and the rows per sheet without writing anything (the screen's Fetch before Add to workbook). Applied to the session on confirm.",
+    description="Import one source's datasets for a country and merge them into the working model. country_iso is ISO-3, like 'DEU' (list_import_countries); dataset_ids from list_importers, the datasets they depend on are fetched with them. filters = {filter id: value} with the filter ids and choices list_importers gives for the dataset; a filter that is left out has its default. A dataset that lists requires_secrets needs that API key on the backend (list_import_secrets). preview_only=true fetches the data and returns its summary and the rows per sheet without writing anything (the screen's Fetch before Add to workbook). Applied to the session on confirm.",
 )
 async def import_dataset(
     country_iso: str,
@@ -270,7 +270,7 @@ async def import_dataset(
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=True
     ),
-    description="One-click: import a country's power plants, network and demand: assemble a runnable model for a country from keyless global sources (OSM network, power plants, demand) and load it as the working model. iso3 like 'KOR'. replace=true (default) replaces the current model; replace=false adds to it like the screen's Add to workbook. preview_only=true fetches the data and returns its summary and the rows per sheet without writing anything.",
+    description="One-click: import a country's power plants, network and demand: assemble a runnable model for a country from keyless global sources (OSM network, power plants, demand) and load it as the working model. iso3 like 'DEU'. replace=true (default) replaces the current model; replace=false adds to it like the screen's Add to workbook. preview_only=true fetches the data and returns its summary and the rows per sheet without writing anything.",
 )
 async def one_click_model(iso3: str, confirm: bool = False, replace: bool = True, preview_only: bool = False) -> Any:
     client = get_client()
@@ -300,7 +300,7 @@ async def one_click_model(iso3: str, confirm: bool = False, replace: bool = True
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=True
     ),
-    description="Assemble a runnable workbook for a country + year from its starter-pack recipe and load it. iso3 like 'KOR', year like '2030'. replace=true (default) replaces the current model; replace=false adds to it like the screen's Add to workbook. preview_only=true fetches the data and returns its summary and the rows per sheet without writing anything.",
+    description="Assemble a runnable workbook for a country + year from its starter-pack recipe and load it. iso3 like 'DEU', year like '2030'. replace=true (default) replaces the current model; replace=false adds to it like the screen's Add to workbook. preview_only=true fetches the data and returns its summary and the rows per sheet without writing anything.",
 )
 async def build_starter_pack(iso3: str, year: str, confirm: bool = False, replace: bool = True, preview_only: bool = False) -> Any:
     client = get_client()
@@ -368,7 +368,7 @@ async def pypsa_earth_configure(directory: str, confirm: bool = False) -> Any:
 
 @mcp.tool(
     annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True),
-    description="Start a PyPSA-Earth build for a country (country_iso is ISO-3, like 'KOR'): runs the snakemake workflow in the background (can take hours, downloads data). Returns a job id — poll pypsa_earth_build_status, then pypsa_earth_apply. Re-call with confirm=true to start.",
+    description="Start a PyPSA-Earth build for a country (country_iso is ISO-3, like 'DEU'): runs the snakemake workflow in the background (can take hours, downloads data). Returns a job id — poll pypsa_earth_build_status, then pypsa_earth_apply. Re-call with confirm=true to start.",
 )
 async def pypsa_earth_build(
     country_iso: str,
