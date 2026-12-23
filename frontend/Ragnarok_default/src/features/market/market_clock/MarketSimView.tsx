@@ -102,7 +102,7 @@ export function MarketSimView({ model, pollSeconds }: MarketSimViewProps) {
           {checked && <CheckResult checked={checked} />}
         </section>
 
-        {MARKET_CARDS.map((c) => c.place === 'inputs' && <section key={c.id} className="msim-section"><h4>{c.title}</h4><c.Card /></section>)}
+        {MARKET_CARDS.map((c) => c.place === 'inputs' && <section key={c.id} className="msim-section"><h4>{c.title}</h4><c.Card runs={runs} pollSeconds={pollSeconds} /></section>)}
 
         <section className="msim-section">
           <h4>Runs</h4>

@@ -767,6 +767,8 @@ N에 석탄(300 MW, 40), S에 가스(200 MW, 80)와 가스(100 MW, 100)가 있�
 
 **팩의 연결.** 설정의 `actors`가 `mago`면 시계는 `mago_ragnarok.step.decide(tables, step)`를 부른다(`backend/app/market/market_clock/pack.py`). 그 차례에 필요할 때 처음 불러오고, 팩이나 mago가 없거나 오래됐으면 그렇게 말하고 멈춘다. ST에는 그날의 `snapshots`와 `generators`의 이름과 모선만 더 넘긴다. 실행 전 검사는 팩의 `market_rules`로 규칙마다 빠진 값을 표, 줄, 열로 보인다. 앞선 날의 가격이 없는 날에는 수요를 묻지 않는다. 첫날도 묻게 하려면 `RAGNAROK_Sim_seen`에 앞선 날의 `price`를 시각별로 적는다. 같은 프로젝트를 지을 수 있는 주체들은 `RAGNAROK_SimRules`의 `order`를 다르게 둔다. 그러지 않으면 합쳐서 `max_mw`를 넘는 차례에 멈춘다.
 
+**하루 입찰을 게임으로.** `backend/app/market/market_game`은 팩의 `mago_ragnarok.game.offers_game`을 부른다. 팩이 `to_value`에 회사마다의 마크업 조합을, `decisions`에 그 조합의 결정을 주면, Ragnarok은 그날을 급전하고 정산해서 회사마다 하루에 번 돈(받은 돈에서 낸 돈을 뺀 값)을 `payoff`에 적어 다시 부른다. 답이 `done`일 때까지 되풀이한다. 넘기는 표는 그날 `decide`에 넘기는 표와 같다. 그날 앞의 상태는 저장된 실행이나 프로젝트의 첫 상태에서 온다. 실행과 프로젝트는 바뀌지 않는다. 결과는 목록에 있는 마크업과 그날에만 맞는다. 식, 급전 횟수, 같은 값의 입찰: [ALGORITHM.md](ALGORITHM.md#the-offers-of-a-day-as-a-game-market-simulation).
+
 모든 갈래는 `run(tables, step) -> tables` 모양의 함수 하나다. 자기 표만 돌려준다(`backend/app/market/exchange/__init__.py`의 `WRITES`).
 `seen`은 가가 모으고, 다가 필요단가 줄을 보탠다. 다른 표는 두 갈래가 쓰지 않는다. 해마다 다를 두 번 부른다: 결정 앞에 `seen`을 얻으려고, 결정 뒤에 `build`, `retire`, `expand_line`을 적용하려고. 같은 결정을 두 번 넣어도 한 번만 짓는다. 대출의 이자와 상환은 `state_loan_payments`에 해마다 적혀 있으므로 라는 그대로 옮겨 적는다. 사용자가 상태의 첫 값을 넣을 때는 `RAGNAROK_Sim_<상태 표>` 시트에 적는다. 예: `RAGNAROK_Sim_state_accounts`. 설비의 첫 상태를 적지 않으면 PyPSA 표의 소유자 열에서 만든다. 결정을 손으로 적어 돌릴 때는 `RAGNAROK_Sim_decisions`에 적고 설정의 `actors`를 `table`로 둔다. `state_assets`는 다가 쓰고, 가는 저장하고 넘기기만 한다.
 

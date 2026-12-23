@@ -145,6 +145,7 @@ cannot reach one, lasts until the page is closed; the message says that too.
 | `ragnarok:fe-plugins:installed` | Installed frontend plugins, manifest and code. A project saved before this key existed keeps the browser's plugins and takes them with the next change |
 | `ragnarok:fe-plugins:configs`, `ui:be-plugin-cfg:<plugin>`, `ui:be-plugin-runs:<plugin>` | Plugin settings |
 | `ragnarok:market:settings` | Market simulation: `fromYear`, `toYear`, `days` (`all` / `periods`), `periods` (`from`, `to` as MM-DD, `weight` in days), `seriesYear`, `policy`, `seed`, `actors`. No defaults. The runs are not in the project: they are files in `<data>/market_runs` |
+| `ragnarok:market:game` | The offers of a day as a game: `ask`, `turn`, `order`, `gain`, `mostRounds`, `ties`, `starts`, `randomStarts`, `seed`, `roundTo`. A blank one is left to Mago. The games are files in `<data>/market_games` |
 | `ragnarok:p2x:rfnbo` | RFNBO matching settings (P2X) |
 | `ragnarok:data-import:*`, `ragnarok:pypsa-earth:*`, `ragnarok.screening.*`, `ui:screening:*`, `ui:siting:*`, `ui:forge:*`, `ui:forge-*`, `ui:procurement:*`, `ui:carbon:*`, `ui:composites:*`, `ui:physical-risk:*`, `ui:snapshot-builder:*`, `ui:pypsa-earth:*`, `ui:network-analysis:*`, `ui:input-analyser:*`, `ui:tables:*` | Each module's and tool's inputs |
 | `ragnarok:dashboard:*`, `ui:card:*`, `ui:comparison:*`, `ui:reporting:*`, `ui:history:*`, `ui:scenario-diff:*` | Analytics layouts, chart choices, compared runs, reports |

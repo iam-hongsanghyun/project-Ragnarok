@@ -246,6 +246,8 @@ app.include_router(_market_baseline_router.router)
 # Market simulation: the clock with its runs, and the ledger.
 from .market.market_clock import routes as _market_clock_router  # noqa: E402
 app.include_router(_market_clock_router.router)
+from .market.market_game import routes as _market_game_router  # noqa: E402
+app.include_router(_market_game_router.router)
 from .market.market_ledger import routes as _market_ledger_router  # noqa: E402
 app.include_router(_market_ledger_router.router)
 from .model.piecewise import routes as _piecewise_router  # noqa: E402

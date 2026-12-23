@@ -488,6 +488,31 @@ class RagnarokClient:
     async def compare_project_policies(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/market/project-finance/compare", {"sessionId": self.session_id, **req})
 
+    # ── market simulation: the offers of a day as a game ───────────────────────
+    async def check_market_game(self, req: dict[str, Any]) -> Any:
+        return await self._post("/api/market/games/check", {"sessionId": self.session_id, **req})
+
+    async def set_market_game_settings(self, settings: dict[str, Any]) -> Any:
+        return await self._post("/api/market/games/settings", {"sessionId": self.session_id, "settings": settings})
+
+    async def start_market_game(self, req: dict[str, Any]) -> Any:
+        return await self._post("/api/market/games", {"sessionId": self.session_id, **req})
+
+    async def list_market_games(self) -> Any:
+        return await self._get("/api/market/games")
+
+    async def get_market_game(self, game: str) -> Any:
+        return await self._get(f"/api/market/games/{game}")
+
+    async def stop_market_game(self, game: str) -> Any:
+        return await self._post(f"/api/market/games/{game}/stop")
+
+    async def continue_market_game(self, game: str) -> Any:
+        return await self._post(f"/api/market/games/{game}/continue")
+
+    async def delete_market_game(self, game: str) -> Any:
+        return await self._request("DELETE", f"/api/market/games/{game}")
+
     # ── market simulation: one day of dispatch ─────────────────────────────────
     async def try_market_day(self, req: dict[str, Any]) -> Any:
         return await self._post("/api/market/dispatch", {"sessionId": self.session_id, **req})
