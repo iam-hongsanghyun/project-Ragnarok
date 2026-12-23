@@ -88,7 +88,7 @@ Each day the actors get only the tables that the step needs. The hourly series a
 |---|---|---|
 | `price` | Bus. Blank with one price for the whole market | `all` |
 | `load_forecast`, `availability_forecast` | Bus, generator | `all` |
-| `cost` | Plant (generator or storage). Running cost of the day, currency/MWh | Owner |
+| `cost` | Plant (generator or storage). Running cost of the day, currency/MWh. Where a rule decides offers it is the cost of the dispatch, with the carbon price of the policy and charges on fuel and pollutants | Owner |
 | `margin` | Plant | Owner. Unit currency/MWh or currency/MW/year |
 | `output`, `constrained_mwh` | Plant | Owner |
 | `needed_price` | Project. `time` is the start-up year | Actors that may build the project |

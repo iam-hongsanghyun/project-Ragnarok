@@ -10,13 +10,14 @@ Algorithm:
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 
-from ..exchange import ExchangeError
+from ..exchange import ExchangeError, Tables
 from ..exchange.certificate_rows import Grants
 from ..exchange.obligations import expected_price, obligations, used
 from ..exchange.policy_reach import Subject
-from .inputs import Case, Sale
+from .inputs import PROJECTS, Case, Sale, actors_of, rows_of
 
 
 @dataclass(frozen=True)
@@ -59,3 +60,16 @@ class Income:
         free = 0.0 if paid_by_policy else self.free
         return tuple((max(energy * delivered - p - c, 0.0) * free + p * self.ppa + c * self.cfd) / energy if energy else 0.0
                      for p, c in zip(sale.ppa, sale.cfd, strict=True))
+
+
+def without_price(tables: Tables, year: int, projects: Collection[str]) -> list[str]:
+    """Why the certificates of ``projects`` cannot be valued by who decides in ``year``, when no price was found before: each reason once."""
+    out: list[str] = []
+    for p in rows_of(tables, PROJECTS):
+        for actor, kind in actors_of(tables, p) if str(p.row["project"]) in projects else ():
+            try:
+                Income.of(Case(tables, p, actor, kind, year))
+            except ExchangeError as why:
+                if str(why) not in out:
+                    out.append(str(why))
+    return out

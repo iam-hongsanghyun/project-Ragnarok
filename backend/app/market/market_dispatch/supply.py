@@ -68,7 +68,7 @@ from backend.pypsa.utils.shedding import REDUCTION_PREFIX, SUFFIX
 from . import limits
 from .demand import Demand, mw_quantity, of_kind
 from .settings import Market, number
-from .window import Window, rows_at
+from .window import Window, of_step, rows_at
 
 #: Component sheets with a size, and the column that holds it. The size of a store is energy, so ``state_assets.mw`` does not set it.
 SIZE = {"generators": "p_nom", "storage_units": "p_nom", "stores": None, "links": "p_nom", "lines": "s_nom", "transformers": "s_nom"}
@@ -87,6 +87,8 @@ OTHER_DEMAND = ("RAGNAROK_FlexDemand", "RAGNAROK_FlexDemandMin", "RAGNAROK_FlexD
 _BUILD_COLUMNS = ("capital_cost", "overnight_cost", "fom_cost", "e_sum_min", "e_sum_max")
 #: The offer of a sold reduction as a unit of the network.
 REDUCTION_CARRIER = "demand reduction"
+#: What a cost does not depend on.
+_DECIDED = ("loads", "RAGNAROK_SimDemands", *LIMIT_SHEETS, *OTHER_DEMAND)
 _DEMAND_SHEETS = ("loads", "snapshots", "demand", limits.RUN_DAYS, app_state.SHEET)
 
 
@@ -662,6 +664,27 @@ def charge(n: pypsa.Network, tables: Tables, step: Row, state: list[Row], day: p
             cost[g] = cost[g] + charges[g]
             n.generators_t.marginal_cost[g] = cost[g]
     return cost
+
+
+def evaluated_costs(tables: Tables, step: Row) -> dict[str, dict[str, float]]:
+    """The cost of every generator, storage unit and store on the snapshots of a day before anyone decided (currency/MWh): what :func:`build` finds for it.
+
+    Without the load and the limits, which do not change a cost.
+    """
+    window = of_step(tables, step, 0.0)
+    given = {k: v for k, v in tables.items() if k not in ("decisions", "demand", *_DECIDED)}
+    model, state, _ = sheets_of(given, step, window)
+    for sheet in PLANTS:
+        for r in model.get(sheet) or []:
+            r.pop("_unlisted", None)
+    try:
+        n, _ = build_network(model, {}, {})
+    except HTTPException as exc:
+        raise ExchangeError(str(exc.detail)) from exc
+    skip = window.first - window.taken.start
+    sns = n.snapshots[skip : skip + window.days]
+    frames = [charge(n, tables, step, state, window.day), *(n.get_switchable_as_dense(c, "marginal_cost").astype(float) for c in ("StorageUnit", "Store"))]
+    return {str(name): dict(zip(window.day_labels, map(float, x[name].loc[sns]), strict=True)) for x in frames for name in x}
 
 
 def _on_site(tables: Tables, step: Row, s: Supply, state: list[Row], demand: Demand) -> None:

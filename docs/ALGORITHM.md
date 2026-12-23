@@ -1913,7 +1913,7 @@ ASCII: `min sum w*|pA - pM| subject to C(xA) <= C*, on/off as solved`. When $x^M
 
 **Three markets.** Cost based: `offer_rule = cost`. Auction: `offer_rule = offer`, and all accepted energy is paid the market price. Paid as offered: also `payment_rule = as_offered`.
 The dispatch and the published price do not depend on the payment rule; the ledger pays $\sum_t w_t\,p^M_{g,t}\,b_{g,t}$ in place of $\sum_t w_t\,p^M_{g,t}\,SMP_t$. An offer outside
-`price_floor` and `price_cap` stops the day with its row; it is never cut. A unit whose own cost $c$ is above the cap may offer up to $c$ if `offer_above_cap = at_cost`.
+`price_floor` and `price_cap` stops the day with its row; it is never cut. A unit whose own cost $c$ is above the cap may offer up to $c$ if `offer_above_cap = at_cost`. Companies are told the same $c$ before they offer (`cost` of `seen`), with the carbon price and the charges in it.
 
 **What was refused** (`day.py: _refused`), in MW. The order of prices refuses a unit that is not below the price; the grid refuses what the market took, or what another bus would have paid for:
 

@@ -404,7 +404,7 @@ class Simulation:
         """
         if self._parts.finance is None:
             return
-        rows, notes = line_answer.answer({**self._sheets, **state["books"], **state["tables"]}, step, done.results.get("decisions", []), solved, stated_only)
+        rows, notes = line_answer.answer(optimised.with_series_year({**self._sheets, **state["books"], **state["tables"]}, self._settings), step, done.results.get("decisions", []), solved, stated_only)
         done.notes += notes
         if rows:
             self._check(tables, step, rows, state, entry)
@@ -419,7 +419,7 @@ class Simulation:
         tables = self._tables(entry, state, step)
         if "MT" in self._solved:
             fine = self._of_year(entry.year)[0]  # the plan has time steps of its own
-            state["paths"], said = optimised.plans(tables | {n: rows for n, rows in fine.items() if n not in state["books"]} | {"decisions": state["standing"]}, step, self._settings)
+            state["paths"], said = optimised.plans(tables | {n: rows for n, rows in fine.items() if n not in state["books"]} | {"decisions": state["standing"]} | ({RUN_DAYS: self._run_days} if self._run_days else {}), step, self._settings)
             done.notes += said
             short, looked = self._short(entry, state, step, [], done)
             if "PASA" in self._stages:

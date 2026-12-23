@@ -42,4 +42,4 @@ mcp>=1.2,<2
 # the core's distribution is MAGOHalmi, its import name mago. An environment that has the pack's former
 # distribution, MAGOHalmi-power, must uninstall it first: both bring a pack named "power".
 MAGOHalmi @ git+https://github.com/iam-hongsanghyun/mago@6647aaa06aec942c3843c09ee53e0c5fea790ce5
-mago-ragnarok @ git+https://github.com/iam-hongsanghyun/mago-ragnarok@a516661a050609453ae81ace88ebe6356ebe35a4
+mago-ragnarok @ git+https://github.com/iam-hongsanghyun/mago-ragnarok@df635cc841a9c347529f3300a47968b26a1e9eb6

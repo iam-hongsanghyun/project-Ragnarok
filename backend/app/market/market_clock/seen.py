@@ -23,7 +23,9 @@ from ..exchange.lookups import (
 from ..exchange.market_names import NO, YES
 from ..exchange.refund_rules import SHARES, STATE, Worth, at_margin
 from ..exchange.tariff_rules import PRICES, Groups
+from ..market_dispatch.supply import evaluated_costs
 from ..market_ledger.allowances import REASONS as CARBON
+from ..market_rules.view import is_on
 
 ALL = "all"
 #: Values everyone may see.
@@ -37,6 +39,8 @@ RESULTS = ("price", "margin", "output", "constrained_mwh", "accepted_mwh", "inco
 OFFERED = ("offered_mw", "offered_price")
 #: MW an owner could not sell yesterday: too dear, and held back by the grid. Columns of ``dispatch``.
 REFUSED = ("refused_price_mw", "refused_grid_mw")
+#: Of them those of one plant by the month.
+OF_PLANTS = ("margin", "output", "constrained_mwh", "accepted_mwh", "income", "variable_cost")
 #: What an owner learns of an asset, summed over a day, a month or a year.
 _SUMS = ("mwh", "accepted", "constrained", "income", "cost")
 _MONEY = "currency/MWh"
@@ -381,17 +385,26 @@ def _forecasts(tables: Tables, step: Row) -> list[Row]:
     return out
 
 
+def _asks_cost(tables: Tables) -> bool:
+    """Whether somebody offers by the cost of a plant today."""
+    return any((r.get("stage"), r.get("decision")) == ("ST", "offer") and is_on(r) for r in tables.get("RAGNAROK_SimRules", []))
+
+
 def _own_day(tables: Tables, step: Row, shapes: Shapes, monthly: MonthlyUse) -> list[Row]:
-    """Each owner's own demand before anything is moved, and the running cost of its own assets."""
+    """Each owner's own demand before anything is moved, and the running cost of its own assets.
+
+    Where somebody offers, the cost is the one the dispatch works out, with what a policy adds for carbon and what modules add for fuel and pollutants.
+    """
     owner = {s["site"]: s["actor"] for s in tables.get("RAGNAROK_SimSites", [])}
     site = {d["demand"]: d["site"] for d in tables.get("RAGNAROK_SimDemands", [])}
     out = [_row(owner[site[name]], "base_demand", name, t, mw, "MW")
            for name, use in base_demand(tables, step, shapes, monthly).items() for t, mw in use.items()]
     plants = Plants(tables)
+    found = evaluated_costs(tables, step) if _asks_cost(tables) else {}
     for name in plants.names():
         plant = plants.get(name, "state_assets")
         if plant.status == "running" and plant.sheet in ("generators", "storage_units", "stores"):
-            cost = {t: plants.running_cost(plant, t) for t, _ in window(tables, step)}
+            cost = found.get(name) or {t: plants.running_cost(plant, t) for t, _ in window(tables, step)}
             if len(set(cost.values())) == 1:
                 cost = {"": next(iter(cost.values()))}
             out += [_row(plant.actor, "cost", name, t or None, c, _MONEY) for t, c in cost.items()]

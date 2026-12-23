@@ -10,6 +10,8 @@ import calendar
 from collections.abc import Callable, Collection
 from typing import Any
 
+import pandas as pd
+
 from backend.pypsa.rolling import make_noncyclic
 
 from .. import policy_choice
@@ -22,16 +24,19 @@ from ..exchange.obligations import check_year
 from ..exchange.policy_instruments import acting, rows_of_set, switched_on
 from ..exchange.policy_reach import faults, ties
 from ..exchange.refund_rules import lacking as refunds_lack
+from ..exchange.tariff_rules import RULES, of_policy, words
 from ..exchange.tariff_rules import lacking as tariffs_lack
-from ..exchange.tariff_rules import words
 from ..exchange.tariffs import Tariffs
 from ..market_baseline.inputs import settings_of
 from ..market_baseline.line_answer import lacking as lines_lack
+from ..market_dispatch import settings as day_rules
 from ..market_dispatch.supply import unheld
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
 from ..market_price_outlook import lacking as lacking_days
+from ..project_finance.certificate_income import without_price
+from ..project_finance.grid import STANDING
 from ..project_finance.grid import lacking as grid_lacks
 from ..project_finance.inputs import OUTLOOK_DAYS, lacking_carbon, lacking_certificates
 from ..project_finance.outlook import OUTLOOK_VALUES, lacking, unstated
@@ -43,7 +48,7 @@ from .parts import TABLE, connected, decides_lines, not_connected
 from .parts import needed as needed_parts
 from .resolution import coarser
 from .runner import rules_of
-from .seen import first_prices, published_after
+from .seen import OF_PLANTS, first_prices, published_after
 from .settings import (
     DECIDING,
     STAGES,
@@ -249,14 +254,16 @@ def _orders(sheets: Tables, found: _Found) -> None:
                                    "a step in which they want more than max_mw together stops. Give each a row with an order of its own")
 
 
-def _rules(sheets: Tables, stages: tuple[str, ...], found: _Found) -> None:
+def _rules(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:
     """What the rules of the power pack miss in the project, of the stages that run."""
-    sheets = sheets | {"RAGNAROK_SimRules": rules_of(sheets.get("RAGNAROK_SimRules", []), stages)}
+    sheets = sheets | {"RAGNAROK_SimRules": rules_of(sheets.get("RAGNAROK_SimRules", []), simulated(settings))}
     said = found.attempt(lambda: pack.rules(sheets))
     if said is None:
         return
     lacks, asks = said
     found.problems += lacks
+    _results_before(sheets, settings, asks, found)
+    _offer_limits(sheets, found)
     late = [i for i, r in enumerate(sheets.get("RAGNAROK_SimMarket", []), start=1)
             if r.get("name") == "offers_published_after_days" and str(r.get("value")) not in ("1", "1.0")]
     for actor, (i, r) in deciders(sheets, "ST", "offer").items():
@@ -265,6 +272,42 @@ def _rules(sheets: Tables, stages: tuple[str, ...], found: _Found) -> None:
                                   "day before from its second day on, and they are published later")
     if deciders(sheets, "ST", "demand") and not first_prices(sheets.get(f"{OPENING}seen", [])):
         found.notes.append(f"demand is not decided on the first day, because no price of an earlier day is stated ({OPENING}seen, name price, time a snapshot)")
+
+
+def _offer_limits(sheets: Tables, found: _Found) -> None:
+    """Rules of companies that can lead to an offer beyond ``price_cap`` or ``price_floor``, which stops the run."""
+    offers = deciders(sheets, "ST", "offer")
+    stated = {n: [float(r["value"]) for r in sheets.get("RAGNAROK_SimMarket", []) if r.get("name") == n and not is_blank(r.get("value"))] for n in ("price_cap", "price_floor")}
+    if not offers:
+        return
+    if stated["price_cap"]:
+        cap = min(stated["price_cap"])
+        for i, r in enumerate(sheets.get("RAGNAROK_SimRuleValues", []), start=1):
+            if r.get("decision") == "offer" and r.get("name") == "price_cap" and not is_blank(r.get("value")) and float(r["value"]) > cap:
+                found.notes.append(f"RAGNAROK_SimRuleValues, row {i}: price_cap {float(r['value']):g} of {r.get('applies_to')} is above price_cap {cap:g} of RAGNAROK_SimMarket. "
+                                   "An offer between the two stops the run")
+    if stated["price_floor"]:
+        floor, series = max(stated["price_floor"]), (sheets.get("generators-marginal_cost") or [{}])[0]
+        below = [str(g["name"]) for g in sheets.get("generators", []) if not is_blank(g.get("name")) and g["name"] not in series and
+                 (0.0 if is_blank(g.get("marginal_cost")) else float(g["marginal_cost"])) < floor]
+        if below:
+            found.notes.append(f"RAGNAROK_SimMarket: price_floor is {floor:g}, and {', '.join(below)} cost(s) less. A rule that offers at cost, or not enough above it, stops the run")
+
+
+def _results_before(sheets: Tables, settings: dict[str, Any], asks: dict[str, set[str]], found: _Found) -> None:
+    """Who decides outages by what a plant did in earlier months needs it stated for every plant, until the run has a year of its own."""
+    if "MT" not in simulated(settings) or not settings.get("fromYear"):
+        return
+    first = int(settings["fromYear"])
+    assets = found.attempt(lambda: opening_rows(sheets, "state_assets") or assets_of(sheets)) or []
+    rows = found.attempt(lambda: opening_rows(sheets, "seen")) or []
+    there = {(r["actor"], r["name"], r["item"]) for r in rows if len(str(r.get("time"))) == 7 and str(r["time"]) < str(first)}
+    for actor, (i, r) in deciders(sheets, "MT", "outage").items():
+        for name in sorted(asks.get(str(r.get("rule")), set()) & set(OF_PLANTS)):
+            without = [str(a["asset"]) for a in assets if a["actor"] == actor and a["component"] in PLANT_SHEETS and a["status"] == "running" and float(a.get("mw") or 0) > 0
+                       and (is_blank(a.get("online_year")) or int(a["online_year"]) < first) and (actor, name, a["asset"]) not in there]
+            if without:
+                found.problems.append(f"{OPENING}seen: no {name} of {', '.join(without)} in a month before {first}. {r['rule']} of {actor} (RAGNAROK_SimRules, row {i}) decides by it")
 
 
 def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str, Any] | None:
@@ -282,6 +325,8 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
             if e.stage in ("LT", OPEN):
                 step = step_row(e, "check", settings)
                 found.attempt(lambda name=name, step=step: market_value(sheets, name, step, choices(name), needed=name in needed()))  # type: ignore[misc]
+                if "ST" in simulated(settings):
+                    found.attempt(lambda e=e: day_rules.read(sheets.get("RAGNAROK_SimMarket", []), pd.Timestamp(f"{e.start[:10]}"), priced=False))  # type: ignore[misc]
                 found.attempt(lambda e=e: in_force(sheets, e.year, settings.get("policy")))  # type: ignore[misc]
                 found.attempt(lambda e=e: check_year(sheets, e.year))  # type: ignore[misc]
                 found.attempt(lambda e=e: _tariffs(sheets, e.year))  # type: ignore[misc]
@@ -348,6 +393,7 @@ def _grid_and_tariffs(sheets: Tables, settings: dict[str, Any], entries: list[An
     if "ST" in stages:
         lost, said = found.attempt(lambda: tariffs_lack(sheets, policy)) or ([], [])
         found.problems += lost + (found.attempt(lambda: refunds_lack(sheets, policy)) or [])
+        found.problems += _lines_without_cost(sheets, settings) if "LT" not in stages else []
         found.notes += said
     elif there := [t for t in ("RAGNAROK_SimTariffRules", "RAGNAROK_SimRefunds") if sheets.get(t)]:
         found.notes.append(f"{', '.join(there)}: without ST nobody knows what is used and earned, so no tariff follows cost and nothing is refunded")
@@ -359,6 +405,13 @@ def _grid_and_tariffs(sheets: Tables, settings: dict[str, Any], entries: list[An
     lost, said = found.attempt(lambda: lines_lack(sheets, who, dict.fromkeys(e.start[:10] for e in entries if e.stage in ("LT", OPEN)))) or ([], [])
     found.problems += lost
     found.notes += said
+
+
+def _lines_without_cost(sheets: Tables, settings: dict[str, Any]) -> list[str]:
+    """Owners whose lines a tariff has to cover, with no line that stands and no LT that would build one: their yearly cost is not known."""
+    stand = {str(r.get("actor")) for r in [*sheets.get(STANDING, []), *opening_rows(sheets, "state_grid")]}
+    return [f"{RULES}, row {i}: {r.get('seller')} covers the lines of {owner}, which have no yearly cost, because {STANDING} has no row of {owner} and LT, which builds lines, is off"
+            for i, r in of_policy(sheets, RULES, settings.get("policy"), "seller").values() if "grid" in words(r.get("costs")) for owner in words(r.get("line_owners")) if owner not in stand]
 
 
 def _timing(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:
@@ -525,7 +578,7 @@ def _connections(sheets: Tables, there: dict[str, bool], settings: dict[str, Any
     if actors and not there.get(f"actors.{actors}"):
         found.problems.append(not_connected(actors))
     elif actors == pack.NAME:
-        _rules(sheets, simulated(settings), found)
+        _rules(sheets, settings, found)
     if not there["finance"]:
         found.notes += ["finance: not connected; a decision to build or retire stops the run"] if "LT" in stages else []
     elif settings.get("fromYear") and sheets.get("RAGNAROK_SimProjects") and stages:
@@ -570,6 +623,12 @@ def _blanks(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:
         if projects:
             tables = year_sheets(sheets, year, settings.get("seriesYear")) | states
             found.problems += [t for t in policy_choice.blanks(tables, policy, year, projects, choose=not solved) if t not in found.problems]
+            if year == settings["fromYear"] or "ST" not in running(settings) or is_once(settings):  # later years have the price that was found
+                gaps = without_price(tables, year, projects)
+                if solved:
+                    gaps = [f"{t}. An optimised LT does not read it, but a loan is sized with it: the run stops if LT begins to build a project with certificates then" for t in gaps]
+                into = found.notes if solved else found.problems
+                into += [t for t in gaps if t not in into]
 
 
 def _prices(sheets: Tables, settings: dict[str, Any], stages: tuple[str, ...], outlook: bool, found: _Found) -> None:

@@ -32,6 +32,7 @@ import xarray as xr
 from fastapi import HTTPException
 
 from backend.app.market.exchange import ExchangeError
+from backend.app.modules.constraints import period_budgets
 from backend.app.modules.reserves import hooks as reserve_hooks
 from backend.app.modules.reserves import reserves
 from backend.pypsa.day_ahead import solve_for_prices
@@ -125,6 +126,8 @@ class Problem:
             said.append(f"These rules must hold: {', '.join(hard)}. State their miss_cost to see where they do not.")
         if self.market.reserve and (what != "market" or self.market.reserve_in_market):
             said.append(reserves.infeasible_hint(self.market.reserve) or "")
+        if least := [str(d["name"]) for d in self.s.n.meta.get(period_budgets.META_KEY) or [] if d["sense"] != "<="]:
+            said.append(f"These limits ask for a least use, which a plant that is out or too small cannot give: {', '.join(least)}.")
         said.append("Units may be unable to follow the state of the day before (state_operation): minimum times, ramps, or an outage or offer below the last output.")
         return " ".join(x for x in said if x)
 

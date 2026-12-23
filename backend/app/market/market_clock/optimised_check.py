@@ -13,9 +13,18 @@ import pandas as pd
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange.lookups import days_in, when
-from ..market_baseline.inputs import FIXED, PERIODS, settings_of, year_of_series
+from ..market_baseline.demand import yearly_use
+from ..market_baseline.inputs import (
+    DEMANDS,
+    FIXED,
+    PERIODS,
+    rows_of,
+    settings_of,
+    year_of_series,
+)
 from ..market_baseline.inputs import SETTINGS as BASELINE
 from ..market_dispatch import settings as day_rules
+from ..market_dispatch.limits import ANNUAL_SHEET as ANNUAL
 from ..market_dispatch.supply import LIMIT_SHEETS
 from ..market_optimise.mt import chosen
 from ..market_optimise.st import market_of
@@ -92,6 +101,10 @@ def _lt(sheets: Tables, settings: dict[str, Any], entries: list[Entry], found: F
         for year in range(first, last + 1):
             if found.attempt(lambda year=year: year_of_series(given, settings_of(with_series_year(sheets, settings)), year)) is None:  # type: ignore[misc]
                 break
+        for d in rows_of(sheets, DEMANDS) if said("demand") != "run" else ():  # the first LT asks for all of them, as they are known then
+            for year in range(first, last + 1):
+                if found.attempt(lambda d=d, year=year: yearly_use(sheets, d, year, first)) is None:  # type: ignore[misc]
+                    break
     if settings.get("seriesYear") and said("series_year") is not None and float(said("series_year")) != settings["seriesYear"]:
         found.notes.append(f"LT optimised: it plans with the series of {float(said('series_year')):g} (series_year in {BASELINE}), and the run has those of {settings['seriesYear']}")
     if every(settings, "LT") > 1:
@@ -116,7 +129,12 @@ def _mt(sheets: Tables, settings: dict[str, Any], entries: list[Entry], found: F
         found.notes.append(f"MT optimised makes the plans anew; the rows of {PLANS} in the project are not used")
     if "ST" not in running(settings):
         found.notes.append("MT optimised without ST: no day follows the plans or moves a storage, so each plan begins with the opening levels")
-    elif any(sheets.get(s) for s in LIMIT_SHEETS) and (short := _too_short(sheets, entries)):
+        return
+    names = [str(r["name"]) for s in LIMIT_SHEETS if s != ANNUAL for r in sheets.get(s) or [] if not is_blank(r.get("name"))]
+    if twice := [n for n in dict.fromkeys(names) if names.count(n) > 1]:
+        found.problems.append(f"{', '.join(twice)}: several limits have this name ({', '.join(s for s in LIMIT_SHEETS if sheets.get(s))}). MT makes a plan for each, which the days find by its "
+                              "name, so give each a name of its own")
+    if any(sheets.get(s) for s in LIMIT_SHEETS) and (short := _too_short(sheets, entries)):
         found.problems.append(short)
 
 
@@ -154,6 +172,8 @@ def _st(sheets: Tables, settings: dict[str, Any], entries: list[Entry], found: F
         seen.add(e.year)
         if found.attempt(lambda step=step: market_of(sheets, [pd.Timestamp(d) for d in days_in(step)])) is None:  # type: ignore[misc]
             return
+    if limits := [n for n in ("price_cap", "price_floor") if any(r.get("name") == n and not is_blank(r.get("value")) for r in sheets.get("RAGNAROK_SimMarket", []))]:
+        found.notes.append(f"ST optimised: {' and '.join(limits)} of RAGNAROK_SimMarket: no effect, because they are limits on offers and nobody offers. Prices can lie beyond them")
     if "LT" in simulated(settings) or "MT" in simulated(settings):
         found.notes.append("ST optimised: nobody offers and nothing is held back by the grid after a market, so companies see prices and income, and no accepted or refused amounts")
 
