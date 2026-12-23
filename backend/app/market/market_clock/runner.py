@@ -24,7 +24,8 @@ _log = logging.getLogger("pypsa_gui.market_clock")
 
 #: Sheets the actors get besides the states, ``step`` and ``seen``. Series, plants and results are not among them.
 ACTOR_SHEETS = ("RAGNAROK_SimActors", "RAGNAROK_SimRules", "RAGNAROK_SimRuleValues", "RAGNAROK_SimSites", "RAGNAROK_SimDemands", "RAGNAROK_SimMoves",
-                "RAGNAROK_SimProjects", "RAGNAROK_SimFinance", "RAGNAROK_SimContracts", "RAGNAROK_SimPolicies", "RAGNAROK_SimMarket")
+                "RAGNAROK_SimProjects", "RAGNAROK_SimFinance", "RAGNAROK_SimContracts", "RAGNAROK_SimPolicies", "RAGNAROK_SimMarket",
+                "RAGNAROK_SimRuleDocuments")
 #: ``(first year, last year) -> prices, dispatch and step`` (the days with their weights): what a finance part looks back at.
 History = Callable[[int, int], Tables]
 
@@ -105,9 +106,19 @@ class Simulation:
         return rows
 
     def _ask(self, tables: Tables, step: Row, more: Tables | None = None) -> Tables:
-        """Ask the actors. They get their sheets, the states, ``step`` and ``seen``, and nothing else."""
+        """Ask the actors. They get their sheets, the states, ``step`` and ``seen``, and nothing else.
+
+        For a day also its snapshots with their hours, and the bus of each generator; costs and series stay out.
+        """
         names = (*ACTOR_SHEETS, *state_tables(), "step", "seen")
-        return run_part("actors", self._parts.actors, {n: tables.get(n, []) for n in names} | {"step": [step]} | (more or {}), step)
+        given = {n: tables.get(n, []) for n in names} | {"step": [step]}
+        if step["stage"] == "ST":
+            given["snapshots"] = [{"snapshot": t, "generators": h} for t, h in window(tables, step)]
+            given["generators"] = [{"name": g["name"], "bus": g["bus"]} for g in tables.get("generators", [])]
+            if not seen.first_prices(tables["seen"]):  # still listed, so that the rows of the table keep their numbers
+                given["RAGNAROK_SimRules"] = [r | {"active": False} if (r.get("stage"), r.get("decision")) == ("ST", "demand") else r
+                                              for r in given["RAGNAROK_SimRules"]]
+        return run_part("actors", self._parts.actors, given | (more or {}), step)
 
     def _check(self, tables: Tables, step: Row, decisions: list[Row], state: dict[str, Any], entry: Entry, ruler: str | None = None) -> list[Row]:
         return answer.check(tables | {"decisions": decisions}, step, decisions, self._of_year(entry.year)[1], state["monthly"], ruler)
@@ -196,6 +207,8 @@ class Simulation:
         step = step_row(entry, self._run, self._settings)
         tables = self._tables(entry, state, step)
         tables["seen"] = self._show(tables, step, entry, state, [])
+        if not seen.first_prices(tables["seen"]) and any((r.get("stage"), r.get("decision")) == ("ST", "demand") for r in tables.get("RAGNAROK_SimRules", [])):
+            done.notes.append("no price of an earlier day: nobody is asked where to use power, and all demand stays as it is")
         given = self._ask(tables, step)
         decisions = given.get("decisions", [])
         demand = self._check(tables, step, decisions, state, entry)

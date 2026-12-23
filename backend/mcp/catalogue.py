@@ -846,6 +846,7 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_Rolling": ("rolling set-up of a stored run", ("get_run_settings", "set_run_settings")),
     "RAGNAROK_SimActors": ("market simulation: who decides, and its type", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
     "RAGNAROK_SimRules": ("market simulation: which rule decides what", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimRuleDocuments": ("market simulation: the user's own decision rules, as JSON documents", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
     "RAGNAROK_SimRuleValues": ("market simulation: values of those rules", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
     "RAGNAROK_SimSites": ("market simulation: sites of a company, with bus and limits", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
     "RAGNAROK_SimDemands": ("market simulation: demands of a site, by use", ("get_sheet_page", "edit_sheet", "check_market_inputs")),

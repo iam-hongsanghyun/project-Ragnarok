@@ -1406,9 +1406,13 @@ $$ A_g = w\sum_t h_t m_{g,t}, \qquad I_g = \sum \text{payments received for } g 
 
 ASCII: `A = sum h*m (MWh);  I = received - paid without fuel and commitment;  V = fuel + commitment;  margin = (I - V)/output`, in LT per MW and year
 
-Yesterday is one day: its sums are divided by $w$. The owner also gets its offers of yesterday. Offers made on day $D$ reach the others on the first simulated day from
-$D + N$ on, with $N$ the `publish_offers` that holds on $D$; without that rule never. Each `seen` row is checked against the same rule. What the rules of the
-actors learn from this they keep in `state_memory`, and what they draw comes from the seed of the step.
+Yesterday is one day: its sums are divided by $w$. The owner also gets its own offers of yesterday (`offer_mw`, `offer_price`) and its output per snapshot
+(`output_mw`); everyone gets what all generators sold without grid limits, $\sum_g m_{g,t}$ (`sold_mw`). On a day $D$ on which `offers_published` is `yes`, all see the
+offers of the newest simulated day $D'$ with $D' + N \le D$ (`offered_mw`, `offered_price`; $N$ = `offers_published_after_days`); on any other day a row that shows them stops
+the step. What the rules of the actors learn from this they keep in `state_memory`, and what they draw comes from the seed of the step.
+
+**The first day.** Where demand goes is decided by prices of an earlier day. On a day with no such price in `seen` the `demand` rules are handed over switched off, and all use
+stays as it is. A user who wants the first day decided states a first price in `RAGNAROK_Sim_seen` (name `price`, time a snapshot of an earlier day).
 
 **Adequacy.** The clock calls a PASA function with the decisions carried out. When a returned shortage is above 0 MW, the actor named `operator` is asked once more,
 and its answer replaces its first one. There is no second round. Without a PASA function each step keeps the remark that adequacy was not checked.

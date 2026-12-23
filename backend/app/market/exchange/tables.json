@@ -107,7 +107,7 @@
     "name": "name",
     "unit": "-",
     "need": "yes",
-    "meaning": "규칙이 묻는 값의 이름"
+    "meaning": "규칙이 묻는 값의 이름. 값이 여럿이면 `markup/1`, `markup/2`처럼 번호를 붙여 한 줄에 하나씩"
    },
    {
     "name": "value",
@@ -126,6 +126,28 @@
     "unit": "-",
     "need": "no",
     "meaning": "공식자료, 실제사례, 가정, 계산과 출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimRuleDocuments",
+  "part": "input",
+  "row": "사용자가 만든 규칙 하나. 없어도 된다",
+  "key": [
+   "rule"
+  ],
+  "columns": [
+   {
+    "name": "rule",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "규칙의 이름. `RAGNAROK_SimRules`의 `rule`에 적는다. 팩의 규칙과 같은 이름은 쓸 수 없다"
+   },
+   {
+    "name": "document",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "규칙 문서(JSON). 쓰는 법은 mago-ragnarok의 `docs/exchange.md`"
    }
   ]
  },
@@ -286,7 +308,7 @@
     "name": "max_mw",
     "unit": "MW",
     "need": "yes",
-    "meaning": "한 시각에 옮길 수 있는 최대"
+    "meaning": "한 시각에 옮길 수 있는 최대. 떠나는 사업장에서 잰 값으로, `factor`를 곱하기 전이다"
    },
    {
     "name": "cost",

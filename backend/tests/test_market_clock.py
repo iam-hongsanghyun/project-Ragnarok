@@ -13,6 +13,7 @@ import pytest
 
 from backend.app.market import market_ledger
 from backend.app.market.exchange import ExchangeError, Row, Tables
+from backend.app.market.market_clock import seen
 from backend.app.market.market_clock.calendar import days_of, plan, step_seed
 from backend.app.market.market_clock.parts import TABLE, Parts, resolve, table_actors
 from backend.app.market.market_clock.runner import Done, Simulation
@@ -94,13 +95,14 @@ def test_actors_see_only_what_is_theirs_and_past() -> None:
 
     _go(tables, replace(PARTS, actors=watch))
     _, _, first, second = asked
-    assert not {"dispatch", "prices", "demand", "generators", "snapshots", "RAGNAROK_SimShapes", "ledger"} & set().union(*asked)
+    assert not {"dispatch", "prices", "demand", "RAGNAROK_SimShapes", "ledger"} & set().union(*asked)
+    assert all(set(g) == {"name", "bus"} for g in first["generators"]) and [r["snapshot"][:10] for r in first["snapshots"]] == ["2030-01-01"] * 2
     owner = {"coal": "GenA", "gas2": "GenA", "gas1": "GenB"}
     for given in asked:
         for r in given["seen"]:
             if r["item"] in owner:
                 assert r["actor"] == owner[r["item"]]
-            assert r["name"] in ("price", "under_construction") or r["actor"] != "all"
+            assert r["name"] in ("price", "sold_mw", "under_construction") or r["actor"] != "all"
     assert not [r for r in first["seen"] if r["name"] == "price"]  # nothing was dispatched before the first day
     days = {str(r["time"])[:10] for r in second["seen"] if r["name"] in ("price", "margin", "output")} - {"2029-04", "2029-07"}  # opening rows
     assert days == {"2030-01-01"}
@@ -298,7 +300,7 @@ def test_decisions_written_in_a_sheet() -> None:
 def test_connections_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RAGNAROK_MARKET_PARTS", "actors.example=backend.tests._market_example:actors, dispatch=backend.tests._market_example:dispatch")
     assert resolve(sheets(), "example").actors is actors and resolve(sheets(), TABLE).dispatch is dispatch
-    with pytest.raises(ExchangeError, match="'other' is not connected; connected: example, table"):
+    with pytest.raises(ExchangeError, match="'other' is not connected; connected: example, (mago, )?table"):
         resolve(sheets(), "other")
 
 
@@ -336,16 +338,34 @@ def _offer_market(**rules: str) -> Tables:
     return tables
 
 
-@pytest.mark.parametrize(("rules", "public"), [({}, False), ({"publish_offers": "none"}, False), ({"publish_offers": "1"}, True), ({"publish_offers": "2"}, False)])
+@pytest.mark.parametrize(("rules", "public"), [
+    ({}, False), ({"offers_published": "no"}, False), ({"offers_published": "yes"}, True), ({"offers_published": "yes", "offers_published_after_days": "2"}, False),
+])
 def test_a_rival_sees_an_offer_only_when_the_rule_publishes_it(rules: dict[str, str], public: bool) -> None:
     asked: list[Tables] = []
     _go(_offer_market(**rules), _offering(asked))
     _, _, first, second = asked
     assert not [r for r in first["seen"] if r["name"].startswith("offer")]
     offers = {(r["actor"], r["item"], r["name"], r["time"]): r["value"] for r in second["seen"] if r["name"].startswith("offer")}
-    day = "2030-01-01"
+    day, times = "2030-01-01", ("2030-01-01 00:00", "2030-01-01 12:00")
     own = {("GenA", "coal", "offer_price", day): 45, ("GenA", "coal", "offer_mw", day): 300, ("GenB", "gas1", "offer_price", day): 90, ("GenB", "gas1", "offer_mw", day): 200}
-    assert offers == own | ({("all", item, name, day): v for (_, item, name, _), v in own.items()} if public else {})
+    everyone = {("all", item, name, t): v for t in times
+                for item, name, v in (("coal", "offered_price", 45), ("coal", "offered_mw", 300), ("gas1", "offered_price", 90), ("gas1", "offered_mw", 200))}
+    assert offers == own | (everyone if public else {})
+    # What all generators sold without grid limits, and each one's own output.
+    assert {r["time"]: r["value"] for r in second["seen"] if r["name"] == "sold_mw" and r["actor"] == "all"} == dict(zip(times, (260, 310)))
+    assert {(r["actor"], r["item"], r["value"]) for r in second["seen"] if r["name"] == "output_mw"} == {
+        ("GenA", "coal", 200), ("GenB", "gas1", 60), ("GenB", "gas1", 110), ("GenA", "gas2", 0)}
+
+
+def test_offers_published_later_stay_until_newer_ones_are_public() -> None:
+    past: list[Row] = []
+    tables = {"RAGNAROK_SimMarket": [{"name": "offers_published", "value": "yes"}, {"name": "offers_published_after_days", "value": 2}]}
+    kept = []
+    for day in ("2030-01-01", "2030-01-02", "2030-01-03", "2030-01-04", "2030-03-01"):
+        past = [*seen._keep_offers(tables, past, day), {"made": day, "rows": []}]
+        kept.append([o["made"][5:] for o in past])
+    assert kept == [["01-01"], ["01-01", "01-02"], ["01-01", "01-02", "01-03"], ["01-02", "01-03", "01-04"], ["01-04", "03-01"]]
 
 
 def test_an_owner_learns_what_its_offers_of_yesterday_brought() -> None:
@@ -359,28 +379,54 @@ def test_an_owner_learns_what_its_offers_of_yesterday_brought() -> None:
 
 
 def test_learning_from_memory_and_the_seed_repeats_also_after_a_stop() -> None:
-    whole, done = _go(_offer_market(publish_offers="1"), _offering([]))
-    again, repeated = _go(_offer_market(publish_offers="1"), _offering([]))
+    whole, done = _go(_offer_market(offers_published="yes"), _offering([]))
+    again, repeated = _go(_offer_market(offers_published="yes"), _offering([]))
     assert _rows(done, "decisions") == _rows(repeated, "decisions") and whole.state == again.state
     assert _rows(done, "decisions")[-1]["price"] > 90  # the second day was drawn
     for cut in range(1, len(done)):
-        sim = Simulation(_offer_market(publish_offers="1"), SETTINGS, _offering([]), "t")
+        sim = Simulation(_offer_market(offers_published="yes"), SETTINGS, _offering([]), "t")
         rows = [sim.advance() for _ in range(cut)]
-        sim = Simulation(_offer_market(publish_offers="1"), SETTINGS, _offering([]), "t", json.loads(json.dumps(sim.state)))
+        sim = Simulation(_offer_market(offers_published="yes"), SETTINGS, _offering([]), "t", json.loads(json.dumps(sim.state)))
         while not sim.finished:
             rows.append(sim.advance())
         assert _rows(rows, "decisions") == _rows(done, "decisions") and _rows(rows, "seen") == _rows(done, "seen") and sim.state == whole.state
 
 
-@pytest.mark.parametrize(("rule", "actor", "time", "allowed"), [
-    (None, "GenB", "2029-12-31", False), ("none", "all", "2029-12-31", False), ("2", "GenB", "2029-12-31", False),
-    ("1", "GenB", "2029-12-31", True), ("1", "GenB", None, False), (None, "GenA", "2029-12-31", True),
+@pytest.mark.parametrize(("rules", "row", "message"), [
+    ({}, ("all", "offered_price", "2029-12-31 00:00"), "says offers are not published"),
+    ({"offers_published": "no"}, ("GenA", "offered_mw", "2029-12-31 00:00"), "says offers are not published"),
+    ({"offers_published": "yes", "offers_published_after_days": "2"}, ("all", "offered_price", "2029-12-31 00:00"), "public 2 days after"),
+    ({"offers_published": "yes"}, ("all", "offered_price", "2030-01-01 00:00"), "is not over"),
+    ({"offers_published": "yes"}, ("GenB", "offer_price", "2029-12-31"), "only its owner GenA may see it"),
+    ({}, ("GenB", "output_mw", "2029-12-31 00:00"), "only its owner GenA may see it"),
+    ({"offers_published": "maybe"}, ("GenA", "cost", None), "offers_published is 'maybe', not yes or no"),
+    ({"offers_published": "yes"}, ("all", "offered_price", "2029-12-31 00:00"), None),
+    ({}, ("GenA", "offer_price", "2029-12-31"), None),
 ])
-def test_the_check_of_what_is_seen_covers_offers(rule: str | None, actor: str, time: str | None, allowed: bool) -> None:
-    tables = _offer_market(**({} if rule is None else {"publish_offers": rule}))
-    tables["RAGNAROK_Sim_seen"] = [{"actor": actor, "name": "offer_price", "item": "coal", "time": time, "value": 45, "unit": "currency/MWh"}]
-    if allowed:
+def test_the_check_of_what_is_seen_covers_offers(rules: dict[str, str], row: tuple[str, str, str | None], message: str | None) -> None:
+    tables = _offer_market(**rules)
+    actor, name, time = row
+    tables["RAGNAROK_Sim_seen"] = [{"actor": actor, "name": name, "item": "coal", "time": time, "value": 45, "unit": "currency/MWh"}]
+    if message is None:
         _go(tables, _offering([]))
         return
-    with pytest.raises(ExchangeError, match="only its owner GenA may see it"):
+    with pytest.raises(ExchangeError, match=message):
         _go(tables, _offering([]))
+
+
+def test_demand_is_not_asked_before_there_is_a_price() -> None:
+    def rules_given(tables: Tables) -> tuple[list[Any], list[list[str]]]:
+        asked: list[Tables] = []
+
+        def watch(given: Tables, step: Row) -> Tables:
+            asked.append(copy.deepcopy(given))
+            return {}
+        _, done = _go(tables, replace(PARTS, actors=watch))
+        return [g["RAGNAROK_SimRules"][0].get("active") for g in asked], [d.notes for d in done]
+
+    active, notes = rules_given(sheets())
+    assert active == [None, None, False, None]  # LT, MT, first day, second day
+    assert any("no price of an earlier day" in n for n in notes[2]) and not any("no price" in n for n in notes[3])
+    stated = sheets()
+    stated["RAGNAROK_Sim_seen"].append({"actor": "all", "name": "price", "item": None, "time": "2029-12-31 00:00", "value": 50, "unit": "currency/MWh"})
+    assert rules_given(stated)[0] == [None] * 4

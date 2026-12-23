@@ -175,7 +175,31 @@ def test_a_run_that_just_ended_can_be_deleted_and_continued_at_once(client: Test
 
 def test_the_check_names_a_wrong_payment_or_publishing_rule() -> None:
     tables = sheets()
-    tables["RAGNAROK_SimMarket"] += [{"name": "payment_rule", "value": "pay_as_bid"}, {"name": "publish_offers", "value": "0"}]
+    tables["RAGNAROK_SimMarket"] += [{"name": "payment_rule", "value": "pay_as_bid"}, {"name": "offers_published", "value": "often"},
+                                     {"name": "offers_published_after_days", "value": 0}]
     problems = " ".join(check_inputs(tables, SETTINGS)["problems"])
     assert "payment_rule is 'pay_as_bid', not one of market_price, as_offered" in problems
-    assert "publish_offers is '0', not none or a whole number of days" in problems
+    assert "offers_published is 'often', not yes or no" in problems
+    assert "offers_published_after_days is '0', not a whole number from 1 up" in problems
+
+
+@pytest.mark.parametrize(("orders", "said"), [((None, None), "have no order"), ((1, 1), "have the same order"), ((1, 2), None)])
+def test_the_check_names_builders_that_do_not_know_of_each_other(orders: tuple[int | None, int | None], said: str | None) -> None:
+    tables = sheets()
+    tables["RAGNAROK_SimActors"].append({"actor": "Second", "type": "entrant"})
+    rule = next(r for r in tables["RAGNAROK_SimRules"] if r["decision"] == "build")
+    tables["RAGNAROK_SimRules"] += [rule | {"applies_to": a, "order": o} for a, o in zip(("Entrant", "Second"), orders)]
+    notes = [n for n in check_inputs(tables, SETTINGS)["notes"] if "column order" in n]
+    assert len(notes) == (0 if said is None else 2)
+    assert said is None or (f"row 4, 5, column order: Entrant, Second may all build wind_n (RAGNAROK_SimProjects, row 1) and {said}" in notes[0])
+
+
+def test_a_missing_or_old_power_pack_is_named(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    class Spec:
+        submodule_search_locations = (str(tmp_path),)
+
+    for there, message in (({}, "Mago (MAGOHalmi) is not installed"), ({"mago"}, "mago-ragnarok is not installed"),
+                           ({"mago", "mago_ragnarok"}, "mago-ragnarok is older than")):
+        monkeypatch.setattr("backend.app.market.market_clock.pack.importlib.util.find_spec", lambda name, there=there: Spec() if name in there else None)
+        found = check_inputs(sheets(), SETTINGS | {"actors": "mago"})
+        assert not found["connected"]["actors.mago"] and any(message in p for p in found["problems"])

@@ -1,7 +1,7 @@
 """Which functions a run calls: the parts of the simulation, by import path, and where the decisions come from.
 
 ``RAGNAROK_MARKET_PARTS`` adds or replaces connections: ``name=module:function`` with commas between, for ``dispatch``, ``finance``,
-``ledger``, ``pasa`` and ``actors.<name>``. This is where the power pack is connected; this package holds no rule of an actor.
+``ledger``, ``pasa`` and ``actors.<name>``. The power pack is ``actors.mago`` (:mod:`.pack`); this package holds no rule of an actor.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..exchange import ExchangeError, Part, Row, Tables
+from . import pack
 from .state import opening_rows
 
 ENV = "RAGNAROK_MARKET_PARTS"
@@ -22,6 +23,7 @@ _PATHS = {
     "dispatch": "backend.app.market.market_dispatch:run",
     "finance": "backend.app.market.project_finance:run",
     "ledger": "backend.app.market.market_ledger:run",
+    f"actors.{pack.NAME}": "backend.app.market.market_clock.pack:decide",
 }
 #: ``pasa(tables, step) -> [{"item": region, "value": MW short}]``
 Pasa = Callable[[Tables, Row], list[Row]]
@@ -50,7 +52,9 @@ def paths() -> dict[str, str]:
 
 
 def _load(path: str) -> Callable[..., Any] | None:
-    """The function, or ``None`` when its module does not have it."""
+    """The function, or ``None`` when its module does not have it or what it needs is not installed."""
+    if path == _PATHS[f"actors.{pack.NAME}"] and pack.unavailable():
+        return None
     module, _, name = path.partition(":")
     try:
         found = importlib.import_module(module)
@@ -65,6 +69,14 @@ def connected() -> dict[str, bool]:
     """Every connection, and whether its function is there."""
     found = {name: _load(path) is not None for name, path in paths().items()}
     return {"pasa": False} | found | {f"actors.{TABLE}": True}
+
+
+def not_connected(actors: str) -> str:
+    """What to tell a user whose source of decisions is not there."""
+    if actors == pack.NAME and paths()[f"actors.{actors}"] == _PATHS[f"actors.{actors}"] and (reason := pack.unavailable()):
+        return f"actors: {actors!r} is not connected: {reason}"
+    known = sorted(n.removeprefix("actors.") for n, there in connected().items() if n.startswith("actors.") and there)
+    return f"actors: {actors!r} is not connected; connected: {', '.join(known)}"
 
 
 def table_actors(sheets: Tables) -> Part:
@@ -86,8 +98,7 @@ def resolve(sheets: Tables, actors: str) -> Parts:
 
     who = table_actors(sheets) if actors == TABLE else get(f"actors.{actors}")
     if who is None:
-        known = sorted(n.removeprefix("actors.") for n, there in connected().items() if n.startswith("actors.") and there)
-        raise ExchangeError(f"actors: {actors!r} is not connected; connected: {', '.join(known)}")
+        raise ExchangeError(not_connected(actors))
     dispatch, ledger = get("dispatch"), get("ledger")
     if dispatch is None or ledger is None:
         raise ExchangeError(f"{'dispatch' if dispatch is None else 'ledger'}: the part is not connected ({stated['dispatch' if dispatch is None else 'ledger']})")

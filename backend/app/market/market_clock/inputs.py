@@ -13,9 +13,10 @@ from ..exchange import OUTSIDE, Tables, check, definitions, is_blank
 from ..exchange.lookups import PLANT_SHEETS, market_value, number
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
+from . import pack
 from .calendar import plan, step_row
-from .parts import TABLE, connected
-from .seen import publish_days
+from .parts import TABLE, connected, not_connected
+from .seen import first_prices, published_after
 from .settings import missing
 from .state import OPENING, assets_of, opening_rows, state_tables
 
@@ -54,9 +55,10 @@ def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
             found.attempt(lambda name=name: check(name, sheets[name]))  # type: ignore[misc]
     _links(sheets, found)
     _opening(sheets, found)
+    _orders(sheets, found)
     steps = _steps(sheets, settings, found)
     there = connected()
-    _connections(there, settings, found)
+    _connections(sheets, there, settings, found)
     return {"ok": not found.problems, "problems": found.problems, "notes": found.notes, "tables": counts, "steps": steps, "connected": there}
 
 
@@ -121,6 +123,51 @@ def _opening(sheets: Tables, found: _Found) -> None:
         found.notes.append(f"{', '.join(without)}: no cash row in {sheet}, so payments are kept and no balance is")
 
 
+def _deciding(sheets: Tables, stage: str, decision: str) -> dict[str, tuple[int, dict[str, Any]]]:
+    """Actor -> the row of ``RAGNAROK_SimRules`` it decides by; a row for its name goes before one for its type."""
+    rows = {str(r.get("applies_to")): (i, r) for i, r in enumerate(sheets.get("RAGNAROK_SimRules", []), start=1)
+            if r.get("stage") == stage and r.get("decision") == decision}
+    out = {}
+    for a in sheets.get("RAGNAROK_SimActors", []):
+        row = rows.get(str(a.get("actor"))) or rows.get(str(a.get("type")))
+        if row and (is_blank(row[1].get("active")) or str(row[1]["active"]).strip().lower() in ("true", "yes", "1", "1.0")):
+            out[str(a.get("actor"))] = row
+    return out
+
+
+def _orders(sheets: Tables, found: _Found) -> None:
+    """Builders of one project that do not know of each other: together they may want more than it has, and then the step stops."""
+    builders, kinds = _deciding(sheets, "LT", "build"), {str(a.get("actor")): a.get("type") for a in sheets.get("RAGNAROK_SimActors", [])}
+    for i, p in enumerate(sheets.get("RAGNAROK_SimProjects", []), start=1):
+        same: dict[str, list[str]] = {}
+        for actor, (_, rule) in builders.items():
+            if is_blank(p.get("actor")) or p["actor"] in (actor, kinds[actor]):
+                same.setdefault("" if is_blank(rule.get("order")) else str(float(rule["order"])), []).append(actor)
+        for order, actors in same.items():
+            if len(actors) > 1:
+                rows = sorted({builders[a][0] for a in actors})
+                found.notes.append(f"RAGNAROK_SimRules, row {', '.join(map(str, rows))}, column order: {', '.join(actors)} may all build {p.get('project')} "
+                                   f"(RAGNAROK_SimProjects, row {i}) and {'have no order' if not order else 'have the same order'}, so none knows what another takes; "
+                                   "a step in which they want more than max_mw together stops. Give each a row with an order of its own")
+
+
+def _rules(sheets: Tables, found: _Found) -> None:
+    """What the rules of the power pack miss in the project."""
+    said = found.attempt(lambda: pack.rules(sheets))
+    if said is None:
+        return
+    lacks, asks = said
+    found.problems += lacks
+    late = [i for i, r in enumerate(sheets.get("RAGNAROK_SimMarket", []), start=1)
+            if r.get("name") == "offers_published_after_days" and str(r.get("value")) not in ("1", "1.0")]
+    for actor, (i, r) in _deciding(sheets, "ST", "offer").items():
+        if late and "offered_mw" in asks.get(str(r.get("rule")), ()):
+            found.problems.append(f"RAGNAROK_SimMarket, row {late[0]}, column value: {r['rule']} of {actor} (RAGNAROK_SimRules, row {i}) needs the offers of the "
+                                  "day before from its second day on, and they are published later")
+    if _deciding(sheets, "ST", "demand") and not first_prices(sheets.get(f"{OPENING}seen", [])):
+        found.notes.append(f"demand is not decided on the first day, because no price of an earlier day is stated ({OPENING}seen, name price, time a snapshot)")
+
+
 def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str, Any] | None:
     """The size of the plan and which days it covers, with the checks that need a date."""
     if missing(settings) or not sheets.get("snapshots"):
@@ -135,8 +182,9 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
                 found.attempt(lambda name=name, step=step, choices=choices: market_value(sheets, name, step, choices, needed=name in _RULES))  # type: ignore[misc]
                 found.attempt(lambda e=e: in_force(sheets, e.year, settings.get("policy")))  # type: ignore[misc]
     for r in sheets.get("RAGNAROK_SimMarket", []):
-        if r.get("name") == "publish_offers":
-            found.attempt(lambda r=r: publish_days({"RAGNAROK_SimMarket": [r]}, "9999-12-31"))  # type: ignore[misc]
+        if r.get("name") in ("offers_published", "offers_published_after_days"):
+            rows = [{"name": "offers_published", "value": "yes"}] if r["name"] == "offers_published_after_days" else []
+            found.attempt(lambda r=r, rows=rows: published_after({"RAGNAROK_SimMarket": [*rows, r]}, "9999-12-31"))  # type: ignore[misc]
     pool = next((r.get("value") for r in sheets.get("RAGNAROK_SimMarket", []) if r.get("name") == "buyer"), None)
     if pool and pool not in {r.get("actor") for r in sheets.get("RAGNAROK_SimActors", [])}:
         found.problems.append(f"RAGNAROK_SimMarket: buyer {pool} is not in RAGNAROK_SimActors")
@@ -178,13 +226,15 @@ def _hours(sheets: Tables, entries: list[Any], settings: dict[str, Any], found: 
         found.notes.append(f"snapshots: column generators gives {hours[odd[0]]:g} hours for {odd[0]}" + (f" and {len(odd) - 1} more days do not have 24 either" if len(odd) > 1 else ""))
 
 
-def _connections(there: dict[str, bool], settings: dict[str, Any], found: _Found) -> None:
+def _connections(sheets: Tables, there: dict[str, bool], settings: dict[str, Any], found: _Found) -> None:
     for name in ("dispatch", "ledger"):
         if not there[name]:
             found.problems.append(f"{name}: the part is not connected")
     actors = settings.get("actors")
     if actors and not there.get(f"actors.{actors}"):
-        found.problems.append(f"actors: {actors!r} is not connected; connected: {', '.join(sorted(n[7:] for n, ok in there.items() if n.startswith('actors.') and ok))}")
+        found.problems.append(not_connected(actors))
+    elif actors == pack.NAME:
+        _rules(sheets, found)
     if not there["finance"]:
         found.notes.append("finance: not connected; a decision to build or retire stops the run")
     if not there["pasa"]:

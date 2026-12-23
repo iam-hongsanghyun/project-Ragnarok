@@ -53,7 +53,10 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `output`, `constrained_mwh` | 설비 | 소유자 |
 | `accepted_mwh` | 설비. 송전 한계 없이 정한 급전에서 받아들여진 전력량 | 소유자 |
 | `income`, `variable_cost` | 설비. 그 설비로 받은 돈(통화)과 연료비, 기동비, 무부하비(통화) | 소유자 |
-| `offer_price`, `offer_mw` | 설비나 수요. 어제의 `offer`와 `sell_reduction`. 하루 전체의 입찰이면 `time`이 날짜 | 소유자. `publish_offers`가 공개하면 `all` |
+| `output_mw` | 설비. 어제의 시각별 실제 출력(MW). 막 준공한 설비는 0 | 소유자 |
+| `offer_price`, `offer_mw` | 설비나 수요. 자기가 어제 낸 `offer`와 `sell_reduction`. 하루 전체의 입찰이면 `time`이 날짜 | 소유자 |
+| `offered_price`, `offered_mw` | 설비. 모든 발전기가 낸 `offer`를 시각별로. 공개된 것 가운데 가장 최근 날 | `all`. `offers_published`가 `yes`인 날에만 있다 |
+| `sold_mw` | 비운다. 어제 시각별로 발전기들이 송전 한계 없이 판 전력의 합(MW). 저장설비와 감축은 뺀다 | `all` |
 | `needed_price` | 프로젝트 | 그 프로젝트를 지을 수 있는 주체 |
 | `expected_price` | 프로젝트. 준공할 해의 값 | 그 프로젝트를 지을 수 있는 주체 |
 | `under_construction` | carrier. 짓고 있는 MW | `all` |
@@ -71,7 +74,8 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `constrained_on` | 제약 때문에 더 낸 전력의 정산. `cost`, `price`, `none` |
 | `constrained_off` | 제약 때문에 못 낸 전력의 정산. `lost_margin`, `none` |
 | `payment_rule` | `market_price`: 모두 시장 가격으로 정산. 비우면 이것. `as_offered`: 받아들여진 전력을 저마다 제시한 가격(`dispatch.offer_price`)으로 정산하고, 쓰는 쪽은 그 합을 사용량대로 나누어 낸다 |
-| `publish_offers` | `none`: 다른 주체의 입찰을 보이지 않는다. 비우면 이것. 1 이상의 정수: 그 날수가 지난 뒤 ST 차례에 모두에게 한 번 보인다. 입찰한 날에 유효한 값을 쓴다 |
+| `offers_published` | `yes`, `no`: 발전기들의 지난 입찰을 모두에게 보이는지. 비우면 `no`. 그 차례의 날에 유효한 값을 쓴다 |
+| `offers_published_after_days` | 입찰한 날부터 공개까지의 날수. 1 이상의 정수. 비우면 1(다음 날) |
 | `buyer` | 전력을 사서 파는 주체 |
 | `operator` | PASA가 부족하다고 할 때 한 번 더 묻는 주체. 없으면 묻지 않고 그렇게 적는다 |
 
@@ -115,10 +119,19 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 |---|---|---|---|
 | `applies_to` | - | 예 | `RAGNAROK_SimRules`와 같다 |
 | `decision` | - | 예 | 결정의 종류 |
-| `name` | - | 예 | 규칙이 묻는 값의 이름 |
+| `name` | - | 예 | 규칙이 묻는 값의 이름. 값이 여럿이면 `markup/1`, `markup/2`처럼 번호를 붙여 한 줄에 하나씩 |
 | `value` | unit 열 | 예 | 값 |
 | `unit` | - | 예 | 단위 |
 | `source` | - |  | 공식자료, 실제사례, 가정, 계산과 출처 |
+
+#### `RAGNAROK_SimRuleDocuments`
+
+한 줄: 사용자가 만든 규칙 하나. 없어도 된다. 키: `rule`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `rule` | - | 예 | 규칙의 이름. `RAGNAROK_SimRules`의 `rule`에 적는다. 팩의 규칙과 같은 이름은 쓸 수 없다 |
+| `document` | - | 예 | 규칙 문서(JSON). 쓰는 법은 mago-ragnarok의 `docs/exchange.md` |
 
 #### `RAGNAROK_SimSites`
 
@@ -166,7 +179,7 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 |---|---|---|---|
 | `demand` | - | 예 | 수요 |
 | `to_site` | - | 예 | 같은 주체의 다른 사업장 |
-| `max_mw` | MW | 예 | 한 시각에 옮길 수 있는 최대 |
+| `max_mw` | MW | 예 | 한 시각에 옮길 수 있는 최대. 떠나는 사업장에서 잰 값으로, `factor`를 곱하기 전이다 |
 | `cost` | 통화/MWh |  | 옮기는 비용. 비우면 0 |
 | `factor` | MWh/MWh |  | 그곳에서 드는 전력. 비우면 1 |
 
@@ -522,6 +535,8 @@ N에 석탄(300 MW, 40), S에 가스(200 MW, 80)와 가스(100 MW, 100)가 있�
 | 다. 금융과 준공 | 프로젝트, 자금 조건, 정책, 계약 | `seen`의 `needed_price`, `state_assets`, `state_loans`, `state_loan_payments` |
 | 라. 정산과 장부 | `dispatch`, `prices`, `demand`, 계약, 대출 | `ledger`, `state_accounts`, `state_balances` |
 | 마. 주체의 결정 (mago 쪽) | `step`, `seen`, 상태, 규칙 | `decisions`, `state_memory` |
+
+**팩의 연결.** 설정의 `actors`가 `mago`면 시계는 `mago_ragnarok.step.decide(tables, step)`를 부른다(`backend/app/market/market_clock/pack.py`). 그 차례에 필요할 때 처음 불러오고, 팩이나 mago가 없거나 오래됐으면 그렇게 말하고 멈춘다. ST에는 그날의 `snapshots`와 `generators`의 이름과 모선만 더 넘긴다. 실행 전 검사는 팩의 `market_rules`로 규칙마다 빠진 값을 표, 줄, 열로 보인다. 앞선 날의 가격이 없는 날에는 수요를 묻지 않는다. 첫날도 묻게 하려면 `RAGNAROK_Sim_seen`에 앞선 날의 `price`를 시각별로 적는다. 같은 프로젝트를 지을 수 있는 주체들은 `RAGNAROK_SimRules`의 `order`를 다르게 둔다. 그러지 않으면 합쳐서 `max_mw`를 넘는 차례에 멈춘다.
 
 모든 갈래는 `run(tables, step) -> tables` 모양의 함수 하나다. 자기 표만 돌려준다(`backend/app/market/exchange/__init__.py`의 `WRITES`).
 `seen`은 가가 모으고, 다가 필요단가 줄을 보탠다. 사용자가 상태의 첫 값을 넣을 때는 `RAGNAROK_Sim_<상태 표>` 시트에 적는다. 예: `RAGNAROK_Sim_state_accounts`. 설비의 첫 상태를 적지 않으면 PyPSA 표의 소유자 열에서 만든다. 결정을 손으로 적어 돌릴 때는 `RAGNAROK_Sim_decisions`에 적고 설정의 `actors`를 `table`로 둔다. 다른 표는 두 갈래가 쓰지 않는다. `state_assets`는 다가 쓰고, 가는 저장하고 넘기기만 한다.
