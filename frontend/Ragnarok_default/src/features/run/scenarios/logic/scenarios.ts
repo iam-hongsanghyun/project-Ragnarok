@@ -247,7 +247,15 @@ function cloneSclopfConfig(config: SecurityConstrainedConfig): SecurityConstrain
 }
 
 function cloneReserveConfig(config: ReserveConfig): ReserveConfig {
-  return { ...config, ...(config.products?.length ? { products: config.products.map((p) => ({ ...p })) } : {}) };
+  return { ...cloneReserveRegions(config), ...(config.products?.length ? { products: config.products.map(cloneReserveRegions) } : {}) };
+}
+
+function cloneReserveRegions<T extends Pick<ReserveConfig, 'regions' | 'regionSharing'>>(product: T): T {
+  return {
+    ...product,
+    ...(product.regions ? { regions: product.regions.map((r) => ({ ...r })) } : {}),
+    ...(product.regionSharing ? { regionSharing: product.regionSharing.map((r) => ({ ...r })) } : {}),
+  };
 }
 
 function cloneOutageMcConfig(config: OutageMcConfig): OutageMcConfig {
