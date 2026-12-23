@@ -108,10 +108,18 @@ def example(*parts: str) -> Tables:
     return tables
 
 
-def play(tables: Tables, name: str = "t") -> tuple[Simulation, list[Done]]:
+def settings_of(tables: Tables, **more: Any) -> dict[str, Any]:
     settings = {"fromYear": 2030, "toYear": LAST, "seriesYear": 2030, "days": "periods", "periods": [{"from": "01-10", "to": "01-10", "weight": 365}], "seed": 1, "actors": "mago"}
-    settings |= {"policy": "K"} if tables["RAGNAROK_SimPolicies"] else {}
-    assert check_inputs(tables, settings)["problems"] == []
+    return settings | ({"policy": "K"} if tables["RAGNAROK_SimPolicies"] else {}) | more
+
+
+def problems(tables: Tables, **more: Any) -> list[str]:
+    return check_inputs(tables, settings_of(tables, **more))["problems"]
+
+
+def play(tables: Tables, name: str = "t", checked: bool = True) -> tuple[Simulation, list[Done]]:
+    settings = settings_of(tables)
+    assert not checked or check_inputs(tables, settings)["problems"] == []
     store = RunStore.create(name, tables, {"title": name, "session": "t", "settings": settings, "steps": 0})
     run, done = Simulation(tables, settings, resolve(tables, "mago"), name, history=store.history), []
     while not run.finished:
@@ -239,3 +247,66 @@ def test_policy_sets_of_growing_scope_each_finish(name: str) -> None:
     chosen = {b for p in parts for b in PARTS[p][1]}
     assert awarded <= {*chosen, "none"} and (not chosen or awarded & chosen)
     assert sum(a["mw"] for a in standing(run).values() if a["asset"].split()[0] in ("pv", "wt")) <= ROOM * (1 + 1e-9)
+
+
+@pytest.mark.parametrize(("sheet", "column", "parts", "said"), [
+    ("RAGNAROK_SimProjects", "debt_energy", (), "debt_energy is blank (the project uses debt)"),
+    ("RAGNAROK_SimProjects", "co2", ("carbon",), "co2 is blank (the carbon price of K is for this project)"),
+    ("RAGNAROK_SimFinance", "contract_dscr", ("contract",), "contract_dscr is blank (contract auction covers pv)"),
+    ("RAGNAROK_SimFinance", "contract_spread", ("contract",), "contract_spread is blank (contract auction covers pv)"),
+])
+def test_a_blank_that_would_stop_the_run_is_found_before_it_in_the_same_words(sheet: str, column: str, parts: tuple[str, ...], said: str) -> None:
+    tables = example(*parts)
+    assert problems(tables) == []
+    for r in tables[sheet]:
+        del r[column]
+    found = problems(tables)
+    assert found[0] == f"{sheet}, row 1: {said}" and len(found) == len(tables[sheet])
+    with pytest.raises(ValueError) as stopped:
+        play(tables, checked=False)
+    assert found[0] in str(stopped.value)
+
+
+def test_a_blank_that_nothing_needs_is_no_problem() -> None:
+    tables = example("interest", "guarantee", "loan")
+    del tables["RAGNAROK_SimFinance"][0]["contract_dscr"], tables["RAGNAROK_SimFinance"][0]["contract_spread"]
+    for r in tables["RAGNAROK_SimProjects"]:
+        del r["co2"]
+    assert problems(tables) == []
+    # without a loan nobody asks for its terms, also where a contract covers the project
+    tables = example("contract")
+    tables["RAGNAROK_SimFinance"][0] |= {"max_debt_share": 0, "contract_dscr": None, "contract_spread": None}
+    for r in tables["RAGNAROK_SimProjects"]:
+        del r["debt_energy"]
+    assert problems(tables) == []
+
+
+def test_a_ppa_that_may_be_signed_needs_the_loan_terms_of_a_contract() -> None:
+    tables = example("ppa")
+    del tables["RAGNAROK_SimFinance"][0]["contract_dscr"]
+    assert problems(tables) == ["RAGNAROK_SimFinance, row 1: contract_dscr is blank (a ppa by offer green may cover pv)"]
+    tables["RAGNAROK_SimPpaOffers"][0]["seller"] = "Coal"  # who builds none of them
+    assert not any("contract_dscr" in p for p in problems(tables))
+
+
+def test_a_later_carbon_price_is_found_and_an_optimised_lt_is_asked_for_what_it_reads() -> None:
+    tables = example()
+    tables["RAGNAROK_SimPolicies"] = [_policy("carbon_price", 20, "currency/t", from_year=LAST)]
+    for r in tables["RAGNAROK_SimProjects"]:
+        del r["co2"]
+    assert [p[:36] for p in problems(tables)] == ["RAGNAROK_SimProjects, row 1: co2 is ", "RAGNAROK_SimProjects, row 2: co2 is "]
+    tables["RAGNAROK_SimBaseline"] = [{"name": "project_cost", "value": "no_policy"}]
+    assert not any("co2 is blank" in p for p in problems(tables, stages={"LT": "optimise"}))
+    tables["RAGNAROK_SimBaseline"] = [{"name": "project_cost", "value": "policy"}]
+    assert any("co2 is blank" in p for p in problems(tables, stages={"LT": "optimise"}))
+
+
+def test_without_lt_only_a_plant_that_waits_needs_its_loan() -> None:
+    tables = example()
+    for r in tables["RAGNAROK_SimProjects"]:
+        del r["debt_energy"]
+    assert not any("debt_energy" in p for p in problems(tables, stages={"LT": "off"}))
+    stands = [{"asset": g["name"], "component": "generators", "actor": g["owner"], "status": "running", "mw": g["p_nom"]} for g in tables["generators"]]
+    tables["RAGNAROK_Sim_state_assets"] = [*stands, {"asset": "wt", "component": "generators", "actor": "Wind", "status": "waiting", "mw": 50, "project": "wt", "decided_year": 2029}]
+    found = [p for p in problems(tables, stages={"LT": "off"}) if "debt_energy" in p]
+    assert found == ["RAGNAROK_SimProjects, row 2: debt_energy is blank (the project uses debt)"]

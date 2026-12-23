@@ -15,6 +15,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 
+from backend.app.modules.emissions import thermal_basis_factor
+
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange.demands import is_open
 from ..exchange.lookups import is_named, market_value, types
@@ -88,6 +90,13 @@ def _new(tables: Tables, year: int, policy: str) -> list[Plant]:
     return out
 
 
+def _efficiency(tables: Tables, plant: Cells) -> object:
+    """Efficiency of a generator, the mean of its series where it has one."""
+    name = str(plant.row["name"])
+    stated = [float(r[name]) for r in tables.get("generators-efficiency") or [] if not is_blank(r.get(name))]
+    return sum(stated) / len(stated) if stated else plant.row.get("efficiency")
+
+
 def _standing(tables: Tables, year: int, policy: str) -> list[Plant]:
     """Generators that stand or are being built, each with its owner."""
     kinds, projects = types(tables), {str(c.row["project"]): c for c in rows_of(tables, PROJECTS)}
@@ -96,6 +105,7 @@ def _standing(tables: Tables, year: int, policy: str) -> list[Plant]:
         states = [(i, {"asset": g["name"], "component": "generators", "actor": g["owner"], "status": "running", "mw": g["p_nom"]})
                   for i, g in enumerate(tables.get("generators") or [], start=1) if not is_blank(g.get("owner")) and not is_blank(g.get("p_nom"))]
     series = tables.get("generators-p_max_pu") or []
+    factors = {str(c.row.get("name")): c.optional("co2_emissions", 0.0) for c in rows_of(tables, "carriers")}
     out = []
     for i, a in states:
         if a["component"] != "generators" or a["status"] == "retired" or is_blank(a.get("actor")) or float(a["mw"]) <= 0:
@@ -104,9 +114,11 @@ def _standing(tables: Tables, year: int, policy: str) -> list[Plant]:
         project = projects.get(name if is_blank(a.get("project")) else str(a["project"]))
         if project is not None:
             row = {k: project.row.get(k) for k in ("bus", "carrier", "availability", "availability_like", "variable_cost")} | {"built_from": project.row["project"]}
+            row["co2"] = project.row["co2"] if project.has("co2") else factors.get(str(project.row.get("carrier")), 0.0)  # as the daily market has it
         else:
             plant = find(tables, "generators", "name", name, "state_assets")
             row = {"bus": plant.row.get("bus"), "carrier": plant.row.get("carrier"), "variable_cost": plant.row.get("marginal_cost")}
+            row["co2"] = thermal_basis_factor(factors.get(str(plant.row.get("carrier")), 0.0), _efficiency(tables, plant))
             row |= {"availability_like": name} if any(name in r for r in series) else {"availability": plant.optional("p_max_pu", 1.0, 0)}
         running = a["status"] == "running"
         if not running and is_blank(a.get("online_year")):
@@ -150,6 +162,11 @@ def _pairs(tables: Tables, year: int, plants: list[Plant], only: Iterable[str]) 
                 if buyer != plant.seller and is_named(offer.row.get("buyer"), buyer, kinds):
                     out[offer.number, plant.name, plant.seller, buyer] = (offer, plant, buyer)
     return out
+
+
+def offered_to(case: Case, only: Iterable[str]) -> list[str]:
+    """The offers among ``only`` that are for a project and a buyer with use in the year of the decision, whatever their price."""
+    return list(dict.fromkeys(str(o.row["offer"]) for o, _, _ in _pairs(case.tables, case.year, [Plant(case.name, case.actor, case, True)], only).values()))
 
 
 def _exists(tables: Tables, name: str) -> bool:

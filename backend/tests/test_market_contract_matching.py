@@ -151,3 +151,45 @@ def test_certificates_the_seller_keeps_are_no_value_for_the_buyer() -> None:
     rows = [{"applies_to": "solar", "weight": 1, "under_ppa": "seller"}]
     pair = one(match_tables([offer(renewable_value=9)], RAGNAROK_SimCertificates=rows))
     assert pair.highest.renewable_value == 0 and "renewable_value is not counted" in pair.notes[0]
+
+
+def burning(*policies: tuple[str, float | str, str], rule: str = "paid", **plant: Any) -> dict[str, Any]:
+    """A coal plant of Sun that stands and gives all it has in every hour: 28 per MWh, 0.36 t per MWh of fuel at 40 %, so 0.9 t/MWh. Last year's prices were 40, 50, 30 and 80."""
+    tables = match_tables([offer()])
+    tables["RAGNAROK_SimProjects"] = []
+    tables["carriers"] = [{"name": "coal", "co2_emissions": 0.36}]
+    tables["generators"] = [{"name": "pit", "bus": "N", "carrier": "coal", "owner": "Sun", "p_nom": 100, "marginal_cost": 28, "efficiency": 0.4} | plant]
+    tables["RAGNAROK_SimOutlooks"][0] |= {"price": "last_year", "sells": "in_merit"}
+    tables["prices"] = [{"name": "smp", "snapshot": f"2029-01-10 {h}", "value": v} for h, v in (("00:00", 40), ("06:00", 50), ("12:00", 30), ("18:00", 80))]
+    tables["RAGNAROK_SimMarket"].append({"name": "carbon_in_offer", "value": rule})
+    tables["RAGNAROK_SimPolicies"] = [{"policy": "K", "instrument": i, "applies_to": "all", "value": v, "unit": u} for i, v, u in policies]
+    return tables
+
+
+CO2, FLOOR = ("carbon_price", 20, "currency/t"), ("carbon_floor", 30, "currency/t")
+HALF, TO = ("carbon_paid_share", 0.5, "0-1"), ("carbon_receiver", "outside", "actor")
+
+
+@pytest.mark.parametrize(("policies", "rule", "cost", "price"), [
+    ((), "paid", 28, (40 + 50 + 30 + 80) / 4),
+    ((CO2,), "paid", 28 + 0.9 * 20, (50 + 80) / 2),  # 46: a price alone
+    ((CO2, HALF, TO), "paid", 28 + 0.9 * 20 / 2, (40 + 50 + 80) / 3),  # 37
+    ((CO2, FLOOR, HALF, TO), "paid", 28 + 0.9 * 30 / 2, (50 + 80) / 2),  # 41.5: the floor closes the hour at 40
+    ((CO2, FLOOR, HALF, TO), "full", 28 + 0.9 * 30, 80),  # 55: free allowances count at what they are worth
+])
+def test_a_plant_that_stands_sells_in_the_hours_that_pay_its_fuel_and_its_carbon(policies: tuple[Any, ...], rule: str, cost: float, price: float) -> None:
+    """The seller asks what the market pays in the hours it would sell in: those whose price is at least fuel and carbon."""
+    assert price == pytest.approx(sum(p for p in (40, 50, 30, 80) if p >= cost) / sum(p >= cost for p in (40, 50, 30, 80)))
+    found = ranges(burning(*policies, rule=rule), 2030, "K" if policies else "")
+    assert [(p.plant, p.lowest and p.lowest.price) for p in found] == [("pit", pytest.approx(price))]
+
+
+def test_a_plant_built_from_a_project_has_the_emissions_of_the_project() -> None:
+    tables = burning(CO2, FLOOR, HALF, TO)
+    base = match_tables([offer()])["RAGNAROK_SimProjects"][0]
+    tables["RAGNAROK_SimProjects"] = [base | {"project": "unit", "carrier": "coal", "availability_like": None, "availability": 1, "variable_cost": 28, "co2": 0.4, "max_mw": 100}]
+    tables["generators"] = []
+    tables["state_assets"] = [{"asset": "unit", "component": "generators", "actor": "Sun", "status": "running", "mw": 100, "project": "unit", "online_year": 2025}]
+    assert ranges(tables, 2030, "K")[0].lowest.price == pytest.approx((40 + 50 + 80) / 3)  # 28 + 0.4 * 15 = 34
+    tables["RAGNAROK_SimProjects"][0]["co2"] = None  # then that of its carrier, 0.36, as in the daily market: 33.4
+    assert ranges(tables, 2030, "K")[0].lowest.price == pytest.approx((40 + 50 + 80) / 3)

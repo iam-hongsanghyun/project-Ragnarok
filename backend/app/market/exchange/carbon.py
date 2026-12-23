@@ -185,6 +185,18 @@ class Carbon:
             self._terms[key] = self._read(s, year, day)
         return self._terms[key]
 
+    def offered(self, s: Subject, year: int, rate: float) -> float:
+        """What the running cost of a plant holds for carbon in a year (currency/MWh), with a floor and a paid share or with a price alone. ``rate``: emissions (t/MWh)."""
+        if self.on(s):
+            return float(self.terms(s, year).offered(rate))
+        held = self._winner(self._rows.get(PRICE, []), s, year)
+        if held is None:
+            return 0.0
+        try:
+            return float(cell(PRICE, held.row.get("value"), str(held.row.get("unit")))) * rate
+        except ValueError as exc:
+            raise ExchangeError(f"{SHEET}, row {held.number}: {exc}") from None
+
     def _read(self, s: Subject, year: int, day: str | None) -> Terms:
         held = self.held(s, year)
         said: dict[str, Any] = {}

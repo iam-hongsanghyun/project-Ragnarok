@@ -37,6 +37,7 @@ from .inputs import (
     basis,
     carbon_rows,
     check_inputs,
+    emissions_of,
     finance_row,
     find,
     follows_risk,
@@ -135,7 +136,7 @@ def prepare(case: Case, history: History, date: str, expect: bool = True) -> tup
 
     def offered(year: int) -> float:
         terms = carbon.terms(subject, year)  # type: ignore[union-attr]
-        return float(terms.offered(case.project.number_in("co2", 0, why=f"the carbon price of {case.policy or case.against} is for this project"))) if terms.paid else 0.0
+        return float(terms.offered(emissions_of(case).read())) if terms.paid else 0.0
 
     cost, paid = variable_cost(case, rows), rec_income(rows) + free
     outlook = history.once(("outlook", case.name, case.actor, case.actor_type, case.year, date, cost, paid, None if carbon is None else carbon.key),

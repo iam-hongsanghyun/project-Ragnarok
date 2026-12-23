@@ -183,6 +183,7 @@ A group may import another one only by a row of this table; a row that nothing u
 | `core/server` | `run/queue`, `run/store` | status: what is running and what is stored |
 | `core/extensions` | `run/store` | a plugin can read a stored run |
 | `market/market_baseline` | `modules/carbon_pricing`, `run/chain` | the emissions of a plant and the buses that carry electricity, as in any other run |
+| `market/market_contracts` | `modules/emissions` | the emissions of a plant that stands, by the one factor function |
 | `model` | `run/options`, `run/queue`, `run/store` | previews use the run guards; import and export queue and store runs |
 | `model/model_check` | `modules/constraints`, `modules/demand_response` | checks of constraints and of flexible demand |
 | `model/p2x` | `results/assets` | result tables |

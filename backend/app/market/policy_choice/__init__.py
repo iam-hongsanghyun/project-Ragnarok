@@ -4,7 +4,7 @@ What the user states is read by :mod:`..exchange.policy_rules`. :func:`offer` an
 companies decide; :func:`describe` is the same for one project outside a run.
 """
 
-from .check import problems
+from .check import blanks, problems
 from .options import Option, describe, evaluate, options
 from .partners import Match, Matcher, Want, find_partners, with_plants
 from .step import (
@@ -20,5 +20,5 @@ from .step import (
     settle,
 )
 
-__all__ = ["APPLY", "OFFERED", "STATES", "Match", "Matcher", "Option", "Settled", "Want", "active", "asked", "describe", "evaluate", "find_partners", "never_began", "offer", "open_to_applicants", "options",
+__all__ = ["APPLY", "OFFERED", "STATES", "Match", "Matcher", "Option", "Settled", "Want", "active", "asked", "blanks", "describe", "evaluate", "find_partners", "never_began", "offer", "open_to_applicants", "options",
            "problems", "settle", "with_plants"]

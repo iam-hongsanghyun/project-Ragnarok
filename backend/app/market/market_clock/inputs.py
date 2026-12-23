@@ -23,6 +23,7 @@ from ..exchange.refund_rules import lacking as refunds_lack
 from ..exchange.tariff_rules import lacking as tariffs_lack
 from ..exchange.tariff_rules import words
 from ..exchange.tariffs import Tariffs
+from ..market_baseline.inputs import settings_of
 from ..market_baseline.line_answer import lacking as lines_lack
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
@@ -501,6 +502,7 @@ def _connections(sheets: Tables, there: dict[str, bool], settings: dict[str, Any
         found.notes += ["finance: not connected; a decision to build or retire stops the run"] if "LT" in stages else []
     elif settings.get("fromYear") and sheets.get("RAGNAROK_SimProjects") and stages:
         found.attempt(lambda: _prices(sheets, settings, stages, there["outlook"], found))
+        found.attempt(lambda: _blanks(sheets, settings, found))
     if "PASA" not in stages:
         pass
     elif not there["pasa"]:
@@ -517,6 +519,29 @@ def looked_at(stages: Collection[str]) -> str:
     out = ["every snapshot of each year in which LT decides, after its decisions"] if "LT" in stages else []
     out += [months] if "MT" in stages else []
     return " and ".join(out) or "every snapshot of each year, with the fleet and the outages the project states"
+
+
+def _blanks(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:
+    """What the finance of a project needs because of its loan, its policy or its contracts, and is blank: of what LT may build, and of what waits to begin."""
+    if missing(settings) or not sheets.get("snapshots"):
+        return
+    solved, there = "LT" in optimised(settings), _built(sheets)
+    policy = "" if is_blank(settings.get("policy")) else str(settings["policy"])
+    if solved and settings_of(sheets).word("project_cost") != "policy":
+        policy = ""
+    states = {name: opening_rows(sheets, name) for name in ("state_assets", "state_awards")}
+    states["state_assets"] = states["state_assets"] or assets_of(sheets)
+    waiting = {str(a.get("project") or a["asset"]) for a in states["state_assets"] if a["status"] == "waiting"}
+    free = {str(p["project"]) for i, p in enumerate(sheets["RAGNAROK_SimProjects"], start=1)
+            if number("RAGNAROK_SimProjects", i, p, "max_mw") > there.get(str(p["project"]), 0.0)}
+    decided: dict[int, set[str]] = {}
+    for e in plan(sheets, settings):
+        if e.stage in ("LT", OPEN):
+            decided.setdefault(e.year, set()).update(waiting, free if e.stage == "LT" else ())
+    for year, projects in decided.items():
+        if projects:
+            tables = year_sheets(sheets, year, settings.get("seriesYear")) | states
+            found.problems += [t for t in policy_choice.blanks(tables, policy, year, projects, choose=not solved) if t not in found.problems]
 
 
 def _prices(sheets: Tables, settings: dict[str, Any], stages: tuple[str, ...], outlook: bool, found: _Found) -> None:

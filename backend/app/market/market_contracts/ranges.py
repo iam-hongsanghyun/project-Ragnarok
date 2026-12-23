@@ -14,6 +14,8 @@ Algorithm:
     :math:`\pi`: expected market price, :math:`T`: tariff the buyer no longer pays, :math:`g`: grid charge, :math:`o`: other charge, :math:`w`: value of renewable use (currency/MWh);
     :math:`Q^s`: energy that leaves the market for the contract, :math:`F^0 + F^1 p`: penalties and payments for energy not taken; :math:`x^{on}, x^{gr}`: MW taken at the site and
     through the grid, :math:`h`: hours; :math:`Q^{tk}`: energy taken, :math:`Q^p`: energy the buyer pays for; :math:`R`: penalties, replacement and resale the buyer gets (currency);
+    :math:`\pi` and :math:`Q^s` count the hours in which the plant sells. In merit those are the hours with :math:`\pi_t \ge c + c^{CO2}`, with :math:`c^{CO2}` the carbon in its offer
+    (:mod:`..exchange.carbon`: the higher of price and floor, on the paid share).  ASCII: sells in t if price[t] >= c + c_CO2
     :math:`r^o, r^c`: certificate income of the seller per MWh in the market and under the ppa; :math:`\rho`: discount rate of the buyer (1/yr).
 
 Energy and payments of both sides come from one settlement (:mod:`..project_finance.coverage`), the one the ledger uses. The use is today's.
@@ -21,13 +23,14 @@ Energy and payments of both sides come from one settlement (:mod:`..project_fina
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
+from ..exchange.carbon import Carbon
 from ..exchange.certificate_rows import Grants
 from ..exchange.contract_terms import COLUMNS
 from ..exchange.lookups import is_named
@@ -142,14 +145,25 @@ def draft(offer: Cells, plant: Plant, buyer: str) -> Row:
 
 
 def _outlook(plant: Plant, history: History) -> Expected:
-    """What a plant that stands can expect in the market."""
+    """What a plant that stands can expect in the market. Where it sells in merit, its running cost holds the carbon of the policy as its offers do."""
     case = plant.case
     row = narrowest(rows_of(case.tables, OUTLOOKS), case.places())
     if row is None:
         raise ExchangeError(f"{OUTLOOKS}: no row for {plant.name}, so what it earns without the contract is not known")
-    found = look(case, history, case.project.optional("variable_cost", 0.0), ("nominal" if row.row.get("terms") == "nominal" else "real", 0.0, None), f"{case.year}-01-01")
+    found = look(case, history, case.project.optional("variable_cost", 0.0), ("nominal" if row.row.get("terms") == "nominal" else "real", 0.0, None), f"{case.year}-01-01",
+                 carbon=_carbon(plant, history))
     assert found is not None
     return found
+
+
+def _carbon(plant: Plant, history: History) -> Callable[[int], float] | None:
+    """What the running cost of a plant that stands holds for carbon in a year (currency/MWh); ``None``: no policy."""
+    case = plant.case
+    if not case.policy:
+        return None
+    carbon: Carbon = history.once(("carbon", case.policy), lambda: Carbon(case.tables, case.policy))
+    subject, rate = _subject(plant), case.project.optional("co2", 0.0, 0)
+    return lambda year: carbon.offered(subject, year, rate)
 
 
 def _named(case: Case) -> str | None:

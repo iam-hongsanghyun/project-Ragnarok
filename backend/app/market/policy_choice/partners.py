@@ -56,7 +56,7 @@ class Match:
 Matcher = Callable[[list[Want], History, str], list[Match]]
 
 
-def _stands(case: Case) -> bool:
+def stands(case: Case) -> bool:
     return any(case.name in (str(a["asset"]), str(a.get("project"))) and a["status"] != "retired" for a in case.tables.get(ASSETS) or [])
 
 
@@ -79,14 +79,14 @@ def find_partners(wants: list[Want], history: History, date: str) -> list[Match]
     if not wants:
         return []
     tables, year = history.tables, wants[0].case.year
-    free = [w for w in wants if not _stands(w.case)]
+    free = [w for w in wants if not stands(w.case)]
     asked = [(w.case, names_in(policy_rows(w.case)[PPA].row["value"])) for w in free]
     found = match_projects(tables, year, asked, history, {(w.case.name, w.case.actor): w.other for w in free})
     if found.missing:
         raise ExchangeError(found.missing[0])
     out = []
     for w in wants:
-        if _stands(w.case):
+        if stands(w.case):
             out.append(Match(why=f"{PPA}: a part of {w.case.name} stands already, and a contract could not tell the two apart"))
             continue
         me = (w.case.name, w.case.actor)

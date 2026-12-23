@@ -1837,6 +1837,15 @@ Otherwise the choice is refused, and limits and partners are shared out again. O
 project that had a partner, those refused before are tried once more. Each round refuses a choice or lets one that is out stay out, so it ends. As with the matching itself this is a rule, not a search for the largest sum.
 $q^{least}$: `least_mw` of the application (MW). Tests by hand: `backend/tests/test_market_policy_ppa.py`.
 
+**When a plant that stands would sell** (`market_contracts/ranges.py`, where its outlook sells `in_merit`). The lowest price of its owner is what the market pays in the hours $t$ with
+
+$$ \pi_t \ge c + c^{CO2}(r), \qquad r = \frac{e}{\eta} $$
+
+ASCII: `sells in t if price[t] >= c + c_CO2(r); r = e / eta`
+
+$c$: running cost without carbon (currency/MWh), $e$: `co2_emissions` of the carrier (t/MWh of fuel), $\eta$: efficiency (-), $r$: emissions (t/MWh; `co2` of the project where it was built from one), $c^{CO2}$: the carbon its offer
+holds in the year (currency/MWh), with the floor and the paid share (see [Carbon price with a floor and free allowances](#carbon-price-with-a-floor-and-free-allowances-market-simulation)). Tests by hand: `backend/tests/test_market_contract_matching.py`.
+
 **What a company is shown to bid and compare with** (`break_even.py`, `options.py`). $NPV_E(b)$: value of the equity on the start-up day at the expected prices with the bid $b$ in the place of the stated value [currency/MW], $\underline b, \overline b$: the least and the most the policy can pay
 (a grant: 0 and what it is for), $s_\tau$: money spent after grants at the time $\tau \le 0$ [currency/MW], $r_e$: return of equity [1/yr], $d$: debt share, $Y$: start-up year, $y$: year of the decision.
 

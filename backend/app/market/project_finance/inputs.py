@@ -545,12 +545,65 @@ def carbon_rows(case: Case) -> Carbon | None:
     return found if found and found.on(case.subject()) else None
 
 
+@dataclass(frozen=True)
+class Need:
+    """A cell that may be blank in general and is needed by this project."""
+
+    cells: Cells
+    column: str
+    why: str
+    least: float | None = None
+
+    @property
+    def blank(self) -> bool:
+        return not self.cells.has(self.column)
+
+    def read(self) -> float:
+        return self.cells.number_in(self.column, self.least, why=self.why)
+
+    def said(self) -> str:
+        return str(self.cells.stop(f"{self.column} is blank ({self.why})"))
+
+
+def emissions_of(case: Case) -> Need:
+    return Need(case.project, "co2", f"the carbon price of {case.policy or case.against} is for this project", 0)
+
+
+def co2_need(case: Case, rows: dict[str, Cells]) -> Need | None:
+    """The emissions of the project, where a carbon price is for it: in the year of the decision, or in a year of its life where carbon goes by year (:func:`carbon_rows`)."""
+    if (carbon := carbon_rows(case)) is None:
+        return emissions_of(case) if PRICE in rows else None
+    life = case.project.whole("life_years", 1)
+    return emissions_of(case) if len(carbon.without_price(case.subject(), case.start, case.start + life - 1)) < life else None
+
+
+def covered_by(case: Case, sale: Sale) -> str:
+    """Which contracts cover a part of the energy of the project; blank: none."""
+    return f"contract {', '.join(sale.names)} covers {case.name}" if any(sale.covered) else ""
+
+
+def loan_needs(case: Case, covered: str = "") -> dict[str, Need]:
+    """What the loan of a project asks for by column. ``covered`` says which contract covers a part of its energy; blank = none does."""
+    f = finance_row(case)
+    if f.number_in("max_debt_share", 0, 1) <= 0:
+        return {}
+    if follows_risk(f):
+        if f.text("dscr_rule", ("stated", "from_shortfall"), "loan_terms is from_risk") == "from_shortfall":
+            return {}
+        return {"debt_energy": Need(case.project, "debt_energy", "the project uses debt and its DSCR is stated", 0)}
+    out = {"debt_energy": Need(case.project, "debt_energy", "the project uses debt", 0)}
+    if covered:
+        out |= {"contract_dscr": Need(f, "contract_dscr", covered, 1), "contract_spread": Need(f, "contract_spread", covered)}
+    return out
+
+
 def carbon_by_year(case: Case, carbon: Carbon, life: int) -> tuple[tuple[CarbonTerms, ...], float, list[str]]:
     """What carbon costs one MW of the project in each year of operation, its emissions (t/MWh), and a note on the years without a price."""
     s, last = case.subject(), case.start + life - 1
     terms = tuple(carbon.terms(s, y).per_mw(case.size) for y in range(case.start, last + 1))
     gone = carbon.without_price(s, case.start, last)
-    co2 = case.project.number_in("co2", 0, why=f"the carbon price of {case.policy or case.against} is for this project") if len(gone) < life else 0.0
+    need = co2_need(case, {})
+    co2 = need.read() if need else 0.0
     if not gone:
         return terms, co2, []
     spans = [y for y in gone if y - 1 not in gone], [y for y in gone if y + 1 not in gone]
@@ -580,8 +633,8 @@ def variable_cost(case: Case, rows: dict[str, Cells]) -> float:
     own = case.project.number_in("variable_cost")
     if carbon_rows(case) is not None:
         return own
-    price = value_of(rows, "carbon_price", "")
-    return own if price is None else own + price * case.project.number_in("co2", 0, why=f"the carbon price of {case.policy} is for this project")
+    price, need = value_of(rows, "carbon_price", ""), co2_need(case, rows)
+    return own if price is None or need is None else own + price * need.read()
 
 
 def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None = None) -> Setup:
@@ -621,10 +674,11 @@ def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None =
         f.text("dscr")
     spread, covered_share, debt_energy = 0.0 if from_risk else f.number_in("spread"), 0.0, 1.0
     loans: tuple[Loan, ...] = ()
+    needs = loan_needs(case, covered_by(case, sale))
     if share > 0 and from_risk:
         risk = _risk(f, rows, Rate(base, support, fee, foreign_share, foreign_rate), guaranteed, sale.covered)
         if risk.accepted is None:
-            debt_energy = p.number_in("debt_energy", 0, why="the project uses debt and its DSCR is stated")
+            debt_energy = needs["debt_energy"].read()
             dscr = f.number_in("dscr", 1, why="dscr_rule is stated")
             contract_dscr = f.optional("contract_dscr", dscr, 1)
             if "guarantee_dscr" in rows:
@@ -639,7 +693,7 @@ def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None =
         if unused:
             notes.append(f"{', '.join(unused)} of the policy are not used: under loan_terms = from_risk they follow from risk.")
     elif share > 0:
-        debt_energy = p.number_in("debt_energy", 0, why="the project uses debt")
+        debt_energy = needs["debt_energy"].read()
         dscr = contract_dscr = f.number_in("dscr", 1)
         if "guarantee" in rows:
             guaranteed_dscr, guaranteed_spread = value_of(rows, "guarantee_dscr", terms), value_of(rows, "guarantee_spread", terms)
@@ -647,9 +701,9 @@ def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None =
             dscr = contract_dscr = guaranteed_dscr
             spread = guaranteed_spread
         if any(sale.covered):
-            why = f"contract {', '.join(sale.names)} covers {case.name}"
-            contract_dscr = min(f.number_in("contract_dscr", 1, why=why), dscr) if "guarantee" in rows else f.number_in("contract_dscr", 1, why=why)
-            theirs = f.number_in("contract_spread", why=why)
+            contract_dscr = needs["contract_dscr"].read()
+            contract_dscr = min(contract_dscr, dscr) if "guarantee" in rows else contract_dscr
+            theirs = needs["contract_spread"].read()
             covered_share = sum(sale.covered[:tenor]) / min(tenor, life)
             spread = covered_share * (min(theirs, spread) if "guarantee" in rows else theirs) + (1 - covered_share) * spread
     if share > 0:
