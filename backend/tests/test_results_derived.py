@@ -381,7 +381,7 @@ def test_colours_match_helpers_ts() -> None:
     assert rd.hash_color("generator:G1:output") == "hsl(298 65% 46%)"
     assert rd.hash_color("bus:Seoul:load") == "hsl(314 65% 46%)"  # negative int32 intermediate
     assert rd.hash_color("a very long carrier name for overflow checks xyz") == "hsl(161 65% 46%)"
-    assert rd.hash_color("coal 한국") == "hsl(338 65% 46%)"
+    assert rd.hash_color("coal \ud55c\uad6d") == "hsl(338 65% 46%)"
     assert rd.carrier_color("Wind ") == "#9467bd"  # palette index 14, case/space-insensitive
     assert rd.carrier_color("wind", [{"name": "WIND", "color": "#112233"}]) == "#112233"
     assert rd.carrier_color("") == "#94a3b8"

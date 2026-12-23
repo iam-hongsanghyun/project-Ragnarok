@@ -20,9 +20,9 @@ semantics as redistribution) and applies ``mode`` with ``amount``:
 =========== ========== ========== ============
 resolution  value      mode       amount
 =========== ========== ========== ============
-group2      전남        multiply   1.10
+group2      Jeonnam        multiply   1.10
 bus         204        add_mw     100
-province    강원        add_mwh    2_000_000
+province    Gangwon        add_mwh    2_000_000
 =========== ========== ========== ============
 
 Rules apply sequentially in table order, so a later rule sees the effect of

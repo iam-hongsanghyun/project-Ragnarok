@@ -12,7 +12,7 @@ beforeEach(() => window.localStorage.clear());
 
 test('sha256 equals the standard hash at every padding length', () => {
   for (const n of [0, 1, 55, 56, 63, 64, 65, 1000]) {
-    const text = '한é'.repeat(n).slice(0, n);
+    const text = '\ud55cé'.repeat(n).slice(0, n);
     expect(sha256(text)).toBe(createHash('sha256').update(text, 'utf8').digest('hex'));
     expect(sha256('a'.repeat(n))).toBe(createHash('sha256').update('a'.repeat(n)).digest('hex'));
   }

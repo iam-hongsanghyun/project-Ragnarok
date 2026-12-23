@@ -17,8 +17,8 @@ move**.  Each row moves ``amount_mwh`` of annual demand from a source
 =============== ========== ============= ========== ============
 from_resolution from_value  to_resolution to_value   amount_mwh
 =============== ========== ============= ========== ============
-bus             204         group2        전남        5_000_000
-group1          수도권       province      강원        2_000_000
+bus             204         group2        Jeonnam        5_000_000
+group1          Capital area       province      Gangwon        2_000_000
 =============== ========== ============= ========== ============
 
 * ``*_resolution`` — ``bus`` matches an exact bus name; any other value
@@ -249,6 +249,9 @@ def _resolve_member(
         region_cache[resolution] = bus_to_region
 
     matches = {bus for bus, region in bus_to_region.items() if region == value}
+    if not matches:  # a rule written with a region name in Korean script
+        value = region_mod.NATIVE_NAMES.get(value, value)
+        matches = {bus for bus, region in bus_to_region.items() if region == value}
     if not matches:
         raise ValueError(
             f"Demand redistribution {label} ({side}): no buses match "

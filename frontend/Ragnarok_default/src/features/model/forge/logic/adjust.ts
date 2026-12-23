@@ -11,7 +11,7 @@ import { GridRow, Primitive, WorkbookModel } from 'lib/types';
  *
  * An {@link Adjustment} targets one sheet, narrows its rows with zero or more
  * equality {@link AdjustFilter}s (ANDed; e.g. carrier = "gas" AND province =
- * "경상남도"), and rescales one numeric attribute (e.g. `p_nom`) by an action:
+ * "north"), and rescales one numeric attribute (e.g. `p_nom`) by an action:
  * multiply by a percentage, add a delta, or set an absolute value.
  *
  * The logic is pure so it is unit-tested directly; the panel in

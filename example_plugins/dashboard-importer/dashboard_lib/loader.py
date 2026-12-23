@@ -39,7 +39,7 @@ def _canon_label(value: object) -> str:
     ``"71.0"`` vs ``"71"`` — they no longer match and the generator is dropped
     as having an undefined bus.  We therefore collapse a trailing ``.0`` on an
     otherwise all-digit string (``"71.0"`` → ``"71"``) and leave everything else
-    untouched: ``"007"`` stays ``"007"``, ``"3.5"`` stays ``"3.5"``, ``"강원"``
+    untouched: ``"007"`` stays ``"007"``, ``"3.5"`` stays ``"3.5"``, ``"Gangwon"``
     and ``"KR_GG_01"`` pass through (stripped).
 
     Args:

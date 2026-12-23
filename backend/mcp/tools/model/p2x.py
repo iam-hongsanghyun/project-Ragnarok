@@ -81,7 +81,7 @@ async def preview_p2x_chain(spec: dict[str, Any] | None = None) -> Any:
 @mcp.tool(
     annotations=_RO,
     description=(
-        "P2X results of a stored run (hydrogen production cost 수소 생산 단가): LCOH per kg H2, LCOA per t NH3, LCOM per t MeOH, e-fuel cost per MWh and per litre, a cost waterfall per product, "
+        "P2X results of a stored run (hydrogen production cost): LCOH per kg H2, LCOA per t NH3, LCOM per t MeOH, e-fuel cost per MWh and per litre, a cost waterfall per product, "
         "electrolyser capacity factor and full-load hours, H2 store SoC, the RFNBO hourly and monthly compliance table (share of compliant hours and the "
         "unmatched electricity), additionality and geographic checks, and the Art. 4 grid-alternative checks. period selects the investment period of a "
         "pathway run; electricity_cost is 'nodal' (nodal price x consumption) or 'ppa' (designated generators' cost). The run must contain a P2X chain."
@@ -142,7 +142,7 @@ async def get_rfnbo_config() -> Any:
 @mcp.tool(
     annotations=_EDIT,
     description=(
-        "Store the session's RFNBO settings (RFNBO 수소 인증 조건: enabled, temporal hourly | monthly, additionality, geographic correlation, designated generators ...), the record the P2X tab edits. "
+        "Store the session's RFNBO settings (conditions for certified renewable hydrogen: enabled, temporal hourly | monthly, additionality, geographic correlation, designated generators ...), the record the P2X tab edits. "
         "A run without options.rfnboConfig uses it. config holds the fields of describe_run_options(key='options.rfnboConfig'); an invalid field is refused with the valid choices. "
         "Without confirm=true (under autonomy manual) it returns the preview."
     ),

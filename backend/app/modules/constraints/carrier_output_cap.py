@@ -8,7 +8,7 @@ a per-unit ``p_max_pu`` / ``p_min_pu``).
 A column names its group in one of two ways:
 
 * a carrier name (``gas``): the generators of that carrier, as before;
-* a selector ``column=value`` joined by ``&``, a value's alternatives by ``|`` (``fuel=lng``, ``fuel=coal&region=서울경기``,
+* a selector ``column=value`` joined by ``&``, a value's alternatives by ``|`` (``fuel=lng``, ``fuel=coal&region=north``,
   ``carrier=ccgt|lng_st``): the generators whose column holds the value. A column a generator does not carry (or leaves
   blank) is read from its bus, so a ``region`` written on the buses groups the generators on them.
 

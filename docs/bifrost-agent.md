@@ -418,7 +418,7 @@ Recipes:
 | `add_generator` | W+confirm | Add a generator on a bus. Set p_nom_extendable=true for capacity expansion. capital_cost is PyPSA's periodised cost per MW for the MODELLED… |
 | `add_line` | W+confirm | Add an AC transmission line between two buses (bus0, bus1) |
 | `add_load` | W+confirm | Add a load (electricity demand) on a bus |
-| `add_storage` | W+confirm | Add a battery (BESS, 배터리), pumped hydro or other storage unit on a bus (basic StorageUnit row |
+| `add_storage` | W+confirm | Add a battery (BESS), pumped hydro or other storage unit on a bus (basic StorageUnit row |
 | `adjust_carrier_capacity` | W+confirm | Increase or decrease the total installed capacity of a carrier (e.g. all gas, wind or solar generators) to a target (MW), distributed acros… |
 | `adjust_values` | W+confirm | Increase, decrease or set values in bulk, e.g. scale all gas generator capacity or costs by a percentage (Forge bulk adjust): 'adjustments'… |
 | `apply_seasonal_rating` | W+confirm | Write per-snapshot line limits (lines-s_max_pu) from summer/winter MVA ratings, via PyPSA's Lines.apply_seasonal_rating |
@@ -428,7 +428,7 @@ Recipes:
 | `describe_piecewise` | R | Reference for piecewise-linear cost / efficiency curves (PyPSA 1.3+): which component attributes accept a curve (marginal_cost on Generator… |
 | `edit_columns` | W+confirm | Add, rename or delete columns of one sheet of the working model, static or time-series (generators-p_max_pu: a column is one component's se… |
 | `edit_sheet` | W+confirm | Edit a sheet in the working session, static or time-series |
-| `fill_discount_rate` | W+confirm | Write the project discount rate (할인율, fraction per year, 0.05 = 5 %) into the discount_rate column of every row that has an overnight_cost,… |
+| `fill_discount_rate` | W+confirm | Write the project discount rate (fraction per year, 0.05 = 5 %) into the discount_rate column of every row that has an overnight_cost, so P… |
 | `forge_query` | W+confirm | Bulk conditional edit — Ragnarok's Forge Query & Edit. Select a component 'target' sheet (e.g. 'generators') and an 'attribute' column; nar… |
 | `get_piecewise_curve` | R | Read piecewise curves from the working model |
 | `remove_component` | W+confirm | Remove components by name (any component type) |
@@ -450,7 +450,7 @@ Recipes:
 | Tool | Mode | What it does |
 |---|---|---|
 | `add_conversion` | W+confirm | Add a heat pump, electric boiler, CHP, fuel cell, methanation or simple gas turbine conversion link to the working model - the Link plus an… |
-| `add_plant` | W+confirm | Add a CCGT, OCGT gas turbine (가스터빈), BESS battery (배터리), plain generator, gas + hydrogen co-firing, P2X plant or hydro cascade (dams on one… |
+| `add_plant` | W+confirm | Add a plant: put a CCGT, OCGT gas turbine, BESS battery, plain generator, gas + hydrogen co-firing, P2X plant or hydro cascade (dams on one… |
 | `delete_composite_template` | W+confirm | Delete a saved composite template by name (see list_composite_templates) |
 | `detach_composite` | W+confirm | Detach a composite into ordinary rows: its generators, links, stores and buses stay with every value but are no longer one asset (the plant… |
 | `edit_plant` | W+confirm | Edit a CCGT / OCGT / BESS battery / co-firing plant or hydro cascade (change capacity, bus, efficiency, hydrogen share, dams) |
@@ -458,7 +458,7 @@ Recipes:
 | `list_composite_templates` | R | List the saved composite templates (RAGNAROK_CompositeTemplates): name, plant type and the stored spec of each |
 | `list_conversions` | R | The sector-coupling conversion templates (CCGT, OCGT, CHP, electrolyser, fuel cell, heat pump, resistive heater, gas boiler, methanation) w… |
 | `list_plant_types` | R | List the plant types add_plant accepts (CCGT, OCGT gas turbine, BESS battery, generator, gas + hydrogen co-firing, P2X, hydro cascade) with… |
-| `list_plants` | R | The plants already in the working model (발전소 목록): one card each with plantId, type (ccgt, ocgt, bess, generator, cofiring_*, p2x), label, b… |
+| `list_plants` | R | List of the power plants in the working model (which plants are in it): one card each with plantId, type (ccgt, ocgt, bess, generator, cofi… |
 | `place_composite` | W+confirm | Place a composite (CCGT, OCGT, BESS, co-firing plant, P2X chain |
 | `remove_plant` | W+confirm | Remove a CCGT / OCGT / BESS battery / co-firing plant or hydro cascade |
 | `save_composite_template` | W+confirm | Save an existing composite as a reusable template (its spec without plantId and bus) in RAGNAROK_CompositeTemplates |
@@ -479,11 +479,11 @@ Recipes:
 | `build_p2x_chain` | W+confirm | Build a hydrogen (electrolyser) / ammonia / methanol / e-fuel power-to-X chain into the working model through the fragment merge (buses, ca… |
 | `check_rfnbo` | R | Pre-solve RFNBO checks on the working model: additionality (Art |
 | `get_p2x_chain_defaults` | R | The defaults the P2X chain designer starts from: the default chain spec (every key with its default), the products (H2, NH3, MeOH, eFuel),… |
-| `get_p2x_results` | R | P2X results of a stored run (hydrogen production cost 수소 생산 단가): LCOH per kg H2, LCOA per t NH3, LCOM per t MeOH, e-fuel cost per MWh and p… |
+| `get_p2x_results` | R | P2X results of a stored run (hydrogen production cost): LCOH per kg H2, LCOA per t NH3, LCOM per t MeOH, e-fuel cost per MWh and per litre,… |
 | `get_rfnbo_config` | R | The session's stored RFNBO settings (EU renewable fuels of non-biological origin, Delegated Regulation 2023/1184: temporal matching hourly… |
 | `list_p2x_technologies` | R | P2X technology data used by the chain builder: electrolysers (alkaline, PEM), H2 compression and storage (tank, salt cavern), air separatio… |
 | `preview_p2x_chain` | R | Preview a P2X chain (electrolyser, H2 compression and storage, ammonia / methanol / e-fuel synthesis, N2 and CO2 supply, product tanks, off… |
-| `set_rfnbo_config` | W+confirm | Store the session's RFNBO settings (RFNBO 수소 인증 조건: enabled, temporal hourly \| monthly, additionality, geographic correlation, designated g… |
+| `set_rfnbo_config` | W+confirm | Store the session's RFNBO settings (conditions for certified renewable hydrogen: enabled, temporal hourly \| monthly, additionality, geograp… |
 
 Recipes:
 
@@ -518,7 +518,7 @@ Recipes:
 | `preview_time_units` | R | What a run with these options would write for PyPSA from the time-units rows: per row the stated value, the step in hours (smallest stores… |
 | `relax_maintenance` | W+confirm | Force-LP is PyPSA's linearized unit commitment and cannot relax scheduled maintenance (no native switch), so a Force-LP run with maintainab… |
 | `rerun_chain_st` | W+confirm | Solve only ST of a chain again, on the plans of the same MT run, with other windows, methods or bands |
-| `retarget_snapshots` | W+confirm | Change the time step / resolution (시간 단위, e.g. hourly to 3-hourly) and the date window: regenerate the snapshot index over [start,end] at s… |
+| `retarget_snapshots` | W+confirm | Change the time step / resolution (e.g. hourly to 3-hourly) and the date window: regenerate the snapshot index over [start,end] at step_hou… |
 | `set_chain_definition` | W+confirm | Store the chain of this project, from a template (an id of get_chain_definition, e.g. 'mt-st/fast') or as a definition: {version: 1, stages… |
 | `set_chain_path` | W+confirm | Write one chain path: create it with rows, or change the follow method, band or prices of an existing one |
 | `set_chain_settings` | W+confirm | Chain-module settings, stored in the project and used by every chain path that does not state its own: method (target \| hard \| price), band… |
@@ -528,7 +528,7 @@ Recipes:
 | `set_maintenance_schedule` | W+confirm | Replace the maintenance schedule, the placement limits, or both (a part left out stays |
 | `set_partial_outages` | W+confirm | Give units a third outage state, partly out, next to up and out |
 | `set_snapshots` | W+confirm | Set the model's snapshots (time steps), replacing the snapshots sheet |
-| `set_time_units` | W+confirm | Set ramp rates and minimum up / down times (hours, minutes, per minute) of generators, links and CCGT units |
+| `set_time_units` | W+confirm | Set the ramp rate (e.g. 2 % per minute) and minimum up / down times (hours, minutes, per minute) of generators, links and CCGT units |
 | `set_weightings_from_spacing` | W+confirm | Fill objective / stores / generators of the snapshots sheet from the timestamp spacing (each snapshot weighs the gap to the next |
 | `submit_chain` | W+confirm | Run LT, PASA, MT and ST as one queue item: LT chooses the capacities that are extendable (coarse steps |
 
@@ -569,13 +569,13 @@ Recipes:
 
 | Tool | Mode | What it does |
 |---|---|---|
-| `get_fuel_contracts` | R | Fuel contracts of the working model (연료 계약, 의무인수, LNG long-term contract, take-or-pay): the rows of sheet RAGNAROK_FuelContracts, problem =… |
+| `get_fuel_contracts` | R | Fuel contracts of the working model (LNG long-term contract, take-or-pay): the rows of sheet RAGNAROK_FuelContracts, problem = what is wron… |
 | `get_fuel_costs` | R | What the fuel-costs module would send PyPSA, without solving: per Generator / Link the marginal-cost series fuel price / efficiency + VOM (… |
-| `get_fuel_inputs` | R | What the fuel-costs module will read from the working model (연료 가격 입력 확인), without computing anything: per carrier its fuel price (a series… |
-| `set_fuel_contracts` | W+confirm | Set fuel contracts (연료 계약 물량, 계약 단가, 의무인수 물량): a yearly quantity at a contract price, and a quantity that is paid for even when it is not u… |
-| `set_fuel_price` | W+confirm | Set (or remove) a carrier's fuel price (연료 가격, 가스 가격 시계열, gas / coal / oil / biomass price) for the fuel-costs module: at run time each uni… |
-| `set_fuel_price_scenario` | W+confirm | Set (or remove) how a STOCHASTIC scenario changes a carrier's fuel price (시나리오별 연료 가격: high / low gas), one row of RAGNAROK_FuelPriceScenar… |
-| `set_vom` | W+confirm | Set (or remove) one variable O&M row (VOM, 변동 운영비, currency per MWh of ELECTRIC output, >= 0) of the fuel-costs module, sheet RAGNAROK_Vari… |
+| `get_fuel_inputs` | R | Check the fuel price inputs: what the fuel-costs module will read from the working model, without computing anything: per carrier its fuel… |
+| `set_fuel_contracts` | W+confirm | Set fuel contracts: a yearly quantity at a contract price, and a quantity that is paid for even when it is not used |
+| `set_fuel_price` | W+confirm | Set (or remove) a carrier's fuel price (one value or a time series |
+| `set_fuel_price_scenario` | W+confirm | Set (or remove) how a STOCHASTIC scenario changes a carrier's fuel price (high / low gas), one row of RAGNAROK_FuelPriceScenarios: scenario… |
+| `set_vom` | W+confirm | Set (or remove) one variable O&M row (VOM, currency per MWh of ELECTRIC output, >= 0) of the fuel-costs module, sheet RAGNAROK_VariableOM.… |
 
 Recipes:
 
@@ -596,17 +596,17 @@ Recipes:
 | `get_carbon_price` | R | What the carbon-pricing module sends PyPSA for a price: per emitting generator the carbon cost per MWh (price x co2_emissions / efficiency)… |
 | `get_demand_response` | R | Demand response as workbook rows: what the module would write for a config (shiftable load: bus dr_<load>, link drlink_<load> from the pare… |
 | `get_ev_fleets` | R | Electric vehicles, smart charging and vehicle-to-grid (EV, V2G) as workbook rows |
-| `get_pollutants` | R | SOx, NOx, dust and other pollutants of the working model (대기오염물질): the rows of its three sheets (pollutants: price per tonne and limit in t… |
-| `list_flex_demand` | R | List the flexible demand resources of the project (유연 수요 자원 목록 |
-| `preview_flex_demand` | R | Preview what a run would add to the network for the flexible demand resources (유연 수요 미리보기): the buses, links, stores and priced generators… |
-| `remove_flex_demand` | W+confirm | Remove a flexible demand resource from the project by name (유연 수요 자원 삭제), with its hourly limits |
+| `get_pollutants` | R | SOx, NOx, dust and other pollutants of the working model (air pollution): the rows of its three sheets (pollutants: price per tonne and lim… |
+| `list_flex_demand` | R | List the flexible demand resources of the project (sheet RAGNAROK_FlexDemand), with the loads and buses a resource can name |
+| `preview_flex_demand` | R | Preview what a run would add to the network for the flexible demand resources: the buses, links, stores and priced generators with their si… |
+| `remove_flex_demand` | W+confirm | Remove a flexible demand resource from the project by name, with its hourly limits |
 | `set_annual_budget` | W+confirm | Cap or floor the annual energy (MWh) of one generator, or change the annual limit of a row of the global_constraints sheet, such as a CO2 c… |
-| `set_carbon_price` | W+confirm | Set the carbon price (탄소 가격, CO2 price / tax, currency per tCO2) of a saved scenario preset (the module's input): price (currency/tCO2) and… |
-| `set_carbon_schedule` | W+confirm | Save a named carbon-price curve (탄소 가격 경로) in the project's carbon-schedule library, the list on the screen's Carbon card: schedule = [{yea… |
+| `set_carbon_price` | W+confirm | Set the carbon price (CO2 price / tax, currency per tCO2) of a saved scenario preset (the module's input): price (currency/tCO2, e.g. 50) a… |
+| `set_carbon_schedule` | W+confirm | Save a named carbon-price curve in the project's carbon-schedule library, the list on the screen's Carbon card: schedule = [{year, price}]… |
 | `set_carrier_growth_limit` | W+confirm | Set a carrier's PyPSA growth limits on the carriers sheet: max_growth (MW of NEW capacity per investment period) and/or max_relative_growth… |
 | `set_custom_dsl` | W+confirm | Add custom constraints, e.g. a CO2 emissions cap or a generation limit per carrier: replace the model's custom-constraint DSL sheet (RAGNAR… |
-| `set_flex_demand` | W+confirm | Add a flexible demand resource to the project, or replace the one of the same name (유연 수요 자원 추가, 변경) |
-| `set_pollutants` | W+confirm | Set the emission factors, price, yearly limit and abatement equipment of SOx, NOx, dust ... (배출계수, 배출 가격, 배출 상한, 저감설비) |
+| `set_flex_demand` | W+confirm | Add a flexible demand resource to the project, or replace the one of the same name |
+| `set_pollutants` | W+confirm | Set the emission factors, price, yearly limit and abatement equipment of SOx, NOx, dust .... Each list holds rows |
 
 Recipes:
 
@@ -695,14 +695,14 @@ Recipes:
 | `compare_project_policies` | R | Compare policies (정책 비교: subsidy, public connection cost, interest support, policy loan, guarantee and its fee, foreign capital, long contr… |
 | `decide_market_baseline` | R | What a capacity optimisation would decide in the place of the actors of the market simulation (기준 최적화, 전 기간 최적화, 매년 다시 푸는 최적화): MW to build… |
 | `describe_analytics` | R | Reliability and adequacy (loss of load, LOLE, EENS) and market analytics: the seven solve-mode reliability/market analytics (reserves, forc… |
-| `describe_studies` | R | Index of the studies a solve can carry (연구·분석 모듈: 공급 신뢰도 adequacy LOLE / EENS, reserves, forced-outage Monte Carlo, ELCC, LMP decomposition… |
-| `get_auction_inputs` | R | Inputs of the auction clearing (경매 클리어링, 블록 호가, 구역, 정산 |
+| `describe_studies` | R | Index of the studies a solve can carry (supply adequacy LOLE / EENS, reserves, forced-outage Monte Carlo, ELCC, LMP decomposition, price fo… |
+| `get_auction_inputs` | R | Inputs of the auction clearing (day-ahead auction, block bids, zonal prices): the rows of the sheets RAGNAROK_AuctionOffers, RAGNAROK_Aucti… |
 | `get_finance_formulas` | R | Formulas of project finance and their references (금융 계산식과 출처): for each the formula, its meaning in one line, its kind (definition, practic… |
 | `get_price_outlook` | R | Price that yearly investment decisions can expect where no simulated day and no price stated in RAGNAROK_SimOutlookValues serves them (LT a… |
 | `get_project_finance` | R | Finance of one candidate project of the market simulation (사업 금융, 필요단가, WACC): needed price (the price at which equity earns exactly its re… |
-| `get_study_result` | R | One study's result of a stored run (연구 결과 읽기), without the rest of the analytics payload: study is an id from describe_studies (adequacy, r… |
+| `get_study_result` | R | Read one study's result of a stored run, such as the loss of load or the supply reliability, without the rest of the analytics payload: stu… |
 | `optimize_procurement` | R | Optimise a power-procurement hedging mix: CVaR-constrained least-cost blend of PPA / forward / retail instruments over a price series, plus… |
-| `set_auction_inputs` | W+confirm | Set the offers, block offers, zone limits and reserve offers of the auction (호가, 블록 호가, 구역 간 용량, 예비력 호가) |
+| `set_auction_inputs` | W+confirm | Set the offers, block offers, zone limits and reserve offers of the auction |
 | `try_market_day` | R | Try one day of the market simulation on the loaded model (하루 급전, SMP, 송전 제약, 의무 운전, 부족) |
 | `value_flexible_demand` | R | What the flexible demand of a stored run (list_flex_demand) is worth |
 
@@ -863,7 +863,7 @@ Recipes:
 | `set_app_state` | W+confirm | Change the working project's app settings (see get_app_state for the keys) |
 | `set_default_data_folder` | W+confirm | Make `path` the working folder a plain start of Ragnarok uses from now on (writes RAGNAROK_DATA_DIR into backend/.env |
 | `stop_backend` | W+confirm | Shut down a backend that was opened from Ragnarok (open_data_folder or Settings -> Sessions), by port (list_backends) |
-| `tool_catalogue` | R | Find the right Ragnarok tool for a task (도구 찾기) |
+| `tool_catalogue` | R | Find the right Ragnarok tool for a task |
 | `undo_journal_entry` | W+confirm | Undo my last edit: undo a single journal entry by id (self-correct a bad edit) |
 
 Recipes:

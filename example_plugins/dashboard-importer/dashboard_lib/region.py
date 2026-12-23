@@ -11,7 +11,7 @@ Each bus carries a province in either ``Province`` (capital) or ``province``
 (lowercase) column.  The ``settings.region_column`` value picks the granularity:
 
 * ``"province"`` — region = the *short* code from the ``province_mapping``
-  sheet (e.g. ``"강원"``).  If the province has no short-code row, the
+  sheet (e.g. ``"Gangwon"``).  If the province has no short-code row, the
   official name is used verbatim.
 * ``"group1"`` / ``"group2"`` / ``"group3"`` / ``"singlenode"`` (or any
   column present in ``province_mapping``) — region = the value of that
@@ -42,6 +42,25 @@ if TYPE_CHECKING:
 
 # Columns that always live on a province_mapping row (case-insensitive).
 _RESERVED_MAPPING_COLS = {"short", "official"}
+
+# Region names in Korean script, as a workbook may hold them -> the names of the default province_mapping.
+NATIVE_NAMES: dict[str, str] = {
+    "\uac15\uc6d0": "Gangwon", "\uacbd\uae30": "Gyeonggi", "\uacbd\ub0a8": "Gyeongnam", "\uacbd\ubd81": "Gyeongbuk",
+    "\uad11\uc8fc": "Gwangju", "\ub300\uad6c": "Daegu", "\ub300\uc804": "Daejeon", "\ubd80\uc0b0": "Busan",
+    "\uc11c\uc6b8": "Seoul", "\uc138\uc885": "Sejong", "\uc6b8\uc0b0": "Ulsan", "\uc778\ucc9c": "Incheon",
+    "\uc804\ub0a8": "Jeonnam", "\uc804\ubd81": "Jeonbuk", "\uc81c\uc8fc": "Jeju", "\ucda9\ub0a8": "Chungnam",
+    "\ucda9\ubd81": "Chungbuk", "\uac15\uc6d0\ud2b9\ubcc4\uc790\uce58\ub3c4": "Gangwon-do",
+    "\uacbd\uae30\ub3c4": "Gyeonggi-do", "\uacbd\uc0c1\ub0a8\ub3c4": "Gyeongsangnam-do",
+    "\uacbd\uc0c1\ubd81\ub3c4": "Gyeongsangbuk-do", "\uad11\uc8fc\uad11\uc5ed\uc2dc": "Gwangju",
+    "\ub300\uad6c\uad11\uc5ed\uc2dc": "Daegu", "\ub300\uc804\uad11\uc5ed\uc2dc": "Daejeon",
+    "\ubd80\uc0b0\uad11\uc5ed\uc2dc": "Busan", "\uc11c\uc6b8\ud2b9\ubcc4\uc2dc": "Seoul",
+    "\uc138\uc885\ud2b9\ubcc4\uc790\uce58\uc2dc": "Sejong", "\uc6b8\uc0b0\uad11\uc5ed\uc2dc": "Ulsan",
+    "\uc778\ucc9c\uad11\uc5ed\uc2dc": "Incheon", "\uc804\ub77c\ub0a8\ub3c4": "Jeollanam-do",
+    "\uc804\ubd81\ud2b9\ubcc4\uc790\uce58\ub3c4": "Jeonbuk-do",
+    "\uc81c\uc8fc\ud2b9\ubcc4\uc790\uce58\ub3c4": "Jeju-do", "\ucda9\uccad\ub0a8\ub3c4": "Chungcheongnam-do",
+    "\ucda9\uccad\ubd81\ub3c4": "Chungcheongbuk-do", "\uc721\uc9c0": "Mainland", "\uc218\ub3c4\uad8c": "Capital area",
+    "\uacbd\uc0c1": "Gyeongsang", "\uc804\ub77c": "Jeolla", "\ucda9\uccad": "Chungcheong",
+}
 
 # Default aggregation rules used when no aggregation_by_region sheet is present.
 # These reproduce the previous hardcoded behaviour.
@@ -191,6 +210,10 @@ def _build_province_to_region(
         # short province name still resolve.
         if pd.notna(short):
             mapping[str(short).strip()] = str(region).strip()
+    # A workbook that holds the names in Korean script resolves against the English table too.
+    for native, name in NATIVE_NAMES.items():
+        if name in mapping:
+            mapping.setdefault(native, mapping[name])
     return mapping, region_column
 
 

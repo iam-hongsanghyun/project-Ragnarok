@@ -106,10 +106,10 @@ def test_extendable_and_unknown_anchor() -> None:
 
 MODEL = {
     "generators": [
-        {"name": "g1", "carrier": "gas", "province": "경상남도", "p_nom": 100},
-        {"name": "g2", "carrier": "gas", "province": "서울", "p_nom": 200},
-        {"name": "g3", "carrier": "coal", "province": "경상남도", "p_nom": 300},
-        {"name": "g4", "carrier": "gas", "province": "경상남도"},
+        {"name": "g1", "carrier": "gas", "province": "Graubünden", "p_nom": 100},
+        {"name": "g2", "carrier": "gas", "province": "Zürich", "p_nom": 200},
+        {"name": "g3", "carrier": "coal", "province": "Graubünden", "p_nom": 300},
+        {"name": "g4", "carrier": "gas", "province": "Graubünden"},
     ]
 }
 
@@ -124,7 +124,7 @@ def _by(rows, name):
 
 
 def test_multiply_leaves_others_untouched() -> None:
-    out = fh.apply_adjustments(MODEL, [_adj([("carrier", "gas"), ("province", "경상남도")])])
+    out = fh.apply_adjustments(MODEL, [_adj([("carrier", "gas"), ("province", "Graubünden")])])
     gens = out["sheets"]["generators"]
     assert _by(gens, "g1")["p_nom"] == 50 and _by(gens, "g2")["p_nom"] == 200 and _by(gens, "g3")["p_nom"] == 300
     assert out["changed"] == 1 and out["perAdjustment"] == [1]
@@ -145,14 +145,14 @@ def test_set_writes_missing_attribute() -> None:
 def test_stacked_adjustments_compose() -> None:
     out = fh.apply_adjustments(MODEL, [
         _adj([("carrier", "gas")], action="set", amount=100),
-        _adj([("province", "경상남도")], action="multiply", amount=200),
+        _adj([("province", "Graubünden")], action="multiply", amount=200),
     ])
     assert _by(out["sheets"]["generators"], "g1")["p_nom"] == 200
 
 
 def test_match_count() -> None:
     assert fh.match_count(MODEL, "generators", [{"column": "carrier", "value": "gas"}]) == 3
-    assert fh.match_count(MODEL, "generators", [{"column": "carrier", "value": "gas"}, {"column": "province", "value": "경상남도"}]) == 2
+    assert fh.match_count(MODEL, "generators", [{"column": "carrier", "value": "gas"}, {"column": "province", "value": "Graubünden"}]) == 2
 
 
 def test_revert_goes_to_original_not_previous_step() -> None:

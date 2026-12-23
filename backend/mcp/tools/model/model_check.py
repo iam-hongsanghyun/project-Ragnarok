@@ -25,7 +25,7 @@ def _forge_gate(preview: dict[str, Any], effect: str, confirm: bool) -> dict[str
 @mcp.tool(
     annotations=_MUT,
     description=(
-        "Write the project discount rate (할인율, fraction per year, 0.05 = 5 %) into the discount_rate column of every row that has an overnight_cost, so PyPSA annuitises each cost with it "
+        "Write the project discount rate (fraction per year, 0.05 = 5 %) into the discount_rate column of every row that has an overnight_cost, so PyPSA annuitises each cost with it "
         "(Forge, the Settings -> Discount rate action). overwrite=true also replaces a discount_rate a row already carries. Without confirm=true it returns the preview (the sheets it would rewrite, with row counts); "
         "re-call with confirm=true to write. Run it once after importing a model whose costs are overnight."
     ),

@@ -15,7 +15,7 @@ export function isoStamp(d: Date = new Date()): string {
 /** Sanitised scenario segment of the filename ("untitled" when blank).
  *
  * DENYLIST sanitisation: only filesystem-unsafe characters are replaced, so
- * non-Latin scenario names (한글, 日本語, …) survive into the filename instead
+ * scenario names in any script (Zürich, 日本語, …) survive into the filename instead
  * of being stripped to "untitled". */
 export function scenarioFileStem(scenario?: string | null): string {
   const raw = (scenario ?? '').trim();

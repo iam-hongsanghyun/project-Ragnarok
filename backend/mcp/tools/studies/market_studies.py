@@ -11,8 +11,8 @@ from ...server import _EDIT, _RO, _needs_confirm, _preview, get_client, mcp
 
 
 @mcp.tool(annotations=_RO, description=(
-    "Inputs of the auction clearing (경매 클리어링, 블록 호가, 구역, 정산; day-ahead auction, block bids, zonal prices): the rows of the sheets RAGNAROK_AuctionOffers, RAGNAROK_AuctionBlocks, "
-    "RAGNAROK_AuctionLimits and RAGNAROK_AuctionReserves (reserve offers, 예비력 호가), problem = what is wrong with them, zones = the values of zone_column on the buses, busesWithoutZone. The settings are marketSimConfig.engine and marketSimConfig.auction "
+    "Inputs of the auction clearing (day-ahead auction, block bids, zonal prices): the rows of the sheets RAGNAROK_AuctionOffers, RAGNAROK_AuctionBlocks, "
+    "RAGNAROK_AuctionLimits and RAGNAROK_AuctionReserves (reserve offers), problem = what is wrong with them, zones = the values of zone_column on the buses, busesWithoutZone. The settings are marketSimConfig.engine and marketSimConfig.auction "
     "(get_run_settings). Results of a run: get_study_result(study='market-simulation')."))
 async def get_auction_inputs(zone_column: str = "zone") -> Any:
     client = get_client()
@@ -20,7 +20,7 @@ async def get_auction_inputs(zone_column: str = "zone") -> Any:
 
 
 @mcp.tool(annotations=_EDIT, description=(
-    "Set the offers, block offers, zone limits and reserve offers of the auction (호가, 블록 호가, 구역 간 용량, 예비력 호가). A row changes the one with the same key (fields marked *) and keeps the fields it does not name, "
+    "Set the offers, block offers, zone limits and reserve offers of the auction. A row changes the one with the same key (fields marked *) and keeps the fields it does not name, "
     "remove: true deletes it, replace=true makes each given list the whole sheet; a list left out stays as it is.\n"
     "offers: {generator*, from*, to* (first and last snapshot, leave out = always), price* (currency/MWh), quantity (MW), basis: 'cost' = price is added to the unit's cost of the hour}. Every row that "
     "covers an hour is one step. A unit without a row for an hour offers its free capacity at its cost (fuel and carbon included).\n"

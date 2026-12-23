@@ -25,7 +25,7 @@ async def _post(path: str, body: dict[str, Any]) -> dict[str, Any]:
     "e_sum_max (generators) and the constant of a GlobalConstraint (primary_energy CO2 cap, operational_limit). Pathway: e_sum is one whole-horizon total; a "
     "global constraint with investment_period gets annual x period hours/8760 x years. Returns {rows (the sheet), table (horizon values), notes}. "
     "With run_name (a stored run) it returns instead what that run applied against what the solve achieved: per budget the annual figure, the horizon value, the achieved value read back from the network, "
-    "the shadow price (dual) and whether it was binding (예산 달성 여부, 제약 구속)."))
+    "the shadow price (dual) and whether the annual budget did bind."))
 async def get_annual_budgets(pathway_config: dict[str, Any] | None = None, run_name: str | None = None) -> Any:
     client = get_client()
     if run_name:

@@ -218,7 +218,7 @@ def test_default_follows_build_year_when_not_including_existing(libs: dict[str, 
 
 
 def test_include_existing_makes_all_plants_share_one_close_year_mix(libs: dict[str, Any]) -> None:
-    """Regression (삼척#1/#2): with include-existing on, plants of different build
+    """Regression (two units of one plant): with include-existing on, plants of different build
     years all follow the SAME capped close-year mix — the build year is irrelevant."""
     import pypsa
 

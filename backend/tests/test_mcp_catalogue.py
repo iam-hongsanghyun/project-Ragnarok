@@ -169,7 +169,7 @@ _STOP = {
         "up",
         "do",
     }
-_TOKEN = re.compile(r"[a-z0-9]+|[가-힣]+")
+_TOKEN = re.compile(r"[a-z0-9]+")
 
 
 def _norm(tok: str) -> str:
@@ -184,23 +184,14 @@ def _tokens(text: str) -> list[str]:
     ]
 
 
-def _match(q: str, d: str) -> bool:
-    if q == d:
-        return True
-    hangul = "가" <= q[0] <= "힣"
-    return (
-        hangul and len(q) >= 2 and len(d) >= 2 and (d.startswith(q) or q.startswith(d))
-    )
-
-
 def retrieve(docs: dict[str, str], query: str, k: int = 3) -> list[str]:
-    """BM25 over ``name`` (x3 weight) + body text; Hangul tokens match by prefix (Korean particles)."""
+    """BM25 over ``name`` (x3 weight) + body text."""
     bodies = {n: _tokens(n) * 3 + _tokens(t) for n, t in docs.items()}
     avg = sum(len(b) for b in bodies.values()) / len(bodies)
     q_tokens = _tokens(query)
     scores: dict[str, float] = {}
     for qt in q_tokens:
-        tf = {n: sum(1 for d in b if _match(qt, d)) for n, b in bodies.items()}
+        tf = {n: sum(1 for d in b if qt == d) for n, b in bodies.items()}
         df = sum(1 for v in tf.values() if v)
         if not df:
             continue

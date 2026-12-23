@@ -31,7 +31,7 @@ async def get_fuel_costs(price: float = 0.0, schedule: list[dict[str, Any]] | No
 
 
 @mcp.tool(annotations=_RO, description=(
-    "What the fuel-costs module will read from the working model (연료 가격 입력 확인), without computing anything: per carrier its fuel price (a series: count / first / last / min / max / mean of RAGNAROK_FuelPrices, "
+    "Check the fuel price inputs: what the fuel-costs module will read from the working model, without computing anything: per carrier its fuel price (a series: count / first / last / min / max / mean of RAGNAROK_FuelPrices, "
     "currency/MWh_thermal; or a flat carriers.fuel_cost_thermal), the VOM rows (RAGNAROK_VariableOM, currency/MWh_el), the per-scenario price rows (RAGNAROK_FuelPriceScenarios) and each fuel's native price unit "
     "(gas MMBtu, coal / biomass tonne, oil bbl). Read this before set_fuel_price / set_vom / set_fuel_price_scenario; get_fuel_costs shows the resulting marginal costs. Every row, unless the run setting limitResultRows is set (notes says so)."))
 async def get_fuel_inputs() -> Any:
@@ -48,7 +48,7 @@ def _series_digest(series: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 @mcp.tool(annotations=_EDIT, description=(
-    "Set (or remove) a carrier's fuel price (연료 가격, 가스 가격 시계열, gas / coal / oil / biomass price) for the fuel-costs module: at run time each unit's marginal_cost becomes fuel price / efficiency + VOM. "
+    "Set (or remove) a carrier's fuel price (one value or a time series; gas / coal / oil / biomass price) for the fuel-costs module: at run time each unit's marginal_cost becomes fuel price / efficiency + VOM. "
     "Give exactly one of price (a constant, written to carriers.fuel_cost_thermal) or series = [{snapshot, price}] (one price per snapshot, written to a column of the temporal sheet RAGNAROK_FuelPrices; "
     "snapshots must be on the model's axis, e.g. '2030-01-01 00:00'). unit: 'MWh_th' (default, currency per MWh of fuel heat) or the fuel's native unit converted with the fuel-price importer's factors "
     "(gas 'MMBtu' x3.412142, coal / biomass 'tonne', oil 'bbl'; get_fuel_inputs lists them). series replaces the carrier's column (snapshots not given = no price); merge=true overwrites only the given snapshots. "
@@ -80,7 +80,7 @@ async def set_fuel_price(
 
 
 @mcp.tool(annotations=_EDIT, description=(
-    "Set (or remove) one variable O&M row (VOM, 변동 운영비, currency per MWh of ELECTRIC output, >= 0) of the fuel-costs module, sheet RAGNAROK_VariableOM. component Generator | Link; give name (one unit) OR carrier "
+    "Set (or remove) one variable O&M row (VOM, currency per MWh of ELECTRIC output, >= 0) of the fuel-costs module, sheet RAGNAROK_VariableOM. component Generator | Link; give name (one unit) OR carrier "
     "(every unit of that carrier, a name row beats a carrier row), not both. A Link burning a fuel with a priced supply Generator on bus0 carries VOM x efficiency. remove=true deletes the row. "
     "The unit / carrier must exist in the model. Check with get_fuel_costs."))
 async def set_vom(
@@ -101,7 +101,7 @@ async def set_vom(
 
 
 @mcp.tool(annotations=_EDIT, description=(
-    "Set (or remove) how a STOCHASTIC scenario changes a carrier's fuel price (시나리오별 연료 가격: high / low gas), one row of RAGNAROK_FuelPriceScenarios: scenario (the name used in options.stochasticConfig), carrier, "
+    "Set (or remove) how a STOCHASTIC scenario changes a carrier's fuel price (high / low gas), one row of RAGNAROK_FuelPriceScenarios: scenario (the name used in options.stochasticConfig), carrier, "
     "optional snapshot (blank = every snapshot), and price (replaces the price, in unit: MWh_th default or the fuel's native unit) and / or multiplier (scales it, >= 0; 1.3 = +30 %; price applies first). "
     "One row per (scenario, carrier, snapshot): setting it again replaces it; remove=true deletes it. Runs read it when options.stochasticConfig is enabled; get_fuel_costs(stochastic_config=...) previews each scenario."))
 async def set_fuel_price_scenario(
@@ -124,7 +124,7 @@ async def set_fuel_price_scenario(
 
 
 @mcp.tool(annotations=_RO, description=(
-    "Fuel contracts of the working model (연료 계약, 의무인수, LNG long-term contract, take-or-pay): the rows of sheet RAGNAROK_FuelContracts, problem = what is wrong with them, and "
+    "Fuel contracts of the working model (LNG long-term contract, take-or-pay): the rows of sheet RAGNAROK_FuelContracts, problem = what is wrong with them, and "
     "quantities = the most and the take-or-pay quantity in MWh of fuel for the hours the model has in each year (a yearly quantity x hours / 8760). "
     "Results of a run: get_study_result(study='fuel-contracts')."))
 async def get_fuel_contracts() -> Any:
@@ -133,7 +133,7 @@ async def get_fuel_contracts() -> Any:
 
 
 @mcp.tool(annotations=_EDIT, description=(
-    "Set fuel contracts (연료 계약 물량, 계약 단가, 의무인수 물량): a yearly quantity at a contract price, and a quantity that is paid for even when it is not used. A row changes the one with the same "
+    "Set fuel contracts: a yearly quantity at a contract price, and a quantity that is paid for even when it is not used. A row changes the one with the same "
     "key (fields marked *) and keeps the fields it does not name, remove: true deletes it, replace=true makes the list the whole sheet.\n"
     "contracts: {name*, from_year* (leave out = always), to_year, carrier (the fuel; it needs a market price, see set_fuel_price), price (currency per MWh of fuel), transport (currency per MWh of fuel), "
     "quantity (the most per year, MWh of fuel), take_or_pay (MWh of fuel per year), unused_price (currency per unused MWh; leave out = price), beyond: 'spot' (more fuel at the market price, default) or 'none'}.\n"

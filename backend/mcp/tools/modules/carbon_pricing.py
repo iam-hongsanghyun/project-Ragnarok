@@ -28,7 +28,7 @@ async def get_carbon_price(price: float = 0.0, schedule: list[dict[str, Any]] | 
 
 
 @mcp.tool(annotations=_EDIT, description=(
-    "Set the carbon price (탄소 가격, CO2 price / tax, currency per tCO2) of a saved scenario preset (the module's input): price (currency/tCO2) and optionally a year -> price schedule that supersedes it. "
+    "Set the carbon price (CO2 price / tax, currency per tCO2) of a saved scenario preset (the module's input): price (currency/tCO2, e.g. 50) and optionally a year -> price schedule that supersedes it. "
     "submit_scenario runs it; submit_solve and the screen use the live carbon price instead: set_active_scenario(load=true) moves the scenario there, "
     "set_run_settings({carbonPrice}) sets the flat price alone."))
 async def set_carbon_price(scenario_id: str, price: float, schedule: list[dict[str, Any]] | None = None, confirm: bool = False) -> Any:
@@ -53,7 +53,7 @@ async def _write_library(profiles: list[dict[str, Any]]) -> None:
 
 
 @mcp.tool(annotations=_EDIT, description=(
-    "Save a named carbon-price curve (탄소 가격 경로) in the project's carbon-schedule library, the list on the screen's Carbon card: schedule = [{year, price}] in "
+    "Save a named carbon-price curve in the project's carbon-schedule library, the list on the screen's Carbon card: schedule = [{year, price}] in "
     "currency per tCO2 (each price holds from its year until the next one). schedule_id: an id from list_scenarios carbonSchedules to change that curve, or a new id to "
     "add one; name: its label (default: the present name, or the id). A run uses it with submit_scenario(carbon_schedule_id=...), or after set_carbon_price(schedule=...)."))
 async def set_carbon_schedule(

@@ -56,7 +56,7 @@ _FLEX = (
 
 
 @mcp.tool(annotations=_RO, description=(
-    "List the flexible demand resources of the project (유연 수요 자원 목록; sheet RAGNAROK_FlexDemand), with the loads and buses a resource can name. " + _FLEX +
+    "List the flexible demand resources of the project (sheet RAGNAROK_FlexDemand), with the loads and buses a resource can name. " + _FLEX +
     "problem is the reason a run would stop, or null. The older shift and elastic settings are read with get_demand_response. Read-only."))
 async def list_flex_demand() -> Any:
     client = get_client()
@@ -64,7 +64,7 @@ async def list_flex_demand() -> Any:
 
 
 @mcp.tool(annotations=_MUT, description=(
-    "Add a flexible demand resource to the project, or replace the one of the same name (유연 수요 자원 추가, 변경). " + _FLEX +
+    "Add a flexible demand resource to the project, or replace the one of the same name. " + _FLEX +
     "p_min_mw / p_max_mw: limits in MW of the draw from the grid (shift, serve, site) or of the reduction (reduce); p_max_mw is needed, as a number or as p_max_series. "
     "energy_mwh: shift = most energy ahead or behind (needed), serve = energy the work needs (needed), reduce = most reduced (blank = no limit). "
     "per: the energy counts in each day, week, month, year or number of hours such as 36h (production pace, daily quota); for shift what moved is settled at the end of each; blank = the whole run. "
@@ -94,7 +94,7 @@ async def set_flex_demand(
 
 
 @mcp.tool(annotations=_MUT, description=(
-    "Remove a flexible demand resource from the project by name (유연 수요 자원 삭제), with its hourly limits. The load itself stays."))
+    "Remove a flexible demand resource from the project by name, with its hourly limits. The load itself stays."))
 async def remove_flex_demand(name: str, confirm: bool = False) -> Any:
     if _needs_confirm(cheap=True) and not confirm:
         return _preview("Remove this flexible demand resource.", {"name": name})
@@ -102,7 +102,7 @@ async def remove_flex_demand(name: str, confirm: bool = False) -> Any:
 
 
 @mcp.tool(annotations=_RO, description=(
-    "Preview what a run would add to the network for the flexible demand resources (유연 수요 미리보기): the buses, links, stores and priced generators with their sizes, over all "
+    "Preview what a run would add to the network for the flexible demand resources: the buses, links, stores and priced generators with their sizes, over all "
     "snapshots of the model. It checks the limits, windows and energy against the loads like a run and answers with the reason when a resource cannot work. Read-only."))
 async def preview_flex_demand(pathway_config: dict[str, Any] | None = None) -> Any:
     return await _post("/api/flex-demand/preview", {"pathwayConfig": pathway_config})

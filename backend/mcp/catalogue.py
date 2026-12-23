@@ -7,7 +7,7 @@ does not exist, and when the generated documentation block in ``docs/bifrost-age
 This module imports nothing from :mod:`backend.mcp.server` (the server imports it), so it is safe to import first.
 It holds three things:
 
-* ``AREAS``      - the areas, in display order: purpose, entry-point tools, search keywords (EN + KO), recipes.
+* ``AREAS``      - the areas, in display order: purpose, entry-point tools, search keywords, recipes.
 * ``TOOL_AREA``  - tool name -> area id, filled by ``declare_areas`` as the tool modules are imported.
 * renderers      - the ``tool_catalogue`` tool output, the routing text in the server instructions, and the
   documentation block, all derived from the two above plus the live tool list (so descriptions never drift).
@@ -33,7 +33,7 @@ class Area:
     title: str
     purpose: str  # one line
     entry_points: tuple[str, ...]  # where to start
-    keywords: str  # extra search words, English and Korean; shown by tool_catalogue and used by the routing eval
+    keywords: str  # extra search words; shown by tool_catalogue and used by the routing eval
     recipes: tuple[Recipe, ...] = field(default_factory=tuple)
 
 
@@ -46,7 +46,7 @@ AREAS: dict[str, Area] = {
             "Read what is loaded: sheets, component schema, series windows, validity and grid-topology checks. Never changes anything.",
             ("get_world_state", "check_model", "get_sheet_page"),
             "loaded model buses carriers snapshots sheet rows statistics validate check schema attribute topology "
-            "consistency ptdf subnetwork 모델 확인 시트 버스 검증 속성 점검",
+            "consistency ptdf subnetwork model bus verify inspect property",
             (
                 (
                     "what is loaded and is it right",
@@ -74,7 +74,7 @@ AREAS: dict[str, Area] = {
                 "one_click_model",
             ),
             "import download dataset country starter pack osm power plants demand database weather renewable profile "
-            "hydro inflow pypsa-earth api key source health 데이터 가져오기 국가 발전소 수요 데이터베이스 날씨 프로파일",
+            "hydro inflow pypsa-earth api key source health fetch",
             (
                 (
                     "a runnable model for a country",
@@ -141,7 +141,7 @@ AREAS: dict[str, Area] = {
             ("export_workbook", "import_project", "export_model", "load_example"),
             "export save file workbook xlsx netcdf hdf5 csv zip project matpower pandapower import example sample network "
             "master multi-year result download project.db sqlite db project-file author build void pipeline format guide "
-            "파일 내보내기 저장 불러오기 예제 프로젝트 프로젝트파일 만들기 형식 가이드",
+            "open create",
             (
                 ("save the model to a file", ("export_workbook", "export_model")),
                 (
@@ -182,7 +182,7 @@ AREAS: dict[str, Area] = {
             "Forge fixes (discount rate, placeholder bounds).",
             ("add_generator", "edit_sheet", "forge_query", "add_component"),
             "add generator load line bus battery storage edit sheet cell bulk adjust capacity capital cost discount rate "
-            "overnight cost placeholder bound piecewise curve 발전기 부하 선로 배터리 저장 편집 용량 할인율",
+            "overnight cost placeholder bound piecewise curve modify",
             (
                 (
                     "build a small network from scratch",
@@ -223,7 +223,7 @@ AREAS: dict[str, Area] = {
             "read plant-level results.",
             ("list_plants", "list_plant_types", "add_plant", "place_composite", "get_plant_results"),
             "plant ccgt ocgt gas turbine combined cycle bess battery hydro cascade dam river reservoir cofiring co-firing conversion heat pump boiler chp "
-            "composite template place copy paste detach sync 가스터빈 복합 배터리 혼소 플랜트 발전소 변환",
+            "composite template place copy paste detach sync power station",
             (
                 (
                     "add a CCGT on bus X and solve",
@@ -280,7 +280,7 @@ AREAS: dict[str, Area] = {
             "LCOH / LCOA / LCOM results of a stored run.",
             ("list_p2x_technologies", "preview_p2x_chain", "build_p2x_chain", "get_p2x_results"),
             "p2x power-to-x hydrogen h2 electrolyser electrolysis ammonia methanol e-fuel lcoh lcoa lcom rfnbo additionality "
-            "temporal matching hourly monthly 수소 생산 단가 전해조 암모니아 메탄올 재생연료",
+            "temporal matching hourly monthly production cost renewable fuel",
             (
                 (
                     "hydrogen production cost (LCOH)",
@@ -314,8 +314,8 @@ AREAS: dict[str, Area] = {
             ("get_time_units", "set_time_units", "retarget_snapshots"),
             "ramp ramping unit commitment min up down time hours minutes snapshot step resolution weightings "
             "maintenance outage rolling horizon chain path plan follow target hard price band yearly limit storage level "
-            "경로 계획 추종 밴드 연간 한도 저수위 control panel switch toggle on off disable constraint filter carrier "
-            "램프 기동 정지 시간 스냅샷 정비 스위치 제약 끄기 켜기",
+            "annual reservoir control panel switch toggle on off disable constraint filter carrier "
+            "start-up shutdown",
             (
                 (
                     "state a ramp limit in per-minute or hours",
@@ -366,7 +366,7 @@ AREAS: dict[str, Area] = {
             "model, test-run sampling, demand forecast, series scaling, derive a year from the master.",
             ("cluster_network", "temporal_cluster", "slice_model", "sample_workbook"),
             "cluster reduce aggregate slice window merge sample representative days forecast demand growth ev "
-            "scale series master derive 클러스터 축소 병합 샘플링 수요 예측",
+            "scale series master derive shrink",
             (
                 (
                     "make the model small for a quick test",
@@ -391,7 +391,7 @@ AREAS: dict[str, Area] = {
             "Read the inputs, preview the resulting costs.",
             ("get_fuel_inputs", "set_fuel_price", "set_fuel_contracts", "set_vom", "get_fuel_costs"),
             "fuel price gas coal oil biomass uranium mmbtu tonne thermal vom variable o&m marginal cost heat rate efficiency "
-            "scenario high low smp contract take-or-pay lng supply obligation 계약 의무인수 물량 연료 가격 가스 석탄 변동 운영비 한계비용 시계열 시나리오 열효율",
+            "scenario high low smp contract take-or-pay lng supply obligation contract quantity operating cost time series",
             (
                 (
                     "gas price series and VOM",
@@ -449,7 +449,7 @@ AREAS: dict[str, Area] = {
                 "apply_demand_response",
             ),
             "carbon price co2 sox nox dust pollutant emission factor abatement scrubber emission cap budget constraint dsl demand response shiftable load growth limit electric vehicle ev v2g smart charging flexible demand data centre deadline curtail "
-            "유연 수요 탄소 가격 대기오염물질 황산화물 질소산화물 먼지 배출계수 저감설비 배출 상한 예산 제약 수요반응 전기차 충전",
+            "air pollution sulphur nitrogen oxide limit",
             (
                 (
                     "price carbon and compare",
@@ -500,7 +500,7 @@ AREAS: dict[str, Area] = {
             ("submit_solve", "get_queue", "describe_run_options", "submit_scenario"),
             "solve run optimise queue scenario solver options linear programming mip dispatch capacity expansion "
             "pathway multi-period stochastic rolling horizon sclopf mga lp run settings window carbon price discount load shedding "
-            "period budget monthly limit 실행 최적화 시나리오 솔버 확률론 다기간 롤링 실행설정 윈도우 월별 제약",
+            "period budget monthly limit execute optimisation constraint",
             (
                 (
                     "set how the project runs (window, rolling, carbon price, solver)",
@@ -559,7 +559,7 @@ AREAS: dict[str, Area] = {
             "comparison, reports.",
             ("list_runs", "get_kpis", "get_analytics", "get_report"),
             "results kpi cost emissions price dispatch generation capacity factor mix compare runs report statistics "
-            "totals asset company pathway period 결과 비용 배출 가격 급전 비교 보고서",
+            "totals asset company pathway period",
             (
                 (
                     "explain a run",
@@ -583,9 +583,9 @@ AREAS: dict[str, Area] = {
             "Auction clearing with block offers, zones, reserve and settlement.",
             ("describe_studies", "get_study_result", "describe_analytics", "optimize_procurement", "value_flexible_demand", "set_auction_inputs"),
             "study adequacy reliability lole eens reserve outage monte carlo elcc lmp congestion price formation merchant bid ppa "
-            "ess asset swap company finance npv irr stochastic mga near-optimal procurement hedge cvar auction clearing block bid zone settlement make-whole reserve offer 경매 클리어링 블록 호가 구역 예비력 호가 정산 "
-            "project finance wacc needed price subsidy guarantee interest support policy comparison 정책 비교 필요단가 보조금 보증 "
-            "신뢰도 예비력 공급 충분성 조달 시장 연구 분석",
+            "ess asset swap company finance npv irr stochastic mga near-optimal procurement hedge cvar auction clearing block bid zone settlement make-whole reserve offer "
+            "project finance wacc needed price subsidy guarantee interest support policy comparison "
+            "supply market research analysis",
             (
                 (
                     "run an adequacy and reserve study",
@@ -723,8 +723,7 @@ AREAS: dict[str, Area] = {
             "A separate subsystem (own session id): seed a portfolio from the model, set perils/climate/horizon, run, "
             "read damage, transition and finance results.",
             ("physical_risk_seed", "physical_risk_run", "physical_risk_report"),
-            "physical risk climate flood heat wave wildfire peril ngfs rcp ssp damage transition premium "
-            "물리적 기후 리스크 홍수 폭염",
+            "physical risk climate flood heat wave wildfire peril ngfs rcp ssp damage transition premium heatwave",
             (
                 (
                     "climate damage for the current model",
@@ -744,7 +743,7 @@ AREAS: dict[str, Area] = {
             "promote chosen sites into the model.",
             ("siting_scan", "upload_siting_dataset", "siting_portfolio_metrics"),
             "siting site screening solar wind capacity factor correlation complementarity portfolio diversification "
-            "입지 풍력 태양광 상관",
+            "location",
             (
                 (
                     "pick complementary wind and solar sites",
@@ -768,8 +767,7 @@ AREAS: dict[str, Area] = {
             "Backend plugins (analysis, contribute, transform, action hooks, uploaded data files) and third-party tab modules: "
             "list, install, run, remove.",
             ("list_plugins", "get_plugin", "run_plugin_analysis", "list_tab_modules"),
-            "plugin tab module install uninstall upload analysis contribute transform action hook extension "
-            "플러그인 모듈 설치 확장",
+            "plugin tab module install uninstall upload analysis contribute transform action hook extension add-on",
             (
                 (
                     "run a plugin analysis on a run",
@@ -802,7 +800,7 @@ AREAS: dict[str, Area] = {
             "plugin settings), server health and log, reload the schema, and tool_catalogue (this routing).",
             ("tool_catalogue", "get_journal", "undo_journal_entry", "get_server_info"),
             "undo journal revert history session clear server log health version catalogue routing settings app state "
-            "enabled modules preferences currency solver threads 되돌리기 이력 세션 서버 상태 설정 모듈 켜기",
+            "enabled modules preferences currency solver threads status enable",
             (
                 (
                     "undo a bad edit",

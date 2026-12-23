@@ -28,15 +28,34 @@ var RE_CARRIERS = { solar: true, wind: true, hydro: true, bio: true };
 
 // Embedded bus -> province (official name) for the standard KR model, so a
 // numbered nodal bus maps to a region (run result carries no bus province).
-var BUS_PROVINCE = {"1": "강원특별자치도", "2": "경기도", "3": "경기도", "4": "경기도", "5": "경기도", "6": "인천광역시", "7": "경기도", "8": "경기도", "9": "서울특별시", "10": "경기도", "11": "경기도", "12": "서울특별시", "13": "서울특별시", "14": "서울특별시", "15": "경기도", "16": "경기도", "17": "서울특별시", "18": "서울특별시", "19": "서울특별시", "20": "경기도", "21": "인천광역시", "22": "서울특별시", "23": "서울특별시", "24": "서울특별시", "25": "인천광역시", "26": "경기도", "27": "인천광역시", "28": "경기도", "29": "서울특별시", "30": "서울특별시", "31": "서울특별시", "32": "경기도", "33": "서울특별시", "34": "인천광역시", "35": "경기도", "36": "경기도", "37": "인천광역시", "38": "경기도", "39": "경기도", "40": "경기도", "41": "경기도", "42": "경기도", "43": "경기도", "44": "경기도", "45": "경기도", "46": "경기도", "47": "경기도", "48": "경기도", "49": "경기도", "50": "경기도", "51": "경기도", "52": "충청북도", "53": "충청남도", "54": "충청북도", "55": "충청남도", "56": "충청북도", "57": "충청남도", "58": "충청남도", "59": "충청남도", "60": "충청남도", "61": "충청북도", "62": "충청북도", "63": "충청남도", "64": "세종특별자치시", "65": "강원특별자치도", "66": "강원특별자치도", "67": "강원특별자치도", "68": "강원특별자치도", "69": "강원특별자치도", "70": "강원특별자치도", "71": "강원특별자치도", "72": "강원특별자치도", "73": "강원특별자치도", "74": "강원특별자치도", "75": "강원특별자치도", "76": "강원특별자치도", "77": "강원특별자치도", "78": "강원특별자치도", "79": "강원특별자치도", "80": "강원특별자치도", "81": "충청북도", "82": "경상북도", "83": "충청북도", "84": "충청북도", "85": "경상북도", "86": "경상북도", "87": "경상북도", "88": "경상북도", "89": "경상북도", "90": "경상북도", "91": "충청북도", "92": "충청북도", "93": "경상북도", "94": "경상북도", "95": "경상북도", "96": "충청남도", "97": "충청남도", "98": "대전광역시", "99": "대전광역시", "100": "충청남도", "101": "대전광역시", "102": "충청북도", "103": "충청남도", "104": "충청남도", "105": "충청남도", "106": "충청남도", "107": "전북특별자치도", "108": "전북특별자치도", "109": "전북특별자치도", "110": "전북특별자치도", "111": "전북특별자치도", "112": "전북특별자치도", "113": "전북특별자치도", "114": "전북특별자치도", "115": "전북특별자치도", "116": "전북특별자치도", "117": "전북특별자치도", "118": "전북특별자치도", "119": "전북특별자치도", "120": "전북특별자치도", "121": "전라남도", "122": "전라남도", "123": "전라남도", "124": "전라남도", "125": "전라남도", "126": "광주광역시", "127": "광주광역시", "128": "광주광역시", "129": "전라남도", "130": "전라남도", "131": "전라남도", "132": "전라남도", "133": "전라남도", "134": "전라남도", "135": "전라남도", "136": "전라남도", "137": "전라남도", "138": "전라남도", "139": "전라남도", "140": "전라남도", "141": "전라남도", "142": "전라남도", "143": "전라남도", "144": "전라남도", "145": "전라남도", "146": "대구광역시", "147": "충청북도", "148": "경상북도", "149": "경상북도", "150": "경상북도", "151": "경상북도", "152": "경상북도", "153": "경상북도", "154": "경상북도", "155": "대구광역시", "156": "대구광역시", "157": "대구광역시", "158": "경상북도", "159": "경상북도", "160": "대구광역시", "161": "경상북도", "162": "경상남도", "163": "경상북도", "164": "경상남도", "165": "울산광역시", "166": "울산광역시", "167": "울산광역시", "168": "경상남도", "169": "경상남도", "170": "경상남도", "171": "경상남도", "172": "경상남도", "173": "경상남도", "174": "경상남도", "175": "부산광역시", "176": "경상남도", "177": "경상남도", "178": "경상남도", "179": "부산광역시", "180": "경상남도", "181": "부산광역시", "182": "부산광역시", "183": "경상남도", "184": "부산광역시", "185": "부산광역시", "186": "부산광역시", "187": "부산광역시", "188": "경상남도", "189": "경상남도", "190": "경상남도", "191": "경상남도", "192": "경상남도", "193": "경상남도", "194": "제주특별자치도", "195": "경상북도", "196": "경상북도", "197": "전라남도", "198": "전북특별자치도", "199": "경기도", "200": "경기도", "201": "경기도", "202": "충청남도", "203": "인천광역시", "204": "인천광역시"};
+var BUS_PROVINCE = {"1": "Gangwon-do", "2": "Gyeonggi-do", "3": "Gyeonggi-do", "4": "Gyeonggi-do", "5": "Gyeonggi-do", "6": "Incheon", "7": "Gyeonggi-do", "8": "Gyeonggi-do", "9": "Seoul", "10": "Gyeonggi-do", "11": "Gyeonggi-do", "12": "Seoul", "13": "Seoul", "14": "Seoul", "15": "Gyeonggi-do", "16": "Gyeonggi-do", "17": "Seoul", "18": "Seoul", "19": "Seoul", "20": "Gyeonggi-do", "21": "Incheon", "22": "Seoul", "23": "Seoul", "24": "Seoul", "25": "Incheon", "26": "Gyeonggi-do", "27": "Incheon", "28": "Gyeonggi-do", "29": "Seoul", "30": "Seoul", "31": "Seoul", "32": "Gyeonggi-do", "33": "Seoul", "34": "Incheon", "35": "Gyeonggi-do", "36": "Gyeonggi-do", "37": "Incheon", "38": "Gyeonggi-do", "39": "Gyeonggi-do", "40": "Gyeonggi-do", "41": "Gyeonggi-do", "42": "Gyeonggi-do", "43": "Gyeonggi-do", "44": "Gyeonggi-do", "45": "Gyeonggi-do", "46": "Gyeonggi-do", "47": "Gyeonggi-do", "48": "Gyeonggi-do", "49": "Gyeonggi-do", "50": "Gyeonggi-do", "51": "Gyeonggi-do", "52": "Chungcheongbuk-do", "53": "Chungcheongnam-do", "54": "Chungcheongbuk-do", "55": "Chungcheongnam-do", "56": "Chungcheongbuk-do", "57": "Chungcheongnam-do", "58": "Chungcheongnam-do", "59": "Chungcheongnam-do", "60": "Chungcheongnam-do", "61": "Chungcheongbuk-do", "62": "Chungcheongbuk-do", "63": "Chungcheongnam-do", "64": "Sejong", "65": "Gangwon-do", "66": "Gangwon-do", "67": "Gangwon-do", "68": "Gangwon-do", "69": "Gangwon-do", "70": "Gangwon-do", "71": "Gangwon-do", "72": "Gangwon-do", "73": "Gangwon-do", "74": "Gangwon-do", "75": "Gangwon-do", "76": "Gangwon-do", "77": "Gangwon-do", "78": "Gangwon-do", "79": "Gangwon-do", "80": "Gangwon-do", "81": "Chungcheongbuk-do", "82": "Gyeongsangbuk-do", "83": "Chungcheongbuk-do", "84": "Chungcheongbuk-do", "85": "Gyeongsangbuk-do", "86": "Gyeongsangbuk-do", "87": "Gyeongsangbuk-do", "88": "Gyeongsangbuk-do", "89": "Gyeongsangbuk-do", "90": "Gyeongsangbuk-do", "91": "Chungcheongbuk-do", "92": "Chungcheongbuk-do", "93": "Gyeongsangbuk-do", "94": "Gyeongsangbuk-do", "95": "Gyeongsangbuk-do", "96": "Chungcheongnam-do", "97": "Chungcheongnam-do", "98": "Daejeon", "99": "Daejeon", "100": "Chungcheongnam-do", "101": "Daejeon", "102": "Chungcheongbuk-do", "103": "Chungcheongnam-do", "104": "Chungcheongnam-do", "105": "Chungcheongnam-do", "106": "Chungcheongnam-do", "107": "Jeonbuk-do", "108": "Jeonbuk-do", "109": "Jeonbuk-do", "110": "Jeonbuk-do", "111": "Jeonbuk-do", "112": "Jeonbuk-do", "113": "Jeonbuk-do", "114": "Jeonbuk-do", "115": "Jeonbuk-do", "116": "Jeonbuk-do", "117": "Jeonbuk-do", "118": "Jeonbuk-do", "119": "Jeonbuk-do", "120": "Jeonbuk-do", "121": "Jeollanam-do", "122": "Jeollanam-do", "123": "Jeollanam-do", "124": "Jeollanam-do", "125": "Jeollanam-do", "126": "Gwangju", "127": "Gwangju", "128": "Gwangju", "129": "Jeollanam-do", "130": "Jeollanam-do", "131": "Jeollanam-do", "132": "Jeollanam-do", "133": "Jeollanam-do", "134": "Jeollanam-do", "135": "Jeollanam-do", "136": "Jeollanam-do", "137": "Jeollanam-do", "138": "Jeollanam-do", "139": "Jeollanam-do", "140": "Jeollanam-do", "141": "Jeollanam-do", "142": "Jeollanam-do", "143": "Jeollanam-do", "144": "Jeollanam-do", "145": "Jeollanam-do", "146": "Daegu", "147": "Chungcheongbuk-do", "148": "Gyeongsangbuk-do", "149": "Gyeongsangbuk-do", "150": "Gyeongsangbuk-do", "151": "Gyeongsangbuk-do", "152": "Gyeongsangbuk-do", "153": "Gyeongsangbuk-do", "154": "Gyeongsangbuk-do", "155": "Daegu", "156": "Daegu", "157": "Daegu", "158": "Gyeongsangbuk-do", "159": "Gyeongsangbuk-do", "160": "Daegu", "161": "Gyeongsangbuk-do", "162": "Gyeongsangnam-do", "163": "Gyeongsangbuk-do", "164": "Gyeongsangnam-do", "165": "Ulsan", "166": "Ulsan", "167": "Ulsan", "168": "Gyeongsangnam-do", "169": "Gyeongsangnam-do", "170": "Gyeongsangnam-do", "171": "Gyeongsangnam-do", "172": "Gyeongsangnam-do", "173": "Gyeongsangnam-do", "174": "Gyeongsangnam-do", "175": "Busan", "176": "Gyeongsangnam-do", "177": "Gyeongsangnam-do", "178": "Gyeongsangnam-do", "179": "Busan", "180": "Gyeongsangnam-do", "181": "Busan", "182": "Busan", "183": "Gyeongsangnam-do", "184": "Busan", "185": "Busan", "186": "Busan", "187": "Busan", "188": "Gyeongsangnam-do", "189": "Gyeongsangnam-do", "190": "Gyeongsangnam-do", "191": "Gyeongsangnam-do", "192": "Gyeongsangnam-do", "193": "Gyeongsangnam-do", "194": "Jeju-do", "195": "Gyeongsangbuk-do", "196": "Gyeongsangbuk-do", "197": "Jeollanam-do", "198": "Jeonbuk-do", "199": "Gyeonggi-do", "200": "Gyeonggi-do", "201": "Gyeonggi-do", "202": "Chungcheongnam-do", "203": "Incheon", "204": "Incheon"};
 
 var PROVINCE_CENTROID = {
-  "강원특별자치도": [37.8, 128.2], "경기도": [37.4, 127.2], "경상남도": [35.4, 128.2],
-  "경상북도": [36.4, 128.9], "광주광역시": [35.16, 126.85], "대구광역시": [35.87, 128.60],
-  "대전광역시": [36.35, 127.38], "부산광역시": [35.18, 129.07], "서울특별시": [37.57, 126.98],
-  "세종특별자치시": [36.48, 127.29], "울산광역시": [35.54, 129.31], "인천광역시": [37.46, 126.71],
-  "전라남도": [34.9, 126.9], "전북특별자치도": [35.7, 127.1], "제주특별자치도": [33.38, 126.55],
-  "충청남도": [36.5, 126.8], "충청북도": [36.8, 127.7]
+  "Gangwon-do": [37.8, 128.2], "Gyeonggi-do": [37.4, 127.2], "Gyeongsangnam-do": [35.4, 128.2],
+  "Gyeongsangbuk-do": [36.4, 128.9], "Gwangju": [35.16, 126.85], "Daegu": [35.87, 128.60],
+  "Daejeon": [36.35, 127.38], "Busan": [35.18, 129.07], "Seoul": [37.57, 126.98],
+  "Sejong": [36.48, 127.29], "Ulsan": [35.54, 129.31], "Incheon": [37.46, 126.71],
+  "Jeollanam-do": [34.9, 126.9], "Jeonbuk-do": [35.7, 127.1], "Jeju-do": [33.38, 126.55],
+  "Chungcheongnam-do": [36.5, 126.8], "Chungcheongbuk-do": [36.8, 127.7]
+};
+
+// Region names in Korean script, as a model may hold them -> the names used here.
+var NATIVE_NAMES = {
+  "\uac15\uc6d0": "Gangwon", "\uacbd\uae30": "Gyeonggi", "\uacbd\ub0a8": "Gyeongnam", "\uacbd\ubd81": "Gyeongbuk",
+  "\uad11\uc8fc": "Gwangju", "\ub300\uad6c": "Daegu", "\ub300\uc804": "Daejeon", "\ubd80\uc0b0": "Busan",
+  "\uc11c\uc6b8": "Seoul", "\uc138\uc885": "Sejong", "\uc6b8\uc0b0": "Ulsan", "\uc778\ucc9c": "Incheon",
+  "\uc804\ub0a8": "Jeonnam", "\uc804\ubd81": "Jeonbuk", "\uc81c\uc8fc": "Jeju", "\ucda9\ub0a8": "Chungnam",
+  "\ucda9\ubd81": "Chungbuk", "\uac15\uc6d0\ud2b9\ubcc4\uc790\uce58\ub3c4": "Gangwon-do",
+  "\uacbd\uae30\ub3c4": "Gyeonggi-do", "\uacbd\uc0c1\ub0a8\ub3c4": "Gyeongsangnam-do",
+  "\uacbd\uc0c1\ubd81\ub3c4": "Gyeongsangbuk-do", "\uad11\uc8fc\uad11\uc5ed\uc2dc": "Gwangju",
+  "\ub300\uad6c\uad11\uc5ed\uc2dc": "Daegu", "\ub300\uc804\uad11\uc5ed\uc2dc": "Daejeon",
+  "\ubd80\uc0b0\uad11\uc5ed\uc2dc": "Busan", "\uc11c\uc6b8\ud2b9\ubcc4\uc2dc": "Seoul",
+  "\uc138\uc885\ud2b9\ubcc4\uc790\uce58\uc2dc": "Sejong", "\uc6b8\uc0b0\uad11\uc5ed\uc2dc": "Ulsan",
+  "\uc778\ucc9c\uad11\uc5ed\uc2dc": "Incheon", "\uc804\ub77c\ub0a8\ub3c4": "Jeollanam-do",
+  "\uc804\ubd81\ud2b9\ubcc4\uc790\uce58\ub3c4": "Jeonbuk-do", "\uc81c\uc8fc\ud2b9\ubcc4\uc790\uce58\ub3c4": "Jeju-do",
+  "\ucda9\uccad\ub0a8\ub3c4": "Chungcheongnam-do", "\ucda9\uccad\ubd81\ub3c4": "Chungcheongbuk-do",
+  "\uc721\uc9c0": "Mainland", "\uc218\ub3c4\uad8c": "Capital area", "\uacbd\uc0c1": "Gyeongsang",
+  "\uc804\ub77c": "Jeolla", "\ucda9\uccad": "Chungcheong"
 };
 
 function makeRegionResolver(config) {
@@ -53,6 +72,12 @@ function makeRegionResolver(config) {
       var v = String(val).trim();
       if (row.short) pmLookup[String(row.short).trim()] = v;
       if (row.official) pmLookup[String(row.official).trim()] = v;
+    });
+    // The model or the table may hold a name in Korean script: either spelling finds the row.
+    Object.keys(NATIVE_NAMES).forEach(function (native) {
+      var name = NATIVE_NAMES[native];
+      if (pmLookup[name] != null) { if (pmLookup[native] == null) pmLookup[native] = pmLookup[name]; }
+      else if (pmLookup[native] != null) pmLookup[name] = pmLookup[native];
     });
   }
   return function (bus) {
@@ -266,11 +291,12 @@ module.exports = {
       (officialsByRegion[regionVal] = officialsByRegion[regionVal] || []).push(official);
     });
     var regionCentroid = function (region) {
-      if (PROVINCE_CENTROID[region]) return PROVINCE_CENTROID[region];
+      var known = PROVINCE_CENTROID[NATIVE_NAMES[region] || region];
+      if (known) return known;
       var offs = officialsByRegion[region];
       if (!offs || !offs.length) return null;
       var lat = 0, lon = 0, n = 0;
-      offs.forEach(function (o) { var c = PROVINCE_CENTROID[o]; if (c) { lat += c[0]; lon += c[1]; n++; } });
+      offs.forEach(function (o) { var c = PROVINCE_CENTROID[NATIVE_NAMES[o] || o]; if (c) { lat += c[0]; lon += c[1]; n++; } });
       return n ? [lat / n, lon / n] : null;
     };
     var mapNodes = [], nodeHas = {};

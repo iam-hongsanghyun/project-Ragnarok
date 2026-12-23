@@ -443,7 +443,7 @@ def test_region_analyzer_analyzes_stored_run(_plugins_dir, tmp_path, monkeypatch
     assert "note" in note and "stored" in note["note"].lower()
 
     # Two generators on buses in different provinces (embedded KR lookup:
-    # bus 9 → 서울특별시, bus 194 → 제주특별자치도) + one inter-region line.
+    # bus 9 → Seoul, bus 194 → Jeju-do) + one inter-region line.
     model = {
         "generators": [
             {"name": "g1", "bus": "9", "carrier": "coal", "p_nom": 500},
@@ -476,14 +476,14 @@ def test_region_analyzer_analyzes_stored_run(_plugins_dir, tmp_path, monkeypatch
 
     fmap = out["Inter-region flow map"]
     assert fmap["kind"] == "map"
-    assert {n["id"] for n in fmap["nodes"]} == {"서울특별시", "제주특별자치도"}
+    assert {n["id"] for n in fmap["nodes"]} == {"Seoul", "Jeju-do"}
     mixes = {n["id"]: {s["label"]: s["value"] for s in n["mix"]} for n in fmap["nodes"]}
-    assert mixes["서울특별시"] == {"coal": pytest.approx(0.44)}
-    assert mixes["제주특별자치도"] == {"solar": pytest.approx(0.22)}
-    # Net flow (30 - 10) * 2 = 40 MWh = 0.04 GWh, direction 서울 → 제주.
+    assert mixes["Seoul"] == {"coal": pytest.approx(0.44)}
+    assert mixes["Jeju-do"] == {"solar": pytest.approx(0.22)}
+    # Net flow (30 - 10) * 2 = 40 MWh = 0.04 GWh, direction Seoul → Jeju.
     assert len(fmap["edges"]) == 1
     edge = fmap["edges"][0]
-    assert (edge["from"], edge["to"]) == ("서울특별시", "제주특별자치도")
+    assert (edge["from"], edge["to"]) == ("Seoul", "Jeju-do")
     assert edge["value"] == pytest.approx(0.04)
 
     donut = out["Carrier mix (system)"]
@@ -495,7 +495,7 @@ def test_region_analyzer_analyzes_stored_run(_plugins_dir, tmp_path, monkeypatch
 
     # Capacity table uses the input p_nom when no p_nom_opt was solved.
     cap = {r["region"]: r["Total_MW"] for r in out["Capacity by region — table (MW)"]}
-    assert cap == {"서울특별시": 500, "제주특별자치도": 300}
+    assert cap == {"Seoul": 500, "Jeju-do": 300}
 
     # The /runs dropdown lists the stored run, newest first.
     rows = plugins.run_options("ragnarok-region-analyzer", "/runs", {})
@@ -516,7 +516,7 @@ def test_region_analyzer_groups_new_bus_via_model_province(_plugins_dir, tmp_pat
     _install_example("ragnarok-region-analyzer.zip")
 
     model = {
-        "buses": [{"name": "999", "Province": "강원특별자치도", "x": 128.2, "y": 37.8}],
+        "buses": [{"name": "999", "Province": "\uac15\uc6d0\ud2b9\ubcc4\uc790\uce58\ub3c4", "x": 128.2, "y": 37.8}],
         "generators": [{"name": "g1", "bus": "999", "carrier": "wind", "p_nom": 200}],
     }
     result = {
@@ -535,7 +535,7 @@ def test_region_analyzer_groups_new_bus_via_model_province(_plugins_dir, tmp_pat
     cfg = {
         "aggregate_by_region": True,
         "region_column": "group1",
-        "province_mapping": [{"short": "강원", "official": "강원특별자치도", "group1": "East"}],
+        "province_mapping": [{"short": "Gangwon", "official": "Gangwon-do", "group1": "East"}],
     }
     out = plugins.run_analyze("ragnarok-region-analyzer", {}, cfg)
     assert "note" not in out, out.get("note")
@@ -555,8 +555,8 @@ def test_region_analyzer_curtailment_by_region(_plugins_dir, tmp_path, monkeypat
 
     model = {
         "generators": [
-            {"name": "g1", "bus": "9", "carrier": "solar", "p_nom": 500},   # 서울특별시
-            {"name": "g2", "bus": "194", "carrier": "wind", "p_nom": 300},  # 제주특별자치도
+            {"name": "g1", "bus": "9", "carrier": "solar", "p_nom": 500},   # Seoul
+            {"name": "g2", "bus": "194", "carrier": "wind", "p_nom": 300},  # Jeju-do
         ],
     }
     result = {
@@ -583,7 +583,7 @@ def test_region_analyzer_curtailment_by_region(_plugins_dir, tmp_path, monkeypat
     # 60 + 40 = 100 MWh = 0.1 GWh, split onto the two regions.
     assert out["Total curtailment (GWh)"] == pytest.approx(0.1)
     cur = {r["region"]: r["curtailment_GWh"] for r in out["Curtailment by region — table (GWh)"]}
-    assert cur == {"서울특별시": pytest.approx(0.06), "제주특별자치도": pytest.approx(0.04)}
+    assert cur == {"Seoul": pytest.approx(0.06), "Jeju-do": pytest.approx(0.04)}
     assert out["Curtailment by region"]["kind"] == "bar"
 
 

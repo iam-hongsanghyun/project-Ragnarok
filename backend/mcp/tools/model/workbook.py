@@ -313,7 +313,7 @@ async def add_line(
 
 @mcp.tool(
     annotations=_BUILD_ANN,
-    description="Add a battery (BESS, 배터리), pumped hydro or other storage unit on a bus (basic StorageUnit row; for a battery with real characteristics see add_plant type bess). max_hours = energy/power ratio. capital_cost is PyPSA's per-horizon cost per MW of power, used as is; pass overnight_cost, lifetime and discount_rate in extra for PyPSA to annuitise. extra passes efficiency_store/dispatch, standing_loss, etc.",
+    description="Add a battery (BESS), pumped hydro or other storage unit on a bus (basic StorageUnit row; for a battery with real characteristics see add_plant type bess). max_hours = energy/power ratio. capital_cost is PyPSA's per-horizon cost per MW of power, used as is; pass overnight_cost, lifetime and discount_rate in extra for PyPSA to annuitise. extra passes efficiency_store/dispatch, standing_loss, etc.",
 )
 async def add_storage(
     name: str,

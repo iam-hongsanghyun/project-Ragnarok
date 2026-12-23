@@ -19,7 +19,7 @@ async def _post(path: str, body: dict[str, Any]) -> dict[str, Any]:
 
 
 @mcp.tool(annotations=_RO, description=(
-    "SOx, NOx, dust and other pollutants of the working model (대기오염물질): the rows of its three sheets (pollutants: price per tonne and limit in tonnes per year; "
+    "SOx, NOx, dust and other pollutants of the working model (air pollution): the rows of its three sheets (pollutants: price per tonne and limit in tonnes per year; "
     "factors: emission per MWh with its unit; abatement: equipment), the factor units, and effective = what a run would use: per generator kg per MWh of electricity "
     "after abatement, the generators NOT counted because no factor is given, and each limit in tonnes of the model's horizon. problem / effective.error say what is "
     "wrong with the rows. CO2 is not here: see get_carbon_price. Results of a run: get_study_result(study='pollutants')."))
@@ -32,7 +32,7 @@ async def get_pollutants(pathway_config: dict[str, Any] | None = None) -> Any:
 
 
 @mcp.tool(annotations=_EDIT, description=(
-    "Set the emission factors, price, yearly limit and abatement equipment of SOx, NOx, dust ... (배출계수, 배출 가격, 배출 상한, 저감설비). Each list holds rows; a row changes "
+    "Set the emission factors, price, yearly limit and abatement equipment of SOx, NOx, dust .... Each list holds rows; a row changes "
     "the one with the same key (the fields marked *) and keeps the fields it does not name, remove: true deletes it, replace=true makes the given lists the whole sheets.\n"
     "pollutants: {name*, year* (holds from this year on; leave out = always), price (currency per tonne), limit (tonnes per year, all generators together)}.\n"
     "factors: {pollutant*, carrier* or generator* (one of the two; a generator's value replaces its carrier's), factor (before abatement), unit: g | kg | t per MWh_fuel "

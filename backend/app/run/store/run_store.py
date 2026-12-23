@@ -45,9 +45,9 @@ logger = logging.getLogger("pypsa_gui.run_store")
 _REPO_ROOT = REPO_ROOT
 RUNS_DIR = data_root() / "runs"
 
-# A run name is ``{scenario}_{timestamp}`` (e.g. ``이런젠장_2026-06-07T14-30-00``).
+# A run name is ``{scenario}_{timestamp}`` (e.g. ``high-demand_2026-06-07T14-30-00``).
 # DENYLIST sanitisation: only filesystem-unsafe characters are replaced, so
-# non-Latin scenario names (한글, 日本語, …) survive into the run name instead of
+# scenario names in any script (Zürich, 日本語, …) survive into the run name instead of
 # being stripped away. The guard rejects path separators, traversal, control
 # characters and anything unprintable — not non-ASCII letters.
 _NAME_BAD = re.compile(r"[\\/\x00-\x1f]")

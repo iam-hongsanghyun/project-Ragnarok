@@ -456,7 +456,7 @@ def _cap(value: Any, max_rows: int, path: str, cut: list[str]) -> Any:
 @mcp.tool(
     annotations=_RO,
     description=(
-        "Index of the studies a solve can carry (연구·분석 모듈: 공급 신뢰도 adequacy LOLE / EENS, reserves, forced-outage Monte Carlo, ELCC, LMP decomposition, price formation, merchant revenue, bid strategy, PPA, "
+        "Index of the studies a solve can carry (supply adequacy LOLE / EENS, reserves, forced-outage Monte Carlo, ELCC, LMP decomposition, price formation, merchant revenue, bid strategy, PPA, "
         "asset swap, ESS business case, company finance and P&L, demand response, emissions, fuel costs, stochastic, near-optimal, commitment, maintenance, ramp, market simulation, power flow, N-1 contingency, SCLOPF, pathway, rolling): per study its id, the options.* key that enables it, "
         "the result key(s) it writes into the run payload and how to turn it on. Studies are run options of submit_solve, not separate calls; describe_run_options(key='options.<key>') lists every field of an option, "
         "get_study_result(run, study) reads one study's result. optional 'study' narrows to one id."
@@ -478,7 +478,7 @@ async def describe_studies(study: str | None = None) -> Any:
 @mcp.tool(
     annotations=_RO,
     description=(
-        "One study's result of a stored run (연구 결과 읽기), without the rest of the analytics payload: study is an id from describe_studies (adequacy, reserves, outage-mc, elcc, lmp-decomposition, merchant, ppa, "
+        "Read one study's result of a stored run, such as the loss of load or the supply reliability, without the rest of the analytics payload: study is an id from describe_studies (adequacy, reserves, outage-mc, elcc, lmp-decomposition, merchant, ppa, "
         "company-finance, fuel-costs, stochastic, ...). Returns {study, resultKeys, ran, result}; ran=false (with how to enable it) when the run did not carry that study. period reads one investment period of a "
         "pathway run. Lists longer than max_rows (default 100) are cut to their head and named in 'truncated' with their full length; raise max_rows or read the run series for more."
     ),

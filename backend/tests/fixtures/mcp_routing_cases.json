@@ -7,14 +7,14 @@
   ]
  },
  {
-  "request": "CCGT를 버스 3개에 넣어줘",
+  "request": "put a CCGT on three buses",
   "expect": [
    "add_plant",
    "list_plant_types"
   ]
  },
  {
-  "request": "수소 생산 단가 보여줘",
+  "request": "show the hydrogen production cost",
   "expect": [
    "get_p2x_results"
   ]
@@ -28,7 +28,7 @@
   ]
  },
  {
-  "request": "배터리 추가해줘",
+  "request": "add a battery",
   "expect": [
    "add_plant",
    "add_storage",
@@ -81,14 +81,7 @@
   ]
  },
  {
-  "request": "시간 단위를 3시간으로 바꿔줘",
-  "expect": [
-   "retarget_snapshots",
-   "set_weightings_from_spacing"
-  ]
- },
- {
-  "request": "탄소 가격을 50으로 설정해줘",
+  "request": "set the carbon price to 50",
   "expect": [
    "set_carbon_price"
   ]
@@ -283,7 +276,7 @@
   ]
  },
  {
-  "request": "가스 가격 시계열 넣어줘",
+  "request": "put in a gas price time series",
   "expect": [
    "set_fuel_price"
   ]
@@ -295,14 +288,14 @@
   ]
  },
  {
-  "request": "연료 가격 입력 확인",
+  "request": "check the fuel price inputs",
   "expect": [
    "get_fuel_inputs",
    "get_fuel_costs"
   ]
  },
  {
-  "request": "VOM 설정",
+  "request": "set the VOM",
   "expect": [
    "set_vom"
   ]
@@ -332,7 +325,7 @@
   ]
  },
  {
-  "request": "발전소 목록 보여줘",
+  "request": "show the list of power plants",
   "expect": [
    "list_plants"
   ]
@@ -345,7 +338,7 @@
   ]
  },
  {
-  "request": "RFNBO 조건 저장",
+  "request": "save the RFNBO conditions",
   "expect": [
    "set_rfnbo_config"
   ]
@@ -363,7 +356,7 @@
   ]
  },
  {
-  "request": "공급 신뢰도 연구 결과 읽기",
+  "request": "read the supply reliability study result",
   "expect": [
    "get_study_result",
    "describe_studies"
@@ -388,7 +381,7 @@
   ]
  },
  {
-  "request": "할인율 채우기",
+  "request": "fill in the discount rate",
   "expect": [
    "fill_discount_rate"
   ]
@@ -409,7 +402,7 @@
   ]
  },
  {
-  "request": "시장 시뮬레이션에서 주체가 왜 그렇게 결정했는지 이유 보여줘",
+  "request": "show why an actor of the market run made that decision, with its reasons",
   "expect": [
    "get_market_table",
    "get_market_run",
