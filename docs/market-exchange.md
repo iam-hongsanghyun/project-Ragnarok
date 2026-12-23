@@ -59,6 +59,15 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `constrained_on` | 제약 때문에 더 낸 전력의 정산. `cost`, `price`, `none` |
 | `constrained_off` | 제약 때문에 못 낸 전력의 정산. `lost_margin`, `none` |
 | `buyer` | 전력을 사서 파는 주체 |
+| `lookahead_hours` | 하루 뒤로 더 푸는 시간(h). 결과로는 그날만 쓴다. 비우면 0 |
+| `shortage_value` | 전력 부족의 값(통화/MWh). 비우면 부족을 허용하지 않고, 모자라면 멈춘다 |
+| `shortage_sets_price` | 부족한 시각의 가격을 그 값으로 할지. `yes`, `no`. 비우면 `yes` |
+| `commitment_in_price` | `uniform` 가격에 기동비와 무부하비를 넣는 방식. `none`, `no_load`, `no_load_and_start`. 그런 비용이 있는 설비가 있으면 꼭 정한다 |
+| `price_setters` | `uniform` 가격을 정할 수 있는 carrier. 쉼표로 나눈다. 비우면 모든 발전기와 판 감축 |
+| `reserve.<항목>`, `reserve.<상품>.<항목>` | 예비력. 항목 이름은 예비력 모듈의 설정과 같다(`requirementMw`, `shortfallPrice` 등) |
+| `reserve_in_market` | 제약 없는 계획에도 예비력을 넣을지. `yes`, `no`. 비우면 `no` |
+| `mip_gap` | 기동정지 문제의 허용 오차(0-1). 비우면 HiGHS의 기본값 |
+| `outage_sample` | 고장 표본의 번호 |
 
 계약이 없는 주체는 시장 가격으로 산다. `tariff` 계약이 있으면 그 가격으로 산다.
 
@@ -506,7 +515,7 @@ N에 석탄(300 MW, 40), S에 가스(200 MW, 80)와 가스(100 MW, 100)가 있�
 | 갈래 | 읽는 표 | 쓰는 표 |
 |---|---|---|
 | 가. 시계와 상태 | 모두 | `step`, `seen`, 상태 |
-| 나. 하루 급전 | `decisions`, `RAGNAROK_SimMarket`, PyPSA의 표 | `dispatch`, `prices`, `state_operation` |
+| 나. 하루 급전 | `decisions`, `RAGNAROK_SimMarket`, `RAGNAROK_SimMustRun`, 상태, PyPSA의 표 | `dispatch`, `prices`, `shortage`, `state_operation` |
 | 다. 금융과 준공 | 프로젝트, 자금 조건, 정책, 계약 | `seen`의 `needed_price`, `state_assets`, `state_loans` |
 | 라. 정산과 장부 | `dispatch`, `prices`, 계약, 대출 | `ledger`, `state_accounts`, `state_balances` |
 | 마. 주체의 결정 (mago 쪽) | `step`, `seen`, 상태, 규칙 | `decisions`, `state_memory` |

@@ -126,7 +126,7 @@ class Supply:
 def _own(tables: Tables) -> dict[str, Any]:
     """The project's sheets without those of the simulation."""
     skip = {*definitions(), *LONG_LIMITS, *OTHER_DEMAND, *_DEMAND_SHEETS}
-    return {k: v for k, v in tables.items() if k not in skip and not k.startswith(("loads-", "RAGNAROK_Sim")) and isinstance(v, list)}
+    return {k: v for k, v in tables.items() if k not in skip and not k.startswith("loads-") and not k.removeprefix("RAGNAROK_").startswith("Sim") and isinstance(v, list)}
 
 
 def _plans(rows: list[Row]) -> list[Row]:

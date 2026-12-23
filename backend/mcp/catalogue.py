@@ -824,6 +824,8 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_SimMustRun": ("market simulation: units that must run, or may not, for reasons outside the market", ("get_sheet_page", "edit_sheet", "try_market_day")),
     "RAGNAROK_SimDemands": ("market simulation: demands of a site, by use", ("get_sheet_page", "edit_sheet", "try_market_day")),
     "RAGNAROK_SimSites": ("market simulation: sites of a company, with bus and limits", ("get_sheet_page", "edit_sheet", "try_market_day")),
+    "RAGNAROK_SimActors": ("market simulation: who decides, and its type", ("get_sheet_page", "edit_sheet", "try_market_day")),
+    "RAGNAROK_SimShapes": ("market simulation: the shapes of the demands over time", ("get_sheet_page", "edit_sheet", "try_market_day")),
     "RAGNAROK_SimPolicies": ("market simulation: policies, a row per instrument", ("get_sheet_page", "edit_sheet", "try_market_day")),
     "RAGNAROK_SimProjects": ("market simulation: candidate projects with their own costs", ("get_sheet_page", "edit_sheet", "try_market_day")),
 }
