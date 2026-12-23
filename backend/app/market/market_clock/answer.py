@@ -5,9 +5,19 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
-from ..exchange import ExchangeError, Row, Tables, check as check_table, is_blank
+from ..exchange import ExchangeError, Row, Tables, is_blank
+from ..exchange import check as check_table
 from ..exchange.demands import MonthlyUse, Shapes, base_demand, decided_demand, is_open
-from ..exchange.lookups import is_named, market_value, number, project_of, step_year, types, when, window
+from ..exchange.lookups import (
+    is_named,
+    market_value,
+    number,
+    project_of,
+    step_year,
+    types,
+    when,
+    window,
+)
 from ..market_ledger.contracts import unit_of
 
 #: Stage -> kinds of decision, with the unit each quantity needs (``None``: the rule and the reader agree on it).

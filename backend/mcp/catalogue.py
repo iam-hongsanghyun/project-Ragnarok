@@ -643,6 +643,34 @@ AREAS: dict[str, Area] = {
             ),
         ),
         Area(
+            "market",
+            "Market simulation (companies decide by year, month and day)",
+            "Each company decides on its own plants and demand, dispatch and prices follow, and every payment is booked: check the inputs, "
+            "run, stop and continue, read decisions with reasons, prices, payments and statements.",
+            (
+                "check_market_inputs",
+                "start_market_run",
+                "get_market_run",
+                "get_market_statement",
+            ),
+            "market simulation actor agent company decision reason clock year month day settlement ledger statement cash debt cfd ppa "
+            "tariff data centre move demand stop continue 시장 시뮬레이션 주체 결정 이유 정산 장부 손익 계약 데이터센터 수요 이동 이어서",
+            (
+                (
+                    "simulate how companies decide",
+                    ("get_market_settings", "set_market_settings", "check_market_inputs", "start_market_run", "start_market_run(confirm=true)", "get_market_run"),
+                ),
+                (
+                    "why did a company do that and what did it earn",
+                    ("list_market_runs", "get_market_table(table=decisions)", "get_market_statement", "get_market_ledger"),
+                ),
+                (
+                    "stop a long run and go on later",
+                    ("stop_market_run", "continue_market_run", "get_market_run"),
+                ),
+            ),
+        ),
+        Area(
             "physical_risk",
             "Physical climate risk",
             "A separate subsystem (own session id): seed a portfolio from the model, set perils/climate/horizon, run, "
@@ -816,6 +844,19 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_Pathway": ("pathway set-up of a stored run", ("get_run_settings", "set_run_settings")),
     "RAGNAROK_PathwayPeriods": ("its investment periods", ("get_run_settings", "set_run_settings")),
     "RAGNAROK_Rolling": ("rolling set-up of a stored run", ("get_run_settings", "set_run_settings")),
+    "RAGNAROK_SimActors": ("market simulation: who decides, and its type", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimRules": ("market simulation: which rule decides what", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimRuleValues": ("market simulation: values of those rules", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimSites": ("market simulation: sites of a company, with bus and limits", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimDemands": ("market simulation: demands of a site, by use", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimShapes": ("market simulation: their shapes over time", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimMoves": ("market simulation: where a demand may move", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimProjects": ("market simulation: candidate projects with their own costs", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimFinance": ("market simulation: loan, tax and return of equity", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimContracts": ("market simulation: tariffs, PPAs, CfDs, capacity contracts", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimPolicies": ("market simulation: policies, a row per instrument", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimMarket": ("market simulation: rules of the market", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
+    "RAGNAROK_SimOutlooks": ("market simulation: how a project looks at the price of its first year", ("get_sheet_page", "edit_sheet", "check_market_inputs")),
 }
 
 

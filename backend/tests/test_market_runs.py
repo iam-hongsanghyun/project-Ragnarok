@@ -1,0 +1,141 @@
+"""Market runs over HTTP: checked, set in the project, worked on in a process of their own, stopped, continued and read by page."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app.core.session import model_store, session_store
+from backend.app.main import app
+from backend.app.market import market_ledger
+from backend.app.market.market_clock import jobs, worker
+from backend.app.market.market_clock.inputs import check_inputs
+from backend.app.market.market_clock.parts import Parts
+from backend.app.market.market_clock.runner import Simulation
+from backend.app.market.market_clock.store import RunStore
+from backend.tests._market_example import actors, dispatch, sheets
+
+SID = "market-api"
+SETTINGS = {"fromYear": 2030, "toYear": 2030, "days": "all", "seed": 7, "actors": "example"}
+PARTS = "actors.example=backend.tests._market_example:actors,dispatch=backend.tests._market_example:dispatch"
+
+
+@pytest.fixture
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "sessions")
+    monkeypatch.setenv("RAGNAROK_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("RAGNAROK_MARKET_PARTS", PARTS)
+    return TestClient(app)
+
+
+def _new(tables: dict[str, Any], **settings: Any) -> RunStore:
+    """A stored run nobody works on yet."""
+    sim = Simulation(tables, SETTINGS | settings, Parts(actors, dispatch, market_ledger.run), "r")
+    return RunStore.create("r", tables, {"title": "r", "session": SID, "settings": SETTINGS | settings, "steps": len(sim.plan)})
+
+
+def test_a_run_from_the_project_to_its_statements(client: TestClient) -> None:
+    model_store.save_model(SID, sheets("zonal"))
+    first = client.get("/api/market/settings", params={"session_id": SID}).json()
+    assert len(first["missing"]) == 5 and first["connected"]["dispatch"] and not first["connected"]["pasa"]
+    assert client.post("/api/market/runs", json={"sessionId": SID}).status_code == 422
+    assert client.post("/api/market/settings", json={"sessionId": SID, "settings": {"days": "some"}}).status_code == 422
+    client.post("/api/market/settings", json={"sessionId": SID, "settings": SETTINGS | {"policy": "x"}})
+    kept = client.post("/api/market/settings", json={"sessionId": SID, "settings": {"policy": None}}).json()
+    assert kept["settings"] == SETTINGS and "ragnarok:market:settings" in (model_store.get_app_state(SID) or {})
+    checked = client.post("/api/market/check", json={"sessionId": SID}).json()
+    assert checked["ok"], checked["problems"]
+    assert checked["steps"]["LT"], checked["steps"]["ST"] == (1, 2)
+    assert any("2 simulated days stand for 2 of its 365" in n for n in checked["notes"])
+
+    run = client.post("/api/market/runs", json={"sessionId": SID, "title": "two days"}).json()["run"]
+    until = time.time() + 60
+    while (now := client.get(f"/api/market/runs/{run}").json())["status"] in ("starting", "running") and time.time() < until:
+        time.sleep(0.2)
+    assert (now["status"], now["error"], now["done"], now["steps"]) == ("done", None, 5, 5)
+    assert [s["info"].get("price") for s in now["log"] if s["stage"] == "ST"] == [{"N": 40, "S": 80}] * 2
+
+    page = client.get(f"/api/market/runs/{run}/table", params={"table": "decisions", "limit": 1, "offset": 1}).json()
+    assert page["total"] == 2 and page["rows"][0]["place"] == "dc_n" and page["rows"][0]["reason"].startswith("saving")
+    coal = client.get(f"/api/market/runs/{run}/table", params={"table": "dispatch", "asset": "coal", "since": "2030-01-02", "until": "2030-01-02"}).json()
+    assert [r["mw"] for r in coal["rows"]] == [240, 240]
+    assert client.get(f"/api/market/runs/{run}/table", params={"table": "dispatch", "x": 1}).status_code == 409
+    assert client.get(f"/api/market/runs/{run}/table", params={"table": "nothing"}).status_code == 409
+
+    found = client.get(f"/api/market/runs/{run}/statement").json()
+    assert found["year"] == 2030 and found["closed"] and [p["actor"] for p in found["parents"]] == ["Kepco"]
+    kepco = next(s for s in found["actors"] if s["actor"] == "Kepco")
+    assert kepco["opening"] == {"cash": 0, "debt": 100000} and kepco["unexplained"] == pytest.approx(0)
+    assert sum(s["net"] for s in found["actors"]) == pytest.approx(-sum(_outside(client, run)))
+    assert client.get(f"/api/market/runs/{run}/statement", params={"actor": "nobody"}).status_code == 404
+    assert client.get(f"/api/market/runs/{run}/state", params={"year": 2030, "at": "open"}).json()["tables"]["state_accounts"][1]["value"] == 100000
+
+    assert client.post(f"/api/market/runs/{run}/continue").status_code == 409
+    assert [r["title"] for r in client.get("/api/market/runs").json()["runs"]] == ["two days"]
+    assert client.delete(f"/api/market/runs/{run}").status_code == 200
+    assert client.get(f"/api/market/runs/{run}").status_code == 404
+    assert client.get("/api/market/runs/..%5Cx").status_code == 404
+
+
+def _outside(client: TestClient, run: str) -> list[float]:
+    rows = client.get(f"/api/market/runs/{run}/table", params={"table": "ledger", "limit": 1000}).json()["rows"]
+    return [r["amount"] * ((r["receiver"] == "outside") - (r["payer"] == "outside")) for r in rows]
+
+
+def test_a_stopped_run_goes_on_to_the_same_rows(client: TestClient) -> None:
+    whole = _new(sheets("zonal"))
+    assert worker.work("r") == "done"
+    wanted = {t: whole.page(t, 0, 10000)["rows"] for t in ("decisions", "seen", "demand", "dispatch", "prices", "ledger")}
+    end = whole.state()
+    whole.delete()
+    parted = _new(sheets("zonal"))
+    parted.set(stop=True)
+    assert worker.work("r") == "stopped" and parted.progress()["done"] == 0
+    sim = Simulation(parted.sheets(), SETTINGS, Parts(actors, dispatch, market_ledger.run), "r")
+    for _ in range(3):  # LT, MT and the first day, then the process is gone
+        before = sim.state
+        parted.save(sim.advance(), before, sim.state, 0.0)
+    parted.set(status="running")
+    now = jobs.describe("r")
+    assert now["status"] == "interrupted" and now["done"] == 3
+    assert worker.work("r") == "done"
+    assert {t: parted.page(t, 0, 10000)["rows"] for t in wanted} == wanted and parted.state() == end
+
+
+def test_a_step_that_fails_keeps_the_steps_before_it(client: TestClient) -> None:
+    tables = sheets()
+    tables["RAGNAROK_SimMarket"].append({"name": "constrained_on", "value": "wrong", "from_date": "2030-01-02"})
+    store = _new(tables)
+    assert worker.work("r") == "failed"
+    now = jobs.describe("r")
+    assert now["done"] == 3 and "ST 2030-01-02 (step 4)" in now["error"] and "'wrong'" in now["error"]
+    assert store.page("dispatch", 0, 10)["total"] == 6
+
+
+def test_only_one_process_works_on_a_run(client: TestClient) -> None:
+    store = _new(sheets())
+    lock = store.lock()
+    assert lock is not None and store.is_held() and worker.work("r") == "running"
+    lock.close()
+    assert not store.is_held()
+
+
+def test_the_check_lists_every_problem(client: TestClient) -> None:
+    tables = sheets()
+    tables["RAGNAROK_SimSites"][0]["bus"] = "X"
+    tables["RAGNAROK_SimDemands"][0]["shape"] = "round"
+    tables["RAGNAROK_SimMoves"][0]["to_site"] = "town"
+    tables["RAGNAROK_SimContracts"][0]["price"] = None
+    tables["RAGNAROK_SimMarket"] = [r for r in tables["RAGNAROK_SimMarket"] if r["name"] != "buyer"]
+    tables["generators"][0]["owner"] = ""
+    del tables["RAGNAROK_Sim_state_accounts"][1]["rate"]
+    found = check_inputs(tables, SETTINGS | {"actors": "nobody"})
+    text = "\n".join(found["problems"])
+    for part in ("RAGNAROK_SimSites, row 1: bus X", "RAGNAROK_SimDemands, row 1: shape round", "RAGNAROK_SimMoves, row 1: town belongs to Homes",
+                 "RAGNAROK_SimContracts, row 1: price is blank", "no row named buyer", "generators, row 1: owner is blank",
+                 "RAGNAROK_Sim_state_accounts, row 2: rate is blank", "actors: 'nobody' is not connected"):
+        assert part in text, part

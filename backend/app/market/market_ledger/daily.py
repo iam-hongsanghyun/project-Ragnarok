@@ -15,7 +15,16 @@ import numpy as np
 
 from ..exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
 from ..exchange.demands import decided_demand
-from ..exchange.lookups import PLANT_SHEETS, Plants, hours_in_year, market_value, number, step_year, types, window
+from ..exchange.lookups import (
+    PLANT_SHEETS,
+    Plants,
+    hours_in_year,
+    market_value,
+    number,
+    step_year,
+    types,
+    window,
+)
 from .book import Book, accounts_after
 from .contracts import Contract, balances_after, in_force
 

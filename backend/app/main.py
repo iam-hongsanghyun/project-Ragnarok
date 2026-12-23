@@ -236,6 +236,11 @@ from .studies.procurement import routes as _procurement_router  # noqa: E402
 app.include_router(_procurement_router.router)
 from .studies.market_studies import routes as _market_studies_router  # noqa: E402  (sheets of the auction)
 app.include_router(_market_studies_router.router)
+# Market simulation: the clock with its runs, and the ledger.
+from .market.market_clock import routes as _market_clock_router  # noqa: E402
+app.include_router(_market_clock_router.router)
+from .market.market_ledger import routes as _market_ledger_router  # noqa: E402
+app.include_router(_market_ledger_router.router)
 from .model.piecewise import routes as _piecewise_router  # noqa: E402
 app.include_router(_piecewise_router.router)
 

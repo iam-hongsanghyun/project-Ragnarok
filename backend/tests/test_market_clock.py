@@ -92,7 +92,7 @@ def test_actors_see_only_what_is_theirs_and_past() -> None:
         return {} if step["stage"] == "ST" else actors(given, step)
 
     _go(tables, replace(PARTS, actors=watch))
-    lt, _, first, second = asked
+    _, _, first, second = asked
     assert not {"dispatch", "prices", "demand", "generators", "snapshots", "RAGNAROK_SimShapes", "ledger"} & set().union(*asked)
     owner = {"coal": "GenA", "gas2": "GenA", "gas1": "GenB"}
     for given in asked:
@@ -107,7 +107,7 @@ def test_actors_see_only_what_is_theirs_and_past() -> None:
     base = [r for r in first["seen"] if r["name"] == "base_demand"]
     assert {(r["actor"], r["item"]) for r in base} == {("Homes", "town_use"), ("Homes", "city_use"), ("Compute", "service"), ("Compute", "training")}
     assert {r["time"][:10] for r in base} == {"2030-01-01"}
-    margin = {r["item"]: r["value"] for r in second["seen"] if r["name"] == "margin"}
+    margin = {r["item"]: r["value"] for r in second["seen"] if r["name"] == "margin" and r["time"] == "2030-01-01"}
     assert margin["coal"] == pytest.approx(0) and margin["gas2"] == 0
 
 

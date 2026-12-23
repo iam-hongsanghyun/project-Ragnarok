@@ -73,6 +73,7 @@ A new button that works only in the browser is not seen by a test.
 | Feature | Screen | Routes start with | Tools | Called |
 |---|---|---|---|---|
 | Results, statistics, every study | Analytics | `/api/results/compare`, `/api/runs/{name}`, `/api/statistics/query` | `get_analytics`, `get_derived`, `describe_analytics`, `compare_runs`, `get_kpis`, `get_asset_details`, `get_statistics`, `compare_run_statistics`, `get_metric_options`, `get_run_pivot`, `get_period_results`, `get_run_analysis`, `get_run_totals`, `describe_studies`, `get_study_result` | all 15 |
+| Market simulation: check, settings, runs, tables, statements | Actor market | `/api/market/check`, `/api/market/runs`, `/api/market/runs/{run}`, `/api/market/settings` | `check_market_inputs`, `get_market_settings`, `set_market_settings`, `start_market_run`, `list_market_runs`, `get_market_run`, `stop_market_run`, `continue_market_run`, `delete_market_run`, `get_market_table`, `get_market_state`, `get_market_statement`, `get_market_ledger` | 9: start, follow, stop, continue, tables, statements |
 | Auction inputs (offers, blocks, limits, reserves) | Settings: Market simulation | `/api/market/auction-inputs` | `get_auction_inputs`, `set_auction_inputs` | all 2 |
 | Procurement, value of flexible demand | Post-analysis: Procurement strategy | `/api/procurement/flexibility`, `/api/procurement/optimize`, `/api/runs/{name}` | `optimize_procurement`, `value_flexible_demand` | all 2 |
 | Companies | Post-analysis: Company / ownership | `/api/runs/{name}` | `compare_companies` | all 1 |

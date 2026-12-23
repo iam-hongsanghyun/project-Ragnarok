@@ -10,7 +10,15 @@ from typing import Any
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange.demands import MonthlyUse, Shapes, base_demand
-from ..exchange.lookups import Plants, is_named, market_value, number, project_of, types, window
+from ..exchange.lookups import (
+    Plants,
+    is_named,
+    market_value,
+    number,
+    project_of,
+    types,
+    window,
+)
 
 ALL = "all"
 #: Values everyone may see.

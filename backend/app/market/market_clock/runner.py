@@ -7,10 +7,12 @@ ledger. End of the year: ledger with the year's LT step. A step that fails leave
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
-from ..exchange import ExchangeError, Row, Tables, check as check_table, is_blank, run_part
+from ..exchange import ExchangeError, Row, Tables, is_blank, run_part
+from ..exchange import check as check_table
 from ..exchange.demands import Shapes
 from ..exchange.lookups import market_value, number, window
 from . import answer, apply, seen
