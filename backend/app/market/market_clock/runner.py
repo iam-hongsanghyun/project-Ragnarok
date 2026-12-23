@@ -516,7 +516,7 @@ class Simulation:
         if asked and not seen.first_prices(tables["seen"]) and any((r.get("stage"), r.get("decision")) == ("ST", "demand") for r in tables.get("RAGNAROK_SimRules", [])):
             done.notes.append("no price of an earlier day: nobody is asked where to use power, and all demand stays as it is")
         if asked:
-            done.notes += unheld(tables)
+            done.notes += unheld(tables, years=(self.plan[0].year, self.plan[-1].year))
         given = self._ask(tables, step) if asked else {}
         decisions = given.get("decisions", [])
         tables = self._carry_out_day(entry, state, tables, step, decisions, given.get("state_memory", []), done.notes)

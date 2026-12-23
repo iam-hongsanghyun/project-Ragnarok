@@ -4,7 +4,7 @@ A day knows neither the year nor what the rest of it needs. An optimised MT does
 of a limit should be used by when, and what a unit of it is worth. The day follows the plan by the rule of a rolling run
 (:func:`backend.pypsa.chain.paths.apply_limit_path`); this file only turns plan, limit and use so far into those of the day.
 
-A limit without a plan is not held by a day, and the notes say so. A period that is optimised as a whole (:mod:`backend.app.market.market_optimise.st`) gives such a
+A limit whose period lies within one day needs no plan: the day holds it as it is stated. Any other limit without a plan is not held by a day, and the notes say so. A period that is optimised as a whole (:mod:`backend.app.market.market_optimise.st`) gives such a
 limit the part that belongs to its hours, as a rolling run does.
 
 Algorithm:
@@ -38,6 +38,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from fastapi import HTTPException
 
 from backend.app.market.exchange import ExchangeError, Row, Tables, is_blank
 from backend.app.modules.annual_budgets import HOURS_PER_YEAR
@@ -135,6 +136,27 @@ def periods(b: budgets.Budget, begins: pd.Timestamp, end: pd.Timestamp) -> list[
     return [(pd.Timestamp(year=y, month=1, day=1), pd.Timestamp(year=y + 1, month=1, day=1)) for y in range(begins.year, last_year + 1)]
 
 
+def dates(tables: Tables) -> dict[str, tuple[pd.Timestamp | None, pd.Timestamp | None]]:
+    """Start and end of every row of the period budgets, by the name of its limit; ``None`` where it states none."""
+    try:
+        return {b.name: (b.start, b.end) for b in budgets.read_sheet({budgets.SHEET: tables.get(budgets.SHEET) or []})}
+    except HTTPException as exc:
+        raise ExchangeError(str(exc.detail)) from exc
+
+
+def in_a_day(start: pd.Timestamp | None, end: pd.Timestamp | None) -> bool:
+    """Whether a period lies within one calendar day, so that the day can hold its limit without a plan."""
+    return start is not None and end is not None and end <= start.normalize() + _DAY
+
+
+def of_the_step(tables: Tables, window: Window) -> tuple[list[str], set[str]]:
+    """Names of the limits of a single day that the step solves whole, and of all dated limits that have nothing to do with it."""
+    begins, end = window.day[0], window.times[-1] + pd.Timedelta(hours=float(window.hours[-1]))
+    found = dates(tables)
+    apart = {name for name, (a, b) in found.items() if (b is not None and b <= begins) or (a is not None and a >= end)}
+    return [name for name, (a, b) in found.items() if in_a_day(a, b) and begins <= a and b <= end], apart
+
+
 def hours(window: Window, start: pd.Timestamp, end: pd.Timestamp) -> float:
     """Hours of the project's snapshots that begin in ``[start, end)``."""
     times = window.all_times
@@ -228,7 +250,10 @@ def follow(n: Any, model: dict[str, Any], tables: Tables, step: Row, window: Win
     known = of_network(n, model)
     if not rows and not known:
         return []
-    plans = {p.name: p for p in paths.read_paths({paths.SHEET: rows}, paths.LIMIT)}
+    names, apart = of_the_step(tables, window)
+    of_day = [b for b in known if b.name in names]
+    known = [b for b in known if b.name not in names]
+    plans = {p.name: p for p in paths.read_paths({paths.SHEET: rows}, paths.LIMIT) if p.name not in names and p.name not in apart}
     weight = 1.0 if is_blank(step.get("weight")) else number(step["weight"], "step: weight", least=0)
     if weight <= 0:
         raise ExchangeError("step: weight must be above 0 where the step holds a limit over a longer time")
@@ -236,7 +261,7 @@ def follow(n: Any, model: dict[str, Any], tables: Tables, step: Row, window: Win
     solved = window.all_times[window.end] if window.end < len(window.all_times) else last
     rows_to = window.all_times[: window.end]  # after a gap between the days of a project there is nothing to plan
     reach = min(solved, paths.end_instants(rows_to)[-1]) if len(rows_to) > 1 else solved
-    out, kept, day_rows = [], [], []
+    out, kept, day_rows = [], of_day, []
     day_end = window.day[-1].normalize() + _DAY
     more_days = [at for r in tables.get(RUN_DAYS) or [] if (at := pd.Timestamp(str(r["day"]))) >= day_end]
 
@@ -246,7 +271,7 @@ def follow(n: Any, model: dict[str, Any], tables: Tables, step: Row, window: Win
             return b
         return replace(b, end=min(b.end, day_end), goes_on=b.sense != "<=")
 
-    silent = [b for b in known if b.name not in plans]
+    silent = [b for b in known if b.name not in plans and b.name not in apart]
     if silent and period:
         for b in silent:
             whole_day = tables.get(RUN_DAYS) and b.sense != "<="

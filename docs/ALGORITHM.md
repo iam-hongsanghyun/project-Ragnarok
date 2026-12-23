@@ -2129,7 +2129,7 @@ A limit from above ends with the last chosen day, and what must be used at least
 
 The day follows its limit and plan by the rule of a rolling run (`pypsa/chain/paths.py`: `apply_limit_path`). With every day solved and $W = 1$ that is the rule itself. For $\ge$ and $=$ the minimum with $B^{day}$ is left out. $U$ is a row
 `limit: <name>` of `state_operation` (`used`, `until`); once `until` has passed it is 0. Held are limits of `RAGNAROK_PeriodBudgets`, `RAGNAROK_AnnualBudgets`, `global_constraints`,
-`e_sum_min` / `e_sum_max` and `RAGNAROK_Pollutants`; without rows of kind `yearly_limits` a day holds none of them and says so. Fuel contracts, output caps by hour and own constraints get no plan and are not held.
+`e_sum_min` / `e_sum_max` and `RAGNAROK_Pollutants`; without rows of kind `yearly_limits` a day holds none of them and says so. A row of `RAGNAROK_PeriodBudgets` whose `start` and `end` lie within one day needs no plan: that day holds it as stated, whatever number of days it stands for. Dates of limits are not moved with `seriesYear`; the check names limits dated outside the years of the run. Fuel contracts, output caps by hour and own constraints get no plan and are not held.
 
 *The price.* A binding limit adds $a_g \hat\lambda$ to what a unit costs the dispatch. Under `zonal` the price of a bus is a dual, so it holds that amount when such a unit is marginal. Under `uniform` the
 price is the cost or offer of the unit that sets it, without $a_g \hat\lambda$: the limit moves the price only when another unit sets it.

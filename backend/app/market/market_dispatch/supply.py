@@ -579,14 +579,22 @@ def sheets_of(tables: Tables, step: Row, window: Window) -> tuple[dict[str, Any]
     return model, state, demand
 
 
-def unheld(tables: Tables, planning: bool = False) -> list[str]:
+def unheld(tables: Tables, planning: bool = False, years: tuple[int, int] | None = None) -> list[str]:
     """What the user stated and no simulated day holds: limits over a longer time without a plan, and sheets a day does not read.
 
-    ``planning``: an optimised MT will make the plans, so limits it can plan are left out.
+    ``planning``: an optimised MT will make the plans, so limits it can plan are left out. ``years``: first and last year of the run. A limit that is dated
+    outside of them holds nothing in it. Limits within one day are held by that day.
     """
     out: list[str] = []
+    dated = limits.dates(tables)
+    past = [k for k, (a, b) in dated.items() if years and ((b is not None and b <= pd.Timestamp(year=years[0], month=1, day=1)) or (a is not None and a.year > years[1]))]
+    if past:
+        more = f" and {len(past) - 1} more" if len(past) > 1 else ""
+        out.append(f"{limits.budgets.SHEET}: {past[0]}{more} hold nothing in this run, because their dates are outside {years[0]} to {years[1]}. "
+                   "The series of another year are moved to the simulated one, the dates of limits are not")
     if not planning:
         silent = limits.add_sheets(tables, {"generators": [dict(r) for r in tables.get("generators") or []]}, limits.planned(tables))
+        silent = [k for k in silent if k not in past and not limits.in_a_day(*dated.get(k, (None, None)))]
         if silent:
             where = [k for k in LIMIT_SHEETS if tables.get(k)] or ["generators"]
             out.append(f"no simulated day holds {len(silent)} limit(s) over a longer time ({', '.join(where)}), because they have no plan. An optimised MT makes one, and the days follow it")
@@ -617,7 +625,9 @@ def build(tables: Tables, step: Row, market: Market, window: Window, *, period: 
     unlisted = {(sheet, str(r["name"])): r.pop("_unlisted") for sheet in PLANTS for r in model.get(sheet) or [] if "_unlisted" in r}
     rows, series, whose = _reductions(tables, step, window, demand, market)
     model["generators"] = [*(model.get("generators") or []), *rows]
-    out = limits.add_sheets(tables, model, None if period else names) if (names := limits.planned(tables)) or period else []
+    of_day, apart = limits.of_the_step(tables, window)
+    names = [*limits.planned(tables), *of_day]
+    out = [x for x in limits.add_sheets(tables, model, None if period else names) if x not in apart] if names or period else []
     skip = window.first - window.taken.start
     size = window.end - window.first
     options: dict[str, Any] = {"rollingConfig": {"enabled": True, "horizonSnapshots": size, "overlapSnapshots": size - window.days}}

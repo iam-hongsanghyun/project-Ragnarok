@@ -7,6 +7,7 @@ import pytest
 from backend.app.market import market_dispatch
 from backend.app.market.exchange import Tables
 from backend.app.market.market_dispatch.limits import RUN_DAYS
+from backend.app.market.market_dispatch.supply import unheld
 from backend.app.market.market_optimise import st
 from backend.tests._market_dispatch_case import by, case, step_of
 
@@ -88,3 +89,35 @@ def test_a_limit_that_began_years_ago_and_has_no_end_counts_by_year() -> None:
     tables["RAGNAROK_PeriodBudgets"] = [{**{k: v for k, v in tables["RAGNAROK_PeriodBudgets"][0].items() if k != "period"}, "start": "2025-01-01 00:00"}]
     out = st(tables, step_of(10, hours=72, weight=WEIGHT), 72, 0)
     assert sum(by(out["dispatch"], "mw")["coal"]) == pytest.approx(1800, abs=1e-2)
+
+
+def _least(start: str, end: str, value: float = 480, name: str = "heat") -> dict:
+    return {"name": name, "measure": "energy", "carrier": "coal", "sense": ">=", "value": value, "start": start, "end": end}
+
+
+@pytest.mark.parametrize(("start", "end", "rows"), [("2030-01-11", "2030-01-12", range(24)), ("2030-01-11 06:00", "2030-01-11 12:00", range(6, 12))])
+@pytest.mark.parametrize("solve", ["simulated", "optimised"])
+def test_a_limit_of_one_day_is_held_by_that_day_without_a_plan(solve: str, start: str, end: str, rows: range) -> None:
+    """Coal at 90 beside gas at 50 runs only for its least use, which is of the day itself however many days that day stands for."""
+    tables = tables_of(">=", 0, 90)
+    tables["RAGNAROK_PeriodBudgets"] = [_least(start, end, 240), _least("2030-01-20", "2030-01-21", name="later")]
+
+    def go(day: int) -> tuple[list[float], list[str]]:
+        step = step_of(day, weight=WEIGHT)
+        out = market_dispatch.run(tables, step) if solve == "simulated" else st(tables, step, 24, 0)
+        return by(out["dispatch"], "mw")["coal"], [str(r.get("text") or r) for r in out.get("state_memory") or []]
+
+    coal, said = go(10)
+    assert sum(coal[i] for i in rows) == pytest.approx(240, abs=1e-3)
+    assert sum(coal) == pytest.approx(240, abs=1e-3)
+    assert not any("later" in x for x in said)  # it has nothing to do with this day
+    assert sum(go(11)[0]) == pytest.approx(0, abs=1e-3)
+
+
+def test_the_check_tells_which_limits_no_day_holds() -> None:
+    tables = tables_of("<=", 1000, 10)
+    tables["RAGNAROK_PeriodBudgets"] += [_least("2030-01-11", "2030-01-12"), _least("2025-01-01", "2025-01-02", name="old"), _least("2025-02-01", "2025-02-02", name="old2")]
+    past, open_ended = unheld(tables, years=(2030, 2031))
+    assert past.startswith("RAGNAROK_PeriodBudgets: old and 1 more hold nothing in this run, because their dates are outside 2030 to 2031")
+    assert "holds 1 limit(s) over a longer time" in open_ended
+    assert unheld(tables, planning=True, years=(2025, 2030)) == []

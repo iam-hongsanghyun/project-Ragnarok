@@ -114,7 +114,9 @@ def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
     _storage(sheets, settings, found)
     _loads_too(sheets, found)
     if "ST" in simulated(settings):
-        found.notes += unheld(sheets, planning="MT" in optimised(settings))
+        first = settings.get("fromYear")
+        years = (int(first), int(settings.get("toYear") or first)) if first else None
+        found.notes += found.attempt(lambda: unheld(sheets, planning="MT" in optimised(settings), years=years)) or []
         if (burners := plant_links(sheets)) and any(r.get("name") == "offer_rule" and r.get("value") == "offer" for r in sheets.get("RAGNAROK_SimMarket", [])):
             found.problems.append(f"RAGNAROK_SimMarket (offer_rule): {', '.join(sorted(burners))} is a link, which has no offer. Use offer_rule = cost, or model it as a generator")
     steps = _steps(sheets, settings, found)
