@@ -1,0 +1,1218 @@
+[
+ {
+  "name": "RAGNAROK_SimActors",
+  "part": "input",
+  "row": "결정하는 주체 하나",
+  "key": [
+   "actor"
+  ],
+  "columns": [
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "이름. `generators.owner` 같은 소유자 열의 값과 같다"
+   },
+   {
+    "name": "type",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "유형: 발전사, 신규 사업자, 수요 기업, 송전, 판매, 시장운영자, 정부, 금융기관, 소비자. 사용자가 더할 수 있다"
+   },
+   {
+    "name": "parent",
+    "unit": "-",
+    "need": "no",
+    "meaning": "모회사인 주체. 장부를 합칠 때 쓴다"
+   },
+   {
+    "name": "number",
+    "unit": "-",
+    "need": "no",
+    "meaning": "이 줄이 대신하는 실제 회사 수. 비우면 1"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimRules",
+  "part": "input",
+  "row": "한 주체(유형)의 한 결정을 어떤 규칙으로 하는지",
+  "key": [
+   "applies_to",
+   "stage",
+   "decision"
+  ],
+  "columns": [
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "주체 이름이나 유형. 이름이 유형보다 앞선다"
+   },
+   {
+    "name": "stage",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`LT`, `MT`, `ST`"
+   },
+   {
+    "name": "decision",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "결정의 종류. 아래 결정 목록의 `kind`"
+   },
+   {
+    "name": "rule",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "팩의 규칙 이름"
+   },
+   {
+    "name": "order",
+    "unit": "-",
+    "need": "no",
+    "meaning": "먼저 결정하는 순서. 작은 수가 먼저. 같거나 비면 서로의 이번 결정을 모른다"
+   },
+   {
+    "name": "active",
+    "unit": "-",
+    "need": "no",
+    "meaning": "끄면 결정하지 않는다. 비우면 켬"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimRuleValues",
+  "part": "input",
+  "row": "규칙이 쓰는 값 하나",
+  "key": [
+   "applies_to",
+   "decision",
+   "name"
+  ],
+  "columns": [
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`RAGNAROK_SimRules`와 같다"
+   },
+   {
+    "name": "decision",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "결정의 종류"
+   },
+   {
+    "name": "name",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "규칙이 묻는 값의 이름"
+   },
+   {
+    "name": "value",
+    "unit": "unit 열",
+    "need": "yes",
+    "meaning": "값"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "단위"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "공식자료, 실제사례, 가정, 계산과 출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimSites",
+  "part": "input",
+  "row": "한 회사의 한 장소",
+  "key": [
+   "site"
+  ],
+  "columns": [
+   {
+    "name": "site",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "이름"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "소유한 주체"
+   },
+   {
+    "name": "bus",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "모선"
+   },
+   {
+    "name": "capacity_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "설비 용량. 비우면 한도 없음"
+   },
+   {
+    "name": "connection_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "접속 용량. 비우면 한도 없음"
+   },
+   {
+    "name": "open_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이해부터 있다"
+   },
+   {
+    "name": "close_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "이해부터 없다"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimDemands",
+  "part": "input",
+  "row": "한 사업장의 한 용도",
+  "key": [
+   "demand"
+  ],
+  "columns": [
+   {
+    "name": "demand",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "이름"
+   },
+   {
+    "name": "site",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "원래 있는 사업장"
+   },
+   {
+    "name": "use",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "용도"
+   },
+   {
+    "name": "annual_mwh",
+    "unit": "MWh/년",
+    "need": "yes",
+    "meaning": "첫해의 연간 사용량"
+   },
+   {
+    "name": "shape",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`RAGNAROK_SimShapes`의 열 이름"
+   },
+   {
+    "name": "move_share",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "옮길 수 있는 몫. 비우면 0"
+   },
+   {
+    "name": "shift_hours",
+    "unit": "h",
+    "need": "no",
+    "meaning": "늦추거나 당길 수 있는 시간. 비우면 0"
+   },
+   {
+    "name": "shift_cost",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "시간을 옮기는 비용. 비우면 0"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimShapes",
+  "part": "input",
+  "row": "한 시각의 용도별 모양 (시계열: `snapshot`과 모양마다 한 열)",
+  "key": [
+   "snapshot"
+  ],
+  "columns": [
+   {
+    "name": "snapshot",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "시각"
+   },
+   {
+    "name": "<shape>",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "평균이 1이 되도록 나눠 쓰는 상대값. MW = 연간 사용량 / 연간 시간 x 모양 / 연평균 모양"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimMoves",
+  "part": "input",
+  "row": "한 수요를 옮길 수 있는 다른 사업장",
+  "key": [
+   "demand",
+   "to_site"
+  ],
+  "columns": [
+   {
+    "name": "demand",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "수요"
+   },
+   {
+    "name": "to_site",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "같은 주체의 다른 사업장"
+   },
+   {
+    "name": "max_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "한 시각에 옮길 수 있는 최대"
+   },
+   {
+    "name": "cost",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "옮기는 비용. 비우면 0"
+   },
+   {
+    "name": "factor",
+    "unit": "MWh/MWh",
+    "need": "no",
+    "meaning": "그곳에서 드는 전력. 비우면 1"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimProjects",
+  "part": "input",
+  "row": "지을 수 있는 후보 프로젝트 하나",
+  "key": [
+   "project"
+  ],
+  "columns": [
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "이름. 지으면 발전기 이름이 된다"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "no",
+    "meaning": "지을 수 있는 주체나 유형. 비우면 모두"
+   },
+   {
+    "name": "carrier",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "PyPSA의 carrier"
+   },
+   {
+    "name": "bus",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "모선"
+   },
+   {
+    "name": "max_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "가장 크게 지을 수 있는 용량"
+   },
+   {
+    "name": "capex",
+    "unit": "통화/MW",
+    "need": "yes",
+    "meaning": "투자비. 접속비는 넣지 않는다"
+   },
+   {
+    "name": "connection_cost",
+    "unit": "통화/MW",
+    "need": "no",
+    "meaning": "사업자가 내는 접속설비. 비우면 0"
+   },
+   {
+    "name": "fixed_cost",
+    "unit": "통화/MW/년",
+    "need": "yes",
+    "meaning": "고정 운영비"
+   },
+   {
+    "name": "variable_cost",
+    "unit": "통화/MWh",
+    "need": "yes",
+    "meaning": "변동비"
+   },
+   {
+    "name": "availability",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "고정 이용 가능률"
+   },
+   {
+    "name": "availability_like",
+    "unit": "-",
+    "need": "no",
+    "meaning": "이 발전기의 시간별 `p_max_pu`를 쓴다"
+   },
+   {
+    "name": "lead_years",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "결정에서 가동까지"
+   },
+   {
+    "name": "life_years",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "사업 수명"
+   },
+   {
+    "name": "finance",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`RAGNAROK_SimFinance`의 이름"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimFinance",
+  "part": "input",
+  "row": "자금 조건 하나",
+  "key": [
+   "finance"
+  ],
+  "columns": [
+   {
+    "name": "finance",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "이름"
+   },
+   {
+    "name": "base_rate",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "기준금리"
+   },
+   {
+    "name": "spread",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "가산금리"
+   },
+   {
+    "name": "max_debt_share",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "최대 부채비율"
+   },
+   {
+    "name": "dscr",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "원리금 상환 능력 비율"
+   },
+   {
+    "name": "tenor_years",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "대출 만기"
+   },
+   {
+    "name": "equity_return",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "자기자본 요구수익률"
+   },
+   {
+    "name": "tax_rate",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "세율"
+   },
+   {
+    "name": "terms",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`real` 또는 `nominal`"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimContracts",
+  "part": "input",
+  "row": "계약 하나",
+  "key": [
+   "contract"
+  ],
+  "columns": [
+   {
+    "name": "contract",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "이름"
+   },
+   {
+    "name": "kind",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`tariff`, `ppa`, `cfd`, `capacity`, `reduction`"
+   },
+   {
+    "name": "seller",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "파는 주체"
+   },
+   {
+    "name": "buyer",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "사는 주체나 유형"
+   },
+   {
+    "name": "subject",
+    "unit": "-",
+    "need": "no",
+    "meaning": "발전기, 프로젝트, 수요. 비우면 전부"
+   },
+   {
+    "name": "price",
+    "unit": "price_unit 열",
+    "need": "yes",
+    "meaning": "가격"
+   },
+   {
+    "name": "price_unit",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`통화/MWh` 또는 `통화/MW/년`"
+   },
+   {
+    "name": "quantity",
+    "unit": "quantity_unit 열",
+    "need": "no",
+    "meaning": "물량. 비우면 실제 양"
+   },
+   {
+    "name": "quantity_unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`MW`, `MWh/년`"
+   },
+   {
+    "name": "from_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "시작"
+   },
+   {
+    "name": "to_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "마지막 해"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimPolicies",
+  "part": "input",
+  "row": "정책 묶음 하나의 한 수단",
+  "key": [
+   "policy",
+   "instrument",
+   "applies_to",
+   "from_year"
+  ],
+  "columns": [
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "정책 묶음 이름. 실행 설정에서 하나를 고른다"
+   },
+   {
+    "name": "instrument",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`investment_subsidy`, `interest_support`, `guarantee`, `carbon_price` 등"
+   },
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "carrier, 주체, 프로젝트, 또는 `all`"
+   },
+   {
+    "name": "value",
+    "unit": "unit 열",
+    "need": "yes",
+    "meaning": "값"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "단위"
+   },
+   {
+    "name": "from_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "시작"
+   },
+   {
+    "name": "to_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "마지막 해"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimMarket",
+  "part": "input",
+  "row": "시장 제도의 한 항목",
+  "key": [
+   "name",
+   "from_date"
+  ],
+  "columns": [
+   {
+    "name": "name",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "항목. 아래 제도 목록"
+   },
+   {
+    "name": "value",
+    "unit": "unit 열",
+    "need": "yes",
+    "meaning": "값이나 방식의 이름"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "단위"
+   },
+   {
+    "name": "from_date",
+    "unit": "-",
+    "need": "no",
+    "meaning": "이날부터. 비우면 처음부터"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "출처"
+   }
+  ]
+ },
+ {
+  "name": "state_assets",
+  "part": "state",
+  "row": "설비 하나의 지금 상태",
+  "key": [
+   "asset"
+  ],
+  "columns": [
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "발전기, 저장, 선로, 짓는 프로젝트"
+   },
+   {
+    "name": "component",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "PyPSA 표 이름"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "소유자"
+   },
+   {
+    "name": "status",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`waiting`(접속 대기), `building`, `running`, `mothballed`, `retired`"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "용량"
+   },
+   {
+    "name": "decided_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "결정한 해"
+   },
+   {
+    "name": "online_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "가동하는 해"
+   },
+   {
+    "name": "retire_year",
+    "unit": "년",
+    "need": "no",
+    "meaning": "폐지하는 해"
+   }
+  ]
+ },
+ {
+  "name": "state_accounts",
+  "part": "state",
+  "row": "한 주체의 한 잔고",
+  "key": [
+   "actor",
+   "account"
+  ],
+  "columns": [
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "주체"
+   },
+   {
+    "name": "account",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`cash`, `debt`, `guarantee` 등"
+   },
+   {
+    "name": "value",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "잔고"
+   }
+  ]
+ },
+ {
+  "name": "state_loans",
+  "part": "state",
+  "row": "대출 하나",
+  "key": [
+   "loan"
+  ],
+  "columns": [
+   {
+    "name": "loan",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "이름"
+   },
+   {
+    "name": "borrower",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "빌린 주체"
+   },
+   {
+    "name": "lender",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "빌려준 주체"
+   },
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "no",
+    "meaning": "사업"
+   },
+   {
+    "name": "balance",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "남은 원금"
+   },
+   {
+    "name": "rate",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "금리"
+   },
+   {
+    "name": "end_year",
+    "unit": "년",
+    "need": "yes",
+    "meaning": "만기"
+   }
+  ]
+ },
+ {
+  "name": "state_balances",
+  "part": "state",
+  "row": "올해 의무나 한도의 남은 양",
+  "key": [
+   "contract"
+  ],
+  "columns": [
+   {
+    "name": "contract",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "계약, 예산, 배출권의 이름"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "의무가 있는 주체"
+   },
+   {
+    "name": "left",
+    "unit": "unit 열",
+    "need": "yes",
+    "meaning": "남은 양"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "단위"
+   },
+   {
+    "name": "until",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "마감"
+   }
+  ]
+ },
+ {
+  "name": "state_memory",
+  "part": "state",
+  "row": "한 주체의 한 규칙이 기억하는 값 하나",
+  "key": [
+   "actor",
+   "decision",
+   "name",
+   "item"
+  ],
+  "columns": [
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "주체"
+   },
+   {
+    "name": "decision",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "결정의 종류"
+   },
+   {
+    "name": "name",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "기억의 이름"
+   },
+   {
+    "name": "item",
+    "unit": "-",
+    "need": "no",
+    "meaning": "설비, 사업장 등. 하나뿐이면 비운다"
+   },
+   {
+    "name": "value",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "값. Ragnarok은 뜻을 모르고 그대로 보관했다가 돌려준다"
+   }
+  ]
+ },
+ {
+  "name": "state_operation",
+  "part": "state",
+  "row": "하루가 끝난 때의 운전 상태 하나",
+  "key": [
+   "asset"
+  ],
+  "columns": [
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "발전기나 저장"
+   },
+   {
+    "name": "on",
+    "unit": "0/1",
+    "need": "no",
+    "meaning": "켜져 있나"
+   },
+   {
+    "name": "hours",
+    "unit": "h",
+    "need": "no",
+    "meaning": "그 상태로 있은 시간"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "마지막 출력"
+   },
+   {
+    "name": "mwh",
+    "unit": "MWh",
+    "need": "no",
+    "meaning": "저장량"
+   }
+  ]
+ },
+ {
+  "name": "step",
+  "part": "request",
+  "row": "이번에 정할 것 (한 줄)",
+  "key": [
+   "step"
+  ],
+  "columns": [
+   {
+    "name": "step",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "차례 번호. 답에 그대로 적는다"
+   },
+   {
+    "name": "stage",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`LT`, `MT`, `ST`"
+   },
+   {
+    "name": "start",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "첫 시각"
+   },
+   {
+    "name": "end",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "마지막 시각"
+   },
+   {
+    "name": "run",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "실행 이름"
+   },
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "no",
+    "meaning": "정책 묶음"
+   },
+   {
+    "name": "seed",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "난수 시작값. 실행의 값과 차례 번호로 정해진다"
+   }
+  ]
+ },
+ {
+  "name": "seen",
+  "part": "request",
+  "row": "한 주체가 볼 수 있는 값 하나",
+  "key": [
+   "actor",
+   "name",
+   "item",
+   "time"
+  ],
+  "columns": [
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "보는 주체. `all`이면 공개 정보"
+   },
+   {
+    "name": "name",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "값의 이름. 아래 목록"
+   },
+   {
+    "name": "item",
+    "unit": "-",
+    "need": "no",
+    "meaning": "설비, 프로젝트, 모선, 수요"
+   },
+   {
+    "name": "time",
+    "unit": "-",
+    "need": "no",
+    "meaning": "해, 달, 시각"
+   },
+   {
+    "name": "value",
+    "unit": "unit 열",
+    "need": "yes",
+    "meaning": "값"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "단위"
+   }
+  ]
+ },
+ {
+  "name": "decisions",
+  "part": "answer",
+  "row": "결정 하나",
+  "key": [
+   "step",
+   "actor",
+   "kind",
+   "subject",
+   "place",
+   "time"
+  ],
+  "columns": [
+   {
+    "name": "step",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "물은 차례 번호"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "결정한 주체"
+   },
+   {
+    "name": "kind",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "결정의 종류. 아래 목록"
+   },
+   {
+    "name": "subject",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "설비, 프로젝트, 수요, 계약"
+   },
+   {
+    "name": "place",
+    "unit": "-",
+    "need": "no",
+    "meaning": "사업장이나 모선"
+   },
+   {
+    "name": "time",
+    "unit": "-",
+    "need": "no",
+    "meaning": "시각, 달, 해"
+   },
+   {
+    "name": "quantity",
+    "unit": "unit 열",
+    "need": "yes",
+    "meaning": "양"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "단위"
+   },
+   {
+    "name": "price",
+    "unit": "통화/MWh",
+    "need": "no",
+    "meaning": "입찰 가격"
+   },
+   {
+    "name": "reason",
+    "unit": "-",
+    "need": "no",
+    "meaning": "규칙에 적힌 이유"
+   }
+  ]
+ },
+ {
+  "name": "dispatch",
+  "part": "result",
+  "row": "한 설비의 한 시각",
+  "key": [
+   "asset",
+   "snapshot"
+  ],
+  "columns": [
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "설비"
+   },
+   {
+    "name": "snapshot",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "시각"
+   },
+   {
+    "name": "market_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "제약 없이 정한 양"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "제약을 넣고 실제로 낸 양"
+   },
+   {
+    "name": "available_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "낼 수 있던 양"
+   }
+  ]
+ },
+ {
+  "name": "prices",
+  "part": "result",
+  "row": "한 가격의 한 시각",
+  "key": [
+   "name",
+   "place",
+   "snapshot"
+  ],
+  "columns": [
+   {
+    "name": "name",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`smp`, `zone`, `reserve`, `capacity`"
+   },
+   {
+    "name": "place",
+    "unit": "-",
+    "need": "no",
+    "meaning": "모선이나 지역. 전국 하나면 비운다"
+   },
+   {
+    "name": "snapshot",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "시각"
+   },
+   {
+    "name": "value",
+    "unit": "통화/MWh",
+    "need": "yes",
+    "meaning": "가격"
+   }
+  ]
+ },
+ {
+  "name": "ledger",
+  "part": "result",
+  "row": "돈이 한 번 옮겨 간 것",
+  "key": [
+   "time",
+   "payer",
+   "receiver",
+   "reason",
+   "subject"
+  ],
+  "columns": [
+   {
+    "name": "time",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "날짜나 해"
+   },
+   {
+    "name": "payer",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "낸 주체"
+   },
+   {
+    "name": "receiver",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "받은 주체"
+   },
+   {
+    "name": "reason",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "이유"
+   },
+   {
+    "name": "subject",
+    "unit": "-",
+    "need": "no",
+    "meaning": "설비, 수요, 계약, 대출"
+   },
+   {
+    "name": "amount",
+    "unit": "통화",
+    "need": "yes",
+    "meaning": "0 이상"
+   },
+   {
+    "name": "quantity",
+    "unit": "unit 열",
+    "need": "no",
+    "meaning": "근거가 된 양"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "단위"
+   }
+  ]
+ }
+]

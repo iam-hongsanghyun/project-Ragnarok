@@ -1,0 +1,620 @@
+{
+ "about": "두 지역, 발전사 두 곳, 데이터센터 회사 한 곳. 한 시각은 12시간(밤, 낮)이고 이틀을 돈다. 모든 수는 만든 값이다.",
+ "sheets": {
+  "snapshots": [
+   {
+    "snapshot": "2030-01-01 00:00",
+    "objective": 12,
+    "stores": 12,
+    "generators": 12
+   },
+   {
+    "snapshot": "2030-01-01 12:00",
+    "objective": 12,
+    "stores": 12,
+    "generators": 12
+   },
+   {
+    "snapshot": "2030-01-02 00:00",
+    "objective": 12,
+    "stores": 12,
+    "generators": 12
+   },
+   {
+    "snapshot": "2030-01-02 12:00",
+    "objective": 12,
+    "stores": 12,
+    "generators": 12
+   }
+  ],
+  "buses": [
+   {
+    "name": "N"
+   },
+   {
+    "name": "S"
+   }
+  ],
+  "lines": [
+   {
+    "name": "ns",
+    "bus0": "N",
+    "bus1": "S",
+    "s_nom": 100,
+    "x": 0.1
+   }
+  ],
+  "generators": [
+   {
+    "name": "coal",
+    "bus": "N",
+    "carrier": "coal",
+    "owner": "GenA",
+    "p_nom": 300,
+    "marginal_cost": 40
+   },
+   {
+    "name": "gas1",
+    "bus": "S",
+    "carrier": "gas",
+    "owner": "GenB",
+    "p_nom": 200,
+    "marginal_cost": 80
+   },
+   {
+    "name": "gas2",
+    "bus": "S",
+    "carrier": "gas",
+    "owner": "GenA",
+    "p_nom": 100,
+    "marginal_cost": 100
+   }
+  ],
+  "RAGNAROK_SimActors": [
+   {
+    "actor": "GenA",
+    "type": "generator",
+    "parent": "Kepco"
+   },
+   {
+    "actor": "GenB",
+    "type": "generator"
+   },
+   {
+    "actor": "Entrant",
+    "type": "entrant"
+   },
+   {
+    "actor": "Compute",
+    "type": "demand"
+   },
+   {
+    "actor": "Kepco",
+    "type": "grid_and_retail"
+   },
+   {
+    "actor": "Homes",
+    "type": "consumer"
+   }
+  ],
+  "RAGNAROK_SimRules": [
+   {
+    "applies_to": "Compute",
+    "stage": "ST",
+    "decision": "demand",
+    "rule": "go_where_it_was_cheaper"
+   },
+   {
+    "applies_to": "generator",
+    "stage": "MT",
+    "decision": "outage",
+    "rule": "month_of_lowest_margin"
+   },
+   {
+    "applies_to": "entrant",
+    "stage": "LT",
+    "decision": "build",
+    "rule": "best_margin_over_needed_price"
+   }
+  ],
+  "RAGNAROK_SimRuleValues": [
+   {
+    "applies_to": "Compute",
+    "decision": "demand",
+    "name": "least_saving",
+    "value": 0,
+    "unit": "currency/MWh",
+    "source": "assumption"
+   },
+   {
+    "applies_to": "generator",
+    "decision": "outage",
+    "name": "months",
+    "value": 1,
+    "unit": "month",
+    "source": "assumption"
+   },
+   {
+    "applies_to": "entrant",
+    "decision": "build",
+    "name": "projects_a_year",
+    "value": 1,
+    "unit": "-",
+    "source": "assumption"
+   }
+  ],
+  "RAGNAROK_SimSites": [
+   {
+    "site": "town",
+    "actor": "Homes",
+    "bus": "N"
+   },
+   {
+    "site": "city",
+    "actor": "Homes",
+    "bus": "S"
+   },
+   {
+    "site": "dc_n",
+    "actor": "Compute",
+    "bus": "N",
+    "connection_mw": 60
+   },
+   {
+    "site": "dc_s",
+    "actor": "Compute",
+    "bus": "S",
+    "connection_mw": 60
+   }
+  ],
+  "RAGNAROK_SimDemands": [
+   {
+    "demand": "town_use",
+    "site": "town",
+    "use": "homes",
+    "annual_mwh": 876000,
+    "shape": "flat"
+   },
+   {
+    "demand": "city_use",
+    "site": "city",
+    "use": "homes",
+    "annual_mwh": 1095000,
+    "shape": "homes"
+   },
+   {
+    "demand": "service",
+    "site": "dc_s",
+    "use": "service",
+    "annual_mwh": 175200,
+    "shape": "flat"
+   },
+   {
+    "demand": "training",
+    "site": "dc_s",
+    "use": "training",
+    "annual_mwh": 350400,
+    "shape": "flat",
+    "move_share": 1
+   }
+  ],
+  "RAGNAROK_SimShapes": [
+   {
+    "snapshot": "2030-01-01 00:00",
+    "flat": 1,
+    "homes": 0.8
+   },
+   {
+    "snapshot": "2030-01-01 12:00",
+    "flat": 1,
+    "homes": 1.2
+   },
+   {
+    "snapshot": "2030-01-02 00:00",
+    "flat": 1,
+    "homes": 0.8
+   },
+   {
+    "snapshot": "2030-01-02 12:00",
+    "flat": 1,
+    "homes": 1.2
+   }
+  ],
+  "RAGNAROK_SimMoves": [
+   {
+    "demand": "training",
+    "to_site": "dc_n",
+    "max_mw": 40,
+    "cost": 5,
+    "factor": 1
+   }
+  ],
+  "RAGNAROK_SimProjects": [
+   {
+    "project": "wind_n",
+    "actor": "entrant",
+    "carrier": "wind",
+    "bus": "N",
+    "max_mw": 50,
+    "capex": 2000000,
+    "connection_cost": 0,
+    "fixed_cost": 20000,
+    "variable_cost": 0,
+    "availability": 0.45,
+    "lead_years": 2,
+    "life_years": 20,
+    "finance": "plain"
+   },
+   {
+    "project": "wind_s",
+    "actor": "entrant",
+    "carrier": "wind",
+    "bus": "S",
+    "max_mw": 50,
+    "capex": 2000000,
+    "connection_cost": 0,
+    "fixed_cost": 20000,
+    "variable_cost": 0,
+    "availability": 0.4,
+    "lead_years": 2,
+    "life_years": 20,
+    "finance": "plain"
+   }
+  ],
+  "RAGNAROK_SimFinance": [
+   {
+    "finance": "plain",
+    "base_rate": 0.05,
+    "spread": 0,
+    "max_debt_share": 0,
+    "dscr": 1.3,
+    "tenor_years": 10,
+    "equity_return": 0.05,
+    "tax_rate": 0,
+    "terms": "real"
+   }
+  ],
+  "RAGNAROK_SimContracts": [
+   {
+    "contract": "homes_tariff",
+    "kind": "tariff",
+    "seller": "Kepco",
+    "buyer": "Homes",
+    "price": 70,
+    "price_unit": "currency/MWh"
+   }
+  ],
+  "RAGNAROK_SimMarket": [
+   {
+    "name": "price_rule",
+    "value": "uniform"
+   },
+   {
+    "name": "constrained_on",
+    "value": "cost"
+   },
+   {
+    "name": "constrained_off",
+    "value": "lost_margin"
+   },
+   {
+    "name": "buyer",
+    "value": "Kepco"
+   }
+  ]
+ },
+ "state": {
+  "state_assets": [
+   {
+    "asset": "coal",
+    "component": "generators",
+    "actor": "GenA",
+    "status": "running",
+    "mw": 300
+   },
+   {
+    "asset": "gas1",
+    "component": "generators",
+    "actor": "GenB",
+    "status": "running",
+    "mw": 200
+   },
+   {
+    "asset": "gas2",
+    "component": "generators",
+    "actor": "GenA",
+    "status": "running",
+    "mw": 100
+   }
+  ],
+  "state_accounts": [
+   {
+    "actor": "Kepco",
+    "account": "cash",
+    "value": 0
+   },
+   {
+    "actor": "Kepco",
+    "account": "debt",
+    "value": 100000
+   }
+  ]
+ },
+ "seen_months": [
+  {
+   "actor": "GenA",
+   "name": "margin",
+   "item": "coal",
+   "time": "2029-04",
+   "value": 10,
+   "unit": "currency/MWh"
+  },
+  {
+   "actor": "GenA",
+   "name": "margin",
+   "item": "coal",
+   "time": "2029-07",
+   "value": 40,
+   "unit": "currency/MWh"
+  }
+ ],
+ "answers": {
+  "uniform": {
+   "load_mw": {
+    "day1": {
+     "night": {
+      "N": 100,
+      "S": 160
+     },
+     "day": {
+      "N": 100,
+      "S": 210
+     }
+    },
+    "day2": {
+     "night": {
+      "N": 100,
+      "S": 160
+     },
+     "day": {
+      "N": 100,
+      "S": 210
+     }
+    }
+   },
+   "market_mw": {
+    "day1": {
+     "night": {
+      "coal": 260,
+      "gas1": 0,
+      "gas2": 0
+     },
+     "day": {
+      "coal": 300,
+      "gas1": 10,
+      "gas2": 0
+     }
+    }
+   },
+   "mw": {
+    "day1": {
+     "night": {
+      "coal": 200,
+      "gas1": 60,
+      "gas2": 0
+     },
+     "day": {
+      "coal": 200,
+      "gas1": 110,
+      "gas2": 0
+     }
+    },
+    "day2": {
+     "night": {
+      "coal": 200,
+      "gas1": 60,
+      "gas2": 0
+     },
+     "day": {
+      "coal": 200,
+      "gas1": 110,
+      "gas2": 0
+     }
+    }
+   },
+   "price": {
+    "day1": {
+     "night": {
+      "N": 40,
+      "S": 40
+     },
+     "day": {
+      "N": 80,
+      "S": 80
+     }
+    },
+    "day2": {
+     "night": {
+      "N": 40,
+      "S": 40
+     },
+     "day": {
+      "N": 80,
+      "S": 80
+     }
+    }
+   },
+   "training_site": {
+    "day1": "dc_s",
+    "day2": "dc_s"
+   },
+   "ledger_day1": [
+    {
+     "payer": "Kepco",
+     "receiver": "GenA",
+     "reason": "energy",
+     "subject": "coal",
+     "amount": 288000
+    },
+    {
+     "payer": "Kepco",
+     "receiver": "GenA",
+     "reason": "constrained_off",
+     "subject": "coal",
+     "amount": 48000
+    },
+    {
+     "payer": "Kepco",
+     "receiver": "GenB",
+     "reason": "energy",
+     "subject": "gas1",
+     "amount": 9600
+    },
+    {
+     "payer": "Kepco",
+     "receiver": "GenB",
+     "reason": "constrained_on",
+     "subject": "gas1",
+     "amount": 153600
+    },
+    {
+     "payer": "Homes",
+     "receiver": "Kepco",
+     "reason": "tariff",
+     "subject": "homes_tariff",
+     "amount": 378000
+    },
+    {
+     "payer": "Compute",
+     "receiver": "Kepco",
+     "reason": "energy",
+     "subject": "service",
+     "amount": 28800
+    },
+    {
+     "payer": "Compute",
+     "receiver": "Kepco",
+     "reason": "energy",
+     "subject": "training",
+     "amount": 57600
+    },
+    {
+     "payer": "GenA",
+     "receiver": "outside",
+     "reason": "fuel",
+     "subject": "coal",
+     "amount": 192000
+    },
+    {
+     "payer": "GenB",
+     "receiver": "outside",
+     "reason": "fuel",
+     "subject": "gas1",
+     "amount": 163200
+    }
+   ],
+   "result_day1": {
+    "GenA": 144000,
+    "GenB": 0,
+    "Kepco": -34800,
+    "Compute": -86400,
+    "Homes": -378000,
+    "outside": 355200
+   },
+   "kepco_debt_after_day1": 134800,
+   "build": "wind_n"
+  },
+  "zonal": {
+   "load_mw": {
+    "day1": {
+     "night": {
+      "N": 100,
+      "S": 160
+     },
+     "day": {
+      "N": 100,
+      "S": 210
+     }
+    },
+    "day2": {
+     "night": {
+      "N": 140,
+      "S": 120
+     },
+     "day": {
+      "N": 140,
+      "S": 170
+     }
+    }
+   },
+   "mw": {
+    "day1": {
+     "night": {
+      "coal": 200,
+      "gas1": 60,
+      "gas2": 0
+     },
+     "day": {
+      "coal": 200,
+      "gas1": 110,
+      "gas2": 0
+     }
+    },
+    "day2": {
+     "night": {
+      "coal": 240,
+      "gas1": 20,
+      "gas2": 0
+     },
+     "day": {
+      "coal": 240,
+      "gas1": 70,
+      "gas2": 0
+     }
+    }
+   },
+   "price": {
+    "day1": {
+     "night": {
+      "N": 40,
+      "S": 80
+     },
+     "day": {
+      "N": 40,
+      "S": 80
+     }
+    },
+    "day2": {
+     "night": {
+      "N": 40,
+      "S": 80
+     },
+     "day": {
+      "N": 40,
+      "S": 80
+     }
+    }
+   },
+   "training_site": {
+    "day1": "dc_s",
+    "day2": "dc_n"
+   },
+   "result_day2": {
+    "GenA": 0,
+    "GenB": 0,
+    "Kepco": 138000,
+    "Compute": -81600,
+    "Homes": -378000,
+    "outside": 321600
+   },
+   "build": "wind_s"
+  },
+  "needed_price": {
+   "wind_n": 45.785,
+   "wind_s": 51.508
+  },
+  "outage_month": {
+   "coal": 4
+  }
+ }
+}

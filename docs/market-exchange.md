@@ -1,0 +1,477 @@
+# Ragnarok과 전력 팩이 주고받는 표
+
+[시장 시뮬레이션 구상](market-simulation-concept.md)의 0가 단계. 표의 정의는 [tables.json](market-exchange/tables.json)이 원본이고, 아래 표는 `scripts/gen_market_exchange_doc.py`가 거기서 만든다. 예시는 [two_regions.json](market-exchange/two_regions.json)이다. 아직 이 표를 읽는 프로그램은 없다.
+
+## 1. 원칙
+
+- **숫자는 Ragnarok에만 있다.** 팩은 표를 mago의 형식으로 옮기고 답을 표로 되돌린다. mago는 전력도 이 표도 모른다.
+- **한 번 부르는 것이 한 차례다.** 팩은 아무것도 기억하지 않는다. 같은 표를 넣으면 같은 답이 나온다.
+- **주체는 자기가 볼 수 있는 것만 본다.** `seen`에 없는 값은 규칙에 쓸 수 없다. 남의 비용이나 내일의 실제 수요가 새지 않게 하는 곳이다.
+- **비어 있으면 지어내지 않는다.** 규칙에 필요한 값이 없으면 멈추고 어느 표의 어느 줄인지 말한다.
+- **주체의 유형, 규칙, 정책 수단은 표의 값이다.** 새 유형을 더할 때 표의 모양은 바뀌지 않는다.
+- PyPSA의 표(`generators`, `buses`, `lines` 등)와 이미 있는 표(`RAGNAROK_FuelContracts` 등)는 그대로 쓴다. 같은 값을 두 곳에 적지 않는다.
+
+## 2. 오가는 순서
+
+> LT(매년) → PASA → MT(매월) → PASA → ST(매일: 하루 전 시장, 필요하면 당일 조정, 정산)
+
+| 차례 | 묻는 때 | `decisions`의 `kind` | Ragnarok이 답을 받아 하는 일 |
+|---|---|---|---|
+| LT | 해마다 한 번 | `build`, `retire`, `annual_demand`, `open_site`, `close_site`, `sign`, `expand_line` | `state_assets`를 고치고, 준공을 처리하고, PASA로 확인 |
+| MT | 달마다 한 번 | `outage`, `monthly_demand`, `monthly_fuel` | 정비를 넣고 PASA로 다시 확인 |
+| ST | 날마다 한 번 | `demand`, `offer`, `sell_reduction` | 모선별로 합쳐 PyPSA로 급전, 가격과 정산 계산, 상태 저장 |
+
+PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, 용량 확보)는 시장운영자의 결정이다. 같은 차례를 시장운영자에게만 한 번 더 묻는다. 반복해서 균형을 찾지는 않는다.
+
+**하루(ST) 한 차례**
+
+1. Ragnarok이 `step`, 상태, `seen`을 넘긴다. `seen`에는 어제까지의 가격, 자기 손익, 내일 예측이 들어 있다.
+2. 팩이 `decisions`와 바뀐 `state_memory`를 돌려준다.
+3. Ragnarok이 답을 검사한다(4절). 수요를 모선별로 더한다. 회사와 용도는 PyPSA로 넘어가지 않는다.
+4. PyPSA가 급전을 푼다. 제도가 `uniform`이면 송전 한계를 뺀 것과 넣은 것을 각각 푼다.
+5. Ragnarok이 `RAGNAROK_SimMarket`의 규칙으로 가격을 정하고 `ledger`를 쓴다.
+6. 상태를 저장하고 다음 날로 간다.
+
+매일 넘기는 것은 그 차례에 필요한 표뿐이다. 시간별 자료 전체는 실행을 시작할 때 한 번만 넘긴다.
+
+### `seen`의 이름
+
+| 이름 | `item` | 볼 수 있는 주체 |
+|---|---|---|
+| `price` | 모선. 전국 하나면 비운다 | `all` |
+| `load_forecast`, `availability_forecast` | 모선, 발전기 | `all` |
+| `margin` | 설비 | 소유자. 단위 통화/MWh 또는 통화/MW/년 |
+| `output`, `constrained_mwh` | 설비 | 소유자 |
+| `needed_price` | 프로젝트 | 그 프로젝트를 지을 수 있는 주체 |
+| `expected_price` | 프로젝트. 준공할 해의 값 | 그 프로젝트를 지을 수 있는 주체 |
+| `under_construction` | carrier. 짓고 있는 MW | `all` |
+| `capacity_short` | 지역. PASA의 부족 MW | 시장운영자. 공개로 바꿀 수 있다 |
+| `base_demand` | 수요. 움직이기 전의 시간별 MW | 소유자 |
+
+이름은 더할 수 있다. 규칙이 묻는 이름이 `seen`에 없으면 멈춘다.
+
+### 시장 제도(`RAGNAROK_SimMarket`)의 이름
+
+| 이름 | 값 |
+|---|---|
+| `price_rule` | `uniform`: 송전 한계를 빼고 정한 전국 하나의 가격. `zonal`: 모선별 가격 |
+| `offer_rule` | `cost`: 평가된 비용으로 급전. `offer`: `offer` 결정의 가격으로 급전 |
+| `constrained_on` | 제약 때문에 더 낸 전력의 정산. `cost`, `price`, `none` |
+| `constrained_off` | 제약 때문에 못 낸 전력의 정산. `lost_margin`, `none` |
+| `buyer` | 전력을 사서 파는 주체 |
+
+계약이 없는 주체는 시장 가격으로 산다. `tariff` 계약이 있으면 그 가격으로 산다.
+
+## 3. 표
+
+<!-- tables:start -->
+
+### 사용자가 넣는 표 (프로젝트에 저장)
+
+#### `RAGNAROK_SimActors`
+
+한 줄: 결정하는 주체 하나. 키: `actor`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `actor` | - | 예 | 이름. `generators.owner` 같은 소유자 열의 값과 같다 |
+| `type` | - | 예 | 유형: 발전사, 신규 사업자, 수요 기업, 송전, 판매, 시장운영자, 정부, 금융기관, 소비자. 사용자가 더할 수 있다 |
+| `parent` | - |  | 모회사인 주체. 장부를 합칠 때 쓴다 |
+| `number` | - |  | 이 줄이 대신하는 실제 회사 수. 비우면 1 |
+
+#### `RAGNAROK_SimRules`
+
+한 줄: 한 주체(유형)의 한 결정을 어떤 규칙으로 하는지. 키: `applies_to`, `stage`, `decision`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `applies_to` | - | 예 | 주체 이름이나 유형. 이름이 유형보다 앞선다 |
+| `stage` | - | 예 | `LT`, `MT`, `ST` |
+| `decision` | - | 예 | 결정의 종류. 아래 결정 목록의 `kind` |
+| `rule` | - | 예 | 팩의 규칙 이름 |
+| `order` | - |  | 먼저 결정하는 순서. 작은 수가 먼저. 같거나 비면 서로의 이번 결정을 모른다 |
+| `active` | - |  | 끄면 결정하지 않는다. 비우면 켬 |
+
+#### `RAGNAROK_SimRuleValues`
+
+한 줄: 규칙이 쓰는 값 하나. 키: `applies_to`, `decision`, `name`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `applies_to` | - | 예 | `RAGNAROK_SimRules`와 같다 |
+| `decision` | - | 예 | 결정의 종류 |
+| `name` | - | 예 | 규칙이 묻는 값의 이름 |
+| `value` | unit 열 | 예 | 값 |
+| `unit` | - | 예 | 단위 |
+| `source` | - |  | 공식자료, 실제사례, 가정, 계산과 출처 |
+
+#### `RAGNAROK_SimSites`
+
+한 줄: 한 회사의 한 장소. 키: `site`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `site` | - | 예 | 이름 |
+| `actor` | - | 예 | 소유한 주체 |
+| `bus` | - | 예 | 모선 |
+| `capacity_mw` | MW |  | 설비 용량. 비우면 한도 없음 |
+| `connection_mw` | MW |  | 접속 용량. 비우면 한도 없음 |
+| `open_year` | 년 |  | 이해부터 있다 |
+| `close_year` | 년 |  | 이해부터 없다 |
+
+#### `RAGNAROK_SimDemands`
+
+한 줄: 한 사업장의 한 용도. 키: `demand`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `demand` | - | 예 | 이름 |
+| `site` | - | 예 | 원래 있는 사업장 |
+| `use` | - | 예 | 용도 |
+| `annual_mwh` | MWh/년 | 예 | 첫해의 연간 사용량 |
+| `shape` | - | 예 | `RAGNAROK_SimShapes`의 열 이름 |
+| `move_share` | 0-1 |  | 옮길 수 있는 몫. 비우면 0 |
+| `shift_hours` | h |  | 늦추거나 당길 수 있는 시간. 비우면 0 |
+| `shift_cost` | 통화/MWh |  | 시간을 옮기는 비용. 비우면 0 |
+
+#### `RAGNAROK_SimShapes`
+
+한 줄: 한 시각의 용도별 모양 (시계열: `snapshot`과 모양마다 한 열). 키: `snapshot`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `snapshot` | - | 예 | 시각 |
+| `<shape>` | - | 예 | 평균이 1이 되도록 나눠 쓰는 상대값. MW = 연간 사용량 / 연간 시간 x 모양 / 연평균 모양 |
+
+#### `RAGNAROK_SimMoves`
+
+한 줄: 한 수요를 옮길 수 있는 다른 사업장. 키: `demand`, `to_site`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `demand` | - | 예 | 수요 |
+| `to_site` | - | 예 | 같은 주체의 다른 사업장 |
+| `max_mw` | MW | 예 | 한 시각에 옮길 수 있는 최대 |
+| `cost` | 통화/MWh |  | 옮기는 비용. 비우면 0 |
+| `factor` | MWh/MWh |  | 그곳에서 드는 전력. 비우면 1 |
+
+#### `RAGNAROK_SimProjects`
+
+한 줄: 지을 수 있는 후보 프로젝트 하나. 키: `project`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `project` | - | 예 | 이름. 지으면 발전기 이름이 된다 |
+| `actor` | - |  | 지을 수 있는 주체나 유형. 비우면 모두 |
+| `carrier` | - | 예 | PyPSA의 carrier |
+| `bus` | - | 예 | 모선 |
+| `max_mw` | MW | 예 | 가장 크게 지을 수 있는 용량 |
+| `capex` | 통화/MW | 예 | 투자비. 접속비는 넣지 않는다 |
+| `connection_cost` | 통화/MW |  | 사업자가 내는 접속설비. 비우면 0 |
+| `fixed_cost` | 통화/MW/년 | 예 | 고정 운영비 |
+| `variable_cost` | 통화/MWh | 예 | 변동비 |
+| `availability` | 0-1 |  | 고정 이용 가능률 |
+| `availability_like` | - |  | 이 발전기의 시간별 `p_max_pu`를 쓴다 |
+| `lead_years` | 년 | 예 | 결정에서 가동까지 |
+| `life_years` | 년 | 예 | 사업 수명 |
+| `finance` | - | 예 | `RAGNAROK_SimFinance`의 이름 |
+
+#### `RAGNAROK_SimFinance`
+
+한 줄: 자금 조건 하나. 키: `finance`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `finance` | - | 예 | 이름 |
+| `base_rate` | 0-1 | 예 | 기준금리 |
+| `spread` | 0-1 | 예 | 가산금리 |
+| `max_debt_share` | 0-1 | 예 | 최대 부채비율 |
+| `dscr` | - | 예 | 원리금 상환 능력 비율 |
+| `tenor_years` | 년 | 예 | 대출 만기 |
+| `equity_return` | 0-1 | 예 | 자기자본 요구수익률 |
+| `tax_rate` | 0-1 | 예 | 세율 |
+| `terms` | - | 예 | `real` 또는 `nominal` |
+
+#### `RAGNAROK_SimContracts`
+
+한 줄: 계약 하나. 키: `contract`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `contract` | - | 예 | 이름 |
+| `kind` | - | 예 | `tariff`, `ppa`, `cfd`, `capacity`, `reduction` |
+| `seller` | - | 예 | 파는 주체 |
+| `buyer` | - | 예 | 사는 주체나 유형 |
+| `subject` | - |  | 발전기, 프로젝트, 수요. 비우면 전부 |
+| `price` | price_unit 열 | 예 | 가격 |
+| `price_unit` | - | 예 | `통화/MWh` 또는 `통화/MW/년` |
+| `quantity` | quantity_unit 열 |  | 물량. 비우면 실제 양 |
+| `quantity_unit` | - |  | `MW`, `MWh/년` |
+| `from_year` | 년 |  | 시작 |
+| `to_year` | 년 |  | 마지막 해 |
+
+#### `RAGNAROK_SimPolicies`
+
+한 줄: 정책 묶음 하나의 한 수단. 키: `policy`, `instrument`, `applies_to`, `from_year`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `policy` | - | 예 | 정책 묶음 이름. 실행 설정에서 하나를 고른다 |
+| `instrument` | - | 예 | `investment_subsidy`, `interest_support`, `guarantee`, `carbon_price` 등 |
+| `applies_to` | - | 예 | carrier, 주체, 프로젝트, 또는 `all` |
+| `value` | unit 열 | 예 | 값 |
+| `unit` | - | 예 | 단위 |
+| `from_year` | 년 |  | 시작 |
+| `to_year` | 년 |  | 마지막 해 |
+| `source` | - |  | 출처 |
+
+#### `RAGNAROK_SimMarket`
+
+한 줄: 시장 제도의 한 항목. 키: `name`, `from_date`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `name` | - | 예 | 항목. 아래 제도 목록 |
+| `value` | unit 열 | 예 | 값이나 방식의 이름 |
+| `unit` | - |  | 단위 |
+| `from_date` | - |  | 이날부터. 비우면 처음부터 |
+| `source` | - |  | 출처 |
+
+### 상태 (Ragnarok이 보관하고 차례마다 넘김)
+
+#### `state_assets`
+
+한 줄: 설비 하나의 지금 상태. 키: `asset`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `asset` | - | 예 | 발전기, 저장, 선로, 짓는 프로젝트 |
+| `component` | - | 예 | PyPSA 표 이름 |
+| `actor` | - | 예 | 소유자 |
+| `status` | - | 예 | `waiting`(접속 대기), `building`, `running`, `mothballed`, `retired` |
+| `mw` | MW | 예 | 용량 |
+| `decided_year` | 년 |  | 결정한 해 |
+| `online_year` | 년 |  | 가동하는 해 |
+| `retire_year` | 년 |  | 폐지하는 해 |
+
+#### `state_accounts`
+
+한 줄: 한 주체의 한 잔고. 키: `actor`, `account`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `actor` | - | 예 | 주체 |
+| `account` | - | 예 | `cash`, `debt`, `guarantee` 등 |
+| `value` | 통화 | 예 | 잔고 |
+
+#### `state_loans`
+
+한 줄: 대출 하나. 키: `loan`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `loan` | - | 예 | 이름 |
+| `borrower` | - | 예 | 빌린 주체 |
+| `lender` | - | 예 | 빌려준 주체 |
+| `asset` | - |  | 사업 |
+| `balance` | 통화 | 예 | 남은 원금 |
+| `rate` | 0-1 | 예 | 금리 |
+| `end_year` | 년 | 예 | 만기 |
+
+#### `state_balances`
+
+한 줄: 올해 의무나 한도의 남은 양. 키: `contract`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `contract` | - | 예 | 계약, 예산, 배출권의 이름 |
+| `actor` | - | 예 | 의무가 있는 주체 |
+| `left` | unit 열 | 예 | 남은 양 |
+| `unit` | - | 예 | 단위 |
+| `until` | - | 예 | 마감 |
+
+#### `state_memory`
+
+한 줄: 한 주체의 한 규칙이 기억하는 값 하나. 키: `actor`, `decision`, `name`, `item`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `actor` | - | 예 | 주체 |
+| `decision` | - | 예 | 결정의 종류 |
+| `name` | - | 예 | 기억의 이름 |
+| `item` | - |  | 설비, 사업장 등. 하나뿐이면 비운다 |
+| `value` | - | 예 | 값. Ragnarok은 뜻을 모르고 그대로 보관했다가 돌려준다 |
+
+#### `state_operation`
+
+한 줄: 하루가 끝난 때의 운전 상태 하나. 키: `asset`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `asset` | - | 예 | 발전기나 저장 |
+| `on` | 0/1 |  | 켜져 있나 |
+| `hours` | h |  | 그 상태로 있은 시간 |
+| `mw` | MW |  | 마지막 출력 |
+| `mwh` | MWh |  | 저장량 |
+
+### Ragnarok이 묻는 표
+
+#### `step`
+
+한 줄: 이번에 정할 것 (한 줄). 키: `step`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `step` | - | 예 | 차례 번호. 답에 그대로 적는다 |
+| `stage` | - | 예 | `LT`, `MT`, `ST` |
+| `start` | - | 예 | 첫 시각 |
+| `end` | - | 예 | 마지막 시각 |
+| `run` | - | 예 | 실행 이름 |
+| `policy` | - |  | 정책 묶음 |
+| `seed` | - | 예 | 난수 시작값. 실행의 값과 차례 번호로 정해진다 |
+
+#### `seen`
+
+한 줄: 한 주체가 볼 수 있는 값 하나. 키: `actor`, `name`, `item`, `time`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `actor` | - | 예 | 보는 주체. `all`이면 공개 정보 |
+| `name` | - | 예 | 값의 이름. 아래 목록 |
+| `item` | - |  | 설비, 프로젝트, 모선, 수요 |
+| `time` | - |  | 해, 달, 시각 |
+| `value` | unit 열 | 예 | 값 |
+| `unit` | - | 예 | 단위 |
+
+### 팩이 답하는 표
+
+#### `decisions`
+
+한 줄: 결정 하나. 키: `step`, `actor`, `kind`, `subject`, `place`, `time`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `step` | - | 예 | 물은 차례 번호 |
+| `actor` | - | 예 | 결정한 주체 |
+| `kind` | - | 예 | 결정의 종류. 아래 목록 |
+| `subject` | - | 예 | 설비, 프로젝트, 수요, 계약 |
+| `place` | - |  | 사업장이나 모선 |
+| `time` | - |  | 시각, 달, 해 |
+| `quantity` | unit 열 | 예 | 양 |
+| `unit` | - | 예 | 단위 |
+| `price` | 통화/MWh |  | 입찰 가격 |
+| `reason` | - |  | 규칙에 적힌 이유 |
+
+### Ragnarok이 남기는 결과
+
+#### `dispatch`
+
+한 줄: 한 설비의 한 시각. 키: `asset`, `snapshot`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `asset` | - | 예 | 설비 |
+| `snapshot` | - | 예 | 시각 |
+| `market_mw` | MW | 예 | 제약 없이 정한 양 |
+| `mw` | MW | 예 | 제약을 넣고 실제로 낸 양 |
+| `available_mw` | MW | 예 | 낼 수 있던 양 |
+
+#### `prices`
+
+한 줄: 한 가격의 한 시각. 키: `name`, `place`, `snapshot`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `name` | - | 예 | `smp`, `zone`, `reserve`, `capacity` |
+| `place` | - |  | 모선이나 지역. 전국 하나면 비운다 |
+| `snapshot` | - | 예 | 시각 |
+| `value` | 통화/MWh | 예 | 가격 |
+
+#### `ledger`
+
+한 줄: 돈이 한 번 옮겨 간 것. 키: `time`, `payer`, `receiver`, `reason`, `subject`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `time` | - | 예 | 날짜나 해 |
+| `payer` | - | 예 | 낸 주체 |
+| `receiver` | - | 예 | 받은 주체 |
+| `reason` | - | 예 | 이유 |
+| `subject` | - |  | 설비, 수요, 계약, 대출 |
+| `amount` | 통화 | 예 | 0 이상 |
+| `quantity` | unit 열 |  | 근거가 된 양 |
+| `unit` | - |  | 단위 |
+
+<!-- tables:end -->
+
+## 4. Ragnarok이 답을 검사하는 것
+
+하나라도 어기면 고쳐 쓰지 않고 멈추며, 어느 주체의 어느 결정인지 말한다.
+
+- `step`이 물은 번호와 같고, 결정한 주체가 그 설비나 수요의 소유자다.
+- 옮긴 수요는 같은 회사 안에 있고 `RAGNAROK_SimMoves`에 있는 짝이며 `max_mw`를 넘지 않는다.
+- 옮긴 뒤에도 용도마다 필요한 전력량이 채워진다. 줄인 것은 줄였다고 적힌 경우만 빠진다.
+- 사업장의 수요 합이 접속 용량과 설비 용량 안에 있다.
+- 같은 프로젝트를 `max_mw`보다 많이 짓지 않는다. 짓고 있는 것까지 센다.
+- `ledger`의 모든 줄에 낸 주체와 받은 주체가 있다. 그래서 합은 저절로 0이다. 모델 밖(연료 공급자, 건설사)은 `outside`로 적는다.
+
+## 5. mago의 무엇이 되나
+
+| 이 표 | mago의 형식 |
+|---|---|
+| `RAGNAROK_SimActors`, 설비, 수요, 사업장 | `dimensions`가 읽는 표 |
+| `RAGNAROK_SimRules` | `agents`의 줄. `order`는 `level` |
+| 규칙의 내용 | 팩에 있는 `rules`: `inputs`, `params`, `let`, `outputs`, `reasons` |
+| `RAGNAROK_SimRuleValues` | `params` |
+| `seen` | 규칙의 `inputs`를 주는 변수의 자료 |
+| `state_memory` | `memory`의 첫 값. 바뀐 값은 `outputs`로도 내보내 답에 넣는다 |
+| `step.start`, `step.end` | `time` |
+| `decisions` | 결정 변수(`"type": "decision"`)의 값과 `reasons` |
+
+**확인한 것 (2026-12-23, Ragnarok에 설치된 mago).** 기억의 첫 값을 표로 넣고, 결정과 바뀐 기억을 표로 돌려받았다. 5를 기억하던 판매자가 어제 팔렸으면 7, 1을 기억하던 판매자가 못 팔았으면 0을 내고 기억했다. 엔진을 고칠 필요가 없다. 규칙 하나를 주체 30개로 돌리면 한 번에 0.04초, 300개로 돌리면 0.14초였다. 규칙이 많고 시각이 24개일 때는 재지 않았다.
+
+팩이 이 표를 어떤 파일과 이름의 기능으로 받을지는 mago 쪽(Mago Central)이 정한다.
+
+## 6. 가상 예시: 두 지역, 이틀
+
+N에 석탄(300 MW, 40), S에 가스(200 MW, 80)와 가스(100 MW, 100)가 있다. 괄호 안은 통화/MWh다. 두 지역 사이는 100 MW다. 수요는 N 100, S 밤 160과 낮 210 MW다. S의 수요 가운데 40 MW는 데이터센터 회사의 학습 작업이고, 같은 회사의 N 사업장으로 5 통화/MWh에 옮길 수 있다. 밤과 낮은 12시간씩이다.
+
+제도만 바꿔 두 번 푼다.
+
+| | 전국 하나의 가격 | 지역별 가격 |
+|---|---|---|
+| 첫날 급전 (밤 / 낮) | 석탄 200 / 200, 가스 60 / 110 | 같음 |
+| 첫날 가격 | 40 / 80 | N 40, S 80 |
+| 둘째 날 학습 작업 | S에 남는다. 가격 차이가 없다 | N으로 간다. 40 싸고 5가 든다 |
+| 둘째 날 급전 | 같음 | 석탄 240 / 240, 가스 20 / 70 |
+| 신규 풍력의 입지 | N. 바람이 좋다 (필요단가 45.8, 받는 값 60) | S. 필요단가 51.5, 받는 값 80. N은 40이라 안 맞는다 |
+
+**첫날의 돈 (전국 하나의 가격).** 석탄은 시장에서 밤 260, 낮 300 MW로 정해졌지만 송전 때문에 200만 냈다.
+
+| 주체 | 받은 돈 | 낸 돈 | 남은 돈 |
+|---|---|---|---|
+| GenA | 336,000 (전력 288,000, 못 낸 몫 48,000) | 연료 192,000 | 144,000 |
+| GenB | 163,200 (전력 9,600, 제약으로 더 낸 몫 153,600) | 연료 163,200 | 0 |
+| Kepco | 요금 378,000, 데이터센터 86,400 | 499,200 | −34,800. 차입이 100,000에서 134,800이 된다 |
+| 데이터센터 회사 | 0 | 86,400 | −86,400 |
+| 가정 | 0 | 378,000 | −378,000 |
+| 모델 밖 | 355,200 | 0 | 355,200 |
+| 합 | | | 0 |
+
+이 작은 예시에서도 입지 신호가 무엇을 하는지 보인다. 가격이 전국 하나면 새 풍력은 막힌 쪽(N)으로 가고 수요는 움직이지 않는다. 지역별 가격이면 둘 다 반대로 한다.
+
+`backend/tests/test_market_exchange_example.py`가 예시의 모든 줄이 3절의 표를 따르는지 보고, 급전과 가격을 PyPSA로 풀어 이 답과 맞춰 본다. 다섯 갈래는 모두 이 예시로 시험한다.
+
+예시에 없는 것: 저장설비, 기동정지, 연료 계약, 대출, 정책, 감축 판매, 사업장의 신설. 갈래마다 자기 것을 더한다.
+
+## 7. 갈래마다 쓰는 표
+
+| 갈래 | 읽는 표 | 쓰는 표 |
+|---|---|---|
+| 가. 시계와 상태 | 모두 | `step`, `seen`, 상태 |
+| 나. 하루 급전 | `decisions`, `RAGNAROK_SimMarket`, PyPSA의 표 | `dispatch`, `prices`, `state_operation` |
+| 다. 금융과 준공 | 프로젝트, 자금 조건, 정책, 계약 | `seen`의 `needed_price`, `state_assets`, `state_loans` |
+| 라. 정산과 장부 | `dispatch`, `prices`, 계약, 대출 | `ledger`, `state_accounts`, `state_balances` |
+| 마. 주체의 결정 (mago 쪽) | `step`, `seen`, 상태, 규칙 | `decisions`, `state_memory` |
+
+한 표를 두 갈래가 쓰지 않는다. `state_assets`는 다가 쓰고, 가는 저장하고 넘기기만 한다.
