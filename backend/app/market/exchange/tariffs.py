@@ -24,14 +24,18 @@ class Tariffs:
         for i, r in enumerate(tables.get(SHEET) or [], start=1):
             self._rows.setdefault(str(r["contract"]), []).append((i, r))
 
+    def _name(self, contract: str) -> str:
+        """The contract the rows are under: a signed offer is named after it, with who signed (``offer:actor``)."""
+        return contract if contract in self._rows else contract.rpartition(":")[0]
+
     def has(self, contract: str) -> bool:
-        return contract in self._rows
+        return self._name(contract) in self._rows
 
     def prices(self, contract: str, labels: list[str], year: int | None = None) -> np.ndarray:
         """Currency/MWh in every snapshot. ``year``: the year to take the price of, when the snapshots are those of another one."""
         out = np.full(len(labels), np.nan)
         times = [when(t) for t in labels]
-        for i, r in self._rows[contract]:
+        for i, r in self._rows[self._name(contract)]:
             where = f"{SHEET}, row {i}"
             price = number(SHEET, i, r, "price")
             first, last = number(SHEET, i, r, "from_year", blank=-np.inf), number(SHEET, i, r, "to_year", blank=np.inf)

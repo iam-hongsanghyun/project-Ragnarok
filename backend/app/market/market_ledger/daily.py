@@ -36,6 +36,7 @@ from ..exchange.market_names import choices
 from ..exchange.policy_reach import Certificates, acts_on
 from ..exchange.tariffs import Tariffs
 from .book import Book, accounts_after
+from .certificates import Obliged
 from .contracts import Contract, Covered, balances_after, in_force
 from .periods import Periods
 
@@ -114,6 +115,7 @@ class _Day:
         self.on_site: dict[int, tuple[Hours, list[Hours]]] = {}
         self.periodic: list[tuple[Contract, _Open]] = []
         self._certificates = Certificates(tables, step.get("policy"))
+        self.sold: dict[str, float] = {}  # MWh under tariffs, by seller
         self._prices = self._read_prices()
         self.uses = self._read_uses()
         self.supplies = self._read_supplies()
@@ -123,6 +125,10 @@ class _Day:
         if not self._certificates or s.is_reduction or not acts_on("rec_price", str(self._states[s.name]["component"])):
             return None
         return self._certificates.of(*self.covered.target(s.name, "rec_price"))
+
+    def generates(self, s: _Supply) -> bool:
+        """Whether an asset makes electricity: a generator, or a link. What storage gives back was made before."""
+        return str(self._states[s.name]["component"]) in ("generators", "links")
 
     def _slot(self, table: str, i: int, row: Row) -> int:
         slot = self.at.get(str(row["snapshot"]))
@@ -274,9 +280,12 @@ def settle(tables: Tables, step: Row) -> Tables:
     _run_periods(day, periods)
     _market(day, book)
     _certificates(day, book)
+    obliged = Obliged(tables, day.year)
+    if obliged:
+        _obligations(day, obliged)
     _moves(day, book)
     ledger = book.rows() + periods.ledger
-    return {"ledger": ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": balances_after(tables, contracts, day.year), **periods.state()}
+    return {"ledger": ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": balances_after(tables, contracts, day.year), **periods.state(), **obliged.state()}
 
 
 def _share(parts: list[Hours], taken: Hours) -> list[Hours]:
@@ -428,6 +437,7 @@ def _tariff(day: _Day, book: Book, c: Contract) -> None:
     for use, part in zip(uses, _share(need, taken)):
         mwh = float((part * day.hours).sum())
         book.pay(use.actor, c.seller, "tariff", c.name, mwh * c.price if prices is None else float((part * day.hours * prices).sum()), mwh)
+        day.sold[c.seller] = day.sold.get(c.seller, 0.0) + mwh
         if c.seller != day.pool:
             book.pay(c.seller, day.pool, "energy", c.name, float((part * day.hours * day.charged(use.bus)).sum()), mwh)
         use.open_mw = use.open_mw - part
@@ -527,6 +537,27 @@ def _certificates(day: _Day, book: Book) -> None:
         if (paid := day.certificates(s)) is not None:
             mwh = float((np.maximum(s.open_mw - s.cfd_mw, 0) * day.hours).sum())
             book.pay(paid[1], s.actor, "certificates", s.name, mwh * paid[0], mwh)
+
+
+def _obligations(day: _Day, obliged: Obliged) -> None:
+    """What the day adds to the obligations, and the certificates of its output. Energy under a ppa counts there, and under a cfd only as far as no ppa took it."""
+    def mwh(mw: Hours) -> float:
+        return float((np.maximum(mw, 0) * day.hours).sum()) * day.weight
+
+    for u in day.uses:
+        obliged.count("use", u.actor, mwh(u.total))
+    for seller, energy in day.sold.items():
+        obliged.count("sales", seller, energy * day.weight)
+    for s in day.supplies:
+        if s.is_reduction or not day.generates(s):
+            continue
+        plant, _ = day.covered.target(s.name, "rec_price")
+        obliged.count("generation", s.actor, mwh(s.actual), plant.carrier)
+        rest = np.maximum(s.open_mw, 0)
+        by_cfd = np.divide(np.minimum(s.cfd_mw, rest), s.cfd_mw, out=np.zeros(len(day.labels)), where=np.asarray(s.cfd_mw) > 0)
+        under = [(kind, buyer, mwh(mw * by_cfd if kind == "cfd" else mw)) for kind, buyer, mw in s.under]
+        paid = day.certificates(s)
+        obliged.issue(plant, mwh(rest - s.cfd_mw), under, paid[1] if paid else None)
 
 
 def _moves(day: _Day, book: Book) -> None:

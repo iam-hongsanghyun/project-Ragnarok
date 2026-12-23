@@ -97,6 +97,10 @@ PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 �
 | 정산 | `payment_rule` | - |  | 받아들여진 전력의 정산. 급전은 둘이 같다. `market_price`: 모두 시장 가격으로 정산. `as_offered`: 저마다 제시한 가격(`dispatch.offer_price`)으로 정산하고, 쓰는 쪽은 그 합을 사용량대로 나누어 낸다. `offer_rule`이 `offer`일 때만 쓴다. 비우면 `market_price`. |
 | 입찰 공개 | `offers_published` | - |  | 발전기들의 지난 입찰을 모두에게 보이는지. 그 차례의 날에 유효한 값을 쓴다. `yes`, `no`. 비우면 `no`. |
 | 입찰 공개 | `offers_published_after_days` | day |  | 입찰한 날부터 공개까지의 날수. 비우면 1(다음 날). |
+| PPA 맺기 | `ppa_price_rule` | - |  | 새 PPA의 가격을 판매자의 최저와 구매자의 최고 사이 어디에 둘지. `seller_lowest`: 판매자의 최저 가격. `buyer_highest`: 구매자의 최고 가격. `middle`: 둘의 가운데. `share`: 차이의 `ppa_seller_share`만큼 판매자에게. 없으면 짝을 맺지 않고 그렇게 적는다. |
+| PPA 맺기 | `ppa_seller_share` | 0-1 |  | 새 PPA의 이익 가운데 판매자의 몫. `ppa_price_rule`이 `share`면 꼭 정한다. |
+| 인증서 | `certificate_price_rule` | - |  | 인증서 가격을 정하는 방법. `RAGNAROK_SimObligations`나 `RAGNAROK_SimCertificates`에 행이 있으면 꼭 정한다. `stated`: `certificate_price`. `found`: 의무와 공급이 만나는 가격. 과징금 단가가 상한. 두 시트가 비어 있으면 쓰지 않는다. |
+| 인증서 | `certificate_price` | currency/certificate |  | 인증서 가격. `certificate_price_rule`이 `stated`면 꼭 정한다. `found`면 아직 찾은 가격이 없을 때 프로젝트가 예상하는 값. |
 | 예비력 | `reserve_in_market` | - |  | 제약 없는 계획에도 예비력을 넣을지. `yes`, `no`. 비우면 `no`. |
 | 예비력 | `reserve.requirementType` | - |  | 필요한 예비력을 정하는 방식. 다른 `reserve.<항목>`이 있으면 꼭 정한다. `fraction`: 수요의 몫. `largestUnit`: 가장 큰 발전기. `both`: 둘의 합. `fixed`: 정한 MW. |
 | 예비력 | `reserve.fraction` | 0-1 |  | 예비력으로 둘 수요의 몫. `requirementType`이 `fraction`이나 `both`면 꼭 정한다. |

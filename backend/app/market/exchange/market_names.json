@@ -4,6 +4,8 @@
   {"group": "price", "title": "Price", "meaning": "가격"},
   {"group": "payments", "title": "Payments", "meaning": "정산"},
   {"group": "offers", "title": "What companies see of offers", "meaning": "입찰 공개"},
+  {"group": "contracts", "title": "Contracts (PPA)", "meaning": "PPA 맺기"},
+  {"group": "certificates", "title": "Certificates (RPS)", "meaning": "인증서"},
   {"group": "reserve", "title": "Reserve", "meaning": "예비력"},
   {"group": "adequacy", "title": "Adequacy (PASA)", "meaning": "적정성"},
   {"group": "operator", "title": "Market operator", "meaning": "시장운영자"}
@@ -74,6 +76,18 @@
    "about": "Whether everyone sees past offers. The value in force on the day of the step counts.", "unstated": "no", "meaning": "발전기들의 지난 입찰을 모두에게 보이는지. 그 차례의 날에 유효한 값을 쓴다.", "blank": "비우면 `no`"},
   {"name": "offers_published_after_days", "group": "offers", "kind": "whole", "unit": "day", "least": 1,
    "about": "Days from an offer to its publication.", "unstated": "1, the next day", "meaning": "입찰한 날부터 공개까지의 날수.", "blank": "비우면 1(다음 날)"},
+
+  {"name": "ppa_price_rule", "group": "contracts", "kind": "choice", "unit": "-",
+   "about": "The price of a new PPA between the seller's lowest and the buyer's highest price.", "unstated": "no PPA is matched, and the request says so", "meaning": "새 PPA의 가격을 판매자의 최저와 구매자의 최고 사이 어디에 둘지.", "blank": "없으면 짝을 맺지 않고 그렇게 적는다",
+   "choices": [{"value": "seller_lowest", "about": "the seller's lowest price: the buyer has the whole gain", "meaning": "판매자의 최저 가격"}, {"value": "buyer_highest", "about": "the buyer's highest price: the seller has the whole gain", "meaning": "구매자의 최고 가격"}, {"value": "middle", "about": "the middle of the two", "meaning": "둘의 가운데"}, {"value": "share", "about": "ppa_seller_share of the difference goes to the seller", "meaning": "차이의 `ppa_seller_share`만큼 판매자에게"}]},
+  {"name": "ppa_seller_share", "group": "contracts", "kind": "number", "unit": "0-1", "least": 0, "most": 1, "when": "ppa_price_rule is share",
+   "about": "Share of the gain of a new PPA that the seller gets.", "meaning": "새 PPA의 이익 가운데 판매자의 몫. `ppa_price_rule`이 `share`면 꼭 정한다."},
+
+  {"name": "certificate_price_rule", "group": "certificates", "kind": "choice", "unit": "-",
+   "about": "Where the price of a certificate comes from. Needed once RAGNAROK_SimObligations or RAGNAROK_SimCertificates has rows.", "unstated": "the run stops where those sheets have rows", "meaning": "인증서 가격을 정하는 방법. `RAGNAROK_SimObligations`나 `RAGNAROK_SimCertificates`에 행이 있으면 꼭 정한다.", "blank": "두 시트가 비어 있으면 쓰지 않는다",
+   "choices": [{"value": "stated", "about": "certificate_price", "meaning": "`certificate_price`"}, {"value": "found", "about": "where the obligation meets the supply, with the penalty as the highest price", "meaning": "의무와 공급이 만나는 가격. 과징금 단가가 상한"}]},
+  {"name": "certificate_price", "group": "certificates", "kind": "number", "unit": "currency/certificate", "least": 0, "when": "certificate_price_rule is stated",
+   "about": "Price of a certificate. With the rule found: what a project expects in a year before any price was found.", "meaning": "인증서 가격. `certificate_price_rule`이 `stated`면 꼭 정한다. `found`면 아직 찾은 가격이 없을 때 프로젝트가 예상하는 값."},
 
   {"name": "reserve_in_market", "group": "reserve", "kind": "yesno", "unit": "-",
    "about": "Whether the market plan without the grid holds the reserve too.", "unstated": "no", "meaning": "제약 없는 계획에도 예비력을 넣을지.", "blank": "비우면 `no`"},

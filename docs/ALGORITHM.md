@@ -1697,6 +1697,7 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 | **Terms that agree with each other** `(spread, DSCR) = f(price, debt, tax, interest) of the project with that spread and DSCR` | assumption | No reference found: This is a way of solving, not a finding. A second point with a dearer loan could exist and is not looked for. |
 | **Public connection cost** `I = capex + (connection - C_pub) - subsidy` | definition | No reference found: It is bookkeeping: who pays an amount. |
 | **Income from certificates** `P = SMP + weight * REC` | practice | Kim, Y. 2015 (opened): States the revenue of renewable developers under the Korean RPS as REC price * multiplier + SMP (slide 7). |
+| **Income from the obligation (RPS)** `P = SMP + weight * p_c` | assumption | No reference found: It takes the last price for all later years and all certificates as sold. Neither is a forecast. |
 | **Carbon price in the variable cost** `v = variable cost + co2 * carbon price` | definition | No reference found: It is bookkeeping: a price times a quantity. |
 | **Present value of who pays** `V = sum(x_t / (1 + rho)^t)` | definition | No reference found: It is the definition of present value. The rate is an input. |
 | **Cost of a cheap loan** `C = sum(lent / (1 + rho)^tau) - sum(service / (1 + rho)^t)` | definition | No reference found: It is the present value of the loan's own payments. |

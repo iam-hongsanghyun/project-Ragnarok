@@ -276,6 +276,7 @@ class Sale:
     cfd: tuple[float, ...] = ()  # MWh/MW under a contract for difference
     cfd_price: tuple[float, ...] = ()  # its average price, as paid (currency/MWh)
     cfd_buyers: tuple[str, ...] = ()
+    ppa: tuple[float, ...] = ()  # MWh/MW of its own output that ppas take
 
 
 @dataclass(frozen=True)
@@ -301,6 +302,7 @@ def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[st
     named = str(chosen.row["value"]) if chosen else None
     mwh, money, capacity = [0.0] * life, [0.0] * life, [0.0] * life
     cfd, cfd_money = [0.0] * life, [0.0] * life
+    by_ppa = [0.0] * life
     used: list[str] = []
     buyers: list[str] = []
     by_hour: list[dict[str, Any]] | None = None
@@ -325,6 +327,7 @@ def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[st
                     mwh[t] += paid.mwh
                     money[t] += paid.mwh * paid.price
                     capacity[t] += paid.fixed
+                    by_ppa[t] += paid.taken
             if any(name in year for year in by_hour):
                 used.append(name)
             continue
@@ -350,15 +353,19 @@ def contracts_of(case: Case, energy: float, life: int, terms: str, rows: dict[st
                 if kind == "cfd":
                     cfd[t] += take
                     cfd_money[t] += take * per
+                else:
+                    by_ppa[t] += take
         if active:
             used.append(name)
             if kind == "cfd":
                 buyers.append(str(c.row["buyer"]))
     if by_hour is not None and energy and (over := [t for t in range(life) if mwh[t] > energy * (1 + 1e-9)]):
+        if any(cfd):
+            raise case.project.stop(f"{case.name} would sell the same energy under a ppa and a cfd ({', '.join(used)}). Keep one of them, or give both a quantity that fits its output")
         raise case.project.stop(f"{case.name} makes {energy:g} MWh per MW in {case.start + over[0]}, but its contracts ({', '.join(used)}) have it deliver {mwh[over[0]]:g}, the rest bought "
                                 "in the market. The finance of a plant that is short in the market is not worked out: state a smaller quantity or min_supply")
     return Sale(tuple(used), tuple(m / energy if energy else 0.0 for m in mwh), tuple(v / m if m else 0.0 for v, m in zip(money, mwh)), tuple(capacity),
-                tuple(cfd), tuple(v / m if m else 0.0 for v, m in zip(cfd_money, cfd)), tuple(dict.fromkeys(buyers)))
+                tuple(cfd), tuple(v / m if m else 0.0 for v, m in zip(cfd_money, cfd)), tuple(dict.fromkeys(buyers)), tuple(by_ppa))
 
 
 def _any_terms(case: Case, named: str | None, opened: set[str]) -> bool:
@@ -424,6 +431,9 @@ class Setup:
     rec_payer: str = OUTSIDE
     payer_rate: float | None = None  # discount rate of who pays (1/yr); None = not stated
     carbon_price: float = 0.0  # of the policy, in the variable cost (currency/t)
+    #: Income from certificates of the obligation (RPS) by operating year, per MWh that is paid for, at the expected price; empty = none (:mod:`.certificate_income`).
+    certificates: tuple[float, ...] = ()
+    certificate_free: float = 0.0  # the same for a MWh without a contract (currency/MWh)
     #: What the loan terms follow from; ``None`` = they are stated, or there is no loan.
     risk: Risk | None = None
 

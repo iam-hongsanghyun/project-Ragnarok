@@ -83,5 +83,24 @@ def finance_tables(contracts: list[Row], *, capex: float = 500_000, use: float =
                                   "availability_like": "sun", "lead_years": 0, "life_years": 20, "finance": "own"}],
         "RAGNAROK_SimFinance": [{"finance": "own", "base_rate": 0.03, "spread": 0, "max_debt_share": 0, "dscr": 1.2, "tenor_years": 10, "equity_return": 0.1, "tax_rate": 0, "terms": "real"}],
         "RAGNAROK_SimOutlooks": [{"applies_to": "all", "price": "stated", "sells": "available", "curtailment": "ignored", "building": "ignored"}],
-        "RAGNAROK_SimOutlookValues": [{"applies_to": "all", "year": 2030, "price": market}],
+        "RAGNAROK_SimOutlookValues": [{"applies_to": "all", "year": y, "price": market} for y in range(2030, 2037)],
     } | more
+
+
+def offer(**more: Any) -> Row:
+    return {"offer": "o", "seller": "Sun", "buyer": "Factory", "years": 20} | more
+
+
+def match_tables(offers: list[Row], *, tariff: float | None = 100.0, rule: str = "middle", contracts: list[Row] | None = None, **more: Any) -> Tables:
+    """The project, the factory with a supply tariff, and offers. The project's year is one day: 6 MWh per MW and day fit the use, 3.6 do not."""
+    rows = [*(contracts or [])]
+    if tariff is not None:
+        rows.append({"contract": "t", "kind": "tariff", "seller": "Retail", "buyer": "company", "price": tariff, "price_unit": "currency/MWh"})
+    tables = finance_tables(rows, **more)
+    tables["RAGNAROK_SimMarket"] = [*tables["RAGNAROK_SimMarket"], {"name": "ppa_price_rule", "value": rule}]
+    return tables | {"RAGNAROK_SimPpaOffers": offers}
+
+
+def standing(tables: Tables) -> Tables:
+    """The same plant when it stands already."""
+    return tables | {"state_assets": [{"asset": "pv", "component": "generators", "actor": "Sun", "status": "running", "mw": 100, "project": "pv", "online_year": 2025}]}

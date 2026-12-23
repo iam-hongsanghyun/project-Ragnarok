@@ -21,6 +21,7 @@ from .cashflow import (
     yearly_cost,
     yearly_cost_by_annuity,
 )
+from .certificate_income import Income
 from .formulas import used_by
 from .inputs import (
     HOURS,
@@ -68,7 +69,8 @@ class Finance:
 def _path(s: Setup, market: float) -> np.ndarray:
     """Price of the energy by operating year: the contract for its share, the market and its certificates for the rest."""
     covered = np.asarray(s.sale.covered)
-    return covered * np.asarray(s.sale.price) + (1 - covered) * price_path(s.terms, market + s.rec if s.rec else market)
+    path = covered * np.asarray(s.sale.price) + (1 - covered) * price_path(s.terms, market + s.rec if s.rec else market)
+    return path + np.asarray(s.certificates) * price_path(s.terms, 1.0) if any(s.certificates) else path
 
 
 def _level(terms: Terms, path: np.ndarray) -> float:
@@ -118,6 +120,38 @@ def _held(case: Case, history: History, outlook: Expected | None) -> Held:
     return Held(HOURS * history.yearly_availability(case.project) * outlook.sold_share * outlook.curtailed_share, outlook.compensated, history)
 
 
+def prepare(case: Case, history: History, date: str) -> tuple[Setup, Expected | None]:
+    """The terms of the cash flow and what the project can expect to sell."""
+    rows = policy_rows(case)
+    certificates = Income.of(case)
+    free = 0.0 if rec_income(rows) else certificates.free
+    outlook = look(case, history, variable_cost(case, rows), basis(finance_row(case)), date, rec_income(rows) + free)
+    energy = outlook.energy if outlook else HOURS * history.yearly_availability(case.project)
+    s = setup(case, rows, energy, _held(case, history, outlook))
+    if s.rec and outlook and outlook.delivered < 1:
+        s = replace(s, rec=s.rec * outlook.delivered)
+    if certificates:
+        each = certificates.by_year(s.sale, energy, outlook.delivered if outlook else 1.0, paid_by_policy=bool(s.rec))
+        s = replace(s, certificates=each, certificate_free=free * (outlook.delivered if outlook else 1.0), notes=(*s.notes, *certificates.notes),
+                    items=s.items | {"certificate_income": (sum(each) / len(each), "currency/MWh")})
+    return s, outlook
+
+
+def _terms_at(s: Setup, outlook: Expected, path: Array) -> tuple[Terms, Settled | None]:
+    """The terms at the expected prices, with the loan terms that follow from risk where they do."""
+    if s.risk is None:
+        return s.terms, None
+    market = price_path(s.terms, outlook.price + s.rec + s.certificate_free)
+    loan = settle(s.terms, s.risk, lambda _terms: (path, market), refuse=False)
+    return loan.terms, loan
+
+
+def equity_value(s: Setup, outlook: Expected) -> float:
+    """Worth of the equity on the start-up day at the expected prices and contracts (currency/MW)."""
+    path = _path(s, outlook.price)
+    return cash_flow(_terms_at(s, outlook, path)[0], path).npv_equity
+
+
 def work_out(case: Case, history: History, date: str) -> Finance:
     """Finance of the project for its actor, the year of the decision and the policy.
 
@@ -125,20 +159,13 @@ def work_out(case: Case, history: History, date: str) -> Finance:
         ExchangeError: a value is missing or does not fit.
         NoAnswer: the project sells nothing, or no price pays for it.
     """
-    rows = policy_rows(case)
-    outlook = look(case, history, variable_cost(case, rows), basis(finance_row(case)), date, rec_income(rows))
-    energy = outlook.energy if outlook else HOURS * history.yearly_availability(case.project)
-    s = setup(case, rows, energy, _held(case, history, outlook))
-    if s.rec and outlook and outlook.delivered < 1:
-        s = replace(s, rec=s.rec * outlook.delivered)
+    s, outlook = prepare(case, history, date)
     path = _path(s, outlook.price) if outlook else None
     given, expected_loan = s.terms, None
     try:
         terms, needed, loan = solve_needed(s)
-        if loan is not None and path is not None and outlook is not None and s.risk is not None:
-            market = price_path(given, outlook.price + s.rec)
-            expected_loan = settle(given, s.risk, lambda _terms: (path, market), refuse=False)
-            given = expected_loan.terms
+        if loan is not None and path is not None and outlook is not None:
+            given, expected_loan = _terms_at(s, outlook, path)
     except LoanTermsError as why:
         raise finance_row(case).stop(f"{case.name}{f' under {case.policy}' if case.policy else ''}: {why}") from why
     s = _with_loan(s, terms, loan)

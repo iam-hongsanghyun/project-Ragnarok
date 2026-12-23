@@ -59,24 +59,31 @@ class Year:
         self.hours = hours * HOURS / hours.sum()
         self.kinds = types(tables)
         self.pool = {str(c.row["value"]) for c in rows_of(tables, MARKET) if c.row["name"] == "buyer" and c.has("value")}
-        self.uses = self._uses(int(of))
+        self.demands = self._demands(int(of))
+        self.uses: dict[tuple[str, str], Array] = {}  # (actor, site) -> MW
+        for (actor, site, _), mw in self.demands.items():
+            self.uses[actor, site] = self.uses.get((actor, site), np.zeros(len(self.labels))) + mw
         self.sizes = {str(a["asset"]): float(a["mw"]) for a in tables.get("state_assets") or [] if a["status"] != "retired"}
-        self._output: dict[str, Array] = {}
+        self._shares: dict[str, Array] = {}
 
-    def _uses(self, of: int) -> dict[tuple[str, str], Array]:
-        """(actor, site) -> MW."""
-        out: dict[tuple[str, str], Array] = {}
+    def _demands(self, of: int) -> dict[tuple[str, str, str], Array]:
+        """(actor, site, demand) -> MW."""
+        out: dict[tuple[str, str, str], Array] = {}
         sites = {s["site"]: (i, s) for i, s in enumerate(self.tables.get("RAGNAROK_SimSites") or [], start=1)}
         shapes = Shapes(self.tables, of)
         for i, d in enumerate(self.tables.get("RAGNAROK_SimDemands") or [], start=1):
             j, site = sites[d["site"]]
             if is_open(site, j, self.year):
-                key = (str(site["actor"]), str(d["site"]))
-                out[key] = out.get(key, np.zeros(len(self.labels))) + np.array([shapes.base(d, i, t, {}) for t in self.labels])
+                out[str(site["actor"]), str(d["site"]), str(d["demand"])] = np.array([shapes.base(d, i, t, {}) for t in self.labels])
         return out
 
     def share(self, name: str) -> Array:
         """Available share of a project or a generator (MW per MW)."""
+        if name not in self._shares:
+            self._shares[name] = self._share(name)
+        return self._shares[name]
+
+    def _share(self, name: str) -> Array:
         project = next((c for c in rows_of(self.tables, PROJECTS) if str(c.row["project"]) == name), None)
         if project is None:
             state = next((a for a in self.tables.get("state_assets") or [] if str(a["asset"]) == name), None)
@@ -92,29 +99,23 @@ class Year:
         return np.array([at(t) for t in self.labels])
 
     def output(self, name: str) -> Array:
-        """MW of a plant that stands, or what was set for it."""
-        if name not in self._output:
-            if name not in self.sizes:
-                self.sizes[name] = find(self.tables, "generators", "name", name, CONTRACTS).number_in("p_nom", 0)
-            self._output[name] = self.sizes[name] * self.share(name)
-        return self._output[name]
-
-    def set_output(self, name: str, mw: Array) -> None:
-        self._output[name] = mw
+        """MW of a plant that stands."""
+        if name not in self.sizes:
+            self.sizes[name] = find(self.tables, "generators", "name", name, CONTRACTS).number_in("p_nom", 0)
+        return self.sizes[name] * self.share(name)
 
     def mwh(self, mw: Array) -> float:
         """Energy of a year (MWh)."""
         return float((mw * self.hours).sum())
 
 
-def plants_of(year: Year, c: Cells, also: tuple[str, str] | None = None) -> list[str]:
-    """The plants a contract row is about. ``also``: a project with the actor who would build it."""
+def plants_of(year: Year, c: Cells, also: dict[str, str] | None = None) -> list[str]:
+    """The plants a contract row is about. ``also``: projects that do not stand, with the actor who would build them."""
     owners = {str(a["asset"]): (str(a["actor"]), str(a["asset"] if is_blank(a.get("project")) else a["project"]))
               for a in year.tables.get("state_assets") or [] if a["status"] != "retired" and a["component"] == "generators"}
     if not year.tables.get("state_assets"):
         owners = {str(g["name"]): (str(g["owner"]), str(g["name"])) for g in year.tables.get("generators") or [] if not is_blank(g.get("owner")) and not is_blank(g.get("name"))}
-    if also is not None:
-        owners[also[0]] = (also[1], also[0])
+    owners |= {project: (actor, project) for project, actor in (also or {}).items()}
     seller = str(c.row["seller"])
     return [p for p, (actor, project) in owners.items() if seller in (actor, year.kinds.get(actor), "all") and (not c.has("subject") or str(c.row["subject"]) in (p, project))]
 
@@ -149,8 +150,8 @@ def ppas(tables: Tables, year: int, named: str | None = None, online: dict[str, 
     return out
 
 
-def allocate(year: Year, contracts: list[Cells], also: tuple[str, str] | None = None) -> tuple[dict[str, Take], dict[str, Array], dict[tuple[str, str], Array]]:
-    """What every contract covers, and what is left of the output of each plant and of the use at each site (MW)."""
+def allocate(year: Year, contracts: list[Cells], also: dict[str, str] | None = None, given: dict[str, Array] | None = None) -> dict[str, Take]:
+    """What every contract covers. ``given``: output of a plant in place of what its size and availability say (MW)."""
     n, zero = len(year.labels), np.zeros(len(year.labels))
     output: dict[str, Array] = {}
     use = {k: v.copy() for k, v in year.uses.items()}
@@ -182,7 +183,7 @@ def allocate(year: Year, contracts: list[Cells], also: tuple[str, str] | None = 
 
     for _, _, plants, _, _ in read:
         for p in plants:
-            output.setdefault(p, np.maximum(year.output(p), 0.0))
+            output.setdefault(p, np.maximum(given[p] if given and p in given else year.output(p), 0.0))
     site_part: dict[str, tuple[Array, dict[str, Array]]] = {}
     for c, terms, plants, cap, stated in read:
         if terms.on_site is None:
@@ -214,7 +215,7 @@ def allocate(year: Year, contracts: list[Cells], also: tuple[str, str] | None = 
         give(plants, taken)
         use_up(keys, taken)
         out[name] = Take(offered + here, taken + here, here, parts)
-    return out, output, use
+    return out
 
 
 @dataclass(frozen=True)
@@ -255,19 +256,27 @@ def stated_terms(row: Row) -> bool:
 
 
 @dataclass(frozen=True)
-class Paid:
-    """What a ppa is to a project in an operating year, per MW of it."""
+class Kept:
+    """A ppa in one operating year of a project."""
 
-    mwh: float  # energy at the contract price that the market does not pay the project for as well (MWh/MW)
-    price: float  # currency/MWh
-    fixed: float  # payments beside it: energy paid for and not taken, less penalties and energy made up (currency/MW)
+    contract: Cells
+    terms: Terms
+    take: Take
+    settled: Settled
 
 
-def of_project(case: Case, life: int, energy: float, lost: float, compensated: bool, named: str | None, history: History) -> list[dict[str, Paid]]:
-    """The ppas of a project by operating year, from the same terms and the same settlement as in the ledger.
+def typical(history: History, year: int) -> Year:
+    """The typical year, read once for each year sites are open in."""
+    if year not in history.typical:
+        history.typical[year] = Year(history.tables, history, year)
+    return history.typical[year]
+
+
+def by_year(case: Case, life: int, energy: float, lost: float, compensated: bool, named: str | None, history: History) -> list[dict[str, Kept]]:
+    """The ppas of a project or a plant by operating year, from the same terms and the same settlement as in the ledger.
 
     Args:
-        case: The project, its actor and its size.
+        case: The project, its actor and its size; or a plant that stands, as a row of another table than the projects.
         life: Operating years.
         energy: What it is paid for (MWh per MW and year).
         lost: What the grid holds back (MWh per MW and year).
@@ -275,23 +284,26 @@ def of_project(case: Case, life: int, energy: float, lost: float, compensated: b
         named: The contract that the policy opens for it.
         history: Hours and availability.
     """
-    year = Year(case.tables, history, case.start)
+    year = typical(history, case.start)
     share = year.share(case.name)
     whole = year.mwh(share)
     out = share * case.size * ((energy - (lost if compensated else 0.0)) / whole if whole else 0.0)
     held = share * case.size * (lost / whole if whole else 0.0)
-    year.set_output(case.name, out)
-    me = (case.name, case.actor)
-    found: list[dict[str, Paid]] = []
+    new = case.project.table == PROJECTS
+    coming = {n: v for n, v in history.coming.items() if n != case.name}
+    also = {n: actor for n, (actor, _, _) in coming.items()} | ({case.name: case.actor} if new else {})
+    given = {n: mw * year.share(n) for n, (_, mw, _) in coming.items()} | {case.name: out}
+    first = {n: start for n, (_, _, start) in coming.items()} | ({case.name: case.start} if new else {})
+    found: list[dict[str, Kept]] = []
     known: dict[tuple[str, ...], tuple[list[Cells], dict[str, Take]]] = {}
     done: dict[tuple[str, tuple[str, ...], float], Settled] = {}
     credit: dict[str, float] = {}
     for t in range(life):
-        rows = ppas(case.tables, case.start + t, named, {case.name: case.start})
+        rows = ppas(case.tables, case.start + t, named, first)
         key = tuple(str(c.row["contract"]) for c in rows)
         if key not in known:
-            known[key] = (rows, allocate(year, rows, me)[0])
-        here: dict[str, Paid] = {}
+            known[key] = (rows, allocate(year, rows, also, given))
+        here: dict[str, Kept] = {}
         for c in known[key][0]:
             name = str(c.row["contract"])
             take = known[key][1][name]
@@ -301,12 +313,33 @@ def of_project(case: Case, life: int, energy: float, lost: float, compensated: b
             slot = (name, key, before)
             if slot not in done:
                 done[slot] = settle_year(year, terms, take, stated, cap, curtailed=held, credit=before)
-            s, price = done[slot], c.number_in("price")
-            credit[name] = s.credit
-            mine = year.mwh(take.parts[case.name]) / s.offered / case.size if s.offered else 1.0 / case.size
-            due = s.due
-            sold = s.taken + due.replaced + (due.unused if terms.untaken == "buyer" else 0.0)
-            fixed = (0.0 if terms.untaken == "buyer" else due.unused * price) - due.made_up * price - due.penalty
-            here[name] = Paid(sold * mine, price, fixed * mine)
+            credit[name] = done[slot].credit
+            here[name] = Kept(c, terms, take, done[slot])
         found.append(here)
     return found
+
+
+@dataclass(frozen=True)
+class Paid:
+    """What a ppa is to a project in an operating year, per MW of it."""
+
+    mwh: float  # energy at the contract price that the market does not pay the project for as well (MWh/MW)
+    price: float  # currency/MWh
+    fixed: float  # payments beside it: energy paid for and not taken, less penalties and energy made up (currency/MW)
+    taken: float  # what the buyer took of its output (MWh/MW)
+
+
+def to_seller(kept: Kept, name: str, size: float, year: Year) -> Paid:
+    """The part of a ppa that belongs to the plant ``name`` of ``size`` MW."""
+    s, due, price = kept.settled, kept.settled.due, kept.contract.number_in("price")
+    mine = year.mwh(kept.take.parts[name]) / s.offered / size if s.offered else 1.0 / size
+    to_buyer = kept.terms.untaken == "buyer"
+    sold = s.taken + due.replaced + (due.unused if to_buyer else 0.0)
+    fixed = (0.0 if to_buyer else due.unused * price) - due.made_up * price - due.penalty
+    return Paid(sold * mine, price, fixed * mine, s.taken * mine)
+
+
+def of_project(case: Case, life: int, energy: float, lost: float, compensated: bool, named: str | None, history: History) -> list[dict[str, Paid]]:
+    """What the ppas of a project pay it by operating year (see :func:`by_year`)."""
+    year = typical(history, case.start)
+    return [{name: to_seller(k, case.name, case.size, year) for name, k in kept.items()} for kept in by_year(case, life, energy, lost, compensated, named, history)]
