@@ -96,6 +96,7 @@ backend/app/
     exchange/             the tables the parts and the power pack exchange, and their checks
     market_clock/         years, months, days and the state between them
     market_dispatch/      one day of dispatch for a decided demand, and the price rule
+    market_pasa/          whether the decisions of a year or month can serve the load
     project_finance/      WACC and needed price of a project, projects and lines under construction
     market_baseline/      optimisation in the place of the actors, and the three ways side by side
     market_ledger/        settlement and the accounts of the actors
@@ -177,6 +178,7 @@ A group may import another one only by a row of this table; a row that nothing u
 | `model/plants` | `modules/fuel_costs`, `modules/reserves` | a plant with operating configurations holds reserve, and its O&M is told apart from a fuel price on its Link |
 | `market/market_dispatch` | `modules/carbon_pricing`, `modules/constraints`, `modules/emissions`, `modules/reserves` | a day pays the same charges, holds the same reserve and picks the units of a rule in the same way as any other run |
 | `market/market_dispatch` | `run/chain`, `studies/adequacy` | which buses carry electricity, and which links belong to a storage |
+| `market/market_pasa` | `run/chain`, `studies/adequacy` | the regions, cuts, storage and reserve of the PASA of the chain |
 | `modules` | `run/options` | previews use the run guards |
 | `modules/annual_budgets` | `results/stored_run` | its report reads a stored run |
 | `modules/constraints`, `modules/fuel_costs` | `run/chain` | budgets and contract quantities across windows |

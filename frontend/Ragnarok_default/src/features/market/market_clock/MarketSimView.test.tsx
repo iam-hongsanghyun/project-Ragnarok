@@ -27,6 +27,8 @@ const statements = {
   parents: [{ ...kepco, members: ['Kepco', 'KHNP'], net: 207, unexplained: null }],
 };
 
+const short = { step: 2, asked: 1, time: '2031-01', item: 'S', value: 210, mwh: 2520, snapshot: '2031-01-01 12:00', limits: 'ns' };
+
 let run: MarketRunDetail;
 let calls: { method: string; path: string; query: URLSearchParams; body: Record<string, unknown> | null }[];
 let view: Mounted;
@@ -46,8 +48,11 @@ function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Response> 
   if (path === '/runs/r1/statement') return Promise.resolve(reply(statements));
   if (path === '/runs/r1/table') {
     const offset = Number(url.searchParams.get('offset'));
+    const table = url.searchParams.get('table') ?? '';
+    if (table === 'pasa') return Promise.resolve(reply({ table, columns: [], total: 1, offset, limit: 1, rows: [short] }));
+    if (['dispatch', 'prices', 'shortage'].includes(table)) return Promise.resolve(reply({ table, columns: [], total: 0, offset, limit: 1, rows: [] }));
     const rows = [{ step: 3, actor: 'DC', kind: 'use', subject: 'training', quantity: 12.5, reason: 'saving 40', time: null }];
-    return Promise.resolve(reply({ table: url.searchParams.get('table'), columns: [], total: 2, offset, limit: 1, rows }));
+    return Promise.resolve(reply({ table, columns: [], total: 2, offset, limit: 1, rows }));
   }
   return Promise.resolve(reply(run));
 }
@@ -152,6 +157,12 @@ describe('an open run', () => {
     expect(text.split(NOTE).length).toBe(2);
     expect(text).toContain('(LT 2030-01-01 and 1 more step(s))');
     for (const c of MARKET_CARDS.filter((m) => m.place === 'run')) expect(view.container.querySelector(`[aria-label="${c.title}"]`)).not.toBeNull();
+  });
+
+  it('shows what PASA found by region and month', () => {
+    const card = view.container.querySelector('[aria-label="Adequacy (PASA)"]') as HTMLElement;
+    expect(calls.some((c) => c.path === '/runs/r1/table' && c.query.get('table') === 'pasa')).toBe(true);
+    for (const said of ['2031-01', 'S', '210', '2031-01-01 12:00', 'ns']) expect(card.querySelector('table')?.textContent).toContain(said);
   });
 
   it('reads decisions with their reasons by page and by actor', async () => {

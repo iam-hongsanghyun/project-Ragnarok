@@ -26,9 +26,11 @@ ALL = "all"
 PUBLIC = ("price", "sold_mw", "load_forecast", "availability_forecast", "under_construction")
 #: Results: a row about a time that has not ended before the step began is refused.
 RESULTS = ("price", "margin", "output", "constrained_mwh", "accepted_mwh", "income", "variable_cost", "output_mw", "sold_mw", "offer_price", "offer_mw",
-           "offered_price", "offered_mw")
+           "offered_price", "offered_mw", "refused_price_mw", "refused_grid_mw")
 #: The offers of everyone, there only while the market publishes them. An owner's own are ``offer_price`` and ``offer_mw``.
 OFFERED = ("offered_mw", "offered_price")
+#: MW an owner could not sell yesterday: too dear, and held back by the grid. Columns of ``dispatch``.
+REFUSED = ("refused_price_mw", "refused_grid_mw")
 _YES, _NO = ("yes", "true", "1", "1.0"), ("no", "false", "0", "0.0")
 #: What an owner learns of an asset, summed over a day, a month or a year.
 _SUMS = ("mwh", "accepted", "constrained", "income", "cost")
@@ -159,12 +161,13 @@ def record_day(past: dict[str, Any], tables: Tables, step: Row, year: int) -> di
     generators = {r["asset"] for r in tables["state_assets"] if r["component"] == "generators"}
     output = {name: dict.fromkeys(hours, 0.0) for name in owned}
     sold = dict.fromkeys(hours, 0.0)
+    refused = [[r["asset"], c, str(r["snapshot"]), float(r[c])] for r in tables["dispatch"] for c in REFUSED if not is_blank(r.get(c))]
     for r in tables["dispatch"]:
         if r["asset"] in output:
             output[r["asset"]][str(r["snapshot"])] = r["mw"]
         if r["asset"] in generators:
             sold[str(r["snapshot"])] += r["market_mw"]
-    return {"day": {"date": today, "weight": weight, "prices": prices_now, "assets": assets, "offers": offers, "output": output, "sold": sold},
+    return {"day": {"date": today, "weight": weight, "prices": prices_now, "assets": assets, "offers": offers, "output": output, "sold": sold, "refused": refused},
             "offers": everyone,
             "months": kept | {str(step["start"])[:7]: month}}
 
@@ -244,13 +247,15 @@ def gather(tables: Tables, step: Row, past: dict[str, Any], opening: list[Row], 
 
 
 def _yesterday(tables: Tables, day: dict[str, Any]) -> list[Row]:
-    """Output per snapshot to the owner, 0 for a plant that has just come online, and to all what the generators sold."""
+    """Output per snapshot to the owner, 0 for a plant that has just come online, what it could not sell, and to all what the generators sold."""
     out = [_row(ALL, "sold_mw", None, t, mw, "MW") for t, mw in day["sold"].items()]
     for r in tables["state_assets"]:
         if r["status"] == "running" and (r["asset"] in day["output"] or r["component"] == "generators"):
             given = day["output"].get(r["asset"]) or dict.fromkeys(day["sold"], 0.0)
             out += [_row(r["actor"], "output_mw", r["asset"], t, mw, "MW") for t, mw in given.items()]
-    return out
+    site = {s["site"]: s["actor"] for s in tables.get("RAGNAROK_SimSites", [])}
+    owners = {d["demand"]: site[d["site"]] for d in tables.get("RAGNAROK_SimDemands", [])} | {r["asset"]: r["actor"] for r in tables["state_assets"]}
+    return out + [_row(owners[asset], name, asset, t, mw, "MW") for asset, name, t, mw in day.get("refused", []) if asset in owners]
 
 
 def _under_construction(tables: Tables) -> list[Row]:

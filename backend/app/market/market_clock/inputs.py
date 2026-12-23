@@ -13,6 +13,7 @@ from ..exchange import OUTSIDE, Tables, check, definitions, is_blank
 from ..exchange.lookups import PLANT_SHEETS, market_value, number
 from ..market_ledger.contracts import in_force
 from ..market_ledger.statement import groups
+from ..market_pasa import read as pasa_rules
 from ..project_finance.outlook import lacking
 from . import pack
 from .calendar import plan, step_row
@@ -236,6 +237,31 @@ def _built(sheets: Tables) -> dict[str, float]:
     return out
 
 
+def _adequacy(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:
+    """The rules of PASA in every year, and who is asked when it finds a shortage."""
+    if missing(settings) or not sheets.get("snapshots") or not sheets.get("RAGNAROK_SimMarket"):
+        return
+    said: dict[str, None] = {}
+    actors = {r.get("actor") for r in sheets.get("RAGNAROK_SimActors", [])}
+    for year in range(settings["fromYear"], settings["toYear"] + 1):
+        step = {"start": f"{year:04d}-01-01"}
+        rules = found.attempt(lambda step=step: pasa_rules(sheets, step))  # type: ignore[misc]
+        if rules is not None and rules.regions is None:
+            names = {str(b.get(rules.column or "name")) for b in sheets.get("buses", []) if not is_blank(b.get(rules.column or "name"))}
+            said[f"PASA: {'each bus is a region' if rules.column is None else f'the values of {rules.column} in buses are the regions'}: {len(names)} region(s), so "
+                 f"2^{len(names)} - 1 cuts between them for every snapshot. One more region doubles the work; pasa_region_column or pasa_regions in "
+                 "RAGNAROK_SimMarket makes fewer"] = None
+        operator = found.attempt(lambda step=step: market_value(sheets, "operator", step, needed=False))  # type: ignore[misc]
+        if operator is None:
+            said["PASA: no operator is named in RAGNAROK_SimMarket, so a shortage is reported and nobody is asked about it"] = None
+        elif operator not in actors:
+            problem = f"RAGNAROK_SimMarket: operator {operator} is not in RAGNAROK_SimActors"
+            found.problems += [problem] if problem not in found.problems else []
+        elif settings.get("actors") == pack.NAME and not any(operator in _deciding(sheets, *k) for k in (("LT", "retire"), ("LT", "build"), ("MT", "outage"))):
+            said[f"PASA: operator {operator} has no active rule in RAGNAROK_SimRules for retire, build (LT) or outage (MT), so a shortage is only reported"] = None
+    found.notes += said
+
+
 def _connections(sheets: Tables, there: dict[str, bool], settings: dict[str, Any], found: _Found) -> None:
     for name in ("dispatch", "ledger"):
         if not there[name]:
@@ -251,5 +277,7 @@ def _connections(sheets: Tables, there: dict[str, bool], settings: dict[str, Any
         found.problems += found.attempt(lambda: lacking(sheets, int(settings["fromYear"]), _built(sheets))) or []
     if not there["pasa"]:
         found.notes.append("PASA: not connected; adequacy is not checked")
+    else:
+        _adequacy(sheets, settings, found)
     if actors == TABLE:
         found.notes.append(f"decisions come from the sheet {OPENING}decisions; a step without rows decides nothing")

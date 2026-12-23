@@ -172,36 +172,41 @@ class Simulation:
         self._check(tables, step, decisions, state, entry)
         self._remember(state, tables, given.get("state_memory", []))
         after = carry_out(decisions)
-        short = self._short(entry, after, step, decisions, done)
+        short, looked = self._short(entry, after, step, decisions, done)
         operator = market_value(tables, "operator", step, needed=False) if short else None
         if short and operator is None:
             done.notes.append("no operator is named in RAGNAROK_SimMarket: nobody was asked about the shortage")
         if operator is not None:
-            time = f"{entry.year:04d}" if entry.stage == "LT" else entry.month
-            tables["seen"] = tables["seen"] + [{"actor": operator, "name": "capacity_short", "item": r.get("item"), "time": time, "value": r["value"], "unit": "MW"}
+            tables["seen"] = tables["seen"] + [{"actor": operator, "name": "capacity_short", "item": r.get("item"), "time": r["time"], "value": r["value"], "unit": "MW"}
                                                for r in short]
             check_table("seen", tables["seen"])
             seen.check(tables, step, tables["seen"])
             again = self._ask(tables, step, {"decisions": decisions})
             self._check(tables, step, [d for d in again.get("decisions", []) if d["actor"] == operator], state, entry, operator)
+            before = decisions
             decisions, notes = apply.with_operator(decisions, again.get("decisions", []), operator)
-            done.notes += notes
+            done.notes += notes or ([f"{operator} was asked about the shortage and changed nothing"] if decisions == before else [])
             self._remember(state, tables, [r for r in again.get("state_memory", []) if r["actor"] == operator])
             after = carry_out(decisions)
-            self._short(entry, after, step, decisions, done, "still ")
+            short, second = self._short(entry, after, step, decisions, done, "still ")
+            looked += second
         state.update(after)
-        done.results = {"decisions": decisions, "seen": tables["seen"]}
+        if entry.stage == "MT":
+            state["short"] = [_short_text(r) for r in short]
+        done.results = {"decisions": decisions, "seen": tables["seen"]} | ({"pasa": looked} if looked else {})
 
-    def _short(self, entry: Entry, state: dict[str, Any], step: Row, decisions: list[Row], done: Done, still: str = "") -> list[Row]:
-        """What PASA says is short with the decisions in it."""
+    def _short(self, entry: Entry, state: dict[str, Any], step: Row, decisions: list[Row], done: Done, still: str = "") -> tuple[list[Row], list[Row]]:
+        """What PASA says is short with the decisions in it, and all its rows."""
         if self._parts.pasa is None:
             done.notes.append("no PASA is connected: adequacy is not checked")
-            return []
+            return [], []
         new = [d for d in decisions if d["kind"] not in apply.STANDING]  # the others are in ``standing`` by now
-        found = self._parts.pasa(self._tables(entry, state, step) | {"decisions": new + state["standing"]}, step)
+        about = {"asked": 2 if still else 1, "time": f"{entry.year:04d}" if entry.stage == "LT" else entry.month}
+        found = [about | r for r in self._parts.pasa(self._tables(entry, state, step) | {"decisions": new + state["standing"]}, step)]
+        check_table("pasa", found)
         short = [r for r in found if number("pasa", 1, r, "value") > 0]
-        done.notes += [f"PASA: {'the system' if is_blank(r.get('item')) else r['item']} is {still}{r['value']:g} MW short" for r in short]
-        return short
+        done.notes += [f"PASA: {_short_text(r, still)}" for r in short]
+        return short, found
 
     def _day(self, entry: Entry, state: dict[str, Any], done: Done) -> None:
         step = step_row(entry, self._run, self._settings)
@@ -215,7 +220,12 @@ class Simulation:
         check_table("demand", demand)
         self._remember(state, tables, given.get("state_memory", []))
         tables |= {"decisions": decisions + state["standing"], "demand": demand}
-        supply = self._part("market_dispatch", self._parts.dispatch, tables, step, state)
+        try:
+            supply = self._part("market_dispatch", self._parts.dispatch, tables, step, state)
+        except ExchangeError as exc:
+            if not state.get("short"):
+                raise
+            raise ExchangeError(f"{exc} PASA found for this month: {'; '.join(state['short'])}") from exc
         for name in ("dispatch", "prices"):
             if name not in supply:
                 raise ExchangeError(f"market_dispatch returned no {name}")
@@ -231,6 +241,15 @@ class Simulation:
         step = step_row(entry, self._run, self._settings)
         money = self._part("market_ledger", self._parts.ledger, self._tables(entry, state, step), step, state)
         done.results = {"ledger": money["ledger"]}
+
+
+def _short_text(r: Row, still: str = "") -> str:
+    """One shortage in words: where, how much, in which month, and what is used up."""
+    out = f"{'the system' if is_blank(r.get('item')) else r['item']} is {still}{r['value']:g} MW short in {r['time']}"
+    more = [f"most at {r['snapshot']}"] if not is_blank(r.get("snapshot")) else []
+    more += [f"{r['mwh']:g} MWh"] if not is_blank(r.get("mwh")) else []
+    more += [f"nothing more fits through {r['limits']}"] if not is_blank(r.get("limits")) else []
+    return out + (f" ({', '.join(more)})" if more else "")
 
 
 def _figures(tables: Tables, step: Row) -> dict[str, Any]:

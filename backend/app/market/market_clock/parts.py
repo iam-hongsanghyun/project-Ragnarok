@@ -24,11 +24,12 @@ _PATHS = {
     "dispatch": "backend.app.market.market_dispatch:run",
     "finance": "backend.app.market.project_finance:run",
     "ledger": "backend.app.market.market_ledger:run",
+    "pasa": "backend.app.market.market_pasa:run",
     f"actors.{pack.NAME}": "backend.app.market.market_clock.pack:decide",
     "actors.whole": "backend.app.market.market_baseline:run_whole",
     "actors.yearly": "backend.app.market.market_baseline:run_yearly",
 }
-#: ``pasa(tables, step) -> [{"item": region, "value": MW short}]``
+#: ``pasa(tables, step) -> [{"item": region, "value": MW short, "time": month, ..}]``: rows of the table ``pasa``; all but ``value`` may be left out.
 Pasa = Callable[[Tables, Row], list[Row]]
 
 
@@ -48,7 +49,7 @@ def paths() -> dict[str, str]:
     out = dict(_PATHS)
     for item in filter(None, (s.strip() for s in os.environ.get(ENV, "").split(","))):
         name, _, path = item.partition("=")
-        if ":" not in path or not (name.startswith("actors.") or name in (*_PATHS, "pasa")):
+        if ":" not in path or not (name.startswith("actors.") or name in _PATHS):
             raise ExchangeError(f"{ENV}: {item!r} is not name=module:function with name dispatch, finance, ledger, pasa or actors.<name>")
         out[name] = path
     return out
@@ -71,7 +72,7 @@ def _load(path: str) -> Callable[..., Any] | None:
 def connected() -> dict[str, bool]:
     """Every connection, and whether its function is there."""
     found = {name: _load(path) is not None for name, path in paths().items()}
-    return {"pasa": False} | found | {f"actors.{TABLE}": True}
+    return found | {f"actors.{TABLE}": True}
 
 
 def not_connected(actors: str) -> str:

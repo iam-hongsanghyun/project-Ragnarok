@@ -9,6 +9,7 @@ import { WayComparisonCard } from '../market_baseline/WayComparisonCard';
 import { RunDispatchCard, TryDayCard } from '../market_dispatch/DispatchCards';
 import { StatementCard } from '../market_ledger/StatementCard';
 import { ProjectFinanceCard } from '../project_finance/ProjectFinanceCard';
+import { AdequacyCard } from '../market_pasa/AdequacyCard';
 import { DecisionsCard } from './DecisionsCard';
 import { PricesCard } from './PricesCard';
 import type { MarketRunDetail } from './api';
@@ -25,6 +26,7 @@ export const MARKET_CARDS: readonly MarketCard[] = [
   { id: 'three-ways', title: 'Three ways side by side', place: 'inputs', Card: WayComparisonCard },
   { id: 'prices', title: 'Prices', place: 'run', Card: PricesCard },
   { id: 'dispatch', title: 'Dispatch of a day', place: 'run', Card: RunDispatchCard },
+  { id: 'adequacy', title: 'Adequacy (PASA)', place: 'run', Card: AdequacyCard },
   { id: 'decisions', title: 'Decisions and reasons', place: 'run', Card: DecisionsCard },
   { id: 'statement', title: 'Statements', place: 'run', Card: StatementCard },
 ];

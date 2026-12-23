@@ -1645,7 +1645,7 @@ $$ A_g = w\sum_t h_t m_{g,t}, \qquad I_g = \sum \text{payments received for } g 
 ASCII: `A = sum h*m (MWh);  I = received - paid without fuel and commitment;  V = fuel + commitment;  margin = (I - V)/output`, in LT per MW and year
 
 Yesterday is one day: its sums are divided by $w$. The owner also gets its own offers of yesterday (`offer_mw`, `offer_price`) and its output per snapshot
-(`output_mw`); everyone gets what all generators sold without grid limits, $\sum_g m_{g,t}$ (`sold_mw`). On a day $D$ on which `offers_published` is `yes`, all see the
+(`output_mw`), and what it could not sell in each: too dear (`refused_price_mw`) or held back by the grid (`refused_grid_mw`), as the dispatch gives them; everyone gets what all generators sold without grid limits, $\sum_g m_{g,t}$ (`sold_mw`). On a day $D$ on which `offers_published` is `yes`, all see the
 offers of the newest simulated day $D'$ with $D' + N \le D$ (`offered_mw`, `offered_price`; $N$ = `offers_published_after_days`); on any other day a row that shows them stops
 the step. What the rules of the actors learn from this they keep in `state_memory`, and what they draw comes from the seed of the step.
 
@@ -1653,7 +1653,48 @@ the step. What the rules of the actors learn from this they keep in `state_memor
 stays as it is. A user who wants the first day decided states a first price in `RAGNAROK_Sim_seen` (name `price`, time a snapshot of an earlier day).
 
 **Adequacy.** The clock calls a PASA function with the decisions carried out. When a returned shortage is above 0 MW, the actor named `operator` is asked once more,
-and its answer replaces its first one. There is no second round. Without a PASA function each step keeps the remark that adequacy was not checked.
+and its answer replaces its first one. There is no second round. Every row PASA gives is kept in the table `pasa`, before and after that question, and each shortage is a
+remark of the step with its region, MW, month and worst snapshot. Without an operator, or when it changes nothing, the run goes on and says so. A day of that month then loses
+load at `shortage_value`, or stops when none is stated, and the error repeats what PASA found. Equations: [Market PASA](#market-pasa).
+
+## Market PASA
+
+Code: `backend/app/market/market_pasa/`, on the regions and cuts of the chain's PASA ([Transmission limits in PASA](#transmission-limits-in-pasa)).
+Tests: `backend/tests/test_market_pasa.py`, `test_market_all_parts.py`.
+
+After the decisions of a year (LT) and of a month (MT) it asks whether load can be served in every snapshot that the year or month has, simulated or not. Nothing is optimised.
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $L_{r,t}$ | load of region $r$: the use of its demands before anyone moves it, a decided energy of the month in it | MW |
+| $m$ | `pasa_margin`; 0 when it is not stated | share of the load |
+| $P_g$, $\bar p_{g,t}$ | size of a plant with status `running`, and its available share | MW, - |
+| $o_{g,t}$ | share that is out: `outage` decisions and `RAGNAROK_MaintenanceSchedule` | - |
+| $S_{r,t}$ | what storage gives, from its level at the start of the step, charged from surplus only | MW |
+| $c_{ab,t}$ | what lines, transformers and links carry from region $a$ to $b$ | MW |
+| $h_t$ | hours of the snapshot | h |
+
+For every set $A$ of regions, and with $k$ a month:
+
+$$ V_{A,t} = \sum_{r \in A}\Big((1+m)L_{r,t} - \sum_{g \in r} P_g\,\bar p_{g,t}(1-o_{g,t}) - S_{r,t}\Big) - \sum_{a \notin A,\,b \in A} c_{ab,t}, \qquad U_t = \max\big(0, \max_A V_{A,t}\big) $$
+
+$$ \sum_r U_{r,t} = U_t, \qquad \text{value}_{r,k} = \max_{t \in k} U_{r,t}, \qquad \text{mwh}_{r,k} = \sum_{t \in k} h_t U_{r,t} $$
+
+ASCII: `V[A,t] = sum_{r in A}((1+m)*L - sum P*pmax*(1-o) - S) - sum c[a,b] into A;  U[t] = max(0, max_A V);  value[r,k] = max_t U[r,t];  mwh = sum_t h*U[r,t]`
+
+$U_t$ is the least load that must be lost when power flows as in a transport network. Where one region alone is behind its lines, all of $U_t$ is its own. Where several could be
+the one without, they share it: each region is first in line with the share of its load. The values of two regions may belong to different snapshots, so their sum can be above $U_t$.
+
+**Regions.** Every bus, or the values of a column of `buses` (`pasa_region_column`), or a number of regions joined over the strongest ties (`pasa_regions`). $n$ regions have $2^n-1$ sets;
+a list that does not fit into the free memory of the machine stops with that text. Limits inside a region are not seen.
+
+**Counted only when stated.** `pasa_margin`; and with `pasa_reserve` = `yes` the operating reserve of the market (`reserve.<item>`), held as in the chain's PASA.
+
+**Not counted.** Random outages, also those of `outage_sample`; voltage angles and losses of lines; ramps, minimum output and must-run or maximum rules (`RAGNAROK_SimMustRun`); how much fuel
+there is; demand that could move or be reduced; a store without a link to an electric bus. The first five leave a shortage that a day can still have; the last two one that a day may avoid.
+
+Checked by hand: S uses 210 MW and has 100 MW and a line of 100 MW, so with 200 MW out it lacks 10 MW while N has power to spare; without the 300 MW of N the system lacks 10 of 310 MW; 10 % margin on
+231 MW leaves 31; a battery of 60 MWh halves a shortage of 10 MW over 12 h. In the three-year run the load that the real dispatch loses is what PASA found before.
 
 ## Market ledger
 
@@ -1678,7 +1719,7 @@ $$ R_g = w\sum_t h_t \big[ \min(q_{g,t}, m_{g,t})\,\pi_{b,t} + \max(q_{g,t}-m_{g
 ASCII: `R[g] = w * sum_t h[t] * ( min(q,m)*price + max(q-m,0)*u + max(m-q,0)*max(price-c,0) )`
 
 $u$ is $c$, $\pi$ or 0 for `constrained_on` = `cost`, `price`, `none`. The last term is there only with `constrained_off` = `lost_margin`. Storage is paid for what it
-does ($m = q$). The plant pays $w(\sum_t h_t \max(q,0)\,c + K_g)$ to `outside`. A user pays $w\sum_t h_t P_{d,b,t}\,\pi_{b,t}$.
+does ($m = q$). A link from a fuel to an electric bus is a plant: $q$ is what it delivers at `bus1`, $b$ is `bus1`, and $c$ must come from the dispatch, with the fuel in it. The plant pays $w(\sum_t h_t \max(q,0)\,c + K_g)$ to `outside`. A user pays $w\sum_t h_t P_{d,b,t}\,\pi_{b,t}$.
 
 **As offered.** With `payment_rule` = `as_offered` the seller's own offer $o_{g,t}$ (`dispatch.offer_price`, currency/MWh) takes the place of $\pi_{b,t}$ in $R_g$, and
 every user, also storage that charges, pays the same mean price of the hour in all regions:

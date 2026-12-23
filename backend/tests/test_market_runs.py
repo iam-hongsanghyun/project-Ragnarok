@@ -42,7 +42,7 @@ def _new(tables: dict[str, Any], **settings: Any) -> RunStore:
 def test_a_run_from_the_project_to_its_statements(client: TestClient) -> None:
     model_store.save_model(SID, sheets("zonal"))
     first = client.get("/api/market/settings", params={"session_id": SID}).json()
-    assert len(first["missing"]) == 5 and first["connected"]["dispatch"] and not first["connected"]["pasa"]
+    assert len(first["missing"]) == 5 and first["connected"]["dispatch"] and first["connected"]["pasa"]
     assert client.post("/api/market/runs", json={"sessionId": SID}).status_code == 422
     assert client.post("/api/market/settings", json={"sessionId": SID, "settings": {"days": "some"}}).status_code == 422
     client.post("/api/market/settings", json={"sessionId": SID, "settings": SETTINGS | {"policy": "x"}})
@@ -66,6 +66,9 @@ def test_a_run_from_the_project_to_its_statements(client: TestClient) -> None:
     assert [r["mw"] for r in coal["rows"]] == [240, 240]
     assert client.get(f"/api/market/runs/{run}/table", params={"table": "dispatch", "x": 1}).status_code == 409
     assert client.get(f"/api/market/runs/{run}/table", params={"table": "nothing"}).status_code == 409
+
+    looked = client.get(f"/api/market/runs/{run}/table", params={"table": "pasa"}).json()["rows"]
+    assert {(r["time"], r["item"], r["asked"], r["value"]) for r in looked} == {("2030-01", "N", 1, 0), ("2030-01", "S", 1, 0)}
 
     past = RunStore(run).history(2030, 2030)  # what a finance part looks back at, with the days its rows stand for
     assert [(r["stage"], r["start"][:10], r["weight"]) for r in past["step"]] == [("ST", "2030-01-01", 1), ("ST", "2030-01-02", 1)] and past["prices"]

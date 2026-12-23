@@ -23,6 +23,10 @@
 
 PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, 용량 확보)는 시장운영자의 결정이다. 같은 차례를 시장운영자에게만 한 번 더 묻는다. 반복해서 균형을 찾지는 않는다. 시장운영자는 `RAGNAROK_SimMarket`의 `operator`가 정하고, 두 번째 물음에는 모두의 이번 `decisions`도 함께 받는다. 이때는 다른 주체의 설비에 대해서도 `retire`와 `outage`를 정할 수 있다.
 
+PASA(`backend/app/market/market_pasa`)는 그해나 그달의 모든 시각에 지역마다 수요를 채울 수 있는지 본다. 도는 설비의 크기와 이용 가능한 몫, 그달까지 정해진 정비, 저장된 전력량, 지역 사이의 송전 한계를 센다. 아직 준공하지 않았거나 폐지한 설비는 세지 않는다. 무작위 고장, 출력 변화 속도, 최소 출력, `RAGNAROK_SimMustRun`, 연료의 양, 옮기거나 줄일 수 있는 수요도 세지 않는다. 결과는 지역과 달마다 `pasa` 표에 남고, 부족은 그 차례의 알림에 지역, MW, 달, 가장 모자란 시각으로 적힌다. 시장운영자가 없거나 아무것도 바꾸지 않으면 실행은 계속된다. 그달의 하루는 `shortage_value`로 부족을 풀고, 그 값이 없으면 PASA가 찾은 부족을 함께 적고 멈춘다. 식은 [ALGORITHM.md](ALGORITHM.md#market-pasa)에 있다.
+
+연료 모선에서 전력 모선으로 가는 `links`는 설비로 정산한다. `bus1`의 가격으로 받고, 비용은 연료까지 든 `dispatch.cost`를 쓴다. `owner`가 있어야 한다. 그 크기와 정비의 MW는 PyPSA처럼 들어가는 쪽(`bus0`)이다. 이런 설비의 `cost`는 `seen`에 없다. 연료만 공급하는 발전기는 `owner`가 없어도 된다.
+
 시계가 부르는 순서는 이렇다.
 
 1. **LT**: 금융(`decisions` 없이: 그해로 넘어온 대출, 준공, 필요단가) → 주체 → 금융(`decisions`와 함께: 건설과 폐지) → PASA
@@ -61,7 +65,8 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `offer_price`, `offer_mw` | 설비나 수요. 자기가 어제 낸 `offer`와 `sell_reduction`. 하루 전체의 입찰이면 `time`이 날짜 | 소유자 |
 | `offered_price`, `offered_mw` | 설비. 모든 발전기가 낸 `offer`를 시각별로. 공개된 것 가운데 가장 최근 날 | `all`. `offers_published`가 `yes`인 날에만 있다 |
 | `sold_mw` | 비운다. 어제 시각별로 발전기들이 송전 한계 없이 판 전력의 합(MW). 저장설비와 감축은 뺀다 | `all` |
-| `capacity_short` | 지역. PASA의 부족 MW | 시장운영자. 공개로 바꿀 수 있다 |
+| `refused_price_mw`, `refused_grid_mw` | 설비나 수요. 어제 시각별로 가격이 비싸서 못 판 양과 송전 한계로 못 낸 양(MW) | 소유자 |
+| `capacity_short` | 지역. PASA의 부족 MW. `time`은 모자란 달이고, LT에서는 달마다 한 줄이다 | 시장운영자. 공개로 바꿀 수 있다 |
 | `base_demand` | 수요. 움직이기 전의 시간별 MW | 소유자 |
 
 다 지은 프로젝트와 `buildable_mw`가 0인 프로젝트는 가격 줄이 없고, 파워팩은 이 둘을 선택지에서 뺀다. 이름은 더할 수 있다. 규칙이 묻는 이름이 `seen`에 없으면 멈춘다.
@@ -90,6 +95,10 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `mip_gap` | 기동정지 문제의 허용 오차(0-1). 비우면 HiGHS의 기본값 |
 | `outage_sample` | 고장 표본의 번호 |
 | `operator` | PASA가 부족하다고 할 때 한 번 더 묻는 주체. 없으면 묻지 않고 그렇게 적는다 |
+| `pasa_margin` | PASA가 수요에 더해 요구하는 여유(수요의 몫, 0.1은 10 %). 비우면 0: 수요를 채울 수 있는지만 본다 |
+| `pasa_region_column` | PASA의 지역을 적은 `buses`의 열. 비우면 모선 하나가 한 지역이다 |
+| `pasa_regions` | 송전망에서 만들 지역의 수. `pasa_region_column`과 함께 쓰지 않는다. 지역이 하나 늘면 계산이 두 배가 된다 |
+| `pasa_reserve` | PASA가 시장의 예비력(`reserve.<항목>`)도 비워 둘지. `yes`, `no`. 비우면 `no` |
 
 계약이 없는 주체는 시장 가격으로 산다. `tariff` 계약이 있으면 그 가격으로 산다.
 
@@ -641,6 +650,20 @@ PASA가 부족하다고 하면 어떻게 할지(폐지 연기, 정비 이동, �
 | `unit` | - | 예 | `MW` 또는 `units` |
 | `value` | 통화/MWh |  | 한 단위가 모자랄 때의 값 |
 
+#### `pasa`
+
+한 줄: 한 지역의 한 달. PASA가 본 달은 부족이 없어도 적는다. 키: `asked`, `time`, `item`
+
+| 열 | 단위 | 필요 | 뜻 |
+|---|---|---|---|
+| `asked` | - | 예 | 1: 모두의 결정 뒤. 2: 부족해서 시장운영자에게 다시 물은 뒤 |
+| `time` | - | 예 | 달 (`2031-01`) |
+| `item` | - |  | 지역. `pasa_region_column`이나 `pasa_regions`가 없으면 모선 |
+| `value` | MW | 예 | 그 달에 가장 모자란 시각의 부족. 0이면 모자라지 않는다 |
+| `mwh` | MWh |  | 그 달의 시각들을 더한 부족. 시각의 길이만 곱하고, 하루가 며칠을 대신하는지는 곱하지 않는다 |
+| `snapshot` | - |  | 가장 모자란 시각 |
+| `limits` | - |  | 그 시각에 한계까지 쓴 선로와 링크. 비어 있으면 전국이 모자란다 |
+
 #### `ledger`
 
 한 줄: 돈이 한 번 옮겨 간 것. 키: `time`, `payer`, `receiver`, `reason`, `subject`
@@ -737,6 +760,7 @@ N에 석탄(300 MW, 40), S에 가스(200 MW, 80)와 가스(100 MW, 100)가 있�
 | 나. 하루 급전 | `decisions`, `RAGNAROK_SimMarket`, `RAGNAROK_SimMustRun`, 상태, PyPSA의 표 | `dispatch`, `prices`, `shortage`, `state_operation` |
 | 다. 금융과 준공 | 프로젝트, 자금 조건, 정책, 계약, 전망, 건설 한도, `decisions`, 지난해의 `prices`와 `dispatch` | `seen`의 `needed_price`, `expected_price`, `buildable_mw`, `under_construction`, `state_assets`, `state_loans`, `state_loan_payments` |
 | 가. 시계와 상태 | 모두 | `step`, `seen`, `demand`, 상태 |
+| PASA (시계가 부른다) | 그해의 모든 시트, 상태, `decisions` | `pasa` |
 | 라. 정산과 장부 | `dispatch`, `prices`, `demand`, 계약, 대출 | `ledger`, `state_accounts`, `state_balances` |
 | 마. 주체의 결정 (mago 쪽) | `step`, `seen`, 상태, 규칙 | `decisions`, `state_memory` |
 | 바. 비교용 최적화 (마의 자리에 넣는다) | 프로젝트의 모든 시트, `step`, 상태 | `decisions`, `state_memory` |

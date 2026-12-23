@@ -237,3 +237,19 @@ def test_as_offered_needs_the_offer_of_what_runs() -> None:
     tables["dispatch"][0]["offer_price"] = None
     with pytest.raises(ExchangeError, match="offer_price of coal is blank at 2030-01-01 00:00"):
         _run(tables)
+
+
+def test_a_link_is_paid_where_it_delivers_and_its_cost_comes_from_the_dispatch() -> None:
+    # gas1 as a link from a gas bus to S; zonal, so that the price of S (80) and not of the gas bus is paid. Its output on day 1: 60 and 110 MW.
+    tables = day_tables("zonal", 1)
+    tables["generators"] = [g for g in tables["generators"] if g["name"] != "gas1"]
+    tables["links"] = [{"name": "gas1", "bus0": "gas grid", "bus1": "S", "p_nom": 400, "efficiency": 0.5, "owner": "GenB", "marginal_cost": 3}]
+    next(a for a in tables["state_assets"] if a["asset"] == "gas1")["component"] = "links"
+    with pytest.raises(ExchangeError, match="cost of gas1 is blank at 2030-01-01 00:00"):
+        _run(tables)
+    for r in tables["dispatch"]:
+        if r["asset"] == "gas1":
+            r["cost"] = 70
+    out = _run(tables)
+    assert _pick(out, "energy", "gas1") == [("Kepco", "GenB", 170 * 12 * 80)]
+    assert _pick(out, "fuel", "gas1") == [("GenB", "outside", 170 * 12 * 70)]
