@@ -11,6 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from .. import policy_choice
 from ..exchange import (
     WRITES,
     ExchangeError,
@@ -36,6 +37,8 @@ _log = logging.getLogger("pypsa_gui.market_clock")
 ACTOR_SHEETS = ("RAGNAROK_SimActors", "RAGNAROK_SimRules", "RAGNAROK_SimRuleValues", "RAGNAROK_SimSites", "RAGNAROK_SimDemands", "RAGNAROK_SimMoves",
                 "RAGNAROK_SimProjects", "RAGNAROK_SimFinance", "RAGNAROK_SimContracts", "RAGNAROK_SimPolicies", "RAGNAROK_SimMarket",
                 "RAGNAROK_SimRuleDocuments")
+#: Sheets they get besides where they choose among policies.
+_CHOICE_SHEETS = ("RAGNAROK_SimPolicyRules", "RAGNAROK_SimPolicyPairs", "RAGNAROK_SimPolicyLimits")
 #: Results of the dispatch and the ledger that a run keeps for a day.
 _OF_A_DAY = tuple(t for part in ("market_dispatch", "market_ledger") for t in WRITES[part] if definitions()[t]["part"] != "state")
 #: ``(first year, last year) -> prices, dispatch and step`` (the days with their weights): what a finance part looks back at.
@@ -127,6 +130,10 @@ class Simulation:
         """
         names = (*ACTOR_SHEETS, *state_tables(), "step", "seen")
         given = {n: tables.get(n, []) for n in names} | {"step": [step]}
+        if step["stage"] == "LT" and "policy_options" in tables:
+            given |= {n: tables[n] for n in ("policy_options", *_CHOICE_SHEETS) if n in tables}
+        else:  # nothing to choose: they get what they always got
+            given = {n: rows for n, rows in given.items() if n not in policy_choice.STATES}
         given[POLICIES] = switched_on(given[POLICIES])  # a rule of the user may read them
         if step["stage"] == "ST":
             given["snapshots"] = [{"snapshot": t, "generators": h} for t, h in window(tables, step)]
@@ -157,15 +164,25 @@ class Simulation:
             _nothing_to_carry(tables, entry.year, self._settings["fromYear"])
             done.notes.append("no finance part is connected: nothing can be built or retired, and no loan is taken")
         tables["seen"] = self._show(tables, step, entry, state, prices)
+        choosing = self._parts.finance is not None and policy_choice.active(tables, step)
+        if choosing:
+            tables |= run_part("policy_choice", lambda t, s: policy_choice.offer(t, s, self._parts.matcher), tables, step)
 
         def carry_out(decisions: list[Row]) -> dict[str, Any]:
-            wanted = [d for d in decisions if d["kind"] in apply.FINANCE and d["quantity"]]
+            wanted = [d for d in decisions if d["kind"] in (*apply.FINANCE, policy_choice.APPLY) and d["quantity"]]
             if self._parts.finance is None and wanted:
                 raise ExchangeError(f"decisions: {wanted[0]['actor']}, {wanted[0]['kind']} of {wanted[0]['subject']}: no finance part is connected to carry it out")
             after = {**state, "tables": dict(state["tables"])}
             after["books"] = apply.yearly(state["books"], decisions, entry.year)
+            if choosing:
+                settled = policy_choice.settle(tables | after["books"], step, decisions, self._parts.matcher)
+                found = run_part("policy_choice", lambda _tables, _step: settled.tables, tables, step)
+                after["tables"] |= {n: found[n] for n in policy_choice.STATES}
+                after["books"]["RAGNAROK_SimContracts"] += settled.contracts
+                decisions = settled.decisions
+                done.results = {n: rows for n, rows in found.items() if n not in policy_choice.STATES} | {"policy_options": tables["policy_options"]}
             if self._parts.finance is not None:
-                self._part("project_finance", self._parts.finance, tables | after["books"] | {"decisions": decisions}, step, after)
+                self._part("project_finance", self._parts.finance, tables | after["tables"] | after["books"] | {"decisions": decisions}, step, after)
             return after
 
         self._decide(entry, state, done, tables, step, carry_out)
@@ -213,7 +230,7 @@ class Simulation:
         state.update(after)
         if entry.stage == "MT":
             state["short"] = [_short_text(r) for r in short]
-        done.results = {"decisions": decisions, "seen": tables["seen"]} | ({"pasa": looked} if looked else {})
+        done.results |= {"decisions": decisions, "seen": tables["seen"]} | ({"pasa": looked} if looked else {})
 
     def _placed(self, entry: Entry, state: dict[str, Any], step: Row, decisions: list[Row]) -> list[Row]:
         """The decisions as the operator is shown them: an outage with the region PASA counts its plant in."""

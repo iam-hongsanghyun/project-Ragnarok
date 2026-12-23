@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
+from .. import policy_choice
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange import check as check_table
 from ..exchange.demands import MonthlyUse, Shapes, base_demand, decided_demand, is_open
@@ -23,7 +24,7 @@ from ..market_ledger.contracts import unit_of
 #: Stage -> kinds of decision, with the unit each quantity needs (``None``: the rule and the reader agree on it).
 KINDS: dict[str, dict[str, tuple[str, ...] | None]] = {
     "LT": {"build": ("MW",), "retire": ("MW",), "annual_demand": ("MWh", "MWh/year"), "open_site": ("MW",), "close_site": None, "sign": None,
-           "expand_line": None},
+           "expand_line": None, "apply": ("MW",)},
     "MT": {"outage": None, "monthly_demand": ("MWh",), "monthly_fuel": None},
     "ST": {"demand": ("MW",), "offer": ("MW",), "sell_reduction": ("MW",)},
 }
@@ -100,6 +101,16 @@ class _Check:
         i, project = self.projects[r["subject"]]
         if not is_named(project.get("actor"), r["actor"], self.kinds):
             raise ExchangeError(f"{say}: RAGNAROK_SimProjects, row {i} leaves it to {project['actor']}")
+
+    def _apply(self, say: str, r: Row) -> None:
+        self._build(say, r)
+        self._this_year(say, r)
+        if is_blank(r.get("combination")):
+            raise ExchangeError(f"{say}: combination is blank (one of policy_options, or none)")
+        if not policy_choice.active(self.tables, self.step):
+            raise ExchangeError(f"{say}: every policy of the run is mandatory, so there is none to apply for. Decide build")
+        if any(d["kind"] == "build" and (d["actor"], d["subject"]) == (r["actor"], r["subject"]) for d in self.tables["decisions"]):
+            raise ExchangeError(f"{say}: there is a build of it too. An application that is selected is built")
 
     def _retire(self, say: str, r: Row) -> None:
         asset = self.assets.get(r["subject"])
@@ -224,10 +235,14 @@ def _building_limits(one: _Check, decisions: list[Row]) -> None:
         project = project_of(a, names)
         if project is not None and a["status"] != "retired":
             sums[project] += float(a["mw"])
+    asked: dict[tuple[str, str], float] = defaultdict(float)  # by the choices of one application, of which one at most is built
     for i, r in enumerate(decisions, start=1):
-        if r["kind"] == "build":
+        if r["kind"] in ("build", "apply"):
             row, project = one.projects[r["subject"]]
-            sums[r["subject"]] += float(r["quantity"])
+            before = asked[r["actor"], r["subject"]] if r["kind"] == "apply" else 0.0
+            more = max(float(r["quantity"]) - before, 0.0)
+            asked[r["actor"], r["subject"]] = before + more
+            sums[r["subject"]] += more
             most = number("RAGNAROK_SimProjects", row, project, "max_mw")
             if sums[r["subject"]] > most * (1 + _NEAR):
                 raise ExchangeError(f"{_say(r, i)}: {sums[r['subject']]:g} MW with what exists is more than max_mw {most:g}")

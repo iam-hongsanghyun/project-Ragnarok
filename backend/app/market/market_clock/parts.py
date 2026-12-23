@@ -1,7 +1,7 @@
 """Which functions a run calls: the parts of the simulation, by import path, and where the decisions come from.
 
 ``RAGNAROK_MARKET_PARTS`` adds or replaces connections: ``name=module:function`` with commas between, for ``dispatch``, ``finance``,
-``ledger``, ``pasa`` and ``actors.<name>``. The power pack is ``actors.mago`` (:mod:`.pack`); ``actors.whole`` and
+``ledger``, ``pasa``, ``ppa`` (finds the contracts of that policy, :data:`..policy_choice.Matcher`; none is connected yet) and ``actors.<name>``. The power pack is ``actors.mago`` (:mod:`.pack`); ``actors.whole`` and
 ``actors.yearly`` are the optimisation baselines, which decide in the place of the actors. This package holds no rule of an actor.
 """
 
@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..exchange import ExchangeError, Part, Row, Tables
+from ..policy_choice import Matcher
 from . import pack
 from .state import opening_rows
 
@@ -37,13 +38,14 @@ Places = Callable[[Tables, Row, list[str]], dict[str, str]]
 
 @dataclass(frozen=True)
 class Parts:
-    """The functions of a run. Without ``finance`` nothing can be built; without ``pasa`` nobody checks adequacy."""
+    """The functions of a run. Without ``finance`` nothing can be built; without ``pasa`` nobody checks adequacy; without ``matcher`` no contract of ``ppa`` is found."""
 
     actors: Part
     dispatch: Part
     ledger: Part
     finance: Part | None = None
     pasa: Pasa | None = None
+    matcher: Matcher | None = None
 
     @property
     def places(self) -> Places | None:
@@ -56,8 +58,8 @@ def paths() -> dict[str, str]:
     out = dict(_PATHS)
     for item in filter(None, (s.strip() for s in os.environ.get(ENV, "").split(","))):
         name, _, path = item.partition("=")
-        if ":" not in path or not (name.startswith("actors.") or name in _PATHS):
-            raise ExchangeError(f"{ENV}: {item!r} is not name=module:function with name dispatch, finance, ledger, pasa or actors.<name>")
+        if ":" not in path or not (name.startswith("actors.") or name in (*_PATHS, "ppa")):
+            raise ExchangeError(f"{ENV}: {item!r} is not name=module:function with name dispatch, finance, ledger, pasa, ppa or actors.<name>")
         out[name] = path
     return out
 
@@ -115,4 +117,4 @@ def resolve(sheets: Tables, actors: str) -> Parts:
     dispatch, ledger = get("dispatch"), get("ledger")
     if dispatch is None or ledger is None:
         raise ExchangeError(f"{'dispatch' if dispatch is None else 'ledger'}: the part is not connected ({stated['dispatch' if dispatch is None else 'ledger']})")
-    return Parts(who, dispatch, ledger, get("finance"), get("pasa"))
+    return Parts(who, dispatch, ledger, get("finance"), get("pasa"), get("ppa"))

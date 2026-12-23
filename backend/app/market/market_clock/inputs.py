@@ -9,6 +9,7 @@ import calendar
 from collections.abc import Callable
 from typing import Any
 
+from .. import policy_choice
 from ..exchange import OUTSIDE, Tables, check, definitions, is_blank
 from ..exchange.lookups import PLANT_SHEETS, market_value, number
 from ..exchange.market_names import choices, needed
@@ -198,6 +199,9 @@ def _steps(sheets: Tables, settings: dict[str, Any], found: _Found) -> dict[str,
     if policy and not rows_of_set(sheets, policy):
         found.problems.append(f"policy: {policy} is not in RAGNAROK_SimPolicies")
     elif policy and (rows := found.attempt(lambda: acting(sheets, policy))) is not None:
+        wrong, said = found.attempt(lambda: policy_choice.problems(sheets, policy, [e.year for e in entries if e.stage == "LT"])) or ([], [])
+        found.problems += [p for p in wrong if p not in found.problems]
+        found.notes += said
         if not rows:
             found.notes.append(f"policy: every row of {policy} in RAGNAROK_SimPolicies is off (active), so it changes nothing")
         if wrong := faults(sheets, rows):
