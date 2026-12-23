@@ -37,6 +37,8 @@ from backend.app.market.exchange import (
     definitions,
     is_blank,
 )
+from backend.app.market.exchange.policy_instruments import acting
+from backend.app.market.exchange.policy_reach import Reach, Subject, holds_in
 from backend.app.modules.carbon_pricing import (
     CarbonPriceConfig,
     adder_frame,
@@ -356,24 +358,18 @@ def _reductions(tables: Tables, step: Row, w: Window, demand: Demand, market: Ma
 
 
 def _carbon(n: pypsa.Network, tables: Tables, step: Row, state: list[Row], year: int) -> pd.DataFrame:
-    """Currency/MWh that the carbon price of the policy adds to each generator. The most particular row counts: plant, owner, type, carrier, all."""
-    policy, name = tables.get("RAGNAROK_SimPolicies") or [], step.get("policy")
+    """Currency/MWh that the carbon price of the policy adds to each generator. The narrowest row counts (:mod:`...exchange.policy_reach`)."""
     empty = pd.DataFrame(index=n.snapshots, dtype=float)
-    prices: dict[str, float] = {}
-    if is_blank(name):
-        return empty
-    for i, row in enumerate(policy, start=1):
-        if str(row["policy"]) != str(name) or row["instrument"] != "carbon_price":
-            continue
+    rows: list[tuple[int, Row]] = []
+    prices: dict[int, float] = {}
+    for i, row in acting(tables, step.get("policy"), "carbon_price"):
         where = f"RAGNAROK_SimPolicies, row {i} (carbon_price)"
-        begins, ends = (None if is_blank(row.get(k)) else number(row[k], f"{where}: {k}") for k in ("from_year", "to_year"))
-        if (begins is not None and year < begins) or (ends is not None and year > ends):
+        if not holds_in(i, row, year):
             continue
         if str(row["unit"]).split("/")[-1].strip().lower() not in ("t", "tco2"):
             raise ExchangeError(f"{where}: unit is {row['unit']!r}, not currency/t")
-        if str(row["applies_to"]) in prices:
-            raise ExchangeError(f"{where}: {row['applies_to']} has two carbon prices in {year}")
-        prices[str(row["applies_to"])] = number(row["value"], f"{where}: value", least=0)
+        rows.append((i, row))
+        prices[i] = number(row["value"], f"{where}: value", least=0)
     if not prices:
         return empty
     kinds = {str(r["actor"]): str(r["type"]) for r in tables.get("RAGNAROK_SimActors") or []}
@@ -381,11 +377,13 @@ def _carbon(n: pypsa.Network, tables: Tables, step: Row, state: list[Row], year:
     projects = {str(r["project"]): r for r in tables.get("RAGNAROK_SimProjects") or []}
     sheet = {str(r.get("name")) for r in tables.get("generators") or []}
     rate = adder_frame(n, CarbonPriceConfig(scalar=1.0, schedule=(), enabled=True))  # at a price of 1: t/MWh
-    out = {}
+    out, reach = {}, Reach(tables)
     for g in n.generators.index:
         row = held.get(g, {})
         actor, project = str(row.get("actor", "")), str(g if is_blank(row.get("project")) else row["project"])
-        price = next((prices[k] for k in (g, project, actor, kinds.get(actor, ""), str(n.generators.at[g, "carrier"]), "all") if k in prices), 0.0)
+        plant = Subject(g, project if project in projects else "", actor, kinds.get(actor, ""), *(str(n.generators.at[g, c]) for c in ("carrier", "bus")))
+        narrowest = reach.winner(rows, plant, year)
+        price = prices[narrowest.number] if narrowest else 0.0
         own = projects.get(project) if g not in sheet else None
         if price and own is not None and not is_blank(own.get("co2")):
             out[g] = pd.Series(price * number(own["co2"], f"RAGNAROK_SimProjects ({project}): co2", least=0), index=n.snapshots)

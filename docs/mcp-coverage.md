@@ -2,7 +2,7 @@
 
 Audit of 2026-12-23. Everything a person can set, run, read or undo in Ragnarok was listed from the code (routes, run settings and options, input sheets, screen actions, studies, result cards) and compared with the MCP tools. A gap is something the screen can do and an agent cannot, or a tool text that leads to a wrong call.
 
-321 tools reach 314 of 325 API operations; the other 11 have a reason (section 4). 277 tools were called for real on a separate server with small models. The market simulation came after that count.
+326 tools reach 316 of 327 API operations; the other 11 have a reason (section 4). 277 tools were called for real on a separate server with small models. The market simulation came after that count.
 
 The tool list is in [bifrost-agent.md](bifrost-agent.md). An agent finds its way with `tool_catalogue`: areas, recipes, and with `area='sheets'` every `RAGNAROK_` sheet and the tools for it.
 
@@ -74,6 +74,7 @@ A new button that works only in the browser is not seen by a test.
 | Results, statistics, every study | Analytics | `/api/results/compare`, `/api/runs/{name}`, `/api/statistics/query` | `get_analytics`, `get_derived`, `describe_analytics`, `compare_runs`, `get_kpis`, `get_asset_details`, `get_statistics`, `compare_run_statistics`, `get_metric_options`, `get_run_pivot`, `get_period_results`, `get_run_analysis`, `get_run_totals`, `describe_studies`, `get_study_result` | all 15 |
 | Market simulation: check, settings, runs, tables, statements | Actor market | `/api/market/check`, `/api/market/runs`, `/api/market/runs/{run}`, `/api/market/settings` | `check_market_inputs`, `get_market_settings`, `set_market_settings`, `start_market_run`, `list_market_runs`, `get_market_run`, `stop_market_run`, `continue_market_run`, `delete_market_run`, `get_market_table`, `get_market_state`, `get_market_statement`, `get_market_ledger` | 9: start, follow, stop, continue, tables, statements |
 | Market simulation: rules of the market and of each company | Actor market | `/api/market/rules`, `/api/market/rules/companies`, `/api/market/rules/plan` | `list_market_rules`, `set_market_rule`, `list_company_rules`, `set_company_rule`, `set_company_rule_values` | not called on a server; tested with a stand-in client |
+| Market simulation: policy sets | Actor market | `/api/market/policies`, `/api/market/policies/plan` | `list_policy_sets`, `set_policy_values`, `switch_policy_instrument`, `move_policy_instrument`, `change_policy_set` | not called on a server; tested with a stand-in client |
 | Market simulation: the offers of a day as a game | Actor market | `/api/market/games`, `/api/market/games/{game}` | `check_market_game`, `set_market_game_settings`, `start_market_game`, `get_market_game`, `stop_market_game`, `continue_market_game`, `delete_market_game` | not called on a server; tested with a stand-in client |
 | Auction inputs (offers, blocks, limits, reserves) | Settings: Market simulation | `/api/market/auction-inputs` | `get_auction_inputs`, `set_auction_inputs` | all 2 |
 | Procurement, value of flexible demand | Post-analysis: Procurement strategy | `/api/procurement/flexibility`, `/api/procurement/optimize`, `/api/runs/{name}` | `optimize_procurement`, `value_flexible_demand` | all 2 |

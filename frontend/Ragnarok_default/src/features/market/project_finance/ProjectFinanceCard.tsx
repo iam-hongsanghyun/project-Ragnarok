@@ -28,36 +28,13 @@ const inUnit = (v: number, unit: string) => (unit === '0-1' ? pct(v) : unit === 
 
 export function ProjectFinanceCard() {
   const [cfg, setCfg] = usePersistedState<{ year: string; actor: string; against?: string }>('ui:market:project-finance', { year: '', actor: '' });
-  const [result, setResult] = React.useState<PolicyComparison | null>(null);
-  const [registry, setRegistry] = React.useState<FormulaRegistry | null>(null);
-  const [noFormulas, setNoFormulas] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const year = Number(cfg.year);
-
-  const work = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      setResult(await comparePolicies(year, cfg.actor.trim(), (cfg.against ?? '').trim()));
-      if (!registry) {
-        getFormulas().then((r) => { setRegistry(r); setNoFormulas(null); }, (e: unknown) => setNoFormulas(e instanceof Error ? e.message : String(e)));
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setResult(null);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <section className="constraints-workspace-section">
       <header className="constraints-workspace-section-header">
         <h3>Project finance and policies</h3>
         <p>The price each candidate project needs, its cost of capital, and what each policy changes. The return of equity is the same under every policy.</p>
       </header>
-      <div className="sg-setting-row">
+      <ComparePolicies year={Number(cfg.year)} actor={cfg.actor.trim()} against={(cfg.against ?? '').trim()} label="Compare policies">
         <label className="sg-setting-label">
           Year of the decision
           <input type="number" className="sg-number-input" value={cfg.year} onChange={(e) => setCfg({ ...cfg, year: e.target.value })} />
@@ -70,12 +47,69 @@ export function ProjectFinanceCard() {
           Compare with
           <input type="text" className="sg-text-input" placeholder="no policy" value={cfg.against ?? ''} onChange={(e) => setCfg({ ...cfg, against: e.target.value })} />
         </label>
-        <button className="tb-btn tb-btn--active" disabled={busy || !Number.isInteger(year) || year <= 0} onClick={() => void work()}>{busy ? 'Working...' : 'Compare policies'}</button>
+      </ComparePolicies>
+    </section>
+  );
+}
+
+interface ComparePoliciesProps {
+  year: number;
+  actor: string;
+  /** The policy compared with; blank = no policy. */
+  against: string;
+  /** Only these; none = all of the model. */
+  policies?: readonly string[];
+  label: string;
+  /** Waits until edits have reached the session, which the comparison reads. */
+  saved?: () => Promise<unknown>;
+  /** What the result was made from: once it changes, the result no longer fits and goes. */
+  of?: unknown;
+  /** The fields before the button. */
+  children: React.ReactNode;
+}
+
+/** The comparison of WACC and needed price: the button with its fields, the result by project, and the formulas behind it. */
+export function ComparePolicies({ year, actor, against, policies, label, saved, of, children }: ComparePoliciesProps) {
+  const [result, setResult] = React.useState<PolicyComparison | null>(null);
+  const [registry, setRegistry] = React.useState<FormulaRegistry | null>(null);
+  const [noFormulas, setNoFormulas] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const now = React.useRef(of);
+  now.current = of;
+  React.useEffect(() => { setResult(null); setError(null); }, [of]);
+
+  const work = async () => {
+    const from = of;
+    setBusy(true);
+    setError(null);
+    try {
+      await saved?.();
+      const found = await comparePolicies(year, actor, against, policies);
+      if (now.current !== from) return;
+      setResult(found);
+      if (!registry) {
+        getFormulas().then((r) => { setRegistry(r); setNoFormulas(null); }, (e: unknown) => setNoFormulas(e instanceof Error ? e.message : String(e)));
+      }
+    } catch (e) {
+      if (now.current !== from) return;
+      setError(e instanceof Error ? e.message : String(e));
+      setResult(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="sg-setting-row">
+        {children}
+        <button className="tb-btn tb-btn--active" disabled={busy || !Number.isInteger(year) || year <= 0} onClick={() => void work()}>{busy ? 'Working...' : label}</button>
       </div>
       {error && <p className="sg-setting-hint" role="alert" style={{ color: 'var(--danger, #dc2626)' }}>{error}</p>}
       {result?.projects.map((p) => <ProjectResultView key={p.project} result={p} terms={result.money.terms} against={result.against} registry={registry} />)}
       {result && noFormulas && <p className="econ-note" role="status">The formulas could not be read: {noFormulas}</p>}
-    </section>
+    </>
   );
 }
 
@@ -178,7 +212,7 @@ function PolicyPath({ policy }: { policy: PolicyResult }) {
 }
 
 /** What a formula is, in one line, and what each source says about it. */
-function About({ ids, formulas, registry }: { ids: string[]; formulas: Formula[]; registry: FormulaRegistry | null }) {
+export function About({ ids, formulas, registry }: { ids: string[]; formulas: Formula[]; registry: FormulaRegistry | null }) {
   return (
     <>
       {registry && formulas.filter((f) => ids.includes(f.id)).map((f) => (

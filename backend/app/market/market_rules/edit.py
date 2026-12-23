@@ -11,41 +11,10 @@ from typing import Any
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange import market_names as names
 from ..exchange.lookups import when
+from ..exchange.sheet_plan import SheetPlan, only
 from ..market_clock.answer import KINDS
 from . import view
 from .view import RULES, VALUES, text
-
-
-class _Plan:
-    """The edits of one sheet, each with what it does to its row."""
-
-    def __init__(self, sheet: str, rows: list[Row]) -> None:
-        self.sheet, self.rows = sheet, rows
-        self.cells: list[dict[str, Any]] = []
-        self.gone: list[int] = []
-        self.new: list[Row] = []
-        self.changes: list[dict[str, Any]] = []
-        self.notes: list[str] = []
-
-    def change(self, index: int, **cells: Any) -> None:
-        """Set cells of row ``index`` (from 1); one that has the value already is left alone."""
-        before = self.rows[index - 1]
-        cells = {k: v for k, v in cells.items() if not (is_blank(before.get(k)) and is_blank(v)) and before.get(k) != v}
-        if cells:
-            self.cells += [{"op": "set", "row": index - 1, "column": k, "value": v} for k, v in cells.items()]
-            self.changes.append({"row": index, "before": before, "after": before | cells})
-
-    def add(self, **cells: Any) -> None:
-        self.new.append({k: v for k, v in cells.items() if not is_blank(v)})
-        self.changes.append({"row": None, "before": None, "after": self.new[-1]})
-
-    def remove(self, index: int) -> None:
-        self.gone.append(index - 1)
-        self.changes.append({"row": index, "before": self.rows[index - 1], "after": None})
-
-    def said(self) -> dict[str, Any]:
-        ops = [*self.cells, *([{"op": "deleteRows", "rows": self.gone}] if self.gone else []), *({"op": "addRow", "values": r} for r in self.new)]
-        return {"sheet": self.sheet, "ops": ops, "changes": self.changes, "notes": self.notes}
 
 
 def _day(value: Any) -> str:
@@ -53,16 +22,11 @@ def _day(value: Any) -> str:
     return "" if is_blank(value) else when(value, names.SHEET, 0).date().isoformat()
 
 
-def _only(given: dict[str, Any], *known: str) -> None:
-    if odd := sorted(set(given) - set(known)):
-        raise ExchangeError(f"unknown field {', '.join(odd)}; there are {', '.join(known)}")
-
-
 def market(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
     """State a name of the market from a date on (``from_date`` blank: from the beginning), or ``remove`` that row."""
-    _only(given, "name", "value", "unit", "source", "from_date", "remove")
+    only(given, "name", "value", "unit", "source", "from_date", "remove")
     name, since = text(given.get("name")), _day(given.get("from_date"))
-    plan = _Plan(names.SHEET, sheets.get(names.SHEET, []))
+    plan = SheetPlan(names.SHEET, sheets.get(names.SHEET, []))
     there = [i for i, r in enumerate(plan.rows, start=1) if text(r.get("name")) == name and str("" if is_blank(r.get("from_date")) else r["from_date"])[:10] == since]
     if given.get("remove"):
         if not there:
@@ -100,8 +64,8 @@ def rule(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
 
     What is not given stays as it is: an ``order`` that is blank text is cleared.
     """
-    _only(given, "applies_to", "stage", "decision", "rule", "active", "order", "remove")
-    stage, decision, plan = text(given.get("stage")), text(given.get("decision")), _Plan(RULES, sheets.get(RULES, []))
+    only(given, "applies_to", "stage", "decision", "rule", "active", "order", "remove")
+    stage, decision, plan = text(given.get("stage")), text(given.get("decision")), SheetPlan(RULES, sheets.get(RULES, []))
     there = view.rule_row(sheets, text(given.get("applies_to")), stage, decision)
     if given.get("remove"):
         if there is None:
@@ -147,7 +111,7 @@ def _number(where: str, value: Any) -> float | int:
     return int(out) if out.is_integer() else out
 
 
-def _asked(sheets: Tables, whom: str, decision: str, plan: _Plan) -> dict[str, dict[str, Any]] | None:
+def _asked(sheets: Tables, whom: str, decision: str, plan: SheetPlan) -> dict[str, dict[str, Any]] | None:
     """The values that the rules for this name and decision ask for; ``None``: nobody can say, as no pack is connected."""
     found, _, why = view.offered(sheets)
     if why:
@@ -165,8 +129,8 @@ def values(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
     """The values a rule asks for: ``values`` = ``{name: number}``, a list where the rule asks many (all of it: what is not in it goes), ``None`` to
     remove one. A new row has the unit the rule asks for, unless ``units`` names another; one that is there keeps its own.
     """
-    _only(given, "applies_to", "decision", "values", "units", "source")
-    whom, decision, plan = _whom(sheets, given), text(given.get("decision")), _Plan(VALUES, sheets.get(VALUES, []))
+    only(given, "applies_to", "decision", "values", "units", "source")
+    whom, decision, plan = _whom(sheets, given), text(given.get("decision")), SheetPlan(VALUES, sheets.get(VALUES, []))
     asked, units = None, given.get("units") or {}
     if any(v is not None for v in (given.get("values") or {}).values()):
         asked = _asked(sheets, whom, decision, plan)

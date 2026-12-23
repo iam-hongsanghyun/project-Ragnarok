@@ -1554,6 +1554,19 @@ $E$: energy that is paid for (MWh/MW/yr), $C$: capacity contracts (currency/MW/y
 Energy of a site: $E = 8760\,\bar a\,\sigma\,(1 - \kappa(1-c))$ with $\bar a$ the mean availability, $\sigma$ the share sold (1, or the hours with a price of at least $v$), $\kappa$ the share the grid holds
 back and $c = 1$ where `constrained_off` is `lost_margin`, else 0. A curtailed MWh with $c = 1$ earns $p - v$, the same as one that is sold.
 
+**Which row of a policy holds.** Of the rows of the policy set $\pi$ that are switched on (`active` blank or yes), each instrument $k$ takes one for a subject $j$ in year $y$. A subject is a candidate project with the actor who would build it, or a plant that stands with its owner:
+
+$$ r_k(j,y) = \arg\min_{r \in \pi_k(j,y)} \big(n(r), g(r)\big), \qquad \pi_k(j,y) = \{r \in \pi_k:\ from_r \le y \le to_r,\ target_r \ni j,\ bus_j \in region_r,\ j \notin leave\_out_r\} $$
+
+ASCII: `row = the smallest (n, g) among the rows that are on, hold in year y, name j or its kind, have its bus in their region, and do not leave it out`
+
+$n$: 1 plant, 2 project, 3 actor, 4 type, 5 carrier, 6 `all`. $g$: 0 for a row with a region, 1 for one without (blank = every bus). The target decides first, the region only between rows with the same target; one region is not narrower than two.
+Two rows with the same $(n, g)$ stop the calculation. A blank `from_year` or `to_year` is no bound. $y$ is the year of the decision for a project, and the year of operation for a plant; a contract goes by `decided_year` where the plant has one.
+The one implementation is `exchange/policy_reach.py`. The finance, the carbon price of the daily market, the contracts of the ledger and the baselines use it, and the card *Policies* and `list_policy_sets` show it.
+
+The parts of a block (policy loan, guarantee, foreign capital, certificates) are taken one by one in this way, and the block must then be whole; what a guarantee needs depends on `loan_terms`. A row that is off counts as if it were not there, with one
+exception: a contract named by any `long_contract` row, on or off, is in force only under a policy with such a row that is on, and is then settled for the plants whose row names it. A project no row reaches is worked out as without a policy.
+
 **Loan.** With net investment $I = $ capex + connection − public connection cost $C_{pub}$ − subsidy and parts $k$ (market loan, policy loan) with share $s_k$, rate $r_k$, tenor $N_k$:
 
 $$ g_k = \tfrac1B\sum_\tau (1+r_k)^{-\tau}, \qquad D_0 = \min\Big(\delta I \sum_k s_k g_k,\ \sum_k\sum_{t \le N_k} \frac{S^{max}_{k,t}}{(1+r_k)^t}\Big), \qquad
@@ -1632,7 +1645,7 @@ $$ \bar p = \frac{\sum_t (q_t P_t + (1-q_t)\,p_t)(1+r_e)^{-t}}{\sum_t (1+i)^t (1
 
 ASCII: `p_bar = sum((q*P + (1-q)*p)/(1+r_e)^t) / sum((1+i)^t/(1+r_e)^t)`
 
-$P_t$: contract price (currency/MWh). With `rec_price` and `rec_weight` the market price of the energy without a contract is $P = SMP + w\,P^{REC}$. This is one possible way to treat the RPS. The obligation as a quantity
+$P_t$: contract price (currency/MWh). With `rec_price` and `rec_weight` the market price of the energy without a contract is $P = SMP + w\,P^{REC}$, and the daily ledger pays the second part (Market ledger, Certificates). $SMP$ is from past `prices`, which hold no certificates, so they count once. Curtailed energy that earns its margin ($c = 1$) earns no certificates: then $w\,P^{REC}$ is multiplied by the share that is let out. This is one possible way to treat the RPS. The obligation as a quantity
 is an open decision of the user and is not modelled. A contract price is taken as the whole income of its energy, certificates included. So a contract acts once on each side: its risk on the loan, in $p^*$; its price on the income, in $\bar p$. Comparing $\bar p$ with $p^*$ is exact without debt and tax; the exact test with them is
 `equity_value_at_expected_price`, the worth of equity at the expected prices.
 
@@ -1684,6 +1697,7 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 | **Terms that agree with each other** `(spread, DSCR) = f(price, debt, tax, interest) of the project with that spread and DSCR` | assumption | No reference found: This is a way of solving, not a finding. A second point with a dearer loan could exist and is not looked for. |
 | **Public connection cost** `I = capex + (connection - C_pub) - subsidy` | definition | No reference found: It is bookkeeping: who pays an amount. |
 | **Income from certificates** `P = SMP + weight * REC` | practice | Kim, Y. 2015 (opened): States the revenue of renewable developers under the Korean RPS as REC price * multiplier + SMP (slide 7). |
+| **Carbon price in the variable cost** `v = variable cost + co2 * carbon price` | definition | No reference found: It is bookkeeping: a price times a quantity. |
 | **Present value of who pays** `V = sum(x_t / (1 + rho)^t)` | definition | No reference found: It is the definition of present value. The rate is an input. |
 | **Cost of a cheap loan** `C = sum(lent / (1 + rho)^tau) - sum(service / (1 + rho)^t)` | definition | No reference found: It is the present value of the loan's own payments. |
 | **Guarantee, mean loss less fee** `C = sum((phi * PD * LGD - fee) * balance / (1 + rho)^t)` | practice | Basel Committee on Banking Supervision 2005 (opened): Writes expected loss, as a share of the exposure, as PD * LGD (section 2, page 4). The guarantee itself is not treated there.<br>Merton, R. C. 1977 (record): Only the bibliographic record was confirmed; the text was not read. Listed for further reading, not as support. |
@@ -2018,6 +2032,16 @@ plants without an offer have their running cost as $o$, so storage earns nothing
 ASCII: `cfd = w * sum_t h*x*(k - price)`; the others `w * sum_t h*x*k`
 
 With a price per MW and year (`tariff`, `reduction`, `capacity`) the payment is $\kappa\,w\sum_t h_t x_t / H_y$. ASCII: `k * w * sum_t h*x / H[y]`
+
+**Certificates.** Where the policy has `rec_price`, `rec_weight` and `rec_payer` for a plant, the payer pays, beside the market price,
+
+$$ C_g = w\,w_g P^{REC}_g \sum_t h_t \max\big(\min(q_{g,t}, m_{g,t}) - x_{g,t},\ 0\big) $$
+
+ASCII: `C[g] = w * weight * P_rec * sum_t h * max(min(q,m) - x, 0)`
+
+$P^{REC}_g$: `rec_price` (currency/MWh), $w_g$: `rec_weight` (-), $x_{g,t}$: output of $g$ under a `ppa` or a `cfd` (MW). A contract price is the whole income of its energy. What the grid asks for beyond
+the market ($q > m$) and what it holds back earn none. The reason in the ledger is `certificates` and the subject is the plant, so its owner sees it in `income` and `margin`; `price` does not hold it.
+The rows are those of the year the plant was decided where that is known, else of the year of operation, and the amount is paid as stated, without inflation, like a contract price. Offers and dispatch do not change.
 
 **Moved demand.** Its owner pays to `outside`, with `factor` the MWh used at the other site per MWh taken away from home:
 
