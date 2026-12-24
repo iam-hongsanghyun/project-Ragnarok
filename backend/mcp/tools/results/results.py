@@ -88,14 +88,14 @@ async def get_asset_details(
 
 @mcp.tool(
     annotations=_RO,
-    description="One PyPSA n.statistics metric on a stored run with PyPSA's own parameters. metric: energy_balance|supply|withdrawal|curtailment|capacity_factor|optimal_capacity|installed_capacity|expanded_capacity|capex|opex|installed_capex|expanded_capex|overnight_cost|fom|system_cost|revenue|market_value|prices|transmission. groupby e.g. ['bus_carrier','carrier'] (also bus, name, location, country, unit); bus_carrier filters; aggregate_time 'sum'|'mean'|false (false = time series, every snapshot unless the run setting limitStatisticsTimes is set; then averaged to that many and notes says so); at_port evaluates multi-port Links/Processes per port.",
+    description="One PyPSA n.statistics metric on a stored run with PyPSA's own parameters. metric: energy_balance|supply|withdrawal|curtailment|capacity_factor|optimal_capacity|installed_capacity|expanded_capacity|capex|opex|installed_capex|expanded_capex|overnight_cost|fom|system_cost|revenue|market_value|prices|transmission. groupby e.g. ['bus_carrier','carrier'] (also bus, name, location, country, unit); bus_carrier filters; aggregate_time 'sum'|'mean'|false (default: PyPSA's own of the metric, mean for capacity_factor, prices and market_value, sum for the others; false = time series, every snapshot unless the run setting limitStatisticsTimes is set; then averaged to that many and notes says so); at_port evaluates multi-port Links/Processes per port.",
 )
 async def get_statistics(
     run_name: str,
     metric: str = "energy_balance",
     groupby: list[str] | None = None,
     bus_carrier: list[str] | None = None,
-    aggregate_time: str | bool = "sum",
+    aggregate_time: str | bool | None = None,
     at_port: bool = False,
     nice_names: bool = False,
     drop_zero: bool = True,

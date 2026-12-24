@@ -17,7 +17,7 @@ class StatisticsRequest(BaseModel):
     metric: str = "energy_balance"
     groupby: list[str] | None = None
     busCarrier: list[str] | None = None
-    aggregateTime: str | bool = "sum"
+    aggregateTime: str | bool | None = None  # None: PyPSA's own default of the metric
     atPort: bool = False
     niceNames: bool = False
     dropZero: bool = True

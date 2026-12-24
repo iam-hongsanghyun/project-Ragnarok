@@ -795,7 +795,6 @@ def test_run_results_40(lab: Lab) -> None:
     statistic_doors(lab, "capacity_factor", aggregate_time="mean")
 
 
-@pytest.mark.xfail(strict=True, reason="get_statistics adds the capacity factor up over the hours unless told otherwise: coal 7.8 instead of 0.975")
 def test_run_results_41(lab: Lab) -> None:
     found = statistic(lab, "base", "capacity_factor")
     assert {n: found[n] for n in SIZE} == pytest.approx({"coal": 780 / 800, "gas": 200 / 480, "oil": 20 / 320}, rel=1e-3)
