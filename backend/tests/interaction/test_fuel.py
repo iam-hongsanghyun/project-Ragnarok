@@ -439,10 +439,9 @@ def test_fuel_16(run_carbon: dict[str, Any], run_short: dict[str, Any]) -> None:
     assert study(run_short)["gas"]["lcoe"]["value"] == close((300 * 21 + 120 * 3) / 420)  # a price of 0 at one snapshot
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="market/fuel/report.py components(): the VOM is added where no price is stated, and the run paid the sheet's cost alone")
 def test_fuel_17(run_short: dict[str, Any]) -> None:
     """The study where no price is stated."""
-    assert study(run_short)["coal"]["lcoe"]["value"] == close((400 * 10 + 20 * 37) / 420)  # found: (400 * (10 + 2) + 20 * 37) / 420
+    assert study(run_short)["coal"]["lcoe"]["value"] == close((400 * 10 + 20 * 37) / 420)
 
 
 def test_fuel_18(run_carbon: dict[str, Any], run_series: dict[str, Any]) -> None:
