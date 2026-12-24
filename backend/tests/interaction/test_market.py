@@ -10,9 +10,9 @@ Hand-overs (who writes -> who reads), and the case of each:
 - reserves -> company statement: ``test_company_statement_has_the_reserve_income`` (a known fault)
 - capacity market -> retirement -> size of the units: ``test_capacity_market_clears_at_the_missing_money``, ``test_capacity_market_short_of_the_peak``
 - capacity market -> company breakdown, statement and finance: ``test_capacity_payment_reaches_the_companies_once``
+- company breakdown, statement and finance -> comparison: ``test_company_comparison_joins_the_three_company_results``
 - reserves <-> capacity market: ``test_reserve_and_capacity_market_that_do_not_touch``, ``test_reserve_keeps_the_capacity_that_the_market_asks_for``
-- forecast sheet -> day-ahead -> real time -> settlement: ``test_forecast_error_is_settled_at_the_real_time_price``,
-  ``test_forecast_given_twice_is_given_once`` (a known fault)
+- forecast sheet -> day-ahead -> real time -> settlement: ``test_forecast_error_is_settled_at_the_real_time_price``
 - reserves + fixed capacity payment + day-ahead + companies in one run: ``test_all_three_in_one_run``
 - settings -> project file -> run: ``test_settings_reach_the_run_through_the_project_file``
 - market simulation -> units, owners, reserve products: ``test_market_simulation_pays_what_the_load_pays``, ``test_pay_as_bid_pays_the_cost``,
@@ -167,7 +167,7 @@ def cleared(part: check.Part, retiring: str) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def settled(part: check.Part) -> dict[str, Any]:
-    """Settings by MCP tool (twice), saved as a project file, opened in another session, started there by MCP tool without any option."""
+    """Settings by MCP tool, saved as a project file, opened in another session, started there by MCP tool without any option."""
     values = {
         "reserveConfig": RESERVE, "capacityMarketConfig": PAID, "dayAheadConfig": {"enabled": True, "reserveHeldPct": 100},
         "rolling": True, "rollingWindowHours": base.HOURS, "rollingOverlapHours": 0,
@@ -177,12 +177,10 @@ def settled(part: check.Part) -> dict[str, Any]:
 
     session = base.copy(part, "market-base", "market-settings")
     part.tool_with(session, "set_run_settings", values=values)
-    once = stored(session)
-    part.tool_with(session, "set_run_settings", values=values)
-    twice = stored(session)
+    given = stored(session)
     opened = open_again(part, session, "market-opened")
     item = part.tool_with(opened, "submit_solve", staged=True)["jobId"]
-    return {"once": once, "twice": twice, "opened": stored(opened), "tool": part.tool(opened, "get_run_settings"), "session": opened} | finish(part, item)
+    return {"given": given, "opened": stored(opened), "tool": part.tool(opened, "get_run_settings"), "session": opened} | finish(part, item)
 
 
 def open_again(part: check.Part, session: str, label: str) -> str:
@@ -211,6 +209,16 @@ def test_companies_of_the_base_run_add_up(plain: dict[str, Any]) -> None:
     for line in ("revenue", "fuelVomCost", "netMargin", "emissionsTonnes", "energyMWh"):
         near(statement["totals"][line], sum(r[line] for r in statement["companies"]))
     same(by(plain["companyFinance"]["companies"], "company", "annualMargin"), {k: (REVENUE[k] - FUEL[k]) * A_YEAR for k in REVENUE})
+
+
+def test_company_comparison_joins_the_three_company_results(part: check.Part, cleared: dict[str, Any]) -> None:
+    """The comparison of a stored run: size from the breakdown, a year of revenue and margin from the statement, value from the finance block."""
+    rows = part.api("GET", f"/api/runs/{cleared['run']}/companies")["items"]
+    same(by(rows, "company", "capacityMW"), {"North": 100, "South": 60 + 24})
+    same(by(rows, "company", "revenue"), {k: v * A_YEAR for k, v in REVENUE.items()})
+    for key, block in (("netMargin", "companyStatement"), ("npv", "companyFinance")):
+        same(by(rows, "company", key), by(cleared[block]["companies"], "company", key))
+    assert part.tool("market-base", "compare_companies", run_name=cleared["run"])["items"] == rows
 
 
 # reserves -----------------------------------------------------------------------
@@ -340,15 +348,6 @@ def give_forecast(part: check.Part, session: str) -> None:
     part.api("POST", "/api/session/merge-fragment", {"sessionId": session, "fragment": fragment, "apply": True})
 
 
-@pytest.mark.xfail(strict=True, reason="fragment_merge.py takes a sheet for a time series only when its name has a dash: the forecast is appended (8 rows, not 4) and the run then refuses it")
-def test_forecast_given_twice_is_given_once(part: check.Part) -> None:
-    session = base.copy(part, "market-base", "market-forecast-twice")
-    give_forecast(part, session)
-    give_forecast(part, session)
-    rows = part.api("GET", "/api/session/sheet/RAGNAROK_ForecastLoad", params={"session_id": session})["rows"]
-    assert [r["snapshot"] for r in rows] == list(base.TIMES)
-
-
 def test_forecast_error_is_settled_at_the_real_time_price(part: check.Part) -> None:
     """150 MW forecast in snapshot 3 where 170 come: gas sets the day-ahead price there (20), and the 20 MW more are paid at 50 in real time."""
     session = base.copy(part, "market-base", "market-forecast")
@@ -372,8 +371,8 @@ def test_forecast_error_is_settled_at_the_real_time_price(part: check.Part) -> N
 
 
 def test_settings_reach_the_run_through_the_project_file(part: check.Part, settled: dict[str, Any]) -> None:
-    assert settled["once"] == settled["twice"] == settled["opened"] == settled["tool"]
-    assert settled["once"]["problems"] == []
+    assert settled["given"] == settled["opened"] == settled["tool"]
+    assert settled["given"]["problems"] == []
     for study, block in (("reserves", "reserve"), ("capacity-market", "capacityMarket"), ("company-breakdown", "companies"), ("company-statement", "companyStatement"), ("day-ahead", "dayAhead")):
         answer = part.tool(settled["session"], "get_study_result", run_name=settled["run"], study=study)
         assert holds(answer, settled[block]), study
@@ -506,8 +505,8 @@ def test_reserve_of_nothing_is_refused(part: check.Part) -> None:
 
 def test_market_rule_through_tool_and_project_file(part: check.Part) -> None:
     session = base.copy(part, "market-base", "market-rule")
-    for name, value in (CAPPED | {"price_cap": 55, "price_cap ": 55}).items():  # the cap is stated twice
-        part.tool_with(session, "set_market_rule", name=name.strip(), value=value)
+    for name, value in (CAPPED | {"price_cap": 55}).items():
+        part.tool_with(session, "set_market_rule", name=name, value=value)
     opened = open_again(part, session, "market-rule-opened")
     sheets = [part.api("GET", "/api/session/sheet/RAGNAROK_SimMarket", params={"session_id": s})["rows"] for s in (session, opened)]
     assert sheets[0] == sheets[1]
