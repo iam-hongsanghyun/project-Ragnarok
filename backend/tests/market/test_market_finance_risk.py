@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from backend.app.exchange import ExchangeError, Tables
+from backend.app.exchange.lookups import rows_of
 from backend.structure.stages.market_baseline.costs import project_cost
 from backend.market.companies.project_finance import compare, describe
 from backend.market.companies.project_finance.cashflow import Loan, Terms, cash_flow
@@ -21,7 +22,6 @@ from backend.app.finance.formulas import (
     SOURCES,
     registry,
 )
-from backend.market.companies.project_finance.inputs import rows_of
 from backend.market.companies.project_finance.risk import (
     LoanTermsError,
     Rate,

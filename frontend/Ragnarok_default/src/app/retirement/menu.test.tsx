@@ -4,7 +4,7 @@ import { afterEach, expect, it, jest } from '@jest/globals';
 import { mount, settle, type Mounted } from 'app/testing/dom';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { isView, type FunctionMenu } from 'app/shell/tabs/types';
-import { defaultRetirementConfig } from 'run/scenarios/logic/scenarios';
+import { defaultRetirementConfig } from 'app/retirement/logic/config';
 import { menu as generation } from 'generation/retirement/menu';
 import { menu as renewables } from 'renewables/retirement/menu';
 import { menu as storage } from 'storage/retirement/menu';

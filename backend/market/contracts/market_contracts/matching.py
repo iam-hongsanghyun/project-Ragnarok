@@ -19,18 +19,16 @@ from backend.run.engine.emission_charges import thermal_basis_factor
 
 from backend.app.exchange import ExchangeError, Row, Tables, is_blank
 from backend.app.exchange.demands import is_open
-from backend.app.exchange.lookups import is_named, market_value, types
+from backend.app.exchange.lookups import Cells, is_named, market_value, rows_of, types
 from backend.app.exchange.market_names import choices, limits
 from backend.market.companies.project_finance.assets import left_by_name
 from backend.market.companies.project_finance.inputs import (
     CONTRACTS,
     PROJECTS,
     Case,
-    Cells,
     actors_of,
     check_inputs,
     find,
-    rows_of,
 )
 from backend.market.companies.project_finance.outlook import History
 from .ranges import OFFERS, Pair, Plant, judge, names, offers_in

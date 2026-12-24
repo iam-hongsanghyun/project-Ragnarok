@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..exchange import ExchangeError, Tables, is_blank
-from backend.policy.support.policy_reach import name_of, names_in
-from ..exchange.sheet_plan import SheetPlan, only
+from backend.app.exchange import ExchangeError, Tables, is_blank
+from backend.app.exchange.lookups import name_of, names_in
+from backend.app.exchange.sheet_plan import SheetPlan, only
 from backend.market.companies.project_finance.inputs import LIMITS
 from .total_limits import TOTAL, faults
 

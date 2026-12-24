@@ -78,7 +78,7 @@ How some functions work in a run:
 | Function | Folder | What it does |
 |---|---|---|
 | Data | `tools/data` | importers for public data sources, country starter packs |
-| Forge | `tools/forge` | round and adjust values in bulk, capacity target of a carrier. Its other tools are at the part they are about (`tools/forge/operations.ts`, `MOVED_TOOLS`) |
+| Forge | `tools/forge` | round and adjust values in bulk, capacity target of a carrier. Its other tools are at the part they are about (`app/shell/tabs/movedTools.ts`) |
 | Siting | `renewables/siting` | a renewable potential from a file, shared among the buses and added as plants: for expansion, as existing plants or for the market simulation; for the last two also the best mix of places within a stated total. Its part Screening is a statistical pre-screen of solar / wind sites and of regions on uploaded historical series: correlation, clustering, within- vs between-region structure, complementarity, portfolios; it hands chosen sites over. |
 | P2X | `demand/p2x` | power-to-X use cases (H2, ammonia, methanol, e-fuels): chain builder, RFNBO matching, LCOH / LCOA / LCOM results |
 | Physical Risk | `analysis/climate_risk` | CLIMADA physical climate risk, adaptation, outage coupling |

@@ -13,7 +13,7 @@ import { TopTab, ViewPaneHeader, ViewPanel } from 'app/components/primitives';
 import type { TopTabItem } from 'app/components/primitives';
 import type { WorkbookModel } from 'app/types';
 import { plantCards, type PlantCard, type PlantChange } from 'app/composites/logic/plants';
-import type { ReportRunOption } from 'results/reporting/logic/types';
+import type { ReportRunOption } from 'app/session/api/runs';
 import { fetchPlantTypes, type PlantType } from './api';
 import { CompositeForm } from './CompositeForm';
 import { CompositeTable } from './CompositeTable';

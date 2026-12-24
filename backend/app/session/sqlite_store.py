@@ -47,7 +47,7 @@ from typing import Any, Iterator
 import pandas as pd
 
 from ..project_settings import app_state as app_state_mod
-from backend.run.scenarios import run_settings as run_settings_mod
+from ..project_settings import run_settings as run_settings_mod
 from . import session_store as ss
 from . import timeseries
 
@@ -412,10 +412,10 @@ def save_model(
         previous = get_app_state(session_id)
         if previous:
             old = load_full_model(session_id, static_only=True) or {}
-            previous = run_settings_mod.window_for_model(
-                previous, run_settings_mod.snapshot_labels(model), filename=filename,
+            previous = run_settings_mod.reader().window_for_model(
+                previous, timeseries.snapshot_labels(model), filename=filename,
                 previous_filename=str((_raw_meta(session_id) or {}).get("filename") or ""),
-                previous_labels=run_settings_mod.snapshot_labels(old),
+                previous_labels=timeseries.snapshot_labels(old),
             )
             model = {**model, app_state_mod.SHEET: app_state_mod.to_rows(previous)}
     elif isinstance(model[app_state_mod.SHEET], list):
@@ -464,13 +464,13 @@ def _build_db(
     from legacy files *without* :func:`clear` wiping those files mid-migration.
     """
     model, state = app_state_mod.split_from_model(model)
-    model, run_values = run_settings_mod.split_from_model(model)
+    model, run_values = run_settings_mod.reader().split_from_model(model)
     model = {k: v for k, v in model.items() if k != TEMPLATE_README_SHEET}
     if run_values:
         # A RAGNAROK_RunSettings sheet (the template, an edited export) is applied on top of the app state.
-        state = run_settings_mod.apply(
-            state or {}, run_values, labels=run_settings_mod.snapshot_labels(model),
-            step_hours=run_settings_mod.step_hours_of(model), filename=filename or None,
+        state = run_settings_mod.reader().apply(
+            state or {}, run_values, labels=timeseries.snapshot_labels(model),
+            step_hours=timeseries.step_hours_of(model), filename=filename or None,
         )
     with _connect(session_id, db_path) as conn:
         # IF NOT EXISTS: a concurrent request can recreate the db file with its own
@@ -682,15 +682,15 @@ def merge_static_model(session_id: str, model: dict[str, list[dict[str, Any]]]) 
     if meta is None:
         return None
     model, state = app_state_mod.split_from_model(model)
-    model, run_values = run_settings_mod.split_from_model(model)
+    model, run_values = run_settings_mod.reader().split_from_model(model)
     model = {k: v for k, v in model.items() if k != TEMPLATE_README_SHEET}
     if state is not None:
         set_app_state(session_id, state)
     if run_values:
         static = load_full_model(session_id, static_only=True) or {}
-        set_app_state(session_id, run_settings_mod.apply(
-            get_app_state(session_id) or {}, run_values, labels=run_settings_mod.snapshot_labels({**static, **model}),
-            step_hours=run_settings_mod.step_hours_of({**static, **model}), filename=str(meta.get("filename") or "") or None,
+        set_app_state(session_id, run_settings_mod.reader().apply(
+            get_app_state(session_id) or {}, run_values, labels=timeseries.snapshot_labels({**static, **model}),
+            step_hours=timeseries.step_hours_of({**static, **model}), filename=str(meta.get("filename") or "") or None,
         ))
     with _connect(session_id) as conn:
         tables = _tables(conn)

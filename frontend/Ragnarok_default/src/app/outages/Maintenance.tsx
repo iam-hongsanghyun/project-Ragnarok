@@ -7,7 +7,8 @@ import React from 'react';
 import {
   getMaintenance, planMaintenance,
   type MaintenanceInfo, type MaintenancePlan, type MaintenanceUnit, type SheetRow,
-} from 'structure/stages/chain/api';
+} from './api';
+import './outages.css';
 
 interface Column { key: string; label: string; choices?: string[]; hint?: string }
 

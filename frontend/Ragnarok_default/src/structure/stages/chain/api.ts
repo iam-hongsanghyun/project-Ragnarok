@@ -7,6 +7,12 @@
  */
 import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
+import type { PasaReserve, PlacedMaintenance, SheetRow } from 'app/outages/api';
+
+export {
+  getMaintenance, getPartialOutages, placeMaintenance, planMaintenance, setMaintenance, setPartialOutages,
+  type MaintenanceInfo, type MaintenancePlan, type MaintenanceUnit, type PartialOutagesInfo, type PasaReserve, type PlacedMaintenance, type SheetRow,
+} from 'app/outages/api';
 
 /** The app-state key the settings live under (mirrors `backend/structure/stages/chain/settings.STATE_KEY`). */
 export const CHAIN_SETTINGS_KEY = 'ragnarok:chain:settings';
@@ -105,26 +111,6 @@ export const STANDARD_CHAIN: ChainDefinition = {
   ],
 };
 
-export type SheetRow = Record<string, string | number | null | undefined>;
-
-/** One unit of a placement. `class`: own rows, outage in `p_max_pu`, placed, or nothing to place. */
-export interface MaintenanceUnit {
-  component: string;
-  name: string;
-  class: 'schedule' | 'series' | 'place' | 'none';
-  reason: string;
-  /** MW out during an outage. */
-  mw: number;
-  outages: SheetRow[];
-}
-
-/** Whether PASA kept the operating reserve free, and at most how much of it (MW). */
-export interface PasaReserve {
-  counted: boolean;
-  peakMw: number;
-  note: string;
-}
-
 /** The regions PASA would use, and what can pass between two of them (mean MW each way). */
 export interface PasaRegions {
   method: 'off' | 'column' | 'auto';
@@ -143,33 +129,6 @@ export interface PasaNetwork extends PasaRegions {
   binding: { regions: string[]; all: boolean; lole: number; unservedMwh: number; importMw: number | null; assets: string[] }[];
   /** LOLE of the same samples without the limits. */
   oneBusLole: number;
-}
-
-export interface PlacedMaintenance {
-  /** Missing in plans made before PASA could count the reserve. */
-  reserve?: PasaReserve;
-  units: MaintenanceUnit[];
-  placed: number;
-  method: string;
-  notes: string[];
-  /** Highest daily peak of net load plus what is out (MW), without and with the placed outages. */
-  peakBefore: number;
-  peakAfter: number;
-}
-
-export interface MaintenancePlan extends PlacedMaintenance {
-  /** The whole new schedule sheet. */
-  rows: SheetRow[];
-  applied: boolean;
-}
-
-export interface MaintenanceInfo {
-  schedule: SheetRow[];
-  rules: SheetRow[];
-  /** Units that need maintenance and have no dates. */
-  waiting: string[];
-  ruleKinds: string[];
-  components: string[];
 }
 
 /** Whether a chain can run, and the settings it would run with. */
@@ -577,27 +536,8 @@ export const rerunChainSt = (run: string, definition: ChainDefinition, settings:
 /** Write capacities LT chose into the project, as fixed values. */
 export const applyCapacities = (run: string) => post<{ capacities: ChosenCapacity[]; applied: boolean }>('/api/chain/capacities/apply', { run });
 
-export const getMaintenance = () => call<MaintenanceInfo>(`/api/chain/maintenance?${new URLSearchParams({ session_id: DEFAULT_SESSION_ID })}`);
-
-/** Where the outages would go; nothing is written. */
-export const planMaintenance = (settings: ChainSettings) => post<MaintenancePlan>('/api/chain/maintenance/place', { settings, apply: false });
-
-/** Place them and write the dates into the project. */
-export const placeMaintenance = (settings: ChainSettings) => post<MaintenancePlan>('/api/chain/maintenance/place', { settings });
-
 /** The regions of PASA on the capacities of the workbook. Changes nothing. */
 export const getPasaRegions = (settings: ChainSettings) => post<PasaRegions>('/api/chain/pasa-regions', { settings });
-
-/** The units that can be partly out; `problem` is what a run would refuse. */
-export interface PartialOutagesInfo {
-  rows: SheetRow[];
-  problem: string | null;
-}
-
-export const getPartialOutages = () => call<PartialOutagesInfo>(`/api/chain/partial-outages?${new URLSearchParams({ session_id: DEFAULT_SESSION_ID })}`);
-
-/** Make `rows` all partial outages of the project. */
-export const setPartialOutages = (rows: SheetRow[]) => post<PartialOutagesInfo>('/api/chain/partial-outages', { rows });
 
 /** The inflow scenarios of MT. Amounts in MWh, or 1000 m3 for a dam of a cascade. */
 export interface InflowScenarios {
@@ -713,9 +653,6 @@ export const getWaterValues = (run: string) => call<WaterValues & { currency: st
 
 /** Every point in time of one storage. */
 export const getWaterPoints = (run: string, storage: string) => call<WaterPoints>(`/api/chain/water-values?${new URLSearchParams({ run, storage })}`);
-
-/** Replace the schedule, the limits, or both. */
-export const setMaintenance = (sheets: { schedule?: SheetRow[]; rules?: SheetRow[] }) => post<MaintenanceInfo>('/api/chain/maintenance', sheets);
 
 /** The plans of one MT run, or of the newest. */
 export function getMadePlan(run?: string): Promise<MadePlan> {

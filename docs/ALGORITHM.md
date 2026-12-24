@@ -1752,7 +1752,7 @@ Grid financing, tariffs and refunds are not project finance and are not here.
 **Building.** A decided plant waits until the yearly limits of its carrier and its bus let it begin, first decided first; nobody behind a waiting plant in the same queue goes first. It comes online `lead_years` after it begins. Its loan is made
 at that moment, sized at the expected prices, with every payment to the end; later rates and policies do not change it.
 
-**Greatest total at a place** (`project_finance/total_limits.py`, rows of `RAGNAROK_SimBuildLimits` with `kind` `total`). A row $k$ names a carrier or `all`, a bus, regions or neither, a capacity and years. A plant of project $p$ that comes
+**Greatest total at a place** (`backend/market/companies/build_limits/total_limits.py`, rows of `RAGNAROK_SimBuildLimits` with `kind` `total`). A row $k$ names a carrier or `all`, a bus, regions or neither, a capacity and years. A plant of project $p$ that comes
 online in $Y$ may begin only when its whole capacity fits in every year in which it would stand:
 
 $$C_{k,y} = \sum_{i \in k:\ on_i \le y < off_i} P_i, \qquad R(p, Y) = \min_{k \ni p}\ \min_{y \ge Y,\ y \in k} \left( \bar C_k - C_{k,y} \right), \qquad P_p \le R(p, Y)$$

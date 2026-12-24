@@ -36,6 +36,7 @@ import { Maintenance, OutageTable } from 'app/outages/Maintenance';
 import { PartialOutages } from 'app/outages/PartialOutages';
 import { NetworkResult, PasaRegionsPanel, usedNetworkSpecs } from './PasaRegions';
 import { InflowScenariosPanel, MadeWaterResult, WaterResult } from './WaterValues';
+import 'app/outages/outages.css';
 import './chain.css';
 
 const KIND_LABELS: Record<PathKind, string> = { yearly_limits: 'Yearly limit', storage_level: 'Storage level' };

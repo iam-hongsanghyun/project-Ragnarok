@@ -9,7 +9,7 @@ from typing import Any
 from backend.app.exchange import ExchangeError, Row, Tables, is_blank
 from backend.app.exchange import check as check_table
 from backend.market.contracts.contract_terms import read as terms_of
-from backend.app.expansion.building import mw_used
+from backend.market.companies.build_limits.building import mw_used
 from backend.app.exchange.demands import MonthlyUse, Shapes, base_demand, decided_demand, is_open
 from backend.app.exchange.lookups import (
     is_named,

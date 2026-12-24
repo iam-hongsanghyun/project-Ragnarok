@@ -17,7 +17,8 @@ import calendar
 import numpy as np
 
 from backend.app.exchange import ExchangeError, Row, Tables
-from backend.market.companies.project_finance.inputs import Cells, find, rows_of
+from backend.app.exchange.lookups import Cells, rows_of
+from backend.market.companies.project_finance.inputs import find
 from .hours import lengths
 from .inputs import (
     DEMANDS,
