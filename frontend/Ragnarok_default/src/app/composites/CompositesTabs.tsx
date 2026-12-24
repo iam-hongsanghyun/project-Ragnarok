@@ -1,0 +1,20 @@
+/** Draws the composite builder of the open tab: every composite, or those of one part. Nothing on any other tab. */
+import React from 'react';
+import { AllCompositesView } from 'model/composites/AllCompositesView';
+import { GenerationPlantsView } from 'generation/plants/GenerationPlantsView';
+import { StoragePlantsView } from 'storage/plants/StoragePlantsView';
+import { P2XPlantsView } from 'demand/p2x/P2XPlantsView';
+import type { CompositesHostProps } from './CompositesView';
+import { COMPOSITES_TABS, type CompositesTab } from './menuItem';
+
+const VIEWS: Record<CompositesTab, React.ComponentType<CompositesHostProps>> = {
+  Composites: AllCompositesView,
+  'generation/plants/composites': GenerationPlantsView,
+  'storage/plants/composites': StoragePlantsView,
+  'demand/p2x/composites': P2XPlantsView,
+};
+
+export function CompositesTabs({ tab, ...host }: CompositesHostProps & { tab: string }) {
+  const View = COMPOSITES_TABS.some((t) => t === tab) ? VIEWS[tab as CompositesTab] : null;
+  return View && <View {...host} />;
+}

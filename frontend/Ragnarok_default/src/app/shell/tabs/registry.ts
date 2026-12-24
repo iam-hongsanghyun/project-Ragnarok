@@ -7,6 +7,7 @@
 import type { WorkspaceTab } from 'app/types';
 import { menu as modelBuild } from 'model/build/menu';
 import { menu as modelEditor } from 'model/editor/menu';
+import { menu as modelComposites } from 'model/composites/menu';
 import { menu as modelTime } from 'model/time/menu';
 import { menu as modelFiles } from 'model/files/menu';
 import { menu as modelCheck } from 'model/check/menu';
@@ -17,10 +18,13 @@ import { menu as networkExpansion } from 'network/expansion/menu';
 import { menu as generationPlants } from 'generation/plants/menu';
 import { menu as generationOutages } from 'generation/outages/menu';
 import { menu as generationRetirement } from 'generation/retirement/menu';
+import { menu as generationExpansion } from 'generation/expansion/menu';
 import { menu as renewablesSiting } from 'renewables/siting/menu';
 import { menu as renewablesRetirement } from 'renewables/retirement/menu';
+import { menu as renewablesExpansion } from 'renewables/expansion/menu';
 import { menu as storagePlants } from 'storage/plants/menu';
 import { menu as storageRetirement } from 'storage/retirement/menu';
+import { menu as storageExpansion } from 'storage/expansion/menu';
 import { menu as demandForecast } from 'demand/forecast/menu';
 import { menu as demandFlexible } from 'demand/flexible/menu';
 import { menu as demandEv } from 'demand/ev/menu';
@@ -59,11 +63,11 @@ import { isView, type FunctionMenu, type MenuItem } from './types';
 import { PARTS } from './parts';
 
 export const FUNCTIONS: readonly FunctionMenu[] = [
-  modelBuild, modelEditor, modelTime, modelFiles, modelCheck,
+  modelBuild, modelEditor, modelComposites, modelTime, modelFiles, modelCheck,
   networkReduction, networkLineRating, networkSecurity, networkExpansion,
-  generationPlants, generationOutages, generationRetirement,
-  renewablesSiting, renewablesRetirement,
-  storagePlants, storageRetirement,
+  generationPlants, generationOutages, generationRetirement, generationExpansion,
+  renewablesSiting, renewablesRetirement, renewablesExpansion,
+  storagePlants, storageRetirement, storageExpansion,
   demandForecast, demandFlexible, demandEv, demandP2x,
   marketFuel, marketRules, marketCompanies, marketReserves, marketCapacity, marketContracts,
   policyCarbon, policyLimits, policySupport, policyConstraints,

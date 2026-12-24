@@ -137,7 +137,7 @@ export const MODULE_18_P2X: TutorialStep[] = [
       + 'only enforced on a fixed-size electrolyser — this module lets the solver size it, so it is not.',
     ],
     explain: [
-      'Open the Composites tab (in the Model menu, right after Model) and its Add a composite section. Choose '
+      'Open Model → All composites and its Add a composite section. Choose '
       + 'Composite type P2X chain. Below the form, Technology data used lists the technologies the chain reads, one '
       + 'table each, with the source document, the locator, the year and the verified flag in every row.',
 

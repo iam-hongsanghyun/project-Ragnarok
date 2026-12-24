@@ -963,7 +963,7 @@ see plain PyPSA components. RFNBO matching is one more `extra_functionality` fra
 (`backend/demand/p2x/rfnbo.py`, enabled by `options.rfnboConfig`), and the P2X results
 (`backend/demand/p2x/results.py`) are a read of a stored run, like the report perspectives.
 
-**Where plants sit.** The Composites view, opened from Generation / Plants, Storage / Plants and Demand / Power-to-X (`app/composites/CompositesView.tsx`, `PlaceForm.tsx`, `CompositeTable.tsx`) is
+**Where plants sit.** The composite builder: Model / All composites shows every plant; Generation / Plants, Storage / Plants and Demand / Power-to-X show their own kinds (`app/composites/CompositesView.tsx`, `PlaceForm.tsx`, `CompositeTable.tsx`) is
 presentation over `/api/build/plant*` (`backend/app/model/plants/routes.py`, code in `backend/generation/plants/`). A plant is a group of ordinary
 components that share a `plant` column plus one `RAGNAROK_PLANTS` registry row; add, edit (re-derive) and delete all return one
 *change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`app/composites/logic/plants.ts`, one undoable edit) and the session

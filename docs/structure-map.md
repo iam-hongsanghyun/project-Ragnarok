@@ -81,6 +81,7 @@ backend/
   model/                  only what a run needs
     editor/piecewise/     piecewise and quadratic cost and efficiency curves
     build/                snap to buses, conversion templates, merge of two networks
+    composites/           Model / All composites: the composite builder without a filter (screen only)
     time/                 snapshots, time units, weightings, samples, temporal clustering
     files/                project_file/ (open, save, template, examples), pypsa_io/ (PyPSA, MATPOWER, pandapower)
     check/                model check, repairs, topology analysis
@@ -202,6 +203,8 @@ Functions without an old view or section of their own, and what they show:
 
 | Function | Shows |
 |---|---|
+| Model / All composites | every composite plant, whichever part it belongs to |
+| Generation, Renewables, Storage / Expansion | the assets that may grow, the room left and the limits (new with item 6); Network / Expansion has the same beside the iterative solve |
 | Model / Files | the file toolbar, which the Editor also keeps |
 | Model / Check | Clean placeholder bounds. The findings stay where they were: Tools / Data and Forge, and Validation in Analytics |
 | Generation / Outages | Relax maintenance, before in the Solver section |
@@ -210,8 +213,8 @@ Functions without an old view or section of their own, and what they show:
 | Run / Queue | the queue, before a tab of History, and the solver settings |
 | Tools / Master model | opens the dialog; the button in the top bar stays |
 
-Still open, for the sessions of items 5 to 8: Composites shows every asset under each part, because it cannot filter yet. A filtered screen
-replaces the item in the `menu.tsx` of the part, as in Retirement, where each part opens its own screen. Outages of lines, storage and renewables, and expansion of plants, have no screen, so they have no folder and no entry.
+A function of several parts opens the screen of the part it is under: Plants, Retirement and Expansion show that part's assets only. Model / All composites is the composite builder without
+a filter; a plant from a file has no type and is shown only there. Outages of lines, storage and renewables have no entry yet: their screens come with item 8.
 
 ### Views
 
@@ -220,7 +223,7 @@ replaces the item in the `menu.tsx` of the part, as in Retirement, where each pa
 | `Data` | Model | Tools / Data |
 | `Build` | Model | Model / Build |
 | `Model` | Model | Model / Editor |
-| `Composites` | Model | Generation / Plants, Storage / Plants, Demand / Power-to-X; the same view under three tab ids, not filtered yet |
+| `Composites` | Model | Model / All composites; Generation / Plants, Storage / Plants and Demand / Power-to-X show their own plant types under tab ids of their own |
 | `Forge` | Model | Tools / Forge keeps Round, Adjust values and Capacity target; the other 15 tools are below |
 | `Market` (Market & Policy) | Setup | ended as a view; the id opens the section that was open, else Market / Fuel |
 | `ControlPanel` | Setup | Policy / Constraints |
@@ -285,7 +288,7 @@ Settings, Market & Policy and Post-analysis were one component cut three ways by
 | `pollutants` | SOx, NOx and dust | Policy | Policy / Carbon |
 | `annualBudgets` | Annual budgets | Policy | Policy / Limits |
 | `constraints` | Standard Constraints | Policy | Policy / Constraints |
-| `constraintsAdvanced` | Advanced Constraints | Policy | Policy / Constraints; its carrier growth table is still in it and goes to the Expansion folders with item 6 |
+| `constraintsAdvanced` | Advanced Constraints | Policy | Policy / Constraints; its carrier growth table is also in the Expansion functions, for the carriers of the part |
 | `fuelContracts` | Fuel contracts | Market | Market / Fuel |
 | `assetSwap` | Asset swap (repowering) | Market | Analysis / Company |
 | `ess` | ESS business case | Market | Analysis / Company |
