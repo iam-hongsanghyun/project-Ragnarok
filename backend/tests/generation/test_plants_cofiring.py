@@ -4,7 +4,7 @@ Algorithm (hand checks):
     s = x L_H / (x L_H + (1-x) L_G);  simple mc = ((1-s) c_g + s c_h)/eta + VOM;  carrier co2 = (1-s) e_g;
     hourly cap: h_t <= s_max (h_t + g_t) for every t; period cap: sum w h <= s_max sum w (h + g);
     avoided = e_g * sum w h  (same fuel energy burnt as 100 % gas).
-ASCII: see the formulas in backend/app/model/plants/cofiring.py and backend/app/model/plants/thermal.py.
+ASCII: see the formulas in backend/generation/plants/cofiring.py and backend/generation/plants/thermal.py.
 """
 from __future__ import annotations
 
@@ -13,9 +13,10 @@ import pytest
 from fastapi import HTTPException
 from numpy.testing import assert_allclose
 
-from backend.app.model.plants import results as pr
+from backend.app.composites import registry
+from backend.app.composites import results as pr
 from backend.app.composites import technologies as tech
-from backend.app.model.plants import cofiring as cf
+from backend.generation.plants import cofiring as cf
 from backend.run.engine.results import run_pypsa
 
 from backend.tests._plants_fixtures import SCENARIO, add_plant, bundle, grid, series, with_h2_window
@@ -215,9 +216,9 @@ def test_a_registry_row_that_cannot_be_read_stops_the_run(module: str) -> None:
     """The limit it may hold would be lost. A blank row, and a row the run does not use, stop nothing."""
     from backend.demand.p2x import rfnbo
 
-    part, on = (cf, None) if module == "cofiring" else (rfnbo, {"enabled": True})
+    part, sheet, on = (cf, registry.REGISTRY_SHEET, None) if module == "cofiring" else (rfnbo, rfnbo.REGISTRY_SHEET, {"enabled": True})
     blank = {"name": None, "json": float("nan")}
     with pytest.raises(ValueError, match="row\\(s\\) 2 cannot be read"):
-        part.resolve_plan({part.REGISTRY_SHEET: [blank, {"name": "x", "json": "{broken"}]}, on)
-    assert part.resolve_plan({part.REGISTRY_SHEET: [{"name": "x", "json": "{broken"}]}, {"enabled": False}) is None
-    assert cf.resolve_plan({cf.REGISTRY_SHEET: [blank]}, None) is None
+        part.resolve_plan({sheet: [blank, {"name": "x", "json": "{broken"}]}, on)
+    assert part.resolve_plan({sheet: [{"name": "x", "json": "{broken"}]}, {"enabled": False}) is None
+    assert cf.resolve_plan({registry.REGISTRY_SHEET: [blank]}, None) is None

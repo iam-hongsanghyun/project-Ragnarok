@@ -297,8 +297,9 @@ app.include_router(_siting_router.router)
 # P2X use-case surface (technologies, chain builder, RFNBO checks, results) - builds into the core model.
 from backend.demand.p2x import routes as _p2x_router  # noqa: E402
 app.include_router(_p2x_router.router)
-# Build plants (picker: generator, BESS, CCGT, OCGT, gas + H2 co-firing, P2X chain): one endpoint per action.
-from .model.plants import routes as _plants_router  # noqa: E402
+# The composite plant builder (one endpoint per action); generation, storage and demand register their plant types in their hooks.
+from .composites import routes as _plants_router  # noqa: E402
+from backend.generation.plants import options as _cofiring_options  # noqa: E402, F401  (registers options.cofiringConfig)
 from backend.policy.carbon.carbon_pricing import routes as _carbon_pricing_routes  # noqa: E402
 app.include_router(_carbon_pricing_routes.router)
 from backend.policy.limits.annual_budgets import routes as _annual_budgets_routes  # noqa: E402

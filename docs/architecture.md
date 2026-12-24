@@ -987,12 +987,12 @@ see plain PyPSA components. RFNBO matching is one more `extra_functionality` fra
 (`backend/demand/p2x/results.py`) are a read of a stored run, like the report perspectives.
 
 **Where plants sit.** The Composites tab (`app/composites/CompositesView.tsx`, `PlaceForm.tsx`, `CompositeTable.tsx`) is
-presentation over `/api/build/plant*` (`backend/app/model/plants/routes.py`, code in `backend/generation/plants/`). A plant is a group of ordinary
+presentation over `/api/build/plant*` (`backend/app/composites/`; generation, storage and demand register their plant types with it). A plant is a group of ordinary
 components that share a `plant` column plus one `RAGNAROK_PLANTS` registry row; add, edit (re-derive) and delete all return one
 *change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`app/composites/logic/plants.ts`, one undoable edit) and the session
 applies identically, so MCP (`backend/mcp/tools/app/composites.py`) and the UI share the code. The P2X chain in the picker is built by `demand/p2x/chains.py`. The gas + H2
-blend-share limit is one more `extra_functionality` fragment (`backend/app/model/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
-the results (`model/plants/results.py`) are a read of a stored run grouped by plant id.
+blend-share limit is one more `extra_functionality` fragment (`backend/generation/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
+the results (`app/composites/results.py`) are a read of a stored run grouped by plant id.
 
 Every built-in module is always in the menu bar. `enabledModules` and `seenModules` of older projects are ignored.
 

@@ -1,4 +1,4 @@
-"""P2X module hooks (see :mod:`backend.app.hook_registry.module_hooks`): RFNBO matching and the session RFNBO settings."""
+"""P2X module hooks (see :mod:`backend.app.hook_registry.module_hooks`): RFNBO matching, the session RFNBO settings and the plant type."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -6,7 +6,10 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.app.composites import types
 from backend.app.hook_registry import module_hooks as mh
+
+from .plant_type import P2X
 
 MODULE = "p2x"
 
@@ -42,3 +45,5 @@ def _session_rfnbo(data: dict[str, Any]) -> dict[str, Any]:
 
 mh.register("constraints", "p2x-rfnbo", _prepare, module=MODULE, order=50)
 mh.register("submit", "p2x-session-rfnbo", _session_rfnbo, module=MODULE, order=40)
+
+types.register(P2X)

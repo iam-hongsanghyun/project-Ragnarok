@@ -36,7 +36,10 @@ export interface PlantField {
   /** Choices of a `row` field beside the names of the rows (`off`). */
   also?: string[];
 }
-export interface PlantType { id: string; label: string; description: string; fields: PlantField[]; defaults: Record<string, unknown>; technology: string | null; portNote?: string | null;
+export interface PlantType { id: string;
+  /** The part of the power system that registered the type: `generation`, `storage` or `demand`. */
+  part?: string;
+  label: string; description: string; fields: PlantField[]; defaults: Record<string, unknown>; technology: string | null; portNote?: string | null;
   /** False for a type that belongs to one place (a hydro cascade): it cannot be copied onto other buses. */
   placeable?: boolean }
 
@@ -112,8 +115,10 @@ export async function fetchPlants(sessionId: string): Promise<PlantSummary[]> {
   return body.plants;
 }
 
-export async function fetchPlantTypes(): Promise<PlantType[]> {
-  return (await readJson<{ types: PlantType[] }>(await fetch(`${API_BASE}/api/build/plant/types`))).types;
+/** The plant types: every one, or those a part of the power system registered. */
+export async function fetchPlantTypes(part?: string): Promise<PlantType[]> {
+  const query = part ? `?part=${encodeURIComponent(part)}` : '';
+  return (await readJson<{ types: PlantType[] }>(await fetch(`${API_BASE}/api/build/plant/types${query}`))).types;
 }
 
 export const previewPlant = (type: string, spec: Record<string, unknown>, model: WorkbookModel) =>
@@ -125,7 +130,7 @@ export const previewPlantEdit = (plantId: string, spec: Record<string, unknown>,
 export const previewPlantDelete = (plantId: string, model: WorkbookModel) =>
   post<PlantDeletePreview>('/api/build/plant/delete', { plantId, model: modelForPlants(model) });
 
-/** Per-tier start counts and cost of a committable plant (`backend/app/model/plants/results.py`). */
+/** Per-tier start counts and cost of a committable plant (`backend/app/composites/results.py`). */
 export interface PlantStartCostResult {
   starts: Record<string, number>; startCost: number; nativeStartUpCost: number; tierIncrement: number; basis: string;
 }
@@ -165,10 +170,11 @@ export interface PlantResults {
   plants: PlantResult[];
   totals: Record<string, number>;
 }
-export async function fetchPlantResults(run: string, plant?: string, period?: number | null): Promise<PlantResults> {
+export async function fetchPlantResults(run: string, plant?: string, period?: number | null, part?: string): Promise<PlantResults> {
   const q = new URLSearchParams();
   if (plant) q.set('plant', plant);
   if (period !== undefined && period !== null) q.set('period', String(period));
+  if (part) q.set('part', part);
   return readJson<PlantResults>(await fetch(`${API_BASE}/api/build/plant/results/${encodeURIComponent(run)}?${q.toString()}`));
 }
 

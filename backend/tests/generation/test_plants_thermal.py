@@ -6,8 +6,8 @@ import math
 import pytest
 from numpy.testing import assert_allclose
 
-from backend.app.model.plants import catalog
-from backend.app.model.plants import results as pr
+from backend.app.composites import catalog
+from backend.app.composites import results as pr
 from backend.app.composites import technologies as tech
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa

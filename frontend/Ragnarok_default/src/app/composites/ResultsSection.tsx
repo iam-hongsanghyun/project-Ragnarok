@@ -1,7 +1,7 @@
 /**
  * ResultsSection — results of a stored run per composite: the plant results table (output, capacity factor, starts by tier,
- * BESS cycles, H2 share and CO2 avoided, LCOH) and, for a P2X chain, the levelised-cost waterfall, RFNBO compliance and dispatch.
- * Both read the server (`/api/build/plant/results/{run}`, `/api/p2x/results/{run}`); nothing is computed here.
+ * BESS cycles, H2 share and CO2 avoided, LCOH), and below it what a part adds for its own plants (`runResults`).
+ * Everything reads the server (`/api/build/plant/results/{run}`); nothing is computed here.
  */
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import React from 'react';
@@ -9,15 +9,22 @@ import type { WorkbookModel } from 'app/types';
 import { fetchReportRuns } from 'results/reporting/api';
 import type { ReportRunOption } from 'results/reporting/logic/types';
 import { CompositesCard } from 'app/composites/cards/CompositesCard';
-import { P2XResultsPanel } from 'demand/p2x/P2XResultsPanel';
+import type { CompositeRunResultsProps } from './CompositesView';
 import { pathwayPeriodsOf } from './pathway';
 
-export function ResultsSection({ model, currencySymbol }: { model: WorkbookModel; currencySymbol?: string }) {
+interface Props {
+  model: WorkbookModel;
+  currencySymbol?: string;
+  /** Only the plants of this part. */
+  part?: string;
+  runResults: Array<React.ComponentType<CompositeRunResultsProps>>;
+}
+
+export function ResultsSection({ model, currencySymbol, part, runResults }: Props) {
   const [runs, setRuns] = React.useState<ReportRunOption[]>([]);
   const [run, setRun] = usePersistedState('ui:composites:results:run', '');
   const [period, setPeriod] = usePersistedState('ui:composites:results:period', '');
   const [error, setError] = React.useState<string | null>(null);
-  const hasP2x = (model.RAGNAROK_P2X?.length ?? 0) > 0;
   const pathway = React.useMemo(() => pathwayPeriodsOf(runs.find((r) => r.name === run)), [runs, run]);
 
   React.useEffect(() => {
@@ -48,13 +55,8 @@ export function ResultsSection({ model, currencySymbol }: { model: WorkbookModel
       </div>
       {error && <p className="cmp-error" role="alert">{error}</p>}
       {runs.length === 0 && !error && <p className="cmp-note">No stored runs yet. Add a composite, solve the model, then come back.</p>}
-      {run && <CompositesCard runName={run} period={period === '' ? null : Number(period)} currencySymbol={currencySymbol} />}
-      {run && hasP2x && (
-        <section className="cmp-section">
-          <h3>Power-to-X: levelised cost and RFNBO compliance</h3>
-          <P2XResultsPanel runs={runs} run={run} />
-        </section>
-      )}
+      {run && <CompositesCard runName={run} period={period === '' ? null : Number(period)} currencySymbol={currencySymbol} part={part} />}
+      {run && runResults.map((RunResults, i) => <RunResults key={i} model={model} runs={runs} run={run} />)}
     </div>
   );
 }

@@ -331,7 +331,7 @@ def _warn(ctx: Ctx, d: Dam, row: dict[str, Any]) -> None:
         ctx.warnings.append(f"Dam {d.name!r}: no start volume is given, so its reservoir starts empty.")
 
 
-def build_cascade(spec: dict[str, Any], ctx: Ctx, bus: str, r: float, series_model: Model | None = None) -> dict[str, Any]:
+def build_cascade(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict[str, Any]:
     """Queue the rows of a cascade (see the module docstring) and return its registry fields.
 
     Args:
@@ -339,11 +339,10 @@ def build_cascade(spec: dict[str, Any], ctx: Ctx, bus: str, r: float, series_mod
         ctx: row collector.
         bus: electricity bus of every dam that names none.
         r: discount rate (unused: a cascade has a fixed size and no capital cost).
-        series_model: model to read stored inflow series from (an edit passes the model as it was before the old rows left); default ``ctx.model``.
     """
     del r
     dams = parse_dams(spec.get("dams"), bus, set(ctx.buses))
-    source = series_model if series_model is not None else ctx.model
+    source = ctx.series_model               # an edit: the model as it was before the old rows left
     spec["dams"] = [dict(x) for x in spec["dams"]]
     row_of = {str(x["name"]).strip(): x for x in spec["dams"]}
     step = _shortest_step(ctx.model)
@@ -429,7 +428,7 @@ def build_cascade(spec: dict[str, Any], ctx: Ctx, bus: str, r: float, series_mod
     return {
         "main": {"sheet": "links", "name": entries[0]["turbine"]}, "capacityMwEl": sum(e["turbineMw"] for e in entries), "feeders": None,
         "powerSeries": None, "fuelSeries": None, "hydro": {"waterUnit": WATER_BUS_UNIT, "outlet": outlet, "outflow": outflow, "dams": entries},
-        "plantTechnologies": ["hydro"] if any(d.efficiency_from_data for d in dams) else [],
+        "technologies": ["hydro"] if any(d.efficiency_from_data for d in dams) else [],
     }
 
 

@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from backend.app.model.plants import catalog
+from backend.app.composites import catalog
 from backend.app.composites.registry import registry_map
 
 from backend.tests._plants_fixtures import add_plant, grid

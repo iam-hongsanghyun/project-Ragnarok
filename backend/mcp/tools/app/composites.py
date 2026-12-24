@@ -56,16 +56,16 @@ async def _with_project_rate(type: str, spec: dict[str, Any] | None) -> dict[str
 @mcp.tool(
     annotations=_RO,
     description=(
-        "List the plant types add_plant accepts (CCGT, OCGT gas turbine, BESS battery, generator, gas + hydrogen co-firing, P2X, hydro cascade) with fields, defaults and units. Plant types Build can add as ONE unit: generator, bess (battery StorageUnit), ccgt, ocgt (gas turbines with DEA / technology-data cost, "
+        "List the plant types add_plant accepts (CCGT, OCGT gas turbine, BESS battery, pumped hydro, generator, gas + hydrogen co-firing, P2X, hydro cascade) with fields, defaults and units. Plant types Build can add as ONE unit: generator, bess (battery StorageUnit), pumped_hydro (StorageUnit with a pump and a turbine; it has NO default values: state pNom, pumpPower, maxHours, pumpEfficiency and turbineEfficiency, and overnightCost with lifetime when the solver sizes it), ccgt, ocgt (gas turbines with DEA / technology-data cost, "
         "efficiency, minimum load, start-up cost and unit commitment when committable, plus opt-in advanced fields for a committable unit of fixed size: minLoadEfficiency (part-load efficiency: no-load fuel + incremental heat rate), startCostHot / startCostWarm / startCostCold with startWarmAfterHours / startColdAfterHours (start cost by offline time, run through a plants-module constraint) and startUpMinutes / shutDownMinutes (PyPSA ramp_limit_start_up / _shut_down); the ramp rate (per minute) and the minimum up / down times (hours) are written to RAGNAROK_TimeUnits and converted for the run's snapshot weights at solve time, see get_time_units), cofiring_simple (one generator burning a fixed gas / H2 blend: "
         "cost and CO2 factor from the share), cofiring_network (gas bus + H2 bus -> fuel bus -> turbine, blend limited by options.cofiringConfig or the plant's "
         "blendMin / blendMax), p2x (electrolyser chain) and hydro_cascade (several dams on one river: reservoir and run-of-river, the water a dam releases reaches the dam below after a travel time; its `dams` field is a table and lists its columns with units; head is constant per dam; needs no pNom). ccgt and cofiring_network also take operating configurations (1 GT open cycle, 1 GT + ST, 2 GT + ST ...): the tables `configurations` and `transitions` with their columns and units, startConfiguration, availabilityBasis and configurationReserve. Each entry lists its fields (key, label, unit, default, advanced) and defaults. Every plant needs a bus and a "
-        "capacity (pNom MW, or extendable=true); the rest defaults from the technology data (value, unit, source, verified flag: file | derived | literature | assumption)."
+        "capacity (pNom MW, or extendable=true); the rest defaults from the technology data (value, unit, source, verified flag: file | derived | literature | assumption). part = generation | storage | demand returns only the types of that part."
     ),
 )
-async def list_plant_types(include_technologies: bool = False) -> Any:
+async def list_plant_types(include_technologies: bool = False, part: str | None = None) -> Any:
     client = get_client()
-    out = await client._get("/api/build/plant/types")
+    out = await client._get("/api/build/plant/types", {"part": part})
     if include_technologies:
         out["technologies"] = await client._get("/api/build/plant/technologies")
     return out
@@ -79,13 +79,13 @@ _PLANT_LIST_CAP = 50
     description=(
         "List of the power plants in the working model (which plants are in it): one card each with plantId, type (ccgt, ocgt, bess, generator, cofiring_*, p2x), label, bus, capacityMwEl, extendable, editable and a component count. "
         "Use the plantId with edit_plant, remove_plant, detach_composite, save_composite_template and get_plant_results; list_plant_types is the catalogue of what add_plant can build. "
-        "plant_type filters by type; include_spec=true adds each plant's stored spec and include_components=true the component rows it owns (large). At most `limit` plants (default 50) are returned, "
+        "plant_type filters by type and part (generation | storage | demand) by the part of the power system a type belongs to; include_spec=true adds each plant's stored spec and include_components=true the component rows it owns (large). At most `limit` plants (default 50) are returned, "
         "with a truncation notice that says how to narrow."
     ),
 )
-async def list_plants(plant_type: str | None = None, include_spec: bool = False, include_components: bool = False, limit: int = _PLANT_LIST_CAP) -> Any:
+async def list_plants(plant_type: str | None = None, include_spec: bool = False, include_components: bool = False, limit: int = _PLANT_LIST_CAP, part: str | None = None) -> Any:
     client = get_client()
-    res = await client._get("/api/build/plants", {"session_id": client.session_id})
+    res = await client._get("/api/build/plants", {"session_id": client.session_id, "part": part})
     plants = [p for p in res.get("plants") or [] if not plant_type or p.get("type") == plant_type]
     shown = plants[: max(1, int(limit))]
     cards = []
@@ -109,15 +109,15 @@ async def list_plants(plant_type: str | None = None, include_spec: bool = False,
         "Add a plant: put a CCGT, OCGT gas turbine, BESS battery, plain generator, gas + hydrogen co-firing, P2X plant or hydro cascade (dams on one river) on a bus of the model as one unit, with part-load, ramp and start-up characteristics. type (see list_plant_types), bus, capacity and the type's fields in a flat spec, e.g. "
         "{'plantId': 'unit1', 'bus': 'grid', 'pNom': 400, 'committable': true} for a ccgt, or {'pNom': 400, 'committable': true, 'minLoadEfficiency': 0.52, 'startCostWarm': 90, 'startWarmAfterHours': 8, 'startCostCold': 130, 'startColdAfterHours': 48} for a ccgt with part-load efficiency and hot / warm / cold start costs (the preview lists the derived values), or {'turbine': 'ccgt', 'h2Share': 0.3, 'h2ShareUnit': 'vol'} for cofiring_simple, "
         "or {'turbine': 'ccgt', 'blendMax': 0.3, 'blendUnit': 'vol', 'blendScope': 'hourly'} for cofiring_network, or {'plantId': 'river1', 'bus': 'grid', 'dams': [{'name': 'upper', 'downstream': 'lower', 'turbineMw': T1, 'headM': H1, 'reservoirM3': V1, 'inflowM3s': Q1, 'travelTimeH': H}, {'name': 'lower', 'turbineMw': T2, 'energyPerWaterKwhM3': K2}]} for hydro_cascade (one entry per dam, the user's own numbers; inflowM3s is a number in m3/s, a list with one value per snapshot, or {'sheet': time-series sheet, 'column': name} holding m3/s; ask the user for missing dam data, do not invent it), or a ccgt that switches between operating configurations: {'configurations': [{'name': '1 GT', 'minMw': A, 'maxMw': B, 'efficiency': E1}, {'name': '1 GT + ST', 'minMw': C, 'maxMw': D, 'heatRateGjPerMwh': H, 'minUpHours': U}], 'transitions': [{'from': 'off', 'to': '1 GT', 'cost': K}, {'from': '1 GT', 'to': '1 GT + ST', 'cost': K2, 'fuelMwhTh': F, 'hours': T}, {'from': '1 GT + ST', 'to': '1 GT'}, {'from': '1 GT', 'to': 'off'}], 'startConfiguration': 'off'} (any number of each; only stated transitions can happen, a start goes from off and a shutdown to off; the capacity is the largest maxMw; ask the user for the numbers, do not invent them). The preview is the check: a table that cannot work is refused with the reason, and `warnings` names what was filled in or cannot be reached. Every component it creates carries the plant id in its "
-        "`plant` column. discountRate is the project's unless the spec states one. `derived` holds the values worked out from the inputs. Without confirm=true it returns the preview of what would be merged."
+        "`plant` column. discountRate is the project's unless the spec states one. `derived` holds the values worked out from the inputs. part (generation | storage | demand) refuses a type of another part. Without confirm=true it returns the preview of what would be merged."
     ),
 )
-async def add_plant(type: str, spec: dict[str, Any] | None = None, confirm: bool = False) -> Any:
+async def add_plant(type: str, spec: dict[str, Any] | None = None, confirm: bool = False, part: str | None = None) -> Any:
     spec = await _with_project_rate(type, spec)
     if _needs_confirm(cheap=False) and not confirm:
-        prev = await _post("/api/build/plant", {"type": type, "spec": spec, "apply": False})
+        prev = await _post("/api/build/plant", {"type": type, "spec": spec, "part": part, "apply": False})
         return _preview(f"Add a {type} plant to the working model.", _trim(prev))
-    return _trim(await _post("/api/build/plant", {"type": type, "spec": spec, "apply": True}))
+    return _trim(await _post("/api/build/plant", {"type": type, "spec": spec, "part": part, "apply": True}))
 
 
 @mcp.tool(
@@ -154,13 +154,13 @@ async def remove_plant(plant_id: str, confirm: bool = False) -> Any:
     description=(
         "Results of a stored run grouped by plant id (server-side groupby): per plant the generation, capacity factor, full-load hours, starts (solved for committable units), "
         "operating / fixed / total cost (plus startCosts: starts by hot / warm / cold and what they cost, and standByCost, for a plant that uses those fields), revenue at the bus price and, for gas turbines and co-firing, the gas and H2 fuel use, the H2 share per hour (energy % and vol % "
-        "equivalent), the CO2 emitted and the CO2 avoided against the same dispatch on 100 % gas; BESS charge / discharge and cycles; P2X LCOH; for a hydro cascade `dams`: per dam generation, water inflow, arrivals from upstream, turbined, spilled, start / end volume (m3), the balance error, release range (m3/s) and the water value; for a plant with operating configurations `configurations`: hours, output, fuel, mean efficiency and variable O&M of each configuration, count, cost and fuel of each transition, hours off, and with include_series the configuration of every snapshot. plant_id narrows to one. "
+        "equivalent), the CO2 emitted and the CO2 avoided against the same dispatch on 100 % gas; BESS charge / discharge and cycles; P2X LCOH; for a hydro cascade `dams`: per dam generation, water inflow, arrivals from upstream, turbined, spilled, start / end volume (m3), the balance error, release range (m3/s) and the water value; for a plant with operating configurations `configurations`: hours, output, fuel, mean efficiency and variable O&M of each configuration, count, cost and fuel of each transition, hours off, and with include_series the configuration of every snapshot. plant_id narrows to one, part (generation | storage | demand) to the plants of that part. "
         "Per-snapshot series are omitted unless include_series=true."
     ),
 )
-async def get_plant_results(run_name: str, plant_id: str | None = None, period: int | None = None, include_series: bool = False) -> Any:
+async def get_plant_results(run_name: str, plant_id: str | None = None, period: int | None = None, include_series: bool = False, part: str | None = None) -> Any:
     res = await get_client()._get(
-        f"/api/build/plant/results/{quote(run_name, safe='')}", {"plant": plant_id, "period": period, "include_series": str(bool(include_series)).lower()})
+        f"/api/build/plant/results/{quote(run_name, safe='')}", {"plant": plant_id, "period": period, "include_series": str(bool(include_series)).lower(), "part": part})
     if not include_series and isinstance(res, dict):
         res["seriesHint"] = "Per-snapshot series omitted; call with include_series=true to get them."
     return res
@@ -179,14 +179,14 @@ def _trim_composite(res: dict[str, Any]) -> dict[str, Any]:
         "Place a composite (CCGT, OCGT, BESS, co-firing plant, P2X chain; not a hydro cascade, which belongs to one river) on several buses at once (copy-paste a plant onto N buses): one independent instance per bus, named <prefix>_<bus>, each a row of RAGNAROK_Composites. "
         "Give exactly ONE source: type + spec (as add_plant), from_plant (copy an existing composite's stored spec) or template (a saved template name, see list_composite_templates). "
         "buses = electricity bus names, each once, all in the model. share_ports=false (default) gives every instance its own fuel / H2 / product buses; true makes them share one set. "
-        "A bad bus, a name clash or an unknown source returns an error sentence naming the valid choices. Without confirm=true it returns the preview of the instances."
+        "A bad bus, a name clash or an unknown source returns an error sentence naming the valid choices. part (generation | storage | demand) refuses a source of another part. Without confirm=true it returns the preview of the instances."
     ),
 )
 async def place_composite(buses: list[str], type: str | None = None, spec: dict[str, Any] | None = None, from_plant: str | None = None,
-                          template: str | None = None, prefix: str | None = None, share_ports: bool = False, confirm: bool = False) -> Any:
+                          template: str | None = None, prefix: str | None = None, share_ports: bool = False, confirm: bool = False, part: str | None = None) -> Any:
     if type:
         spec = await _with_project_rate(type, spec)
-    body = {"type": type, "spec": spec or {}, "fromPlant": from_plant, "template": template, "buses": buses, "prefix": prefix, "sharePorts": share_ports}
+    body = {"type": type, "spec": spec or {}, "fromPlant": from_plant, "template": template, "buses": buses, "prefix": prefix, "sharePorts": share_ports, "part": part}
     if _needs_confirm(cheap=False) and not confirm:
         prev = await _post("/api/build/plant/place", {**body, "apply": False})
         return _preview(f"Place a composite on {len(buses)} bus(es) as independent instances.", _trim_composite(prev))
@@ -212,12 +212,12 @@ async def detach_composite(plant_id: str, confirm: bool = False) -> Any:
     annotations=_RO,
     description=(
         "List the saved composite templates (RAGNAROK_CompositeTemplates): name, plant type and the stored spec of each. Templates are what place_composite(template=...) places on several buses; "
-        "save_composite_template creates one from an existing composite."
+        "save_composite_template creates one from an existing composite. part = generation | storage | demand returns only the templates of that part's types."
     ),
 )
-async def list_composite_templates() -> Any:
+async def list_composite_templates(part: str | None = None) -> Any:
     client = get_client()
-    return await client._get("/api/build/plant/templates", {"session_id": client.session_id})
+    return await client._get("/api/build/plant/templates", {"session_id": client.session_id, "part": part})
 
 
 @mcp.tool(

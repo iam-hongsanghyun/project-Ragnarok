@@ -1,5 +1,5 @@
 """Plants module hooks (see :mod:`backend.app.hook_registry.module_hooks`): co-firing blend-share limits, hot / warm / cold start costs, hydro cascades,
-operating configurations."""
+operating configurations, and the plant types of generation."""
 from __future__ import annotations
 
 import functools
@@ -8,17 +8,20 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.app.composites import types
 from backend.app.hook_registry import module_hooks as mh
 from backend.market.reserves import products
 from backend.run.engine import day_ahead
 from backend.structure.stages.chain import paths
+
+from . import catalog
 
 MODULE = "plants"
 
 
 def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     """Co-firing blend-share limits for fuel-network plants: same pre-solve 400 rule as RFNBO."""
-    from backend.app.model.plants import cofiring
+    from . import cofiring
 
     try:
         plan = cofiring.resolve_plan(ctx.model, ctx.options.get("cofiringConfig"))
@@ -242,3 +245,5 @@ def _finish_configurations(ctx: mh.RunContext) -> dict[str, Any]:
 
 
 mh.register("post_solve", "plants-configurations", _finish_configurations, module=MODULE, order=60)
+
+types.register(*catalog.TYPES)

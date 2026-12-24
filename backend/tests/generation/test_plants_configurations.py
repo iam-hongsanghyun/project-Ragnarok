@@ -11,7 +11,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 from backend.app.hook_registry import module_hooks as mh
-from backend.app.model.plants import catalog
+from backend.app.composites import catalog
 from backend.generation.plants import configurations as cc
 from backend.generation.plants import configurations_solve as cs
 from backend.run.engine.network import build_network

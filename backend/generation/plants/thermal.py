@@ -32,52 +32,20 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from backend.app.model.plants import cofiring as cf
-
-from backend.run.engine.network.cost_basis import horizon_years
-from backend.generation.plants import configurations as cc
-from backend.generation.plants import partload as pl
-from backend.generation.plants import startcosts as sc
 from backend.app.composites import technologies as tech
+from backend.app.composites.fields import cost, find_bus, num, size
 from backend.app.composites.registry import Ctx, PlantError
+from backend.run.engine.network.cost_basis import horizon_years
 
-_AC = {"", "ac", "dc", "electricity", "elec", "power"}
+from . import cofiring as cf
+from . import configurations as cc
+from . import partload as pl
+from . import startcosts as sc
+
 TURBINES = {"ccgt": "CCGT", "ocgt": "OCGT"}
+#: Roles of the fuel suppliers. A second plant may use the gas bus the first one made, so a supplier's cost is booked on no plant.
+SUPPLY_ROLES = ("gas supply", "H2 supply")
 TIME_UNITS_SHEET = "RAGNAROK_TimeUnits"
-
-
-def num(value: Any, default: float = 0.0) -> float:
-    try:
-        out = float(value)
-    except (TypeError, ValueError):
-        return default
-    return out if math.isfinite(out) else default
-
-
-def opt(value: Any) -> float | None:
-    out = num(value, 0.0)
-    return out if out > 0 else None
-
-
-def default_ac_bus(model: dict[str, list[dict[str, Any]]]) -> str | None:
-    """First electricity-carrier bus, else the first bus (the Build conversions' rule)."""
-    buses = model.get("buses") or []
-    elec = next((b for b in buses if str(b.get("carrier") or "").strip().lower() in _AC), None)
-    chosen = elec if elec is not None else (buses[0] if buses else None)
-    return str(chosen.get("name")) if chosen and chosen.get("name") else None
-
-
-def _find_bus(ctx: Ctx, explicit: Any, carriers: tuple[str, ...]) -> str | None:
-    """An explicit bus (must exist) or the first existing bus whose carrier is one of ``carriers`` (case-insensitive)."""
-    if explicit:
-        if str(explicit) not in ctx.buses:
-            raise PlantError(f"Bus {explicit!r} not found in the model.")
-        return str(explicit)
-    want = {c.lower() for c in carriers}
-    for b in ctx.model.get("buses") or []:
-        if str(b.get("carrier") or "").strip().lower() in want:
-            return str(b.get("name"))
-    return None
 
 
 def uc_fields(P: dict[str, float], p_el_mw: float, committable: bool, extendable: bool, warnings: list[str]) -> dict[str, Any]:
@@ -279,22 +247,6 @@ def _finish_configured(found: dict[str, Any] | None, link: dict[str, Any], extra
     extras["configurations"] = found
 
 
-def _size(spec: dict[str, Any]) -> tuple[bool, float, float | None]:
-    ext = bool(spec.get("extendable"))
-    return ext, num(spec.get("pNom")), opt(spec.get("pNomMax"))
-
-
-def _cost(P: dict[str, float], r: float, per_mw: float, years: float) -> dict[str, float]:
-    """PyPSA's own cost split for ``per_mw`` overnight EUR per MW: ``overnight_cost``, ``fom_cost`` and ``discount_rate`` ``r`` (the
-    scenario / Settings rate the caller passes; PyPSA refuses an ``overnight_cost`` row without one). ``capital_cost`` stays blank;
-    ``lifetime`` is set on the row.
-
-    ``fom_cost`` is PyPSA's column: per MW per MODELLED HORIZON, added to the objective unscaled. The module's input is per year, so it
-    writes ``fom_cost = per_mw x fom% x years`` with ``years`` = the workbook's horizon (:func:`backend.app.cost_basis.horizon_years`); the build
-    shows both numbers. Change the snapshots and re-apply the plant to refresh it."""
-    return {"overnight_cost": round(per_mw, 6), "fom_cost": round(per_mw * P["fom"] / 100.0 * years, 6), "discount_rate": r}
-
-
 def _derated(spec: dict[str, Any], P: dict[str, float], share: float, warnings: list[str]) -> tuple[float, float, dict[str, Any]]:
     """``(efficiency, capacity factor, record)`` after the optional H2 derate (zero by default = off)."""
     fuels = tech.resolve_parameters(spec.get("params"))[tech.FUELS]
@@ -316,7 +268,7 @@ def _gas_supply(ctx: Ctx, spec: dict[str, Any], P: dict[str, float], ac_bus: str
     """Gas bus + supply generator + gas carrier (reuses an existing gas bus and its supplier)."""
     ef = P["fuel_gas_co2"]
     ctx.carrier("gas", co2_emissions=ef)
-    gas_bus = _find_bus(ctx, spec.get("gasBus"), ("gas", "natural gas", "ch4"))
+    gas_bus = find_bus(ctx, spec.get("gasBus"), ("gas", "natural gas", "ch4"))
     price = num(spec.get("gasPrice"), P["fuel_gas_price"]) if spec.get("gasPrice") not in (None, "") else P["fuel_gas_price"]
     info: dict[str, Any] = {"gasPrice": price, "gasCo2": ef, "created": []}
     if gas_bus is None:
@@ -339,13 +291,13 @@ def build_gas_turbine(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: str, r:
     P = _turbine_params(spec, kind)
     found, P, spec, stop_cost = _configured(spec, P, ctx)
     eta = P["efficiency"]
-    ext, p_el, p_max = _size(spec)
+    ext, p_el, p_max = size(spec)
     gas_bus, info = _gas_supply(ctx, spec, P, ac_bus)
     carrier = TURBINES[kind]
     ctx.carrier(carrier)
     link: dict[str, Any] = {
         "name": ctx.nm(), "bus0": gas_bus, "bus1": ac_bus, "carrier": carrier, "efficiency": round(eta, 8),
-        **_cost(P, r, P["capex"] * 1000.0 * eta, horizon_years(ctx.model)), "marginal_cost": round(P["vom"] * eta, 6), "lifetime": P["lifetime"],
+        **cost(P, r, P["capex"] * 1000.0 * eta, horizon_years(ctx.model)), "marginal_cost": round(P["vom"] * eta, 6), "lifetime": P["lifetime"],
     }
     if ext:
         link.update({"p_nom_extendable": True, "p_nom": 0.0})
@@ -390,14 +342,14 @@ def build_cofiring_simple(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: str
     price_h2 = num(spec.get("h2Price"), P["fuel_h2_price"]) if spec.get("h2Price") not in (None, "") else P["fuel_h2_price"]
     price_gas = num(spec.get("gasPrice"), P["fuel_gas_price"]) if spec.get("gasPrice") not in (None, "") else P["fuel_gas_price"]
     ef_g = P["fuel_gas_co2"]
-    ext, p_el, p_max = _size(spec)
+    ext, p_el, p_max = size(spec)
     carrier = f"{ctx.pid} blend"
     co2 = round((1.0 - s) * ef_g + s * P["fuel_h2_co2"], 8)
     ctx.carrier(carrier, co2_emissions=co2)
     mc = ((1.0 - s) * price_gas + s * price_h2) / eta + P["vom"]
     gen: dict[str, Any] = {
         "name": ctx.nm(), "bus": ac_bus, "carrier": carrier, "efficiency": round(eta, 8), "marginal_cost": round(mc, 6),
-        **_cost(P, r, P["capex"] * 1000.0, horizon_years(ctx.model)), "lifetime": P["lifetime"],
+        **cost(P, r, P["capex"] * 1000.0, horizon_years(ctx.model)), "lifetime": P["lifetime"],
     }
     if ext:
         gen.update({"p_nom_extendable": True, "p_nom": 0.0})
@@ -435,10 +387,10 @@ def build_cofiring_network(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: st
                          "blend you mean, and leave the derate at 0.")
     if derate["applied"] and blend["maxShare"] is None:
         ctx.warnings.append("The H2 derate is applied at the maximum blend share, but no maximum share is set: it has no effect.")
-    ext, p_el, p_max = _size(spec)
+    ext, p_el, p_max = size(spec)
     gas_bus, ginfo = _gas_supply(ctx, spec, P, ac_bus)
     price_h2 = num(spec.get("h2Price"), P["fuel_h2_price"]) if spec.get("h2Price") not in (None, "") else P["fuel_h2_price"]
-    h2_bus = _find_bus(ctx, spec.get("h2Bus"), ()) if spec.get("h2Bus") else None
+    h2_bus = find_bus(ctx, spec.get("h2Bus"), ()) if spec.get("h2Bus") else None
     ctx.carrier("H2", co2_emissions=P["fuel_h2_co2"])
     h2_created = False
     if h2_bus is None:
@@ -462,7 +414,7 @@ def build_cofiring_network(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: st
     ctx.carrier(carrier)
     link: dict[str, Any] = {
         "name": ctx.nm(), "bus0": fuel_bus, "bus1": ac_bus, "carrier": carrier, "efficiency": round(eta, 8),
-        **_cost(P, r, P["capex"] * 1000.0 * eta, horizon_years(ctx.model)), "marginal_cost": round(P["vom"] * eta, 6), "lifetime": P["lifetime"],
+        **cost(P, r, P["capex"] * 1000.0 * eta, horizon_years(ctx.model)), "marginal_cost": round(P["vom"] * eta, 6), "lifetime": P["lifetime"],
     }
     if ext:
         link.update({"p_nom_extendable": True, "p_nom": 0.0})

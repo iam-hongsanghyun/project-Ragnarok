@@ -14,6 +14,8 @@ interface Props {
   runName?: string | null;
   period?: number | null;
   currencySymbol?: string;
+  /** Only the plants of this part of the power system. */
+  part?: string;
 }
 
 const num = (v: number | undefined | null, digits = 1): string =>
@@ -124,10 +126,11 @@ function ConfigurationTable({ plantId, found, currency }: { plantId: string; fou
   );
 }
 
-export function CompositesCard({ runName, period, currencySymbol }: Props) {
-  const { data, loading, error } = useAsync(runName ? `${runName}|${period ?? ''}|composites` : null, () => fetchPlantResults(runName as string, undefined, period ?? null));
+export function CompositesCard({ runName, period, currencySymbol, part }: Props) {
+  const { data, loading, error } = useAsync(runName ? `${runName}|${period ?? ''}|composites|${part ?? ''}` : null,
+    () => (part ? fetchPlantResults(runName as string, undefined, period ?? null, part) : fetchPlantResults(runName as string, undefined, period ?? null)));
   if (!runName) return <p className="dashboard-cell-missing">Composite results are read from a stored run; this result has none.</p>;
-  if (error) return <p className="dashboard-cell-missing" role="alert">{/no plants/i.test(error) ? 'This run has no composite assets.' : `Could not load the composites: ${error}`}</p>;
+  if (error) return <p className="dashboard-cell-missing" role="alert">{/no plants/i.test(error) ? 'This run has no composite assets.' : /no plant of/i.test(error) ? 'This run has no composite of these types.' : `Could not load the composites: ${error}`}</p>;
   if (loading || !data) return <p className="dashboard-cell-missing" aria-busy="true">Loading the composites…</p>;
   if (data.plants.length === 0) return <p className="dashboard-cell-missing">This run has no composite assets.</p>;
   const cur = currencySymbol ?? data.currency;

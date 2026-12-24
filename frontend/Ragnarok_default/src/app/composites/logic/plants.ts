@@ -83,6 +83,11 @@ export interface PlantCard {
   derived: PlantDerivedValues | null;
 }
 
+/** The cards whose type is in `types`; every card for `undefined`. A plant without a type (from a file) belongs to no part. */
+export const cardsOf = (cards: PlantCard[], types?: PlantTypeName[]): PlantCard[] =>
+  (types ? cards.filter((c) => types.some((t) => t.id === c.type)) : cards);
+interface PlantTypeName { id: string; label: string }
+
 /** What the backend returns for add / edit / delete (`change` in the response). */
 export interface PlantChange {
   remove: Record<string, string[]>;

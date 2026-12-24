@@ -19,6 +19,7 @@ import math
 import re
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Callable
+from backend.app.utils.series import filter_series_by_period
 from backend.run.engine.emission_charges import pollutants, thermal_basis_factor
 
 Row = dict[str, Any]
@@ -149,21 +150,6 @@ def _pick_snapshot_rows(series: Series | None, preferred: list[str]) -> list[Row
         if rows:
             return rows
     return []
-
-
-def filter_series_by_period(series: Series, period: int | None) -> Series:
-    """Keep only ``period`` rows (rows without a numeric period pass through)."""
-    if period is None:
-        return series
-    out: Series = {}
-    for sheet, rows in series.items():
-        kept = []
-        for row in rows or []:
-            raw = row.get("period")
-            if raw is None or raw == "" or number_value(raw) == period:
-                kept.append(row)
-        out[sheet] = kept
-    return out
 
 
 def snapshot_periods(series: Series | None, preferred: list[str]) -> list[int | None]:

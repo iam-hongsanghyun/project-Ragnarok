@@ -702,14 +702,15 @@ is gone). A period slice takes its share of the stored window.
 
 ### 5.10 `plants` — Build plant picker, co-firing, results by plant
 
-One plant-type picker over the core model; no separate engine. Code: `backend/generation/plants/` (`technologies.json` +
-`technologies.py`, `thermal.py`, `catalog.py`, `registry.py`, `results.py`, `partload.py`, `startcosts.py`), the router `backend/app/model/plants/routes.py`, the MCP tools
-`backend/mcp/tools/app/composites.py` and the solve fragment `backend/app/model/plants/cofiring.py` (a `constraints` hook, §5.14). The P2X chain is built by
+One plant-type picker over the core model; no separate engine. Code: the builder `backend/app/composites/` (`types.py` the register,
+`catalog.py`, `registry.py`, `results.py`, `technologies.py` + `technologies.json`, `routes.py`) and the parts that register their types with it: `backend/generation/plants/` (`catalog.py`,
+`thermal.py`, `partload.py`, `startcosts.py`, hydro and configurations), `backend/storage/plants/` and `backend/demand/p2x/plant_type.py`; the MCP tools
+`backend/mcp/tools/app/composites.py` and the solve fragment `backend/generation/plants/cofiring.py` (a `constraints` hook, §5.14). The P2X chain is built by
 `demand/p2x/chains.py` (not duplicated).
 
 | Route | Purpose |
 |---|---|
-| `GET /api/build/plant/types` | the plant types (`generator`, `bess`, `ccgt`, `ocgt`, `cofiring_simple`, `cofiring_network`, `p2x`, `hydro_cascade`) with their fields (key, label, kind, unit, default, `advanced`; a `table` field lists its `columns`), `placeable` and defaults |
+| `GET /api/build/plant/types` | the plant types (`generator`, `bess`, `pumped_hydro`, `ccgt`, `ocgt`, `cofiring_simple`, `cofiring_network`, `p2x`, `hydro_cascade`) with their fields (key, label, kind, unit, default, `advanced`; a `table` field lists its `columns`), `part`, `placeable` and defaults. Query `part` (`generation`, `storage`, `demand`; also on the plants, templates and results, and in the body of a build or place): only that part's types |
 | `GET /api/build/plant/technologies` | the technology data file: every parameter with value, unit, source, cost year / currency and `verified` (`file`, `derived`, `literature`, `assumption`), the fuels and the LHV constants |
 | `GET /api/build/plants` | the plants of the session model (cards: type, bus, capacity, components) |
 | `POST /api/build/plant` | build a plant from `{type, spec}`; `apply=false` previews, `apply=true` merges into the session. `model` = inline model (UI mirror, stateless) |
@@ -802,7 +803,7 @@ a merge and removed with their plant (`registry.delete_change`); `RAGNAROK_Start
 scope: hourly|period, perPlant}`. A run that sets none takes each plant's stored `blendMax` / `blendMin`; an explicit value, even
 `{enabled: false}`, wins. A limit naming no fuel-network plant, or `minShare > maxShare`, is refused (400) before the solve.
 
-**Results** (`model/plants/results.py`): per plant generation, capacity factor, full-load hours, starts (solved `start_up` for committable units,
+**Results** (`app/composites/results.py`): per plant generation, capacity factor, full-load hours, starts (solved `start_up` for committable units,
 else counted from dispatch and labelled; `startCosts` by hot / warm / cold for a tiered plant), operating / fixed (PyPSA's effective capital cost read from the rebuilt network + `fom_cost` x window years) / fuel cost, revenue at the bus price; for gas plants the gas and H2 use (MWh_th),
 the H2 share per hour (energy and vol), emissions and the emissions avoided against the same dispatch burnt as 100 % gas
 (`e_g x H2 energy`); BESS charge / discharge and cycles; P2X LCOH. Fuel supplier rows are shared and not booked on a plant; fuel is valued
@@ -979,7 +980,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | `modules/stochastic/` | scenario overrides, collapse to the representative scenario, duals divided by the probability, `GlobalConstraint.mu` recovery | `set_scenarios` / `set_risk_preference` stay native |
 | `modules/demand_response/` | shiftable and price-elastic rewiring (DR bus + Link + Store), `demandResponse` / `priceElastic` blocks; the common format for flexible demand (`flex.py`, `flex_network.py`, `flex_windows.py` for the solve of windows and periods, `flex_calls.py` for limits on calls) and its `flexDemand` block | declared, reported build steps; the old settings are read into the common format; `rows.py` writes the `dr_*` components into the workbook as visible rows (`/api/demand-response/apply`); `routes_flex.py` lists, sets, removes and previews resources (`/api/flex-demand`) ([flexible-demand.md](./flexible-demand.md)) |
 | `modules/ev_fleet/` | EV fleets at a fixed bus as energy storage, one-way smart charging or vehicle-to-grid: one `StorageUnit` `ev_<f>` (carrier `EV`) per fleet, like a BESS (chargers = `p_nom`, battery / chargers = `max_hours`, `p_min_pu` = -plugged-in share, `p_max_pu` = V2G share x plugged-in share, driving = negative `inflow`, degradation cost = `marginal_cost`); the `evFleets` block | `fleet.py` writes the row and the `storage_units-p_max_pu` / `-p_min_pu` / `-inflow` columns into the workbook (`/api/ev-fleet/apply`, MCP `apply_ev_fleets`); defaults in `defaults.json`, all flagged assumptions; the run only reads them back (`results.py`) |
-| `demand/p2x/rfnbo.py`, `model/plants/cofiring.py`, `generation/plants/startcosts.py` | RFNBO matching, co-firing blend share, hot / warm / cold start-cost tiers | `constraints` hooks of the p2x and plants modules |
+| `demand/p2x/rfnbo.py`, `generation/plants/cofiring.py`, `generation/plants/startcosts.py` | RFNBO matching, co-firing blend share, hot / warm / cold start-cost tiers | `constraints` hooks of the p2x and plants modules |
 | `modules/fuel_costs/` | fuel price series and VOM as time-varying marginal cost (`inputs.py`, `plan.py`), the fuel / VOM / carbon breakdown and ex-post LCOE (`report.py`); the `fuelCosts` block | `options.fuelCosts.enabled`; §5.15 |
 | `backend/run/engine/emission_charges/` | `thermal_basis_factor` (carrier `co2_emissions` / efficiency: the one factor function), `carrier_emission_factors`, `primary_energy_emissions`, `emissionsBreakdown` | `results/analytics/assets/details.py`, `results/analytics/analysis/analysis.py` and `run_statistics` call these |
 | `studies/market_studies/` | market simulation (merit-order stack; auction with blocks, zones, reserve and settlement: `auction*.py`, `routes.py`, equations in [ALGORITHM.md](ALGORITHM.md#auction-clearing)), strategic bidding, merchant, bid strategy, optimal bid, PPA + explorer, price formation, LMP decomposition | study and `replace_solve` hooks |

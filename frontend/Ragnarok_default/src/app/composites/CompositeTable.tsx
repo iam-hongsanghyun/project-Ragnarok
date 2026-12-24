@@ -5,9 +5,9 @@
  */
 import React, { useMemo, useState } from 'react';
 import type { GridRow, WorkbookModel } from 'app/types';
-import { derivedLines, plantCards, type PlantCard, type PlantChange } from 'app/composites/logic/plants';
+import { cardsOf, derivedLines, plantCards, type PlantCard, type PlantChange } from 'app/composites/logic/plants';
 import { connectionsOf, matchedGenerators, plantComponentRows, portPhrase } from 'model/editor/logic/connections';
-import { previewDetach, previewPlantDelete } from 'app/composites/api';
+import { previewDetach, previewPlantDelete, type PlantType } from 'app/composites/api';
 import { CompositeSyncBar } from './CompositeSyncBar';
 import { COMPOSITE_TEMPLATES_SHEET } from 'app/workbook/workbook';
 import { useDialog } from 'app/components/Dialog';
@@ -21,13 +21,18 @@ interface Props {
   onApply: (change: PlantChange, label: string) => void | Promise<void>;
   /** A composite to open expanded (the map's marker click lands here). */
   focusPlantId?: string | null;
+  /** Show only composites of these types (a part's view); every composite when absent. */
+  types?: PlantType[];
 }
 
 const mw = (v: number): string => `${v.toLocaleString(undefined, { maximumFractionDigits: 1 })} MW`;
 const fmtMw = (v: number | null, extendable: boolean | null): string => (extendable ? 'sized by the solver' : v !== null ? mw(v) : '—');
 
-export function CompositeTable({ model, onEdit, onPlace, onApply, focusPlantId }: Props) {
-  const cards = useMemo(() => plantCards(model), [model]);
+export function CompositeTable({ model, onEdit, onPlace, onApply, focusPlantId, types }: Props) {
+  const all = useMemo(() => plantCards(model), [model]);
+  const cards = useMemo(() => cardsOf(all, types), [all, types]);
+  const untyped = types ? all.filter((c) => c.type === null).length : 0;
+  const elsewhere = untyped > 0 && <p className="cmp-note">{untyped === 1 ? '1 composite of this model has' : `${untyped} composites of this model have`} no type (imported rows): shown in the Composites tab only.</p>;
   const buses = (model.buses ?? []) as GridRow[];
   const [open, setOpen] = useState<Record<string, boolean>>(focusPlantId ? { [focusPlantId]: true } : {});
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +72,14 @@ export function CompositeTable({ model, onEdit, onPlace, onApply, focusPlantId }
     }
   };
 
+  if (cards.length === 0 && types) {
+    return (
+      <div data-testid="composite-table">
+        <p className="cmp-note">No such composite in this model yet. Use Add a composite to create one: {types.map((t) => t.label).join(', ')}.</p>
+        {elsewhere}
+      </div>
+    );
+  }
   if (cards.length === 0) {
     return <p className="cmp-note" data-testid="composite-table">No composite assets in this model yet. Use Add a composite to create a BESS, CCGT / OCGT, gas + H2 co-firing plant, Power-to-X chain or hydro cascade.</p>;
   }
@@ -128,6 +141,7 @@ export function CompositeTable({ model, onEdit, onPlace, onApply, focusPlantId }
           })}
         </tbody>
       </table>
+      {elsewhere}
       {error && <p className="cmp-error" role="alert">{error}</p>}
     </div>
   );

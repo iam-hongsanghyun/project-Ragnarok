@@ -21,7 +21,7 @@ import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { useAsync } from 'app/hooks/useAsync';
 import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from 'settings/sections/OptionRow';
 
-/** Registry type of the plants this block constrains (`backend/app/model/plants/cofiring.py: network_plants`). */
+/** Registry type of the plants this block constrains (`backend/generation/plants/cofiring.py: network_plants`). */
 const COFIRING_PLANT_TYPE = 'cofiring_network';
 
 const toPercent = (fraction: number | null): number | null => (fraction === null ? null : Math.round(fraction * 1e6) / 1e4);

@@ -348,6 +348,7 @@ will be created ("Creates: 1 links, 1 generators, ...") and lists warnings befor
 |---|---|---|
 | Generator | One generator | carrier, marginal cost; advanced: capital cost, lifetime, efficiency, build year |
 | BESS | One storage unit (inverter + Li-ion storage, cost from technology-data) | capacity, duration (h); advanced: one-way efficiency |
+| Pumped hydro | One storage unit whose pump may be smaller than its turbine; closed loop, no natural inflow. It has no default numbers: the form names each one that is missing | turbine capacity, pump power, hours at full output, pump and turbine efficiency; an overnight cost and a lifetime when the solver sizes it |
 | CCGT / OCGT | A gas-to-electricity Link, the gas bus, a gas supplier and the gas carrier (an existing gas bus and supplier are reused) | capacity (MW electric), *Unit commitment*; advanced: gas price, efficiency, parameter overrides |
 | Gas + H2 co-firing (simple) | One generator on a fixed gas / H2 blend | turbine, H2 share and its basis (vol % or energy %), H2 price |
 | Gas + H2 co-firing (fuel network) | Gas bus and H2 bus feeding a turbine-fuel bus through two feeder Links, and the turbine Link | turbine, H2 bus (an existing one, e.g. a P2X chain's, or a new one with an H2 supplier), maximum / minimum H2 share, basis, hourly or period |

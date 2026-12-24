@@ -27,6 +27,8 @@ interface Props {
   onDoneEditing?: () => void;
   /** Settings -> Discount rate: written on every cost row unless the composite sets its own. */
   discountRate?: number;
+  /** Offer only the types this part of the power system registered. */
+  part?: string;
 }
 
 type Values = Record<string, unknown>;
@@ -136,7 +138,7 @@ function TechnologyData({ keys }: { keys: { plants: string[]; p2x: string[] } })
   );
 }
 
-export function CompositeForm({ model, onApply, editing, onDoneEditing, discountRate }: Props) {
+export function CompositeForm({ model, onApply, editing, onDoneEditing, discountRate, part }: Props) {
   const [types, setTypes] = useState<PlantType[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [typeId, setTypeId] = useState('');
@@ -149,11 +151,11 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
 
   useEffect(() => {
     let live = true;
-    fetchPlantTypes()
+    fetchPlantTypes(part)
       .then((t) => { if (live) setTypes(t); })
       .catch((e: unknown) => { if (live) setLoadError(e instanceof Error ? e.message : 'could not load composite types'); });
     return () => { live = false; };
-  }, []);
+  }, [part]);
 
   const type = useMemo(() => types.find((t) => t.id === (editing?.type ?? typeId)) ?? (editing ? undefined : types[0]), [types, typeId, editing]);
   const buses = useMemo(() => (model.buses ?? []) as GridRow[], [model.buses]);
