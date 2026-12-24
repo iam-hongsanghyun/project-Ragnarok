@@ -12,7 +12,8 @@ Hand-overs (who writes -> who reads), and the case of each:
 - capacity market -> company breakdown, statement and finance: ``test_capacity_payment_reaches_the_companies_once``
 - company breakdown, statement and finance -> comparison: ``test_company_comparison_joins_the_three_company_results``
 - reserves <-> capacity market: ``test_reserve_and_capacity_market_that_do_not_touch``, ``test_reserve_keeps_the_capacity_that_the_market_asks_for``
-- forecast sheet -> day-ahead -> real time -> settlement: ``test_forecast_error_is_settled_at_the_real_time_price``
+- forecast sheet -> day-ahead -> real time -> settlement: ``test_forecast_error_is_settled_at_the_real_time_price``,
+  ``test_merged_forecast_takes_the_place_of_the_one_before``
 - reserves + fixed capacity payment + day-ahead + companies in one run: ``test_all_three_in_one_run``
 - settings -> project file -> run: ``test_settings_reach_the_run_through_the_project_file``
 - market simulation -> units, owners, reserve products: ``test_market_simulation_pays_what_the_load_pays``, ``test_pay_as_bid_pays_the_cost``,
@@ -342,18 +343,30 @@ def test_reserve_keeps_the_capacity_that_the_market_asks_for(part: check.Part, r
 # day-ahead and real time --------------------------------------------------------
 
 
-FORECAST = [{"snapshot": t, "town": mw} for t, mw in zip(base.TIMES, (90.0, 130.0, 150.0, 110.0), strict=True)]
-
-
-def give_forecast(part: check.Part, session: str) -> None:
-    fragment = {"snapshots": list(base.TIMES), "sheets": {"RAGNAROK_ForecastLoad": FORECAST}}
+def give_forecast(part: check.Part, session: str, third: float, **sheets: Any) -> dict[str, list[dict[str, Any]]]:
+    """Merges a forecast of the load with ``third`` MW in snapshot 3; the forecast and the loads of the session after it."""
+    rows = [{"snapshot": t, "town": mw} for t, mw in zip(base.TIMES, (90.0, 130.0, third, 110.0), strict=True)]
+    fragment = {"snapshots": list(base.TIMES), "sheets": {"RAGNAROK_ForecastLoad": rows, **sheets}}
     part.api("POST", "/api/session/merge-fragment", {"sessionId": session, "fragment": fragment, "apply": True})
+    return {name: part.api("GET", f"/api/session/sheet/{name}", params={"session_id": session})["rows"] for name in ("RAGNAROK_ForecastLoad", "loads")}
+
+
+def test_merged_forecast_takes_the_place_of_the_one_before(part: check.Part) -> None:
+    """The hours of a forecast are matched as those of every other time series; the forecast of a load that gets another name goes to that load."""
+    session = base.copy(part, "market-base", "market-forecast-again")
+    give_forecast(part, session, 160)
+    got = give_forecast(part, session, 150)["RAGNAROK_ForecastLoad"]
+    assert [(r["snapshot"], r["town"]) for r in got] == list(zip(base.TIMES, (90, 130, 150, 110), strict=True))
+    got = give_forecast(part, session, 140, loads=[{"name": "town", "bus": "grid"}])
+    new = got["loads"][1]["name"]
+    assert new != "town"
+    assert [(r["town"], r[new]) for r in got["RAGNAROK_ForecastLoad"]] == [(90, 90), (130, 130), (150, 140), (110, 110)]
 
 
 def test_forecast_error_is_settled_at_the_real_time_price(part: check.Part) -> None:
     """150 MW forecast in snapshot 3 where 170 come: gas sets the day-ahead price there (20), and the 20 MW more are paid at 50 in real time."""
     session = base.copy(part, "market-base", "market-forecast")
-    give_forecast(part, session)
+    give_forecast(part, session, 150)
     run = solve(part, session, dayAheadConfig={"enabled": True}, rollingConfig={"enabled": True, "horizonSnapshots": 4, "overlapSnapshots": 0})
     ahead = run["dayAhead"]
     near([r["priceDayAhead"] for r in ahead["series"]], [10, 20, 20, 20])
