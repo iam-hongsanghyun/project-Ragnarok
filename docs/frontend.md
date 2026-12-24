@@ -81,7 +81,6 @@ frontend/Ragnarok_default/src/
     PopupMenu.tsx            The menu overlay they share.
     pointedView.ts           Lets a tour step point at a view inside a closed menu.
     ResizablePanels.tsx      Draggable split container, sizes persisted.
-    WelcomeView.tsx          Start screen.
     FunctionPage.tsx         The page of a function: its items and the open one.
     tabs/                    parts.ts (order of the parts), registry.ts (list of the menu.tsx files), savedPlace.ts (old tabs),
                              viewsOnOffer.tsx, types.ts, sectionProps.ts, external/ (installed tab modules).
@@ -135,6 +134,7 @@ hooks it needs, and passes the values to the views as props.
 | `run/scenarios/useRunControls` | The live settings of the next run: read as a scenario, and set from one. |
 | `run/scenarios/useScenarios` | The saved scenarios, which one is active, and the file name that follows it. |
 | `results/analytics/useShownRun` | The run whose results are on the screen: its payload, the parts fetched on demand, and what the charts look at. |
+| `run/scenarios/useModelRestore` | What a loaded model and the saved run controls set: run window, run modes, scenarios, name, shown results. The session calls it (`app/session/modelRestore.ts`). |
 | `app/session/useModelLoad` | Replacing the working model: a new one, the one the session holds, or its static sheets after a change on the server. |
 | `app/session/useOutsideChanges` | Changes made by someone else (an agent over MCP, another client): model, settings, other sessions. |
 | `run/scenarios/useConfigSheets` | Writes the run's configuration into the RAGNAROK_* sheets of the model, so it travels with the workbook. |
@@ -230,7 +230,7 @@ The `ScenarioPreset` matching `scenarioCatalog.activeScenarioId`, or `null`.
 
 ### 2.3 Model Lifecycle: resetForNewModel
 
-Code: `app/session/useModelLoad.ts`.
+Code: `app/session/useModelLoad.ts`; what it sets of the run is in `run/scenarios/useModelRestore.ts`.
 
 ```
 resetForNewModel(nextModel: WorkbookModel, name?: string) -> void

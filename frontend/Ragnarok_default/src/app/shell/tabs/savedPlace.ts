@@ -5,7 +5,7 @@
  * followed the parts. This file is the only place that knows them. It reads and never writes: the caller stores `set`.
  */
 import type { WorkspaceTab } from 'app/types';
-import { MOVED_TOOLS } from 'tools/forge/operations';
+import { MOVED_TOOLS } from './movedTools';
 import { FUNCTIONS, functionOfTab, placeOf, storageKeyOf, tabOf, tabsOf } from './registry';
 
 export interface Place {

@@ -6,10 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { withoutAppStateSheet } from 'app/project_settings/logic/appState';
 import { getSessionFullModel, getSessionMeta } from './api/session';
 import { mount, settle, type Mounted } from 'app/testing/dom';
+import { useModelRestore } from 'run/scenarios/useModelRestore';
 import { useModelLoad, type ModelLoad } from './useModelLoad';
 
 jest.mock('./api/session');
-jest.mock('settings/logic/settingProblems');
+jest.mock('app/project_settings/logic/settingProblems');
 jest.mock('app/project_settings/logic/appState');
 jest.mock('app/components/Dialog', () => ({ useDialog: () => ({ alert: async () => undefined }) }));
 
@@ -32,10 +33,11 @@ beforeEach(async () => {
   jest.mocked(getSessionMeta).mockResolvedValue({ filename: 'my project' } as never);
   const settings = { dateFormat: 'auto', discountRate: 0.05, enableLoadShedding: true, loadSheddingCost: 1000 } as never;
   function Probe() {
-    load = useModelLoad({
-      workingModel: stub({ userLoadedRef: { current: true } }, calls), runControls: stub({ maxSnapshots: 72, snapshotEnd: 48, snapshotWeight: 1, constraints: [], carbonPriceSchedule: [] }, calls),
+    const restore = useModelRestore({
+      runControls: stub({ maxSnapshots: 72, snapshotEnd: 48, snapshotWeight: 1, constraints: [], carbonPriceSchedule: [] }, calls),
       scenarios: stub({ loadedScenarioLabelRef: { current: null }, projectNameRef }, calls), shownRun: stub({}, calls), settings,
     });
+    load = useModelLoad({ workingModel: stub({ userLoadedRef: { current: true } }, calls), restore, settings });
     return null;
   }
   mounted = await mount(<Probe />);

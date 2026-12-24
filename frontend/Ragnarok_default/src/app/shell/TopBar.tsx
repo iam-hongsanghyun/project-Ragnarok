@@ -1,7 +1,4 @@
-import type { RunQueue } from 'run/queue/useRunQueue';
-import { ResumeTutorialButton } from 'training/ResumeTutorialButton';
-import { TourButton } from 'training/tour/TourButton';
-import type { Training } from 'training/useTraining';
+import type { ReactNode } from 'react';
 import { RunResults } from 'app/types';
 import { PartMenus, FileMenu, SingleViews } from './MenuBar';
 import type { ValidationResult } from './MenuBar';
@@ -13,11 +10,15 @@ import type { Views } from './useViews';
  * The menus of the parts are the only way to switch views. Clear and Clear cache sit in the file menu;
  * the other file operations live in the Model view's toolbar. */
 export function TopBar({
-  views, training, runQueue, filename, status, runMeta, validateResult, pluginCount, sendingModel, onClear, onClearCache, onOpenQueue, onAction, onRun,
+  views, tutorialButtons, activeJobs, jobRunning, filename, status, runMeta, validateResult, pluginCount, sendingModel, onClear, onClearCache, onOpenQueue, onAction, onRun,
 }: {
   views: Views;
-  training: Training;
-  runQueue: RunQueue;
+  /** Back to the open tutorial, and the tour. */
+  tutorialButtons: ReactNode;
+  /** Runs that wait or run. */
+  activeJobs: number;
+  /** One of them runs now. */
+  jobRunning: boolean;
   filename: string;
   status: string;
   runMeta: RunResults['runMeta'] | undefined;
@@ -34,7 +35,6 @@ export function TopBar({
 }) {
   const { tab, setTab, openEntry, viewGroups } = views;
   const open = (entry: ViewEntry) => (entry.action ? onAction(entry.action) : openEntry(entry));
-  const { activeQueueJobs } = runQueue;
   return (
     <header className="topbar">
       <div className="topbar-left">
@@ -57,18 +57,17 @@ export function TopBar({
         />
       </div>
       <div className="topbar-right">
-        {activeQueueJobs.length > 0 && (
+        {activeJobs > 0 && (
           <button
             className="tb-btn topbar-queue"
             onClick={onOpenQueue}
             title="Open the run queue"
           >
             <span className="topbar-spinner" />
-            {activeQueueJobs.some((j) => j.status === 'running') ? 'Running' : 'Queued'} ({activeQueueJobs.length})
+            {jobRunning ? 'Running' : 'Queued'} ({activeJobs})
           </button>
         )}
-        <ResumeTutorialButton training={training} tab={tab} setTab={setTab} />
-        <TourButton />
+        {tutorialButtons}
         <FileMenu
           filename={filename}
           entries={[

@@ -11,7 +11,7 @@ import { useOutsideChanges } from 'app/session/useOutsideChanges';
 import { useSessionRestore } from 'app/session/useSessionRestore';
 import { useWorkingModel } from 'app/session/useWorkingModel';
 import { reloadPage } from 'app/project_settings/logic/reload';
-import { SettingProblemsBanner } from 'settings/SettingProblems';
+import { SettingProblemsBanner } from 'app/project_settings/SettingProblems';
 import { useSettings } from 'settings/useSettings';
 import { ForgeView } from 'tools/forge/ForgeView';
 import { useForgeActions } from 'tools/forge/useForgeActions';
@@ -20,12 +20,13 @@ import { useImportedFragments } from 'tools/data/useImportedFragments';
 import { MasterModelDialog } from 'tools/master/MasterModelDialog';
 import { useWorkingModelIssues } from 'model/check/useWorkingModelIssues';
 import { CompositeEditModal } from 'app/composites/CompositeEditModal';
-import { CompositesTabs } from 'app/composites/CompositesTabs';
 import { useComposites } from 'app/composites/useComposites';
+import { CompositesTabs } from 'model/composites/CompositesTabs';
 import { useProjectFiles } from 'model/files/project_file/useProjectFiles';
 import { useWorkbookFile } from 'model/files/project_file/useWorkbookFile';
 import { PypsaIoDialog } from 'model/files/pypsa_io/PypsaIoDialog';
 import { usePypsaFiles } from 'model/files/pypsa_io/usePypsaFiles';
+import { WelcomeView } from 'model/files/WelcomeView';
 import { BuildView } from 'model/build/BuildView';
 import { ModelView } from 'model/editor/ModelView';
 import { useModelFacts } from 'model/editor/useModelFacts';
@@ -45,6 +46,7 @@ import { RunDialog } from 'run/queue/RunDialog';
 import { useRunQueue } from 'run/queue/useRunQueue';
 import { useRunSubmit } from 'run/queue/useRunSubmit';
 import { useConfigSheets } from 'run/scenarios/useConfigSheets';
+import { useModelRestore } from 'run/scenarios/useModelRestore';
 import { useRunControls } from 'run/scenarios/useRunControls';
 import { useScenarios } from 'run/scenarios/useScenarios';
 import { HistoryTab } from 'results/history/HistoryTab';
@@ -52,8 +54,10 @@ import type { HistorySubTab } from 'results/history/HistoryTab';
 import { useOpenRun } from 'results/history/useOpenRun';
 import { useStoredRuns } from 'results/history/useStoredRuns';
 import { ReportingView } from 'results/reporting/ReportingView';
+import { ResumeTutorialButton } from 'training/ResumeTutorialButton';
 import { SpotlightOverlay } from 'training/SpotlightOverlay';
 import { hasNetwork } from 'training/tour/engine';
+import { TourButton } from 'training/tour/TourButton';
 import { TourHost } from 'training/tour/TourHost';
 import { TrainingView } from 'training/TrainingView';
 import { useTraining } from 'training/useTraining';
@@ -67,7 +71,6 @@ import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { TopBar } from 'app/shell/TopBar';
 import { useLeaveGuard } from 'app/shell/useLeaveGuard';
 import { useViews } from 'app/shell/useViews';
-import { WelcomeView } from 'app/shell/WelcomeView';
 
 
 
@@ -111,11 +114,12 @@ function AppInner() {
     setNeededRunWindows, setNeededAssetKinds, validateResult, analyticsModel, analyticsBounds, analyticsBusIndex, selectedPeriod, periodStatus,
     displayResults, systemDispatchRows, systemDispatchSeries, storageRows,
   } = shownRun;
-  const modelLoad = useModelLoad({ settings, workingModel, runControls, scenarios, shownRun });
+  const restore = useModelRestore({ settings, runControls, scenarios, shownRun });
+  const modelLoad = useModelLoad({ settings, workingModel, restore });
   const { resetForNewModel, reloadSessionModel, refreshStaticFromSession } = modelLoad;
-  const { settingsPendingReload, setSettingsPendingReload } = useOutsideChanges({ scenarios, modelLoad });
+  const { settingsPendingReload, setSettingsPendingReload } = useOutsideChanges({ restore, modelLoad });
   useConfigSheets({ workingModel, runControls, scenarios });
-  useSessionRestore({ workingModel, runControls, scenarios, modelLoad, setStatus });
+  useSessionRestore({ workingModel, restore, modelLoad, setStatus });
   const { bounds, busIndex, carbonCheck, merchantOwners, modelCarriers, modelBuses } = useModelFacts({ workingModel, runControls });
   const { modelIssues } = useWorkingModelIssues({ workingModel });
   const importedFragments = useImportedFragments({ workingModel, setStatus, setTab });
@@ -156,8 +160,8 @@ function AppInner() {
   const {
     handleApplyResolution, handleSetWeightingsFromSpacing, handleMakeNonCyclic, handleGenerateSnapshots,
   } = useTimeAxisActions({ workingModel, runControls, scenarios, shownRun, modelLoad });
-  const { clearModel, handleClearModel, handleClearCache } = useClearModel({ modelLoad, workbookFile, setStatus });
-  useLeaveGuard({ workingModel, runQueue });
+  const { clearModel, handleClearModel, handleClearCache } = useClearModel({ modelLoad, setFileHandle: workbookFile.setFileHandle, setStatus });
+  useLeaveGuard({ workingModel, hasJobs: queueJobs.length > 0 });
   usePluginStorageNotice();
   const { handleBackendModelBuilt, handleMergeSheets } = usePluginModelActions({ workingModel, scenarios, modelLoad, setTab });
 
@@ -396,8 +400,9 @@ function AppInner() {
 
       <TopBar
         views={views}
-        training={training}
-        runQueue={runQueue}
+        tutorialButtons={<><ResumeTutorialButton training={training} tab={tab} setTab={setTab} /><TourButton /></>}
+        activeJobs={activeQueueJobs.length}
+        jobRunning={activeQueueJobs.some((j) => j.status === 'running')}
         filename={filename}
         status={status}
         runMeta={displayResults?.runMeta}

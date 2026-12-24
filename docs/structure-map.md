@@ -557,7 +557,7 @@ Worklist of item 11, counted on 2026-12-24 after items 4 to 10, as import lines,
 | of these, `stripSeriesSheets` | `model/editor/logic/sheets` | moves to `app/workbook/sheets.ts` (new file, made by this group) |
 | `shell/TopBar.tsx` (4), `shell/useLeaveGuard.ts` (1) | queue, training | `TopBar` takes the two tutorial buttons as elements and the queue as the few values it shows; the guard takes `hasJobs` |
 | `shell/WelcomeView.tsx` (2) | examples, starter packs | moves to `model/files`: it opens projects |
-| `shell/tabs/savedPlace.ts` (1) | `tools/forge/operations` | the table of old tool ids (`MOVED_TOOLS`) moves into `savedPlace.ts`; Forge reads it there |
+| `shell/tabs/savedPlace.ts` (1) | `tools/forge/operations` | the table of old tool ids (`MOVED_TOOLS`) moves to `shell/tabs/movedTools.ts`; Forge reads it there. Not into `savedPlace.ts`: that needs `registry.ts`, which loads the menus that Forge fills, a circle |
 | `project_settings/logic/appState.ts` (1), `types.ts` (1) | `plugins`, `run/queue/options` | the two storage keys and the type `AdvancedSolveOptions`, with the types in it, move to `app/project_settings/logic` |
 
 The remaining 4 lines are those of `composites/CompositesTabs.tsx`: the file moves to `model/composites`, because it only chooses among the views of the parts; `App.tsx` changes one import.
