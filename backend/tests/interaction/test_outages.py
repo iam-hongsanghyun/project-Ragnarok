@@ -306,7 +306,6 @@ def test_maintenance_the_solver_places(solver_placed: tuple[str, Run]) -> None:
     assert run.result["convergenceSampling"]["maintenance"]["schedule"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="app bug: correlated_sampling reads p_max_pu without the maintenance the solver placed")
 def test_maintenance_the_solver_places_in_the_correlated_study(solver_placed: tuple[str, Run]) -> None:
     found = solver_placed[1].result["correlatedSampling"]
     assert found["loleDistribution"]["mean"] == pytest.approx(2 * YEAR)
