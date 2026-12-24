@@ -12,7 +12,7 @@
 import type React from 'react';
 import { SideBySideCard } from '../market_baseline/SideBySideCard';
 import { WayComparisonCard } from '../market_baseline/WayComparisonCard';
-import { CapacityLimitsCard } from 'app/expansion/CapacityLimitsCard';
+import type { ExpansionFunction } from 'app/expansion/places';
 import { AdequacyRulesCard, DayRulesCard } from 'market/rules/market_rules/MarketRulesCard';
 import { LtRulesCard, MtRulesCard, StRulesCard } from 'market/companies/CompanyRulesCard';
 import type { OnEdit, Sheets } from 'market/rules/market_rules/ruleEdits';
@@ -69,7 +69,6 @@ export const MARKET_CARDS: readonly MarketCard[] = [
   { id: 'contracts', title: 'Contracts, PPAs and RPS', home: 'market/contracts', tabs: ['run'], place: 'inputs', Card: ContractsCard },
   { id: 'tariffs', title: 'Tariffs that follow cost, and refunds', home: 'market/contracts', tabs: ['run'], place: 'inputs', Card: TariffsCard },
   { id: 'lt-rules', title: 'Company rules of LT', home: 'market/companies', tabs: ['LT'], place: 'inputs', asks: 'LT', Card: LtRulesCard },
-  { id: 'capacity-limits', title: 'Limits on new capacity', tabs: ['LT'], place: 'inputs', Card: CapacityLimitsCard },
   { id: 'grid-finance', title: 'Lines and grid finance', home: 'market/contracts', tabs: ['LT'], place: 'inputs', Card: GridFinanceCard },
   { id: 'project-finance', title: 'Finance of projects', home: 'market/companies', tabs: ['LT'], place: 'inputs', Card: ProjectFinanceCard },
   { id: 'price-outlook', title: 'Expected price without a daily market', tabs: ['LT'], place: 'inputs', Card: PriceOutlookCard },
@@ -92,6 +91,11 @@ export const MARKET_CARDS: readonly MarketCard[] = [
   { id: 'dispatch', title: 'Dispatch of a day', tabs: ['ST'], place: 'run', stages: ['ST'], Card: RunDispatchCard },
   { id: 'decisions', title: 'Decisions and reasons', tabs: ['run'], place: 'run', stages: ['LT', 'MT', 'ST'], Card: DecisionsCard },
   { id: 'statement', title: 'Statements', home: 'market/companies', tabs: ['run'], place: 'run', stages: ['LT', 'ST'], Card: StatementCard },
+];
+
+/** What a tab is about that is no card here but a table on the screens of other parts. */
+export const TABLES_ELSEWHERE: readonly { title: string; tabs: readonly MarketTab[]; functions: readonly ExpansionFunction[] }[] = [
+  { title: 'Limits on new capacity', tabs: ['LT'], functions: ['generation/expansion', 'renewables/expansion', 'storage/expansion'] },
 ];
 
 /** The cards a tab is about when `there` are the tabs of the screen, those with a home elsewhere too. */

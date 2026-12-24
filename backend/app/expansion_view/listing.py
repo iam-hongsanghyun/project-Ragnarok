@@ -102,8 +102,8 @@ def room_by_part(sheets: Tables, part_id: str | None = None, year: int | None = 
 
     Returns:
         ``parts`` (what each owns), ``candidates`` (assets whose size a run chooses), ``projects`` and ``lines`` of the market simulation with what is left of them,
-        ``limits`` (rows of ``RAGNAROK_SimBuildLimits``) and ``growth`` (rows of ``carriers``), each with the ``parts`` it concerns. A row whose carrier no asset has
-        is shown for every part, so that none is out of sight.
+        ``limits`` (rows of ``RAGNAROK_SimBuildLimits``) and ``growth`` (rows of ``carriers``), each with the ``parts`` it concerns; ``limitCarriers``: the carriers a new limit can
+        name. A row whose carrier no asset has is shown for every part, and a limit whose carrier no plant has for every part with plants, so that none is out of sight.
 
     Raises:
         ValueError: an unknown part.
@@ -117,10 +117,15 @@ def room_by_part(sheets: Tables, part_id: str | None = None, year: int | None = 
     def concerned(carrier: str) -> list[str]:
         return [p for p in every if p in owners.get(carrier, every)]
 
+    plants = [p for p in every if p != "network"]
+
+    def of_plants(carrier: str) -> list[str]:
+        """The limits are about plants: one whose carrier no plant has (a line, a cable, a wrong name) is shown for each of them."""
+        return [p for p in concerned(carrier) if p in plants] or plants
+
     def of_limit(row: dict[str, Any]) -> list[str]:
-        if row["kind"] == "connection" or name_of(row["applies_to"]) == "all":
-            return [p for p in every if p != "network"]  # a bus or every carrier: whatever is a plant
-        return concerned(name_of(row["applies_to"]))
+        whole = row["kind"] == "connection" or name_of(row["applies_to"]) == "all"
+        return plants if whole else of_plants(name_of(row["applies_to"]))  # a bus or every carrier: whatever is a plant
 
     limits = [{**r, "parts": of_limit(r)} for r in stated["rows"]]
     growth = [{"row": i, "carrier": name_of(r.get("name")), "maxGrowth": _most(r, "max_growth"),
@@ -129,6 +134,7 @@ def room_by_part(sheets: Tables, part_id: str | None = None, year: int | None = 
     return {
         "year": year, "parts": [{"id": p.id, "label": p.label, "components": dict(p.components), "carriers": p.carriers} for p in wanted],
         "candidates": candidates(sheets, wanted, grid), "projects": [r for r in projects if r["part"] in ids], "lines": [r for r in widened if r["part"] in ids],
-        "limits": [r for r in limits if ids & set(r["parts"])], "growth": [r for r in growth if ids & set(r["parts"])],
+        "limits": [r for r in limits if ids & set(r["parts"])], "limitCarriers": [c for c in stated["carriers"] if ids & set(of_plants(c))],
+        "growth": [r for r in growth if ids & set(r["parts"])],
         "notes": [*notes, *stated["notes"], *([GROWTH_NOTE] if any(r["maxRelativeGrowth"] and r["maxGrowth"] is None for r in growth) else [])],
     }

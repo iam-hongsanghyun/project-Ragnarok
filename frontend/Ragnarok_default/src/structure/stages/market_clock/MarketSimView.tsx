@@ -10,7 +10,8 @@ import {
   checkInputs, continueRun, deleteRun, getRun, getStored, isActive, listRuns, MARKET_SETTINGS_KEY, setsOf, STAGES, startRun, stopRun, wayOf,
   type ChainSettingsUsed, type Connected, type InputCheck, type MarketRun, type MarketRunDetail, type MarketSettings, type Stage,
 } from './api';
-import { cardsOf, HOME_LABEL, isUsed, MARKET_CARDS, TAB_LABEL, tabsOf, type InputCard, type InputCardProps, type MarketCard, type MarketHome, type MarketTab, type ResultCard } from './cards';
+import { cardsOf, HOME_LABEL, isUsed, MARKET_CARDS, TAB_LABEL, TABLES_ELSEWHERE, tabsOf, type InputCard, type InputCardProps, type MarketCard, type MarketHome, type MarketTab, type ResultCard } from './cards';
+import { EXPANSION_PLACES, type ExpansionFunction } from 'app/expansion/places';
 import type { ChainSetting } from 'structure/stages/chain/api';
 import type { OnEdit } from 'market/rules/market_rules/ruleEdits';
 import { ChainValues } from './ChainValues';
@@ -33,7 +34,7 @@ export interface MarketSimViewProps {
   /** Opens the Chain tab, where the settings of the chain are. */
   onOpenChain: () => void;
   /** Opens a function of the menu: where the cards about rules, companies, contracts and policies are. */
-  onOpenFunction: (id: MarketHome | 'structure/stages') => void;
+  onOpenFunction: (id: MarketHome | ExpansionFunction | 'structure/stages') => void;
 }
 
 /** With `home`, only the cards of that function of Market or Policy, on the same project settings and runs. */
@@ -182,7 +183,7 @@ export function MarketSimView({ model, onEdit, pollSeconds, onOpenChain, onOpenF
         <div key={t} className="msim-scroll" data-tab={t} style={t === tab ? undefined : { display: 'none' }}>
           {t === 'run' && first}
           {t !== 'run' && <StageHead stage={t} settings={settings} onChange={setSettings} chain={chainUsed[t]} onOpenChain={onOpenChain} />}
-          <Elsewhere cards={cardsOf(t, there)} onOpen={onOpenFunction} />
+          <Elsewhere tab={t} cards={cardsOf(t, there)} onOpen={onOpenFunction} />
           {cardsOf(t, there).map((c) => c.place === 'inputs' && !c.home && isUsed(c, settings) && (
             <section key={c.id} className="msim-section" aria-label={c.title}><h4>{c.title}</h4><c.Card {...inputs} /></section>
           ))}
@@ -208,16 +209,25 @@ function StageHead({ stage, settings, onChange, chain, onOpenChain }: {
   );
 }
 
-/** The cards about a tab that Market or Policy shows, one button for each place. */
-function Elsewhere({ cards, onOpen }: { cards: readonly MarketCard[]; onOpen: (home: MarketHome) => void }) {
+/** What a tab is about that other menus show, with a button for each place. */
+function Elsewhere({ tab, cards, onOpen }: { tab: MarketTab; cards: readonly MarketCard[]; onOpen: (home: MarketHome | ExpansionFunction) => void }) {
   const homes = (Object.keys(HOME_LABEL) as MarketHome[]).filter((h) => cards.some((c) => c.home === h));
-  if (homes.length === 0) return null;
+  const tables = TABLES_ELSEWHERE.filter((x) => x.tabs.includes(tab));
+  if (homes.length + tables.length === 0) return null;
   return (
     <section className="msim-section" aria-label="In other menus">
       {homes.map((h) => (
         <p key={h} className="msim-note">
           <button type="button" className="ghost-button sm" onClick={() => onOpen(h)}>{HOME_LABEL[h]}</button>{' '}
           {cards.filter((c) => c.home === h).map((c) => c.title).join('; ')}
+        </p>
+      ))}
+      {tables.map((x) => (
+        <p key={x.title} className="msim-note">
+          {EXPANSION_PLACES.filter((p) => x.functions.includes(p.fn)).map((p) => (
+            <React.Fragment key={p.fn}><button type="button" className="ghost-button sm" onClick={() => onOpen(p.fn)}>{p.label}</button>{' '}</React.Fragment>
+          ))}
+          {x.title}
         </p>
       ))}
     </section>

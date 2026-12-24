@@ -30,6 +30,11 @@ const ANALYSIS: Record<string, string> = {
 describe('the 46 old sections', () => {
   it('are all here', () => expect(Object.keys({ ...SETTINGS, ...MARKET, ...ANALYSIS })).toHaveLength(46));
 
+  it('have one place each; only Retirement is under every part that has plants, with the plants of that part', () => {
+    const places = Object.entries({ ...SETTINGS, ...MARKET, ...ANALYSIS }).map(([id, fnId]) => [id, fnId, FUNCTIONS.filter((f) => f.items.some((i) => i.id === id)).map((f) => f.id)] as const);
+    for (const [id, fnId, at] of places) expect([id, at]).toEqual([id, id === 'retirement' ? ['generation/retirement', 'renewables/retirement', 'storage/retirement'] : [fnId]]);
+  });
+
   const opens = (tab: string, key: string, sections: Record<string, string>) => it(`a project saved on ${tab} opens the section that was open`, () => {
     for (const [id, fnId] of Object.entries(sections)) {
       window.localStorage.clear();

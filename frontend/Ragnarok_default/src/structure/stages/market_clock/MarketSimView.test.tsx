@@ -58,7 +58,6 @@ function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Response> 
     return Promise.resolve(reply({ groups: [{ group: 'price', title: 'Price' }], names: [{ name: 'price_cap', group: 'price', kind: 'number', unit: 'currency/MWh', about: 'Highest price.' }] }));
   }
   if (path === '/rules/companies') return Promise.resolve(reply({ connected: true, why: null, decisions: [], rules: [], missing: [] }));
-  if (path === '/capacity-limits') return Promise.resolve(reply({ sheet: '', year: null, rows: [], notes: [], carriers: [], buses: [], regions: [], region_hint: null }));
   if (path === '/policies') return Promise.resolve(reply({ groups: [], blocks: [], instruments: [], targets: [], contracts: [], actors: [], plants: [], regions: [], region_columns: [], region_hint: null, look: null, sets: [], asks: [], policy: '', year: null, rows: [], projects: [], unreached: [], problems: [] }));
   if (path === '/contracts') return Promise.resolve(reply({ year: null, names: {}, rules: [], problems: [], sheets: [] }));
   if (path === '/tariffs') return Promise.resolve(reply({ year: null, policy: '', names: {}, problems: [], notes: [], sheets: [], formulas: [] }));
@@ -248,7 +247,10 @@ describe('tabs', () => {
     await show();
     await go('LT');
     expect(view.container.textContent).toContain('no company decides in it');
-    expect(cards()).toContain('capacity-limits');
+    // The limits on new capacity are in the Expansion of each part with plants; here is only the way to them.
+    expect(elsewhere()).toContain('Generation → Expansion Renewables → Expansion Storage → Expansion Limits on new capacity');
+    await click(button(view.container, 'Storage → Expansion'));
+    expect(openedFunctions).toEqual(['storage/expansion']);
     expect(field('LT: Looks further ahead')).toBeNull();
     expect(field('Solve the years')?.value).toBe('yearly');
     await setValue(field('Solve the years'), 'whole');

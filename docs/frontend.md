@@ -1249,8 +1249,8 @@ value, unit, enabled toggle). Used by Policy / Constraints for the Standard
 Constraints section.
 
 The same section also holds the native `global_constraints` sheet editor
-(`policy/constraints/sections/Constraints/GlobalConstraintsTableEditor.tsx`) and the
-carrier growth-limit editor (`.../Constraints/CarrierGrowthEditor.tsx`). The
+(`policy/constraints/sections/Constraints/GlobalConstraintsTableEditor.tsx`) and buttons to the
+carrier growth-limit editor (`app/expansion/CarrierGrowthEditor.tsx`), which the Expansion of each part shows. The
 growth editor edits `max_growth` (MW of new capacity per investment period) and
 `max_relative_growth` (ratio) on the `carriers` sheet; empty means unlimited. Both
 editors show per-row hints from `policy/constraints/logic/globalConstraintHints.ts`, which mirrors

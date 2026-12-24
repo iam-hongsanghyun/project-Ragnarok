@@ -6,7 +6,7 @@ import React from 'react';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { rowsOf, type OnEdit } from 'market/rules/market_rules/ruleEdits';
-import { CarrierGrowthEditor } from 'policy/constraints/sections/Constraints/CarrierGrowthEditor';
+import { CarrierGrowthEditor } from '../CarrierGrowthEditor';
 import { MARKET_SETTINGS_KEY, type MarketSettings } from 'structure/stages/market_clock/api';
 import { saving } from 'structure/stages/market_clock/saving';
 import 'structure/stages/market_clock/market-sim.css';
@@ -54,10 +54,34 @@ export function PartExpansion({ part, title, owns, model, pathwayConfig, onUpdat
     return () => { live = false; };
   }, [part, year, saved, ...sheets]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const growth = (only?: readonly number[]) => (
+    <>
+      <h4>Growth limits: new capacity per investment period, by carrier</h4>
+      <p className="sg-setting-hint">
+        <code>max_growth</code> is the most new capacity (MW) in an investment period; <code>max_relative_growth</code> adds this share of what was new in the period before, and does nothing
+        where <code>max_growth</code> is empty. Both are columns of the <code>carriers</code> sheet. Empty: no limit. They bind in a run with several investment periods only.
+      </p>
+      <CarrierGrowthEditor carriers={model.carriers ?? []} pathwayEnabled={pathwayConfig.enabled} only={only} onSet={(row, key, value) => onUpdateRow('carriers', row, key, value)} />
+    </>
+  );
+  const limits = (only?: { rows: readonly number[]; carriers: readonly string[] }) => (
+    <>
+      <h4>Limits on new capacity in the actor market</h4>
+      <CapacityLimitsCard model={market.model} onEdit={edit} settings={settings} saved={saved} only={only} />
+    </>
+  );
+
   return (
     <section className="constraints-workspace-section">
       <header className="constraints-workspace-section-header"><h3>{title}</h3><p>{owns}</p></header>
       {error && <p className="sg-setting-hint" role="alert">{error}</p>}
+      {error && !room && (
+        <>
+          <p className="sg-setting-hint">Which rows belong to this part is not known, so every row is shown.</p>
+          {growth()}
+          {part !== 'network' && limits()}
+        </>
+      )}
       {room && (
         <>
           <h4>Assets whose size a run chooses</h4>
@@ -70,20 +94,8 @@ export function PartExpansion({ part, title, owns, model, pathwayConfig, onUpdat
           {room.lines.length > 0 && <h4>Lines the actor market may widen</h4>}
           <Table label={`Lines of ${part}`} words={2} heads={['Line', 'Sheet', 'Stated (MW)', 'Added (MW)', 'At most on top (MW)', 'Left (MW)']}
             rows={room.lines.map((l) => [l.line, l.component, num(l.stated), num(l.added), num(l.most), num(l.left)])} />
-          {room.growth.length > 0 && (
-            <>
-              <h4>New capacity per investment period, by carrier</h4>
-              <p className="sg-setting-hint">Binds in a run with several investment periods only. <code>max_relative_growth</code> does nothing where <code>max_growth</code> is empty.</p>
-              <CarrierGrowthEditor carriers={model.carriers ?? []} pathwayEnabled={pathwayConfig.enabled} only={room.growth.map((g) => g.row)}
-                onSet={(row, key, value) => onUpdateRow('carriers', row, key, value)} />
-            </>
-          )}
-          {part !== 'network' && (
-            <>
-              <h4>Limits on new capacity in the actor market</h4>
-              <CapacityLimitsCard model={market.model} onEdit={edit} settings={settings} saved={saved} only={{ rows: room.limits.map((l) => l.row), carriers: room.growth.map((g) => g.carrier) }} />
-            </>
-          )}
+          {room.growth.length > 0 && growth(room.growth.map((g) => g.row))}
+          {part !== 'network' && limits({ rows: room.limits.map((l) => l.row), carriers: room.limitCarriers })}
           {part === 'network' && room.notes.length > 0 && <ul className="msim-list">{room.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
         </>
       )}
