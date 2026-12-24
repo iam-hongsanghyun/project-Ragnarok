@@ -1,7 +1,7 @@
 """One small model and one plant of every type, for the test that the builder writes the same sheets and results as before it was cut (not collected).
 
 ``fixtures/composites_baseline.json`` holds what :func:`sheets` and :func:`results` gave on 2026-12-24 on the builder from before the types
-were registered by the parts, with ``fom_cost`` per year.
+were registered by the parts, with ``fom_cost`` per year. Changed since: a run that states no currency is in ``$`` (it was ``EUR``), and cost units say ``currency/...``.
 """
 from __future__ import annotations
 
