@@ -102,7 +102,7 @@ frontend/Ragnarok_default/src/
   features/run/              queue, options (also pathway, rolling, sampling, resolution, window), scenarios, chain, store.
   features/studies/          reporting, adequacy, market_studies, company, procurement.
   features/results/          The results screen: dashboard/ (grid and presets), cards/, comparison/, logic/, api/.
-  features/risk/             physical_risk, siting, screening.
+  features/risk/             physical_risk, siting (with screening).
   lib/                       Pure code used by many features.
     types/index.ts           All shared TypeScript types and interfaces.
     utils/                   Utility modules (see Section 7).
@@ -460,7 +460,7 @@ in place. Used by both `BuildView` and `ModelView` for per-sheet CSV imports.
 
 The views are grouped into four areas, each a menu in the top bar: Model (Data, Build, Model, Composites, Forge),
 Setup (Market & Policy, Control Panel, Chain), Results (Analytics, Post-analysis, Reporting, History) and Risk &
-Siting (Physical Risk, Siting, Screening). Training, Plugins and Settings have an entry of their own at the right.
+Siting (Physical Risk, Siting). Training, Plugins and Settings have an entry of their own at the right.
 
 - A view names its place itself: core views in `shell/tabs/coreViews.tsx`, module tabs with `area` in their manifest
   (`bar` = an entry of its own), external modules with `area` in `tabmodule.json`. An external module without a known
@@ -743,15 +743,16 @@ view falls back to `installed[0]`.
 
 ---
 
-### 4.6 Siting, and the way from Screening
+### 4.6 Siting, with Screening as a part
 
-**Files:** `features/risk/siting/`: `SitingView.tsx` (potentials, preview, add, take out, undo), `PlanFields.tsx` (the questions), `SitingMap.tsx`, `PreviewTables.tsx`, `logic/plan.ts` (the plan as the
-server keeps it), `useSitingActions.ts`, `api.ts`. For a raster `PlanFields.tsx` asks for the band and what a cell holds instead of the columns.
+**Files:** `features/risk/siting/`: `SitingView.tsx` (potentials, preview, add, take out, undo), `PlanFields.tsx` (the questions), `fields.tsx` (their boxes), `MixFields.tsx` and `HourTable.tsx` (the best mix and its weights by month and hour), `SitingMap.tsx`, `PreviewTables.tsx`, `logic/plan.ts` (the plan as the
+server keeps it), `api.ts`. For a raster `PlanFields.tsx` asks for the band and what a cell holds instead of the columns.
 
 The server calculates. The view puts the browser's edits on the server (`onSyncModel`), asks `POST /api/siting/preview` 0.4 s after the last change, and shows the answer. After *Add*, *Take out* or *Undo* it reads the model
 again (`onModelChanged`). State in the project: `ui:siting:potential` (the open one) and `ui:siting:plan:<id>`. Keys of the old scan (`ui:siting:bbox` and others) are ignored.
 
-In Screening, **Open in Siting** opens `HandOverDialog` for the MW of each site, posts `potentials/from-screening` and opens the Siting tab on the new potential.
+`SitingView.tsx` has two parts, *Potential to plants* and *Screening* (`screening/`), kept in `ui:siting:view`. The old module id `Screening` and the address `?view=screening` lead to the second one (`shell/tabs/registry.ts`).
+In Screening, **Open in Siting** opens `HandOverDialog` for the MW of each site, posts `potentials/from-screening` and shows the first part on the new potential.
 
 ## 5. Features
 

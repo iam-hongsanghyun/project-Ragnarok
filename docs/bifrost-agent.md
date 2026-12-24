@@ -229,7 +229,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `get_demand_db_slice` | `GET /api/demand-db/slice` | — | One series for `year_from..year_to` (by `series` or `country`): full-window stats (hours, TWh, peak/mean MW) plus up to `max_values` hourly values |
 | `import_demand_db` | `POST /api/import/run` (`demand_db`); `POST /api/session/merge-fragment` | confirm | Put a series into the working model as a national bus, a Load and an hourly `loads-p_set` with snapshots; reads the local snapshot only, no network or key |
 
-**Screening module (`risk/screening.py`, tool names keep the `siting_` prefix)** — read-only unless marked confirm; routes under `/api/screening/*`, see [backend.md](backend.md) §14.2. The statistic tools take `level='region'` (regions aggregated from a site dataset, or a region dataset) with `weighting`, `site_weights`, `by_technology`, `technology`.
+**Screening, a part of Siting (`risk/siting_screening.py`, tool names keep the `siting_` prefix)** — read-only unless marked confirm; routes under `/api/screening/*`, see [backend.md](backend.md) §14.2. The statistic tools take `level='region'` (regions aggregated from a site dataset, or a region dataset) with `weighting`, `site_weights`, `by_technology`, `technology`.
 
 | Tool | Gate | What it does |
 |---|---|---|

@@ -154,7 +154,7 @@ cannot reach one, lasts until the page is closed; the message says that too.
 | `ui:market:*` | Inputs of the market cards, such as `ui:market:price-outlook` (`year`, `years`) and `ui:market:capacity-limits` (`year` whose room is shown; the limits are in `RAGNAROK_SimBuildLimits`). The days of the price outlook are model data: sheet `RAGNAROK_SimOutlookDays` |
 | `ragnarok:p2x:rfnbo` | RFNBO matching settings (P2X) |
 | `ragnarok:data-import:*`, `ragnarok:pypsa-earth:*`, `ragnarok.screening.*`, `ui:screening:*`, `ui:forge:*`, `ui:forge-*`, `ui:procurement:*`, `ui:carbon:*`, `ui:composites:*`, `ui:physical-risk:*`, `ui:snapshot-builder:*`, `ui:pypsa-earth:*`, `ui:network-analysis:*`, `ui:input-analyser:*`, `ui:tables:*` | Each module's and tool's inputs |
-| `ui:siting:*` | Siting: `ui:siting:potential` (id of the open potential) and `ui:siting:plan:<id>` (columns, sharing, plant sizes, costs and way of each). What was added is in the sheet `RAGNAROK_SitingPotential` |
+| `ui:siting:*` | Siting: `ui:siting:potential` (id of the open potential) and `ui:siting:plan:<id>` (columns, sharing, plant sizes, the best mix with its totals, weights and tables by month and hour (`mix`), costs and way of each) and `ui:siting:view` (`potential` or `screening`). A plan without `mix` is one with the mix off. What was added is in the sheet `RAGNAROK_SitingPotential` |
 | `ragnarok:dashboard:*`, `ui:card:*`, `ui:comparison:*`, `ui:reporting:*`, `ui:history:*`, `ui:scenario-diff:*` | Analytics layouts, chart choices, compared runs, reports |
 | `ui:app:*` (`tab`, `active-run-name`, `chart-sections`, `dry-run`), other `ui:*`, `pypsa.*` | Where the screen was: open tab, shown run, panel sizes, column widths, hidden columns, map layers |
 

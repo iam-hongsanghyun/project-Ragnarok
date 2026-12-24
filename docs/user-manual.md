@@ -36,7 +36,7 @@ your own plugins, see [docs/plugin.md](plugin.md).
 11. [Capabilities and limitations](#11-capabilities-and-limitations)
 12. [Troubleshooting](#12-troubleshooting)
 13. [P2X module — power-to-X chains, RFNBO matching, LCOH](#13-p2x-module--power-to-x-chains-rfnbo-matching-lcoh)
-14. [Screening and siting](#14-screening-and-siting)
+14. [Siting](#14-siting)
 15. [Training — the power-market modelling course](#15-training--the-power-market-modelling-course)
 
 ---
@@ -116,7 +116,7 @@ click elsewhere or Escape closes it. The view you are in stands beside the name 
 | Model | Data (import), Build (step-by-step wizard on a map), Model (spreadsheet editor), Composites (plants and conversion chains), Forge (bulk changes) |
 | Setup | Market & Policy (carbon price, constraints), Control Panel (switch constraints off), Chain (plans for rolling runs) |
 | Results | Analytics (dashboard, validation, comparison), Post-analysis (decisions), Reporting (printable reports), History (queue and stored runs) |
-| Risk & Siting | Physical Risk, Siting, Screening |
+| Risk & Siting | Physical Risk, Siting |
 
 A tab switched off under Settings > Modules leaves its menu, and an area without views is not shown. A tab module you
 installed appears in the area it names, otherwise under **More**.
@@ -1756,16 +1756,16 @@ or not matching was on in the solve), the additionality and geographic checks an
 
 ---
 
-## 14. Screening and siting
+## 14. Siting
 
-Two separate tabs (both modules, switched on under Settings > Modules): **Screening** (a statistical
-pre-screen of solar and wind sites, and of the regions they sit in, on the history you already hold) and
-**Siting** (a renewable potential from your file becomes plants in the model).
-Screening only analyses. **Open in Siting** hands the sites you tick to Siting, which adds plants.
+One module (switched on under Settings > Modules) with two parts at the top of its screen: **Potential to plants** (a renewable
+potential from your file becomes plants in the model) and **Screening** (a statistical pre-screen of solar and wind
+sites, and of the regions they sit in, on the history you already hold).
+Screening only analyses. **Open in Siting** hands the sites you tick to the first part, which adds plants.
 
 ### 14.1 Screening
 
-Open **Risk & Siting > Screening**. It answers: which sites (or regions) repeat each other (redundant), which
+Open **Risk & Siting > Siting** and choose **Screening**. It answers: which sites (or regions) repeat each other (redundant), which
 complement each other, whether spreading across regions buys diversification, and what portfolio is steadiest. It
 uses only the series you upload; nothing touches the model until you add sites.
 
@@ -1861,7 +1861,7 @@ capacity of each site in MW; a site with a capacity in the site table keeps it. 
 Siting, with their hourly series. A site without a capacity is listed there as a row that cannot be used.
 Nothing is in the model until you add it in Siting.
 
-### 14.2 Siting
+### 14.2 Potential to plants
 
 Open **Risk & Siting > Siting**. Ragnarok does not work out a potential itself: it has no land cover, slope or
 exclusion data. You bring the result of such an analysis, and Siting attaches it to your buses.
@@ -1894,7 +1894,9 @@ overnight cost, a capacity already built and a region. The left side then asks, 
 4. **Cut into plants.** The greatest size of one plant, for each carrier. 950 MW with a size of 100 are nine plants of 100 and one of 50, the best availability first. With classes, you can say which class is the best where the availability is the same.
    Plants that are alike do not change a linear run and only make it slower; the screen says how many are. *Whole plants only* makes a size matter, and the run an integer problem.
 5. **Capacity that stands.** Whether the MW of the file can all still be built, or include what is built: from a column of the file, or from the plants in the model.
-6. **Into the model.** One of three ways:
+6. **Into the model.** One of three ways, in the table below.
+7. **Best mix (optional).** Enter only a stated total, from the best places. See further down.
+
 
 | Way | What is added | What it needs |
 |---|---|---|
@@ -1903,6 +1905,22 @@ overnight cost, a capacity already built and a region. The left side then asks, 
 | Market simulation | rows of `RAGNAROK_SimProjects`, and a `total` for each bus and carrier in `RAGNAROK_SimBuildLimits` | cost, life, fixed and variable cost, years from decision to operation, a row of `RAGNAROK_SimFinance` |
 
 A connection cost per MW and km is added by distance. No number is filled in for you; *Still needed* lists what is missing.
+
+**The best mix within a stated total.** Without it the whole potential enters. With it you state how many MW enter, and Siting finds the places. It works for existing plants and for the market simulation. For
+expansion it is not offered, because there the run itself chooses, with costs and grid.
+
+- **Totals** by carrier, for all buses together or for each region (a column of the sheet `buses` that you pick). A carrier without any total enters whole. If a total is above the potential, the screen says where and by how many MW, and
+  calculates no mix.
+- **What is best** you say with two weights, one alone or both: *generation* (many MWh) and *residual load* (load less renewables; small is good). Each is measured by its own range, from its best to its worst value, so 1 and 1
+  count alike and 2 and 1 count one twice.
+- **What counts of the residual load**: its *squares* (all hours, large MW more), its *peak* (the highest hour only), or *the part above zero* (energy that other plants must still give; surplus is ignored). Its plain sum is not
+  offered, because that is generation again.
+- **Whose residual load**: that of the whole system, or of each region on its own. Tick which plants of the model are taken off the load first, or *None*.
+- **By month and hour**: each of the two can count differently in each month and hour. Type a weight, then click a cell, draw over several, or click a month, an hour or *All* at the edge. Blank cells count as 1. An
+  example: with generation at 3 on summer evenings, a place that produces then can beat one that gives more over the year at spring noons. For the peak, a weight scales the MW of the hour.
+
+The preview then shows the mix beside the best for each of the two alone, so you see what one costs the other, and the peak, the energy above zero and the surplus before and after. On the map a place is paler the less of it enters.
+It looks at generation and load only: **it sees neither the grid nor costs**. A place without an hourly series counts as the same output in every hour, so the residual load cannot tell when it produces.
 
 **The preview** changes with every answer: MW given, attached and left out, a map with each place in the colour of its bus, the MW and plants for each
 bus and carrier, what is left out and why, and rows of the file that cannot be used.

@@ -2806,7 +2806,7 @@ At a tie the company with 40 MW gains by moving, so the four equilibria are (20,
 
 ## Renewable potential shared among buses
 
-Code: `backend/app/risk/siting/` (`sphere.py`, `share.py`, `raster.py`, `availability.py`, `cut.py`, `plan.py`, `entry.py`, `hooks.py`). Tests: `backend/tests/test_siting_potential.py`, `test_siting_files.py`, `test_siting_cases.py`, `test_siting.py`.
+Code: `backend/app/risk/siting/` (`sphere.py`, `share.py`, `raster.py`, `availability.py`, `mix.py`, `mix_plan.py`, `cut.py`, `plan.py`, `entry.py`, `hooks.py`). Tests: `backend/tests/test_siting_potential.py`, `test_siting_files.py`, `test_siting_cases.py`, `test_siting_mix.py`, `test_siting_mix_plan.py`, `test_siting.py`.
 Ragnarok does not work out a potential. The user gives places $i$ (points or areas), each with a carrier and a greatest capacity; Siting shares them among buses, cuts what a bus gets into
 plants, and writes the plants.
 
@@ -2883,6 +2883,67 @@ ASCII: `part = fp^2 / ((fp - f1) (fp - f2))`
 on the side of bus 1. On the circle of $D$ the cell is cut into $k \times k$ parts first, $k = \lceil\sqrt{s/(12 D \varepsilon)}\rceil$ with the size $s$ of the cell (km) and $\varepsilon = 10^{-5}$, because a circle is not straight. Cells that meet three
 buses or more, or a border and the circle at once, are divided like areas. The raster is read in windows. What a bus gets is kept by class and by steps of 0.001 of availability, so memory does not grow with the file: the
 averages are exact, and only the order inside one step is lost. The second raster gives its value at the middle of a cell of the first.
+
+**The best mix within a stated total** (optional; existing plants and market projects). The user states a total for a carrier, for all buses or in each region of a column of the sheet `buses`. The MW $P_i$ taken of each
+place $i$ at its bus are then chosen:
+
+$$ \min_P \; -\alpha \frac{G(P)}{G^u - G^n} + \beta \frac{F(P)}{F^n - F^u}, \qquad 0 \le P_i \le \bar P_i, \qquad \sum_{i \in g} P_i = T_g \;\; \forall g $$
+
+ASCII: `min -alpha G / (Gu - Gn) + beta F / (Fn - Fu);  0 <= P[i] <= Pmax[i];  sum of P[i] in group g = T[g]`
+
+$$ G = \sum_t h_t\, w^1_t \sum_i a_{i,t} P_i, \qquad R_{b,t} = L_{b,t} - S_{b,t} - \sum_{i \in b} a_{i,t} P_i $$
+
+ASCII: `G = sum of h[t] w1[t] a[i,t] P[i];  R[b,t] = L[b,t] - S[b,t] - sum of a[i,t] P[i] over the places i of b`
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $\bar P_i$ | what the bus gets of the place, less what stands there | MW |
+| $g$, $T_g$ | a carrier, or a carrier in a region; its stated total | -, MW |
+| $a_{i,t}$ | availability | 0-1 |
+| $h_t$ | weight of the snapshot (column `generators`, else `objective`, else 1) | h |
+| $w^1_t$, $w^2_t$ | the user's weights by month and hour of the model's clock, 1 where blank | - |
+| $\alpha$, $\beta$ | the user's weights of the two terms; blank or 0 = the term is off | - |
+| $b$ | the whole system, or one region, as the user states | - |
+| $L_{b,t}$ | active loads at the buses whose carrier is that of the buses that get places | MW |
+| $S_{b,t}$ | $p^{nom}$ times availability of the generators in the model whose carrier the user names, plus the places of carriers without a stated total | MW |
+
+What counts of the residual load $R$ is stated too:
+
+| Choice | $F$ | Unit |
+|---|---|---|
+| squares | $\sum_{b,t} h_t\, w^2_t\, R_{b,t}^2$ | MW2h |
+| above zero | $\sum_{b,t} h_t\, w^2_t \max(R_{b,t}, 0)$ | MWh |
+| peak | $\sum_b \max(0, \max_t w^2_t R_{b,t})$ | MW |
+
+ASCII: `F = sum of h w2 R^2   or   sum of h w2 max(R, 0)   or   sum over b of max(0, greatest w2[t] R[b,t])`
+
+The plain sum of $R$ is not offered. It is $\sum h\,w^2 (L - S)$, which nothing changes, less the generation weighted by $w^2$: the generation term again. For the peak a weight scales the MW of its hour: at 0.5, 100 MW count
+like 50 MW elsewhere, and an hour of weight 0 is not looked at. The length $h_t$ of a snapshot does not enter a peak. Squares count a surplus like a shortage of the same size.
+
+*Ranges.* $G$ and $F$ have different units, so each is divided by its own range. $G^u$ (utopia) and $F^n$ (nadir) are the values where only generation counts, $F^u$ and $G^n$ those where only the residual load counts, so with $\alpha = \beta = 1$ the whole
+way from the worst to the best of one term is worth that of the other. Of solutions that are equally good in one term the best in the other is meant. For generation this is exact: places at the margin with the same value are chosen for $F$. For
+the residual load, generation counts with $10^{-6}$ of its size, which moves the squares by less than that. If a range is below $10^{-7}$ of its term, one solution is the best in both; it is taken, whatever the weights, and the screen says so.
+
+*Solution.* Generation alone fills the places in the order of $v_i = \sum_t h_t w^1_t a_{i,t}$. The rest is a linear problem, or a convex quadratic one for the squares, solved with HiGHS. It never sees all places and hours at once: a working set
+holds the places near the margin and the hours that can bind. The marginal values $y_{b,t} = \partial F / \partial R_{b,t}$ (for the linear problems, the duals) then price every place. With $c_i$ the part of generation in the objective,
+
+$$ v_i = c_i + \sum_t a_{i,t}\, y_{b(i),t}, \qquad \text{gap} = \max_{P'} \sum_i v_i P'_i - \sum_i v_i P_i \;\;\text{(squares)}, \qquad \text{bound} = \sum_{b,t} y_{b,t} (L_{b,t} - S_{b,t}) - \max_{P'} \sum_i v_i P'_i \;\;\text{(linear)} $$
+
+ASCII: `v[i] = c[i] + sum of a[i,t] y[b,t];  gap = best fill by v - fill of P;  bound = sum of y (L - S) - best fill by v`
+
+where the best fill $P'$ is again a sort. What breaks the bound joins the set, until solution and bound meet within $10^{-8}$ of the objective. So the result is proven for all places and hours; a gap above $10^{-6}$ would be said. Places with the same
+total, region and series are one variable, shared out in the order of the cut. The active-set method of HiGHS stalls on squares of a few hundred places, so its interior-point method is used.
+
+Measured (2026-12-24, one thread for the matrix work, 8,760 hours, a different random series for each place, both single solutions and the mix together): 1,000 places 0.6 to 1.6 s for the whole system; 4,000 places 2 to 4 s, and 13 to 21 s with five
+regions on their own.
+
+*What it does not see.* Neither the grid nor any cost: a place behind a full line counts like any other. Where $\sum_i \bar P_i < T_g$ nothing is solved, and the MW that are short are said. The MW not taken are in *left out* with their reason, so attached
+and left out still add up to what was given. A place without an hourly series has the same output in every hour: it can be ranked for generation, but the residual load cannot tell when it produces. Without snapshots or load only generation can
+count. With investment periods the snapshots of all periods count together, each with its own load and with the plants built and not yet at the end of their life in it. For expansion the mix is not offered: the run chooses
+the MW there with costs and grid, and a prior choice could only make its result worse.
+
+*Checked by hand.* Two places with profiles (1, 0) and (0, 1), load (30, 50) MW, 40 MW in all: squares give 10 and 30 MW, with 20 MW left in each hour. Profiles (1, 0) and (0, 0.5), load (100, 90), 25 MW: the peak is lowest at 15 and 10 MW, 85 MW. With
+weight 0.5 on the first hour all 25 MW go to the second place.
 
 **Cutting into plants.** The parts of one bus and carrier (and class, where asked) stand in a row: highest mean availability first, then the best class where the user says which one that is, then the shorter distance, then the earlier row of the file.
 The row is cut every $S$ MW, and a plant has the mean of its parts by MW:

@@ -55,8 +55,7 @@ loop still works end to end.
 | Data | `Data` | importers for public data sources, country starter packs |
 | Forge | `Forge` | model transforms: reduction, capacity targets, retargeting, profiles |
 | Physical Risk | `PhysicalRisk` | CLIMADA physical climate risk, adaptation, outage coupling |
-| Siting | `Siting` | a renewable potential from a file, shared among the buses and added as plants: for expansion, as existing plants or for the market simulation |
-| Screening | `Screening` | statistical pre-screen of solar / wind sites and of regions on uploaded historical series: correlation, clustering, within- vs between-region structure, complementarity, portfolios; hands chosen sites to Siting |
+| Siting | `Siting` | a renewable potential from a file, shared among the buses and added as plants: for expansion, as existing plants or for the market simulation; for the last two also the best mix of places within a stated total. Its part Screening is a statistical pre-screen of solar / wind sites and of regions on uploaded historical series: correlation, clustering, within- vs between-region structure, complementarity, portfolios; it hands chosen sites over. (Until 2026-12-24 Screening was a module; a project that has only `Screening` on opens with `Siting`.) |
 | P2X | `P2X` | power-to-X use cases (H2, ammonia, methanol, e-fuels): chain builder, RFNBO matching, LCOH / LCOA / LCOM results |
 | Control Panel | `ControlPanel` | switches for constraints PyPSA applies when a value is stated (ramp limits, start-up / shut-down ramps, min up / down times, `committable`, `p_min_pu`): a rule selects rows of a component by any column (carrier by default) and its values; switched off, the run solves its own copy with PyPSA's default for those attributes and lists the rule in its notes, while the workbook keeps every value. Rules live in the project (`ragnarok:control-panel:rules`); applied by the module's `submit` hook (`backend/app/modules/control_panel/`); MCP `get_control_switches` / `set_control_switches` |
 | Day-ahead and real time | - (always on; run option `dayAheadConfig`) | each rolling window is planned on a forecast and then operated with the actual values (`backend/app/run/day_ahead/`, `backend/pypsa/day_ahead.py`): a `constraints` hook makes the runner, a `post_solve` hook the `dayAhead` block, and a `guard` of the market studies refuses market simulation next to it. MCP `set_run_settings`, `get_study_result` (`day-ahead`) |
@@ -94,7 +93,7 @@ The enabled set lives in `AppSettings.enabledModules` as a **comma-separated id
 string**, e.g.:
 
 ```
-"Data,Forge,PhysicalRisk,Siting,Screening,PostAnalysis,Training"
+"Data,Forge,PhysicalRisk,Siting,PostAnalysis,Training"
 ```
 
 A string, not an array, on purpose: it is a primitive, so it survives the

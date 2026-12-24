@@ -91,7 +91,7 @@ pypsa_gui/
 │   │   ├── run/                     send, follow and keep runs (scenarios, options, progress, chain, store)
 │   │   ├── results/                 a stored run read back (KPIs, assets, statistics, comparison, …)
 │   │   ├── studies/                 analyses on a solved run (adequacy, market studies, company, …)
-│   │   └── risk/                    physical risk, siting, screening
+│   │   └── risk/                    physical risk, siting (with screening)
 │   ├── pypsa/                       PyPSA reference engine (the only backend today)
 │   │   ├── adapter.py               PypsaBackend — implements the Backend protocol
 │   │   ├── network/                 build_network() — assembles pypsa.Network from the model

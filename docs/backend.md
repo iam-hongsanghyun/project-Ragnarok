@@ -68,7 +68,7 @@ integrating with the backend. It does not cover end-user steps (see
     - 12.1 [run_store.py](#121-run_storepy)
     - 12.2 [Run and export endpoints](#122-run-and-export-endpoints)
 13. [Project workbook](#13-project-workbook)
-14. [External-data importers — /api/import/*](#14-external-data-importers--apiimport) (incl. [14.2 Siting screening](#142-siting-screening--apisitingscreening), [14.1 Demand database](#141-demand-database--apidemand-db-d2))
+14. [External-data importers — /api/import/*](#14-external-data-importers--apiimport) (incl. [14.2 Screening](#142-screening--apiscreening), [14.1 Demand database](#141-demand-database--apidemand-db-d2))
 15. [Boot config — /api/config](#15-boot-config--apiconfig)
 
 ---
@@ -132,7 +132,7 @@ backend/
     results/             A stored run read back: stored_run/ statistics/ assets/ kpis/ comparison/ analysis/
     studies/             Analyses on a solved run: adequacy/ market_studies/ company/ procurement/
       reporting/         Perspective-based report documents assembled from stored runs
-    risk/                physical_risk/ siting/ screening/
+    risk/                physical_risk/ siting/ (with screening/)
     */*/routes.py          Each feature's API routes, beside its calculation; routes_<part>.py when it has several files
   pypsa/
     adapter.py           PypsaBackend — wraps run_pypsa behind the Backend protocol
@@ -2294,10 +2294,10 @@ network). The live OPSD check is marked `integration`: `RAGNAROK_INTEGRATION=1 p
 ### 14.2 Screening — `/api/screening/*`
 
 A statistical pre-screen of solar and wind sites, and of the regions they sit in, on uploaded historical
-series. It only analyses; chosen sites go to Siting (§14.3). A tab module of its own
-(frontend `src/features/risk/screening/`). Code: `backend/app/risk/screening/` (`datasets.py` parse / validate / store,
-`correlation.py` the statistics), router `backend/app/risk/screening/routes.py`, MCP tools
-`backend/mcp/tools/risk/screening.py` (names keep the `siting_` prefix; see [bifrost-agent.md](./bifrost-agent.md)).
+series. It only analyses; chosen sites go to Siting (§14.3). A part of the module Siting
+(frontend `src/features/risk/siting/screening/`). Code: `backend/app/risk/siting/screening/` (`datasets.py` parse / validate / store,
+`correlation.py` the statistics), router `backend/app/risk/siting/screening/routes.py`, MCP tools
+`backend/mcp/tools/risk/siting_screening.py` (names keep the `siting_` prefix; see [bifrost-agent.md](./bifrost-agent.md)).
 
 **Dataset store.** A dataset is not model sheets. It lives per session under
 `<data root>/screening_datasets/<session id>/<dataset id>/` as `series.parquet` (UTC timestamp index x site
@@ -2395,7 +2395,7 @@ level, region upload, old-folder migration), `test_mcp_screening.py`.
 
 A renewable potential from the user's file is shared among the buses, cut into plants and added to the model. Equations: [ALGORITHM.md](ALGORITHM.md#renewable-potential-shared-among-buses).
 Code: `backend/app/risk/siting/`: `files.py` finds the layers in the uploaded files, `potential.py` reads a table or map (pandas; geopandas, pyogrio and pyproj) and reports each row that cannot be used, `raster.py` shares a raster cell by cell in windows (rasterio), `share.py` and `sphere.py` share it, `availability.py`
-puts hourly series on the snapshots, `weather.py` fills missing ones on request, `cut.py` cuts, `plan.py` holds the user's choices (`Plan`) and joins the steps (`compute`), `entry.py` writes and removes the rows,
+puts hourly series on the snapshots, `weather.py` fills missing ones on request, `mix_plan.py` reads totals, load and standing plants for the best mix and `mix.py` solves it, `cut.py` cuts, `sheets.py` and `tables.py` read the model and uploaded tables, `plan.py` holds the user's choices (`Plan`) and joins the steps (`compute`), `entry.py` writes and removes the rows,
 `hooks.py` holds the potential over the building years, `store.py` keeps the files.
 
 | Route | What it does |
@@ -2408,7 +2408,7 @@ puts hourly series on the snapshots, `weather.py` fills missing ones on request,
 | `PUT /potentials/{id}/plan` | keep the plan in the project (`ui:siting:plan:<id>`) |
 | `POST`, `DELETE /potentials/{id}/availability` | hourly series (`layout` wide or long, `timezone`); `kind=weather` removes the filled ones |
 | `POST /weather` `{potentialId, plan}` | fetch weather for places without a series (Open-Meteo, PVGIS, NASA POWER) |
-| `POST /preview` `{potentialId, plan, ifApplied}` | totals, groups by bus and carrier, plants, left out with reason, problems, `missing`, `blocked`, `map` (`with_map=false` leaves it out) |
+| `POST /preview` `{potentialId, plan, ifApplied}` | totals, groups by bus and carrier, plants, left out with reason, problems, `missing`, `blocked`, `map` (`with_map=false` leaves it out; `plantMw` = what of a place enters), and `mix`: generation and residual-load term of the mix and of each term alone, `gap`, totals, MW by bus, residual load before and after; `null` where no mix is asked for or something is missing |
 | `POST /apply` | the same body. One journal entry. 409 where the potential is in the model and `ifApplied` is blank (`replace`, `add`); 422 with what is missing |
 | `POST /remove` `{applications}` | take out what was added; one journal entry |
 
@@ -2419,7 +2419,7 @@ project and limit, with the application, the way, the bus, the carrier and the M
 Rasters need `rasterio`, pinned in `backend/requirements.txt`. Without it the app starts and reads everything else, and the upload of a raster answers 422 with the command that installs it. Files are written as streams; the shared
 result of a raster is cached, so only a change of the raster, the buses, the distance or the meaning of the cells reads it again.
 
-Tests: `test_siting_files.py` (every file type, coordinate systems, rasters against the same cells as areas), `test_siting_cases.py` (many situations and random cases with the same checks, runs in the three ways), `test_siting_potential.py` (split by surface, MW kept, order and size of plants, weighted availability, two investment years through the run path, a small market run), `test_siting.py` (routes, twice, undo, weather, Screening, MCP).
+Tests: `test_siting_files.py` (every file type, coordinate systems, rasters against the same cells as areas), `test_siting_cases.py` (many situations and random cases with the same checks, runs in the three ways), `test_siting_potential.py` (split by surface, MW kept, order and size of plants, weighted availability, two investment years through the run path, a small market run), `test_siting_mix.py` (the best mix against known optima and an independent solver), `test_siting_mix_plan.py` (totals, load, standing plants, ways of entry, HTTP, MCP), `test_siting.py` (routes, twice, undo, weather, Screening, MCP).
 
 ---
 
