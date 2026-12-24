@@ -26,10 +26,11 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.studies.adequacy.adequacy import StorageFleet, store_link_pairs
+from backend.app.studies.adequacy.adequacy import StorageFleet
 from backend.app.studies.adequacy.region_cuts import EPS_MW, Shortfall, Ties
 from backend.pypsa import maintenance_schedule as ms
 from backend.pypsa.chain.paths import Settings
+from backend.pypsa.utils.electric import store_link_pairs
 
 OFF, COLUMN, AUTO = "off", "column", "auto"
 _LINES = {"lines": "Line", "transformers": "Transformer"}

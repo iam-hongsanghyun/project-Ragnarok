@@ -46,6 +46,7 @@ from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain import outages as samples
 from backend.pypsa.chain import periods, water_cuts
 from backend.pypsa.chain.paths import SHEET, STORAGE, Settings
+from backend.pypsa.network.snapshots import run_times
 from backend.pypsa.rolling import make_noncyclic
 
 from . import (
@@ -554,7 +555,7 @@ def _outage_samples(
     without a solution does not stop the others; the report names it. When none has one, the chain fails.
     """
     found, number, seed = outages.units(data["model"], settings), int(settings.outage_samples), int(settings.outage_seed)
-    times = outages.run_times(data["model"], data["options"])
+    times = run_times(data["model"], data["options"])
     choice = functools.partial(ranking.choose, data["model"], data["options"], settings)
     picked, ranked, reserve, network = choice() if settings.outage_pick == ranking.FIRST else _stage("PASA, ranking of the outage samples", choice)
     drawn = [samples.draw(found, times, seed=seed, sample=p["sample"]) for p in picked]

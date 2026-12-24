@@ -24,6 +24,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from backend.pypsa.utils.electric import electric_names
+
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange.lookups import PLANT_SHEETS
 from ..exchange.policy_reach import Reach, name_of, names_in
@@ -31,8 +33,6 @@ from .inputs import LIMITS, PROJECTS, Cells, rows_of
 
 TOTAL, YEARLY = "total", ("building", "connection")
 KINDS = (*YEARLY, TOTAL)
-#: Carriers of a bus that make it electric; every bus where none has such a carrier.
-_ELECTRIC = ("ac", "dc", "", "electricity")
 _NEAR = 1e-9
 _EVER = math.inf
 
@@ -164,7 +164,7 @@ class Totals:
         self._projects = {str(p.row["project"]): p for p in rows_of(tables, PROJECTS)} if self.limits else {}
         self._sheets = {s: {name_of(r.get("name")): r for r in tables.get(s) or []} for s in (*PLANT_SHEETS, "links")} if self.limits else {}
         kinds = {name_of(b.get("name")): name_of(b.get("carrier")).lower() for b in tables.get("buses") or []}
-        self._grid = {b for b, c in kinds.items() if c in _ELECTRIC} or set(kinds)
+        self._grid = electric_names(kinds)
 
     def __bool__(self) -> bool:
         return bool(self.limits)

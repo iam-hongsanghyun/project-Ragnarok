@@ -25,6 +25,7 @@ def imports():
 
 def test_no_new_import_joins_two_units_into_a_cycle(imports):
     edges, _ = imports
+    assert graph.SET_ASIDE in edges, "the import is gone: delete SET_ASIDE"
     present, listed = graph.cycle_edges(edges), _listed('import_cycles.txt')
     new = [f'{edge}  at {", ".join(sorted(edges[tuple(edge.split(" -> "))]))}' for edge in sorted(present - listed)]
     assert not new, 'these imports lie on a new import cycle:\n' + '\n'.join(new)

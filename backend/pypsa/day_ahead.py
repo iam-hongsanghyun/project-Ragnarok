@@ -165,12 +165,12 @@ def _differing(actual: pd.DataFrame, forecast: pd.DataFrame) -> list[str]:
 
 def renewables(n: Any) -> dict[str, list[str]]:
     """Wind and solar generators whose output is limited by a series, by kind."""
-    from ..app.modules.reserves.reserves import _is_variable_renewable
+    from .utils.renewables import is_variable_renewable
 
     varying = set(n.generators_t.p_max_pu.columns)
     out: dict[str, list[str]] = {"wind": [], "solar": []}
     for name, carrier in n.generators["carrier"].astype(str).items():
-        if name in varying and _is_variable_renewable(carrier):
+        if name in varying and is_variable_renewable(carrier):
             out["wind" if "wind" in carrier.lower() else "solar"].append(name)
     return out
 

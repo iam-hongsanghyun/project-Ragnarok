@@ -22,6 +22,7 @@ from backend.app.run.store import run_store
 from backend.app.run.chain import adequacy_loop, figures, outages, report, settings
 from backend.pypsa.chain import outages as samples
 from backend.pypsa.network import build_network
+from backend.pypsa.network.snapshots import run_times
 from backend.pypsa.results import run_pypsa
 from backend.tests._chain_model_s import PathwayS, SizeS, model_s, pathway_s
 from backend.tests.test_chain_paths import SCENARIO
@@ -172,7 +173,7 @@ def best_of_samples() -> float:
     """Mean ``C*`` over the outage samples ST solves. Each full solve knows its outages in advance, which ST does not."""
     start = settings.to_settings({})
     model = model_s(FAILING)
-    units, times = outages.units(model, start), outages.run_times(model, FAILING.options)
+    units, times = outages.units(model, start), run_times(model, FAILING.options)
     seen = []
     for k in range(1, K + 1):
         rows = samples.draw(units, times, seed=int(start.outage_seed), sample=k)

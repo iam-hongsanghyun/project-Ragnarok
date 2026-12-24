@@ -17,13 +17,13 @@ import pytest
 from backend.app.studies.adequacy.adequacy import (
     StorageFleet,
     build_adequacy,
-    electricity_buses,
     extract_storage_fleet,
     reservoir_inflow,
     storage_dispatch,
 )
 from backend.app.studies.adequacy.elcc import build_elcc
 from backend.app.studies.adequacy.outage_mc import build_outage_mc
+from backend.pypsa.utils.electric import electricity_buses
 
 logging.disable(logging.CRITICAL)
 

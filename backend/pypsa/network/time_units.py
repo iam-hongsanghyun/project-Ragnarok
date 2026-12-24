@@ -58,6 +58,8 @@ import numpy as np
 import pandas as pd
 import pypsa
 
+from ..utils.renewables import is_variable_renewable
+
 SHEET = "RAGNAROK_TimeUnits"
 META_KEY = "ragnarok_time_units"
 
@@ -74,9 +76,6 @@ _PYPSA_TIME_DEFAULT = {"min_up_time": 0, "min_down_time": 0, "up_time_before": 1
 DEFAULT_UNIT = {**{a: "per_hour" for a in RAMP_ATTRS}, **{a: "hours" for a in TIME_ATTRS}}
 
 _EPS = 1e-9
-_VARIABLE_RENEWABLE_MARKERS = ("solar", "pv", "wind")
-
-
 @dataclass(frozen=True)
 class TimeRow:
     component: str
@@ -136,11 +135,6 @@ def read_rows(model: dict[str, Any]) -> list[TimeRow]:
     if problems:
         raise ValueError(f"{SHEET}: " + "; ".join(problems))
     return out
-
-
-def is_variable_renewable(carrier: Any) -> bool:
-    key = str(carrier).strip().lower()
-    return any(marker in key for marker in _VARIABLE_RENEWABLE_MARKERS)
 
 
 def ramp_config_rows(model: dict[str, Any], cfg: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -418,3 +412,51 @@ def _truthy(value: Any) -> bool:
     if isinstance(value, (int, float)):
         return bool(value) and not (isinstance(value, float) and math.isnan(value))
     return str(value).strip().lower() in {"true", "1", "yes", "y", "t", "on"}
+
+
+def loosen(model: dict[str, Any], k: float) -> dict[str, Any]:
+    r"""Ramp limits and minimum times typed per snapshot, for snapshots ``k`` times as long.
+
+    $$ \rho' = \min(1, k\rho), \quad \rho'_{su} = \min(1, \rho_{su} + (k-1)\rho), \quad T' = \lfloor T/k \rfloor $$
+    ASCII: ramp = min(1, k*ramp); start/shut ramp = min(1, start + (k-1)*ramp); times = floor(T/k).
+
+    :math:`\rho`: ramp per snapshot (share of p_nom; 1 when none is stated), :math:`\rho_{su}`: start-up or shut-down ramp,
+    :math:`T`: up / down time (snapshots). Two block means cannot differ by more than this, so no plan that is possible on
+    the short steps is lost. Values in ``RAGNAROK_TimeUnits`` are in hours and are converted at build time.
+    """
+    out = dict(model)
+    partner = {"ramp_limit_start_up": "ramp_limit_up", "ramp_limit_shut_down": "ramp_limit_down"}
+
+    def number(value: Any) -> float | None:
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            return None
+        return None if math.isnan(v) else v
+
+    for sheet in COMPONENTS:
+        rows = out.get(sheet)
+        if not rows:
+            continue
+        new = []
+        for row in rows:
+            old, row = row, dict(row)
+            for attr in RAMP_ATTRS:
+                v = number(old.get(attr))
+                if v is not None:
+                    per_step = number(old.get(partner[attr])) if attr in partner else None
+                    row[attr] = min(1.0, v + (k - 1) * (1.0 if per_step is None else per_step) if attr in partner else v * k)
+            for attr in TIME_ATTRS:
+                v = number(old.get(attr))
+                if v:
+                    # A unit that was on (or off) before the run stays so.
+                    row[attr] = max(math.floor(v / k + _EPS), 1 if attr.endswith("_before") else 0)
+            new.append(row)
+        out[sheet] = new
+        for attr in ("ramp_limit_up", "ramp_limit_down"):
+            series = f"{sheet}-{attr}"
+            if out.get(series):
+                out[series] = [
+                    {c: v if c == "snapshot" or number(v) is None else min(1.0, number(v) * k) for c, v in r.items()} for r in out[series]
+                ]
+    return out

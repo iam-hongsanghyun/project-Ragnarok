@@ -81,8 +81,8 @@ class Solved:
 
 def peak_mw(model: dict[str, Any], options: dict[str, Any]) -> float:
     """Highest load of the electric buses in the run window (MW), on the workbook's own snapshots. LT solves means over longer steps, which hide it."""
-    from backend.app.run.chain.maintenance import electric_buses
-    from backend.app.run.chain.outages import run_times
+    from backend.pypsa.network.snapshots import run_times
+    from backend.pypsa.utils.electric import electric_buses
     from backend.pypsa.network import build_components
 
     n, _ = build_components(model)
@@ -94,7 +94,7 @@ def peak_mw(model: dict[str, Any], options: dict[str, Any]) -> float:
 
 def units_of(n: Any, model: dict[str, Any], config: Config) -> tuple[list[Unit], list[dict[str, str]]]:
     """``(units with a credit, [{component, name, reason}] without one)``. A credit outside 0 to 1, or one for a carrier nobody has, is a ``ValueError``."""
-    from backend.app.run.chain.maintenance import electric_buses, electric_share
+    from backend.pypsa.utils.electric import electric_buses, electric_share
 
     electric = electric_buses(n)
     out: list[Unit] = []

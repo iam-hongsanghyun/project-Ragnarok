@@ -25,11 +25,12 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.studies.adequacy.outage_mc import _is_variable_renewable
 from backend.pypsa import maintenance_schedule as ms
 from backend.pypsa.chain import pasa
 from backend.pypsa.chain.paths import Settings
 from backend.pypsa.network import build_components
+from backend.pypsa.utils.electric import electric_buses, electric_share
+from backend.pypsa.utils.renewables import is_variable_renewable
 
 from . import reserve_share
 from .capacities import is_on
@@ -38,7 +39,6 @@ RULES_SHEET = "RAGNAROK_MaintenanceRules"
 RULES = ("group", "crew", "gap", "allowed", "excluded")
 RULE_COLUMNS = ("rule", "column", "values", "per", "max_units", "max_mw", "min_days", "start", "end")
 SOURCES = ("series", "place", "none")
-_ELECTRIC = ("ac", "dc", "", "electricity")
 _DAY = pd.Timedelta(days=1)
 
 
@@ -67,26 +67,6 @@ def _number(value: Any, default: float) -> float:
     except (TypeError, ValueError):
         return default
     return default if math.isnan(out) else out
-
-
-def electric_buses(n: Any) -> set[str]:
-    """Buses of the electric system, by carrier; every bus when none has such a carrier."""
-    return {str(b) for b, c in n.buses["carrier"].items() if str(c).strip().lower() in _ELECTRIC} or set(map(str, n.buses.index))
-
-
-def electric_share(n: Any, component: str, name: str, electric: set[str]) -> float:
-    """MW a unit adds to the electric buses at full output, per MW of capacity: 0 for an interconnector or an electrolyser."""
-    row = n.components[component].static.loc[name]
-    if component == "generators":
-        net = 1.0 if row["bus"] in electric else 0.0
-    elif component == "links":
-        net = (float(row["efficiency"]) if row["bus1"] in electric else 0.0) - (1.0 if row["bus0"] in electric else 0.0)
-    else:
-        net = sum(
-            _number(row.get(f"rate{c[3:]}"), 0.0) for c in row.index
-            if c.startswith("bus") and c[3:].isdigit() and row[c] in electric
-        )
-    return max(0.0, net)
 
 
 def _capacity(n: Any, component: str, name: str, electric: set[str]) -> float:
@@ -127,7 +107,7 @@ class _System:
 
         loads = [x for x in n.loads.index if n.loads.at[x, "bus"] in electric]
         net = n.get_switchable_as_dense("Load", "p_set")[loads].sum(axis=1).to_numpy(dtype=float)
-        wind = [g for g in n.generators.index if _is_variable_renewable(str(n.generators.at[g, "carrier"])) and n.generators.at[g, "bus"] in electric]
+        wind = [g for g in n.generators.index if is_variable_renewable(str(n.generators.at[g, "carrier"])) and n.generators.at[g, "bus"] in electric]
         if wind:
             net = net - (n.get_switchable_as_dense("Generator", "p_max_pu")[wind] * n.generators.loc[wind, "p_nom"]).sum(axis=1).to_numpy(dtype=float)
         self.share = reserve_share.of(n, model, options, settings)
@@ -150,7 +130,7 @@ class _System:
                 events = int(_number(row.get("maintenance_events"), 1.0))
                 need = is_on(row.get("maintainable")) and duration > 0 and events > 0
                 zero, zeros = np.zeros(len(self.days), dtype=bool), 0.0
-                weather = _is_variable_renewable(str(row.get("carrier") or ""))
+                weather = is_variable_renewable(str(row.get("carrier") or ""))
                 if name in series.columns and (said == "series" or not weather):
                     values = series[name].to_numpy(dtype=float)
                     zeros = _longest_zero(values, hours)

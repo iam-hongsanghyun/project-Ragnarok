@@ -38,7 +38,7 @@ from backend.app.market.market_dispatch.window import of_step
 from backend.app.modules.constraints import period_budgets
 from backend.app.run.chain import settings as chain_settings
 from backend.app.run.chain import stages
-from backend.app.run.chain.maintenance import electric_buses
+from backend.pypsa.utils.electric import electric_buses
 from backend.pypsa.chain import paths
 from backend.pypsa.network import build_network
 from backend.pypsa.rolling import parse_rolling_config, rolling_cyclic_problem

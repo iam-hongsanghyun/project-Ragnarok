@@ -43,7 +43,7 @@ from backend.pypsa import network_ops
 from backend.pypsa.chain import handoff, periods, sddp, sddp_model, water_cuts, water_values
 from backend.pypsa.chain.paths import SHEET, STATE_PLAN_MAKERS, STORAGE, Settings, storage_unit
 from backend.pypsa.network import time_units
-from backend.pypsa.network.snapshots import parse_snapshot_labels
+from backend.pypsa.network.snapshots import parse_snapshot_labels, run_times
 from backend.pypsa.pypsa_schema import component_sheets, input_static_attributes
 from backend.pypsa.rolling import (
     WINDOW_SNAPSHOTS,
@@ -59,7 +59,6 @@ from backend.pypsa.utils.shedding import shedding_names
 from . import capacities, figures, inflow_scenarios, maintenance, pathway
 from . import settings as chain_settings
 from .capacities import is_on
-from .outages import run_times
 
 OPTION_KEY = "chainStage"
 PAYLOAD_KEY = "chainPlan"
@@ -198,54 +197,6 @@ def _sddp_option(s: Settings, borders: list[tuple[pd.Timestamp, bool]]) -> dict[
     }
 
 
-def loosen(model: dict[str, Any], k: float) -> dict[str, Any]:
-    r"""Ramp limits and minimum times typed per snapshot, for snapshots ``k`` times as long.
-
-    $$ \rho' = \min(1, k\rho), \quad \rho'_{su} = \min(1, \rho_{su} + (k-1)\rho), \quad T' = \lfloor T/k \rfloor $$
-    ASCII: ramp = min(1, k*ramp); start/shut ramp = min(1, start + (k-1)*ramp); times = floor(T/k).
-
-    :math:`\rho`: ramp per snapshot (share of p_nom; 1 when none is stated), :math:`\rho_{su}`: start-up or shut-down ramp,
-    :math:`T`: up / down time (snapshots). Two block means cannot differ by more than this, so no plan that is possible on
-    the short steps is lost. Values in ``RAGNAROK_TimeUnits`` are in hours and are converted at build time.
-    """
-    out = dict(model)
-    partner = {"ramp_limit_start_up": "ramp_limit_up", "ramp_limit_shut_down": "ramp_limit_down"}
-
-    def number(value: Any) -> float | None:
-        try:
-            v = float(value)
-        except (TypeError, ValueError):
-            return None
-        return None if math.isnan(v) else v
-
-    for sheet in time_units.COMPONENTS:
-        rows = out.get(sheet)
-        if not rows:
-            continue
-        new = []
-        for row in rows:
-            old, row = row, dict(row)
-            for attr in time_units.RAMP_ATTRS:
-                v = number(old.get(attr))
-                if v is not None:
-                    per_step = number(old.get(partner[attr])) if attr in partner else None
-                    row[attr] = min(1.0, v + (k - 1) * (1.0 if per_step is None else per_step) if attr in partner else v * k)
-            for attr in time_units.TIME_ATTRS:
-                v = number(old.get(attr))
-                if v:
-                    # A unit that was on (or off) before the run stays so.
-                    row[attr] = max(math.floor(v / k + _EPS), 1 if attr.endswith("_before") else 0)
-            new.append(row)
-        out[sheet] = new
-        for attr in ("ramp_limit_up", "ramp_limit_down"):
-            series = f"{sheet}-{attr}"
-            if out.get(series):
-                out[series] = [
-                    {c: v if c == "snapshot" or number(v) is None else min(1.0, number(v) * k) for c, v in r.items()} for r in out[series]
-                ]
-    return out
-
-
 def _instants(rows: list[dict[str, Any]]) -> pd.DatetimeIndex:
     return pd.DatetimeIndex(parse_snapshot_labels([str(r["snapshot"]) for r in rows])).unique().sort_values()
 
@@ -355,7 +306,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         options["forceLp"] = True
     if step_hours > step + _EPS:
         fine = model
-        model = loosen(model, step_hours / step)
+        model = time_units.loosen(model, step_hours / step)
         model = network_ops.temporal_cluster(model, method="resample", offset=f"{round(step_hours * 60)}min",
                                              options={"pathwayConfig": options["pathwayConfig"]} if years else None)["model"]
         model = _own_columns(_block_means(model, run, fine), fine)

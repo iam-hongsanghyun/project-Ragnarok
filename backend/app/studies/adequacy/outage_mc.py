@@ -90,6 +90,7 @@ pmax (dimensionless, 0-1) the switchable ``p_max_pu`` availability signal;
 w_t (h) snapshot weight; load_t (MW) system demand.
 """
 from __future__ import annotations
+from backend.pypsa.utils.renewables import is_variable_renewable
 from backend.pypsa.utils.shedding import is_shedding
 
 import logging
@@ -113,12 +114,6 @@ from backend.app.studies.adequacy.outage_rates import PartialOutages, partial_ou
 
 _log = logging.getLogger("pypsa.solver")
 
-# Carrier-name substrings treated as variable (non-dispatchable) renewables —
-# not subject to forced outage (their unavailability is intermittency, not
-# FOR) unless includeRenewableEnsemble explicitly perturbs them separately.
-# Mirrors modules/reserves/reserves.py's _VARIABLE_RENEWABLE_MARKERS.
-_VARIABLE_RENEWABLE_MARKERS = ("solar", "pv", "wind")
-
 _EPS = 1e-9
 
 _DEFAULT_N_MEMBERS = 200
@@ -132,11 +127,6 @@ _N_HISTOGRAM_BINS = 12
 # upstream damage-ratio uplift (itself already capped at 0.5 — see
 # backend/app/risk/physical_risk/uplift.py).
 _MAX_TOTAL_FOR = 0.95
-
-
-def _is_variable_renewable(carrier: str) -> bool:
-    key = str(carrier).strip().lower()
-    return any(marker in key for marker in _VARIABLE_RENEWABLE_MARKERS)
 
 
 def _snapshot_label(snapshot: Any) -> str:
@@ -390,7 +380,7 @@ def build_outage_mc(
         cap = float(gens.at[g, cap_col]) if cap_col in gens.columns else 0.0
         if cap <= 0:
             continue
-        if _is_variable_renewable(carrier):
+        if is_variable_renewable(carrier):
             if include_renewable_ensemble:
                 renewable_names.append(name)
                 renewable_caps.append(cap)

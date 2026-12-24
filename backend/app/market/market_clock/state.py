@@ -9,14 +9,15 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+from backend.pypsa.utils.electric import electric_names
+
 from ..exchange import ExchangeError, Row, Tables, check, definitions, is_blank
-from ..exchange.lookups import ASSET_SHEETS, ELECTRIC, PLANT_SHEETS, blank_error, number
+from ..exchange.lookups import ASSET_SHEETS, PLANT_SHEETS, blank_error, number
 from .seen import empty_past
 
 OPENING = "RAGNAROK_Sim_"
 #: Sheets that decisions change: a run has its own copy.
 BOOKS = ("RAGNAROK_SimDemands", "RAGNAROK_SimSites", "RAGNAROK_SimContracts")
-#: Carriers of a bus that make it electric (:func:`backend.app.run.chain.maintenance.electric_buses`).
 _CAPACITY = {"generators": "p_nom", "storage_units": "p_nom", "links": "p_nom", "lines": "s_nom", "transformers": "s_nom"}
 
 
@@ -42,7 +43,7 @@ def _is_off(row: Row) -> bool:
 
 def _electric(sheets: Tables) -> set[str]:
     carrier = {str(b.get("name")): "" if is_blank(b.get("carrier")) else str(b["carrier"]).strip().lower() for b in sheets.get("buses", [])}
-    return {b for b, c in carrier.items() if c in ELECTRIC} or set(carrier)
+    return electric_names(carrier)
 
 
 def plant_links(sheets: Tables) -> set[str]:

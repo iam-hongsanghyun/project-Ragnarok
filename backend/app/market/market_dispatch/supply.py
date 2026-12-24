@@ -52,8 +52,7 @@ from backend.app.modules.carbon_pricing import (
 from backend.app.modules.constraints import period_budgets
 from backend.app.modules.emissions import pollutants
 from backend.app.run.chain import settings as chain_settings
-from backend.app.run.chain.maintenance import electric_buses
-from backend.app.studies.adequacy.adequacy import store_link_pairs
+from backend.pypsa.utils.electric import electric_buses, store_link_pairs
 from backend.pypsa import maintenance_schedule
 from backend.pypsa.chain import outages, paths
 from backend.pypsa.network import build_network

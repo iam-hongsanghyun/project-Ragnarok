@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from backend.app.studies.adequacy.adequacy import store_link_pairs
+from backend.pypsa.utils.electric import store_link_pairs
 
 from .problem import Values
 from .supply import Supply

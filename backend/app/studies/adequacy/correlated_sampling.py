@@ -111,6 +111,7 @@ capacity; pmax (dimensionless, 0-1) solved availability signal; hydro_out
    draw across both dimensions in v1.
 """
 from __future__ import annotations
+from backend.pypsa.utils.renewables import is_variable_renewable
 from backend.pypsa.utils.shedding import is_shedding
 
 import logging
@@ -125,10 +126,6 @@ from backend.app.studies.adequacy.outage_mc import _distribution, _eue_histogram
 
 _log = logging.getLogger("pypsa.solver")
 
-# Carrier-name substrings treated as variable (non-dispatchable) renewables —
-# mirrors outage_mc.py's / reserves.py's _VARIABLE_RENEWABLE_MARKERS.
-_VARIABLE_RENEWABLE_MARKERS = ("solar", "pv", "wind")
-
 _EPS = 1e-9
 
 _DEFAULT_N_MEMBERS = 200
@@ -139,11 +136,6 @@ _DEFAULT_INFLOW_SENSITIVITY = 0.2
 _DEFAULT_LOAD_STD = 0.05
 _DEFAULT_RENEWABLE_STD = 0.1
 _DEFAULT_INFLOW_STD = 0.1
-
-
-def _is_variable_renewable(carrier: str) -> bool:
-    key = str(carrier).strip().lower()
-    return any(marker in key for marker in _VARIABLE_RENEWABLE_MARKERS)
 
 
 def sample_driver_multipliers(
@@ -283,7 +275,7 @@ def build_correlated_sampling(
         cap = float(gens.at[g, cap_col]) if cap_col in gens.columns else 0.0
         if cap <= 0:
             continue
-        if _is_variable_renewable(carrier):
+        if is_variable_renewable(carrier):
             renewable_names.append(name)
             renewable_caps.append(cap)
             renewable_base_cf.append(pmax[g].to_numpy())

@@ -39,9 +39,7 @@ from backend.app.model.plants.cofiring import registry_plants
 from backend.app.model.plants.hydro import INFLOW_SERIES_SHEET, TYPE_ID, WATER_BUS_UNIT
 from backend.pypsa.chain import periods
 from backend.pypsa.chain.paths import end_instants
-from backend.pypsa.network.snapshots import parse_snapshot_labels
-
-from .outages import run_times
+from backend.pypsa.network.snapshots import parse_snapshot_labels, run_times
 
 SHEET = "RAGNAROK_InflowScenarios"
 SERIES = "RAGNAROK_InflowSeries"

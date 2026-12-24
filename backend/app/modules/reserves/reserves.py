@@ -140,16 +140,12 @@ import pypsa
 
 from backend.pypsa.constants import carrier_color
 from backend.pypsa.rolling import META_RESERVE
+from backend.pypsa.utils.renewables import is_variable_renewable
 from backend.pypsa.utils.shedding import shedding_names
 
 from . import regions
 
 _log = logging.getLogger("pypsa.solver")
-
-# Carrier-name substrings treated as variable (non-dispatchable) renewables —
-# excluded from the reserve pool when providers == "thermal". Matched
-# case-insensitively against the generator's carrier label.
-_VARIABLE_RENEWABLE_MARKERS = ("solar", "pv", "wind")
 
 _EPS = 1e-6
 
@@ -173,11 +169,6 @@ def _snapshot_label(snapshot: Any) -> str:
         return str(snapshot)
 
 
-def _is_variable_renewable(carrier: str) -> bool:
-    key = str(carrier).strip().lower()
-    return any(marker in key for marker in _VARIABLE_RENEWABLE_MARKERS)
-
-
 def _eligible_generators(
     n: pypsa.Network,
     supply_gens: list[str],
@@ -190,7 +181,7 @@ def _eligible_generators(
     eligible = [g for g in supply_gens if g not in shed_set]
     if providers == "thermal":
         carriers = n.generators["carrier"] if "carrier" in n.generators.columns else pd.Series(dtype=str)
-        eligible = [g for g in eligible if not _is_variable_renewable(carriers.get(g, ""))]
+        eligible = [g for g in eligible if not is_variable_renewable(carriers.get(g, ""))]
     return eligible
 
 
@@ -239,7 +230,7 @@ def forecast_error(n: pypsa.Network, reserve_cfg: dict[str, Any], snapshots: Any
         return None
     shed, carriers = set(shedding_names(n.generators)), n.generators["carrier"].astype(str)
     share = {g: shares["windError" if "wind" in carriers[g].lower() else "solarError"]
-             for g in n.generators.index if g not in shed and _is_variable_renewable(carriers[g]) and (area is None or area.has("generators", g))}
+             for g in n.generators.index if g not in shed and is_variable_renewable(carriers[g]) and (area is None or area.has("generators", g))}
     names = [g for g, v in share.items() if v > 0]
     available = n.get_switchable_as_dense("Generator", "p_max_pu").reindex(index=snapshots, columns=names) * _activity(n, "generators", snapshots, names)
     return available * pd.Series(share, dtype=float)[names]

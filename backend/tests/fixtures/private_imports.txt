@@ -37,7 +37,6 @@ modules/annual_budgets <- app.results.stored_run.stored_run._bundle
 modules/constraints <- app.modules.emissions.accounting._MIN_EFFICIENCY
 modules/emissions <- app.modules.constraints.period_budgets._times
 pypsa/chain <- pypsa.rolling._energy_stores
-pypsa/day_ahead <- app.modules.reserves.reserves._is_variable_renewable
 pypsa/sampling <- pypsa.network_ops._to_model
 results/analysis <- app.results.stored_run.stored_run._analytics
 results/analysis <- app.results.stored_run.stored_run._bundle
@@ -57,7 +56,6 @@ run/chain <- app.run.queue.queue._enqueue_payload
 run/chain <- app.run.queue.submit._refuse_invalid_model
 run/chain <- app.run.queue.submit._resolve_payload_model
 run/chain <- app.studies.adequacy.elcc._elcc_for_carrier
-run/chain <- app.studies.adequacy.outage_mc._is_variable_renewable
 run/chain <- app.studies.adequacy.outage_mc._per_member_metrics
 run/chain <- pypsa.rolling._energy_stores
 run/day_ahead <- app.modules.reserves.reserves._number

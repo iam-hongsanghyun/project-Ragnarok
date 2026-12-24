@@ -17,12 +17,13 @@ from fastapi.testclient import TestClient
 from backend.app.core.session import model_store, session_store
 from backend.app.core.hook_registry import module_hooks
 from backend.app.run.store import run_store
-from backend.app.run.chain import settings, stages
+from backend.app.run.chain import settings
 from backend.app.core.session.payloads import RunPayload
 from backend.app.run.queue.submit import _resolve_payload_model
 from backend.app.main import app
 from backend.app.model.plants.hydro import WATER_BUS_UNIT
 from backend.pypsa.chain import paths
+from backend.pypsa.network import time_units
 from backend.pypsa.results import run_pypsa
 from backend.tests.test_chain_paths import (
     END,
@@ -165,7 +166,7 @@ def test_unit_commitment_is_left_out_or_relaxed() -> None:
 def test_ramps_per_snapshot_are_scaled_to_the_block() -> None:
     """rho = 0.1 per hour, blocks of 4 h: 0.4. Starting at 0.3, then 3 more hours at 0.1: 0.6."""
     row = {"name": "g", "ramp_limit_up": 0.1, "ramp_limit_start_up": 0.3, "ramp_limit_down": 0.5, "ramp_limit_shut_down": 0.3, "up_time_before": 1}
-    out = stages.loosen({"generators": [row], "generators-ramp_limit_up": [{"snapshot": "t", "g": 0.2, "h": None}]}, 4)
+    out = time_units.loosen({"generators": [row], "generators-ramp_limit_up": [{"snapshot": "t", "g": 0.2, "h": None}]}, 4)
     got = out["generators"][0]
     assert [got[k] for k in ("ramp_limit_up", "ramp_limit_start_up", "ramp_limit_down", "ramp_limit_shut_down")] == pytest.approx([0.4, 0.6, 1.0, 1.0])
     assert got["up_time_before"] == 1 and row["ramp_limit_up"] == 0.1

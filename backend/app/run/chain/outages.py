@@ -19,12 +19,12 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.model.plants.hydro import WATER_BUS_UNIT
-from backend.app.studies.adequacy.outage_mc import _is_variable_renewable
 from backend.app.studies.adequacy.outage_rates import PARTIAL_COLUMNS, RATE_COLUMN, PartialOutages, partial_outages, stated, unit_outage_rates
 from backend.pypsa.chain import outages as samples
 from backend.pypsa.chain.paths import Settings
 from backend.pypsa.network import build_components
-from backend.pypsa.network.snapshots import parse_snapshot_labels
+from backend.pypsa.network.snapshots import run_times
+from backend.pypsa.utils.renewables import is_variable_renewable
 from backend.pypsa.utils.shedding import is_shedding
 
 from .capacities import is_on
@@ -42,7 +42,7 @@ def _names(model: dict[str, Any], sheet: str) -> list[str]:
     return [
         str(r["name"]) for r in model.get(sheet) or []
         if isinstance(r, dict) and r.get("name") and (r.get("active") in (None, "") or is_on(r["active"]))
-        and not (sheet == "generators" and (is_shedding(r["name"], r.get("carrier")) or _is_variable_renewable(str(r.get("carrier") or ""))))
+        and not (sheet == "generators" and (is_shedding(r["name"], r.get("carrier")) or is_variable_renewable(str(r.get("carrier") or ""))))
     ]
 
 
@@ -88,14 +88,6 @@ def table(found: list[samples.Unit]) -> list[dict[str, Any]]:
         | ({"partialRate": u.partial_rate, "partialCapacity": u.partial_capacity, "partialRepairHours": u.partial_repair_hours} if u.partial_rate > 0 else {})
         for u in found if u.fails
     ]
-
-
-def run_times(model: dict[str, Any], options: dict[str, Any]) -> pd.DatetimeIndex:
-    """The snapshots of the run window, as dates."""
-    labels = [str(r.get("snapshot")) for r in model.get("snapshots") or []]
-    first = int(options.get("snapshotStart") or 0)
-    last = int(options.get("snapshotEnd") or (first + int(options["snapshotCount"]) if options.get("snapshotCount") else len(labels)))
-    return pd.DatetimeIndex(parse_snapshot_labels(labels))[first:last]
 
 
 def too_large(model: dict[str, Any], options: dict[str, Any], found: list[samples.Unit], settings: Settings) -> list[dict[str, Any]]:

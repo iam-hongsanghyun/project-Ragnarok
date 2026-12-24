@@ -94,7 +94,13 @@ def cycles(edges) -> list[set[str]]:
     return sorted((set(g) for g in groups), key=lambda g: (-len(g), sorted(g)))
 
 
+#: ``shed_carrier`` reads the carrier of load shedding from the app settings. This one import alone holds ``pypsa/utils``, the place of shared
+#: helpers, in the large cycle. It is set aside, or every new use of a helper would count as a new import on a cycle.
+SET_ASIDE = ('pypsa/utils', 'core/settings')
+
+
 def cycle_edges(edges) -> set[str]:
-    """The imports that lie on a cycle: both units are in the same group."""
+    """The imports that lie on a cycle without :data:`SET_ASIDE`: both units are in the same group."""
+    edges = {e for e in edges if e != SET_ASIDE}
     groups = cycles(edges)
     return {f'{a} -> {b}' for a, b in edges if any(a in g and b in g for g in groups)}
