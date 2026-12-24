@@ -594,8 +594,9 @@ def _scenario_from_row(row: dict[str, Any], snapshot_count: int) -> dict[str, An
             "carbonPriceSchedule": payload["carbonPriceSchedule"] if isinstance(payload.get("carbonPriceSchedule"), list) else [],
             "discountRate": primitive_number(payload.get("discountRate"), 0),
             "forceLp": primitive_boolean(payload.get("forceLp"), False),
-            "enableLoadShedding": primitive_boolean(payload.get("enableLoadShedding"), False),
-            "loadSheddingCost": primitive_number(payload.get("loadSheddingCost"), 1000),
+            # Not stated: None, and the run takes the setting of the project (build_run_payload).
+            "enableLoadShedding": None if payload.get("enableLoadShedding") is None else primitive_boolean(payload["enableLoadShedding"], False),
+            "loadSheddingCost": primitive_number(payload.get("loadSheddingCost"), None),
             **{key: payload.get(key) for key in CONFIG_BLOCKS},
             "ownerColumn": owner_column,
             "constraints": payload["constraints"] if isinstance(payload.get("constraints"), list) else [],
@@ -874,12 +875,14 @@ def build_run_payload(
         "solveAcceptance": ui_opts["solveAcceptance"],
         "objectiveAutoScale": ui_opts["objectiveAutoScale"],
         "currencySymbol": ui_opts["currencySymbol"],
-        "enableLoadShedding": preset["enableLoadShedding"],
-        "loadSheddingCost": preset["loadSheddingCost"],
         "pathwayConfig": {**preset["pathwayConfig"], "selectedPeriod": get_default_selected_period(preset["pathwayConfig"])},
         "rollingConfig": normalize_rolling_config(preset["rollingConfig"]),
         "samplingConfig": normalize_sampling_config(preset["samplingConfig"]),
     }
+    for key in ("enableLoadShedding", "loadSheddingCost"):  # the scenario's, else the project's; neither: the run completes it
+        value = _or(preset[key], ui_opts.get(key))
+        if value is not None:
+            options[key] = value
     for key in (
         "stochasticConfig", "securityConstrainedConfig", "reserveConfig", "dayAheadConfig", "retirementConfig", "capacityMarketConfig", "outageMcConfig",
         "correlatedSamplingConfig", "rampConfig", "elccConfig", "convergenceConfig",

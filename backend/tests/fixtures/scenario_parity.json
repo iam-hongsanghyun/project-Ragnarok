@@ -100,7 +100,7 @@
         "nMembers": 200,
         "seed": 42
        },
-       "enableLoadShedding": false,
+       "enableLoadShedding": null,
        "essConfig": {
         "bus": "",
         "capitalCostPerMW": 30000,
@@ -124,7 +124,7 @@
         "referenceBus": "",
         "referenceMode": "load-weighted"
        },
-       "loadSheddingCost": 1000,
+       "loadSheddingCost": null,
        "marketSimConfig": {
         "auction": {
          "blockLoss": "mark",
@@ -646,7 +646,7 @@
         "nMembers": 200,
         "seed": 42
        },
-       "enableLoadShedding": false,
+       "enableLoadShedding": null,
        "essConfig": {
         "bus": "",
         "capitalCostPerMW": 30000,
@@ -670,7 +670,7 @@
         "referenceBus": "",
         "referenceMode": "load-weighted"
        },
-       "loadSheddingCost": 1000,
+       "loadSheddingCost": null,
        "marketSimConfig": {
         "auction": {
          "blockLoss": "mark",
@@ -1119,7 +1119,7 @@
         "nMembers": 200,
         "seed": 42
        },
-       "enableLoadShedding": false,
+       "enableLoadShedding": true,
        "essConfig": {
         "bus": "",
         "capitalCostPerMW": 30000,
@@ -1142,7 +1142,7 @@
         "referenceBus": "",
         "referenceMode": "load-weighted"
        },
-       "loadSheddingCost": 1000,
+       "loadSheddingCost": 300,
        "marketSimConfig": {
         "auction": {
          "blockLoss": "mark",
@@ -1458,7 +1458,7 @@
         "nMembers": 200,
         "seed": 42
        },
-       "enableLoadShedding": false,
+       "enableLoadShedding": true,
        "essConfig": {
         "bus": "",
         "capitalCostPerMW": 30000,
@@ -1481,7 +1481,7 @@
         "referenceBus": "",
         "referenceMode": "load-weighted"
        },
-       "loadSheddingCost": 1000,
+       "loadSheddingCost": 300,
        "marketSimConfig": {
         "auction": {
          "blockLoss": "mark",
@@ -2237,7 +2237,9 @@
    "uiOptions": {
     "currencySymbol": "EUR",
     "dateFormat": "dmy",
+    "enableLoadShedding": true,
     "filename": "case.xlsx",
+    "loadSheddingCost": 300,
     "objectiveAutoScale": true,
     "solveAcceptance": "strict",
     "solverThreads": 2,

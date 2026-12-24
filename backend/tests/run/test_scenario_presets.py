@@ -125,7 +125,8 @@ def test_resolve_builds_the_batch_runner_body() -> None:
 def test_a_plain_scenario_carries_no_model_overrides_key() -> None:
     body = sp.resolve_scenario_run(_model_with_valid_dsl(), "scenario-base")
     assert "modelOverrides" not in body["options"]
-    assert body["options"]["snapshotCount"] == 24 and body["options"]["loadSheddingCost"] == 1000
+    assert body["options"]["snapshotCount"] == 24
+    assert not {"enableLoadShedding", "loadSheddingCost"} & set(body["options"])  # stated nowhere: the run completes them
 
 
 def test_carbon_schedule_profile_replaces_the_preset_schedule() -> None:

@@ -1746,8 +1746,9 @@ export interface ScenarioPreset {
   carbonPriceSchedule: CarbonPriceScheduleEntry[];
   discountRate: number;
   forceLp: boolean;
-  enableLoadShedding: boolean;
-  loadSheddingCost: number;
+  /** Load shedding and its cost; null = not stated, the run takes the setting of the project. */
+  enableLoadShedding: boolean | null;
+  loadSheddingCost: number | null;
   pathwayConfig: PathwayConfig;
   rollingConfig: RollingHorizonConfig;
   samplingConfig: SamplingConfig;

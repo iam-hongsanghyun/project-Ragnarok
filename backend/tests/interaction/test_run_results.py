@@ -615,7 +615,6 @@ def test_run_results_18(lab: Lab) -> None:
     assert (options["snapshotStart"], options["snapshotEnd"]) == (0, 4)  # no window stated: the whole model, also where the project has one
 
 
-@pytest.mark.xfail(strict=True, reason="a scenario that states no load shedding runs without it, at 1000 per MWh; the project says on, at 300")
 def test_run_results_19(lab: Lab) -> None:
     session = lab.sessions["short"]
     lab.tool("save_scenario", session, scenario_id="plain", fields={"label": "Plain"}, confirm=True)
