@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import math
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
-from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, check, is_blank
+from backend.app.exchange import OUTSIDE, ExchangeError, Tables, check
+from backend.app.exchange.lookups import Cells, name_of, rows_of
 from backend.policy.carbon.carbon import BLOCK, FLOOR, PRICE, TO, Carbon
 from backend.policy.carbon.carbon import Terms as CarbonTerms
 from backend.market.contracts.contract_terms import read as terms_of
@@ -29,7 +29,6 @@ from backend.policy.support.policy_reach import (
     Reach,
     Subject,
     acts_on,
-    name_of,
     standing,
     year_for,
 )
@@ -56,55 +55,8 @@ def lever(instrument: str) -> str:
     return entries()[instrument]["block"] if instrument in entries() else instrument
 
 
-@dataclass(frozen=True)
-class Cells:
-    """One row with its place, so that a missing or wrong cell can be named."""
-
-    table: str
-    number: int
-    row: Row
-
-    def stop(self, why: str) -> ExchangeError:
-        return ExchangeError(f"{self.table}, row {self.number}: {why}")
-
-    def has(self, column: str) -> bool:
-        return not is_blank(self.row.get(column))
-
-    def text(self, column: str, allowed: Collection[str] = (), why: str = "") -> str:
-        if not self.has(column):
-            raise self.stop(f"{column} is blank{why and f' ({why})'}")
-        value = str(self.row[column]).strip()
-        if allowed and value not in allowed:
-            raise self.stop(f"{column} is {value!r}; it can be {', '.join(allowed)}")
-        return value
-
-    def number_in(self, column: str, low: float | None = None, high: float | None = None, why: str = "") -> float:
-        if not self.has(column):
-            raise self.stop(f"{column} is blank{why and f' ({why})'}")
-        try:
-            value = float(self.row[column])
-        except (TypeError, ValueError):
-            raise self.stop(f"{column} is {self.row[column]!r}, not a number") from None
-        if not math.isfinite(value) or (low is not None and value < low) or (high is not None and value > high):
-            raise self.stop(f"{column} is {value:g}; it must be {'a finite number' if low is None else f'at least {low:g}'}{f' and at most {high:g}' if high is not None else ''}")
-        return value
-
-    def optional(self, column: str, blank: float, low: float | None = None, high: float | None = None) -> float:
-        return self.number_in(column, low, high) if self.has(column) else blank
-
-    def whole(self, column: str, low: int = 0, why: str = "") -> int:
-        value = self.number_in(column, low, why=why)
-        if value != int(value):
-            raise self.stop(f"{column} is {value:g}; it must be a whole number of years")
-        return int(value)
-
-
 class TooMuch(ExchangeError):
     """A grant is more than what it is for."""
-
-
-def rows_of(tables: Tables, name: str) -> list[Cells]:
-    return [Cells(name, i, r) for i, r in enumerate(tables.get(name) or [], start=1)]
 
 
 def find(tables: Tables, name: str, key: str, value: Any, asked_by: str) -> Cells:

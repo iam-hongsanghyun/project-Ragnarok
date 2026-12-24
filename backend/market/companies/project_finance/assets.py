@@ -8,13 +8,14 @@ import numpy as np
 
 from backend.app.discounting import discount_factors, level_repayment
 from backend.app.exchange import Row, Tables, is_blank
-from backend.app.expansion import building, lines  # the modules, not their names: they may be half loaded here
+from backend.app.exchange.lookups import Cells, rows_of
+from backend.market.companies.build_limits import building, lines  # the modules, not their names: they may be half loaded here
 from backend.app.retirement import stated
 from backend.app.retirement.age import closed_in
 
 from .debt import HELD, debt_limit, over, position, total
 from .grid import Grid
-from .inputs import LINES, PROJECTS, Cells, actors_of, find, rows_of
+from .inputs import LINES, PROJECTS, actors_of, find
 from .project import Finance
 
 ASSETS, LOANS, PAYMENTS, DECISIONS = "state_assets", "state_loans", "state_loan_payments", "decisions"

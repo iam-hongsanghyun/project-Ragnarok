@@ -3,7 +3,7 @@
  * the generators and links sheets, so they are saved with the model. The backend checks them.
  */
 import React from 'react';
-import { getPartialOutages, type SheetRow } from 'structure/stages/chain/api';
+import { getPartialOutages, type SheetRow } from './api';
 import { RowsEditor } from './Maintenance';
 
 const COMPONENTS = ['generators', 'links'];

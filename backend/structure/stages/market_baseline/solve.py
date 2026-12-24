@@ -16,7 +16,7 @@ Algorithm:
     b, e: MW of project p or line l decided in year v; z: whether plant g still stands (0/1; a plant closes as a whole); q, f, u: output, flow, load not served (MW);
     lead l: years from decision to operation; A: yearly cost (currency/MW/yr); F: avoidable fixed cost (currency/MW/yr); P, S: MW that stand anyway; Bmax: MW left of the
     project; M: MW that may still begin in v; Pi: MW of the stated plan not yet built; Cmax: greatest total of limit k (MW) and C: MW it counts already
-    (:mod:`backend.app.expansion.total_limits`); nu, notice: years a closing is told ahead, so a plant takes the place of one whose closing is known when it is decided; a: available share; c: running cost with the carbon price of the policy
+    (:mod:`backend.market.companies.build_limits.total_limits`); nu, notice: years a closing is told ahead, so a plant takes the place of one whose closing is known when it is decided; a: available share; c: running cost with the carbon price of the policy
     (currency/MWh); V: value of load not served (currency/MWh); w: hours a row stands for (h); beta: worth of a year, (1 + r)^-(y - first) over the whole period and 1 for one year.
 """
 
@@ -36,10 +36,11 @@ from backend.app.discounting import discount_factors
 from backend.app.utils.shedding import SUFFIX
 
 from backend.app.exchange import ExchangeError, Tables, is_blank
-from backend.app.expansion.building import counts, waiting_in_order
-from backend.app.expansion.lines import is_expansion, line_of
-from backend.market.companies.project_finance.inputs import LINES, PROJECTS, Cells, rows_of
-from backend.app.expansion.total_limits import Held, Totals
+from backend.app.exchange.lookups import Cells, rows_of
+from backend.market.companies.build_limits.building import counts, waiting_in_order
+from backend.market.companies.build_limits.lines import is_expansion, line_of
+from backend.market.companies.project_finance.inputs import LINES, PROJECTS
+from backend.market.companies.build_limits.total_limits import Held, Totals
 from .assets import PLANTS, Fleet, fleet
 from .costs import Cost, avoidable, line_cost, lines, project_costs
 from .inputs import PLAN, SETTINGS, Settings, settings_of

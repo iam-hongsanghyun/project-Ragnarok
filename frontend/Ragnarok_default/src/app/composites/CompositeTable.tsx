@@ -1,12 +1,12 @@
 /**
  * CompositeTable — every composite asset in the model, one row each: name, type, capacity, how it connects to the network
- * (read from its PyPSA rows by `model/editor/logic/connections.ts`), and the rows it owns. Edit re-derives it from its stored spec;
+ * (read from its PyPSA rows by `app/composites/logic/connections.ts`), and the rows it owns. Edit re-derives it from its stored spec;
  * Delete asks the backend what it would remove and keep before confirming.
  */
 import React, { useMemo, useState } from 'react';
 import type { GridRow, WorkbookModel } from 'app/types';
 import { cardsOf, derivedLines, plantCards, type PlantCard, type PlantChange } from 'app/composites/logic/plants';
-import { connectionsOf, matchedGenerators, plantComponentRows, portPhrase } from 'model/editor/logic/connections';
+import { connectionsOf, matchedGenerators, plantComponentRows, portPhrase } from 'app/composites/logic/connections';
 import { previewDetach, previewPlantDelete, type PlantType } from 'app/composites/api';
 import { CompositeSyncBar } from './CompositeSyncBar';
 import { COMPOSITE_TEMPLATES_SHEET } from 'app/workbook/workbook';

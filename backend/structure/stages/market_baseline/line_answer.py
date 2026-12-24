@@ -26,12 +26,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import market_value
+from backend.app.exchange.lookups import Cells, market_value, rows_of
 from backend.app.exchange.market_names import choices
 from backend.market.companies.project_finance import grid as finance
-from backend.app.expansion.lines import line_added, line_of
+from backend.market.companies.build_limits.lines import line_added, line_of
 from backend.market.companies.project_finance.debt import debt_limit, total
-from backend.market.companies.project_finance.inputs import LINES, Cells, rows_of
+from backend.market.companies.project_finance.inputs import LINES
 from .costs import lines
 from .inputs import PERIODS, PLAN, SETTINGS, settings_of
 from .solve import Choice, Task, solve

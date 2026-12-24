@@ -4,17 +4,14 @@ One router per place in the list of routes in ``main.py``.
 """
 from __future__ import annotations
 
-import os
 import shutil
 import sys
-import time
 from typing import Any
 
 from fastapi import APIRouter, Request
 
 from backend.paths import REPO_ROOT
-from backend.run.queue import queue as run_queue
-from backend.results.history import run_store
+from ..hook_registry import module_hooks as mh
 from ..session import model_store
 from ..project_settings.data_root import data_root
 from . import startup_status
@@ -32,12 +29,10 @@ def health(request: Request) -> dict[str, Any]:
 
     ``status`` stays "ok"/"degraded" (back-compat for simple monitors); the
     ``checks`` block carries per-subsystem detail: storage engine + live
-    session, runs store, queue (incl. a pump heartbeat), loaded plugins,
-    solver availability and disk headroom.
+    session, what each part registered as a ``health`` hook, solver availability
+    and disk headroom.
     """
     import importlib.util as _ilu
-
-    from backend.plugins import plugins as _plugins
 
     checks: dict[str, Any] = {}
     problems: list[str] = []
@@ -52,37 +47,12 @@ def health(request: Request) -> dict[str, Any]:
         checks["store"] = {"error": str(exc)}
         problems.append("store")
 
-    # Stored runs: count + the dir is writable.
-    try:
-        run_store.RUNS_DIR.mkdir(parents=True, exist_ok=True)
-        writable = os.access(run_store.RUNS_DIR, os.W_OK)
-        checks["runs"] = {"count": len(run_store.list_runs()), "dirWritable": writable}
-        if not writable:
-            problems.append("runs")
-    except Exception as exc:  # noqa: BLE001
-        checks["runs"] = {"error": str(exc)}
-        problems.append("runs")
-
-    # Queue: job counts + pump liveness. The pump keeps ticking while solves run
-    # (they're fire-and-forget tasks), so the heartbeat alone is authoritative;
-    # "running > 0" is kept as a harmless extra signal.
-    running = sum(1 for it in run_queue._run_queue if it.status == "running")
-    pump_fresh = run_queue._PUMP_HEARTBEAT is not None and (time.monotonic() - run_queue._PUMP_HEARTBEAT) < 10.0
-    pump_alive = pump_fresh or running > 0
-    checks["queue"] = {
-        "jobs": len(run_queue._run_queue),
-        "running": running,
-        "queued": sum(1 for it in run_queue._run_queue if it.status == "queued"),
-        "pumpAlive": pump_alive,
-    }
-    if not pump_alive:
-        problems.append("queue")
-
-    # Plugins (3rd-party, installed at runtime — zero is healthy).
-    try:
-        checks["plugins"] = {"ids": sorted(_plugins.registry())}
-    except Exception as exc:  # noqa: BLE001
-        checks["plugins"] = {"error": str(exc)}
+    # What the parts say of themselves: stored runs, queue, plugins.
+    for hook in mh.hooks("health"):
+        name, block, is_problem = hook.fn()
+        checks[name] = block
+        if is_problem:
+            problems.append(name)
 
     # Solver + disk headroom.
     checks["solver"] = {"highs": _ilu.find_spec("highspy") is not None}

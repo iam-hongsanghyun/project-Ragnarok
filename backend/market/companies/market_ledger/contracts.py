@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
+from backend.app.exchange.lookups import name_of
 from backend.market.contracts.contract_terms import NONE, Terms
 from backend.market.contracts.contract_terms import read as terms_of
 from backend.app.exchange.lookups import (
@@ -18,7 +19,7 @@ from backend.app.exchange.lookups import (
     types,
 )
 from backend.policy.support.policy_instruments import acting, closed_contracts
-from backend.policy.support.policy_reach import Reach, Subject, name_of, year_for
+from backend.policy.support.policy_reach import Reach, Subject, year_for
 
 TABLE = "RAGNAROK_SimContracts"
 KINDS = ("tariff", "ppa", "cfd", "capacity", "reduction")

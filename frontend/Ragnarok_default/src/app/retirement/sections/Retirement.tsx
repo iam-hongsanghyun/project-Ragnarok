@@ -1,7 +1,7 @@
 /** Economic retirement: which existing units may lose capacity that no longer pays the fixed cost of keeping it. */
 import React, { useState } from 'react';
 import { RetirementConfig, RetirementRule } from 'app/types';
-import { defaultRetirementConfig } from 'run/scenarios/logic/scenarios';
+import { defaultRetirementConfig } from 'app/retirement/logic/config';
 
 export interface RetirementSectionProps {
   retirementConfig: RetirementConfig;

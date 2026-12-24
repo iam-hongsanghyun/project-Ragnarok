@@ -7,7 +7,7 @@
  * and re-exports these for back-compatibility.
  */
 
-import type { AdvancedSolveOptions } from 'run/queue/options/logic/advancedSolve';
+import type { AdvancedSolveOptions } from './advancedSolve';
 import type { Limits } from './limits';
 
 export type DateFormat = 'auto' | 'dmy' | 'mdy' | 'ymd';
