@@ -64,4 +64,7 @@ The cheapest unit runs first at every snapshot.
 | `dispatch(units(gas=(60, 27)))` | the hand answer after one change: MW of each unit at each snapshot, and the cost |
 | `ENERGY`, `PRICE`, `TOTAL`, `TONNES` | the answers above |
 
+The function check starts from this model too: `NEIGHBOUR` in `backend/tests/_function_inputs.py` adds a second bus with two lines, wind and a battery, and `market_sheets` the
+companies of a market, each once and on a copy.
+
 A second or third bus, a storage unit or a second year is a change of this model in the case that needs it, not another model.

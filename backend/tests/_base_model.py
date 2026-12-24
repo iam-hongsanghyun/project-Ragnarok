@@ -88,6 +88,8 @@ def load_once(part: Part, session: str = "base") -> str:
 def copy(part: Part, source: str, label: str) -> str:
     """A new session with the stored project of ``source`` and its journal. Nothing is loaded or uploaded again."""
     target = part.new_session(label)
+    while (part.folder / "data" / "session" / target).is_dir():  # a part that goes on from the folder of another one counts from the start
+        target = part.new_session(label)
     for folder in (part.folder / "data" / "session", part.folder / "journal"):
         if (folder / source).is_dir():
             shutil.copytree(folder / source, folder / target)
