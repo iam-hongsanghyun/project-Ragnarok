@@ -1390,14 +1390,12 @@ def test_plants_96(desk: Desk) -> None:
     assert found
 
 
-@known("mcp/tools/app/composites.py:169 keeps `warnings` from the top of the answer, but the route has them in `change`")
 def test_plants_97(desk: Desk) -> None:
     session = desk.with_plant("hydro_cascade", RIVER)
     before = desk.model(session)
     answer = desk.part.tool_with(session, "detach_composite", plant_id="river")
     assert desk.model(session) == {s: [{k: v for k, v in r.items() if k != "plant"} for r in rows] for s, rows in before.items() if not s.startswith("RAGNAROK")}
-    with bug():
-        assert answer.get("warnings")
+    assert answer.get("warnings")
 
 
 # ── conversions, and the values of a blank field ─────────────────────────────
