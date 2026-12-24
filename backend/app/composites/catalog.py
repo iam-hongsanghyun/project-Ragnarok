@@ -92,6 +92,8 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
         raise PlantError(f"discountRate must be a fraction in [0, 1) (0.05 = 5 %), got {r!r}.")
     if "pNom" in keys and not spec.get("extendable") and num(spec.get("pNom")) <= 0:
         raise PlantError("A fixed plant needs pNom > 0 (MW), or tick 'Let the solver size it'.")
+    if spec.get("lifetime") not in (None, "") and opt(spec["lifetime"]) is None:
+        raise PlantError("The lifetime must be above 0 years; blank keeps the lifetime of each part.")
     ctx = Ctx(model, pid, series_model)
     if note:
         ctx.warnings.append(note)

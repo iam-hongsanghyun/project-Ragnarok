@@ -1206,7 +1206,6 @@ def test_plants_81(desk: Desk) -> None:
 
 # ── what the composite builder writes for every type ─────────────────────────
 
-@known(f"{OPT}: a lifetime of 0 becomes that of the data file")
 def test_plants_82(desk: Desk) -> None:
     plant = sized_pump(desk)
     assert (plant["fixedCost"] - 7 * PUMP_FIXED) / (7 * 400_000 * base.YEARS) == near(annuity(0.06, 30))
@@ -1216,8 +1215,7 @@ def test_plants_82(desk: Desk) -> None:
     assert {r["lifetime"] for s in ("links", "generators") for r in rows[s]} == {33}
     assert desk.look("ccgt", CCGT, lifetime=None)["links"][0]["lifetime"] == 25
     zero = desk.look("ccgt", CCGT, lifetime=0)
-    with bug():
-        assert zero == {} or zero["links"][0]["lifetime"] == 0
+    assert zero == {} or zero["links"][0]["lifetime"] == 0
 
 
 def test_plants_83(desk: Desk) -> None:
