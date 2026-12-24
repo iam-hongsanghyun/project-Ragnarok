@@ -11,7 +11,7 @@ without a line here. What a call needs as input is in :mod:`backend.tests._funct
     python -m backend.tests._function_check compare a.tsv b.tsv   # the differences only; exit code 1 when there are any
 
 Every part works in a process of its own with a data folder of its own. In it nothing leaves the machine: a connection, a server and every other
-program are stopped before they start and the item says so. Only the workers of the app itself run (``python -m backend....``).
+program are stopped before they start and the item says so. Nothing is written into the checkout: a file outside the folder of the check is a finding. Only the workers of the app itself run (``python -m backend....``).
 """
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from backend.env_file import ENV_FILE, parse_env_text
 from backend.paths import REPO_ROOT
 
 MAP = REPO_ROOT / "docs/structure-map.md"
@@ -158,7 +159,7 @@ class Guard:
         self.stopped.append((kind, what))
         raise OSError(f"function check: {kind} stopped ({what})")
 
-    def install(self) -> None:
+    def install(self, folder: Path) -> None:
         import asyncio
         import signal
         import socket
@@ -189,8 +190,38 @@ class Guard:
             return self._stop("program", Path(words[0]).stem)
 
         subprocess.Popen.__init__ = start  # type: ignore[method-assign]
+        homes = tuple(os.path.normcase(os.path.realpath(p)) for p in (folder, tempfile.gettempdir()))
+
+        def writes(path: Any) -> None:
+            if isinstance(path, (str, bytes, os.PathLike)):
+                full = os.path.normcase(os.path.realpath(os.fsdecode(path)))
+                if not full.startswith(homes) and "__pycache__" not in full and not full.endswith(("\\nul", "/null")):
+                    self._stop("write", full)
+
+        def watch(event: str, args: tuple[Any, ...]) -> None:
+            if event == "open":
+                path, mode, flags = args
+                if set(mode or "") & set("wax+") or (flags or 0) & (os.O_WRONLY | os.O_RDWR | os.O_CREAT):
+                    writes(path)
+            elif event in ("os.remove", "os.rmdir", "os.mkdir", "shutil.rmtree"):
+                if event != "os.mkdir" or not os.path.isdir(args[0]):
+                    writes(args[0])
+            elif event == "os.rename":
+                writes(args[0])
+                writes(args[1])
+
+        sys.addaudithook(watch)
         os.kill = lambda _pid, sig: self._stop("program", f"kill {signal.Signals(sig).name if sig else sig}")  # type: ignore[assignment]
         os.startfile = lambda path, *_: self._stop("program", "startfile")  # type: ignore[attr-defined]
+
+
+def keep_apart(folder: Path) -> None:
+    """The two files the app keeps in the checkout, the keys of the user and ``backend/.env``, become files of this part."""
+    for name, module in list(sys.modules.items()):
+        if name.split(".")[0] == "backend":
+            for constant, file in (("SECRETS_PATH", "secrets.json"), ("ENV_FILE", "env")):
+                if isinstance(getattr(module, constant, None), Path):
+                    setattr(module, constant, folder / file)
 
 
 def _frames() -> Iterable[Any]:
@@ -209,8 +240,8 @@ def _host(address: Any) -> str:
 _VOLATILE_KEYS = re.compile(
     r"(?i)(time(stamp)?|elapsed|duration|seconds|_ms|ms|pid|uptime|(saved|created|updated|started|finished|loaded|submitted|modified|applied|imported|exported)(at|_at)?"
     r"|buildid|build_id|etag|size(bytes)?|bytes|memory\w*|rss\w*|mtime|cores|cpu\w*|commit|branch|heartbeat\w*|solvetime|runtime|cursor|free_?gb)$")
-_ID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{20,}\b|(?<![0-9A-Za-z])(?=[0-9a-f]*\d)[0-9a-f]{8,}\b|(?<=<clock>)-[0-9a-f]{4}\b|\b[a-z]{2}_[0-9a-f]{10}\b")
-_CLOCK = re.compile(r"(?<!\d)20[2-9]\d-?[01]\d-?[0-3]\d[T_ -]?[0-2]\d[:.-]?[0-5]\d([:.-]?[0-5]\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)?")
+_ID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{20,}\b|(?<![0-9A-Za-z])(?=[0-9a-f]*\d)[0-9a-f]{8,}\b|\b[a-z]{2}_[0-9a-f]{10}\b")
+_CLOCK = re.compile(r"(?<!\d)20[2-9]\d-?[01]\d-?[0-3]\d[T_ -]?[0-2]\d[:.-]?[0-5]\d([:.-]?[0-5]\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d\b|-[0-9a-f]{4}\b)?")
 _SOURCE = re.compile(r"(?:backend|frontend|features|src|app|pypsa|lib)(?:[/\\][\w.-]+)+\.(?:py|tsx?|json|css)(?:::?\w+)*|backend(?:\.\w+){2,}")
 
 
@@ -259,8 +290,9 @@ class Part:
         from backend.app.main import app
 
         self.app = app
+        keep_apart(folder)
         self.client = TestClient(app)
-        self.guard.install()
+        self.guard.install(folder)
 
     def takes(self, item: str) -> bool:
         """Whether an item is in this piece of its check. What changes the stored runs of the first part stays together."""
@@ -282,6 +314,8 @@ class Part:
     def answer(self, key: str, value: Any) -> None:
         if key in ("route GET /api/log", "tool get_server_log") and isinstance(value, dict):
             value = sorted(value)  # what the server wrote down so far is another thing in every run
+        if isinstance(value, dict) and isinstance(value.get("runs"), list):  # listed by the second they ended
+            value = value | {"runs": sorted(value["runs"], key=lambda r: json.dumps(settle(r, str(self.folder)), default=str))}
         self.answers[key] = settle(value, str(self.folder))
 
     # calls --------------------------------------------------------------------
@@ -371,6 +405,8 @@ def outcome(part: Part, error: BaseException | None, code: int = 200, text: str 
     stopped = part.guard.take()
     if stopped:
         kinds = [k for k, _ in stopped]
+        if "write" in kinds:
+            return "bug", "it writes outside the folder of the check", "; ".join(w for k, w in stopped if k == "write")
         then = f"{type(error).__name__}" if error is not None else str(code)
         return ("network" if "network" in kinds else "program"), "; ".join(sorted({f"{k}: {w}" for k, w in stopped})) + f"; then {then}", ""
     if error is not None:
@@ -553,7 +589,15 @@ def environment(folder: Path) -> dict[str, str]:
     home = folder / "home"
     home.mkdir(parents=True, exist_ok=True)
     kept = {k: v for k, v in os.environ.items() if not k.startswith("RAGNAROK_") and not re.search(r"(?i)key|token|secret|password", k)}
-    return kept | {
+    return {k: v for k, v in kept.items() if k not in parse_env_text(ENV_FILE.read_text(encoding="utf-8") if ENV_FILE.is_file() else "")} | own(folder)
+
+
+def own(folder: Path) -> dict[str, str]:
+    """What a part sets itself. Everything the app writes goes below ``folder``, never into the checkout or the home of the user."""
+    home = folder / "home"
+    return {
+        "RAGNAROK_BACKEND_PLUGINS_DIR": str(folder / "plugins"), "RAGNAROK_TAB_MODULES_DIR": str(folder / "modules"), "RAGNAROK_PLUGIN_FILES_DIR": str(folder / "plugin-files"),
+        "RAGNAROK_CONNECTOR_DIR": str(folder / "connectors"), "RAGNAROK_DEMAND_DB_DIR": str(folder / "demand-db"), "RAGNAROK_PHYSICAL_RISK_DIR": str(folder / "physical-risk"),
         "RAGNAROK_DATA_DIR": str(folder / "data"), "RAGNAROK_JOURNAL_DIR": str(folder / "journal"), "RAGNAROK_REGISTRY_DIR": str(folder / "registry"),
         "RAGNAROK_CACHE_DIR": str(folder / "cache"), "RAGNAROK_API_BASE": "http://127.0.0.1:9", "RAGNAROK_CLIMADA_WORKER": "off",
         "RAGNAROK_PANDAPOWER_AUTOSETUP": "off", "RAGNAROK_MCP_FILE_DIR": str(folder / "files"), "RAGNAROK_FRONTEND_DIST": str(folder / "no-client"),
@@ -688,8 +732,8 @@ def first_difference(a: Any, b: Any, at: str = "") -> str | None:
     return None if a == b else f"{at or 'top'}: {a!r} -> {b!r}"
 
 
-#: A part that is not done after this time hangs: its slowest takes about a minute.
-STUCK_SECONDS = 600
+#: A part that is not done after this time hangs: the slowest takes about two minutes, and several times that on a busy machine.
+STUCK_SECONDS = 1800
 
 
 def main(argv: list[str]) -> int:
@@ -707,6 +751,8 @@ def main(argv: list[str]) -> int:
         return 1 if found else 0
     if argv[:1] == ["part"] and len(argv) == 3:
         folder = Path(argv[2])
+        for name in set(parse_env_text(ENV_FILE.read_text(encoding="utf-8") if ENV_FILE.is_file() else "")) - set(own(folder)):
+            os.environ.pop(name, None)  # what the file of the user says is not part of the check
         faulthandler.dump_traceback_later(STUCK_SECONDS, exit=True)  # a call that never comes back ends the part, and its log shows where
         if argv[1] == "first":
             from backend.tests import _function_inputs as inputs

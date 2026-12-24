@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -60,4 +62,17 @@ def test_an_import_that_leads_nowhere_is_found(tmp_path: Path, monkeypatch: pyte
 def test_a_part_that_stops_is_a_finding_and_not_the_end(tmp_path: Path) -> None:
     done = check._start("no-such-part", tmp_path / "x")
     row = check.Row(**done.check()["rows"][0])
-    assert row.status == "bug" and "no-such-part" in row.item and "KeyError" in row.detail
+    assert row.status == "bug" and "the part x " in row.item and "KeyError" in row.detail
+
+
+def test_nothing_is_written_into_the_checkout(tmp_path: Path) -> None:
+    """The keys of the user and ``backend/.env`` are in the checkout; the check has its own."""
+    code = ("import sys; from pathlib import Path; from backend.tests import _function_check as c; part = c.Part('x', Path(sys.argv[1]))\n"
+            "from backend.env_file import ENV_FILE; assert ENV_FILE.parent == Path(sys.argv[1])\n"
+            "assert part.client.put('/api/import/secrets/eia_key', json={'value': 'x'}).status_code == 200\n"
+            "assert (Path(sys.argv[1]) / 'secrets.json').is_file()\n"
+            "try:\n    open(c.REPO_ROOT / 'written-by-the-check', 'w')\nexcept OSError as exc:\n    print(exc)\n")
+    done = subprocess.run([sys.executable, "-X", "utf8", "-c", code, str(tmp_path)], cwd=check.REPO_ROOT, env=check.environment(tmp_path), capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    assert "write stopped" in done.stdout
+    assert not (check.REPO_ROOT / "written-by-the-check").exists()

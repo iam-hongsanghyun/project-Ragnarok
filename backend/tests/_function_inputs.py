@@ -676,6 +676,7 @@ def request_for(part: Part, name: str, route: Any) -> dict[str, Any]:
         out["files"], out["data"] = resolved(more.get("files"), part, session), {"sessionId": session} | resolved(more.get("data", {}), part, session)
     elif "application/json" in content:
         schema = content["application/json"]["schema"]
+        schema = next((one for one in schema.get("anyOf", []) if "$ref" in one), schema)  # a body that may be left out
         if "$ref" in schema:
             schema = part.app.openapi()["components"]["schemas"][schema["$ref"].rsplit("/", 1)[-1]]
         stated = resolved(more["json"], part, session) if "json" in more else {}
