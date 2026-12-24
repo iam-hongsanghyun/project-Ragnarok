@@ -769,6 +769,11 @@ backend/tests/_chain_model_s.py	backend/tests/_chain_model_s.py	stay
 backend/tests/_configurations_enumeration.py	backend/tests/_configurations_enumeration.py	stay	
 backend/tests/_contract_example.py	backend/tests/_contract_example.py	stay	
 backend/tests/_fake_climada.py	backend/tests/_fake_climada.py	stay	
+backend/tests/_function_check.py	backend/tests/_function_check.py	stay	
+backend/tests/_function_imports.py	backend/tests/_function_imports.py	stay	
+backend/tests/_function_inputs.py	backend/tests/_function_inputs.py	stay	
+backend/tests/_function_numbers.py	backend/tests/_function_numbers.py	stay	
+backend/tests/_function_screen.py	backend/tests/_function_screen.py	stay	
 backend/tests/_import_graph.py	backend/tests/_import_graph.py	stay	
 backend/tests/_layout.py	backend/tests/_layout.py	stay	
 backend/tests/_importer_fixtures.py	backend/tests/_importer_fixtures.py	stay	
@@ -941,6 +946,7 @@ backend/tests/test_fuel_costs_edit.py	backend/tests/market/test_fuel_costs_edit.
 backend/tests/test_fuel_efficiency.py	backend/tests/run/test_fuel_efficiency.py	move	
 backend/tests/test_fuel_prices.py	backend/tests/tools/test_fuel_prices.py	move	
 backend/tests/test_full_outputs.py	backend/tests/run/test_full_outputs.py	move	
+backend/tests/test_function_check.py	backend/tests/app/test_function_check.py	move	
 backend/tests/test_generator_economics.py	backend/tests/run/test_generator_economics.py	move	
 backend/tests/test_global_constraints.py	backend/tests/policy/test_global_constraints.py	move	
 backend/tests/test_hydro_inflow.py	backend/tests/tools/test_hydro_inflow.py	move	

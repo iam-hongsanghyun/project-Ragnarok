@@ -1,0 +1,63 @@
+"""Every function turns on, is connected, and gives its numbers back: the check of :mod:`backend.tests._function_check` as a test.
+
+``RAGNAROK_FUNCTION_CHECK_OUT`` names the file for the result; without it the result goes to a temporary folder. Two results are compared with
+``python -m backend.tests._function_check compare before.tsv after.tsv``.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+from backend.tests import _function_check as check
+from backend.tests import _function_imports as imports
+
+#: Bugs of the app that are known and not repaired yet: ``(step, kind, item)`` and what its text must say.
+KNOWN = {("on", "imports", "structure/stages"): "backend/app/run/chain/settings.py"}
+
+
+@pytest.fixture(scope="module")
+def rows(tmp_path_factory: pytest.TempPathFactory) -> list[check.Row]:
+    out = os.environ.get(check.OUT_VARIABLE)
+    return check.run(Path(out).resolve() if out else tmp_path_factory.mktemp("function-check") / "result.tsv")
+
+
+def test_no_function_is_broken(rows: list[check.Row]) -> None:
+    wrong = [f"{r.function}: {' '.join(r.key)}: {r.detail} {r.where}" for r in rows
+             if r.status == "bug" and r.kind != "function" and not (r.key in KNOWN and r.detail.startswith("1 ") and KNOWN[r.key] in r.where)]
+    assert wrong == []
+
+
+def test_every_function_of_the_tree_has_its_lines(rows: list[check.Row]) -> None:
+    lines = {(r.function, r.step): r for r in rows if r.kind == "function"}
+    names = check.Functions().names
+    assert len(names) > 1
+    assert [(n, s) for n in names for s in ("on", "connected", "numbers") if (n, s) not in lines] == []
+    assert [n for n in names if lines[n, "numbers"].status in ("none", "bug") and "no reason stated" in lines[n, "numbers"].detail] == [], "say in NO_NUMBERS why it has no number check"
+
+
+def test_two_results_are_compared_by_what_changed(tmp_path: Path) -> None:
+    row = check.Row("run/queue", "connected", "route", "GET /api/queue", "ok", "200", "a.py:1")
+    before, after = tmp_path / "a.tsv", tmp_path / "b.tsv"
+    check.write(before, [row, check.Row("app/session", "on", "tool", "old", "ok")], {"route GET /api/queue": {"items": [1]}})
+    check.write(after, [check.Row("run/queue", "connected", "route", "GET /api/queue", "bug", "500", "b.py:9")], {"route GET /api/queue": {"items": [2]}})
+    assert check.compare(before, before) == []
+    text = "\n".join(check.compare(before, after))
+    assert "gone: on tool old" in text and "ok -> bug" in text and "items[0]: 1 -> 2" in text
+    assert "b.py:9" not in text, "the file of a finding moves and is not a difference"
+
+
+def test_an_import_that_leads_nowhere_is_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "backend/part").mkdir(parents=True)
+    (tmp_path / "backend/part/here.py").write_text("def there() -> None: ...\n", encoding="utf-8")
+    user = tmp_path / "backend/part/user.py"
+    user.write_text('def f():\n    from .here import there, gone\n    from ..away import x\n    return ["-m", "backend.part.here", "backend.part.moved"]\n', encoding="utf-8")
+    monkeypatch.setattr(imports, "REPO_ROOT", tmp_path)
+    assert imports.lost(user) == [(2, "backend.part.here.gone"), (3, "backend.away"), (4, "backend.part.moved")]
+
+
+def test_a_part_that_stops_is_a_finding_and_not_the_end(tmp_path: Path) -> None:
+    done = check._start("no-such-part", tmp_path / "x")
+    row = check.Row(**done.check()["rows"][0])
+    assert row.status == "bug" and "no-such-part" in row.item and "KeyError" in row.detail
