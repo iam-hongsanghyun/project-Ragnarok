@@ -148,7 +148,7 @@ def _commit(req_session: str, base_static: dict[str, list[dict[str, Any]]], chan
     merged = registry.apply_change(base, change)
     if series:
         return model_store.resave_model(req_session, merged)
-    touched = set(change.get("remove") or {}) | {r["sheet"] for r in change.get("release") or []} | set(((change.get("fragment") or {}).get("sheets")) or {})
+    touched = set(change.get("remove") or {}) | {r["sheet"] for key in ("release", "clear") for r in change.get(key) or []} | set(((change.get("fragment") or {}).get("sheets")) or {})
     if model_store.merge_static_model(req_session, merged) is None:
         raise HTTPException(status_code=400, detail="No session to write into.")
     return {"sheetsWritten": sorted(touched)}
@@ -188,7 +188,7 @@ def edit_plant(req: EditRequest) -> dict[str, Any]:
         raise _refuse(exc) from exc
     out = {k: change[k] for k in ("plantId", "type", "registry", "summary", "warnings", "spec", "fragment", "technologies")}
     out["label"] = change["registry"]["label"]
-    out.update({"change": {k: change[k] for k in ("remove", "release", "fragment", "kept")}, "applied": False,
+    out.update({"change": {k: change[k] for k in ("remove", "release", "clear", "fragment", "kept") if k in change}, "applied": False,
                 "removed": {s: len(n) for s, n in change["remove"].items()}, "rowCounts": _row_counts(change["fragment"])})
     if req.apply:
         out["write"] = _commit(req.sessionId, model, out["change"])

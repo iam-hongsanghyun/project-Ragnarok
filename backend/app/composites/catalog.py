@@ -121,6 +121,8 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
         "version": SPEC_VERSION, "plantId": pid, "type": type_id, "label": f"{kind.label} {pid}", "bus": str(bus),
         "spec": spec, "extendable": bool(spec.get("extendable")), "discountRate": r, "components": list(ctx.components), **extra,
     }
+    if ctx.filled:
+        registry["filled"] = ctx.filled
     ctx.sheets[REGISTRY_SHEET].append(registry_row(registry))
     ctx.sheets[COMPOSITES_SHEET].append(composite_row(registry))
     fragment = ctx.fragment()
@@ -241,7 +243,7 @@ def sync_composites(model: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
     missing = [composite_row(reg) for pid, reg in registry_map(model).items() if pid not in have]     # a workbook from before the sheet existed
     if not patches and not missing:
         return {"plantIds": [], "patches": {}, "added": [], "change": None, "warnings": []}
-    working, remove, release, frags, warnings = model, {}, [], [], []
+    working, remove, release, clear, frags, warnings = model, {}, [], [], [], []
     if missing:
         frags.append({"sheets": {COMPOSITES_SHEET: missing}})
     for pid, patch in patches.items():
@@ -250,10 +252,11 @@ def sync_composites(model: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
         for sheet, names in change["remove"].items():
             remove[sheet] = sorted(set(remove.get(sheet, [])) | set(names))
         release.extend(change["release"])
+        clear.extend(change.get("clear") or [])
         frags.append(change["fragment"])
         warnings.extend(f"{pid}: {w}" for w in change["warnings"])
     return {"plantIds": list(patches), "patches": patches, "added": [r["name"] for r in missing], "warnings": warnings,
-            "change": {"remove": remove, "release": release, "fragment": _combine(frags), "kept": {"buses": [], "carriers": []}}}
+            "change": {"remove": remove, "release": release, **({"clear": clear} if clear else {}), "fragment": _combine(frags), "kept": {"buses": [], "carriers": []}}}
 
 
 def _refuse_unplaceable(type_id: str) -> None:
@@ -322,7 +325,14 @@ def detach_change(model: dict[str, list[dict[str, Any]]], plant_id: str) -> dict
     kind = types.find(reg.get("type"))
     note = kind.detach_note(reg) if kind is not None and kind.detach_note else None
     warnings = [note] if note else []
-    return {"plantId": plant_id, "remove": remove, "release": release, "fragment": None, "kept": {"buses": [], "carriers": []}, "warnings": warnings}
+    # What the plant had filled in a row of the user now belongs to the model, so no other plant may take it away later.
+    settled = reg.get("filled") or []
+    others = [{**r, "filled": left} for pid, r in registry_map(model).items() if pid != plant_id
+              and len(left := [f for f in r.get("filled") or [] if f not in settled]) < len(r.get("filled") or [])]
+    if others:
+        remove[REGISTRY_SHEET] = [*remove.get(REGISTRY_SHEET, []), *(r["plantId"] for r in others)]
+    fragment = {"sheets": {REGISTRY_SHEET: [registry_row(r) for r in others]}} if others else None
+    return {"plantId": plant_id, "remove": remove, "release": release, "fragment": fragment, "kept": {"buses": [], "carriers": []}, "warnings": warnings}
 
 
 # ── templates: a composite's settings kept as a reusable row of RAGNAROK_CompositeTemplates ──────────────────────

@@ -1275,20 +1275,42 @@ def test_plants_87(desk: Desk) -> None:
     assert desk.model(early) == want
 
 
-@known("app/composites/registry.py:125 the CO2 factor that a plant fills into a carrier of the user stays when the plant goes")
 def test_plants_88(desk: Desk) -> None:
+    def factor(session: str) -> Any:
+        return desk.row(session, "carriers", "gas").get("co2_emissions")
+
+    def remove(session: str, name: str) -> None:
+        desk.part.tool_with(session, "remove_plant", plant_id=name)
+
     session = desk.copy("blank")
     at = next(i for i, r in enumerate(desk.rows(session, "carriers")) if r["name"] == "gas")
-    for value, want in ((0, 0), (0.198, 0.198)):  # a stated factor, also 0, is kept
-        desk.cell(session, "carriers", at, "co2_emissions", value)
-        assert not any("co2_emissions" in r for r in desk.post(session, "plant", type="ccgt", spec=CCGT)["fragment"]["sheets"]["carriers"] if r["name"] == "gas"), want
+    for stated in (0, 0.198):  # a stated factor, also 0 and that of the plant, is kept
+        desk.cell(session, "carriers", at, "co2_emissions", stated)
+        desk.add(session, "ccgt", CCGT)
+        assert factor(session) == stated
+        remove(session, "cc")
+        assert factor(session) == stated
     desk.cell(session, "carriers", at, "co2_emissions", None)
     before = desk.model(session)
     desk.add(session, "ccgt", CCGT)
-    assert desk.row(session, "carriers", "gas")["co2_emissions"] == 0.198
-    desk.part.tool_with(session, "remove_plant", plant_id="cc")
-    with bug():
-        assert desk.model(session) == before
+    opened, stated, detached = desk.opened(session), desk.copy("stated", session), desk.copy("detached", session)
+    assert factor(session) == 0.198
+    desk.add(session, "ocgt", OCGT)  # it relies on the factor too
+    remove(session, "cc")
+    assert factor(session) == 0.198
+    remove(session, "oc")
+    desk.post(opened, "plant/delete", plantId="cc", apply=True)
+    assert desk.model(session) == desk.model(opened) == before
+    desk.part.tool_with(stated, "edit_plant", plant_id="cc", spec={"params": {"fuels.gas_co2": 0.21}})  # an edit writes its own value again
+    assert factor(stated) == 0.21
+    row = next(i for i, r in enumerate(desk.rows(stated, "carriers")) if r["name"] == "gas")
+    desk.cell(stated, "carriers", row, "co2_emissions", 0.25)  # the user's from here on
+    remove(stated, "cc")
+    assert factor(stated) == 0.25
+    desk.add(detached, "ocgt", OCGT)
+    desk.part.tool_with(detached, "detach_composite", plant_id="cc")  # plain rows keep every value
+    remove(detached, "oc")
+    assert factor(detached) == 0.198
 
 
 def test_plants_89(desk: Desk) -> None:
