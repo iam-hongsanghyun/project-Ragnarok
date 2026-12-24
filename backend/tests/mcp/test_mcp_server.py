@@ -387,6 +387,7 @@ def test_tool_catalog_and_annotations() -> None:
         "siting_portfolio_metrics", "siting_optimise_portfolio", "siting_cluster_sites",
         "siting_region_series", "siting_region_structure",
         "check_market_game", "get_market_game", "list_market_rules", "list_company_rules", "list_policy_sets", "get_capacity_limits", "list_market_contracts", "list_market_tariffs", "find_ppa_partners", "list_policy_options", "get_policy_results",
+        "list_retirement_units",
         "check_market_inputs", "get_market_settings", "list_market_runs", "get_market_run", "get_market_table", "get_market_state", "get_market_statement", "get_market_ledger",
         "get_carbon_price", "get_pollutants", "get_fuel_costs", "get_fuel_contracts", "get_auction_inputs", "get_annual_budgets",
         "get_time_units", "preview_time_units", "get_demand_response", "list_flex_demand", "preview_flex_demand", "get_partial_outages", "get_pasa_regions", "get_inflow_scenarios", "get_water_values", "get_ev_fleets",
