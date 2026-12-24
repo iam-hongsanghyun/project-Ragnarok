@@ -1384,12 +1384,10 @@ def test_plants_95(desk: Desk) -> None:
         assert [p["plantId"] for p in desk.part.api("GET", "/api/build/plants", params={"session_id": each, "part": "storage"})["plants"]] == ["bat"]
 
 
-@known("generation/plants/catalog.py:189 the note on a detach names only configurations: the stored blend limits are lost without a word")
 def test_plants_96(desk: Desk) -> None:
     assert "travel times" in desk.post(desk.built("hydro_cascade", RIVER), "plant/detach", plantId="river")["change"]["warnings"][0]
     found = desk.post(desk.built("cofiring_network", NETWORK), "plant/detach", plantId="net")["change"]["warnings"]
-    with bug():
-        assert found
+    assert found
 
 
 @known("mcp/tools/app/composites.py:169 keeps `warnings` from the top of the answer, but the route has them in `change`")

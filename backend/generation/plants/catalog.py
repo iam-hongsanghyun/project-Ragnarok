@@ -193,6 +193,13 @@ def _detach_configured(registry: dict[str, Any]) -> str | None:
             "without a start-up cost or ramp.")
 
 
+def _detach_network(registry: dict[str, Any]) -> str | None:
+    blend = registry.get("blend") or {}
+    lost = [] if blend.get("minShare") is None and blend.get("maxShare") is None else [
+        "As plain rows the plant loses its H2 blend limits: they are read from the plant, so the solver may choose any blend."]
+    return " ".join([*lost, *filter(None, [_detach_configured(registry)])]) or None
+
+
 def _merge_cascade(stored: Spec, patch: Spec) -> Spec:
     if "dams" in patch:
         patch["dams"] = hydro.patch_dams(stored.get("dams"), patch["dams"])
@@ -262,7 +269,7 @@ COFIRING_NETWORK = PlantType(
     build=_with_turbine(build_cofiring_network),
     prepare=_prepare_configured,
     merge=_merge_configured,
-    detach_note=_detach_configured,
+    detach_note=_detach_network,
     supply_roles=SUPPLY_ROLES,
     read=results.read_thermal,
 )
