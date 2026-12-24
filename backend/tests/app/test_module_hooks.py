@@ -40,6 +40,7 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
     },
     "backend/run/engine/network/__init__.py": {
         "app/utils": "helpers for a network that several parts share",
+        "app/retirement": "fom_cost per year into the cost of the run, and the age rule",
         "app/outages": "maintenance and partial outages of the run",
         "app/hook_registry": "runs the horizon_step and build_step hooks",
     },
@@ -47,7 +48,7 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
 }
 
 #: pinned sha256 of ``json.dumps(module_hooks.registered(), sort_keys=True)``: the registered-surface anchor.
-REGISTERED_SURFACE_ANCHOR = "020e490ec14ccc224e729b4f3f4378fa166ba16b29a271c5a88aa6a0975903a2"
+REGISTERED_SURFACE_ANCHOR = "7158a1a948ed41d845c0b9378afd4b3e5bac30792d69798ee3f8deab4cfa66d6"
 
 
 def _anchor() -> str:

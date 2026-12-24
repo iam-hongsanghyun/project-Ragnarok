@@ -16,6 +16,9 @@ export interface Statement {
   unexplained: number | null;
 }
 
+/** `fixed_cost_ends`: currency per year. */
+export interface Retired { asset: string; actor: string; mw: number; rule: string; fixed_cost_ends: number }
+
 export interface YearStatements {
   run: string;
   years: number[];
@@ -23,6 +26,8 @@ export interface YearStatements {
   closed: boolean;
   actors: Statement[];
   parents: Statement[];
+  /** Plants that closed in the year. */
+  retired?: Retired[];
   /** Why the statements are not whole, when a stage they need did not run. */
   note: string | null;
 }

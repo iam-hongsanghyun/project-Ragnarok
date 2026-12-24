@@ -9,7 +9,6 @@ from typing import Any
 from backend.app.composites.fields import common_fields, field, num, opt
 from backend.app.composites.registry import Ctx
 from backend.app.composites.types import PlantError, PlantType
-from backend.run.engine.network.cost_basis import horizon_years
 
 from . import results
 
@@ -54,7 +53,7 @@ def _build_pumped_hydro(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> d
     if cost["overnightCost"]:
         row.update({"overnight_cost": num(spec["overnightCost"]), "discount_rate": r})
     if cost["fixedCost"]:
-        row["fom_cost"] = round(num(spec["fixedCost"]) * horizon_years(ctx.model), 6)   # PyPSA's column is per modelled horizon
+        row["fom_cost"] = round(num(spec["fixedCost"]), 6)   # per MW and year, as typed; a run multiplies it by its own length
     if spec.get("variableCost") not in (None, ""):
         row["marginal_cost"] = num(spec["variableCost"])
     if ext:

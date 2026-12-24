@@ -51,7 +51,7 @@ UI_RUN_DEFAULTS: dict[str, Any] = {
     "currencySymbol": "$",
 }
 
-#: Run options of Settings -> Solver -> Advanced; sent only when set.
+#: Run options of Run -> Queue -> Solver -> Advanced; sent only when set.
 ADVANCED_OPTION_KEYS = (
     "solverName", "crossover", "fixedLimitsAsBounds", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
     "computeInfeasibilities", "piecewiseOptions", "riskPreference", "twoStage", "iterativeExpansion", "cofiringConfig", "adequacyReadout", "flexDemandFixed",
@@ -886,7 +886,7 @@ def build_run_payload(
         options[key] = preset[key]
     if preset.get("modelOverrides"):
         options["modelOverrides"] = preset["modelOverrides"]
-    # Settings -> Solver -> Advanced, already as run options (run_settings.advanced_options).
+    # Run -> Queue -> Solver -> Advanced, already as run options (run_settings.advanced_options).
     options.update({k: ui_opts[k] for k in ADVANCED_OPTION_KEYS if ui_opts.get(k) is not None})
     return {"scenario": scenario, "options": options}
 

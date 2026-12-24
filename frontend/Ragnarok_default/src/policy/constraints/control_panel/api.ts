@@ -9,7 +9,7 @@
 import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 
-/** The app-state key the rules live under (mirrors `backend/app/modules/control_panel.STATE_KEY`). */
+/** The app-state key the rules live under (mirrors `STATE_KEY` of `backend/policy/constraints/control_panel`). */
 export const CONTROL_PANEL_KEY = 'ragnarok:control-panel:rules';
 
 export interface SwitchRule {

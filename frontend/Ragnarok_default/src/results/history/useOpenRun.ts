@@ -85,7 +85,7 @@ export function useOpenRun({
       // A load, not an edit: nothing before it may be undone into the new model.
       clearHistory();
       userLoadedRef.current = true;
-      // This project's settings replace the browser's once it is in the session (features/core/settings/logic).
+      // This project's settings replace the browser's once it is in the session (app/project_settings/logic).
       disarmAppStateCapture();
       const restoredModel = structuredClone(entry.model);
       setModel(withoutAppStateSheet(restoredModel));

@@ -1,6 +1,7 @@
 """One small model and one plant of every type, for the test that the builder writes the same sheets and results as before it was cut (not collected).
 
-``fixtures/composites_baseline.json`` holds what :func:`sheets` and :func:`results` gave on 2026-12-24, before the types were registered by the parts.
+``fixtures/composites_baseline.json`` holds what :func:`sheets` and :func:`results` gave on 2026-12-24 on the builder from before the types
+were registered by the parts, with ``fom_cost`` per year.
 """
 from __future__ import annotations
 

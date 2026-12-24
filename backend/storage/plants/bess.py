@@ -11,7 +11,6 @@ from backend.app.composites.fields import common_fields, field, num, opt
 from backend.app.composites.registry import Ctx
 from backend.app.composites.types import PlantError, PlantType
 from backend.app.discounting import capital_recovery_factor
-from backend.run.engine.network.cost_basis import horizon_years
 
 from . import results
 
@@ -31,9 +30,7 @@ def _build_bess(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict[str,
     # This is a module-side data conversion with the shared capital recovery factor, equal to PyPSA's annuity.
     a_i, a_s = capital_recovery_factor(r, P["inverter_lifetime"]), capital_recovery_factor(r, P["storage_lifetime"])
     overnight = P["inverter_capex"] * 1000.0 * a_i / a_s + P["storage_capex"] * 1000.0 * hours
-    # fom_cost is PyPSA's per-HORIZON column: the yearly O&M x the workbook's horizon in years (shown in the preview warning).
-    years = horizon_years(ctx.model)
-    fom = P["inverter_capex"] * 1000.0 * P["inverter_fom"] / 100.0 * years
+    fom = P["inverter_capex"] * 1000.0 * P["inverter_fom"] / 100.0  # per MW and year; a run multiplies it by its own length
 
     ext = bool(spec.get("extendable"))
     cyclic = bool(spec.get("cyclicSoc", True))

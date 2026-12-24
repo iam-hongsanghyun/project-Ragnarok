@@ -35,11 +35,12 @@ export const COMPOSITE_TEMPLATES_SHEET = 'RAGNAROK_CompositeTemplates';
  *  objective term (not in `marginal_cost`) and `e_sum_*` / GlobalConstraint constants are PyPSA horizon totals, with yearly
  *  budgets in `RAGNAROK_AnnualBudgets`; 4 = ramps and unit-commitment times are stated in hours / per hour in
  *  `RAGNAROK_TimeUnits` (converted with the run's weights), resolution is a visible transform (no run-time stride),
- *  Force-LP / load shedding / rolling are PyPSA's own. A Ragnarok workbook
+ *  Force-LP / load shedding / rolling are PyPSA's own; 5 = `fom_cost` is money per MW and year, and a run multiplies it by its
+ *  length. A Ragnarok workbook
  *  without it predates that and is migrated once by the backend when it is loaded. */
 export const SCHEMA_SHEET = 'RAGNAROK_Schema';
 export const SCHEMA_VERSION_KEY = 'ragnarok_schema_version';
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 export function stampSchema(model: WorkbookModel): WorkbookModel {
   (model as any)[SCHEMA_SHEET] = [{ [SCHEMA_VERSION_KEY]: CURRENT_SCHEMA_VERSION }];

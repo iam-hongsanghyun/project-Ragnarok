@@ -1,6 +1,6 @@
-"""The MCP tools, one file per feature: ``tools/<group>/<feature>.py`` (docs/module-map.md, 3.2).
+"""The MCP tools, one file per function: ``tools/<part>/<function>.py`` (docs/module-map.md, section 1).
 
-The groups and features have the names of ``backend/app/<group>/<feature>``. Each file registers its tools on the shared
+The parts and functions have the names of ``backend/<part>/<function>``; the map lists the files with another name. Each file registers its tools on the shared
 ``mcp`` object of :mod:`backend.mcp.server` and declares their areas. ``server.py`` imports every file, so a new file needs
 one import there. Nothing here imports ``backend.app``: a remote install has only ``requirements-mcp.txt``.
 """

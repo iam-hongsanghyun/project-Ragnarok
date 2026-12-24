@@ -34,7 +34,7 @@ export interface RunUiOptions {
   solverType: SolverType;
   solveAcceptance: AppSettings['solveAcceptance'];
   objectiveAutoScale: boolean;
-  /** Advanced n.optimize options from Settings → Solver (optional). */
+  /** Advanced n.optimize options from Run → Queue → Solver (optional). */
   advancedSolve?: AdvancedSolveOptions;
   currencySymbol: string;
 }

@@ -389,7 +389,7 @@ def test_whole_units_are_built_whole_or_not() -> None:
                generators=[{"name": "gas", "bus": "A", "carrier": "gas", "p_nom": 100, "marginal_cost": 60}])
     p = plan(cut={"sizeMw": {"solar": 40}, "wholeUnits": True}, entry={"way": "expansion", "discountRate": 0.05, "terms": {"solar": {"overnightCost": 0, "lifetime": 25, "marginalCost": 1}}})
     made = entry.build(run([spot(120, 0, 1, a=1.0)], on, p), p, on, discount_rate=0.05)
-    made["generators"] = [g | {"overnight_cost": 0.0, "fom_cost": 40.0} for g in made["generators"]]  # 40 a MW: the second unit would save 20 MW x 59 and cost 40 x 40
+    made["generators"] = [g | {"overnight_cost": 0.0, "fom_cost": 40.0 * 8760} for g in made["generators"]]  # 40 a MW in the one hour of the run: the second unit would save 20 MW x 59 and cost 40 x 40
     built = solve(entry.add(on, made)[0], {"enableLoadShedding": False})
     assert sorted(built.values()) == pytest.approx([0, 0, 40], abs=1e-6)
 

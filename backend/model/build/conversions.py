@@ -11,7 +11,6 @@ from typing import Any
 
 from backend.app.composites import catalog, fields
 from backend.app.composites.registry import next_plant_id
-from backend.run.engine.network.cost_basis import horizon_years
 from backend.tools.forge.helpers import Model, Row, cell_text
 
 _POWER_CARRIERS = {"", "ac", "dc", "electricity", "elec", "power"}
@@ -111,8 +110,7 @@ def build_conversion_fragment(
 
     Reuses existing carrier buses / fuel supplies / carriers and emits only
     genuinely-new rows. An extendable conversion carries PyPSA's own cost columns: ``overnight_cost``
-    (the template's price), ``fom_cost`` (per modelled horizon: ``fomPct`` % of it per year x the
-    workbook's horizon in years), ``lifetime`` and ``discount_rate``, with ``capital_cost`` left
+    (the template's price), ``fom_cost`` (per year: ``fomPct`` % of it), ``lifetime`` and ``discount_rate``, with ``capital_cost`` left
     blank - PyPSA annuitises it. Raises ``ValueError`` if the anchor bus is unknown, or an extendable
     conversion is asked for without a ``discount_rate`` (PyPSA refuses an overnight_cost without one).
 
@@ -207,7 +205,7 @@ def build_conversion_fragment(
         link["efficiency2"] = template.get("efficiency2") or 0
     if extendable:
         link["p_nom_extendable"] = True
-        link.update(fields.cost({"fom": template.get("fomPct") or 0.0}, float(discount_rate), template["capitalCost"] * per_input, horizon_years(model)))
+        link.update(fields.cost({"fom": template.get("fomPct") or 0.0}, float(discount_rate), template["capitalCost"] * per_input))
     else:
         link["p_nom"] = p_nom if per_input == 1.0 else round(p_nom / per_input, 6)
     if template.get("marginalCost"):

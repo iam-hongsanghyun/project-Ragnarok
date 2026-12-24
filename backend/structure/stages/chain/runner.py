@@ -119,7 +119,7 @@ def _check_choices(model: dict[str, Any], options: dict[str, Any], *, sizes: boo
     """A 400 when retirement or the capacity market cannot be decided in this chain. ``sizes``: it has an LT stage; ``target``: it builds to a reliability target."""
     if retirement.is_on(options):
         try:
-            retirement_units.check(model, options, sizes=sizes)
+            retirement_units.check(options, sizes=sizes)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=f"Retirement: {exc}") from None
     try:

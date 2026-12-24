@@ -13,7 +13,6 @@ import re
 from typing import Any
 
 from backend.app.session import fragment_merge
-from backend.run.engine.network.cost_basis import horizon_years
 
 from . import technologies as tech
 from . import types
@@ -115,12 +114,8 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
                 row.update(shared)
     technologies: dict[str, list[str]] = {k.data_file: [] for k in types.all_types().values()}
     technologies[kind.data_file] = extra.pop("technologies", [])
-    years = horizon_years(model)
-    if any(r.get("fom_cost") for rows in ctx.sheets.values() for r in rows if isinstance(r, dict)):
-        ctx.warnings.append(f"fom_cost is written per modelled HORIZON, as PyPSA charges it: fixed O&M per year x {years:g} years "
-                            "(the workbook's snapshots). Re-apply the plant after changing the snapshots to refresh it.")
     registry = {
-        "horizonYears": years, "version": SPEC_VERSION, "plantId": pid, "type": type_id, "label": f"{kind.label} {pid}", "bus": str(bus),
+        "version": SPEC_VERSION, "plantId": pid, "type": type_id, "label": f"{kind.label} {pid}", "bus": str(bus),
         "spec": spec, "extendable": bool(spec.get("extendable")), "discountRate": r, "components": list(ctx.components), **extra,
     }
     ctx.sheets[REGISTRY_SHEET].append(registry_row(registry))

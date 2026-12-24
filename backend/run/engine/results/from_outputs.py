@@ -210,7 +210,7 @@ def derive_imported_result(
 
     # Installed capacity uses the solved p_nom_opt (== p_nom for non-extendable
     # units); the injected load_shedding_ backstop is excluded. Mirrors the
-    # solve path in results/__init__.py.
+    # solve path in run/engine/results/__init__.py.
     _gen_installed = installed_capacity_series(network.generators)
     _real_gen = ~shedding_mask(network.generators).to_numpy()
     generator_capacity = float(_gen_installed[_real_gen].sum())
@@ -299,7 +299,7 @@ def derive_imported_result(
 
     # Loading is against the SOLVED rating (p_nom_opt / s_nom_opt) when the
     # stored outputs carry one > 0, falling back to the input nameplate —
-    # mirrors the solve path in results/__init__.py.
+    # mirrors the solve path in run/engine/results/__init__.py.
     def _rating(static_df: pd.DataFrame, name: str, nominal_attr: str) -> float:
         opt_attr = f"{nominal_attr}_opt"
         if opt_attr in static_df.columns:

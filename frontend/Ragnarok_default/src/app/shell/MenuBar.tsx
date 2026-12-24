@@ -1,14 +1,15 @@
 /**
- * The view switches in the top bar: one menu per area (`AreaMenus`), and the entries of single views (`SingleViews`).
+ * The view switches in the top bar: one menu per part (`PartMenus`), and the entries at the right (`SingleViews`).
  *
- * Works like a desktop menu bar. The open area shows its current view beside its name, so the user sees where they
+ * Works like a desktop menu bar. The open part shows its current function beside its name, so the user sees where they
  * are with every menu closed. Which menu is open is known only here; the views do not render again when one opens.
  */
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { WorkspaceTab } from 'app/types';
 import { PopupMenu, type InitialFocus, type MenuEntry } from './PopupMenu';
 import { usePointedView } from './pointedView';
-import type { Area, AreaId, ViewEntry } from './tabs/areas';
+import type { PartId } from './tabs/parts';
+import type { Part, ViewEntry } from './tabs/viewsOnOffer';
 
 export interface ValidationResult {
   valid: boolean;
@@ -23,11 +24,15 @@ interface Badges {
   pluginCount: number;
 }
 
-const tourName = (view: string) => `nav-${view.toLowerCase()}`;
+/** A view keeps the name it had; a page of sections is named after its folder: `nav-history`, `nav-policy-carbon`. */
+const navName = (tab: WorkspaceTab) => tab.toLowerCase().replace(/\//g, '-');
+const navNames = (views: readonly ViewEntry[]) => views.flatMap((v) => v.tabs.map(navName));
+const tourName = (v: ViewEntry) => (v.tabs.length > 0 ? `nav-${navName(v.tabs[0])}` : `nav-${navName(v.id)}`);
+const holds = (v: ViewEntry, tab: WorkspaceTab) => v.tabs.includes(tab);
 
 /** ✓ when the last validation passed, else the number of errors and warnings; the plug-in count on Plugins. */
-function badgeOf(view: string, { validateResult, pluginCount }: Badges): React.ReactNode {
-  if (view === 'Analytics' && validateResult) {
+function badgeOf({ id }: ViewEntry, { validateResult, pluginCount }: Badges): React.ReactNode {
+  if (id === 'results/analytics' && validateResult) {
     const count = validateResult.errors.length + validateResult.warnings.length;
     const text = validateResult.valid ? 'The model passed the last validation' : `Validation: ${count} errors and warnings`;
     return (
@@ -36,58 +41,58 @@ function badgeOf(view: string, { validateResult, pluginCount }: Badges): React.R
       </span>
     );
   }
-  if (view === 'Plugins' && pluginCount > 0) {
+  if (id === 'plugins' && pluginCount > 0) {
     return <span className="nav-badge is-ok" title={`${pluginCount} installed`}>{pluginCount}</span>;
   }
   return null;
 }
 
-interface AreaMenusProps extends Badges {
-  areas: Area[];
+interface PartMenusProps extends Badges {
+  parts: Part[];
   tab: WorkspaceTab;
-  onTabChange: (t: WorkspaceTab) => void;
+  onOpen: (entry: ViewEntry) => void;
 }
 
-export function AreaMenus({ areas, tab, onTabChange, ...badges }: AreaMenusProps) {
-  const [open, setOpen] = useState<{ id: AreaId; focus: InitialFocus } | null>(null);
+export function PartMenus({ parts, tab, onOpen, ...badges }: PartMenusProps) {
+  const [open, setOpen] = useState<{ id: PartId; focus: InitialFocus } | null>(null);
   /** The button the Tab key reaches. */
-  const [reached, setReached] = useState<AreaId | null>(null);
-  const buttons = useRef(new Map<AreaId, HTMLButtonElement>());
+  const [reached, setReached] = useState<PartId | null>(null);
+  const buttons = useRef(new Map<PartId, HTMLButtonElement>());
   const menuId = useId();
   const pointed = usePointedView();
 
-  const active = areas.find((a) => a.views.some((v) => v.id === tab)) ?? null;
-  const pointedArea = pointed ? areas.find((a) => a.views.some((v) => v.id.toLowerCase() === pointed)) ?? null : null;
-  const pointedId = pointedArea?.id ?? null;
+  const active = parts.find((a) => a.views.some((v) => holds(v, tab))) ?? null;
+  const pointedPart = pointed ? parts.find((a) => navNames(a.views).includes(pointed)) ?? null : null;
+  const pointedId = pointedPart?.id ?? null;
   useEffect(() => {
     if (!pointedId) return undefined;
     setOpen({ id: pointedId, focus: 'none' });
     return () => setOpen(null);
-    // `pointed` too: the next step may point at another view of the same area after the user closed the menu.
+    // `pointed` too: the next step may point at another view of the same part after the user closed the menu.
   }, [pointedId, pointed]);
 
-  const hasMenu = (a: Area) => a.views.length > 1;
-  const openArea = open ? areas.find((a) => a.id === open.id) ?? null : null;
-  const anchor = openArea ? buttons.current.get(openArea.id) : undefined;
-  const tabStop = areas.some((a) => a.id === reached) ? reached : areas[0]?.id;
+  const hasMenu = (a: Part) => a.views.length > 1;
+  const openPart = open ? parts.find((a) => a.id === open.id) ?? null : null;
+  const anchor = openPart ? buttons.current.get(openPart.id) : undefined;
+  const tabStop = parts.some((a) => a.id === reached) ? reached : parts[0]?.id;
 
-  const activate = (a: Area, focus: InitialFocus) => {
-    if (!hasMenu(a)) { setOpen(null); onTabChange(a.views[0].id as WorkspaceTab); }
+  const activate = (a: Part, focus: InitialFocus) => {
+    if (!hasMenu(a)) { setOpen(null); onOpen(a.views[0]); }
     else if (open?.id === a.id && focus === 'none') setOpen(null);
     else setOpen({ id: a.id, focus });
   };
   /** Move to a neighbour; an open menu moves along. */
-  const step = (from: AreaId, to: number | 'first' | 'last') => {
-    const last = areas.length - 1;
-    const at = areas.findIndex((a) => a.id === from);
-    const index = to === 'first' ? 0 : to === 'last' ? last : (at + to + areas.length) % areas.length;
-    const next = areas[index];
+  const step = (from: PartId, to: number | 'first' | 'last') => {
+    const last = parts.length - 1;
+    const at = parts.findIndex((a) => a.id === from);
+    const index = to === 'first' ? 0 : to === 'last' ? last : (at + to + parts.length) % parts.length;
+    const next = parts[index];
     setReached(next.id);
     buttons.current.get(next.id)?.focus();
     if (open) setOpen({ id: next.id, focus: 'first' });
   };
 
-  const onKeyDown = (a: Area) => (e: React.KeyboardEvent) => {
+  const onKeyDown = (a: Part) => (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowRight') step(a.id, 1);
     else if (e.key === 'ArrowLeft') step(a.id, -1);
     else if (e.key === 'Home') step(a.id, 'first');
@@ -100,24 +105,24 @@ export function AreaMenus({ areas, tab, onTabChange, ...badges }: AreaMenusProps
     e.stopPropagation();
   };
 
-  const entries = (a: Area): MenuEntry[] => a.views.map((v) => ({
+  const entries = (a: Part): MenuEntry[] => a.views.map((v) => ({
     id: v.id,
     label: v.label,
     hint: v.hint,
     icon: v.icon,
-    badge: badgeOf(v.id, badges),
-    current: v.id === tab,
-    tourId: tourName(v.id),
-    onSelect: () => onTabChange(v.id as WorkspaceTab),
+    badge: badgeOf(v, badges),
+    current: holds(v, tab),
+    tourId: tourName(v),
+    onSelect: () => onOpen(v),
   }));
 
   return (
     <nav className="menubar" aria-label="Views" data-tour="areas">
-      <div role="menubar" aria-label="Areas" className="menubar-row">
-        {areas.map((a) => {
+      <div role="menubar" aria-label="Parts" className="menubar-row">
+        {parts.map((a) => {
           const isActive = a.id === active?.id;
-          const view = isActive ? a.views.find((v) => v.id === tab) : undefined;
-          const expanded = openArea?.id === a.id && hasMenu(a);
+          const view = isActive ? a.views.find((v) => holds(v, tab)) : undefined;
+          const expanded = openPart?.id === a.id && hasMenu(a);
           return (
             <button
               key={a.id}
@@ -127,7 +132,7 @@ export function AreaMenus({ areas, tab, onTabChange, ...badges }: AreaMenusProps
               className={`nav-entry${isActive ? ' is-active' : ''}${expanded ? ' is-open' : ''}`}
               tabIndex={a.id === tabStop ? 0 : -1}
               data-tour={`area-${a.id}`}
-              data-nav-views={a.views.map((v) => v.id.toLowerCase()).join(' ')}
+              data-nav-views={navNames(a.views).join(' ')}
               aria-haspopup={hasMenu(a) ? 'menu' : undefined}
               aria-expanded={hasMenu(a) ? expanded : undefined}
               aria-controls={expanded ? menuId : undefined}
@@ -142,21 +147,21 @@ export function AreaMenus({ areas, tab, onTabChange, ...badges }: AreaMenusProps
               onKeyDown={onKeyDown(a)}
             >
               <span className="nav-entry-name">{a.label}{view && <span className="nav-entry-view">: {view.label}</span>}</span>
-              {a.views.map((v) => <React.Fragment key={v.id}>{badgeOf(v.id, badges)}</React.Fragment>)}
+              {a.views.map((v) => <React.Fragment key={v.id}>{badgeOf(v, badges)}</React.Fragment>)}
             </button>
           );
         })}
       </div>
-      {openArea && anchor && hasMenu(openArea) && (
+      {openPart && anchor && hasMenu(openPart) && (
         <PopupMenu
-          key={openArea.id}
+          key={openPart.id}
           id={menuId}
           anchor={anchor}
-          label={openArea.label}
-          entries={entries(openArea)}
+          label={openPart.label}
+          entries={entries(openPart)}
           focus={open?.focus ?? 'none'}
-          held={openArea.id === pointedId}
-          onStep={(direction) => step(openArea.id, direction)}
+          held={openPart.id === pointedId}
+          onStep={(direction) => step(openPart.id, direction)}
           onClose={(returnFocus) => {
             setOpen(null);
             if (returnFocus) anchor.focus();
@@ -168,10 +173,10 @@ export function AreaMenus({ areas, tab, onTabChange, ...badges }: AreaMenusProps
 }
 
 /** The views with an entry of their own: Training, Plugins and Settings. */
-export function SingleViews({ views, tab, onTabChange, ...badges }: Badges & {
+export function SingleViews({ views, tab, onOpen, ...badges }: Badges & {
   views: ViewEntry[];
   tab: WorkspaceTab;
-  onTabChange: (t: WorkspaceTab) => void;
+  onOpen: (entry: ViewEntry) => void;
 }) {
   return (
     <nav className="menubar" aria-label="Training, plugins and settings">
@@ -179,16 +184,16 @@ export function SingleViews({ views, tab, onTabChange, ...badges }: Badges & {
         <button
           key={v.id}
           type="button"
-          className={`nav-entry nav-entry--single${tab === v.id ? ' is-active' : ''}`}
-          data-tour={tourName(v.id)}
+          className={`nav-entry nav-entry--single${holds(v, tab) ? ' is-active' : ''}`}
+          data-tour={tourName(v)}
           title={`${v.label}: ${v.hint}`}
           aria-label={v.label}
-          aria-current={tab === v.id ? 'page' : undefined}
-          onClick={() => onTabChange(v.id as WorkspaceTab)}
+          aria-current={holds(v, tab) ? 'page' : undefined}
+          onClick={() => onOpen(v)}
         >
           <span className="nav-entry-icon">{v.icon}</span>
           <span className="nav-entry-name">{v.label}</span>
-          {badgeOf(v.id, badges)}
+          {badgeOf(v, badges)}
         </button>
       ))}
     </nav>

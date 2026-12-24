@@ -277,6 +277,13 @@ def test_lt_alone_shows_the_loans_of_each_year_and_books_only_what_does_not_need
     assert (fleet[2030, "wind_n"], fleet[2031, "wind_n"], fleet[2030, "gas2"], fleet[2031, "gas2"]) == ("building", "running", "running", "retired")
     paid = {r["reason"] for r in store.page("ledger", 0, 1000)["rows"]}
     assert {"interest", "principal"} <= paid and not paid & {"energy", "tariff", "sale"}
+    # gas2 closes in 2031, the year stated with the fleet: a row of its own, an entry of the ledger, and a line of the statement of that year only.
+    gone = store.page("retirements", 0, 10)["rows"]
+    assert [(r["time"], r["asset"], r["actor"], r["mw"], r["rule"]) for r in gone] == [(2031, "gas2", "GenA", 100, "stated")]
+    entry = store.page("ledger", 0, 10, {"reason": "retirement_stated"})["rows"]
+    assert [(r["time"], r["subject"], r["amount"], r["quantity"]) for r in entry] == [("2031", "gas2", 0, gone[0]["fixed_cost_ends"])]
+    assert [r["asset"] for r in read_statement("r", 2031, "GenA")["retired"]] == ["gas2"] and not read_statement("r", 2031, "GenB")["retired"]
+    assert not read_statement("r", 2030)["retired"] and "retirement_stated" not in read_statement("r", 2031)["actors"][0]["paid"]
 
 
 def _expects(price: float, asked: list[int]) -> Any:

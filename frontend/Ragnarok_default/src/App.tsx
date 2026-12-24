@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import 'react-calendar/dist/Calendar.css';
 import { useFrontendPlugins } from 'plugins/frontendPlugins';
@@ -12,7 +12,6 @@ import { useSessionRestore } from 'app/session/useSessionRestore';
 import { useWorkingModel } from 'app/session/useWorkingModel';
 import { reloadPage } from 'app/project_settings/logic/reload';
 import { SettingProblemsBanner } from 'settings/SettingProblems';
-import { SettingsView } from 'features/core/settings/SettingsView';
 import { useSettings } from 'settings/useSettings';
 import { ForgeView } from 'tools/forge/ForgeView';
 import { useForgeActions } from 'tools/forge/useForgeActions';
@@ -21,6 +20,7 @@ import { useImportedFragments } from 'tools/data/useImportedFragments';
 import { MasterModelDialog } from 'tools/master/MasterModelDialog';
 import { useWorkingModelIssues } from 'model/check/useWorkingModelIssues';
 import { CompositeEditModal } from 'app/composites/CompositeEditModal';
+import { isCompositesTab } from 'app/composites/menuItem';
 import { CompositesView } from 'app/composites/CompositesView';
 import { CofiringRules } from 'generation/plants/CofiringRules';
 import { P2XRules } from 'demand/p2x/P2XRules';
@@ -66,6 +66,8 @@ import { ToastProvider, useToast } from 'app/components/Toast';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { ErrorBoundary } from 'app/shell/ErrorBoundary';
 import { ExternalModuleHost } from 'app/shell/tabs/external/ExternalModuleHost';
+import { FunctionPage, pageOfTab } from 'app/shell/FunctionPage';
+import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { TopBar } from 'app/shell/TopBar';
 import { useLeaveGuard } from 'app/shell/useLeaveGuard';
 import { useViews } from 'app/shell/useViews';
@@ -83,7 +85,7 @@ function AppInner() {
   const [status, setStatus] = useState('Ready. Open a workbook or import a project.');
   const [runDialogOpen, setRunDialogOpen] = useState(false);
   const views = useViews();
-  const { tab, setTab, externalModules, activeExternalModule, handleSettingsNavigate } = views;
+  const { tab, setTab, externalModules, activeExternalModule, openItem, openFunction } = views;
   const training = useTraining({ setTab, setRunDialogOpen });
   const {
     guide, setGuide, startGuide, completeGuide, trainingActiveId, setTrainingActiveId, trainingProgress, setTrainingProgress, trainingSection,
@@ -136,7 +138,10 @@ function AppInner() {
   const openRun = useOpenRun({ settings, updateSettings, workingModel, runControls, scenarios, shownRun, modelLoad, storedRuns, setStatus, setTab });
   const { resultImportInputRef, handleImportResultXlsx } = openRun;
   const runQueue = useRunQueue({ settings, updateSettings, workingModel, runControls, modelLoad, storedRuns, setTab, setStatus });
-  const { queueJobs, activeQueueJobs, queueCpuCount, refreshQueue } = runQueue;
+  const {
+    queueJobs, activeQueueJobs, queueConcurrency, queueCpuCount, refreshQueue, handleSetQueueConcurrency, handleCancelQueueItem, handleRerunQueueItem,
+    handleImportQueueItem, handleDeleteQueueItem,
+  } = runQueue;
   const runSubmit = useRunSubmit({ settings, workingModel, runControls, scenarios, shownRun, runQueue, setStatus, setRunDialogOpen });
   const { buildExportBody, batchBusy, handleRunBatch, handleRunModel, exportLpBusy, handleExportLp } = runSubmit;
   const workbookFile = useWorkbookFile({ settings, workingModel, scenarios, modelLoad, runSubmit, setStatus });
@@ -165,7 +170,7 @@ function AppInner() {
   const { handleBackendModelBuilt, handleMergeSheets } = usePluginModelActions({ workingModel, scenarios, modelLoad, setTab });
 
   const [physicalRiskSubTab, setPhysicalRiskSubTab] = usePersistedState<PhysicalRiskSubTab>('ui:physical-risk-subtab', 'Assets');
-  // History top-tab sub-navigation: the live run Queue, or the persisted run History.
+  // History sub-navigation: the stored runs, or the journal of edits.
   const [historySubTab, setHistorySubTab] = usePersistedState<HistorySubTab>('ui:history-subtab', 'History');
   // Master-model dialog (Model toolbar → Master…): import a multi-year master
   // and derive a filtered working model from it.
@@ -174,10 +179,214 @@ function AppInner() {
 
   const frontendPlugins = useFrontendPlugins();
 
+  const forge: SectionProps['forge'] = {
+    model,
+    onApplySheets: (partial) => {
+      setModel((prev) => ({ ...prev, ...partial }));
+      requestStaticResync(); // Forge edits static sheets → sync the session
+    },
+    onQueryEditPreview: handleQueryEditPreview,
+    onQueryEditApply: handleQueryEditApply,
+    onClusterPreview: handleClusterPreview,
+    onClusterApply: handleClusterApply,
+    onTemporalPreview: handleTemporalPreview,
+    onTemporalApply: handleTemporalApply,
+    onSetWeightingsFromSpacing: handleSetWeightingsFromSpacing,
+    onReplaceModel: handleReplaceModel,
+    backendRuns,
+    onSessionSync: handleSessionSync,
+    onSessionReload: refreshStaticFromSession,
+    onScaleCarrierCapacity: handleScaleCarrierCapacity,
+    onApplySeasonalRating: handleApplySeasonalRating,
+    onAttachRenewableProfiles: handleAttachRenewableProfiles,
+    onRetargetSnapshots: handleRetargetSnapshots,
+    onForecastSnapshots: handleForecastSnapshots,
+    onDriverForecast: handleDriverForecast,
+    onEvDemand: handleEvDemand,
+    onAttachHydroInflow: handleAttachHydroInflow,
+  };
+  const market: SectionProps['market'] = {
+    model,
+    onEdit: editRows,
+    pollSeconds: settings.queuePollSeconds,
+    onOpenChain: () => setTab('Chain'),
+    onOpenFunction: (id) => (id === 'structure/stages' ? setTab('MarketSim') : openFunction(id)),
+  };
+  const files: SectionProps['files'] = {
+    hasResults: Boolean(results),
+    onOpen: handleOpenWorkbook,
+    onSave: saveWorkbook,
+    onSaveAs: saveAsWorkbook,
+    onImportProject: () => projectImportInputRef.current?.click(),
+    onExportProject: handleExportProject,
+    onExportProjectFile: () => { void handleExportProjectFile(); },
+    onOpenMasterModel: () => setMasterDialogOpen(true),
+    onImportCsvFolder: () => csvFolderImportInputRef.current?.click(),
+    onExportCsvFolder: handleExportCsvFolder,
+    onImportNetcdf: () => netcdfImportInputRef.current?.click(),
+    onExportNetcdf: handleExportNetcdf,
+    onImportHdf5: () => hdf5ImportInputRef.current?.click(),
+    onExportHdf5: handleExportHdf5,
+    onOpenPypsaIo: () => setPypsaIoOpen(true),
+  };
+  const queue: SectionProps['queue'] = {
+    jobs: queueJobs,
+    concurrency: queueConcurrency,
+    cpuCount: queueCpuCount,
+    onSetConcurrency: (n) => void handleSetQueueConcurrency(n),
+    onCancel: handleCancelQueueItem,
+    onRerun: handleRerunQueueItem,
+    onImport: handleImportQueueItem,
+    onDelete: handleDeleteQueueItem,
+  };
+  /** What the sections of every part read and write; the page of a function hands it on. */
+  const sections: SectionProps = {
+    onNavigate: openItem,
+    model,
+    priceSeries: results?.systemPriceSeries ?? null,
+    loadShape: results?.dispatchSeries?.map((p) => p.total ?? 0) ?? null,
+    scenarioCatalog,
+    activeScenarioLabel: activeScenario?.label ?? null,
+    scenarioDirty,
+    onSelectScenario: handleSelectScenario,
+    onCreateScenarioFromCurrent: () => void handleAddScenarioFromConsole(),
+    onDuplicateScenario: handleDuplicateScenario,
+    onUpdateActiveScenarioFromCurrent: handleUpdateActiveScenarioFromCurrent,
+    onDeleteScenario: handleDeleteScenario,
+    onRenameScenario: handleRenameScenario,
+    onScenarioNotesChange: handleScenarioNotesChange,
+    maxConcurrency: queueCpuCount,
+    batchBusy,
+    onScenarioCatalogChange: setScenarioCatalog,
+    onRunBatch: handleRunBatch,
+    onGoToComparison: () => { setTab('Analytics'); setAnalyticsSubTab('Comparison'); },
+    pathwayConfig,
+    onPathwayConfigChange: setPathwayConfig,
+    rollingConfig,
+    onRollingConfigChange: (config) => setRollingConfig(normalizeRollingConfig(config)),
+    samplingConfig,
+    onSamplingConfigChange: (config) => setSamplingConfig(normalizeSamplingConfig(config)),
+    stochasticConfig,
+    onStochasticConfigChange: setStochasticConfig,
+    sclopfConfig,
+    onSclopfConfigChange: setSclopfConfig,
+    dayAheadConfig,
+    onDayAheadConfigChange: setDayAheadConfig,
+    retirementConfig,
+    onRetirementConfigChange: setRetirementConfig,
+    capacityMarketConfig,
+    onCapacityMarketConfigChange: setCapacityMarketConfig,
+    reserveConfig,
+    onReserveConfigChange: setReserveConfig,
+    outageMcConfig,
+    onOutageMcConfigChange: setOutageMcConfig,
+    correlatedSamplingConfig,
+    onCorrelatedSamplingConfigChange: setCorrelatedSamplingConfig,
+    rampConfig,
+    onRampConfigChange: setRampConfig,
+    elccConfig,
+    onElccConfigChange: setElccConfig,
+    convergenceConfig,
+    onConvergenceConfigChange: setConvergenceConfig,
+    lmpDecompositionConfig,
+    onLmpDecompositionConfigChange: setLmpDecompositionConfig,
+    powerFlowConfig,
+    onPowerFlowConfigChange: setPowerFlowConfig,
+    marketSimConfig,
+    onMarketSimConfigChange: setMarketSimConfig,
+    contingencyConfig,
+    onContingencyConfigChange: setContingencyConfig,
+    mgaConfig,
+    onMgaConfigChange: setMgaConfig,
+    merchantConfig,
+    onMerchantConfigChange: setMerchantConfig,
+    bidStrategyConfig,
+    onBidStrategyConfigChange: setBidStrategyConfig,
+    assetSwapConfig,
+    onAssetSwapConfigChange: setAssetSwapConfig,
+    essConfig,
+    onEssConfigChange: setEssConfig,
+    ppaConfig,
+    onPpaConfigChange: setPpaConfig,
+    demandResponseConfig,
+    onDemandResponseConfigChange: setDemandResponseConfig,
+    modelCarriers,
+    modelBuses,
+    merchantOwners,
+    ownerColumn,
+    onOwnerColumnChange: setOwnerColumn,
+    financeConfig,
+    onFinanceConfigChange: setFinanceConfig,
+    maxSnapshots,
+    snapshotStart,
+    snapshotEnd,
+    snapshotWeight,
+    onSnapshotStartChange: setSnapshotStart,
+    onSnapshotEndChange: setSnapshotEnd,
+    onSnapshotWeightChange: setSnapshotWeight,
+    onApplyResolution: handleApplyResolution,
+    onSetWeightingsFromSpacing: handleSetWeightingsFromSpacing,
+    onMakeNonCyclic: handleMakeNonCyclic,
+    onSessionSync: handleSessionSync,
+    onSessionReload: refreshStaticFromSession,
+    carbonPrice,
+    onCarbonPriceChange: setCarbonPrice,
+    carbonPriceSchedule,
+    onCarbonPriceScheduleChange: setCarbonPriceSchedule,
+    carbonLibrary,
+    onCarbonLibraryChange: setCarbonLibrary,
+    carbonCheck,
+    constraints,
+    onConstraintsChange: setConstraints,
+    customDsl,
+    onCustomDslChange: setCustomDsl,
+    appliedConstraints: displayResults?.appliedConstraints,
+    onUpdateRow: updateRowValue,
+    onAddRow: addRow,
+    onDeleteRow: deleteRow,
+    dateFormat: settings.dateFormat,
+    onDateFormatChange: (f) => updateSettings({ dateFormat: f }),
+    currencyCode: settings.currencyCode,
+    currencySymbol: settings.currencySymbol,
+    onCurrencyChange: (code, symbol) => updateSettings({ currencyCode: code, currencySymbol: symbol }),
+    discountRate: settings.discountRate,
+    onDiscountRateChange: (v) => updateSettings({ discountRate: v }),
+    onWorkbookChanged: () => { void refreshStaticFromSession(); },
+    enableLoadShedding: settings.enableLoadShedding,
+    onEnableLoadSheddingChange: (v) => updateSettings({ enableLoadShedding: v }),
+    loadSheddingCost: settings.loadSheddingCost,
+    onLoadSheddingCostChange: (v) => updateSettings({ loadSheddingCost: v }),
+    solverThreads: settings.solverThreads,
+    solverType: settings.solverType,
+    solveAcceptance: settings.solveAcceptance,
+    objectiveAutoScale: settings.objectiveAutoScale,
+    backend: settings.backend,
+    onBackendChange: (v) => updateSettings({ backend: v }),
+    advancedSolve: settings.advancedSolve,
+    onAdvancedSolveChange: (v) => updateSettings({ advancedSolve: v }),
+    limits: settings.limits,
+    onLimitsChange: (v) => updateSettings({ limits: v }),
+    queuePollSeconds: settings.queuePollSeconds,
+    onSolverThreadsChange: (v) => updateSettings({ solverThreads: v }),
+    onSolverTypeChange: (v) => updateSettings({ solverType: v }),
+    onSolveAcceptanceChange: (v) => updateSettings({ solveAcceptance: v }),
+    onObjectiveAutoScaleChange: (v) => updateSettings({ objectiveAutoScale: v }),
+    onQueuePollSecondsChange: (v) => updateSettings({ queuePollSeconds: v }),
+    externalModules,
+    onCarrierColorChange: (rowIndex, color) => updateRowValue('carriers', rowIndex, 'color', color),
+    onCarrierReorder: (fromIndex, toIndex) => reorderRow('carriers', fromIndex, toIndex),
+    lineCount: model.lines.length,
+    transformerCount: model.transformers.length,
+    forge,
+    market,
+    files,
+    queue,
+  };
+
   return (
     <div className="studio-shell">
-      {!settingsPendingReload && tab !== 'Settings' && tab !== 'Market' && tab !== 'PostAnalysis' && (
-        <SettingProblemsBanner onOpen={handleSettingsNavigate} />
+      {!settingsPendingReload && !pageOfTab(tab) && (
+        <SettingProblemsBanner onOpen={openItem} />
       )}
       {settingsPendingReload && (
         <div className="settings-reload-banner" role="status">
@@ -205,157 +414,15 @@ function AppInner() {
         sendingModel={modelPushesInFlight > 0}
         onClear={() => void handleClearModel()}
         onClearCache={() => void handleClearCache()}
-        onOpenQueue={() => { setTab('History'); setHistorySubTab('Queue'); }}
+        onOpenQueue={() => openItem('queue')}
+        onAction={(action) => { if (action === 'masterModel') setMasterDialogOpen(true); }}
         onRun={() => setRunDialogOpen(true)}
       />
 
       <div className="workspace-body">
         <div className="workspace-main">
 
-          {/* ── Settings tab ── */}
-          {(tab === 'Settings' || tab === 'Market' || tab === 'PostAnalysis') && (
-            <SettingsView
-              key={tab === 'Market' ? 'market' : tab === 'PostAnalysis' ? 'analysis' : 'settings'}
-              variant={tab === 'Market' ? 'market' : tab === 'PostAnalysis' ? 'analysis' : 'settings'}
-              onNavigateExternal={handleSettingsNavigate}
-              model={model}
-              priceSeries={results?.systemPriceSeries ?? null}
-              loadShape={results?.dispatchSeries?.map((p) => p.total ?? 0) ?? null}
-              scenarioCatalog={scenarioCatalog}
-              activeScenarioLabel={activeScenario?.label ?? null}
-              scenarioDirty={scenarioDirty}
-              onSelectScenario={handleSelectScenario}
-              onCreateScenarioFromCurrent={() => void handleAddScenarioFromConsole()}
-              onDuplicateScenario={handleDuplicateScenario}
-              onUpdateActiveScenarioFromCurrent={handleUpdateActiveScenarioFromCurrent}
-              onDeleteScenario={handleDeleteScenario}
-              onRenameScenario={handleRenameScenario}
-              onScenarioNotesChange={handleScenarioNotesChange}
-              maxConcurrency={queueCpuCount}
-              batchBusy={batchBusy}
-              onScenarioCatalogChange={setScenarioCatalog}
-              onRunBatch={handleRunBatch}
-              onGoToComparison={() => { setTab('Analytics'); setAnalyticsSubTab('Comparison'); }}
-              pathwayConfig={pathwayConfig}
-              onPathwayConfigChange={setPathwayConfig}
-              rollingConfig={rollingConfig}
-              onRollingConfigChange={(config) => setRollingConfig(normalizeRollingConfig(config))}
-              samplingConfig={samplingConfig}
-              onSamplingConfigChange={(config) => setSamplingConfig(normalizeSamplingConfig(config))}
-              stochasticConfig={stochasticConfig}
-              onStochasticConfigChange={setStochasticConfig}
-              sclopfConfig={sclopfConfig}
-              onSclopfConfigChange={setSclopfConfig}
-              dayAheadConfig={dayAheadConfig}
-              onDayAheadConfigChange={setDayAheadConfig}
-              retirementConfig={retirementConfig}
-              onRetirementConfigChange={setRetirementConfig}
-              capacityMarketConfig={capacityMarketConfig}
-              onCapacityMarketConfigChange={setCapacityMarketConfig}
-              reserveConfig={reserveConfig}
-              onReserveConfigChange={setReserveConfig}
-              outageMcConfig={outageMcConfig}
-              onOutageMcConfigChange={setOutageMcConfig}
-              correlatedSamplingConfig={correlatedSamplingConfig}
-              onCorrelatedSamplingConfigChange={setCorrelatedSamplingConfig}
-              rampConfig={rampConfig}
-              onRampConfigChange={setRampConfig}
-              elccConfig={elccConfig}
-              onElccConfigChange={setElccConfig}
-              convergenceConfig={convergenceConfig}
-              onConvergenceConfigChange={setConvergenceConfig}
-              lmpDecompositionConfig={lmpDecompositionConfig}
-              onLmpDecompositionConfigChange={setLmpDecompositionConfig}
-              powerFlowConfig={powerFlowConfig}
-              onPowerFlowConfigChange={setPowerFlowConfig}
-              marketSimConfig={marketSimConfig}
-              onMarketSimConfigChange={setMarketSimConfig}
-              contingencyConfig={contingencyConfig}
-              onContingencyConfigChange={setContingencyConfig}
-              mgaConfig={mgaConfig}
-              onMgaConfigChange={setMgaConfig}
-              merchantConfig={merchantConfig}
-              onMerchantConfigChange={setMerchantConfig}
-              bidStrategyConfig={bidStrategyConfig}
-              onBidStrategyConfigChange={setBidStrategyConfig}
-              assetSwapConfig={assetSwapConfig}
-              onAssetSwapConfigChange={setAssetSwapConfig}
-              essConfig={essConfig}
-              onEssConfigChange={setEssConfig}
-              ppaConfig={ppaConfig}
-              onPpaConfigChange={setPpaConfig}
-              demandResponseConfig={demandResponseConfig}
-              onDemandResponseConfigChange={setDemandResponseConfig}
-              modelCarriers={modelCarriers}
-              modelBuses={modelBuses}
-              merchantOwners={merchantOwners}
-              ownerColumn={ownerColumn}
-              onOwnerColumnChange={setOwnerColumn}
-              financeConfig={financeConfig}
-              onFinanceConfigChange={setFinanceConfig}
-              maxSnapshots={maxSnapshots}
-              snapshotStart={snapshotStart}
-              snapshotEnd={snapshotEnd}
-              snapshotWeight={snapshotWeight}
-              onSnapshotStartChange={setSnapshotStart}
-              onSnapshotEndChange={setSnapshotEnd}
-              onSnapshotWeightChange={setSnapshotWeight}
-              onApplyResolution={handleApplyResolution}
-              onSetWeightingsFromSpacing={handleSetWeightingsFromSpacing}
-              onMakeNonCyclic={handleMakeNonCyclic}
-              onSessionSync={handleSessionSync}
-              onSessionReload={refreshStaticFromSession}
-              carbonPrice={carbonPrice}
-              onCarbonPriceChange={setCarbonPrice}
-              carbonPriceSchedule={carbonPriceSchedule}
-              onCarbonPriceScheduleChange={setCarbonPriceSchedule}
-              carbonLibrary={carbonLibrary}
-              onCarbonLibraryChange={setCarbonLibrary}
-              carbonCheck={carbonCheck}
-              constraints={constraints}
-              onConstraintsChange={setConstraints}
-              customDsl={customDsl}
-              onCustomDslChange={setCustomDsl}
-              appliedConstraints={displayResults?.appliedConstraints}
-              onUpdateRow={updateRowValue}
-              onAddRow={addRow}
-              onDeleteRow={deleteRow}
-              dateFormat={settings.dateFormat}
-              onDateFormatChange={(f) => updateSettings({ dateFormat: f })}
-              currencyCode={settings.currencyCode}
-              currencySymbol={settings.currencySymbol}
-              onCurrencyChange={(code, symbol) => updateSettings({ currencyCode: code, currencySymbol: symbol })}
-              discountRate={settings.discountRate}
-              onDiscountRateChange={(v) => updateSettings({ discountRate: v })}
-              onWorkbookChanged={() => { void refreshStaticFromSession(); }}
-              enableLoadShedding={settings.enableLoadShedding}
-              onEnableLoadSheddingChange={(v) => updateSettings({ enableLoadShedding: v })}
-              loadSheddingCost={settings.loadSheddingCost}
-              onLoadSheddingCostChange={(v) => updateSettings({ loadSheddingCost: v })}
-              solverThreads={settings.solverThreads}
-              solverType={settings.solverType}
-              solveAcceptance={settings.solveAcceptance}
-              objectiveAutoScale={settings.objectiveAutoScale}
-              backend={settings.backend}
-              onBackendChange={(v) => updateSettings({ backend: v })}
-              advancedSolve={settings.advancedSolve}
-              onAdvancedSolveChange={(v) => updateSettings({ advancedSolve: v })}
-              limits={settings.limits}
-              onLimitsChange={(v) => updateSettings({ limits: v })}
-              queuePollSeconds={settings.queuePollSeconds}
-              onSolverThreadsChange={(v) => updateSettings({ solverThreads: v })}
-              onSolverTypeChange={(v) => updateSettings({ solverType: v })}
-              onSolveAcceptanceChange={(v) => updateSettings({ solveAcceptance: v })}
-              onObjectiveAutoScaleChange={(v) => updateSettings({ objectiveAutoScale: v })}
-              onQueuePollSecondsChange={(v) => updateSettings({ queuePollSeconds: v })}
-              externalModules={externalModules}
-              onCarrierColorChange={(rowIndex, color) => updateRowValue('carriers', rowIndex, 'color', color)}
-              onCarrierReorder={(fromIndex, toIndex) => reorderRow('carriers', fromIndex, toIndex)}
-              lineCount={model.lines.length}
-              transformerCount={model.transformers.length}
-            />
-          )}
-
+          <FunctionPage views={views} sections={sections}>
           {tab === 'Build' && (
             <BuildView
               model={model}
@@ -373,7 +440,7 @@ function AppInner() {
               currencySymbol={settings.currencySymbol}
               dateFormat={settings.dateFormat}
               onOpenRunSetup={() => { setDryRun(false); setRunDialogOpen(true); }}
-              onOpenConstraintsWorkspace={() => handleSettingsNavigate('constraints')}
+              onOpenConstraintsWorkspace={() => openItem('constraints')}
               onSessionSync={handleSessionSync}
               onApplyConversion={handleApplyConversion}
               onOpenComposites={(plantId) => { setCompositeFocus(plantId ?? null); setTab('Composites'); }}
@@ -409,22 +476,7 @@ function AppInner() {
               currencySymbol={settings.currencySymbol}
               dateFormat={settings.dateFormat}
               seriesSheetCounts={sessionSeriesCounts}
-              
-              hasResults={Boolean(results)}
-              onOpen={handleOpenWorkbook}
-              onSave={saveWorkbook}
-              onSaveAs={saveAsWorkbook}
-              onImportProject={() => projectImportInputRef.current?.click()}
-              onExportProject={handleExportProject}
-              onExportProjectFile={() => { void handleExportProjectFile(); }}
-              onOpenMasterModel={() => setMasterDialogOpen(true)}
-              onImportCsvFolder={() => csvFolderImportInputRef.current?.click()}
-              onExportCsvFolder={handleExportCsvFolder}
-              onImportNetcdf={() => netcdfImportInputRef.current?.click()}
-              onExportNetcdf={handleExportNetcdf}
-              onImportHdf5={() => hdf5ImportInputRef.current?.click()}
-              onExportHdf5={handleExportHdf5}
-              onOpenPypsaIo={() => setPypsaIoOpen(true)}
+              {...files}
             />
           )}
 
@@ -447,34 +499,7 @@ function AppInner() {
             />
           )}
 
-          {tab === 'Forge' && (
-            <ForgeView
-              model={model}
-              onApplySheets={(partial) => {
-                setModel((prev) => ({ ...prev, ...partial }));
-                requestStaticResync(); // Forge edits static sheets → sync the session
-              }}
-              onQueryEditPreview={handleQueryEditPreview}
-              onQueryEditApply={handleQueryEditApply}
-              onClusterPreview={handleClusterPreview}
-              onClusterApply={handleClusterApply}
-              onTemporalPreview={handleTemporalPreview}
-              onTemporalApply={handleTemporalApply}
-              onSetWeightingsFromSpacing={handleSetWeightingsFromSpacing}
-              onReplaceModel={handleReplaceModel}
-              backendRuns={backendRuns}
-              onSessionSync={handleSessionSync}
-              onSessionReload={refreshStaticFromSession}
-              onScaleCarrierCapacity={handleScaleCarrierCapacity}
-              onApplySeasonalRating={handleApplySeasonalRating}
-              onAttachRenewableProfiles={handleAttachRenewableProfiles}
-              onRetargetSnapshots={handleRetargetSnapshots}
-              onForecastSnapshots={handleForecastSnapshots}
-              onDriverForecast={handleDriverForecast}
-              onEvDemand={handleEvDemand}
-              onAttachHydroInflow={handleAttachHydroInflow}
-            />
-          )}
+          {tab === 'Forge' && <ForgeView {...forge} />}
 
           {tab === 'Analytics' && (
             <AnalyticsView
@@ -544,7 +569,7 @@ function AppInner() {
             />
           )}
 
-          {tab === 'Composites' && (
+          {isCompositesTab(tab) && (
             <CompositesView
               model={model}
               discountRate={settings.discountRate}
@@ -571,13 +596,12 @@ function AppInner() {
             />
           )}
 
-          {tab === 'MarketSim' && <MarketSimView model={model} onEdit={editRows} pollSeconds={settings.queuePollSeconds} onOpenChain={() => setTab('Chain')} />}
+          {tab === 'MarketSim' && <MarketSimView {...market} />}
 
           {tab === 'History' && (
             <HistoryTab
               subTab={historySubTab}
               onSubTabChange={setHistorySubTab}
-              runQueue={runQueue}
               storedRuns={storedRuns}
               openRun={openRun}
               onSessionChanged={reloadSessionModel}
@@ -625,6 +649,7 @@ function AppInner() {
               onLoadExample={(id) => handleLoadExample(id, { stayOnTab: true })}
             />
           )}
+          </FunctionPage>
         </div>
       </div>
 

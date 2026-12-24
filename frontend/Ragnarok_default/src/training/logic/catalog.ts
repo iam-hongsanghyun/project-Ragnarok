@@ -19,7 +19,7 @@
  *   • Every step ends with `verify` — observable facts, so the learner can tell
  *     a working step from a step that silently did nothing.
  *   • Field addresses use the UI's own vocabulary: `generators.p_nom` for a
- *     sheet column, `Settings → Solver → Threads` for a control.
+ *     sheet column, `Run → Queue → Solver → Threads` for a control.
  *   • `tab` must be the view the step actually happens in — it drives the
  *     "Open <view>" button, the only thing a tutorial is allowed to do to the
  *     app.

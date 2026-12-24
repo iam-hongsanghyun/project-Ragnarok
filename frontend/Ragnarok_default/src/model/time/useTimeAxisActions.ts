@@ -29,7 +29,7 @@ export function useTimeAxisActions({
   const { resetForNewModel, refreshStaticFromSession } = modelLoad;
 
   // Run dialog / Settings → Window "resolution": a VISIBLE transform of the workbook, not a run-time stride. It calls the
-  // same temporal resample as Forge → Temporal, which writes the reduced snapshots, the weightings and the block-mean
+  // same temporal resample as Model → Time → Temporal clustering, which writes the reduced snapshots, the weightings and the block-mean
   // series into the working model (the user sees them in the sheets).
   const handleApplyResolution = useCallback(
     async (hours: number) => {

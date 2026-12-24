@@ -133,6 +133,11 @@ def merged(key: str, stored: Any, stated: dict[str, Any]) -> dict[str, Any]:
     for part in ("auction", "strategic") if key == "marketSimConfig" else ():
         if stated.get(part):
             block[part] = {**(before.get(part) or {}), **stated[part]}
+    if key == "retirementConfig" and isinstance(stated.get("parts"), dict):  # part by part and field by field; null takes a field, or a part, back to the common value
+        own = dict(before.get("parts") or {})
+        for name, fields in stated["parts"].items():
+            own[name] = {k: v for k, v in {**(own.get(name) or {}), **(fields or {})}.items() if v is not None and fields is not None}
+        block["parts"] = {k: v for k, v in own.items() if v}
     if key == "pathwayConfig":
         # The run reads either field as "on", so the one that was not stated follows the other.
         if "enabled" not in stated and "planningMode" in stated:

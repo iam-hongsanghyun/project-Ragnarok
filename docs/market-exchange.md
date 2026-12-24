@@ -360,7 +360,7 @@ The two ways that put an optimisation in the place of the actors' decisions (`ma
 | `mip_gap` | Difference from the optimum allowed for decisions that are 0 or 1, such as retirement (0-1). 0 if not stated |
 | `curtailed_carriers` | Carriers whose curtailment is counted, separated by commas. Not counted if not stated |
 
-Where `RAGNAROK_SimMarket` has `shortage_value` (currency/MWh), demand can be left unserved at that value; without it all demand must be met. The money saved by a retirement is `retirement_fixed_cost` of the generator table, or `fom_cost` where that is not there. A generator with `can_retire` false is not retired.
+Where `RAGNAROK_SimMarket` has `shortage_value` (currency/MWh), demand can be left unserved at that value; without it all demand must be met. The money saved by a retirement is `fom_cost` of the generator table (the older `retirement_fixed_cost` where that is blank or 0); the ledger books the same cost, and has an entry `retirement_<rule>` when the plant closes (table `retirements`). A generator with `can_retire` false is not retired.
 
 ## 3. Tables
 
@@ -955,6 +955,7 @@ One row: State of one asset now. Key: `asset`
 | `decided_year` | year |  | Year of the decision |
 | `online_year` | year |  | Start-up year |
 | `retire_year` | year |  | Year of retirement. For a decision that was not built, the year in which it ended |
+| `retire_rule` | - |  | Why `retire_year` is set: `economics` (decided by its owner or by the least-cost plan), `age` or `stated`. Blank = read from its row: `age` where `build_year` + `lifetime` is that year, else `stated` |
 | `project` | - |  | Project of `RAGNAROK_SimProjects` that built this asset. When one project is built in parts, the asset names differ. For a line being widened, the name of the line in `lines` or `links`; when it is finished, it is added to the `mw` of that line and this row is removed |
 | `note` | - |  | Year and reason of waiting because of a limit on the total, or the reason why it ended unbuilt. `debt limit: ...`: its owner would owe more than it may, so it has not begun this year |
 
@@ -1413,6 +1414,21 @@ One row: One movement of money. Key: `time`, `payer`, `receiver`, `reason`, `sub
 | `amount` | currency | yes | 0 or more |
 | `quantity` | column unit |  | Quantity it is based on |
 | `unit` | - |  | Unit |
+
+#### `retirements`
+
+One row: One plant that closed in a year. One that never came into service is not here. Key: `time`, `asset`
+
+| Column | Unit | Needed | Meaning |
+|---|---|---|---|
+| `time` | year | yes | Year of closing. The plant is gone from its first day |
+| `asset` | - | yes | Plant |
+| `component` | - | yes | Name of the PyPSA sheet |
+| `actor` | - | yes | Owner |
+| `mw` | MW | yes | Capacity that closed |
+| `rule` | - | yes | `economics` (decided by its owner or by the least-cost plan), `age` (`build_year` + `lifetime` is reached) or `stated` (its `retire_year` was given with the fleet) |
+| `fixed_cost` | currency/MW/yr | yes | Its fixed cost: `fom_cost`, or `fixed_cost` of its project |
+| `fixed_cost_ends` | currency/yr | yes | Fixed cost that ends: `fixed_cost` * `mw`. The same figure is the `quantity` of the entry `retirement_<rule>` in `ledger`, whose `amount` is 0 |
 
 #### `demand`
 

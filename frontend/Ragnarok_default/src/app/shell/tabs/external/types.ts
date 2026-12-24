@@ -1,9 +1,9 @@
 /**
  * External tab-modules — third-party MODULES, not plugins.
  *
- * A module is something big: a whole tab. Built-in modules are compiled in
- * (src/features/<group>/<feature>/manifest.tsx); an EXTERNAL module is a directory (or .zip)
- * the user adds from Settings → External modules. It ships a `tabmodule.json` manifest
+ * A module is something big: a whole tab. Built-in functions are compiled in
+ * (`<part>/<function>/menu.tsx`); an EXTERNAL module is a directory (or .zip)
+ * the user adds from Plugins → External modules. It ships a `tabmodule.json` manifest
  * plus a CommonJS entry file whose exports mount the tab's UI:
  *
  *   // tabmodule.json

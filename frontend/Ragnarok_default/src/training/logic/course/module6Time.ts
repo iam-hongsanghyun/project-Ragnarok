@@ -26,7 +26,7 @@
  * Resolution buttons. The buttons are now the visible Forge temporal Resample
  * (block means, weights written into the workbook), so the first column is what
  * a learner now sees; the second is PyPSA's point sampling, still reachable as
- * Forge -> Temporal -> Downsample and the module's centrepiece: it is not
+ * Model -> Time -> Temporal clustering -> Downsample and the module's centrepiece: it is not
  * monotonic, it changes sign and it does not decay gently. Block means keep the
  * daily totals and only lose the peak, so they always understate. How you coarsen
  * matters as much as how far. Both columns are pinned by
@@ -258,7 +258,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
       + 'Temporal panel takes a CSV. For 8,760 rows there is no other sane route.',
 
       'A faster route if you would rather not type 24 numbers: enter the values at 00:00, 06:00, 12:00, '
-      + '18:00 and 23:00, leave the rest blank, and use Forge → Temporal → Interpolate gaps. You will get '
+      + '18:00 and 23:00, leave the rest blank, and use Model → Time → Temporal clustering → Interpolate gaps. You will get '
       + 'a smoother day than the table below and every lesson in this module still works.',
     ],
     spotlights: [
@@ -540,7 +540,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
     section: SECTION,
     title: 'Coarsen it, and measure the damage',
     tab: 'Analytics',
-    where: 'Settings → Simulation window → Resolution',
+    where: 'Structure → Horizon → Simulation window → Resolution',
     concept: [
       'Resolution is the first lever anyone reaches for when a model is too slow, because it is the '
       + 'easiest: halve the snapshots, halve the solve time. This step measures what it actually costs, '
@@ -556,14 +556,14 @@ export const MODULE_6_TIME: TutorialStep[] = [
       + 'understates the cost. And the error grows with the step, but gently until the step is a large '
       + 'part of the day.',
 
-      'Now coarsen the other way. Forge → Temporal → Downsample keeps every n-th row as it stands '
+      'Now coarsen the other way. Model → Time → Temporal clustering → Downsample keeps every n-th row as it stands '
       + '(PyPSA\'s point sampling) and weights it n. Same model, same steps: +0.96%, -3.24%, +24.94%, '
       + '-39.30%. The error changes sign and jumps, because a 6-hour snapshot that happens to land on '
       + 'the 15:00 hour stands for six hours of that one hour. This is what a run-time stride used to '
       + 'do silently, and it is why block means are the default.',
     ],
     explain: [
-      'Reload this module\'s checkpoint, then Settings → Simulation window (or the Run dialog). The '
+      'Reload this module\'s checkpoint, then Structure → Horizon → Simulation window (or the Run dialog). The '
       + 'Resolution buttons offer 1h to 12h; press 2h. It is a transform of the working workbook, so '
       + 'look at the snapshots sheet: 12 rows, each with weights of 2, and the loads averaged. Run.',
 
@@ -571,7 +571,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
       + 'recording each objective. The pattern across them is the point, and four rows in History are '
       + 'more convincing than being told.',
 
-      'Then repeat 4h and 6h with Forge → Temporal → Downsample and compare. Look at what 6-hourly point '
+      'Then repeat 4h and 6h with Model → Time → Temporal clustering → Downsample and compare. Look at what 6-hourly point '
       + 'sampling did to the dispatch: it kept one arbitrary hour of each block, so the evening peak is '
       + 'either missing or counted for six hours.',
 
@@ -580,8 +580,9 @@ export const MODULE_6_TIME: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '[data-tour="nav-settings"]',
+        selector: '[data-settings-section="window"]',
         title: 'Simulation window',
+        tab: 'structure/horizon',
         note: 'The Resolution buttons live here and in the Run dialog, but they only call a transform: '
           + 'the reduced snapshots, their weights and the averaged series are written into the workbook, '
           + 'so the sheets always show the resolution the run will use.',
@@ -605,7 +606,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Settings → Simulation window → Resolution (2h)',
+        field: 'Structure → Horizon → Simulation window → Resolution (2h)',
         label: '12 snapshots',
         value: '2h',
         why: 'Objective 52,489.67, -0.33% against hourly (Resample). Half the solve for a third of a percent '
@@ -613,7 +614,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
           + '(Downsample: 53,172.05, +0.96%.)',
       },
       {
-        field: 'Settings → Simulation window → Resolution (4h)',
+        field: 'Structure → Horizon → Simulation window → Resolution (4h)',
         label: '6 snapshots',
         value: '4h',
         why: 'Objective 51,630.22, -1.96%. Note the sign: the model UNDERSTATES cost, because the '
@@ -621,7 +622,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
           + '(Downsample: 50,958.74, -3.24%.)',
       },
       {
-        field: 'Settings → Simulation window → Resolution (6h)',
+        field: 'Structure → Horizon → Simulation window → Resolution (6h)',
         label: '4 snapshots',
         value: '6h',
         why: 'Objective 52,489.67, -0.33% — the same as 2h, because these block means happen to carry the '
@@ -630,7 +631,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
           + 'refinement of the 4h one.)',
       },
       {
-        field: 'Settings → Simulation window → Resolution (12h)',
+        field: 'Structure → Horizon → Simulation window → Resolution (12h)',
         label: '2 snapshots',
         value: '12h',
         why: 'Objective 49,190.00, -6.60%. Two snapshots cannot represent a day at all: the peak, the '
@@ -666,7 +667,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
     section: SECTION,
     title: 'Representative periods — and what they break',
     tab: 'Analytics',
-    where: 'Settings → Simulation window → Sampled blocks',
+    where: 'Structure → Horizon → Simulation window → Sampled blocks',
     concept: [
       'A year is 8,760 hours and a capacity-expansion model over 8,760 hours with storage and a network '
       + 'can take hours to solve. The standard answer is representative periods: solve a handful of '
@@ -686,7 +687,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
       + 'which is not a reason to avoid it, but is a reason to know which questions you may still ask.',
     ],
     explain: [
-      'Settings → Simulation window, switch Sampling from "Contiguous window" to "Sampled blocks". You '
+      'Structure → Horizon → Simulation window, switch Sampling from "Contiguous window" to "Sampled blocks". You '
       + 'get a choice of shape, a block size and a block count, and a live summary reporting how many '
       + 'steps will be solved and the weight applied.',
 
@@ -701,8 +702,9 @@ export const MODULE_6_TIME: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '[data-tour="nav-settings"]',
+        selector: '[data-settings-section="window"]',
         title: 'Sampled blocks',
+        tab: 'structure/horizon',
         note: 'On the same Simulation window section as resolution, because both answer the same question '
           + '— how much of the axis does the solver actually see — by different means. Sampling writes '
           + 'its weights in the run notes; Resolution writes them into the workbook.',
@@ -742,7 +744,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
     section: SECTION,
     title: 'Rolling horizon — solving a year in pieces',
     tab: 'Analytics',
-    where: 'Settings → Rolling horizon',
+    where: 'Structure → Horizon → Rolling horizon',
     concept: [
       'The other way to make a long horizon tractable is to keep every snapshot and stop solving them all '
       + 'at once. Rolling horizon cuts the window into overlapping chunks, solves each in order, and '
@@ -763,7 +765,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
       + 'answer different questions and both are legitimate.',
     ],
     explain: [
-      'Settings → Rolling horizon. The section reports the window it will chunk and lets you set the '
+      'Structure → Horizon → Rolling horizon. The section reports the window it will chunk and lets you set the '
       + 'horizon and overlap, or express it as a number of chunks — it converts between the two so you '
       + 'can think in whichever is natural.',
 
@@ -778,8 +780,9 @@ export const MODULE_6_TIME: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '[data-tour="nav-settings"]',
+        selector: '[data-settings-section="rolling"]',
         title: 'Rolling horizon',
+        tab: 'structure/horizon',
         note: 'Its own section rather than part of the simulation window, because it does not change which '
           + 'snapshots are solved — only how many are solved together.',
       },

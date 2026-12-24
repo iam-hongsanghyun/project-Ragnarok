@@ -15,7 +15,7 @@ import { estimateText } from 'app/utils/runProgress';
 import { RunProgressStatus } from 'run/queue/RunProgressStatus';
 import { RunTiming } from 'app/components/RunTiming';
 
-interface QueueViewProps {
+export interface QueueViewProps {
   jobs: QueueJob[];
   /** Max solves running at once (1 = serial queue). */
   concurrency: number;
@@ -78,7 +78,7 @@ export function QueueView({
         {concurrency > 1
           ? `Up to ${concurrency} solves run at once.`
           : 'Solves run one at a time.'}{' '}
-        An explicit thread count (Settings → Solver) is honoured as-is; <b>Auto</b>{' '}
+        An explicit thread count (Run → Queue → Solver) is honoured as-is; <b>Auto</b>{' '}
         splits cores evenly across the parallel-runs setting (≈{Math.max(1, Math.floor(max / Math.max(1, concurrency)))} each now).
         Leave headroom to avoid over-subscribing the CPU.
       </p>

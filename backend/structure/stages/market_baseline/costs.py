@@ -18,7 +18,9 @@ from dataclasses import dataclass, replace
 
 from backend.app.discounting import capital_recovery_factor
 
-from backend.app.exchange import Tables, is_blank
+from backend.app.exchange import Tables
+from backend.app.retirement import rule
+from backend.app.retirement.fixed_cost import cost_column
 from backend.market.companies.project_finance.cashflow import NoAnswer, yearly_cost
 from backend.market.companies.project_finance.grid import used as finances_grid
 from backend.market.companies.project_finance.grid import yearly_cost as yearly_cost_of_line
@@ -104,17 +106,16 @@ def lines(tables: Tables) -> dict[str, Cells]:
 
 
 def avoidable(tables: Tables, component: str, name: str, needed: bool = True) -> float | None:
-    """Currency/MW/yr that ends when a plant closes: ``retirement_fixed_cost``, else ``fom_cost``.
+    """Currency/MW/yr that ends when a plant closes, as every part of the program reads it (:mod:`backend.app.retirement.fixed_cost`).
 
     ``None``: ``can_retire`` is off or the plant is not in the sheets. A blank cost stops when it is ``needed``, and is ``None`` otherwise.
     """
     for c in rows_of(tables, component) if component in PLANTS else []:
         if str(c.row.get("name")) == name:
-            if str(c.row.get("can_retire", "")).strip().lower() in ("false", "0", "0.0", "no"):
+            if rule.allowed(c.row) is False:
                 return None
-            for column in ("retirement_fixed_cost", "fom_cost"):
-                if not is_blank(c.row.get(column)):
-                    return c.number_in(column, 0)
+            if (column := cost_column(c.row)) is not None:
+                return c.number_in(column, 0)
             if needed:
                 raise c.stop(f"fom_cost is blank ({name} may retire; write 0 if closing it saves nothing, or can_retire = false)")
             return None
@@ -122,6 +123,6 @@ def avoidable(tables: Tables, component: str, name: str, needed: bool = True) ->
 
 
 def fixed_cost(tables: Tables, component: str, name: str) -> float | None:
-    """``fom_cost`` of a plant (currency/MW/yr); ``None`` when it is blank."""
+    """The same cost of a plant that stands, whether it may retire or not; ``None`` when it is blank."""
     row = next((c for c in rows_of(tables, component) if str(c.row.get("name")) == name), None)
-    return None if row is None or not row.has("fom_cost") else row.number_in("fom_cost", 0)
+    return None if row is None or (column := cost_column(row.row)) is None else row.number_in(column, 0)

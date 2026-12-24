@@ -7,7 +7,7 @@ type has (fuel, starts, water, cycles, hydrogen) is added by the part that regis
 Algorithm (per plant, over the run window; ``w_t`` snapshot weighting in h, ``p`` in MW):
     $$E_{el}=\\sum_t w_t\\,p^{el}_t,\\qquad CF=\\frac{E_{el}}{P_{el}\\,\\sum_t w_t}$$
     Fixed charge of an extendable component: ``P (k_eff + f)``, ``k_eff`` = PyPSA's effective capital cost per unit over the window (read from
-    the rebuilt network), ``f`` = ``fom_cost`` per unit per modelled horizon (PyPSA adds it unscaled).
+    the rebuilt network), ``f`` = ``fom_cost`` per unit for the run (per year in the workbook, times the years of the run).
     ASCII: E_el = sum w*p_el; CF = E_el/(P_el*sum w).
 """
 
@@ -43,7 +43,7 @@ def series(run: StoredRun, sheet: str, attr: str, name: str) -> np.ndarray:
 
 def _fixed(run: StoredRun, sheet: str, name: str, row: dict[str, Any], capacity: float, extendable: bool) -> float:
     """Capital charge of an extendable component over the window: capacity x PyPSA's effective capital cost (read from the network rebuilt
-    from the stored model, never recomputed) + ``fom_cost`` x capacity, which PyPSA charges per modelled horizon (not scaled by the years)."""
+    from the stored model, never recomputed) + ``fom_cost`` for the run x capacity."""
     if not extendable:
         return 0.0
     return capacity * (run.effective_capital(sheet, name) + run.effective_fom(sheet, name))
@@ -210,4 +210,4 @@ def plant_results(bundle: dict[str, Any], *, plant_id: str | None = None, period
     })
     return {"currency": str(run.options.get("currencySymbol") or "EUR"), "windowYears": run.years, "hoursPerRow": run.row_hours,
             "period": period, "plants": plants, "totals": totals,
-            "basis": "Costs in the model currency; fixed charge = capacity x PyPSA's effective capital cost (rebuilt network: PyPSA's periodised cost per horizon) + fom_cost x capacity (PyPSA charges it per horizon, unscaled); extendable components only."}
+            "basis": "Costs in the model currency; fixed charge = capacity x PyPSA's effective capital cost (rebuilt network: PyPSA's periodised cost per horizon) + fom_cost x capacity (per year in the workbook, times the years of the run); extendable components only."}

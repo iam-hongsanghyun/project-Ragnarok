@@ -42,5 +42,5 @@ export interface AppSettings {
   enableLoadShedding: boolean;
   loadSheddingCost: number; // VOLL in the currently-selected currency, per MWh
   discountRate: number; // Project discount rate; written into the workbook's discount_rate column by Forge -> Fill discount rate (PyPSA annuitises overnight_cost with the row's own rate)
-  queuePollSeconds: number; // How often the Queue tab polls while a run is active
+  queuePollSeconds: number; // How often Run → Queue polls while a run is active
 }

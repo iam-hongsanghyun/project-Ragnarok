@@ -35,12 +35,33 @@ function Values({ at, values, onChange }: { at: number; values: string[]; onChan
   );
 }
 
+/** The rules that name units by a column of their sheet. `sheets`: those a rule may name. */
+export function Rules({ rules, sheets, onChange }: { rules: RetirementRule[]; sheets?: RetirementRule['component'][]; onChange: (rules: RetirementRule[]) => void }) {
+  const offered = SHEETS.filter(([key]) => !sheets || sheets.includes(key));
+  const change = (i: number, patch: Partial<RetirementRule>) => onChange(rules.map((r, k) => (k === i ? { ...r, ...patch } : r)));
+  // The rules have no id. A new count draws them again, so the text of a removed rule does not stay in the next one.
+  const drawn = rules.length;
+  return (
+    <>
+      {rules.map((r, i) => (
+        <div className="sg-setting-row" key={`${drawn}/${i}`}>
+          <select className="sg-number-input" style={{ width: 'auto' }} aria-label={`Sheet, rule ${i + 1}`} value={r.component}
+            onChange={(e) => change(i, { component: e.target.value as RetirementRule['component'] })}>
+            {offered.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+          </select>
+          <input type="text" className="sg-number-input" style={{ width: '8rem' }} aria-label={`Column, rule ${i + 1}`} value={r.column} onChange={(e) => change(i, { column: e.target.value })} />
+          <Values at={i + 1} values={r.values} onChange={(values) => change(i, { values })} />
+          <button className="tb-btn tb-btn--muted" aria-label={`Remove rule ${i + 1}`} onClick={() => onChange(rules.filter((_, k) => k !== i))}>Remove</button>
+        </div>
+      ))}
+      <button className="tb-btn" onClick={() => onChange([...rules, { component: offered[0][0], column: 'carrier', values: [] }])}>Add rule</button>
+    </>
+  );
+}
+
 export function RetirementSection({ retirementConfig, onRetirementConfigChange }: RetirementSectionProps) {
   const cfg = { ...defaultRetirementConfig(), ...retirementConfig };
   const set = (patch: Partial<RetirementConfig>) => onRetirementConfigChange({ ...cfg, ...patch });
-  const rule = (i: number, patch: Partial<RetirementRule>) => set({ rules: cfg.rules.map((r, k) => (k === i ? { ...r, ...patch } : r)) });
-  // The rules have no id. A new count draws them again, so the text of a removed rule does not stay in the next one.
-  const drawn = cfg.rules.length;
 
   return (
     <section className="constraints-workspace-section">
@@ -53,8 +74,8 @@ export function RetirementSection({ retirementConfig, onRetirementConfigChange }
       </header>
       <Choice label="Mode" value={cfg.enabled ? 'on' : 'off'} options={[['off', 'Off'], ['on', 'On']]} onChange={(v) => set({ enabled: v === 'on' })} />
       <p className="sg-setting-hint">
-        Every unit that may retire needs its yearly cost of staying open in the column <code>retirement_fixed_cost</code> (currency per MW and year), or <code>fom_cost</code> when
-        the run covers the whole time axis of the model. Works in a single run and in a chain with LT. Not with a rolling run on its own, investment periods, stochastic,
+        Every unit that may retire needs its yearly cost of staying open in the column <code>fom_cost</code>, in currency per MW
+        and year. The older <code>retirement_fixed_cost</code> is read where that is blank or 0. These values hold for generation, renewables and storage alike, except where one of them states its own. Works in a single run and in a chain with LT. Not with a rolling run on its own, investment periods, stochastic,
         security-constrained, market simulation or near-optimal runs.
       </p>
       {cfg.enabled && (
@@ -66,18 +87,7 @@ export function RetirementSection({ retirementConfig, onRetirementConfigChange }
           </p>
           {cfg.units === 'selected' && (
             <>
-              {cfg.rules.map((r, i) => (
-                <div className="sg-setting-row" key={`${drawn}/${i}`}>
-                  <select className="sg-number-input" style={{ width: 'auto' }} aria-label={`Sheet, rule ${i + 1}`} value={r.component}
-                    onChange={(e) => rule(i, { component: e.target.value as RetirementRule['component'] })}>
-                    {SHEETS.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
-                  </select>
-                  <input type="text" className="sg-number-input" style={{ width: '8rem' }} aria-label={`Column, rule ${i + 1}`} value={r.column} onChange={(e) => rule(i, { column: e.target.value })} />
-                  <Values at={i + 1} values={r.values} onChange={(values) => rule(i, { values })} />
-                  <button className="tb-btn tb-btn--muted" aria-label={`Remove rule ${i + 1}`} onClick={() => set({ rules: cfg.rules.filter((_, k) => k !== i) })}>Remove</button>
-                </div>
-              ))}
-              <button className="tb-btn" onClick={() => set({ rules: [...cfg.rules, { component: 'generators', column: 'carrier', values: [] }] })}>Add rule</button>
+              <Rules rules={cfg.rules} onChange={(rules) => set({ rules })} />
               <p className="sg-setting-hint">Sheet, column (for example carrier), and the values, one per line.</p>
             </>
           )}

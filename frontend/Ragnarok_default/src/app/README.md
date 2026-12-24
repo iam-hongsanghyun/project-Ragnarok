@@ -1,6 +1,7 @@
-# `src/app/` — pure-logic layer
+# `src/app/` — what many functions use
 
-Everything under this directory must be **independent of React, the DOM,
+It holds pure code, the UI parts and the app frame. Everything in `charts/`, `constants/`, `map/`, `types/`,
+`utils/`, `validation/` and `workbook/` that is a `.ts` file, and every `logic/` folder of a function, must be **independent of React, the DOM,
 and any UI library**. Goals:
 
 - Same logic can run in a Web Worker, a Node CLI, or a different frontend.
@@ -10,14 +11,12 @@ and any UI library**. Goals:
 
 ## Rule
 
-Code under `src/app/` and in the `logic/` folder of a feature
-(`src/features/<group>/<feature>/logic/`) may **not** import from:
+That code (`src/<part>/<function>/logic/` included) may **not** import from:
 
 - `react`, `react-dom`, `react-leaflet`, `react-calendar`,
   `react-responsive-carousel`
-- `features/*/*/*`, except another feature's `logic` or `api`
-- `shell/*`
-- `shared/components/*`, `shared/hooks/*`
+- the folder of a function, except the `logic` or `api` of another one
+- `app/shell/*`, `app/components/*`, `app/hooks/*`
 
 Type-only imports from `leaflet` (e.g. `import type { LatLngBoundsExpression }`)
 are allowed for geometry type names — they get stripped at compile time.
@@ -25,8 +24,8 @@ are allowed for geometry type names — they get stripped at compile time.
 The rule is enforced by ESLint
 (`no-restricted-imports`, see `package.json`'s `eslintConfig.overrides`).
 
-If you find yourself wanting to import a UI module from lib, extract the
-TYPE into a lib or `logic/` file and have the UI module re-export it. Two
+If you find yourself wanting to import a UI module from pure code, extract the
+TYPE into a file of `app/` or `logic/` and have the UI module re-export it. Two
 existing examples:
 
 - `app/validation/issue.ts` defines `ModelIssue`; the hook
@@ -55,8 +54,8 @@ Only pure code that several features use. Code of one feature goes to
 
 | dir | contents |
 |---|---|
-| `features/<group>/<feature>/` | screen, API client and logic of one feature; groups and names as in `docs/module-map.md` |
-| `training/`, `results/analytics/` | groups that are one feature: the course and tour, the results screen |
-| `shell/` | app frame: menus of the top bar, resizable panels, welcome screen, tab registry |
+| `<part>/<function>/` | screen, API client and logic of one function; the names are in `docs/module-map.md` |
+| `training/`, `plugins/`, `settings/` | parts that are one function |
+| `app/shell/` | app frame: menus of the top bar, resizable panels, welcome screen, tab registry |
 | `app/components/`, `app/hooks/`, `app/map/` | UI parts used by many features |
 | `App.tsx`, `index.tsx`, `*.css` | entry + global styles |

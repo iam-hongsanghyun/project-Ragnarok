@@ -79,14 +79,14 @@ Approved with notes (if APPROVE):
 - Storage SoC chart — `AnalyticsDashboard.tsx`
 - Merit order — `run/engine/results/market.py` + `MeritOrderCard.tsx`
 - CO₂ shadow price — `run/engine/results/market.py` + `Co2ShadowCard.tsx`
-- Emissions breakdown — `backend/app/modules/emissions/breakdown.py` + `EmissionsBreakdownCard.tsx`
+- Emissions breakdown — `backend/run/engine/emission_charges/breakdown.py` + `EmissionsBreakdownCard.tsx`
 - Capacity expansion table — `run/engine/results/expansion.py` + `CapacityExpansionCard.tsx` (covers Generator, StorageUnit, Store, Link, Line)
-- Nodal prices / LMP per-bus line chart — `results/__init__.py` + `AnalyticsDashboard.tsx`
-- Per-asset drill-down — `results/assets/` + `AnalyticsPane.tsx`
+- Nodal prices / LMP per-bus line chart — `run/engine/results/__init__.py` + `AnalyticsDashboard.tsx`
+- Per-asset drill-down — `results/analytics/assets/` + `AnalyticsPane.tsx`
 - Run comparison table — `AnalyticsDashboard.tsx`
 - Custom constraints panel: co2_cap, re_share, max_load_shed, carrier_max/min_gen, carrier_max/min_share
 - GlobalConstraints sheet (CO₂ budget, primary_energy, operational_limit)
 - Unit commitment (MIP): committable + UC attrs read in `backend/run/engine/network/__init__.py`
 - Force LP toggle — `RunDialog.tsx` + `backend/run/engine/network/force_lp.py`
-- Carbon price — `backend/app/modules/carbon_pricing/term.py`
+- Carbon price — `backend/run/engine/emission_charges/term.py`
 - Run history with pin/compare — `results/history/useStoredRuns.ts`

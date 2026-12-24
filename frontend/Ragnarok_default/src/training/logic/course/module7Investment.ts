@@ -132,8 +132,8 @@ export const MODULE_7_INVESTMENT: TutorialStep[] = [
     id: 'm7-a-year',
     section: SECTION,
     title: 'Why this module needs a whole year',
-    tab: 'Settings',
-    where: 'Settings → Simulation window',
+    tab: 'structure/horizon',
+    where: 'Structure → Horizon → Simulation window',
     concept: [
       'Module 6 showed that a horizon decides which questions a model can answer. For investment there '
       + 'is a second, sharper reason, and it is about units rather than physics.',
@@ -156,7 +156,7 @@ export const MODULE_7_INVESTMENT: TutorialStep[] = [
       + 'this module comes after module 6, and why it uses `overnight_cost`.',
     ],
     explain: [
-      'Nothing to change. Open Settings → Simulation window and confirm the window covers all 8,760 '
+      'Nothing to change. Open Structure → Horizon → Simulation window and confirm the window covers all 8,760 '
       + 'snapshots at 1h resolution, because everything from here depends on it.',
 
       'Resist the temptation to narrow it for speed. A shorter window is not a faster version of this '
@@ -179,8 +179,9 @@ export const MODULE_7_INVESTMENT: TutorialStep[] = [
           + 'started in module 1 as good practice; here it is what makes n.nyears equal 1.',
       },
       {
-        selector: '[data-tour="nav-settings"]',
+        selector: '[data-settings-section="window"]',
         title: 'Leave the window alone',
+        tab: 'structure/horizon',
         note: 'Simulation window and Sampling both change what the solver sees. Either would make this '
           + 'module\'s horizon, and with it every capital figure, different in a way nothing on screen would flag.',
       },
@@ -286,7 +287,7 @@ export const MODULE_7_INVESTMENT: TutorialStep[] = [
 
       'PyPSA reads the rate from each ROW\'s `discount_rate` column — there is no global rate inside the '
       + 'solver. Ragnarok keeps one project value in Settings → Project defaults → Discount rate (0.05) and '
-      + 'gives you a visible Forge action that writes it into the column. Treat that default as a hazard '
+      + 'gives you a visible action beside it that writes it into the column. Treat that default as a hazard '
       + 'rather than a convenience: an assumption you inherit silently is more dangerous than one you are '
       + 'forced to supply, because nothing prompts you to defend it.',
 
@@ -310,8 +311,9 @@ export const MODULE_7_INVESTMENT: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '[data-tour="nav-settings"]',
+        selector: '[data-settings-section="projectDefaults"]',
         title: 'Project defaults',
+        tab: 'Settings',
         note: 'The rate lives with the project defaults because it is a scenario-level assumption rather '
           + 'than a component attribute — one number you then write into every overnight_cost row.',
       },

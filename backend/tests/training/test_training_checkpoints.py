@@ -2230,7 +2230,7 @@ def test_module_18_the_plant_picker_builds_the_chain_the_checkpoint_holds() -> N
     assert [r["name"] for r in sheets["stores"]] == ["p2x_h2_store"]
     assert [(r["name"], r["p_set"]) for r in sheets["loads"]] == [("p2x_load_H2", 30.0)]
     assert sheets["stores"][0]["e_cyclic"] is True and sheets["stores"][0]["e_nom_extendable"] is True
-    assert any("fom_cost is written per modelled HORIZON" in w for w in built["warnings"])
+    assert not any("fom_cost" in w for w in built["warnings"])                              # per year: nothing to re-apply
     merged = fragment_merge.merge_fragment(start, built["fragment"])
     checkpoint = _m18_model()
     for sheet in ("buses", "carriers", "generators", "links", "stores", "loads"):

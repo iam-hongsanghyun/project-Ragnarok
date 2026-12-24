@@ -80,7 +80,7 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "day_ahead": {"inputs": ("set_run_settings", "edit_sheet", "submit_solve"), "reads": ("get_run_settings", "get_study_result")},
     "flexible": {"inputs": ("apply_demand_response", "set_flex_demand", "remove_flex_demand"),
                         "reads": ("get_demand_response", "list_flex_demand", "preview_flex_demand", "get_study_result")},
-    "retirement": {"inputs": ("set_run_settings", "edit_sheet", "submit_solve"), "reads": ("get_run_settings", "get_study_result", "get_world_state")},
+    "retirement": {"inputs": ("set_run_settings", "edit_sheet", "submit_solve"), "reads": ("list_retirement_units", "get_run_settings", "get_study_result", "get_world_state")},
     "emissions": {"inputs": ("set_pollutants", "submit_solve"), "reads": ("get_pollutants", "get_study_result", "get_kpis")},
     "ev": {"inputs": ("apply_ev_fleets",), "reads": ("get_ev_fleets", "get_study_result")},
     "fuel": {"inputs": ("set_fuel_price", "set_vom", "set_fuel_price_scenario", "set_fuel_contracts"), "reads": ("get_fuel_inputs", "get_fuel_costs", "get_fuel_contracts", "get_study_result")},
@@ -239,8 +239,10 @@ def test_describe_run_options_tool_serves_the_reference() -> None:
 
 # ── 3. modules and studies ─────────────────────────────────────────────────────────────────────────
 def test_every_module_with_hooks_has_tools_for_its_inputs_and_results() -> None:
-    # MODULES is keyed by the name of the folder that holds the hooks.py
-    features = [key.rsplit("/", 1)[-1] for key, _ in mh.hook_modules()]
+    # MODULES is keyed by the name of the folder that holds the hooks.py. A function that several parts have (rule 4 of docs/structure-map.md) has one
+    # calculation in app/<name>; the folders by which the parts register with it count as that one.
+    keys = [key for key, _ in mh.hook_modules()]
+    features = [key.rsplit("/", 1)[-1] for key in keys if "/" not in key or key.rsplit("/", 1)[-1] not in keys]  # below app/ the key has no part
     assert len(features) == len(set(features)), f"two modules share a feature folder name: {sorted(features)}"
     packages = set(features)
     assert packages == set(MODULES), f"MODULES out of step with the hooks.py files: missing {sorted(packages - set(MODULES))}, stale {sorted(set(MODULES) - packages)}"

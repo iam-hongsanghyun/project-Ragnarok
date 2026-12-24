@@ -1023,9 +1023,9 @@ export const MODULE_3_NETWORKS: TutorialStep[] = [
       {
         selector: '[data-tour="areas"]',
         title: 'Still untouched',
-        note: 'Forge, Market & Policy and Post-analysis have gone unused for three modules. They act on '
+        note: 'Demand, Policy, Structure and Analysis have gone unused for three modules. They act on '
           + 'the model you have built rather than adding sheets to it, and the later modules are largely '
-          + 'about those views.',
+          + 'about those menus.',
       },
     ],
     verify: [

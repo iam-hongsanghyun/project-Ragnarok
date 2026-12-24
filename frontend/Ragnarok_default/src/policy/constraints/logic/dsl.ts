@@ -165,7 +165,7 @@ export function dslRunProblem(text: string): string | null {
   if (wrong.length === 0) return null;
   return `Run blocked - ${wrong.length} custom-constraint line(s) cannot be read `
     + `(${wrong.map((line) => `line ${line.lineNo}: ${line.error}`).join('; ')}). `
-    + 'Fix or delete them in Market & Policy → Advanced Constraints.';
+    + 'Fix or delete them in Policy → Constraints → Advanced Constraints.';
 }
 
 /** Convenience: just the valid specs (drops lines with parse errors). */

@@ -93,7 +93,7 @@ _SCALARS: list[RunOption] = [
     RunOption("options.snapshotStart", "integer", "First snapshot row (0-based index into the snapshots sheet) of the modelled window.", 0, "snapshot rows", reader=_NETWORK + " (windowing)"),
     RunOption("options.snapshotEnd", "integer", "End of the window, exclusive. Used as end - start when snapshotCount is absent. end <= start refuses the run.", None, "snapshot rows", reader=_NETWORK),
     RunOption("options.snapshotCount", "integer", "Number of snapshots modelled from snapshotStart. Wins over snapshotEnd. <= 0 refuses the run. Absent (with snapshotEnd) = every snapshot.", None, "snapshot rows", reader=_NETWORK),
-    RunOption("options.snapshotWeight", "integer", "REMOVED as a run option (core cleanup step 4): a value above 1 refuses the run (it used to point-sample every Nth row). Resolution is a visible transform: Forge -> Temporal, POST /api/transform/temporal (resample 'Nh' takes block means and writes the snapshots, weightings and series into the workbook). Only 1 is accepted; it is read for stored runs from before build version 4.", 1, "rows per modelled step", reader=_NETWORK),
+    RunOption("options.snapshotWeight", "integer", "REMOVED as a run option (core cleanup step 4): a value above 1 refuses the run (it used to point-sample every Nth row). Resolution is a visible transform: Model -> Time -> Temporal clustering, POST /api/transform/temporal (resample 'Nh' takes block means and writes the snapshots, weightings and series into the workbook). Only 1 is accepted; it is read for stored runs from before build version 4.", 1, "rows per modelled step", reader=_NETWORK),
     RunOption("options.dryRun", "boolean", "Build and check the run without solving it or putting it in the queue. The answer has status 'checked' and what was built, or the reason the run would fail.", False, reader="backend/run/queue/dry_run.py"),
     RunOption("options.forceLp", "boolean", "PyPSA's linearized unit commitment: the committable binaries become continuous, every UC constraint stays (nothing is cleared). Refused for maintainable units: run the visible step 'Relax maintenance' (POST /api/model/relax-maintenance) first.", False, reader="backend/run/engine/optimise_options.py (linearized_unit_commitment); " + _NETWORK),
     RunOption("options.enableLoadShedding", "boolean", "Call PyPSA's n.optimize.add_load_shedding: one generator per bus (\"<bus> load shedding\", carrier LoadShedding) at loadSheddingCost, sized by the system peak of static and time-series loads, so an infeasible-by-capacity model solves instead of failing.", False, reader="backend/run/engine/network/load_shedding.py"),
@@ -119,7 +119,7 @@ _SCALARS: list[RunOption] = [
     RunOption("options.solverThreads", "integer", "HiGHS threads. 0 = automatic: the queue splits the machine's cores between concurrent solves.", 0, "threads", reader=_RESULTS + " (_build_solver_options), run/queue/queue.py (_resolve_cores)"),
     RunOption("options.solveAcceptance", "string", "lenient also accepts a validated solve whose HiGHS condition is 'unknown' (interior point without crossover); strict needs condition 'optimal'.", "lenient", allowed=["lenient", "strict"], reader=_RESULTS),
     RunOption("options.objectiveAutoScale", "boolean", "Pass HiGHS user_objective_scale=-1 (results-neutral; faster on wide cost ranges). The UI sends true; absent means off.", False, reader=_RESULTS + " (_build_solver_options)"),
-    RunOption("options.buildVersion", "integer", "Build schema the run was built under (2 = PyPSA cost semantics; 3 = carbon price as an objective term and e_sum / GlobalConstraint constants as PyPSA horizon totals). 4 = no run-time stride, test-run sampling and rolling in hours as modules, ramps and UC times in RAGNAROK_TimeUnits, PyPSA's own ramp constraint and load shedding. Stamped by the server on every stored run; a run without it is re-derived through the legacy-run migration (including the old stride). Not sent by the UI.", None, source="api", reader=_NETWORK),
+    RunOption("options.buildVersion", "integer", "Build schema the run was built under (2 = PyPSA cost semantics; 3 = carbon price as an objective term and e_sum / GlobalConstraint constants as PyPSA horizon totals). 4 = no run-time stride, test-run sampling and rolling in hours as modules, ramps and UC times in RAGNAROK_TimeUnits, PyPSA's own ramp constraint and load shedding. 5 = fom_cost is money per year. Stamped by the server on every stored run; a run without it is re-derived through the legacy-run migration (including the old stride). Not sent by the UI.", None, source="api", reader=_NETWORK),
 ]
 
 # ── nested config blocks: field -> (type, unit, meaning[, allowed]) ──────────
@@ -132,8 +132,9 @@ _BLOCK_INFO: dict[str, tuple[str, str]] = {
     "securityConstrainedConfig": ("SCLOPF - security-constrained optimal power flow (N-1 line outages inside the solve).", _RESULTS),
     "reserveConfig": ("Operating-reserve co-optimisation: units keep headroom; a reserve price is reported next to the energy price. Not with stochastic.", "backend/market/reserves/reserves.py"),
     "dayAheadConfig": ("Day-ahead and real time: every rolling window is solved with the forecast of load, wind and solar, which fixes the on/off state of the slow units; the same rows are then solved in short intervals with the actual values. The results are those of real time; result block dayAhead compares both. Limits, fuel contracts and flexible demand count what real time did. Needs rollingConfig; cannot be combined with marketSimConfig.", "backend/run/engine/day_ahead.py"),
-    "retirementConfig": ("Economic retirement: today's units become sizes between 0 and p_nom (p_nom_min is kept), charged only their avoidable fixed cost, the column "
-                         "retirement_fixed_cost (currency per MW and year) or else fom_cost. Investment is sunk: neither charged nor saved. Needs a run that chooses capacity: a single "
+    "retirementConfig": ("Economic retirement: today's units become sizes between 0 and p_nom (p_nom_min is kept), charged only their fixed cost, the column "
+                         "fom_cost (currency per MW and year; the older retirement_fixed_cost is read where it is blank or 0). closings lists each closing with its rule."
+                         "  Investment is sunk: neither charged nor saved. Needs a run that chooses capacity: a single "
                          "run, or a chain with LT, whose MT and ST take the sizes over. The size is the choice for the modelled period, not a year of closure. Not with investment "
                          "periods, rolling without LT, stochastic, N-1, or studies that solve again.", "backend/app/retirement/units.py"),
     "capacityMarketConfig": ("Capacity market in the solve that chooses capacity. clearing: the credited capacity of all units, existing and new, meets a requirement; its dual is the "
@@ -163,6 +164,10 @@ _I = "integer"
 _B = "boolean"
 _S = "string"
 
+#: The parts that register with the retirement calculation (backend/app/retirement/parts.py).
+_RETIREMENT_PARTS = {
+    "generation": "Every generator but wind and solar, links and processes", "renewables": "Wind and solar generators", "storage": "Storage units",
+}
 _FIELDS: dict[str, dict[str, tuple]] = {
     "pathwayConfig": {
         "planningMode": (_S, None, "Mirrors enabled; the backend reads enabled.", ["single_period", "pathway"]),
@@ -234,6 +239,17 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "rules[].column": (_S, None, "Column of that sheet, e.g. carrier, name or bus."),
         "rules[].values": ("string[]", None, "Values of the column, one or more."),
         "wholeUnits": (_B, None, "Retire only whole units, a whole-number problem: the size of one is p_nom_mod, else outage_unit_mw, else the row. false = any part of a unit."),
+        "parts": ("object", None, "What one part of the system has of its own; a field that is not stated is read from the common values above. Its rules are added to the common ones."),
+        **{f"parts.{part}{field}": info for part, what in _RETIREMENT_PARTS.items() for field, info in {
+            "": ("object", None, f"{what}."),
+            ".enabled": (_B, None, "Let them retire; null = the common value."),
+            ".units": (_S, None, "Which of them may retire; null = the common value.", ["selected", "all"]),
+            ".rules[]": ("object[]", None, "More rows of this part that may retire. A rule that finds no row of the part refuses the run."),
+            ".rules[].component": (_S, None, "Sheet of this part.", ["generators", "storage_units", "links", "processes"]),
+            ".rules[].column": (_S, None, "Column of that sheet."),
+            ".rules[].values": ("string[]", None, "Values of the column, one or more."),
+            ".wholeUnits": (_B, None, "Retire only whole units of this part; null = the common value."),
+        }.items()},
     },
     "capacityMarketConfig": {
         "enabled": (_B, None, "Capacity market on. The column capacity_credit (0 to 1) of generators, storage_units, links and processes goes before the credit of the carrier."),

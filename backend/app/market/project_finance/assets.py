@@ -13,6 +13,8 @@ from backend.market.companies.project_finance.debt import HELD, debt_limit, over
 from backend.market.companies.project_finance.grid import Grid
 from backend.market.companies.project_finance.inputs import LINES, PROJECTS, Cells, actors_of, find, in_years, rows_of
 from backend.market.companies.project_finance.project import Finance
+from backend.app.retirement import stated
+from backend.app.retirement.age import closed_in
 from backend.app.expansion import total_limits  # the module, not its names: it may be half loaded here
 
 ASSETS, LOANS, PAYMENTS, DECISIONS = "state_assets", "state_loans", "state_loan_payments", "decisions"
@@ -34,7 +36,7 @@ def advance(assets: list[Row], year: int) -> None:
         status = c.text("status", ("waiting", "building", "running", "mothballed", "retired"))
         if status == "building" and c.whole("online_year", why="it is being built") <= year:
             c.row["status"] = "running"
-        if status != "retired" and c.has("retire_year") and c.whole("retire_year") <= year:
+        if status != "retired" and c.has("retire_year") and closed_in(c.whole("retire_year"), year):
             c.row["status"] = "retired"
 
 
@@ -152,25 +154,8 @@ def build(tables: Tables, step: Row, assets: list[Row], year: int) -> None:
 
 
 def retire(tables: Tables, step: Row, assets: list[Row], year: int) -> None:
-    """Retire whole plants now, or in the year the decision names."""
-    for c in _own_decisions(tables, step, "retire"):
-        asset = next((a for a in assets if str(a["asset"]) == str(c.row["subject"])), None)
-        if asset is None:
-            raise c.stop(f"{ASSETS} has no asset {c.row['subject']!r}")
-        if str(asset["actor"]) != str(c.row["actor"]):
-            raise c.stop(f"{c.row['actor']} does not own {asset['asset']}; {asset['actor']} does")
-        when = _year_of_decision(c, year)
-        if asset["status"] == "retired" and asset.get("retire_year") == when:
-            continue
-        if asset["status"] not in ("running", "mothballed"):
-            raise c.stop(f"{asset['asset']} is {asset['status']}; only a plant that has come online can be retired")
-        if when < year:
-            raise c.stop(f"time is {when}, before the year of the step {year}")
-        if abs(c.number_in("quantity") - float(asset["mw"])) > 1e-9 * float(asset["mw"]):
-            raise c.stop(f"quantity is {c.row['quantity']} MW, but {asset['asset']} has {asset['mw']} MW. A plant retires as a whole")
-        asset["retire_year"] = when
-        if when == year:
-            asset["status"] = "retired"
+    """Retire whole plants now, or in the year the decision names (:mod:`backend.app.retirement.stated`)."""
+    stated.retire(_own_decisions(tables, step, "retire"), assets, year, _year_of_decision, ASSETS)
 
 
 def waiting_in_order(assets: list[Row], year: int) -> list[Row]:

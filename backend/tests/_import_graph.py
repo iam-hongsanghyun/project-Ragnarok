@@ -1,6 +1,6 @@
 """The import graph between backend units, read from the source text (nothing is imported or run).
 
-A unit is ``<group>/<feature>`` or one part of the engine, as :mod:`backend.tests._layout` says; a file standing directly in a group
+A unit is ``<part>/<function>`` or one part of the engine, as :mod:`backend.tests._layout` says; a file standing directly in a part
 or in the engine is a unit of its own. Imports inside functions count; imports for type checking only do not, since they never run.
 """
 from __future__ import annotations

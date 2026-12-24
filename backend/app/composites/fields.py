@@ -86,12 +86,10 @@ def size(spec: dict[str, Any]) -> tuple[bool, float, float | None]:
     return ext, num(spec.get("pNom")), opt(spec.get("pNomMax"))
 
 
-def cost(P: dict[str, float], r: float, per_mw: float, years: float) -> dict[str, float]:
+def cost(P: dict[str, float], r: float, per_mw: float) -> dict[str, float]:
     """PyPSA's own cost split for ``per_mw`` overnight EUR per MW: ``overnight_cost``, ``fom_cost`` and ``discount_rate`` ``r`` (the
     scenario / Settings rate the caller passes; PyPSA refuses an ``overnight_cost`` row without one). ``capital_cost`` stays blank;
     ``lifetime`` is set on the row.
 
-    ``fom_cost`` is PyPSA's column: per MW per MODELLED HORIZON, added to the objective unscaled. The module's input is per year, so it
-    writes ``fom_cost = per_mw x fom% x years`` with ``years`` = the workbook's horizon (:func:`backend.app.cost_basis.horizon_years`); the build
-    shows both numbers. Change the snapshots and re-apply the plant to refresh it."""
-    return {"overnight_cost": round(per_mw, 6), "fom_cost": round(per_mw * P["fom"] / 100.0 * years, 6), "discount_rate": r}
+    ``fom_cost`` is per MW and year in the workbook; a run multiplies it by its own length (:mod:`backend.app.retirement.fixed_cost`)."""
+    return {"overnight_cost": round(per_mw, 6), "fom_cost": round(per_mw * P["fom"] / 100.0, 6), "discount_rate": r}

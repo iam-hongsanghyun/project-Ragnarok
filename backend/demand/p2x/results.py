@@ -14,7 +14,7 @@ Algorithm (levelised cost of hydrogen):
     C_x = P_x * (k_hat_x + f_x): installed capacity P_x (MW or MWh, ``p_nom_opt`` / ``e_nom_opt``), k_hat_x = PyPSA's effective
     capital cost per unit over the run window (``n.components[..].capital_cost`` of the network rebuilt from the stored model:
     overnight_cost x annuity(r, L) x n.nyears with the row's own discount_rate; not recomputed here) and f_x = the row's
-    ``fom_cost`` per unit per modelled horizon, which PyPSA adds UNSCALED (``n.statistics.fom``). A chain saved with a folded
+    ``fom_cost`` per unit for the run: per year in the workbook, times the years of the run (``n.statistics.fom``). A chain saved with a folded
     ``capital_cost`` (older sessions) is split into capex and FOM with f / (a + f) instead.
     C_elec: nodal = sum_t w_t p_t lambda_t (lambda = marginal price of the AC bus, EUR/MWh);
     PPA = pi_PPA * E_matched + nodal price on the unmatched energy, where
@@ -71,7 +71,7 @@ def _fixed_charge(run: _Run, reg: dict[str, Any], role: str) -> dict[str, float]
     """Window capex and FOM of one chain component (see the module docstring).
 
     Capex = capacity x PyPSA's effective capital cost (read from the rebuilt network, never recomputed from the workbook).
-    FOM: ``fom_cost`` x capacity - PyPSA's per-horizon charge (``n.statistics.fom``), not pro-rated by the window years; for a chain
+    FOM: ``fom_cost`` x capacity - PyPSA's charge for the run (``n.statistics.fom``); for a chain
     saved with a folded ``capital_cost`` the charge is split with ``f / (a + f)``.
     """
     comp = reg["components"].get(role)

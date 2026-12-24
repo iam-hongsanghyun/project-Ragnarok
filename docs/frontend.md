@@ -72,9 +72,9 @@ an architecture overview (see `architecture.md`).
 
 ```
 frontend/Ragnarok_default/src/
-  App.tsx                    Root component: calls the hooks of the features and wires them to the views.
+  App.tsx                    Root component: calls the hooks of the functions and wires them to the views.
   index.tsx                  React entry point.
-  shell/                     App frame.
+  app/shell/                 App frame.
     TopBar.tsx               The top bar: menus, queue, tutorial, file menu, status, Run.
     useViews.ts              The open view and the views on offer. useLeaveGuard.ts asks before the page is left.
     MenuBar.tsx              The view switches in the top bar: area menus, single views, file menu.
@@ -84,35 +84,37 @@ frontend/Ragnarok_default/src/
     WelcomeView.tsx          Start screen.
     tabs/                    areas.ts (the areas and their rules), coreViews.tsx, registry.ts (list of module tabs),
                              viewsOnOffer.tsx, types.ts, external/ (installed tab modules).
-  features/<group>/<feature>/   One feature: its screen, API client and pure logic.
-                             Groups and names are the same as in the backend: see module-map.md.
+  <part>/<function>/         One function: its screen, API client and pure logic.
+                             The names are the same as in the backend: see module-map.md.
     *View.tsx, *Panel.tsx    Screens and panels.
-    manifest.tsx             Entry in the tab registry, for a feature with a module tab.
+    manifest.tsx             Entry in the tab registry, for a function with a module tab.
     sections/                Its sections in Settings.
     cards/                   Its cards in Analytics.
     api.ts or api/           HTTP client (a folder when there are several files).
     use*.ts                  Its state and handlers, called by App.tsx when several views share them (see Section 2).
     logic/                   Pure code: no React, no UI imports (lint rule in package.json).
-  features/core/             session, journal, events, settings, server, extensions.
-  training/         The course, the walkthroughs and the guided tour (one feature, no subgroup).
-  features/model/            workbook (build, grid, sld), forge, plants, p2x, importers, pypsa_io, project_file,
-                             master, model_check, temporal, piecewise.
-  features/modules/          carbon_pricing, annual_budgets, fuel_costs, emissions, constraints, reserves,
-                             demand_response, ev_fleet, stochastic, control_panel.
-  features/run/              queue, options (also pathway, rolling, sampling, resolution, window), scenarios, chain, store.
-  features/studies/          reporting, adequacy, market_studies, company, procurement.
-  results/analytics/          The results screen: dashboard/ (grid and presets), cards/, comparison/, logic/, api/.
-  features/risk/             physical_risk, siting (with screening).
-  lib/                       Pure code used by many features.
+  model/                     editor (grid, sld, piecewise), build, time, files (project_file, pypsa_io), check.
+  network/                   reduction, line_rating, security, expansion.
+  generation/ renewables/ demand/   plants, outages; siting (with screening); flexible, ev, p2x.
+  market/                    fuel, rules, companies, reserves, capacity, contracts.
+  policy/                    carbon, limits, support, constraints.
+  structure/                 horizon (window, pathway, rolling, sampling, stochastic), stages (chain, market simulation), day_ahead.
+  run/                       scenarios, queue (with options).
+  results/                   history, reporting, analytics: dashboard/ (grid and presets), cards/, comparison/, logic/, api/.
+  analysis/                  reliability, prices, company, bidding, contracts, climate_risk.
+  tools/                     data (importers), forge, master.
+  training/ plugins/ settings/   Parts that are one function: the course and the guided tour, the plugin host, the app settings.
+  app/                       What many functions use.
+    session/ journal/ events/ server/ project_settings/   The state of the program.
+    composites/ retirement/ outages/ expansion/           Screens of what applies to several parts.
     types/index.ts           All shared TypeScript types and interfaces.
     utils/                   Utility modules (see Section 7).
     constants/               Schema adapters, config (API_BASE, RUN_WINDOW, RUN_POLLING), sheets.
     workbook/                Workbook, CSV-folder and project parse / save.
-  shared/
     map/                     FitToBounds, MapLegend, NoZoomAnimation.
     components/Toast.tsx     Toast notification context + hook.
     hooks/                   Shared React hooks.
-  config/                    Frontend-only JSON (app_config.json, currencies.json).
+    config/                  Frontend-only JSON (app_config.json, currencies.json).
 ```
 
 ---
@@ -120,7 +122,7 @@ frontend/Ragnarok_default/src/
 ## 2. App.tsx — Root Component
 
 `App.tsx` exports `App`: it wraps `AppInner` in the error boundary and the toast and dialog
-providers. The state and the handlers of a feature are in a hook in that feature's folder.
+providers. The state and the handlers of a function are in a hook in its folder.
 `AppInner` calls these hooks in the order below, gives each one the results of the earlier
 hooks it needs, and passes the values to the views as props.
 
@@ -456,28 +458,33 @@ in place. Used by both `BuildView` and `ModelView` for per-sheet CSV imports.
 
 ### 3.1 The top bar menus
 
-**File:** `app/shell/MenuBar.tsx`, with `app/shell/PopupMenu.tsx` and the rules in `app/shell/tabs/areas.ts`
+**File:** `app/shell/MenuBar.tsx`, with `app/shell/PopupMenu.tsx`, `app/shell/FunctionPage.tsx` and `app/shell/tabs/`
 
-The views are grouped into four areas, each a menu in the top bar: Model (Data, Build, Model, Composites, Forge),
-Setup (Market & Policy, Control Panel, Chain), Results (Analytics, Post-analysis, Reporting, History) and Risk &
-Siting (Physical Risk, Siting). Training, Plugins and Settings have an entry of their own at the right.
+The menu bar is the folder tree of `src`: one menu for each part (`tabs/parts.ts`: order and names), one entry for each function folder
+of the part. Training, Plugins and Settings have an entry of their own at the right.
 
-- A view names its place itself: core views in `app/shell/tabs/coreViews.tsx`, module tabs with `area` in their manifest
-  (`bar` = an entry of its own), external modules with `area` in `tabmodule.json`. An external module without a known
-  area goes to **More**, which exists only then.
-- An area whose views are all switched off is not shown. An area with one view opens it without a menu.
-- The open view stands beside the name of its area (`Model: Forge`) and is marked in the menu.
-- `useViews` holds only the open view (`tab`). Which menu is open is known only inside `AreaMenus`, and the menu is drawn
+- A function states its entry itself, in the `menu.tsx` of its folder: name, hint, icon and its items. An item is a whole view (`tab`,
+  drawn by `App`) or a section (`render`). `tabs/registry.ts` lists the menus; `registry.menu.test.ts` compares it with the folders both ways.
+  A new function needs its folder, a `menu.tsx` and one line in the registry.
+- `FunctionPage` draws a function: its items beside the open one, or above it when one of them is a whole view. A function that is one
+  whole view has no list. The open item is a project key, `ui:menu:<part>/<function>`.
+- `useViews`: `openItem(id)` opens a section or view wherever it is, `openFunction(id)` a menu entry. No caller needs to know the tab.
+- `tabs/savedPlace.ts` is the only file that knows the old tabs and section keys (`Market`, `PostAnalysis`, `ui:settings-section`, ...). It
+  is asked for every tab that comes from outside: a saved project, `?view=`, an embedding host, an agent. `savedPlace.test.ts` lists all of them.
+- External modules name a part as `area` in `tabmodule.json`; `setup` is Structure, `risk` is Analysis, anything else is Tools.
+- The open function stands beside the name of its part (`Policy: Carbon`) and is marked in the menu.
+- `useViews` holds only the open view (`tab`). Which menu is open is known only inside `PartMenus`, and the menu is drawn
   at the end of the page (`position: fixed`, `--z-popover`), so the content neither moves nor renders again.
 - Keys follow the menu-bar pattern: one tab stop, arrows, Home / End, first letter, Enter, Escape. The mouse moves an
-  open menu to the neighbour area; touch opens and closes by tap.
+  open menu to the neighbour part; touch opens and closes by tap.
 - Badges: the last validation on Analytics and on Results, the number of plug-ins on Plugins.
-- `data-tour="nav-<view>"` names the entry of a view, `area-<area>` that of an area. While a tour step or a walkthrough
-  stop points at a view (`usePointAtView`), the menu that holds it stays open.
+- `data-tour="nav-<view>"` names the entry of a function by its first tab (`nav-history`, `nav-policy-carbon`), `area-<part>` that of a part.
+  While a tour step or a walkthrough stop points at an entry (`usePointAtView`), the menu that holds it stays open.
+  `data-settings-section="<item>"` names an item on the page of its function.
 - `FileMenu` is the file name with Clear and Clear cache below it.
 - In a narrow window the status text shortens first, then the file name; Training, Plugins and Settings become icons
-  and the tour button reads "Tour". What still does not fit goes to a second row, never over the areas.
-  The areas keep their names.
+  and the tour button reads "Tour". What still does not fit goes to a second row, never over the menus.
+  The menus keep their names.
 
 ### 3.2 ResizablePanels
 
@@ -540,7 +547,7 @@ reset the model.
 | `currencySymbol` | `string` | For CAPEX / cost columns |
 | `dateFormat` | `DateFormat` | For snapshot parsing |
 | `onOpenRunSetup` | `() => void \| undefined` | Open the run dialog |
-| `onOpenConstraintsWorkspace` | `() => void \| undefined` | The Constraints step's button: App routes it to Market & Policy, Standard Constraints (`handleSettingsNavigate('constraints')`); the step itself is a read-only summary |
+| `onOpenConstraintsWorkspace` | `() => void \| undefined` | The Constraints step's button: App opens Policy, Constraints (`openItem('constraints')`); the step itself is a read-only summary |
 | `onSessionSync` | `() => Promise<void> \| undefined` | Push the working model to the session (the time-units preview is computed by the server from the session); absent = no Time units button |
 
 **Time units drawer.** On the Generators, Links and Processes steps (`TIME_UNIT_SHEETS`) a **Time units (n)** button in the
@@ -625,7 +632,7 @@ with initial sizes `[20, 80]`.
 | Setup | `planning` | Multi-year planning |
 | Setup | `rolling` | Rolling horizon |
 | Setup | `dayAhead` | Day-ahead and real time (`structure/day_ahead/sections/DayAhead.tsx`) |
-| Setup | `retirement` | Economic retirement (`app/retirement/sections/Retirement.tsx`) |
+| Setup | `retirement` | Economic retirement, the common values (`app/retirement/sections/Retirement.tsx`). One part with its units: `generation/retirement/GenerationRetirement.tsx`, `renewables/retirement/RenewablesRetirement.tsx`, `storage/retirement/StorageRetirement.tsx`, over `app/retirement/sections/PartRetirement.tsx` |
 | Setup | `capacityMarket` | Capacity market (`market/capacity/sections/CapacityMarket.tsx`) |
 | Policy | `carbon` | Carbon price |
 | Policy | `constraints` | Standard Constraints |
@@ -637,7 +644,7 @@ with initial sizes `[20, 80]`.
 | App | `projectDefaults` | Project defaults |
 | App | `limits` | Limits |
 
-**Section files, each in the `sections/` folder of its feature (`features/<group>/<feature>/sections/`):**
+**Section files, each in the `sections/` folder of its function (`<part>/<function>/sections/`):**
 
 | File | Section ID |
 |---|---|
@@ -694,7 +701,7 @@ Sub-tab routing:
 
 **Server-side results.** For a stored run, these read the backend instead of
 recomputing from raw series, and show loading and error states (`app/hooks/useAsync.ts`,
-client in `results/analytics/api/resultsDerived.ts`, routes `backend/results/<feature>/routes.py`):
+client in `results/analytics/api/resultsDerived.ts`, routes `backend/results/analytics/<name>/routes.py`):
 
 | Surface | Endpoint |
 |---|---|
@@ -758,7 +765,7 @@ In Screening, **Open in Siting** opens `HandOverDialog` for the MW of each site,
 
 ### 5.1 Build Authoring
 
-**Files:** `features/model/workbook/build/`
+**Files:** `model/build/`
 
 #### `BuildNetworkMap`
 
@@ -1234,7 +1241,7 @@ model update:
 
 Loads `AppSettings` from `localStorage` on mount and provides a stable
 `updateSettings` callback. Settings are persisted on every update, and travel
-with the project like every project setting (`features/core/settings/logic`,
+with the project like every project setting (`app/project_settings/logic`,
 [project-file.md](./project-file.md) §4).
 
 **`AppSettings` fields:**
@@ -1505,7 +1512,7 @@ sheet `RAGNAROK_CustomDSL` holding the raw multiline text.
 #### `usePersistedState<T>(key, initial) -> [T, (v: T) => void]`
 
 `useState` backed by `localStorage`. Survives view remounts and full page
-reloads, and is saved with the project (`features/core/settings/logic`). Uses `initial` on the first run and whenever stored JSON fails to
+reloads, and is saved with the project (`app/project_settings/logic`). Uses `initial` on the first run and whenever stored JSON fails to
 parse. Silently ignores quota errors.
 
 Used by `useViews` for `tab` (key `'ui:workspace-tab'`) and by `SettingsView`

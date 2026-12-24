@@ -1,5 +1,5 @@
 /**
- * Advanced `n.optimize` options (PyPSA 1.4) edited in Settings → Solver and sent
+ * Advanced `n.optimize` options (PyPSA 1.4) edited in Run → Queue → Solver and sent
  * verbatim as top-level run options. Every key is optional: an empty object leaves
  * the solve call unchanged. Backend parser: backend/run/engine/optimise_options.py.
  */

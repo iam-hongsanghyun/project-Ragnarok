@@ -1,0 +1,16 @@
+import React from 'react';
+import { lineIcon } from 'app/components/lineIcon';
+import type { FunctionMenu } from 'app/shell/tabs/types';
+import { forgeTool } from 'tools/forge/forgeTool';
+
+export const menu: FunctionMenu = {
+  id: 'model/time',
+  label: 'Time',
+  hint: 'Snapshot window, clustering of the hours, written samples',
+  icon: lineIcon(<path d="M4 5h12v11H4ZM4 8.5h12M7.5 3.5v3M12.5 3.5v3M7 12h2M11 12h2" />),
+  items: [
+    forgeTool('retarget'),
+    forgeTool('temporalCluster'),
+    forgeTool('writeSample'),
+  ],
+};

@@ -3,7 +3,7 @@ import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { button, click, mount, setValue, settle, type Mounted } from 'app/testing/dom';
 import { MARKET_SETTINGS_KEY, type MarketRunDetail } from './api';
-import { cardsOf, MARKET_CARDS, tabsOf } from './cards';
+import { cardsOf, HOME_LABEL, MARKET_CARDS, tabsOf, type MarketHome } from './cards';
 import { MarketSimView } from './MarketSimView';
 import { dailyPrices, priceOption } from './PricesCard';
 
@@ -34,6 +34,7 @@ let run: MarketRunDetail;
 let calls: { method: string; path: string; query: URLSearchParams; body: Record<string, unknown> | null }[];
 let view: Mounted;
 let refused: string | null;
+let openedFunctions: string[] = [];
 let second: MarketRunDetail | null;
 
 const reply = (body: unknown, status = 200) => ({ ok: status < 400, status, statusText: '', json: async () => body }) as Response;
@@ -85,9 +86,12 @@ const go = async (tab: string) => { await click(view.container.querySelector(`[d
 /** The cards of the tab that is shown. */
 const cards = () => Array.from(view.container.querySelectorAll<HTMLElement>('[data-tab]')).filter((t) => t.style.display !== 'none')
   .flatMap((t) => MARKET_CARDS.filter((c) => t.querySelector(`[aria-label="${c.title}"]`)).map((c) => c.id));
+/** What the shown tab says about cards in other menus. */
+const elsewhere = () => Array.from(view.container.querySelectorAll<HTMLElement>('[data-tab]')).filter((t) => t.style.display !== 'none')
+  .map((t) => t.querySelector('[aria-label="In other menus"]')?.textContent ?? '').join(' ');
 const stored = () => JSON.parse(window.localStorage.getItem(MARKET_SETTINGS_KEY) ?? 'null');
-const show = async () => {
-  view = await mount(<MarketSimView model={{ RAGNAROK_SimPolicies: [{ policy: 'cfd' }, { policy: 'cfd' }, { policy: 'loans' }] }} onEdit={async () => undefined} pollSeconds={2} onOpenChain={() => undefined} />);
+const show = async (home?: MarketHome) => {
+  view = await mount(<MarketSimView home={home} model={{ RAGNAROK_SimPolicies: [{ policy: 'cfd' }, { policy: 'cfd' }, { policy: 'loans' }] }} onEdit={async () => undefined} pollSeconds={2} onOpenChain={() => undefined} onOpenFunction={(id) => { openedFunctions.push(id); }} />);
   for (let i = 0; i < 5; i += 1) await settle();
 };
 
@@ -96,6 +100,7 @@ beforeEach(() => {
   run = base;
   calls = [];
   refused = null;
+  openedFunctions = [];
   second = null;
   (globalThis as { fetch: unknown }).fetch = jest.fn(serve as never);
 });
@@ -106,7 +111,7 @@ describe('settings', () => {
     window.localStorage.setItem(MARKET_SETTINGS_KEY, JSON.stringify({ stages: { LT: 'optimise', MT: 'optimise' } }));
     window.localStorage.setItem('ragnarok:chain:settings', JSON.stringify({ stepHours: 6 }));
     let opened = 0;
-    view = await mount(<MarketSimView model={{}} onEdit={async () => undefined} pollSeconds={2} onOpenChain={() => { opened += 1; }} />);
+    view = await mount(<MarketSimView model={{}} onEdit={async () => undefined} pollSeconds={2} onOpenChain={() => { opened += 1; }} onOpenFunction={() => undefined} />);
     await wait();
     await go('LT');
     expect(view.container.querySelector('[aria-label="Settings of the chain"]')).toBeNull();
@@ -117,17 +122,18 @@ describe('settings', () => {
     expect(opened).toBe(1);
   });
 
-  it('checks the inputs after an edit of a rule has reached the session', async () => {
+  it('checks the inputs after an edit of a rule in another menu has reached the session', async () => {
     let arrive = () => {};
     const edits: unknown[] = [];
     const onEdit = (sheet: string, ops: unknown[]) => { edits.push([sheet, ops]); return new Promise<void>((done) => { arrive = done; }); };
-    view = await mount(<MarketSimView model={{}} onEdit={onEdit} pollSeconds={2} onOpenChain={() => undefined} />);
+    const drawn = (home?: MarketHome) => <MarketSimView key={home ?? 'stages'} home={home} model={{}} onEdit={onEdit} pollSeconds={2} onOpenChain={() => undefined} onOpenFunction={() => undefined} />;
+    view = await mount(drawn('market/rules'));
     await wait();
-    await go('ST');
-    await click(view.container.querySelector('summary'));
+    for (const s of Array.from(view.container.querySelectorAll('summary'))) await click(s);
     await setValue(field('price_cap'), '500');
     await act(async () => { field('price_cap')?.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); });
-    await go('run');
+    await view.rerender(drawn());
+    await wait();
     expect(edits).toEqual([['RAGNAROK_SimMarket', [{ op: 'addRow', values: { name: 'price_cap', value: 500, unit: 'currency/MWh' } }]]]);
     await click(button(view.container, 'Check inputs'));
     await wait();
@@ -202,20 +208,20 @@ describe('settings', () => {
 describe('tabs', () => {
   it('gives a stage that is not off a tab, and keeps the settings of one that is off', async () => {
     await show();
-    expect(tabs()).toEqual(['run', 'policies', 'LT', 'PASA', 'MT', 'ST']);
+    expect(tabs()).toEqual(['run', 'LT', 'PASA', 'MT', 'ST']);
     await go('ST');
     await setValue(field('ST: Decides every'), '7');
     await go('run');
     await setValue(field('ST'), 'off');
-    expect(tabs()).toEqual(['run', 'policies', 'LT', 'PASA', 'MT']);
+    expect(tabs()).toEqual(['run', 'LT', 'PASA', 'MT']);
     expect(stored()).toEqual({ stages: { ST: 'off' }, timing: { ST: { every: 7 } } });
     // Without ST the expected price of LT is made by the rules of the market.
     await go('LT');
-    expect(cards()).toContain('day-rules');
+    expect(elsewhere()).toContain('Market rules');
     await go('run');
     await setValue(field('ST'), 'simulate');
     await go('LT');
-    expect(cards()).not.toContain('day-rules');
+    expect(elsewhere()).not.toContain('Market rules');
     await go('ST');
     expect(field('ST: Decides every')?.value).toBe('7');
   });
@@ -228,13 +234,13 @@ describe('tabs', () => {
     expect(view.container.querySelector('[aria-current="page"]')?.getAttribute('data-subtab')).toBe('run');
   });
 
-  it('puts every input card on one tab, whatever is on', () => {
+  it('is about every input card on one tab, whatever is on', () => {
     const shown = tabsOf({}).flatMap((t) => cardsOf(t, tabsOf({})).map((c) => c.id));
     expect([...shown].sort()).toEqual(MARKET_CARDS.map((c) => c.id).sort());
     // Results of a stored run whose stages are off now are on the first screen; inputs of a stage that is off are not drawn.
     const off = tabsOf({ stages: { LT: 'off', PASA: 'off', MT: 'off', ST: 'off' } });
-    expect(off).toEqual(['run', 'policies']);
-    expect(cardsOf('run', off).map((c) => c.id)).toEqual(['side-by-side', 'three-ways', 'years', 'grid-results', 'adequacy', 'months', 'prices', 'dispatch', 'decisions', 'statement']);
+    expect(off).toEqual(['run']);
+    expect(cardsOf('run', off).map((c) => c.id)).toEqual(MARKET_CARDS.filter((c) => c.place === 'run' || ['side-by-side', 'three-ways', 'policies', 'contracts', 'tariffs'].includes(c.id)).map((c) => c.id));
   });
 
   it('shows the years between two decisions on the tab of LT, and what is different when it is optimised', async () => {
@@ -242,7 +248,6 @@ describe('tabs', () => {
     await show();
     await go('LT');
     expect(view.container.textContent).toContain('no company decides in it');
-    expect(cards()).not.toContain('lt-rules');
     expect(cards()).toContain('capacity-limits');
     expect(field('LT: Looks further ahead')).toBeNull();
     expect(field('Solve the years')?.value).toBe('yearly');
@@ -257,6 +262,24 @@ describe('tabs', () => {
     expect(stored()).toEqual({ stages: { LT: 'optimise' }, ltPlan: 'whole', timing: { LT: { every: 5 } }, years: [{ year: 1, standsFor: 4 }] });
     await click(button(view.container.querySelector('[data-tab="LT"]') as HTMLElement, 'Remove'));
     expect(stored().years).toBeUndefined();
+  });
+
+  it('shows the cards about rules, companies, contracts and policies at their own function, and names them here', async () => {
+    window.localStorage.setItem(MARKET_SETTINGS_KEY, JSON.stringify({ stages: { LT: 'optimise' } }));
+    await show();
+    expect(elsewhere()).toContain('Policy → Support Policies');
+    await click(button(view.container, 'Market → Contracts'));
+    expect(openedFunctions).toEqual(['market/contracts']);
+    await view.unmount();
+    for (const home of Object.keys(HOME_LABEL) as MarketHome[]) {
+      await show(home);
+      const titles = Array.from(view.container.querySelectorAll('section[aria-label]')).map((x) => x.getAttribute('aria-label'));
+      expect(titles).toEqual(expect.arrayContaining(MARKET_CARDS.filter((c) => c.home === home && c.place === 'inputs').map((c) => c.title)));
+      await view.unmount();
+    }
+    // What companies do in LT is not used while LT is optimised: the page says so instead of hiding the card.
+    await show('market/companies');
+    expect(view.container.querySelector('[aria-label="Company rules of LT"]')?.textContent).toContain('Used only while LT is simulated');
   });
 
   it('asks for the order only where it changes something', async () => {
@@ -355,7 +378,7 @@ describe('an open run', () => {
   it('has the results of each stage on its tab, and those of all on the first screen', async () => {
     const seen: string[] = [];
     for (const t of tabs()) { await go(t ?? ''); seen.push(...cards()); }
-    expect(seen.sort()).toEqual(MARKET_CARDS.map((c) => c.id).sort());
+    expect(seen.sort()).toEqual(MARKET_CARDS.filter((c) => !c.home).map((c) => c.id).sort());
     expect(field('Run whose ST results are shown')?.value).toBe('r1');
   });
 
@@ -379,6 +402,8 @@ describe('an open run', () => {
   });
 
   it('shows the statement of an actor and of a group with the same name, and books that do not add up', async () => {
+    await view.unmount();
+    await show('market/companies');
     const card = view.container.querySelector('[aria-label="Statements"]') as HTMLElement;
     expect(card.textContent).toContain('not finished');
     expect(card.textContent).toContain('Tariff300');
@@ -394,17 +419,19 @@ it('shows only the results of the stages that ran, and names the others', async 
   run = { ...base, status: 'done', stages: ['LT'], log: [base.log[0], { ...base.log[0], position: 1, stage: 'END', notes: ['closed'] }] };
   window.localStorage.setItem('ui:market:run', '"r1"');
   await show();
-  expect(cards().slice(-2)).toEqual(['decisions', 'statement']);
+  expect(cards().slice(-1)).toEqual(['decisions']);
   await go('LT');
   expect(cards()).toContain('years');
   await go('ST');
   expect(view.container.textContent).toContain('ST did not run in two days');
   expect(cards()).not.toContain('prices');
   const text = view.container.textContent ?? '';
+  await view.unmount();
+  await show('market/companies');
   expect(text).toContain('PASA, MT, ST did not run');
   expect(text).toContain('closed (End of 2030)');
   const read = calls.filter((c) => c.path === '/runs/r1/table').map((c) => [c.query.get('table'), c.query.get('kind')].filter(Boolean).join(' '));
-  expect(read).toEqual(expect.arrayContaining(['decisions build', 'decisions retire', 'project_finance', 'fleet', 'loans']));
+  expect(read).toEqual(expect.arrayContaining(['decisions build', 'retirements', 'decisions retire', 'project_finance', 'fleet', 'loans']));
   expect(read).not.toContain('prices');
 });
 
@@ -412,7 +439,7 @@ it('says why a statement has no income and shows no balance then', async () => {
   run = { ...base, status: 'done', stages: ['LT'] };
   statements.note = 'ST did not run';
   window.localStorage.setItem('ui:market:run', '"r1"');
-  await show();
+  await show('market/companies');
   statements.note = null;
   const card = view.container.querySelector('[aria-label="Statements"]') as HTMLElement;
   expect(card.textContent).toContain('ST did not run.');

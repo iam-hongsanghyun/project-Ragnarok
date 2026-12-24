@@ -64,7 +64,7 @@ def example_model() -> dict[str, list[dict[str, Any]]]:
             {"name": "co2_total", "measure": "emissions", "carrier": "", "generator": "", "period": "",
              "start": "", "end": "", "sense": "<=", "value": 250000},
         ],
-        "RAGNAROK_Schema": [{"ragnarok_schema_version": 4}],
+        "RAGNAROK_Schema": [{"ragnarok_schema_version": 5}],
     }
 
 

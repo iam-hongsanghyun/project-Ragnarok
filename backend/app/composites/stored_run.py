@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 
+from backend.app.retirement.age import row_exists_in
 from backend.app.utils.series import filter_series_by_period
 
 HOURS_PER_YEAR = 8760.0
@@ -83,7 +84,7 @@ class StoredRun:
             return 0.0
 
     def effective_fom(self, sheet: str, name: str) -> float:
-        """The row's ``fom_cost`` as PyPSA charges it: per unit of capacity per MODELLED HORIZON, NOT scaled by the window years
+        """The row's ``fom_cost`` as PyPSA charges it: per unit of capacity for the run (per year in the workbook, times the years of the run)
         (``n.statistics.fom`` = ``fom_cost x p_nom_opt``), times the share of the stored window a period slice covers."""
         try:
             return to_float(self.network().components[sheet].static["fom_cost"][name]) * self.window_share
@@ -105,9 +106,5 @@ class StoredRun:
         return to_float(self.row(sheet, name).get("e_nom" if sheet == "stores" else "p_nom"))
 
     def active(self, sheet: str, name: str) -> bool:
-        """Pathway: ``build_year <= period < build_year + lifetime`` (always true for a single-period run)."""
-        if self.period is None:
-            return True
-        row = self.row(sheet, name)
-        by, life = int(to_float(row.get("build_year"))), to_float(row.get("lifetime"), math.inf) or math.inf
-        return by == 0 or by <= self.period < by + life
+        """Whether the component is there in the period, by :mod:`backend.app.retirement.age` (always true for a single-period run)."""
+        return self.period is None or row_exists_in(self.row(sheet, name), self.period)

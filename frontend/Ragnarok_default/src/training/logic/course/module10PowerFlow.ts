@@ -503,8 +503,8 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
     id: 'm10-dc-power-flow',
     section: SECTION,
     title: 'The linear power-flow study',
-    tab: 'Settings',
-    where: 'Settings → Solve → Power flow',
+    tab: 'network/security',
+    where: 'Network → Security → Power flow',
     concept: [
       'A power-flow study asks a completely different question from an optimisation. An optimisation '
       + 'asks "what should run?" and answers with a dispatch and a set of prices. A power flow asks '
@@ -520,7 +520,7 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
       + 'converge, which is exactly why it is the workhorse.',
     ],
     explain: [
-      'Go to Settings → Solve → Power flow. Set Mode to On, then Method to Linear (DC). Read the panel '
+      'Go to Network → Security → Power flow. Set Mode to On, then Method to Linear (DC). Read the panel '
       + 'text while you are there: it tells you the study needs branch reactance and a generator in each '
       + 'connected sub-network to act as slack.',
 
@@ -546,21 +546,21 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
       {
         selector: '[data-settings-section="powerflow"]',
         title: 'Power flow',
-        tab: 'Settings',
+        tab: 'network/security',
         note: 'Under Solve. Turning it on replaces the optimisation entirely — the panel says so, and '
           + 'the result proves it.',
       },
     ],
     entries: [
       {
-        field: 'Settings → Solve → Power flow → Mode',
+        field: 'Network → Security → Power flow → Mode',
         value: 'On',
         why: 'Swaps the solve for a physics study. Mutually exclusive with rolling horizon, pathway, '
           + 'stochastic, sampling and SCLOPF — the panel greys itself out and names the conflict rather '
           + 'than failing at run time.',
       },
       {
-        field: 'Settings → Solve → Power flow → Method',
+        field: 'Network → Security → Power flow → Method',
         value: 'Linear (DC)',
         why: 'The approximation the LP already uses: lossless, unit voltages, flows from angle '
           + 'differences. Direct rather than iterative, so it always returns an answer.',
@@ -596,8 +596,8 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
     id: 'm10-ac-power-flow',
     section: SECTION,
     title: 'The AC power flow: voltages and losses',
-    tab: 'Settings',
-    where: 'Settings → Solve → Power flow → Method: AC',
+    tab: 'network/security',
+    where: 'Network → Security → Power flow → Method: AC',
     concept: [
       'The AC power flow drops both linearising assumptions. Bus voltage magnitudes become unknowns '
       + 'rather than fixed at 1.0 per unit, and the resistance of each line finally does something: '
@@ -641,14 +641,14 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
       {
         selector: '[data-settings-section="powerflow"]',
         title: 'Method: AC',
-        tab: 'Settings',
+        tab: 'network/security',
         note: 'The other button. Everything else about the run is identical, which makes this the '
           + 'cleanest comparison in the module.',
       },
     ],
     entries: [
       {
-        field: 'Settings → Solve → Power flow → Method',
+        field: 'Network → Security → Power flow → Method',
         value: 'AC (Newton-Raphson)',
         why: 'Solves the full non-linear equations: voltage magnitudes and angles at every bus, and '
           + 'real losses on every branch. Costs iterations, and can fail to converge where the linear '
@@ -681,8 +681,8 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
     id: 'm10-n-minus-1',
     section: SECTION,
     title: 'N-1: the network has to survive losing a line',
-    tab: 'Settings',
-    where: 'Settings → Solve → N-1 contingency',
+    tab: 'network/security',
+    where: 'Network → Security → N-1 contingency',
     concept: [
       'Every transmission system in the world is planned and operated to an N-1 standard: the loss of '
       + 'any single element must not cause an overload, a voltage violation or a loss of supply. Not '
@@ -699,8 +699,8 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
     ],
     explain: [
       'Set the `line_13` rating back to 50 MW in Build → Lines — the congested case is where the '
-      + 'question has teeth. Then set Settings → Solve → Power flow → Mode back to Off, and turn on '
-      + 'Settings → Solve → N-1 contingency instead. Like power flow, it is a study mode: it takes over '
+      + 'question has teeth. Then set Network → Security → Power flow → Mode back to Off, and turn on '
+      + 'Network → Security → N-1 contingency instead. Like power flow, it is a study mode: it takes over '
       + 'the run rather than adding to it.',
 
       'Run. The study picks the peak-demand snapshot, computes the base flows, then removes each branch '
@@ -721,19 +721,19 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
       + 'generator taking up the balance — not on the dispatch your last optimisation chose. That is why '
       + 'its base case shows `line_13` at 120% rather than the 100% your congested run produced: it is '
       + 'testing the all-coal injection pattern. Security-constrained dispatch, which optimises subject '
-      + 'to surviving every outage, is a separate mode (Settings → Solve → SCLOPF).',
+      + 'to surviving every outage, is a separate mode (Network → Security → SCLOPF).',
     ],
     spotlights: [
       {
         selector: '[data-settings-section="contingency"]',
         title: 'N-1 contingency',
-        tab: 'Settings',
+        tab: 'network/security',
         note: 'Under Solve, two below Power flow. Another study mode — no costs come back from it.',
       },
       {
         selector: '[data-settings-section="sclopf"]',
         title: 'And its optimising cousin',
-        tab: 'Settings',
+        tab: 'network/security',
         note: 'SCLOPF dispatches subject to surviving every outage, rather than testing a dispatch '
           + 'after the fact. Not part of this module — worth knowing it is the tool for the job.',
       },
@@ -749,13 +749,13 @@ export const MODULE_10_POWER_FLOW: TutorialStep[] = [
           + 'something else fails as well.',
       },
       {
-        field: 'Settings → Solve → Power flow → Mode',
+        field: 'Network → Security → Power flow → Mode',
         value: 'Off (optimise)',
         why: 'Two study modes cannot both take over the run. Turn power flow off before turning '
           + 'contingency on, or the app will tell you they conflict.',
       },
       {
-        field: 'Settings → Solve → N-1 contingency',
+        field: 'Network → Security → N-1 contingency',
         value: 'On',
         why: 'Removes each branch in turn at the peak snapshot and recomputes every remaining flow. '
           + 'Three lines here, so three outages tested.',

@@ -15,6 +15,8 @@ import pandas as pd
 from backend.run.engine.rolling import make_noncyclic
 
 from backend.policy.support import policy_choice
+from backend.app.retirement.config import COMPONENTS
+from backend.app.retirement.fixed_cost import unused_note
 from backend.app.exchange import OUTSIDE, Tables, check, definitions, is_blank
 from backend.app.exchange.demands import Shapes, base_demand
 from backend.app.exchange.lookups import PLANT_SHEETS, days_in, market_value, number
@@ -112,6 +114,7 @@ def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
     if "LT" in simulated(settings):
         _orders(sheets, found)
     _storage(sheets, settings, found)
+    found.notes += [note] if (note := unused_note(sheets, COMPONENTS)) else []
     _loads_too(sheets, found)
     if "ST" in simulated(settings):
         first = settings.get("fromYear")

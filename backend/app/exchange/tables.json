@@ -1273,6 +1273,12 @@
     "meaning": "Year of retirement. For a decision that was not built, the year in which it ended"
    },
    {
+    "name": "retire_rule",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Why `retire_year` is set: `economics` (decided by its owner or by the least-cost plan), `age` or `stated`. Blank = read from its row: `age` where `build_year` + `lifetime` is that year, else `stated`"
+   },
+   {
     "name": "project",
     "unit": "-",
     "need": "no",
@@ -2084,6 +2090,65 @@
     "unit": "-",
     "need": "no",
     "meaning": "Unit"
+   }
+  ]
+ },
+ {
+  "name": "retirements",
+  "part": "result",
+  "row": "One plant that closed in a year. One that never came into service is not here",
+  "key": [
+   "time",
+   "asset"
+  ],
+  "columns": [
+   {
+    "name": "time",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year of closing. The plant is gone from its first day"
+   },
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Plant"
+   },
+   {
+    "name": "component",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the PyPSA sheet"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Owner"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Capacity that closed"
+   },
+   {
+    "name": "rule",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`economics` (decided by its owner or by the least-cost plan), `age` (`build_year` + `lifetime` is reached) or `stated` (its `retire_year` was given with the fleet)"
+   },
+   {
+    "name": "fixed_cost",
+    "unit": "currency/MW/yr",
+    "need": "yes",
+    "meaning": "Its fixed cost: `fom_cost`, or `fixed_cost` of its project"
+   },
+   {
+    "name": "fixed_cost_ends",
+    "unit": "currency/yr",
+    "need": "yes",
+    "meaning": "Fixed cost that ends: `fixed_cost` * `mw`. The same figure is the `quantity` of the entry `retirement_<rule>` in `ledger`, whose `amount` is 0"
    }
   ]
  },
