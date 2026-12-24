@@ -14,10 +14,11 @@ from collections.abc import Collection
 from dataclasses import dataclass, field
 
 from backend.app.exchange import ExchangeError, Tables
+from backend.app.exchange.lookups import rows_of
 from backend.policy.support.certificate_rows import Grants
 from backend.policy.support.obligations import expected_price, obligations, used
 from backend.policy.support.policy_reach import Subject
-from .inputs import PROJECTS, Case, Sale, actors_of, rows_of
+from .inputs import PROJECTS, Case, Sale, actors_of
 
 
 @dataclass(frozen=True)

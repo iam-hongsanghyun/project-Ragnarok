@@ -2,14 +2,33 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 
+from backend.app.hook_registry import module_hooks as mh
 from backend.app.retirement.age import row_exists_in
 from backend.app.utils.series import filter_series_by_period
 
 HOURS_PER_YEAR = 8760.0
+
+#: ``name -> bundle`` (model, result with outputs, options, scenario); ``None`` for a run that is not there.
+Opener = Callable[[str], dict[str, Any] | None]
+
+_opener: Opener | None = None
+
+
+def register_opener(opener: Opener) -> None:
+    """How a stored run is opened by its name: the part that stores the runs says it in its ``hooks.py``."""
+    global _opener
+    _opener = opener
+
+
+def open_run(name: str) -> dict[str, Any] | None:
+    """The stored run ``name``; ``None`` when there is none, also when no part stores runs."""
+    mh.load_modules()
+    return None if _opener is None else _opener(name)
 
 
 def to_float(v: Any, default: float = 0.0) -> float:

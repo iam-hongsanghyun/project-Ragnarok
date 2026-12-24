@@ -10,6 +10,7 @@ import numpy as np
 from backend.app.discounting import discount_factors, present_value
 
 from backend.app.exchange import ExchangeError, Row, Tables
+from backend.app.exchange.lookups import rows_of
 from backend.policy.carbon.carbon import BLOCK
 from backend.policy.support.policy_instruments import acting, blocks, entries
 from backend.policy.support.policy_reach import Reach
@@ -27,7 +28,7 @@ from .cashflow import (
     yearly_cost_by_annuity,
 )
 from .certificate_income import Income
-from backend.app.finance.formulas import used_by
+from .formulas_used import used_by
 from .inputs import (
     HOURS,
     POLICIES,
@@ -47,7 +48,6 @@ from .inputs import (
     one_basis,
     policy_rows,
     rec_income,
-    rows_of,
     setup,
     switched_on,
     variable_cost,

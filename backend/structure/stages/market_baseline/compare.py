@@ -25,9 +25,10 @@ import pandas as pd
 from backend.app.discounting import discount_factors
 
 from backend.app.exchange import ExchangeError, Row, Tables, is_blank
+from backend.app.exchange.lookups import Cells, rows_of
 from ..market_clock.settings import STAGES
-from backend.app.expansion.lines import is_expansion, line_of
-from backend.market.companies.project_finance.inputs import LINES, PROJECTS, Cells, rows_of
+from backend.market.companies.build_limits.lines import is_expansion, line_of
+from backend.market.companies.project_finance.inputs import LINES, PROJECTS
 from .assets import PLANTS, opening
 from .costs import Cost, fixed_cost, line_cost, lines, project_cost
 from .hours import lengths

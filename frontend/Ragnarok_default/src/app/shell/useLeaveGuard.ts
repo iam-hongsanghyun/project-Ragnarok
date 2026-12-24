@@ -1,13 +1,11 @@
 import { useEffect } from 'react';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import { isAppLeaving } from 'app/project_settings/logic/reload';
-import type { RunQueue } from 'run/queue/useRunQueue';
 import { SHEETS } from 'app/constants';
 
 /** Asks before the browser leaves the page while there is a model or a run to lose. */
-export function useLeaveGuard({ workingModel, runQueue }: { workingModel: WorkingModel; runQueue: RunQueue }) {
+export function useLeaveGuard({ workingModel, hasJobs }: { workingModel: WorkingModel; hasJobs: boolean }) {
   const { model } = workingModel;
-  const { queueJobs } = runQueue;
 
   // Guard against accidental session loss on browser back / forward / refresh /
   // close. The workbook lives only in memory and there is no client-side
@@ -20,7 +18,7 @@ export function useLeaveGuard({ workingModel, runQueue }: { workingModel: Workin
   // empty Welcome screen never prompts.
   useEffect(() => {
     const hasWork =
-      queueJobs.length > 0 || SHEETS.some((sheet) => (model[sheet]?.length ?? 0) > 0);
+      hasJobs || SHEETS.some((sheet) => (model[sheet]?.length ?? 0) > 0);
     if (!hasWork) return undefined;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (isAppLeaving()) return; // the app's own reload or move never waits on a person
@@ -29,5 +27,5 @@ export function useLeaveGuard({ workingModel, runQueue }: { workingModel: Workin
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [queueJobs.length, model]);
+  }, [hasJobs, model]);
 }

@@ -30,7 +30,7 @@
 import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 
-import { INSTALLED_KEY, TRUST_KEY } from 'plugins/logic/trust';
+import { INSTALLED_KEY, TRUST_KEY } from './pluginKeys';
 import { reloadPage } from './reload';
 
 export type AppState = Record<string, string>;

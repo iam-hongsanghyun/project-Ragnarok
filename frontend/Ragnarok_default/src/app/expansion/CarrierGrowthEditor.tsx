@@ -8,7 +8,7 @@
  */
 import React from 'react';
 import { GridRow, Primitive } from 'app/types';
-import { growthLimitHint } from 'policy/constraints/logic/globalConstraintHints';
+import { growthLimitHint } from './growthLimitHint';
 
 const ATTRS = [
   { key: 'max_growth', label: 'max_growth (MW per period)', placeholder: 'unlimited' },

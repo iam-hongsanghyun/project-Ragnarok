@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from backend.app.exchange import ExchangeError, Row, is_blank
-from ..policy_reach import names_in
+from backend.app.exchange.lookups import names_in
 from backend.market.contracts.market_contracts import Pair, match_projects
 from backend.market.companies.project_finance.assets import ASSETS
 from backend.market.companies.project_finance.inputs import Case, policy_rows

@@ -18,8 +18,8 @@ from __future__ import annotations
 
 from backend.app.exchange import Row, Tables, is_blank
 from backend.policy.carbon.carbon import Carbon, Terms, fuel_terms, subject_of
-from backend.app.exchange.lookups import hours_in_year, number, step_year
-from backend.policy.support.policy_reach import Subject, name_of
+from backend.app.exchange.lookups import hours_in_year, name_of, number, step_year
+from backend.policy.support.policy_reach import Subject
 from .book import Book
 from .contracts import Covered
 

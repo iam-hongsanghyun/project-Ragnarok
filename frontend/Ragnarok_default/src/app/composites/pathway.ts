@@ -1,5 +1,5 @@
 /** Pathway (multi-period) helpers for the results run picker. Pure (no React). */
-import type { ReportRunOption } from 'results/reporting/logic/types';
+import type { ReportRunOption } from 'app/session/api/runs';
 
 /**
  * Whether a stored run is a pathway (multi-period) run and which periods it has, from the run list meta

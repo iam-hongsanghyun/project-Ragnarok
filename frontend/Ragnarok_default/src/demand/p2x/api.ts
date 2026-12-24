@@ -8,6 +8,9 @@ import { API_BASE } from 'app/constants';
 import type { WorkbookModel } from 'app/types';
 import type { WorkbookFragment } from 'tools/data/api/databases';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
+import type { TechCatalogue, WaterfallStep } from 'app/composites/api';
+
+export type { TechCatalogue, TechEntry, TechParam, WaterfallStep } from 'app/composites/api';
 
 export type P2XProduct = 'H2' | 'NH3' | 'MeOH' | 'eFuel';
 export const P2X_PRODUCTS: readonly P2XProduct[] = ['H2', 'NH3', 'MeOH', 'eFuel'];
@@ -29,22 +32,6 @@ const sendJson = async <T,>(method: 'POST' | 'PUT', path: string, body: unknown)
 
 // ── technologies ───────────────────────────────────────────────────────────────
 
-export interface TechParam {
-  value: number;
-  default: number;
-  unit: string;
-  source: { document: string; locator: string; year: number };
-  costYear: number | null;
-  currency: string | null;
-  verified: 'file' | 'derived' | 'literature-recalled' | 'assumption';
-  note?: string;
-}
-export interface TechEntry { label: string; notes?: string; parameters: Record<string, TechParam> }
-export interface TechCatalogue {
-  basis: { currency: string; costYear: number; technologyYear: number };
-  sources: Record<string, unknown>;
-  technologies: Record<string, TechEntry>;
-}
 export const fetchTechnologies = () => getJson<TechCatalogue>('/api/p2x/technologies');
 
 // ── chain ──────────────────────────────────────────────────────────────────────
@@ -121,7 +108,6 @@ export const fetchRfnboChecks = (config: RfnboConfig, model: WorkbookModel) =>
 
 // ── results ────────────────────────────────────────────────────────────────────
 
-export interface WaterfallStep { label: string; value: number; cumulative: number }
 export interface ProductResult {
   product: string; label: string; producedTonnes: number; producedMwh: number; h2InMwh: number;
   totalCost: number; costPerTonne: number; costPerMwh: number; costPerLitre?: number;

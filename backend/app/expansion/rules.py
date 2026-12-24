@@ -6,7 +6,7 @@ Algorithm:
     $$ \sum_{i:\ begin_i = y} P_i + P \le \bar B_y\,(1 + \varepsilon) $$
     ASCII: sum of P[i] that begin in y + P <= B[y] * (1 + eps)
 
-    **Standing in every later year** (a stock; ``total`` rows). See :mod:`.total_limits` for :math:`R`:
+    **Standing in every later year** (a stock; ``total`` rows). See :mod:`backend.market.companies.build_limits.total_limits` for :math:`R`:
 
     $$ P \le R(Y) + \varepsilon\,\bar C, \qquad R(Y) = \min_{y \ge Y} \Big( \bar C - \sum_{i:\ on_i \le y < off_i} P_i \Big) $$
     ASCII: P <= R(Y) + eps * C;  R(Y) = min over y >= Y of (C - sum of P[i] with on[i] <= y < off[i])

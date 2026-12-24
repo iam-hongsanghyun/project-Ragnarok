@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..exchange import ExchangeError, Row, Tables
-from backend.policy.support.policy_reach import Reach, name_of
+from backend.app.exchange import ExchangeError, Row, Tables
+from backend.app.exchange.lookups import name_of
+from backend.policy.support.policy_reach import Reach
 from backend.structure.stages.market_clock.state import opening
 from backend.market.companies.project_finance.inputs import LIMITS
 from backend.market.companies.project_finance.assets import name_projects
