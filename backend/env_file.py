@@ -1,9 +1,8 @@
 """Tiny ``backend/.env`` loader (stdlib only; no python-dotenv dependency).
 
-Called once at process start (``backend/app/__init__.py`` and the MCP entrypoint)
-*before* any module reads ``os.environ`` — several settings are read at import
-time. A variable already present in the process environment always wins, so a
-shell ``export`` or a launcher override beats the file.
+Called by ``backend/__init__.py``, which Python runs before any package below ``backend/``, so *before* any module
+reads ``os.environ``: several settings are read at import time. A variable already present in the process environment
+always wins, so a shell ``export`` or a launcher override beats the file.
 
 Format: ``NAME=value`` per line; ``#`` comment lines and blank lines are ignored;
 an optional leading ``export``; values may be wrapped in single or double quotes.
@@ -15,6 +14,9 @@ import os
 from pathlib import Path
 
 ENV_FILE = Path(__file__).resolve().parent / ".env"
+
+#: What pandas reads for ``future.infer_string`` when it is imported. ``backend/__init__.py`` sets it for this program only.
+PANDAS_STRING_VAR = "PANDAS_FUTURE_INFER_STRING"
 
 
 def parse_env_text(text: str) -> dict[str, str]:
@@ -51,3 +53,8 @@ def load_env_file(path: Path | None = None) -> list[str]:
     for k in applied:
         os.environ[k] = parsed[k]
     return applied
+
+
+def environ_for_other_python() -> dict[str, str]:
+    """The environment for a program that runs in a Python environment of its own: it keeps the default of its own pandas."""
+    return {name: value for name, value in os.environ.items() if name != PANDAS_STRING_VAR}

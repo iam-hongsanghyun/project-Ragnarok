@@ -34,6 +34,7 @@ import subprocess
 import uuid
 from collections import deque
 from pathlib import Path
+from backend.env_file import environ_for_other_python
 from backend.paths import REPO_ROOT
 from typing import Any
 
@@ -449,6 +450,7 @@ def _run_workflow_and_ingest(env: Path, req: BuildRequest, job_id: str) -> dict[
         proc = subprocess.Popen(  # noqa: S603 — fixed argv, no shell
             argv, cwd=str(env), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, bufsize=1, start_new_session=True,  # own pgid → killable as a group
+            env=environ_for_other_python(),
         )
         _record_child(proc.pid)
         assert proc.stdout is not None
