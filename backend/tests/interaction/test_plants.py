@@ -880,13 +880,11 @@ def test_plants_42(desk: Desk) -> None:
     assert desk.look("cofiring_simple", SIMPLE, h2Share=1.01) == {}
 
 
-@known("generation/plants/results.py:78 _gas_ef takes the factor of the model's gas carrier, but this plant runs with its own blend carrier")
 def test_plants_43(desk: Desk) -> None:
     run = turbines(desk)
     found = run["plants"]["mix"]["emissions"]
     assert found["actualT"] + found["avoidedT"] == near(found["gasOnlyBaselineT"])
-    with bug():
-        assert found["actualT"] == near(MADE["mix"] / 0.5 * 0.75 * 0.24) == near(run["tonnes"]["mix"])
+    assert found["actualT"] == near(MADE["mix"] / 0.5 * 0.75 * 0.24) == near(run["tonnes"]["mix"])
 
 
 def test_plants_44(desk: Desk) -> None:
