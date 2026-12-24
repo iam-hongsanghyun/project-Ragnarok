@@ -14,15 +14,18 @@ import { menu as modelCheck } from 'model/check/menu';
 import { menu as networkReduction } from 'network/reduction/menu';
 import { menu as networkLineRating } from 'network/line_rating/menu';
 import { menu as networkSecurity } from 'network/security/menu';
+import { menu as networkOutages } from 'network/outages/menu';
 import { menu as networkExpansion } from 'network/expansion/menu';
 import { menu as generationPlants } from 'generation/plants/menu';
 import { menu as generationOutages } from 'generation/outages/menu';
 import { menu as generationRetirement } from 'generation/retirement/menu';
 import { menu as generationExpansion } from 'generation/expansion/menu';
 import { menu as renewablesSiting } from 'renewables/siting/menu';
+import { menu as renewablesOutages } from 'renewables/outages/menu';
 import { menu as renewablesRetirement } from 'renewables/retirement/menu';
 import { menu as renewablesExpansion } from 'renewables/expansion/menu';
 import { menu as storagePlants } from 'storage/plants/menu';
+import { menu as storageOutages } from 'storage/outages/menu';
 import { menu as storageRetirement } from 'storage/retirement/menu';
 import { menu as storageExpansion } from 'storage/expansion/menu';
 import { menu as demandForecast } from 'demand/forecast/menu';
@@ -64,10 +67,10 @@ import { PARTS } from './parts';
 
 export const FUNCTIONS: readonly FunctionMenu[] = [
   modelBuild, modelEditor, modelComposites, modelTime, modelFiles, modelCheck,
-  networkReduction, networkLineRating, networkSecurity, networkExpansion,
+  networkReduction, networkLineRating, networkSecurity, networkOutages, networkExpansion,
   generationPlants, generationOutages, generationRetirement, generationExpansion,
-  renewablesSiting, renewablesRetirement, renewablesExpansion,
-  storagePlants, storageRetirement, storageExpansion,
+  renewablesSiting, renewablesOutages, renewablesRetirement, renewablesExpansion,
+  storagePlants, storageOutages, storageRetirement, storageExpansion,
   demandForecast, demandFlexible, demandEv, demandP2x,
   marketFuel, marketRules, marketCompanies, marketReserves, marketCapacity, marketContracts,
   policyCarbon, policyLimits, policySupport, policyConstraints,

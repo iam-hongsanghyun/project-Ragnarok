@@ -207,14 +207,14 @@ Functions without an old view or section of their own, and what they show:
 | Generation, Renewables, Storage / Expansion | the assets that may grow, the room left and the limits (new with item 6); Network / Expansion has the same beside the iterative solve |
 | Model / Files | the file toolbar, which the Editor also keeps |
 | Model / Check | Clean placeholder bounds. The findings stay where they were: Tools / Data and Forge, and Validation in Analytics |
-| Generation / Outages | Relax maintenance, before in the Solver section |
+| Network, Generation, Renewables, Storage / Outages | outages and maintenance of the assets of the part (new with item 8); Generation has Relax maintenance too, before in the Solver section |
 | Market / Rules, Companies, Contracts; Policy / Support | the cards of the Actor market about them; the stage tabs name them with a button |
 | Demand / Flexible | the value of flexible demand, before in Procurement strategy |
 | Run / Queue | the queue, before a tab of History, and the solver settings |
 | Tools / Master model | opens the dialog; the button in the top bar stays |
 
-A function of several parts opens the screen of the part it is under: Plants, Retirement and Expansion show that part's assets only. Model / All composites is the composite builder without
-a filter; a plant from a file has no type and is shown only there. Outages of lines, storage and renewables have no entry yet: their screens come with item 8.
+A function of several parts opens the screen of the part it is under: Plants, Outages, Retirement and Expansion show that part's assets only. Model / All composites is the composite builder without
+a filter; a plant from a file has no type and is shown only there.
 
 ### Views
 
