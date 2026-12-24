@@ -7,6 +7,8 @@ from typing import Any
 
 import numpy as np
 
+from backend.app.core.discounting import discount_factors, present_value
+
 from ..exchange import ExchangeError, Row, Tables
 from ..exchange.carbon import BLOCK
 from ..exchange.policy_instruments import acting, blocks, entries
@@ -82,7 +84,7 @@ def _path(s: Setup, market: float) -> np.ndarray:
 
 def _level(terms: Terms, path: np.ndarray) -> float:
     """The one price, in money of the start-up day, worth as much as the path at the return of equity."""
-    worth = (1 + terms.equity_return) ** -np.arange(1.0, terms.life + 1)
+    worth = discount_factors(terms.equity_return, np.arange(1.0, terms.life + 1))
     return float((path * worth).sum() / (price_path(terms, 1.0) * worth).sum())
 
 
@@ -200,20 +202,20 @@ def guarantee_cost(s: Setup, flow: CashFlow) -> dict[str, float]:
     on the same balance: what a lender would ask for bearing it.
     """
     balance = s.guaranteed * (1 - s.foreign_share) * flow.balances.get("market", np.zeros(s.terms.life + 1))[:-1]
-    worth = float((balance * (1 + s.base_rate) ** -np.arange(1.0, s.terms.life + 1)).sum())
+    worth = present_value(s.base_rate, balance, np.arange(1.0, s.terms.life + 1))
     mean = s.default_rate * s.loss_share * worth
     return {"mean_loss": mean, "with_risk_price": mean + s.risk_price * worth}
 
 
 def _public(s: Setup, flow: CashFlow) -> dict[str, float]:
     """Money of others behind the policy, worth on the start-up day at the base rate (currency/MW)."""
-    worth = (1 + s.base_rate) ** -np.arange(1.0, s.terms.life + 1)
-    out = {"subsidy": s.terms.subsidy * float((s.terms.index(flow.spend_times) * (1 + s.base_rate) ** -flow.spend_times).mean())}
+    worth = discount_factors(s.base_rate, np.arange(1.0, s.terms.life + 1))
+    out = {"subsidy": s.terms.subsidy * float((s.terms.index(flow.spend_times) * discount_factors(s.base_rate, flow.spend_times)).mean())}
     rates = {x.name: x.rate for x in s.terms.loans}
     none = np.zeros(s.terms.life + 1)
     market, policy = flow.balances.get("market", none)[:-1], flow.balances.get("policy", none)[:-1]
     home = 1 - s.foreign_share  # support, fee and guarantee are for the domestic part of the market loan
-    out["public_connection"] = s.public_connection * float((s.terms.index(flow.spend_times) * (1 + s.base_rate) ** -flow.spend_times).mean())
+    out["public_connection"] = s.public_connection * float((s.terms.index(flow.spend_times) * discount_factors(s.base_rate, flow.spend_times)).mean())
     out["interest_support"] = s.support * home * float((market * worth).sum())
     out["guarantee_fee"] = -s.fee * home * float((market * worth).sum()) if s.fee else 0.0
     out["cheap_loan"] = (s.base_rate - rates["policy"]) * float((policy * worth).sum()) if "policy" in rates else 0.0

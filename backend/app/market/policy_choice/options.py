@@ -10,6 +10,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
+from backend.app.core.discounting import present_value
+
 from ..exchange import ExchangeError, Row, Tables
 from ..exchange.obligations import expected_price
 from ..exchange.policy_bids import Paid, stated_value, with_paid
@@ -177,8 +179,8 @@ def _invested(case: Case, flow: CashFlow, equity_return: float) -> Row:
         Symbols: s money spent on the project after grants [currency/MW] at the time tau <= 0 before the start-up day [yr]; r_e return of equity [1/yr]; d debt share [-];
         NPV_E equity_profit on the start-up day [currency/MW]; Y start-up year; y year of the decision.
     """
-    worth = float((flow.spend * (1 + equity_return) ** -flow.spend_times).sum())
-    return {"invested": worth, "equity_invested": worth * (1 - flow.debt_share), "equity_profit_at_decision": flow.npv_equity * (1 + equity_return) ** -(case.start - case.year)}
+    worth = present_value(equity_return, flow.spend, flow.spend_times)
+    return {"invested": worth, "equity_invested": worth * (1 - flow.debt_share), "equity_profit_at_decision": present_value(equity_return, [flow.npv_equity], [case.start - case.year])}
 
 
 def row_of(rules: PolicyRules, case: Case, option: Option) -> Row:

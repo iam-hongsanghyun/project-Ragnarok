@@ -32,6 +32,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from backend.app.core.discounting import discount_factors
 from backend.pypsa.utils.shedding import SUFFIX
 
 from ..exchange import ExchangeError, Tables, is_blank
@@ -171,7 +172,7 @@ class _Model:
         o.retirable, o.notice = _retirable(task.tables, o.settings, o.fleet, self.parts[0].n, task.only_lines)
         self.of = np.concatenate([np.full(len(p.at), i) for i, p in enumerate(self.parts)])  # solved row -> number of its year
         self.weight = np.concatenate([p.hours.weight for p in self.parts])
-        self.beta = np.array([(1 + task.discount_rate) ** -(y - years[0]) for y in years])
+        self.beta = discount_factors(task.discount_rate, [y - years[0] for y in years])
         self.n = self._network()
         self.m: linopy.Model = self._equations()
 

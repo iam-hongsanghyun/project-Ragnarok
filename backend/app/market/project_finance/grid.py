@@ -10,10 +10,10 @@ Algorithm:
     A loan is paid back in equal yearly amounts over its term :math:`T_i`. What has to come in each year of the life :math:`L` so that the loans are served and the owner's
     money earns its rate :math:`\rho`:
 
-    $$ A = \frac{V_{own} + \sum_i V_i\,c(r_i, T_i)\,a(\rho, T_i)}{a(\rho, L)}, \qquad a(\rho, T) = \sum_{t=1}^{T} (1+\rho)^{-t}, \quad c(r, T) = 1 / a(r, T) $$
-    ASCII: A = (V_own + sum_i V[i]*c(r[i],T[i])*a(rho,T[i])) / a(rho,L);  a(rho,T) = sum_{t=1..T} (1+rho)^-t;  c = 1/a
+    $$ A = \frac{V_{own} + \sum_i V_i\,c(r_i, T_i)\,a(\rho, T_i)}{a(\rho, L)} $$
+    ASCII: A = (V_own + sum_i V[i]*c(r[i],T[i])*a(rho,T[i])) / a(rho,L)
 
-    :math:`K`: capex x MW, or the stated value of what stands (currency), :math:`s`: share (-), :math:`r, \rho`: rates (1/yr), :math:`n, T, L`: years, :math:`A`: currency/yr. Where nothing
+    :math:`c`: capital recovery factor (1/yr) of ``backend/app/core/discounting``, :math:`a = 1/c`: annuity factor (yr), :math:`K`: capex x MW, or the stated value of what stands (currency), :math:`s`: share (-), :math:`r, \rho`: rates (1/yr), :math:`n, T, L`: years, :math:`A`: currency/yr. Where nothing
     is the owner's own money :math:`\rho` is the mean rate of the loans by share. A grant costs the owner nothing. Costs are taken as stated, without inflation, as the ledger does.
 
 The public part (blocks ``grid_grant`` and ``grid_loan`` of a policy set) comes first, by the year in which the line is begun; the owner's own sources share the rest. The cost
@@ -24,6 +24,12 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
+
+from backend.app.core.discounting import (
+    capital_recovery_factor,
+    level_repayment,
+    present_value,
+)
 
 from ..exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
 from ..exchange.lookups import types
@@ -42,11 +48,6 @@ def used(tables: Tables) -> bool:
     return bool(tables.get(SHEET))
 
 
-def annuity(rate: float, years: int) -> float:
-    """Worth of 1 at the end of each year (years)."""
-    return float(sum((1 + rate) ** -t for t in range(1, years + 1)))
-
-
 @dataclass(frozen=True)
 class Source:
     """Where a share of an investment comes from. ``kind``: ``loan``, ``own`` or ``grant``; ``years``: the term of a loan."""
@@ -62,7 +63,7 @@ class Source:
         """What it stands at on the first day of operation, with the interest while it was built (currency)."""
         if building == 0:
             return self.share * cost
-        return self.share * cost / building * sum((1 + self.rate) ** j for j in range(building))
+        return present_value(self.rate, [self.share * cost / building] * building, [-j for j in range(building)])  # paid at the end of each year
 
 
 def recovery(cost: float, building: int, life: int, sources: Iterable[Source]) -> float:
@@ -72,8 +73,8 @@ def recovery(cost: float, building: int, life: int, sources: Iterable[Source]) -
         return 0.0
     own = [s for s in paid if s.kind == "own"] or paid
     rho = sum(s.share * s.rate for s in own) / sum(s.share for s in own)
-    worth = sum(s.worth(cost, building) * (1.0 if s.kind == "own" else annuity(rho, s.years) / annuity(s.rate, s.years)) for s in paid)
-    return worth / annuity(rho, life)
+    worth = sum(s.worth(cost, building) * (1.0 if s.kind == "own" else capital_recovery_factor(s.rate, s.years) / capital_recovery_factor(rho, s.years)) for s in paid)
+    return worth * capital_recovery_factor(rho, life)
 
 
 def own_sources(tables: Tables, line: str, year: int) -> list[Source]:
@@ -151,11 +152,8 @@ def loan_rows(name: str, source: Source, cost: float, begun: int, online: int) -
         rows.append({"loan": name, "year": begun + j, "drawn": drawn, "interest": interest, "repaid": 0.0, "balance": balance})
     if not building:
         balance = source.share * cost
-    pay = balance / annuity(source.rate, source.years)
-    for t in range(source.years):
-        interest = balance * source.rate
-        balance = balance - (pay - interest) if t < source.years - 1 else 0.0
-        rows.append({"loan": name, "year": online + t, "drawn": 0.0, "interest": interest, "repaid": pay - interest, "balance": balance})
+    for t, (interest, repaid, left) in enumerate(level_repayment(balance, source.rate, source.years)):
+        rows.append({"loan": name, "year": online + t, "drawn": 0.0, "interest": interest, "repaid": repaid, "balance": left})
     return rows
 
 

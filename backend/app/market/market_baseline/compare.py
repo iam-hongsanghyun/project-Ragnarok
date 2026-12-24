@@ -22,6 +22,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from backend.app.core.discounting import discount_factors
+
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..market_clock.settings import STAGES
 from ..project_finance.assets import is_expansion, line_of
@@ -261,7 +263,7 @@ def total(years: dict[int, dict[str, Any]], rate: float | None) -> dict[str, flo
     for y, f in years.items():
         for k in MEASURES:
             if k in f and k not in (*_PRICES, "lines_mw"):
-                out[k] += f[k] * (1.0 if rate is None else (1 + rate) ** -(y - first))
+                out[k] += f[k] * (1.0 if rate is None else float(discount_factors(rate, y - first)))
     return dict(out)
 
 

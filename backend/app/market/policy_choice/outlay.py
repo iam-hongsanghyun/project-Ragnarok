@@ -20,6 +20,8 @@ from collections.abc import Callable
 
 import numpy as np
 
+from backend.app.core.discounting import present_value
+
 from ..project_finance.cashflow import Array, price_path
 from ..project_finance.inputs import basis, contracts_of, finance_row, policy_rows
 from ..project_finance.project import Finance
@@ -69,7 +71,7 @@ def _support(f: Finance) -> ByYear:
     if loan is not None:
         lent = flow.drawn * loan.share / float(flow.spend.sum()) * flow.spend
         extra = (1 - f.setup.foreign_share) * f.setup.support
-        out[f.case.start] += float((lent * ((1 + loan.rate + extra) ** -flow.spend_times - (1 + loan.rate) ** -flow.spend_times)).sum())
+        out[f.case.start] += present_value(loan.rate + extra, lent, flow.spend_times) - present_value(loan.rate, lent, flow.spend_times)
     return out
 
 

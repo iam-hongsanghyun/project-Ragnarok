@@ -6,6 +6,8 @@ from collections.abc import Callable, Collection
 
 import numpy as np
 
+from backend.app.core.discounting import discount_factors, level_repayment
+
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from .debt import HELD, debt_limit, over, position, total
 from .grid import Grid
@@ -302,7 +304,7 @@ def new_loans(asset: Row, finance: Finance, loans: list[Row], payments: list[Row
                 moves.append((start, float(cash), 0.0, 0.0))
                 break
             # Lent in the middle of the year; the interest of the year is added to the loan on its last day.
-            interest = before * part.rate + float(cash) * ((1 + part.rate) ** 0.5 - 1)
+            interest = before * part.rate + float(cash) * (float(discount_factors(part.rate, -0.5)) - 1)
             moves.append((start + int(np.floor(time)), float(cash) + interest, interest, 0.0))
             before += float(cash) + interest
         own = flow.balances[part.name]
@@ -336,12 +338,8 @@ def carry_loans(loans: list[Row], payments: list[Row], year: int) -> None:
                 if left > 0:
                     raise c.stop(f"end_year is {end}, before {year}, but the balance is {left:g}")
                 continue
-            pay = left / float(((1 + rate) ** -np.arange(1.0, n + 1)).sum())
-            rows = []
-            for y in range(year, end + 1):
-                interest = rate * left
-                left = left - (pay - interest) if y < end else 0.0
-                rows.append({"loan": name, "year": y, "drawn": 0.0, "interest": interest, "repaid": pay - interest, "balance": left})
+            rows = [{"loan": name, "year": year + t, "drawn": 0.0, "interest": interest, "repaid": repaid, "balance": after}
+                    for t, (interest, repaid, after) in enumerate(level_repayment(left, rate, n))]
             payments += rows
             known[name] = rows
         now = next((r for r in known[name] if int(r["year"]) == year), None)

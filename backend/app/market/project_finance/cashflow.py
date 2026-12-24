@@ -13,6 +13,8 @@ Algorithm:
     O holds what carbon costs in the year (:mod:`..exchange.carbon`), or its price in the variable cost.
     Symbols: R revenue, O operating cost, T tax, S debt service [currency/MW/yr]; I net investment [currency/MW]; delta most debt
     share [-]; g growth of the drawn loan by interest during building [-]; r_d loan rate, r_e return of equity [1/yr]; N tenor [yr].
+
+The formulas of discounting, annuity and WACC are in ``backend/app/core/discounting``.
 """
 
 from __future__ import annotations
@@ -22,6 +24,13 @@ from typing import Any
 
 import numpy as np
 from scipy.optimize import brentq
+
+from backend.app.core.discounting import (
+    capital_recovery_factor,
+    discount_factors,
+    present_value,
+    weighted_cost_of_capital,
+)
 
 from ..exchange.carbon import Terms as Carbon
 
@@ -91,7 +100,7 @@ class Terms:
         if not self.carbon or self.energy <= 0:
             return own
         years = np.arange(1.0, self.life + 1)
-        worth = (1 + self.equity_return) ** -years
+        worth = discount_factors(self.equity_return, years)
         return own + float((self.index(years) * self.carbon_cost(self.energy) * worth).sum() / ((1 + self.inflation) ** years * worth).sum()) / self.energy
 
     def by_year(self, values: tuple[float, ...]) -> Array:
@@ -133,10 +142,6 @@ class CashFlow:
         return self.drawn / total if total else 0.0
 
 
-def _npv(rate: float, times: Array, flows: Array) -> float:
-    return float((flows * (1 + rate) ** -times).sum())
-
-
 def _tax(profit: Array, rate: float, losses: str) -> Array:
     if losses == "refund":
         return rate * profit
@@ -158,7 +163,7 @@ def _depreciation(base: float, years: int, life: int) -> Array:
 
 
 def _pv(flows: Array, rate: float) -> float:
-    return _npv(rate, np.arange(1, len(flows) + 1), flows)
+    return present_value(rate, flows, np.arange(1, len(flows) + 1))
 
 
 def _services(capacity: Array, loans: list[Loan], shares: list[float]) -> tuple[list[Array], float]:
@@ -208,7 +213,7 @@ def cash_flow(terms: Terms, price: Array) -> CashFlow:
 
     loans = [x for x in terms.loans if x.share > 0]
     borrows = bool(loans) and terms.max_debt_share > 0 and total > 0
-    growth = [_npv(x.rate, times, spend) / total for x in loans] if borrows else []
+    growth = [present_value(x.rate, spend, times) / total for x in loans] if borrows else []
     opening = [x.share * g for x, g in zip(loans, growth)]
     covered = terms.by_year(terms.covered)
     cushion = np.asarray(terms.cushion) if terms.cushion else covered / terms.contract_dscr + (1 - covered) / terms.dscr
@@ -253,7 +258,7 @@ def cash_flow(terms: Terms, price: Array) -> CashFlow:
         repaid=service - interest, service=service, equity=equity,
         balances={x.name: b for x, b in zip(loans, balances)}, services={x.name: s for x, s in zip(loans, services)},
         spend_times=times, spend=spend, drawn=drawn, building_interest=building_interest,
-        npv_equity=_npv(terms.equity_return, years, equity) - _npv(terms.equity_return, times, own),
+        npv_equity=present_value(terms.equity_return, equity, years) - present_value(terms.equity_return, own, times),
         limited_by=limited, lowest_dscr=float((cfads[paying] / service[paying]).min()) if paying.any() else None,
     )
 
@@ -286,16 +291,19 @@ def needed_price(terms: Terms) -> float:
 
 
 def _rate(times: Array, flows: Array) -> float | None:
-    """The discount rate at which the flows are worth 0."""
+    """The discount rate at which the flows are worth 0, looked for from -50 %.
+
+    Not ``internal_rate_of_return``: where the flows have several rates, that one can pick another of them than this search does.
+    """
     if not ((flows < 0).any() and (flows > 0).any()):
         return None
     high = 1.0
-    while _npv(high, times, flows) > 0:
+    while present_value(high, flows, times) > 0:
         high *= 2
         if high > 1e6:
             return None
     low = -0.5
-    return float(brentq(lambda r: _npv(r, times, flows), low, high, xtol=1e-14)) if _npv(low, times, flows) > 0 else None
+    return float(brentq(lambda r: present_value(r, flows, times), low, high, xtol=1e-14)) if present_value(low, flows, times) > 0 else None
 
 
 @dataclass(frozen=True)
@@ -318,7 +326,7 @@ def wacc(terms: Terms, flow: CashFlow) -> Wacc:
     rate = sum(x.share * x.rate for x in terms.loans) if d else 0.0
     return Wacc(
         after_tax=_rate(times, np.concatenate([-flow.spend, free])), before_tax=_rate(times, np.concatenate([-flow.spend, margin])),
-        first_year=d * rate * (1 - terms.tax_rate) + (1 - d) * terms.equity_return, parts={"debt_share": d, "loan_rate": rate},
+        first_year=weighted_cost_of_capital(d, rate, terms.equity_return, tax_rate=terms.tax_rate), parts={"debt_share": d, "loan_rate": rate},
     )
 
 
@@ -332,5 +340,4 @@ def yearly_cost(terms: Terms, price: float) -> float:
 
 def yearly_cost_by_annuity(terms: Terms, rate: float) -> float:
     """What the annuity of a fixed rate gives instead, for comparison (currency/MW/yr, start-up money)."""
-    factor = float(((1 + rate) ** -np.arange(1.0, terms.life + 1)).sum())
-    return float(terms.index(0)) * (terms.net_investment / factor + terms.fixed_cost)
+    return float(terms.index(0)) * (terms.net_investment * capital_recovery_factor(rate, terms.life) + terms.fixed_cost)
