@@ -35,20 +35,15 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
     "backend/pypsa/results/__init__.py": {
         "core/hook_registry": "the hook runner: the one door every module goes through",
         "core/settings": "run settings, not a module: the limits the user set on a run's results",
-        "run/progress": "run infrastructure, not a module: announces the phases of a queued solve and its solver log",
     },
     "backend/pypsa/network/__init__.py": {
-        "core/hook_registry": "runs the build_step hooks",
-        "modules/annual_budgets": "writes the per-year budgets into PyPSA as horizon totals at build time",
-        "modules/stochastic": "parse_stochastic_config (see run_modes.py)",
+        "core/hook_registry": "runs the horizon_step and build_step hooks",
     },
-    "backend/pypsa/run_modes.py": {
-        "modules/stochastic": "parse_stochastic_config: stochastic is a native solve mode, its parser lives with the module",
-    },
+    "backend/pypsa/run_modes.py": {},
 }
 
 #: pinned sha256 of ``json.dumps(module_hooks.registered(), sort_keys=True)``: the registered-surface anchor.
-REGISTERED_SURFACE_ANCHOR = "8c0bba3ccc4ca741011117144640ede8ee601d27d56c0e690addae561a7c4767"
+REGISTERED_SURFACE_ANCHOR = "020e490ec14ccc224e729b4f3f4378fa166ba16b29a271c5a88aa6a0975903a2"
 
 
 def _anchor() -> str:

@@ -381,15 +381,11 @@ def migrate_cost_basis(
     if current is None or current < COST_SCHEMA_VERSION:
         _migrate_costs(out, report, discount_rate)
     if budgets and (current is None or current < BUDGET_SCHEMA_VERSION):
-        from ...app.modules.annual_budgets import migrate_e_sum
+        from ...app.core.hook_registry import engine_hooks
 
-        out, moved = migrate_e_sum(out)
-        report.budgets = moved
-        if moved:
-            report.notes.append(
-                f"{len(moved)} e_sum value(s) had ANNUAL semantics (Ragnarok scaled them to the window); they moved to the "
-                "RAGNAROK_AnnualBudgets sheet and the annual-budgets module writes the horizon total (annual x hours / 8760) into e_sum."
-            )
+        out, upgraded = engine_hooks.upgrade_workbook(out, report)
+        if not upgraded:  # no part does this step: leave the workbook before it, or its values would be read with the new meaning
+            target, time_units = COST_SCHEMA_VERSION, False
     if time_units and (current is None or current < CURRENT_SCHEMA_VERSION):
         from .time_units import migrate_to_time_units
 

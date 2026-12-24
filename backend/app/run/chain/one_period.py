@@ -7,7 +7,7 @@ from typing import Any
 
 from backend.app.core.engines import get_backend
 from backend.app.run.store import run_store
-from backend.app.run.progress import parallel_parts
+from backend.app.run.progress import parallel_parts, solve_progress
 from backend.app.run.chain import runner
 from backend.app.run.queue.worker import log_to_terminal
 
@@ -17,7 +17,7 @@ def solve(request: dict[str, Any]) -> Any:
     log_to_terminal()
     run_store.RUNS_DIR = Path(request["runs"])  # History of the worker that started this process
     model, scenario, options = request["model"], request["scenario"], request["options"]
-    st = runner.solve(get_backend(options.get("backend")).run, model, scenario, options)
+    st = runner.solve(solve_progress.reporting(get_backend(options.get("backend")).run), model, scenario, options)
     if request["hand_back"]:
         return st
     runner.keep_st(scenario, st)

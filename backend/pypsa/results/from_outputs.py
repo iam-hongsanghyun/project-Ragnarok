@@ -25,8 +25,7 @@ from typing import Any
 import pandas as pd
 
 from .. import emission_charges
-from ...app.modules.emissions import report as pollutant_report
-from ...app.modules.fuel_costs import contracts as fuel_contracts
+from ...app.core.hook_registry import engine_hooks, module_hooks
 from ..constants import carrier_color
 from ..network import build_stored_network
 from ..utils.series import weighted_sum
@@ -356,8 +355,12 @@ def derive_imported_result(
         f"Derived over {snapshot_count} snapshots at {snapshot_weight:g}h weight; "
         f"average price {average_price:.1f} {currency}/MWh, peak {peak_price:.1f} {currency}/MWh.",
     ]
-    if fuel_contracts.has_rows(model):
-        notes.append(f"{fuel_contracts.SHEET}: the stored series do not say how much fuel came from each contract, so the contract figures are missing here.")
+    of_parts = engine_hooks.read_stored_results(
+        module_hooks.RunContext(
+            model=model, scenario=dict(scenario or {}), options=options or {}, notes=notes, network=network, currency=currency,
+            emissions_factors=emissions_factors,
+        )
+    )
     return {
         "summary": summary,
         "dispatchSeries": dispatch_s,
@@ -378,7 +381,7 @@ def derive_imported_result(
         "appliedConstraints": applied_constraints,
         "generatorEconomics": generator_economics,
         "emissionsBreakdown": emissions_breakdown,
-        "pollutants": pollutant_report.build(network, emissions_factors, {}, None),
+        **of_parts,
         "narrative": notes,
         "metricDefinitions": metric_definitions(currency),
         "runMeta": {

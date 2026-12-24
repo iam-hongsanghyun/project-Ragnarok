@@ -40,6 +40,9 @@ Hook kinds, in the order a run reaches them:
     payload. Every declared ``payload_keys`` entry is present in the payload (``None`` when the study did
     not run), so a client never sees a key appear and disappear.
 
+Further kinds, by which the engine asks at other fixed places (the upgrade of a workbook, the model check, the length of the run, a solve in rounds,
+a check after the solve, a changed time axis, a run read back): :mod:`.engine_hooks`.
+
 Contract rules (kept here once; ``docs/module.md`` links to this file):
 
 * Ordering comes from the declared ``order`` and the hook id (stable tiebreak), never import order.
@@ -56,6 +59,7 @@ import contextlib
 import importlib
 import logging
 import pkgutil
+import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -65,7 +69,11 @@ from fastapi import HTTPException
 
 _log = logging.getLogger(__name__)
 
-KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint")
+#: Where the engine asks the parts besides the kinds above: see :mod:`.engine_hooks`, which also runs them.
+ENGINE_KINDS = ("workbook_upgrade", "model_check", "horizon_step", "solve_loop", "after_solve", "time_axis", "stored_results")
+KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", *ENGINE_KINDS)
+#: Kinds whose hooks return keys of the result.
+PAYLOAD_KINDS = ("study", "post_solve", "after_solve")
 
 
 #: Studies that solve again without the run's own constraints, so a module's yearly limit would be left out there: option key -> its name.
@@ -159,6 +167,8 @@ class Hook:
 _hooks: dict[str, dict[str, Hook]] = {k: {} for k in KINDS}
 _claimed_keys: dict[str, str] = {}
 _loaded = False
+#: Another thread waits until every module is in; the loading thread itself may ask again.
+_load_lock = threading.RLock()
 _diagnostics: list[dict[str, str]] = []
 
 
@@ -174,8 +184,8 @@ def register(
     """Declare a hook. Raises :class:`HookConflict` on a duplicate (kind, id) or payload key."""
     if kind not in _hooks:
         raise ValueError(f"unknown hook kind {kind!r}; expected one of {KINDS}")
-    if payload_keys and kind not in ("study", "post_solve"):
-        raise ValueError("only study / post_solve hooks declare payload_keys")
+    if payload_keys and kind not in PAYLOAD_KINDS:
+        raise ValueError("only " + " / ".join(PAYLOAD_KINDS) + " hooks declare payload_keys")
     if hook_id in _hooks[kind]:
         raise HookConflict(f"{kind} hook {hook_id!r} is already registered by module {_hooks[kind][hook_id].module!r}")
     for key in payload_keys:
@@ -206,7 +216,7 @@ def registered() -> dict[str, list[dict[str, Any]]]:
 
 
 def declared_payload_keys() -> tuple[str, ...]:
-    """Every payload key a post_solve / study hook declares."""
+    """Every payload key a hook declares."""
     load_modules()
     return tuple(sorted(_claimed_keys))
 
@@ -266,21 +276,22 @@ def load_modules() -> None:
     content, not a hardcoded list.
     """
     global _loaded
-    if _loaded:
-        return
-    _loaded = True
+    with _load_lock:
+        if _loaded:
+            return
+        _loaded = True
 
-    found = hook_modules()
-    for key, name in found:
-        try:
-            importlib.import_module(name)
-        except Exception as exc:  # noqa: BLE001 - a broken module is reported and skipped
-            _log.exception("module %s failed to load its hooks", key)
-            _diagnostics.append({"module": key, "error": f"{type(exc).__name__}: {exc}"})
-    for rel in _stray_hooks({key for key, _ in found}):
-        _log.warning("module hooks %s are not loaded: put them at <feature>/hooks.py or <group>/<feature>/hooks.py", rel)
-        _diagnostics.append({"module": rel, "error": "not found by discovery: expected <feature>/hooks.py or "
-                                                     "<group>/<feature>/hooks.py, each folder with an __init__.py"})
+        found = hook_modules()
+        for key, name in found:
+            try:
+                importlib.import_module(name)
+            except Exception as exc:  # noqa: BLE001 - a broken module is reported and skipped
+                _log.exception("module %s failed to load its hooks", key)
+                _diagnostics.append({"module": key, "error": f"{type(exc).__name__}: {exc}"})
+        for rel in _stray_hooks({key for key, _ in found}):
+            _log.warning("module hooks %s are not loaded: put them at <feature>/hooks.py or <group>/<feature>/hooks.py", rel)
+            _diagnostics.append({"module": rel, "error": "not found by discovery: expected <feature>/hooks.py or "
+                                                         "<group>/<feature>/hooks.py, each folder with an __init__.py"})
 
 
 def diagnostics() -> list[dict[str, str]]:
@@ -362,10 +373,11 @@ def run_replace_solve(ctx: RunContext) -> dict[str, Any] | None:
     return None
 
 
-def _run_payload_hooks(kind: str, ctx: RunContext) -> dict[str, Any]:
+def run_payload_hooks(kind: str, ctx: RunContext, *args: Any) -> dict[str, Any]:
+    """Run every hook of ``kind`` as ``fn(ctx, *args)``; returns their keys, the declared ones ``None`` when not given."""
     out: dict[str, Any] = {}
     for h in hooks(kind):
-        produced = h.fn(ctx) or {}
+        produced = h.fn(ctx, *args) or {}
         for key in h.payload_keys:
             out.setdefault(key, None)
         out.update(produced)
@@ -374,12 +386,12 @@ def _run_payload_hooks(kind: str, ctx: RunContext) -> dict[str, Any]:
 
 def run_post_solve(ctx: RunContext) -> dict[str, Any]:
     """Run the ``post_solve`` hooks; returns their payload keys."""
-    return _run_payload_hooks("post_solve", ctx)
+    return run_payload_hooks("post_solve", ctx)
 
 
 def run_studies(ctx: RunContext) -> dict[str, Any]:
     """Run the ``study`` hooks; returns their payload keys (declared keys default to ``None``)."""
-    return _run_payload_hooks("study", ctx)
+    return run_payload_hooks("study", ctx)
 
 
 def run_diagnose(ctx: RunContext) -> dict[str, str] | None:

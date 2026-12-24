@@ -76,6 +76,8 @@ backend/app/
     control_panel/        switch PyPSA limits off by rule
     retirement/           existing units that no longer pay their yearly fixed cost
     capacity_market/      capacity requirement with its price, or a stated payment per MW
+    network_security/     power flow, N-1 study, AC check of a dispatch, phase shifters
+    line_expansion/       solve in rounds, because a line that grows changes its impedance
   run/                    send, follow and keep runs
     queue/                queue, solve worker, payload preparation
     progress/             live progress, time estimate, parts solved side by side
@@ -183,7 +185,7 @@ A group may import another one only by a row of this table; a row that nothing u
 
 | From | To | Reason |
 |---|---|---|
-| `core/settings` | `modules/reserves`, `modules/stochastic`, `run/options`, `run/scenarios` | the run settings are checked by the parser of each feature |
+| `core/settings` | `modules/reserves`, `run/options`, `run/scenarios` | the run settings are checked by the parser of each feature |
 | `core/server` | `run/queue`, `run/store` | status: what is running and what is stored |
 | `core/extensions` | `run/store` | a plugin can read a stored run |
 | `model` | `run/options`, `run/queue`, `run/store` | previews use the run guards; import and export queue and store runs |
@@ -363,12 +365,16 @@ The engine stays at its path. "Core" means the build or the solve imports the fi
 | `fixed_limits.py` | Fixed capacity limits as variable bounds | yes | stays |
 | `maintenance_schedule.py` | Applies planned outages in the build | yes | stays; belongs to `run/chain` |
 | `network_ops.py` | Slice, merge, temporal reduction | yes, through `sampling.py` | stays; belongs to `model/forge` |
-| `optimise_extras.py` | Two-stage, iterative expansion, AC check | yes | stays |
+| `ac_feasibility.py` | AC check of an optimised dispatch on a copy | no | used by `modules/network_security` |
+| `iterative_expansion.py` | Line expansion in rounds | no | used by `modules/line_expansion` |
+| `optimise_extras.py` | Two-stage solve, LP export | yes | stays |
 | `optimise_options.py` | Reads solver and run options | yes | stays |
 | `pathway.py` | Investment periods | yes | stays |
+| `progress.py` | What a run tells while it goes on; the caller passes the listener | yes | stays |
 | `pypsa_schema.py` | Component schema | yes | stays |
 | `rolling.py` | Rolling windows | yes | stays |
 | `sampling.py` | Test-run sampling | yes | stays; belongs to `model/temporal` |
+| `stochastic_config.py` | Reads the settings of a stochastic run | yes | stays |
 | `tz_highs.py` | Optional second HiGHS build | yes | stays |
 | `chain/__init__.py`, `chain/outages.py` | Outage samples used by the build | yes | stays; belongs to `run/chain` |
 | `chain/handoff.py`, `pasa.py`, `paths.py`, `periods.py`, `sddp.py`, `sddp_model.py`, `water_cuts.py`, `water_values.py` | Rules of the linked stages | no | stays; used by `run/chain` and `modules/constraints` |
@@ -393,13 +399,9 @@ These **31 files were old shims**. Each only pointed to a module that had alread
 - `network/`: `cofiring.py`, `constraint_checks.py`, `constraint_dsl.py`, `custom_constraints.py`, `demand_response.py`, `reserves.py`, `rfnbo.py`
 - `results/`: `adequacy.py`, `asset_swap.py`, `bid_strategy.py`, `company.py`, `company_statement.py`, `convergence.py`, `correlated_sampling.py`, `diagnostics.py`, `elcc.py`, `emissions.py`, `ess.py`, `finance.py`, `lmp_decomposition.py`, `merchant.py`, `optimal_bid.py`, `outage_mc.py`, `ppa.py`, `ppa_explorer.py`, `price_formation.py`, `simulation.py`, `strategic.py`
 
-**The core rule today.** `backend/tests/test_module_hooks.py` lets two core files import only named `backend.app` packages.
-The allowed ones are the hook registry, carbon pricing, annual budgets, emissions, stochastic, limits and solve progress.
-That list stays, with new paths. The test checks only those two files. Other engine files reach further:
-
-- `network_ops.py` imports `fuel_costs` and `constraints`.
-- `network/validators.py` imports `constraints` and `models`.
-- `network/cost_basis.py` imports `annual_budgets`.
+**The core rule today.** No file of the engine imports a part: `backend/tests/test_engine_imports_no_part.py` checks every file below `backend/pypsa`, and its list of
+exceptions is empty. The engine asks the hook registry instead (`backend/app/core/hook_registry/engine_hooks.py`). `backend/tests/test_module_hooks.py` names what the
+build and the solve may import from `backend/app` besides: the hook registry and the limits.
 
 The import from a router was the wrong way round. Step 0.3 moved `_preserved_config_sheets` to the engine as `backend.pypsa.network.serialize.preserved_config_sheets`, beside `network_to_model`; the router imports it from there, and no engine file imports a route.
 

@@ -22,6 +22,7 @@ from ..rolling import (
     fixed_windows,
     month_windows,
     optimize_windows,
+    STATE_BEFORE_WINDOW,
     resolve_rolling,
     rolling_cyclic_problem,
     rolling_maintenance_problem,
@@ -29,10 +30,10 @@ from ..rolling import (
     terminal_soc_targets,
     WindowFailure,
 )
+from ..progress import SILENT, STAGE_BUILDING, STAGE_RESULTS, Progress
 from ..sampling import sample_block_indices
 from .. import emission_charges
-from ...app.core.hook_registry import module_hooks
-from ...app.run.progress import solve_progress
+from ...app.core.hook_registry import engine_hooks, module_hooks
 from ...app.core.settings import limits as run_limits
 from ..emission_charges import carrier_emission_factors, emission_totals_by_carrier
 from .stat_metrics import generator_operating_cost
@@ -70,7 +71,6 @@ from .energy_balance import build_energy_balance
 from .statistics import build_statistics
 from .mga import build_mga
 from .. import tz_highs
-from ..chain.paths import STATE_BEFORE_WINDOW
 from ..fixed_limits import FixedLimits
 from ..optimise_options import (
     apply_risk_preference,
@@ -82,7 +82,6 @@ from ..optimise_options import (
     parse_optimise_options,
 )
 from .commitment import build_commitment, build_maintenance
-from .phase_shift import build_phase_shifters
 from .expansion import build_expansion_results
 from .full_outputs import build_full_outputs
 from .market import (
@@ -94,8 +93,6 @@ from .market import (
     installed_capacity_series,
 )
 from .summaries import _month_window_summaries, _rolling_window_summaries, _pathway_period_summaries
-from .power_flow import run_power_flow
-from .contingency import run_contingency
 
 # Solve-phase timing and notes are logged here. With the run worker no longer
 # redirecting file descriptors, these INFO lines stream to the launching
@@ -374,22 +371,21 @@ def run_pypsa(
     scenario: dict[str, Any],
     options: dict[str, Any] | None = None,
     before_solve: Callable[[Any, list[str], bool], None] | None = None,
+    progress: Progress = SILENT,
 ) -> dict[str, Any]:
     """Build the network from the JSON workbook model, optimise, return results.
 
     ``before_solve(network, notes, is_problem)`` is called when everything is built and the run would start to compute;
     it may raise to end the run there (:mod:`backend.pypsa.prepare`). ``is_problem``: ``network.model`` is the
     optimisation problem (false for a power flow, a contingency study and a market simulation).
+    ``progress`` is told the phase and every problem that goes to the solver (:mod:`backend.pypsa.progress`).
     """
-    solve_progress.stage(solve_progress.STAGE_BUILDING)
+    progress.stage(STAGE_BUILDING)
     options = options or {}
     modes = read_run_modes(options)
     pathway, rolling, stochastic, sampling = modes.pathway, modes.rolling, modes.stochastic, modes.sampling
     sclopf_enabled, pf_enabled, contingency_enabled = modes.sclopf_enabled, modes.pf_enabled, modes.contingency_enabled
     mga_enabled = modes.mga_enabled
-    powerflow_cfg = options.get("powerFlowConfig") or {}
-    pf_linear = bool(powerflow_cfg.get("linear", False))
-    contingency_cfg = options.get("contingencyConfig") or {}
     # P19-P26: solver choice + the remaining n.optimize kwargs (backend/pypsa/optimise_options.py).
     oo = parse_optimise_options(options)
     if oo.use_tz_highs and before_solve is None:
@@ -408,7 +404,7 @@ def run_pypsa(
         owner_column=owner_column, oo=oo, io_api=_SOLVER_IO_API, pathway=pathway, rolling=rolling,
         stochastic=stochastic, sampling=sampling, sclopf_enabled=sclopf_enabled, pf_enabled=pf_enabled,
         contingency_enabled=contingency_enabled, mga_enabled=mga_enabled,
-        before_solve=before_solve, solve_other=run_pypsa,
+        before_solve=before_solve, solve_other=functools.partial(run_pypsa, progress=progress),
     )
     module_hooks.run_guards(ctx)
 
@@ -449,37 +445,13 @@ def run_pypsa(
     ctx.snapshot_count, ctx.snapshot_weight = snapshot_count, snapshot_weight
     ctx.emissions_factors = carrier_emission_factors(network)  # one carrier factor map, shared with the modules
 
-    # Power-flow study mode (pf/lpf) solves network physics, not an LP — none of
-    # the cost/price/economics extraction below applies, so delegate to the
-    # focused power-flow path and return its payload directly.
-    if pf_enabled:
-        ctx.about_to_solve(is_problem=False)
-        return run_power_flow(
-            network,
-            linear=pf_linear,
-            currency=str(options.get("currencySymbol", "$")),
-            snapshot_count=snapshot_count,
-            snapshot_weight=snapshot_weight,
-            notes=notes,
-            model=model,
-            pf_options=powerflow_cfg,  # P34: xTol / useSeed / distributeSlack / slackWeights / skipPre
-        )
-    # A module may take over the run instead of an LP solve (the rule-based market simulation): same delegation
-    # pattern as the power-flow study. See backend/app/core/hook_registry/module_hooks.py (kind "replace_solve").
+    # A part may take over the run instead of an LP solve: a power flow, the rule-based market simulation, an N-1 study. None of the
+    # cost, price and economics extraction below applies to it. See backend/app/core/hook_registry/module_hooks.py (kind "replace_solve").
     replaced = module_hooks.run_replace_solve(ctx)
     if replaced is not None:
         return replaced
-    if contingency_enabled:
-        ctx.about_to_solve(is_problem=False)
-        return run_contingency(
-            network,
-            currency=str(options.get("currencySymbol", "$")),
-            snapshot_count=snapshot_count,
-            snapshot_weight=snapshot_weight,
-            notes=notes,
-            model=model,
-            config=contingency_cfg,  # P38: snapshot / branchOutages
-        )
+    if pf_enabled or contingency_enabled:  # never an optimisation in the place of the study that was asked for
+        raise HTTPException(status_code=500, detail="This run needs the network-security module, which did not take it over.")
 
     emissions_factors = ctx.emissions_factors
     # Everything PyPSA lacks that adds to the LP is a module's declared constraint contribution (carbon price,
@@ -495,11 +467,11 @@ def run_pypsa(
     # solver (solver_name="highs"); solverType picks the method within HiGHS and
     # the default "auto" leaves it to HiGHS (the fast path, == a bare optimize).
     solver_options = merge_solver_options(_build_solver_options(options), oo, options)
-    # Queue progress (backend/app/run/progress/solve_progress.py): the main solve logs into the job folder and each problem is
-    # announced as it goes to the solver. Both are the plain values when no queue job is being reported.
-    solve_options = solve_progress.with_solver_log(solver_options, oo.solver_name)
-    extra_functionality = solve_progress.track_solves(extra_functionality)
-    ac_feasibility: dict[str, Any] | None = None
+    # Progress of a queued run: the main solve logs into the job folder and each problem is announced as it goes to the solver.
+    # Both are the plain values when nobody listens.
+    solve_options = progress.with_solver_log(solver_options, oo.solver_name)
+    extra_functionality = progress.track_solves(extra_functionality)
+    after_solve: dict[str, Any] = {}
 
     rolling_windows: list[dict[str, Any]] = []
     rolling_suspect: str | None = None
@@ -527,7 +499,7 @@ def run_pypsa(
                     rolling.overlap_snapshots,
                 )
             )
-            solve_progress.set_solve_count(len(rolling_windows))
+            progress.set_solve_count(len(rolling_windows))
             # RE7: without a terminal condition the last window drains storage to zero.
             # Soft target = horizon-start energy (penalised shortfall, never infeasible).
             rolling_extra = extra_functionality
@@ -625,13 +597,12 @@ def run_pypsa(
                 include_objective_constant=False,
                 **oo.optimize_kwargs(),
             )
-            if oo.iterative_expansion:  # P22
-                from ..optimise_extras import run_iterative_expansion
-
-                solve_status, solve_condition, _it_note = run_iterative_expansion(
-                    network, oo, **{k: v for k, v in _plain_kwargs.items() if k != "multi_investment_periods"}
-                )
+            in_rounds = engine_hooks.run_solve_loop(ctx, _plain_kwargs)  # P22: the lines get a new impedance after every round
+            if in_rounds is not None:
+                solve_status, solve_condition, _it_note = in_rounds
                 notes.append(_it_note)
+            elif oo.iterative_expansion:
+                raise HTTPException(status_code=500, detail="Line expansion in rounds was asked for, and no module did it.")
             elif oo.two_stage:  # P26
                 from ..optimise_extras import run_two_stage
 
@@ -650,7 +621,7 @@ def run_pypsa(
                     if solve_status == "ok":
                         limits.restore_duals(network)
                     notes.append(f"Limits of fixed capacity handed to the solver as variable bounds ({limits.rows:,} rows fewer).")
-        solve_progress.stage(solve_progress.STAGE_RESULTS)
+        progress.stage(STAGE_RESULTS)
         if _stores_carrier is not None:
             network.stores["carrier"] = _stores_carrier.reindex(network.stores.index).fillna("")
         _log.info(
@@ -810,31 +781,18 @@ def run_pypsa(
         _oo_kw = {k: v for k, v in oo.optimize_kwargs().items() if k not in ("model_kwargs", "log_to_console")}
         if _oo_kw:
             notes.append("n.optimize options: " + ", ".join(f"{k}={v}" for k, v in _oo_kw.items()) + ".")
-        if oo.nonlinear_pf:  # P25 - AC feasibility of the LOPF dispatch, on a copy
-            from ..optimise_extras import run_ac_feasibility
-
-            ac_feasibility = run_ac_feasibility(
-                network,
-                oo.nonlinear_pf,
-                dict(
-                    solver_name=oo.solver_name,
-                    solver_options=solver_options if solver_options else {},
-                    extra_functionality=extra_functionality,
-                    io_api=oo.io_api(_SOLVER_IO_API),
-                    include_objective_constant=False,
-                    multi_investment_periods=pathway.enabled,
-                    **oo.optimize_kwargs(),
-                ),
-            )
-            notes.append(
-                "AC feasibility check of the LOPF dispatch: "
-                + (
-                    f"converged, |V| {ac_feasibility.get('voltageMin')}–{ac_feasibility.get('voltageMax')} pu, "
-                    f"slack shift {ac_feasibility.get('slackShiftMwh')} MWh."
-                    if ac_feasibility.get("converged")
-                    else f"did not converge ({ac_feasibility.get('error') or 'see maxMismatch'})."
-                )
-            )
+        after_solve = engine_hooks.run_after_solve(  # P25: AC feasibility of the dispatch, on a copy
+            ctx,
+            dict(
+                solver_name=oo.solver_name,
+                solver_options=solver_options if solver_options else {},
+                extra_functionality=extra_functionality,
+                io_api=oo.io_api(_SOLVER_IO_API),
+                include_objective_constant=False,
+                multi_investment_periods=pathway.enabled,
+                **oo.optimize_kwargs(),
+            ),
+        )
         if rolling.enabled:
             notes.append(
                 "PyPSA rolling horizon solved with "
@@ -888,7 +846,7 @@ def run_pypsa(
         oo=oo,
         hook_state=ctx.state,
     )
-    payload["acFeasibility"] = _sanitize_nonfinite(ac_feasibility)  # P25 (None unless requested)
+    payload.update(_sanitize_nonfinite(after_solve))
     payload["optimiseOptions"] = {  # what actually ran (P19/P20), echoed for reports and MCP
         "solver": tz_highs.NAME if oo.use_tz_highs else oo.solver_name,
         **{k: v for k, v in oo.optimize_kwargs().items() if k != "log_to_console"},
@@ -1441,7 +1399,6 @@ def _build_solved_payload(
     # Force-LP / linearized unit commitment: the status variables are fractions, which are not a schedule.
     commitment = None if oo.linearized_unit_commitment else build_commitment(network, currency=currency)
     maintenance = build_maintenance(network)
-    phase_shifters = build_phase_shifters(network)
     # PyPSA >= 1.3 piecewise curves: the curve plus its solved *_piecewise_opt (P30).
     piecewise: dict[str, Any] | None = None
     try:
@@ -1488,7 +1445,6 @@ def _build_solved_payload(
         "piecewise": piecewise,
         "commitment": commitment,
         "maintenance": maintenance,
-        "phaseShifters": phase_shifters,
         "ramp": ramp,
         "energyBalance": energy_balance,
         "narrative": list(dict.fromkeys(notes)),  # a rolling run writes the note of a constraint once per solve

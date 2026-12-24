@@ -17,7 +17,6 @@ core/settings -> core/engines
 core/settings -> core/server
 core/settings -> core/session
 core/settings -> modules/reserves
-core/settings -> modules/stochastic
 core/settings -> pypsa/network
 core/settings -> pypsa/optimise_options
 core/settings -> pypsa/pypsa_schema_builder
@@ -127,16 +126,12 @@ pypsa/chain -> pypsa/maintenance_schedule
 pypsa/chain -> pypsa/network
 pypsa/chain -> pypsa/results
 pypsa/chain -> pypsa/rolling
-pypsa/day_ahead -> modules/constraints
 pypsa/day_ahead -> pypsa/chain
 pypsa/day_ahead -> pypsa/maintenance_schedule
 pypsa/day_ahead -> pypsa/rolling
 pypsa/maintenance_schedule -> pypsa/network
 pypsa/network -> core/session
 pypsa/network -> core/settings
-pypsa/network -> modules/annual_budgets
-pypsa/network -> modules/constraints
-pypsa/network -> modules/stochastic
 pypsa/network -> pypsa/chain
 pypsa/network -> pypsa/day_ahead
 pypsa/network -> pypsa/maintenance_schedule
@@ -146,8 +141,6 @@ pypsa/network -> pypsa/rolling
 pypsa/network -> pypsa/run_modes
 pypsa/network -> pypsa/sampling
 pypsa/network_ops -> core/settings
-pypsa/network_ops -> modules/constraints
-pypsa/network_ops -> modules/fuel_costs
 pypsa/network_ops -> pypsa/network
 pypsa/optimise_extras -> pypsa/optimise_options
 pypsa/optimise_options -> pypsa/network
@@ -155,10 +148,6 @@ pypsa/prepare -> pypsa/results
 pypsa/pypsa_schema -> pypsa/pypsa_schema_builder
 pypsa/pypsa_schema_builder -> pypsa/network
 pypsa/results -> core/settings
-pypsa/results -> modules/emissions
-pypsa/results -> modules/fuel_costs
-pypsa/results -> modules/stochastic
-pypsa/results -> pypsa/chain
 pypsa/results -> pypsa/day_ahead
 pypsa/results -> pypsa/network
 pypsa/results -> pypsa/optimise_extras
@@ -167,10 +156,8 @@ pypsa/results -> pypsa/pypsa_schema
 pypsa/results -> pypsa/rolling
 pypsa/results -> pypsa/run_modes
 pypsa/results -> pypsa/sampling
-pypsa/results -> run/progress
 pypsa/rolling -> pypsa/maintenance_schedule
 pypsa/rolling -> pypsa/network
-pypsa/run_modes -> modules/stochastic
 pypsa/run_modes -> pypsa/rolling
 pypsa/run_modes -> pypsa/sampling
 pypsa/sampling -> pypsa/network

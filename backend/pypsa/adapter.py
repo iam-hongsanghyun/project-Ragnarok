@@ -12,6 +12,7 @@ from typing import Any
 
 from .optimise_options import optimise_option_catalogue, solver_capabilities
 from .prepare import build_problem
+from .progress import SILENT, Progress
 from .results import run_pypsa
 
 
@@ -60,8 +61,9 @@ class PypsaBackend:
         model: dict[str, list[dict[str, Any]]],
         scenario: dict[str, Any],
         options: dict[str, Any] | None = None,
+        progress: Progress | None = None,
     ) -> dict[str, Any]:
-        return run_pypsa(model, scenario, options or {})
+        return run_pypsa(model, scenario, options or {}, progress=progress or SILENT)
 
     def prepare(
         self,

@@ -19,6 +19,7 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
+from backend.app.core.hook_registry import engine_hooks
 from backend.app.core.settings import limits
 
 from .network import build_components
@@ -47,22 +48,12 @@ def _to_model(
     ``time_axis`` says how the snapshots changed, so a module's own temporal sheet stays aligned: ``same`` (structural
     transform), ``filter`` (a slice / merge keeps a subset of the labels) or ``blocks`` (a temporal reduction).
     """
-    from ..app.modules import fuel_costs
-    from ..app.modules.constraints import carrier_output_cap as coc
-
     reduced = network_to_model(network)
     for sheet, rows in preserved_config_sheets(source).items():
         reduced.setdefault(sheet, rows)
-    for sheet in coc.SHEETS:
-        if time_axis != "same" and reduced.get(sheet):
-            labels = [str(r.get("snapshot", "")) for r in reduced.get("snapshots", [])]
-            if isinstance(network.snapshots, pd.DatetimeIndex):
-                reduced[sheet] = coc.realign(reduced[sheet], labels, network.snapshots, mode=time_axis, sheet=sheet)
-    if time_axis != "same" and reduced.get(fuel_costs.SHEET_PRICES):
+    if time_axis != "same" and isinstance(network.snapshots, pd.DatetimeIndex):
         labels = [str(r.get("snapshot", "")) for r in reduced.get("snapshots", [])]
-        if isinstance(network.snapshots, pd.DatetimeIndex):
-            reduced[fuel_costs.SHEET_PRICES] = fuel_costs.inputs.realign(
-                reduced[fuel_costs.SHEET_PRICES], labels, network.snapshots, mode=time_axis)
+        engine_hooks.realign_time_axis(reduced, labels, network.snapshots, time_axis)
     return reduced
 
 

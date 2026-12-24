@@ -39,7 +39,7 @@ class _SessionBody(BaseModel):
 
 _OO = "backend/pypsa/optimise_options.py (parse_optimise_options)"
 _RES = "backend/pypsa/results/__init__.py (run_pypsa)"
-_IT = "backend/pypsa/optimise_extras.py (run_iterative_expansion)"
+_IT = "backend/pypsa/iterative_expansion.py (run_iterative_expansion)"
 
 
 def _o(path: str, type_: str, meaning: str, default: Any = None, *, allowed: list[Any] | None = None,
@@ -70,7 +70,7 @@ register_options([
     _o("options.modelKwargs", "object", "linopy.Model kwargs (solver_dir, chunk).", {}),
     _o("options.logToConsole", "boolean", "Forward the solver log to the console.", None),
     _o("options.riskPreference", "object", "CVaR in stochastic mode: {alpha: 0<a<1, omega: 0..1} (n.set_risk_preference). 400 without stochasticConfig.", None, reader=_OO + ", " + _RES),
-    _o("options.iterativeExpansion", "object", "Iterative transmission expansion: {enabled, msqThreshold=0.05, minIterations=1, maxIterations=10, lineUnitSize, lineThreshold, fractionalLastUnitSize, linkUnitSize{}, linkThreshold{}}.", None, reader="backend/pypsa/optimise_extras.py (run_iterative_expansion)"),
+    _o("options.iterativeExpansion", "object", "Iterative transmission expansion: {enabled, msqThreshold=0.05, minIterations=1, maxIterations=10, lineUnitSize, lineThreshold, fractionalLastUnitSize, linkUnitSize{}, linkThreshold{}}.", None, reader="backend/pypsa/iterative_expansion.py (run_iterative_expansion)"),
     _o("options.riskPreference.alpha", "number", "CVaR confidence level: the objective weighs the worst (1 - alpha) share of scenario probability. 0 < alpha < 1.", 0.95, unit="probability 0-1", reader=_OO + " (apply_risk_preference)"),
     _o("options.riskPreference.omega", "number", "Weight of the CVaR term against the expected cost: 0 = risk-neutral expected cost, 1 = pure CVaR. 0 <= omega <= 1.", 0.5, unit="weight 0-1", reader=_OO + " (apply_risk_preference)"),
     _o("options.iterativeExpansion.enabled", "boolean", "Re-solve until the extendable lines' s_nom_opt settles (line reactances are rescaled after each LP).", False, reader=_IT),
@@ -84,7 +84,7 @@ register_options([
     _o("options.iterativeExpansion.linkThreshold", "object", "Rounding threshold per link name: {linkName: fraction of a unit 0-1}.", {}, unit="fraction of a unit 0-1", reader=_IT),
     _o("options.twoStage.enabled", "boolean", "Two-stage solve: size capacities on the LP relaxation, fix them, re-solve the dispatch.", False, reader="backend/pypsa/optimise_extras.py (run_two_stage)"),
     _o("options.twoStage", "object", "{enabled}: size capacities on the LP relaxation, fix_optimal_capacities, re-solve dispatch (restores extendable flags).", None, reader="backend/pypsa/optimise_extras.py (run_two_stage)"),
-    _o("options.nonLinearPowerFlowAfterOptimise", "object", "{enabled, distributeSlack, slackWeights, xTol, useSeed, skipPre}: AC power flow on a copy of the solved dispatch; result in payload.acFeasibility.", None, reader="backend/pypsa/optimise_extras.py (run_ac_feasibility)"),
+    _o("options.nonLinearPowerFlowAfterOptimise", "object", "{enabled, distributeSlack, slackWeights, xTol, useSeed, skipPre}: AC power flow on a copy of the solved dispatch; result in payload.acFeasibility.", None, reader="backend/pypsa/ac_feasibility.py (run_ac_feasibility)"),
     _o("options.securityConstrainedConfig.branchOutages", "string[]", "SCLOPF: secure only these passive branches ('L1', 'Transformer:T1'); empty = all. SCLOPF + pathway is allowed.", [], reader=_OO + " (parse_branch_outages)"),
     _o("options.mgaConfig.minMax", "boolean", "Run the per-carrier min/max pairs (default true).", True, reader="backend/pypsa/results/mga.py (build_mga)"),
     _o("options.mgaConfig.dimensions", "object", "MGA space: {name: {component, attribute?, carriers?}}; default one Generator p_nom dimension per extendable carrier.", None, reader="backend/pypsa/results/mga.py (_mga_dimensions)"),

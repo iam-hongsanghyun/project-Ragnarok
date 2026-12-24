@@ -8,7 +8,7 @@ from backend.app.core.hook_registry import module_hooks as mh
 from backend.pypsa.chain import periods
 from backend.pypsa.utils.shedding import shedding_names
 
-from . import carrier_output_cap, investment_periods, period_budgets
+from . import carrier_output_cap, constraint_checks, investment_periods, period_budgets
 from .constraint_dsl import apply_constraint_specs, apply_dsl_constraints
 from .custom_constraints import apply_custom_constraints
 from .native_routing import (
@@ -147,3 +147,40 @@ def _carry_whole_run_limits(ctx: mh.RunContext) -> None:
 
 mh.register("build_step", "period-budgets-rolling", _carry_whole_run_limits, module=MODULE, order=90)
 mh.register("constraints", "period-budgets", period_budgets.prepare, module=MODULE, order=36)
+
+
+def _check_limits(ctx: mh.RunContext, errors: list[str], warnings: list[str]) -> None:
+    """P27: PyPSA 1.4's rules for global constraints and growth limits, before the build."""
+    pathway = ctx.pathway
+    found, doubts = constraint_checks.check_global_constraints(
+        ctx.model or {}, pathway_enabled=pathway.enabled, periods=[row.period for row in pathway.periods],
+    )
+    errors.extend(found)
+    warnings.extend(doubts)
+    warnings.extend(constraint_checks.check_growth_limits(ctx.model or {}, pathway_enabled=pathway.enabled))
+
+
+def _check_consistency(ctx: mh.RunContext, errors: list[str], warnings: list[str]) -> None:
+    """P37: PyPSA's ``n.consistency_check`` when asked for (``options.consistencyCheck`` = true, or ``{"strict": ["all"], "checkDtypes": true}``).
+
+    Off by default: validate runs before every solve, and the check builds the network. Skipped when an error is known already."""
+    asked = ctx.options.get("consistencyCheck")
+    if not asked or errors:
+        return
+    settings = asked if isinstance(asked, dict) else {}
+    report = constraint_checks.consistency_report(
+        ctx.model or {}, ctx.scenario, ctx.options, strict=settings.get("strict"), check_dtypes=bool(settings.get("checkDtypes", False)),
+    )
+    errors.extend(f"consistency_check: {m}" for m in report["errors"])
+    warnings.extend(f"consistency_check: {m}" for m in report["warnings"])
+
+
+def _realign_limits(sheets: dict[str, Any], labels: list[str], index: Any, mode: str) -> None:
+    for sheet in carrier_output_cap.SHEETS:
+        if sheets.get(sheet):
+            sheets[sheet] = carrier_output_cap.realign(sheets[sheet], labels, index, mode=mode, sheet=sheet)
+
+
+mh.register("model_check", "global-constraints", _check_limits, module=MODULE, order=10)
+mh.register("model_check", "consistency-check", _check_consistency, module=MODULE, order=20)  # after every check that needs no build
+mh.register("time_axis", "carrier-output-cap", _realign_limits, module=MODULE, order=10)

@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
+import pandas as pd
 from fastapi import HTTPException
 
 from .utils.coerce import number
@@ -599,3 +600,187 @@ def keep_results_outside_window() -> None:
 
 
 keep_results_outside_window()
+
+
+# ── a plan of a storage ──────────────────────────────────────────────────────
+# The part of the chain's plans (:mod:`.chain.paths`) that a window needs to hold a storage level: the day-ahead stage hands its levels to real time
+# the same way.
+
+#: Sheet of the plans a chain made, named in the messages below.
+PLAN_SHEET = "RAGNAROK_ChainPaths"
+#: ``kind`` of a plan for a storage.
+STORAGE = "storage_level"
+#: Unit of a plan for a reservoir of a hydro cascade. Its store counts water, so its price is per thousand m3.
+WATER_UNIT = "1000 m3"
+#: Method of a storage plan made with SDDP: the cuts of ``RAGNAROK_WaterCuts`` guide the storage (:mod:`.chain.water_cuts`), and the plan only says what was expected.
+CUTS = "cuts"
+#: ``n.meta`` key: storages that follow a plan, left out of the rolling end-of-run target.
+META_STORAGE = "ragnarok_storage_paths"
+#: ``RunContext.state`` key of what is called before each window but the first.
+STATE_BEFORE_WINDOW = "before_window"
+#: Cost of leaving a plan whose price is 0 (currency per unit), and the highest price as a share of what avoids load shedding: the starting values of
+#: the module's settings.
+PRICE_FLOOR = 0.01
+PRICE_CAP_SHARE = 0.9
+PLAN_RTOL = 1e-6
+#: Between the last point of an old plan and the first of the one that replaces it (ns).
+_JUMP_NS = 1_000
+
+
+@dataclass
+class Path:
+    """One plan. ``times`` (ns since epoch, increasing), ``values`` and ``prices`` have one entry per row.
+
+    A run may replace the part that is still to come (:meth:`renew`); every rule and report that holds the plan then sees the new one."""
+
+    kind: str
+    name: str
+    method: str
+    band: float
+    times: np.ndarray
+    values: np.ndarray
+    prices: np.ndarray
+    unit: str = ""
+    floor: float = PRICE_FLOOR
+
+    def value(self, at: pd.Timestamp) -> float:
+        return float(np.interp(instant_ns(at), self.times, self.values))
+
+    def price(self, at: pd.Timestamp) -> float:
+        return float(np.interp(instant_ns(at), self.times, self.prices))
+
+    def renew(self, now: pd.Timestamp, rows: list[dict[str, Any]], used: float = 0.0) -> None:
+        """Follow the plan ``rows`` from ``now`` on. Up to ``now`` the old plan stays, so that the past is compared with the plan it followed.
+
+        Args:
+            now: the instant the new plan was made for.
+            rows: rows of :mod:`.chain.handoff`, none before ``now``.
+            used: use before ``now``; the rows of a limit count from there.
+        """
+        at = instant_ns(now)
+        old = self.times < at
+        times = np.array([instant_ns(r["time"]) for r in rows], dtype=np.int64)
+        self.values, self.prices, self.times = (
+            np.concatenate((self.values[old], [self.value(now)], [r["value"] + used for r in rows])),
+            np.concatenate((self.prices[old], [self.price(now)], [r["price"] for r in rows])),
+            np.concatenate((self.times[old], [at], np.where(times == at, at + _JUMP_NS, times))),
+        )
+
+
+def instant_ns(at: Any) -> int:
+    return int(pd.Timestamp(at).as_unit("ns").value)
+
+
+def bad_plan(detail: str) -> HTTPException:
+    return HTTPException(status_code=400, detail=f"{PLAN_SHEET}: {detail}")
+
+
+def end_instants(snapshots: pd.Index) -> pd.DatetimeIndex:
+    """The instant each snapshot ends: the next snapshot, and one more step after the last."""
+    times = pd.DatetimeIndex(snapshots)
+    step = times[-1] - times[-2] if len(times) > 1 else pd.Timedelta(hours=1)
+    return times[1:].append(pd.DatetimeIndex([times[-1] + step]))
+
+
+def window_end(n: Any, window: pd.Index) -> pd.Timestamp:
+    """The instant a window (with its look-ahead) ends."""
+    return end_instants(n.snapshots)[n.snapshots.get_loc(window[-1])]
+
+
+def two_slopes(n: Any, amount: Any, target: float, below: float, above: float, name: str) -> None:
+    """Objective += ``below`` per unit of ``amount`` up to ``target`` and ``above`` past it (``above >= below``: convex)."""
+    m = n.model
+    if below:
+        m.objective.expression = m.objective.expression + below * amount
+    if above > below:
+        over = m.add_variables(lower=0.0, name=f"{name}-over")
+        m.add_constraints(amount - over <= target, name=name)
+        m.objective.expression = m.objective.expression + (above - below) * over
+
+
+def prices_beside_plan(path: Path, price: float, cap: float) -> tuple[float, float]:
+    """``(price of leaving the plan on the bad side, reward on the good side)``."""
+    bad = price * (1.0 + path.band)
+    if path.band > 0:
+        bad = max(bad, path.floor)
+    return min(bad, cap), min(price * (1.0 - path.band), cap)
+
+
+def storage_unit(n: Any, name: str) -> str:
+    """What a storage counts in: ``MWh``, or :data:`WATER_UNIT` for a reservoir of a hydro cascade."""
+    return WATER_UNIT if name in n.stores.index and name not in _energy_stores(n).index else "MWh"
+
+
+def storage_component(n: Any, path: Path) -> tuple[str, float]:
+    """``(component, MWh of load one stored unit can serve)`` of a storage plan, or a 400 when it fits no storage. The second is the discharge
+    efficiency of a storage of energy, and for a reservoir of a cascade the energy of one unit of water on its way down (:func:`energy_of_water`)."""
+    in_units, in_stores = path.name in n.storage_units.index, path.name in n.stores.index
+    where = f"{STORAGE} '{path.name}'"
+    if in_units and in_stores:
+        raise bad_plan(f"{where}: a storage unit and a store have this name. Rename one.")
+    if not in_units and not in_stores:
+        raise bad_plan(f"{where}: no storage unit or store has this name.")
+    counts = storage_unit(n, path.name)
+    if path.unit and path.unit != counts.lower():
+        raise bad_plan(f"{where}: unit must be {counts}.")
+    if (path.prices < 0).any():
+        raise bad_plan(f"{where}: price must be >= 0.")
+    if in_units:
+        row = n.storage_units.loc[path.name]
+        capacity, eta = float(row["p_nom"]) * float(row["max_hours"]), float(row["efficiency_dispatch"])
+    else:
+        capacity = float(n.stores.at[path.name, "e_nom"])
+        out = n.links.loc[n.links["bus0"] == n.stores.at[path.name, "bus"], "efficiency"].astype(float)
+        eta = float(out.max()) if len(out) else 1.0
+    if path.values.max() > capacity * (1 + PLAN_RTOL) + PLAN_RTOL:
+        raise bad_plan(f"{where}: the plan holds {path.values.max():g} {counts}, above the capacity of {capacity:g} {counts}.")
+    if counts == WATER_UNIT:
+        return "Store", energy_of_water(n, str(n.stores.at[path.name, "bus"]))
+    return ("StorageUnit" if in_units else "Store"), (eta if 0.0 < eta <= 1.0 else 1.0)
+
+
+def energy_of_water(n: Any, bus: str) -> float:
+    r"""The most energy one unit of water at ``bus`` can give on its way down a cascade.
+
+    $$ K_b = \max_{l:\ b_0(l) = b} \Big( \sum_{j \in \text{energy}} \eta_{l,j} + \sum_{j \in \text{water}} \eta_{l,j} K_{b_j(l)} \Big) $$
+    ASCII: K[b] = max over links l from b of (sum of efficiencies to energy buses + sum over water buses of efficiency * K[that bus])
+
+    :math:`\eta_{l,j}`: output of link :math:`l` at its bus :math:`j` per unit of water (MWh per thousand m3, or thousand m3 per thousand m3).
+    """
+    from .network.load_shedding import energy_buses
+
+    power, links = set(energy_buses(n)), n.links
+    ports = [c[3:] for c in links.columns if c.startswith("bus") and c[3:].isdigit() and c != "bus0"]
+
+    def most(at: str, above: frozenset[str]) -> float:
+        best = 0.0
+        for _, row in links[links["bus0"] == at].iterrows():
+            total = 0.0
+            for port in ports:
+                to, eta = str(row[f"bus{port}"] or ""), float(row["efficiency" if port == "1" else f"efficiency{port}"] or 0.0)
+                if to and to not in above and math.isfinite(eta):
+                    total += eta * (1.0 if to in power else most(to, above | {to}))
+            best = max(best, total)
+        return best
+
+    return most(bus, frozenset({bus}))
+
+
+def apply_storage_path(n: Any, path: Path, window: pd.Index, component: str, cap: float) -> None:
+    r"""Add the rule of one storage level at the end of the window (with its look-ahead).
+
+    ``cap``: highest price of a stored unit, :math:`s\,\eta\,VOLL` with the cap share :math:`s` (what it saves when it avoids load shedding)
+    and :math:`\eta` the energy one unit gives (:func:`storage_component`).
+    """
+    var = "StorageUnit-state_of_charge" if component == "StorageUnit" else "Store-e"
+    level = 1.0 * n.model[var].sel(snapshot=window[-1], name=path.name, drop=True)
+    end, name = window_end(n, window), f"chain_path-{component}-{path.name}"
+    if path.method == "hard":
+        n.model.add_constraints(level >= path.value(end), name=name)
+        return
+    if path.method == CUTS:
+        raise ValueError(f"{path.name} follows cuts; use water_cuts.apply")
+    bad, good = prices_beside_plan(path, path.price(end), cap)
+    if window[-1] == n.snapshots[-1]:
+        good = 0.0  # energy left at the end of the run beyond the plan has no later use
+    two_slopes(n, level, path.value(end), -bad, -good, name)

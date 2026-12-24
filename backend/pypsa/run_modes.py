@@ -10,11 +10,11 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from ..app.modules.stochastic import StochasticConfig, parse_stochastic_config
 from . import day_ahead_config
 from .pathway import PathwayConfig, parse_pathway_config
 from .rolling import RollingHorizonConfig, parse_rolling_config
 from .sampling import SamplingConfig, parse_sampling_config
+from .stochastic_config import StochasticConfig, parse_stochastic_config
 
 
 @dataclass(frozen=True)

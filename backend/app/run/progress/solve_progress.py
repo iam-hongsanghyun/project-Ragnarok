@@ -14,15 +14,20 @@ the system code page on Windows; such a job shows its phase without solver detai
 from __future__ import annotations
 
 import contextlib
+import functools
+import inspect
 import json
 import logging
 import math
 import re
 import shutil
+import sys
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
+
+from backend.pypsa.progress import STAGE_BUILDING, STAGE_RESULTS, STAGE_SOLVING
 
 logger = logging.getLogger("pypsa_gui.progress")
 
@@ -31,10 +36,6 @@ SOLVER_LOG_FILE = "solver.log"
 #: A run with parts solved side by side (:mod:`.parallel_parts`): their status, and a folder for each with its own two files.
 PARTS_FILE = "parts.json"
 PARTS_DIR = "parts"
-
-STAGE_BUILDING = "building"
-STAGE_SOLVING = "solving"
-STAGE_RESULTS = "results"
 
 #: HiGHS' optimality tolerance of the interior-point methods: the relative error at which they stop.
 IPM_TOLERANCE = 1e-8
@@ -179,6 +180,13 @@ def set_solve_count(count: int) -> None:
     """Announce the number of rolling-horizon windows; a no-op when nothing is reporting."""
     if _active is not None:
         _active.set_solve_count(count)
+
+
+def reporting(run: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+    """A backend's ``run`` that says here how far it is. A backend without the argument ``progress`` runs as it is and shows no progress."""
+    if "progress" not in inspect.signature(run).parameters:
+        return run
+    return functools.partial(run, progress=sys.modules[__name__])
 
 
 def with_solver_log(solver_options: dict[str, Any], solver_name: str) -> dict[str, Any]:

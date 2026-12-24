@@ -43,7 +43,7 @@ from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.core.selectors.generators import group_members, model_frames
 from backend.app.modules.constraints.period_budgets import is_lt
 from backend.pypsa.chain import periods
-from backend.pypsa.network.snapshots import parse_snapshot_labels
+from backend.pypsa.utils.snapshot_tables import parse_snapshot_labels, read_snapshot_table
 
 SHEET = "RAGNAROK_CarrierOutputCap"
 FLOOR_SHEET = "RAGNAROK_CarrierOutputFloor"
@@ -65,41 +65,7 @@ def read_caps(model: dict[str, Any] | None, sheet: str = SHEET) -> pd.DataFrame:
     Blank cells are ``NaN`` (no cap). Raises ``HTTPException(400)`` on a non-numeric or negative cap, a duplicate
     snapshot label, or a row without a label: a cap that is mis-read must stop the run, not loosen it.
     """
-    rows = [r for r in ((model or {}).get(sheet) or []) if isinstance(r, dict)]
-    if not rows:
-        return pd.DataFrame()
-    word = _WORD.get(sheet, "cap")
-    carriers: list[str] = []
-    for r in rows:
-        for k in r:
-            if k != _INDEX and str(k).strip() and k not in carriers:
-                carriers.append(k)
-    labels: list[str] = []
-    data: dict[str, list[float]] = {c: [] for c in carriers}
-    for i, r in enumerate(rows):
-        label = r.get(_INDEX)
-        if _blank(label):
-            raise HTTPException(status_code=400, detail=f"{sheet}: row {i + 1} has no `{_INDEX}` label.")
-        labels.append(str(label))
-        for c in carriers:
-            v = r.get(c)
-            if _blank(v):
-                data[c].append(float("nan"))
-                continue
-            try:
-                x = float(v)
-            except (TypeError, ValueError):
-                raise HTTPException(status_code=400, detail=f"{sheet}: {word} for '{c}' at {label} is not a number ({v!r}).") from None
-            if not math.isfinite(x) or x < 0:
-                raise HTTPException(status_code=400, detail=f"{sheet}: {word} for '{c}' at {label} must be a finite MW >= 0, got {v!r}.")
-            data[c].append(x)
-    try:
-        index: pd.Index = parse_snapshot_labels(labels)
-    except Exception:  # noqa: BLE001 - non-datetime labels: keep them as text
-        index = pd.Index(labels, dtype="object")
-    if index.has_duplicates:
-        raise HTTPException(status_code=400, detail=f"{sheet}: duplicate `{_INDEX}` labels (e.g. {index[index.duplicated()][0]}).")
-    return pd.DataFrame(data, index=index)
+    return read_snapshot_table(model, sheet, _WORD.get(sheet, "cap"))
 
 
 def has_caps(model: dict[str, Any] | None, sheets: tuple[str, ...] = SHEETS) -> bool:

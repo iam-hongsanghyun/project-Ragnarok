@@ -35,7 +35,6 @@ model/pypsa_io <- app.run.store.import_results._store_bundle_as_run
 modules/annual_budgets <- app.results.stored_run.stored_run._analytics
 modules/annual_budgets <- app.results.stored_run.stored_run._bundle
 modules/emissions <- app.modules.constraints.period_budgets._times
-pypsa/chain <- pypsa.rolling._energy_stores
 pypsa/sampling <- pypsa.network_ops._to_model
 results/analysis <- app.results.stored_run.stored_run._analytics
 results/analysis <- app.results.stored_run.stored_run._bundle

@@ -19,6 +19,7 @@ backend/app/core/extensions/routes_plugins.py	backend/plugins/routes_plugins.py	
 backend/app/core/extensions/routes_tab_modules.py	backend/plugins/routes_tab_modules.py	move	
 backend/app/core/extensions/tab_modules.py	backend/plugins/tab_modules.py	move	
 backend/app/core/hook_registry/__init__.py	backend/app/hook_registry/__init__.py	move	
+backend/app/core/hook_registry/engine_hooks.py	backend/app/hook_registry/engine_hooks.py	move	
 backend/app/core/hook_registry/module_hooks.py	backend/app/hook_registry/module_hooks.py	move	
 backend/app/core/journal/__init__.py	backend/app/journal/__init__.py	move	
 backend/app/core/journal/journal.py	backend/app/journal/journal.py	move	
@@ -395,6 +396,10 @@ backend/app/modules/fuel_costs/inputs.py	backend/market/fuel/inputs.py	move
 backend/app/modules/fuel_costs/plan.py	backend/market/fuel/plan.py	move	
 backend/app/modules/fuel_costs/report.py	backend/market/fuel/report.py	move	
 backend/app/modules/fuel_costs/routes.py	backend/market/fuel/routes.py	move	
+backend/app/modules/line_expansion/__init__.py	backend/network/expansion/__init__.py	move	
+backend/app/modules/line_expansion/hooks.py	backend/network/expansion/hooks.py	move	
+backend/app/modules/network_security/__init__.py	backend/network/security/__init__.py	move	
+backend/app/modules/network_security/hooks.py	backend/network/security/hooks.py	move	
 backend/app/modules/reserves/__init__.py	backend/market/reserves/__init__.py	move	
 backend/app/modules/reserves/hooks.py	backend/market/reserves/hooks.py	move	
 backend/app/modules/reserves/products.py	backend/market/reserves/products.py	move	
@@ -640,6 +645,7 @@ backend/mcp/tools/studies/market_studies.py	backend/mcp/tools/market/auction.py	
 backend/mcp/tools/studies/procurement.py	backend/mcp/tools/analysis/procurement.py | backend/mcp/tools/demand/flexibility_value.py	split	optimize_procurement | value_flexible_demand
 backend/mcp/tools/studies/reporting.py	backend/mcp/tools/results/reporting.py	move	
 backend/pypsa/__init__.py	backend/run/engine/__init__.py	move	
+backend/pypsa/ac_feasibility.py	backend/network/security/ac_feasibility.py	move	
 backend/pypsa/adapter.py	backend/run/engine/adapter.py	move	
 backend/pypsa/chain/__init__.py	backend/structure/stages/chain/__init__.py	merge	docstring only
 backend/pypsa/chain/handoff.py	backend/structure/stages/chain/handoff.py	move	
@@ -662,6 +668,7 @@ backend/pypsa/emission_charges/pollutants.py	backend/run/engine/emission_charges
 backend/pypsa/emission_charges/price.py	backend/run/engine/emission_charges/price.py	move	
 backend/pypsa/emission_charges/term.py	backend/run/engine/emission_charges/term.py	move	
 backend/pypsa/fixed_limits.py	backend/run/engine/fixed_limits.py	move	
+backend/pypsa/iterative_expansion.py	backend/network/expansion/iterative_expansion.py	move	
 backend/pypsa/maintenance_schedule.py	backend/app/outages/maintenance_schedule.py	move	
 backend/pypsa/network/README.md	backend/run/engine/network/README.md	move	
 backend/pypsa/network/__init__.py	backend/run/engine/network/__init__.py	move	
@@ -682,10 +689,11 @@ backend/pypsa/network/snapshots.py	backend/run/engine/network/snapshots.py	move
 backend/pypsa/network/time_units.py	backend/run/engine/network/time_units.py	move	
 backend/pypsa/network/validators.py	backend/run/engine/network/validators.py	move	
 backend/pypsa/network_ops.py	backend/run/engine/network_ops.py | backend/model/time/temporal_cluster.py | backend/network/reduction/slice_model.py | backend/model/build/merge_models.py | backend/model/check/network_analysis.py	split	_build, _to_model, _counts: network from the workbook and back | temporal_cluster, has_tsam | slice_model | merge_models | network_analysis, _matrix
-backend/pypsa/optimise_extras.py	backend/run/engine/optimise_extras.py | backend/network/expansion/iterative_expansion.py | backend/network/security/ac_feasibility.py	split	two-stage solve, LP export, _detach_model, _capacity_state | run_iterative_expansion | run_ac_feasibility
+backend/pypsa/optimise_extras.py	backend/run/engine/optimise_extras.py	move	
 backend/pypsa/optimise_options.py	backend/run/engine/optimise_options.py	move	
 backend/pypsa/pathway.py	backend/run/engine/pathway.py	move	
 backend/pypsa/prepare.py	backend/run/engine/prepare.py	move	
+backend/pypsa/progress.py	backend/run/engine/progress.py	move	
 backend/pypsa/pypsa_schema.py	backend/run/engine/pypsa_schema.py	move	
 backend/pypsa/pypsa_schema_builder.py	backend/run/engine/pypsa_schema_builder.py	move	
 backend/pypsa/results/__init__.py	backend/run/engine/results/__init__.py	move	
@@ -712,6 +720,7 @@ backend/pypsa/results/summaries.py	backend/run/engine/results/summaries.py	move
 backend/pypsa/rolling.py	backend/run/engine/rolling.py	move	
 backend/pypsa/run_modes.py	backend/run/engine/run_modes.py	move	
 backend/pypsa/sampling.py	backend/run/engine/sampling.py	move	
+backend/pypsa/stochastic_config.py	backend/run/engine/stochastic_config.py	move	
 backend/pypsa/tz_highs.py	backend/run/engine/tz_highs.py	move	
 backend/pypsa/utils/__init__.py	backend/app/utils/__init__.py	move	
 backend/pypsa/utils/coerce.py	backend/app/utils/coerce.py	move	
@@ -719,6 +728,7 @@ backend/pypsa/utils/electric.py	backend/app/utils/electric.py	move
 backend/pypsa/utils/renewables.py	backend/app/utils/renewables.py	move	
 backend/pypsa/utils/series.py	backend/app/utils/series.py	move	
 backend/pypsa/utils/shedding.py	backend/app/utils/shedding.py	move	
+backend/pypsa/utils/snapshot_tables.py	backend/app/utils/snapshot_tables.py	move	
 backend/pypsa/utils/weightings.py	backend/app/utils/weightings.py	move	
 backend/pypsa/utils/workbook.py	backend/app/utils/workbook.py	move	
 backend/tests/__init__.py	backend/tests/__init__.py	stay	
@@ -741,6 +751,7 @@ backend/tests/fixtures/demand_db/entsoe_no_data_ack.xml	backend/tests/fixtures/d
 backend/tests/fixtures/demand_db/html_error_page.html	backend/tests/fixtures/demand_db/html_error_page.html	stay	
 backend/tests/fixtures/demand_db/opsd_small.csv	backend/tests/fixtures/demand_db/opsd_small.csv	stay	
 backend/tests/fixtures/demand_response_baseline.json	backend/tests/fixtures/demand_response_baseline.json	stay	
+backend/tests/fixtures/engine_parts_baseline.json	backend/tests/fixtures/engine_parts_baseline.json	stay	
 backend/tests/fixtures/highs_logs/hipo.txt	backend/tests/fixtures/highs_logs/hipo.txt	stay	
 backend/tests/fixtures/highs_logs/ipx.txt	backend/tests/fixtures/highs_logs/ipx.txt	stay	
 backend/tests/fixtures/highs_logs/milp.txt	backend/tests/fixtures/highs_logs/milp.txt	stay	
@@ -865,6 +876,8 @@ backend/tests/test_dispatch_sector_coupling.py	backend/tests/run/test_dispatch_s
 backend/tests/test_elcc.py	backend/tests/analysis/test_elcc.py	move	
 backend/tests/test_elexon.py	backend/tests/tools/test_elexon.py	move	
 backend/tests/test_energy_balance.py	backend/tests/run/test_energy_balance.py	move	
+backend/tests/test_engine_imports_no_part.py	backend/tests/run/test_engine_imports_no_part.py	move	
+backend/tests/test_engine_parts_baseline.py	backend/tests/run/test_engine_parts_baseline.py	move	
 backend/tests/test_english_only.py	backend/tests/app/test_english_only.py	move	
 backend/tests/test_entsoe_generation_profile.py	backend/tests/tools/test_entsoe_generation_profile.py	move	
 backend/tests/test_env_file.py	backend/tests/app/test_env_file.py	move	

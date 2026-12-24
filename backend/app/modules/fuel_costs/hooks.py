@@ -12,6 +12,7 @@ from backend.pypsa.chain import paths
 
 from . import (
     SHEET_PRICE_SCENARIOS,
+    SHEET_PRICES,
     apply_plan,
     apply_stochastic_plans,
     build_plan,
@@ -25,7 +26,7 @@ from . import (
     stochastic_price_changes,
     stochastic_results,
 )
-from . import contract_solve, contracts
+from . import contract_solve, contracts, inputs
 from .plan import PLAN_ATTR
 
 MODULE = "fuel-costs"
@@ -196,3 +197,18 @@ mh.register("study", "fuel-costs", _study, module=MODULE, order=60, payload_keys
 mh.register("constraints", "fuel-contracts", _contract_constraints, module=MODULE, order=34)
 mh.register("post_solve", "fuel-contract-costs", _contract_costs, module=MODULE, order=42)
 mh.register("study", "fuel-contracts", _contract_study, module=MODULE, order=61, payload_keys=("fuelContracts",))
+
+
+def _realign_prices(sheets: dict[str, Any], labels: list[str], index: Any, mode: str) -> None:
+    if sheets.get(SHEET_PRICES):
+        sheets[SHEET_PRICES] = inputs.realign(sheets[SHEET_PRICES], labels, index, mode=mode)
+
+
+def _stored_contracts(ctx: mh.RunContext) -> dict[str, Any]:
+    if contracts.has_rows(ctx.model):
+        ctx.notes.append(f"{contracts.SHEET}: the stored series do not say how much fuel came from each contract, so the contract figures are missing here.")
+    return {}
+
+
+mh.register("time_axis", "fuel-prices", _realign_prices, module=MODULE, order=20)
+mh.register("stored_results", "fuel-contracts", _stored_contracts, module=MODULE, order=10)

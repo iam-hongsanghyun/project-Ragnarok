@@ -82,3 +82,11 @@ mh.register("constraints", "pollutant-limit-prices", _prices, module=MODULE, ord
 mh.register("post_solve", "pollutant-costs", _objective_terms, module=MODULE, order=41)
 mh.register("study", "emissions-breakdown", _breakdown, module=MODULE, order=30, payload_keys=("emissionsBreakdown",))
 mh.register("study", "pollutants", _pollutants, module=MODULE, order=31, payload_keys=("pollutants",))
+
+
+def _stored_pollutants(ctx: mh.RunContext) -> dict[str, Any]:
+    """Without the solve there is no price of a limit, only what was emitted and charged."""
+    return {"pollutants": report.build(ctx.network, ctx.emissions_factors, {}, None)}
+
+
+mh.register("stored_results", "pollutants", _stored_pollutants, module=MODULE, order=20)
