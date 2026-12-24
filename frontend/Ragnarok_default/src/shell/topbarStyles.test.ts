@@ -3,7 +3,7 @@ import { expect, it } from '@jest/globals';
 import fs from 'fs';
 import path from 'path';
 
-const css = fs.readFileSync(path.join(__dirname, '../index.css'), 'utf8').replace(/\r/g, '');
+const css = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8').replace(/\r/g, '');
 const narrow = css.slice(css.indexOf('/* The top bar in a narrow window'));
 
 it.each(['.topbar', '.topbar-right', '.topbar-status', '.topbar-brand-name', '.nav-entry', '.nav-entry-view', '.tour-button-short'])(

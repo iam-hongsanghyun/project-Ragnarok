@@ -931,7 +931,7 @@ and its workbook is migrated in memory. Delete both compat paths together with t
 
 The core `run_pypsa` is **build, optimise, store**. What PyPSA lacks is a module package `backend/app/<group>/<module>/` that either hands PyPSA a *declared*
 constraint or reads the solved network back as a study. A module declares what it contributes in `<module>/hooks.py` through
-`backend/app/core/hook_registry/module_hooks.py`; the core discovers those files by scanning `backend/app` two levels deep (`<group>/<module>/hooks.py`; `<module>/hooks.py` is also found) and never imports a
+`backend/app/core/hook_registry/module_hooks.py`; the core discovers those files by scanning the folders of `PART_FOLDERS` (`backend/paths.py`) at any depth and never imports a
 module by name. A module that fails to import is listed in `module_hooks.diagnostics()`, and while that list is not empty `run_guards` refuses every run (HTTP 500 with the module and its
 error): its constraints would be missing without a word. With **zero** modules a run still builds, solves and stores (no constraints, no study blocks; `test_module_hooks.py`).
 
@@ -1751,7 +1751,7 @@ The `simulation` keys reach the frontend as `simulation_defaults`
 ### Environment overrides (`backend/.env`)
 
 `backend/.env` (copy `backend/.env.example`) is loaded once at process start by
-`backend/env_file.py` - from `backend/app/__init__.py` and the MCP entrypoint,
+`backend/env_file.py` - from `backend/__init__.py`, which Python runs before any package below it,
 before any setting is read. A variable already in the process environment wins.
 Every `RAGNAROK_*` / `CLIMATERISK_*` variable the code reads is listed in
 `.env.example` (enforced by `backend/tests/test_env_file.py`). `RAGNAROK_PORT`

@@ -281,10 +281,9 @@ which the tours and the list of setting problems use; and a jump to any section 
 In the recommended order. "Beside" says which items can run at the same time in other sessions. Lines are those of today's files.
 Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after it. The agreed tree says where a file ends; until 5 to 8 are done, some imports in `app/` still point into a part.
 
-- [ ] **1. Make the program ready for new roots.** Files: `core/hook_registry/module_hooks.py` (`hook_modules` 216-240 looks only below `backend/app`, at
-  one or two levels; it must look below every part and at any depth), `pypsa/pypsa_schema.py:34`, `pypsa/network/pypsa_io.py:222`,
-  `pypsa/network/pandapower_env.py:63` (count parent folders; use `backend/paths.py`), `tests/_import_graph.py`, `tests/test_module_map.py`. Every part package must
-  start `backend.app` first, because it loads `.env` and sets the pandas option. *Beside: 2, 3.*
+- [x] **1. Make the program ready for new roots.** The scan for hooks (`module_hooks.py`) reads the folders of `PART_FOLDERS` in `backend/paths.py` at any depth. No server file counts parent folders.
+  `backend/__init__.py` loads `.env` and sets the pandas option, so a part needs no line for it. The import graph and `test_module_map.py` read `LAYOUT` in `tests/_layout.py`.
+  What the move script rewrites is in [section 5](#text-the-move-script-must-rewrite). *Beside: 2, 3.*
 - [ ] **2. Cut the imports from the engine into the parts** (17, [list below](#imports-that-point-the-wrong-way)). The parts register a hook or a reader; the engine asks
   the registry. *Beside: 1, 3.*
 - [ ] **3. Cut the mixed files that need no decision**: `forge/helpers.py`, `routes.py`, `routes_transform.py`, `ForgeView.tsx`, `forgeBuild.ts`, `networkOps.ts`;
@@ -475,16 +474,74 @@ and imports of the pieces that go to `app/` from a file whose first target is a 
 ## 5. What makes the move risky
 
 - **Paths that are text, not imports.** `backend.app.main:app` in `run.ps1`, `serve.ps1`, `run.command`, `serve.command`, `mcp/autostart.py`, `running_backends.py`, the connector and `launch.json` stays right with the chosen root.
-  Modules started as programs do not: the workers of `market_clock` and `market_game`, `in_turn`, `run/chain/one_period`, `demand_store/refresh`. Nor do 24 lines in tests that name a module as text.
+  Modules started as programs (the workers of `market_clock` and `market_game`, `in_turn`, `run/chain/one_period`, `demand_store/refresh`) are named from the package of the code that starts them
+  (`f"{__package__}.worker"`): right as long as both stay in one folder, as the table says. The other names that are text are in [the list below](#text-the-move-script-must-rewrite).
 - **`market_clock/parts.py`** lets an environment variable name a function as `module:function`. The external pack may also import market modules. Its repository was not read; check it before the bulk move.
 - **`backend.pypsa` is a published address**: `docs/plugin.md` tells plugin authors to import `backend.pypsa.network`, and scripts use it. Keep forwarding files there: `backend/pypsa/__init__.py`, `network`, `network.serialize`, `results`. They are new files, not rows.
 - **Data files** beside their module (20 JSON files) are in the table and move with it.
-- **`--reload-dir`** in `.claude/launch.json` names `backend/app` only; it must name `backend`.
+- **`.env` and the pandas option** need no line in a part: `backend/__init__.py` does both, and Python runs it before any package below `backend/`.
+  Programs in another Python environment (CLIMADA, pandapower, PyPSA-Earth) are started with `env_file.environ_for_other_python()`, so the option does not reach them.
+- **`backend/` on the import path.** The CLIMADA worker runs with `backend/` as its folder and `scripts/physical_risk_build_hazard.py` puts it on `sys.path`. After the move every part there is a top-level name too
+  (`model`, `settings`, `storage`, `tools`, `plugins`, ...) and comes before an installed package or a module of the same name. Run one real worker job after the move; no test does it.
 - **MCP** must never import `backend.app`, nor a part: a light install has only `requirements-mcp.txt`.
-- **Tests**: 42 files use `__file__` and 18 use relative imports; one level deeper breaks both. Six tests read files of the screen by path.
-- **Screen**: `package.json` states test coverage and lint rules by path (`src/lib/**`, `src/features/**/logic/**`): without a change the rule "logic imports no React" silently covers nothing. `App.tsx` and the folder `app/` differ only in capitals and ending;
+- **Tests** find folders through `backend/paths.py` and import helpers by their full name, so one level deeper breaks neither. Tests that read files of the server or the screen by path are in the list below.
+- **Screen**: `package.json` states the lint rule "logic imports no React" by path; it already holds for today's folders and for the target folders. It states no test coverage. `App.tsx` and the folder `app/` differ only in capitals and ending;
   never import the bare folder `app`. The order of the style files in `index.css` must not change.
 - **Saved text in projects** does not hold folder names, so no project needs a change. The hook registry shows the folder name in its error messages only.
+
+### Text the move script must rewrite
+
+**General rule.** In every tracked text file but `structure-map.*` and `build/`, replace each old path (`backend/app/run/chain/runner.py`) and each old dotted name (`backend.app.run.chain.runner`) by its target in the table,
+the longest first. A folder is the row of its `__init__.py`. Four cases need care:
+
+- A group that ends as `merge` into `backend/app/__init__.py` (`core`, `modules`, `risk`, `studies`) is **no prefix**: `backend.app.modules.reserves` is not `backend.app.reserves`. Replace a folder only where a row for the whole name exists.
+- A `split` file has several targets: take the one that holds the function or variable named after it.
+- `backend.app.main`, `backend.app.run_store`, `backend.app.sqlite_store` and `backend.app._pandas_compat` stay.
+- `docs/plugin.md` and `example_plugins/` keep `backend.pypsa`, the published address.
+- `backend/tests/test_import_cycles.py` keeps its text: its paths are made-up folders, and `engine='backend/pypsa'` in it describes them, not this repository.
+
+"Every text file" includes JSON (`technologies.json`, `supplychain_sectors.json`, the two `pypsa_schema*.fixture.json` of the screen, which repeat a text of `pypsa_schema_builder.py`) and TOML (`.codex/agents/`).
+
+**These fail without an error message when they are missed**, so check them first:
+
+| File | Text | What happens when it is missed |
+|---|---|---|
+| `backend/paths.py` | `PART_FOLDERS = ("app",)` | the hooks of a part that is not named are not loaded. New value: `app model network generation renewables storage demand market policy structure run results analysis tools settings plugins`. `test_module_hooks.py` finds a forgotten one |
+| `market_clock/parts.py` | `_PATHS`, 9 entries `module:function` | the part counts as not connected. One of them, `market_clock.pack:decide`, is also compared with the path a user states |
+| `tests/test_market_baseline_clock.py` | two `pytest.importorskip("backend.app.market...")`, `PARTS` | the whole file is skipped |
+| `tests/test_market_policies.py`, `test_market_rules.py` | `MARKET = REPO_ROOT / "backend/app/market"`, read with `rglob` | an empty or smaller folder is searched and the test passes. The files are in `app/exchange`, `app/expansion`, `market`, `policy/support`, `policy/carbon` and `structure/stages` then: make it a list |
+
+**The rest of the text that is used when the program or a test runs:**
+
+| File | Text | New value or rule |
+|---|---|---|
+| `backend/tests/_layout.py` | `LAYOUT` | the value in its docstring; `screen_folders`: `app model network generation renewables demand market policy structure run results analysis tools settings plugins training` below `src/` |
+| `backend/tests/_import_graph.py` | `SET_ASIDE = ('pypsa/utils', 'core/settings')` | `('app/utils', 'app/project_settings')` |
+| `backend/tests/fixtures/import_cycles.txt`, `private_imports.txt` | unit names on every line | write them again from `_import_graph.read()` after the move. A unit is `<part>/<function>` then, so there are fewer. Compare with the old lines translated by the table: a pair that was not there before is a mistake of the move |
+| `docs/module-map.md`, section 1 | the tree under `backend/app/`, the three tables | first line `backend/`, then `<part>/` and `<function>/`; the four files directly in `backend/app/` go to "Files with a name of their own". `test_module_map.py` reads it |
+| `backend/tests/test_module_map.py` | the examples of `test_a_wrong_place_is_refused_with_the_right_one` | by hand: they name groups and features |
+| `backend/tests/test_module_hooks.py` | `CORE_FILES`, `CORE_TO_MODULE_ALLOWLIST`, `GROUPS`, `_feature_of` and its examples, `m.startswith("backend.pypsa.")`, `"backend.pypsa.results"` | by hand. The keys are `<part>/<function>`; the engine is `backend/run/engine`. `REGISTERED_SURFACE_ANCHOR` must **not** change |
+| `backend/tests/test_mcp_coverage.py` | keys of `MODULES`: the name of the folder with the `hooks.py` | `model_check` `check`, `capacity_market` `capacity`, `demand_response` `flexible`, `ev_fleet` `ev`, `fuel_costs` `fuel`, `physical_risk` `climate_risk`, `adequacy` `reliability`; new from the splits: `limits`, `rules`, `bidding`, `prices`, `contracts` in the place of `market_studies` |
+| `backend/tests/test_flex_demand_reserve.py`, `test_market_game.py` (2), `test_market_runs.py`, `test_market_side_by_side.py`, `test_pasa_network.py` (2) | `monkeypatch.setattr("backend....")` | general rule. `backend.pypsa.chain.outages` becomes `backend.app.outages.samples` |
+| `backend/tests/test_run_queue.py`, `test_tz_highs.py` | code for `python -c` | general rule |
+| `backend/tests/test_co2_only_baseline.py`, `test_demand_response_baseline.py`, `test_market_contract_sheets.py`, `test_market_policies.py`, `test_market_tariff_sheets.py`, `test_no_contract_baseline.py`, `test_route_list.py` | `python -m backend.tests.test_...` in messages and docstrings | general rule |
+| `backend/tests/test_limits.py`, `test_market_contract_sheets.py`, `test_market_policies.py` (2), `test_market_tariff_sheets.py`, `test_mcp_settings_reach.py` (`app_config.json`) | `frontend/Ragnarok_default/src/...` | general rule |
+| `backend/tests/test_run_options_reference.py` (26), `test_mcp_settings_reach.py` (3: `features/core/settings/logic/types.ts`, `.../advancedSolve.ts`, `lib/types/index.ts`) | paths from `src/` on | general rule without `frontend/Ragnarok_default/src/` |
+| `backend/tests/test_mcp_settings_reach.py` | `backend/mcp/tools/core/settings.py` (a `split`) | the target that holds `set_run_settings`: `backend/mcp/tools/run/run_settings.py` |
+| `backend/scripts/setup_pandapower_env.sh` | `backend/pypsa/network/pandapower_env.py`, started by path | general rule |
+| `scripts/gen_market_exchange_doc.py` | `backend/app/market/exchange/tables.json` | general rule |
+| `frontend/Ragnarok_default/scripts/generate-support-matrix.mjs` | `from backend.pypsa.pypsa_schema_builder import ...` for `python -c` | general rule |
+| `.../market_rules/RulesCards.test.tsx` | `backend/app/market/exchange/market_names.json` | general rule |
+| `ContractsCard.test.tsx`, `PoliciesCard.test.tsx`, `TariffsCard.test.tsx` | `src/features/market/.../*.fixture.json` | general rule |
+| screen files | names in `jest.mock('...')`, `import('...')` as a type or a call, `require('features/...')` | the same rule as for `import ... from`; relative ones too |
+| `src/index.css` | 9 lines `@import "./styles/..."` | the target of each file, **in the same order** |
+| `frontend/Ragnarok_default/package.json` | the patterns `features/...`, `shell/*`, `shared/...` and the files `src/lib/**` | nothing to do for the move; delete them after it |
+
+**Text only people read**, by the general rule: `backend/app/run/options/reference.py` and `routes.py` and the `consumer` texts in the `routes.py` of features (served by `GET /api/run-options`, so the answer shows the new
+file names), the text of `mcp/tools/model/importers.py`, `backend/.env.example`, `backend/requirements*.txt`, `run.ps1` and `serve.ps1` (with `\`), comments and docstrings, `README.md`, `docs/`, `.claude/agents/`, `.codex/agents/`.
+
+**Needs no change**: the start of `main.py`, `.claude/launch.json` (now `--reload-dir backend`), the workers named above, `.gitignore` (no target path is ignored), data files read beside their module, `/api` addresses.
+`backend/mcp/server.py` names the tool files in imports whose order must stay.
 
 ## 6. Not sure
 
