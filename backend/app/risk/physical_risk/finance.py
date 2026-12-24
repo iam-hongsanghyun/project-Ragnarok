@@ -4,7 +4,7 @@ REAL math, ported from climaterisk ``finance/{core,channels,models,service}.py``
 module (section-per-source below), adapted to this package's camelCase entities. Pure
 functions, no I/O, no CLIMADA. The reference grids (DSCR-to-rating, rating-to-spread) and
 financing defaults come from the vendored ``finance_reference.json`` / ``finance_channels.json``
-so every number is citable and overridable.
+so every number is citable and overridable. Discounting, IRR, annuity and WACC are in ``backend/app/core/discounting``.
 
 Algorithm (annual, constant-EBITDA project — the standard project-finance skeleton):
     $$NPV = \\sum_{t=1}^{N} \\frac{EBITDA}{(1+wacc)^t} - CAPEX$$
@@ -29,6 +29,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import BaseModel, Field
+
+from backend.app.core.discounting import (
+    capital_recovery_factor,
+    internal_rate_of_return,
+    present_value,
+    weighted_cost_of_capital,
+)
 
 from .entities import FinancialProfile, PhysicalRunOutput, Portfolio
 
@@ -126,37 +133,11 @@ class ResolvedProfile:
     baseline_equity_rate: float = 0.12
 
 
-def annuity_payment(principal: float, rate: float, n: int) -> float:
-    """Level annual payment that amortises ``principal`` over ``n`` years at ``rate``."""
-    if n <= 0:
-        return 0.0
-    if rate <= 0:
-        return principal / n
-    return principal * rate / (1.0 - (1.0 + rate) ** (-n))
-
-
-def npv(rate: float, cashflows: list[float]) -> float:
-    """NPV of ``cashflows`` (t=0,1,2,...) discounted at ``rate`` (cashflows[0] is t=0)."""
-    return sum(cf / (1.0 + rate) ** t for t, cf in enumerate(cashflows))
-
-
-def irr(cashflows: list[float], lo: float = -0.95, hi: float = 1.0) -> float | None:
-    """Internal rate of return via bisection on NPV sign; None if no sign change in range."""
-    f_lo, f_hi = npv(lo, cashflows), npv(hi, cashflows)
-    if f_lo == 0:
-        return lo
-    if f_lo * f_hi > 0:
-        return None  # no root bracketed (e.g. all-negative cashflows)
-    for _ in range(100):
-        mid = (lo + hi) / 2.0
-        f_mid = npv(mid, cashflows)
-        if abs(f_mid) < 1e-6:
-            return mid
-        if f_lo * f_mid < 0:
-            hi = mid
-        else:
-            lo, f_lo = mid, f_mid
-    return (lo + hi) / 2.0
+def _irr(cashflows: list[float]) -> float | None:
+    """Rate of return looked for from -95 % to 100 %; None above that. It stops within 1e-6 currency of a present value of 0."""
+    if not any(cashflows):  # an asset with neither CAPEX nor EBITDA shows the lower end
+        return -0.95
+    return internal_rate_of_return(cashflows, lowest=-0.95, highest=1.0, tolerance=1e-6)
 
 
 def rating_from_dscr(dscr: float, thresholds: list[dict[str, Any]]) -> str:
@@ -176,21 +157,20 @@ def spread_from_rating(rating: str, spreads: list[dict[str, Any]]) -> float:
 def _scenario(p: ResolvedProfile, annual_ebitda: float, ref: dict[str, Any]) -> FinanceOutcome:
     """NPV/IRR/DSCR/rating/spread for one EBITDA level (baseline or climate-stressed)."""
     debt = p.capex * p.debt_fraction
-    equity = p.capex - debt
     debt_rate = p.risk_free_rate + p.baseline_spread_bps / 1e4
     wacc = (
-        (debt / p.capex) * debt_rate + (equity / p.capex) * p.baseline_equity_rate
+        weighted_cost_of_capital(debt / p.capex, debt_rate, p.baseline_equity_rate, tax_rate=0.0)
         if p.capex > 0
         else p.baseline_equity_rate
     )
     cashflows = [-p.capex] + [annual_ebitda] * p.horizon_years
-    debt_service = annuity_payment(debt, debt_rate, p.debt_tenor_years)
+    debt_service = debt * capital_recovery_factor(debt_rate, p.debt_tenor_years)
     min_dscr = (annual_ebitda / debt_service) if debt_service > 0 else math.inf
     rating = rating_from_dscr(min_dscr, ref["rating_dscr_thresholds"])
     spread = spread_from_rating(rating, ref["rating_spreads_bps"])
     return FinanceOutcome(
-        npv=npv(wacc, cashflows),
-        irr=irr(cashflows),
+        npv=present_value(wacc, cashflows),
+        irr=_irr(cashflows),
         minDscr=min(min_dscr, _DSCR_CAP),
         rating=rating,
         spreadBps=spread,

@@ -3,7 +3,7 @@
 Covers, with hand-checkable analytical cases:
   1. ``build_company_finance`` annualises the modelled-window operating margin
      by × 8760/H before it enters annualMargin / cashflow / NPV, prices opex
-     off the DENSE (time-varying) marginal cost, and ``_irr`` expands its
+     off the DENSE (time-varying) marginal cost, and ``project_irr`` expands its
      bracket for very profitable projects.
   2. ``build_company_statement`` annualises the flow lines (revenue, energy,
      carbon, fuel/VOM, emissions) × 8760/H onto capexAnnual's basis, and
@@ -34,7 +34,7 @@ from backend.pypsa.network import build_network
 from backend.app.studies.company.asset_swap import build_asset_swap
 from backend.app.studies.company.company_statement import build_company_statement
 from backend.app.studies.company.ess import build_ess_business_case
-from backend.app.studies.company.finance import _irr, build_company_finance
+from backend.app.studies.company.finance import build_company_finance, project_irr
 from backend.app.studies.market_studies.merchant import build_merchant
 
 H_HALF_YEAR = 4380.0  # 2 snapshots × 2190 h → annualise = 8760/4380 = 2
@@ -115,7 +115,7 @@ def test_finance_opex_prices_time_varying_marginal_cost() -> None:
 def test_irr_bracket_expands_beyond_initial_hi() -> None:
     # −1 today, +100 in a year → IRR = 99 (9900%), far beyond the initial
     # [−0.9, 10] bracket; the regression returned None for such projects.
-    irr = _irr([-1.0, 100.0])
+    irr = project_irr([-1.0, 100.0])
     assert irr is not None
     np.testing.assert_allclose(irr, 99.0, rtol=1e-4, atol=1e-4)
 

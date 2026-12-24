@@ -29,6 +29,8 @@ from typing import Any
 
 import numpy as np
 
+from backend.app.core.discounting import discount_factors
+
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange.carbon import Carbon
 from ..exchange.certificate_rows import Grants
@@ -325,7 +327,7 @@ def buyer_highest(plant: Plant, row: Row, history: History, *, offer: Cells, inf
     amounts, mwh = np.array(parts), np.array(paid)
     each = np.divide(amounts.sum(axis=1), mwh, out=np.zeros(len(mwh)), where=mwh > 0)
     if offer.has("discount_rate"):
-        weight = (1 + offer.number_in("discount_rate", 0)) ** -np.arange(1.0, len(mwh) + 1)
+        weight = discount_factors(offer.number_in("discount_rate", 0), np.arange(1.0, len(mwh) + 1))
     elif np.ptp(each) > 1e-9 * max(1.0, float(np.abs(each).max())):
         raise offer.stop(f"discount_rate is blank, and what {buyer} saves differs between the years of the contract")
     else:

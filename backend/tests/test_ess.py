@@ -105,8 +105,8 @@ def test_ess_analytical_arbitrage_and_cycle_metrics() -> None:
 
 
 def test_ess_costs_lifetime_and_standing_loss_inputs() -> None:
+    from backend.app.core.discounting import capital_recovery_factor
     from backend.app.studies.company.ess import build_ess_business_case
-    from backend.app.studies.company.finance import _crf
 
     base = _solved_base()
     ref = build_ess_business_case(base, **_ARGS)
@@ -120,7 +120,7 @@ def test_ess_costs_lifetime_and_standing_loss_inputs() -> None:
     assert row["annualMargin"] == pytest.approx(margin, rel=1e-9)
     annualised = 30000 * 10 + 500 * 40
     assert row["annualisedCapex"] == pytest.approx(annualised)
-    overnight = annualised / _crf(0.07, 10.0)
+    overnight = annualised / capital_recovery_factor(0.07, 10.0)
     npv = -overnight + sum(margin / 1.07 ** t for t in range(1, 11))
     assert row["npv"] == pytest.approx(npv, rel=1e-6)
     lossy = build_ess_business_case(base, **_ARGS, standing_loss=0.2)

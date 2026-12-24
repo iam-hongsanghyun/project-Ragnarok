@@ -44,6 +44,7 @@ backend/app/
     settings/             saved app settings, run settings, limits, config files, data folder, secrets
     hook_registry/        the hook registry: how a feature plugs into a run
     engines/              the solve engine behind one interface (PyPSA)
+    discounting/          present value, annuity, level loan, rate of return, payback, WACC: the one place of these formulas
     server/               health, start-up status, log, other backends on this machine
     extensions/           plugins and installed tab modules
     upstream/             requests to public services: HTTP client, weather of a point and its conversion to availability

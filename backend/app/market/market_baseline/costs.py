@@ -16,6 +16,8 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, replace
 
+from backend.app.core.discounting import capital_recovery_factor
+
 from ..exchange import Tables, is_blank
 from ..project_finance.cashflow import NoAnswer, yearly_cost
 from ..project_finance.grid import used as finances_grid
@@ -93,9 +95,8 @@ def line_cost(spec: Cells, tables: Tables, policy: str, year: int) -> float:
     """Currency/MW/yr of a wider line that is begun in ``year``: as it is financed where the project says who pays for the grid, as in the ledger, and at ``rate`` where not."""
     if finances_grid(tables):
         return yearly_cost_of_line(tables, policy, spec, year)
-    rate, years = spec.number_in("rate", 0), spec.whole("life_years", 1)
-    capex = spec.number_in("capex", 0)
-    return (capex / years if rate == 0 else capex * rate / (1 - (1 + rate) ** -years)) + spec.number_in("fixed_cost", 0)
+    factor = capital_recovery_factor(spec.number_in("rate", 0), spec.whole("life_years", 1))
+    return spec.number_in("capex", 0) * factor + spec.number_in("fixed_cost", 0)
 
 
 def lines(tables: Tables) -> dict[str, Cells]:

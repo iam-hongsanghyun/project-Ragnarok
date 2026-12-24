@@ -46,13 +46,13 @@ import logging
 from typing import Any
 
 import numpy as np
-import pandas as pd
 import pypsa
 
 from backend.pypsa import emission_charges
 
+from backend.app.core.discounting import capital_recovery_factor
+from backend.app.studies.company.finance import storage_assets
 from backend.pypsa.emission_charges.accounting import primary_energy_emissions
-from backend.app.studies.company.finance import _crf, storage_assets
 from backend.pypsa.results.market import HOURS_PER_YEAR
 from backend.pypsa.results.stat_metrics import fixed_cost_of, fixed_cost_table, generator_operating_cost
 
@@ -214,7 +214,7 @@ def build_company_statement(
         # mirroring finance.py's DSCR); without a tenor the principal is
         # unknowable, so the line is omitted.
         if gearing > 0 and tenor > 0:
-            principal = gearing * v["capexAnnual"] / _crf(interest, tenor)
+            principal = gearing * v["capexAnnual"] / capital_recovery_factor(interest, tenor)
             interest_annual = principal * interest
         else:
             interest_annual = 0.0

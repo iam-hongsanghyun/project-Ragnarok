@@ -12,8 +12,8 @@ boundary without one); the conversions the chains need are the few functions
 below, each documented with its units.
 
 Algorithm (annualised fixed cost with FOM folded into the overnight cost):
-    $$K_{eq} = K\\,\\Bigl(1 + \\frac{f}{a(r,L)}\\Bigr),\\qquad a(r,L)=\\frac{r(1+r)^L}{(1+r)^L-1}$$
-    ASCII: K_eq = K * (1 + f / a(r, L)); a = r (1+r)^L / ((1+r)^L - 1).
+    $$K_{eq} = K\\,\\Bigl(1 + \\frac{f}{a(r,L)}\\Bigr),\\qquad a = c(r,L)$$
+    ASCII: K_eq = K * (1 + f / a(r, L)); a = capital recovery factor (backend/app/core/discounting).
     K = overnight cost (EUR per unit capacity), f = fixed O&M (fraction of K per year),
     r = discount rate (1/a), L = lifetime (a). The app annualises ``capital_cost`` with
     ``a(r, L)`` and pro-rates it to the modelled window, so K_eq * a = K * (a + f) is the
@@ -29,7 +29,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from pypsa.costs import annuity as _pypsa_annuity
+from backend.app.core.discounting import capital_recovery_factor
 
 BUNDLED_FILE = Path(__file__).with_name("technologies.json")
 ENV_FILE = "RAGNAROK_P2X_TECHNOLOGIES_FILE"
@@ -124,8 +124,8 @@ def catalogue(overrides: dict[str, Any] | None = None) -> dict[str, Any]:
 
 
 def _annuity(discount_rate: float, lifetime_years: float) -> float:
-    """PyPSA's own ``pypsa.costs.annuity(r, L)`` (1/a); a non-positive lifetime has no annuity and reads as 1."""
-    return 1.0 if float(lifetime_years) <= 0 else float(_pypsa_annuity(float(discount_rate), float(lifetime_years)))
+    """The capital recovery factor (1/a); a parameter set may hold a lifetime of 0, which has none and reads as 1."""
+    return 1.0 if float(lifetime_years) <= 0 else capital_recovery_factor(float(discount_rate), float(lifetime_years))
 
 
 def overnight_equivalent(capex: float, fom_pct: float, lifetime_years: float, discount_rate: float) -> float:

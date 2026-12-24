@@ -15,7 +15,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from pypsa.costs import annuity as _pypsa_annuity
+from backend.app.core.discounting import capital_recovery_factor
 
 from ....pypsa.network.cost_basis import horizon_years
 from ..p2x import chains as p2x_chains
@@ -305,8 +305,8 @@ def _build_bess(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict[str,
     hours = P["max_hours"]
     # One lifetime per row: the storage lifetime. The inverter (shorter life) is expressed as the overnight cost that has the same annual
     # charge over that lifetime, K_inv a(r, L_inv) / a(r, L_st), at the plant's discount rate (the only place a rate enters a template).
-    # This is a module-side data conversion; the annuity is PyPSA's own (pypsa.costs.annuity).
-    a_i, a_s = float(_pypsa_annuity(r, P["inverter_lifetime"])), float(_pypsa_annuity(r, P["storage_lifetime"]))
+    # This is a module-side data conversion with the shared capital recovery factor, equal to PyPSA's annuity.
+    a_i, a_s = capital_recovery_factor(r, P["inverter_lifetime"]), capital_recovery_factor(r, P["storage_lifetime"])
     overnight = P["inverter_capex"] * 1000.0 * a_i / a_s + P["storage_capex"] * 1000.0 * hours
     # fom_cost is PyPSA's per-HORIZON column: the yearly O&M x the workbook's horizon in years (shown in the preview warning).
     years = horizon_years(ctx.model)

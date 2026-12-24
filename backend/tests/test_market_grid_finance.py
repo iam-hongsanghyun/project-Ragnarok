@@ -12,9 +12,15 @@ from backend.app.market.market_baseline import line_answer
 from backend.app.market.market_clock.inputs import check_inputs
 from backend.app.market.market_clock.parts import Parts
 from backend.app.market.market_ledger.book import net_payments
-from backend.app.market.project_finance.grid import Source, annuity, recovery
+from backend.app.market.project_finance.grid import Source, recovery
 from backend.tests._market_example import dispatch, sheets
 from backend.tests.test_market_clock import SETTINGS, _go, _rows
+
+
+def annuity(rate: float, years: int) -> float:
+    """Worth of 1 at the end of each year, summed by hand."""
+    return sum((1 + rate) ** -t for t in range(1, years + 1))
+
 
 OWN: Row = {"line": "all", "source": "own", "kind": "own", "share": 1, "rate": 0.1}
 BANK: Row = {"line": "all", "source": "bank", "kind": "loan", "share": 1, "rate": 0.1, "years": 2, "provider": "outside"}

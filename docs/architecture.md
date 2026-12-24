@@ -738,8 +738,8 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
   figure is shown, and the field says so (`capex_annual`).
 * A module that needs a conversion does it on its own input and writes the result visibly: the plant and
   P2X templates write `overnight_cost`, `lifetime`, `discount_rate` and `fom_cost` (= yearly O&M × the
-  workbook's horizon in years, shown in the preview), and leave `capital_cost` blank. Their annuities are
-  `pypsa.costs.annuity`.
+  workbook's horizon in years, shown in the preview), and leave `capital_cost` blank. Their annuity is
+  `capital_recovery_factor` of `backend/app/core/discounting`, equal to `pypsa.costs.annuity`.
 * The discount rate is a column. Settings → Discount rate is a Forge action ("Fill discount_rate") that writes
   it into the rows; nothing is filled in at run time.
 * **Modules that send PyPSA what it lacks** (the carbon price and yearly budgets are not PyPSA features):

@@ -19,6 +19,8 @@ from typing import Any
 
 import numpy as np
 
+from backend.app.core.discounting import discount_factors, present_value
+
 from .cashflow import CashFlow, price_path
 from .inputs import Setup
 
@@ -37,8 +39,8 @@ def who_pays(s: Setup, flow: CashFlow, smp: float | None, base: dict[str, Any] |
     if s.payer_rate is None:
         return {"rate": None, "items": [], "total": None, "total_with_risk_price": None, "missing": "payer_discount_rate is blank in RAGNAROK_SimFinance"}
     r, life = s.payer_rate, s.terms.life
-    worth = (1 + r) ** -np.arange(1.0, life + 1)
-    paid_in = float((s.terms.index(flow.spend_times) * (1 + r) ** -flow.spend_times).mean())
+    worth = discount_factors(r, np.arange(1.0, life + 1))
+    paid_in = float((s.terms.index(flow.spend_times) * discount_factors(r, flow.spend_times)).mean())
     items: list[dict[str, Any]] = []
     missing: list[str] = []
 
@@ -59,7 +61,7 @@ def who_pays(s: Setup, flow: CashFlow, smp: float | None, base: dict[str, Any] |
 
         def while_building(extra: float) -> float:
             """What a payer adds to the interest of the building years, for the lender to earn ``extra`` more."""
-            return float((lent * ((1 + rate + extra) ** -flow.spend_times - (1 + rate) ** -flow.spend_times)).sum())
+            return present_value(rate + extra, lent, flow.spend_times) - present_value(rate, lent, flow.spend_times)
 
         if s.support:
             add("interest_support", PUBLIC, s.support * balance + while_building(home * s.support))
@@ -69,7 +71,7 @@ def who_pays(s: Setup, flow: CashFlow, smp: float | None, base: dict[str, Any] |
             add("guarantee_fee", PUBLIC, -s.fee * balance + while_building(-home * s.fee))
     if flow.drawn > 0 and "policy" in flow.balances:
         lent = flow.drawn * loans["policy"].share / total * flow.spend
-        add("policy_loan", s.policy_lender, float((lent * (1 + r) ** -flow.spend_times).sum()) - float((flow.services["policy"] * worth).sum()))
+        add("policy_loan", s.policy_lender, present_value(r, lent, flow.spend_times) - float((flow.services["policy"] * worth).sum()))
     if any(s.sale.cfd):
         if smp is None:
             missing.append("the CfD needs the market price of RAGNAROK_SimOutlooks")
