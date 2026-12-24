@@ -109,9 +109,9 @@ export function useShownRun({
   // the loading and error state of that request next to the period selector.
   const periodQuery = useAsync(
     activeRunName && selectedPeriod !== null
-      ? `${activeRunName}|${selectedPeriod}|${settings.currencySymbol}`
+      ? `${activeRunName}|${selectedPeriod}`
       : null,
-    () => fetchRunPeriod(activeRunName as string, selectedPeriod as number, settings.currencySymbol),
+    () => fetchRunPeriod(activeRunName as string, selectedPeriod as number),
   );
   const periodStatus = useMemo(
     () => ({ period: selectedPeriod, loading: periodQuery.loading, error: periodQuery.error }),
@@ -131,7 +131,7 @@ export function useShownRun({
       const details = emptyAssetDetails();
       const record = details as unknown as Record<string, Record<string, unknown>>;
       for (const [kind, end] of Object.entries(neededAssetKinds) as Array<[AssetKind, number]>) {
-        const items = await fetchRunAssetKind(activeRunName as string, kind, settings.currencySymbol, { period: selectedPeriod, end });
+        const items = await fetchRunAssetKind(activeRunName as string, kind, { period: selectedPeriod, end });
         for (const item of items) record[kind][(item as { name: string }).name] = item;
       }
       return details;

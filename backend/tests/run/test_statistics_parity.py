@@ -157,7 +157,7 @@ def test_generator_revenue_matches_statistics_revenue() -> None:
     from backend.run.engine.results.market import build_generator_economics
 
     n = _two_bus_solar_network()
-    eco = {g["name"]: g["revenue"] for g in build_generator_economics(n)["generators"]}
+    eco = {g["name"]: g["revenue"] for g in build_generator_economics(n, "$")["generators"]}
     native = n.statistics.revenue(groupby="name")
     for name, revenue in eco.items():
         assert revenue == pytest.approx(float(native.loc[("Generator", name)]), abs=1.0)

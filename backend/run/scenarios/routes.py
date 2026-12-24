@@ -27,6 +27,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from backend.app.project_settings import currency as project_currency
 from backend.app.session import model_store
 from . import presets as sp
 
@@ -160,7 +161,7 @@ def resolve(body: ResolveBody) -> dict[str, Any]:
     if problems:
         raise HTTPException(status_code=400, detail=" ".join(problems))
     try:
-        return sp.resolve_scenario_run(
+        body_of_run = sp.resolve_scenario_run(
             _model(body.sessionId),
             body.scenarioId,
             # The project's own Settings, as the browser sends them; what the caller states wins.
@@ -171,3 +172,6 @@ def resolve(body: ResolveBody) -> dict[str, Any]:
         )
     except sp.ScenarioResolveError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    project = project_currency.of_project(body.sessionId)
+    project_currency.into_options(body.uiOptions, project)  # refuses another currency
+    return {**body_of_run, "options": project_currency.into_options(body_of_run["options"], project)}

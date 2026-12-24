@@ -1429,11 +1429,11 @@ what they return and derives none of it.
 
 | Function | Route | Notes |
 |---|---|---|
-| `fetchRunPeriod(run, period, currency?)` | `GET /api/runs/{name}/period/{period}` | One investment period of a pathway run: `{run, period, result}`; `result` has the shape of the run's analytics `result` without `outputs`. Every figure is the period's slice of `n.statistics` (inactive assets masked, money x the period's objective weight, energy summed) |
-| `fetchRunKpis(run, currency, period?)` | `GET /api/runs/{name}/kpis` | KPI strip |
+| `fetchRunPeriod(run, period)` | `GET /api/runs/{name}/period/{period}` | One investment period of a pathway run: `{run, period, result}`; `result` has the shape of the run's analytics `result` without `outputs`. Every figure is the period's slice of `n.statistics` (inactive assets masked, money x the period's objective weight, energy summed) |
+| `fetchRunKpis(run, period?)` | `GET /api/runs/{name}/kpis` | KPI strip |
 | `fetchRunCompanies(run, sortBy?, period?)` | `GET /api/runs/{name}/companies` | Company comparison |
-| `fetchRunAssets(run, kind, names, currency, period?)` | `GET /api/runs/{name}/assets` | Named assets with series |
-| `fetchRunAssetKind(run, kind, currency, {period, end})` | `GET /api/runs/{name}/assets?series=true` | Every asset of a kind, paged; `end` = first N snapshots |
+| `fetchRunAssets(run, kind, names, period?)` | `GET /api/runs/{name}/assets` | Named assets with series |
+| `fetchRunAssetKind(run, kind, {period, end})` | `GET /api/runs/{name}/assets?series=true` | Every asset of a kind, paged; `end` = first N snapshots |
 | `fetchRunMetrics(run, query)` | `GET /api/runs/{name}/metrics` | Per-asset chart metrics, `period` and `end` (`start` and `timeframe` exist for other callers; the card reduces the rows itself) |
 | `fetchRunDerived(run, period?)` | `GET /api/runs/{name}/derived` | PyPSA's weighted per-asset totals and the per-snapshot weights (`n.statistics`) |
 | `fetchRunAnnualBudgets(run)` | `GET /api/runs/{name}/annual-budgets` | `{run, items, total}`; each item is the module's table row (`annual`, `horizonYears`, `value`, `scope`) with `achieved` / `achievedUnit` (generator energy from `n.statistics.supply`, or the CO2 `primary_energy` left-hand side; `null` where nothing is read back), `dual` (`global_constraints.mu`) and `binding` |

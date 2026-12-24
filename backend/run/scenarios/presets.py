@@ -48,7 +48,6 @@ UI_RUN_DEFAULTS: dict[str, Any] = {
     "solverType": "auto",
     "solveAcceptance": "lenient",
     "objectiveAutoScale": True,
-    "currencySymbol": "$",
 }
 
 #: Run options of Run -> Queue -> Solver -> Advanced; sent only when set.
@@ -873,7 +872,6 @@ def build_run_payload(
         "solverType": ui_opts["solverType"],
         "solveAcceptance": ui_opts["solveAcceptance"],
         "objectiveAutoScale": ui_opts["objectiveAutoScale"],
-        "currencySymbol": ui_opts["currencySymbol"],
         "enableLoadShedding": preset["enableLoadShedding"],
         "loadSheddingCost": preset["loadSheddingCost"],
         "pathwayConfig": {**preset["pathwayConfig"], "selectedPeriod": get_default_selected_period(preset["pathwayConfig"])},

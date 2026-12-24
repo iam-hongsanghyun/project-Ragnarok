@@ -4,7 +4,7 @@ import { CapacityMarketResult } from 'app/types';
 
 const num = (v: number | null | undefined, digits = 0) => (v == null ? '-' : v.toLocaleString(undefined, { maximumFractionDigits: digits }));
 
-export function CapacityMarketCard({ data, currencySymbol = '$' }: { data: CapacityMarketResult; currencySymbol?: string }) {
+export function CapacityMarketCard({ data, currencySymbol }: { data: CapacityMarketResult; currencySymbol: string }) {
   const money = (v: number | null) => (v == null ? '-' : `${currencySymbol}${num(v)}`);
   const basis = {
     peak: `highest load ${num(data.peakMw, 1)} MW + ${num(data.marginPct, 2)} %`, mw: 'as stated', target: 'what the reliability target asks for',

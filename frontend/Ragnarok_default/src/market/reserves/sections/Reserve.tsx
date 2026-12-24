@@ -32,7 +32,7 @@ export function ReserveSection(props: ReserveSectionProps) {
         <h3>Operating reserve</h3>
         <p>
           Co-optimizes energy and spinning reserve: units keep headroom so the
-          system can cover a contingency. Surfaces a reserve price ($/MW).
+          system can cover a contingency. Surfaces a reserve price (currency/MW).
           The requirement is for the whole system or for each region.
         </p>
       </header>

@@ -5,6 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter
 
+from backend.app.project_settings import currency as project_currency
 from backend.results.history import run_store
 from ..assets import details as rd
 from ..assets.time_window import rows_with_hours
@@ -15,11 +16,12 @@ router = APIRouter(tags=["results-derived"])
 
 
 @router.get("/api/runs/{name}/kpis")
-def get_run_kpis(name: str, currency: str = "$", period: int | None = None) -> dict[str, Any]:
+def get_run_kpis(name: str, period: int | None = None) -> dict[str, Any]:
     """The nine KPI-strip metrics for a stored run (one investment period with ``period``)."""
     analytics = stored_run._analytics(name)
+    currency = project_currency.of_run(analytics.get("options"))
     model_static = analytics.get("modelStatic") or {}
-    result = stored_run._period_result(name, period, currency) if period is not None else (analytics.get("result") or {})
+    result = stored_run._period_result(name, period) if period is not None else (analytics.get("result") or {})
 
     def load_fallback() -> list[float]:
         # Only reached when the summary has no 'Peak demand' (rare): derive the

@@ -42,7 +42,7 @@ export function useMetricOptions(
   focusType: AnalyticsFocus['type'],
   focusKeys: string[],       // [] = all assets of that type; ['x'] = single
   groupBy: GroupByOption,    // how multi-asset series are combined
-  currencySymbol: string = '$',
+  currencySymbol: string,
   busFilter: string[] = [],     // narrow generator/storage/store assets to these buses ([] = all)
   carrierFilter: string[] = [], // narrow generators to these carriers ([] = all)
   source: MetricsSource | null = null,
@@ -53,11 +53,11 @@ export function useMetricOptions(
   const remote = useAsync<MetricOption[]>(
     serverFocus && source
       ? [source.runName, serverFocus, focusKeys.join(','), groupBy, busFilter.join(','), carrierFilter.join(','),
-        currencySymbol, period ?? '', source.end ?? ''].join('|')
+        period ?? '', source.end ?? ''].join('|')
       : null,
     async () => (await fetchRunMetrics(source!.runName, {
       focus: serverFocus!, keys: focusKeys, groupBy, busFilter, carrierFilter, period,
-      end: source!.end, currency: currencySymbol,
+      end: source!.end,
     })).items,
   );
 

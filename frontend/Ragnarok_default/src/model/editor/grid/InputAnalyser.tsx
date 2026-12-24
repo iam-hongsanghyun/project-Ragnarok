@@ -332,7 +332,7 @@ interface InputAnalyserProps {
   cols: string[];
   isTs: boolean;
   frozenCol: string | null;
-  currencySymbol?: string;
+  currencySymbol: string;
   /** When the analyser is opened via "Analyse column", preselect this column as
    *  the value (static) / series (temporal). `null` analyses the whole table. */
   focusCol?: string | null;
@@ -342,7 +342,7 @@ type StaticChart = 'bar' | 'grouped-bar' | 'donut' | 'scatter';
 type TsChart     = 'line' | 'stacked-area' | 'duration' | 'daily-profile';
 type AggMethod   = 'sum' | 'mean' | 'max' | 'min' | 'count';
 
-export function InputAnalyser({ sheet, rows, cols, isTs, frozenCol, currencySymbol = '$', focusCol = null }: InputAnalyserProps) {
+export function InputAnalyser({ sheet, rows, cols, isTs, frozenCol, currencySymbol, focusCol = null }: InputAnalyserProps) {
   const numericCols = useMemo(
     () => cols.filter((c) => c !== frozenCol && isNumericCol(rows, c)),
     [rows, cols, frozenCol],

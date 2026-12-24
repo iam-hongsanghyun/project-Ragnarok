@@ -160,7 +160,7 @@ def test_part_load_and_piecewise_units_are_skipped_with_a_note() -> None:
     m = _model()
     m["generators-marginal_cost-pw"] = [{"name": "coal", "p_pu": 0.0, "marginal_cost": 1.0}, {"name": "coal", "p_pu": 1.0, "marginal_cost": 2.0}]
     with mh.isolated(empty=False):
-        plan = fc.build_plan(build_network(_model(), {"discountRate": 0.0}, {"fuelCosts": {"enabled": False}})[0], m)
+        plan = fc.build_plan(build_network(_model(), {"discountRate": 0.0}, {"fuelCosts": {"enabled": False}})[0], m, "$")
     assert plan.get("Generator", "coal").status == "skipped"
 
 
@@ -301,7 +301,7 @@ def test_preview_shows_the_series_and_the_breakdown_without_solving() -> None:
     model = _model()
     net, _ = build_components(model, {})
     cp.set_plan(net, cp.parse_carbon_price_config(50.0, None))
-    plan = fc.build_plan(net, model)
+    plan = fc.build_plan(net, model, "$")
     prev = fc.preview(net, plan)
     rows = {u["name"]: u for u in prev["units"]}
     assert prev["active"] and prev["carbonPriceActive"]

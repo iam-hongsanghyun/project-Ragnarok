@@ -214,7 +214,7 @@ The PyPSA 1.4 solve options are in [§7.6](#76-other-pypsa-14-solve-options).
 | `forceLp` | `bool` | `false` | PyPSA's `linearized_unit_commitment` (the binaries become continuous, nothing is cleared); refused for `maintainable` units (visible step `POST /api/model/relax-maintenance`) |
 | `enableLoadShedding` | `bool` | `false` | `n.optimize.add_load_shedding`: one `"<bus> load shedding"` generator per bus, carrier `LoadShedding` |
 | `loadSheddingCost` | `float` | system_defaults | VOLL marginal cost (currency/MWh) |
-| `currencySymbol` | `str` | `"$"` | Symbol for cost strings in results |
+| `currencySymbol` | `str` | the project's | Symbol for cost strings in results. Written by the server from the project's currency when a run is submitted; a run that states another one is refused (400). See `docs/project-file.md`, *Currency* |
 | `solverThreads` | `int` | `0` (auto) | HiGHS thread count |
 | `solverType` | `str` | `"auto"` | HiGHS LP method: `auto`, `simplex`, `ipm`, `pdlp` or `hipo` (`hipo` falls back to `ipm` where HiGHS lacks it) |
 | `pathwayConfig` | `dict` | disabled | Multi-investment planning config |
@@ -275,8 +275,8 @@ called it.
 | `POST` | `/api/import/netcdf` | `UploadFile` (.nc) | `{"model": {sheet: rows[]}, "runName": str \| null}` (`runName` = the run stored from a SOLVED file, `origin="netcdf_import"`) |
 | `POST` | `/api/import/hdf5` | `UploadFile` (.h5) | `{"model": {sheet: rows[]}, "runName": str \| null}` |
 | `POST` | `/api/import/project/load` | `UploadFile` (.zip / .xlsx) | `{model, scenario, options, result, runName, conversation, filename}`; a file with solved results is stored as a run (`runName`, then `result` is `{}`) |
-| `GET` | `/api/runs/{name}/period/{period}` | query `currency`, `fields` | `{run, period, result}`: one investment period of a pathway run from that period's slice of `n.statistics` (400 for a single-period run or an unknown period) |
-| `GET` | `/api/runs/{name}/analysis/{topic}` | query `period`, `currency`; topic `duration-curve`: `source`; topic `transition-risk`: `baseYear`, `years`, `basePrice`, `escalationPct`, `strandedThreshold`, `demandGrowthPct`, `fuelGrowthPct` | Analytics-card metrics the browser no longer computes (P28): `load-analysis`, `carrier-performance`, `transition-risk`, `duration-curve`, `setpoint-duals`, `totals` (sums over result rows). `{run, topic, period, ...}`; 400 for an unknown topic. MCP `get_run_analysis` |
+| `GET` | `/api/runs/{name}/period/{period}` | query `fields` | `{run, period, result}`: one investment period of a pathway run from that period's slice of `n.statistics` (400 for a single-period run or an unknown period) |
+| `GET` | `/api/runs/{name}/analysis/{topic}` | query `period`; topic `duration-curve`: `source`; topic `transition-risk`: `baseYear`, `years`, `basePrice`, `escalationPct`, `strandedThreshold`, `demandGrowthPct`, `fuelGrowthPct` | Analytics-card metrics the browser no longer computes (P28): `load-analysis`, `carrier-performance`, `transition-risk`, `duration-curve`, `setpoint-duals`, `totals` (sums over result rows). `{run, topic, period, ...}`; 400 for an unknown topic. MCP `get_run_analysis` |
 
 Export endpoints build the network without solving, from the posted `model` with
 its time-series re-attached from `sessionId` (see `_model_with_session_series` —

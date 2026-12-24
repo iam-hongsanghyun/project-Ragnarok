@@ -1100,7 +1100,6 @@
         "renewableStd": 0.1,
         "seed": 42
        },
-       "currencySymbol": "EUR",
        "dateFormat": "dmy",
        "demandResponseConfig": {
         "elasticEnabled": false,
@@ -1439,7 +1438,6 @@
         "renewableStd": 0.1,
         "seed": 42
        },
-       "currencySymbol": "EUR",
        "dateFormat": "dmy",
        "demandResponseConfig": {
         "elasticEnabled": false,
@@ -1785,7 +1783,6 @@
         "renewableStd": 0.1,
         "seed": 42
        },
-       "currencySymbol": "EUR",
        "dateFormat": "dmy",
        "demandResponseConfig": {
         "enabled": true,
@@ -2235,7 +2232,6 @@
    },
    "name": "main",
    "uiOptions": {
-    "currencySymbol": "EUR",
     "dateFormat": "dmy",
     "filename": "case.xlsx",
     "objectiveAutoScale": true,

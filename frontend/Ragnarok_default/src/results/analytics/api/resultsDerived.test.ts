@@ -20,17 +20,17 @@ describe('period-aware result requests', () => {
     }) as unknown as typeof fetch;
   });
 
-  test('fetchRunPeriod requests the period route with the currency', async () => {
-    await fetchRunPeriod('run 1', 2040, '$');
-    expect(calls[0]).toMatch(/\/api\/runs\/run%201\/period\/2040\?currency=%24$/);
+  test('fetchRunPeriod requests the period route', async () => {
+    await fetchRunPeriod('run 1', 2040);
+    expect(calls[0]).toMatch(/\/api\/runs\/run%201\/period\/2040$/);
   });
 
   test('kpis and companies carry the period only when one is given', async () => {
-    await fetchRunKpis('r', '$', 2030);
-    await fetchRunKpis('r', '$');
+    await fetchRunKpis('r', 2030);
+    await fetchRunKpis('r');
     await fetchRunCompanies('r', 'npv', 2030);
     await fetchRunCompanies('r');
-    expect(calls[0]).toContain('/api/runs/r/kpis?currency=%24&period=2030');
+    expect(calls[0]).toContain('/api/runs/r/kpis?period=2030');
     expect(calls[1]).not.toContain('period');
     expect(calls[2]).toContain('sort_by=npv');
     expect(calls[2]).toContain('period=2030');
@@ -43,7 +43,7 @@ describe('period-aware result requests', () => {
   });
 
   test('fetchRunAssetKind pages until total, windowed by period and end', async () => {
-    const items = await fetchRunAssetKind('r', 'buses', '$', { period: 2040, end: 24 });
+    const items = await fetchRunAssetKind('r', 'buses', { period: 2040, end: 24 });
     expect(items.length).toBe(1); // limit 500 >= total 3 -> one page
     expect(calls[0]).toContain('kind=buses');
     expect(calls[0]).toContain('series=true');

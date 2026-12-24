@@ -149,7 +149,7 @@ def compute_cost_benefit(request: dict[str, Any]) -> dict[str, Any]:
         "peril": "tropical_cyclone",
         "future_year": ref_year,
         "discount_rate": discount_rate,
-        "currency": assets[0]["currency"] if assets else "USD",
+        "currency": assets[0]["currency"],
         "tot_climate_risk": float(cb.tot_climate_risk),
         "measures": out_measures,
         "detail": f"{iso3 or 'global'} TC; present vs {ref_year}, discount {discount_rate:.1%}",

@@ -689,7 +689,7 @@ _PREFERRED = ["generators-p", "buses-marginal_price", "storage_units-p", "stores
 def derive_asset_details(
     model: Model,
     outputs: dict[str, Any] | None,
-    currency: str = "$",
+    currency: str,
     stats: dict[str, Any] | None = None,
     sampling: dict[str, Any] | None = None,
     *,

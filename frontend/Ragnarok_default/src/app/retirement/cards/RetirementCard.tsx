@@ -29,7 +29,7 @@ function Closings({ rows, currencySymbol }: { rows: RetirementClosing[]; currenc
   );
 }
 
-export function RetirementCard({ data, currencySymbol = '$' }: { data: RetirementResult; currencySymbol?: string }) {
+export function RetirementCard({ data, currencySymbol }: { data: RetirementResult; currencySymbol: string }) {
   const { totals, closings = [] } = data;
   if (!data.rows.length) {
     return <div className="econ-card"><p className="econ-note">{data.note}</p><Closings rows={closings} currencySymbol={currencySymbol} /></div>;

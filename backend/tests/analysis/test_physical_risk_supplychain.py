@@ -113,14 +113,12 @@ def test_every_portfolio_sector_is_in_every_table() -> None:
 
 def _request(**kw: Any) -> dict[str, Any]:
     asset = {"name": "a", "currency": "USD", "sector": "steel"}
-    return {"assets": [asset, {**asset, **kw.pop("second", {})}], "climate_scenario": "rcp45", "anchor_years": [2040], **kw}
+    return {"assets": [asset, asset], "climate_scenario": "rcp45", "anchor_years": [2040], **kw}
 
 
-def test_an_unknown_table_and_mixed_currencies_are_refused() -> None:
+def test_an_unknown_table_is_refused() -> None:
     out = compute_supplychain(_request(mriot_type="EORA26"))
     assert out["status"] == "error" and "EORA26" in out["detail"] and "WIOD16" in out["detail"]
-    out = compute_supplychain(_request(second={"currency": "KRW"}))
-    assert out["status"] == "error" and "KRW, USD" in out["detail"]
 
 
 def test_the_result_carries_unit_and_assumption() -> None:
@@ -129,5 +127,5 @@ def test_the_result_carries_unit_and_assumption() -> None:
         "total_direct": 10.0, "direct_propagated": 8.0, "total_indirect": 4.0, "amplification": 0.5,
         "by_sector": [{"sector": "Steel", "indirect": 4.0}],
     }
-    out = worker.parse_result("supply-chain", json.loads(json.dumps(body)), Portfolio(sessionId="s", assets=[]))
+    out = worker.parse_result("supply-chain", json.loads(json.dumps(body)), Portfolio(sessionId="s", currency="USD", assets=[]))
     assert (out.unit, out.assumption, out.directPropagated, out.amplification) == ("USD per year", "x", 8.0, 0.5)

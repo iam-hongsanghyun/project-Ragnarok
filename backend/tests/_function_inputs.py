@@ -273,7 +273,7 @@ def a_dataset(part: Part, session: str) -> str:
 
 
 def a_portfolio(part: Part, session: str) -> str:
-    found = part.api("POST", "/api/physical-risk/seed-from-model", {"sessionId": session, "defaultValuePerMw": 1000000, "currency": "USD"})
+    found = part.api("POST", "/api/physical-risk/seed-from-model", {"sessionId": session, "defaultValuePerMw": 1000000})
     return str(found["sessionId"])
 
 

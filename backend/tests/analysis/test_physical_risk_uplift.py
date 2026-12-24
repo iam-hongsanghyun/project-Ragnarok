@@ -65,7 +65,7 @@ def _make_store_with_done_run(
     """
     store = PhysicalRiskStore()
     asset = PhysicalRiskAsset(name=asset_name, kind="generator", lat=1.0, lon=1.0, value=asset_value)
-    portfolio = Portfolio(assets=[asset])
+    portfolio = Portfolio(currency="USD", assets=[asset])
     store.create_session(portfolio)
     session_id = portfolio.sessionId
 
@@ -158,7 +158,7 @@ def test_compute_uplift_missing_session_returns_empty_with_note() -> None:
 
 def test_compute_uplift_no_completed_run_returns_empty_with_note() -> None:
     store = PhysicalRiskStore()
-    portfolio = Portfolio(assets=[PhysicalRiskAsset(name="g0", lat=1.0, lon=1.0, value=1e6)])
+    portfolio = Portfolio(currency="USD", assets=[PhysicalRiskAsset(name="g0", lat=1.0, lon=1.0, value=1e6)])
     store.create_session(portfolio)
     uplift, note = compute_for_rate_uplift(store, portfolio.sessionId)
     assert uplift == {}
@@ -187,7 +187,7 @@ def test_storage_asset_sharing_generator_name_does_not_contribute() -> None:
     overwrite the generator's uplift entry."""
     store = PhysicalRiskStore()
     portfolio = Portfolio(
-        assets=[
+        currency="USD", assets=[
             PhysicalRiskAsset(name="g0", kind="generator", lat=1.0, lon=1.0, value=1_000_000.0),
             PhysicalRiskAsset(name="g0", kind="storage", lat=1.0, lon=1.0, value=10.0),
         ]
@@ -204,7 +204,7 @@ def test_zero_value_asset_gets_no_uplift_entry_and_is_named_in_note() -> None:
     named in the provenance note."""
     store = PhysicalRiskStore()
     portfolio = Portfolio(
-        assets=[
+        currency="USD", assets=[
             PhysicalRiskAsset(name="g0", kind="generator", lat=1.0, lon=1.0, value=1_000_000.0),
             PhysicalRiskAsset(name="g1", kind="generator", lat=2.0, lon=2.0, value=0.0),
         ]
@@ -239,7 +239,7 @@ def test_uplift_uses_run_time_portfolio_values_not_later_edits() -> None:
     current = store.get_session(session_id)
     assert current is not None
     edited = Portfolio(
-        sessionId=session_id,
+        currency="USD", sessionId=session_id,
         assets=[current.assets[0].model_copy(update={"value": 0.0})],  # same asset id
         scenario=current.scenario,
     )
@@ -448,7 +448,7 @@ def test_failed_run_gives_no_uplift_and_says_why(monkeypatch: pytest.MonkeyPatch
     """A run CLIMADA could not do is missing damage: no uplift, and the note has the reason."""
     _fake_climada.install(monkeypatch, failing=("tropical_cyclone",))
     store = PhysicalRiskStore()
-    portfolio = Portfolio(assets=[PhysicalRiskAsset(name="g0", lat=1.0, lon=1.0, value=1e6)])
+    portfolio = Portfolio(currency="USD", assets=[PhysicalRiskAsset(name="g0", lat=1.0, lon=1.0, value=1e6)])
     store.create_session(portfolio)
     run = store.submit_run(portfolio.sessionId, "physical", ["tropical_cyclone"], Scenario())
     assert run is not None

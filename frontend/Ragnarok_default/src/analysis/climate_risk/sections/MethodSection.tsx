@@ -38,7 +38,7 @@ const SHOW_DEPTHS = [0.5, 1, 2, 3];
 const reportCache = new Map<string, ReportBundle>();
 let librariesCache: FullLibraries | null = null;
 
-export function MethodSection({ portfolio }: PhysicalRiskSectionProps) {
+export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectionProps) {
   const { showToast } = useToast();
   const full = portfolio as FullPortfolio | null;
   const sessionId = full?.sessionId ?? null;
@@ -102,7 +102,7 @@ export function MethodSection({ portfolio }: PhysicalRiskSectionProps) {
   const classes = libraries.vulnerabilityClasses;
   const depths = libraries.impactFunctions.floodDepthM;
   const depthIdx = SHOW_DEPTHS.map((d) => depths.indexOf(d)).filter((i) => i >= 0);
-  const money = (v: number, currency: string) => `${currency} ${Math.round(v).toLocaleString()}`;
+  const money = (v: number) => `${currencySymbol}${Math.round(v).toLocaleString()}`;
 
   return (
     <div className="pane">
@@ -311,7 +311,7 @@ export function MethodSection({ portfolio }: PhysicalRiskSectionProps) {
               </tr>
               <tr>
                 <th>Total value</th>
-                <td>{money(report.summary.totalValue, report.summary.currency)}</td>
+                <td>{money(report.summary.totalValue)}</td>
               </tr>
               <tr>
                 <th>Transition scenario</th>
@@ -319,7 +319,7 @@ export function MethodSection({ portfolio }: PhysicalRiskSectionProps) {
               </tr>
               <tr>
                 <th>Transition NPV</th>
-                <td>{money(report.transition.totalNpv, report.summary.currency)} (discounted at {(report.transition.discountRate * 100).toFixed(1)}%)</td>
+                <td>{money(report.transition.totalNpv)} (discounted at {(report.transition.discountRate * 100).toFixed(1)}%)</td>
               </tr>
               {report.finance && (
                 <>

@@ -197,8 +197,8 @@ def build_metric_options(
     model: Model,
     focus: str,
     keys: list[str],
-    group_by: str = "carrier",
-    currency: str = "$",
+    group_by: str,
+    currency: str,
     bus_filter: list[str] | None = None,
     carrier_filter: list[str] | None = None,
 ) -> list[Row]:

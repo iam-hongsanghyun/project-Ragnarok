@@ -17,7 +17,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from 'app/components/Toast';
 import { RiskBarChart } from '../RiskBarChart';
 import { RUN_POLLING } from 'app/constants';
-import { PhysicalRiskSectionProps } from 'analysis/climate_risk/logic/types';
+import { PhysicalRiskSectionProps, resultSymbol } from 'analysis/climate_risk/logic/types';
 import { AnalysisRun, ForecastResult, formatMoney, pollAnalysisRun, submitAnalysisRun } from 'analysis/climate_risk/logic/financeViews';
 
 interface SectionCache {
@@ -26,7 +26,7 @@ interface SectionCache {
 }
 let cache: SectionCache | null = null;
 
-export function ForecastSection({ portfolio }: PhysicalRiskSectionProps) {
+export function ForecastSection({ portfolio , currencySymbol }: PhysicalRiskSectionProps) {
   const { showToast } = useToast();
   const sessionId = portfolio?.sessionId ?? null;
 
@@ -121,8 +121,7 @@ export function ForecastSection({ portfolio }: PhysicalRiskSectionProps) {
 
   const running = run?.status === 'queued' || run?.status === 'running';
   const out = run?.status === 'done' ? run.result ?? null : null;
-  const currencySymbol = out && out.currency !== 'USD' ? `${out.currency} ` : '$';
-  const money = (v: number) => formatMoney(v, currencySymbol);
+  const money = (v: number) => formatMoney(v, resultSymbol(out, portfolio, currencySymbol));
 
   return (
     <div className="pane">

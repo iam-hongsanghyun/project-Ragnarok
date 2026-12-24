@@ -811,7 +811,6 @@ class RagnarokClient:
     async def physical_risk_seed(
         self,
         default_value_per_mw: float | None = None,
-        currency: str | None = None,
     ) -> Any:
         """Seed a physical-risk portfolio from the CURRENT model session.
 
@@ -821,8 +820,6 @@ class RagnarokClient:
         body: dict[str, Any] = {"sessionId": self.session_id}
         if default_value_per_mw is not None:
             body["defaultValuePerMw"] = default_value_per_mw
-        if currency is not None:
-            body["currency"] = currency
         out = await self._post("/api/physical-risk/seed-from-model", body)
         sid = out.get("sessionId") if isinstance(out, dict) else None
         if sid:
@@ -1251,8 +1248,8 @@ class RagnarokClient:
             {"runs": ",".join(runs), "topics": ",".join(topics) if topics else None, "session_id": self.session_id},
         )
 
-    async def get_kpis(self, run_name: str, currency: str | None = None, period: int | None = None) -> Any:
-        return await self._get(f"/api/runs/{run_name}/kpis", {"currency": currency, "period": period})
+    async def get_kpis(self, run_name: str, period: int | None = None) -> Any:
+        return await self._get(f"/api/runs/{run_name}/kpis", {"period": period})
 
     async def get_run_period(self, run_name: str, period: int, **params: Any) -> Any:
         return await self._get(f"/api/runs/{run_name}/period/{period}", params)

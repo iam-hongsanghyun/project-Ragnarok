@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
+from backend.app.project_settings import currency as project_currency
 from ..constants import carrier_color
 from .. import day_ahead
 from ..network import build_network
@@ -400,7 +401,7 @@ def run_pypsa(
     # Module guards: the study modules (merchant, bid strategy, asset swap, ESS) layer on the plain optimise
     # path and refuse the modes that skip or reshape it - see backend/app/hook_registry/module_hooks.py (kind "guard").
     ctx = module_hooks.RunContext(
-        model=model, scenario=scenario, options=options, notes=[], currency=str(options.get("currencySymbol", "$")),
+        model=model, scenario=scenario, options=options, notes=[],
         owner_column=owner_column, oo=oo, io_api=_SOLVER_IO_API, pathway=pathway, rolling=rolling,
         stochastic=stochastic, sampling=sampling, sclopf_enabled=sclopf_enabled, pf_enabled=pf_enabled,
         contingency_enabled=contingency_enabled, mga_enabled=mga_enabled,
@@ -461,7 +462,7 @@ def run_pypsa(
     extra_functionality = module_hooks.compose_constraints(ctx)
 
     # Currency symbol for formatted output strings
-    currency = str(options.get("currencySymbol", "$"))
+    currency = project_currency.of_run(options)
 
     # Read solver performance options from run payload. HiGHS is always the
     # solver (solver_name="highs"); solverType picks the method within HiGHS and
@@ -904,7 +905,7 @@ def _build_solved_payload(
     # single-scenario extraction below keeps working unchanged - then the core reads the network, then the
     # ``study`` hooks (market studies, company views, adequacy Monte Carlo, reserves ...) add their result blocks.
     ctx = module_hooks.RunContext(
-        model=model, scenario=scenario, options=options, notes=notes, network=network, currency=currency,
+        model=model, scenario=scenario, options=options, notes=notes, network=network,
         owner_column=owner_column, emissions_factors=emissions_factors, snapshot_count=snapshot_count,
         snapshot_weight=snapshot_weight, solver_options=solver_options, oo=oo, io_api=_SOLVER_IO_API,
         pathway=pathway, rolling=rolling, stochastic=stochastic, sampling=sampling,

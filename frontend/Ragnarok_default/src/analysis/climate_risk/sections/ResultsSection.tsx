@@ -16,7 +16,7 @@ import React from 'react';
 import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { FreqCurveChart } from '../FreqCurveChart';
 import { isModelled, notModelledReason } from 'analysis/climate_risk/logic/runStatus';
-import { Libraries, PhysicalRunResult, Portfolio, Run, Scenario } from 'analysis/climate_risk/logic/types';
+import { Libraries, PhysicalRunResult, Portfolio, resultSymbol, Run, Scenario } from 'analysis/climate_risk/logic/types';
 
 const RCP_OPTIONS = [
   { value: 'rcp26', label: 'RCP 2.6 (low emissions)' },
@@ -31,6 +31,7 @@ interface Props {
   run: Run | null;
   submitting: boolean;
   onRun: (perils: string[], scenario: Scenario) => void;
+  currencySymbol: string;
 }
 
 function PerilResultCard({ result, currencySymbol }: { result: PhysicalRunResult; currencySymbol: string }) {
@@ -92,13 +93,13 @@ function PerilResultCard({ result, currencySymbol }: { result: PhysicalRunResult
   );
 }
 
-export function ResultsSection({ portfolio, libraries, run, submitting, onRun }: Props) {
+export function ResultsSection({ portfolio, libraries, run, submitting, onRun, currencySymbol }: Props) {
   const [perils, setPerils] = usePersistedState<string[]>('ui:physical-risk:results:perils', []);
   const [scenario, setScenario] = usePersistedState<Scenario>('ui:physical-risk:results:scenario', { rcp: 'rcp45', horizon: 2050 });
 
   const running = run?.status === 'queued' || run?.status === 'running';
   const perilOptions = libraries?.perils.map((p) => ({ value: p.id, label: p.label })) ?? [];
-  const currencySymbol = run?.result?.currency === 'USD' || !run?.result ? '$' : run.result.currency + ' ';
+  const symbol = resultSymbol(run?.result, portfolio, currencySymbol);
 
   return (
     <div className="pane">
@@ -158,7 +159,7 @@ export function ResultsSection({ portfolio, libraries, run, submitting, onRun }:
       {run?.status === 'done' && run.result && run.result.perils.length > 0 && (
         <div className="analytics-grid">
           {run.result.perils.map((result) => (
-            <PerilResultCard key={result.peril} result={result} currencySymbol={currencySymbol} />
+            <PerilResultCard key={result.peril} result={result} currencySymbol={symbol} />
           ))}
         </div>
       )}

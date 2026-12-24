@@ -11,7 +11,7 @@ it('the module switches of an older project are ignored without a warning, the r
   let settings: AppSettings | null = null;
   function Probe() { [settings] = useSettings(); return null; }
   const mounted = await mount(<Probe />);
-  expect(settings).toMatchObject({ currencyCode: 'KRW' });
+  expect(settings).toMatchObject({ currencyCode: 'KRW', currencySymbol: '₩' });
   expect(settings).not.toHaveProperty('enabledModules');
   expect(settings).not.toHaveProperty('seenModules');
   for (const spy of warned) { expect(spy).not.toHaveBeenCalled(); spy.mockRestore(); }

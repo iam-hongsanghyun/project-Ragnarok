@@ -30,7 +30,7 @@ import { adjustSheets } from 'tools/forge/api/adjust';
 interface Props {
   model: WorkbookModel;
   sheetsWithRows: string[];
-  currencySymbol?: string;
+  currencySymbol: string;
   onApplySheets: (partial: Record<string, GridRow[]>) => void;
   onStatus: (msg: string) => void;
 }
@@ -53,7 +53,7 @@ const PLOT_W = VBW - PAD.l - PAD.r;
 const PLOT_H = VBH - PAD.t - PAD.b;
 
 export function CostCurvePanel({ model, sheetsWithRows, currencySymbol, onApplySheets, onStatus }: Props) {
-  const cur = currencySymbol || '';
+  const cur = currencySymbol;
   const eligible = useMemo(() => sheetsWithRows.filter((s) => ELIGIBLE.includes(s)), [sheetsWithRows]);
 
   const [sheet, setSheet] = usePersistedState<string>('ui:forge-costcurve-sheet', eligible[0] ?? '');

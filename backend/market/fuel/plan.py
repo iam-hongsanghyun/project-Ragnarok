@@ -348,7 +348,7 @@ def _apply_specs(
     return units, problems
 
 
-def build_plan(network: pypsa.Network, model: dict[str, Any], currency: str = "", max_rows: int | None = None) -> FuelPlan:
+def build_plan(network: pypsa.Network, model: dict[str, Any], currency: str, max_rows: int | None = None) -> FuelPlan:
     """Decide every unit's marginal-cost series for a non-stochastic ``network`` (nothing is written; see :func:`apply_plan`).
 
     Args:
@@ -382,7 +382,7 @@ def build_plan(network: pypsa.Network, model: dict[str, Any], currency: str = ""
     return plan
 
 
-def build_stochastic_plans(network: pypsa.Network, model: dict[str, Any], config: Any, currency: str = "", max_rows: int | None = None) -> dict[str, FuelPlan]:
+def build_stochastic_plans(network: pypsa.Network, model: dict[str, Any], config: Any, currency: str, max_rows: int | None = None) -> dict[str, FuelPlan]:
     """One :class:`FuelPlan` per scenario of a stochastic network, computed AFTER the scenario overrides were applied.
 
     Scenario ``S`` sees its own fuel prices (the base series, then the ``RAGNAROK_FuelPriceScenarios`` rows of ``S``, then the
@@ -490,9 +490,9 @@ def _mean(s: pd.Series) -> float:
     return float(s.mean()) if len(s) else float("nan")
 
 
-def describe(plan: FuelPlan, currency: str = "", label: str = "", max_rows: int | None = None) -> list[str]:
+def describe(plan: FuelPlan, currency: str, label: str = "", max_rows: int | None = None) -> list[str]:
     """The run notes: what was overridden (old -> new mean), what was left alone and why."""
-    cur = f" {currency}" if currency else ""
+    cur = f" {currency}"
     tag = f"[scenario {label}] " if label else ""
     applied = [u for u in plan.units if u.changed]
     notes: list[str] = []

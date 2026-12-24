@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import Response
 
+from backend.app.project_settings import currency as project_currency
 from backend.app.session.payloads import ExportProjectPayload
 from backend.run.queue import submit
 from backend.results.history import run_store
@@ -15,6 +16,13 @@ from backend.results.history.import_results import _bundle_has_results, _content
 from backend.results.history.media_types import _XLSX_MEDIA_TYPE, _ZIP_MEDIA_TYPE
 
 router = APIRouter()
+
+
+def _with_currency(payload: ExportProjectPayload) -> dict[str, Any]:
+    """The options of the export with the currency of the session's project."""
+    if not payload.sessionId:
+        return payload.options or {}
+    return project_currency.into_options(payload.options, project_currency.of_project(payload.sessionId))
 
 
 @router.post("/api/export/project")
@@ -33,7 +41,7 @@ def export_project(payload: ExportProjectPayload) -> Response:
         bundle = {
             "model": submit._model_with_session_series(payload.model, payload.sessionId),
             "scenario": payload.scenario or {},
-            "options": payload.options or {},
+            "options": _with_currency(payload),
             "result": payload.result or {},
         }
         meta = run_store.build_run_meta("ragnarok_project", bundle)
@@ -65,7 +73,7 @@ def export_workbook(payload: ExportProjectPayload) -> Response:
         bundle = {
             "model": submit._model_with_session_series(payload.model, payload.sessionId),
             "scenario": payload.scenario or {},
-            "options": payload.options or {},
+            "options": _with_currency(payload),
             "result": {},
         }
         data = project_workbook.bundle_to_workbook(bundle, include_result=False)

@@ -9,7 +9,7 @@ on:
   • ``network_import_policy`` — workbook-side runtime / metadata rules
   • ``capabilities``          — what the live solver backends declare
 
-Frontend-only configs (``app_config.json``, ``currencies.json``) stay on
+Frontend-only configs (``app_config.json``) stay on
 the frontend; backend-only configs (rate-limit knobs, cache TTLs, log
 buffer sizes) stay in ``backend/app/project_settings/config.py`` and never reach the
 client.

@@ -97,7 +97,7 @@ class AssetFinance(BaseModel):
 class FinanceResult(BaseModel):
     """The full climate-risk-premium output (climaterisk ``finance/service.py`` shape)."""
 
-    currency: str = "USD"
+    currency: str
     totalPhysicalAai: float = 0.0
     transitionAnnualCost: float = 0.0
     ratingMethod: str = ""
@@ -631,9 +631,8 @@ def compute_finance(
             )
         )
 
-    cur = portfolio.assets[0].currency if portfolio.assets else "USD"
     return FinanceResult(
-        currency=cur,
+        currency=portfolio.currency,
         totalPhysicalAai=total_physical,
         transitionAnnualCost=transition,
         ratingMethod=primary["method"],

@@ -7,11 +7,11 @@
 import React from 'react';
 import type { RunResults } from 'app/types';
 
-interface Props { results: RunResults; currencySymbol?: string }
+interface Props { results: RunResults; currencySymbol: string }
 
 const money = (v: number, symbol: string): string => `${v < 0 ? '-' : ''}${symbol}${Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 
-export function CostBreakdownCard({ results, currencySymbol = '$' }: Props) {
+export function CostBreakdownCard({ results, currencySymbol }: Props) {
   const lines = (results.costBreakdown ?? []).filter((l) => Number.isFinite(l.value) && l.value !== 0);
   if (lines.length === 0) return <p className="dashboard-cell-missing">This run reports no cost breakdown.</p>;
   const total = lines.reduce((s, l) => s + l.value, 0);

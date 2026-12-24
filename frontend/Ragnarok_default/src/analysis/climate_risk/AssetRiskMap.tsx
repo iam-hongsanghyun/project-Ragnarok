@@ -35,15 +35,17 @@ interface Props {
   eaiByAsset: Map<string, AssetTotalEai> | null;
   /** Which peril's EAI currently drives marker size/color; null = summed across all perils. */
   perilFilter: string | null;
-  currency: string;
+  /** Symbol of the project's currency. */
+  currencySymbol: string;
+  /** What stands before the damage of the run: the project's symbol, unless the run was made in another currency. */
+  eaiSymbol: string;
 }
 
-function money(v: number, currency: string): string {
-  const symbol = currency === 'USD' ? '$' : `${currency} `;
+function money(v: number, symbol: string): string {
   return `${symbol}${Math.round(v).toLocaleString()}`;
 }
 
-export function AssetRiskMap({ assets, eaiByAsset, perilFilter, currency }: Props) {
+export function AssetRiskMap({ assets, eaiByAsset, perilFilter, currencySymbol, eaiSymbol }: Props) {
   const bounds: LatLngBoundsExpression | null = useMemo(() => {
     if (assets.length === 0) return null;
     return assets.map((a) => [a.lat, a.lon] as [number, number]);
@@ -80,7 +82,7 @@ export function AssetRiskMap({ assets, eaiByAsset, perilFilter, currency }: Prop
             >
               <Tooltip>
                 {asset.name}
-                {eai != null ? ` · EAI ${money(eai, currency)}/yr` : missing ? ' · not in this run' : ''}
+                {eai != null ? ` · EAI ${money(eai, eaiSymbol)}/yr` : missing ? ' · not in this run' : ''}
               </Tooltip>
               <Popup>
                 <div style={{ fontSize: '0.8rem', lineHeight: 1.5 }}>
@@ -88,7 +90,7 @@ export function AssetRiskMap({ assets, eaiByAsset, perilFilter, currency }: Prop
                   <br />
                   {asset.kind} · {asset.carrier || 'unknown carrier'}
                   <br />
-                  Value: {money(asset.value, asset.currency)}
+                  Value: {money(asset.value, currencySymbol)}
                   {entry && Object.keys(entry.byPeril).length > 0 && (
                     <>
                       <br />
@@ -96,7 +98,7 @@ export function AssetRiskMap({ assets, eaiByAsset, perilFilter, currency }: Prop
                       <strong>EAI by peril</strong>
                       {Object.entries(entry.byPeril).map(([peril, value]) => (
                         <div key={peril}>
-                          {peril.replace(/_/g, ' ')}: {money(value, asset.currency)}/yr
+                          {peril.replace(/_/g, ' ')}: {money(value, eaiSymbol)}/yr
                         </div>
                       ))}
                     </>

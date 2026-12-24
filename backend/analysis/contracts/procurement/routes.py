@@ -18,6 +18,7 @@ import numpy as np
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.app.project_settings import currency as project_currency
 from . import generate_scenarios, optimize_portfolio
 
 router = APIRouter(prefix="/api/procurement", tags=["procurement"])
@@ -59,7 +60,6 @@ class OptimizeRequest(BaseModel):
     blockHours: int = 24
     stress: list[StressCase] = []
     frontierPoints: int = 8
-    currency: str = "€"
 
 
 @router.post("/optimize")
@@ -99,7 +99,7 @@ def optimize(req: OptimizeRequest) -> dict[str, Any]:
         cvar_budget=req.cvarBudget,
         frontier_points=max(2, int(req.frontierPoints)),
     )
-    result["currency"] = req.currency
+    result["currency"] = project_currency.of_request().symbol
     result["scenarioCount"] = int(scenarios.shape[0])
     result["horizonHours"] = int(T)
     result["stressLabels"] = [lbl for lbl in labels if lbl not in ("observed",) and not lbl.startswith("bootstrap_")]

@@ -17,20 +17,20 @@ import { useAsync } from 'app/hooks/useAsync';
 interface Props {
   results: RunResults;
   runName?: string | null;
-  currencySymbol?: string;
+  currencySymbol: string;
 }
 
 const mw = (v: number | null | undefined): string => (v === null || v === undefined ? '—' : `${Math.round(v).toLocaleString()} MW`);
 const mwh = (v: number): string => `${Math.round(v).toLocaleString()} MWh`;
 
-export function PathwayOverviewCard({ results, runName, currencySymbol = '$' }: Props) {
+export function PathwayOverviewCard({ results, runName, currencySymbol }: Props) {
   const summaries = results.pathway?.summaries ?? [];
   const periods = summaries.map((s) => s.period);
   const { data, loading, error } = useAsync(
     runName && periods.length ? `${runName}|${currencySymbol}|${periods.join(',')}` : null,
     async () => {
-      const whole = await fetchRunKpis(runName as string, currencySymbol);
-      const each = await Promise.all(periods.map((p) => fetchRunKpis(runName as string, currencySymbol, p)));
+      const whole = await fetchRunKpis(runName as string);
+      const each = await Promise.all(periods.map((p) => fetchRunKpis(runName as string, p)));
       return { whole: whole.kpis, byPeriod: Object.fromEntries(periods.map((p, i) => [p, each[i].kpis])) as Record<number, RunKpis> };
     },
   );

@@ -15,7 +15,7 @@ import { DonutChart } from 'results/analytics/cards/DonutChart';
 
 interface Props {
   data: ReserveResult;
-  currencySymbol?: string;
+  currencySymbol: string;
 }
 
 function toSeriesRows(points: { label: string; value: number }[], key: string) {
@@ -177,7 +177,7 @@ function RequirementChart({ data }: { data: ReserveResult }) {
 }
 
 /** One block per product; a run with one product has no titles. */
-export function ReserveCard({ data, currencySymbol = '$' }: Props) {
+export function ReserveCard({ data, currencySymbol }: Props) {
   if (!data.enabled) return null;
   if (!data.products?.length) return <ProductResult data={data} currencySymbol={currencySymbol} />;
   return (

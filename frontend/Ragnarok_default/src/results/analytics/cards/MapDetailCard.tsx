@@ -63,7 +63,7 @@ interface Props {
   focus: AnalyticsFocus;
   results: RunResults;
   onClose: () => void;
-  currencySymbol?: string;
+  currencySymbol: string;
   /** Stored run to read the asset's details from (`GET /api/runs/{name}/assets`,
    *  WA7). Imported results are stored as runs, so a run is always present; without one the card reads `results.assetDetails` (records the server supplied). */
   runName?: string | null;
@@ -79,13 +79,13 @@ const KIND_OF_FOCUS: Record<Exclude<AnalyticsFocus['type'], 'system'>, AssetKind
   shuntImpedance: 'shuntImpedances',
 };
 
-export function MapDetailCard({ focus, results, onClose, currencySymbol = '$', runName }: Props) {
+export function MapDetailCard({ focus, results, onClose, currencySymbol, runName }: Props) {
   const kind = focus.type === 'system' ? null : KIND_OF_FOCUS[focus.type];
   const assetKey = focus.type === 'system' ? '' : focus.key;
   const period = results.pathway?.enabled ? results.pathway.selectedPeriod ?? null : null;
   const server = useAsync<AssetItem | null>(
     runName && kind ? `${runName}|${kind}|${assetKey}|${currencySymbol}|${period ?? ''}` : null,
-    async () => (await fetchRunAssets(runName as string, kind as AssetKind, [assetKey], currencySymbol, period)).items[0] ?? null,
+    async () => (await fetchRunAssets(runName as string, kind as AssetKind, [assetKey], period)).items[0] ?? null,
   );
   if (focus.type === 'system' || kind === null) return null;
 

@@ -25,8 +25,8 @@ afterEach(async () => { await mounted?.unmount(); mounted = null; jest.resetAllM
 
 describe('PathwayOverviewCard', () => {
   it('shows a row per period and the whole run from the server KPIs', async () => {
-    mockKpis.mockImplementation(async (_run, _cur, period) => ({ run: 'r', period: period ?? null, kpis: period === 2030 ? kpi('$100', 1000) : period === 2040 ? kpi('$200', 2000) : kpi('$300', 3000) }));
-    mounted = await mount(<PathwayOverviewCard results={results} runName="r" />);
+    mockKpis.mockImplementation(async (_run, period) => ({ run: 'r', period: period ?? null, kpis: period === 2030 ? kpi('$100', 1000) : period === 2040 ? kpi('$200', 2000) : kpi('$300', 3000) }));
+    mounted = await mount(<PathwayOverviewCard currencySymbol="$" results={results} runName="r" />);
     await settle();
     const rows = Array.from(mounted.container.querySelectorAll('tbody tr')).map((r) => Array.from(r.children).map((c) => c.textContent));
     expect(rows).toHaveLength(3);
@@ -39,14 +39,14 @@ describe('PathwayOverviewCard', () => {
   });
 
   it('explains itself without a stored run, without periods, and on error', async () => {
-    mounted = await mount(<PathwayOverviewCard results={results} />);
+    mounted = await mount(<PathwayOverviewCard currencySymbol="$" results={results} />);
     expect(mounted.container.textContent).toContain('read from a stored run');
     await mounted.unmount();
-    mounted = await mount(<PathwayOverviewCard results={{} as RunResults} runName="r" />);
+    mounted = await mount(<PathwayOverviewCard currencySymbol="$" results={{} as RunResults} runName="r" />);
     expect(mounted.container.textContent).toContain('no pathway periods');
     await mounted.unmount();
     mockKpis.mockRejectedValue(new Error('boom'));
-    mounted = await mount(<PathwayOverviewCard results={results} runName="r" />);
+    mounted = await mount(<PathwayOverviewCard currencySymbol="$" results={results} runName="r" />);
     await settle();
     expect(mounted.container.querySelector('[role="alert"]')?.textContent).toContain('boom');
   });

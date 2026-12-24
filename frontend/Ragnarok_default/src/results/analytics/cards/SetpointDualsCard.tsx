@@ -29,10 +29,10 @@ interface Props {
   runName?: string | null;
   /** Pathway investment period; null = the whole horizon. */
   period?: number | null;
-  currencySymbol?: string;
+  currencySymbol: string;
 }
 
-export function SetpointDualsCard({ results, runName, period = null, currencySymbol = '' }: Props) {
+export function SetpointDualsCard({ results, runName, period = null, currencySymbol }: Props) {
   const sheets = React.useMemo(() => dualSheetsOf(results), [results]);
   const { data, loading, error } = useAsync(
     runName && sheets.length > 0 ? `${runName}|setpoint-duals|${period ?? ''}` : null,

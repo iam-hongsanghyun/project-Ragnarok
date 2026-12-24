@@ -36,7 +36,6 @@ export interface RunUiOptions {
   objectiveAutoScale: boolean;
   /** Advanced n.optimize options from Run → Queue → Solver (optional). */
   advancedSolve?: AdvancedSolveOptions;
-  currencySymbol: string;
 }
 
 export interface RunPayloadBody {
@@ -76,7 +75,6 @@ export function buildRunPayload(
     solveAcceptance: uiOpts.solveAcceptance,
     objectiveAutoScale: uiOpts.objectiveAutoScale,
     ...advancedSolveToOptions(uiOpts.advancedSolve),
-    currencySymbol: uiOpts.currencySymbol,
     enableLoadShedding: preset.enableLoadShedding,
     loadSheddingCost: preset.loadSheddingCost,
     pathwayConfig: {

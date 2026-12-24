@@ -38,11 +38,11 @@ function NetCell({ v, currency }: { v: number; currency: string }) {
 
 interface Props {
   data: GeneratorEconomics;
-  currencySymbol?: string;
+  currencySymbol: string;
 }
 
 export function GeneratorEconomicsCard({ data, currencySymbol }: Props) {
-  const currency = currencySymbol ?? data.currency ?? '$';
+  const currency = currencySymbol;
   const { system, byCarrier, generators, storage } = data;
 
   if (!generators.length && !storage.length) {

@@ -54,9 +54,10 @@ def add_load_shedding(
     network: pypsa.Network,
     load_totals: dict[str, float] | None,
     notes: list[str],
+    *,
+    currency: str,
     enable_load_shedding: bool = False,
     load_shedding_cost: float | None = None,
-    currency: str = "$",
 ) -> None:
     """Add PyPSA's load-shedding generators to every energy bus when ``enable_load_shedding`` is True.
 

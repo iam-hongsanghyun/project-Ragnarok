@@ -286,7 +286,7 @@ interface TablesPaneProps {
   onTsSheetChanged?: (sheet: string) => void;
   issues?: ModelIssue[];
   jumpTo?: { sheet: string; rowIndex: number } | null;
-  currencySymbol?: string;
+  currencySymbol: string;
   dateFormat?: DateFormat;
   /** Forwarded to the grid — fires when the user clicks a row. */
   onFocusRow?: (rowIndex: number) => void;
@@ -323,7 +323,7 @@ export function TablesPane({
   onTsSheetChanged,
   issues = [],
   jumpTo,
-  currencySymbol = '$',
+  currencySymbol,
   dateFormat = 'auto',
   onFocusRow,
   onBulkPaste,

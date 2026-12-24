@@ -194,7 +194,7 @@ def _resolve_asset_specs(portfolio: Portfolio) -> list[dict[str, Any]]:
                 "lon": a.lon,
                 "sector": a.sector,
                 "value": a.value,
-                "currency": a.currency,
+                "currency": portfolio.currency,
                 "vulnerability_class": vc["id"],
                 "tc_v_half": tc_v_half,
                 "wf_max_mdd": wf,
@@ -365,7 +365,6 @@ def _parse_physical(data: dict[str, Any], portfolio: Portfolio) -> PhysicalRunOu
                 ),
             )
         )
-    currency = portfolio.assets[0].currency if portfolio.assets else "USD"
     detail = data.get("detail")
     if failed_perils:
         note = (
@@ -373,10 +372,10 @@ def _parse_physical(data: dict[str, Any], portfolio: Portfolio) -> PhysicalRunOu
             "(see each peril's detail)."
         )
         detail = f"{detail} {note}" if detail else note
-    return PhysicalRunOutput(currency=currency, perils=blocks, detail=detail)
+    return PhysicalRunOutput(currency=portfolio.currency, perils=blocks, detail=detail)
 
 
-def _parse_uncertainty(data: dict[str, Any]) -> UncertaintyResult:
+def _parse_uncertainty(data: dict[str, Any], portfolio: Portfolio) -> UncertaintyResult:
     band = UncertaintyPerilBand(
         peril=str(data.get("peril", "tropical_cyclone")),
         futureYear=data.get("future_year"),
@@ -398,20 +397,20 @@ def _parse_uncertainty(data: dict[str, Any]) -> UncertaintyResult:
     )
     return UncertaintyResult(
         status=str(data.get("status", "ok")),
-        currency=str(data.get("currency", "USD")),
+        currency=portfolio.currency,
         nSamples=int(data.get("n_samples") or 0),
         perils=[band],
         detail=data.get("detail"),
     )
 
 
-def _parse_cost_benefit(data: dict[str, Any]) -> CostBenefitResult:
+def _parse_cost_benefit(data: dict[str, Any], portfolio: Portfolio) -> CostBenefitResult:
     return CostBenefitResult(
         status=str(data.get("status", "ok")),
         peril=str(data.get("peril", "tropical_cyclone")),
         futureYear=data.get("future_year"),
         discountRate=float(data.get("discount_rate") or 0.05),
-        currency=str(data.get("currency", "USD")),
+        currency=portfolio.currency,
         totClimateRisk=_number(data, "tot_climate_risk"),
         measures=[
             MeasureResult(
@@ -426,11 +425,11 @@ def _parse_cost_benefit(data: dict[str, Any]) -> CostBenefitResult:
     )
 
 
-def _parse_supply_chain(data: dict[str, Any]) -> SupplyChainResult:
+def _parse_supply_chain(data: dict[str, Any], portfolio: Portfolio) -> SupplyChainResult:
     return SupplyChainResult(
         status=str(data.get("status", "ok")),
         mriot=str(data.get("mriot", "")),
-        currency=str(data.get("currency", "USD")),
+        currency=portfolio.currency,
         unit=data.get("unit"),
         assumption=data.get("assumption"),
         totalDirect=_number(data, "total_direct"),
@@ -459,13 +458,12 @@ def _parse_calibration(data: dict[str, Any]) -> CalibrationResult:
 
 
 def _parse_forecast(data: dict[str, Any], portfolio: Portfolio) -> ForecastResult:
-    currency = portfolio.assets[0].currency if portfolio.assets else "USD"
     return ForecastResult(
         status=str(data.get("status", "ok")),
         peril=str(data.get("peril", "tropical_cyclone")),
         nTracks=int(data.get("n_tracks") or 0),
         totalImpact=_number(data, "total_impact"),
-        currency=currency,
+        currency=portfolio.currency,
         perAsset=[
             AssetImpact(assetId=str(p.get("id", "")), eai=_number(p, "eai"))
             for p in data.get("per_asset") or []
@@ -486,11 +484,11 @@ def parse_result(kind: str, data: dict[str, Any], portfolio: Portfolio) -> Any:
         if kind == "physical":
             return _parse_physical(data, portfolio)
         if kind == "uncertainty":
-            return _parse_uncertainty(data)
+            return _parse_uncertainty(data, portfolio)
         if kind == "cost-benefit":
-            return _parse_cost_benefit(data)
+            return _parse_cost_benefit(data, portfolio)
         if kind == "supply-chain":
-            return _parse_supply_chain(data)
+            return _parse_supply_chain(data, portfolio)
         if kind == "calibration":
             return _parse_calibration(data)
         if kind == "forecast":

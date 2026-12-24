@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.app.project_settings import currency as project_currency
 from backend.results.analytics.stored_run import stored_run
 from . import flexibility
 
@@ -43,4 +44,4 @@ def flexibility_value(req: FlexibilityRequest) -> dict[str, Any]:
         raise HTTPException(422, str(exc)) from exc
     if not req.includeSeries:
         out.pop("series")
-    return {"run": req.run, "currency": str((bundle.get("options") or {}).get("currencySymbol") or "$"), "system": system, **out}
+    return {"run": req.run, "currency": project_currency.of_run(bundle.get("options")), "system": system, **out}

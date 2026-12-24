@@ -13,7 +13,7 @@ import { useAsync } from 'app/hooks/useAsync';
 interface Props {
   runName?: string | null;
   period?: number | null;
-  currencySymbol?: string;
+  currencySymbol: string;
   /** Only the plants of this part of the power system. */
   part?: string;
 }
@@ -133,7 +133,7 @@ export function CompositesCard({ runName, period, currencySymbol, part }: Props)
   if (error) return <p className="dashboard-cell-missing" role="alert">{/no plants/i.test(error) ? 'This run has no composite assets.' : /no plant of/i.test(error) ? 'This run has no composite of these types.' : `Could not load the composites: ${error}`}</p>;
   if (loading || !data) return <p className="dashboard-cell-missing" aria-busy="true">Loading the composites…</p>;
   if (data.plants.length === 0) return <p className="dashboard-cell-missing">This run has no composite assets.</p>;
-  const cur = currencySymbol ?? data.currency;
+  const cur = currencySymbol;
 
   return (
     <div className="result-table-card" data-tour="composites-card">

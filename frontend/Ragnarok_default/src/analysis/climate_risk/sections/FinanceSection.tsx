@@ -63,7 +63,7 @@ function ratingColor(rating: string): string {
   return 'var(--danger, #b91c1c)';
 }
 
-export function FinanceSection({ portfolio, onPortfolioChange, run }: PhysicalRiskSectionProps) {
+export function FinanceSection({ portfolio, onPortfolioChange, run , currencySymbol }: PhysicalRiskSectionProps) {
   const { showToast } = useToast();
   const aliveRef = useRef(true);
   useEffect(() => {
@@ -201,8 +201,6 @@ export function FinanceSection({ portfolio, onPortfolioChange, run }: PhysicalRi
   }, [onPortfolioChange, doSaveProfile]);
 
   const profile = fullPortfolio?.scenario.financialProfile ?? {};
-  const currency = portfolio?.assets[0]?.currency ?? 'USD';
-  const currencySymbol = currency === 'USD' ? '$' : `${currency} `;
   const money = (v: number) => formatMoney(v, currencySymbol);
   const isPower = profile.financialModel === 'power_gen';
   const genReady = !!profile.capacityMw && !!profile.powerPrice && (!!profile.capacityFactor || !!profile.plantFuel);
@@ -391,15 +389,15 @@ export function FinanceSection({ portfolio, onPortfolioChange, run }: PhysicalRi
               risk premium" click; the comparison table below also filters the current result to the
               selection (the full set is always computed server-side).
             </p>
-            {numField(`CAPEX (${currency})`, 'capex', '1000000')}
-            {!isPower && numField(`Annual EBITDA (${currency})`, 'annualEbitda', '1000000')}
+            {numField(`CAPEX (${currencySymbol})`, 'capex', '1000000')}
+            {!isPower && numField(`Annual EBITDA (${currencySymbol})`, 'annualEbitda', '1000000')}
             {isPower && (
               <>
                 {numField('Capacity (MW)', 'capacityMw', '10')}
-                {numField(`Price (${currency}/MWh)`, 'powerPrice', '1')}
+                {numField(`Price (${currencySymbol}/MWh)`, 'powerPrice', '1')}
                 {numField('Capacity factor', 'capacityFactor', '0.01')}
-                {numField(`Var O&M (${currency}/MWh)`, 'opexPerMwh', '1')}
-                {numField(`Fixed O&M (${currency}/yr)`, 'fixedOpex', '100000')}
+                {numField(`Var O&M (${currencySymbol}/MWh)`, 'opexPerMwh', '1')}
+                {numField(`Fixed O&M (${currencySymbol}/yr)`, 'fixedOpex', '100000')}
                 {numField('Dispatch penalty (policy)', 'dispatchPenalty', '0.01')}
                 {numField('Efficiency loss (heat)', 'efficiencyLoss', '0.01')}
                 {numField('Capacity derate (drought)', 'capacityDerate', '0.01')}

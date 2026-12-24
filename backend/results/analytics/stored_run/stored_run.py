@@ -15,7 +15,7 @@ _BUNDLE_CACHE_SIZE = 2  # whole runs held in memory; a dashboard's cards share o
 # One whole-run load at a time: a dashboard asks several cards at once, and parallel loads of one large
 # run each held a full copy (a 2.7 GB run file took the server down on an 8 GB machine).
 _BUNDLE_LOCK = threading.Lock()
-_PERIOD_CACHE: dict[tuple[str, float, int, str], dict[str, Any]] = {}
+_PERIOD_CACHE: dict[tuple[str, float, int], dict[str, Any]] = {}
 _PERIOD_CACHE_SIZE = 8  # derived period payloads (each re-extraction takes about a second)
 _STATS_CACHE: dict[tuple[str, float, int | None], dict[str, Any]] = {}
 _STATS_CACHE_SIZE = 8  # run statistics (each needs the run's network rebuilt)
@@ -60,7 +60,7 @@ def _bundle(name: str) -> dict[str, Any]:
         return bundle
 
 
-def _period_result(name: str, period: int, currency: str | None = None) -> dict[str, Any]:
+def _period_result(name: str, period: int) -> dict[str, Any]:
     """The result payload of one investment period of stored pathway run ``name``.
 
     Rebuilds the run's network from its stored model and outputs and extracts
@@ -82,7 +82,7 @@ def _period_result(name: str, period: int, currency: str | None = None) -> dict[
     bundle = _bundle(name)
     path = run_store._db_path(name)
     stamp = path.stat().st_mtime if path.exists() else 0.0
-    key = (name, stamp, int(period), currency or "")
+    key = (name, stamp, int(period))
     hit = _PERIOD_CACHE.get(key)
     if hit is not None:
         return hit
@@ -94,8 +94,6 @@ def _period_result(name: str, period: int, currency: str | None = None) -> dict[
     if int(period) not in periods:
         raise HTTPException(status_code=400, detail=f"Period {period} is not one of {periods}.")
     options = dict(bundle.get("options") or {})
-    if currency:
-        options["currencySymbol"] = currency
     try:
         derived = derive_results_from_outputs(
             bundle.get("model") or {}, stored.get("outputs") or {}, bundle.get("scenario") or {},

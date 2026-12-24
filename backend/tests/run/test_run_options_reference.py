@@ -201,7 +201,7 @@ def test_reference_default_matches_the_preset_default() -> None:
 
 def test_ui_run_defaults_equal_app_config_json() -> None:
     config = json.loads(_read("app/config/app_config.json"))["settings"]["defaults"]
-    for key in ("dateFormat", "solverThreads", "solverType", "objectiveAutoScale", "currencySymbol", "solveAcceptance"):
+    for key in ("dateFormat", "solverThreads", "solverType", "objectiveAutoScale", "solveAcceptance"):
         assert sp.UI_RUN_DEFAULTS[key] == config[key], key
 
 

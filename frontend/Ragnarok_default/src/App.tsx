@@ -176,6 +176,7 @@ function AppInner() {
   const frontendPlugins = useFrontendPlugins();
 
   const forge: SectionProps['forge'] = {
+    currencySymbol: settings.currencySymbol,
     model,
     onApplySheets: (partial) => {
       setModel((prev) => ({ ...prev, ...partial }));
@@ -537,6 +538,7 @@ function AppInner() {
 
           {tab === 'PhysicalRisk' && (
             <PhysicalRiskView
+              currencySymbol={settings.currencySymbol}
               subTab={physicalRiskSubTab}
               onSubTabChange={setPhysicalRiskSubTab}
             />

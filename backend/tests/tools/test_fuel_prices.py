@@ -16,7 +16,7 @@ def test_gas_mmbtu_to_mwh_thermal() -> None:
     rows = convert_fuel_prices({"gas_price": 10.0})
     gas = next(r for r in rows if r["name"] == "gas")
     assert gas["fuel_cost_thermal"] == pytest.approx(10.0 * MMBTU_PER_MWH, abs=1e-3)  # ≈ 34.12
-    assert gas["raw_unit"] == "$/MMBtu"
+    assert gas["raw_unit"] == "currency/MMBtu"
 
 
 def test_coal_oil_biomass_divide_by_energy_content() -> None:

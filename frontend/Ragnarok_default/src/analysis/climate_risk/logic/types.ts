@@ -20,13 +20,14 @@ export interface Asset {
   lat: number;
   lon: number;
   value: number;
-  currency: string;
   vulnerabilityClass: string;
   carrier: string;
 }
 
 export interface Portfolio {
   sessionId: string;
+  /** ISO code of the project's currency, written by the server. */
+  currency: string;
   assets: Asset[];
 }
 
@@ -86,4 +87,11 @@ export interface PhysicalRiskSectionProps {
   libraries: Libraries | null;
   /** Latest physical run (any kind routed through the view's poller). */
   run: Run | null;
+  /** Symbol of the project's currency. */
+  currencySymbol: string;
+}
+
+/** What stands before an amount of a stored result: the project's symbol; the result's own code when it was made in another currency. */
+export function resultSymbol(result: { currency: string } | null | undefined, portfolio: Portfolio | null, currencySymbol: string): string {
+  return result && portfolio && result.currency !== portfolio.currency ? `${result.currency} ` : currencySymbol;
 }

@@ -59,18 +59,19 @@ async def physical_risk_libraries() -> Any:
     description="Start a physical climate-risk analysis (flood, heatwave, wildfire damage to assets): seed a physical-risk portfolio from the CURRENT working model (one exposure per generator / storage unit with coordinates). Mints a physical-risk session, caches it for the other physical_risk_* tools, and returns the session id, asset count and a few sample assets. Non-destructive to the model.",
 )
 async def physical_risk_seed(
-    default_value_per_mw: float | None = None, currency: str = "USD", confirm: bool = False
+    default_value_per_mw: float | None = None, confirm: bool = False
 ) -> Any:
     if _needs_confirm(cheap=True) and not confirm:
-        return _preview("Start a physical-risk portfolio from the working model.", {"default_value_per_mw": default_value_per_mw, "currency": currency})
+        return _preview("Start a physical-risk portfolio from the working model.", {"default_value_per_mw": default_value_per_mw})
     client = get_client()
     portfolio = await client.physical_risk_seed(
-        default_value_per_mw=default_value_per_mw, currency=currency
+        default_value_per_mw=default_value_per_mw
     )
     assets = portfolio.get("assets", []) if isinstance(portfolio, dict) else []
     return {
         "sessionId": portfolio.get("sessionId") if isinstance(portfolio, dict) else None,
         "assetCount": len(assets),
+        "currency": portfolio.get("currency") if isinstance(portfolio, dict) else None,
         "sampleAssets": assets[:5],
         "notes": (
             "This physical-risk session is now the default for the other "
@@ -163,7 +164,7 @@ async def physical_risk_set_scenario(
     description=(
         "Edit the assets of the physical-risk portfolio (not the model): change, add or remove. 'assets' is a list of objects; one with "
         "the id (or the exact name) of an existing asset changes only the fields given, any other is added and needs name, lat and lon. "
-        "Fields: name, kind 'generator' | 'storage', lat, lon, value (value at risk, in currency), currency, vulnerabilityClass (id from "
+        "Fields: name, kind 'generator' | 'storage', lat, lon, value (value at risk, in the project's currency), vulnerabilityClass (id from "
         "physical_risk_libraries), carrier, sector, annualEmissionsTco2e (null = estimated from the sector), financialProfile (the asset's own project "
         "economics, same keys as in physical_risk_set_scenario; null = the portfolio's). 'remove' lists asset ids or names. "
         "Without confirm=true returns what would change. Defaults to the seeded session."
@@ -197,6 +198,8 @@ async def physical_risk_edit_assets(
             return {"error": f"{len(hits)} assets match {key!r}; pass one asset id from physical_risk_get_portfolio."}
         removed.append(rows.pop(hits[0]).get("name"))
     for patch in assets or []:
+        if "currency" in patch:
+            return {"error": "an asset has no currency of its own: every value is in the project's currency (get_run_settings: currencyCode)."}
         key = patch.get("id", patch.get("name"))
         hits = find(key) if key is not None else []
         if len(hits) > 1:

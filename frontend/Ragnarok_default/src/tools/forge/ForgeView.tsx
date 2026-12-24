@@ -29,6 +29,8 @@ import { AdjustQueryPanel } from './AdjustQueryPanel';
 import type { QueryApplyResult, QueryEditRequest, QueryPreview } from 'tools/forge/logic/queryEdit';
 
 export interface ForgeViewProps extends NetworkToolProps {
+  /** Symbol of the project's currency. */
+  currencySymbol: string;
   model: WorkbookModel;
   /** Merge transformed sheets back into the model (keeps everything else). */
   onApplySheets: (partial: Record<string, GridRow[]>) => void;
@@ -165,7 +167,7 @@ function SearchableMultiSelect({
   );
 }
 
-export function ForgeView({ model, onApplySheets, onQueryEditPreview, onQueryEditApply, onClusterPreview, onClusterApply, onTemporalPreview, onTemporalApply, onSetWeightingsFromSpacing, onReplaceModel, backendRuns, onSessionSync, onSessionReload, onScaleCarrierCapacity, onApplySeasonalRating, onAttachRenewableProfiles, onRetargetSnapshots, onForecastSnapshots, onDriverForecast, onEvDemand, onAttachHydroInflow, tool }: ForgeViewProps & { tool?: Operation }) {
+export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPreview, onQueryEditApply, onClusterPreview, onClusterApply, onTemporalPreview, onTemporalApply, onSetWeightingsFromSpacing, onReplaceModel, backendRuns, onSessionSync, onSessionReload, onScaleCarrierCapacity, onApplySeasonalRating, onAttachRenewableProfiles, onRetargetSnapshots, onForecastSnapshots, onDriverForecast, onEvDemand, onAttachHydroInflow, tool }: ForgeViewProps & { tool?: Operation }) {
   // Persisted so the chosen tool + validation result survive leaving and
   // returning to the Forge tab (the view unmounts on tab switch). The findings
   // scan the whole model, so these three drivers fully restore the result.
@@ -597,6 +599,7 @@ export function ForgeView({ model, onApplySheets, onQueryEditPreview, onQueryEdi
           )
         ) : operation === 'costcurve' ? (
           <CostCurvePanel
+            currencySymbol={currencySymbol}
             model={model}
             sheetsWithRows={sheetsWithRows}
             onApplySheets={onApplySheets}

@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import uuid
 from enum import StrEnum
-from typing import Annotated, Literal, Union
+from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, Field, model_validator
+
+from backend.app.project_settings import currency as project_currency
 
 
 def _new_id() -> str:
@@ -131,8 +133,7 @@ class Asset(BaseModel):
     kind: str = Field(default="generator", description="'generator' | 'storage'.")
     lat: float = Field(ge=-90.0, le=90.0)
     lon: float = Field(ge=-180.0, le=180.0)
-    value: float = Field(default=0.0, ge=0.0, description="Asset value at risk, in `currency`.")
-    currency: str = "USD"
+    value: float = Field(default=0.0, ge=0.0, description="Asset value at risk, in the currency of the project.")
     vulnerabilityClass: str = Field(
         default=VulnerabilityClass.DEFAULT.value,
         description="Vulnerability-class id (peril-agnostic).",
@@ -201,8 +202,19 @@ class Portfolio(BaseModel):
     """The session model — a named set of assets keyed by session id."""
 
     sessionId: str = Field(default_factory=_new_id)
+    currency: str = Field(description="ISO code of the project's currency, of every amount here. Written by the server.")
     assets: list[Asset] = Field(default_factory=list)
     scenario: ScenarioConfig = Field(default_factory=ScenarioConfig)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _currency_of_an_old_file(cls, data: Any) -> Any:
+        """A portfolio saved before 2026-12-24 names the currency on each asset."""
+        if isinstance(data, dict) and not data.get("currency"):
+            named = [a["currency"] for a in data.get("assets") or [] if isinstance(a, dict) and a.get("currency")]
+            if named or "sessionId" in data:
+                return {**data, "currency": named[0] if named else project_currency.DEFAULT.code}
+        return data
 
 
 class AssetImpact(BaseModel):
@@ -258,7 +270,7 @@ class PhysicalRunOutput(BaseModel):
     """The full engine output for one run (one result per requested peril)."""
 
     kind: Literal["physical"] = "physical"
-    currency: str = "USD"
+    currency: str
     perils: list[PhysicalRunResult] = Field(default_factory=list)
     detail: str | None = Field(
         default=None,
@@ -317,7 +329,7 @@ class UncertaintyResult(BaseModel):
 
     kind: Literal["uncertainty"] = "uncertainty"
     status: str = "ok"
-    currency: str = "USD"
+    currency: str
     nSamples: int = 0
     perils: list[UncertaintyPerilBand] = Field(default_factory=list)
     detail: str | None = None
@@ -340,7 +352,7 @@ class CostBenefitResult(BaseModel):
     peril: str = "tropical_cyclone"
     futureYear: int | None = None
     discountRate: float = 0.05
-    currency: str = "USD"
+    currency: str
     totClimateRisk: float = Field(default=0.0, description="NPV of unaverted climate risk.")
     measures: list[MeasureResult] = Field(default_factory=list)
     detail: str | None = None
@@ -359,7 +371,7 @@ class SupplyChainResult(BaseModel):
     kind: Literal["supply-chain"] = "supply-chain"
     status: str = "ok"
     mriot: str = ""
-    currency: str = "USD"
+    currency: str
     unit: str | None = Field(default=None, description="Unit of every loss here, e.g. 'USD per year'.")
     assumption: str | None = Field(
         default=None, description="How the direct damage enters the I/O table (stated, not derived)."
@@ -411,7 +423,7 @@ class ForecastResult(BaseModel):
     peril: str = "tropical_cyclone"
     nTracks: int = 0
     totalImpact: float = Field(default=0.0, description="Ensemble-mean forecast impact.")
-    currency: str = "USD"
+    currency: str
     perAsset: list[AssetImpact] = Field(default_factory=list)
     series: list[ForecastSeriesPoint] = Field(
         default_factory=list, description="Near-term expected impact per season."

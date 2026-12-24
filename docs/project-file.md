@@ -141,7 +141,7 @@ cannot reach one, lasts until the page is closed; the message says that too.
 
 | Key | Holds |
 |---|---|
-| `project_ragnarok_settings` | Settings: solver, currency, discount rate, load shedding, … |
+| `project_ragnarok_settings` | Settings: solver, currency (`currencyCode`, `currencySymbol`), discount rate, load shedding, … |
 | `ragnarok:session:controls` | Live run controls: window, carbon price and schedule, constraints, pathway, rolling, sampling, and the full live scenario |
 | `ragnarok:fe-plugins:installed` | Installed frontend plugins, manifest and code. A project saved before this key existed keeps the browser's plugins and takes them with the next change |
 | `ragnarok:fe-plugins:configs`, `ui:be-plugin-cfg:<plugin>`, `ui:be-plugin-runs:<plugin>` | Plugin settings |
@@ -277,7 +277,8 @@ value leaves a setting as it is; `reset` lists settings to put back to their def
 | `queuePollSeconds` | s | Queue screen refresh |
 | `solverType`, `solverThreads`, `solveAcceptance`, `objectiveAutoScale` | auto/simplex/ipm/pdlp/hipo, threads, lenient/strict, true/false | Solver |
 | `limitSitingCandidates`, `limitEssSteps`, `limitBidSteps`, `limitFinanceYears`, `limitCompareRuns`, `limitDemandYears`, `limitDatasetSites`, `limitMatrixSites`, `limitStructureSites`, `limitLagHours`, `limitMatrixBranches`, `limitMgaCarriers`, `limitResultRows`, `limitStatisticsTimes`, `limitChartSeries`, `limitUploadMb`, `limitRunFileMb`, `limitJournalEntries`, `limitJournalMb`, `limitUndoSteps` | whole number | Settings → Limits; blank = no limit, 0 clears one |
-| `currencyCode`, `currencySymbol`, `dateFormat` | text | Currency, how dates are read |
+| `currencyCode`, `currencySymbol` | text | The project's one currency (*Currency* below). Stating one of the two sets the other with it |
+| `dateFormat` | text | How dates are read |
 
 The time resolution is the model's: the `snapshots` sheet's `objective` / `generators` / `stores` columns give the
 hours each snapshot stands for (6 for 6-hourly); rolling hours are converted with it.
@@ -285,6 +286,13 @@ hours each snapshot stands for (6 for 6-hourly); rolling hours are converted wit
 A run submitted without options (an agent's `submit_solve`, a script) takes the project's own settings key by key;
 what the submitter states wins. A saved scenario run by an agent (`submit_scenario`, `submit_scenarios`) takes its solver settings from
 there too, as the screen's scenario batch does.
+
+**Currency.** A project has one currency, and every amount of it is in that currency; nothing converts. On the server
+`backend/app/project_settings/currency.py` is the only reader: no route, MCP tool or function takes a currency or has a default of
+its own. The code decides: a symbol that belongs to another currency gives way to the one of the code, a symbol of the user's own
+stays. A project that states none shows USD and `$`. A run is given the symbol when it is submitted and keeps it as a record of what
+it was solved with. The list of currencies is `backend/data/config/currencies.json`, equal to the screen's
+`app/config/currencies.json` (a test holds them equal).
 
 **`RAGNAROK_PeriodBudgets`**: one row per limit.
 

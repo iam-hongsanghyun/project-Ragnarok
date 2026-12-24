@@ -28,6 +28,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.app.project_settings import currency as project_currency
 from backend.app.project_settings import limits
 from backend.app.session import model_store
 from .entities import (
@@ -49,7 +50,6 @@ router = APIRouter(prefix="/api/physical-risk", tags=["physical-risk"])
 # Default value-per-MW used when a unit has no ``capital_cost`` — a placeholder
 # order-of-magnitude for a generic power asset, overridable per seed request.
 _DEFAULT_VALUE_PER_MW = 1_000_000.0
-_DEFAULT_CURRENCY = "USD"
 
 # Report keys per run kind (camelCase JSON contract).
 _REPORT_KIND_KEYS: dict[str, str] = {
@@ -66,7 +66,6 @@ class SeedRequest(BaseModel):
     """Optional overrides for ``POST /seed-from-model``."""
 
     defaultValuePerMw: float = _DEFAULT_VALUE_PER_MW
-    currency: str = _DEFAULT_CURRENCY
     sessionId: str = "default"
 
 
@@ -117,7 +116,7 @@ def seed_from_model(body: SeedRequest | None = None) -> Portfolio:
     portfolio, _notes = portfolio_from_model(
         model,
         default_value_per_mw=req.defaultValuePerMw,
-        currency=req.currency,
+        currency=project_currency.of_project(req.sessionId).code,
     )
     if not portfolio.assets:
         raise HTTPException(
@@ -127,18 +126,35 @@ def seed_from_model(body: SeedRequest | None = None) -> Portfolio:
     return store.create_session(portfolio)
 
 
-@router.get("/session/{sid}", response_model=Portfolio)
-def get_session(sid: str) -> Portfolio:
-    """Return the portfolio for a physical-risk session, or 404 if unknown."""
+def _portfolio(sid: str) -> Portfolio:
+    """The portfolio of a physical-risk session in the project's currency as it is now; 404 if unknown."""
     portfolio = store.get_session(sid)
     if portfolio is None:
         raise HTTPException(status_code=404, detail="physical-risk session not found")
+    code = project_currency.of_request().code
+    if portfolio.currency != code:  # the project's currency was changed after the portfolio was made
+        portfolio = store.save_session(sid, portfolio.model_copy(update={"currency": code})) or portfolio
+    return portfolio
+
+
+def _other_currency(portfolio: Portfolio, run: PhysicalRunOutput) -> str:
+    """Why the damage of a run cannot be used with this portfolio; empty when both are in one currency."""
+    if run.currency == portfolio.currency:
+        return ""
+    return f"The physical run was made in {run.currency} and the project is in {portfolio.currency}. Run the physical analysis again."
+
+
+@router.get("/session/{sid}", response_model=Portfolio)
+def get_session(sid: str) -> Portfolio:
+    """Return the portfolio for a physical-risk session, or 404 if unknown."""
+    portfolio = _portfolio(sid)
     return portfolio
 
 
 @router.put("/session/{sid}", response_model=Portfolio)
 def save_session(sid: str, portfolio: Portfolio) -> Portfolio:
     """Replace the stored portfolio for a session (full-model sync). 404 if unknown."""
+    portfolio.currency = project_currency.of_request().code
     saved = store.save_session(sid, portfolio)
     if saved is None:
         raise HTTPException(status_code=404, detail="physical-risk session not found")
@@ -164,9 +180,7 @@ def submit_run(sid: str, body: RunRequest) -> Run:
             status_code=400,
             detail=f"unknown run kind '{body.kind}' (expected one of {', '.join(RUN_KINDS)})",
         )
-    portfolio = store.get_session(sid)
-    if portfolio is None:
-        raise HTTPException(status_code=404, detail="physical-risk session not found")
+    portfolio = _portfolio(sid)
     if not portfolio.assets:
         raise HTTPException(status_code=400, detail="portfolio has no assets")
 
@@ -215,9 +229,7 @@ def get_run(sid: str, rid: str) -> Run:
 @router.post("/session/{sid}/transition", response_model=TransitionResult)
 def run_transition(sid: str, body: TransitionRequest | None = None) -> TransitionResult:
     """Compute the portfolio's transition (carbon-cost) risk — synchronous, REAL math."""
-    portfolio = store.get_session(sid)
-    if portfolio is None:
-        raise HTTPException(status_code=404, detail="physical-risk session not found")
+    portfolio = _portfolio(sid)
     req = body or TransitionRequest()
     return compute_transition_risk(
         portfolio, scenario=req.scenario, discount_rate=req.discountRate
@@ -231,9 +243,7 @@ def run_finance(sid: str, body: FinanceRequest) -> FinanceResult:
     Cashflow -> NPV/IRR/DSCR -> rating -> CRP, baseline vs climate-stressed. Mirrors
     climaterisk's finance route validations.
     """
-    portfolio = store.get_session(sid)
-    if portfolio is None:
-        raise HTTPException(status_code=404, detail="physical-risk session not found")
+    portfolio = _portfolio(sid)
     run = store.poll_run(body.runId, session_id=sid)
     if run is None:
         raise HTTPException(status_code=404, detail="run not found")
@@ -242,6 +252,8 @@ def run_finance(sid: str, body: FinanceRequest) -> FinanceResult:
         raise HTTPException(
             status_code=400, detail=f"finance needs a completed run of kind 'physical'.{reason}"
         )
+    if other := _other_currency(portfolio, run.result):
+        raise HTTPException(status_code=400, detail=other)
     prof = portfolio.scenario.financialProfile
     is_power = prof is not None and prof.financialModel == "power_gen"
     if prof is None or not prof.capex:
@@ -285,9 +297,7 @@ def report(sid: str) -> dict[str, Any]:
     included when the portfolio carries a CAPEX-bearing financial profile AND a physical run
     has completed; its transition stress is the transition total at the horizon year.
     """
-    portfolio = store.get_session(sid)
-    if portfolio is None:
-        raise HTTPException(status_code=404, detail="physical-risk session not found")
+    portfolio = _portfolio(sid)
 
     latest = store.latest_results(sid)
     results: dict[str, Any] = {key: None for key in _REPORT_KIND_KEYS.values()}
@@ -308,6 +318,8 @@ def report(sid: str) -> dict[str, Any]:
         finance_detail = "Not computed: there is no completed physical run. " + (
             failed.get("physical") or "Run the physical analysis first."
         )
+    elif other := _other_currency(portfolio, physical):
+        finance_detail = f"Not computed: {other}"
     else:
         horizon = portfolio.scenario.horizonYear
         transition_cost = 0.0
@@ -322,7 +334,6 @@ def report(sid: str) -> dict[str, Any]:
             libs["finance_channels"],
         )
 
-    currency = portfolio.assets[0].currency if portfolio.assets else _DEFAULT_CURRENCY
     return {
         "sessionId": sid,
         "generatedAt": datetime.now(timezone.utc).isoformat(),
@@ -330,7 +341,7 @@ def report(sid: str) -> dict[str, Any]:
         "summary": {
             "assetCount": len(portfolio.assets),
             "totalValue": round(sum(a.value for a in portfolio.assets), 2),
-            "currency": currency,
+            "currency": portfolio.currency,
         },
         "results": results,
         "errors": errors,

@@ -29,14 +29,14 @@ afterEach(async () => { await mounted?.unmount(); mounted = null; globalThis.fet
 
 describe('SupplyChainSection', () => {
   it('states the unit, the assumption and the part placed in the table', async () => {
-    const portfolio = { sessionId: 's', assets: [{ id: 'a' }] } as unknown as PhysicalRiskSectionProps['portfolio'];
-    mounted = await mount(<ToastProvider><SupplyChainSection {...({ portfolio } as PhysicalRiskSectionProps)} /></ToastProvider>);
+    const portfolio = { sessionId: 's', currency: 'KRW', assets: [{ id: 'a' }] } as unknown as PhysicalRiskSectionProps['portfolio'];
+    mounted = await mount(<ToastProvider><SupplyChainSection {...({ portfolio, currencySymbol: '₩' } as PhysicalRiskSectionProps)} /></ToastProvider>);
     await click(button(mounted.container, 'Run supply-chain'));
     jest.advanceTimersByTime(RUN_POLLING.initialDelayMs);
     await settle();
     const text = mounted.container.textContent ?? '';
     for (const part of ['All losses in KRW per year', result.assumption, 'Direct loss per year', 'Indirect loss per year',
-      'Of it, placed in the table', 'KRW 800', '1.50x', 'Indirect loss (KRW per year)', result.detail]) {
+      'Of it, placed in the table', '₩800', '1.50x', 'Indirect loss (KRW per year)', result.detail]) {
       expect(text).toContain(part);
     }
   });

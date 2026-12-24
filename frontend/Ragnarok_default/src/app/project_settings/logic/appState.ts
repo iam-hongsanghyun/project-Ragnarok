@@ -236,10 +236,15 @@ let lastPushed: AppState | null = null;
 function schedulePush(delay: number = PUSH_DEBOUNCE_MS): void {
   if (muted > 0 || (!armed && refusedSettings().length === 0)) return;
   if (timer !== undefined) window.clearTimeout(timer);
-  timer = window.setTimeout(() => push(), delay);
+  timer = window.setTimeout(() => void push(), delay);
 }
 
-function push(leaving = false): void {
+/** Send a change that still waits for its moment, so that a request made now is answered with the settings the screen shows. */
+export async function flushAppState(): Promise<void> {
+  if (timer !== undefined) await push();
+}
+
+async function push(leaving = false): Promise<void> {
   if (timer !== undefined) window.clearTimeout(timer);
   timer = undefined;
   if (!armed) {
@@ -261,7 +266,7 @@ function push(leaving = false): void {
     tellSettingsKept('page');
     if (timer === undefined) schedulePush(RETRY_MS);
   };
-  void pushAppState(changes, base === null, undefined, leaving).then((ok) => {
+  await pushAppState(changes, base === null, undefined, leaving).then((ok) => {
     if (!ok) {
       unsent();
       return;
@@ -301,7 +306,7 @@ export function installAppStateCapture(): void {
     if (this === ls && isProjectKey(key)) schedulePush();
   };
   // A change made just before the page is left is still sent.
-  window.addEventListener('pagehide', () => { if (armed && timer !== undefined) push(true); });
+  window.addEventListener('pagehide', () => { if (armed && timer !== undefined) void push(true); });
 }
 
 /** Start writing settings into the project (after it is known which project's they are). */

@@ -1508,7 +1508,7 @@ export interface ReserveResult {
   requirementType: string;
   requirementMwSeries: ValuePoint[];
   providedMwSeries: ValuePoint[];
-  /** Reserve shadow price ($/MW) per snapshot — empty for MILP runs (no duals). */
+  /** Reserve shadow price (currency/MW) per snapshot — empty for MILP runs (no duals). */
   priceSeries: ValuePoint[];
   byCarrier: ReserveCarrierEntry[];
   byGenerator: ReserveGeneratorEntry[];
@@ -2141,7 +2141,7 @@ export interface GeneratorEconomicsEntry {
   revenue: number;
   variableCost: number;
   grossMargin: number;
-  /** Volume-weighted average price captured ($/MWh); null when no energy. */
+  /** Volume-weighted average price captured (currency/MWh); null when no energy. */
   capturePrice: number | null;
   /** n.statistics.capacity_factor (p.u., 0-1): mean |p| / capacity over the
    *  periods the asset exists in; null when it has no capacity. Absent on runs

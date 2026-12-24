@@ -143,7 +143,7 @@ def _build_exposures(assets: list[dict[str, Any]], impf_col: str, impf_ids: list
 
     exp = Exposures(
         pd.DataFrame({"latitude": lats, "longitude": lons, "value": vals, impf_col: impfs}),
-        value_unit=assets[0]["currency"] if assets else "USD",
+        value_unit=assets[0]["currency"],
     )
     return exp, np.array(source_idx, dtype=int)
 

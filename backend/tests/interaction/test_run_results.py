@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 
 from backend.tests import _base_model as base
+from backend.tests import _fake_climada as fake_climada
 from backend.tests import _function_check as check
 from backend.tests._base_model import (
     COST,
@@ -562,10 +563,28 @@ def test_run_results_12(lab: Lab) -> None:
     doors(lab, "get_report", "/api/reports/{run}/investor", run="euro", perspective="investor")
 
 
-@pytest.mark.xfail(strict=True, reason="get_kpis writes $ when no currency is given, though the project and its run say €")
 def test_run_results_13(lab: Lab) -> None:
     assert lab.read("get_kpis", "euro")["kpis"]["currencySymbol"] == "€"
     doors(lab, "get_kpis", "/api/runs/{run}/kpis", run="euro")
+
+
+def test_a_project_in_eur_is_in_eur_everywhere(lab: Lab, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No call names a currency; one that names another is refused."""
+    assert lab.read("get_kpis", "euro")["kpis"]["currencySymbol"] == "€"
+    assert lab.read("get_report", "euro", perspective="investor")["currency"] == "€"
+    assert lab.result("euro", "companyStatement")["currency"] == "€"
+    session = lab.sessions["euro"]
+    hedge = lab.tool("optimize_procurement", session, prices=[10.0, 30.0, 20.0, 40.0], load_mw=1.0, retail={"enabled": True, "price": 25.0})
+    assert hedge["currency"] == "€"
+    fake_climada.install(monkeypatch)
+    portfolio = lab.tool("physical_risk_seed", session, confirm=True)
+    risk = portfolio["sessionId"]
+    run = lab.tool("physical_risk_run", session, session_id=risk, perils=["wildfire"], confirm=True)
+    lab.tool("physical_risk_set_scenario", session, session_id=risk, financial_profile={"capex": 1e6, "annualEbitda": 1e5}, confirm=True)
+    finance = lab.tool("physical_risk_finance", session, session_id=risk, run_id=run["runId"])
+    assert (portfolio["currency"], run["result"]["currency"], finance["currency"]) == ("EUR", "EUR", "EUR")
+    with pytest.raises(Exception, match="The currency of this project is €"):
+        lab.tool("submit_solve", session, options={"currencySymbol": "$"}, wait=False, confirm=True)
 
 
 def of_period(lab: Lab, year: int) -> tuple[float, float, float]:

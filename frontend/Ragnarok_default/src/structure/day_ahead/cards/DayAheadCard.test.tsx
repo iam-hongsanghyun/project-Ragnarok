@@ -27,7 +27,7 @@ const RESULT: DayAheadResult = {
   series: [{ snapshot: 't0', loadForecast: 80, load: 90, renewableForecast: 0, renewable: 0, priceDayAhead: 50, priceRealTime: 50 }],
 };
 
-const card = (patch: Partial<DayAheadResult>) => renderToStaticMarkup(<DayAheadCard data={{ ...RESULT, ...patch }} />);
+const card = (patch: Partial<DayAheadResult>) => renderToStaticMarkup(<DayAheadCard currencySymbol="$" data={{ ...RESULT, ...patch }} />);
 
 describe('the day-ahead card', () => {
   it('shows both costs, the settlement and a state that was given up', () => {

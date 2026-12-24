@@ -732,7 +732,7 @@ def build_storage_series(network: pypsa.Network) -> list[dict]:
     ]
 
 
-def metric_definitions(currency: str = "$") -> dict[str, dict[str, str]]:
+def metric_definitions(currency: str) -> dict[str, dict[str, str]]:
     """Unit + definition metadata for result fields whose meaning follows PyPSA (P28/RB10).
 
     Emitted once per result as ``metricDefinitions`` so a consumer (UI, MCP,

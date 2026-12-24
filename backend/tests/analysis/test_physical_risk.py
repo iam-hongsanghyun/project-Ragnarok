@@ -96,9 +96,9 @@ def test_get_and_put_session_round_trips_an_edit(_session_dir: Path) -> None:
     assert got.status_code == 200
     pf = got.json()
 
-    # Edit the first asset's value + currency and PUT the whole document back.
+    # Edit the first asset's value and PUT the whole document back.
     pf["assets"][0]["value"] = 42_000.0
-    pf["assets"][0]["currency"] = "EUR"
+    pf["currency"] = "EUR"
     put = client.put(f"/api/physical-risk/session/{sid}", json=pf)
     assert put.status_code == 200, put.text
     assert put.json()["assets"][0]["value"] == pytest.approx(42_000.0)
@@ -106,7 +106,7 @@ def test_get_and_put_session_round_trips_an_edit(_session_dir: Path) -> None:
     # The edit persists on the next GET.
     again = client.get(f"/api/physical-risk/session/{sid}").json()
     assert again["assets"][0]["value"] == pytest.approx(42_000.0)
-    assert again["assets"][0]["currency"] == "EUR"
+    assert again["currency"] == "USD"  # the project's, not what the document says
 
 
 def test_get_session_unknown_is_404(_session_dir: Path) -> None:

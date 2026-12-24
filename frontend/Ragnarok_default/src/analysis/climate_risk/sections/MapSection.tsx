@@ -13,11 +13,11 @@
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import React, { useMemo } from 'react';
 import { AssetRiskMap } from '../AssetRiskMap';
-import { PhysicalRiskSectionProps } from 'analysis/climate_risk/logic/types';
+import { PhysicalRiskSectionProps, resultSymbol } from 'analysis/climate_risk/logic/types';
 import { isModelled } from 'analysis/climate_risk/logic/runStatus';
 import { totalEaiByAsset } from 'analysis/climate_risk/logic/mapAdaptation';
 
-export function MapSection({ portfolio, run }: PhysicalRiskSectionProps) {
+export function MapSection({ portfolio, run , currencySymbol }: PhysicalRiskSectionProps) {
   // `run` is always a physical run here — the Results tab (the only submitter of
   // `props.run`) never sends a `kind` override, so the backend defaults to 'physical'.
   // Perils CLIMADA failed on have no numbers: they are named below, not drawn as zero.
@@ -28,7 +28,6 @@ export function MapSection({ portfolio, run }: PhysicalRiskSectionProps) {
   const perils = useMemo(() => allPerils.filter(isModelled), [allPerils]);
   const notModelled = allPerils.filter((p) => !isModelled(p)).map((p) => p.peril.replace(/_/g, ' '));
   const hasResult = perils.length > 0;
-  const currency = run?.result?.currency || portfolio?.assets[0]?.currency || 'USD';
 
   const [savedFilter, setPerilFilter] = usePersistedState<string>('ui:physical-risk:map:peril-filter', '');
   const perilFilter = perils.some((p) => p.peril === savedFilter) ? savedFilter : '';
@@ -85,7 +84,8 @@ export function MapSection({ portfolio, run }: PhysicalRiskSectionProps) {
         assets={portfolio.assets}
         eaiByAsset={eaiByAsset}
         perilFilter={perilFilter || null}
-        currency={currency}
+        currencySymbol={currencySymbol}
+        eaiSymbol={resultSymbol(run?.result, portfolio, currencySymbol)}
       />
     </div>
   );

@@ -12,14 +12,14 @@ import { PiecewiseResult } from 'app/types';
 
 interface Props {
   data: PiecewiseResult;
-  currencySymbol?: string;
+  currencySymbol: string;
 }
 
 const num = (v: number, d = 2) => v.toLocaleString(undefined, { maximumFractionDigits: d });
 const SHAPE_LABEL = { convex: 'convex (LP)', linear: 'linear (LP)', nonconvex: 'non-convex (MIP)' } as const;
 
 export function PiecewiseCard({ data, currencySymbol }: Props) {
-  const cur = currencySymbol ?? '';
+  const cur = currencySymbol;
   return (
     <div className="econ-card">
       <div className="econ-kpi-row">

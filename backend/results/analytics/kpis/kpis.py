@@ -61,8 +61,8 @@ def _summary_value(result: dict[str, Any], *labels: str) -> str | None:
 def compute_kpis(
     result: dict[str, Any],
     carriers: list[Row],
-    storage_carriers: set[str] | None = None,
-    currency_symbol: str = "$",
+    storage_carriers: set[str] | None,
+    currency_symbol: str,
     system_load_per_snapshot: Callable[[], list[float]] | None = None,
     converted_carriers: set[str] | None = None,
     electricity_load: tuple[float, float] | None = None,

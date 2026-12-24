@@ -28,7 +28,7 @@ const model = {
   RAGNAROK_PLANTS: [plant('gas_1', 'ccgt'), plant('battery_1', 'bess'), plant('fuel_1', 'p2x')],
   RAGNAROK_CompositeTemplates: [{ name: 'gas_template', type: 'ccgt', spec: '{}' }, { name: 'battery_template', type: 'bess', spec: '{}' }],
 } as unknown as WorkbookModel;
-const host = { model, discountRate: 0.05, onApplyPlantChange: () => undefined };
+const host = { currencySymbol: '€', model, discountRate: 0.05, onApplyPlantChange: () => undefined };
 
 let mounted: Mounted | null = null;
 beforeEach(() => {

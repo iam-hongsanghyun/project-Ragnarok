@@ -80,7 +80,6 @@ def get_backend_run_derived(
 def get_run_period(
     name: str,
     period: int,
-    currency: str | None = None,
     fields: str | None = Query(None, description="Comma-separated top-level `result` keys to return; default all."),
 ) -> dict[str, Any]:
     """The full result payload of one investment period of a pathway run.
@@ -95,7 +94,7 @@ def get_run_period(
     not a ``result`` key.
     """
     stored_run._analytics(name)  # 404 before any work
-    result = stored_run._period_result(name, period, currency)
+    result = stored_run._period_result(name, period)
     wanted = _csv(fields)
     if wanted:
         unknown = [f for f in wanted if f not in result]

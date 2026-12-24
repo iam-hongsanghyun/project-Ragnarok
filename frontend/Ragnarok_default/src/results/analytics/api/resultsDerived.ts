@@ -5,10 +5,10 @@
  * of re-deriving them from raw output series.
  *
  *   GET /api/results/compare?runs=a,b&topics=...   -> {items, total, topics}
- *   GET /api/runs/{name}/kpis?currency=&period=    -> {run, period, kpis}
+ *   GET /api/runs/{name}/kpis?period=    -> {run, period, kpis}
  *   GET /api/runs/{name}/companies?sort_by=&period= -> {run, period, items, total, currency, sortedBy, metrics}
  *   GET /api/runs/{name}/assets?kind=&names=&series=&period=&end=  -> {run, items, total, offset, limit}
- *   GET /api/runs/{name}/period/{period}?currency= -> {run, period, result}  (one investment period of a pathway run)
+ *   GET /api/runs/{name}/period/{period} -> {run, period, result}  (one investment period of a pathway run)
  *   GET /api/runs/{name}/derived?period=          -> {run, period, weights, modeledHours, generators, buses, processes}
  *   GET /api/runs/{name}/metrics?focus=&keys=&groupBy=...  -> {run, focus, items: MetricOption[], total}
  *   GET /api/runs/{name}/analysis/{topic}?period=...  -> card analytics (load, carrier performance,
@@ -84,9 +84,9 @@ export interface RunKpis {
 }
 
 export const fetchRunKpis = (
-  run: string, currency: string, period?: number | null,
+  run: string, period?: number | null,
 ): Promise<{ run: string; period: number | null; kpis: RunKpis }> =>
-  getJson(`/api/runs/${enc(run)}/kpis?currency=${enc(currency)}${period != null ? `&period=${period}` : ''}`, 'KPIs');
+  getJson(`/api/runs/${enc(run)}/kpis${period != null ? `?period=${period}` : ''}`, 'KPIs');
 
 // ── Annual budgets vs achieved ────────────────────────────────────────────────
 
@@ -115,8 +115,8 @@ export interface PeriodResponse {
   result: RunResults;
 }
 
-export const fetchRunPeriod = (run: string, period: number, currency?: string): Promise<PeriodResponse> =>
-  getJson(`/api/runs/${enc(run)}/period/${period}${currency ? `?currency=${enc(currency)}` : ''}`, 'Period results');
+export const fetchRunPeriod = (run: string, period: number): Promise<PeriodResponse> =>
+  getJson(`/api/runs/${enc(run)}/period/${period}`, 'Period results');
 
 // ── Company comparison ────────────────────────────────────────────────────────
 
@@ -178,23 +178,23 @@ export interface AssetsResponse {
 
 /** Full detail (with series) of the named assets of one kind. */
 export const fetchRunAssets = (
-  run: string, kind: AssetKind, names: string[], currency: string, period?: number | null,
+  run: string, kind: AssetKind, names: string[], period?: number | null,
 ): Promise<AssetsResponse> =>
   getJson(
-    `/api/runs/${enc(run)}/assets?kind=${kind}&names=${enc(names.join(','))}&currency=${enc(currency)}`
+    `/api/runs/${enc(run)}/assets?kind=${kind}&names=${enc(names.join(','))}`
       + (period != null ? `&period=${period}` : ''),
     'Asset details',
   );
 
 /** Details (with series) of EVERY asset of one kind, paged; `end` = first N snapshots of the period. */
 export async function fetchRunAssetKind(
-  run: string, kind: AssetKind, currency: string, opts: { period?: number | null; end?: number | null } = {},
+  run: string, kind: AssetKind, opts: { period?: number | null; end?: number | null } = {},
 ): Promise<AssetItem[]> {
   const out: AssetItem[] = [];
   const limit = 500;
   for (let offset = 0; ; offset += limit) {
     const page = await getJson<AssetsResponse>(
-      `/api/runs/${enc(run)}/assets?kind=${kind}&series=true&currency=${enc(currency)}&offset=${offset}&limit=${limit}`
+      `/api/runs/${enc(run)}/assets?kind=${kind}&series=true&offset=${offset}&limit=${limit}`
         + (opts.period != null ? `&period=${opts.period}` : '')
         + (opts.end != null ? `&end=${opts.end}` : ''),
       'Asset details',
@@ -217,7 +217,6 @@ export interface MetricsQuery {
   period: number | null;
   /** First N snapshots only; null = the whole run. */
   end: number | null;
-  currency: string;
 }
 
 export interface MetricsResponse {
@@ -229,7 +228,7 @@ export interface MetricsResponse {
 
 /** Chart-ready metrics (rows, series, colours) of a per-asset focus, derived on the server. */
 export const fetchRunMetrics = (run: string, q: MetricsQuery): Promise<MetricsResponse> => {
-  const params = new URLSearchParams({ focus: q.focus, groupBy: q.groupBy, currency: q.currency });
+  const params = new URLSearchParams({ focus: q.focus, groupBy: q.groupBy });
   if (q.keys.length) params.set('keys', q.keys.join(','));
   if (q.busFilter.length) params.set('busFilter', q.busFilter.join(','));
   if (q.carrierFilter.length) params.set('carrierFilter', q.carrierFilter.join(','));

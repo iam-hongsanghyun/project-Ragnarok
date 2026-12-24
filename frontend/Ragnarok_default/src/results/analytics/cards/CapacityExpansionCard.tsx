@@ -57,7 +57,7 @@ const EXTRA_COLUMNS: { key: 'capex_horizon' | 'capex_expanded' | 'capex_installe
   { key: 'fom_total', label: 'Fixed O&M (horizon)' },
 ];
 
-function ExpansionTable({ assets, currencySymbol = '$' }: { assets: ExpansionAsset[]; currencySymbol?: string }) {
+function ExpansionTable({ assets, currencySymbol }: { assets: ExpansionAsset[]; currencySymbol: string }) {
   const extras = EXTRA_COLUMNS.filter((c) => assets.some((a) => a[c.key] != null));
   const money = (v: number | undefined): string =>
     v != null && v !== 0 ? `${currencySymbol}${Math.round(v).toLocaleString()}` : '—';
@@ -111,12 +111,12 @@ function ExpansionTable({ assets, currencySymbol = '$' }: { assets: ExpansionAss
 
 interface Props {
   assets: ExpansionAsset[];
-  currencySymbol?: string;
+  currencySymbol: string;
   /** Server sums over `assets` (`analysis/totals`); null while loading. */
   totals?: { newBuildCount: number; totalCapexAnnual: number; totalNewBuildMw: number } | null;
 }
 
-export function CapacityExpansionCard({ assets, currencySymbol = '$', totals = null }: Props) {
+export function CapacityExpansionCard({ assets, currencySymbol, totals = null }: Props) {
   if (!assets.length) return null;
 
   const barRows: BarRow[] = assets.map((a) => ({
