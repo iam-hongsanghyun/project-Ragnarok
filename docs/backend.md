@@ -2062,7 +2062,13 @@ has the calculation). The journal answers *who changed what, when*; the log answ
 - Stored in five sheets of the project (`RAGNAROK_Log`, `LogCells`, `LogOriginals`, `LogSeries`, `LogRows`, [project-file.md](./project-file.md) section 3), so it is exported and imported.
 
 To put a function on the log: work out an amount per cell from `Book.before(...)`, then `store.change(session, summary, lambda book: book.apply(...))`. An operation that is
-not a set, multiply, add or derive registers its effect in `app/log/kinds.py`. `backend/tools/forge/on_log.py` is the example.
+not a set, multiply, add or derive registers its effect with `kinds.register(kind, effect, words)` from its own folder. `backend/tools/forge/on_log.py` is the example.
+
+- **Given series**: `apply(..., given={asset: [value per snapshot]})` keeps a series that comes from outside with the entry; the effect has it as `parameters["given"]` (NaN = blank).
+  `Book.open_series(sheet, assets)` first, where an asset may have no series yet: its original is blank, and the sheet goes again when nothing is left in it.
+- **Switches**: `kinds.register(..., switch=True)`: 1 and 0 are written as `True` and `False`.
+- **Blanks**: `kinds.register(..., blanks=True)`: where the effect gives NaN for a number, the cell becomes blank. Without it the cell keeps its original.
+- **Snapshots** are called by their place (`#1`), so entries and originals stay with them when a forecast changes the dates or takes some away. The answers have the time as `label`.
 
 A kind that also does something else than change values has an `undo`, which runs when its entry is taken out. The functions of demand use it (`on_log.py` in each folder):
 

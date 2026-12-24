@@ -10,6 +10,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.log import kinds, store
+from backend.app.log.book import Book
 from backend.app.main import app
 from backend.app.session import model_store, session_store
 from backend.tests._base_model import LOAD, SHEETS
@@ -142,6 +144,43 @@ def test_a_trend_brings_the_history_and_the_leap_day_back(api: TestClient, opene
     back(api)
     assert town() == near([r["town"] for r in before["loads-p_set"]])
     assert model()["snapshots"] == before["snapshots"]
+
+
+def test_cells_of_snapshots_and_given_series_come_back_with_the_history(api: TestClient) -> None:
+    """A forecast moves the labels and a trend takes snapshots away: weightings set on the log, by place, and a series given to an entry stay with theirs."""
+    put(api, history("loads-p_set"))
+    before = model()
+
+    def write(book: Book) -> None:
+        kinds.register("profile", lambda _v, _a, p: p["given"], lambda _p: "profile")
+        about = {"parameters": {"amount": 1}, "target": "test", "source": "test", **store.now()}
+        book.apply("model", "set", "snapshots", "objective", {"#1": 5, "#2": 6, "#3": 7, "#4": 8}, **about)
+        book.open_series("generators-p_max_pu", ["gas"])
+        book.apply("generation", "profile", "generators-p_max_pu", "", {"gas": 1}, given={"gas": [0.1, 0.2, 0.3, 0.4]}, **about)
+
+    def now() -> tuple[list[Any], list[Any]]:
+        return [r.get("objective") for r in model()["snapshots"]], [r["gas"] for r in model()["generators-p_max_pu"]]
+
+    registered = dict(kinds._kinds)
+    try:
+        store.change(S, "test", write)
+        whole, written = model(), now()
+        forecast(api, 2028, 2030, method="regression")
+        assert now() == ([7, 8], [0.3, 0.4])
+        weights = ok(api.get("/api/function-log", params={"session_id": S, "function": "model"}))
+        assert [(c["name"], c["label"][:4]) for c in weights["entries"][0]["cells"]] == [("#1", "2030"), ("#2", "2030")] and weights["typed"] == []
+        saved = api.get("/api/project-file", params={"session_id": S})
+        ok(api.post("/api/project-file", params={"session_id": S}, files={"file": ("p.db", io.BytesIO(saved.content))}))
+        back(api)
+        assert model() == whole and now() == written
+        forecast(api, 2028, 2030, method="regression")
+        for function in ("model", "generation"):  # taken out while the history is away
+            post(api, "function-log/back", function=function)
+        back(api)
+        assert model() == before
+    finally:
+        kinds._kinds.clear()
+        kinds._kinds.update(registered)
 
 
 def test_the_charging_load_replaces_itself(api: TestClient) -> None:

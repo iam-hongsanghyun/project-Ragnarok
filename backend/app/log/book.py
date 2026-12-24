@@ -31,10 +31,16 @@ Key = tuple[str, str, str]  # (sheet, column, name); the column of a series shee
 
 LOG, CELLS, ORIGINALS, SERIES, ROWS = "RAGNAROK_Log", "RAGNAROK_LogCells", "RAGNAROK_LogOriginals", "RAGNAROK_LogSeries", "RAGNAROK_LogRows"
 SHEETS = (LOG, CELLS, ORIGINALS, SERIES, ROWS)
-KEPT = ("row", "original", "typed", "given")  # what ROWS has of a snapshot, as JSON
+KEPT = ("row", "original", "typed", "given", "cells")  # what ROWS has of a snapshot, as JSON
+SNAPSHOTS = "snapshots"  # its cells are named by place: a forecast changes the labels
 MODES = ("replace", "add")
 TYPED, GONE = "typed", "gone"
 GIVEN = "given "  # and the number of the entry: the head of its columns in SERIES
+
+
+def nth(place: int) -> str:
+    """The name of a row that is called by its place (from 0)."""
+    return f"#{place + 1}"
 
 
 def text(value: Any) -> str:
@@ -100,14 +106,15 @@ class Entry:
 
 @dataclass
 class Original:
-    """The first values of a cell, which never change, and those typed later: ``(last entry then, row) -> value``."""
+    """The first values of a cell, which never change, and those typed later: ``(last entry then, row) -> value``. ``of``: how many snapshots there are, for a cell of theirs."""
 
     values: list[Any]
     typed: dict[tuple[int, int], Any] = field(default_factory=dict)
+    of: int | None = None
 
     def before(self, after: int) -> Original:
         """What was the original before the values typed at ``after`` or later."""
-        return Original(self.values, {k: v for k, v in self.typed.items() if k[0] < after})
+        return Original(self.values, {k: v for k, v in self.typed.items() if k[0] < after}, self.of)
 
     def whole(self, after: int) -> bool:
         """Whether every value was typed over at ``after`` or later, so nothing of an entry up to then is left."""
@@ -177,9 +184,15 @@ class Book:
             self.settle(*pair)
         rows, keys = self.rows(sheet) or [], [k for k in self._originals if k[0] == sheet and is_series_sheet_name(sheet)]
         place = {at: i for i, at in enumerate(kept)}
+        if sheet == SNAPSHOTS:
+            out = self._leave(rows, place)
+            self._renumber(place, len(kept))
+            self.put(sheet, [rows[i] for i in kept])
+            self.whole = True
+            return out
         out = [{"sheet": sheet, "at": at, "of": len(rows), "row": dict(row), "original": {k[2]: self._originals[k].values[at] for k in keys},
                 "typed": [[after, k[2], v] for k in keys for (after, i), v in self._originals[k].typed.items() if i == at],
-                "given": [[e.id, n, v[at]] for e in self.entries.values() if e.sheet == sheet for n, v in e.given.items()]} for at, row in enumerate(rows) if at not in place]
+                "given": [[e.id, n, v[at]] for e in self.entries.values() if e.sheet == sheet for n, v in e.given.items()], "cells": []} for at, row in enumerate(rows) if at not in place]
         for key in keys:
             original = self._originals[key]
             self._originals[key] = Original([original.values[i] for i in kept], {(after, place[at]): v for (after, at), v in original.typed.items() if at in place})
@@ -190,6 +203,49 @@ class Book:
         self.put(sheet, [rows[i] for i in kept])
         self.whole = True
         return out
+
+    def _leave(self, rows: list[Row], place: Mapping[int, int]) -> list[Row]:
+        """The snapshots without a new ``place``, with the originals of their cells by column and what the entries have for them."""
+        columns = list(dict.fromkeys(k[1] for k in self._originals if k[0] == SNAPSHOTS))
+        entries = [e for e in self.entries.values() if e.sheet == SNAPSHOTS]
+        out: list[Row] = []
+        for at, row in enumerate(rows):
+            if at in place:
+                continue
+            name = nth(at)
+            found = {c: o for c in columns if (o := self._originals.get((SNAPSHOTS, c, name))) is not None}
+            out.append({"sheet": SNAPSHOTS, "at": at, "of": len(rows), "row": dict(row), "original": {c: o.values[0] for c, o in found.items()},
+                        "typed": [[after, c, v] for c, o in found.items() for (after, _at), v in o.typed.items()], "given": [],
+                        "cells": [[e.id, e.names.get(name), e.dropped.get(name, "")] for e in entries if name in e.names or name in e.dropped]})
+        return out
+
+    def _renumber(self, place: Mapping[int, int], of: int) -> None:
+        """The snapshots have other places: the names of their cells follow. Those without a place are taken out."""
+        names = {nth(old): nth(new) for old, new in place.items()}
+        self._originals = {(k if k[0] != SNAPSHOTS else (k[0], k[1], names[k[2]])): o for k, o in self._originals.items() if k[0] != SNAPSHOTS or k[2] in names}
+        for key, original in self._originals.items():
+            if key[0] == SNAPSHOTS:
+                original.of = of
+        for entry in self.entries.values():
+            if entry.sheet == SNAPSHOTS:
+                entry.names = {names[n]: a for n, a in entry.names.items() if n in names}
+                entry.dropped = {names[n]: why for n, why in entry.dropped.items() if n in names}
+        self._dirty |= {CELLS, ORIGINALS}
+
+    def _return(self, found: Mapping[int, Row], kept: list[int]) -> None:
+        """The other way round of :meth:`_leave`: ``kept`` are the places of the snapshots that were left."""
+        of = len(kept) + len(found)
+        self._renumber(dict(enumerate(kept)), of)
+        for at, r in found.items():
+            for column, value in r["original"].items():
+                self._originals[(SNAPSHOTS, column, nth(at))] = Original([value], {(after, 0): v for after, c, v in r["typed"] if c == column}, of)
+            for i, amount, why in r["cells"]:
+                if (entry := self.entries.get(i)) is None:
+                    continue  # taken out since
+                if why:
+                    entry.dropped[nth(at)] = why
+                else:
+                    entry.names[nth(at)] = amount
 
     def keep(self, entry_id: int, rows: list[Row]) -> None:
         """Keep the rows that :meth:`crop` took away with the entry it belongs to."""
@@ -219,7 +275,7 @@ class Book:
             for sheet, rows in self.model().items():
                 if sheet not in by_sheet and is_series_sheet_name(sheet) and len(rows) == len(self.rows("snapshots") or []):
                     index = series_index_col(list(rows[0]))
-                    by_sheet[sheet] = {at: {"row": {index: r["row"].get("snapshot")}, "original": {}, "typed": [], "given": []} for at, r in times.items()}
+                    by_sheet[sheet] = {at: {"row": {index: r["row"].get("snapshot")}, "original": {}, "typed": [], "given": [], "cells": []} for at, r in times.items()}
         places: dict[int, int] = {}
         for sheet, found in by_sheet.items():
             for pair in dict.fromkeys(k[:2] for k in self._originals if k[0] == sheet):
@@ -241,9 +297,13 @@ class Book:
                     away = {(n, at): v for at, r in found.items() for i, n, v in r["given"] if i == entry.id}
                     now = {n: dict(zip(kept, v)) for n, v in entry.given.items()}
                     entry.given = {n: [v[at] if at in v else away.get((n, at)) for at in range(len(rows) + len(found))] for n, v in now.items()}
+            if sheet == SNAPSHOTS:
+                self._return(found, kept)
             back = {**{kept[i]: r for i, r in enumerate(rows)}, **{at: {**r["row"], index: label(at, text(r["row"].get(index)))} for at, r in found.items()}}
             self.put(sheet, [back[at] for at in range(len(back))])
             self._compute(sheet, "", [k[2] for k in keys])
+            for column in dict.fromkeys(k[1] for k in self._originals if k[0] == sheet == SNAPSHOTS):
+                self._compute(sheet, column, [k[2] for k in self._originals if k[:2] == (sheet, column)])
         self.whole = True
         return places
 
@@ -256,19 +316,23 @@ class Book:
         return self._stamps[sheet]
 
     def names(self, sheet: str) -> dict[str, int]:
-        """The cells a sheet can have: name of a row -> its place (``#3`` where a name is blank or stands twice), or the assets of a series sheet."""
+        """The cells a sheet can have: name of a row -> its place (``#3`` where a name is blank or stands twice), or the assets of a series sheet.
+
+        Snapshots are always called by their place."""
         if sheet not in self._places:
             rows = self.rows(sheet) or []
             if is_series_sheet_name(sheet):
                 columns = list(dict.fromkeys(c for r in rows for c in r))
                 index = series_index_col(columns)
                 self._places[sheet] = {c: i for i, c in enumerate(columns) if c != index}
+            elif sheet == SNAPSHOTS:
+                self._places[sheet] = {nth(i): i for i in range(len(rows))}
             else:
-                found = [text(r.get("name") if r.get("name") is not None else r.get("snapshot")) for r in rows]
+                found = [text(r.get("name")) for r in rows]
                 count: dict[str, int] = {}
                 for name in found:
                     count[name] = count.get(name, 0) + 1
-                self._places[sheet] = {name if name and count[name] == 1 else f"#{i + 1}": i for i, name in enumerate(found)}
+                self._places[sheet] = {name if name and count[name] == 1 else nth(i): i for i, name in enumerate(found)}
         return self._places[sheet]
 
     def value(self, sheet: str, column: str, name: str) -> list[Any] | None:
@@ -372,6 +436,9 @@ class Book:
         self._settled.add((sheet, column))
         for key in [k for k in self._originals if k[:2] == (sheet, column)]:
             now, original = self.value(*key), self._originals[key]
+            if original.of is not None and original.of != len(self.rows(sheet) or []):
+                self._drop(key, TYPED)  # other snapshots: the place is another one
+                continue
             if now is None:
                 self._drop(key, GONE)
                 continue
@@ -471,7 +538,7 @@ class Book:
         self._dirty |= {LOG, CELLS}
         new = [key for name in amounts if (key := (sheet, column, name)) not in self._originals]
         for key in new:
-            self._originals[key] = Original(self.value(*key) or [])
+            self._originals[key] = Original(self.value(*key) or [], of=len(self.rows(sheet) or []) if sheet == SNAPSHOTS else None)
             self._mark(key)
         changed = self._compute(sheet, column, amounts)
         if not changed and not replaced and not always:
@@ -640,9 +707,14 @@ class Book:
             for key in [k for k in self._originals if k[:2] == pair and self._originals[k].typed]:
                 original = self._originals[key]
                 last = max(after for after, _at in original.typed)
-                out.append({"sheet": key[0], "column": key[1], "name": key[2], "series": is_series_sheet_name(key[0]), "hours": sum(after == last for after, _at in original.typed),
+                out.append({"sheet": key[0], "column": key[1], "name": key[2], **self._label(key[0], key[2]), "series": is_series_sheet_name(key[0]), "hours": sum(after == last for after, _at in original.typed),
                             "original": self._shown(key, self._played(original.before(last), key, [])), "value": self._shown(key, self._play(key, []))})
         return out
+
+    def _label(self, sheet: str, name: str) -> dict[str, str]:
+        """The time of a snapshot, whose name is its place."""
+        place = self.names(sheet).get(name) if sheet == SNAPSHOTS else None
+        return {} if place is None else {"label": text((self.rows(sheet) or [])[place].get("snapshot"))}
 
     @staticmethod
     def _shown(key: Key, values: list[Any] | None) -> Any:
@@ -677,7 +749,7 @@ class Book:
                 earlier[name] = self._shown(key, self._played(original.before(entry.id), key, []))
             if self._over(entry, name):
                 continue
-            cells.append({"name": name, "original": self._shown(key, self.original(*key)), "value": self._shown(key, self.value(*key))})
+            cells.append({"name": name, **self._label(entry.sheet, name), "original": self._shown(key, self.original(*key)), "value": self._shown(key, self.value(*key))})
             if typed:
                 hours[name] = len(typed)
         return {
@@ -728,7 +800,7 @@ class Book:
         for r in self._read(ORIGINALS) or []:
             key = (text(r.get("sheet")), text(r.get("column")), text(r.get("name")))
             if r.get("at") is None or text(r.get("at")) == "":
-                self._originals[key] = Original([r.get("original")])
+                self._originals[key] = Original([r.get("original")], of=None if text(r.get("of")) == "" else int(r["of"]))
             elif key in self._originals and int(r["at"]) < len(self._originals[key].values):
                 self._originals[key].typed[(int(r["after"]), int(r["at"]))] = r.get("original")
         self._last = max([0, *self.entries, *(after for o in self._originals.values() for after, _at in o.typed)])
@@ -761,7 +833,7 @@ class Book:
                     for i in range(len(o.values)):
                         series[i][f"{whole}:{sheet}:{name}"] = o.typed[(whole, i)]
             else:
-                originals.append({"sheet": sheet, "column": column, "name": name, "original": o.values[0], "at": None, "after": None})
+                originals.append({"sheet": sheet, "column": column, "name": name, "original": o.values[0], "at": None, "after": None, "of": o.of})
             originals += [{"sheet": sheet, "column": column, "name": name, "original": v, "at": at, "after": after} for (after, at), v in sorted(o.typed.items(), key=lambda t: t[0])
                           if not is_series_sheet_name(sheet) or f"{after}:{sheet}:{name}" not in series[0]]
         for entry in entries:

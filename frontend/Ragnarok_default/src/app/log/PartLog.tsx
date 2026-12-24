@@ -75,7 +75,7 @@ export function PartLog({ part, title, onSessionSync, onSessionReload }: PartLog
                 <td>
                   {!!entry.cells.length && <details>
                     <summary>{entry.cells.length} {entry.series ? 'series, means' : 'values'}</summary>
-                    {entry.cells.map((cell) => <div key={cell.name}>{cell.name}: {shown(cell.original)}, now {shown(cell.value)}</div>)}
+                    {entry.cells.map((cell) => <div key={cell.name}>{cell.label ?? cell.name}: {shown(cell.original)}, now {shown(cell.value)}</div>)}
                   </details>}
                 </td>
                 <td className="chain-row-actions">
@@ -96,7 +96,7 @@ export function PartLog({ part, title, onSessionSync, onSessionReload }: PartLog
             <tbody>
               {log.typed.map((cell) => (
                 <tr key={`${cell.sheet} ${cell.column} ${cell.name}`}>
-                  <td>{cell.column || cell.sheet} of {cell.name}{cell.series && <span className="chain-muted">, {cell.hours} snapshots, means</span>}</td>
+                  <td>{cell.column || cell.sheet} of {cell.label ?? cell.name}{cell.series && <span className="chain-muted">, {cell.hours} snapshots, means</span>}</td>
                   <td>{shown(cell.original)}</td>
                   <td>{shown(cell.value)}</td>
                   <td><button type="button" className="ghost-button sm" disabled={busy} title="The original of before counts again, with the entries of then" aria-label={`Take back ${cell.name}`} onClick={() => void change(() => takeBack(part, cell))}>Take back</button></td>

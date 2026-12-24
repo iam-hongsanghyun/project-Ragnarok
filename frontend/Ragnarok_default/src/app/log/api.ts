@@ -24,8 +24,8 @@ export interface LogEntry {
   /** Follows other values and goes with them; it cannot be removed. */
   automatic?: boolean;
   series: boolean;
-  /** The rows it acts on; of a series: the means. */
-  cells: { name: string; original: LogValue; value: LogValue }[];
+  /** The rows it acts on; of a series: the means. A snapshot is named by its place; `label` is its time. */
+  cells: { name: string; label?: string; original: LogValue; value: LogValue }[];
   /** Rows whose value was changed afterwards outside the log; it counts as their original from then on. */
   typed: string[];
   /** The original of before of these rows, and of those in `typedHours`. */
@@ -42,6 +42,7 @@ export interface TypedValue {
   sheet: string;
   column: string;
   name: string;
+  label?: string;
   series: boolean;
   /** How many values of a series. */
   hours: number;

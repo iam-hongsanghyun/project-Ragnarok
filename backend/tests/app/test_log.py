@@ -375,3 +375,15 @@ def test_an_operation_that_leaves_blanks(api: TestClient, kind: None) -> None:
     assert log(api, "generation")[-1]["cells"][0]["value"] is None
     back(api, "generation")
     assert {n: sizes()[n] for n in SIZE} == SIZE and town() == list(LOAD)
+
+
+def test_snapshots_are_called_by_place(api: TestClient) -> None:
+    """Another number of snapshots leaves no place for an entry; its values stay, as for a series."""
+    first = [r.get("objective") for r in rows("snapshots")]
+    applied("set", "snapshots", "objective", {f"#{i + 1}": 3.0 for i in range(4)})
+    back(api, "generation")
+    assert [r.get("objective") for r in rows("snapshots")] == first
+    applied("set", "snapshots", "objective", {"#2": 3.0})
+    model_store.patch_sheet(S, "snapshots", [{"op": "deleteRows", "rows": [0]}])
+    entry = log(api, "generation")[0]
+    assert (entry["cells"], entry["typed"]) == ([], ["#2"]) and rows("snapshots")[0]["objective"] == 3
