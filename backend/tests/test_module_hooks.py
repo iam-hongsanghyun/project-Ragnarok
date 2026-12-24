@@ -22,8 +22,9 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
+from backend.paths import REPO_ROOT
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO_ROOT
 CORE_FILES = (
     "backend/pypsa/results/__init__.py",
     "backend/pypsa/network/__init__.py",
@@ -93,9 +94,9 @@ def _feature_of(dotted: str) -> str | None:
     return parts[2]
 
 
-def _hooks_files(app_dir: Path) -> list[Path]:
-    """Every ``<feature>/hooks.py`` and ``<group>/<feature>/hooks.py`` under ``app_dir``."""
-    return sorted([*app_dir.glob("*/hooks.py"), *app_dir.glob("*/*/hooks.py")])
+def _hooks_files() -> list[Path]:
+    """Every ``hooks.py`` of the server, wherever it is: one in a folder the scan does not know is found here too."""
+    return sorted(p for p in (ROOT / "backend").rglob("hooks.py") if "tests" not in p.parts)
 
 
 def _production_files() -> list[Path]:
@@ -152,11 +153,8 @@ def test_constraint_contributions_compose_in_order_and_none_is_skipped() -> None
 
 def test_discovery_loads_every_module_without_a_hardcoded_list() -> None:
     assert mh.diagnostics() == []
-    import backend.app as app_pkg
-
-    app_dir = Path(app_pkg.__path__[0])
-    expected = {p.parent.relative_to(app_dir).as_posix() for p in _hooks_files(app_dir)}
-    assert {key for key, _ in mh.hook_modules()} == expected  # discovery finds exactly the hooks files
+    expected = {".".join(p.relative_to(ROOT).with_suffix("").parts) for p in _hooks_files()}
+    assert {name for _, name in mh.hook_modules()} == expected  # discovery finds exactly the hooks files
     registered_modules = {h["module"] for hooks in mh.registered().values() for h in hooks}
     # every directory that ships a hooks.py contributed at least one hook (module ids are the declared names)
     assert len(registered_modules) >= len(expected) - 1  # physical_risk registers under "physical-risk"
@@ -241,10 +239,6 @@ def test_a_module_inside_a_group_is_discovered_and_its_hooks_run(tmp_path: Path)
 def test_hooks_that_discovery_cannot_reach_are_reported_not_silently_skipped(tmp_path: Path) -> None:
     import backend.app as app_pkg
 
-    deep = tmp_path / "zz_deep" / "group" / "feature"
-    _write_package(tmp_path / "zz_deep")
-    _write_package(tmp_path / "zz_deep" / "group")
-    _write_package(deep, "raise RuntimeError('a module three folders deep must not be imported')\n")
     no_init = tmp_path / "zz_noinit" / "feature"
     no_init.mkdir(parents=True)  # a group folder without __init__.py: not a package, so not importable
     (no_init / "__init__.py").write_text("")
@@ -254,14 +248,45 @@ def test_hooks_that_discovery_cannot_reach_are_reported_not_silently_skipped(tmp
         with mh.isolated(empty=False):
             _rescan_with(tmp_path)
             reported = {d["module"]: d["error"] for d in mh.diagnostics()}
-            assert "zz_deep/group/feature/hooks.py" in reported
             assert "zz_noinit/feature/hooks.py" in reported
-            assert all("not found by discovery" in reported[k] for k in reported if k.startswith("zz_"))
+            assert "not found by discovery" in reported["zz_noinit/feature/hooks.py"]
             mh._diagnostics.clear()
     finally:
         app_pkg.__path__.remove(str(tmp_path))
-        _forget("backend.app.zz_deep")
         _forget("backend.app.zz_noinit")
+
+
+def test_the_scan_reads_a_list_of_roots_at_any_depth(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import backend
+
+    must_not_run = "raise RuntimeError('the scan imports nothing')\n"
+    for folder, hooks in {
+        "zz_market": None, "zz_market/fuel": must_not_run, "zz_market/companies": None, "zz_market/companies/ledger": must_not_run,
+        "zz_run": None, "zz_run/engine": None, "zz_run/engine/a": None, "zz_run/engine/a/b": must_not_run,
+        "zz_other": None, "zz_other/feature": must_not_run,
+    }.items():
+        _write_package(tmp_path / folder, hooks)
+        (tmp_path / folder / "__init__.py").write_text(must_not_run)
+    _write_package(tmp_path / "zz_run/queue")
+    _write_package(tmp_path / "zz_run/queue/hooks", must_not_run)  # hooks as a package; what is inside it is no module of its own
+    (tmp_path / "zz_run/loose/deep").mkdir(parents=True)  # no __init__.py: cannot be imported
+    (tmp_path / "zz_run/loose/deep/hooks.py").write_text(must_not_run)
+    monkeypatch.setattr(backend, "__path__", [*backend.__path__, str(tmp_path)])
+
+    roots = ("backend.zz_run", "backend.zz_market", "backend.zz_missing")
+    found = mh.hook_modules(roots)
+    assert found == [
+        ("zz_market/companies/ledger", "backend.zz_market.companies.ledger.hooks"),
+        ("zz_market/fuel", "backend.zz_market.fuel.hooks"),
+        ("zz_run/engine/a/b", "backend.zz_run.engine.a.b.hooks"),
+        ("zz_run/queue", "backend.zz_run.queue.hooks"),
+    ]
+    assert not [m for m in sys.modules if m.startswith("backend.zz_")]
+    assert mh._stray_hooks({name for _, name in found}, roots) == ["zz_run/loose/deep/hooks.py", "zz_run/queue/hooks/hooks.py"]
+
+    monkeypatch.setattr(mh, "PART_FOLDERS", ("app", "zz_run", "zz_market"))  # the default list: one entry for each part
+    everything = dict(mh.hook_modules())
+    assert dict(found).items() <= everything.items() and "run/chain" in everything
 
 
 @pytest.mark.parametrize(
@@ -355,7 +380,7 @@ def test_the_engine_holds_no_compatibility_shim() -> None:
 
 def test_no_module_imports_the_core_pipeline_root() -> None:
     offenders = []
-    for hooks_file in _hooks_files(ROOT / "backend/app"):
+    for hooks_file in _hooks_files():
         for p in hooks_file.parent.rglob("*.py"):
             for m in _imported_modules(p):
                 if m == "backend.pypsa.results" or m.startswith("backend.pypsa.results.run_pypsa"):

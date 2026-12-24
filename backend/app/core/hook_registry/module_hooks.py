@@ -4,9 +4,8 @@ The core ``run_pypsa`` is *build -> optimize -> store*. Anything PyPSA lacks (op
 constraints, market studies, adequacy Monte Carlo, ...) lives in a module package ``backend/app/<group>/<module>/``
 that processes user data and hands it to PyPSA as a declared constraint or reads the solved network back as a
 study. A module declares what it contributes by registering hooks from its ``hooks.py``; the core discovers
-those files (:func:`load_modules`, a scan of ``backend/app/<feature>/`` and ``backend/app/<group>/<feature>/``
-packages that have a ``hooks`` submodule) and
-never imports a module by name.
+those files (:func:`load_modules`, a scan at any depth below the folders of ``backend.paths.PART_FOLDERS`` for
+packages that have a ``hooks`` submodule) and never imports a module by name.
 
 Hook kinds, in the order a run reaches them:
 
@@ -54,14 +53,17 @@ from __future__ import annotations
 
 import contextlib
 import importlib
+import importlib.util
 import logging
 import pkgutil
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
+
+from backend.paths import PART_FOLDERS
 
 _log = logging.getLogger(__name__)
 
@@ -213,46 +215,55 @@ def declared_payload_keys() -> tuple[str, ...]:
 
 # ── discovery ────────────────────────────────────────────────────────────────
 
-def hook_modules() -> list[tuple[str, str]]:
+def _part_dirs(roots: Iterable[str] | None) -> Iterator[tuple[str, Path]]:
+    """``(package, folder)`` of every part, without importing the part. A part that is not there is passed over."""
+    for name in [f"backend.{folder}" for folder in PART_FOLDERS] if roots is None else roots:
+        spec = importlib.util.find_spec(name)
+        for folder in (spec.submodule_search_locations or ()) if spec else ():
+            yield name, Path(folder)
+
+
+def _module_key(package: str) -> str:
+    """``backend.app.run.chain`` -> ``run/chain``; ``backend.storage.plants`` -> ``storage/plants``."""
+    return package.removeprefix("backend.").removeprefix("app.").replace(".", "/")
+
+
+def hook_modules(roots: Iterable[str] | None = None) -> list[tuple[str, str]]:
     """Every module that ships hooks, as ``(module key, dotted hooks module)``, in key order.
 
-    A module is ``backend/app/<feature>/hooks.py`` (key ``feature``) or ``backend/app/<group>/<feature>/hooks.py``
-    (key ``group/feature``); ``hooks`` may also be a package. Found by directory content without importing
-    anything, so a group folder is never imported just to look inside it.
+    A module is a package at any depth below a root that has a ``hooks`` submodule (a file or a package). Its key is
+    its path below ``backend/``, without ``app/``. Found by directory content without importing anything, so a folder
+    is never imported just to look inside it.
+
+    Args:
+        roots: Dotted names of the packages to look below. Default: the folders of ``backend.paths.PART_FOLDERS``.
     """
-    import backend.app as app_pkg
+    found: dict[str, str] = {}  # dotted hooks module -> key: a folder reached twice counts once
 
-    found: dict[str, str] = {}
-    for top in app_pkg.__path__:
-        for pkg in pkgutil.iter_modules([top]):
-            if not pkg.ispkg:
-                continue
-            pkg_dir = Path(top) / pkg.name
-            children = list(pkgutil.iter_modules([str(pkg_dir)]))
-            if any(c.name == "hooks" for c in children):
-                found.setdefault(pkg.name, f"{app_pkg.__name__}.{pkg.name}.hooks")
-            for sub in children:
-                if sub.ispkg and sub.name != "hooks" and any(
-                    c.name == "hooks" for c in pkgutil.iter_modules([str(pkg_dir / sub.name)])
-                ):
-                    found.setdefault(f"{pkg.name}/{sub.name}", f"{app_pkg.__name__}.{pkg.name}.{sub.name}.hooks")
-    return sorted(found.items())
+    def scan(package: str, folder: Path) -> None:
+        for child in pkgutil.iter_modules([str(folder)]):
+            name = f"{package}.{child.name}"
+            if child.name == "hooks":
+                found[name] = _module_key(package)
+            elif child.ispkg:
+                scan(name, folder / child.name)
+
+    for package, folder in _part_dirs(roots):
+        scan(package, folder)
+    return sorted((key, name) for name, key in found.items())
 
 
-def _stray_hooks(keys: set[str]) -> list[str]:
-    """``hooks.py`` files under ``backend/app`` that discovery does not load (too deep, or no ``__init__.py``)."""
-    import backend.app as app_pkg
-
+def _stray_hooks(names: set[str], roots: Iterable[str] | None = None) -> list[str]:
+    """``hooks.py`` files below the roots whose module is not in ``names``: a folder above them has no ``__init__.py``."""
     stray: list[str] = []
-    for top in app_pkg.__path__:
-        root = Path(top)
+    for package, root in _part_dirs(roots):
         for path in sorted([*root.rglob("hooks.py"), *root.rglob("hooks/__init__.py")]):
-            if "__pycache__" in path.parts:
+            rel = path.relative_to(root)
+            if "__pycache__" in rel.parts:
                 continue
-            owner = path.parent if path.name == "hooks.py" else path.parent.parent
-            key = owner.relative_to(root).as_posix()
-            if key not in keys:
-                stray.append(path.relative_to(root).as_posix())
+            module = rel.with_suffix("").parts if path.name == "hooks.py" else rel.parent.parts
+            if ".".join((package, *module)) not in names:
+                stray.append("/".join(filter(None, (_module_key(package) if package != "backend.app" else "", rel.as_posix()))))
     return stray
 
 
@@ -260,10 +271,9 @@ def load_modules() -> None:
     """Import the hooks of every module :func:`hook_modules` finds (once, in key order).
 
     A module whose ``hooks`` fails to import is recorded in :func:`diagnostics` and skipped, so one bad
-    module never takes the host down. A ``hooks.py`` that discovery cannot reach (deeper than
-    ``<group>/<feature>/``, or in a folder without ``__init__.py``) is logged as a warning and recorded in
-    :func:`diagnostics` too, so a moved module never disappears without a word. The scan is by directory
-    content, not a hardcoded list.
+    module never takes the host down. A ``hooks.py`` that discovery cannot reach (a folder above it has no
+    ``__init__.py``) is logged as a warning and recorded in :func:`diagnostics` too, so a moved module never
+    disappears without a word. The scan is by directory content, not a hardcoded list.
     """
     global _loaded
     if _loaded:
@@ -277,10 +287,9 @@ def load_modules() -> None:
         except Exception as exc:  # noqa: BLE001 - a broken module is reported and skipped
             _log.exception("module %s failed to load its hooks", key)
             _diagnostics.append({"module": key, "error": f"{type(exc).__name__}: {exc}"})
-    for rel in _stray_hooks({key for key, _ in found}):
-        _log.warning("module hooks %s are not loaded: put them at <feature>/hooks.py or <group>/<feature>/hooks.py", rel)
-        _diagnostics.append({"module": rel, "error": "not found by discovery: expected <feature>/hooks.py or "
-                                                     "<group>/<feature>/hooks.py, each folder with an __init__.py"})
+    for rel in _stray_hooks({name for _, name in found}):
+        _log.warning("module hooks %s are not loaded: a folder above them has no __init__.py", rel)
+        _diagnostics.append({"module": rel, "error": "not found by discovery: every folder above it needs an __init__.py"})
 
 
 def diagnostics() -> list[dict[str, str]]:
