@@ -275,10 +275,11 @@ describe('tabs', () => {
       await show(home);
       const titles = Array.from(view.container.querySelectorAll('section[aria-label]')).map((x) => x.getAttribute('aria-label'));
       expect(titles).toEqual(expect.arrayContaining(MARKET_CARDS.filter((c) => c.home === home && c.place === 'inputs').map((c) => c.title)));
-      // What companies do in LT is not used while LT is optimised: the page says so instead of hiding the card.
-      if (home === 'market/companies') expect(view.container.querySelector('[aria-label="Company rules of LT"]')?.textContent).toContain('Used only while LT is simulated');
-      if (home !== 'policy/support') await view.unmount();
+      await view.unmount();
     }
+    // What companies do in LT is not used while LT is optimised: the page says so instead of hiding the card.
+    await show('market/companies');
+    expect(view.container.querySelector('[aria-label="Company rules of LT"]')?.textContent).toContain('Used only while LT is simulated');
   });
 
   it('asks for the order only where it changes something', async () => {

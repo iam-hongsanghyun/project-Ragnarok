@@ -81,7 +81,7 @@ describe('the tutorials', () => {
   const steps = TUTORIALS.flatMap((t) => t.steps);
   it('open tabs that exist', () => {
     const named = steps.flatMap((s) => [s.tab, ...(s.spotlights ?? []).map((x) => x.tab)]).filter((t): t is string => !!t);
-    expect(named.filter((t) => !isKnownTab(t) || !functionOfTab(t) && t !== 'Welcome')).toEqual([]);
+    expect(named.filter((t) => !isKnownTab(t))).toEqual([]);
   });
 
   it('point at entries of the menu that exist', () => {

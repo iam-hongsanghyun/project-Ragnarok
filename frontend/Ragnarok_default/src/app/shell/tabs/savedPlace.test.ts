@@ -96,5 +96,5 @@ it('a menu entry opens the item that was open last, and one of the present tabs 
   expect(placeOfFunction('generation/plants')?.tab).toBe('generation/plants');
   keep('ui:menu:generation/plants', 'gone');
   expect(placeOfFunction('generation/plants')?.tab).toBe('Composites');
-  for (const f of FUNCTIONS) if (f.items.length > 0) expect(savedPlace(placeOfFunction(f.id)!.tab).tab).toBe(placeOfFunction(f.id)!.tab);
+  for (const f of FUNCTIONS.filter((x) => x.items.length > 0)) expect(savedPlace(placeOfFunction(f.id)!.tab).tab).toBe(placeOfFunction(f.id)!.tab);
 });
