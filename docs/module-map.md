@@ -46,6 +46,8 @@ backend/app/
     engines/              the solve engine behind one interface (PyPSA)
     server/               health, start-up status, log, other backends on this machine
     extensions/           plugins and installed tab modules
+    selectors/            choose rows of the model by a rule
+    units/                fuel prices per MMBtu, tonne or barrel as currency per MWh
   model/                  build and edit the model
     workbook/             edits to sheets and components, merge of a built fragment
     forge/                query and edit, clustering, slice, merge, scale, line rating
@@ -178,7 +180,6 @@ A group may import another one only by a row of this table; a row that nothing u
 
 | From | To | Reason |
 |---|---|---|
-| `core/session` | `model/demand_forecast` | `timeseries.py` uses demand growth. Better: move that function |
 | `core/settings` | `modules/reserves`, `modules/stochastic`, `run/options`, `run/scenarios` | the run settings are checked by the parser of each feature |
 | `core/server` | `run/queue`, `run/store` | status: what is running and what is stored |
 | `core/extensions` | `run/store` | a plugin can read a stored run |

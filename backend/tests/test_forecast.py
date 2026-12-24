@@ -11,8 +11,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.core.session import session_store, timeseries
+from backend.app.core.session import session_store
 from backend.app.main import app
+from backend.app.model.demand_forecast import growth
 
 client = TestClient(app)
 
@@ -34,19 +35,19 @@ def _history(rate: float = 0.10) -> dict[str, list[dict]]:
 
 
 def test_regression_recovers_the_growth_rate() -> None:
-    factor, note = timeseries.estimate_growth_factor(_history(0.10), 2022, 2027, "regression")
+    factor, note = growth.estimate_growth_factor(_history(0.10), 2022, 2027, "regression")
     # 5 years of compounding at 10 %/yr → 1.1**5 ≈ 1.611.
     assert factor == pytest.approx(1.1 ** 5, rel=1e-3)
     assert "%/yr" in note
 
 
 def test_arima_projects_growth() -> None:
-    factor, _ = timeseries.estimate_growth_factor(_history(0.10), 2022, 2027, "arima")
+    factor, _ = growth.estimate_growth_factor(_history(0.10), 2022, 2027, "arima")
     assert factor > 1.0  # an upward trend is projected forward
 
 
 def test_prophet_projects_growth() -> None:
-    factor, note = timeseries.estimate_growth_factor(_history(0.10), 2022, 2027, "prophet")
+    factor, note = growth.estimate_growth_factor(_history(0.10), 2022, 2027, "prophet")
     assert factor > 1.0
     assert "Prophet" in note
 
@@ -57,7 +58,7 @@ def test_needs_at_least_three_years() -> None:
         {"snapshot": "2022-01-01 00:00", "L": 110.0},
     ]}
     with pytest.raises(ValueError, match="at least 3 years"):
-        timeseries.estimate_growth_factor(two_years, 2022, 2027, "regression")
+        growth.estimate_growth_factor(two_years, 2022, 2027, "regression")
 
 
 def _load_history() -> None:

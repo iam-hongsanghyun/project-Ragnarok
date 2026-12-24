@@ -250,13 +250,47 @@ def slice_and_reduce(
     }
 
 
-# Demand growth / retargeting lives in the demand module (backend/app/model/demand_forecast/growth.py); re-exported here so
-# existing ``timeseries.growth_factor`` / ``timeseries.retarget_rows`` callers keep working (a documented shim).
-from backend.app.model.demand_forecast.growth import (  # noqa: E402,F401
-    STAT_METHODS,
-    annual_totals,
-    estimate_growth_factor,
-    growth_factor,
-    retarget_rows,
-    shift_snapshot_year,
-)
+def retarget_rows(
+    rows: list[dict[str, Any]],
+    index_col: str,
+    new_snapshots: list[str],
+    fill: str = "tile",
+) -> list[dict[str, Any]]:
+    """Reindex wide series ``rows`` onto ``new_snapshots`` positionally (T1).
+
+    Each new snapshot takes the source row at the same position; when the new
+    window is longer, ``tile`` cycles the source (reuse a base year to fill future
+    years) and ``pad`` repeats the last row. Shorter windows truncate. The value
+    columns carry over; the index column is set to the new snapshot.
+    """
+    out: list[dict[str, Any]] = []
+    n_src = len(rows)
+    for i, snap in enumerate(new_snapshots):
+        row: dict[str, Any] = {}
+        if n_src:
+            if i < n_src:
+                src = rows[i]
+            elif fill == "pad":
+                src = rows[-1]
+            else:  # tile
+                src = rows[i % n_src]
+            row = {k: v for k, v in src.items() if k != index_col}
+        row[index_col] = snap
+        out.append(row)
+    return out
+
+
+def shift_snapshot_year(s: str, delta: int) -> str:
+    """Shift a snapshot's year by ``delta``, preserving month/day/hour.
+
+    Feb 29 in a source year that lands on a non-leap target falls back to Feb 28.
+    Unparseable values pass through unchanged.
+    """
+    try:
+        ts = pd.Timestamp(s)
+    except Exception:  # noqa: BLE001
+        return s
+    try:
+        return ts.replace(year=ts.year + delta).strftime("%Y-%m-%d %H:%M")
+    except ValueError:  # e.g. 29 Feb → 28 Feb
+        return ts.replace(year=ts.year + delta, day=28).strftime("%Y-%m-%d %H:%M")
