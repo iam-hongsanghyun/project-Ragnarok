@@ -49,8 +49,6 @@ results/pivot <- app.results.assets.metric_options._order_by_carrier_rows
 results/pivot <- app.results.stored_run.stored_run._bundle
 results/stored_run <- app.run.store.run_store._db_path
 results/stored_run <- app.run.store.run_store._is_safe_name
-risk/siting <- app.risk.screening.datasets._is_safe
-risk/siting <- app.risk.screening.datasets._to_wide
 run/chain <- app.run.queue.queue._enqueue_payload
 run/chain <- app.run.queue.submit._refuse_invalid_model
 run/chain <- app.run.queue.submit._resolve_payload_model
