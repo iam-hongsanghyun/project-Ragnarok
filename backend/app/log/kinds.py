@@ -29,6 +29,7 @@ class Kind:
         undo: takes back what it did besides values of cells (rows, dates), after its entry was taken out.
         automatic: the program keeps the entry up to date, so nobody takes it out.
         switch: its values are true and false: 1 is written as ``True`` and 0 as ``False``.
+        blanks: where its effect gives NaN for a number, the cell becomes blank. Without it such a cell keeps its original.
     """
 
     effect: Effect
@@ -36,6 +37,7 @@ class Kind:
     undo: Callable[[Book, Entry], None] | None = None
     automatic: bool = False
     switch: bool = False
+    blanks: bool = False
 
 
 _kinds: dict[str, Kind] = {}
@@ -43,9 +45,9 @@ followers: list[Follower] = []
 
 
 def register(kind: str, effect: Effect, words: Callable[[dict[str, Any]], str], *, undo: Callable[[Book, Entry], None] | None = None, automatic: bool = False,
-             switch: bool = False) -> None:
+             switch: bool = False, blanks: bool = False) -> None:
     """Add an operation (:class:`Kind`)."""
-    _kinds[kind] = Kind(effect, words, undo, automatic, switch)
+    _kinds[kind] = Kind(effect, words, undo, automatic, switch, blanks)
 
 
 def follow(follower: Follower) -> None:

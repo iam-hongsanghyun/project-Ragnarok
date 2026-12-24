@@ -285,12 +285,20 @@ class Book:
         rows, changed = self.rows(sheet) or [], False
         targets = list(enumerate(rows)) if is_series_sheet_name(sheet) else [(0, rows[self.names(sheet)[name]])]
         cell = name if is_series_sheet_name(sheet) else column
+        # A series that an entry made blank keeps its column: without it the asset, and its original, would count as gone.
+        stays = is_series_sheet_name(sheet) and key in self._originals and all(v is None for v in values) and any(v is not None for v in self._originals[key].values)
         for i, row in targets:
             now = row.get(cell)
+            if now is None and values[i] is None:
+                if stays:
+                    row[cell] = None
+                else:
+                    row.pop(cell, None)
+                continue
             if now == values[i]:
                 continue
             changed = changed or not same(now, values[i])
-            if values[i] is None:
+            if values[i] is None and not stays:
                 row.pop(cell, None)
             else:
                 row[cell] = values[i]
@@ -311,7 +319,7 @@ class Book:
         raw = list(original.values)
         x = numbers(raw)
         more = {"name": key[2], "stamps": self.stamps(key[0])} if is_series_sheet_name(key[0]) else {}
-        touched, switch = np.zeros(len(raw), dtype=bool), np.zeros(len(raw), dtype=bool)
+        touched, switch, blank = (np.zeros(len(raw), dtype=bool) for _ in range(3))
         steps: list[tuple[int, int, Any]] = [(e.id, 0, e) for e in entries]
         typed: dict[int, list[tuple[int, Any]]] = {}
         for (after, at), value in original.typed.items():
@@ -320,7 +328,7 @@ class Book:
         for _id, is_typed, what in sorted(steps, key=lambda s: s[:2]):
             if is_typed:
                 for at, value in what:
-                    raw[at], x[at], touched[at] = value, number(value), False
+                    raw[at], x[at], touched[at], blank[at] = value, number(value), False, False
                 continue
             try:
                 given = {"given": numbers(what.given[key[2]])} if key[2] in what.given else {}
@@ -330,9 +338,11 @@ class Book:
             other = ~((x == y) | (np.isnan(x) & np.isnan(y)))
             touched |= other
             switch = np.where(other, kinds.of(what.kind).switch, switch)
+            blank = np.isnan(y) & (blank | (kinds.of(what.kind).blanks & ~np.isnan(x)))
             x = y
         written = (touched & ~np.isnan(x)).tolist()
-        return [(bool(new) if yes_no else tidy(new)) if use else old for new, use, yes_no, old in zip(x.tolist(), written, switch.tolist(), raw)]
+        return [None if empty else (bool(new) if yes_no else tidy(new)) if use else old
+                for new, use, yes_no, empty, old in zip(x.tolist(), written, switch.tolist(), blank.tolist(), raw)]
 
     def _compute(self, sheet: str, column: str, names: Iterable[str]) -> int:
         """Compute cells again from their originals; how many have another value than before."""

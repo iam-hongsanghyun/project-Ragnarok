@@ -360,3 +360,18 @@ def test_a_switch_is_written_as_true_and_false(api: TestClient, kind: None) -> N
     assert ok(api.get("/api/function-log", params={"session_id": S}))["typed"] == []  # what the log wrote does not count as typed
     back(api, "generation")
     assert now() == given and now()["coal"] is True
+
+
+def test_an_operation_that_leaves_blanks(api: TestClient, kind: None) -> None:
+    """A cell, some hours and a whole series become blank; the originals come back, also after the project was saved and opened."""
+    kinds.register("blank", lambda v, a, _p: np.where(v >= a, np.nan, v), lambda _p: "blank", blanks=True)
+    applied("blank", "generators", "p_nom", {"coal": 100.0, "gas": 100.0})
+    applied("multiply", "generators", "p_nom", {"coal": 0.5, "gas": 0.5})
+    assert (sizes()["coal"], sizes()["gas"]) == (None, SIZE["gas"] / 2)
+    for least in (130.0, 0.0):
+        applied("blank", "loads-p_set", "", {"town": least})
+        opened_again(api)
+        assert [r.get("town") for r in rows("loads-p_set")] == [mw if mw < least else None for mw in LOAD]
+    assert log(api, "generation")[-1]["cells"][0]["value"] is None
+    back(api, "generation")
+    assert {n: sizes()[n] for n in SIZE} == SIZE and town() == list(LOAD)
