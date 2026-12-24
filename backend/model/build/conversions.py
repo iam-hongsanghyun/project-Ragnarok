@@ -1,9 +1,17 @@
-"""Conversion technologies: the templates (the screen asks for them) and the fragment that adds one to a model. Pure, no I/O."""
+"""Conversion technologies: the templates (the screen asks for them) and the fragment that adds one to a model. Pure, no I/O.
+
+A gas plant that makes electricity is sized and priced per MW of ELECTRICITY (``capacityBasis``). CCGT and OCGT (``plantType``) are built by the one
+composite builder (:mod:`backend.app.composites`) from the template's numbers, so they are plants like those of the Composites view. The others are plain
+rows, sized and priced per MW of what goes into them. Rows that stand in a model are never rewritten.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
+from backend.app.composites import catalog, fields
+from backend.app.composites.registry import next_plant_id
+from backend.run.engine.network.cost_basis import horizon_years
 from backend.tools.forge.helpers import Model, Row, cell_text
 
 _POWER_CARRIERS = {"", "ac", "dc", "electricity", "elec", "power"}
@@ -26,18 +34,18 @@ def _tpl(id_: str, label: str, description: str, link_carrier: str, input_: dict
     return {
         "id": id_, "label": label, "description": description, "linkCarrier": link_carrier,
         "input": input_, "output": output, "efficiency": efficiency,
-        "capitalCost": capital_cost, "lifetime": lifetime, **extra,
+        "capitalCost": capital_cost, "lifetime": lifetime, "capacityBasis": "input", **extra,
     }
 
 
 CONVERSION_TEMPLATES: list[dict[str, Any]] = [
     _tpl("ccgt", "CCGT (gas → electricity)", "Combined-cycle gas turbine burning gas to make power.",
-         "CCGT", _carrier("gas", True), _power(), 0.55, 40000, 30, fuelCost=25, co2=0.20),
+         "CCGT", _carrier("gas", True), _power(), 0.55, 40000, 30, fuelCost=25, co2=0.20, capacityBasis="electricity", plantType="ccgt"),
     _tpl("ocgt", "OCGT (gas → electricity)", "Open-cycle gas turbine — a cheaper, lower-efficiency peaker.",
-         "OCGT", _carrier("gas", True), _power(), 0.39, 25000, 30, fuelCost=25, co2=0.20),
+         "OCGT", _carrier("gas", True), _power(), 0.39, 25000, 30, fuelCost=25, co2=0.20, capacityBasis="electricity", plantType="ocgt"),
     _tpl("chp", "CHP (gas → electricity + heat)", "Gas combined heat & power; co-produces electricity and heat.",
          "CHP", _carrier("gas", True), _power(), 0.40, 60000, 25,
-         output2=_carrier("heat"), efficiency2=0.45, fuelCost=25, co2=0.20),
+         output2=_carrier("heat"), efficiency2=0.45, fuelCost=25, co2=0.20, capacityBasis="electricity"),
     _tpl("electrolyser", "Electrolyser (electricity → hydrogen)", "Uses power to split water into hydrogen.",
          "electrolysis", _power(), _carrier("hydrogen"), 0.70, 90000, 20),
     _tpl("fuel_cell", "Hydrogen fuel cell (hydrogen → electricity)", "Converts stored hydrogen back into power.",
@@ -82,9 +90,22 @@ def get_template(template_id: str) -> dict[str, Any] | None:
     return next((t for t in CONVERSION_TEMPLATES if t["id"] == template_id), None)
 
 
+def _composite_plant(template: dict[str, Any], *, anchor_bus: str, p_nom: float, extendable: bool, name: str | None, model: Model,
+                     discount_rate: float | None) -> dict[str, Any]:
+    """The template's plant from the composite builder: the template states efficiency, cost, life, fuel price and CO2 factor, the builder does the rest."""
+    kind = template["plantType"]
+    spec = {
+        "plantId": next_plant_id((name or "").strip() or template["id"], model), "bus": anchor_bus, "pNom": p_nom, "extendable": extendable,
+        "discountRate": discount_rate, "efficiency": template["efficiency"], "gasPrice": template["fuelCost"],
+        "params": {f"{kind}.capex": template["capitalCost"] / 1000.0, f"{kind}.fom": template.get("fomPct") or 0.0, f"{kind}.vom": template.get("marginalCost") or 0.0,
+                   f"{kind}.lifetime": template["lifetime"], "fuels.gas_co2": template["co2"]},    # capex is per kW of electricity in the technology data
+    }
+    return catalog.build_plant(kind, spec, model)
+
+
 def build_conversion_fragment(
     template: dict[str, Any], *, anchor_bus: str, p_nom: float, extendable: bool,
-    name: str | None, model: Model, discount_rate: float | None = None,
+    name: str | None, model: Model, discount_rate: float | None = None, warnings: list[str] | None = None,
 ) -> dict[str, Any]:
     """Fragment (``{"sheets": ...}``) adding one conversion technology to ``model``.
 
@@ -94,11 +115,30 @@ def build_conversion_fragment(
     workbook's horizon in years), ``lifetime`` and ``discount_rate``, with ``capital_cost`` left
     blank - PyPSA annuitises it. Raises ``ValueError`` if the anchor bus is unknown, or an extendable
     conversion is asked for without a ``discount_rate`` (PyPSA refuses an overnight_cost without one).
+
+    ``p_nom`` and the template's cost are per MW of the template's ``capacityBasis``. A template with a ``plantType`` becomes a composite plant with its
+    register rows; what the builder has to say about it is added to ``warnings``.
+
+    Algorithm:
+        For a basis of electricity, with $P$ the electric size (MW), $K$ the cost (currency per MW of electricity) and $\\eta$ the electric efficiency,
+        the Link, whose size PyPSA counts at its input, gets
+        $$p_{nom} = P / \\eta, \\quad overnight\\_cost = K \\eta$$
+        ASCII: p_nom = P / eta; overnight_cost = K * eta
     """
+    if extendable and discount_rate is None:
+        raise ValueError(
+            "An extendable conversion needs a discount rate: its overnight_cost is annuitised by PyPSA "
+            "with the row's own discount_rate. Set Settings -> Discount rate (or pass discount_rate)."
+        )
     buses = model.get("buses") or []
     anchor = next((b for b in buses if cell_text(b.get("name")) == anchor_bus), None)
     if anchor is None:
         raise ValueError(f'Anchor bus "{anchor_bus}" not found.')
+    if template.get("plantType"):
+        built = _composite_plant(template, anchor_bus=anchor_bus, p_nom=p_nom, extendable=extendable, name=name, model=model, discount_rate=discount_rate)
+        if warnings is not None:
+            warnings.extend(built["warnings"])
+        return built["fragment"]
 
     taken_bus = {cell_text(b.get("name")) for b in buses}
     new_buses: list[Row] = []
@@ -161,25 +201,15 @@ def build_conversion_fragment(
         "name": _unique_name((name or "").strip() or template["id"], taken_link),
         "bus0": bus0, "bus1": bus1, "carrier": template["linkCarrier"], "efficiency": template["efficiency"],
     }
+    per_input = template["efficiency"] if template["capacityBasis"] == "electricity" else 1.0   # MW of the basis per MW at the Link's input
     if bus2:
         link["bus2"] = bus2
         link["efficiency2"] = template.get("efficiency2") or 0
     if extendable:
-        if discount_rate is None:
-            raise ValueError(
-                "An extendable conversion needs a discount rate: its overnight_cost is annuitised by PyPSA "
-                "with the row's own discount_rate. Set Settings -> Discount rate (or pass discount_rate)."
-            )
-        from backend.run.engine.network.cost_basis import horizon_years
-
         link["p_nom_extendable"] = True
-        link["overnight_cost"] = template["capitalCost"]
-        link["fom_cost"] = round(
-            float(template["capitalCost"]) * float(template.get("fomPct") or 0.0) / 100.0 * horizon_years(model), 6
-        )
-        link["discount_rate"] = float(discount_rate)
+        link.update(fields.cost({"fom": template.get("fomPct") or 0.0}, float(discount_rate), template["capitalCost"] * per_input, horizon_years(model)))
     else:
-        link["p_nom"] = p_nom
+        link["p_nom"] = p_nom if per_input == 1.0 else round(p_nom / per_input, 6)
     if template.get("marginalCost"):
         link["marginal_cost"] = template["marginalCost"]
     if template.get("lifetime"):

@@ -329,9 +329,9 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 - **Screen**: `CompositesView` takes `part`. `GenerationPlantsView`, `StoragePlantsView` and `P2XPlantsView` mount it from `generation/plants`, `storage/plants` and `demand/p2x`; the menu (item 10) has to point at them.
   The tab id `Composites` still opens every type: old projects and the map open any plant there, and a plant from a file has no type, so it is shown only there.
 - **Pumped hydro is new** and has no default value: every number is an input, and one that is missing is refused by name. It is closed-loop (no natural inflow).
-- **Not the same calculation, left as it is**: `backend/model/build/conversions.py` also builds a gas plant with its fuel bus. It counts size and cost per MW of **fuel** (`p_nom = P`, `overnight_cost = K`);
-  `backend/generation/plants/thermal.py` counts them per MW of **electricity** (`p_nom = P / eta`, `overnight_cost = K eta`). With the same inputs (100 MW, efficiency 0.55, 40 per kW) the first gives 55 MW of
-  electricity at 72,727 per MW, the second 100 MW at 40,000 per MW. Making them one changes what a user gets, so it needs a decision.
+- **One basis, decided by the user on 2026-12-24: MW of electricity.** `backend/model/build/conversions.py` (Build > Links, `add_conversion`) counted a gas plant per MW of fuel. Its CCGT and OCGT now come from
+  this builder with the numbers of its templates; its CHP, for which there is no plant type, stays a plain Link with the same basis. Only new builds follow it; rows in a saved project or template are not rewritten.
+  Its hydrogen fuel cell also makes electricity but still counts per MW of hydrogen: not part of the decision.
 - **Still in the screen's builder**: `app/composites` reads the technology data of P2X through `demand/p2x/api` (`CompositeForm.tsx`, types in `api.ts`); it goes with item 11.
 
 ### 4.2 Expansion limits

@@ -17,7 +17,7 @@ Tools:
 * ``get_plant_results``- read-only: results of a stored run grouped by plant (generation, capacity factor, fuel, H2 share, avoided CO2, starts; water balance per dam).
 
 The H2 blend-share limits of the fuel-network plants are a run option (``options.cofiringConfig``): pass it to ``submit_solve``;
-``describe_run_options(key="options.cofiringConfig")`` documents every field. The existing ``add_conversion`` tool is unchanged.
+``describe_run_options(key="options.cofiringConfig")`` documents every field. ``add_conversion`` builds its CCGT and OCGT through the same builder.
 """
 
 from __future__ import annotations

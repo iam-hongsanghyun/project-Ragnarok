@@ -7,6 +7,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.composites import catalog
 from backend.model.build import conversions
 from backend.tools.forge import helpers as fh
 from backend.model.build import snap
@@ -74,10 +75,51 @@ def test_electrolyser_creates_hydrogen_bus_without_fuel_supply() -> None:
 
 def test_ccgt_has_fuel_supply_and_gas_co2() -> None:
     s = _frag("ccgt", p_nom=250)
-    assert s["buses"][0]["name"] == "gas"
-    assert {"name": "gas", "co2_emissions": 0.2} in s["carriers"]
-    assert {"bus": "gas", "carrier": "gas", "p_nom_extendable": True, "capital_cost": 0, "marginal_cost": 25}.items() <= s["generators"][0].items()
-    assert {"bus0": "gas", "bus1": "elec", "carrier": "CCGT", "efficiency": 0.55, "p_nom": 250}.items() <= s["links"][0].items()
+    gas = s["buses"][0]["name"]
+    assert {"name": "gas", "co2_emissions": 0.2}.items() <= next(c for c in s["carriers"] if c["name"] == "gas").items()
+    assert {"bus": gas, "carrier": "gas", "p_nom_extendable": True, "capital_cost": 0, "marginal_cost": 25}.items() <= s["generators"][0].items()
+    assert {"bus0": gas, "bus1": "elec", "carrier": "CCGT", "efficiency": 0.55}.items() <= s["links"][0].items()
+    assert s["links"][0]["p_nom"] * 0.55 == pytest.approx(250)  # 250 MW of electricity
+
+
+@pytest.mark.parametrize("extendable", [False, True])
+@pytest.mark.parametrize("kind", ["ccgt", "ocgt"])
+def test_the_same_inputs_give_the_same_plant_as_composites(kind: str, extendable: bool) -> None:
+    """Forge and Composites are one builder with one basis: every sheet is equal, the register rows too."""
+    t = conversions.get_template(kind)
+    spec = {"plantId": "unit", "pNom": 80, "extendable": extendable, "discountRate": 0.05, "efficiency": t["efficiency"], "gasPrice": t["fuelCost"], "bus": "elec",
+            "params": {f"{kind}.capex": t["capitalCost"] / 1000, f"{kind}.fom": 0.0, f"{kind}.vom": 0.0, f"{kind}.lifetime": t["lifetime"], "fuels.gas_co2": t["co2"]}}
+    forge = _frag(kind, p_nom=80, extendable=extendable, name="unit", discount_rate=0.05)
+    assert forge == catalog.build_plant(kind, spec, _base())["fragment"]["sheets"]
+    link = forge["links"][0]
+    assert link["overnight_cost"] / link["efficiency"] == pytest.approx(t["capitalCost"])  # the template's cost, per MW of electricity
+
+
+def test_chp_is_counted_by_its_electricity() -> None:
+    link = _frag("chp", p_nom=80)["links"][0]
+    assert link["p_nom"] * link["efficiency"] == pytest.approx(80)
+    sized = _frag("chp", extendable=True, discount_rate=0.05)["links"][0]
+    assert sized["overnight_cost"] / sized["efficiency"] == pytest.approx(conversions.get_template("chp")["capitalCost"])
+
+
+def test_a_plant_that_stands_in_the_model_is_not_rewritten(client) -> None:
+    """A CCGT of an old project, sized per MW of fuel, keeps its row when another one is added and when the sheet is synchronised."""
+    old = {"name": "ccgt", "bus0": "gas", "bus1": "elec", "carrier": "CCGT", "efficiency": 0.55, "p_nom": 100, "lifetime": 30}
+    model = _base()
+    model["buses"].append({"name": "gas", "carrier": "gas"})
+    model["generators"] = [{"name": "gas_supply", "bus": "gas", "carrier": "gas", "p_nom_extendable": True, "marginal_cost": 25}]
+    model["links"] = [dict(old)]
+    _load(client, "t-old", model)
+    r = client.post("/api/build/conversion", json={"sessionId": "t-old", "templateId": "ccgt", "apply": True})
+    assert r.status_code == 200, r.text
+    links = client.get("/api/session/sheet/links", params={"session_id": "t-old"}).json()["rows"]
+    assert old.items() <= _by(links, "ccgt").items() and _by(links, "ccgt_2")["bus0"] == "gas"
+    assert client.post("/api/build/composite/sync", json={"sessionId": "t-old"}).json()["plantIds"] == []
+
+
+def test_a_name_that_is_no_plant_id_is_refused_with_the_reason() -> None:
+    with pytest.raises(ValueError, match="letters, digits and underscores"):
+        _frag("ccgt", name="my plant")
 
 
 def test_chp_has_heat_coproduct() -> None:

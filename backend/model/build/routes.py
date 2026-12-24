@@ -89,7 +89,7 @@ class ConversionRequest(BaseModel):
     templateId: str
     anchorBus: str | None = None
     name: str | None = None
-    pNom: float = 100.0
+    pNom: float = Field(100.0, description="MW, counted as the template's capacityBasis says: electricity for the gas plants that make power, else the input.")
     extendable: bool = False
     discountRate: float | None = Field(None, description="Written to the new row as discount_rate (PyPSA annuitises overnight_cost with it). Required when extendable; the UI sends Settings -> Discount rate.")
     model: dict[str, list[dict[str, Any]]] | None = None
@@ -109,14 +109,15 @@ def build_conversion(req: ConversionRequest) -> dict[str, Any]:
     anchor = req.anchorBus or conversions.default_anchor_bus(model)
     if not anchor:
         raise HTTPException(status_code=400, detail="The model has no bus to anchor the conversion on.")
+    warnings: list[str] = []
     try:
         fragment = conversions.build_conversion_fragment(
             template, anchor_bus=anchor, p_nom=req.pNom, extendable=req.extendable, name=req.name, model=model,
-            discount_rate=req.discountRate,
+            discount_rate=req.discountRate, warnings=warnings,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    out: dict[str, Any] = {"fragment": fragment, "anchorBus": anchor, "applied": False}
+    out: dict[str, Any] = {"fragment": fragment, "anchorBus": anchor, "warnings": warnings, "applied": False}
     if req.apply:
         if req.model is not None:
             raise HTTPException(status_code=400, detail="`apply` works on the session model, not an inline one.")
