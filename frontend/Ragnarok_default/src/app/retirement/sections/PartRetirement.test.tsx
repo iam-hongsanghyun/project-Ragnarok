@@ -2,8 +2,8 @@ import React, { act, useState } from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { mount, type Mounted } from 'app/testing/dom';
 import { RetirementConfig } from 'app/types';
-import { GenerationRetirement } from 'generation/retirement/GenerationRetirement';
-import { StorageRetirement } from 'storage/retirement/StorageRetirement';
+import { GenerationRetirement } from 'component/generation/retirement/GenerationRetirement';
+import { StorageRetirement } from 'component/storage/retirement/StorageRetirement';
 
 let host: HTMLElement;
 let mounted: Mounted;

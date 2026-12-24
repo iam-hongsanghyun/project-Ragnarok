@@ -4,10 +4,10 @@ import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { mount, settle, stubFetch, type Mounted } from 'app/testing/dom';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { isView, type FunctionMenu, type MenuItem } from 'app/shell/tabs/types';
-import { menu as network } from 'network/expansion/menu';
-import { menu as generation } from 'generation/expansion/menu';
-import { menu as renewables } from 'renewables/expansion/menu';
-import { menu as storage } from 'storage/expansion/menu';
+import { menu as network } from 'component/network/expansion/menu';
+import { menu as generation } from 'component/generation/expansion/menu';
+import { menu as renewables } from 'component/renewables/expansion/menu';
+import { menu as storage } from 'component/storage/expansion/menu';
 
 let view: Mounted;
 beforeEach(() => localStorage.clear());

@@ -53,7 +53,7 @@ Contents:
 ## 2. Target tree
 
 The parts are folders beside `app/`, directly in `src/`. In `backend/` a part that shares a menu with others stands in the folder of that menu
-(since 2026-12-25: `component/`, `market/`, `results/`, and `file/` for `files`); its name does not change. So `backend/app/` **is** the agreed `app/`, and
+(since 2026-12-25: `component/`, `market/`, `results/`, and `file/` for `files`); its name does not change. The screen has the same folders of the menu. So `backend/app/` **is** the agreed `app/`, and
 `backend.app.main:app` keeps its address (see [Not sure 1](#6-not-sure)).
 
 ### Backend
@@ -81,11 +81,13 @@ backend/
   model/                  only what a run needs
     editor/piecewise/     piecewise and quadratic cost and efficiency curves
     build/                snap to buses, conversion templates, merge of two networks
-    composites/           Model / All composites: the composite builder without a filter (screen only)
     time/                 snapshots, time units, weightings, samples, temporal clustering
     check/                model check, repairs, topology analysis
   file/                   files a model comes from and goes to
     files/                project_file/ (open, save, template, examples), pypsa_io/ (PyPSA, MATPOWER, pandapower)
+    log/                  File / Log: the log of every part and the journal on one page (screen only)
+  component/              beside its parts
+    composites/           Component / All composites: the composite builder without a filter (screen only)
   component/network/
     reduction/            clustering, slice
     line_rating/          seasonal line rating
@@ -187,12 +189,33 @@ The area register in `mcp/catalogue.py` can then follow the same parts; its orde
 
 ## 3. The menu bar
 
-One entry for each part, in this order: **Model, Network, Generation, Renewables, Storage, Demand, Market, Policy, Structure, Run, Results,
-Analysis**; then **Tools**; at the right **Training, Plugins, Settings**. The entries below a part are its sub-functions.
+Three levels since 2026-12-25: group, part, function. The folders of `src/` are the same three levels.
+
+| Group | Part | Functions |
+|---|---|---|
+| **File** | | Files, Log |
+| **Model** | | Build, Check, Editor, Time |
+| **Component** | Network | Reduction, Line rating, Security, Outages, Expansion |
+| | Generation | Plants, Outages, Retirement, Expansion |
+| | Renewables | Siting, Outages, Retirement, Expansion |
+| | Storage | Plants, Outages, Retirement, Expansion |
+| | Demand | Forecast, Flexible demand, EV, Power-to-X |
+| | | All composites |
+| **Market** | Market | Fuel, Rules, Companies, Reserves, Capacity, Contracts |
+| | Policy | Carbon, Limits, Support, Constraints |
+| | Structure | Horizon, Stages, Day-ahead |
+| **Tools** | | Data, Forge, Master model |
+| **Run** | | Queue, Scenarios |
+| **Results** | Results | History, Analytics, Reporting |
+| | Analysis | Reliability, Prices, Company, Bidding, Contracts, Climate risk |
+
+At the right: **Training, Plugins, Settings**. File, Model, Tools and Run have no parts, so they open their functions directly.
+The id of a function stays `<part>/<function>`, because saved projects hold it (`ui:menu:policy/carbon`, tab `policy/carbon`); its folder is a field of its own in `menu.tsx`.
+In the tables below, "Policy / Carbon" names the part and the function, without the group.
 
 Done with item 10. Every function folder of the screen has a `menu.tsx` that states its entry: name, hint, icon and items. An item is a whole view
-or a section. `app/shell/tabs/registry.ts` lists the menus, `parts.ts` holds the order and the names of the parts and nothing else.
-`registry.menu.test.ts` compares the list with the folders in both directions, so the menu and the folders cannot differ.
+or a section. `app/shell/tabs/registry.ts` lists the menus, `parts.ts` holds the order and the names of the groups and parts and nothing else.
+`registry.menu.test.ts` compares the list with the folders on all three levels and in both directions, so the menu and the folders cannot differ.
 `app/shell/FunctionPage.tsx` draws a function: its items beside the open one, or above it when one of them is a whole view.
 
 Old tabs and old section keys are known by one file, `app/shell/tabs/savedPlace.ts`: it is asked for every tab that comes from a saved project, a
@@ -204,9 +227,10 @@ Functions without an old view or section of their own, and what they show:
 
 | Function | Shows |
 |---|---|
-| Model / All composites | every composite plant, whichever part it belongs to |
+| Component / All composites | every composite plant, whichever part it belongs to |
 | Generation, Renewables, Storage / Expansion | the assets that may grow, the room left, the growth limits of the carriers (before in Standard Constraints) and the limits on new capacity (before on the LT tab of Stages); Network / Expansion has the same beside the iterative solve |
-| Model / Files | the file toolbar, which the Editor also keeps |
+| File / Files | the file toolbar, which the Editor also keeps |
+| File / Log | what is applied to each part, with a filter by part, and the journal of every edit (also in History). Until 2026-12-25 each part had a Log page: its tab `<part>/log` opens File / Log with the part chosen |
 | Model / Check | Clean placeholder bounds. The findings stay where they were: Tools / Data and Forge, and Validation in Analytics |
 | Network, Generation, Renewables, Storage / Outages | outages and maintenance of the assets of the part (new with item 8); Generation has Relax maintenance too, before in the Solver section |
 | Market / Rules, Companies, Contracts; Policy / Support | the cards of the Actor market about them; the stage tabs name them with a button |
@@ -214,7 +238,7 @@ Functions without an old view or section of their own, and what they show:
 | Run / Queue | the queue, before a tab of History, and the solver settings |
 | Tools / Master model | opens the dialog; the button in the top bar stays |
 
-A function of several parts opens the screen of the part it is under: Plants, Outages, Retirement and Expansion show that part's assets only. Model / All composites is the composite builder without
+A function of several parts opens the screen of the part it is under: Plants, Outages, Retirement and Expansion show that part's assets only. Component / All composites is the composite builder without
 a filter; a plant from a file has no type and is shown only there.
 
 ### Views
@@ -224,7 +248,7 @@ a filter; a plant from a file has no type and is shown only there.
 | `Data` | Model | Tools / Data |
 | `Build` | Model | Model / Build |
 | `Model` | Model | Model / Editor |
-| `Composites` | Model | Model / All composites; Generation / Plants, Storage / Plants and Demand / Power-to-X show their own plant types under tab ids of their own |
+| `Composites` | Model | Component / All composites; Generation / Plants, Storage / Plants and Demand / Power-to-X show their own plant types under tab ids of their own |
 | `Forge` | Model | Tools / Forge keeps Round, Adjust values and Capacity target; the other 15 tools are below |
 | `Market` (Market & Policy) | Setup | ended as a view; the id opens the section that was open, else Market / Fuel |
 | `ControlPanel` | Setup | Policy / Constraints |

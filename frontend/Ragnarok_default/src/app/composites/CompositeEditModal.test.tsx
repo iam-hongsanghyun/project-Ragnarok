@@ -13,7 +13,7 @@ import { CompositeEditModal } from './CompositeEditModal';
 import { button, click, mount, settle, type Mounted } from 'app/testing/dom';
 
 jest.mock('app/composites/api');
-jest.mock('demand/p2x/api');
+jest.mock('component/demand/p2x/api');
 const mockTypes = jest.mocked(fetchPlantTypes);
 const mockEdit = jest.mocked(previewPlantEdit);
 

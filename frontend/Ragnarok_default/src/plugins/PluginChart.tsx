@@ -1,8 +1,8 @@
 import React from 'react';
 import { ChartMode, PluginChartSpec } from 'app/types';
 import { chartSpecToDonut, chartSpecToRows, chartSpecToSeries } from 'plugins/logic/chartSpec';
-import { InteractiveTimeSeriesCard } from 'results/analytics/cards/InteractiveTimeSeriesCard';
-import { DonutChart } from 'results/analytics/cards/DonutChart';
+import { InteractiveTimeSeriesCard } from 'results/results/analytics/cards/InteractiveTimeSeriesCard';
+import { DonutChart } from 'results/results/analytics/cards/DonutChart';
 import { PluginMap } from './PluginMap';
 
 /**

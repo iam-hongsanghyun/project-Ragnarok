@@ -1,5 +1,6 @@
 /** Projects, links and hosts keep the tab ids and section ids of the old menu: each still opens what it named. */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { LOG_PARTS } from 'app/log/parts';
 import { isView } from './types';
 import { FUNCTIONS, functionOfTab, placeOf } from './registry';
 import { isKnownTab, NAVIGABLE_TABS, placeOfFunction, savedPlace } from './savedPlace';
@@ -97,6 +98,22 @@ describe('the old tabs', () => {
     expect(savedPlace('Forge')).toEqual({ tab: 'Forge', set: [] });
     expect(savedPlace('Settings')).toEqual({ tab: 'Settings', set: [] });
     expect(savedPlace('someModule')).toEqual({ tab: 'someModule', set: [] });
+  });
+});
+
+describe('the Log page a part had', () => {
+  const parts = ['model', 'network', 'generation', 'renewables', 'storage', 'demand', 'policy'];
+  it.each(parts)('of %s opens File, Log with that part chosen, in any case', (part) => {
+    for (const typed of [`${part}/log`, `${part}/LOG`]) {
+      expect(savedPlace(typed)).toEqual({ tab: 'file/log', set: [['ui:log:part', part]] });
+    }
+    expect(NAVIGABLE_TABS).toContain(`${part}/log`);
+    expect(functionOfTab('file/log')?.folder).toBe('file/log');
+  });
+  it('is no more once File, Log is open', () => {
+    expect(savedPlace('file/log')).toEqual({ tab: 'file/log', set: [] });
+    expect(FUNCTIONS.filter((f) => f.folder.endsWith('/log')).map((f) => f.id)).toEqual(['file/log']);
+    expect(LOG_PARTS.map((p) => p.id)).toEqual(parts);
   });
 });
 

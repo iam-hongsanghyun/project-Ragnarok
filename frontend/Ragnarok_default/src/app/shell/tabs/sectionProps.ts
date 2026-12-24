@@ -40,9 +40,9 @@ import type { BatchMode } from 'run/scenarios/ScenarioDiffTable';
 import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 import type { Limits } from 'app/project_settings/logic/limits';
 import type { ForgeViewProps } from 'tools/forge/ForgeView';
-import type { MarketSimViewProps } from 'structure/stages/market_clock/MarketSimView';
+import type { MarketSimViewProps } from 'market/structure/stages/market_clock/MarketSimView';
 import type { QueueViewProps } from 'run/queue/QueueView';
-import type { FileToolbarProps } from 'model/files/project_file/FileToolbar';
+import type { FileToolbarProps } from 'file/files/project_file/FileToolbar';
 import type { ExternalModulesApi } from './external/useExternalModules';
 
 export interface SectionProps {

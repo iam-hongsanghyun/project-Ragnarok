@@ -128,7 +128,7 @@ def test_the_list_is_whole() -> None:
 
 def test_the_screen_holds_no_list_of_its_own() -> None:
     names = [n for n in listed.entries() if "_" in n]
-    for file in (REPO_ROOT / "frontend/Ragnarok_default/src/policy/support/market_policies").glob("*.ts*"):
+    for file in (REPO_ROOT / "frontend/Ragnarok_default/src/market/policy/support/market_policies").glob("*.ts*"):
         if ".test." not in file.name:
             text = file.read_text(encoding="utf-8")
             assert not [n for n in names if n in text], file.name
@@ -671,7 +671,7 @@ def test_the_sheet_has_the_column() -> None:
 
 # ── what the tests of the card are given ──────────────────────────────────────
 
-CARD = REPO_ROOT / "frontend/Ragnarok_default/src/policy/support/market_policies/policies.fixture.json"
+CARD = REPO_ROOT / "frontend/Ragnarok_default/src/market/policy/support/market_policies/policies.fixture.json"
 
 
 def card_example() -> dict[str, Any]:

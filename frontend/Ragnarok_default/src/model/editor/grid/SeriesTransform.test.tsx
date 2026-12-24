@@ -4,7 +4,7 @@ import { afterEach, expect, it, jest } from '@jest/globals';
 import { DialogProvider } from 'app/components/Dialog';
 import { button, click, mount, settle, stubFetch, type Mounted } from 'app/testing/dom';
 import type { WorkbookModel } from 'app/types';
-import { SeasonalRatingPanel, type SeasonalRatingOptions } from 'network/line_rating/SeasonalRatingPanel';
+import { SeasonalRatingPanel, type SeasonalRatingOptions } from 'component/network/line_rating/SeasonalRatingPanel';
 import { TablesPane } from './TablesPane';
 
 jest.mock('./InputAnalyser', () => ({ InputAnalyser: () => null })); // its charts are ES modules, which jest does not read

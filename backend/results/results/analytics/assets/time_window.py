@@ -1,7 +1,7 @@
 """Part of a run's time axis: calendar buckets and the hours each snapshot stands for.
 
 The server twin of ``getTimeBucket`` / ``aggregateMetricRows`` in the screen's
-``results/analytics/logic/analytics.ts``. The pivot table and the chart metrics share it, so both
+``results/results/analytics/logic/analytics.ts``. The pivot table and the chart metrics share it, so both
 integrate over time the same way.
 """
 from __future__ import annotations

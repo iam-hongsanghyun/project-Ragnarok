@@ -3,9 +3,9 @@ import { DEFAULT_SESSION_ID, putStaticModel } from 'app/session/api/session';
 import { flushAppState } from 'app/project_settings/logic/appState';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import type { AppSettings } from 'app/project_settings/logic/types';
-import { generatorCarriers, sameConstraintSet, unresolvedCarrierConstraints } from 'policy/constraints/logic/custom';
-import { dslRunProblem, dslToSpecs } from 'policy/constraints/logic/dsl';
-import type { ShownRun } from 'results/analytics/useShownRun';
+import { generatorCarriers, sameConstraintSet, unresolvedCarrierConstraints } from 'market/policy/constraints/logic/custom';
+import { dslRunProblem, dslToSpecs } from 'market/policy/constraints/logic/dsl';
+import type { ShownRun } from 'results/results/analytics/useShownRun';
 import { exportAndDownloadLp } from 'run/queue/options/api/optimise';
 import { buildRunPayload } from 'run/scenarios/logic/buildRunPayload';
 import type { RunControls } from 'run/scenarios/useRunControls';
@@ -67,7 +67,7 @@ export function useRunSubmit({
       .filter((s): s is ScenarioPreset => !!s);
     if (presets.length === 0) return;
     // A scenario run takes its constraints from each SAVED preset, never from
-    // the live table — so edits made in Policy → Constraints that were not saved back
+    // the live table — so edits made in Market → Policy → Constraints that were not saved back
     // into the active scenario would be dropped without a trace (the run's
     // narrative would simply not mention them). Refuse rather than solve a
     // scenario the user did not configure. The DSL box IS read live below, which
@@ -208,7 +208,7 @@ export function useRunSubmit({
         + (known.length > 0
           ? `This model's generator carriers are: ${known.join(', ')}. `
           : 'This model has no generator carriers. ')
-        + 'Fix or disable them in Policy → Constraints → Standard Constraints.',
+        + 'Fix or disable them in Market → Policy → Constraints → Standard Constraints.',
         'error',
       );
       return;

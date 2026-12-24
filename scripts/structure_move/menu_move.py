@@ -5,7 +5,7 @@
     python scripts/structure_move/menu_move.py          # shows what would change
     python scripts/structure_move/menu_move.py --apply  # moves, rewrites and stages
 
-Names in ``hook_registry/table.py`` stay; only the places behind them change. The screen is not moved, so ``frontend/`` is left alone. One run only:
+Names in ``hook_registry/table.py`` stay; only the places behind them change. The screen has a script of its own, ``screen_move.py``, so ``frontend/`` is left alone. One run only:
 an old folder and a new one can have the same name (``market``), so a second run would move again; the script stops when a new folder is there.
 """
 from __future__ import annotations

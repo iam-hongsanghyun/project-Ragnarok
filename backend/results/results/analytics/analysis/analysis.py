@@ -98,7 +98,7 @@ def load_analysis(
 
 
 def select_generator_energy(entries: list[Row] | None, period: int | None) -> list[Row]:
-    """One family of ``generatorEnergy`` entries (``results/analytics/logic/analytics.ts``): the period's own
+    """One family of ``generatorEnergy`` entries (``results/results/analytics/logic/analytics.ts``): the period's own
     rows when present, else the period-less whole-horizon rows (mixing them double counts)."""
     entries = entries or []
 

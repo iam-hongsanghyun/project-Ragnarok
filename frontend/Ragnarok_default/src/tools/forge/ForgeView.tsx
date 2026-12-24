@@ -24,7 +24,7 @@ import { CostCurvePanel } from 'model/editor/piecewise/CostCurvePanel';
 import { CapacityTargetPanel, type ScaleCarrierCapacityResult } from './CapacityTargetPanel';
 import { PlaceholderBoundsPanel } from 'model/check/PlaceholderBoundsPanel';
 import { ModelCheckPanel } from 'model/check/ModelCheckPanel';
-import { NetworkToolsView, type NetworkToolProps } from 'network/reduction/NetworkToolsView';
+import { NetworkToolsView, type NetworkToolProps } from 'component/network/reduction/NetworkToolsView';
 import { isNetworkTool, OP_GROUPS, OPERATIONS, type Operation } from './operations';
 import { MOVED_TOOLS } from 'app/shell/tabs/movedTools';
 import { AdjustQueryPanel } from './AdjustQueryPanel';

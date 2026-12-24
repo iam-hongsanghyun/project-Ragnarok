@@ -97,7 +97,7 @@ automatic documentation page loads, the backend is ready.
 The top bar runs the full width of the window.
 
 - **Ragnarok** (left): back to the Welcome page.
-- **Model** to **Tools**: one menu for each part of a power system and of the work on it, in the order of use.
+- **File** to **Results**: seven menus, in the order of use.
 - **File name** (right): opens a small menu with **Clear** (discards the loaded model, keeps the settings) and
   **Clear cache** (also wipes the saved settings and reloads). Both ask first.
 - Snapshot count and status message. The status reads "Ready. Open a workbook or import a project." when no model
@@ -107,30 +107,33 @@ The top bar runs the full width of the window.
 
 ### The menus
 
-Click a part to open its menu, then a function. With a menu open, moving the pointer to another part opens that one; a
-click elsewhere or Escape closes it. The function you are in stands beside the name of its part, for example
-"Policy: Carbon". The arrow keys and Enter work too. A function with several items lists them at the side of the page or
+Click a menu, then a function. In **Component**, **Market** and **Results** the parts come first: click one to unfold its functions. With a menu open, moving the pointer to another menu opens that one; a
+click elsewhere or Escape closes it. The function you are in stands beside the name of its menu, for example
+"Market: Policy → Carbon". The arrow keys and Enter work too. A function with several items lists them at the side of the page or
 above it, and opens the one that was open last.
 
-| Part | Functions |
-|---|---|
-| Model | Build (step-by-step wizard on a map, snap to buses, merge a network), Editor (spreadsheets, cost curves), All composites (plants of every kind), Time (snapshot window, temporal clustering, written samples), Files (open, save, import, export), Check |
-| Network | Reduction (cluster, slice), Line rating (seasonal), Security (power flow, N-1, SCLOPF), Outages, Expansion (lines that may grow, iterative solve) |
-| Generation | Plants (composites, ramp limits, co-firing), Outages (rates, maintenance and its dates, relax maintenance), Retirement, Expansion |
-| Renewables | Siting (sites, screening, profiles), Outages (maintenance), Retirement, Expansion |
-| Storage | Plants (composites, hydro inflow), Outages, Retirement, Expansion |
-| Demand | Forecast, Flexible (demand response, value of flexibility), EV, Power-to-X |
-| Market | Fuel, Rules, Companies, Reserves, Capacity, Contracts |
-| Policy | Carbon (price, SOx, NOx and dust), Limits (annual budgets), Support, Constraints (standard, advanced, Control Panel) |
-| Structure | Horizon (window, multi-year, rolling, stochastic, risk, near-optimal), Stages (Chain, Actor market), Day-ahead |
-| Run | Scenarios, Queue (with the solver settings) |
-| Results | History, Analytics (dashboard, validation, comparison), Reporting (printable reports) |
-| Analysis | Reliability, Prices, Company, Bidding, Contracts, Climate risk |
-| Tools | Data (import), Forge (bulk changes of numbers), Master model |
+| Menu | Part | Functions |
+|---|---|---|
+| File | | Files (open, save, import, export), Log (what is applied to each part, and every edit) |
+| Model | | Build (step-by-step wizard on a map, snap to buses, merge a network), Check, Editor (spreadsheets, cost curves), Time (snapshot window, temporal clustering, written samples) |
+| Component | Network | Reduction (cluster, slice), Line rating (seasonal), Security (power flow, N-1, SCLOPF), Outages, Expansion (lines that may grow, iterative solve) |
+| | Generation | Plants (composites, ramp limits, co-firing), Outages (rates, maintenance and its dates, relax maintenance), Retirement, Expansion |
+| | Renewables | Siting (sites, screening, profiles), Outages (maintenance), Retirement, Expansion |
+| | Storage | Plants (composites, hydro inflow), Outages, Retirement, Expansion |
+| | Demand | Forecast, Flexible (demand response, value of flexibility), EV, Power-to-X |
+| | | All composites (plants of every kind) |
+| Market | Market | Fuel, Rules, Companies, Reserves, Capacity, Contracts |
+| | Policy | Carbon (price, SOx, NOx and dust), Limits (annual budgets), Support, Constraints (standard, advanced, Control Panel) |
+| | Structure | Horizon (window, multi-year, rolling, stochastic, risk, near-optimal), Stages (Chain, Actor market), Day-ahead |
+| Tools | | Data (import), Forge (bulk changes of numbers), Master model |
+| Run | | Queue (with the solver settings), Scenarios |
+| Results | Results | History, Analytics (dashboard, validation, comparison), Reporting (printable reports) |
+| | Analysis | Reliability, Prices, Company, Bidding, Contracts, Climate risk |
 
-Outages, Retirement, Expansion and the composites stand under each part with the assets of that part only. **Model > All composites** shows every composite plant, also one from a file that has no type.
+Outages, Retirement, Expansion and the composites stand under each part with the assets of that part only. **Component > All composites** shows every composite plant, also one from a file that has no type.
 Expansion also holds the growth limits of the carriers (new MW per investment period) and the limits on new capacity of the actor market, with the part each carrier belongs to. A carrier that no asset has is shown under each part.
-A project or a link from before the menus followed the parts opens the same page at its new place.
+**File > Log** shows what is applied to each part, and every edit. The buttons at the top choose one part, or the edits alone; a project saved on the Log of a part opens there with that part chosen.
+A project or a link from an older menu opens the same page at its new place.
 **Settings** holds the settings of the app itself: API keys, appearance, project defaults, limits and sessions.
 Every function is always in its menu. A tab module you install under **Plugins > External modules** appears in the part it names, otherwise under **Tools**.
 
@@ -320,7 +323,7 @@ The wizard has the following steps:
 
 Each step shows a table editor scoped to that step's sheet on the left and an
 issue detail pane on the right. The **Constraints** step is a read-only summary of the
-`global_constraints` sheet; its button opens **Policy > Constraints > Standard Constraints**, where the table is edited.
+`global_constraints` sheet; its button opens **Market > Policy > Constraints > Standard Constraints**, where the table is edited.
 
 #### Time units (ramps and minimum times)
 
@@ -598,14 +601,14 @@ Rolling horizon cannot be combined with stochastic mode or SCLOPF.
 
 #### Operating reserve by region
 
-*Market → Reserves → Operating reserve*. *Requirement for* is the whole system, or each region of a column of the buses sheet. By region, a table lists the regions: a blank field has the value of
+*Market → Market → Reserves → Operating reserve*. *Requirement for* is the whole system, or each region of a column of the buses sheet. By region, a table lists the regions: a blank field has the value of
 the product, and *None* is a region without a requirement. *Add sharing* states how many MW for a region may be held in another one, or in all others together; without a row a region holds
 all of its own. The lines between the regions are not checked, so state what they allow. Further products have the same choice. The result shows for each region the requirement, what is held
 there, what comes from other regions, what is missing, the price and the income of the units.
 
 #### Day-ahead and real time
 
-*Structure → Day-ahead → Day-ahead and real time*. Needs rolling horizon: each window (for example 24 hours) is one day-ahead decision.
+*Market → Structure → Day-ahead → Day-ahead and real time*. Needs rolling horizon: each window (for example 24 hours) is one day-ahead decision.
 
 1. Day-ahead solves the window with the **forecast** of load, wind and solar. It fixes which slow units are on.
 2. Real time solves the same hours again, one interval after the other, with the **actual** values, which are those of the model. Slow units keep their state; output, storage and
@@ -718,7 +721,7 @@ comparison existed have no table of plans.
 
 #### Economic retirement
 
-*Generation, Renewables or Storage → Retirement*. Each shows its own units and may state its own values; the common values, for all three, are at the foot of each. The run chooses how much of an existing unit is kept, between 0 and today's `p_nom`. It works in a single run and in a chain with LT.
+*Component → Generation, Renewables or Storage → Retirement*. Each shows its own units and may state its own values; the common values, for all three, are at the foot of each. The run chooses how much of an existing unit is kept, between 0 and today's `p_nom`. It works in a single run and in a chain with LT.
 
 1. Give each unit its yearly fixed cost of staying open in the column `fom_cost` (currency per MW and year; the older `retirement_fixed_cost` is read where that is blank or 0). A unit without it cannot retire.
 2. Say which units may retire: all with a stated cost, by rule (sheet, column, values), or one by one with the column `can_retire` (true or false).
@@ -728,7 +731,7 @@ The investment of the past is not in the cost. The answer is for the modelled pe
 
 #### Capacity market
 
-*Market → Capacity → Capacity market*. Units also earn money for capacity, which decides with energy which ones stay and which are built.
+*Market → Market → Capacity → Capacity market*. Units also earn money for capacity, which decides with energy which ones stay and which are built.
 
 - **Requirement with a price**: the credited capacity of all units must reach the highest load + a margin, a number of MW, or what the reliability target of the chain asks for. The
   price is what one more MW would cost. *Price of missing capacity* is the highest price; blank = none may be missing.
@@ -808,7 +811,7 @@ override rows (`carriers.fuel_price`, see Stochastic above). The results then sh
 and LCOE), `fuelCosts.expected` (probability-weighted means) and, as the main rows, the highest-probability scenario, named in
 `representativeScenario`. The preview shows each scenario's mean marginal cost.
 
-**Policy > Carbon > Carbon price > Fuel costs > Preview fuel costs** lists, per unit, the marginal cost the run would send and its
+**Market > Policy > Carbon > Carbon price > Fuel costs > Preview fuel costs** lists, per unit, the marginal cost the run would send and its
 fuel / VOM / carbon split per MWh, without solving. The run's **fuelCosts** result adds dispatch-weighted components and each
 unit's levelised cost over the horizon: (capex + fixed O&M from PyPSA's statistics + fuel + VOM + carbon) / generation; a unit
 that did not generate has none.
@@ -1065,13 +1068,13 @@ network interruption retries polling silently and does not kill the solve. If th
 backend restarts during a solve, Ragnarok reports "Run disconnected — server
 restarted" and you must run again.
 
-When the solve completes, open **Results > Analytics**.
+When the solve completes, open **Results > Results > Analytics**.
 
 ---
 
 ## 7. Analytics view
 
-Open **Results > Analytics** after a run. The Analytics view has four
+Open **Results > Results > Analytics** after a run. The Analytics view has four
 sub-tabs across the top: **Validation**, **Result**, **Analytics**, and
 **Comparison**. A run history rail occupies the right side of the view.
 
@@ -1125,7 +1128,7 @@ Two cards appear when the run has the thing they read:
   whole-run figure), generation, total cost (each period carries its objective weight), emissions (each carries its Years
   weight), average price and peak load. The periods add up to the whole-run row for cost, emissions and generation. Every figure is
   the server's: the same numbers as the KPI strip with the period selector on each period in turn.
-- **Annual budgets (budget, achieved, dual)** (a run that applied budgets from **Policy > Limits > Annual budgets**). Per budget:
+- **Annual budgets (budget, achieved, dual)** (a run that applied budgets from **Market > Policy > Limits > Annual budgets**). Per budget:
   the per-year figure, the horizon total written into PyPSA, the **achieved** value read back from the solved network (a generator's
   energy for an `e_sum`, the constraint's left-hand side for a CO2 cap; *not reported* for other constraint types), whether it is
   *Binding* or *Slack*, and the **dual** of a GlobalConstraint (its price per tonne; negative on a cap, zero when slack). PyPSA stores
@@ -1416,7 +1419,7 @@ typically organized into tabs such as **Description**, **Input**, and **Output**
   an importer's "Send model to Ragnarok" button).
 - A plugin can replace the entire workbook model, merge additional sheets, or
   append custom DSL constraint lines. Constraints contributed by a plugin appear
-  in **Policy > Constraints > Advanced Constraints** and are applied on the next **Run**.
+  in **Market > Policy > Constraints > Advanced Constraints** and are applied on the next **Run**.
 - After a solve, the plugin's **Output** tab may display post-solve analysis
   rendered by the plugin's `analyze(result, config)` hook.
 
@@ -1526,7 +1529,7 @@ Combining incompatible modes returns a 400 error from the backend.
 | Maintenance scheduling | Yes | Generator / link / process attributes; Maintenance schedule card; Force-LP does not relax it |
 | Phase-shifting transformers | Yes | Transformer attributes; Phase shifters card; the power-flow study ignores the angles |
 | Temporal clustering | Yes | Model → Time → Temporal clustering |
-| Power-flow study (LPF / AC PF) | Yes | Network → Security → Power flow; no optimisation |
+| Power-flow study (LPF / AC PF) | Yes | Component → Network → Security → Power flow; no optimisation |
 | CVaR risk aversion | No | API and MCP only (`options.riskPreference`) |
 | Iterative transmission expansion | No | API and MCP only (`options.iterativeExpansion`) |
 | MATPOWER / pandapower import | No | API and MCP only |
@@ -1549,7 +1552,7 @@ Combining incompatible modes returns a 400 error from the backend.
 
 ### Current limitations
 
-**Power flow is a study mode, not a workflow.** Network → Security → Power flow runs PyPSA's linear or AC
+**Power flow is a study mode, not a workflow.** Component → Network → Security → Power flow runs PyPSA's linear or AC
 power flow on the model. It does not optimise, and there is no separate power-flow view.
 
 **HiGHS by default.** Other solvers appear in Run → Queue → Solver → Advanced only when they are
@@ -1670,7 +1673,7 @@ The job was lost.
 validator (for example, a bus name referenced in a generator that does not exist
 in the buses sheet).
 
-**Fix**: Open **Results > Analytics**, then the **Validation** sub-tab. Review
+**Fix**: Open **Results > Results > Analytics**, then the **Validation** sub-tab. Review
 the listed issues. Click any issue row to navigate to the relevant sheet and row
 in the Model view.
 
@@ -1780,7 +1783,7 @@ Screening only analyses. **Open in Siting** hands the sites you tick to the firs
 
 ### 14.1 Screening
 
-Open **Renewables > Siting** and choose **Screening**. It answers: which sites (or regions) repeat each other (redundant), which
+Open **Component > Renewables > Siting** and choose **Screening**. It answers: which sites (or regions) repeat each other (redundant), which
 complement each other, whether spreading across regions buys diversification, and what portfolio is steadiest. It
 uses only the series you upload; nothing touches the model until you add sites.
 
@@ -1878,7 +1881,7 @@ Nothing is in the model until you add it in Siting.
 
 ### 14.2 Potential to plants
 
-Open **Renewables > Siting**. Ragnarok does not work out a potential itself: it has no land cover, slope or
+Open **Component > Renewables > Siting**. Ragnarok does not work out a potential itself: it has no land cover, slope or
 exclusion data. You bring the result of such an analysis, and Siting attaches it to your buses.
 
 **The files.** One upload can hold several files that belong together.
@@ -1983,9 +1986,9 @@ authored by `backend/scripts/make_examples.py`; regenerate one with
 
 A one-bus system over 2030, 2040 and 2050, each period one representative day (24 snapshots weighted 365) standing for a
 year. Existing coal retires through `build_year` + `lifetime`; wind, solar and a 4-hour battery are offered as one
-*vintage* per period at falling overnight cost; demand grows 20 % a decade. You set up **Structure > Horizon > Multi-year
+*vintage* per period at falling overnight cost; demand grows 20 % a decade. You set up **Market > Structure > Horizon > Multi-year
 planning** (objective weights 8.1078 / 4.9775 / 3.0558, Years 10), read the period selector in **Analytics > Result**, and
-then add a carbon-price schedule (**Policy > Carbon > Carbon price**) and a per-period CO2 cap (**Policy > Constraints > Standard Constraints**,
+then add a carbon-price schedule (**Market > Policy > Carbon > Carbon price**) and a per-period CO2 cap (**Market > Policy > Constraints > Standard Constraints**,
 one `global_constraints` row per period with `investment_period`).
 
 What it establishes, each pinned by a test:
@@ -2015,13 +2018,13 @@ A solar-heavy single bus over three summer days (the middle one overcast): 700 M
 - **Efficiency** — the round trip is the product of the two legs; typing a round-trip figure into both legs double-counts.
 - **Standing loss** — a per-hour fraction of the stock (`standing_loss` 0.01 is 21.4 % a day).
 - **State-of-charge edges** — non-cyclic with initial energy is free energy; short cyclic windows forbid carrying energy;
-  rolling horizon carries a soft **terminal state of charge** on its last window (default off; **Structure > Horizon > Rolling horizon >
+  rolling horizon carries a soft **terminal state of charge** on its last window (default off; **Market > Structure > Horizon > Rolling horizon >
   Terminal SOC target**, with its penalty beside it; `rollingConfig.terminalSoc` and `terminalSocPenalty` in the API/MCP).
-- **What a battery earns** — **Analysis > Company > ESS business case** is a price-taker sweep on the base run's prices
+- **What a battery earns** — **Results > Analysis > Company > ESS business case** is a price-taker sweep on the base run's prices
   (equivalent full cycles, throughput, average charge and discharge price, spread, NPV/IRR); inside the model the same
   battery earns less at the prices it makes and saves the system something in between. Storage energy-balance duals are in
   the run's output series `storage_units-mu_energy_balance`.
-- **Capacity value** — the 100 MW battery's ELCC (**Analysis > Reliability > ELCC**) rises with duration: 20.0 / 20.0 / 24.2 /
+- **Capacity value** — the 100 MW battery's ELCC (**Results > Analysis > Reliability > ELCC**) rises with duration: 20.0 / 20.0 / 24.2 /
   45.6 / 93.0 % at 1 / 2 / 4 / 6 / 8 hours.
 - **Sizing** — an extendable StorageUnit fixes energy = `p_nom` × `max_hours`; a Store with two Links sizes charging power,
   discharging power and energy separately. Changing `max_hours` without changing the cost (`overnight_cost`) changes the price of energy.

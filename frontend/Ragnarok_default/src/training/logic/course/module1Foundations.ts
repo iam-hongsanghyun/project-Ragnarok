@@ -267,7 +267,7 @@ export const MODULE_1_FOUNDATIONS: TutorialStep[] = [
       + 'deliberately building representative periods — the weight is what scales every energy and cost '
       + 'total in the answer, and it lives in the workbook, where you can see it.',
 
-      'Structure → Horizon → Simulation window narrows what actually gets solved without changing this '
+      'Market → Structure → Horizon → Simulation window narrows what actually gets solved without changing this '
       + 'sheet. Use it to make a first run fast, then widen it. Objective values from different windows '
       + 'are not comparable.',
     ],
@@ -744,7 +744,7 @@ export const MODULE_1_FOUNDATIONS: TutorialStep[] = [
       'If your number differs, the likeliest cause is the snapshot weight — each snapshot standing for '
       + 'more or fewer than one hour rescales the whole objective. The Run dialog\'s summary reports the '
       + 'resolution of the workbook; it should say 1h. If it does not, the weight checkbox in the snapshot builder '
-      + 'was unticked: Structure → Horizon → Simulation window → "Set weightings from timestamp spacing" (or ticking it and replacing the axis) puts it right.',
+      + 'was unticked: Market → Structure → Horizon → Simulation window → "Set weightings from timestamp spacing" (or ticking it and replacing the axis) puts it right.',
     ],
     spotlights: [
       {

@@ -4,6 +4,7 @@ import type { FunctionMenu } from 'app/shell/tabs/types';
 
 export const menu: FunctionMenu = {
   id: 'training',
+  folder: 'training',
   label: 'Training',
   hint: 'Guided step-by-step tutorials',
   icon: lineIcon(<>

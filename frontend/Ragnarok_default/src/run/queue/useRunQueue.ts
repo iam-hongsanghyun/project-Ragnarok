@@ -4,7 +4,7 @@ import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import type { AppSettings } from 'app/project_settings/logic/types';
 import type { RunControls } from 'run/scenarios/useRunControls';
-import type { StoredRuns } from 'results/history/useStoredRuns';
+import type { StoredRuns } from 'results/results/history/useStoredRuns';
 import { API_BASE } from 'app/constants';
 import { CustomConstraint, QueueJob, WorkspaceTab } from 'app/types';
 import { useToast } from 'app/components/Toast';

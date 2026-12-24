@@ -2,10 +2,10 @@
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { button, click, mount, setValue, settle, stubFetch, type Mounted } from 'app/testing/dom';
-import { NetworkOutages } from 'network/outages/NetworkOutages';
-import { GenerationOutages } from 'generation/outages/GenerationOutages';
-import { RenewablesOutages } from 'renewables/outages/RenewablesOutages';
-import { StorageOutages } from 'storage/outages/StorageOutages';
+import { NetworkOutages } from 'component/network/outages/NetworkOutages';
+import { GenerationOutages } from 'component/generation/outages/GenerationOutages';
+import { RenewablesOutages } from 'component/renewables/outages/RenewablesOutages';
+import { StorageOutages } from 'component/storage/outages/StorageOutages';
 
 const RATE = ['forced_outage_rate'];
 const asset = (component: string, name: string, columns: string[], fails: string) => ({ component, name, carrier: null, fails, columns, values: {}, schedule: [] });

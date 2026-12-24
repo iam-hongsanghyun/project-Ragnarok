@@ -10,7 +10,7 @@ import { parseSeries, rowNames, TableField, withTable, type TableRow } from './T
 import { button, click, mount, setValue, type Mounted } from 'app/testing/dom';
 
 jest.mock('app/composites/api');
-jest.mock('demand/p2x/api');
+jest.mock('component/demand/p2x/api');
 
 const col = (key: string, label: string, kind: PlantField['kind'], extra: Partial<PlantField> = {}): PlantField => ({ key, label, kind, default: null, advanced: false, ...extra });
 const field = col('dams', 'Dams', 'table', { columns: [

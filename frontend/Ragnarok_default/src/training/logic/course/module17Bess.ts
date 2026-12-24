@@ -70,7 +70,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
       + 'prices it is trading on.',
     ],
     explain: [
-      'Load the prebuilt model. Structure → Horizon → Simulation window should cover all 72 snapshots, and the '
+      'Load the prebuilt model. Market → Structure → Horizon → Simulation window should cover all 72 snapshots, and the '
       + 'resolution stays 1 h. Open Run and press Run model; one solve of a three-day LP is instant.',
 
       'Read it before changing anything. Total cost 997,894. The KPI strip\'s Min · Max price reads 0 · '
@@ -537,7 +537,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
     section: SECTION,
     title: 'Where the horizon starts and ends',
     tab: 'Analytics',
-    where: 'Build → Storage and Structure → Horizon → Simulation window',
+    where: 'Build → Storage and Market → Structure → Horizon → Simulation window',
     concept: [
       'Module 4 turned cyclic state of charge on because without it the battery starts the run full of '
       + 'energy nobody paid for. This is the quantity: with the battery non-cyclic and a starting charge of '
@@ -566,7 +566,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
       + '`state_of_charge_initial` to 200, then run: Total cost 857,518. Set the initial charge to 0 and run '
       + 'again: back to 872,718, the same as cyclic. Restore cyclic on and the initial charge to 0.',
 
-      'Then the short window. Structure → Horizon → Simulation window: set Start 0 and End 24 and run (day 1 only): '
+      'Then the short window. Market → Structure → Horizon → Simulation window: set Start 0 and End 24 and run (day 1 only): '
       + 'Total cost 271,976. Then Start 24, End 48: 326,985; then Start 48, End 72: 274,586. Their sum is 873,547. '
       + 'On the same windows with no battery the days cost 319,003, 357,278 and 321,613, so the battery saves '
       + '47,027, 30,293 and 47,027.',
@@ -605,14 +605,14 @@ export const MODULE_17_BESS: TutorialStep[] = [
           + '190 MWh x 80 = 15,200 — the reason cyclic is the safe default for a short model.',
       },
       {
-        field: 'Structure → Horizon → Simulation window → Start and End (day 1)',
+        field: 'Market → Structure → Horizon → Simulation window → Start and End (day 1)',
         label: 'one sunny day only',
         value: '0 and 24',
         why: 'Solves 24 snapshots with the battery closed on itself. Run again with 24 / 48 and 48 / 72 to see '
           + 'the three days one at a time; each saving is its own sample of what a day is worth.',
       },
       {
-        field: 'Structure → Horizon → Simulation window and storage_units (restore)',
+        field: 'Market → Structure → Horizon → Simulation window and storage_units (restore)',
         label: 'the full window and the cyclic battery, back',
         value: '0 and 72; cyclic true, initial 0',
         why: 'Returns the model to 872,718 over all 72 snapshots, the baseline for the remaining steps.',
@@ -643,7 +643,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
     section: SECTION,
     title: 'Rolling horizon and the terminal state of charge',
     tab: 'structure/horizon',
-    where: 'Structure → Horizon → Rolling horizon',
+    where: 'Market → Structure → Horizon → Rolling horizon',
     concept: [
       'Module 6 introduced rolling horizon: solve a window, carry its end state into the next, repeat. For '
       + 'storage this has a built-in weakness. Each window sees only itself, so it empties the battery by '
@@ -660,7 +660,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
 
       'It is a soft constraint and it is only on the LAST window. The earlier windows still empty the battery, '
       + 'and the target is the battery\'s state_of_charge_initial — a battery that starts empty has no target to '
-      + 'return to. The option is `rollingConfig.terminalSoc` (API, MCP and Structure → Horizon → Rolling horizon → Terminal '
+      + 'return to. The option is `rollingConfig.terminalSoc` (API, MCP and Market → Structure → Horizon → Rolling horizon → Terminal '
       + 'SOC target), it is OFF unless you turn it on, and the run notes declare it when it is on.',
 
       'The numbers show what it does. Three 24-hour windows over the battery, non-cyclic, starting with 200 '
@@ -670,7 +670,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
     ],
     explain: [
       'Build → Storage. Set `cyclic_state_of_charge` to false (or press "Make non-cyclic for rolling" in the '
-      + 'Rolling horizon section) and `state_of_charge_initial` to 200 in the form on the right. Structure → Horizon → Rolling horizon: turn it On. It arrives with 2 chunks and an overlap of 24 h, which is 2 windows of 60; set '
+      + 'Rolling horizon section) and `state_of_charge_initial` to 200 in the form on the right. Market → Structure → Horizon → Rolling horizon: turn it On. It arrives with 2 chunks and an overlap of 24 h, which is 2 windows of 60; set '
       + 'Overlap 0 first and then Chunks 3, and turn Terminal SOC target On. The summary line should read 3 '
       + 'windows, horizon 24h, step 24h, over 72 snapshots of 1h. Run.',
 
@@ -715,7 +715,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
           + 'option is silent. 200 MWh is half the battery.',
       },
       {
-        field: 'Structure → Horizon → Rolling horizon → Mode, Chunks, Overlap',
+        field: 'Market → Structure → Horizon → Rolling horizon → Mode, Chunks, Overlap',
         label: 'three non-overlapping windows, terminal target on',
         value: 'On, 3, 0, Terminal SOC On',
         why: 'Each window is 24 snapshots, one day. No overlap means no window sees any of the next, which is '
@@ -747,7 +747,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
     section: SECTION,
     title: 'Three answers to what a battery is worth',
     tab: 'analysis/company',
-    where: 'Analysis → Company → ESS business case, then Analytics',
+    where: 'Results → Analysis → Company → ESS business case, then Analytics',
     concept: [
       'The question has three honest answers and they are not the same number.',
 
@@ -774,8 +774,8 @@ export const MODULE_17_BESS: TutorialStep[] = [
       + 'multiplied up.',
     ],
     explain: [
-      'Structure → Horizon → Rolling horizon must be Off. For a clean base run set the battery\'s `p_nom` to 0 (or load '
-      + 'the prebuilt no-battery model) so the base prices are the no-battery ones. Then Analysis → Company → ESS '
+      'Market → Structure → Horizon → Rolling horizon must be Off. For a clean base run set the battery\'s `p_nom` to 0 (or load '
+      + 'the prebuilt no-battery model) so the base prices are the no-battery ones. Then Results → Analysis → Company → ESS '
       + 'business case.',
 
       'Switch the mode to Size sweep and set Capital cost (/MW/yr) 60000, Min size 50, Max size 200, Sweep '
@@ -826,14 +826,14 @@ export const MODULE_17_BESS: TutorialStep[] = [
           + 'battery. A 0 MW row is the same as no row. Put it back to 100 for the comparison run.',
       },
       {
-        field: 'Analysis → Company → ESS business case → Mode',
+        field: 'Results → Analysis → Company → ESS business case → Mode',
         label: 'switch the sweep on',
         value: 'Size sweep',
         why: 'Turns the study on. Disabled while rolling horizon, stochastic, SCLOPF, sampling, power flow or '
           + 'N-1 is on — these reshape the LP in ways the sweep cannot follow.',
       },
       {
-        field: 'Analysis → Company → ESS business case → Capital cost (/MW/yr), Min size, Max size, Sweep steps',
+        field: 'Results → Analysis → Company → ESS business case → Capital cost (/MW/yr), Min size, Max size, Sweep steps',
         label: 'cost and the sizes to try',
         value: '60000, 50, 200, 4',
         why: 'The capital cost is ANNUAL, per MW, on the same basis as everything in the model: 6,000,000 a year '
@@ -867,7 +867,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
     section: SECTION,
     title: 'Capacity value rises with duration',
     tab: 'analysis/reliability',
-    where: 'Analysis → Reliability → ELCC, then Analytics',
+    where: 'Results → Analysis → Reliability → ELCC, then Analytics',
     concept: [
       'Arbitrage is one revenue stream. The other is being there when the system is short. Module 12 measured '
       + 'it as ELCC — the firm MW that would make the system as reliable as the battery does — and found a '
@@ -893,7 +893,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
     ],
     explain: [
       'Restore the battery to 100 MW and 4 hours (cyclic on, initial 0, no standing loss, 0.95 each way) and '
-      + 'turn the ESS business case Off. Analysis → Reliability → ELCC / capacity credit: Mode On. The panel already holds '
+      + 'turn the ESS business case Off. Results → Analysis → Reliability → ELCC / capacity credit: Mode On. The panel already holds '
       + 'samples 200, seed 42, forced outage rate 5 and mean time to repair 48 — check them — and Carriers is blank, '
       + 'meaning every variable renewable and storage; type battery. Module 12 covers each setting.',
 
@@ -924,14 +924,14 @@ export const MODULE_17_BESS: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Analysis → Reliability → ELCC → Mode, samples, seed, forced outage rate, repair time',
+        field: 'Results → Analysis → Reliability → ELCC → Mode, samples, seed, forced outage rate, repair time',
         label: 'the reliability study',
         value: 'On, 200, 42, 5, 48',
         why: 'The same settings as module 12 so the numbers are comparable: 200 synthetic years, a fixed '
           + 'seed so a re-run repeats, 5% of the time broken and two days to fix.',
       },
       {
-        field: 'Analysis → Reliability → ELCC → Carriers',
+        field: 'Results → Analysis → Reliability → ELCC → Carriers',
         label: 'which carriers to evaluate',
         value: 'battery',
         why: 'The battery is the only thing whose duration changes between runs. Solar\'s ELCC is only 3.2% '

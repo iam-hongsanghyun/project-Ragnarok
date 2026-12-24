@@ -3,8 +3,8 @@ import React, { act } from 'react';
 import { afterEach, beforeEach, expect, it, jest } from '@jest/globals';
 import { mount, setValue, settle, stubFetch, type Mounted } from 'app/testing/dom';
 import type { WorkbookModel } from 'app/types';
-import { NetworkExpansion } from 'network/expansion/sections/NetworkExpansion';
-import { StorageExpansion } from 'storage/expansion/StorageExpansion';
+import { NetworkExpansion } from 'component/network/expansion/sections/NetworkExpansion';
+import { StorageExpansion } from 'component/storage/expansion/StorageExpansion';
 import type { ExpansionRoom } from '../api';
 import type { PartExpansionProps } from './PartExpansion';
 

@@ -8,7 +8,7 @@
  */
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import React, { useState } from 'react';
-import { defaultSamplingConfig, normalizeSamplingConfig } from 'structure/horizon/logic/sampling';
+import { defaultSamplingConfig, normalizeSamplingConfig } from 'market/structure/horizon/logic/sampling';
 import { postSample, type SampleResult } from 'model/time/api/sample';
 import type { SamplingConfig, WorkbookModel } from 'app/types';
 

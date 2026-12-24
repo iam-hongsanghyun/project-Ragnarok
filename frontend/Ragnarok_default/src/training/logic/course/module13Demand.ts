@@ -101,7 +101,7 @@ export const MODULE_13_DEMAND: TutorialStep[] = [
     section: SECTION,
     title: 'Scaling a profile is not forecasting it',
     tab: 'demand/forecast',
-    where: 'Demand → Forecast → Forecast to future year',
+    where: 'Component → Demand → Forecast → Forecast to future year',
     concept: [
       'The simplest projection applies one growth rate to every hour. At a compound rate g over n '
       + 'years, every value is multiplied by (1+g)^n — 2% a year for ten years is a factor of 1.219. '
@@ -144,26 +144,26 @@ export const MODULE_13_DEMAND: TutorialStep[] = [
         selector: '[data-settings-section="forge:forecast"]',
         title: 'Forecast to future year',
         tab: 'demand/forecast',
-        note: 'Demand → Forecast holds both ways to project demand: this one and the driver-based one. '
+        note: 'Component → Demand → Forecast holds both ways to project demand: this one and the driver-based one. '
           + 'Retarget, which only moves the dates, is under Model → Time.',
       },
     ],
     entries: [
       {
-        field: 'Demand → Forecast → Forecast to future year → From year',
+        field: 'Component → Demand → Forecast → Forecast to future year → From year',
         value: '2030',
         why: 'The year the current series represents. It comes from the snapshot timestamps rather than '
           + 'from anything you entered, and getting it wrong silently changes the number of compounding '
           + 'years.',
       },
       {
-        field: 'Demand → Forecast → Forecast to future year → To year',
+        field: 'Component → Demand → Forecast → Forecast to future year → To year',
         value: '2040',
         why: 'The target. Ten years of compounding at 2% is a factor of 1.219 — enough to matter and '
           + 'short enough to be a plausible planning horizon.',
       },
       {
-        field: 'Demand → Forecast → Forecast to future year → Demand growth (%/yr)',
+        field: 'Component → Demand → Forecast → Forecast to future year → Demand growth (%/yr)',
         value: '2.0',
         unit: 'per cent per year',
         why: 'The whole projection, in one number. Mature systems have run at well under 1% for decades '
@@ -171,7 +171,7 @@ export const MODULE_13_DEMAND: TutorialStep[] = [
           + 'which is module 9\'s argument applied to the most important input in the model.',
       },
       {
-        field: 'Demand → Forecast → Forecast to future year → Method',
+        field: 'Component → Demand → Forecast → Forecast to future year → Method',
         value: 'Compound (CAGR)',
         why: 'Compound growth on every hour. The fitted methods — Trend fit, ARIMA, Prophet — need three '
           + 'or more years of history and are the right choice when you have it.',
@@ -194,7 +194,7 @@ export const MODULE_13_DEMAND: TutorialStep[] = [
     section: SECTION,
     title: 'Project it, and check what moved',
     tab: 'demand/forecast',
-    where: 'Demand → Forecast → Forecast to future year, then the load duration curve',
+    where: 'Component → Demand → Forecast → Forecast to future year, then the load duration curve',
     concept: [
       'Applying 2% a year from 2030 to 2040 multiplies every hour by 1.219. Peak demand goes from 174.7 '
       + 'to 212.9 MW and annual energy from 1,030.5 to 1,256.2 GWh. Both grew by exactly the same '
@@ -219,7 +219,7 @@ export const MODULE_13_DEMAND: TutorialStep[] = [
       + 'transform as consequential as this one.',
     ],
     run: {
-      label: 'Demand → Forecast → Forecast to future year → Project to 2040',
+      label: 'Component → Demand → Forecast → Forecast to future year → Project to 2040',
       detail: ['A local transform on the session — no solve, effectively instant.'],
       expect: 'A growth factor of 1.219, a peak of 212.9 MW and 1,256.2 GWh, all dated 2040.',
     },
@@ -356,7 +356,7 @@ export const MODULE_13_DEMAND: TutorialStep[] = [
     section: SECTION,
     title: 'The other family: build the growth from what causes it',
     tab: 'demand/forecast',
-    where: 'Demand → Forecast → Driver-based demand forecast',
+    where: 'Component → Demand → Forecast → Driver-based demand forecast',
     concept: [
       'A driver-based forecast asks where the extra demand actually comes from and gives each source its '
       + 'own signature in time. Ragnarok splits it into two parts.',
@@ -376,7 +376,7 @@ export const MODULE_13_DEMAND: TutorialStep[] = [
       + 'measures what that difference is worth.',
     ],
     explain: [
-      'Reload the brownfield year, so the comparison is clean, and open Demand → Forecast → Driver-based '
+      'Reload the brownfield year, so the comparison is clean, and open Component → Demand → Forecast → Driver-based '
       + 'demand forecast instead of the plain one.',
 
       'Set it up as pure electrification: population growth 0, GDP growth 0, and the added energy '
@@ -403,32 +403,32 @@ export const MODULE_13_DEMAND: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Demand → Forecast → Driver-based demand forecast → Population %/yr',
+        field: 'Component → Demand → Forecast → Driver-based demand forecast → Population %/yr',
         value: '0',
         why: 'Zeroed deliberately. Macro growth scales the existing shape, and this step is isolating '
           + 'the part that does not.',
       },
       {
-        field: 'Demand → Forecast → Driver-based demand forecast → GDP %/yr',
+        field: 'Component → Demand → Forecast → Driver-based demand forecast → GDP %/yr',
         value: '0',
         why: 'Same reason. In a real projection this is where most of the growth in a mature system '
           + 'comes from.',
       },
       {
-        field: 'Demand → Forecast → Driver-based demand forecast → GDP elasticity',
+        field: 'Component → Demand → Forecast → Driver-based demand forecast → GDP elasticity',
         value: '0.5',
         why: 'How much electricity demand moves with economic output. Inactive here because GDP growth '
           + 'is zero, but it is the number that decides how much of a growth projection is macro — and '
           + 'a value most studies inherit without examining.',
       },
       {
-        field: 'Demand → Forecast → Driver-based demand forecast → Electrified heat (GWh/yr)',
+        field: 'Component → Demand → Forecast → Driver-based demand forecast → Electrified heat (GWh/yr)',
         value: '120',
         why: 'Electrified heating, added on a winter-evening profile rather than proportionally. This '
           + 'is where the new peak comes from.',
       },
       {
-        field: 'Demand → Forecast → Driver-based demand forecast → EV charging (GWh/yr)',
+        field: 'Component → Demand → Forecast → Driver-based demand forecast → EV charging (GWh/yr)',
         value: '106',
         why: 'Vehicle charging, on its own daily pattern. Chosen with the heat figure so the annual '
           + 'total matches the CAGR run to within a fraction of a per cent.',

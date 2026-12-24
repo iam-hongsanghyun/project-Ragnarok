@@ -1,6 +1,6 @@
 /**
  * The log of one part of the system: the bulk operations that act on its values. The original values are kept, so an entry can be taken out
- * and the values are computed again from the original with the entries that remain. Each part folder shows this card with its own key.
+ * and the values are computed again from the original with the entries that remain. File, Log shows this card for each part.
  */
 import React from 'react';
 import { getLog, goBack, removeEntry, takeBack, type LogChange, type LogEntry, type LogOf, type LogPart, type LogValue } from './api';
@@ -27,20 +27,20 @@ export function notesOf(entry: LogEntry): string[] {
   ];
 }
 
-export function PartLog({ part, title, onSessionSync, onSessionReload }: PartLogProps & { part: LogPart; title: string }) {
+export function PartLog({ part, title, version = 0, onSessionSync, onSessionReload }: PartLogProps & { part: LogPart; title: string; /** Another number: read the log again. */ version?: number }) {
   const [log, setLog] = React.useState<LogOf | null>(null);
   const [problem, setProblem] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const sync = React.useRef(onSessionSync);
   sync.current = onSessionSync;
 
+  React.useEffect(() => { setLog(null); }, [part]);
   React.useEffect(() => {
     let live = true;
-    setLog(null);
     setProblem(null);
     sync.current().then(() => getLog({ function: part })).then((next) => { if (live) setLog(next); }, (e: Error) => { if (live) setProblem(e.message); });
     return () => { live = false; };
-  }, [part]);
+  }, [part, version]);
 
   const change = async (send: () => Promise<LogChange>) => {
     setBusy(true);

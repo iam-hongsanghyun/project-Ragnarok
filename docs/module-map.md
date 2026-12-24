@@ -24,8 +24,8 @@ Contents:
 
 1. Ragnarok is one tool. A folder is one function; the folders below it are its sub-functions.
 2. The top folders, the **parts**, are the parts of a power system in the order a user works. `app/` holds what no part owns.
-3. One function has the same `<part>/<function>` name for its calculation, its screen, its MCP tools and its tests, so one name finds all four. The backend and its
-   tests have the folder of the menu above the part: `component`, `market` or `results`. Unit names, as in the tables below, leave it out.
+3. One function has the same `<part>/<function>` name for its calculation, its screen, its MCP tools and its tests, so one name finds all four. The backend, its
+   tests and the screen have the folder of the menu above the part: `component`, `market` or `results`. Unit names, as in the tables below, leave it out.
 4. The folder holds the function's calculation, its `hooks.py`, its `routes.py` (API) and its settings code. Any function may have a `hooks.py`.
 5. A function that applies to several parts (outages, expansion limits, retirement, composite plants) is calculated once, in `app/`; a part holds only what is its own.
 6. When several modules end in one function, each keeps a folder of its own below it (`structure/stages/market_clock/`).
@@ -35,7 +35,7 @@ Contents:
 ### Backend
 
 The first level is the part, the second the function, the third the sub-function. A part that shares a menu with others stands in the folder of that menu
-(`market/policy/`); its name is the last word. A screen folder may use any of these names, without the folder of the menu.
+(`market/policy/`); its name is the last word. A screen folder may use any of these names, and stands in the same folder of the menu.
 
 ```
 backend/
@@ -207,18 +207,18 @@ src/
     workbook/                workbook and CSV text, names of sheets, merge of a fragment
     styles/                  tokens and shared styles
     testing/                 helpers of the tests
+  file/                      File menu
+    log/                     File / Log: the log of every part and the journal on one page
   model/
     editor/                  the Model view
       grid/                  the sheet grid
       sld/                   map and single-line diagram
-    files/                   the calculation is in `file/files`; the screen and the MCP tools have not moved yet
-      project_file/          open and save a project
-      pypsa_io/              network files
-    composites/              Model / All composites: the composite builder without a filter
-  market/
+  component/                 Component menu: what stands beside its parts
+    composites/              Component / All composites: the composite builder without a filter
+  market/market/
     rules/
       market_rules/          the cards that edit the rules of the market and of the companies
-  results/
+  results/results/
     analytics/
       dashboard/             the dashboard
   training/                  tutorials and tours; no server code
@@ -260,7 +260,7 @@ Their files are directly in the folder of the part.
    |---|---|---|
    | Backend | `backend/[<menu>/]<part>/<function>/`: calculation, `hooks.py`, `routes.py` | always; an empty `__init__.py` too |
    | MCP | `backend/mcp/tools/<part>/<function>.py` | when Claude can use it |
-   | Screen | `frontend/Ragnarok_default/src/<part>/<function>/`: `*View.tsx`, `use*.ts`, `menu.tsx`, `sections/`, `cards/`, `api.ts`, `logic/` | when it has a screen |
+   | Screen | `frontend/Ragnarok_default/src/[<menu>/]<part>/<function>/`: `*View.tsx`, `use*.ts`, `menu.tsx`, `sections/`, `cards/`, `api.ts`, `logic/` | when it has a screen |
    | Tests | `backend/tests/[<menu>/]<part>/test_<name>.py`; a screen test is beside the file it tests | always |
 
 4. Add its router to the list in `main.py`, and its `menu.tsx` to `src/app/shell/tabs/registry.ts` ([module.md](module.md#9-adding-a-function-to-the-app)). `main.py` defines
@@ -311,6 +311,8 @@ A tool file has the name of a function or sub-function of its part. These have a
 | `market/company_rules.py` | `market/companies` | what each company decides by |
 | `market/fuel_costs.py` | `market/fuel` | fuel prices, contracts, variable O&M |
 | `model/model_check.py` | `model/check` | checks and the fixes they point to |
+| `model/project_file.py` | `file/files` | open, save, export a project; the tool files of `file` stay in `model` |
+| `model/pypsa_io.py` | `file/files` | PyPSA, MATPOWER and pandapower files |
 | `model/sheets.py` | `model/editor` | columns and time-series sheets |
 | `model/temporal.py` | `model/time` | snapshots, weightings, time units |
 | `model/temporal_cluster.py` | `model/time` | fewer snapshots |

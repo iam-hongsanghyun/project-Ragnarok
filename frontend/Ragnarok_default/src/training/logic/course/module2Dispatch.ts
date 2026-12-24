@@ -303,7 +303,7 @@ export const MODULE_2_DISPATCH: TutorialStep[] = [
       'An objective of 12,000 means coal contributed nothing — check coal_1\'s `bus` and `carrier` cells '
       + 'before anything else. A detached generator does not error; it simply is not there.',
       'An objective of 2,500 rather than 7,500 is one hour rather than three: the simulation window in '
-      + 'Structure → Horizon → Simulation window is narrowed, or the snapshot weight is not 1h.',
+      + 'Market → Structure → Horizon → Simulation window is narrowed, or the snapshot weight is not 1h.',
     ],
   },
 

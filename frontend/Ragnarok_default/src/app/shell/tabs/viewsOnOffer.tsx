@@ -1,10 +1,10 @@
-/** The menu bar as a workspace shows it: the functions of every part, and the external modules that are switched on. */
+/** The menu bar as a workspace shows it: the functions of every group and part, and the external modules that are switched on. */
 import React from 'react';
 import type { WorkspaceTab } from 'app/types';
 import { lineIcon } from 'app/components/lineIcon';
-import { partOfManifest, PARTS, RIGHT_PARTS, type PartId } from './parts';
+import { GROUPS, partOfManifest, RIGHT_PARTS, type GroupId, type PartId } from './parts';
 import type { ExternalTabModule } from './external/types';
-import { FUNCTIONS, tabsOf } from './registry';
+import { FUNCTIONS, menuOf, tabsOf } from './registry';
 import type { FunctionMenu } from './types';
 
 /** One entry of a menu. */
@@ -19,8 +19,19 @@ export interface ViewEntry {
   action?: FunctionMenu['action'];
 }
 export interface Part { id: PartId; label: string; views: ViewEntry[] }
-export interface ViewGroups {
+export interface Group {
+  id: GroupId;
+  label: string;
+  /** The parts, each with its functions. */
   parts: Part[];
+  /** The functions that stand in the group itself, below its parts. */
+  views: ViewEntry[];
+}
+/** Everything a group opens, whichever part it is in. */
+export const viewsOf = (group: Group): ViewEntry[] => [...group.parts.flatMap((p) => p.views), ...group.views];
+
+export interface ViewGroups {
+  groups: Group[];
   /** The entries at the right of the bar. */
   single: ViewEntry[];
 }
@@ -36,15 +47,15 @@ const entryOf = (f: FunctionMenu): ViewEntry => ({ id: f.id, label: f.label, hin
 /** The functions of a part come in the order of the registry, then its external modules by the order they state. */
 export function viewsOnOffer(external: readonly ExternalTabModule[]): ViewGroups {
   const modules = external.filter((m) => m.enabled).map((m) => m.manifest).sort((a, b) => (a.order ?? 200) - (b.order ?? 200));
+  const ofPart = (id: string): ViewEntry[] => modules.filter((m) => partOfManifest(m.area) === id)
+    .map((m) => ({ id: m.id, label: m.label, hint: m.hint ?? m.label, icon: EXTERNAL_ICON, tabs: [m.id] }));
+  const functions = (group: string, part?: string) => FUNCTIONS.filter((f) => menuOf(f).group === group && menuOf(f).part === part).map(entryOf);
   return {
-    parts: PARTS.map(({ id, label }) => ({
+    groups: GROUPS.map(({ id, label, parts }) => ({
       id,
       label,
-      views: [
-        ...FUNCTIONS.filter((f) => f.id.startsWith(`${id}/`)).map(entryOf),
-        ...modules.filter((m) => partOfManifest(m.area) === id)
-          .map((m) => ({ id: m.id, label: m.label, hint: m.hint ?? m.label, icon: EXTERNAL_ICON, tabs: [m.id] })),
-      ],
+      parts: parts.map((p) => ({ ...p, views: [...functions(id, p.id), ...ofPart(p.id)] })),
+      views: [...functions(id), ...(parts.length > 0 ? [] : ofPart(id))],
     })),
     single: RIGHT_PARTS.flatMap((id) => FUNCTIONS.filter((f) => f.id === id).map(entryOf)),
   };

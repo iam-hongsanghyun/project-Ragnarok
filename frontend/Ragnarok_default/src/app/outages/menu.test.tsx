@@ -4,10 +4,10 @@ import { afterEach, expect, it } from '@jest/globals';
 import { mount, settle, stubFetch, type Mounted } from 'app/testing/dom';
 import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { isView, type FunctionMenu } from 'app/shell/tabs/types';
-import { menu as network } from 'network/outages/menu';
-import { menu as generation } from 'generation/outages/menu';
-import { menu as renewables } from 'renewables/outages/menu';
-import { menu as storage } from 'storage/outages/menu';
+import { menu as network } from 'component/network/outages/menu';
+import { menu as generation } from 'component/generation/outages/menu';
+import { menu as renewables } from 'component/renewables/outages/menu';
+import { menu as storage } from 'component/storage/outages/menu';
 
 let view: Mounted;
 afterEach(async () => { await view.unmount(); });

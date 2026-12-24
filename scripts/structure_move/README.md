@@ -6,6 +6,7 @@ The script for checklist item 4 of [docs/structure-map.md](../../docs/structure-
 | File | What it does |
 |---|---|
 | `menu_move.py` | a later move, on its own: the backend folders below the folder of their menu |
+| `screen_move.py` | the same for the screen: its folders below the folder of their menu |
 | `move.py` | the command: checks, moves, writes, reports |
 | `plan.py` | the table, the refusals, where every old path and module name goes |
 | `rewrite.py` | the rules that give each file its new text |

@@ -8,9 +8,9 @@ import { expect, test } from '@jest/globals';
 import { buildScenarioPreset, defaultSclopfConfig, defaultStochasticConfig, readScenarioCatalogFromModel, writeScenarioCatalogToModel } from './scenarios';
 import { SCENARIO_SHEET } from 'app/workbook/sheetNames';
 import { buildRunPayload, type RunUiOptions } from './buildRunPayload';
-import { defaultPathwayConfig } from 'structure/horizon/logic/pathway';
-import { defaultRollingConfig } from 'structure/horizon/logic/rolling';
-import { defaultSamplingConfig } from 'structure/horizon/logic/sampling';
+import { defaultPathwayConfig } from 'market/structure/horizon/logic/pathway';
+import { defaultRollingConfig } from 'market/structure/horizon/logic/rolling';
+import { defaultSamplingConfig } from 'market/structure/horizon/logic/sampling';
 import { WorkbookModel } from 'app/types';
 
 function presetInput() {

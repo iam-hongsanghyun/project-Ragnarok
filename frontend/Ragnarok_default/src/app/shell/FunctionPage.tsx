@@ -60,7 +60,7 @@ function Page({ fn, views, sections, children }: { fn: FunctionMenu; views: View
   ) : (
     <main className="settings-section-main">
       {note}
-      {open.withNextRun && <p className="sg-setting-hint">This study is carried out by the next run: state it here, then press Run. Its result is in Results → Analytics.</p>}
+      {open.withNextRun && <p className="sg-setting-hint">This study is carried out by the next run: state it here, then press Run. Its result is in Results → Results → Analytics.</p>}
       {open.render(sections)}
     </main>
   );

@@ -54,7 +54,8 @@ def test_two_results_are_compared_by_what_changed(tmp_path: Path) -> None:
 def test_the_menu_is_read_whole() -> None:
     """The screen is read as text: a menu written in another way must not make its rows disappear."""
     menus = screen.menus()
-    assert {m.id for m in menus} == {p.parent.relative_to(check.SCREEN).as_posix() for p in check.SCREEN.rglob("menu.tsx")}
+    assert {m.file for m in menus} == set(check.SCREEN.rglob("menu.tsx"))
+    assert all(f"folder: '{m.file.parent.relative_to(check.SCREEN).as_posix()}'" in screen.text(m.file) for m in menus)
     assert all(i.id and i.label for m in menus for i in m.items)
     tabs, sections, ended = screen.old_places()
     assert (len(tabs), len(sections), sorted(ended)) == (18, 46, ["market", "postanalysis"]), "what an old project may name does not change"

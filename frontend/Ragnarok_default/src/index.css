@@ -19,8 +19,8 @@
 @import "./plugins/_plugin-tables.css";
 @import "./app/server/_log-pane.css";
 @import "./training/_training.css";
-@import "./results/reporting/_reporting.css";
-@import "./renewables/siting/_screening.css";
+@import "./results/results/reporting/_reporting.css";
+@import "./component/renewables/siting/_screening.css";
 @import "./app/styles/_operations.css";
 @import "./tools/data/_data_io.css";
 
@@ -7094,7 +7094,7 @@ th:hover .col-delete-btn {
   gap: 2px;
   min-width: 0;
 }
-/* In a window too narrow for all parts in one row, they go on in the next one. */
+/* In a window too narrow for all groups in one row, they go on in the next one. */
 .menubar-row { flex-wrap: wrap; }
 
 .nav-entry {
@@ -7233,6 +7233,19 @@ th:hover .col-delete-btn {
 .popup-menu-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .popup-menu-name { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-md); font-weight: 600; }
 .popup-menu-hint { font-size: var(--fs-xs); line-height: 1.35; color: var(--muted); }
+/* A part unfolds its functions below itself; the caret turns with it. */
+.popup-menu-inside { display: flex; flex-direction: column; flex-shrink: 0; gap: 1px; margin-left: 10px; padding-left: 6px; border-left: 1px solid var(--border); }
+.popup-menu-caret {
+  flex-shrink: 0;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(-45deg);
+}
+.popup-menu-item[aria-expanded="true"] .popup-menu-caret { transform: rotate(45deg); }
 
 /* The top bar in a narrow window: details go first, then names become icons; the areas always keep their names.
    Stays below the rules it changes. */

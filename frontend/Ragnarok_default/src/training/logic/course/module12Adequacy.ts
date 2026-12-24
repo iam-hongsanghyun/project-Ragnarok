@@ -113,7 +113,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
     section: SECTION,
     title: 'Forced outages: two numbers describe a broken plant',
     tab: 'analysis/reliability',
-    where: 'Analysis → Reliability → Outage Monte Carlo',
+    where: 'Results → Analysis → Reliability → Outage Monte Carlo',
     concept: [
       'A thermal unit\'s unplanned unavailability is conventionally described by two parameters. The '
       + 'forced-outage rate (FOR) is the long-run fraction of time it is broken — 5% is a reasonable '
@@ -135,7 +135,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       + 'the system came up short.',
     ],
     explain: [
-      'Go to Analysis → Reliability → Outage Monte Carlo and read the four fields before changing anything: '
+      'Go to Results → Analysis → Reliability → Outage Monte Carlo and read the four fields before changing anything: '
       + 'Monte-Carlo samples, random seed, forced outage rate and mean time to repair. Leave them at '
       + 'their defaults — 200, 42, 5% and 48 h — because every figure this module quotes is at those '
       + 'settings. Note the panel takes the outage rate as a PERCENTAGE: 5 here means the 0.05 the '
@@ -162,7 +162,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Analysis → Reliability → Outage Monte Carlo → Monte-Carlo samples',
+        field: 'Results → Analysis → Reliability → Outage Monte Carlo → Monte-Carlo samples',
         label: 'how many synthetic years to sample',
         value: '200',
         why: 'Each member is one complete possible year of outages. More members means a tighter '
@@ -170,14 +170,14 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
           + 'answer is uncomfortable.',
       },
       {
-        field: 'Analysis → Reliability → Outage Monte Carlo → Random seed',
+        field: 'Results → Analysis → Reliability → Outage Monte Carlo → Random seed',
         label: 'random seed',
         value: '42',
         why: 'Makes the draw reproducible. Quote it with any result — a Monte Carlo number without its '
           + 'seed and member count cannot be reproduced, and an unreproducible number is not evidence.',
       },
       {
-        field: 'Analysis → Reliability → Outage Monte Carlo → Forced outage rate (%)',
+        field: 'Results → Analysis → Reliability → Outage Monte Carlo → Forced outage rate (%)',
         label: 'long-run probability of being broken',
         value: '5',
         unit: 'per cent',
@@ -186,7 +186,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
           + 'number the whole result is most sensitive to.',
       },
       {
-        field: 'Analysis → Reliability → Outage Monte Carlo → Mean time to repair (h)',
+        field: 'Results → Analysis → Reliability → Outage Monte Carlo → Mean time to repair (h)',
         label: 'mean time to repair',
         value: '48',
         unit: 'hours',
@@ -433,7 +433,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
     section: SECTION,
     title: 'Capacity credit: what a megawatt of wind is worth as firm capacity',
     tab: 'analysis/reliability',
-    where: 'Analysis → Reliability → ELCC / capacity credit',
+    where: 'Results → Analysis → Reliability → ELCC / capacity credit',
     concept: [
       'Nameplate capacity is the wrong unit for comparing generators on reliability. A 150 MW wind farm '
       + 'and a 150 MW gas unit do not contribute the same amount of firmness, because the wind farm may '
@@ -454,7 +454,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       + 'they contribute to keeping the lights on.',
     ],
     explain: [
-      'Turn the Monte Carlo off and turn on Analysis → Reliability → ELCC / capacity credit, with the same '
+      'Turn the Monte Carlo off and turn on Results → Analysis → Reliability → ELCC / capacity credit, with the same '
       + 'member count, seed, FOR and MTTR. Leave the carrier list empty to get every carrier.',
 
       'Run it on the expanded system and read the card: wind 79.25 MW of 150.15 (52.8%), hydro 23.92 of '
@@ -489,7 +489,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Analysis → Reliability → ELCC → Carriers',
+        field: 'Results → Analysis → Reliability → ELCC → Carriers',
         label: 'which carriers to evaluate',
         value: '(leave empty)',
         why: 'Empty means every carrier present. Naming one is faster on a large model, since each '
@@ -518,7 +518,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
     section: SECTION,
     title: 'How many samples is enough?',
     tab: 'analysis/reliability',
-    where: 'Analysis → Reliability → Convergence sampling',
+    where: 'Results → Analysis → Reliability → Convergence sampling',
     concept: [
       'Two hundred members produced a confident-looking table. Whether 200 was enough is a separate '
       + 'question, and it has a real answer: keep drawing until the estimate stops moving, and measure '
@@ -538,7 +538,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       + 'of bad draws however many members you add.',
     ],
     explain: [
-      'Turn ELCC off and turn on Analysis → Reliability → Convergence sampling on the brownfield year. Target '
+      'Turn ELCC off and turn on Results → Analysis → Reliability → Convergence sampling on the brownfield year. Target '
       + 'metric EUE, tolerance 2%, batch size 50, max members lowered from its default of 2,000 to '
       + '1,000, and the same seed and outage '
       + 'parameters.',
@@ -576,19 +576,19 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Analysis → Reliability → Convergence sampling → Target metric',
+        field: 'Results → Analysis → Reliability → Convergence sampling → Target metric',
         value: 'EUE',
         why: 'The metric whose precision is being controlled. EUE is the harder of the two — it is a '
           + 'magnitude rather than a count, so a single deep shortfall moves it a long way.',
       },
       {
-        field: 'Analysis → Reliability → Convergence sampling → Tolerance (%)',
+        field: 'Results → Analysis → Reliability → Convergence sampling → Tolerance (%)',
         value: '2',
         why: 'Stop when the standard error is under 2% of the estimate. Achievable on a mild system and '
           + 'not on this one, which is the finding rather than a misconfiguration.',
       },
       {
-        field: 'Analysis → Reliability → Convergence sampling → Max members',
+        field: 'Results → Analysis → Reliability → Convergence sampling → Max members',
         value: '1000',
         why: 'The budget, lowered from the default 2,000 so the study finishes quickly and the '
           + 'non-convergence is visible. Reaching it without converging is a legitimate outcome and is '

@@ -4,7 +4,7 @@ import type { WorkspaceTab } from 'app/types';
 import type { PartId, RightPartId } from './parts';
 import type { SectionProps } from './sectionProps';
 
-/** `<part>/<function>`, the path of the folder; a part at the right of the bar is its own function. */
+/** `<part>/<function>`; a part at the right of the bar is its own function. Never changes: saved projects and tabs hold it. */
 export type FunctionId = `${PartId}/${string}` | RightPartId;
 
 interface ItemBase {
@@ -27,6 +27,8 @@ export const isView = (item: MenuItem): item is ViewItem => 'tab' in item;
 
 export interface FunctionMenu {
   id: FunctionId;
+  /** Its folder below `src`, which is its place in the menu: `<group>/<part>/<function>`, or `<group>/<function>` without a part between. */
+  folder: string;
   /** Name in the menu of the part. */
   label: string;
   /** One line on what it is for, shown under the name. */

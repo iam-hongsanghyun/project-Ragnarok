@@ -4,6 +4,7 @@ import type { FunctionMenu } from 'app/shell/tabs/types';
 
 export const menu: FunctionMenu = {
   id: 'tools/forge',
+  folder: 'tools/forge',
   label: 'Forge',
   hint: 'Round and adjust values in bulk; capacity target of a carrier',
   icon: lineIcon(<>

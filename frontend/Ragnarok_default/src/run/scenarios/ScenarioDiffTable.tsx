@@ -29,7 +29,7 @@ interface Props {
   /** Save the live run configuration as a new named scenario (prompts for the name). */
   onAddScenarioFromCurrent: () => void;
   /** Overwrite the ACTIVE scenario's settings with the live controls. Without
-   *  this a constraint edited in Policy → Constraints could never reach a scenario
+   *  this a constraint edited in Market → Policy → Constraints could never reach a scenario
    *  run, which builds its payload from the saved preset. */
   onUpdateActiveScenarioFromCurrent: () => void;
   onRunBatch: (ids: string[], mode: BatchMode, concurrency: number) => void;

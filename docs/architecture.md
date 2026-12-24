@@ -330,7 +330,7 @@ outputs, map marker availability), see [SUPPORT_MATRIX.md](SUPPORT_MATRIX.md).
 
 ### 7.1 Opening a workbook
 
-Entry point: `handleOpenWorkbook` in `model/files/project_file/useWorkbookFile.ts`.
+Entry point: `handleOpenWorkbook` in `file/files/project_file/useWorkbookFile.ts`.
 
 1. On Chromium, `showOpenFilePicker` returns a `FileSystemFileHandle`. On other
    browsers the hidden `<input type="file">` fires `handleImport` instead.
@@ -592,7 +592,7 @@ demand, reserve position, peak price, system emissions, transmission stress.
 
 ### 7.8 Rendering results in the frontend
 
-**`displayResults` memo** in `results/analytics/useShownRun.ts` is the single transformation point from raw
+**`displayResults` memo** in `results/results/analytics/useShownRun.ts` is the single transformation point from raw
 `results` to display-ready data.
 
 - The stored run's analytics payload is the base. The browser computes no metric.
@@ -616,7 +616,7 @@ and deletes entries with `POST /api/runs/{name}/rename` and `DELETE /api/runs/{n
 ### 7.10 Export and import pipelines
 
 Workbook and LP exports open `showSaveFilePicker` (Chromium) or fall back to a programmatic `<a>`
-download; the other exports use the download (`model/files/project_file/files.ts`).
+download; the other exports use the download (`file/files/project_file/files.ts`).
 
 **Export Project (inputs + outputs as one xlsx)**
 
@@ -750,7 +750,7 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
   * `backend/run/engine/emission_charges/`: `price × co2 / η × p` as a declared objective term (`extra_functionality`, run option
     `options.carbonPricing.enabled`); fuel cost is `n.statistics.opex`, carbon cost is the term at the solution.
   * `backend/market/policy/limits/annual_budgets/`: yearly `e_sum` / GlobalConstraint budgets (`RAGNAROK_AnnualBudgets`) written as `annual × Σw / 8760`
-    into the PyPSA column, visibly; Policy → Limits → Annual budgets.
+    into the PyPSA column, visibly; Market → Policy → Limits → Annual budgets.
   * `backend/market/market/fuel/`: fuel price series (`RAGNAROK_FuelPrices`, `carriers.fuel_cost_thermal`) and VOM (`RAGNAROK_VariableOM`) written at run time as
     `generators_t.marginal_cost` / `links_t.marginal_cost` (`fuel / η + VOM`; a Link with a supplier carries `VOM × η`), run option `options.fuelCosts.enabled`;
     results `fuelCosts` (fuel / VOM / carbon split, ex-post LCOE); the importer and the merge step no longer write `marginal_cost`.
@@ -788,7 +788,7 @@ applied by PyPSA's own optimizer without any special backend logic.
 
 The Constraints workspace tab exposes a text-based DSL. Before submission, the frontend
 compiles the DSL text into a `constraintSpecs` JSON array via `dslToSpecs()` in
-`src/policy/constraints/logic/dsl.ts`. The `constraintSpecs` array is sent inside
+`src/market/policy/constraints/logic/dsl.ts`. The `constraintSpecs` array is sent inside
 `scenario.constraintSpecs` in the `RunPayload`. The backend applies them via
 `apply_constraint_specs()` in `backend/market/policy/constraints/constraint_dsl.py` inside
 `extra_functionality`. Older payloads that still contain raw DSL text in
@@ -950,9 +950,9 @@ or remote deployment must gate install behind auth/sandboxing.
 
 ## 10. The menu bar and external modules
 
-The menu bar is the folder tree of the screen: one menu for each part (`src/<part>/`) in the order of use, one entry for each function folder
-in it. A function states its entry in the `menu.tsx` of its folder (name, hint, icon, items: whole views or sections);
-`src/app/shell/tabs/registry.ts` lists them, `parts.ts` holds the order of the parts, and a test compares both with the folders. There is no
+The menu bar is the folder tree of the screen: one menu for each of the seven groups (`src/<group>/`), in it the parts of the
+group, and one entry for each function folder. A function states its entry in the `menu.tsx` of its folder (name, hint, icon, items: whole views or sections);
+`src/app/shell/tabs/registry.ts` lists them, `parts.ts` holds the order of the groups and parts, and a test compares both with the folders. There is no
 "core tab" and no "module tab": every function is always in its menu. The table of the parts and the files is in
 [module.md](./module.md#1-the-menu-bar).
 
@@ -964,7 +964,7 @@ see plain PyPSA components. RFNBO matching is one more `extra_functionality` fra
 (`backend/component/demand/p2x/rfnbo.py`, enabled by `options.rfnboConfig`), and the P2X results
 (`backend/component/demand/p2x/results.py`) are a read of a stored run, like the report perspectives.
 
-**Where plants sit.** The composite builder: Model / All composites shows every plant; Generation / Plants, Storage / Plants and Demand / Power-to-X show their own kinds (`app/composites/CompositesView.tsx`, `PlaceForm.tsx`, `CompositeTable.tsx`) is
+**Where plants sit.** The composite builder: Component / All composites shows every plant; Generation / Plants, Storage / Plants and Demand / Power-to-X show their own kinds (`app/composites/CompositesView.tsx`, `PlaceForm.tsx`, `CompositeTable.tsx`) is
 presentation over `/api/build/plant*` (`backend/app/composites/`; generation, storage and demand register their plant types with it). A plant is a group of ordinary
 components that share a `plant` column plus one `RAGNAROK_PLANTS` registry row; add, edit (re-derive) and delete all return one
 *change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`app/composites/logic/plants.ts`, one undoable edit) and the session

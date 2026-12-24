@@ -1,7 +1,7 @@
 import { describe, it, expect } from '@jest/globals';
 import { buildScenarioPreset } from 'run/scenarios/logic/scenarios';
-import { defaultPathwayConfig } from 'structure/horizon/logic/pathway';
-import { defaultRollingConfig } from 'structure/horizon/logic/rolling';
+import { defaultPathwayConfig } from 'market/structure/horizon/logic/pathway';
+import { defaultRollingConfig } from 'market/structure/horizon/logic/rolling';
 import { buildRunPayload, RunUiOptions } from './buildRunPayload';
 
 const UI: RunUiOptions = {

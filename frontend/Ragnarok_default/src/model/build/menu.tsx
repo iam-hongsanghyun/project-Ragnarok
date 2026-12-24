@@ -5,6 +5,7 @@ import { forgeTool } from 'tools/forge/forgeTool';
 
 export const menu: FunctionMenu = {
   id: 'model/build',
+  folder: 'model/build',
   label: 'Build',
   hint: 'Assemble a model step by step; snap to buses; merge another network',
   icon: lineIcon(<>

@@ -5,7 +5,7 @@
  * 'echarts' directly, so the registration list stays complete.
  *
  * Renderer: SVG, deliberately. The Excel export pipeline
- * (results/analytics/logic/exportChart.ts) serialises the on-screen `<svg>` to a PNG; the SVG
+ * (results/results/analytics/logic/exportChart.ts) serialises the on-screen `<svg>` to a PNG; the SVG
  * renderer keeps that working unchanged — and unlike the old hand-rolled
  * charts, ECharts inlines every style attribute, so the exported image no
  * longer loses class-based styling.

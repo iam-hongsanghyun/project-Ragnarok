@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react';
 import type { AppSettings } from 'app/project_settings/logic/types';
-import { defaultPathwayConfig, getDefaultSelectedPeriod } from 'structure/horizon/logic/pathway';
+import { defaultPathwayConfig, getDefaultSelectedPeriod } from 'market/structure/horizon/logic/pathway';
 import { strideNotice } from 'model/time/logic/resolution';
-import { defaultRollingConfig, normalizeRollingConfig } from 'structure/horizon/logic/rolling';
-import { defaultSamplingConfig, normalizeSamplingConfig } from 'structure/horizon/logic/sampling';
+import { defaultRollingConfig, normalizeRollingConfig } from 'market/structure/horizon/logic/rolling';
+import { defaultSamplingConfig, normalizeSamplingConfig } from 'market/structure/horizon/logic/sampling';
 import { DEFAULT_CONSTRAINTS, RUN_WINDOW } from 'app/constants';
 import {
   AssetSwapConfig,

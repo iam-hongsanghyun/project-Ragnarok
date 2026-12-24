@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
 import type { WorkingModel } from 'app/session/useWorkingModel';
-import { readCustomDslFromModel, writeCustomDslToModel } from 'policy/constraints/logic/custom';
-import { readPathwayConfigFromModel, samePathwayConfig, writePathwayConfigToModel } from 'structure/horizon/logic/pathway';
-import { readRollingConfigFromModel, sameRollingConfig, writeRollingConfigToModel } from 'structure/horizon/logic/rolling';
-import { readSamplingConfigFromModel, sameSamplingConfig, writeSamplingConfigToModel } from 'structure/horizon/logic/sampling';
-import { readCarbonLibraryFromModel, sameCarbonLibrary, writeCarbonLibraryToModel } from 'policy/carbon/carbon_pricing/logic/carbonLibrary';
+import { readCustomDslFromModel, writeCustomDslToModel } from 'market/policy/constraints/logic/custom';
+import { readPathwayConfigFromModel, samePathwayConfig, writePathwayConfigToModel } from 'market/structure/horizon/logic/pathway';
+import { readRollingConfigFromModel, sameRollingConfig, writeRollingConfigToModel } from 'market/structure/horizon/logic/rolling';
+import { readSamplingConfigFromModel, sameSamplingConfig, writeSamplingConfigToModel } from 'market/structure/horizon/logic/sampling';
+import { readCarbonLibraryFromModel, sameCarbonLibrary, writeCarbonLibraryToModel } from 'market/policy/carbon/carbon_pricing/logic/carbonLibrary';
 import { readScenarioCatalogFromModel, sameScenarioCatalog, writeScenarioCatalogToModel } from './logic/scenarios';
 import type { RunControls } from './useRunControls';
 import type { Scenarios } from './useScenarios';

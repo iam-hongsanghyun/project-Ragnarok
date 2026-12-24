@@ -35,7 +35,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     section: SECTION,
     title: 'Policy is either a price or a limit',
     tab: 'policy/carbon',
-    where: 'Policy → Carbon → Carbon price',
+    where: 'Market → Policy → Carbon → Carbon price',
     startOptions: {
       prebuiltExampleId: 'training_m7',
       completeExampleId: 'training_m7',
@@ -190,7 +190,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     section: SECTION,
     title: 'Apply a carbon price of 100',
     tab: 'Analytics',
-    where: 'Policy → Carbon → Carbon price, then run',
+    where: 'Market → Policy → Carbon → Carbon price, then run',
     concept: [
       'A hundred per tonne is comfortably above the 66.67 switching point, so the arithmetic says coal '
       + 'should give way to gas. Watch how much more than that happens.',
@@ -205,7 +205,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
       + 'has to replace 316 GWh of coal.',
     ],
     explain: [
-      'Policy → Carbon → Carbon price. Set the scalar price to 100 and run. About a minute.',
+      'Market → Policy → Carbon → Carbon price. Set the scalar price to 100 and run. About a minute.',
 
       'The section also offers a year-indexed schedule and a library of published scenarios, which is what '
       + 'you would use for a real study — carbon prices are rarely flat, and a pathway model wants a '
@@ -233,7 +233,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Policy → Carbon → Carbon price',
+        field: 'Market → Policy → Carbon → Carbon price',
         value: '100',
         unit: 'currency per tonne CO2',
         why: 'Well above the 66.67 switching point, so the merit order must flip. Roughly the level of '
@@ -349,12 +349,12 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     section: SECTION,
     title: 'The other instrument — an emissions cap',
     tab: 'policy/constraints',
-    where: 'Policy → Constraints → Advanced Constraints',
+    where: 'Market → Policy → Constraints → Advanced Constraints',
     concept: [
       'A cap does not price anything. It states that total emissions must not exceed a number, and lets '
       + 'the optimiser find the cheapest way to comply.',
 
-      'Ragnarok offers two routes to a cap. The `global_constraints` sheet — edited under Policy → Constraints → Standard Constraints; the Build strip\'s Constraints step only lists it — writes a native PyPSA '
+      'Ragnarok offers two routes to a cap. The `global_constraints` sheet — edited under Market → Policy → Constraints → Standard Constraints; the Build strip\'s Constraints step only lists it — writes a native PyPSA '
       + 'GlobalConstraint, the conventional way to express a cap, and PyPSA reports its dual as the '
       + 'constraint\'s `mu`. The Advanced Constraints box takes a small constraint language instead: '
       + '`emissions <= 150000` is a complete and valid line, added to the same model as a declared constraint.',
@@ -373,7 +373,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
       'First set the carbon price back to 0. A price and a cap together is a different experiment, and '
       + 'step 10 does it deliberately — for now you want the cap alone.',
 
-      'Policy → Constraints → Advanced Constraints. In the DSL box type a single line: `emissions <= 150000`.',
+      'Market → Policy → Constraints → Advanced Constraints. In the DSL box type a single line: `emissions <= 150000`.',
 
       'Open the "DSL cheatsheet" disclosure above the box while you are there. `emissions(carrier)` '
       + 'limits one fuel, '
@@ -405,19 +405,19 @@ export const MODULE_8_POLICY: TutorialStep[] = [
         tab: 'Build',
         note: 'The Build strip has carried a Constraints step since module 1 and this course has never '
           + 'filled it. It is a read-only summary of the global_constraints sheet, with a button to the '
-          + 'editor, Policy → Constraints → Standard Constraints: the conventional route, which reports the same '
+          + 'editor, Market → Policy → Constraints → Standard Constraints: the conventional route, which reports the same '
           + 'shadow price on the CO₂ shadow card.',
       },
     ],
     entries: [
       {
-        field: 'Policy → Carbon → Carbon price (reset first)',
+        field: 'Market → Policy → Carbon → Carbon price (reset first)',
         value: '0',
         why: 'A price and a cap at the same time is a different experiment — and a common real-world one, '
           + 'which step 10 runs deliberately. Comparing the cap against the baseline needs the price off.',
       },
       {
-        field: 'Policy → Constraints → Advanced Constraints → DSL box',
+        field: 'Market → Policy → Constraints → Advanced Constraints → DSL box',
         value: 'emissions <= 150000',
         why: 'A complete emissions cap in one line. `emissions` accumulates every carrier\'s '
           + 'co2_emissions factor over the fuel burnt — the column typed in module 1 and unused until '
@@ -449,7 +449,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     section: SECTION,
     title: 'The cap binds, and its shadow price is a carbon price',
     tab: 'policy/constraints',
-    where: 'Analytics → Result, then Policy → Constraints → Advanced Constraints',
+    where: 'Analytics → Result, then Market → Policy → Constraints → Advanced Constraints',
     concept: [
       'The cap binds exactly: emissions are 150,000 tonnes. The objective rises from 18,115,684 to '
       + '18,349,092 — 233,408 a year to cut emissions by 45%.',
@@ -472,7 +472,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
       'Read the emissions first and confirm they are exactly 150,000 — a binding constraint sits on its '
       + 'limit, and a model reporting 149,000 would mean the cap was not the thing constraining you.',
 
-      'Then find the shadow price, which is not on the default dashboard. Policy → Constraints → Advanced '
+      'Then find the shadow price, which is not on the default dashboard. Market → Policy → Constraints → Advanced '
       + 'Constraints, under the DSL box: "Applied constraints (last run)" lists every custom, DSL and '
       + 'plugin constraint from the last solve with its dual beside it. Yours should read `dsl_1` with '
       + 'λ −3.46.',
@@ -494,7 +494,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
       {
         selector: '[data-tour="applied-constraints"]',
         title: 'The shadow price',
-        note: 'Under the DSL box in Policy → Constraints → Advanced Constraints: that is where a DSL cap\'s dual is listed. `dsl_1` '
+        note: 'Under the DSL box in Market → Policy → Constraints → Advanced Constraints: that is where a DSL cap\'s dual is listed. `dsl_1` '
           + 'with λ −3.46: the marginal abatement cost, and the carbon price that would produce the same '
           + 'system with no cap at all. The sign is the convention for a <= constraint; read the magnitude.',
       },
@@ -510,7 +510,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     verify: [
       'Emissions are exactly 150,000 tonnes',
       'The objective is 18,349,092',
-      'Policy → Constraints → Advanced Constraints shows `dsl_1` with λ −3.46',
+      'Market → Policy → Constraints → Advanced Constraints shows `dsl_1` with λ −3.46',
       'You can say why the dual is negative and what its magnitude means',
       'You can compute the average abatement cost and say why it is below the marginal',
       'You can say why no plant switched fuel at this price',
@@ -528,7 +528,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     section: SECTION,
     title: 'Set the price to 3.46 and get the same system',
     tab: 'Analytics',
-    where: 'Policy → Carbon → Carbon price, then run',
+    where: 'Market → Policy → Carbon → Carbon price, then run',
     concept: [
       'The claim is that a cap and a price are the same instrument. Here is the test: remove the cap, set '
       + 'a carbon price equal to the cap\'s shadow price, and see whether the system comes back the same.',
@@ -580,7 +580,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Policy → Carbon → Carbon price',
+        field: 'Market → Policy → Carbon → Carbon price',
         value: '3.46',
         unit: 'currency per tonne CO2',
         why: 'The cap\'s shadow price, applied as a price with the cap removed. If duality holds this '
@@ -588,7 +588,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
           + 'single most useful experiment in this module.',
       },
       {
-        field: 'Policy → Constraints → Advanced Constraints → DSL box',
+        field: 'Market → Policy → Constraints → Advanced Constraints → DSL box',
         label: 'the cap, commented out',
         value: '# emissions <= 150000',
         why: 'A leading # comments the line out, so the cap is inactive but the text is still there to '
@@ -752,7 +752,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     section: SECTION,
     title: 'A cap and a price together',
     tab: 'Analytics',
-    where: 'Policy → Carbon → Carbon price and Advanced Constraints',
+    where: 'Market → Policy → Carbon → Carbon price and Advanced Constraints',
     concept: [
       'Real systems rarely have one instrument. A carbon price sits alongside a cap, a renewable target '
       + 'and a set of technology subsidies, and the interactions between them are where policy analysis '
@@ -804,7 +804,7 @@ export const MODULE_8_POLICY: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Policy → Carbon → Carbon price (with the DSL cap restored)',
+        field: 'Market → Policy → Carbon → Carbon price (with the DSL cap restored)',
         value: '100',
         unit: 'currency per tonne CO2',
         why: 'Applied alongside the 150,000 tonne cap so both are present. The price is far tighter, so '

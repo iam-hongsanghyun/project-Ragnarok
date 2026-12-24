@@ -206,7 +206,7 @@ export async function fetchPlantTechnologies(): Promise<PlantTechnologies> {
 }
 
 let p2xTechnologies: (() => Promise<TechCatalogue>) | null = null;
-/** The Power-to-X part says how its technology data is read (`demand/p2x/menu.tsx`); the form of a P2X plant shows it wherever it opens. */
+/** The Power-to-X part says how its technology data is read (`component/demand/p2x/menu.tsx`); the form of a P2X plant shows it wherever it opens. */
 export function registerP2XTechnologies(read: () => Promise<TechCatalogue>): void { p2xTechnologies = read; }
 export async function fetchP2XTechnologies(): Promise<TechCatalogue> {
   if (!p2xTechnologies) throw new Error('no part registered the Power-to-X technology data');

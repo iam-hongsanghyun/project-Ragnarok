@@ -4,8 +4,8 @@
  * results read stored runs. No separate engine.
  *
  * With `part` it shows only the types that part of the power system registered (`backend/app/composites/types.py`) and the plants of
- * those types; without it, every composite. The parts mount it: `generation/plants/GenerationPlantsView`,
- * `storage/plants/StoragePlantsView`, `demand/p2x/P2XPlantsView`. `rules` and `runResults` are what a part adds to it.
+ * those types; without it, every composite. The parts mount it: `component/generation/plants/GenerationPlantsView`,
+ * `component/storage/plants/StoragePlantsView`, `component/demand/p2x/P2XPlantsView`. `rules` and `runResults` are what a part adds to it.
  */
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import React from 'react';

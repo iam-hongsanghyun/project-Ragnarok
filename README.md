@@ -73,7 +73,7 @@ Frontend (paths below are relative to `frontend/Ragnarok_default/`):
 - [src/App.tsx](frontend/Ragnarok_default/src/App.tsx): app shell; calls the hooks of the functions (`src/<part>/<function>/use*.ts`) and wires them to the views. The run flow (`POST /api/queue`) is in `run/queue`, open / save / import / export in `model/files/project_file`, run history in `results/history`
 - [src/app/constants/pypsa_schema.ts](frontend/Ragnarok_default/src/app/constants/pypsa_schema.ts): PyPSA schema adapter; filled from `GET /api/config` at boot
 - [src/app/workbook/workbook.ts](frontend/Ragnarok_default/src/app/workbook/workbook.ts): workbook parse/save/project round-trip
-- [src/results/analytics/api/resultsDerived.ts](frontend/Ragnarok_default/src/results/analytics/api/resultsDerived.ts): clients of the server result routes (period views, KPIs, companies, per-asset details); the browser derives no metric
+- [src/results/results/analytics/api/resultsDerived.ts](frontend/Ragnarok_default/src/results/results/analytics/api/resultsDerived.ts): clients of the server result routes (period views, KPIs, companies, per-asset details); the browser derives no metric
 - [src/app/utils/helpers.ts](frontend/Ragnarok_default/src/app/utils/helpers.ts): `normalizeDateToIso` (input date parser), `isoDate`/`isoTime` (canonical display helpers), `formatTimestamp`
 
 ### Date handling
@@ -183,7 +183,7 @@ optimization envelope is broader than the workflow Ragnarok currently exposes.
 | Component schema from the installed PyPSA | `Full` | Read at backend startup by [backend/run/engine/pypsa_schema_builder.py](backend/run/engine/pypsa_schema_builder.py) and served by `GET /api/config`. No checked-in copy. |
 | Piecewise-linear cost and efficiency curves (PyPSA 1.3+) | `Full` | `<list>-<attr>-pw` sheets, Model → Editor → Marginal cost curve → Piecewise breakpoints, `options.piecewiseOptions` for the formulation (LP, incremental, SOS2). See [docs/backend.md](docs/backend.md) §5.7. |
 | Temporal clustering (`n.cluster.temporal`) | `Full` | Model → Time → Temporal clustering (resample, downsample, segment) and MCP `temporal_cluster`. |
-| Spatial clustering (k-means, modularity, HAC) | `Full` | Network → Reduction → Reduce / cluster network, plus MCP `cluster_network_hac` for hierarchical clustering. |
+| Spatial clustering (k-means, modularity, HAC) | `Full` | Component → Network → Reduction → Reduce / cluster network, plus MCP `cluster_network_hac` for hierarchical clustering. |
 | Network analysis: PTDF, BODF, cycles, incidence | `Partial` | `POST /api/analysis/network` and MCP `network_analysis`. No GUI view. |
 | MATPOWER import (`import_from_pypower_ppc`) | `Full` | `POST /api/import/matpower`, MCP `import_pypsa_native`. |
 | pandapower import (`import_from_pandapower_net`) | `Partial` | `POST /api/import/pandapower` answers 501 until pandapower is installed. Installing it would downgrade numpy and pandas. |
@@ -212,7 +212,7 @@ optimization envelope is broader than the workflow Ragnarok currently exposes.
 | CO2 shadow price restoration from imported project | `Full` | Stored in `RAGNAROK_ResultMeta` and restored on import. |
 | Backend retention of solved runs | `Full` | Every successful solve is persisted server-side automatically (`backend/results/results/history/run_store.py`, one SQLite file per run) and served back through History/"View result" without re-solving. The solved `pypsa.Network` object itself is not retained — results and full outputs are. |
 | CSV-folder / netCDF / HDF5 workflows | `Full` | CSV folder import/export (PyPSA-native layout, zipped, frontend-side, and through PyPSA on the backend: `/api/import/pypsa-csv`, `/api/export/pypsa-csv`); netCDF and HDF5 import/export via backend converters (`/api/export/netcdf`, `/api/import/hdf5`, …). |
-| Power-flow study (`lpf` / `pf`) | `Partial` | Network → Security → Power flow runs PyPSA's `lpf()` or `pf()` instead of an LP. There is no separate power-flow workflow; see Roadmap below. |
+| Power-flow study (`lpf` / `pf`) | `Partial` | Component → Network → Security → Power flow runs PyPSA's `lpf()` or `pf()` instead of an LP. There is no separate power-flow workflow; see Roadmap below. |
 | Pluggable / non-PyPSA optimization backend | `Partial` | A backend abstraction layer is in place (`backend/run/engine/engines/`): one `run(model, scenario, options)` adapter per backend, selected by `options.backend` (default `pypsa`), with `GET /api/backends` reporting capabilities. PyPSA is the only adapter today; the seam is ready for additional backends. |
 
 ## Support Matrix: PyPSA Components

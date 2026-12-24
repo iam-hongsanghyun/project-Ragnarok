@@ -4,8 +4,8 @@ A faithful Python port of the browser-only logic in
 
 * ``frontend/Ragnarok_default/src/run/scenarios/logic/scenarios.ts``  (preset defaults, clone/normalise, sheet read)
 * ``frontend/Ragnarok_default/src/run/scenarios/logic/buildRunPayload.ts``  (preset -> ``{scenario, options}``)
-* ``frontend/Ragnarok_default/src/policy/carbon/carbon_pricing/logic/carbonLibrary.ts``  (carbon-schedule library)
-* ``frontend/Ragnarok_default/src/policy/constraints/logic/custom.ts`` + ``dsl.ts``  (DSL sheet, generator carriers)
+* ``frontend/Ragnarok_default/src/market/policy/carbon/carbon_pricing/logic/carbonLibrary.ts``  (carbon-schedule library)
+* ``frontend/Ragnarok_default/src/market/policy/constraints/logic/custom.ts`` + ``dsl.ts``  (DSL sheet, generator carriers)
 * ``lib/results/{pathway,rolling,sampling}.ts``  (the small normalisers the builder calls)
 
 so a client that is not the browser (MCP, a script) can run a saved scenario without

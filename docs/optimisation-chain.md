@@ -869,8 +869,8 @@ button per period that shows its runs, and one capacity column per period. *Chec
 
 The whole design:
 
-A first-party module with the id `Chain` *(new)*, built like the Control Panel: `src/structure/stages/chain/ChainView.tsx`, an item in
-`src/structure/stages/menu.tsx`, a line in `App.tsx`, and the id in `backend/plugins/tab_modules.py`.
+A first-party module with the id `Chain` *(new)*, built like the Control Panel: `src/market/structure/stages/chain/ChainView.tsx`, an item in
+`src/market/structure/stages/menu.tsx`, a line in `App.tsx`, and the id in `backend/plugins/tab_modules.py`.
 
 | Area | What it shows |
 |---|---|
@@ -1062,7 +1062,7 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 
 | | |
 |---|---|
-| Files | `backend/market/structure/stages/chain/stages.py`, `backend/market/structure/stages/chain/handoff.py`, `market/policy/limits/hooks.py` (an MT run knows its limits by the names a rolling run uses), `market/structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/structure/stages/chain/` |
+| Files | `backend/market/structure/stages/chain/stages.py`, `backend/market/structure/stages/chain/handoff.py`, `market/policy/limits/hooks.py` (an MT run knows its limits by the names a rolling run uses), `market/structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/market/structure/stages/chain/` |
 | Work | An ordinary run with `options.chainStage`: coarse blocks (`stepHours`), commitment off or relaxed, capacities fixed. It stores its plans; *Apply* writes them to `RAGNAROK_ChainPaths` |
 | Points | One per day. A plan that turns in the middle of a day is therefore rounded off |
 | Ramps | $\rho' = \min(1, k\rho)$ for blocks $k$ times as long. ASCII: `ramp = min(1, k*ramp)`. Looser than the truth, so no possible plan is lost |
@@ -1074,7 +1074,7 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 
 | | |
 |---|---|
-| Files | `backend/market/structure/stages/chain/definition.py` (schema and check), `backend/market/structure/stages/chain/runner.py` (MT, then ST), `backend/run/queue/worker.py` (one branch in `_solve_worker`), `backend/run/queue/progress/solve_progress.py` (`part`), `market/structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/structure/stages/chain/` |
+| Files | `backend/market/structure/stages/chain/definition.py` (schema and check), `backend/market/structure/stages/chain/runner.py` (MT, then ST), `backend/run/queue/worker.py` (one branch in `_solve_worker`), `backend/run/queue/progress/solve_progress.py` (`part`), `market/structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/market/structure/stages/chain/` |
 | Work | One queue item with `options.chainRun`, and both solves in its one worker process. So cancel, restart and rerun work as for any run, and no status `waiting` is needed yet. Several ST runs side by side (step c2) will need separate items |
 | Definition | `_app_state` key `ragnarok:chain:definition`: one `dispatch` and one `rolling` stage, links for `yearly_limits` and `storage_level`. ST settings are `window` (`hours`, `month`), `windowHours`, `overlapHours`, `lookaheadDays`, the fields of the run's own rolling settings; blank = those settings. MT settings stay in `ragnarok:chain:settings`. No number is stated twice |
 | Plans | In the ST run's copy of the model. The project's sheet does not change |
@@ -1085,7 +1085,7 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 
 | | |
 |---|---|
-| Files | `backend/market/structure/stages/chain/report.py`, `runner.py` (`st_only`), `market/structure/stages/chain/hooks.py` (`chainFollow`), `backend/results/results/history/run_store.py` (`chain` in the History entry), `market/structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/structure/stages/chain/` |
+| Files | `backend/market/structure/stages/chain/report.py`, `runner.py` (`st_only`), `market/structure/stages/chain/hooks.py` (`chainFollow`), `backend/results/results/history/run_store.py` (`chain` in the History entry), `market/structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/market/structure/stages/chain/` |
 | Report | Made from the two stored runs when it is read, so a changed threshold acts at once: cost, shed load, emissions, price, the gap $100 (C_{ST} - C_{MT}) / \lvert C_{MT} \rvert$, and per plan the largest distance on each side. ASCII: `gap = 100*(C_ST - C_MT)/abs(C_MT)`. It is an estimate, never called a bound (§2.3) |
 | Warnings | Shed load that MT did not have; gap above `gapWarnPct`; distance above `planWarnPct`, as a share of the plan's largest value. Both are in `ragnarok:chain:settings` and start at 2 % |
 | ST again | Stored model and options of the ST run, plans of its MT run, new methods, bands and windows. The plans of the project's sheet that MT's replaced come back first, so a method set in one rerun does not stay for the next |
@@ -1127,7 +1127,7 @@ The plan of the step was:
 
 | | |
 |---|---|
-| Files | `src/structure/stages/chain/` *(new)*, `app/shell/tabs/registry.ts`, `app/shell/tabs/types.ts`, `app/config/app_config.json`, `App.tsx`, `structure/stages/chain/api.ts` *(new)*, `docs/module.md` |
+| Files | `src/market/structure/stages/chain/` *(new)*, `app/shell/tabs/registry.ts`, `app/shell/tabs/types.ts`, `app/config/app_config.json`, `App.tsx`, `market/structure/stages/chain/api.ts` *(new)*, `docs/module.md` |
 | Work | §3.5. The kinds and methods come from `GET /api/chain`, so later steps appear in the tab without new screens |
 | Tests | Template to structure and back without change. Errors shown at the right card. A change through MCP shows up in an open tab |
 | Check | In the browser: build MT to ST from a template, change `target` to `hard`, run, read the gap |

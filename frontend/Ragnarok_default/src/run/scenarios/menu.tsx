@@ -5,6 +5,7 @@ import { ScenariosSection } from './sections/Scenarios';
 
 export const menu: FunctionMenu = {
   id: 'run/scenarios',
+  folder: 'run/scenarios',
   label: 'Scenarios',
   hint: 'Save the settings of a run by name, compare them, run several',
   icon: lineIcon(<path d="M4 4h9v9H4ZM7 13v3h9V7h-3" />),

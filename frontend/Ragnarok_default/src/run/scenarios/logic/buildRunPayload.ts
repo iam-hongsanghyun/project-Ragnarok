@@ -17,9 +17,9 @@
 import type { ConstraintSpec, ScenarioPreset } from 'app/types';
 import type { DateFormat, SolverType } from 'app/project_settings/logic/types';
 import type { AppSettings } from 'app/project_settings/logic/types';
-import { getDefaultSelectedPeriod } from 'structure/horizon/logic/pathway';
-import { normalizeRollingConfig } from 'structure/horizon/logic/rolling';
-import { normalizeSamplingConfig } from 'structure/horizon/logic/sampling';
+import { getDefaultSelectedPeriod } from 'market/structure/horizon/logic/pathway';
+import { normalizeRollingConfig } from 'market/structure/horizon/logic/rolling';
+import { normalizeSamplingConfig } from 'market/structure/horizon/logic/sampling';
 import { advancedSolveToOptions } from 'run/queue/options/logic/advancedSolve';
 import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 

@@ -10,7 +10,7 @@ import '../expansion.css';
 import { getExpansionRoom, type ExpansionPartId, type ExpansionRoom } from '../api';
 
 export type PartExpansionProps = Pick<SectionProps, 'model' | 'pathwayConfig' | 'onUpdateRow' | 'market'>;
-/** What the actor market gives a part (`market/companies/build_limits/useMarketLimits`). */
+/** What the actor market gives a part (`market/market/companies/build_limits/useMarketLimits`). */
 export interface PartMarket {
   /** First year of its run settings, whose room is shown; null: not stated. */
   firstYear: number | null;

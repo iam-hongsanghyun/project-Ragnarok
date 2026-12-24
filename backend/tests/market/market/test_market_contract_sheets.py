@@ -157,7 +157,7 @@ def test_the_tools_ask_first_and_make_the_same_edits(monkeypatch: pytest.MonkeyP
 
 # ── what the tests of the card are given ──────────────────────────────────────
 
-CARD = REPO_ROOT / "frontend/Ragnarok_default/src/market/contracts/market_contracts/contracts.fixture.json"
+CARD = REPO_ROOT / "frontend/Ragnarok_default/src/market/market/contracts/market_contracts/contracts.fixture.json"
 
 
 def card_example() -> dict[str, Any]:

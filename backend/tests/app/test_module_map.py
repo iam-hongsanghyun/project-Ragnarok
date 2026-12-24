@@ -106,7 +106,7 @@ def _tree(section: str, top: str) -> Tree:
         name = name.strip("/")
         if indent == 2:
             part, function = name.rsplit("/", 1)[-1], ""
-            assert name == (FOLDER.get(part, part) if top == APP else part), f"{MAP_NAME}: '{name}' of {top}/ is not the folder of PART_FOLDERS"
+            assert name == FOLDER.get(part, part), f"{MAP_NAME}: '{name}' of {top}/ is not the folder of PART_FOLDERS"
             assert part not in tree, f"{MAP_NAME}: '{part}' stands twice in the tree of {top}/"
             tree[part] = {}
         elif indent == 4:
@@ -164,7 +164,7 @@ def _words(name: str) -> list[str]:
 def _place(root: str, *names: str) -> str:
     if root == TOOLS:
         return f"{root}/{names[0]}/{names[-1]}.py"
-    return f"{root}/{'/'.join((FOLDER.get(names[0], names[0]) if root == APP else names[0], *names[1:]))}/"
+    return f"{root}/{'/'.join((FOLDER.get(names[0], names[0]), *names[1:]))}/"
 
 
 def _advice(root: str, parts: tuple[str, ...]) -> str:
@@ -196,12 +196,12 @@ def misplaced(path: str) -> str | None:
         return None
     root = next(r for r in (TOOLS, APP, SCREEN) if path.startswith(f"{r}/"))
     parts = tuple(path[len(root) + 1:].split("/"))
-    if root == APP:
+    if root != TOOLS:
         if len(parts) == 2 and parts[0] in MENU_FOLDERS and parts[1] == "__init__.py":
             return None
         inside = without_menu_folder(parts)
         if inside == parts and parts[0] in FOLDER and FOLDER[parts[0]] != parts[0]:  # the part, without the folder of its menu
-            return f"{path} is not in the module map. Put it in {APP}/{FOLDER[parts[0]]}/, the folder of the part '{parts[0]}'."
+            return f"{path} is not in the module map. Put it in {root}/{FOLDER[parts[0]]}/, the folder of the part '{parts[0]}'."
         parts = inside
     part, rest = parts[0], parts[1:]
     if root != SCREEN and parts[-1] == "__init__.py" and len(parts) < 3 and (not rest or part in the_map.parts(SCREEN)):
@@ -256,7 +256,7 @@ def test_the_map_names_nothing_that_is_gone() -> None:
     gone = [f"{APP}/{FOLDER[p]}/{f}/" for p, fs in the_map.server.items() for f in fs if not (REPO_ROOT / APP / FOLDER[p] / f / "__init__.py").is_file()]
     code = _all_files()
     folders = [f"{APP}/{FOLDER[p]}/{f}/{s}/" for p, fs in the_map.server.items() for f, subs in fs.items() for s in subs]
-    folders += [f"{SCREEN}/{'/'.join(n)}/" for p, fs in the_map.screen.items() for f, subs in fs.items() for n in ((p, f), *((p, f, s) for s in subs))]
+    folders += [f"{SCREEN}/{'/'.join((FOLDER.get(p, p), *n[1:]))}/" for p, fs in the_map.screen.items() for f, subs in fs.items() for n in ((p, f), *((p, f, s) for s in subs))]
     folders += [f"{APP}/{name}/" for name in the_map.others]
     gone += [folder for folder in folders if not any(path.startswith(folder) for path in code)]
     gone += [path for path in the_map.named if path not in code]
@@ -290,10 +290,11 @@ def test_a_file_in_an_old_folder_waits_for_an_open_item() -> None:
     (f"{TOOLS}/tools_siting.py", f"{TOOLS}/renewables/siting.py"),
     (f"{TOOLS}/run/reserves.py", f"{TOOLS}/market/reserves.py"),
     (f"{TOOLS}/market/ledgers.py", "The functions of 'market' are: fuel"),
-    (f"{SCREEN}/features/market/fuelCosts/Panel.tsx", f"{SCREEN}/market/fuel/"),
-    (f"{SCREEN}/policy/carbonPricing/Panel.tsx", f"{SCREEN}/policy/carbon/carbon_pricing/"),
-    (f"{SCREEN}/policy/Panel.tsx", "The functions of 'policy' are: carbon"),
-    (f"{SCREEN}/results/analytics/extra/Card.tsx", "cards"),
+    (f"{SCREEN}/features/market/fuelCosts/Panel.tsx", f"{SCREEN}/market/market/fuel/"),
+    (f"{SCREEN}/market/policy/carbonPricing/Panel.tsx", f"{SCREEN}/market/policy/carbon/carbon_pricing/"),
+    (f"{SCREEN}/policy/Panel.tsx", f"{SCREEN}/market/policy/, the folder of the part"),
+    (f"{SCREEN}/market/policy/Panel.tsx", "The functions of 'policy' are: carbon"),
+    (f"{SCREEN}/results/results/analytics/extra/Card.tsx", "cards"),
     (f"{SCREEN}/features/core/settings/Other.tsx", f"{SCREEN}/<part>/<function>/"),
 ])
 def test_a_wrong_place_is_refused_with_the_right_one(path: str, belongs: str) -> None:
@@ -303,7 +304,7 @@ def test_a_wrong_place_is_refused_with_the_right_one(path: str, belongs: str) ->
 
 @pytest.mark.parametrize("path", [
     f"{APP}/market/policy/carbon/carbon_pricing/new.py", f"{APP}/settings/new.py", f"{TOOLS}/market/reserves.py", f"{TOOLS}/settings/settings.py",
-    f"{SCREEN}/market/fuel/cards/New.tsx", f"{SCREEN}/app/shell/tabs/new.ts", f"{SCREEN}/training/tour/new.ts",
+    f"{SCREEN}/market/market/fuel/cards/New.tsx", f"{SCREEN}/app/shell/tabs/new.ts", f"{SCREEN}/training/tour/new.ts",
 ])
 def test_a_right_place_is_accepted(path: str) -> None:
     assert misplaced(path) is None
@@ -424,4 +425,4 @@ def _feature_code(source: str) -> list[str]:
 def test_app_tsx_holds_no_feature_code() -> None:
     found = _feature_code((REPO_ROOT / APP_TSX).read_text(encoding="utf-8"))
     assert not found, f"App.tsx only joins the functions. Put this in a use*.ts hook in the folder of the function: {found}"
-    assert len(_feature_code("import { a } from 'results/history/api';\nuseEffect(() => { fetch('/api/x'); });")) == 3
+    assert len(_feature_code("import { a } from 'results/results/history/api';\nuseEffect(() => { fetch('/api/x'); });")) == 3

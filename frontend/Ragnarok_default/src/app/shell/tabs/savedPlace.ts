@@ -5,6 +5,7 @@
  * followed the parts. This file is the only place that knows them. It reads and never writes: the caller stores `set`.
  */
 import type { WorkspaceTab } from 'app/types';
+import { LOG_PART_KEY, LOG_PARTS } from 'app/log/parts';
 import { MOVED_TOOLS } from './movedTools';
 import { FUNCTIONS, functionOfTab, placeOf, storageKeyOf, tabOf, tabsOf } from './registry';
 
@@ -19,6 +20,9 @@ const OLD_SECTION: Readonly<Record<string, [string, string]>> = {
   market: ['ui:market-section', 'fuelContracts'],
   postanalysis: ['ui:analysis-section', 'decisions'],
 };
+
+/** Every part had a Log page of its own before File, Log showed them all. */
+const OLD_LOG_TABS = LOG_PARTS.map(({ id }) => ({ id, tab: `${id}/log` }));
 
 export function stored(key: string): unknown {
   try { return JSON.parse(window.localStorage.getItem(key) ?? 'null'); } catch { return null; }
@@ -35,6 +39,8 @@ export function savedPlace(tab: WorkspaceTab): Place {
   const name = tab.toLowerCase();
   if (name === 'p2x') return { tab: 'demand/p2x/composites', set: [] };
   if (name === 'screening') return { tab: 'Siting', set: [['ui:siting:view', 'screening']] };
+  const log = OLD_LOG_TABS.find((l) => l.tab === name);
+  if (log) return { tab: 'file/log', set: [[LOG_PART_KEY, log.id]] };
   if (OLD_SECTION[name]) {
     const [key, first] = OLD_SECTION[name];
     return placeOfItem(String(stored(key))) ?? placeOfItem(first)!;
@@ -73,4 +79,4 @@ export function placeOfFunction(id: string): Place | null {
 
 export const isKnownTab = (tab: WorkspaceTab): boolean => tab === 'Welcome' || functionOfTab(tab) !== undefined;
 /** Tabs an embedding host may name: every built-in one, and the old ones. */
-export const NAVIGABLE_TABS: readonly string[] = ['Welcome', 'Market', 'PostAnalysis', 'Screening', 'P2X', ...FUNCTIONS.flatMap(tabsOf)];
+export const NAVIGABLE_TABS: readonly string[] = ['Welcome', 'Market', 'PostAnalysis', 'Screening', 'P2X', ...OLD_LOG_TABS.map((l) => l.tab), ...FUNCTIONS.flatMap(tabsOf)];

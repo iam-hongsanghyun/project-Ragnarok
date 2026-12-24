@@ -6,18 +6,18 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { WorkbookModel } from 'app/types';
 import { fetchPlantTypes, type PlantType } from 'app/composites/api';
-import { CompositesTabs } from 'model/composites/CompositesTabs';
+import { CompositesTabs } from 'component/composites/CompositesTabs';
 import { CompositesView } from './CompositesView';
 import { COMPOSITES_TABS } from './menuItem';
-import { GenerationPlantsView } from 'generation/plants/GenerationPlantsView';
-import { StoragePlantsView } from 'storage/plants/StoragePlantsView';
-import { P2XPlantsView } from 'demand/p2x/P2XPlantsView';
+import { GenerationPlantsView } from 'component/generation/plants/GenerationPlantsView';
+import { StoragePlantsView } from 'component/storage/plants/StoragePlantsView';
+import { P2XPlantsView } from 'component/demand/p2x/P2XPlantsView';
 import { button, click, mount, settle, type Mounted } from 'app/testing/dom';
 
 jest.mock('app/composites/api');
-jest.mock('demand/p2x/api');
-jest.mock('demand/p2x/P2XResultsPanel', () => ({ P2XResultsPanel: () => null })); // it draws with echarts, which jest cannot read
-jest.mock('demand/p2x/RfnboPanel', () => ({ RfnboPanel: () => null }));
+jest.mock('component/demand/p2x/api');
+jest.mock('component/demand/p2x/P2XResultsPanel', () => ({ P2XResultsPanel: () => null })); // it draws with echarts, which jest cannot read
+jest.mock('component/demand/p2x/RfnboPanel', () => ({ RfnboPanel: () => null }));
 
 const type = (id: string, part: string): PlantType => ({ id, part, label: `Label ${id}`, description: '', fields: [], defaults: {}, technology: null });
 const TYPES = [type('ccgt', 'generation'), type('bess', 'storage'), type('p2x', 'demand')];

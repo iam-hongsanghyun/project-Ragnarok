@@ -1,6 +1,6 @@
 """Pivot table of a stored run: one or more attributes of a component, grouped, filtered and aggregated.
 
-The server twin of the screen's pivot card (``results/analytics/logic/pivot.ts``): the same configuration
+The server twin of the screen's pivot card (``results/results/analytics/logic/pivot.ts``): the same configuration
 gives the same numbers. Both sides run the golden cases of ``backend/tests/fixtures/pivot_parity.json``.
 
 A value attribute is one of three kinds, read from the PyPSA schema:

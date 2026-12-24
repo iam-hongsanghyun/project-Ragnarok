@@ -77,14 +77,14 @@ frontend/Ragnarok_default/src/
   app/shell/                 App frame.
     TopBar.tsx               The top bar: menus, queue, tutorial, file menu, status, Run.
     useViews.ts              The open view and the views on offer. useLeaveGuard.ts asks before the page is left.
-    MenuBar.tsx              The view switches in the top bar: part menus, single views, file menu.
+    MenuBar.tsx              The view switches in the top bar: group menus, single views, file menu.
     PopupMenu.tsx            The menu overlay they share.
     pointedView.ts           Lets a tour step point at a view inside a closed menu.
     ResizablePanels.tsx      Draggable split container, sizes persisted.
     FunctionPage.tsx         The page of a function: its items and the open one.
-    tabs/                    parts.ts (order of the parts), registry.ts (list of the menu.tsx files), savedPlace.ts (old tabs),
+    tabs/                    parts.ts (order of the groups and parts), registry.ts (list of the menu.tsx files), savedPlace.ts (old tabs),
                              viewsOnOffer.tsx, types.ts, sectionProps.ts, external/ (installed tab modules).
-  <part>/<function>/         One function: its screen, API client and pure logic.
+  <group>/<part>/<function>/ One function, or <group>/<function>/: its screen, API client and pure logic.
                              The names are the same as in the backend: see module-map.md.
     *View.tsx, *Panel.tsx    Screens and panels.
     menu.tsx                 Its entry in the menu bar: name, hint, icon and items.
@@ -93,16 +93,17 @@ frontend/Ragnarok_default/src/
     api.ts or api/           HTTP client (a folder when there are several files).
     use*.ts                  Its state and handlers, called by App.tsx when several views share them (see Section 2).
     logic/                   Pure code: no React, no UI imports (lint rule in package.json).
-  model/                     editor (grid, sld, piecewise), build, time, files (project_file, pypsa_io), check.
-  network/                   reduction, line_rating, security, expansion.
-  generation/ renewables/ demand/   plants, outages; siting (with screening); flexible, ev, p2x.
-  market/                    fuel, rules, companies, reserves, capacity, contracts.
-  policy/                    carbon, limits, support, constraints.
-  structure/                 horizon (window, pathway, rolling, sampling, stochastic), stages (chain, market simulation), day_ahead.
-  run/                       scenarios, queue (with options).
-  results/                   history, reporting, analytics: dashboard/ (grid and presets), cards/, comparison/, logic/, api/.
-  analysis/                  reliability, prices, company, bidding, contracts, climate_risk.
+  file/                      files (project_file, pypsa_io), log (every part and the journal on one page).
+  model/                     build, check, editor (grid, sld, piecewise), time.
+  component/                 network: reduction, line_rating, security, outages, expansion. generation, storage: plants, outages, retirement,
+                             expansion. renewables: siting (with screening) and the same. demand: forecast, flexible, ev, p2x. composites.
+  market/market/             fuel, rules, companies, reserves, capacity, contracts.
+  market/policy/             carbon, limits, support, constraints.
+  market/structure/          horizon (window, pathway, rolling, sampling, stochastic), stages (chain, market simulation), day_ahead.
   tools/                     data (importers), forge, master.
+  run/                       queue (with options), scenarios.
+  results/results/           history, reporting, analytics: dashboard/ (grid and presets), cards/, comparison/, logic/, api/.
+  results/analysis/          reliability, prices, company, bidding, contracts, climate_risk.
   training/ plugins/ settings/   Parts that are one function: the course and the guided tour, the plugin host, the app settings.
   app/                       What many functions use.
     session/ journal/ events/ server/ project_settings/   The state of the program.
@@ -133,7 +134,7 @@ hooks it needs, and passes the values to the views as props.
 | `app/session/useWorkingModel` | The model on the screen, its undo history, and how its edits reach the backend session. |
 | `run/scenarios/useRunControls` | The live settings of the next run: read as a scenario, and set from one. |
 | `run/scenarios/useScenarios` | The saved scenarios, which one is active, and the file name that follows it. |
-| `results/analytics/useShownRun` | The run whose results are on the screen: its payload, the parts fetched on demand, and what the charts look at. |
+| `results/results/analytics/useShownRun` | The run whose results are on the screen: its payload, the parts fetched on demand, and what the charts look at. |
 | `run/scenarios/useModelRestore` | What a loaded model and the saved run controls set: run window, run modes, scenarios, name, shown results. The session calls it (`app/session/modelRestore.ts`). |
 | `app/session/useModelLoad` | Replacing the working model: a new one, the one the session holds, or its static sheets after a change on the server. |
 | `app/session/useOutsideChanges` | Changes made by someone else (an agent over MCP, another client): model, settings, other sessions. |
@@ -144,13 +145,13 @@ hooks it needs, and passes the values to the views as props.
 | `tools/data/useImportedFragments` | Merges imported data into the working model and the session. |
 | `app/composites/useComposites` | Adds, edits and removes composites and conversions, and holds which one is open. |
 | `model/editor/useSheetEdits` | Edits of rows, columns and series sheets from the grids, each sent to the session. |
-| `results/history/useStoredRuns` | The runs stored on the backend: list, rename, export, delete. |
-| `results/history/useOpenRun` | Opens a stored run, to look at its results or as the working project, and imports result files as runs. |
+| `results/results/history/useStoredRuns` | The runs stored on the backend: list, rename, export, delete. |
+| `results/results/history/useOpenRun` | Opens a stored run, to look at its results or as the working project, and imports result files as runs. |
 | `run/queue/useRunQueue` | The queue on the backend: polling, notices when a run ends, and the actions on its rows. |
 | `run/queue/useRunSubmit` | Starts work from the live settings: a run, a batch of scenarios, a validation, an LP file. |
-| `model/files/project_file/useWorkbookFile` | Open and Save of the input workbook (.xlsx). |
-| `model/files/project_file/useProjectFiles` | Whole projects: import, export, the bundled examples, an empty start, and a model derived from the master. |
-| `model/files/pypsa_io/usePypsaFiles` | PyPSA's own file formats: netCDF, HDF5, the CSV folder and the PyPSA workbook. |
+| `file/files/project_file/useWorkbookFile` | Open and Save of the input workbook (.xlsx). |
+| `file/files/project_file/useProjectFiles` | Whole projects: import, export, the bundled examples, an empty start, and a model derived from the master. |
+| `file/files/pypsa_io/usePypsaFiles` | PyPSA's own file formats: netCDF, HDF5, the CSV folder and the PyPSA workbook. |
 | `tools/forge/useForgeActions` | The Forge actions that change the working model on the server and bring the result back. |
 | `model/time/useTimeAxisActions` | Visible changes to the workbook's time axis and storage flags that a run asks for. |
 | `app/session/useClearModel` | Clear drops the model; Clear cache also wipes every saved preference and reloads. |
@@ -291,7 +292,7 @@ immutable model via `setModel`.
 
 ### 2.6 File Open and Save
 
-Code: `model/files/project_file/useWorkbookFile.ts`.
+Code: `file/files/project_file/useWorkbookFile.ts`.
 
 | Handler | Notes |
 |---|---|
@@ -320,7 +321,7 @@ Uses `window.showSaveFilePicker` when present; falls back to a programmatic
 
 ### 2.7 Project Import / Export
 
-Code: `model/files/project_file/useProjectFiles.ts`.
+Code: `file/files/project_file/useProjectFiles.ts`.
 
 | Handler | Notes |
 |---|---|
@@ -335,7 +336,7 @@ Code: `model/files/project_file/useProjectFiles.ts`.
 
 ### 2.9 CSV / netCDF / HDF5 Import-Export
 
-Code: `model/files/pypsa_io/usePypsaFiles.ts`.
+Code: `file/files/pypsa_io/usePypsaFiles.ts`.
 
 | Handler | Notes |
 |---|---|
@@ -360,7 +361,7 @@ Solves run through the server queue. The browser does not poll a single job.
 result goes to the Analytics → Validation sub-tab. No job starts. Otherwise
 `POST /api/queue` receives `{sessionId, scenario, options}`; `?staged=true` is sent for
 "Queue next Run". `scenario` holds `constraints`, `constraintSpecs` (from `customDsl` via
-`dslToSpecs`, `policy/constraints/logic/dsl.ts`), `carbonPrice` and `discountRate`. `options` holds the
+`dslToSpecs`, `market/policy/constraints/logic/dsl.ts`), `carbonPrice` and `discountRate`. `options` holds the
 solver settings, snapshot window, pathway / rolling / stochastic / SCLOPF config, and the
 advanced solve options (`advancedSolve`, flattened into `options`). The response is
 `{id, status, position}`.
@@ -383,7 +384,7 @@ A scenario batch posts one `POST /api/queue` per scenario, each with its own `ru
 
 ### 2.11 Stored-Run (History) Handlers
 
-Code: `results/history/useStoredRuns.ts` and `results/history/useOpenRun.ts`.
+Code: `results/results/history/useStoredRuns.ts` and `results/results/history/useOpenRun.ts`.
 
 The server is the single source of truth for run history: every successful solve is stored
 (`backend/results/results/history/run_store.py`) and listed by `GET /api/runs` as a `BackendRunMeta`. The
@@ -461,25 +462,27 @@ in place. Used by both `BuildView` and `ModelView` for per-sheet CSV imports.
 
 **File:** `app/shell/MenuBar.tsx`, with `app/shell/PopupMenu.tsx`, `app/shell/FunctionPage.tsx` and `app/shell/tabs/`
 
-The menu bar is the folder tree of `src`: one menu for each part (`tabs/parts.ts`: order and names), one entry for each function folder
-of the part. Training, Plugins and Settings have an entry of their own at the right.
+The menu bar is the folder tree of `src`: one menu for each of the seven groups, in it the parts of the group (`tabs/parts.ts`: order and
+names), and one entry for each function folder. File, Model, Tools and Run have no parts and open their functions directly; a part unfolds its functions
+in the same menu. Training, Plugins and Settings have an entry of their own at the right.
 
-- A function states its entry itself, in the `menu.tsx` of its folder: name, hint, icon and its items. An item is a whole view (`tab`,
-  drawn by `App`) or a section (`render`). `tabs/registry.ts` lists the menus; `registry.menu.test.ts` compares it with the folders both ways.
+- A function states its entry itself, in the `menu.tsx` of its folder: id, folder, name, hint, icon and its items. An item is a whole view (`tab`,
+  drawn by `App`) or a section (`render`). `tabs/registry.ts` lists the menus; `registry.menu.test.ts` compares it with the folders on all three levels.
   A new function needs its folder, a `menu.tsx` and one line in the registry.
 - `FunctionPage` draws a function: its items beside the open one, or above it when one of them is a whole view. A function that is one
-  whole view has no list. The open item is a project key, `ui:menu:<part>/<function>`.
+  whole view has no list. The open item is a project key, `ui:menu:<part>/<function>`: the id of the function, which names no group and stays when the folder moves.
 - `useViews`: `openItem(id)` opens a section or view wherever it is, `openFunction(id)` a menu entry. No caller needs to know the tab.
 - `tabs/savedPlace.ts` is the only file that knows the old tabs and section keys (`Market`, `PostAnalysis`, `ui:settings-section`, ...). It
   is asked for every tab that comes from outside: a saved project, `?view=`, an embedding host, an agent. `savedPlace.test.ts` lists all of them.
 - External modules name a part as `area` in `tabmodule.json`; `setup` is Structure, `risk` is Analysis, anything else is Tools.
-- The open function stands beside the name of its part (`Policy: Carbon`) and is marked in the menu.
-- `useViews` holds only the open view (`tab`). Which menu is open is known only inside `PartMenus`, and the menu is drawn
+- `file/log` shows the log of every part (`app/log/PartLog.tsx`) and the journal; the chosen part is kept in `ui:log:part`. The old tab `<part>/log` opens it with that part.
+- The open function stands beside the name of its group (`Market: Policy → Carbon`) and is marked in the menu.
+- `useViews` holds only the open view (`tab`). Which menu is open is known only inside `GroupMenus`, and the menu is drawn
   at the end of the page (`position: fixed`, `--z-popover`), so the content neither moves nor renders again.
 - Keys follow the menu-bar pattern: one tab stop, arrows, Home / End, first letter, Enter, Escape. The mouse moves an
-  open menu to the neighbour part; touch opens and closes by tap.
+  open menu to the neighbour group. Right on a part goes into its functions, left goes back to the part; touch opens and closes by tap.
 - Badges: the last validation on Analytics and on Results, the number of plug-ins on Plugins.
-- `data-tour="nav-<view>"` names the entry of a function by its first tab (`nav-history`, `nav-policy-carbon`), `area-<part>` that of a part.
+- `data-tour="nav-<view>"` names the entry of a function by its first tab (`nav-history`, `nav-policy-carbon`), `area-<group>` the menu of a group, `part-<part>` a part in it.
   While a tour step or a walkthrough stop points at an entry (`usePointAtView`), the menu that holds it stays open.
   `data-settings-section="<item>"` names an item on the page of its function.
 - `FileMenu` is the file name with Clear and Clear cache below it.
@@ -600,7 +603,7 @@ File-operation props (`onOpen`, `onSave`, `onSaveAs`, `onImportProject`,
 
 #### `FileToolbar`
 
-**File:** `model/files/project_file/FileToolbar.tsx`
+**File:** `file/files/project_file/FileToolbar.tsx`
 
 The file-operation toolbar at the top of `ModelView`. Less-common formats
 (CSV folder, netCDF, HDF5) are grouped under a `<details>` disclosure element
@@ -623,7 +626,7 @@ Its file is in the `sections/` folder of the function, its entry in the `menu.ts
 [structure-map.md](./structure-map.md#sections-of-the-old-settings).
 
 `retirement` is shown by three parts: `app/retirement/sections/Retirement.tsx` holds the values common to all. One part with its units:
-`generation/retirement/GenerationRetirement.tsx`, `renewables/retirement/RenewablesRetirement.tsx`, `storage/retirement/StorageRetirement.tsx`, over
+`component/generation/retirement/GenerationRetirement.tsx`, `component/renewables/retirement/RenewablesRetirement.tsx`, `component/storage/retirement/StorageRetirement.tsx`, over
 `app/retirement/sections/PartRetirement.tsx`, each opened by the Retirement menu of its part.
 
 **Section files, each in the `sections/` folder of its function (`<part>/<function>/sections/`):**
@@ -648,7 +651,7 @@ callbacks from `App.tsx` (`useRunControls`, `useSettings`).
 
 ### 4.4 AnalyticsView
 
-**File:** `results/analytics/AnalyticsView.tsx`
+**File:** `results/results/analytics/AnalyticsView.tsx`
 
 Results and validation dashboard with five sub-tabs: Validation, Result,
 Analytics, Comparison and Log. The view owns no local state; sub-tab routing is
@@ -683,7 +686,7 @@ Sub-tab routing:
 
 **Server-side results.** For a stored run, these read the backend instead of
 recomputing from raw series, and show loading and error states (`app/hooks/useAsync.ts`,
-client in `results/analytics/api/resultsDerived.ts`, routes `backend/results/results/analytics/<name>/routes.py`):
+client in `results/results/analytics/api/resultsDerived.ts`, routes `backend/results/results/analytics/<name>/routes.py`):
 
 | Surface | Endpoint |
 |---|---|
@@ -849,7 +852,7 @@ Displays the four sub-tab labels with optional issue or validation badges.
 
 ### 5.3 Run Dialog, Queue and History
 
-**Files:** `run/queue/RunDialog.tsx`, `run/queue/QueueView.tsx`, `results/history/HistoryView.tsx`
+**Files:** `run/queue/RunDialog.tsx`, `run/queue/QueueView.tsx`, `results/results/history/HistoryView.tsx`
 
 #### `RunDialog`
 
@@ -889,7 +892,7 @@ model into the session) and Delete (`DELETE /api/queue/{id}`). A concurrency con
 
 #### `HistoryView`
 
-The run history (`results/history/HistoryView.tsx`), fed by `backendRuns`. One row per stored run:
+The run history (`results/results/history/HistoryView.tsx`), fed by `backendRuns`. One row per stored run:
 a select checkbox, the label (click to rename), metadata, and View results, Download Excel,
 Export project and Delete actions, with bulk delete on the selection. Rows can be
 reordered by drag and drop (order kept in `localStorage`, key `ragnarok.history.manualOrder`).
@@ -906,7 +909,7 @@ View selected opens one run's Result or, for two or more, the Comparison sub-tab
 
 #### `ComparisonPane`
 
-Analytics > Comparison (`results/analytics/comparison/ComparisonPane.tsx`). The user picks two or more stored
+Analytics > Comparison (`results/results/analytics/comparison/ComparisonPane.tsx`). The user picks two or more stored
 runs (Settings > Limits can limit how many); one request, `GET /api/results/compare`, returns a column per run for the shown topics
 (key metrics, generation mix, installed capacity, cost, emissions, capacity expansion,
 generation over time). `ComparisonMatrix` draws one row per topic with a shared legend and
@@ -1242,18 +1245,18 @@ with the project like every project setting (`app/project_settings/logic`,
 
 ### 5.11 Constraints Table
 
-**File:** `policy/constraints/GlobalConstraintsSection.tsx`
+**File:** `market/policy/constraints/GlobalConstraintsSection.tsx`
 
 Renders a table for adding and editing `CustomConstraint` rows (metric, carrier,
 value, unit, enabled toggle). Used by Policy / Constraints for the Standard
 Constraints section.
 
 The same section also holds the native `global_constraints` sheet editor
-(`policy/constraints/sections/Constraints/GlobalConstraintsTableEditor.tsx`) and buttons to the
+(`market/policy/constraints/sections/Constraints/GlobalConstraintsTableEditor.tsx`) and buttons to the
 carrier growth-limit editor (`app/expansion/CarrierGrowthEditor.tsx`), which the Expansion of each part shows. The
 growth editor edits `max_growth` (MW of new capacity per investment period) and
 `max_relative_growth` (ratio) on the `carriers` sheet; empty means unlimited. Both
-editors show per-row hints (`policy/constraints/logic/globalConstraintHints.ts` and `app/expansion/growthLimitHint.ts`), which mirror
+editors show per-row hints (`market/policy/constraints/logic/globalConstraintHints.ts` and `app/expansion/growthLimitHint.ts`), which mirror
 the server's `validate_model` checks (`backend/market/policy/constraints/constraint_checks.py`):
 `investment_period` on a single-period run for `primary_energy` / `operational_limit`
 (a PyPSA 1.4 `ValueError`), a period outside the configured ones, a
@@ -1366,7 +1369,7 @@ used by `temporalSheetToWorksheet` to fix column order before SheetJS export.
 ### 7.2 Result export
 
 The backend writes the result workbook of a stored run (`backend/results/results/history/export_jobs.py`); the screen only starts
-the job and saves the file (`results/history/useStoredRuns.ts`).
+the job and saves the file (`results/results/history/useStoredRuns.ts`).
 
 ### 7.3 csvFolder.ts
 
@@ -1424,7 +1427,7 @@ Utility functions for chart data preparation and aggregation.
 
 ### 7.6 resultsDerived.ts
 
-Clients of the server's result routes (`results/analytics/api/resultsDerived.ts`); the browser renders
+Clients of the server's result routes (`results/results/analytics/api/resultsDerived.ts`); the browser renders
 what they return and derives none of it.
 
 | Function | Route | Notes |
@@ -1444,12 +1447,12 @@ what they return and derives none of it.
 `RunResults.assetDetails` holds the server's per-asset records for the cards that still read
 them (the map's nodal prices and the load analysis). The dashboard reports the kinds its layout
 needs (`onNeedAssets`); `useShownRun` loads them with `fetchRunAssetKind` for the selected period
-and `emptyAssetDetails()` (`results/analytics/logic/analytics.ts`) is the value until they arrive. Per-asset
+and `emptyAssetDetails()` (`results/results/analytics/logic/analytics.ts`) is the value until they arrive. Per-asset
 charts do not use them: `useMetricOptions` reads `GET /api/runs/{name}/metrics`.
 
 ### 7.8 Constraint DSL (dsl.ts)
 
-**File:** `policy/constraints/logic/dsl.ts`
+**File:** `market/policy/constraints/logic/dsl.ts`
 
 Parses the human-friendly Advanced Constraints code box into structured
 `ConstraintSpec` objects (the wire format sent to the backend). Mirrors the
@@ -1477,7 +1480,7 @@ selectors (`column` omitted with `values` set means the carrier column).
 
 ### 7.9 Custom DSL text (custom.ts)
 
-**File:** `policy/constraints/logic/custom.ts`
+**File:** `market/policy/constraints/logic/custom.ts`
 
 Persistence for the free-text Advanced Constraints DSL. Stored as a single-row
 sheet `RAGNAROK_CustomDSL` holding the raw multiline text.

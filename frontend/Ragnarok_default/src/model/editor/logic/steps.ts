@@ -119,7 +119,7 @@ export const BUILD_STEPS: BuildStep[] = [
     label: 'Constraints',
     primarySheet: 'global_constraints',
     extraSheets: [],
-    description: 'Global constraints (CO₂ caps, expansion limits): a read-only summary. Edit them in Policy → Constraints → Standard Constraints.',
+    description: 'Global constraints (CO₂ caps, expansion limits): a read-only summary. Edit them in Market → Policy → Constraints → Standard Constraints.',
     isComplete: () => true,
   },
   {

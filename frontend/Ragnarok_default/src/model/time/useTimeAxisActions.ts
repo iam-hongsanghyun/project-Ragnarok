@@ -3,7 +3,7 @@ import { DEFAULT_SESSION_ID, putStaticModel } from 'app/session/api/session';
 import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import { postTemporalCluster } from 'model/time/api/temporal';
-import type { ShownRun } from 'results/analytics/useShownRun';
+import type { ShownRun } from 'results/results/analytics/useShownRun';
 import type { RunControls } from 'run/scenarios/useRunControls';
 import type { Scenarios } from 'run/scenarios/useScenarios';
 import { API_BASE } from 'app/constants';

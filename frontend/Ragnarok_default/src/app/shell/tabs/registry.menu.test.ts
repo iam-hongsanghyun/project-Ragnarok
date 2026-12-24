@@ -1,19 +1,19 @@
-/** The menu bar is the folder tree: every function folder has one entry, and every entry has its folder. */
+/** The menu bar is the folder tree, on three levels: group, part, function. Every function folder has one entry, and every entry has its folder. */
 import { describe, expect, it, jest } from '@jest/globals';
 import fs from 'fs';
 import path from 'path';
 import { COMPOSITES_TABS } from 'app/composites/menuItem';
 import { EXPANSION_PLACES } from 'app/expansion/places';
-import { HOME_LABEL } from 'structure/stages/market_clock/cards';
+import { HOME_LABEL } from 'market/structure/stages/market_clock/cards';
 import { OPERATIONS } from 'tools/forge/operations';
 import { MOVED_TOOLS } from './movedTools';
 import { TUTORIALS } from 'training/logic/catalog';
 import { pageOfTab } from '../FunctionPage';
 import type { ExternalTabModule } from './external/types';
-import { PARTS, partOfManifest, RIGHT_PARTS } from './parts';
+import { GROUPS, partOfManifest, RIGHT_PARTS } from './parts';
 import { FUNCTIONS, functionLabel, functionOfTab, placeOf, storageKeyOf, tabsOf } from './registry';
 import { isKnownTab } from './savedPlace';
-import { viewsOnOffer, type ViewEntry } from './viewsOnOffer';
+import { viewsOf, viewsOnOffer, type ViewEntry } from './viewsOnOffer';
 
 jest.mock('app/charts/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
 
@@ -23,21 +23,60 @@ const below = (dir: string): string[] => fs.readdirSync(path.join(SRC, dir), { w
 const ids = (views: ViewEntry[]) => views.map((v) => v.id);
 
 describe('the folders and the menu', () => {
-  it('has the parts in the order of use, and a folder for each', () => {
-    expect(PARTS.map((p) => p.label)).toEqual(['Model', 'Network', 'Generation', 'Renewables', 'Storage', 'Demand', 'Market', 'Policy', 'Structure', 'Run', 'Results', 'Analysis', 'Tools']);
-    expect(viewsOnOffer([]).single.map((v) => v.label)).toEqual(['Training', 'Plugins', 'Settings']);
-    expect(folders('.')).toEqual(['app', ...PARTS.map((p) => p.id), ...RIGHT_PARTS].sort());
+  const { groups, single } = viewsOnOffer([]);
+
+  it('has the groups and their parts in order, and a folder for each', () => {
+    expect(GROUPS.map((g) => [g.label, ...g.parts.map((p) => p.label)])).toEqual([
+      ['File'], ['Model'], ['Component', 'Network', 'Generation', 'Renewables', 'Storage', 'Demand'], ['Market', 'Market', 'Policy', 'Structure'],
+      ['Tools'], ['Run'], ['Results', 'Results', 'Analysis'],
+    ]);
+    expect(single.map((v) => v.label)).toEqual(['Training', 'Plugins', 'Settings']);
+    expect(folders('.')).toEqual(['app', ...GROUPS.map((g) => g.id), ...RIGHT_PARTS].sort());
   });
 
-  it.each(PARTS.map((p) => p.id))('%s: every folder has an entry and every entry a folder', (part) => {
-    const entries = FUNCTIONS.map((f) => f.id).filter((id) => id.startsWith(`${part}/`));
-    expect(entries.map((id) => id.split('/')[1]).sort()).toEqual(folders(part));
-    for (const id of entries) expect(fs.existsSync(path.join(SRC, id, 'menu.tsx'))).toBe(true);
+  it('is the same on all three levels: group, part and function', () => {
+    /** What the menus open, as folders. */
+    const shown: string[] = [...single.map((v) => v.id)];
+    const folderOf = (id: string) => FUNCTIONS.find((f) => f.id === id)!.folder;
+    for (const g of groups) {
+      for (const part of g.parts) {
+        for (const v of part.views) {
+          expect(folderOf(v.id)).toBe(`${g.id}/${part.id}/${folderOf(v.id).split('/').pop()}`);
+          shown.push(folderOf(v.id));
+        }
+      }
+      for (const v of g.views) {
+        expect(folderOf(v.id)).toBe(`${g.id}/${folderOf(v.id).split('/').pop()}`);
+        shown.push(folderOf(v.id));
+      }
+      // Below a group: its parts, and the functions that stand in it directly. Below a part: its functions.
+      expect([g.id, folders(g.id)]).toEqual([g.id, [...g.parts.map((p) => p.id), ...g.views.map((v) => folderOf(v.id).split('/')[1])].sort()]);
+      for (const part of g.parts) expect([part.id, folders(`${g.id}/${part.id}`)]).toEqual([part.id, part.views.map((v) => folderOf(v.id).split('/')[2]).sort()]);
+    }
+    const onDisk = below('').filter((f) => f.endsWith('/menu.tsx')).map((f) => f.replace(/\/menu\.tsx$/, ''));
+    expect(shown.sort()).toEqual(onDisk.sort());
+    // The menu a folder holds is the one that names it.
+    for (const f of FUNCTIONS) expect(fs.readFileSync(path.join(SRC, f.folder, 'menu.tsx'), 'utf8')).toMatch(new RegExp(`id: '${f.id}',\\s+folder: '${f.folder}',`));
+  });
+
+  it('opens the functions of File, Model, Tools and Run directly, and the composites of every kind below the parts of Component', () => {
+    const named = Object.fromEntries(groups.map((g) => [g.id, g.views.map((v) => v.label)]));
+    expect(named).toEqual({
+      file: ['Files', 'Log'], model: ['Build', 'Check', 'Editor', 'Time'], component: ['All composites'], market: [],
+      tools: ['Data', 'Forge', 'Master model'], run: ['Queue', 'Scenarios'], results: [],
+    });
+  });
+
+  it('keeps the id of a function, which saved projects hold, when its folder moves', () => {
+    const last = (at: string) => at.split('/').pop();
+    for (const f of FUNCTIONS) expect(last(f.id)).toBe(last(f.folder));
+    const old = FUNCTIONS.filter((f) => f.id !== f.folder && !f.folder.endsWith(`/${f.id}`)).map((f) => f.id);
+    expect(old).toEqual(['model/files', 'model/composites']);
+    expect(storageKeyOf(FUNCTIONS.find((f) => f.folder === 'market/policy/carbon')!)).toBe('ui:menu:policy/carbon');
   });
 
   it('shows every function once, with a name, a hint, an icon and something to open', () => {
-    const { parts, single } = viewsOnOffer([]);
-    const shown = [...parts.flatMap((p) => p.views), ...single];
+    const shown = [...groups.flatMap(viewsOf), ...single];
     expect(ids(shown)).toEqual(FUNCTIONS.map((f) => f.id));
     expect(new Set(ids(shown)).size).toBe(shown.length);
     for (const f of FUNCTIONS) {
@@ -69,11 +108,11 @@ describe('the folders and the menu', () => {
     };
     const drawn = files.flatMap((f) => named(/(?:<|\bCard: )([A-Z]\w+)\b/g, f).map((name) => ({ at: f, what: `${source(name, f)}#${name}` })));
     const sections = files.filter((f) => f.endsWith('/menu.tsx')).flatMap((f) => named(/<([A-Z]\w+) \{\.\.\.p\}/g, f).map((name) => `${source(name, f)}#${name}`));
-    const market = 'structure/stages/market_clock/cards.ts';
+    const market = 'market/structure/stages/market_clock/cards.ts';
     const cards = named(/\bCard: ([A-Z]\w+)(?= \})/g, market).map((name) => `${source(name, market)}#${name}`);
     expect(sections.length).toBeGreaterThan(0);
     expect(cards.length).toBeGreaterThan(0);
-    const tables = ['app/expansion/CarrierGrowthEditor#CarrierGrowthEditor', 'market/companies/build_limits/CapacityLimitsCard#CapacityLimitsCard'];
+    const tables = ['app/expansion/CarrierGrowthEditor#CarrierGrowthEditor', 'market/market/companies/build_limits/CapacityLimitsCard#CapacityLimitsCard'];
     const twice = [...sections, ...cards, ...tables].map((what) => [what, Array.from(new Set(drawn.filter((d) => d.what === what).map((d) => d.at)))] as const).filter(([, at]) => at.length !== 1);
     expect(twice).toEqual([]);
   });
@@ -88,10 +127,16 @@ describe('the folders and the menu', () => {
 
 describe('external modules', () => {
   const ext = (id: string, area?: string, enabled = true): ExternalTabModule => ({ manifest: { id, label: id, area }, files: {}, enabled, installedAt: '' });
-  const last = (external: ExternalTabModule[], part: string) => ids(viewsOnOffer(external).parts.find((p) => p.id === part)!.views).slice(-external.length);
+  const last = (external: ExternalTabModule[], part: string) => {
+    const { groups } = viewsOnOffer(external);
+    return ids((groups.flatMap((g) => g.parts).find((p) => p.id === part) ?? groups.find((g) => g.id === part)!).views).slice(-external.length);
+  };
 
   it('go to the part they name, after its own functions, and to Tools without a known one', () => {
     expect(last([ext('mine', 'results')], 'results')).toEqual(['mine']);
+    for (const part of ['model', 'network', 'generation', 'renewables', 'storage', 'demand', 'market', 'policy', 'structure', 'run', 'analysis', 'tools']) {
+      expect([part, last([ext('mine', part)], part)]).toEqual([part, ['mine']]);
+    }
     expect(last([ext('a'), ext('b', 'bar'), ext('c', 'nowhere')], 'tools')).toEqual(['a', 'b', 'c']);
     expect(last([ext('off', undefined, false)], 'tools')).toEqual(['tools/master']);
   });

@@ -147,7 +147,7 @@ export function SnapshotBuilder({ existingCount, onGenerate, onSetWeightingsFrom
         <p className="snapshot-builder__warn">
           {summary.count.toLocaleString()} snapshots will solve slowly. Snapshot count drives solve
           time far harder than component count — consider a shorter horizon first, or narrow the run
-          in Structure → Horizon → Simulation window without changing this sheet.
+          in Market → Structure → Horizon → Simulation window without changing this sheet.
         </p>
       )}
 

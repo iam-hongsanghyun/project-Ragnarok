@@ -540,7 +540,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
     section: SECTION,
     title: 'Coarsen it, and measure the damage',
     tab: 'Analytics',
-    where: 'Structure → Horizon → Simulation window → Resolution',
+    where: 'Market → Structure → Horizon → Simulation window → Resolution',
     concept: [
       'Resolution is the first lever anyone reaches for when a model is too slow, because it is the '
       + 'easiest: halve the snapshots, halve the solve time. This step measures what it actually costs, '
@@ -563,7 +563,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
       + 'do silently, and it is why block means are the default.',
     ],
     explain: [
-      'Reload this module\'s checkpoint, then Structure → Horizon → Simulation window (or the Run dialog). The '
+      'Reload this module\'s checkpoint, then Market → Structure → Horizon → Simulation window (or the Run dialog). The '
       + 'Resolution buttons offer 1h to 12h; press 2h. It is a transform of the working workbook, so '
       + 'look at the snapshots sheet: 12 rows, each with weights of 2, and the loads averaged. Run.',
 
@@ -606,7 +606,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
     ],
     entries: [
       {
-        field: 'Structure → Horizon → Simulation window → Resolution (2h)',
+        field: 'Market → Structure → Horizon → Simulation window → Resolution (2h)',
         label: '12 snapshots',
         value: '2h',
         why: 'Objective 52,489.67, -0.33% against hourly (Resample). Half the solve for a third of a percent '
@@ -614,7 +614,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
           + '(Downsample: 53,172.05, +0.96%.)',
       },
       {
-        field: 'Structure → Horizon → Simulation window → Resolution (4h)',
+        field: 'Market → Structure → Horizon → Simulation window → Resolution (4h)',
         label: '6 snapshots',
         value: '4h',
         why: 'Objective 51,630.22, -1.96%. Note the sign: the model UNDERSTATES cost, because the '
@@ -622,7 +622,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
           + '(Downsample: 50,958.74, -3.24%.)',
       },
       {
-        field: 'Structure → Horizon → Simulation window → Resolution (6h)',
+        field: 'Market → Structure → Horizon → Simulation window → Resolution (6h)',
         label: '4 snapshots',
         value: '6h',
         why: 'Objective 52,489.67, -0.33% — the same as 2h, because these block means happen to carry the '
@@ -631,7 +631,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
           + 'refinement of the 4h one.)',
       },
       {
-        field: 'Structure → Horizon → Simulation window → Resolution (12h)',
+        field: 'Market → Structure → Horizon → Simulation window → Resolution (12h)',
         label: '2 snapshots',
         value: '12h',
         why: 'Objective 49,190.00, -6.60%. Two snapshots cannot represent a day at all: the peak, the '
@@ -667,7 +667,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
     section: SECTION,
     title: 'Representative periods — and what they break',
     tab: 'Analytics',
-    where: 'Structure → Horizon → Simulation window → Sampled blocks',
+    where: 'Market → Structure → Horizon → Simulation window → Sampled blocks',
     concept: [
       'A year is 8,760 hours and a capacity-expansion model over 8,760 hours with storage and a network '
       + 'can take hours to solve. The standard answer is representative periods: solve a handful of '
@@ -687,7 +687,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
       + 'which is not a reason to avoid it, but is a reason to know which questions you may still ask.',
     ],
     explain: [
-      'Structure → Horizon → Simulation window, switch Sampling from "Contiguous window" to "Sampled blocks". You '
+      'Market → Structure → Horizon → Simulation window, switch Sampling from "Contiguous window" to "Sampled blocks". You '
       + 'get a choice of shape, a block size and a block count, and a live summary reporting how many '
       + 'steps will be solved and the weight applied.',
 
@@ -744,7 +744,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
     section: SECTION,
     title: 'Rolling horizon — solving a year in pieces',
     tab: 'Analytics',
-    where: 'Structure → Horizon → Rolling horizon',
+    where: 'Market → Structure → Horizon → Rolling horizon',
     concept: [
       'The other way to make a long horizon tractable is to keep every snapshot and stop solving them all '
       + 'at once. Rolling horizon cuts the window into overlapping chunks, solves each in order, and '
@@ -765,7 +765,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
       + 'answer different questions and both are legitimate.',
     ],
     explain: [
-      'Structure → Horizon → Rolling horizon. The section reports the window it will chunk and lets you set the '
+      'Market → Structure → Horizon → Rolling horizon. The section reports the window it will chunk and lets you set the '
       + 'horizon and overlap, or express it as a number of chunks — it converts between the two so you '
       + 'can think in whichever is natural.',
 

@@ -198,7 +198,8 @@ NUMBERS: tuple[Number, ...] = (
 #: Functions without a number check, each with the reason.
 _SHARED = "shared helper without an input of its own; it works inside the checks of the functions that call it"
 NO_NUMBERS: dict[str, str] = {
-    "model/composites": "a screen only: the composite builder of app/composites without a filter; its numbers are the ones checked there",
+    "file/log": "a screen only: the logs of the parts and the journal; the numbers are checked under app/log and app/journal",
+    "component/composites": "a screen only: the composite builder of app/composites without a filter; its numbers are the ones checked there",
     **{f"{part}/log": "it says which rows are its own; the numbers are checked under app/log" for part in ("model", "network", "generation", "renewables", "storage", "demand", "policy")},
     "app/events": "it sends notes of changes and takes no number",
     "app/server": "its inputs are folders and ports of this machine",

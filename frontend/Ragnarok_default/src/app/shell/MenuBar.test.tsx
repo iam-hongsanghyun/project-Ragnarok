@@ -3,7 +3,7 @@ import React, { act, useMemo, useState } from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import type { WorkspaceTab } from 'app/types';
 import { click, mount, settle, type Mounted } from 'app/testing/dom';
-import { FileMenu, PartMenus, SingleViews, type ValidationResult } from './MenuBar';
+import { FileMenu, GroupMenus, SingleViews, type ValidationResult } from './MenuBar';
 import { findTarget, usePointAtView } from './pointedView';
 import type { ExternalTabModule } from './tabs/external/types';
 import { viewsOnOffer, type ViewEntry } from './tabs/viewsOnOffer';
@@ -21,11 +21,11 @@ const NONE: ExternalTabModule[] = [];
 interface Props { external?: ExternalTabModule[]; start?: WorkspaceTab; validation?: ValidationResult | null; point?: string }
 function Harness({ external = NONE, start = 'Welcome', validation = null, point }: Props) {
   const [tab, setTab] = useState<WorkspaceTab>(start);
-  const { parts, single } = useMemo(() => viewsOnOffer(external), [external]);
+  const { groups, single } = useMemo(() => viewsOnOffer(external), [external]);
   const shared = { tab, onOpen: (v: ViewEntry) => setTab(v.tabs[0]), validateResult: validation, pluginCount: 2 };
   return (
     <>
-      <PartMenus parts={parts} {...shared} />
+      <GroupMenus groups={groups} {...shared} />
       <SingleViews views={single} {...shared} />
       <Content tab={tab} setTab={setTab} />
       {point && <Pointer at={point} />}
@@ -39,6 +39,7 @@ afterEach(async () => { await m?.unmount(); m = null; });
 
 const q = (s: string) => document.querySelector<HTMLElement>(s);
 const part = (id: string) => q(`[data-tour="area-${id}"]`);
+const inner = (id: string) => q(`[role="menu"] [data-tour="part-${id}"]`);
 const view = (id: string) => q(`[role="menu"] [data-tour="nav-${id}"]`);
 const openMenu = () => q('[role="menu"]')?.getAttribute('aria-label') ?? null;
 const tab = () => q('output')?.textContent;
@@ -50,11 +51,10 @@ const pointer = (type: string, pointerType = 'mouse') =>
 const focus = async (node: HTMLElement | null) => { await act(async () => { node?.focus(); }); };
 
 describe('with the pointer', () => {
-  it('shows the parts and the single views by name, all menus closed', async () => {
+  it('shows the groups and the single views by name, all menus closed', async () => {
     await show();
     expect(Array.from(document.querySelectorAll('.nav-entry-name')).map((n) => n.textContent))
-      .toEqual(['Model', 'Network', 'Generation', 'Renewables', 'Storage', 'Demand', 'Market', 'Policy', 'Structure', 'Run', 'Results', 'Analysis', 'Tools',
-        'Training', 'Plugins', 'Settings']);
+      .toEqual(['File', 'Model', 'Component', 'Market', 'Tools', 'Run', 'Results', 'Training', 'Plugins', 'Settings']);
     expect(openMenu()).toBeNull();
   });
 
@@ -63,6 +63,7 @@ describe('with the pointer', () => {
     await click(part('model'));
     expect(openMenu()).toBe('Model');
     expect(part('model')?.getAttribute('aria-expanded')).toBe('true');
+    expect(q('[role="menu"] [aria-expanded]')).toBeNull(); // no level between Model and its functions
     expect(view('model-time')?.textContent).toContain('Time');
     await click(view('model-time'));
     expect(tab()).toBe('model/time');
@@ -70,6 +71,25 @@ describe('with the pointer', () => {
     expect(part('model')?.textContent).toBe('Model: Time');
     await click(part('model'));
     expect(q('[role="menu"] [aria-current="page"]')).toBe(view('model-time'));
+  });
+
+  it('unfolds the functions of a part, one part at a time, and that of the open function by itself', async () => {
+    await show();
+    await click(part('component'));
+    const names = () => Array.from(document.querySelectorAll('[role="menu"] .popup-menu-name')).map((n) => n.textContent);
+    expect(names()).toEqual(['Network', 'Generation', 'Renewables', 'Storage', 'Demand', 'All composites']);
+    await click(inner('network'));
+    expect(names()).toEqual(['Network', 'Reduction', 'Line rating', 'Security', 'Outages', 'Expansion', 'Generation', 'Renewables', 'Storage', 'Demand', 'All composites']);
+    await click(inner('storage'));
+    expect(inner('network')?.getAttribute('aria-expanded')).toBe('false');
+    expect(inner('storage')?.getAttribute('aria-expanded')).toBe('true');
+    await click(inner('storage'));
+    expect(names()).toHaveLength(6);
+    await click(inner('network'));
+    await click(view('network-reduction'));
+    expect([tab(), openMenu(), part('component')?.textContent]).toEqual(['network/reduction', null, 'Component: Network → Reduction']);
+    await click(part('component'));
+    expect(q('[role="menu"] [aria-current="page"]')).toBe(view('network-reduction'));
   });
 
   it('closes on a second click and on a press outside', async () => {
@@ -84,13 +104,13 @@ describe('with the pointer', () => {
 
   it('moves with the mouse only while a menu is open, and not by touch', async () => {
     await show();
-    await send(part('network')!, pointer('pointerover'));
+    await send(part('component')!, pointer('pointerover'));
     expect(openMenu()).toBeNull();
     await click(part('model'));
-    await send(part('network')!, pointer('pointerover', 'touch'));
+    await send(part('component')!, pointer('pointerover', 'touch'));
     expect(openMenu()).toBe('Model');
-    await send(part('analysis')!, pointer('pointerover'));
-    expect(openMenu()).toBe('Analysis');
+    await send(part('results')!, pointer('pointerover'));
+    expect(openMenu()).toBe('Results');
   });
 
   it('draws the menu outside the bar and does not render the content again', async () => {
@@ -109,10 +129,10 @@ describe('with the keyboard', () => {
     expect(document.querySelectorAll('[role="menubar"] [tabindex="0"]').length).toBe(1);
     await focus(part('model'));
     await key('ArrowRight');
-    expect(document.activeElement).toBe(part('network'));
+    expect(document.activeElement).toBe(part('component'));
     await key('Home');
     await key('ArrowLeft');
-    expect(document.activeElement).toBe(part('tools'));
+    expect(document.activeElement).toBe(part('results'));
   });
 
   it('opens downwards, moves, and returns the focus on Escape', async () => {
@@ -121,9 +141,9 @@ describe('with the keyboard', () => {
     await key('ArrowDown');
     expect(document.activeElement).toBe(view('build'));
     await key('ArrowDown');
-    expect(document.activeElement).toBe(view('model'));
+    expect(document.activeElement).toBe(view('model-check'));
     await key('End');
-    expect(document.activeElement).toBe(view('model-log'));
+    expect(document.activeElement).toBe(view('model-time'));
     await key('ArrowDown');
     expect(document.activeElement).toBe(view('build'));
     await key('t');
@@ -143,10 +163,26 @@ describe('with the keyboard', () => {
     await focus(part('model'));
     await key('Enter');
     await key('ArrowRight');
-    expect(openMenu()).toBe('Network');
-    expect(document.activeElement).toBe(view('network-reduction'));
+    expect(openMenu()).toBe('Component');
+    expect(document.activeElement).toBe(inner('network'));
     await key('ArrowLeft');
     expect(document.activeElement).toBe(view('build'));
+  });
+
+  it('right on a part goes to its functions, left back to it, and right on a function to the next menu', async () => {
+    await show();
+    await focus(part('component'));
+    await key('Enter');
+    await key('ArrowRight');
+    expect(document.activeElement).toBe(view('network-reduction'));
+    await key('ArrowLeft');
+    expect(document.activeElement).toBe(inner('network'));
+    expect(inner('network')?.getAttribute('aria-expanded')).toBe('false');
+    await key('ArrowRight');
+    await key('ArrowDown');
+    expect(document.activeElement).toBe(view('network-line_rating'));
+    await key('ArrowRight');
+    expect(openMenu()).toBe('Market');
   });
 });
 
@@ -154,19 +190,19 @@ describe('after a menu closed', () => {
   const marked = () => document.querySelectorAll('.is-open, [aria-expanded="true"], [aria-controls]').length;
   it('no part keeps the look of an open one, however the menu was closed', async () => {
     await show({ start: 'Build' });
-    await click(part('analysis'));
+    await click(part('results'));
     expect(marked()).toBe(1);
     await key('Escape');
     expect(marked()).toBe(0);
     await click(part('model'));
-    await send(part('analysis')!, pointer('pointerover'));
+    await send(part('results')!, pointer('pointerover'));
     expect(marked()).toBe(1);
-    await click(part('analysis'));
+    await click(part('results'));
     expect(marked()).toBe(0);
-    await click(part('analysis'));
+    await click(part('results'));
     await send(q('main')!, pointer('pointerdown'));
     expect(marked()).toBe(0);
-    await click(part('analysis'));
+    await click(part('results'));
     await act(async () => { window.dispatchEvent(new Event('blur')); }); // a press in the page around an embedded frame
     expect(marked()).toBe(0);
     expect(document.querySelectorAll('[role="menubar"] .is-active').length).toBe(1);
@@ -178,13 +214,15 @@ describe('the rest of the keys', () => {
     await show();
     await focus(part('results'));
     await key('ArrowUp');
-    expect(document.activeElement).toBe(view('reporting'));
+    expect(document.activeElement).toBe(inner('analysis'));
     await key('ArrowUp');
-    expect(document.activeElement).toBe(view('analytics'));
+    expect(document.activeElement).toBe(inner('results'));
     await key('Tab');
     expect(openMenu()).toBeNull();
     expect(document.activeElement).toBe(part('results'));
     await key(' ');
+    expect(document.activeElement).toBe(inner('results'));
+    await key('ArrowRight');
     expect(document.activeElement).toBe(view('history'));
     await key('ArrowDown');
     // Enter on a focused button is a click in the browser; the menu must not swallow the key.
@@ -203,8 +241,8 @@ describe('what the bar says', () => {
     expect(part('model')?.textContent).toBe('Model: Build');
     await click(q('#jump'));
     expect(part('model')?.textContent).toBe('Model');
-    expect(part('renewables')?.textContent).toBe('Renewables: Siting');
-    expect(part('renewables')?.getAttribute('aria-current')).toBe('true');
+    expect(part('component')?.textContent).toBe('Component: Renewables → Siting');
+    expect(part('component')?.getAttribute('aria-current')).toBe('true');
     await click(q('[data-tour="nav-settings"]'));
     expect(q('[data-tour="nav-settings"]')?.getAttribute('aria-current')).toBe('page');
     expect(q('[role="menubar"] [aria-current]')).toBeNull();
@@ -218,10 +256,12 @@ describe('what the bar says', () => {
     expect(part('tools')?.textContent).toBe('Tools: Mine');
   });
 
-  it('carries the badges on the part and in the menu', async () => {
+  it('carries the badges on the group, on its part and in the menu', async () => {
     await show({ validation: { valid: false, errors: ['a', 'b'], warnings: ['c'] } });
     expect(part('results')?.querySelector('.nav-badge')?.textContent).toBe('3');
     await click(part('results'));
+    expect(inner('results')?.querySelector('.nav-badge')?.textContent).toBe('3');
+    await click(inner('results'));
     expect(view('analytics')?.querySelector('.nav-badge')?.textContent).toBe('3');
     expect(q('[data-tour="nav-plugins"] .nav-badge')?.textContent).toBe('2');
   });
@@ -240,7 +280,7 @@ describe('pointing at a view', () => {
     expect(openMenu()).toBeNull();
   });
 
-  it('falls back to the part when the user closed the menu, and to nothing for an unknown view', async () => {
+  it('falls back to the group when the user closed the menu, and to nothing for an unknown view', async () => {
     await show({ point: 'nav-history' });
     await key('Escape');
     expect(findTarget('[data-tour="nav-history"]')).toBe(part('results'));

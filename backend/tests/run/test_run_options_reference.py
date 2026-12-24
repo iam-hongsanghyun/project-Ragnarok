@@ -138,9 +138,9 @@ def test_every_unread_or_removed_field_is_not_listed_as_sent() -> None:
 # ── defaults ─────────────────────────────────────────────────────────────────
 
 _TS_DEFAULTS = {
-    "pathwayConfig": ("structure/horizon/logic/pathway.ts", "defaultPathwayConfig"),
-    "rollingConfig": ("structure/horizon/logic/rolling.ts", "defaultRollingConfig"),
-    "samplingConfig": ("structure/horizon/logic/sampling.ts", "defaultSamplingConfig"),
+    "pathwayConfig": ("market/structure/horizon/logic/pathway.ts", "defaultPathwayConfig"),
+    "rollingConfig": ("market/structure/horizon/logic/rolling.ts", "defaultRollingConfig"),
+    "samplingConfig": ("market/structure/horizon/logic/sampling.ts", "defaultSamplingConfig"),
     "stochasticConfig": ("run/scenarios/logic/scenarios.ts", "defaultStochasticConfig"),
     "securityConstrainedConfig": ("run/scenarios/logic/scenarios.ts", "defaultSclopfConfig"),
     "reserveConfig": ("run/scenarios/logic/scenarios.ts", "defaultReserveConfig"),

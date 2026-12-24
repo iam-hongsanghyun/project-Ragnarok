@@ -20,7 +20,7 @@ import {
 } from 'app/types';
 import { ModelIssue } from 'app/validation/issue';
 import { DateFormat } from 'app/project_settings/logic/types';
-import { FileToolbar, FileToolbarProps } from 'model/files/project_file/FileToolbar';
+import { FileToolbar, FileToolbarProps } from 'file/files/project_file/FileToolbar';
 import type { PlantChange } from 'app/composites/logic/plants';
 import { CompositeSyncBar } from 'app/composites/CompositeSyncBar';
 import { OwnedRowsNote } from './OwnedRowsNote';

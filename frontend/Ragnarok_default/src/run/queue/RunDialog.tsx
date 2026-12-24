@@ -8,7 +8,7 @@
  */
 import React from 'react';
 import { PathwayConfig, RollingHorizonConfig, SamplingConfig } from 'app/types';
-import { computeSamplingPreview } from 'structure/horizon/logic/sampling';
+import { computeSamplingPreview } from 'market/structure/horizon/logic/sampling';
 import { RESOLUTION_CHOICES_HOURS, type WorkbookResolution } from 'model/time/logic/resolution';
 
 export interface RunDialogProps {

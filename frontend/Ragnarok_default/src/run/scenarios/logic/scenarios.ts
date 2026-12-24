@@ -35,9 +35,9 @@ import {
   StochasticConfig,
   WorkbookModel,
 } from 'app/types';
-import { defaultPathwayConfig } from 'structure/horizon/logic/pathway';
-import { defaultRollingConfig, normalizeRollingConfig } from 'structure/horizon/logic/rolling';
-import { cloneSamplingConfig, defaultSamplingConfig } from 'structure/horizon/logic/sampling';
+import { defaultPathwayConfig } from 'market/structure/horizon/logic/pathway';
+import { defaultRollingConfig, normalizeRollingConfig } from 'market/structure/horizon/logic/rolling';
+import { cloneSamplingConfig, defaultSamplingConfig } from 'market/structure/horizon/logic/sampling';
 import { SCENARIO_SHEET } from 'app/workbook/sheetNames';
 import { defaultRetirementConfig } from 'app/retirement/logic/config';
 

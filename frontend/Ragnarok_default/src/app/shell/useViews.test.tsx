@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { APP_STATE_LIVE_EVENT } from 'app/project_settings/logic/appState';
 import { click, mount, settle, stubFetch, type Mounted } from 'app/testing/dom';
 import { FunctionPage } from './FunctionPage';
-import { PartMenus } from './MenuBar';
+import { GroupMenus } from './MenuBar';
 import type { SectionProps } from './tabs/sectionProps';
 import { useViews, type Views } from './useViews';
 
@@ -13,7 +13,7 @@ jest.mock('app/charts/echarts/useEChart', () => ({ useEChart: () => ({ current: 
 let views: Views;
 function Bar() {
   views = useViews();
-  return <PartMenus parts={views.viewGroups.parts} tab={views.tab} onOpen={views.openEntry} validateResult={null} pluginCount={0} />;
+  return <GroupMenus groups={views.viewGroups.groups} tab={views.tab} onOpen={views.openEntry} validateResult={null} pluginCount={0} />;
 }
 /** The page with a whole view in the place of what the app draws. */
 function Page() {
@@ -41,15 +41,23 @@ describe('an old tab', () => {
     keep('ui:app:tab', 'Market');
     keep('ui:market-section', 'pollutants');
     await show();
-    expect(active()).toBe('Policy: Carbon');
+    expect(active()).toBe('Market: Policy → Carbon');
     expect([kept('ui:app:tab'), kept('ui:menu:policy/carbon')]).toEqual(['policy/carbon', 'pollutants']);
+  });
+
+  it('of a saved project on the Log page of a part opens File, Log with that part, and the project keeps it', async () => {
+    keep('ui:app:tab', 'policy/log');
+    keep('ui:menu:policy/log', 'policyLog');
+    await show();
+    expect(active()).toBe('File: Log');
+    expect([kept('ui:app:tab'), kept('ui:log:part')]).toEqual(['file/log', 'policy']);
   });
 
   it('in a link opens its place and wins over the project', async () => {
     keep('ui:app:tab', 'Build');
     window.history.replaceState(null, '', '/?view=postanalysis');
     await show();
-    expect(active()).toBe('Analysis: Company');
+    expect(active()).toBe('Results: Analysis → Company');
   });
 
   it('that an agent writes while the app is open is followed, and an unknown one goes to Welcome', async () => {
@@ -71,11 +79,11 @@ describe('sections and items', () => {
     await act(async () => views.openItem('rolling'));
     expect([views.tab, kept('ui:menu:structure/horizon')]).toEqual(['structure/horizon', 'rolling']);
     await act(async () => views.openItem('retirement', 'storage/retirement'));
-    expect(active()).toBe('Storage: Retirement');
+    expect(active()).toBe('Component: Storage → Retirement');
     await act(async () => views.openItem('demand/p2x/composites'));
-    expect(active()).toBe('Demand: Power-to-X');
+    expect(active()).toBe('Component: Demand → Power-to-X');
     await act(async () => views.openFunction('policy/support'));
-    expect(active()).toBe('Policy: Support');
+    expect(active()).toBe('Market: Policy → Support');
   });
 
   it('are listed on the page of a function, whole views too, and the open one is marked', async () => {
@@ -104,14 +112,14 @@ describe('inside a frame of another app', () => {
     await ask({ type: 'ragnarok:show', tab: 'Model', view: 'Map' });
     expect(active()).toMatch(/^Model: /);
     expect(kept('ui:model-subtab')).toBe('Map');
-    await click(document.querySelector('[data-tour="area-network"]'));
+    await click(document.querySelector('[data-tour="area-component"]'));
     await ask({ type: 'ragnarok:show', tab: 'Siting' });
-    expect(active()).toBe('Renewables: Siting');
+    expect(active()).toBe('Component: Renewables → Siting');
     await ask({ type: 'ragnarok:show', tab: 'History' }, {});
     await ask({ type: 'ragnarok:show', tab: 'History' }, host, 'https://elsewhere.example');
     await ask({ type: 'ragnarok:show', tab: 'NoSuchView' });
-    expect(active()).toBe('Renewables: Siting');
+    expect(active()).toBe('Component: Renewables → Siting');
     await ask({ type: 'ragnarok:show', tab: 'Market' });
-    expect(active()).toMatch(/^Market: Fuel/);
+    expect(active()).toMatch(/^Market: Market → Fuel/);
   });
 });

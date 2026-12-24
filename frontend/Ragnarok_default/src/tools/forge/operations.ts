@@ -1,5 +1,5 @@
 /** The tools of the Forge: their names, and the function of the menu that shows each of them. */
-import type { NetworkTool } from 'network/reduction/NetworkToolsView';
+import type { NetworkTool } from 'component/network/reduction/NetworkToolsView';
 
 /** The tools this view shows itself; every other one is shown by `NetworkToolsView`. */
 export const OWN_TOOLS = ['round', 'adjust', 'costcurve', 'capacityTarget', 'renewable', 'hydroInflow', 'retarget', 'forecast', 'driverForecast', 'evDemand', 'placeholderBounds'] as const;

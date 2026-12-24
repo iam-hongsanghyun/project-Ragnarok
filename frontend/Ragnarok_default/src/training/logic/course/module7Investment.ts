@@ -133,7 +133,7 @@ export const MODULE_7_INVESTMENT: TutorialStep[] = [
     section: SECTION,
     title: 'Why this module needs a whole year',
     tab: 'structure/horizon',
-    where: 'Structure → Horizon → Simulation window',
+    where: 'Market → Structure → Horizon → Simulation window',
     concept: [
       'Module 6 showed that a horizon decides which questions a model can answer. For investment there '
       + 'is a second, sharper reason, and it is about units rather than physics.',
@@ -156,7 +156,7 @@ export const MODULE_7_INVESTMENT: TutorialStep[] = [
       + 'this module comes after module 6, and why it uses `overnight_cost`.',
     ],
     explain: [
-      'Nothing to change. Open Structure → Horizon → Simulation window and confirm the window covers all 8,760 '
+      'Nothing to change. Open Market → Structure → Horizon → Simulation window and confirm the window covers all 8,760 '
       + 'snapshots at 1h resolution, because everything from here depends on it.',
 
       'Resist the temptation to narrow it for speed. A shorter window is not a faster version of this '
