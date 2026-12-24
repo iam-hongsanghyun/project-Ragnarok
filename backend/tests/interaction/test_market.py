@@ -11,6 +11,7 @@ Hand-overs (who writes -> who reads), and the case of each:
 - capacity market -> retirement -> size of the units: ``test_capacity_market_clears_at_the_missing_money``, ``test_capacity_market_short_of_the_peak``
 - capacity market -> company breakdown, statement and finance: ``test_capacity_payment_reaches_the_companies_once``
 - company breakdown, statement and finance -> comparison: ``test_company_comparison_joins_the_three_company_results``
+- investment periods -> company statement: ``test_company_tonnes_with_investment_periods``
 - reserves <-> capacity market: ``test_reserve_and_capacity_market_that_do_not_touch``, ``test_reserve_keeps_the_capacity_that_the_market_asks_for``
 - forecast sheet -> day-ahead -> real time -> settlement: ``test_forecast_error_is_settled_at_the_real_time_price``,
   ``test_merged_forecast_takes_the_place_of_the_one_before``
@@ -210,6 +211,16 @@ def test_companies_of_the_base_run_add_up(plain: dict[str, Any]) -> None:
     for line in ("revenue", "fuelVomCost", "netMargin", "emissionsTonnes", "energyMWh"):
         near(statement["totals"][line], sum(r[line] for r in statement["companies"]))
     same(by(plain["companyFinance"]["companies"], "company", "annualMargin"), {k: (REVENUE[k] - FUEL[k]) * A_YEAR for k in REVENUE})
+
+
+def test_company_tonnes_with_investment_periods(part: check.Part) -> None:
+    """The tonnes of a company follow its energy, also where a period stands for several years."""
+    periods = [{"period": year, "objectiveWeight": 1, "yearsWeight": years} for year, years in ((2030, 5), (2035, 3))]
+    run = solve(part, "market-base", pathwayConfig={"enabled": True, "planningMode": "pathway", "snapshotMappingMode": "repeat_all_snapshots", "periods": periods})
+    rows = run["companyStatement"]["companies"]
+    tonnes = {"North": base.TONNES["coal"] / 780, "South": (base.TONNES["gas"] + base.TONNES["oil"]) / 220}  # t per MWh
+    same({r["company"]: r["emissionsTonnes"] / r["energyMWh"] for r in rows}, tonnes)
+    near(run["companyStatement"]["totals"]["emissionsTonnes"] * run["companyStatement"]["totals"]["energyMWh"] ** -1, sum(base.TONNES.values()) / 1000)
 
 
 def test_company_comparison_joins_the_three_company_results(part: check.Part, cleared: dict[str, Any]) -> None:

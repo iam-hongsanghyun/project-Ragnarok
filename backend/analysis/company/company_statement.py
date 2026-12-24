@@ -183,9 +183,9 @@ def build_company_statement(
 
     # Emissions line (RB10): PyPSA primary_energy accounting - generators p/eta*ef (signed) plus
     # non-cyclic storage depletion - allocated to the owners, so the company lines plus
-    # ``unassignedEmissionsTonnes`` equal the system total x 8760/H. The carbon COST line above
+    # ``unassignedEmissionsTonnes`` equal the system total x 8760/H (without the years of the investment periods, as energy and costs here). The carbon COST line above
     # stays on the clipped per-generator adder the solve priced.
-    pe = primary_energy_emissions(network, emissions_factors)
+    pe = primary_energy_emissions(network, emissions_factors, period_weighted=False)
     unassigned = 0.0
     for series, owners in ((pe.generators, gen_owner), (pe.storage_units, sto_owner), (pe.stores, store_owner)):
         for name, tco2 in series.items():
