@@ -6,11 +6,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { API_BASE } from 'app/constants';
-import type {
-  AdvancedSolveOptions,
-  PiecewiseMethod,
-  PiecewiseOption,
-} from 'run/queue/options/logic/advancedSolve';
+import type { AdvancedSolveOptions, PiecewiseMethod, PiecewiseOption } from 'app/project_settings/logic/advancedSolve';
 
 interface SolverInfo { name: string; label: string; installed: boolean; iis: boolean }
 interface PiecewiseCurve { component: string; attribute: string }

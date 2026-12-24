@@ -263,7 +263,7 @@ def sample_model(model: dict[str, Any], options: dict[str, Any] | None = None) -
     investment periods (pathway runs define their horizon with periods).
     """
     from .network import build_components
-    from backend.pypsa.network_ops import _to_model
+    from .network.network_ops import to_workbook
 
     options = dict(options or {})
     cfg = parse_sampling_config(options.get("samplingConfig"))
@@ -281,6 +281,6 @@ def sample_model(model: dict[str, Any], options: dict[str, Any] | None = None) -
     log: list[str] = []
     info = apply_test_run_sampling(network, start, stop, cfg, log)
     return {
-        "model": _to_model(network, model), "notes": log, "before": {"snapshots": n_all}, "after": {"snapshots": info["kept"]},
+        "model": to_workbook(network, model), "notes": log, "before": {"snapshots": n_all}, "after": {"snapshots": info["kept"]},
         "factor": info["factor"],
     }

@@ -20,7 +20,8 @@ import type { AppSettings } from 'app/project_settings/logic/types';
 import { getDefaultSelectedPeriod } from 'structure/horizon/logic/pathway';
 import { normalizeRollingConfig } from 'structure/horizon/logic/rolling';
 import { normalizeSamplingConfig } from 'structure/horizon/logic/sampling';
-import { advancedSolveToOptions, type AdvancedSolveOptions } from 'run/queue/options/logic/advancedSolve';
+import { advancedSolveToOptions } from 'run/queue/options/logic/advancedSolve';
+import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 
 export interface RunUiOptions {
   /** The engine the project names: 'pypsa', or one that is gone in an old project (the run is then refused). */

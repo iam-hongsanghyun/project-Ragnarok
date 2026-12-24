@@ -5,14 +5,8 @@
  * backward compatible with presets saved without them.
  */
 import { expect, test } from '@jest/globals';
-import {
-  buildScenarioPreset,
-  defaultSclopfConfig,
-  defaultStochasticConfig,
-  readScenarioCatalogFromModel,
-  writeScenarioCatalogToModel,
-  SCENARIO_SHEET,
-} from './scenarios';
+import { buildScenarioPreset, defaultSclopfConfig, defaultStochasticConfig, readScenarioCatalogFromModel, writeScenarioCatalogToModel } from './scenarios';
+import { SCENARIO_SHEET } from 'app/workbook/sheetNames';
 import { buildRunPayload, type RunUiOptions } from './buildRunPayload';
 import { defaultPathwayConfig } from 'structure/horizon/logic/pathway';
 import { defaultRollingConfig } from 'structure/horizon/logic/rolling';

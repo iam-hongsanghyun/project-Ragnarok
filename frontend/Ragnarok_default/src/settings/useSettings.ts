@@ -2,8 +2,6 @@ import { useState, useCallback } from 'react';
 import type { AppSettings } from 'app/project_settings/logic/types';
 import { SETTINGS_CONFIG, SETTINGS_DEFAULTS } from 'app/constants';
 
-export type { DateFormat, SolveAcceptance, SolverType, AppSettings } from 'app/project_settings/logic/types';
-
 const STORAGE_KEY = SETTINGS_CONFIG.storageKey;
 
 // One-time migration marker. The legacy build hard-defaulted `solverType` to

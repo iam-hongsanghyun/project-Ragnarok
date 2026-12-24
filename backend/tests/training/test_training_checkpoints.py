@@ -445,7 +445,7 @@ def test_module_6_a_day_lets_pumped_hydro_earn(tmp_path: Path) -> None:
 
 def _m6_coarsened(tmp_path: Path, method: str, hours: int) -> float:
     """Module 6 at ``hours`` through the VISIBLE temporal transform (what Run -> Resolution calls), solved from the written workbook."""
-    from backend.pypsa.network_ops import temporal_cluster
+    from backend.model.time.temporal_cluster import temporal_cluster
 
     model = _model_from_example("training_m6", tmp_path)
     kw = {"offset": f"{hours}h"} if method == "resample" else {"stride": hours}

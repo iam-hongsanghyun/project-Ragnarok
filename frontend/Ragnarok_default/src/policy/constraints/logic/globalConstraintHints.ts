@@ -77,4 +77,3 @@ export function globalConstraintHints(row: GridRow, ctx: ConstraintHintContext):
   }
   return out;
 }
-

@@ -12,8 +12,6 @@
 import { INSTALLED_KEY, TRUST_KEY } from 'app/project_settings/logic/pluginKeys';
 import type { InstalledPlugin } from './types';
 
-export { INSTALLED_KEY, TRUST_KEY } from 'app/project_settings/logic/pluginKeys';
-
 const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n));
 
 /** First 32 bits of the fractional part of the `root`-th root of each of the first `count` primes. */

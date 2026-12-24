@@ -8,14 +8,13 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.pypsa import network_ops
 from backend.run.engine.network import validate_model
 from backend.app.session import model_store
 from backend.app.session.payloads import RunPayload
 from backend.app.project_settings import limits
 from backend.policy.constraints.constraint_checks import consistency_report
 from backend.run.queue import submit
-from . import repairs
+from . import network_analysis as analysis, repairs
 
 validate_router = APIRouter()
 model_check_router = APIRouter()
@@ -157,7 +156,7 @@ class NetworkAnalysisRequest(_SessionBody):
 def network_analysis(req: NetworkAnalysisRequest) -> dict[str, Any]:
     """Sub-networks (slack), PTDF, BODF, cycle matrix, adjacency and incidence of the topology."""
     try:
-        return network_ops.network_analysis(
+        return analysis.network_analysis(
             _model(req.sessionId),
             scenario=req.scenario,
             options=req.options,

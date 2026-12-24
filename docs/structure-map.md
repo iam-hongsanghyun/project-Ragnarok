@@ -1,9 +1,9 @@
 # Structure map: one tool, folders in the order of use
 
-The plan for the new folder structure agreed on 2026-12-24. **Nothing has moved yet.** Until the moves are done,
-[module-map.md](./module-map.md) describes the code as it is.
+The plan for the folder structure agreed on 2026-12-24. **It is carried out:** every item of [the checklist](#4-work-that-is-more-than-a-move) is done.
+[module-map.md](./module-map.md) describes the code as it is and is guarded by a test; this file keeps the plan, the reasons and the decisions.
 
-[structure-map.tsv](./structure-map.tsv) has one row for each of the 1,953 tracked files under `backend/app`,
+[structure-map.tsv](./structure-map.tsv) is the table of the bulk move. It has one row for each of the 1,953 files tracked before it under `backend/app`,
 `backend/pypsa`, `backend/mcp`, `backend/tests` and `frontend/Ragnarok_default/src`.
 
 | Column | Meaning |
@@ -21,8 +21,7 @@ The plan for the new folder structure agreed on 2026-12-24. **Nothing has moved 
 | `frontend/Ragnarok_default/src` | 755 | 2 | 0 | 5 | 762 |
 | **Total** | **1,819** | **13** | **7** | **114** | **1,953** |
 
-The 13 split files become 35 targets. Two targets are never the same, not even when capitals are ignored (Windows).
-`backend/tests/test_structure_map.py` checks both: a file that is added, renamed or removed needs its row in the same commit.
+The 13 split files become 35 targets. Two targets are never the same, not even when capitals are ignored (Windows). A file that came later has no row.
 
 Contents:
 [1 Rules](#1-rules) ·
@@ -313,18 +312,20 @@ The attribute `data-settings-section` stays on the buttons of the items, for the
 ## 4. Work that is more than a move
 
 In the recommended order. "Beside" says which items can run at the same time in other sessions. Lines are those of today's files.
-Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after it. The agreed tree says where a file ends; until 11 is done, some imports in `app/` still point into a part.
+Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after it. The agreed tree says where a file ends.
 
 - [x] **1. Make the program ready for new roots.** The scan for hooks (`module_hooks.py`) reads the folders of `PART_FOLDERS` in `backend/paths.py` at any depth. No server file counts parent folders.
   `backend/__init__.py` loads `.env` and sets the pandas option, so a part needs no line for it. The import graph and `test_module_map.py` read `LAYOUT` in `tests/_layout.py`.
   What the move script rewrites is in [section 5](#text-the-move-script-must-rewrite). *Beside: 2, 3.*
 - [x] **2. Cut the imports from the engine into the parts** (17, [list below](#imports-that-point-the-wrong-way)). The parts register a hook or a reader; the engine asks
   the registry. *Beside: 1, 3.*
-- [ ] **3. Cut the mixed files that need no decision**: `forge/helpers.py`, `routes.py`, `routes_transform.py`, `ForgeView.tsx`, `forgeBuild.ts`, `networkOps.ts`;
+- [x] **3. Cut the mixed files that need no decision**: `forge/helpers.py`, `routes.py`, `routes_transform.py`, `ForgeView.tsx`, `forgeBuild.ts`, `networkOps.ts`;
   `network_ops.py`; `optimise_extras.py` (done with 2); `market_studies/hooks.py`; `constraints/hooks.py`; `procurement/routes.py`; `demand_forecast/routes.py`; `temporal/routes.py`;
   `routes_project.py`; `market_rules/*`; the ten MCP files. The exact cuts are in the table. *Beside: 1 and 2, but `network_ops.py` belongs to one of them only.*
-  Cut on 2026-12-24, each piece beside its old file with a `move` row; `constraints/hooks.py` was cut with 9. **Left: `backend/pypsa/network_ops.py`** (298 lines, five pieces,
-  targets in the table): `slice_model`, `merge_models`, `temporal_cluster` and `network_analysis` go to their functions, the shared `_build`, `_to_model`, `_counts` to `run/engine`. For the move:
+  Cut on 2026-12-24, each piece beside its old file with a `move` row; `constraints/hooks.py` was cut with 9. `backend/pypsa/network_ops.py` was cut last:
+  `temporal_cluster` is in `model/time/temporal_cluster.py`, `slice_model` in `network/reduction/slice_model.py`, `merge_models` in `model/build/merge_models.py`, `network_analysis` in
+  `model/check/network_analysis.py`. What they share (`build_plain`, `to_workbook`, `counts`) is in `run/engine/network/network_ops.py`: one folder deeper than the table says, or it closes an import cycle.
+  For the same reason the run options of rolling and sampling moved from `model/time/routes.py` to `run/queue/options/stepping.py`. For the move:
   - `market_studies/hooks.py` imports `hooks_bidding.py`, `hooks_prices.py` and `hooks_contracts.py`, because the registry loads only `hooks.py` of a folder. Drop
     that import when each is the `hooks.py` of its own folder.
   - `POST /api/market/rules/plan` is one address for both sheets, so all of it is in `rules_routes.py`; the actors and their types are read in `market_view.py`.
@@ -339,12 +340,12 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 - [x] **6. One expansion calculation** ([4.2](#42-expansion-limits)). Each part shows its own; the growth table and the limits card also stay in Policy / Constraints and Structure / Stages.
 - [x] **7. One retirement calculation** ([4.3](#43-retirement)). `fom_cost` is money per year everywhere (the user's word). Generation, Renewables and Storage / Retirement open the three screens.
 - [x] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). One sampler and an outage rate that acts once, both decided by the user. One question stays open there: the second
-  maintenance outage of the convergence study. The screens of the four parts exist; the menu entries of network, renewables and storage are coming.
+  maintenance outage of the convergence study. The four parts have their screens and menu entries.
 - [x] **9. Limits over a period** ([4.5](#45-limits-over-a-period)). *Beside: 5, 8, 10.*
 - [x] **10. The screen: menu from the parts, `SettingsView` cut** ([section 3](#3-the-menu-bar)).
-- [ ] **11. Cut the imports from `app/` into the parts**, server 25 lines and screen 69 ([worklist](#imports-that-point-the-wrong-way)); then a test that forbids both. *Four sessions side by side.*
-- [ ] **12. Rewrite the guides**: `module-map.md`, `module.md`, `plugin.md`, `mcp-coverage.md`, the agent files. *Beside: 11.*
-  The guides follow the tree after items 4 to 10. Left: the menu rows of outages, the paths of `network_ops.py` after item 3, and the `app` rows and folders after item 11.
+- [x] **11. Cut the imports from `app/` into the parts**, server 25 lines and screen 69 ([worklist](#imports-that-point-the-wrong-way)). `test_app_imports_no_part` in `backend/tests/app/test_module_map.py` forbids both.
+- [x] **12. Rewrite the guides**: `module-map.md`, `module.md`, `plugin.md`, `mcp-coverage.md`, the agent files. *Beside: 11.*
+  They follow the tree after items 3 to 11.
 
 ### 4.1 Composite plants
 
@@ -505,15 +506,15 @@ Done on 2026-12-24. The calculation stands once in `backend/app/outages` and imp
 
 ### Imports that point the wrong way
 
-Worklist of item 11, counted on 2026-12-24 after items 4 to 10, as import lines, without `main.py`, tests and scripts.
+Worklist of item 11, as import lines, without `main.py`, tests and scripts. The counts of before are those of 2026-12-24 after items 4 to 10.
 
 | From | Into | Lines | Files |
 |---|---|---:|---:|
 | `run/engine` | another part | 0 (was 17), kept by `tests/run/test_engine_imports_no_part.py` | 0 |
-| server `app` | a part | 25 (was 39), and one type | 15 |
+| server `app` | a part | 0 (was 39, then 25 and one type), kept by `test_app_imports_no_part` | 0 |
 | `app/run_store.py` | `results/history` | 1, stays: it only forwards an old address | 1 |
-| screen `app` | a part, to be cut | 69 | 33 |
-| screen `app/shell/tabs/sectionProps.ts` | types of five parts | 7, stay | 1 |
+| screen `app` | a part | 0 (was 69), kept by the same test | 0 |
+| screen `app/shell/tabs/sectionProps.ts` | types of the parts | 5 (was 7), stay | 1 |
 | screen `app/shell/tabs/registry.ts` | the `menu.tsx` of every function | 54, stay | 1 |
 
 `run/engine` and `app` may import each other; that is not part of this item.
@@ -528,6 +529,7 @@ Worklist of item 11, counted on 2026-12-24 after items 4 to 10, as import lines,
 - In `docs/module-map.md`, A deletes the import rows of `app/composites`, `app/project_settings`, `app/retirement_view`, `app/server` and `app/session`; D those of `app/expansion`, `app/expansion_view` and
   `app/finance`, and adds its new folder. The rows are neighbours, so the second merge may ask: both deletions hold.
 - When all four are merged, one closing step deletes the forwarding lines and adds the test: no file of `app/` imports a part, on the server but `main.py` and `run_store.py`, on the screen but the two files above.
+  **Done.** The test leaves out the screen tests (`*.test.ts`, `*.test.tsx`) that stand in `app/`: they mount the view of a part to test the shared code.
 
 | Group | Server lines | Screen lines | Folders |
 |---|---:|---:|---|

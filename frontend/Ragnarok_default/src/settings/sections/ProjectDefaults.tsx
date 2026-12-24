@@ -3,7 +3,7 @@
  */
 import React, { useState } from 'react';
 import { fillDiscountRate } from 'model/check/repairsApi';
-import { DateFormat } from 'settings/useSettings';
+import { DateFormat } from 'app/project_settings/logic/types';
 import { CURRENCIES, SETTINGS_CONFIG } from 'app/constants';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { SearchableSelect } from 'app/components/SearchableSelect';

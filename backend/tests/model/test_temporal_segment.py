@@ -1,4 +1,4 @@
-"""P35: n.cluster.temporal.segment (needs tsam) through network_ops and the HTTP endpoint."""
+"""P35: n.cluster.temporal.segment (needs tsam) through model/time/temporal_cluster and the HTTP endpoint."""
 from __future__ import annotations
 
 import numpy as np
@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.main import app
 from backend.app.session import session_store
-from backend.pypsa import network_ops
+from backend.model.time.temporal_cluster import temporal_cluster
 from backend.model.files.pypsa_io import pypsa_io
 
 pytest.importorskip("tsam")
@@ -28,7 +28,7 @@ def _model() -> dict:
 
 
 def test_segment_reduces_and_keeps_hours() -> None:
-    out = network_ops.temporal_cluster(_model(), method="segment", num_segments=12)
+    out = temporal_cluster(_model(), method="segment", num_segments=12)
     assert out["before"]["snapshots"] == HOURS
     assert out["after"]["snapshots"] == 12
     assert out["after"]["weightedHours"] == pytest.approx(HOURS)  # energy-correct weights
@@ -46,4 +46,4 @@ def test_segment_http(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_segment_requires_positive_count() -> None:
     with pytest.raises(Exception, match="num_segments"):
-        network_ops.temporal_cluster(_model(), method="segment", num_segments=0)
+        temporal_cluster(_model(), method="segment", num_segments=0)

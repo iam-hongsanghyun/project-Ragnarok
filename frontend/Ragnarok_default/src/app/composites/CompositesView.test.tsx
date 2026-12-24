@@ -6,7 +6,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { WorkbookModel } from 'app/types';
 import { fetchPlantTypes, type PlantType } from 'app/composites/api';
-import { CompositesTabs } from './CompositesTabs';
+import { CompositesTabs } from 'model/composites/CompositesTabs';
 import { CompositesView } from './CompositesView';
 import { COMPOSITES_TABS } from './menuItem';
 import { GenerationPlantsView } from 'generation/plants/GenerationPlantsView';

@@ -7,12 +7,13 @@ Checked, for the server, the MCP tools, the screen and the tests:
 
 * each file is in ``<part>/<function>`` of the map, and a folder below it is a sub-function of the map, so a function has the same name on every side;
 * the map names nothing that is gone, and a file waiting in an old folder names an open item of the checklist in ``docs/structure-map.md``;
-* one part imports another only by a row of the map, and ``backend/mcp`` never imports the server;
+* one part imports another only by a row of the map, ``app/`` imports no part, and ``backend/mcp`` never imports the server;
 * ``main.py`` defines no route, and ``App.tsx`` calls no server and runs no effect: both belong to a function.
 """
 from __future__ import annotations
 
 import ast
+import posixpath
 import re
 import subprocess
 from functools import lru_cache
@@ -220,9 +221,10 @@ def test_every_file_is_in_the_map(root: str) -> None:
 
 
 def test_the_tests_are_in_the_folder_of_their_part() -> None:
-    known = {*module_map().parts(SCREEN), "mcp"}
+    known = {*module_map().parts(SCREEN), "mcp", "interaction"}
+    data = (f"{TESTS}/fixtures/", f"{TESTS}/interaction/handovers/")
     wrong = []
-    for path in (p for p in _all_files() if p.startswith(f"{TESTS}/") and not p.startswith(f"{TESTS}/fixtures/")):
+    for path in (p for p in _all_files() if p.startswith(f"{TESTS}/") and not p.startswith(data)):
         *folders, name = path[len(TESTS) + 1:].split("/")
         if not (name == "__init__.py" or name == "conftest.py" or name.startswith("_") if not folders else len(folders) == 1 and folders[0] in known):
             wrong.append(path)
@@ -336,6 +338,31 @@ def test_one_part_imports_another_only_by_a_row_of_the_map() -> None:
                 wrong.add(f"{path} imports {goal}: move the shared code, or add the row {source} -> {goal} with its reason")
     assert not wrong, f"\n(allowed list: {MAP_NAME}, 'Imports between parts')\n" + "\n".join(sorted(wrong))
     assert not set(allowed) - used, f"{MAP_NAME}, 'Imports between parts': nothing uses {sorted(set(allowed) - used)}"
+
+
+#: Files of ``app/`` that name parts because they join them. No other file may: the part registers, or its parent hands it over.
+JOINS_PARTS = (MAIN, f"{APP}/app/run_store.py", f"{SCREEN}/app/shell/tabs/registry.ts", f"{SCREEN}/app/shell/tabs/sectionProps.ts")
+
+
+def _screen_imports(path: str) -> Iterator[tuple[str, ...]]:
+    """Paths below ``src`` that a file of the screen imports, as names: ``import``, ``export ... from``, ``import()`` and ``require()``."""
+    for name in re.findall(r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\(\s*)['"]([^'"]+)['"]""", (REPO_ROOT / path).read_text(encoding="utf-8")):
+        base = posixpath.dirname(path) if name.startswith(".") else SCREEN
+        yield tuple(posixpath.relpath(posixpath.join(base, name), SCREEN).split("/"))
+
+
+def test_app_imports_no_part() -> None:
+    the_map, engine = module_map(), tuple(LAYOUT.engine.split("/"))
+    wrong = set()
+    for path in _all_files():
+        if path in JOINS_PARTS or re.search(r"\.test\.tsx?$", path):
+            continue
+        if path.startswith(f"{APP}/app/") and path.endswith(".py"):
+            names = [n for n in (tuple(name.split(".")) for name in _imports(path)) if n[0] == APP and n[:len(engine)] != engine]
+            wrong |= {f"{path} imports {'.'.join(n)}" for n in names if len(n) > 1 and n[1] != "app" and n[1] in the_map.server}
+        elif path.startswith(f"{SCREEN}/app/") and path.endswith((".ts", ".tsx")):
+            wrong |= {f"{path} imports {'/'.join(n)}" for n in _screen_imports(path) if n[0] != "app" and n[0] in the_map.parts(SCREEN)}
+    assert not wrong, "app/ holds what several parts share: let the part register, or hand it over as an argument\n" + "\n".join(sorted(wrong))
 
 
 def test_mcp_never_imports_the_server() -> None:

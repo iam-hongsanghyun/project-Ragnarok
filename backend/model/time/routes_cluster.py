@@ -5,8 +5,8 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from backend.pypsa import network_ops
 from backend.app.session.loaded import TransformBody, loaded_model
+from . import temporal_cluster as clustering
 
 router = APIRouter(tags=["optimise"])
 
@@ -24,7 +24,7 @@ class TemporalRequest(TransformBody):
 @router.post("/api/transform/temporal")
 def temporal_cluster(req: TemporalRequest) -> dict[str, Any]:
     """Native temporal clustering of the session model (weights stay energy-correct)."""
-    return network_ops.temporal_cluster(
+    return clustering.temporal_cluster(
         loaded_model(req.sessionId),
         method=req.method,
         scenario=req.scenario,

@@ -18,8 +18,6 @@ import { API_BASE } from 'app/constants';
 import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import { collectSecretsFor } from 'settings/api/secrets';
 
-export type { ProvenanceRow, WorkbookFragment } from 'app/workbook/mergeFragment';
-
 export type FilterKind = 'number' | 'select' | 'multiselect' | 'range' | 'toggle' | 'date';
 
 export interface FilterOption {

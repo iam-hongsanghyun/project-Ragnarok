@@ -41,9 +41,6 @@ import { cloneSamplingConfig, defaultSamplingConfig } from 'structure/horizon/lo
 import { SCENARIO_SHEET } from 'app/workbook/sheetNames';
 import { defaultRetirementConfig } from 'app/retirement/logic/config';
 
-export { defaultRetirementConfig } from 'app/retirement/logic/config';
-export { SCENARIO_SHEET } from 'app/workbook/sheetNames';
-
 function primitiveBoolean(value: Primitive, fallback: boolean): boolean {
   if (typeof value === 'boolean') return value;
   if (typeof value === 'number') return value !== 0;

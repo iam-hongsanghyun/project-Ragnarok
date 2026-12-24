@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { DEFAULT_SESSION_ID, putStaticModel } from 'app/session/api/session';
 import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
-import type { WorkbookFragment } from 'tools/data/api/databases';
+import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import type { ImportedFragments } from 'tools/data/useImportedFragments';
 import type { ShownRun } from 'results/analytics/useShownRun';
 import type { RunControls } from 'run/scenarios/useRunControls';

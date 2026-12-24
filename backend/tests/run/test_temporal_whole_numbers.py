@@ -4,13 +4,13 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from backend.pypsa import network_ops
+from backend.model.time.temporal_cluster import temporal_cluster
 
 
 def test_a_series_of_whole_numbers_is_averaged_over_a_block() -> None:
     """Blocks of 3 h over 100, 100, 200 and 200, 200, 200 MW: 400/3 and 200 MW, and the energy stays 1,000 MWh."""
     stamps = [t.isoformat() for t in pd.date_range("2030-01-01", periods=6, freq="h")]
-    out = network_ops.temporal_cluster({
+    out = temporal_cluster({
         "snapshots": [{"snapshot": t} for t in stamps],
         "buses": [{"name": "b"}],
         "loads": [{"name": "L", "bus": "b"}],

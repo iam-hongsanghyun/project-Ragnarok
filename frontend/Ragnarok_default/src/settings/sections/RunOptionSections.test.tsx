@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { getRunOptionFields } from 'run/queue/options/api/runOptions';
 import { fetchPlants } from 'app/composites/api';
 import type { SecurityConstrainedConfig, StochasticConfig, WorkbookModel } from 'app/types';
-import type { AdvancedSolveOptions } from 'run/queue/options/logic/advancedSolve';
+import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 import { RiskTwoStageSection } from 'structure/horizon/sections/RiskTwoStage';
 import { IterativeExpansionSection } from 'network/expansion/sections/IterativeExpansion';
 import { CofiringSection } from 'generation/plants/sections/Cofiring';

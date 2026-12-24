@@ -11,7 +11,7 @@ import { GridRow, WorkbookModel } from 'app/types';
 import { getComponentSchema, PypsaAttribute, TABLE_GROUPS } from 'app/constants/pypsa_schema';
 import { stringValue } from 'app/utils/helpers';
 import { BuildStep, getStepIssues } from 'model/editor/logic/steps';
-import { ModelIssue } from 'model/check/useModelIssues';
+import { ModelIssue } from 'app/validation/issue';
 
 /** Down-sample to at most `maxPts` points so wide profiles stay legible. */
 function downsample(values: number[], maxPts = 120): number[] {
