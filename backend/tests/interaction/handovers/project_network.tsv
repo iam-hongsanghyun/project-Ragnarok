@@ -1,0 +1,21 @@
+id	writer	reader	what	where	arrives	adds_up	doors	edges
+project_network-01	app/project_settings (every setter)	app/project_settings and each function's reader	_app_state of project.db through the project file	backend/model/files/project_file/routes.py:84	yes	no: not a sum	yes	yes
+project_network-02	every function with a sheet	model/files	RAGNAROK_* sheets and own columns through workbook, zip and project file	backend/app/session/sqlite_store.py:885	yes	no: not a sum	yes	yes
+project_network-03	model/files	run/scenarios	rollingWindowHours and rollingOverlapHours left blank	backend/run/scenarios/run_settings.py:468	yes	no: not a sum	yes	yes
+project_network-04	run/scenarios	run/engine	carbonPrice of an imported project	backend/run/scenarios/run_settings.py:693	yes	yes	yes	no: 0 is in the base
+project_network-05	market/fuel	run/engine	carriers.fuel_price of an imported project	backend/run/engine (unit cost)	yes	yes	yes	no: fuel topic
+project_network-06	pypsa	model/files	network columns in Excel, CSV, netCDF, HDF5	backend/model/files/pypsa_io/network_files.py:58	yes	yes	yes	no: no limit
+project_network-07	model/editor	app/journal	undo and revert of sheet edits	backend/app/journal/journal.py:739	yes	no: not a sum	no: one route	no: no limit
+project_network-08	app/project_settings	app/journal	settings made after a model edit, at its undo	backend/app/journal/journal.py:234	yes	no: not a sum	no: one route	no: no limit
+project_network-09	model/editor	run/engine	lines.s_nom	backend/pypsa (network build)	yes	yes	no: plain sheet value	yes
+project_network-10	network/line_rating	run/engine	lines-s_max_pu	backend/network/line_rating/routes.py:26	yes	yes	no: one route	yes
+project_network-11	network/line_rating	network/security	lines-s_max_pu in the N-1 constraint	backend/network/security/hooks.py:1	yes	yes	no: one route	no: no limit
+project_network-12	model/editor	network/security	lines.s_nom in the N-1 check	backend/network/security/contingency.py:25	yes	no: not a sum	no: one route	no: no limit
+project_network-13	network/reduction	run/engine	merged buses, loads, units and parallel lines	backend/network/reduction/cluster_model.py:158	yes	yes	no: one route	no: no limit
+project_network-14	network/reduction	generation, app/retirement, analysis/company	owner, forced_outage_rate, retirement_fixed_cost after a reduction	backend/network/reduction/cluster_model.py:35	yes	no: not a sum	no: one route	no: no limit
+project_network-15	app/units and model/time	run/engine	RAGNAROK_TimeUnits: ramp per minute to per snapshot	backend/run/engine/network/time_units.py:11	yes	yes	yes	no: units topic
+project_network-16	renewables/siting/screening	renewables/siting	dataset to potential: MW and hourly shares	backend/renewables/siting/availability.py:50	yes	yes	no: one route	yes
+project_network-17	renewables/siting	run/engine	generators.p_nom, p_nom_max, p_max_pu, cost terms	backend/renewables/siting/entry.py:17	yes	yes	no: one route	yes
+project_network-18	renewables/siting	renewables/expansion	generators.p_nom_max as room to build	backend/app/expansion/routes.py:37	yes	yes	no: one route	no: no limit
+project_network-19	renewables/siting	renewables/siting	plants that stand, taken off the next potential	backend/renewables/siting/plan.py:425	yes	yes	no: one route	yes
+project_network-20	run/engine	results	flows, energy, cost and loading of one run	backend/results	yes	yes	no: stored run	yes

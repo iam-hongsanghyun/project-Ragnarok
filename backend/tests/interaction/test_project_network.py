@@ -426,7 +426,13 @@ def test_a_line_limit_parts_the_prices(app: App) -> None:
     prices = run.series("buses-marginal_price")
     near(prices["grid"], [20, 20, 50, 20])
     near(prices["far"], [90] * 4)
-    assert run.result["lineLoading"], "the run gives the loading of the line"
+    # the other readers of the run say what the stored series say
+    assert run.result["lineLoading"] == [{"label": "wire0", "value": 100.0}]  # 17 of 17 MW
+    derived = app.api("GET", f"/api/runs/{run.name}/derived")
+    near([u["energyMwh"] for u in derived["generators"].values()], [WEIGHT * sum(run.series("generators-p")[name]) for name in derived["generators"]])
+    near(sum(u["operatingCost"] for u in derived["generators"].values()), cost(run))
+    near([derived["buses"][b]["loadMwh"] for b in ("grid", "far")], [WEIGHT * sum(LOAD), WEIGHT * 4 * 28])
+    near(derived["buses"]["grid"]["generationMwh"] - derived["buses"]["grid"]["loadMwh"], WEIGHT * 4 * 17)  # what leaves over the line
 
 
 def test_a_line_exactly_at_the_wanted_flow(app: App) -> None:
@@ -625,6 +631,17 @@ def test_the_size_of_a_plant_at_its_edges(app: App, size: float, wanted: list[fl
     s = app.new()
     app.tool(s, "apply_siting_potential", potential_id=potential(app, s, "existing", size=size, mw=None))
     near([g["p_nom"] for g in plants(app, s)], wanted)
+
+
+def test_plants_that_stand_are_taken_off_the_potential(app: App) -> None:
+    """33 MW stand at the bus from an earlier potential; of 70 MW, 37 are left when the user takes off what the model has, and 70 when not."""
+    s = app.new()
+    app.tool(s, "apply_siting_potential", potential_id=potential(app, s, "existing", size=70, mw=33))
+    made = potential(app, s, "existing", size=100, mw=70)
+    for standing, left in (({"mode": "none"}, 70), ({"mode": "model", "take": "share"}, 70 - 33), ({"mode": "model", "take": "best"}, 70 - 33)):
+        near(app.tool(s, "set_siting_plan", potential_id=made, changes={"standing": standing})["totals"]["attachedMw"], left)
+    app.tool(s, "apply_siting_potential", potential_id=made)
+    near(sum(g["p_nom"] for g in plants(app, s)), 33 + 37)
 
 
 def test_hourly_availability_on_two_hour_snapshots(app: App) -> None:
