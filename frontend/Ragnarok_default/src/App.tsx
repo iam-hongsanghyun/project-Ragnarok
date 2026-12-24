@@ -562,7 +562,7 @@ function AppInner() {
             />
           )}
 
-          {tab === 'MarketSim' && <MarketSimView model={model} onEdit={editRows} pollSeconds={settings.queuePollSeconds} />}
+          {tab === 'MarketSim' && <MarketSimView model={model} onEdit={editRows} pollSeconds={settings.queuePollSeconds} onOpenChain={() => setTab('Chain')} />}
 
           {tab === 'History' && (
             <HistoryTab

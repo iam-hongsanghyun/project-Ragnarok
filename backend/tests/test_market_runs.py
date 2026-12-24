@@ -222,6 +222,10 @@ def test_the_stages_are_kept_in_the_project_and_a_run_of_one_stage_says_so(clien
     now = client.post("/api/market/settings", json={"sessionId": SID, "settings": {"stages": {"LT": "off", "MT": "off"}}}).json()
     assert (now["stages"], now["missing"]) == ({"LT": "off", "PASA": "simulate", "MT": "off", "ST": "off"}, [])
 
+    model_store.set_app_state(SID, {"ragnarok:chain:settings": '{"stepHours": 6}'}, replace=False)
+    chain = client.get("/api/market/settings", params={"session_id": SID}).json()["chainSettings"]
+    assert chain["LT"] == [] and {r["key"]: r["value"] for r in chain["MT"]}["stepHours"] == 6
+
     timing = {"order": "once", "timing": {"PASA": {"every": 6}}}
     timed = client.post("/api/market/settings", json={"sessionId": SID, "settings": timing}).json()
     assert timed["settings"]["timing"] == {"PASA": {"every": 6}} and timed["period"] == {"every": 6, "unit": "months"}

@@ -19,6 +19,15 @@ from backend.pypsa.network import _as_bool
 
 COMPONENTS = (*PLANTS, "links", "lines", "transformers", "processes")
 
+#: The settings of the chain each optimised stage reads. LT reads none: its own are in the sheet ``RAGNAROK_SimBaseline``.
+#: ``inflowScenarios`` of MT must be ``off`` (:func:`.mt.chosen`).
+CHAIN_SETTINGS: dict[str, tuple[str, ...]] = {
+    "LT": (),
+    "PASA": ("placeMethod", "placeSeconds", "zeroRunHours", "pasaReserve"),
+    "MT": ("stepHours", "commitment", "minStorageHours", "cascadePlans", "inflowScenarios", "method", "band"),
+    "ST": ("method", "band", "priceFloor", "priceCapShare"),
+}
+
 
 def levels(tables: Tables) -> dict[str, float]:
     """Stored energy by storage (MWh), as ``state_operation`` has it."""
@@ -34,6 +43,11 @@ def solved(tables: Tables, step: Row, window: Window, *, idle: bool = False) -> 
     for sheet in (s for s in COMPONENTS if model.get(s)):
         model[sheet] = [{k: v for k, v in r.items() if k != "_unlisted"} for r in model[sheet] if idle or _as_bool(r.get("active"), True)]
     return model, state
+
+
+def chain_settings_used(stated: Mapping[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """By stage, the settings of the chain it reads when it is optimised, as the screen and MCP show them. ``stated``: those the project states."""
+    return {stage: [chain_settings.row(chain_settings.BY_KEY[key], dict(stated)) for key in keys] for stage, keys in CHAIN_SETTINGS.items()}
 
 
 def chain_values(tables: Tables, settings: Mapping[str, Any] | None) -> dict[str, Any]:

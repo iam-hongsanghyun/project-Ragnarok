@@ -9,6 +9,7 @@ import { dailyPrices, priceOption } from './PricesCard';
 
 jest.mock('shared/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
 
+const CHAIN_STEP = { key: 'stepHours', label: 'Time step of the MT run', value: 3, startingValue: 3, isSet: false, unit: 'h', meaning: '', effect: '', choices: [], min: 0.25, below: null, group: 'mt' };
 const NOTE = 'no PASA is connected: adequacy is not checked';
 const base: MarketRunDetail = {
   run: 'r1', title: 'two days', created: '2026-12-23T10:00:00', status: 'running', error: null, settings: {}, stages: ['LT', 'PASA', 'MT', 'ST'], steps: 5, done: 3, seconds: 1,
@@ -42,7 +43,7 @@ function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Response> 
   const path = url.pathname.replace('/api/market', '');
   const method = init?.method ?? 'GET';
   calls.push({ method, path, query: url.searchParams, body: init?.body ? JSON.parse(String(init.body)) : null });
-  if (path === '/settings') return Promise.resolve(reply({ connected: { dispatch: true, ledger: true, finance: false, pasa: false, 'actors.table': true, 'actors.mago': false } }));
+  if (path === '/settings') return Promise.resolve(reply({ connected: { dispatch: true, ledger: true, finance: false, pasa: false, 'actors.table': true, 'actors.mago': false }, chainSettings: { LT: [], MT: [CHAIN_STEP] } }));
   if (path === '/check') return Promise.resolve(reply({ ok: false, problems: ['seed: is not set'], notes: ['2 days'], tables: { RAGNAROK_SimActors: 4 }, steps: null, connected: { dispatch: true } }));
   if (path === '/baseline/side-by-side') {
     const one = { policy: '', stages: ['LT', 'ST'], years: { 2030: { system_cost: 10 } }, total: { system_cost: 10 }, capacity_mw: { 2030: { wind: 100 } } };
@@ -86,7 +87,7 @@ const cards = () => Array.from(view.container.querySelectorAll<HTMLElement>('[da
   .flatMap((t) => MARKET_CARDS.filter((c) => t.querySelector(`[aria-label="${c.title}"]`)).map((c) => c.id));
 const stored = () => JSON.parse(window.localStorage.getItem(MARKET_SETTINGS_KEY) ?? 'null');
 const show = async () => {
-  view = await mount(<MarketSimView model={{ RAGNAROK_SimPolicies: [{ policy: 'cfd' }, { policy: 'cfd' }, { policy: 'loans' }] }} onEdit={async () => undefined} pollSeconds={2} />);
+  view = await mount(<MarketSimView model={{ RAGNAROK_SimPolicies: [{ policy: 'cfd' }, { policy: 'cfd' }, { policy: 'loans' }] }} onEdit={async () => undefined} pollSeconds={2} onOpenChain={() => undefined} />);
   for (let i = 0; i < 5; i += 1) await settle();
 };
 
@@ -101,11 +102,26 @@ beforeEach(() => {
 afterEach(async () => { jest.useRealTimers(); await view?.unmount(); });
 
 describe('settings', () => {
+  it('shows the settings of the chain an optimised stage uses, and opens the Chain tab', async () => {
+    window.localStorage.setItem(MARKET_SETTINGS_KEY, JSON.stringify({ stages: { LT: 'optimise', MT: 'optimise' } }));
+    window.localStorage.setItem('ragnarok:chain:settings', JSON.stringify({ stepHours: 6 }));
+    let opened = 0;
+    view = await mount(<MarketSimView model={{}} onEdit={async () => undefined} pollSeconds={2} onOpenChain={() => { opened += 1; }} />);
+    await wait();
+    await go('LT');
+    expect(view.container.querySelector('[aria-label="Settings of the chain"]')).toBeNull();
+    await go('MT');
+    const row = view.container.querySelector('[aria-label="Settings of the chain"] tbody tr');
+    expect(Array.from(row?.querySelectorAll('td') ?? []).map((c) => c.textContent)).toEqual(['Time step of the MT run', '6', 'h']);
+    await click(button(view.container, 'Chain tab'));
+    expect(opened).toBe(1);
+  });
+
   it('checks the inputs after an edit of a rule has reached the session', async () => {
     let arrive = () => {};
     const edits: unknown[] = [];
     const onEdit = (sheet: string, ops: unknown[]) => { edits.push([sheet, ops]); return new Promise<void>((done) => { arrive = done; }); };
-    view = await mount(<MarketSimView model={{}} onEdit={onEdit} pollSeconds={2} />);
+    view = await mount(<MarketSimView model={{}} onEdit={onEdit} pollSeconds={2} onOpenChain={() => undefined} />);
     await wait();
     await go('ST');
     await click(view.container.querySelector('summary'));

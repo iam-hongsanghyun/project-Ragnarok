@@ -7,11 +7,13 @@ import { usePersistedState } from 'shared/hooks/usePersistedState';
 import { useServerChange } from 'shared/hooks/useServerChange';
 import { ViewPaneHeader, ViewPanel } from 'shared/components/primitives';
 import {
-  checkInputs, continueRun, deleteRun, getConnected, getRun, isActive, listRuns, MARKET_SETTINGS_KEY, setsOf, STAGES, startRun, stopRun, wayOf,
-  type Connected, type InputCheck, type MarketRun, type MarketRunDetail, type MarketSettings, type Stage,
+  checkInputs, continueRun, deleteRun, getRun, getStored, isActive, listRuns, MARKET_SETTINGS_KEY, setsOf, STAGES, startRun, stopRun, wayOf,
+  type ChainSettingsUsed, type Connected, type InputCheck, type MarketRun, type MarketRunDetail, type MarketSettings, type Stage,
 } from './api';
 import { cardsOf, TAB_LABEL, tabsOf, type InputCardProps, type MarketTab, type ResultCard } from './cards';
+import type { ChainSetting } from 'features/run/chain/api';
 import type { OnEdit } from '../market_rules/ruleEdits';
+import { ChainValues } from './ChainValues';
 import { CheckResult, Remarks } from './RunNotes';
 import { RunList } from './RunList';
 import { RunDays, RunSettings } from './Settings';
@@ -27,15 +29,18 @@ export interface MarketSimViewProps {
   onEdit: OnEdit;
   /** How often a run at work is asked how far it is (s). */
   pollSeconds: number;
+  /** Opens the Chain tab, where the settings of the chain are. */
+  onOpenChain: () => void;
 }
 
-export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps) {
+export function MarketSimView({ model, onEdit, pollSeconds, onOpenChain }: MarketSimViewProps) {
   const [settings, setSettings] = usePersistedState<MarketSettings>(MARKET_SETTINGS_KEY, {});
   const [open, setOpen] = usePersistedState<string | null>('ui:market:run', null);
   const [chosen, setChosen] = usePersistedState<MarketTab>('ui:market:tab', 'run');
   // The runs of the card "Runs side by side". A start with several policy sets puts its runs there.
   const [compared, setCompared] = usePersistedState<string[]>('ui:market:side-by-side', []);
   const [connected, setConnected] = React.useState<Connected | null>(null);
+  const [chainUsed, setChainUsed] = React.useState<ChainSettingsUsed>({});
   const [checked, setChecked] = React.useState<InputCheck | null>(null);
   const [runs, setRuns] = React.useState<MarketRun[]>([]);
   const [detail, setDetail] = React.useState<MarketRunDetail | null>(null);
@@ -73,7 +78,9 @@ export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps
     }
   }, []);
 
-  React.useEffect(() => { getConnected().then(setConnected).catch(() => setConnected(null)); }, []);
+  React.useEffect(() => {
+    getStored().then((r) => { setConnected(r.connected); setChainUsed(r.chainSettings ?? {}); }).catch(() => setConnected(null));
+  }, []);
   React.useEffect(() => { void refresh(); }, [refresh, open]);
   React.useEffect(() => { setChecked(null); }, [settings, model]);
   useServerChange(['market'], () => { void refresh(); });
@@ -151,7 +158,7 @@ export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps
       {there.filter((t) => visited.current.has(t)).map((t) => (
         <div key={t} className="msim-scroll" data-tab={t} style={t === tab ? undefined : { display: 'none' }}>
           {t === 'run' && first}
-          {t !== 'run' && t !== 'policies' && <StageHead stage={t} settings={settings} onChange={setSettings} />}
+          {t !== 'run' && t !== 'policies' && <StageHead stage={t} settings={settings} onChange={setSettings} chain={chainUsed[t]} onOpenChain={onOpenChain} />}
           {cardsOf(t, there).map((c) => c.place === 'inputs' && (!c.asks || wayOf(settings.stages, c.asks) === 'simulate') && (
             <section key={c.id} className="msim-section" aria-label={c.title}><h4>{c.title}</h4><c.Card {...inputs} /></section>
           ))}
@@ -162,12 +169,15 @@ export function MarketSimView({ model, onEdit, pollSeconds }: MarketSimViewProps
   );
 }
 
-function StageHead({ stage, settings, onChange }: { stage: Stage; settings: MarketSettings; onChange: (s: MarketSettings) => void }) {
+function StageHead({ stage, settings, onChange, chain, onOpenChain }: {
+  stage: Stage; settings: MarketSettings; onChange: (s: MarketSettings) => void; chain?: ChainSetting[]; onOpenChain: () => void;
+}) {
   return (
     <section className="msim-section" aria-label={`When ${stage} decides`}>
       <h4>When {stage} decides</h4>
       {wayOf(settings.stages, stage) === 'optimise' && <p className="msim-note">{stage} is optimised: it is solved for the least cost of the whole system, and no company decides in it.</p>}
       {stage === 'LT' && wayOf(settings.stages, 'LT') === 'optimise' && <LtPlan settings={settings} onChange={onChange} />}
+      {wayOf(settings.stages, stage) === 'optimise' && chain && chain.length > 0 && <ChainValues settings={chain} onOpenChain={onOpenChain} />}
       <StageTiming stage={stage} settings={settings} onChange={onChange} />
       {stage === 'ST' && <RunDays settings={settings} onChange={onChange} />}
     </section>

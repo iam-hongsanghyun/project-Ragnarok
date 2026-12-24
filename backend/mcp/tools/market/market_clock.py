@@ -23,7 +23,7 @@ async def check_market_inputs(settings: dict[str, Any] | None = None, include_pl
 
 @mcp.tool(
     annotations=_RO,
-    description="Settings of market runs in this project, how each stage (LT, PASA, MT, ST) is done, which settings are missing, and the connected parts (dispatch, finance, ledger, PASA) and sources of decisions (actors.<name>).",
+    description="Settings of market runs in this project, how each stage (LT, PASA, MT, ST) is done, which settings are missing, and the connected parts (dispatch, finance, ledger, PASA) and sources of decisions (actors.<name>). chainSettings: by stage, the settings of the chain it reads when it is optimised, with their values; change them with set_chain_settings.",
 )
 async def get_market_settings() -> Any:
     return await get_client().get_market_settings()
