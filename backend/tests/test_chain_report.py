@@ -122,6 +122,7 @@ def test_a_renamed_mt_run_is_found_and_a_deleted_one_is_said(store: Path) -> Non
 
 
 def test_over_http_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    from backend.mcp import server
     from backend.mcp.tools.run import chain as chain_tools
 
     model_store.save_model("default", _model(limit=True), filename="case.xlsx", scenario_name="")
@@ -146,7 +147,7 @@ def test_over_http_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) -> None
         assert submitted["queued"] and submitted["status"] == "queued"
         return {"status": "done", "jobId": submitted["id"], "runName": run}
 
-    monkeypatch.setattr(chain_tools, "get_client", Direct)
+    monkeypatch.setattr(server, "_client", Direct())
     monkeypatch.setattr(chain_tools, "follow_job", follow)
 
     async def go() -> None:

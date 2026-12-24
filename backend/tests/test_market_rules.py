@@ -18,7 +18,7 @@ from backend.app.market.exchange import market_names as names
 from backend.app.market.market_clock import pack
 from backend.app.market.market_clock.inputs import check_inputs
 from backend.app.market.market_dispatch.settings import reserve_items
-from backend.app.market.market_rules import edit, view
+from backend.app.market.market_rules import market_edit, market_view, rules_edit, rules_routes, rules_view
 from backend.app.modules.reserves.products import DIRECTIONS
 from backend.app.modules.reserves.reserves import REQUIREMENT_TYPES
 from backend.paths import REPO_ROOT
@@ -31,7 +31,7 @@ needs_pack = pytest.mark.skipif(pack.unavailable() is not None, reason=str(pack.
 
 def choose(tables: Tables, kind: str, **given: Any) -> Tables:
     """The sheets after a choice, edited as the session store does it."""
-    plan = edit.KIND[kind](tables, given)
+    plan = rules_routes.KIND[kind](tables, given)
     return tables | {plan["sheet"]: _apply_ops(tables.get(plan["sheet"], []), plan["ops"])}
 
 
@@ -68,7 +68,7 @@ def test_every_name_that_is_read_is_in_the_list_and_every_listed_one_is_read() -
 
 
 def test_the_reserve_items_are_those_of_the_reserves_module() -> None:
-    items = {n[len(names.RESERVE):] for n in view.listed() if n.startswith(names.RESERVE)}
+    items = {n[len(names.RESERVE):] for n in market_view.listed() if n.startswith(names.RESERVE)}
     lists = {n[len(names.RESERVE):] for n, e in names.entries().items() if e["kind"] == names.ROWS}
     assert items | (lists & reserve_items()) == reserve_items()
     assert names.choices("reserve.requirementType") == REQUIREMENT_TYPES and names.choices("reserve.direction") == DIRECTIONS
@@ -101,11 +101,11 @@ def test_a_name_is_stated_changed_from_a_date_and_removed() -> None:
     assert two["RAGNAROK_SimMarket"][2] == {"name": "price_cap", "value": 300, "unit": MONEY, "from_date": "2031-01-01", "source": "notice 7"}
     two = choose(two, "market", name="price_cap", value=450)
     assert two["RAGNAROK_SimMarket"][:2] == [{"name": "price_cap", "value": 450, "my note": "kept"}, {"name": "colour", "value": "blue"}]
-    seen = view.market(two)
+    seen = market_view.market(two)
     assert [(r["row"], r["of"]) for r in seen["rows"]] == [(1, "price_cap"), (2, None), (3, "price_cap")]
     assert seen["missing"] == ["price_rule", "constrained_on", "constrained_off", "buyer"]
     assert choose(two, "market", name="price_cap", from_date="2031-01-01T00:00:00", remove=True)["RAGNAROK_SimMarket"] == two["RAGNAROK_SimMarket"][:2]
-    assert edit.market(two, {"name": "price_cap", "value": 450})["ops"] == []
+    assert market_edit.market(two, {"name": "price_cap", "value": 450})["ops"] == []
 
 
 @pytest.mark.parametrize(("name", "value", "said"), [
@@ -123,12 +123,12 @@ def test_a_name_is_stated_changed_from_a_date_and_removed() -> None:
 ])
 def test_what_does_not_fit_is_refused(name: str, value: Any, said: str) -> None:
     with pytest.raises(ExchangeError, match=said):
-        edit.market(sheets(), {"name": name, "value": value})
+        market_edit.market(sheets(), {"name": name, "value": value})
 
 
 def test_a_reserve_product_has_the_items_of_the_reserve() -> None:
     made = choose(sheets(), "market", name="reserve.slow.direction", value="down")
-    row = view.market(made)["rows"][-1]
+    row = market_view.market(made)["rows"][-1]
     assert (row["of"], row["wrong"]) == ("reserve.direction", None)
 
 
@@ -148,10 +148,10 @@ def test_the_example_chosen_row_by_row_is_the_example(rule: str) -> None:
         ("entrant", "LT", "build", "best_margin_over_needed_price", "projects_a_year", 1),
     ):
         made = choose(made, "rule", applies_to=whom, stage=stage, decision=decision, rule=chosen)
-        assert any(name in m for m in view.companies(made)["missing"])
+        assert any(name in m for m in rules_view.companies(made)["missing"])
         made = choose(made, "values", applies_to=whom, decision=decision, values={name: value}, source="assumption")
     assert {k: made[k] for k in EXAMPLE["sheets"]} == {k: want[k] for k in EXAMPLE["sheets"]}
-    assert view.companies(made)["missing"] == []
+    assert rules_view.companies(made)["missing"] == []
     assert check_inputs(made, {"fromYear": 2030, "toYear": 2030, "days": "all", "seed": 7, "actors": "mago"})["problems"] == []
 
 
@@ -164,7 +164,7 @@ def test_an_actors_row_wins_over_its_types_and_a_list_grows_and_shrinks() -> Non
     made = choose(made, "values", applies_to="GenA", decision="offer", values={"markup": [5]})
 
     def held(tables: Tables, actor: str) -> dict[str, Any]:
-        row = next(h for h in view.companies(tables)["held"] if h["actor"] == actor and h["decision"] == "offer")
+        row = next(h for h in rules_view.companies(tables)["held"] if h["actor"] == actor and h["decision"] == "offer")
         return row | {"values": {v["name"]: (v["by"], [r["value"] for r in v["rows"]]) for v in row["values"]}}
 
     assert held(made, "GenA")["by"] == "type" and held(made, "GenA")["values"]["markup"] == ("actor", [5])
@@ -194,24 +194,24 @@ def test_an_actors_row_wins_over_its_types_and_a_list_grows_and_shrinks() -> Non
 ])
 def test_a_choice_that_cannot_hold_is_refused(kind: str, given: dict[str, Any], said: str) -> None:
     with pytest.raises(ExchangeError, match=said):
-        edit.KIND[kind](sheets(), given)
+        rules_routes.KIND[kind](sheets(), given)
 
 
 def test_without_the_pack_it_says_so_and_shows_the_rows(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(pack, "unavailable", lambda: "the power pack mago-ragnarok is not installed")
-    seen = view.companies(sheets())
+    seen = rules_view.companies(sheets())
     assert not seen["connected"] and "not installed" in seen["why"] and seen["rules"] == [] and seen["missing"] == []
     assert len(seen["stated"]["RAGNAROK_SimRules"]) == 3 and {h["actor"] for h in seen["held"]} == {"GenA", "GenB", "Entrant", "Compute"}
-    said = edit.rule(sheets(), {"applies_to": "generator", "stage": "ST", "decision": "offer", "rule": "mine"})
+    said = rules_edit.rule(sheets(), {"applies_to": "generator", "stage": "ST", "decision": "offer", "rule": "mine"})
     assert "was not looked up" in said["notes"][0]
     with pytest.raises(ExchangeError, match="state its unit"):
-        edit.values(sheets(), {"applies_to": "generator", "decision": "offer", "values": {"markup": [1]}})
+        rules_edit.values(sheets(), {"applies_to": "generator", "decision": "offer", "values": {"markup": [1]}})
 
 
 def test_the_addresses(monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.app.market.market_rules import routes
+    from backend.app.market.market_rules import market_routes
 
-    monkeypatch.setattr(routes.model_store, "load_full_model", lambda session, static_only: sheets())
+    monkeypatch.setattr(market_routes.model_store, "load_full_model", lambda session, static_only: sheets())
     client = TestClient(app)
     assert client.get("/api/market/rules").json()["missing"] == []
     assert client.post("/api/market/rules/companies", json={"sheets": {}}).json()["held"] == []
@@ -231,13 +231,13 @@ class _Client:
         self.tables = sheets()
 
     async def get_market_rules(self) -> Any:
-        return view.market(self.tables)
+        return market_view.market(self.tables)
 
     async def get_company_rules(self) -> Any:
-        return view.companies(self.tables)
+        return rules_view.companies(self.tables)
 
     async def plan_market_choice(self, kind: str, choice: dict[str, Any]) -> Any:
-        return edit.KIND[kind](self.tables, choice)
+        return rules_routes.KIND[kind](self.tables, choice)
 
     async def patch_sheet(self, name: str, ops: list[dict[str, Any]]) -> Any:
         self.tables[name] = _apply_ops(self.tables.get(name, []), ops)
@@ -245,10 +245,11 @@ class _Client:
 
 @needs_pack
 def test_the_tools_show_choose_and_ask_first(monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.mcp.tools.market import market_rules as tools
+    from backend.mcp import server
+    from backend.mcp.tools.market import company_rules, market_rules as tools
 
     client = _Client()
-    monkeypatch.setattr(tools, "get_client", lambda: client)
+    monkeypatch.setattr(server, "_client", client)
     monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "manual")
     asked = asyncio.run(tools.set_market_rule("price_rule", "zonal"))
     assert asked["status"] == "preview" and asked["plan"]["changes"][0]["after"]["value"] == "zonal"
@@ -256,9 +257,9 @@ def test_the_tools_show_choose_and_ask_first(monkeypatch: pytest.MonkeyPatch) ->
     assert asyncio.run(tools.set_market_rule("price_rule", "zonal", confirm=True))["status"] == "applied"
     shown = asyncio.run(tools.list_market_rules("price"))
     assert {e["group"] for e in shown["names"]} == {"price"} and [r["value"] for r in shown["rows"]] == ["zonal"]
-    asyncio.run(tools.set_company_rule("generator", "ST", "offer", "offer_for_profit", confirm=True))
-    asyncio.run(tools.set_company_rule_values("generator", "offer", {"markup": [0, 10], "price_cap": 200, "trying": 0, "forgetting": 0.5}, confirm=True))
-    seen = asyncio.run(tools.list_company_rules("GenA", "offer"))
+    asyncio.run(company_rules.set_company_rule("generator", "ST", "offer", "offer_for_profit", confirm=True))
+    asyncio.run(company_rules.set_company_rule_values("generator", "offer", {"markup": [0, 10], "price_cap": 200, "trying": 0, "forgetting": 0.5}, confirm=True))
+    seen = asyncio.run(company_rules.list_company_rules("GenA", "offer"))
     assert seen["missing"] == [] and [h["rule"] for h in seen["held"]] == ["offer_for_profit"] and {r["decision"] for r in seen["rules"]} == {"offer"}
-    assert "no actor" in asyncio.run(tools.list_company_rules("Nobody"))["error"]
+    assert "no actor" in asyncio.run(company_rules.list_company_rules("Nobody"))["error"]
     assert asyncio.run(tools.set_market_rule("price_rule", "zonal", confirm=True))["status"] == "unchanged"

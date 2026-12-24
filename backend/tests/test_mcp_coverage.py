@@ -30,8 +30,8 @@ from backend.app.main import app
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.server import mcp
+from backend.mcp.tools.results import studies as study_tools
 from backend.mcp.tools.model import project_file as project_file_tools, pypsa_io as pypsa_io_tools
-from backend.mcp.tools.results import results as results_tools
 from backend.tests import _mcp_reach as reach
 
 Op = tuple[str, str]
@@ -226,7 +226,7 @@ def test_every_registered_run_option_is_served_by_describe_run_options() -> None
 
 def test_module_run_options_are_documented_in_the_reference() -> None:
     known = ref.top_level_keys()["options"]
-    for study in results_tools.STUDIES:
+    for study in study_tools.STUDIES:
         key = study["optionKey"]
         if key:
             assert key in known, f"study {study['id']} names options.{key}, which describe_run_options does not document"
@@ -254,13 +254,13 @@ def test_every_module_with_hooks_has_tools_for_its_inputs_and_results() -> None:
 
 def test_every_study_hook_payload_key_is_readable_through_get_study_result() -> None:
     declared = set(mh.declared_payload_keys())
-    listed = {k for s in results_tools.STUDIES for k in s["resultKeys"]}
+    listed = {k for s in study_tools.STUDIES for k in s["resultKeys"]}
     assert declared <= listed, f"study payload keys with no entry in STUDIES (backend/mcp/tools/results/results.py): {sorted(declared - listed)}"
     hook_ids = {h["id"] for h in mh.registered().get("study", [])} | {h["id"] for h in mh.registered().get("post_solve", []) if h["payloadKeys"]}
-    for s in results_tools.STUDIES:
+    for s in study_tools.STUDIES:
         if s["hook"] is not None:
             assert s["hook"] in hook_ids, f"STUDIES entry {s['id']} names hook {s['hook']!r}, which is not registered"
-    assert len({s["id"] for s in results_tools.STUDIES}) == len(results_tools.STUDIES)
+    assert len({s["id"] for s in study_tools.STUDIES}) == len(study_tools.STUDIES)
 
 
 def test_get_study_result_reads_one_study_and_caps_long_lists(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -273,14 +273,14 @@ def test_get_study_result_reads_one_study_and_caps_long_lists(monkeypatch: pytes
             return {"result": {"reserve": {"price": 4.0}}}
 
     monkeypatch.setattr(server, "_client", Fake())
-    got = asyncio.run(results_tools.get_study_result("r", "outage-mc", max_rows=10))
+    got = asyncio.run(study_tools.get_study_result("r", "outage-mc", max_rows=10))
     assert got["ran"] is True and len(got["result"]["outageMc"]["members"]) == 10 and got["result"]["outageMc"]["lole"] == 3.2
     assert "outageMc.members (500 items)" in got["truncated"] and "max_rows" in got["truncated"]
-    assert asyncio.run(results_tools.get_study_result("r", "adequacy"))["ran"] is False
-    assert asyncio.run(results_tools.get_study_result("r", "reserves", period=2))["result"] == {"reserve": {"price": 4.0}}
-    bad = asyncio.run(results_tools.get_study_result("r", "power"))
+    assert asyncio.run(study_tools.get_study_result("r", "adequacy"))["ran"] is False
+    assert asyncio.run(study_tools.get_study_result("r", "reserves", period=2))["result"] == {"reserve": {"price": 4.0}}
+    bad = asyncio.run(study_tools.get_study_result("r", "power"))
     assert bad["error"].startswith('unknown study "power"; valid: adequacy, reserves')
-    assert "optionKey" in asyncio.run(results_tools.describe_studies("elcc"))["studies"][0]
+    assert "optionKey" in asyncio.run(study_tools.describe_studies("elcc"))["studies"][0]
 
 
 def test_the_operation_check_has_teeth() -> None:

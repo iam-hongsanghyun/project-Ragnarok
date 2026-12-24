@@ -261,17 +261,17 @@ def test_d4_an_overnight_row_without_discount_rate_is_refused_not_filled_in() ->
 
 
 def test_d4_forge_fill_discount_rate_writes_the_column_visibly() -> None:
-    from backend.app.model.forge import helpers as fh
+    from backend.app.model.forge import repairs
 
     model = {"generators": [{"name": "a", "overnight_cost": 100.0}, {"name": "b", "overnight_cost": 50.0, "discount_rate": 0.1},
                             {"name": "c", "capital_cost": 7.0}]}
-    out = fh.fill_discount_rate(model, 0.05)
+    out = repairs.fill_discount_rate(model, 0.05)
     assert out["filled"] == 1 and out["skipped"] == 1
     rows = {r["name"]: r for r in out["sheets"]["generators"]}
     assert rows["a"]["discount_rate"] == 0.05 and rows["b"]["discount_rate"] == 0.1 and "discount_rate" not in rows["c"]
-    assert fh.fill_discount_rate(model, 0.05, overwrite=True)["overwritten"] == 1
+    assert repairs.fill_discount_rate(model, 0.05, overwrite=True)["overwritten"] == 1
     with pytest.raises(ValueError, match="fraction"):
-        fh.fill_discount_rate(model, 5.0)
+        repairs.fill_discount_rate(model, 5.0)
 
 
 def test_d5_a_piecewise_capital_curve_is_passed_through_unscaled() -> None:
@@ -551,17 +551,17 @@ def test_run_options_reference_no_longer_documents_skip_capex_annuitisation() ->
 # ═══ Module templates write PyPSA's own columns ═════════════════════════════════════════
 
 def test_conversion_template_writes_overnight_fom_lifetime_and_rate_with_capital_cost_blank() -> None:
-    from backend.app.model.forge import helpers as fh
+    from backend.app.model.forge import conversions
 
     model = {"buses": [{"name": "elec", "carrier": "AC"}], "carriers": [{"name": "AC"}], "generators": [], "links": [],
              "snapshots": [{"snapshot": f"2030-01-01T{h:02d}:00"} for h in range(24)]}
-    link = fh.build_conversion_fragment(
-        fh.get_template("heat_pump"), anchor_bus="elec", p_nom=0, extendable=True, name=None, model=model, discount_rate=0.06,
+    link = conversions.build_conversion_fragment(
+        conversions.get_template("heat_pump"), anchor_bus="elec", p_nom=0, extendable=True, name=None, model=model, discount_rate=0.06,
     )["sheets"]["links"][0]
     assert link["overnight_cost"] == 60000 and link["discount_rate"] == 0.06 and link["lifetime"] == 20
     assert "capital_cost" not in link and link["fom_cost"] == 0.0
     with pytest.raises(ValueError, match="discount rate"):
-        fh.build_conversion_fragment(fh.get_template("heat_pump"), anchor_bus="elec", p_nom=0, extendable=True, name=None, model=model)
+        conversions.build_conversion_fragment(conversions.get_template("heat_pump"), anchor_bus="elec", p_nom=0, extendable=True, name=None, model=model)
 
 
 def test_plant_fom_cost_is_written_per_horizon_with_the_conversion_visible() -> None:

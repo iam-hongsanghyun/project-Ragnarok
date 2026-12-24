@@ -11,7 +11,6 @@ Each write is a visible workbook step: the tool says what it changed.
 * ``set_weightings_from_spacing`` - WRITE (gated, confirm=true): fill the snapshot weightings from the timestamp spacing.
 * ``sample_workbook``             - WRITE (gated, confirm=true): test-run sampling written into the workbook.
 * ``make_noncyclic_for_rolling``  - WRITE (gated, confirm=true): cyclic storage flags false (rolling refuses cyclic storage).
-* ``relax_maintenance``           - WRITE (gated, confirm=true): maintainable = false (Force-LP refuses maintainable units).
 """
 from __future__ import annotations
 
@@ -21,19 +20,10 @@ from typing import Any
 from mcp.types import ToolAnnotations
 
 from ...catalogue import declare_areas
-from ...server import (
-    _BUILD_ANN,
-    _EDIT,
-    _MUT,
-    _RO,
-    _needs_confirm,
-    _preview,
-    get_client,
-    mcp,
-)
+from ...server import _BUILD_ANN, _EDIT, _MUT, _RO, _needs_confirm, _preview, get_client, mcp
 
 
-async def _post(path: str, body: dict[str, Any]) -> dict[str, Any]:
+async def _post(path: str, body: dict[str, Any]) -> Any:
     client = get_client()
     return await client._post(path, {"sessionId": client.session_id, **body})
 
@@ -93,16 +83,6 @@ async def make_noncyclic_for_rolling(confirm: bool = False) -> Any:
     if _needs_confirm(cheap=False) and not confirm:
         return _preview("Set every cyclic storage flag to false.", {})
     return await _post("/api/model/make-noncyclic", {})
-
-
-@mcp.tool(annotations=_MUT, description=(
-    "Force-LP is PyPSA's linearized unit commitment and cannot relax scheduled maintenance (no native switch), so a Force-LP run with maintainable units is refused. "
-    "This writes maintainable = false on every generator / link / process and lists what changed. Applied on confirm."))
-async def relax_maintenance(confirm: bool = False) -> Any:
-    if _needs_confirm(cheap=False) and not confirm:
-        found = await _post("/api/model/relax-maintenance", {"apply": False})
-        return _preview("Set maintainable = false on every component.", {"changed": found.get("changed")})
-    return await _post("/api/model/relax-maintenance", {})
 
 
 @mcp.tool(
@@ -175,7 +155,6 @@ declare_areas({
     "set_weightings_from_spacing": "time_ops",
     "sample_workbook": "transforms",
     "make_noncyclic_for_rolling": "time_ops",
-    "relax_maintenance": "time_ops",
     "retarget_snapshots": "time_ops",
     "set_snapshots": "time_ops",
 })

@@ -1,8 +1,7 @@
-"""Forge and Build helpers, as endpoints (WA8): snap, adjust, conversions.
+"""Forge's bulk adjust and its revert, as endpoints (WA8).
 
 The pure code is :mod:`.helpers`, so the GUI and the MCP server run the same code. Each endpoint takes its data from the
-body when given (``rows`` / ``model``) and otherwise from the session, and mutates the session only when ``apply`` is true.
-Two routers, one per place in the list of routes in ``main.py``.
+body when given (``model``) and otherwise from the session, and mutates the session only when ``apply`` is true.
 """
 from __future__ import annotations
 
@@ -11,71 +10,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from ...core.session import model_store
-from ..workbook import fragment_merge
+from ...core.session.loaded import loaded_model, write_sheets
 from . import helpers as fh
 
-snap_router = APIRouter(tags=["forge-build"])
 router = APIRouter(tags=["forge-build"])
-
-
-def _session_model(session_id: str, *, static_only: bool = True) -> dict[str, list[dict[str, Any]]]:
-    model = model_store.load_full_model(session_id, static_only=static_only)
-    if not model:
-        raise HTTPException(status_code=400, detail="No working model in this session.")
-    return model
-
-
-class SnapRequest(BaseModel):
-    sessionId: str = "default"
-    sheet: str | None = Field(None, description="Session sheet to snap (when `rows` is omitted).")
-    rows: list[dict[str, Any]] | None = None
-    targets: list[dict[str, Any]] | None = Field(
-        None, description="[{name, lat, lon}]; default = `targetRows`, else the session's buses carrying x/y."
-    )
-    targetRows: list[dict[str, Any]] | None = Field(
-        None, description="Inline bus rows (name, x = lon, y = lat) to derive the snap targets from (UI)."
-    )
-    bufferKm: float = Field(50.0, ge=0)
-    apply: bool = Field(False, description="Write the changed bus fields into the session sheet.")
-
-
-@snap_router.post("/api/forge/snap")
-def snap(req: SnapRequest) -> dict[str, Any]:
-    """Connect components carrying x/y to their nearest bus within ``bufferKm``."""
-    model: dict[str, list[dict[str, Any]]] | None = None
-    rows = req.rows
-    if rows is None:
-        if not req.sheet:
-            raise HTTPException(status_code=400, detail="Give `rows` or a session `sheet`.")
-        model = _session_model(req.sessionId)
-        rows = model.get(req.sheet)
-        if rows is None:
-            raise HTTPException(status_code=404, detail=f"Sheet {req.sheet!r} not found in session.")
-    targets = req.targets
-    if targets is None and req.targetRows is not None:
-        targets = fh.build_targets(req.targetRows)
-    if targets is None:
-        model = model or _session_model(req.sessionId)
-        targets = fh.build_targets(model.get("buses") or [])
-    result = fh.snap_sheet(rows, targets, req.bufferKm)
-    result["targets"] = len(targets)
-    result["applied"] = False
-    if req.apply:
-        if not req.sheet or req.rows is not None:
-            raise HTTPException(status_code=400, detail="`apply` needs a session `sheet` and no inline `rows`.")
-        ops = [
-            {"op": "set", "row": i, "column": col, "value": new[col]}
-            for i, (old, new) in enumerate(zip(rows, result["rows"]))
-            if new is not old
-            for _x, _y, col in fh.SNAP_ANCHORS
-            if new.get(col) != old.get(col)
-        ]
-        if ops and model_store.patch_sheet(req.sessionId, req.sheet, ops) is None:
-            raise HTTPException(status_code=404, detail=f"Sheet {req.sheet!r} not found in session.")
-        result["applied"] = True
-        result["changedCells"] = len(ops)
-    return result
 
 
 class AdjustFilterModel(BaseModel):
@@ -105,12 +43,6 @@ def _adjustments(req: AdjustRequest) -> list[dict[str, Any]]:
     return [a.model_dump() for a in req.adjustments]
 
 
-def _write_sheets(session_id: str, model: dict[str, list[dict[str, Any]]], sheets: dict[str, list[dict[str, Any]]]) -> None:
-    merged = {**model, **sheets}
-    if model_store.merge_static_model(session_id, merged) is None:
-        raise HTTPException(status_code=400, detail="No session to write into.")
-
-
 @router.post("/api/forge/adjust")
 def adjust(req: AdjustRequest) -> dict[str, Any]:
     """Bulk-adjust one numeric attribute (multiply % / add / set) with filters.
@@ -118,13 +50,13 @@ def adjust(req: AdjustRequest) -> dict[str, Any]:
     Returns ``{sheets, changed, perAdjustment, baseline}`` — pass ``baseline`` to
     ``/api/forge/adjust/revert`` to restore the originals.
     """
-    model = req.model if req.model is not None else _session_model(req.sessionId)
+    model = req.model if req.model is not None else loaded_model(req.sessionId, static_only=True)
     result = fh.apply_adjustments(model, _adjustments(req), req.baseline)
     result["applied"] = False
     if req.apply and result["sheets"]:
         if req.model is not None:
             raise HTTPException(status_code=400, detail="`apply` works on the session model, not an inline one.")
-        _write_sheets(req.sessionId, model, result["sheets"])
+        write_sheets(req.sessionId, model, result["sheets"])
         result["applied"] = True
     return result
 
@@ -132,65 +64,12 @@ def adjust(req: AdjustRequest) -> dict[str, Any]:
 @router.post("/api/forge/adjust/revert")
 def adjust_revert(req: AdjustRequest) -> dict[str, Any]:
     """Restore the cells the adjustments target to their original (baseline) value."""
-    model = req.model if req.model is not None else _session_model(req.sessionId)
+    model = req.model if req.model is not None else loaded_model(req.sessionId, static_only=True)
     result = fh.revert_adjustments(model, _adjustments(req), req.baseline)
     result["applied"] = False
     if req.apply and result["sheets"]:
         if req.model is not None:
             raise HTTPException(status_code=400, detail="`apply` works on the session model, not an inline one.")
-        _write_sheets(req.sessionId, model, result["sheets"])
+        write_sheets(req.sessionId, model, result["sheets"])
         result["applied"] = True
     return result
-
-
-@router.get("/api/build/conversions")
-def list_conversions(session_id: str = "default") -> dict[str, Any]:
-    """The conversion-technology templates plus the default anchor bus."""
-    model = model_store.load_full_model(session_id, static_only=True) or {}
-    return {
-        "items": fh.CONVERSION_TEMPLATES,
-        "total": len(fh.CONVERSION_TEMPLATES),
-        "defaultAnchorBus": fh.default_anchor_bus(model),
-    }
-
-
-class ConversionRequest(BaseModel):
-    sessionId: str = "default"
-    templateId: str
-    anchorBus: str | None = None
-    name: str | None = None
-    pNom: float = 100.0
-    extendable: bool = False
-    discountRate: float | None = Field(None, description="Written to the new row as discount_rate (PyPSA annuitises overnight_cost with it). Required when extendable; the UI sends Settings -> Discount rate.")
-    model: dict[str, list[dict[str, Any]]] | None = None
-    apply: bool = Field(False, description="Merge the fragment into the session model.")
-
-
-@router.post("/api/build/conversion")
-def build_conversion(req: ConversionRequest) -> dict[str, Any]:
-    """Build (and optionally apply) the fragment that adds one conversion technology."""
-    template = fh.get_template(req.templateId)
-    if template is None:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unknown template {req.templateId!r}. Options: {[t['id'] for t in fh.CONVERSION_TEMPLATES]}.",
-        )
-    model = req.model if req.model is not None else _session_model(req.sessionId)
-    anchor = req.anchorBus or fh.default_anchor_bus(model)
-    if not anchor:
-        raise HTTPException(status_code=400, detail="The model has no bus to anchor the conversion on.")
-    try:
-        fragment = fh.build_conversion_fragment(
-            template, anchor_bus=anchor, p_nom=req.pNom, extendable=req.extendable, name=req.name, model=model,
-            discount_rate=req.discountRate,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    out: dict[str, Any] = {"fragment": fragment, "anchorBus": anchor, "applied": False}
-    if req.apply:
-        if req.model is not None:
-            raise HTTPException(status_code=400, detail="`apply` works on the session model, not an inline one.")
-        merged = fragment_merge.merge_fragment(model, fragment)
-        _write_sheets(req.sessionId, model, {s: merged[s] for s in fragment["sheets"]})
-        out["applied"] = True
-    return out

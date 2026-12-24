@@ -13,6 +13,7 @@ from backend.app.core.session import session_store
 from backend.app.main import app
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
+from backend.mcp.tools.core import run_settings as run_settings_tools
 from backend.mcp.tools.core import session as session_tools
 from backend.mcp.tools.core import settings as settings_tools
 from backend.mcp.tools.model import importers as importers_tools
@@ -120,24 +121,24 @@ def test_an_empty_file_does_not_replace_the_model(client: RagnarokClient, monkey
 
 
 def _value(name: str) -> Any:
-    return next(r["value"] for r in run(settings_tools.get_run_settings())["settings"] if r["setting"] == name)
+    return next(r["value"] for r in run(run_settings_tools.get_run_settings())["settings"] if r["setting"] == name)
 
 
 def test_reset_puts_settings_back_to_their_default() -> None:
-    run(settings_tools.set_run_settings({"loadSheddingCost": 5, "windowEnd": SNAPS[1], "limitResultRows": 9}, confirm=True))
+    run(run_settings_tools.set_run_settings({"loadSheddingCost": 5, "windowEnd": SNAPS[1], "limitResultRows": 9}, confirm=True))
     assert _value("limitResultRows") == 9
-    run(settings_tools.set_run_settings(reset=["loadSheddingCost", "windowEnd", "limitResultRows"], confirm=True))
-    table = {r["setting"]: r for r in run(settings_tools.get_run_settings())["settings"]}
+    run(run_settings_tools.set_run_settings(reset=["loadSheddingCost", "windowEnd", "limitResultRows"], confirm=True))
+    table = {r["setting"]: r for r in run(run_settings_tools.get_run_settings())["settings"]}
     assert table["loadSheddingCost"]["value"] == table["loadSheddingCost"]["default"]
     assert table["windowEnd"]["value"] == SNAPS[-1] and table["limitResultRows"]["value"] is None
-    run(settings_tools.set_run_settings({"dateFormat": "dmy", "queuePollSeconds": 9}, confirm=True))
-    out = run(settings_tools.set_run_settings({"queuePollSeconds": 4}, reset=["dateFormat", "queuePollSeconds"], confirm=True))
+    run(run_settings_tools.set_run_settings({"dateFormat": "dmy", "queuePollSeconds": 9}, confirm=True))
+    out = run(run_settings_tools.set_run_settings({"queuePollSeconds": 4}, reset=["dateFormat", "queuePollSeconds"], confirm=True))
     assert out["settings"] and _value("dateFormat") == "auto" and _value("queuePollSeconds") == 4
     with pytest.raises(RagnarokAPIError, match="nope"):
-        run(settings_tools.set_run_settings(reset=["nope"], confirm=True))
+        run(run_settings_tools.set_run_settings(reset=["nope"], confirm=True))
     for call in ({"values": {"enabledModules": "Data"}}, {"reset": ["enabledModules"]}):
         with pytest.raises(RagnarokAPIError, match="all modules are always on"):
-            run(settings_tools.set_run_settings(**call, confirm=True))
+            run(run_settings_tools.set_run_settings(**call, confirm=True))
 
 
 def test_get_app_state_can_be_narrowed(client: RagnarokClient) -> None:

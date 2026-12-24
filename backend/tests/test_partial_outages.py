@@ -264,7 +264,8 @@ def session(store: Path) -> None:  # noqa: F811
 
 
 def test_the_list_is_read_and_replaced_through_mcp(session: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.mcp.tools.run import chain as chain_tools
+    from backend.mcp import server
+    from backend.mcp.tools.run import outages as outage_tools
 
     class Direct:
         session_id = "default"
@@ -277,19 +278,19 @@ def test_the_list_is_read_and_replaced_through_mcp(session: None, monkeypatch: p
             assert res.status_code == 200, res.text
             return res.json()
 
-    monkeypatch.setattr(chain_tools, "get_client", Direct)
+    monkeypatch.setattr(server, "_client", Direct())
     row = {"component": "generators", "name": "a", "partial_outage_rate": 0.2, "partial_outage_capacity_pu": 0.5, "partial_outage_repair_hours": None}
 
     async def go() -> None:
-        assert await chain_tools.get_partial_outages() == {"rows": [], "problem": None}
-        await chain_tools.set_partial_outages([{**row, "partial_outage_rate": "0.2"}], confirm=True)  # the screen sends text
-        assert await chain_tools.get_partial_outages() == {"rows": [row], "problem": None}
+        assert await outage_tools.get_partial_outages() == {"rows": [], "problem": None}
+        await outage_tools.set_partial_outages([{**row, "partial_outage_rate": "0.2"}], confirm=True)  # the screen sends text
+        assert await outage_tools.get_partial_outages() == {"rows": [row], "problem": None}
         saved = {g["name"]: g for g in model_store.load_full_model("default")["generators"]}
         assert saved["a"]["partial_outage_rate"] == 0.2 and saved["a"]["forced_outage_rate"] == 0.1 and not saved["b"].get("partial_outage_rate")
-        await chain_tools.set_partial_outages([{**row, "name": "b"}], confirm=True)
-        assert [r["name"] for r in (await chain_tools.get_partial_outages())["rows"]] == ["b"]
-        await chain_tools.set_partial_outages([], confirm=True)
-        assert (await chain_tools.get_partial_outages())["rows"] == []
+        await outage_tools.set_partial_outages([{**row, "name": "b"}], confirm=True)
+        assert [r["name"] for r in (await outage_tools.get_partial_outages())["rows"]] == ["b"]
+        await outage_tools.set_partial_outages([], confirm=True)
+        assert (await outage_tools.get_partial_outages())["rows"] == []
 
     asyncio.run(go())
 

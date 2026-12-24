@@ -7,7 +7,8 @@
  */
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useState } from 'react';
-import { describeChange, postMerge, type MergeRequest, type TransformResult } from 'features/model/forge/api/networkOps';
+import { postMerge, type MergeRequest } from 'features/model/forge/api/merge';
+import { describeChange, type TransformResult } from 'features/model/forge/logic/modelChange';
 import type { BackendRunMeta, WorkbookModel } from 'lib/types';
 
 interface Props {

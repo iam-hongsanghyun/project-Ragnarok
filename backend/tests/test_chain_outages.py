@@ -252,6 +252,7 @@ def test_spread_of_one_sample_has_no_error() -> None:
 
 
 def test_settings_preview_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    from backend.mcp import server
     from backend.mcp.tools.run import chain as chain_tools
 
     model_store.save_model("default", _model(limit=True), filename="case.xlsx", scenario_name="")
@@ -267,7 +268,7 @@ def test_settings_preview_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) 
             assert res.status_code == 200, res.text
             return res.json()
 
-    monkeypatch.setattr(chain_tools, "get_client", Direct)
+    monkeypatch.setattr(server, "_client", Direct())
 
     async def go() -> None:
         assert (await chain_tools.preview_chain(options=dict(BASE)))["outages"] == {"mode": "off", "samples": 10.0, "pick": "first", "seed": 42.0, "units": []}

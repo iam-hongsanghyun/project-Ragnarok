@@ -198,6 +198,7 @@ def test_a_run_that_cannot_make_a_plan_is_refused(options: dict[str, Any]) -> No
 
 
 def test_from_the_project_to_the_plan_and_back_over_http_and_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.mcp import server
     from backend.mcp.tools.run import chain as chain_tools
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
@@ -226,7 +227,7 @@ def test_from_the_project_to_the_plan_and_back_over_http_and_mcp(tmp_path: Path,
             assert res.status_code == 200, res.text
             return res.json()
 
-    monkeypatch.setattr(chain_tools, "get_client", Direct)
+    monkeypatch.setattr(server, "_client", Direct())
     monkeypatch.setattr(chain_tools, "submit_solve", solve)
 
     async def go() -> None:

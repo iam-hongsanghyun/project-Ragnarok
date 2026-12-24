@@ -12,10 +12,8 @@ from backend.app.core.session import session_store
 from backend.app.main import app
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.tools.model import reduction as reduction_tools
 from backend.mcp.tools.core import session as session_tools
-from backend.mcp.tools.model import (
-    forge as forge_tools,
-)
 from backend.mcp.tools.model import (
     piecewise as piecewise_tools,
 )
@@ -112,7 +110,7 @@ def test_import_series_file_merges_by_time_and_reports_what_does_not_fit(tmp_pat
 
 
 def test_import_series_file_reads_dates_in_the_projects_format(tmp_path: Path) -> None:
-    from backend.mcp.tools.core.settings import set_run_settings
+    from backend.mcp.tools.core.run_settings import set_run_settings
 
     model = {**MODEL, "snapshots": [{"snapshot": "2030-04-03T00:00:00"}, {"snapshot": "2030-04-13T00:00:00"}], "loads-p_set": []}
     run(server.get_client().save_model(model))
@@ -159,7 +157,7 @@ def test_set_snapshots_from_a_range_with_weights() -> None:
 
 
 def test_transform_preview_shows_the_result_and_writes_nothing() -> None:
-    out = run(forge_tools.slice_model(start=0, end=2))
+    out = run(reduction_tools.slice_model(start=0, end=2))
     assert out["status"] == "preview" and "model" not in out["result"]
     assert out["result"]["after"]["snapshots"] == 2
     assert len(rows("snapshots")) == 4

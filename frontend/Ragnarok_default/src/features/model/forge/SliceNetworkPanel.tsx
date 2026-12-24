@@ -7,7 +7,8 @@
 import { usePersistedState } from 'shared/hooks/usePersistedState';
 import React, { useMemo, useState } from 'react';
 import { SearchableMultiSelect } from 'shared/components/SearchableMultiSelect';
-import { describeChange, postSlice, type TransformResult } from 'features/model/forge/api/networkOps';
+import { postSlice } from 'features/model/forge/api/slice';
+import { describeChange, type TransformResult } from 'features/model/forge/logic/modelChange';
 import type { GridRow, WorkbookModel } from 'lib/types';
 
 interface Props {

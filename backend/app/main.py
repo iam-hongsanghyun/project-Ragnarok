@@ -137,8 +137,10 @@ from .model.importers import routes as _importers_router  # noqa: E402
 app.include_router(_importers_router.router)
 from .model.importers import routes_demand_db as _demand_db_router  # noqa: E402  (D2: self-hosted hourly demand snapshot)
 app.include_router(_demand_db_router.router)
-from .model.forge import routes_transform as _transform_routes  # noqa: E402
-app.include_router(_transform_routes.router)
+from .model.forge import routes_reduction as _reduction_routes  # noqa: E402
+app.include_router(_reduction_routes.router)
+from .model.forge import routes_capacity as _capacity_routes  # noqa: E402
+app.include_router(_capacity_routes.router)
 from .model.importers import routes_profiles as _profiles_routes  # noqa: E402
 app.include_router(_profiles_routes.router)
 
@@ -151,6 +153,7 @@ app.include_router(_forge_query_router.router)
 # server-side results (comparison, KPIs, companies, asset details) — one
 # implementation shared by the GUI and the MCP server (WA7 / WA8).
 from .model.forge import routes as _forge_routes  # noqa: E402
+from .model.forge import routes_build as _build_routes  # noqa: E402
 from .model.model_check import routes as _model_check_routes  # noqa: E402
 from .model.workbook import routes as _workbook_routes  # noqa: E402
 from .modules.annual_budgets import routes_run as _annual_budgets_run_routes  # noqa: E402
@@ -162,9 +165,10 @@ from .results.kpis import routes as _kpi_routes  # noqa: E402
 from .results.pivot import routes as _pivot_routes  # noqa: E402
 from .results.statistics import routes as _statistics_routes  # noqa: E402
 from .results.stored_run import routes as _stored_run_routes  # noqa: E402
-app.include_router(_forge_routes.snap_router)
+app.include_router(_build_routes.snap_router)
 app.include_router(_model_check_routes.repair_router)
 app.include_router(_forge_routes.router)
+app.include_router(_build_routes.router)
 app.include_router(_workbook_routes.router)
 app.include_router(_comparison_routes.router)
 app.include_router(_kpi_routes.router)
@@ -179,14 +183,18 @@ app.include_router(_pivot_routes.router)
 # the model; the frontend imports once and then fetches pages/windows on demand.
 from .core.session import routes as _session_routes  # noqa: E402
 from .core.settings import routes_project as _project_settings_routes  # noqa: E402
+from .core.settings import routes_run_settings as _run_settings_routes  # noqa: E402
 from .core.extensions import routes_frontend_plugins as _frontend_plugins_routes  # noqa: E402
 from .core.server import routes_backends as _backends_routes  # noqa: E402
 from .model.temporal import routes_snapshots as _snapshots_routes  # noqa: E402
 from .model.demand_forecast import routes as _demand_forecast_routes  # noqa: E402
+from .model.demand_forecast import routes_ev as _ev_demand_routes  # noqa: E402
 app.include_router(_session_routes.router)
 app.include_router(_project_settings_routes.router)
+app.include_router(_run_settings_routes.router)
 app.include_router(_session_routes.sheets_router)
 app.include_router(_snapshots_routes.router)
+app.include_router(_ev_demand_routes.router)
 app.include_router(_demand_forecast_routes.router)
 app.include_router(_session_routes.clear_router)
 app.include_router(_frontend_plugins_routes.router)
@@ -232,6 +240,8 @@ app.include_router(_pypsa_earth_router.router)
 # over a price series. A decision surface on top of prices, not a solve option.
 from .studies.procurement import routes as _procurement_router  # noqa: E402
 app.include_router(_procurement_router.router)
+from .studies.procurement import routes_value as _flexibility_value_router  # noqa: E402
+app.include_router(_flexibility_value_router.router)
 from .studies.market_studies import routes as _market_studies_router  # noqa: E402  (sheets of the auction)
 app.include_router(_market_studies_router.router)
 # Market simulation: finance of candidate projects and the effect of policies on it.
@@ -255,8 +265,10 @@ from .market.market_game import routes as _market_game_router  # noqa: E402
 app.include_router(_market_game_router.router)
 from .market.market_ledger import routes as _market_ledger_router  # noqa: E402
 app.include_router(_market_ledger_router.router)
-from .market.market_rules import routes as _market_rules_router  # noqa: E402
+from .market.market_rules import market_routes as _market_rules_router  # noqa: E402
 app.include_router(_market_rules_router.router)
+from .market.market_rules import rules_routes as _company_rules_router  # noqa: E402
+app.include_router(_company_rules_router.router)
 from .market.market_policies import routes as _market_policies_router  # noqa: E402
 app.include_router(_market_policies_router.router)
 from .market.market_contracts import routes as _market_contracts_router  # noqa: E402
@@ -269,7 +281,8 @@ app.include_router(_piecewise_router.router)
 # PyPSA-native Excel/CSV/MATPOWER/pandapower I/O + seasonal-rating transform (P18, P41-P43).
 from .model.pypsa_io import routes as _pypsa_io_routes  # noqa: E402
 app.include_router(_pypsa_io_routes.router)
-app.include_router(_transform_routes.seasonal_router)
+from .model.forge import routes_line_rating as _line_rating_routes  # noqa: E402
+app.include_router(_line_rating_routes.router)
 
 # Native physical-climate-risk capability: portfolio seeded from the model,
 # evaluated by the CLIMADA worker (a separate conda env).
@@ -296,6 +309,8 @@ from .modules.fuel_costs import routes as _fuel_costs_router  # noqa: E402
 app.include_router(_fuel_costs_router.router)
 from .model.temporal import routes as _temporal_routes  # noqa: E402
 app.include_router(_temporal_routes.router)
+from .model.temporal import routes_outages as _planned_outages_routes  # noqa: E402
+app.include_router(_planned_outages_routes.router)
 from .modules.demand_response import routes as _demand_response_routes  # noqa: E402
 app.include_router(_demand_response_routes.router)
 from .modules.demand_response import routes_flex as _flex_demand_routes  # noqa: E402
@@ -323,7 +338,11 @@ from .run.options import routes as _run_options_routes  # noqa: E402
 app.include_router(_run_options_routes.router)
 app.include_router(_model_check_routes.analysis_router)
 app.include_router(_statistics_routes.router)
-app.include_router(_transform_routes.network_router)
+from .model.forge import routes_merge as _merge_routes  # noqa: E402
+from .model.forge import routes_temporal_cluster as _temporal_cluster_routes  # noqa: E402
+app.include_router(_temporal_cluster_routes.router)
+app.include_router(_reduction_routes.slice_router)
+app.include_router(_merge_routes.router)
 
 # Scenario presets / carbon library / DSL sheet resolved server-side (WA6), so a
 # client other than the browser can run a saved scenario.

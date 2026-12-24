@@ -3,11 +3,11 @@
  */
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { cleanPlaceholderBounds } from 'features/model/forge/api/forgeBuild';
+import { cleanPlaceholderBounds } from 'features/model/forge/api/repairsApi';
 import { PlaceholderBoundsPanel } from './PlaceholderBoundsPanel';
 import { button, click, mount, type Mounted } from 'shared/testing/dom';
 
-jest.mock('features/model/forge/api/forgeBuild');
+jest.mock('features/model/forge/api/repairsApi');
 const mockClean = jest.mocked(cleanPlaceholderBounds);
 
 let mounted: Mounted | null = null;

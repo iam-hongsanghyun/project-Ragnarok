@@ -27,7 +27,7 @@ from urllib.parse import quote
 
 from ...catalogue import declare_areas
 from ...server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
-from ..core.settings import project_setting
+from ..core.run_settings import project_setting
 
 
 async def _post(path: str, body: dict[str, Any]) -> dict[str, Any]:

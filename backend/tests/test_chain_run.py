@@ -219,6 +219,7 @@ def test_a_chain_that_would_stop_later_is_refused_at_submit(change: Any, says: s
 
 
 def test_definition_preview_and_submit_over_http_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.mcp import server
     from backend.mcp.tools.run import chain as chain_tools
 
     model_store.save_model("default", _model(limit=True), filename="case.xlsx", scenario_name="")
@@ -239,7 +240,7 @@ def test_definition_preview_and_submit_over_http_and_mcp(store: Path, monkeypatc
         asked.update(kwargs)
         return {"status": "done"}
 
-    monkeypatch.setattr(chain_tools, "get_client", Direct)
+    monkeypatch.setattr(server, "_client", Direct())
     monkeypatch.setattr(chain_tools, "submit_solve", solve)
     chain = _chain({"windowHours": 100, "overlapHours": 0}, {"quantity": "yearly_limits", "band": 0.5})
 

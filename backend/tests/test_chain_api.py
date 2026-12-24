@@ -166,6 +166,7 @@ def test_the_cap_share_decides_the_highest_price() -> None:
 
 
 def test_the_mcp_tools_read_and_write_plans_and_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.mcp import server
     from backend.mcp.tools.run import chain as chain_tools
 
     class Direct:
@@ -177,7 +178,7 @@ def test_the_mcp_tools_read_and_write_plans_and_settings(monkeypatch: pytest.Mon
         async def _post(self, path: str, body: dict[str, Any]) -> Any:
             return _post(path, body)
 
-    monkeypatch.setattr(chain_tools, "get_client", Direct)
+    monkeypatch.setattr(server, "_client", Direct())
 
     async def go() -> None:
         await chain_tools.set_chain_path(LIMIT["kind"], LIMIT["name"], rows=POINTS, method="hard", confirm=True)
@@ -210,7 +211,9 @@ def test_the_stamps_of_the_models_are_the_ones_used_here() -> None:
 
 
 def test_place_maintenance_preview_apply_and_the_two_sheets() -> None:
+    from backend.mcp import server
     from backend.mcp.tools.run import chain as chain_tools
+    from backend.mcp.tools.run import outages as outage_tools
 
     model = _model(limit=True)
     model["generators"][0] |= {"maintainable": True, "maintenance_duration": 48.0}
@@ -230,8 +233,8 @@ def test_place_maintenance_preview_apply_and_the_two_sheets() -> None:
 
     async def go() -> None:
         rule = {"rule": "excluded", "start": "01-01", "end": "01-01"}
-        await chain_tools.set_maintenance_schedule(rules=[rule], confirm=True)
-        plan = await chain_tools.get_maintenance_plan()
+        await outage_tools.set_maintenance_schedule(rules=[rule], confirm=True)
+        plan = await outage_tools.get_maintenance_plan()
         assert not plan["applied"] and plan["rows"][0]["start"] == "2030-01-02" and plan["schedule"] == [] and plan["rules"] == [rule]
         assert client.get("/api/chain/maintenance").json()["waiting"] == ["generators D"]
         # The reserve is that of the project's run settings, and the setting is the project's own.
@@ -240,15 +243,15 @@ def test_place_maintenance_preview_apply_and_the_two_sheets() -> None:
         model_store.set_app_state("default", state, replace=False)
         await chain_tools.set_chain_settings({"pasaReserve": "on"}, confirm=True)
         assert next(s["value"] for s in (await chain_tools.get_chain_paths())["settings"] if s["key"] == "pasaReserve") == "on"
-        kept = await chain_tools.get_maintenance_plan()
+        kept = await outage_tools.get_maintenance_plan()
         assert kept["reserve"]["counted"] and kept["peakBefore"] == pytest.approx(plan["peakBefore"] + 25)
-        assert (await chain_tools.get_maintenance_plan(settings={"pasaReserve": "off"}))["peakBefore"] == plan["peakBefore"]
-        await chain_tools.place_maintenance(confirm=True)
+        assert (await outage_tools.get_maintenance_plan(settings={"pasaReserve": "off"}))["peakBefore"] == plan["peakBefore"]
+        await outage_tools.place_maintenance(confirm=True)
         got = client.get("/api/chain/maintenance").json()
         assert got["waiting"] == [] and got["schedule"] == plan["rows"]
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(chain_tools, "get_client", Direct)
+        patch.setattr(server, "_client", Direct())
         asyncio.run(go())
     for body, text in (({"schedule": [{"component": "generators", "name": "X"}]}, "no generators X"), ({"rules": [{"rule": "gap"}]}, "min_days"),
                        ({"schedule": [{"component": "generators", "name": "D", "start": "2030-01-02"}]}, "both a start")):

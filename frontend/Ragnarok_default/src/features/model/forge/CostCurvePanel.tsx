@@ -25,7 +25,7 @@ import {
 } from 'features/model/forge/logic/adjust';
 import { CurvePoint, fitQuadraticCost, marginalCostAt } from 'features/model/forge/logic/costcurve';
 import { PiecewiseCurveEditor } from 'features/model/piecewise/PiecewiseCurveEditor';
-import { adjustSheets } from 'features/model/forge/api/forgeBuild';
+import { adjustSheets } from 'features/model/forge/api/adjust';
 
 interface Props {
   model: WorkbookModel;

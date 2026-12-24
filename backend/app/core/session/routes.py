@@ -18,8 +18,8 @@ Endpoints::
 first-class parameter everywhere so a remote, multi-session deployment is a
 config change, not a rewrite.
 
-The project's settings under ``/api/session`` are in ``core/settings/routes_project.py``, the forecasts in
-``model/demand_forecast/routes.py``, the snapshot retarget in ``model/temporal/routes.py``.
+The project's settings under ``/api/session`` are in ``core/settings/routes_project.py`` and ``routes_run_settings.py``, the forecasts in
+``model/demand_forecast/routes.py`` and ``routes_ev.py``, the snapshot retarget in ``model/temporal/routes.py``.
 One router per place in the list of routes in ``main.py``.
 """
 from __future__ import annotations

@@ -175,6 +175,19 @@ frontend/Ragnarok_default/src/
 | `backend/mcp/tools/model/sheets.py` | `model/workbook` | second tool file of the feature: columns and time-series sheets |
 | `backend/mcp/tools/risk/siting_screening.py` | `risk/siting` | second tool file of the feature: the statistics of its screening |
 | `backend/mcp/tools/run/live.py` | `run/scenarios` | second tool file of the feature: the run controls of the project |
+| `backend/mcp/tools/core/run_settings.py` | `core/settings` | a function of its own (the run settings), which moves to its own folder by `docs/structure-map.tsv` |
+| `backend/mcp/tools/market/company_rules.py` | `market/market_rules` | a function of its own (the rules of companies), which moves to its own folder by `docs/structure-map.tsv` |
+| `backend/mcp/tools/model/build.py` | `model/forge` | a function of its own (snap, conversions, merge), which moves to its own folder by `docs/structure-map.tsv` |
+| `backend/mcp/tools/model/ev_demand.py` | `model/demand_forecast` | a function of its own (EV movement), which moves to its own folder by `docs/structure-map.tsv` |
+| `backend/mcp/tools/model/line_rating.py` | `model/forge` | a function of its own (the seasonal line rating), which moves to its own folder by `docs/structure-map.tsv` |
+| `backend/mcp/tools/model/maintenance.py` | `model/workbook` | a function of its own (the planned outages of a unit), which moves to its own folder by `docs/structure-map.tsv` |
+| `backend/mcp/tools/model/outages.py` | `model/temporal` | a function of its own (the companion step of Force-LP), which moves to its own folder by `docs/structure-map.tsv` |
+| `backend/mcp/tools/model/reduction.py` | `model/forge` | a function of its own (clustering and slice), which moves to its own folder by `docs/structure-map.tsv` |
+| `backend/mcp/tools/model/temporal_cluster.py` | `model/forge` | a function of its own (fewer snapshots), which moves to its own folder by `docs/structure-map.tsv` |
+| `backend/mcp/tools/modules/expansion.py` | `modules/constraints` | a function of its own (growth limits of a carrier), which moves to its own folder by `docs/structure-map.tsv` |
+| `backend/mcp/tools/results/studies.py` | `results` | a function of its own (the index and the reader of the studies), which moves to its own folder by `docs/structure-map.tsv` |
+| `backend/mcp/tools/run/outages.py` | `run/chain` | a function of its own (placement of planned outages, partial outages), which moves to its own folder by `docs/structure-map.tsv` |
+| `backend/mcp/tools/studies/flexibility_value.py` | `studies/procurement` | a function of its own (the value of flexible demand), which moves to its own folder by `docs/structure-map.tsv` |
 
 ### Imports between groups
 
@@ -259,7 +272,7 @@ A folder moves with everything in it unless the table says otherwise.
 | `ev_fleet/` | EVs at a bus as storage | `modules/ev_fleet/` |
 | `events_bus.py` | Live message channel per session | `core/events/` |
 | `forge_clustering/` | Extra clustering around PyPSA's own | `model/forge/clustering/` |
-| `forge_helpers.py` | Snap, adjust, conversions, discount rate, placeholder bounds | `model/forge/helpers.py` |
+| `forge_helpers.py` | Snap, adjust, conversions, discount rate, placeholder bounds | `model/forge/`: `snap.py`, `helpers.py`, `conversions.py`, `repairs.py` |
 | `forge_resolver.py` | Query and edit of rows | `model/forge/resolver.py` |
 | `fragment_merge.py` | Merges a built fragment into the model | `model/workbook/` |
 | `fuel_costs/` | Fuel price series to marginal cost | `modules/fuel_costs/` |
@@ -532,7 +545,7 @@ Files of `lib/api` (a test file goes with its source). One file becomes `api.ts`
 | `F/core/settings` | `config.ts`, `secrets.ts` |
 | `F/core/extensions` | `plugins.ts` |
 | `F/model/workbook` | `analysis.ts` |
-| `F/model/forge` | `forge.ts`, `forgeBuild.ts`, `networkOps.ts`, `temporal.ts`, `seasonalRating.ts` |
+| `F/model/forge` | `forge.ts`, `adjust.ts`, `build.ts`, `repairsApi.ts`, `networkAnalysisApi.ts`, `slice.ts`, `merge.ts`, `sample.ts`, `temporal.ts`, `seasonalRating.ts` |
 | `F/model/plants`, `F/model/p2x` | `plants.ts`, `p2x.ts` |
 | `F/model/importers` | `databases.ts`, `importerStatus.ts`, `starterPacks.ts`, `pypsaEarth.ts` |
 | `F/model/pypsa_io` | `pypsaIo.ts` |

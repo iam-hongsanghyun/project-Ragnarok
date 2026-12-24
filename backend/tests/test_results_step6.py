@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.app.model.forge import helpers as fh
+from backend.app.model.forge import repairs
 from backend.app.model.model_check.checks import check_model
 from backend.pypsa.network import build_components, build_network
 from backend.pypsa.network.placeholders import find_placeholders, is_placeholder
@@ -55,7 +55,7 @@ def test_run_passes_placeholders_to_pypsa_unchanged_and_the_forge_action_cleans_
     warn = next(f for f in findings if f["code"] == "placeholder_bounds")
     assert "3 bound cell" in warn["message"] and warn["action"]["id"] == "clean_placeholder_bounds"
 
-    result = fh.clean_placeholder_bounds(model)
+    result = repairs.clean_placeholder_bounds(model)
     assert result["cleaned"] == 3 and list(result["sheets"]) == ["generators"]
     assert model["generators"][0]["p_nom_max"] == 1e12  # input not mutated
     cleaned = result["sheets"]["generators"][0]

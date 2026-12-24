@@ -848,7 +848,7 @@ agent, a PyPSA file) is stamped as current and not converted.
 as the original solve did. No legacy code path is kept; the stored run is never rewritten.
 
 **`build_components`** is the 1:1 builder (network sheet, snapshots, components, time series, nothing else) used by every build that is
-serialised back to a workbook: Forge transforms (`backend/app/model/forge/routes_transform.py`, `backend/pypsa/network_ops.py`) and the netcdf / h5 export. **Forge → Fill
+serialised back to a workbook: Forge transforms (`backend/app/model/forge/routes_line_rating.py`, `routes_temporal_cluster.py`, `routes_reduction.py`, `routes_merge.py`, `routes_capacity.py`, `backend/pypsa/network_ops.py`) and the netcdf / h5 export. **Forge → Fill
 discount rate** (`POST /api/forge/fill-discount-rate`) writes the Settings rate into `discount_rate` for rows with an `overnight_cost`.
 Modules write PyPSA columns (conversion templates, plants, P2X: `overnight_cost`, `lifetime`, `discount_rate`, `fom_cost` = yearly O&M × `horizon_years`; Siting writes the `overnight_cost`, `lifetime` and `discount_rate` the user states and refuses expansion plants without them).
 
@@ -992,7 +992,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 
 The old paths (`backend/pypsa/results/<study>.py`, `network/{reserves,rfnbo,cofiring,custom_constraints,constraint_dsl,constraint_checks,demand_response}.py`,
 `stochastic.py`, `model_check.py`, `utils/emissions.py`, `results/{emissions,diagnostics}.py`) were one-line `sys.modules` shims onto the new modules; they were
-deleted in module-map step 0.3 (2026-12-22). Import the real module. Not hooks: `model/forge/helpers.py` (a visible Forge action), MGA (a native `optimize_mga` path), power flow and contingency (native solves).
+deleted in module-map step 0.3 (2026-12-22). Import the real module. Not hooks: `model/forge/repairs.py` (a visible Forge action), MGA (a native `optimize_mga` path), power flow and contingency (native solves).
 
 **Constraint kinds PyPSA expresses** are routed to native `global_constraints` rows by the `constraints` module (§8.5): carrier energy limits and the load-shed cap
 (`operational_limit`), carrier capacity limits (`tech_capacity_expansion_limit`) and a bare DSL `emissions` cap (`primary_energy`), each only when the native row is
@@ -1912,9 +1912,9 @@ browser only receives what it draws.
 
 ### 11.5 Session routes — `/api/session/*`
 
-The model, its sheets and its series are in `core/session/routes.py`. Other features own the rest of the addresses: saved settings and run
-settings `core/settings/routes_project.py`, snapshot retarget `model/temporal/routes_snapshots.py`, the
-forecasts `model/demand_forecast/routes.py`, fragment merge `model/workbook/routes.py`.
+The model, its sheets and its series are in `core/session/routes.py`. Other features own the rest of the addresses: saved settings
+`core/settings/routes_project.py`, run settings `core/settings/routes_run_settings.py`, snapshot retarget `model/temporal/routes_snapshots.py`, the
+forecasts `model/demand_forecast/routes.py` and `routes_ev.py`, fragment merge `model/workbook/routes.py`.
 
 | Method | Path | Body / Params | Returns |
 |---|---|---|---|

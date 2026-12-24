@@ -1,4 +1,4 @@
-"""Parity tests for backend/app/model/forge/helpers.py against the fixtures of the TS
+"""Parity tests for backend/app/model/forge (snap.py, conversions.py, helpers.py) against the fixtures of the TS
 suites (forge.test.ts and adjust.test.ts in features/model/forge/logic, and the former conversions suite),
 plus the /api/forge/*, /api/build/* and /api/session/merge-fragment endpoints."""
 
@@ -7,18 +7,18 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.model.forge import helpers as fh
+from backend.app.model.forge import conversions, helpers as fh, snap
 
 
 # ── snap (forge.test.ts) ─────────────────────────────────────────────────────
 
 
 def test_haversine_one_degree_at_equator() -> None:
-    assert fh.haversine_km(0, 0, 0, 1) == pytest.approx(111.19, abs=0.5)
+    assert snap.haversine_km(0, 0, 0, 1) == pytest.approx(111.19, abs=0.5)
 
 
 def test_snap_assigns_nearest_and_reports_outside() -> None:
-    targets = fh.build_targets([{"name": "A", "x": 0, "y": 0}, {"name": "B", "x": 1, "y": 0}])
+    targets = snap.build_targets([{"name": "A", "x": 0, "y": 0}, {"name": "B", "x": 1, "y": 0}])
     assert [t["name"] for t in targets] == ["A", "B"]
     assert targets[1]["lat"] == 0 and targets[1]["lon"] == 1
     overlay = [
@@ -27,7 +27,7 @@ def test_snap_assigns_nearest_and_reports_outside() -> None:
         {"name": "far", "x": 5, "y": 0, "bus": ""},
         {"name": "nogeo", "bus": ""},
     ]
-    r = fh.snap_sheet(overlay, targets, 50)
+    r = snap.snap_sheet(overlay, targets, 50)
     assert [row["bus"] for row in r["rows"]] == ["A", "B", "", ""]
     assert r["assigned"] == 2 and r["noCoords"] == 1 and r["anchors"] == ["bus"]
     assert len(r["outside"]) == 1
@@ -36,8 +36,8 @@ def test_snap_assigns_nearest_and_reports_outside() -> None:
 
 
 def test_snap_branch_endpoints() -> None:
-    targets = fh.build_targets([{"name": "A", "x": 0, "y": 0}, {"name": "B", "x": 1, "y": 0}])
-    r = fh.snap_sheet([{"name": "L", "x0": 0, "y0": 0, "x1": 1, "y1": 0, "bus0": "", "bus1": ""}], targets, 50)
+    targets = snap.build_targets([{"name": "A", "x": 0, "y": 0}, {"name": "B", "x": 1, "y": 0}])
+    r = snap.snap_sheet([{"name": "L", "x0": 0, "y0": 0, "x1": 1, "y1": 0, "bus0": "", "bus1": ""}], targets, 50)
     assert r["rows"][0]["bus0"] == "A" and r["rows"][0]["bus1"] == "B"
     assert r["assigned"] == 2 and sorted(r["anchors"]) == ["bus0", "bus1"]
 
@@ -52,12 +52,12 @@ def _base() -> dict:
 
 def _frag(template: str, model: dict | None = None, **kw):
     opts = {"anchor_bus": "elec", "p_nom": 100, "extendable": False, "name": None, **kw}
-    return fh.build_conversion_fragment(fh.get_template(template), model=model or _base(), **opts)["sheets"]
+    return conversions.build_conversion_fragment(conversions.get_template(template), model=model or _base(), **opts)["sheets"]
 
 
 def test_default_anchor_prefers_electricity_bus() -> None:
-    assert fh.default_anchor_bus({"buses": [{"name": "h2bus", "carrier": "hydrogen"}, {"name": "grid", "carrier": "AC"}]}) == "grid"
-    assert fh.default_anchor_bus({"buses": []}) is None
+    assert conversions.default_anchor_bus({"buses": [{"name": "h2bus", "carrier": "hydrogen"}, {"name": "grid", "carrier": "AC"}]}) == "grid"
+    assert conversions.default_anchor_bus({"buses": []}) is None
 
 
 def test_electrolyser_creates_hydrogen_bus_without_fuel_supply() -> None:

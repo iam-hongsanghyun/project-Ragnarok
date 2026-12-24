@@ -2,7 +2,7 @@
  * Forge — spatial snap: connect components to their nearest bus.
  *
  * The snap itself (haversine nearest-bus within a km buffer) runs on the backend
- * — `POST /api/forge/snap`, `backend/app/model/forge/helpers.py` — so the GUI and the
+ * — `POST /api/forge/snap`, `backend/app/model/forge/snap.py` — so the GUI and the
  * MCP `snap_to_buses` tool agree. This module keeps only the synchronous,
  * render-time helpers (which sheets carry coordinates, the target count) and the
  * response types.

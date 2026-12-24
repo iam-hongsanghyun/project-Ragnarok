@@ -1181,7 +1181,7 @@ whose `code` the panel knows gets its button: `weighting_spacing` runs App's `ha
 nothing when the session holds no model or no warning.
 
 `PlaceholderBoundsPanel` is the preview-then-apply form of `POST /api/forge/clean-placeholder-bounds`
-(`cleanPlaceholderBounds` in `features/model/forge/api/forgeBuild.ts`): **Preview clean-up** lists the cells, **Apply clean-up** writes. It is also the
+(`cleanPlaceholderBounds` in `features/model/forge/api/repairsApi.ts`): **Preview clean-up** lists the cells, **Apply clean-up** writes. It is also the
 Forge tool *Clean placeholder bounds* (group Numeric). Both take `onSessionSync` (App `handleSessionSync`: push the working model to
 the session, the server reads the session) and `onSessionReload` (`reloadSessionModel`: pull the session back after the server wrote
 sheets).

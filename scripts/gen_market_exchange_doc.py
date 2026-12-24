@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 from backend.app.market.exchange.market_names import groups
 from backend.app.market.exchange.policy_instruments import blocks, needed
 from backend.app.market.exchange.policy_instruments import listed as instruments
-from backend.app.market.market_rules.view import listed
+from backend.app.market.market_rules.market_view import listed
 
 DOCS = ROOT / "docs"
 START, END = "<!-- tables:start -->", "<!-- tables:end -->"

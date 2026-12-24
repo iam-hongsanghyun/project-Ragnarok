@@ -13,6 +13,8 @@ from typing import Any
 
 from backend.mcp import server
 from backend.mcp.server import mcp
+from backend.mcp.tools.model import reduction as reduction_tools
+from backend.mcp.tools.model import ev_demand as ev_demand_tools
 from backend.mcp.tools.core import extensions as extensions_tools, journal as journal_tools, session as session_tools, settings as settings_tools
 from backend.mcp.tools.model import demand_forecast as demand_forecast_tools, forge as forge_tools, importers as importers_tools, master as master_tools, model_check as model_check_tools, project_file as project_file_tools, pypsa_io as pypsa_io_tools, workbook as workbook_tools
 from backend.mcp.tools.run import queue as queue_tools, store as store_tools
@@ -742,7 +744,7 @@ def test_attach_profiles_source_selectable(monkeypatch) -> None:
 
 def test_cluster_conflict_knobs_reach_the_api(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
-    asyncio.run(forge_tools.cluster_network(
+    asyncio.run(reduction_tools.cluster_network(
         n_clusters=3, resolve_conflicts=False, conflict_strategy="max",
     ))
     call = next(c for c in fake.calls if c[0] == "cluster_network")
@@ -769,7 +771,7 @@ def test_procurement_cvar_budget_reaches_the_api(monkeypatch) -> None:
 def test_ev_region_shares_reach_the_api(monkeypatch) -> None:
     # home/work shares ARE the inter-region shift the tool advertises.
     fake = _install(monkeypatch, "auto")
-    asyncio.run(demand_forecast_tools.ev_reshape_demand(
+    asyncio.run(ev_demand_tools.ev_reshape_demand(
         fleet_size=1e6, home_shares={"north": 0.6}, work_shares={"south": 0.4},
         snapshot_weight=3.0,
     ))
