@@ -267,6 +267,16 @@ def test_carbon_price_preview_is_the_price_that_the_run_adds(app: App) -> None:
     assert {name: rows[name]["adderMean"] for name in SIZE} == pytest.approx({name: 40 * RATE[name] for name in SIZE}, rel=RTOL)  # 30, 16 and 24
 
 
+@pytest.mark.xfail(strict=True, reason="presets.py _scenario_from_row: the window that set_carbon_price leaves blank is read back as snapshots 0 to 24 (found 24, by hand 30)")
+def test_a_scenario_with_only_a_price_runs_the_whole_time_of_the_model(app: App) -> None:
+    s = app.new()
+    app.sheets(s, snapshots=[{"snapshot": f"2030-06-{1 + h // 24:02d} {h % 24:02d}:00:00", "objective": 2, "stores": 2, "generators": 2} for h in range(0, 60, 2)])
+    saved = app.tool(s, "set_carbon_price", scenario_id="taxed", price=20)["scenario"]
+    assert saved["snapshotStart"] is None and saved["snapshotEnd"] is None  # the tool stated no window
+    options = app.api("POST", "/api/scenarios/resolve", {"sessionId": s, "scenarioId": "taxed"})["options"]
+    assert options["snapshotCount"] == 60 / 2
+
+
 # ── investment periods: a price for each ─────────────────────────────────────
 
 STAGES = {2030: {"price": 20, "objectiveWeight": 3, "yearsWeight": 5}, 2040: {"price": 40, "objectiveWeight": 2, "yearsWeight": 7}}
@@ -301,6 +311,16 @@ def test_repeated_snapshots_keep_their_hours(pathway: Run) -> None:
     costs = {r["label"]: r["value"] for r in pathway.result["costBreakdown"] if r["value"]}
     # 3 * 12800 + 2 * 15600 = 69600 and 3 * 20 * 677 + 2 * 40 * 579 = 86940
     assert costs == pytest.approx({"Fuel cost": 69600, "Carbon cost": 86940}, abs=WHOLE)
+
+
+@pytest.mark.xfail(strict=True, reason="snapshots.py imported_weightings, as above: the budgets of the periods are half (found 3894 and 700)")
+def test_annual_budgets_with_periods_use_the_hours_of_the_sheet(app: App) -> None:
+    s = capped(app)
+    app.tool(s, "set_annual_budget", component="generators", name="coal", attribute="e_sum_max", annual=700 / YEARS)
+    stages = {"enabled": True, "snapshotMappingMode": "repeat_all_snapshots", "periods": [{"period": y, **p} for y, p in STAGES.items()]}
+    rows = {r["name"]: r["value"] for r in app.tool(s, "get_annual_budgets", pathway_config=stages)["table"]}
+    # emissions: 649 t in the 8 h of a period, times its 5 or 7 years; energy: 700 MWh in 8 h, over two periods
+    assert rows == pytest.approx({"co2": CAP * (5 + 7), "coal": 700 * 2}, rel=RTOL)
 
 
 @pytest.mark.xfail(strict=True, reason="company_statement.py: with periods the tonnes are times the years of each period, the energy and the carbon cost beside them are not (found 3038625, by hand 525600 t)")
@@ -459,8 +479,11 @@ def test_output_cap_of_a_carrier_at_one_snapshot(app: App) -> None:
     check_run(app.solve(s), {"coal": 730, "gas": 200, "oil": 70})
 
 
-def test_price_and_limit_of_a_second_pollutant_beside_the_carbon_price(app: App) -> None:
-    """SOx 2 kg per MWh of coal burnt / 0.4 = 0.005 t per MWh; at 500 per t coal costs 25 + 2.5, still under the 28 of gas. The limit of 3.5 t leaves 700 MWh."""
+@pytest.fixture(scope="module")
+def charged(app: App) -> Run:
+    """Carbon at 20 per t, and SOx with a price and a limit.
+
+    SOx 2 kg per MWh of coal burnt / 0.4 = 0.005 t per MWh; at 500 per t coal costs 25 + 2.5, still under the 28 of gas. The limit of 3.5 t leaves 700 MWh."""
     s = app.new()
     app.settings(s, carbonPrice=20)
     app.tool(
@@ -468,10 +491,29 @@ def test_price_and_limit_of_a_second_pollutant_beside_the_carbon_price(app: App)
         pollutants=[{"name": "SOx", "year": 2030, "price": 500, "limit": 3.5 / YEARS}],
         factors=[{"pollutant": "SOx", "carrier": "coal", "factor": 2, "unit": "kg/MWh_fuel"}],
     )
-    run = app.solve(s)
-    check_run(run, SHIFTED, price=20, **{"SOx cost": 500 * 3.5})
-    sox = next(p for p in run.result["pollutants"]["pollutants"] if p["name"] == "SOx")
+    return app.solve(s)
+
+
+def test_price_and_limit_of_a_second_pollutant_beside_the_carbon_price(charged: Run) -> None:
+    check_run(charged, SHIFTED, price=20, **{"SOx cost": 500 * 3.5})
+    sox = next(p for p in charged.result["pollutants"]["pollutants"] if p["name"] == "SOx")
     assert (sox["tonnes"], sox["cost"]) == (near(3.5), near(1750))
+
+
+def test_every_reader_of_the_charges_gives_the_same_money(charged: Run) -> None:
+    """One solve; 13600 of fuel, 20 * 649 of carbon and 500 * 3.5 of SOx."""
+    result, total = charged.result, 13600 + 20 * CAP + 500 * 3.5
+    derived = charged.get("derived")["generators"]
+    assert sum(r["value"] for r in result["costBreakdown"]) == pytest.approx(total, abs=3 * WHOLE)
+    assert sum(r["operatingCost"] for r in derived.values()) == near(total)
+    assert sum(r["variableCost"] for r in result["generatorEconomics"]["generators"]) == pytest.approx(total, abs=3 * WHOLE)
+    assert result["companyStatement"]["totals"]["variableCost"] * YEARS == pytest.approx(total, abs=CENT)
+    assert result["companyStatement"]["totals"]["emissionsTonnes"] * YEARS == pytest.approx(CAP, abs=CENT)
+    assert result["companies"]["companies"][0]["emissionsTonnes"] == pytest.approx(700 * RATE["coal"], abs=CENT)  # North: coal alone
+    assert WEIGHT * sum(r["value"] for r in result["systemEmissionsSeries"]) == pytest.approx(CAP, abs=CENT)
+    assert {r["name"]: r["marginal_cost"] for r in result["meritOrder"]} == pytest.approx({"coal": 27.5, "gas": 28, "oil": 62}, rel=RTOL)
+    totals = charged.app.tool("base", "get_run_totals", run_name=charged.name)["items"]
+    assert totals == derived
 
 
 # ── support, on a day of the market ──────────────────────────────────────────
@@ -507,6 +549,17 @@ def test_carbon_price_of_a_policy_is_in_the_offer_once(app: App, by_tool: bool) 
     out = day(app, TAX, by_tool)
     check_day(out, {"coal": 40, "gas": 36, "oil": 74})
     assert [r["value"] for r in out["tables"]["prices"]] == near_list([40, 40, 74, 40])
+
+
+def test_policy_written_by_the_tool_is_read_by_the_day_until_it_is_switched_off(app: App) -> None:
+    s = app.new()
+    app.tool(s, "set_policy_values", policy="plan", values={"carbon_price": 40})
+    market = {"RAGNAROK_SimMarket": plan({})["RAGNAROK_SimMarket"]}
+    ask = {"sessionId": s, "day": TIMES[0][:10], "policy": "plan", "tables": market}
+    check_day(app.api("POST", "/api/market/dispatch", ask), {"coal": 40, "gas": 36, "oil": 74})
+    app.tool(s, "switch_policy_instrument", policy="plan", instrument="carbon_price", active=False)
+    check_day(app.api("POST", "/api/market/dispatch", ask), COST)
+    app.part.counts["days of the market"] += 2
 
 
 def test_free_allowances_per_mwh_lower_the_offer_once(app: App) -> None:
