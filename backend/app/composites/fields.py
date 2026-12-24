@@ -60,6 +60,12 @@ def opt(value: Any) -> float | None:
     return out if out > 0 else None
 
 
+def bound(value: Any) -> float | None:
+    """An upper bound: a stated 0 is a bound of 0; only a blank (or a negative number) is none."""
+    out = num(value, -1.0)
+    return out if out >= 0 else None
+
+
 def default_ac_bus(model: dict[str, list[dict[str, Any]]]) -> str | None:
     """First electricity-carrier bus, else the first bus (the Build conversions' rule)."""
     buses = model.get("buses") or []
@@ -83,7 +89,7 @@ def find_bus(ctx: Ctx, explicit: Any, carriers: tuple[str, ...]) -> str | None:
 
 def size(spec: dict[str, Any]) -> tuple[bool, float, float | None]:
     ext = bool(spec.get("extendable"))
-    return ext, num(spec.get("pNom")), opt(spec.get("pNomMax"))
+    return ext, num(spec.get("pNom")), bound(spec.get("pNomMax"))
 
 
 def cost(P: dict[str, float], r: float, per_mw: float) -> dict[str, float]:

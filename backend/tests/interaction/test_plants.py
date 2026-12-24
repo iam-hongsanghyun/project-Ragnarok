@@ -575,14 +575,12 @@ def test_plants_10(desk: Desk) -> None:
     assert desk.look("ccgt", SIZED, discountRate=1) == {}
 
 
-@known(f"{OPT}: a maximum size of 0 is no maximum")
 def test_plants_11(desk: Desk) -> None:
     assert sized(desk)["capacityMwEl"] == near(8)  # exactly at the limit
     assert desk.doors("ccgt", SIZED, "links")[0]["p_nom_max"] == near(8 / 0.4)
     assert "p_nom_max" not in desk.look("ccgt", SIZED, pNomMax=None)["links"][0]
     zero = desk.look("ccgt", SIZED, pNomMax=0)
-    with bug():
-        assert zero == {} or zero["links"][0].get("p_nom_max") == 0
+    assert zero == {} or zero["links"][0].get("p_nom_max") == 0
 
 
 def test_plants_12(desk: Desk) -> None:
@@ -1174,14 +1172,12 @@ def test_plants_77(desk: Desk) -> None:
     assert desk.look("pumped_hydro", SIZED_PUMP, discountRate=None) == desk.look("pumped_hydro", SIZED_PUMP, discountRate=1) == {}
 
 
-@known(f"{OPT}: a maximum size of 0 is no maximum")
 def test_plants_78(desk: Desk) -> None:
     assert sized_pump(desk)["capacityMwEl"] == near(7)  # exactly at the limit
     assert desk.doors("pumped_hydro", SIZED_PUMP, "storage_units")[0]["p_nom_max"] == 7
     assert "p_nom_max" not in desk.look("pumped_hydro", SIZED_PUMP, pNomMax=None)["storage_units"][0]
     zero = desk.look("pumped_hydro", SIZED_PUMP, pNomMax=0)
-    with bug():
-        assert zero == {} or zero["storage_units"][0].get("p_nom_max") == 0
+    assert zero == {} or zero["storage_units"][0].get("p_nom_max") == 0
 
 
 def test_plants_79(desk: Desk) -> None:

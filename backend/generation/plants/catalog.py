@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from backend.app.composites.fields import SIZING, common_fields, field, num, opt
+from backend.app.composites.fields import SIZING, bound, common_fields, field, num, opt
 from backend.app.composites.registry import Ctx, merge_spec
 from backend.app.composites.types import PlantError, PlantType, Spec
 
@@ -143,8 +143,8 @@ def _build_generator(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict
         row["efficiency"] = opt(spec["efficiency"])
     if ext:
         row.update({"p_nom_extendable": True, "p_nom": 0.0, "overnight_cost": num(spec.get("capitalCost")), "discount_rate": r})
-        if opt(spec.get("pNomMax")):
-            row["p_nom_max"] = opt(spec["pNomMax"])
+        if bound(spec.get("pNomMax")) is not None:
+            row["p_nom_max"] = bound(spec["pNomMax"])
     else:
         row["p_nom"] = num(spec.get("pNom"))
     if opt(spec.get("lifetime")):
