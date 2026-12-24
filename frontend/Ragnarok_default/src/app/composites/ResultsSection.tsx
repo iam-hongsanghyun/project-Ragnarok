@@ -6,8 +6,7 @@
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import React from 'react';
 import type { WorkbookModel } from 'app/types';
-import { fetchReportRuns } from 'results/reporting/api';
-import type { ReportRunOption } from 'results/reporting/logic/types';
+import { fetchReportRuns, type ReportRunOption } from 'app/session/api/runs';
 import { CompositesCard } from 'app/composites/cards/CompositesCard';
 import type { CompositeRunResultsProps } from './CompositesView';
 import { pathwayPeriodsOf } from './pathway';

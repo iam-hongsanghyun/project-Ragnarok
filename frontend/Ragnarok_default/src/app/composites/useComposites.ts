@@ -1,8 +1,7 @@
 import { useCallback, useState } from 'react';
 import { getSessionMeta, getSheetPage, isSeriesSheet, patchSheet, seriesSheetCounts } from 'app/session/api/session';
 import type { WorkingModel } from 'app/session/useWorkingModel';
-import type { WorkbookFragment } from 'tools/data/api/databases';
-import { mergeWorkbookFragmentRemote } from 'model/editor/logic/mergeFragment';
+import { mergeWorkbookFragmentRemote, type WorkbookFragment } from 'app/workbook/mergeFragment';
 import { stripSeriesSheets } from 'model/editor/logic/sheets';
 import { GridRow, WorkbookModel } from 'app/types';
 import { useToast } from 'app/components/Toast';
