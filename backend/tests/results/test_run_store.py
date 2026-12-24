@@ -542,3 +542,8 @@ def test_pathway_flags_cover_single_period_missing_and_dict_periods() -> None:
     assert run_store.pathway_flags({"enabled": False, "periods": [2030]}) == {"isPathway": False, "pathwayPeriods": []}
     assert run_store.pathway_flags({"enabled": True, "periods": [{"period": 2030}, {"period": "2040"}, "x"]}) == {
         "isPathway": True, "pathwayPeriods": [2030, 2040]}
+
+
+def test_the_demand_of_loads_without_a_series_counts_the_hours() -> None:
+    model = {"loads": [{"name": "a", "p_set": 30}, {"name": "b", "p_set": 12}], "snapshots": [{"snapshot": "t0", "generators": 2}, {"snapshot": "t1", "generators": 3}]}
+    assert run_store._total_demand_mwh(model) == 42 * 5

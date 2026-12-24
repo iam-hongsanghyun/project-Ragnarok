@@ -491,3 +491,13 @@ def test_metrics_endpoint_windows_and_validates(stored) -> None:
     # /assets and /metrics agree on the generator colour
     asset = client.get(f"/api/runs/{names[0]}/assets", params={"kind": "generators", "names": "w"}).json()["items"][0]
     assert asset["color"] == output["series"][0]["color"]
+
+
+def test_the_load_of_the_kpis_is_exact_and_of_the_electricity_buses() -> None:
+    model = {"buses": [{"name": "grid", "carrier": "AC"}, {"name": "heat", "carrier": "heat"}],
+             "loads": [{"name": "town", "bus": "grid"}, {"name": "homes", "bus": "heat"}]}
+    rows = [({"snapshot": "t0", "town": 90.4, "homes": 500.0}, 2.0), ({"snapshot": "t1", "town": 30.4, "homes": 500.0}, 3.0)]
+    peak, mean = kpi_strip.electricity_load_mw(rows, model)
+    assert (peak, mean) == pytest.approx((90.4, (90.4 * 2 + 30.4 * 3) / 5))
+    k = kpi_strip.compute_kpis(RESULT, CARRIERS, electricity_load=(peak, mean))
+    assert (k["peakLoadMw"], k["loadFactor"]) == pytest.approx((peak, mean / peak))
