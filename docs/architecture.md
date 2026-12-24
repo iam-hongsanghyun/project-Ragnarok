@@ -36,7 +36,7 @@ detail, see the plugin guide.
    - 7.14 [Security-constrained (SCLOPF)](#714-security-constrained-sclopf)
 8. [Constraints](#8-constraints)
 9. [Plugin runtime](#9-plugin-runtime)
-10. [Tab modules — core vs module](#10-tab-modules--core-vs-module)
+10. [The menu bar and external modules](#10-the-menu-bar-and-external-modules)
 11. [UI design philosophy](#11-ui-design-philosophy)
 12. [Current scope and limitations](#12-current-scope-and-limitations)
 13. [Server-side deployment & frontend/backend separation](#13-server-side-deployment--frontendbackend-separation)
@@ -947,39 +947,13 @@ or remote deployment must gate install behind auth/sandboxing.
 
 ---
 
-## 10. Tab modules — core vs module
+## 10. The menu bar and external modules
 
-Every view of the top bar is classified as CORE or MODULE (decided 2026-08-01).
-
-**Core** is anything the modelling loop itself needs — the workbook you edit, the run
-you submit, the results you read, and the app chrome. Core tabs are always present and
-can never be switched off:
-
-| Core tab | Role |
-|---|---|
-| Welcome | shell / entry |
-| Build | model authoring (map-driven) |
-| Model | model authoring (sheet-level) |
-| Market & Policy | inputs that change the solve (constraints state is core) |
-| Settings | run configuration, scenarios, solver, preferences |
-| Analytics | the native results surface |
-| History | run lifecycle: queue → stored runs → comparison |
-| Plugins | third-party extension manager |
-
-**Modules** are built-in tools that *consume* the core through its APIs — remove one
-and the loop still works end-to-end. Each has a manifest under
-`src/<part>/<function>/manifest.tsx` (id, label, hint, icon, area, order),
-aggregated by `src/app/shell/tabs/registry.ts`:
-
-| Module tab | id |
-|---|---|
-| Data | `Data` |
-| Forge | `Forge` |
-| Physical Risk | `PhysicalRisk` |
-| Siting | `Siting` |
-| P2X | `P2X` |
-| Post-analysis | `PostAnalysis` |
-| Training | `Training` |
+The menu bar is the folder tree of the screen: one menu for each part (`src/<part>/`) in the order of use, one entry for each function folder
+in it. A function states its entry in the `menu.tsx` of its folder (name, hint, icon, items: whole views or sections);
+`src/app/shell/tabs/registry.ts` lists them, `parts.ts` holds the order of the parts, and a test compares both with the folders. There is no
+"core tab" and no "module tab": every function is always in its menu. The table of the parts and the files is in
+[module.md](./module.md#1-the-menu-bar).
 
 **Where P2X sits.** P2X has no engine of its own. Its chain builder
 (`backend/demand/p2x/chains.py`, served by `demand/p2x/routes.py`) emits an ordinary workbook fragment
@@ -989,7 +963,7 @@ see plain PyPSA components. RFNBO matching is one more `extra_functionality` fra
 (`backend/demand/p2x/rfnbo.py`, enabled by `options.rfnboConfig`), and the P2X results
 (`backend/demand/p2x/results.py`) are a read of a stored run, like the report perspectives.
 
-**Where plants sit.** The Composites tab (`app/composites/CompositesView.tsx`, `PlaceForm.tsx`, `CompositeTable.tsx`) is
+**Where plants sit.** The Composites view, opened from Generation / Plants, Storage / Plants and Demand / Power-to-X (`app/composites/CompositesView.tsx`, `PlaceForm.tsx`, `CompositeTable.tsx`) is
 presentation over `/api/build/plant*` (`backend/app/model/plants/routes.py`, code in `backend/generation/plants/`). A plant is a group of ordinary
 components that share a `plant` column plus one `RAGNAROK_PLANTS` registry row; add, edit (re-derive) and delete all return one
 *change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`app/composites/logic/plants.ts`, one undoable edit) and the session
@@ -997,13 +971,10 @@ applies identically, so MCP (`backend/mcp/tools/app/composites.py`) and the UI s
 blend-share limit is one more `extra_functionality` fragment (`backend/app/model/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
 the results (`backend/app/model/plants/results.py`) are a read of a stored run grouped by plant id.
 
-Every built-in module is always in the menu bar. `enabledModules` and `seenModules` of older projects are ignored.
-
 **Module ≠ plugin.** A plugin (§9) is a small extension — a panel, an importer, an
 analytics card — loaded through the plugin host. A module is something big: a whole
-tab. Modules can be first-party (compiled in, the table above) or third-party
-(an external directory added by the user and loaded at runtime); the external
-ones are managed in Settings → External modules. The two vocabularies stay disjoint on purpose.
+tab, from a directory the user adds and loaded at runtime. It names the part whose menu
+holds it and is managed in Plugins → External modules. The two vocabularies stay disjoint on purpose.
 
 External modules are added by the user from a directory or `.zip`: a
 `tabmodule.json` manifest plus a CommonJS entry exporting `mount(el, ctx)`, where
@@ -1017,10 +988,8 @@ The same operations are exposed over MCP (`list_tab_modules`,
 [module.md](./module.md) for the full contract, and `src/app/shell/tabs/external/` for the
 client, host and manager.
 
-Direction of travel: tabs consume App state today (prop-drilled); the plan is to move
-module tabs onto a typed ModuleContext so each module folder owns its state and API
-calls — the same context an external module receives — with core tabs staying as they
-are.
+Views consume App state today (prop-drilled). The plan is a typed ModuleContext, so that each
+function folder owns its state and API calls — the same context an external module receives.
 
 ---
 
