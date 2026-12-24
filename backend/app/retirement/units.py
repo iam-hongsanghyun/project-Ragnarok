@@ -12,7 +12,7 @@ Algorithm:
     ASCII: P[i] = n[i] * u[i], n[i] a whole number
 
     :math:`P_i`: capacity kept (MW), :math:`\bar P_i`: capacity installed today, ``p_nom`` (MW), :math:`P_i^{min}`: ``p_nom_min`` (MW),
-    :math:`f_i`: fixed cost that ends with the unit, ``retirement_fixed_cost``, else ``fom_cost`` (currency per MW and year), :math:`y`: length of the run (years, sum of the
+    :math:`f_i`: fixed cost that ends with the unit, ``fom_cost``, else ``retirement_fixed_cost`` (currency per MW and year), :math:`y`: length of the run (years, sum of the
     objective weights / 8760), :math:`u_i`: size of one unit (MW).
 
     A unit therefore stays as long as what it earns per MW, over its running costs and with its capacity income, covers :math:`f_i\,y`.
@@ -36,12 +36,13 @@ from backend.app.selectors.rows import matching_names
 from backend.app.utils.electric import electric_buses, electric_share
 from backend.app.utils.shedding import is_shedding
 
-from . import parts, rule
-from .config import COMPONENTS, COST_COLUMN, FLAG_COLUMN, OPTION_KEY, Config, parse
-from .fixed_cost import cost_column, number, per_year
+from . import closings, parts, rule
+from .config import COMPONENTS, FLAG_COLUMN, OPTION_KEY, Config, parse
+from .fixed_cost import FOM_COLUMN, cost_column, number, one_length, per_year, run_years
 
 META_KEY = "ragnarok_retirement"
 PERIOD_NOTE = "The capacity kept is the least-cost choice for the modelled period. It is not a year of closure."
+AGE_NOTE = "These units reach the end of their lifetime (build_year + lifetime) within the investment periods. The run chose none of them."
 _LIMITS = ("tech_capacity_expansion_limit", "transmission_expansion_cost_limit", "transmission_volume_expansion_limit")
 _EPS = 1e-6
 
@@ -139,7 +140,7 @@ def why_not(*, sized: bool, size: float, floor: float, cost: float | None, off_g
     if off_grid:
         return "it gives no power to the electric system; name it in a rule if it may retire"
     if cost is None:
-        return f"no avoidable fixed cost is stated ({COST_COLUMN}, or fom_cost)"
+        return f"no avoidable fixed cost is stated ({FOM_COLUMN})"
     if floor >= size - _EPS:
         return f"p_nom_min = {floor:g} MW keeps all of it"
     return fixed
@@ -222,7 +223,46 @@ def report(n: Any, made: dict[str, Any], config: Config) -> dict[str, Any]:
     return {
         "rows": sorted(rows, key=lambda r: -r["retiredMw"]), "left": made["left"], "years": made["years"], "wholeUnits": config.whole or any(c.enabled and c.whole for c in config.parts.values()),
         "totals": {k: sum(r[k] for r in rows) for k in keys}, "note": PERIOD_NOTE, "from": None,
+        "closings": [closings.entry(year=_year(n), component=r["component"], name=r["name"], carrier=r["carrier"], mw=r["retiredMw"], rule=closings.ECONOMICS,
+                                    per_mw=r["fixedCostPerMwYear"], part=r["part"]) for r in sorted(rows, key=lambda r: -r["retiredMw"]) if r["retiredMw"] > 0],
     }
+
+
+def _year(n: Any) -> int | None:
+    """The calendar year a run models; ``None`` when it covers more than one or its snapshots are no dates."""
+    years = set(getattr(n.snapshots, "year", ()))
+    return int(years.pop()) if len(years) == 1 else None
+
+
+def report_age(n: Any, model: dict[str, Any]) -> dict[str, Any] | None:
+    """Result block ``retirement`` of a run with investment periods: the units whose lifetime ends within it. ``None`` when there are none.
+
+    The run chooses nothing here, so ``rows`` is empty and only ``closings`` speaks."""
+    if not getattr(n, "has_investment_periods", False):
+        return None
+    years = run_years(n) if one_length(n) else None  # unequal periods have no one length, and a cost per year was refused with them
+    given = {c: {str(r.get("name")): r for r in model.get(c) or [] if isinstance(r, dict)} for c in COMPONENTS}
+    found = []
+    for component in COMPONENTS:
+        static = n.components[component].static
+        for name, s in static.iterrows():
+            row = {**given[component].get(str(name), {}), "name": str(name), "carrier": s.get("carrier"), "build_year": s.get("build_year"), "lifetime": s.get("lifetime")}
+            if bool(s.get("active", True)) and not (component == "generators" and is_shedding(str(name), s.get("carrier"))):
+                found.append((component, row, float(s["p_nom_opt"] if s["p_nom_extendable"] else s["p_nom"])))
+
+    def cost(component: str, row: dict[str, Any]) -> float:
+        # without the workbook (a result read again) the network has the cost times the years of a period
+        stated = per_year(row)
+        return stated if stated is not None else (number(n.components[component].static.at[row["name"], FOM_COLUMN]) or 0.0) / (years or 1.0)
+
+    out = closings.by_age(found, [int(p) for p in n.investment_periods], cost)
+    if not out:
+        return None
+    for e in out:
+        part = parts.part_of(e["component"], {"carrier": e["carrier"]})
+        e["part"] = part.id if part else None
+    zero = dict.fromkeys(("beforeMw", "keptMw", "retiredMw", "fixedCostKept", "fixedCostSaved", "sunkCostPerYear"), 0.0)
+    return {"rows": [], "left": [], "years": years, "wholeUnits": False, "totals": zero, "note": AGE_NOTE, "from": None, "closings": out}
 
 
 def refuse_modes(options: dict[str, Any]) -> list[str]:

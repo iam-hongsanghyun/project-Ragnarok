@@ -15,7 +15,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.exchange import run_part
-from backend.app.retirement import age, fixed_cost
+from backend.app.retirement import age, closings, fixed_cost, units
 from backend.demand.p2x.results import _Run
 from backend.market.companies import market_ledger
 from backend.renewables.siting.mix_plan import Mix, _around
@@ -53,6 +53,9 @@ def test_the_same_units_stay_whatever_the_length_of_the_run(weight: float, colum
     rows = {r["name"]: r for r in res["retirement"]["rows"]}
     np.testing.assert_allclose([rows[k]["keptMw"] for k in FOM], [20.0 if f < MARGIN else 0.0 for f in FOM.values()], **CLOSE)
     np.testing.assert_allclose([rows[k]["fixedCostPerMwYear"] for k in FOM], list(FOM.values()), **CLOSE)
+    gone = {e["name"]: e for e in res["retirement"]["closings"]}
+    assert set(gone) == {k for k, f in FOM.items() if f > MARGIN} and {(e["year"], e["rule"], e["part"]) for e in gone.values()} == {(2030, "economics", "generation")}
+    np.testing.assert_allclose([gone[k]["fixedCostEnds"] for k in gone], [20 * FOM[k] for k in gone], **CLOSE)
     by_hand = years * (ENERGY - sum(20 * (MARGIN - f) for f in FOM.values() if f < MARGIN))
     # the cost lines are whole numbers of currency, so a short run is compared to that
     np.testing.assert_allclose(sum(c["value"] for c in res["costBreakdown"]), by_hand, rtol=1e-6, atol=2)
@@ -134,8 +137,8 @@ def _sheets(**old: Any) -> Any:
 
 
 @pytest.mark.parametrize(("stated", "cost"), [
-    ({"retirement_fixed_cost": 50_000.0, "fom_cost": 120_000.0}, 50_000.0), ({"retirement_fixed_cost": 120_000.0, "fom_cost": 50_000.0}, 120_000.0),
-    ({"retirement_fixed_cost": 50_000.0}, 50_000.0), ({"fom_cost": 120_000.0}, 120_000.0),
+    ({"retirement_fixed_cost": 50_000.0, "fom_cost": 120_000.0}, 120_000.0), ({"retirement_fixed_cost": 120_000.0, "fom_cost": 50_000.0}, 50_000.0),
+    ({"retirement_fixed_cost": 50_000.0}, 50_000.0), ({"retirement_fixed_cost": 120_000.0, "fom_cost": 0}, 120_000.0), ({"fom_cost": 120_000.0}, 120_000.0),
 ])
 def test_the_ledger_books_what_the_closing_is_decided_on(stated: dict[str, float], cost: float) -> None:
     sheets = _sheets(**stated)
@@ -145,6 +148,55 @@ def test_the_ledger_books_what_the_closing_is_decided_on(stated: dict[str, float
     out = run_part("market_ledger", market_ledger.run, sheets | {"state_assets": state}, step(2030) | {"stages": "LT"})
     booked = sum(r["amount"] for r in out["ledger"] if (r["reason"], r["subject"]) == ("fixed_cost", "old"))
     np.testing.assert_allclose(booked, cost * 100, rtol=1e-12)
+
+
+def test_a_second_cost_is_named_and_not_used() -> None:
+    rows = [{"name": "a", "fom_cost": 5.0, "retirement_fixed_cost": 7.0}, {"name": "b", "retirement_fixed_cost": 7.0}, {"name": "c", "fom_cost": 7.0, "retirement_fixed_cost": 7.0}]
+    assert [fixed_cost.unused(r) for r in rows] == [7.0, None, None]
+    note = fixed_cost.unused_note({"generators": rows}, ("generators", "links"))
+    assert note and "a (5, not 7)" in note and "1 unit(s)" in note and fixed_cost.unused_note({"generators": rows[1:]}, ("generators",)) is None
+
+
+@pytest.mark.parametrize(("state", "row", "rule"), [
+    ({"retire_rule": "economics"}, {}, "economics"), ({}, {"build_year": 1990, "lifetime": 40}, "age"), ({}, {"build_year": 1990, "lifetime": 50}, "stated"), ({}, {}, "stated"),
+])
+def test_a_closing_is_an_entry_of_the_ledger(state: dict[str, Any], row: dict[str, Any], rule: str) -> None:
+    sheets = _sheets(fom_cost=50_000.0, **row)
+    old = {"asset": "old", "component": "generators", "actor": "G", "status": "retired", "mw": 100, "retire_year": 2030, **state}
+    never = {**old, "asset": "gone", "note": "never began: no room"}
+    out = run_part("market_ledger", market_ledger.run, sheets | {"state_assets": [old, never]}, step(2030) | {"stages": "LT"})
+    assert out["ledger"] == [{"time": "2030", "payer": "G", "receiver": "outside", "reason": f"retirement_{rule}", "subject": "old", "amount": 0.0, "quantity": 5e6, "unit": "currency/year"}]
+    assert out["retirements"] == [{"time": 2030, "asset": "old", "component": "generators", "actor": "G", "mw": 100, "rule": rule, "fixed_cost": 50_000.0, "fixed_cost_ends": 5e6}]
+    later = run_part("market_ledger", market_ledger.run, sheets | {"state_assets": [old]}, step(2031) | {"stages": "LT"})
+    assert later["ledger"] == [] and later["retirements"] == []
+
+
+def test_a_decided_closing_keeps_its_rule_until_its_year() -> None:
+    from backend.app.market.project_finance.assets import advance
+    from backend.market.companies import project_finance
+
+    sheets = _sheets(fom_cost=120_000.0, build_year=1992, lifetime=40)
+    state = [{"asset": "old", "component": "generators", "actor": "G", "status": "running", "mw": 100}]
+    decided = [{"step": step(2030)["step"], "actor": "G", "kind": "retire", "subject": "old", "time": 2032, "quantity": 100, "unit": "MW"}]
+    out = run_part("project_finance", project_finance.run, sheets | {"state_assets": state, "decisions": decided}, step(2030) | {"stages": "LT"})["state_assets"]
+    assert (out[0]["status"], out[0]["retire_year"], out[0]["retire_rule"]) == ("running", 2032, "economics")
+    advance(out, 2032)
+    booked = run_part("market_ledger", market_ledger.run, sheets | {"state_assets": out}, step(2032) | {"stages": "LT"})
+    assert [r["reason"] for r in booked["ledger"]] == ["retirement_economics"]
+
+
+def test_a_unit_that_ends_within_the_periods_is_a_closing_by_age() -> None:
+    rows = [("generators", {"name": n, "build_year": b, "lifetime": life}, 10.0) for n, b, life in
+            (("ends", 1995, 40), ("before", 1980, 40), ("stays", 2025, 40), ("always", None, None))]
+    found = closings.by_age(rows, [2030, 2040], lambda *_: 7.0)
+    assert [(e["name"], e["year"], e["period"], e["rule"], e["fixedCostEnds"]) for e in found] == [("ends", 2035, 2040, "age", 70.0)]
+    model, options = _periods(4380.0)
+    model["generators"].append({"name": "ends", "bus": "b", "carrier": "gas", "p_nom": 10.0, "build_year": 2029, "lifetime": 2, "fom_cost": 7.0, "marginal_cost": 1.0})
+    n = build_network(model, {}, options)[0]
+    n.optimize(solver_name="highs", multi_investment_periods=True)
+    out = units.report_age(n, model)
+    assert out is not None and [(e["name"], e["year"], e["part"], e["fixedCostEnds"]) for e in out["closings"]] == [("ends", 2031, "generation", 70.0)]
+    assert units.report_age(n, {})["closings"][0]["fixedCostEnds"] == pytest.approx(70.0)  # read again without the workbook
 
 
 # ── the age rule ──────────────────────────────────────────────────────────────

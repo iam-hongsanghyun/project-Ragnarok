@@ -404,7 +404,7 @@ it('shows only the results of the stages that ran, and names the others', async 
   expect(text).toContain('PASA, MT, ST did not run');
   expect(text).toContain('closed (End of 2030)');
   const read = calls.filter((c) => c.path === '/runs/r1/table').map((c) => [c.query.get('table'), c.query.get('kind')].filter(Boolean).join(' '));
-  expect(read).toEqual(expect.arrayContaining(['decisions build', 'decisions retire', 'project_finance', 'fleet', 'loans']));
+  expect(read).toEqual(expect.arrayContaining(['decisions build', 'retirements', 'decisions retire', 'project_finance', 'fleet', 'loans']));
   expect(read).not.toContain('prices');
 });
 

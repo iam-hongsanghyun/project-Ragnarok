@@ -603,7 +603,8 @@ class Simulation:
             state["past"] = seen.record_year(state["past"], money["ledger"], entry.year)
             if self._stood_for and "paid" in state:
                 state["paid"] = state["paid"] | {"rows": [*state["paid"]["rows"], *books.of_close(money["ledger"])]}
-        done.results = {"ledger": money["ledger"]}
+        done.results = {"ledger": money["ledger"], "retirements": money.get("retirements", [])}
+        done.notes += [f"{entry.year}: {r['asset']} ({r['actor']}, {r['mw']:g} MW) closed by {r['rule']}; a fixed cost of {r['fixed_cost_ends']:g} per year ends" for r in done.results["retirements"]]
         done.notes += [f"refund {r['note']}" for r in state["tables"].get("state_refunds", []) if r["year"] == entry.year and r.get("note")]
 
 

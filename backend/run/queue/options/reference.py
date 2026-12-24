@@ -132,8 +132,9 @@ _BLOCK_INFO: dict[str, tuple[str, str]] = {
     "securityConstrainedConfig": ("SCLOPF - security-constrained optimal power flow (N-1 line outages inside the solve).", _RESULTS),
     "reserveConfig": ("Operating-reserve co-optimisation: units keep headroom; a reserve price is reported next to the energy price. Not with stochastic.", "backend/market/reserves/reserves.py"),
     "dayAheadConfig": ("Day-ahead and real time: every rolling window is solved with the forecast of load, wind and solar, which fixes the on/off state of the slow units; the same rows are then solved in short intervals with the actual values. The results are those of real time; result block dayAhead compares both. Limits, fuel contracts and flexible demand count what real time did. Needs rollingConfig; cannot be combined with marketSimConfig.", "backend/run/engine/day_ahead.py"),
-    "retirementConfig": ("Economic retirement: today's units become sizes between 0 and p_nom (p_nom_min is kept), charged only their avoidable fixed cost, the column "
-                         "retirement_fixed_cost or else fom_cost (both currency per MW and year). Investment is sunk: neither charged nor saved. Needs a run that chooses capacity: a single "
+    "retirementConfig": ("Economic retirement: today's units become sizes between 0 and p_nom (p_nom_min is kept), charged only their fixed cost, the column "
+                         "fom_cost (currency per MW and year; the older retirement_fixed_cost is read where it is blank or 0). closings lists each closing with its rule."
+                         "  Investment is sunk: neither charged nor saved. Needs a run that chooses capacity: a single "
                          "run, or a chain with LT, whose MT and ST take the sizes over. The size is the choice for the modelled period, not a year of closure. Not with investment "
                          "periods, rolling without LT, stochastic, N-1, or studies that solve again.", "backend/app/retirement/units.py"),
     "capacityMarketConfig": ("Capacity market in the solve that chooses capacity. clearing: the credited capacity of all units, existing and new, meets a requirement; its dual is the "

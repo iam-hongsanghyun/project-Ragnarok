@@ -6,7 +6,7 @@ from typing import Any
 from backend.app.retirement import rule
 from backend.app.retirement.age import end_year, row_exists_in
 from backend.app.retirement.config import COMPONENTS, Config
-from backend.app.retirement.fixed_cost import cost_column, number, per_year
+from backend.app.retirement.fixed_cost import cost_column, number, per_year, unused
 from backend.app.retirement.parts import get, part_of, parts
 from backend.app.retirement.units import named_rows, why_not
 from backend.app.utils.shedding import is_shedding
@@ -25,7 +25,7 @@ def units(model: dict[str, Any], config: Config, part_id: str | None = None, yea
 
     Returns:
         ``{parts: [{id, label, components, carriers, enabled, units, wholeUnits, ownRules, count, mw, mayRetireMw}], units: [{part, component, name, carrier,
-        mw, buildYear, lifetime, endYear, thereInYear, fixedCostPerMwYear, costColumn, canRetire, mayRetire, reason}], note}``. MW; currency per MW and year.
+        mw, buildYear, lifetime, endYear, thereInYear, fixedCostPerMwYear, costColumn, unusedCost, canRetire, mayRetire, reason}], note}``. MW; currency per MW and year.
 
     Raises:
         ValueError: an unknown part, or a rule that finds no row.
@@ -58,7 +58,7 @@ def units(model: dict[str, Any], config: Config, part_id: str | None = None, yea
                 "part": part.id, "component": component, "name": name, "carrier": str(row.get("carrier") or ""), "mw": size,
                 "buildYear": number(row.get("build_year")), "lifetime": life if (life := number(row.get("lifetime"))) != float("inf") else None, "endYear": end_year(row) if number(row.get("build_year")) else None,
                 "thereInYear": None if year is None else row_exists_in(row, year),
-                "fixedCostPerMwYear": cost, "costColumn": cost_column(row), "canRetire": can, "mayRetire": reason is None, "reason": reason,
+                "fixedCostPerMwYear": cost, "costColumn": cost_column(row), "unusedCost": unused(row), "canRetire": can, "mayRetire": reason is None, "reason": reason,
             })
     return {"parts": [_part(p, config, [r for r in rows if r["part"] == p.id]) for p in wanted], "units": rows, "note": NOTE}
 

@@ -704,13 +704,13 @@ comparison existed have no table of plans.
 
 *Economic retirement*, for generation, renewables and storage. The run chooses how much of an existing unit is kept, between 0 and today's `p_nom`. It works in a single run and in a chain with LT.
 
-1. Give each unit its yearly fixed cost of staying open in the column `retirement_fixed_cost` (currency per MW and year). A unit without it uses its `fom_cost`; without either it cannot retire.
+1. Give each unit its yearly fixed cost in the column `fom_cost` (currency per MW and year). A unit without it cannot retire. An older project may have `retirement_fixed_cost` instead: it is read where `fom_cost` is blank or 0. Where both state a cost and differ, `fom_cost` is used and a note names the units.
 2. Say which units may retire: all with a stated cost, by rule (sheet, column, values), or one by one with the column `can_retire` (true or false).
 3. Choose any MW or whole units. The size of a unit is `p_nom_mod`, else `outage_unit_mw`.
 4. These values hold for all three parts. In the screen of one part you can state its own mode, units, rules and size of a step; **Common** takes the shared value again. The screen lists the units of the part,
    their fixed cost, and why a unit may not retire.
 
-The investment of the past is not in the cost. The answer is for the modelled period: it is not a year of closure. The card **Economic retirement** shows MW kept and retired and the fixed cost saved.
+The investment of the past is not in the cost. The answer is for the modelled period: it is not a year of closure. The card **Economic retirement** shows MW kept and retired and the fixed cost saved, and lists every closing: which unit, when, by which rule, and the fixed cost that ends. A run with investment periods has the card too when a unit reaches the end of its lifetime within them. In a market run the closings are in the table **Closed**, in the statement of the year, and in the ledger as `retirement_economics`, `retirement_age` or `retirement_stated`.
 
 #### Capacity market
 

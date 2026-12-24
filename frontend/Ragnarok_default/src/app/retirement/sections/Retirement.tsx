@@ -74,8 +74,8 @@ export function RetirementSection({ retirementConfig, onRetirementConfigChange }
       </header>
       <Choice label="Mode" value={cfg.enabled ? 'on' : 'off'} options={[['off', 'Off'], ['on', 'On']]} onChange={(v) => set({ enabled: v === 'on' })} />
       <p className="sg-setting-hint">
-        Every unit that may retire needs its yearly cost of staying open in the column <code>retirement_fixed_cost</code> or else <code>fom_cost</code>, both in currency per MW
-        and year. These values hold for generation, renewables and storage alike, except where one of them states its own. Works in a single run and in a chain with LT. Not with a rolling run on its own, investment periods, stochastic,
+        Every unit that may retire needs its yearly cost of staying open in the column <code>fom_cost</code>, in currency per MW
+        and year. The older <code>retirement_fixed_cost</code> is read where that is blank or 0. These values hold for generation, renewables and storage alike, except where one of them states its own. Works in a single run and in a chain with LT. Not with a rolling run on its own, investment periods, stochastic,
         security-constrained, market simulation or near-optimal runs.
       </p>
       {cfg.enabled && (

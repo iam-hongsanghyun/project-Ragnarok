@@ -4,12 +4,16 @@ r"""What an existing or new unit costs in a year whether it runs or not: one rea
 so the build of a run multiplies it by the years of the run and a PyPSA file is restated when it is read or written.
 
 Algorithm:
-    $$ f_i = \begin{cases} f_i^{ret} & \text{if stated} \\ f_i^{fom} & \text{else} \end{cases}, \qquad F_i = f_i\,y, \qquad y = \frac{\sum_t w_t}{8760} $$
-    ASCII: f = retirement_fixed_cost if stated, else fom_cost;  F = f * y;  y = sum(w[t]) / 8760
+    $$ f_i = \begin{cases} f_i^{fom} & \text{if stated and not } 0 \\ f_i^{ret} & \text{else, if stated} \end{cases}, \qquad F_i = f_i\,y, \qquad y = \frac{\sum_t w_t}{8760} $$
+    ASCII: f = fom_cost if it is stated and not 0, else retirement_fixed_cost if stated;  F = f * y;  y = sum(w[t]) / 8760
 
-    :math:`f_i`: fixed cost that ends when unit i closes (currency per MW and year), :math:`f_i^{ret}`: ``retirement_fixed_cost``, :math:`f_i^{fom}`: ``fom_cost``
+    :math:`f_i`: fixed cost that ends when unit i closes (currency per MW and year), :math:`f_i^{fom}`: ``fom_cost``, :math:`f_i^{ret}`: ``retirement_fixed_cost``
     (both currency per MW and year), :math:`F_i`: the same for the run (currency per MW), :math:`y`: length of the run (years), :math:`w_t`: objective weight
     of a snapshot (h).
+
+``fom_cost`` is the one fixed cost of a unit. ``retirement_fixed_cost`` is an older column for the same thing: it is read where ``fom_cost`` is blank or 0
+(PyPSA's default, which a file writes out for a cell that nobody filled), so a saved project keeps its value. Where both state a cost and they differ,
+``fom_cost`` holds and :func:`unused` names the other.
 
 It imports neither a part nor the engine, so the engine may use it.
 """
@@ -17,11 +21,12 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Iterable
 from typing import Any
 
 import pandas as pd
 
-#: What ends with the unit, where it is not the whole of ``fom_cost`` (currency per MW and year).
+#: Older column for the fixed cost (currency per MW and year), read where ``fom_cost`` is blank or 0.
 COST_COLUMN = "retirement_fixed_cost"
 #: PyPSA's column for fixed operation and maintenance, in the workbook per MW (MWh, MVA) and year.
 FOM_COLUMN = "fom_cost"
@@ -43,11 +48,25 @@ def number(value: Any) -> float | None:
 
 def cost_column(row: dict[str, Any]) -> str | None:
     """The column that states the fixed cost of a unit; ``None`` when both are blank."""
-    return next((c for c in (COST_COLUMN, FOM_COLUMN) if str(row.get(c) if row.get(c) is not None else "").strip().lower() not in ("", "nan")), None)
+    stated = [c for c in (FOM_COLUMN, COST_COLUMN) if str(row.get(c) if row.get(c) is not None else "").strip().lower() not in ("", "nan")]
+    return COST_COLUMN if len(stated) == 2 and number(row[FOM_COLUMN]) == 0 else next(iter(stated), None)
+
+
+def unused(row: dict[str, Any]) -> float | None:
+    """``retirement_fixed_cost`` of a row whose ``fom_cost`` states another cost and holds; ``None`` where nothing is left out."""
+    other = number(row.get(COST_COLUMN))
+    return other if other is not None and cost_column(row) == FOM_COLUMN and other != number(row.get(FOM_COLUMN)) else None
+
+
+def unused_note(sheets: dict[str, Any], components: Iterable[str]) -> str | None:
+    """The units whose ``retirement_fixed_cost`` is not used, in words; ``None`` when there are none."""
+    named = [f"{r.get('name')} ({number(r.get(FOM_COLUMN)):g}, not {other:g})" for c in components for r in sheets.get(c) or [] if isinstance(r, dict) and (other := unused(r)) is not None]
+    return None if not named else (f"{FOM_COLUMN} is the one fixed cost of a unit (per MW and year). {len(named)} unit(s) also state another {COST_COLUMN}, which is not used: "
+                                   f"{', '.join(named[:4])}{', ...' if len(named) > 4 else ''}")
 
 
 def per_year(row: dict[str, Any]) -> float | None:
-    """Fixed cost of a unit (currency per MW and year): ``retirement_fixed_cost``, else ``fom_cost``; ``None`` when neither states a number."""
+    """Fixed cost of a unit (currency per MW and year): ``fom_cost``, else ``retirement_fixed_cost`` (:func:`cost_column`); ``None`` when neither states a number."""
     column = cost_column(row)
     return None if column is None else number(row.get(column))
 

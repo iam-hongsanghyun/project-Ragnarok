@@ -22,6 +22,7 @@ class Book:
         self._weight = weight
         self._sums: dict[tuple[str, str, str, str | None], list[float]] = defaultdict(lambda: [0.0, 0.0])
         self._units: dict[tuple[str, str, str, str | None], str] = {}
+        self._events: list[Row] = []
 
     def pay(self, payer: str, receiver: str, reason: str, subject: str | None, amount: float, quantity: float = 0.0, unit: str = "MWh") -> None:
         """Add a payment. A negative amount is a payment the other way; unit ``-`` = no quantity stands behind it."""
@@ -30,8 +31,12 @@ class Book:
         self._sums[key][1] += quantity * self._weight
         self._units[key] = unit
 
+    def tell(self, payer: str, receiver: str, reason: str, subject: str, quantity: float, unit: str) -> None:
+        """Add an entry without money: something that ends or begins, with the figure behind it. Its amount is 0, so no sum changes."""
+        self._events.append({"time": self._time, "payer": payer, "receiver": receiver, "reason": reason, "subject": subject, "amount": 0.0, "quantity": quantity, "unit": unit})
+
     def rows(self) -> list[Row]:
-        """The ``ledger`` rows. What added up to nothing is left out."""
+        """The ``ledger`` rows. What added up to nothing is left out; what :meth:`tell` added comes last."""
         out: dict[tuple[str, str, str, str | None], Row] = {}
         for (payer, receiver, reason, subject), (amount, quantity) in self._sums.items():
             if amount == 0:
@@ -46,7 +51,7 @@ class Book:
             unit = self._units.get(key) or self._units[receiver, payer, reason, subject]
             out[key] = {"time": self._time, "payer": payer, "receiver": receiver, "reason": reason, "subject": subject,
                         "amount": amount, "quantity": quantity, "unit": unit}
-        return [r | {"quantity": None, "unit": None} if r["unit"] == "-" else r for r in out.values()]
+        return [r | {"quantity": None, "unit": None} if r["unit"] == "-" else r for r in out.values()] + self._events
 
 
 def net_payments(rows: list[Row]) -> dict[str, float]:

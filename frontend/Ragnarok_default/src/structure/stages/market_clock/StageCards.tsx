@@ -11,7 +11,11 @@ export function YearsCard({ run, done }: RunCardProps) {
     <>
       <h5 className="msim-sub">Built</h5>
       <RunTable {...table} table="decisions" only={{ kind: 'build' }} filters={['actor', 'subject']} columns={['step', ...WHY]} />
-      <h5 className="msim-sub">Retired</h5>
+      <h5 className="msim-sub">Closed</h5>
+      <p className="msim-note">Every plant that closed, with the rule and the fixed cost (currency per year) that ends.</p>
+      <RunTable {...table} table="retirements" filters={['time', 'actor', 'rule', 'asset']}
+        columns={['time', 'asset', 'actor', 'mw', 'rule', 'fixed_cost', 'fixed_cost_ends']} />
+      <h5 className="msim-sub">Decisions to retire</h5>
       <RunTable {...table} table="decisions" only={{ kind: 'retire' }} filters={['actor', 'subject']} columns={['step', ...WHY]} />
       <h5 className="msim-sub">WACC and needed price of each project</h5>
       <p className="msim-note">Prices in currency/MWh. A blank expected price: nobody stated or worked out one for that year.</p>

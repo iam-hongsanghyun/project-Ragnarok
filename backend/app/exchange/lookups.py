@@ -207,7 +207,7 @@ class Plants:
         return number(plant.table, plant.row, plant.values, "marginal_cost", blank=0.0)
 
     def fixed_cost(self, plant: Plant) -> float:
-        """Currency/MW/year: the project's ``fixed_cost``, or that of the row as a closing is decided on: ``retirement_fixed_cost``, else ``fom_cost`` (blank = 0)."""
+        """Currency/MW/year: the project's ``fixed_cost``, or that of the row as a closing is decided on: ``fom_cost``, else ``retirement_fixed_cost`` (blank = 0)."""
         if plant.table == "RAGNAROK_SimProjects":
             return number(plant.table, plant.row, plant.values, "fixed_cost")
         return number(plant.table, plant.row, plant.values, cost_column(plant.values) or FOM_COLUMN, blank=0.0)

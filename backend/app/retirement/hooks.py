@@ -8,7 +8,8 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 
 from . import units
-from .config import OPTION_KEY, chooses, is_on, parse, settled
+from .config import COMPONENTS, OPTION_KEY, chooses, is_on, parse, settled
+from .fixed_cost import unused_note
 
 MODULE = "retirement"
 PAYLOAD_KEY = "retirement"
@@ -63,6 +64,8 @@ def _build(ctx: mh.RunContext) -> None:
     except ValueError as exc:
         raise _bad(exc) from None
     units.apply(n, made)
+    if left_out := unused_note(ctx.model or {}, COMPONENTS):
+        ctx.notes.append(f"Retirement: {left_out}.")
     mw = sum(u["before"] for u in made["units"])
     ctx.notes.append(
         f"Retirement: {len(made['units'])} unit(s) with {mw:,.6g} MW may retire{' in whole units' if all(u['unitMw'] for u in made['units']) else ''}. They cost their avoidable fixed cost only; "
@@ -76,8 +79,8 @@ def _read(ctx: mh.RunContext) -> dict[str, Any]:
         ctx.state[PAYLOAD_KEY] = {**given, "from": "LT"}
         return {PAYLOAD_KEY: ctx.state[PAYLOAD_KEY]}
     made = (getattr(ctx.network, "meta", None) or {}).get(units.META_KEY)
-    if not made:
-        return {PAYLOAD_KEY: None}
+    if not made:  # not in ctx.state: the company results read there what the run itself chose
+        return {PAYLOAD_KEY: units.report_age(ctx.network, ctx.model or {})}
     out = ctx.state[PAYLOAD_KEY] = units.report(ctx.network, made, parse(ctx.options.get(OPTION_KEY)))
     t = out["totals"]
     ctx.notes.append(f"Retirement: {t['retiredMw']:,.6g} of {t['beforeMw']:,.6g} MW retire, which saves {t['fixedCostSaved']:,.6g} {ctx.currency} of fixed cost per year. {units.PERIOD_NOTE}")

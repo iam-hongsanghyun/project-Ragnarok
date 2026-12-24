@@ -1332,7 +1332,7 @@ They work where capacity is chosen: a single run, and the LT stage of a chain. B
 | $\bar P_i$ | capacity of unit $i$ today, `p_nom` | MW |
 | $\underline P_i$ | least capacity that is kept, `p_nom_min`, else 0 | MW |
 | $P_i$ | capacity that is kept (old unit) or built (new unit); the variable | MW |
-| $F_i$ | avoidable fixed cost, `retirement_fixed_cost`, else `fom_cost` | currency per MW and year |
+| $F_i$ | fixed cost, `fom_cost` | currency per MW and year |
 | $y$ | length of the run, $\sum_t w_t / 8760$ (PyPSA's `nyears`) | years |
 | $\kappa_i$ | capacity credit, 0 to 1 | - |
 | $\eta_i$ | electric output per MW of `p_nom`: 1 for a generator, `efficiency` for a link that feeds the electric system | - |
@@ -1352,13 +1352,18 @@ P_min[i] <= P[i] <= P_today[i];   cost += y * sum(F[i] * P[i]);   retired[i] = P
 ```
 
 - `capital_cost` or `overnight_cost` of the row is sunk: it is paid whether the unit stays or not. It is in no cost of the run and is reported as `sunkCostPerYear`.
-- $F_i$ is never made up. A unit without `retirement_fixed_cost` uses `fom_cost`, which is per year too: `build_network` multiplies it by $y$ for PyPSA, whatever part of the
-  time axis runs. The market simulation closes on the same cost, and its ledger books the same cost (`app/retirement/fixed_cost.py`). A unit without any cost cannot retire and is listed with the reason. When none has a cost, the run stops.
+- $F_i$ is `fom_cost`, the one fixed cost of a unit, and it is never made up. `build_network` multiplies it by $y$ for PyPSA, whatever part of the time axis runs. The older column
+  `retirement_fixed_cost` is read only where `fom_cost` is blank or 0; where both state a cost and differ, `fom_cost` holds and a note names the units. The market simulation closes on the same cost, and its ledger books the same cost (`app/retirement/fixed_cost.py`). A unit without any cost cannot retire and is listed with the reason. When none has a cost, the run stops.
 - Whole units (`wholeUnits`): $P_i = n_i U_i$ with $n_i$ an integer and $U_i$ from `p_nom_mod`, else `outage_unit_mw`, else $\bar P_i$. $\bar P_i$ and $\underline P_i$ must be multiples of $U_i$.
 - Generation, renewables and storage register their assets (`backend/<part>/retirement/hooks.py`); each may state its own `enabled`, `units`, `rules` and `wholeUnits` in
   `retirementConfig.parts`, else the common value holds.
 - Age, one rule for every reader (`app/retirement/age.py`), as PyPSA reads it: asset $i$ is there in year $Y$ when $b_i \le Y < b_i + L_i$ (`build <= Y < build + life`), with $b_i$ = `build_year` (blank =
   0) and $L_i$ = `lifetime` in years (blank = no end).
+- Every closing is an entry of its own (`app/retirement/closings.py`): the unit, the year, the MW $Q_i$, the rule and the fixed cost that ends, $E_i = F_i Q_i$ (`E = F * Q`,
+  currency per year). Rules: `economics` (chosen by the run, by the owner or by the least-cost plan), `age` ($b_i + L_i$ is reached: within the investment periods of a run, or as the
+  stated closing year of a plant in the market simulation) and `stated` (any other closing year given with the fleet). A run has them in `retirement.closings`; the market simulation in the table `retirements` and in its
+  ledger as `retirement_<rule>` with the amount 0 and $E_i$ as its quantity, so no sum of money changes.
+- The market simulation does not close a plant by `lifetime` alone: it closes by a decision or in its `retire_year`.
 - The answer is the best capacity for the modelled period. It is not a year of closure: that needs a size per year, so investment periods are refused.
 
 A MW stays when what it earns above its running cost covers its fixed cost. With $\mu_{i,t} \ge 0$ the value of one more MW in row $t$:
@@ -2109,7 +2114,7 @@ ASCII: `min sum_y beta*( sum A*b + sum A*e + sum F*P*z + sum_t w*(sum c*q + V*u)
 | $\ell_p$, $\ell_\ell$ | years from decision to operation | yr |
 | $A_{p,v,y}$ | yearly cost of a project; only its fixed cost after `life_years` | currency/MW/yr |
 | $A_\ell$ | $I_\ell\, r / (1-(1+r)^{-N}) + F_\ell$ (`capex`, `rate`, `life_years`, `fixed_cost`); with `RAGNAROK_SimGridFinance` the yearly cost as financed (Grid finance, below) | currency/MW/yr |
-| $F_g$, $P_g$ | avoidable fixed cost (`retirement_fixed_cost`, else `fom_cost`), size | currency/MW/yr, MW |
+| $F_g$, $P_g$ | avoidable fixed cost (`fom_cost`), size | currency/MW/yr, MW |
 | $S_{\ell,y}$ | size of a line with what is being built | MW |
 | $\bar B_p$, $M_{k,v}$ | MW left of a project; MW that may still begin under limit $k$ in year $v$, after the plants that wait | MW |
 | $\Pi_{\ell,y}$ | stated line plan up to year $y$ less what is there or being built | MW |

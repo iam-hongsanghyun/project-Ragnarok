@@ -6,6 +6,8 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from .closings import ECONOMICS, RULE_COLUMN
+
 Row = dict[str, Any]
 
 
@@ -34,6 +36,6 @@ def retire(decisions: Iterable[Any], assets: list[Row], year: int, year_of: Call
             raise c.stop(f"time is {when}, before the year of the step {year}")
         if abs(c.number_in("quantity") - float(asset["mw"])) > 1e-9 * float(asset["mw"]):
             raise c.stop(f"quantity is {c.row['quantity']} MW, but {asset['asset']} has {asset['mw']} MW. A plant retires as a whole")
-        asset["retire_year"] = when
+        asset["retire_year"], asset[RULE_COLUMN] = when, ECONOMICS
         if when == year:
             asset["status"] = "retired"
