@@ -140,6 +140,17 @@ def _label_for_bundle(scenario: dict[str, Any], options: dict[str, Any], filenam
     return _filename_label_stem(filename) or "Run"
 
 
+def _stated_hours(model: dict[str, Any]) -> float:
+    """Hours of all rows of the snapshots sheet: ``generators`` of a row, 1 when it states none."""
+    hours = 0.0
+    for row in model.get("snapshots") or []:
+        try:
+            hours += float(row["generators"])
+        except (KeyError, TypeError, ValueError):
+            hours += 1.0
+    return hours or 1.0
+
+
 def _total_demand_mwh(model: dict[str, Any]) -> float | None:
     r"""Annual energy demand (MWh) of the loads-p_set sheet.
 
@@ -176,13 +187,13 @@ def _total_demand_mwh(model: dict[str, Any]) -> float | None:
         return total
     loads = model.get("loads")
     if isinstance(loads, list) and loads:
-        peak = 0.0
+        power = 0.0
         for row in loads:
             try:
-                peak += float(row.get("p_set"))  # type: ignore[arg-type]
+                power += float(row.get("p_set"))  # type: ignore[arg-type]
             except (TypeError, ValueError):
                 continue
-        return peak if peak else None
+        return power * _stated_hours(model) if power else None
     return None
 
 
