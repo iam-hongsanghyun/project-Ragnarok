@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.app.session import model_store
+from backend.demand.flexible.rows import follow_peaks, load_peaks
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 
@@ -69,6 +70,7 @@ def driver_forecast_snapshots(payload: DriverForecast) -> dict:
     if not model:
         raise HTTPException(status_code=400, detail="No working model in this session.")
     delta = int(payload.toYear) - int(payload.fromYear)
+    peaks = load_peaks(model)
     grow = set(payload.growSheets or ["loads-p_set"])
     if not any(model.get(s) for s in grow):
         raise HTTPException(
@@ -111,6 +113,7 @@ def driver_forecast_snapshots(payload: DriverForecast) -> dict:
         moved = delta if model.get("snapshots") else 0
         model["snapshots"] = [{**s, "snapshot": timeseries.shift_snapshot_year(str(s.get("snapshot")), moved)} for s in kept]
     move_flexible_demand(model, delta)
+    follow_peaks(model, peaks)
     model_store.resave_model(payload.sessionId, model)
     return {"snapshots": len(new_snaps), **meta}
 
@@ -145,6 +148,7 @@ def forecast_snapshots(payload: SnapshotForecast) -> dict:
         raise HTTPException(status_code=400, detail="No working model in this session.")
     from_year, to_year = int(payload.fromYear), int(payload.toYear)
     delta = to_year - from_year
+    peaks = load_peaks(model)
     grow = set(payload.growSheets or ["loads-p_set"])
     method = payload.method if payload.method in ("cagr", "linear", *growth.STAT_METHODS) else "cagr"
 
@@ -196,5 +200,6 @@ def forecast_snapshots(payload: SnapshotForecast) -> dict:
     ]
 
     move_flexible_demand(model, delta)
+    follow_peaks(model, peaks)
     model_store.resave_model(payload.sessionId, model)
     return {"toYear": to_year, "growthFactor": round(factor, 4), "grown": grown, "method": method, "note": note}

@@ -223,7 +223,6 @@ def test_demand_06(part: Part) -> None:
     assert rows(part, session, "RAGNAROK_FlexDemand")[0]["end"][:16] == "2031-06-01 02:00"
 
 
-@bug("demand/flexible/rows.py writes the peak of the day it was applied into drlink_*.p_nom (187 MW) and a forecast does not change it: a load of 195.5 MW is then infeasible")
 def test_demand_07(part: Part, shifted: tuple[str, str]) -> None:
     session = base.copy(part, shifted[0], "late")
     tool(part, session, "forecast_demand", **ONE_YEAR, growth_pct=15)
