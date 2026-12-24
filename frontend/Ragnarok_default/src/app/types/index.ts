@@ -2230,7 +2230,7 @@ export interface ExpansionAsset {
   capex_installed?: number;
   /** n.statistics.overnight_cost (currency, not periodised). */
   overnight_total?: number;
-  /** n.statistics.fom (currency per modelled horizon; single-period runs only). */
+  /** n.statistics.fom (currency per modelled horizon; pathway runs: over the periods, objective-weighted). */
   fom_total?: number;
   unit?: string;   // 'MW' (default), 'MWh' (Store), 'MVA' (Line)
   /** Pathway runs: investment periods in which the asset exists, annual CAPEX
