@@ -455,6 +455,8 @@ def apply(
         elif k == "ownerColumn":  # only the live scenario holds it
             scenario = scenario if scenario is not None else _live_scenario(settings, controls)
             touched_controls = True
+        elif k == "rollingWindowMode" and v == BY_KEY[k].default and _ROLLING_FIELDS[k] not in rolling:
+            continue  # the default is read as the default when nothing is stored: a workbook always states it
         elif k in _ROLLING_FIELDS:
             rolling[_ROLLING_FIELDS[k]] = v
             touched_controls = True
@@ -465,8 +467,12 @@ def apply(
             scenario[_SCENARIO_FIELDS[k]] = v
     if rolling:
         step = step_hours if step_hours > 0 else 1.0
-        horizon_h = float(rolling.get("horizonHours") or rolling.get("horizonSnapshots", 168) * step)
-        overlap_h = float(rolling.get("overlapHours") if rolling.get("overlapHours") is not None else rolling.get("overlapSnapshots", 24) * step)
+        horizon_h, overlap_h = rolling.get("horizonHours"), rolling.get("overlapHours")
+        if not horizon_h:  # an old project states snapshots; without them the default, which is in hours
+            horizon_h = rolling["horizonSnapshots"] * step if rolling.get("horizonSnapshots") else BY_KEY["rollingWindowHours"].default
+        if overlap_h is None:
+            overlap_h = rolling["overlapSnapshots"] * step if rolling.get("overlapSnapshots") is not None else BY_KEY["rollingOverlapHours"].default
+        horizon_h, overlap_h = float(horizon_h), float(overlap_h)
         if overlap_h >= horizon_h:
             raise HTTPException(status_code=400, detail="Run setting rollingOverlapHours must be shorter than rollingWindowHours.")
         rolling.setdefault("enabled", False)
