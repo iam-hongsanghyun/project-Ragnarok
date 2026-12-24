@@ -21,6 +21,8 @@ from itertools import pairwise
 
 from pydantic import BaseModel, Field
 
+from backend.app.core.discounting import present_value
+
 from .entities import Portfolio
 from .libraries import load_libraries
 
@@ -115,12 +117,11 @@ def compute_transition_risk(
             source = "sector_proxy"
 
         annual_cost: dict[int, float] = {}
-        npv = 0.0
         for i, year in enumerate(years):
             cost = emissions * _interpolate(points, year)
             annual_cost[year] = cost
             total_by_year[i] += cost
-            npv += cost / ((1.0 + r) ** (year - base_year))
+        npv = present_value(r, list(annual_cost.values()))  # the first year of the price path is not discounted
         total_npv += npv
         per_asset.append(
             AssetCarbon(
