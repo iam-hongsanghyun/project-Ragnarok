@@ -2094,6 +2094,9 @@ Two operations of the Forge are kinds of their own (`tools/forge/on_log.py`), by
   without them. The route writes nothing: its `model` has the sheets of the log, and the caller saves it.
 - Rounding (`POST /api/forge/round` `{sessionId, sheet, decimals, op, columns, apply}`): `round`, one entry per column, or one for a series sheet. Rounding again starts from the original, so more
   decimals bring digits back. Without `apply` it says what would change.
+Renewable profiles and hydro inflow (`tools/data/databases/openmeteo_renewable/on_log.py`, kinds `weather_profile` and `hydro_inflow`) keep the fetched series with the entry. They
+come with a period of their own: the screen adds it to the snapshots, MCP puts it in their place (`snapshots`: `union` or `window` in the route). Taking the entry out also brings the
+snapshots of before back (`axis.py` there), except where another series has values at the added ones, or where the snapshots were set to others since; then they stay as they are.
 
 | Method | Path | Purpose |
 |---|---|---|

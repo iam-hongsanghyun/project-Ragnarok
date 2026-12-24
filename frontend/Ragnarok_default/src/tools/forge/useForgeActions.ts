@@ -245,8 +245,8 @@ export function useForgeActions({
 
   // Forge → attach Open-Meteo renewable profiles to the existing fleet by
   // coordinate. Sync static sheets first (the backend resolves each generator's
-  // x/y from the session model), call the transform, and merge the returned
-  // generators-p_max_pu via the same fragment path the importers use.
+  // x/y from the session model), then the server writes the series through the log
+  // and adds their period to the snapshots.
   // Forge → I4 hydro inflow: GloFAS discharge-shaped storage_units-inflow.
   const handleAttachHydroInflow = useCallback(
     async (opts: { dateFrom: string; dateTo: string; targetCapacityFactor: number; utcOffset: number; hydroCarriers?: string[] }) => {
@@ -257,13 +257,11 @@ export function useForgeActions({
       });
       if (!resp.ok) throw new Error((await resp.text()) || `Hydro inflow failed (HTTP ${resp.status})`);
       const data = await resp.json();
-      handleApplyImportedFragment(
-        { sheets: data.sheets ?? {}, snapshots: data.snapshots ?? undefined } as WorkbookFragment,
-        'Hydro inflow (GloFAS)', 'working model',
-      );
+      await refreshStaticFromSession(); // written on the server, through the log of storage
+      showToast('Hydro inflow (GloFAS) attached', 'success');
       return data as { attached: string[]; skipped: string[]; sites: number; notes: string[] };
     },
-    [model, prepareModelForBackend, handleApplyImportedFragment],
+    [model, prepareModelForBackend, refreshStaticFromSession, showToast],
   );
 
   // Forge → seasonal line ratings (PyPSA Lines.apply_seasonal_rating). The backend
@@ -303,18 +301,15 @@ export function useForgeActions({
         throw new Error((await resp.text()) || `Attaching profiles failed (HTTP ${resp.status})`);
       }
       const data = await resp.json();
-      handleApplyImportedFragment(
-        { sheets: data.sheets ?? {}, snapshots: data.snapshots ?? undefined } as WorkbookFragment,
-        'Open-Meteo renewable profiles',
-        'the existing fleet',
-      );
+      await refreshStaticFromSession(); // written on the server, through the log of renewables
+      showToast('Renewable profiles attached to the existing fleet', 'success');
       return {
         attached: (data.attached ?? []) as string[],
         skipped: (data.skipped ?? []) as string[],
         sites: (data.sites ?? 0) as number,
       };
     },
-    [model, prepareModelForBackend, handleApplyImportedFragment],
+    [model, prepareModelForBackend, refreshStaticFromSession, showToast],
   );
 
   return {

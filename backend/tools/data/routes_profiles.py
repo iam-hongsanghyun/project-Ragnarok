@@ -1,18 +1,19 @@
 """``/api/transform/renewable-profiles`` and ``/api/transform/hydro-inflow``: profiles by coordinate from Open-Meteo
-(``databases/openmeteo_renewable``).
+(``databases/openmeteo_renewable``), written into the session through the log (``on_log`` there).
 """
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from backend.app.log import store
 from backend.app.session import model_store
+from .databases.openmeteo_renewable import on_log
 from .databases.openmeteo_renewable.attach import (
     build_profile_rows,
-    merge_profile_rows,
     point_key,
     resolve_targets,
 )
@@ -21,6 +22,19 @@ from backend.app.upstream.fetch import fetch_point
 from backend.app.upstream.http import AsyncClientWrapper
 
 router = APIRouter(prefix="/api/transform", tags=["transform"])
+
+#: What becomes of the snapshots of the model: the fetched period is added to them (the screen), or takes their place (MCP).
+Snapshots = Literal["union", "window"]
+
+
+async def _write(session_id: str, kind: str, rows: list[dict[str, Any]], assets: list[str], parameters: dict[str, Any], snapshots: str) -> dict[str, Any]:
+    """Write fetched series through the log. Returns the whole ``sheets`` and the entries as ``log``."""
+    try:
+        return await asyncio.to_thread(
+            store.change, session_id, f"{on_log.SOURCE[kind]} for {len(assets)} assets", lambda book: on_log.attach(book, kind, rows, assets, parameters, snapshots),
+            lambda book, found: {"sheets": {on_log.SHEET[kind]: found["rows"]}, "log": book.view(ids=found["ids"])})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 class HydroInflowRequest(BaseModel):
@@ -33,14 +47,16 @@ class HydroInflowRequest(BaseModel):
     # Optional explicit hydro carriers; otherwise classified by name hint
     # (hydro/ror/reservoir/water; PHS/pumped excluded).
     hydroCarriers: list[str] | None = None
+    snapshots: Snapshots = "union"
 
 
 @router.post("/hydro-inflow")
 async def attach_hydro_inflow(req: HydroInflowRequest) -> dict[str, Any]:
     """Attach GloFAS river-discharge-shaped inflow to the session's hydro
     storage units by coordinate (I4 remainder). Fetches once per unique 0.1°
-    cell (cached forever — reanalysis archive), returns the COMPLETE merged
-    ``storage_units-inflow`` sheet for a clean replace."""
+    cell (cached forever — reanalysis archive) and writes ``storage_units-inflow``
+    through the log of storage: attached again it replaces the earlier inflow. The
+    answer has the complete sheet."""
     from .databases.openmeteo_renewable.inflow import (
         build_inflow_rows,
         fetch_discharge,
@@ -96,10 +112,12 @@ async def attach_hydro_inflow(req: HydroInflowRequest) -> dict[str, Any]:
     if not attached:
         raise HTTPException(status_code=502, detail="No inflow series could be built.")
 
-    existing = model.get("storage_units-inflow") or []
-    merged = merge_profile_rows(existing, rows)
+    written = await _write(
+        req.sessionId, on_log.INFLOW, rows, attached,
+        {"from": req.dateFrom, "to": req.dateTo, "target_capacity_factor": req.targetCapacityFactor, "utc_offset": req.utcOffset}, req.snapshots,
+    )
     return {
-        "sheets": {"storage_units-inflow": merged},
+        **written,
         "snapshots": snapshots,
         "attached": attached,
         "skipped": skipped,
@@ -120,14 +138,16 @@ class RenewableProfilesRequest(BaseModel):
     # Optional explicit carrier→tech mapping; otherwise names are classified by hint.
     solarCarriers: list[str] | None = None
     windCarriers: list[str] | None = None
+    snapshots: Snapshots = "union"
 
 
 @router.post("/renewable-profiles")
 async def attach_renewable_profiles(req: RenewableProfilesRequest) -> dict[str, Any]:
     """Attach Open-Meteo weather-derived profiles to the session's existing
     renewable fleet by coordinate (I4). Fetches once per unique 0.1° grid cell
-    (cached), returns ``generators-p_max_pu`` + a summary for the frontend to
-    merge into the working model.
+    (cached) and writes ``generators-p_max_pu`` through the log of renewables:
+    attached again it replaces the earlier profiles. The answer has the complete
+    sheet and a summary.
     """
     model = model_store.load_full_model(req.sessionId)
     if not model:
@@ -179,13 +199,12 @@ async def attach_renewable_profiles(req: RenewableProfilesRequest) -> dict[str, 
             status_code=502, detail="No profiles could be built from the weather data."
         )
 
-    # Return the COMPLETE merged sheet (existing server-side profiles + newly
-    # attached columns) so the frontend can apply it with a clean replace.
-    existing = model.get("generators-p_max_pu") or []
-    merged = merge_profile_rows(existing, rows)
-
+    written = await _write(
+        req.sessionId, on_log.WEATHER, rows, attached,
+        {"from": req.dateFrom, "to": req.dateTo, "source": req.source, "performance_ratio": req.performanceRatio, "utc_offset": req.utcOffset}, req.snapshots,
+    )
     return {
-        "sheets": {"generators-p_max_pu": merged},
+        **written,
         "snapshots": snapshots,
         "attached": attached,
         "skipped": skipped,
