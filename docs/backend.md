@@ -821,7 +821,7 @@ at the nodal price of the plant's fuel bus.
 
 **MCP** (`backend/mcp/tools/app/composites.py`): `list_plant_types` (read-only), `get_plant_results` (read-only), `add_plant`, `edit_plant`, `remove_plant`
 (gated by `confirm`). `add_conversion` (and Build -> Links) builds its CCGT and OCGT through the same builder with its template's numbers, sized and priced per MW of
-electricity; its CHP and its hydrogen fuel cell have the same basis as plain Links; the other templates count per MW of input (`capacityBasis`). Conversions that already stand in a project are not rewritten.
+electricity; its CHP has the same basis as a plain Link; the other templates count per MW of input (`capacityBasis`). Conversions that already stand in a project are not rewritten.
 
 **Run list.** `GET /api/runs` entries carry `isPathway` and `pathwayPeriods` (derived from the stored pathway block for runs saved before
 the flag existed); the P2X results panel offers a period picker only for a pathway run.

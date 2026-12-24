@@ -72,7 +72,7 @@ backend/
     composites/           the one composite builder: registry, build, edit, place, templates, results
     retirement/           the one retirement calculation; retirement_view/ lists the units of each part for the screens and the MCP tool
     outages/              the one outage and maintenance calculation: rates, sampler, placement, schedule
-    expansion/            the one calculation of limits on what may be built
+    expansion/            the one calculation of limits on what may be built; expansion_view/ lists the room of each part for the screens and the MCP tool
     finance/              list of the finance formulas and their references
     discounting/          present value, annuity, loan, rate of return
     selectors/  units/    choose rows by a rule; fuel units
@@ -89,7 +89,7 @@ backend/
     reduction/            clustering, slice
     line_rating/          seasonal line rating
     security/             power flow, phase shifters, N-1, AC feasibility
-    outages/              outages of lines: NEW, nothing exists today
+    outages/              lines, transformers and DC links; a line has nothing to set yet
     expansion/            iterative line expansion; limits on new lines
   generation/
     plants/               generator, CCGT, OCGT, gas+H2 co-firing, hydro cascade, start costs, configurations
@@ -313,7 +313,7 @@ The attribute `data-settings-section` stays on the buttons of the items, for the
 ## 4. Work that is more than a move
 
 In the recommended order. "Beside" says which items can run at the same time in other sessions. Lines are those of today's files.
-Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after it. The agreed tree says where a file ends; until 5 to 8 are done, some imports in `app/` still point into a part.
+Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after it. The agreed tree says where a file ends; until 11 is done, some imports in `app/` still point into a part.
 
 - [x] **1. Make the program ready for new roots.** The scan for hooks (`module_hooks.py`) reads the folders of `PART_FOLDERS` in `backend/paths.py` at any depth. No server file counts parent folders.
   `backend/__init__.py` loads `.env` and sets the pandas option, so a part needs no line for it. The import graph and `test_module_map.py` read `LAYOUT` in `tests/_layout.py`.
@@ -323,7 +323,8 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 - [ ] **3. Cut the mixed files that need no decision**: `forge/helpers.py`, `routes.py`, `routes_transform.py`, `ForgeView.tsx`, `forgeBuild.ts`, `networkOps.ts`;
   `network_ops.py`; `optimise_extras.py` (done with 2); `market_studies/hooks.py`; `constraints/hooks.py`; `procurement/routes.py`; `demand_forecast/routes.py`; `temporal/routes.py`;
   `routes_project.py`; `market_rules/*`; the ten MCP files. The exact cuts are in the table. *Beside: 1 and 2, but `network_ops.py` belongs to one of them only.*
-  Cut on 2026-12-24, each piece beside its old file with a `move` row; open are `network_ops.py` and `optimise_extras.py`; `constraints/hooks.py` was cut with 9. For the move:
+  Cut on 2026-12-24, each piece beside its old file with a `move` row; `constraints/hooks.py` was cut with 9. **Left: `backend/pypsa/network_ops.py`** (298 lines, five pieces,
+  targets in the table): `slice_model`, `merge_models`, `temporal_cluster` and `network_analysis` go to their functions, the shared `_build`, `_to_model`, `_counts` to `run/engine`. For the move:
   - `market_studies/hooks.py` imports `hooks_bidding.py`, `hooks_prices.py` and `hooks_contracts.py`, because the registry loads only `hooks.py` of a folder. Drop
     that import when each is the `hooks.py` of its own folder.
   - `POST /api/market/rules/plan` is one address for both sheets, so all of it is in `rules_routes.py`; the actors and their types are read in `market_view.py`.
@@ -333,15 +334,17 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
   - What several pieces need is in `core/session/loaded.py`, `core/hook_registry/core_modes.py`, `forge/logic/modelChange.ts` and `lib/utils/postJson.ts`.
   - Two request bodies share their class name with another one (`PlanRequest`, `ClusterRequest`), so FastAPI writes the path of their file into the model name in
     `/openapi.json`. That name follows the file; addresses and fields do not change, and nothing in the repository reads the name.
-- [ ] **4. The bulk move.** One script, all `move` and `merge` rows, all import lines, in one commit. Nothing else may be open at the same time. *Beside: nothing.*
-- [x] **5. One composite builder** ([4.1](#41-composite-plants)). The parts register their types; what the menu must open is there. *Beside: 6, 7, 9, 10.*
-- [ ] **6. One expansion calculation** ([4.2](#42-expansion-limits)). *Beside: 5, 8, 10. Not 7: both cut `project_finance/assets.py`.*
+- [x] **4. The bulk move.** One script, all `move` and `merge` rows, all import lines, in one commit. Nothing else may be open at the same time. *Beside: nothing.*
+- [x] **5. One composite builder** ([4.1](#41-composite-plants)). The parts register their types. *Beside: 6, 7, 9, 10.*
+- [x] **6. One expansion calculation** ([4.2](#42-expansion-limits)). Each part shows its own; the growth table and the limits card also stay in Policy / Constraints and Structure / Stages.
 - [x] **7. One retirement calculation** ([4.3](#43-retirement)). `fom_cost` is money per year everywhere (the user's word). Generation, Renewables and Storage / Retirement open the three screens.
-- [ ] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). *Beside: 5, 6, 7, 10.*
+- [x] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). One sampler and an outage rate that acts once, both decided by the user. One question stays open there: the second
+  maintenance outage of the convergence study. The screens of the four parts exist; the menu entries of network, renewables and storage are coming.
 - [x] **9. Limits over a period** ([4.5](#45-limits-over-a-period)). *Beside: 5, 8, 10.*
 - [x] **10. The screen: menu from the parts, `SettingsView` cut** ([section 3](#3-the-menu-bar)).
-- [ ] **11. Cut the imports from `app/` into the parts**, server 38 and screen 66 ([below](#imports-that-point-the-wrong-way)); then a test that forbids both. *Last; most disappear with 5 to 8.*
+- [ ] **11. Cut the imports from `app/` into the parts**, server 25 lines and screen 69 ([worklist](#imports-that-point-the-wrong-way)); then a test that forbids both. *Four sessions side by side.*
 - [ ] **12. Rewrite the guides**: `module-map.md`, `module.md`, `plugin.md`, `mcp-coverage.md`, the agent files. *Beside: 11.*
+  The guides follow the tree after items 4 to 10. Left: the menu rows of outages, the paths of `network_ops.py` after item 3, and the `app` rows and folders after item 11.
 
 ### 4.1 Composite plants
 
@@ -363,7 +366,7 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 - **Pumped hydro is new** and has no default value: every number is an input, and one that is missing is refused by name. It is closed-loop (no natural inflow).
 - **One basis, decided by the user on 2026-12-24: MW of electricity.** `backend/model/build/conversions.py` (Build > Links, `add_conversion`) counted a gas plant per MW of fuel. Its CCGT and OCGT now come from
   this builder with the numbers of its templates; its CHP, for which there is no plant type, stays a plain Link with the same basis. Only new builds follow it; rows in a saved project or template are not rewritten.
-  Its hydrogen fuel cell also makes electricity but still counts per MW of hydrogen: not part of the decision.
+  Its hydrogen fuel cell, a plain Link too, counts per MW of electricity as well.
 - **Still in the screen's builder**: `app/composites` reads the technology data of P2X through `demand/p2x/api` (`CompositeForm.tsx`, types in `api.ts`); it goes with item 11.
 
 ### 4.2 Expansion limits
@@ -380,9 +383,12 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 
 - **True differences, to be kept**: flow in a year, stock over all later years and growth per period are three rules. A full market limit makes a project wait; a limit in the solve can
   make the run infeasible. `max_mw` frees the place of a retired plant for a project, but not for a line. Links count by output in the totals and by input in `p_nom_max`.
-- **The one calculation**, `app/expansion/`: `mw_left(project)`, `room(project, year)`, `line_added`, `used_in(year)`, and one expression "fixed plus variable MW" (written four times today:
-  `custom_constraints.py` 161-196, `native_routing.py` 273-274, `siting/hooks.py` 67-72, `capacity_market/market.py` 128-141).
-- **Each part registers**: which assets are its own, the MW column, the factor to electric output.
+- **The one calculation**, `app/expansion/`: `building.py` (`mw_left`, `room`, `used_in`, the queue), `lines.py` (`line_added`), `total_limits.py`, and `rules.py` with the three rules by name:
+  `begins_in_year`, `stands_in_later_years`, `growth_in_period`. The table above names the places of before.
+- **Fixed plus variable MW** was written five times (`constraint_dsl.py` too). It is once in `app/utils/capacity.py`, not in `app/expansion/`: the constraints of a run call it, and through
+  `app/expansion/` they would import the market. What the copies did differently (a blank size, weights, no variable) is an argument.
+- **Each part registers** (`parts.py`, `backend/<part>/expansion/hooks.py`): which assets are its own, the size column, the factor to electric output. `app/expansion_view/` lists the room by
+  part for the screens and `list_expansion_room`.
 - The market simulation already calls the real queue from its solver, so that pair is not a copy.
 
 ### 4.3 Retirement
@@ -408,24 +414,48 @@ Done. The calculation is once, in `backend/app/retirement/`; the parts register 
 
 ### 4.4 Outages and maintenance
 
-| Calculation | Where | Differs in |
+Done on 2026-12-24. The calculation stands once in `backend/app/outages` and imports no part.
+
+| Calculation | Where in `app/outages` | Who calls it |
 |---|---|---|
-| Random outages for ST | `pypsa/chain/outages.py` `_states` 154, `draw` 196 | own random stream for each unit; step from the clock; several units in one row |
-| Random outages for the studies | `studies/adequacy/outage_mc.py` `sample_outage_masks` 143 | one random stream for the fleet; step from the snapshot **weight**; generators and storage, no links |
-| Mean loss | `pypsa/chain/outages.py` `average_rows` 220, `expected_shares` 241 | no random numbers |
-| Placement for the chain | `pypsa/chain/pasa.py` 137 (rule), 199 (optimised), through `run/chain/maintenance.py` | whole days; limits, gaps, several events, reserve, dates already set |
-| Placement for the study | `adequacy/convergence.py` `place_maintenance` 340-412 | snapshots; one length for all; one event; ignores dates already set |
-| Applying a schedule | `pypsa/maintenance_schedule.py` 143-217 | used by all; one already |
+| Rates, repair times, partial state | `outage_rates.py`, `partial_outages.py` | chain, PASA, the studies in `analysis/reliability` |
+| Which assets fail, as units | `units.py`, asks `parts.py`; units in a row: `outage_rates.unit_counts` | chain, PASA; the studies count the units of a row the same way |
+| States from step to step | `sampler.py`: `step_chances`, `state_chances`, `walk` | the draw, below |
+| The draw | `sampler.py` `states`: own random stream for each unit and sample; step from the clock; several units in one row | `samples.py` (events of ST, ranking) and `sample_outage_masks` (LOLE of PASA; `outage_mc.py`, `elcc.py`, `convergence.py`) |
+| Availability before the outages of the run | `samples.py` `before_outages` | the three studies, through `maintenance_available_pmax(network, draws=...)` |
+| Mean loss | `samples.py` `average_rows`, `expected_shares` | chain; no random numbers |
+| Placement for the chain | `maintenance.py` with `pasa.py` | chain, `/api/chain/maintenance/place`: whole days; limits, gaps, several events, reserve, dates already set |
+| Placement for the study | `placement_study.py` `place_maintenance` | `convergence.py`: snapshots; one length for all; one event; ignores dates already set |
+| Applying a schedule | `maintenance_schedule.py` | every run |
 | PyPSA's own maintenance | columns `maintainable`, `maintenance_*` | binaries in the solve; stays PyPSA's |
 
-- **The chances per step are one function already** (`step_chances`, `state_chances`). Two samplers use them. One sampler is possible, but the studies' numbers change, because the random numbers are drawn in another order.
-  This needs a new captured baseline and the user's yes.
-- **Different on purpose**: outages in the ST samples and in LOLE use other streams (`ranking.py` says so).
-- **Possible fault, read but not run**: the studies read the solved `p_max_pu`. In an ST run with outages switched on, forced outages are already in it, and the study draws them again. In the same way
-  `place_maintenance` can give a unit its maintenance twice. A small case should settle this before the merge.
-- **The one calculation**, `app/outages/`: `samples.py`, `sampler.py`, `pasa.py`, `maintenance.py`, `maintenance_schedule.py`, `outage_rates.py`, `partial_outages.py`, `units.py`.
-- **Each part registers**: what can fail, its unit size, and which limit an outage lowers. Reliability measures (LOLE, EUE, ELCC) stay in `analysis/reliability`.
-- **Empty today**: storage units and lines have no random outage and no schedule. The four `outages/` folders of the tree start with content for generation only; random outages leave out wind and solar, so renewables start with the maintenance schedule only; storage and network are new functions.
+**What a part registers** (`<part>/outages/hooks.py`, `parts.register`): its assets, which of them fail, the chain settings that act on them, and one note. An asset has one part or none.
+
+| Part | Its assets | Random outages | Maintenance |
+|---|---|---|---|
+| network | lines, transformers, links between two electric buses | links that state a rate; lines and transformers none | links; lines and transformers none |
+| generation | generators but wind and solar; links and processes that give electricity | generators always (blank = the default rate; water of a hydro cascade only when stated), links when stated, processes none | yes |
+| renewables | wind and solar generators | none | yes |
+| storage | storage units, stores, links that charge or discharge a store | those links, when stated; storage units and stores none | those links |
+
+- Electrolysers and other links without electricity at their end have no part. They are calculated as before and listed as `withoutPart`. Load shedding never fails.
+- Every setting keeps its key and is one value for the whole system. A part shows those that act on it.
+- The chain registers its operating reserve and its settings as readers (`parts.register_reader`); `Settings` of the chain is no longer imported.
+- The routes `/api/outages` stand in `app/server/routes_outages.py`: in `app/outages` they would close an import cycle with the session.
+- Screen: `app/outages/PartOutages.tsx`, shown by `src/<part>/outages/*Outages.tsx`. Placing stays in the Chain view, for all parts together. MCP: `get_outages`, `set_outages`, and `part` on the older tools.
+- Proof: `tests/fixtures/outages_baseline.json` was captured before the change; `tests/app/test_outages_by_part.py` compares. The figures of the two decisions below were captured again; `_outages_case.CHANGED` names them.
+
+**Decided by the user on 2026-12-24, and done:**
+
+- **One way to draw**, that of the chain. The same seed and sample number give the same outages in ST, in the LOLE of PASA and in the studies; member k of a study is sample k. Before, a study drew its whole fleet from one
+  stream, so another unit changed the outages of all, took the snapshot weight for the length of a step, and let a row with `outage_unit_mw` fail as one. `outageSeed`, `loleSeed` and the seed of each study stay settings.
+  With `loleSeed` = `outageSeed` the LOLE is measured on the very samples that ST can solve and that are ranked; another seed keeps them apart.
+- **The rate acts once.** A run keeps the `p_max_pu` from before its forced outages, and the studies draw on that. So their draw does not depend on the sample or the mean loss the run obeys. Planned outages stay in it.
+
+**Open, for the user** (nothing changed):
+
+- **Maintenance twice.** `place_maintenance` of the convergence study gives a unit a second outage when it already has dates. Small case: `test_check_outages_twice.py` on the branch `claude/check-faults-af2a94`.
+- **Lines and storage units** have no random outage and no schedule: a new function, not part of this item.
 
 ### 4.5 Limits over a period
 
@@ -475,38 +505,99 @@ Done. The calculation is once, in `backend/app/retirement/`; the parts register 
 
 ### Imports that point the wrong way
 
-Counted on the finished table, as import lines, without `main.py`, tests, scripts and imports for type checking only.
+Worklist of item 11, counted on 2026-12-24 after items 4 to 10, as import lines, without `main.py`, tests and scripts.
 
 | From | Into | Lines | Files |
 |---|---|---:|---:|
-| `run/engine` | another part, or `run/queue` (1) | 0 (was 17) | 0 (was 9) |
-| `app` | a part, `run/scenarios` and `run/queue` included | 25 | 14 |
-| `app` | a part, in files that are split first (`plants/catalog.py`, `results.py`, `routes.py`) | 14 | 3 |
-| `app` | `run/engine` | 14 | 9 |
-| screen `app` | a part | 66 | 27 |
+| `run/engine` | another part | 0 (was 17), kept by `tests/run/test_engine_imports_no_part.py` | 0 |
+| server `app` | a part | 25 (was 39), and one type | 15 |
+| `app/run_store.py` | `results/history` | 1, stays: it only forwards an old address | 1 |
+| screen `app` | a part, to be cut | 69 | 33 |
+| screen `app/shell/tabs/sectionProps.ts` | types of five parts | 7, stay | 1 |
+| screen `app/shell/tabs/registry.ts` | the `menu.tsx` of every function | 54, stay | 1 |
 
-A split file is counted once, at its first target. So the 14 lines include some that belong to the generation, storage or demand piece and are then correct,
-and imports of the pieces that go to `app/` from a file whose first target is a part (`project_finance/assets.py`, `thermal.py`, `cofiring.py`, `outage_mc.py`, `convergence.py`) are not in the count.
-`run/engine` may import `app` (50 lines today). The other direction (14) makes a circle; most are the PyPSA schema and the cost-basis update of old projects, read inside functions.
+`run/engine` and `app` may import each other; that is not part of this item.
 
-**From the engine into a part**
+**Two files of the screen stay as they are**: `registry.ts` lists what the parts show, and `sectionProps.ts` states what `App.tsx` hands to them. Both are the wiring, and the second imports types only.
 
-None is left (17 on 2b77d27a, and two calls into the pieces of `optimise_extras.py`). A part registers a hook of a kind in `core/hook_registry/engine_hooks.py`, or
-the piece belongs to the engine and moved there. `tests/test_engine_imports_no_part.py` keeps it so.
+**Four groups, no file in two of them.** So that this holds:
 
-**From `app` into a part (server)**
+- On the screen, a file or name that moves leaves one forwarding line (`export ... from`) at its old address. Nobody edits a user of it in another group's files.
+  On the server only D moves files, and it changes their users itself (`market`, `policy/support`, `structure/stages`): no other group works there.
+- Only group B edits `App.tsx`. Only group A edits `backend/app/hook_registry/`.
+- In `docs/module-map.md`, A deletes the import rows of `app/composites`, `app/project_settings`, `app/retirement_view`, `app/server` and `app/session`; D those of `app/expansion`, `app/expansion_view` and
+  `app/finance`, and adds its new folder. The rows are neighbours, so the second merge may ask: both deletions hold.
+- When all four are merged, one closing step deletes the forwarding lines and adds the test: no file of `app/` imports a part, on the server but `main.py` and `run_store.py`, on the screen but the two files above.
 
-| File after the move | Imports | How to cut |
+| Group | Server lines | Screen lines | Folders |
+|---|---:|---:|---|
+| A. Readers of the core | 8 | - | `app/session`, `app/project_settings`, `app/server`, `app/composites/routes.py`, `app/retirement_view` |
+| B. Loading a project, and the frame | - | 34 | screen `app/session`, `app/shell`, `app/project_settings`, `App.tsx`, `CompositesTabs.tsx` |
+| C. Composites and small types | - | 27 | screen `app/composites` but `CompositesTabs.tsx`, `app/outages`, `app/workbook`, `app/retirement`, `app/charts`, `app/types` |
+| D. Expansion and finance | 17 and one type | 8 | `app/expansion`, `app/expansion_view`, `app/finance`; screen `app/expansion` |
+
+**A. Readers of the core (server).** The core asks, the part registers, as with `register_reader` in `app/outages/parts.py`. Without the part the core still starts.
+
+| File | Imports | Cut |
 |---|---|---|
-| `app/server/routes.py` | queue, stored runs, plugins (3) | each registers its line of the health report |
-| `app/session/sqlite_store.py`, `app/project_settings/dates.py`, `limits.py` | `run/scenarios/run_settings` (3) | the run settings register their sheet with the store |
-| `app/expansion/edit.py`, `view.py`, `routes.py`, `total_limits.py` | 9, into `policy/support`, `market/companies`, `structure/stages` | with item 6 |
-| `app/finance/formulas.py` | 1, a type | pass the values |
-| `app/outages/maintenance.py`, `units.py` | 6, chain settings and hydro | with item 8: arguments in place of the chain's `Settings` |
-| `app/run_store.py` | 1, stored runs | stays: it exists only to forward an old address |
+| `session/sqlite_store.py` | `run/scenarios/run_settings` | New `app/project_settings/run_settings.py` with `register(reader)`. The reader has `split_from_model`, `apply`, `window_for_model`, `read`, `payload_defaults`; `run/scenarios/hooks.py` registers it. Without it the sheet stays in the model. `snapshot_labels` and `step_hours_of` only read a model: they move there as plain functions |
+| `project_settings/dates.py`, `limits.py` | the same (2) | the same reader; the name `SETTINGS_KEY` moves to `app_state.py` |
+| `retirement_view/routes.py` | the same | the same reader, `payload_defaults` |
+| `server/routes.py` | `run/queue`, `results/history`, `plugins` (3) | New hook kind `health`: `fn() -> (name, block, is_problem)`. Each of the three registers its block; the text of `/api/health` stays the same |
+| `composites/routes.py` | `results/history/run_store` | `results/history` registers how a stored run is opened by its name |
 
-**From `app` into a part (screen)**: `app/session` 19 (loading a project sets the state of every part: each part should register its own restore), `app/shell` 17 (10 of them the list of tabs, which is allowed),
-`app/composites` 15, `app/workbook` 5, `app/expansion` 3, five others 7.
+`run_queue` and `run_store` have no `hooks.py` today; each needs one. The scan must find them before the first health request.
+
+**B. Loading a project, and the frame (screen).** `App.tsx` is the place that joins: `app/` states an interface, `App.tsx` hands over what a part made.
+
+| File | Imports | Cut |
+|---|---|---|
+| `session/useModelLoad.ts` (12), `useSessionRestore.ts` (4), `useOutsideChanges.ts` (2), `useClearModel.ts` (1) | run controls, scenarios, horizon, carbon library, constraints, shown run, setting problems, sheets | New `run/scenarios/useModelRestore.ts` holds what they set: from a model, from the saved controls, and the name of the file. `run/scenarios` imports those readers already. The four hooks take one argument `restore` of a type that `app/session` states |
+| of these, `refreshSettingProblems`, `useSettingProblemsSync`; and `shell/FunctionPage.tsx` (1) | `settings` | `settingProblems.ts`, `useSettingProblems.ts` and `SettingProblems.tsx` move to `app/project_settings`: they import nothing but `app/` |
+| of these, `stripSeriesSheets` | `model/editor/logic/sheets` | moves to `app/workbook/sheets.ts` (new file, made by this group) |
+| `shell/TopBar.tsx` (4), `shell/useLeaveGuard.ts` (1) | queue, training | `TopBar` takes the two tutorial buttons as elements and the queue as the few values it shows; the guard takes `hasJobs` |
+| `shell/WelcomeView.tsx` (2) | examples, starter packs | moves to `model/files`: it opens projects |
+| `shell/tabs/savedPlace.ts` (1) | `tools/forge/operations` | the table of old tool ids (`MOVED_TOOLS`) moves into `savedPlace.ts`; Forge reads it there |
+| `project_settings/logic/appState.ts` (1), `types.ts` (1) | `plugins`, `run/queue/options` | the two storage keys and the type `AdvancedSolveOptions`, with the types in it, move to `app/project_settings/logic` |
+
+The remaining 4 lines are those of `composites/CompositesTabs.tsx`: the file moves to `model/composites`, because it only chooses among the views of the parts; `App.tsx` changes one import.
+
+**C. Composites and small types (screen).**
+
+| File | Imports | Cut |
+|---|---|---|
+| `composites/CompositeForm.tsx`, `CompositeTable.tsx`, `ConnectionSchematic.tsx`, `PlaceForm.tsx` (4) | `model/editor/logic/connections` | the file moves to `app/composites/logic`: only these four use it |
+| `composites/CompositeForm.tsx`, `api.ts`, `charts.ts` (3) | `demand/p2x/api` | the types `TechParam`, `TechEntry`, `TechCatalogue`, `WaterfallStep` move to `app/composites/api.ts`; the call that fetches the P2X data is a prop, given by `P2XPlantsView` and `AllCompositesView` |
+| `composites/CompositesView.tsx`, `ResultsSection.tsx` (2), `pathway.ts` (4) | `results/reporting` | `fetchReportRuns` only lists the stored runs (`GET /api/runs`): it and `ReportRunOption` move to `app/session/api/runs.ts` (new file) |
+| `composites/useComposites.ts` (3) | `mergeFragment`, `WorkbookFragment`, `sheets` | `mergeFragment.ts` with its two types moves to `app/workbook`; the import of `stripSeriesSheets` changes in the closing step |
+| `outages/Maintenance.tsx`, `PartialOutages.tsx`, `api.ts`, `PartOutages.tsx` (4) | `structure/stages/chain` | the calls and types of maintenance and partial outages move from `chain/api.ts` to `app/outages/api.ts`; the few `chain-*` styles they use move to a style file of `app/outages` |
+| `workbook/workbook.ts` (5) | names of sheets, `isPiecewiseSheet` | the names and the test move to `app/workbook/sheetNames.ts` |
+| `retirement/sections/PartRetirement.tsx`, `Retirement.tsx` (2) | `defaultRetirementConfig` | moves to `app/retirement` |
+| `charts/options.ts`, `types/index.ts` (2) | `FreqCurve`, `FuelCostsResult` | the types move to `app/charts` and `app/types`; the part forwards them |
+
+**D. Expansion and finance (server and screen).** Proposal for `app/expansion`: **move the market-table code to `market`, do not register it.** Central decides.
+
+| Server file | Lines | Cut |
+|---|---:|---|
+| `expansion/building.py`, `total_limits.py`, `lines.py`, `edit.py`, `view.py`, `routes.py` | 11 | move to `market/companies/build_limits/` |
+| `expansion/parts.py` | 1 | stays with `rules.py`; `name_of` and `names_in` move from `policy_reach.py` to `app/exchange/lookups.py` |
+| `expansion_view/listing.py`, `routes.py` | 5 | the extendable assets stay; `_projects` and the year of a market run move to `build_limits/`, which registers them as a reader in `expansion/parts.py` |
+| `finance/formulas.py` | a type | `used_by`, the only user of `Setup`, moves to `project_finance/`; the list of formulas stays |
+
+Reasons:
+
+- The six files read `RAGNAROK_SimProjects`, `RAGNAROK_SimBuildLimits` and `state_assets`, tables of the market simulation only. Their address is `/api/market/capacity-limits`, and nobody but `market`,
+  `policy/support` and `structure/stages` calls them. Without the market there is nothing for them to limit.
+- To register, `app/` would need places for the cells and rows of a sheet, the reach of a policy, the opening state, the projects and the run settings, each with one registrant for good. That hides the import and cuts nothing.
+- It stays one calculation. The imports it makes (`market/companies` to `policy/support` and `structure/stages`, and those two to `market`) all have a row in the map already.
+- What serves every part stays in `app/expansion`: which part owns an asset, and the three rules.
+
+| Screen file | Lines | Cut |
+|---|---:|---|
+| `expansion/CapacityLimitsCard.tsx` | 3 | moves to `market/companies/build_limits` |
+| `expansion/sections/PartExpansion.tsx` | 5 | takes the growth table, the limits card and the saved market settings as props; the four screens in `<part>/expansion` hand them over. `saving.ts` moves to `app/utils`; the styles it uses from `market-sim.css` to a file of its own |
+
+**Order.** A, B, C and D at the same time, then the closing step. D is the largest. A and B touch what every project load runs through: open an old project, a new one and one from an agent before the merge.
 
 ## 5. What makes the move risky
 

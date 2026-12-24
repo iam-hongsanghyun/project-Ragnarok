@@ -48,7 +48,7 @@ backend/
     composites/              the one builder of composite plants: register of types, technology data, results
     retirement/              the one retirement calculation: who may close, age, fixed cost per year, stated closings; each part registers its assets
     retirement_view/         the units of each part and why one may not retire, for the screens and the MCP tool
-    outages/                 outage rates, samples, placement and schedule of maintenance
+    outages/                 the one outage and maintenance calculation: rates, sampler, placement, schedule; each part registers its assets
     expansion/               the one calculation of what may be built: MW left and room of a project, the totals, lines, the three rules; the limits and their edits
     expansion_view/          what each part can still expand, for the screens and the MCP tool
     finance/                 list of the finance formulas and their references
@@ -70,19 +70,22 @@ backend/
     reduction/               clustering and slice
     line_rating/             seasonal line rating
     security/                power flow, N-1 study, AC check of a dispatch, phase shifters
+    outages/                 which lines and links the outage calculation counts as the network's
     expansion/               its lines, transformers and links; solve in rounds, because a line that grows changes its impedance
   generation/                power plants
     plants/                  the plant types that generate; configurations, part load, start costs, hydro cascade
-    outages/                 the companion step of Force-LP: planned outages of generators
+    outages/                 which plants can fail; the companion step of Force-LP: planned outages of generators
     retirement/              which assets of generation may close
     expansion/               which plants may be expanded, and their room
   renewables/                wind, solar and their sites
     siting/                  renewable potentials as plants, and the best mix of places
       screening/             statistics of candidate sites and regions
+    outages/                 which wind and solar units have maintenance
     retirement/              which wind and solar units may close
     expansion/               which wind and solar plants may be expanded, and their room
   storage/                   what stores energy
     plants/                  the plant types that store: battery, pumped hydro
+    outages/                 which storage units, stores and their links the outage calculation counts
     retirement/              which storage units may close
     expansion/               which storage may be expanded, and its room
   demand/                    what uses electricity
@@ -166,8 +169,7 @@ backend/
   plugins/                   plugins and installed tab modules
 ```
 
-The `outages` folders of network, renewables and storage are agreed ([structure-map.md](./structure-map.md), section 2) but do not exist yet. The change that
-makes one adds its line here. The parts of this tree are `PART_FOLDERS` of `backend/paths.py`, in the same order.
+The parts of this tree are `PART_FOLDERS` of `backend/paths.py`, in the same order.
 
 ### Screen
 
@@ -196,6 +198,7 @@ src/
     editor/                  the Model view
       grid/                  the sheet grid
       sld/                   map and single-line diagram
+    composites/              Model / All composites: the composite builder without a filter
   market/
     rules/
       market_rules/          the cards that edit the rules of the market and of the companies
@@ -312,10 +315,6 @@ this list is gone, and when the item is ticked while the file is still here. For
 
 | File | Counts as | Item |
 |---|---|---|
-| `backend/app/studies/__init__.py` | `analysis/reliability` | 8 |
-| `backend/app/studies/adequacy/__init__.py` | `analysis/reliability` | 8 |
-| `backend/app/studies/adequacy/convergence.py` | `analysis/reliability` | 8 |
-| `backend/app/studies/adequacy/outage_mc.py` | `analysis/reliability` | 8 |
 | `backend/pypsa/network_ops.py` | `run/engine` | 3 |
 
 ### Imports between parts
@@ -330,7 +329,6 @@ A part may import another one only by a row of this table; a row that nothing us
 | `app/expansion` | `market/companies`, `policy/support`, `structure/stages` | the limits read the tables of the projects, the reach of a policy, and the settings and opening state of a market run. Item 11 |
 | `app/expansion_view` | `market/companies`, `policy/support`, `structure/stages` | the room of the projects at the start of a market run, from the same tables and settings. Item 11 |
 | `app/finance` | `market/companies` | a type of the project inputs. Item 11 |
-| `app/outages` | `generation/plants`, `structure/stages` | the water bus of a cascade; the settings of the chain. Item 8 |
 | `app/project_settings` | `run/scenarios` | dates and limits read the run settings. Item 11 |
 | `app/retirement_view` | `run/scenarios` | its route reads the retirement settings of the project, which are run settings. Item 11 |
 | `app/server` | `plugins`, `results/history`, `run/queue` | status: what is loaded, stored and running. Item 11 |
