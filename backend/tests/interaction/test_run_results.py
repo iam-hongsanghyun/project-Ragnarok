@@ -492,7 +492,6 @@ def test_run_results_03(lab: Lab) -> None:
     settings_doors(lab, "window back", windowStart=TIMES[0], windowEnd=TIMES[1])
 
 
-@pytest.mark.xfail(strict=True, reason="the report leaves the window out when it starts at the snapshot 0: '0 – 2' is missing, '2 – 3' is there")
 def test_run_results_04(lab: Lab) -> None:
     text = {r: lab.read("get_report", r, perspective="investor")["subtitle"] for r in ("one", "first two", "base")}
     assert "2 – 3" in text["one"]

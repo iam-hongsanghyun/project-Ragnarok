@@ -155,7 +155,7 @@ def _section_overview(ctx: dict[str, Any]) -> list[dict[str, Any]]:
             for s in summary
         ]))
     window = ""
-    if meta.get("snapshotStart") and meta.get("snapshotEnd"):
+    if meta.get("snapshotStart") is not None and meta.get("snapshotEnd") is not None:
         window = f" over {meta['snapshotStart']} – {meta['snapshotEnd']}"
     parts = [
         (
@@ -941,7 +941,7 @@ def build_report(run_name: str, perspective: str) -> dict[str, Any] | None:
         })
     label = analytics.get("label") or resolved
     window = ""
-    if analytics.get("snapshotStart") and analytics.get("snapshotEnd"):
+    if analytics.get("snapshotStart") is not None and analytics.get("snapshotEnd") is not None:
         window = f"{analytics['snapshotStart']} – {analytics['snapshotEnd']}"
     return {
         "runName": resolved,
