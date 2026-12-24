@@ -204,7 +204,7 @@ class Desk:
             session = make()
             job = self.part.api("POST", "/api/queue", {"sessionId": session, "scenario": {}, "options": {"runLabel": name, **options}})["id"]
             until = time.time() + 120
-            while (item := next(j for j in self.part.api("GET", "/api/queue")["jobs"] if j["id"] == job))["status"] in ("queued", "running"):
+            while (item := next(j for j in self.part.api("GET", "/api/queue")["jobs"] if j["id"] == job))["status"] in ("queued", "running") or (item["status"] == "done" and not item["runName"]):
                 assert time.time() < until, item
                 time.sleep(0.1)
             assert item["status"] == "done", item["error"]
@@ -1364,7 +1364,9 @@ def test_plants_94(desk: Desk) -> None:
     desk.part.tool_with(session, "place_composite", template="kept", buses=["east"], prefix="u")
     row = desk.row(session, "links", "u_east")
     assert row == filled(found[0]) == filled(found[1])
-    assert {k: v for k, v in row.items() if k not in ("name", "bus1", "plant")} == {k: v for k, v in desk.row(session, "links", "cc").items() if k not in ("name", "bus1", "plant")}
+    own = ("name", "bus0", "bus1", "plant")  # the copy has a gas bus of its own
+    assert row["bus0"] == "u_east_bus_gas"
+    assert {k: v for k, v in row.items() if k not in own} == {k: v for k, v in desk.row(session, "links", "cc").items() if k not in own}
 
 
 def test_plants_95(desk: Desk) -> None:

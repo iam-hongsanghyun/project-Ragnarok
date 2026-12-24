@@ -46,6 +46,10 @@ describe('applyPlantChange', () => {
     expect(out.buses.some(inPlant)).toBe(false);
     expect(out['generators-p_max_pu']).toHaveLength(1);
   });
+  it('gives a shared row to the plant that still uses it', () => {
+    const out = applyPlantChange(model(), { remove: {}, release: [{ sheet: 'buses', name: 'c_bus_gas', plant: 'd' }] });
+    expect(out.buses.find((b) => b.name === 'c_bus_gas')).toEqual({ name: 'c_bus_gas', carrier: 'gas', plant: 'd' });
+  });
   it('drops the columns of a removed plant from a time-series sheet, and the sheet when nothing but the time axis is left', () => {
     const m = { 'generators-p_set': [{ snapshot: 't0', c_up_inflow: 1, other: 2 }] } as unknown as Parameters<typeof applyPlantChange>[0];
     expect(applyPlantChange(m, { remove: { 'generators-p_set': ['c_up_inflow'] }, release: [] })['generators-p_set']).toEqual([{ snapshot: 't0', other: 2 }]);
