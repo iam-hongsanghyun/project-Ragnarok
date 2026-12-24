@@ -500,7 +500,6 @@ def test_retirement_22(lab: Lab) -> None:
     assert told == {n: (0, pytest.approx(yearly(n))) for n in ("gas", "oil")}
 
 
-@pytest.mark.xfail(strict=True, reason="the opening fleet of a market run is read without build_year and lifetime, so a plant never closes by age (market_clock/state.py: assets_of)")
 def test_retirement_23(lab: Lab) -> None:
     # A plant of the sheets closes at the end of its lifetime in the market.
     tables = lab.market(lab.traders("age"))

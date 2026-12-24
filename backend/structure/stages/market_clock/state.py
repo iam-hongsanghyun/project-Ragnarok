@@ -7,12 +7,15 @@ except ``state_assets``, which is made from the component sheets.
 from __future__ import annotations
 
 import copy
+import math
 from typing import Any
 
 from backend.app.utils.electric import electric_names
 
 from backend.app.exchange import ExchangeError, Row, Tables, check, definitions, is_blank
 from backend.app.exchange.lookups import ASSET_SHEETS, PLANT_SHEETS, blank_error, number
+from backend.app.retirement.age import end_year
+from backend.app.retirement.closings import AGE, RULE_COLUMN
 from .seen import empty_past
 
 OPENING = "RAGNAROK_Sim_"
@@ -52,11 +55,17 @@ def plant_links(sheets: Tables) -> set[str]:
     return {str(r.get("name")) for r in sheets.get("links", []) if str(r.get("bus1")) in electric and str(r.get("bus0")) not in electric | stored}
 
 
+def _end(row: Row) -> Row:
+    """The year in which a plant closes by its age. One without a ``build_year`` has no known age."""
+    end = None if is_blank(row.get("build_year")) else end_year(row)
+    return {} if end is None else {"retire_year": math.ceil(end), RULE_COLUMN: AGE}
+
+
 def assets_of(sheets: Tables) -> list[Row]:
     """``state_assets`` at the start: every plant of the model, running, with its ``owner``, and the lines and links that have an owner.
 
     A link from a fuel to an electric bus is a plant and needs one. A supply of fuel sells no electricity: it needs none, and with one it is still no
-    plant its owner makes offers for.
+    plant its owner makes offers for. A row with ``build_year`` and ``lifetime`` closes at the end of its life (:mod:`backend.app.retirement.age`).
     """
     out: list[Row] = []
     electric, burners = _electric(sheets), plant_links(sheets)
@@ -75,7 +84,7 @@ def assets_of(sheets: Tables) -> list[Row]:
             if sheet == "stores":
                 raise ExchangeError(f"stores, row {i}: a store has no MW of its own; state {r['name']} in {OPENING}state_assets")
             out.append({"asset": str(r["name"]), "component": sheet, "actor": r["owner"], "status": "running",
-                        "mw": number(sheet, i, r, _CAPACITY[sheet], blank=0.0)})
+                        "mw": number(sheet, i, r, _CAPACITY[sheet], blank=0.0), **_end(r)})
     check("state_assets", out)
     return out
 
