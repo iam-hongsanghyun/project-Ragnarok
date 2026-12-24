@@ -169,7 +169,6 @@ def test_demand_03(part: Part) -> None:
     assert sum(unit["operatingCost"] for unit in generators(part, run).values()) == near(cost)
 
 
-@bug("results/analytics/kpis/kpis.py:107 reads the peak back from a text rounded to whole MW: 187 for 187.425")
 def test_demand_04(part: Part, grown: tuple[str, str]) -> None:
     assert kpis(part, grown[1])["loadFactor"] == near(1000 / 8 / 170)  # the mean and the peak both grow by FACTOR
 
