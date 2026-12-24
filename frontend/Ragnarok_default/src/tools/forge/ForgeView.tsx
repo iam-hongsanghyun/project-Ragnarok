@@ -700,6 +700,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
               </div>
             )}
 
+            <p className="sg-setting-hint">Attaching again replaces the earlier profiles. The series of before is kept: take the entry out under Renewables, Log.</p>
             <div className="forge-actions">
               <button
                 className="run-button"
@@ -796,6 +797,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
               </div>
               <p className="sg-setting-hint">Hydro CF is typically 0.3–0.5. Daily values repeat across each day's hours.</p>
             </div>
+            <p className="sg-setting-hint">Attaching again replaces the earlier inflow. The series of before is kept: take the entry out under Storage, Log.</p>
             <div className="forge-actions">
               <button className="run-button" disabled={tempBusy || !onAttachHydroInflow} onClick={runHydroInflow}>
                 {tempBusy ? 'Attaching…' : 'Attach hydro inflow'}

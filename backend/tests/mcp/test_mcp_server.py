@@ -726,22 +726,14 @@ def test_transform_series_other_ops_unaffected(monkeypatch) -> None:
     assert call[2] == "scale" and call[3]["factor"] == 1.1
 
 
-def test_attach_profiles_applies_snapshot_axis(monkeypatch) -> None:
-    # The endpoint returns `snapshots` beside `sheets`; dropping it leaves the new
-    # profile spanning a window the snapshots sheet doesn't cover.
+def test_attach_profiles_replaces_the_snapshots(monkeypatch) -> None:
+    # The server writes the series and the snapshot axis, through the log: the tool saves nothing itself.
     fake = _install(monkeypatch, "auto")
-    out = asyncio.run(importers_tools.attach_renewable_profiles())
-    assert out["status"] == "applied" and out["snapshotCount"] == 2
-    merged = next(c for c in fake.calls if c[0] == "merge_sheets")
-    assert "snapshots" in merged[1], "snapshot axis must be merged with the sheets"
-
-
-def test_attach_hydro_applies_snapshot_axis(monkeypatch) -> None:
-    fake = _install(monkeypatch, "auto")
-    out = asyncio.run(importers_tools.attach_hydro_inflow())
-    assert out["snapshotCount"] == 2
-    merged = next(c for c in fake.calls if c[0] == "merge_sheets")
-    assert "snapshots" in merged[1]
+    for tool, name in ((importers_tools.attach_renewable_profiles, "attach_renewable_profiles"), (importers_tools.attach_hydro_inflow, "attach_hydro_inflow")):
+        out = asyncio.run(tool())
+        assert out["status"] == "applied" and out["snapshotCount"] == 2
+        assert next(c for c in fake.calls if c[0] == name)[1]["snapshots"] == "window"
+    assert not fake.called("merge_sheets")
 
 
 def test_attach_profiles_source_selectable(monkeypatch) -> None:

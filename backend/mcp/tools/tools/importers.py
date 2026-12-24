@@ -114,21 +114,6 @@ def _found(resp: dict[str, Any], **more: Any) -> dict[str, Any]:
     return {"status": "fetched", "written": False, **more, **kept, "rowsPerSheet": counts}
 
 
-def _fragment_sheets(resp: dict[str, Any]) -> dict[str, Any]:
-    """A build/transform response's sheets, INCLUDING its snapshot axis.
-
-    The renewable-profile / hydro-inflow endpoints return ``snapshots`` (a list
-    of labels) alongside ``sheets``; the GUI applies both. Dropping it leaves the
-    new 8760-row profile spanning a window the ``snapshots`` sheet doesn't cover
-    — a silent index mismatch at solve time.
-    """
-    sheets = dict(resp.get("sheets") or {})
-    snapshots = resp.get("snapshots")
-    if isinstance(snapshots, list) and snapshots:
-        sheets["snapshots"] = [{"snapshot": s} for s in snapshots]
-    return sheets
-
-
 @mcp.tool(
     annotations=_RO,
     description="List the data-import sources Ragnarok knows, with their per-country datasets and filters.",
@@ -149,7 +134,7 @@ async def source_health(sources: str | None = None) -> Any:
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=False, openWorldHint=True
     ),
-    description="Fetch weather-derived capacity-factor profiles for the model's existing solar/wind fleet and attach them, aligning the snapshot axis to the window. source ∈ open-meteo (default) | pvgis | nasa-power — all keyless; re-run with a second source to cross-validate a profile. Applied to the session on confirm.",
+    description="Fetch weather-derived capacity-factor profiles for the model's existing solar/wind fleet and attach them, aligning the snapshot axis to the window. source ∈ open-meteo (default) | pvgis | nasa-power — all keyless; re-run with a second source to cross-validate a profile. Attached again, the new profiles replace the earlier ones; the series and the snapshots of before are kept and come back when the entry is taken out of the log of renewables (get_function_log, remove_log_entry, go_back_in_log). Applied to the session on confirm.",
 )
 async def attach_renewable_profiles(
     date_from: str = "2019-01-01",
@@ -167,6 +152,7 @@ async def attach_renewable_profiles(
         "dateTo": date_to,
         "performanceRatio": performance_ratio,
         "utcOffset": utc_offset,
+        "snapshots": "window",
         "solarCarriers": solar_carriers,
         "windCarriers": wind_carriers,
         "source": source,
@@ -177,7 +163,6 @@ async def attach_renewable_profiles(
             args,
         )
     resp = await client.attach_renewable_profiles(**args)
-    await client.merge_sheets(_fragment_sheets(resp))
     return {
         "status": "applied",
         "attached": resp.get("attached"),
@@ -192,7 +177,7 @@ async def attach_renewable_profiles(
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=False, openWorldHint=True
     ),
-    description="Fetch GloFAS river-discharge-shaped inflow (keyless Open-Meteo Flood API) for the model's hydro storage units and attach it as storage_units-inflow. Applied to the session on confirm.",
+    description="Fetch GloFAS river-discharge-shaped inflow (keyless Open-Meteo Flood API) for the model's hydro storage units and attach it as storage_units-inflow, aligning the snapshot axis to the window. Attached again, the new inflow replaces the earlier one; the series and the snapshots of before are kept and come back when the entry is taken out of the log of storage (get_function_log, remove_log_entry, go_back_in_log). Applied to the session on confirm.",
 )
 async def attach_hydro_inflow(
     date_from: str = "2019-01-01",
@@ -208,6 +193,7 @@ async def attach_hydro_inflow(
         "dateTo": date_to,
         "targetCapacityFactor": target_capacity_factor,
         "utcOffset": utc_offset,
+        "snapshots": "window",
         "hydroCarriers": hydro_carriers,
     }
     if _needs_confirm(cheap=False) and not confirm:
@@ -216,7 +202,6 @@ async def attach_hydro_inflow(
             args,
         )
     resp = await client.attach_hydro_inflow(**args)
-    await client.merge_sheets(_fragment_sheets(resp))
     return {
         "status": "applied",
         "attached": resp.get("attached"),

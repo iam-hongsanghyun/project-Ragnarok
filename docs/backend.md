@@ -2079,6 +2079,10 @@ A kind that also does something else than change values has an `undo`, which run
 - `demand/flexible`: the rows are one entry. Their sizes are shares of the peak of their load: after each change of the demand by the log an entry that nobody has to remove
   (`automatic`) brings them to the new peak, `x' = x * peak_after / peak_before`, and it goes when the demand is back (`kinds.follow`).
 
+Renewable profiles and hydro inflow (`tools/data/databases/openmeteo_renewable/on_log.py`, kinds `weather_profile` and `hydro_inflow`) keep the fetched series with the entry. They
+come with a period of their own: the screen adds it to the snapshots, MCP puts it in their place (`snapshots`: `union` or `window` in the route). Taking the entry out also brings the
+snapshots of before back (`axis.py` there), except where another series has values at the added ones, or where the snapshots were set to others since; then they stay as they are.
+
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/function-log?session_id&function&sheet&column` | The entries that act now, each with its cells: original and present value; and `typed`, the values typed over an original |
