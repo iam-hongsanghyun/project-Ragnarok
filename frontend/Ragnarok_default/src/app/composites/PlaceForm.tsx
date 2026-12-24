@@ -9,7 +9,7 @@ import type { GridRow, WorkbookModel } from 'app/types';
 import { cardsOf, plantCards, type PlantCard, type PlantChange } from 'app/composites/logic/plants';
 import { previewPlace, type PlacePreview, type PlantType } from 'app/composites/api';
 import { stringValue } from 'app/utils/helpers';
-import { isElectricCarrier } from 'model/editor/logic/connections';
+import { isElectricCarrier } from 'app/composites/logic/connections';
 
 interface Props {
   model: WorkbookModel;

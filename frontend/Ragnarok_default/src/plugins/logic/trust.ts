@@ -9,10 +9,10 @@
  * because a project must not be able to allow its own code. It holds the SHA-256 of the package, so changed
  * code asks again.
  */
+import { INSTALLED_KEY, TRUST_KEY } from 'app/project_settings/logic/pluginKeys';
 import type { InstalledPlugin } from './types';
 
-export const INSTALLED_KEY = 'ragnarok:fe-plugins:installed';
-export const TRUST_KEY = 'ragnarok:fe-plugins:trusted';
+export { INSTALLED_KEY, TRUST_KEY } from 'app/project_settings/logic/pluginKeys';
 
 const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n));
 

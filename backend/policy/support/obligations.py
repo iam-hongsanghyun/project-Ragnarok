@@ -6,9 +6,8 @@ from dataclasses import dataclass
 
 from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
 from .certificate_rows import SHEET as CERTIFICATES
-from backend.app.exchange.lookups import market_value, number, types
+from backend.app.exchange.lookups import market_value, names_in, number, types
 from backend.app.exchange.market_names import choices
-from .policy_reach import names_in
 
 SHEET = "RAGNAROK_SimObligations"
 BASES = ("generation", "use", "sales")

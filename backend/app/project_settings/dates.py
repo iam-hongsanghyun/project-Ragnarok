@@ -12,15 +12,14 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
-from . import app_state
-from backend.run.scenarios import run_settings
+from . import app_state, run_settings
 
 _DATE = re.compile(r"^(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$", re.ASCII)
 
 
 def format_of(state: dict[str, str] | None) -> str:
     """The date format set in ``state`` (``auto`` when none is)."""
-    return str(run_settings.read(state).get("dateFormat") or "auto")
+    return str(run_settings.reader().read(state).get("dateFormat") or "auto")
 
 
 def order_of(labels: Iterable[Any], date_format: str = "auto") -> str:
@@ -80,7 +79,7 @@ def _match(label: Any) -> re.Match[str] | None:
 
 def _settings(state: dict[str, str]) -> dict[str, Any]:
     try:
-        value = json.loads(state.get(run_settings.SETTINGS_KEY) or "{}")
+        value = json.loads(state.get(app_state.SETTINGS_KEY) or "{}")
     except ValueError:
         return {}
     return value if isinstance(value, dict) else {}

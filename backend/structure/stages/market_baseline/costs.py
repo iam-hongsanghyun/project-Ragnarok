@@ -19,6 +19,7 @@ from dataclasses import dataclass, replace
 from backend.app.discounting import capital_recovery_factor
 
 from backend.app.exchange import Tables
+from backend.app.exchange.lookups import Cells, rows_of
 from backend.app.retirement import rule
 from backend.app.retirement.fixed_cost import cost_column
 from backend.market.companies.project_finance.cashflow import NoAnswer, yearly_cost
@@ -29,11 +30,9 @@ from backend.market.companies.project_finance.inputs import (
     LINES,
     PROJECTS,
     Case,
-    Cells,
     actors_of,
     finance_row,
     policy_rows,
-    rows_of,
     setup,
 )
 from backend.market.companies.project_finance.outlook import History

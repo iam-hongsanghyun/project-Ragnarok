@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from backend.app.exchange import ExchangeError, Tables, run_part
+from backend.app.exchange.lookups import rows_of
 from backend.market.companies.project_finance import compare, describe, run
 from backend.market.companies.project_finance.cashflow import (
     Loan,
@@ -20,7 +21,7 @@ from backend.market.companies.project_finance.cashflow import (
     wacc,
     yearly_cost,
 )
-from backend.market.companies.project_finance.inputs import Case, contracts_of, rows_of
+from backend.market.companies.project_finance.inputs import Case, contracts_of
 from backend.paths import REPO_ROOT
 
 EXAMPLE = json.loads((REPO_ROOT / "docs/market-exchange/two_regions.json").read_text(encoding="utf-8"))

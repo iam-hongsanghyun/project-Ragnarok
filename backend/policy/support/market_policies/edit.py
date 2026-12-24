@@ -6,9 +6,10 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
+from backend.app.exchange.lookups import name_of, names_in
 from .. import policy_instruments as listed
 from backend.app.exchange.market_names import NO, YES
-from ..policy_reach import Reach, faults, name_of, names_in, not_on_plants
+from ..policy_reach import Reach, faults, not_on_plants
 from backend.app.exchange.sheet_plan import SheetPlan, only
 from .rules import KIND as OF_RULES
 from .rules import with_set

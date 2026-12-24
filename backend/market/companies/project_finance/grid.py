@@ -32,11 +32,11 @@ from backend.app.discounting import (
 )
 
 from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import types
+from backend.app.exchange.lookups import Cells, name_of, rows_of, types
 from backend.policy.support.policy_instruments import acting, blocks, cell
-from backend.policy.support.policy_reach import Reach, Subject, name_of
+from backend.policy.support.policy_reach import Reach, Subject
 from .debt import LIMITS, over, position, total
-from .inputs import LINES, POLICIES, Cells, rows_of
+from .inputs import LINES, POLICIES
 
 SHEET, STANDING, PLAN = "RAGNAROK_SimGridFinance", "RAGNAROK_SimGridAssets", "RAGNAROK_SimLinePlan"
 STATE = "state_grid"

@@ -14,6 +14,7 @@ from typing import Any
 
 import pandas as pd
 
+from backend.app.session.timeseries import snapshot_labels, step_hours_of
 from backend.run.scenarios import run_settings
 
 README_SHEET = "README"
@@ -69,7 +70,7 @@ def example_model() -> dict[str, list[dict[str, Any]]]:
 
 
 def example_settings(model: dict[str, Any]) -> dict[str, Any]:
-    labels = run_settings.snapshot_labels(model)
+    labels = snapshot_labels(model)
     return {
         "windowStart": labels[0], "windowEnd": labels[-1], "carbonPrice": 0, "discountRate": 0.05,
         "loadShedding": True, "loadSheddingCost": 10000, "rolling": True, "rollingWindowHours": 744,
@@ -81,9 +82,9 @@ def example_settings(model: dict[str, Any]) -> dict[str, Any]:
 def template_model() -> dict[str, Any]:
     """The example plus its ``RAGNAROK_RunSettings`` sheet (every setting listed, with unit and meaning)."""
     model = example_model()
-    state = run_settings.apply({}, example_settings(model), labels=run_settings.snapshot_labels(model),
-                               step_hours=run_settings.step_hours_of(model))
-    model[run_settings.SHEET] = run_settings.sheet_rows(state, run_settings.snapshot_labels(model))
+    state = run_settings.apply({}, example_settings(model), labels=snapshot_labels(model),
+                               step_hours=step_hours_of(model))
+    model[run_settings.SHEET] = run_settings.sheet_rows(state, snapshot_labels(model))
     return model
 
 

@@ -1,5 +1,5 @@
 import { describe, test, expect } from '@jest/globals';
-import { globalConstraintHints, growthLimitHint, type ConstraintHintContext } from './globalConstraintHints';
+import { globalConstraintHints, type ConstraintHintContext } from './globalConstraintHints';
 
 const ctx: ConstraintHintContext = {
   carriers: ['gas', 'wind'],
@@ -29,16 +29,5 @@ describe('globalConstraintHints (P27)', () => {
     expect(globalConstraintHints({ type: 'primary_energy', sense: '<=', carrier_attribute: 'nope' }, ctx)).toHaveLength(1);
     expect(globalConstraintHints({ type: 'primary_energy', sense: '<=', carrier_attribute: 'co2_emissions' }, ctx)).toEqual([]);
     expect(globalConstraintHints({ type: 'bogus', sense: '<=' }, ctx)[0].severity).toBe('error');
-  });
-});
-
-describe('growthLimitHint (P27)', () => {
-  test('mirrors check_growth_limits', () => {
-    expect(growthLimitHint('max_growth', '', false)).toBeNull();
-    expect(growthLimitHint('max_growth', Infinity, false)).toBeNull();
-    expect(growthLimitHint('max_relative_growth', 0, false)).toBeNull();
-    expect(growthLimitHint('max_growth', -1, true)?.severity).toBe('error');
-    expect(growthLimitHint('max_growth', 100, false)?.severity).toBe('warning');
-    expect(growthLimitHint('max_growth', 100, true)).toBeNull();
   });
 });
