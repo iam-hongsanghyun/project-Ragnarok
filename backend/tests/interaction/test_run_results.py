@@ -982,7 +982,6 @@ def test_run_results_62(lab: Lab) -> None:
     report_doors(lab)
 
 
-@pytest.mark.xfail(strict=True, reason="the report states t per hour as t of a snapshot: the line adds up to 338.5 t, the run has 677 t")
 def test_run_results_63(lab: Lab) -> None:
     line = report(lab, "base", "policy-maker", "System emissions over time")
     assert line["unit"] == "tCO2e"

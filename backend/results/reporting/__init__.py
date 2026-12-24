@@ -336,13 +336,16 @@ def _section_emissions(ctx: dict[str, Any]) -> list[dict[str, Any]]:
         ))
     elif shadow.get("note"):
         blocks.append(_narrative(str(shadow.get("note"))))
-    series = result.get("systemEmissionsSeries") or []
+    series = result.get("systemEmissionsSeries") or []  # t/h of each snapshot
     if series:
+        hours = (result.get("runMeta") or {}).get("snapshotWeights") or []
+        known = len(hours) == len(series)  # a run without its hours keeps the rate
         blocks.append(_line(
             "System emissions over time",
-            "tCO2e",
+            "tCO2e" if known else "tCO2e/h",
             [row.get("label", "") for row in series],
-            [{"key": "emissions", "label": "Emissions", "values": [row.get("value") for row in series]}],
+            [{"key": "emissions", "label": "Emissions",
+              "values": [float(row.get("value") or 0.0) * h for row, h in zip(series, hours, strict=True)] if known else [row.get("value") for row in series]}],
         ))
     return blocks
 
