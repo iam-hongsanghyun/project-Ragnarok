@@ -416,14 +416,12 @@ def test_retirement_15(lab: Lab) -> None:
     close(lab.pathway["result"]["retirement"]["years"], base.YEARS)
 
 
-@pytest.mark.xfail(strict=True, reason="fixed_cost_table divides fom by the weight of the first period, which n.statistics.fom does not hold (results/stat_metrics.py)")
 def test_retirement_16(lab: Lab) -> None:
     # A fixed cost per year does not depend on the weight of a period.
     found = economics(lab.pathway)
     close([found[n]["fixedCostAnnual"] for n in ("coal", "gas")], [yearly("coal"), yearly("gas")], **WHOLE)  # there in both periods
 
 
-@pytest.mark.xfail(strict=True, reason="the fixed cost of the periods is added up without their weights, beside a margin that has them (results/stat_metrics.py: fixed_cost_table)")
 def test_retirement_17(lab: Lab) -> None:
     # The fixed cost of a pathway counts a period as often as its margin.
     years = lab.pathway["result"]["retirement"]["years"]
