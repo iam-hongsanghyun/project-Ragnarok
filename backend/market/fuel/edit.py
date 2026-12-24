@@ -17,10 +17,12 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.run.engine.network.snapshots import parse_snapshot_labels
+from backend.app.hook_registry.table import use
+parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 
-from backend.app.project_settings import limits
-from backend.app.units.fuel import native_unit, to_thermal
+limits = use("project_settings.limits")
+native_unit = use("units.native_unit")
+to_thermal = use("units.to_thermal")
 from .inputs import (
     _INDEX,
     FLAT_COLUMN,

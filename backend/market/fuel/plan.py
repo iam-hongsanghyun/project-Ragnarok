@@ -53,7 +53,8 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
-from backend.app.project_settings import limits
+from backend.app.hook_registry.table import use
+limits = use("project_settings.limits")
 from .inputs import (
     PriceSet,
     VomTable,

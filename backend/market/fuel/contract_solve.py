@@ -32,12 +32,15 @@ import pandas as pd
 import xarray as xr
 from fastapi import HTTPException
 
-from backend.structure.stages.chain import settings as chain_settings
-from backend.structure.stages.chain import handoff
+from backend.app.hook_registry.table import use as from_table
+chain_settings = from_table("chain.settings")
+handoff = from_table("chain.handoff")
 from backend.structure.stages.chain import paths as chain_paths
-from backend.run.engine.day_ahead import STATE_COSTS, STATE_KEEP
-from backend.run.engine.rolling import share_of
-from backend.policy.limits.shares import use_on, window_share
+STATE_COSTS = from_table("engine.STATE_COSTS")
+STATE_KEEP = from_table("engine.STATE_KEEP")
+share_of = from_table("engine.share_of")
+use_on = from_table("limits.use_on")
+window_share = from_table("limits.window_share")
 
 from .contracts import NONE, SHEET, Term, fuel_use
 from .plan import FuelPlan
@@ -279,7 +282,7 @@ class ContractRun:
         return float(self.n.investment_period_weightings["objective"][t.year]) if isinstance(self.n.snapshots, pd.MultiIndex) else 1.0
 
     def _weights(self) -> np.ndarray:
-        from backend.run.engine import emission_charges
+        emission_charges = from_table("emission_charges.package")
 
         return emission_charges.objective_weights(self.n, self.n.snapshots, multi_invest=isinstance(self.n.snapshots, pd.MultiIndex)).to_numpy()
 

@@ -15,6 +15,7 @@ import pytest
 
 from backend.paths import PART_FOLDERS, REPO_ROOT
 from backend.app.hook_registry import engine_hooks, module_hooks as mh
+from backend.tests import _import_graph as graph
 
 ROOT = REPO_ROOT
 ENGINE = ROOT / "backend" / "run" / "engine"
@@ -27,8 +28,9 @@ ALLOWED: set[tuple[str, str]] = set()
 def _imports(path: Path, text: str | None = None) -> set[str]:
     """Every absolute dotted name that ``path`` (or ``text`` in its place) imports, ``from a import b`` as ``a`` and ``a.b``."""
     package = path.relative_to(ROOT).with_suffix("").parts[:-1]
-    found: set[str] = set()
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8") if text is None else text)):
+    tree = ast.parse(path.read_text(encoding="utf-8") if text is None else text)
+    found = set(graph.table_places(tree))
+    for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             found.update(a.name for a in node.names)
         elif isinstance(node, ast.ImportFrom):

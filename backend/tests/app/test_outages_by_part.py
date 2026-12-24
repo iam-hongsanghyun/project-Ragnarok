@@ -25,6 +25,7 @@ from backend.app.outages.outage_rates import PartialOutages
 from backend.app.session import model_store
 from backend.paths import BACKEND_DIR, PART_FOLDERS
 from backend.structure.stages.chain import adequacy_loop, settings
+from backend.tests import _import_graph as graph
 from backend.tests import _outages_case as case
 from backend.tests.structure.test_chain_run import store  # noqa: F401 - a fixture
 
@@ -131,7 +132,9 @@ def test_the_one_calculation_imports_no_part() -> None:
     others = tuple(f"backend.{p}" for p in PART_FOLDERS if p not in ("app", "run"))
     found = []
     for path in sorted((BACKEND_DIR / "app" / "outages").glob("*.py")):
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        found += [(path.name, n) for n in graph.table_places(tree) if n.startswith(others)]
+        for node in ast.walk(tree):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
             found += [(path.name, n) for n in names if n.startswith(others)]
     assert found == []

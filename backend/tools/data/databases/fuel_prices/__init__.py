@@ -28,7 +28,9 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
-from backend.app.units.fuel import native_unit, to_thermal
+from backend.app.hook_registry.table import use
+native_unit = use("units.native_unit")
+to_thermal = use("units.to_thermal")
 
 from backend.tools.data.context import ImportContext
 from backend.tools.data.protocol import (

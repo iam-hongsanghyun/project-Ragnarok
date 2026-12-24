@@ -6,9 +6,10 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.project_settings import limits
+from backend.app.hook_registry.table import use
+limits = use("project_settings.limits")
 from backend.app.hook_registry import module_hooks as mh
-from backend.structure.stages.chain import paths
+paths = use("chain.paths")
 
 from . import (
     SHEET_PRICE_SCENARIOS,

@@ -17,28 +17,26 @@ The inputs are the model sheets ``RAGNAROK_FuelPrices`` (temporal, one column pe
 """
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any
 
-import pypsa
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
-from backend.app.project_settings import currency as project_currency
-from backend.run.engine.network import build_components
-from backend.run.engine import emission_charges
-from backend.app.project_settings import limits
-from backend.app.session import model_store
-from backend.app.session.rule_rows import merge_rows
+project_currency = use("project_settings.currency")
+build_components = use("network_engine.build_components")
+emission_charges = use("emission_charges.package")
+limits = use("project_settings.limits")
+model_store = use("session.model_store")
+merge_rows = use("session.merge_rows")
 from .. import fuel as fuel_costs
-from backend.run.engine.emission_charges import pollutants
-from backend.run.engine.stochastic_config import StochasticConfig, parse_stochastic_config
+pollutants = use("emission_charges.pollutants")
 from . import contracts as fuel_contracts
 from . import edit as fuel_edit
-from backend.run.queue.options.reference import RunOption, register_options
-
-apply_scenarios: Callable[[pypsa.Network, StochasticConfig], None] = use("stochastic.apply_scenarios")
+RunOption = use("options.RunOption")
+register_options = use("options.register_options")
+apply_scenarios = use("stochastic.apply_scenarios")
+parse_stochastic_config = use("stochastic.parse_stochastic_config")
 
 router = APIRouter(tags=["fuel-costs"])
 

@@ -26,7 +26,8 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.run.engine.network.snapshots import parse_snapshot_labels
+from backend.app.hook_registry.table import use
+parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 
 SHEET_PRICES = "RAGNAROK_FuelPrices"
 SHEET_VOM = "RAGNAROK_VariableOM"

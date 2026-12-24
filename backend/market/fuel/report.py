@@ -33,7 +33,8 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.run.engine import emission_charges
+from backend.app.hook_registry.table import use
+emission_charges = use("emission_charges.package")
 from .plan import (
     GENERATOR,
     LINK,
@@ -165,7 +166,7 @@ def _efficiency_run(network: pypsa.Network, unit: AppliedUnit) -> pd.Series | No
 
 def _fixed_costs(network: pypsa.Network, scenario: str | None = None) -> pd.DataFrame:
     """``(component, name)`` -> capex / fom over the horizon; in a stochastic network the ``scenario`` slice of PyPSA's table."""
-    from backend.run.engine.results.stat_metrics import fixed_cost_table
+    fixed_cost_table = use("results_engine.fixed_cost_table")
 
     try:
         table = fixed_cost_table(network, ["Generator", "Link"])

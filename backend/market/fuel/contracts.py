@@ -33,7 +33,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.policy.limits.shares import annual_to_run
+from backend.app.hook_registry.table import use
+annual_to_run = use("limits.annual_to_run")
 from .plan import ROLE_GENERATOR, ROLE_LINK_DIRECT, ROLE_SUPPLIER, FuelPlan
 
 SHEET = "RAGNAROK_FuelContracts"

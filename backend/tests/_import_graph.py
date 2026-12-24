@@ -53,9 +53,13 @@ class Import(NamedTuple):
         return ".".join(self.target) + (f":{self.name}" if self.name else "")
 
 
-#: A place as text. Only one that names a module of the server counts.
+#: A place as text. Only one that names a module below a part counts.
 _PLACE = re.compile(r"backend(\.\w+)+(:\w+)?")
 _TABLE_FILE = "backend/app/hook_registry/table.py"
+#: The registry file: every file may import it, and only it.
+TABLE_MODULE = ("backend", "app", "hook_registry", "table")
+#: The files directly in ``backend/`` that the parts use.
+ROOT_FILES = {("backend", "paths"), ("backend", "env_file")}
 
 
 @lru_cache
@@ -93,7 +97,12 @@ def table_calls(nodes: Collection[ast.AST]) -> list[tuple[int, str | None]]:
 def _split(place: str, files) -> tuple[tuple[str, ...], str | None] | None:
     module, _, name = place.partition(':')
     target = tuple(module.split('.'))
-    return (target, name or None) if target in files else None
+    return (target, name or None) if target in files or target in ROOT_FILES else None
+
+
+def table_places(tree: ast.AST) -> list[str]:
+    """Dotted places of what a file takes by name from the table, for a test that reads the import lines of a file itself."""
+    return [TABLE[name].replace(":", ".") for _, name in table_calls(list(ast.walk(tree))) if name in TABLE]
 
 
 def imports(root: Path = REPO_ROOT, layout: Layout = LAYOUT, table: Mapping[str, str] | None = None) -> tuple[list[Import], set[str]]:
@@ -127,7 +136,7 @@ def imports(root: Path = REPO_ROOT, layout: Layout = LAYOUT, table: Mapping[str,
                 base += tuple(node.module.split('.')) if node.module else ()
                 for a in node.names:
                     full = (*base, a.name)
-                    add(node, *((full, None) if full in files else (base, a.name)), a.asname or a.name, 'import')
+                    add(node, *((full, None) if full in files or full in ROOT_FILES else (base, a.name)), a.asname or a.name, 'import')
             elif _called(node) in ('import_module', '__import__') and node.args:
                 arg = node.args[0]
                 given.add(id(arg))
@@ -142,7 +151,7 @@ def imports(root: Path = REPO_ROOT, layout: Layout = LAYOUT, table: Mapping[str,
                     add(node, *place, aliases.get(id(node), ''), 'table')
         for node in nodes:
             if (isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in given and path != _TABLE_FILE
-                    and _PLACE.fullmatch(node.value) and (place := _split(node.value, files))):
+                    and _PLACE.fullmatch(node.value) and (place := _split(node.value, files)) and len(place[0]) > 2):
                 add(node, *place, '', 'text')
     return found, unread
 
@@ -174,16 +183,15 @@ def function_of(module: tuple[str, ...], files, layout: Layout = LAYOUT) -> str 
 def read(root: Path = REPO_ROOT, layout: Layout = LAYOUT) -> tuple[dict[tuple[str, str], set[str]], set[str]]:
     """Read the imports: ``{(importing unit, imported unit): places}`` and the private names one unit takes from another.
 
-    What a file takes by its name in the table is no import, but a private name of a module it took that way counts."""
+    What a file takes by its name in the table counts like an import: it is loaded at the same moment, so a cycle stays a cycle."""
     unit_of = layout.unit_of
     edges: dict[tuple[str, str], set[str]] = defaultdict(set)
     private: set[str] = set()
     modules: dict[tuple[str, ...], dict[str, tuple[str, ...]]] = defaultdict(dict)
     for i in imports(root, layout)[0]:
-        if i.type_only or i.how == 'text' or layout.below_top(i.target) is None or unit_of(i.target) == unit_of(i.source):
+        if i.type_only or i.how == 'text' or i.target == TABLE_MODULE or layout.below_top(i.target) is None or unit_of(i.target) == unit_of(i.source):
             continue
-        if i.how != 'table':
-            edges[(unit_of(i.source), unit_of(i.target))].add(f'{"/".join(i.source)}:{i.line}')
+        edges[(unit_of(i.source), unit_of(i.target))].add(f'{"/".join(i.source)}:{i.line}')
         if i.name is None and i.alias:
             modules[i.source][i.alias] = i.target
         last = i.name or i.target[-1]

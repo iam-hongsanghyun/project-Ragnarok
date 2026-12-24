@@ -23,6 +23,7 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.paths import PART_FOLDERS, REPO_ROOT
+from backend.tests import _import_graph as graph
 
 ROOT = REPO_ROOT
 CORE_FILES = (
@@ -64,14 +65,17 @@ def _package_of(path: Path) -> list[str]:
 def _imported_modules(path: Path) -> set[str]:
     """Absolute dotted names every import in ``path`` refers to (relative imports resolved)."""
     pkg = _package_of(path)
-    out: set[str] = set()
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    out = set(graph.table_places(tree))
+    for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             if node.level:
                 base = pkg[: len(pkg) - (node.level - 1)]
                 full = ".".join(base + ([node.module] if node.module else []))
             else:
                 full = node.module or ""
+            if full == "backend.app.hook_registry.table":
+                continue  # every file may import the table; what it takes by name from it is in ``table_places``
             out.add(full)
             out.update(f"{full}.{a.name}" for a in node.names)
         elif isinstance(node, ast.Import):
