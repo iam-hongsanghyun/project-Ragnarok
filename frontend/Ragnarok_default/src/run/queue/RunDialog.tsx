@@ -26,7 +26,7 @@ export interface RunDialogProps {
   samplingConfig: SamplingConfig;
   /** The workbook's resolution (weighting of its snapshots); changed only by the visible Resample transform. */
   resolution?: WorkbookResolution;
-  /** Resample the working workbook to `hours` (writes snapshots, weightings and series; Forge → Temporal). */
+  /** Resample the working workbook to `hours` (writes snapshots, weightings and series; Model → Time → Temporal clustering). */
   onApplyResolution?: (hours: number) => Promise<void> | void;
 
   onForceLpChange: (v: boolean) => void;
@@ -37,7 +37,7 @@ export interface RunDialogProps {
   /** "Queue next Run" — parks the job as staged; the user activates it later. */
   onQueueNext: () => void;
   /** "Add as Scenario" — save the current run configuration as a named scenario
-   *  (compare + batch-run them from Settings → Scenarios). */
+   *  (compare + batch-run them from Run → Scenarios → Scenarios). */
   onAddScenario: () => void;
   /** "Export LP" - write the problem this run would hand the solver to an LP file and download it, without solving. */
   onExportLp?: () => void;
@@ -128,7 +128,7 @@ export function RunDialog({
               ))}
             </div>
             <p className="run-config-hint">
-              Resolution is written into the workbook by a visible Resample transform (Forge → Temporal): reduced snapshots,
+              Resolution is written into the workbook by a visible Resample transform (Model → Time → Temporal clustering): reduced snapshots,
               their weightings and block-mean series. The run does not stride the snapshots itself.
             </p>
           </div>
@@ -169,12 +169,12 @@ export function RunDialog({
             </button>
           )}
           {!dryRun && (
-            <button className="secondary-button" onClick={onAddScenario} title="Save this run configuration as a named scenario — compare and batch-run them in Settings → Scenarios">
+            <button className="secondary-button" onClick={onAddScenario} title="Save this run configuration as a named scenario — compare and batch-run them in Run → Scenarios → Scenarios">
               Add as Scenario
             </button>
           )}
           {!dryRun && (
-            <button className="secondary-button" onClick={onQueueNext} title="Stage this run; activate it later from the Queue tab">
+            <button className="secondary-button" onClick={onQueueNext} title="Stage this run; activate it later from Run → Queue">
               Queue next Run
             </button>
           )}

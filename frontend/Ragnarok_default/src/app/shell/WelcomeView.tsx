@@ -54,13 +54,19 @@ const TILES: Tile[] = [
     id: 'Forge',
     title: 'Forge',
     blurb:
-      'Shape the imported data: round / ceil / floor numeric attributes in bulk, and snap components to their nearest bus by distance (within a km buffer).',
+      'Change numbers in bulk: round, ceil or floor numeric attributes, shift or scale them, and reach a target capacity.',
+  },
+  {
+    id: 'structure/horizon',
+    title: 'Horizon',
+    blurb:
+      'How the model is solved over time: window, pathway, rolling and stochastic runs. The other questions of a run are in the menu of their part: N-1 under Network, prices of carbon under Policy.',
   },
   {
     id: 'Settings',
     title: 'Settings',
     blurb:
-      'Solver options, currency, date format, scenarios, pathway / rolling / stochastic / N-1 run modes.',
+      'The settings of the app itself: project defaults with currency and discount rate, limits, API keys, appearance, sessions.',
   },
   {
     id: 'Analytics',

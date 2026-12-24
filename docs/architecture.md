@@ -484,7 +484,7 @@ internal sub-modules are not imported directly from outside `network/`.
    `network.<list_name>_t.<attr>`.
 6. **Snapshot window.** `snapshotStart` / `snapshotCount` slice `network.snapshots` and the workbook's
    weightings are kept. There is **no stride**: `snapshotWeight` above 1 is refused (resolution is the visible
-   Forge → Temporal transform). The test-run sampling module (`backend/run/engine/sampling.py`) writes sampled snapshots
+   Model → Time → Temporal clustering transform). The test-run sampling module (`backend/run/engine/sampling.py`) writes sampled snapshots
    and weightings when `samplingConfig` is on. For pathway mode the full snapshot set is kept.
 7. **Period-factor scaling.** Annual energy caps (`*_sum_min`, `*_sum_max`) are scaled
    by `min(modelled_hours / 8760, 1.0)` so they are proportional to the modelled
@@ -746,7 +746,7 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
   * `backend/run/engine/emission_charges/`: `price × co2 / η × p` as a declared objective term (`extra_functionality`, run option
     `options.carbonPricing.enabled`); fuel cost is `n.statistics.opex`, carbon cost is the term at the solution.
   * `backend/policy/limits/annual_budgets/`: yearly `e_sum` / GlobalConstraint budgets (`RAGNAROK_AnnualBudgets`) written as `annual × Σw / 8760`
-    into the PyPSA column, visibly; Settings → Policy → Annual budgets.
+    into the PyPSA column, visibly; Policy → Limits → Annual budgets.
   * `backend/market/fuel/`: fuel price series (`RAGNAROK_FuelPrices`, `carriers.fuel_cost_thermal`) and VOM (`RAGNAROK_VariableOM`) written at run time as
     `generators_t.marginal_cost` / `links_t.marginal_cost` (`fuel / η + VOM`; a Link with a supplier carries `VOM × η`), run option `options.fuelCosts.enabled`;
     results `fuelCosts` (fuel / VOM / carbon split, ex-post LCOE); the importer and the merge step no longer write `marginal_cost`.
@@ -1089,7 +1089,7 @@ headline limitations are:
   limits in the workbook.
 - **No ETS / carbon market.** Carbon price is a flat $/tCO2 adder to generator
   marginal costs; there is no ETS permit price curve or intertemporal banking.
-- **HiGHS by default.** HiGHS is the default solver. Settings → Solver → Advanced lists the other
+- **HiGHS by default.** HiGHS is the default solver. Run → Queue → Solver → Advanced lists the other
   solvers installed in the backend (`options.solverName`); Ragnarok does not install them, except TZ-HiGHS,
   an optional second HiGHS build (`backend/scripts/install_tz_highs.py`, `backend/run/engine/tz_highs.py`).
 - **API base is the page's own origin.** The frontend calls `API_BASE` = `REACT_APP_API_BASE` / `api.baseUrl` in

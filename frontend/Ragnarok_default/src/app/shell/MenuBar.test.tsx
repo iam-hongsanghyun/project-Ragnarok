@@ -1,13 +1,14 @@
 /** The menus of the top bar: opening, moving, choosing, keys, badges, jumps, and pointing at a view for the tour. */
 import React, { act, useMemo, useState } from 'react';
-import { afterEach, describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import type { WorkspaceTab } from 'app/types';
 import { click, mount, settle, type Mounted } from 'app/testing/dom';
-import { AreaMenus, FileMenu, SingleViews, type ValidationResult } from './MenuBar';
+import { FileMenu, PartMenus, SingleViews, type ValidationResult } from './MenuBar';
 import { findTarget, usePointAtView } from './pointedView';
-import { groupViews } from './tabs/areas';
 import type { ExternalTabModule } from './tabs/external/types';
-import { viewsOnOffer } from './tabs/viewsOnOffer';
+import { viewsOnOffer, type ViewEntry } from './tabs/viewsOnOffer';
+
+jest.mock('app/charts/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
 
 let contentDraws = 0;
 function Content({ tab, setTab }: { tab: WorkspaceTab; setTab: (t: WorkspaceTab) => void }) {
@@ -20,11 +21,11 @@ const NONE: ExternalTabModule[] = [];
 interface Props { external?: ExternalTabModule[]; start?: WorkspaceTab; validation?: ValidationResult | null; point?: string }
 function Harness({ external = NONE, start = 'Welcome', validation = null, point }: Props) {
   const [tab, setTab] = useState<WorkspaceTab>(start);
-  const { areas, single } = useMemo(() => groupViews(viewsOnOffer(external)), [external]);
-  const shared = { tab, onTabChange: setTab, validateResult: validation, pluginCount: 2 };
+  const { parts, single } = useMemo(() => viewsOnOffer(external), [external]);
+  const shared = { tab, onOpen: (v: ViewEntry) => setTab(v.tabs[0]), validateResult: validation, pluginCount: 2 };
   return (
     <>
-      <AreaMenus areas={areas} {...shared} />
+      <PartMenus parts={parts} {...shared} />
       <SingleViews views={single} {...shared} />
       <Content tab={tab} setTab={setTab} />
       {point && <Pointer at={point} />}
@@ -37,7 +38,7 @@ const show = async (props: Props = {}) => { m = await mount(<Harness {...props} 
 afterEach(async () => { await m?.unmount(); m = null; });
 
 const q = (s: string) => document.querySelector<HTMLElement>(s);
-const area = (id: string) => q(`[data-tour="area-${id}"]`);
+const part = (id: string) => q(`[data-tour="area-${id}"]`);
 const view = (id: string) => q(`[role="menu"] [data-tour="nav-${id}"]`);
 const openMenu = () => q('[role="menu"]')?.getAttribute('aria-label') ?? null;
 const tab = () => q('output')?.textContent;
@@ -49,54 +50,55 @@ const pointer = (type: string, pointerType = 'mouse') =>
 const focus = async (node: HTMLElement | null) => { await act(async () => { node?.focus(); }); };
 
 describe('with the pointer', () => {
-  it('shows the areas and the single views by name, all menus closed', async () => {
+  it('shows the parts and the single views by name, all menus closed', async () => {
     await show();
     expect(Array.from(document.querySelectorAll('.nav-entry-name')).map((n) => n.textContent))
-      .toEqual(['Model', 'Setup', 'Results', 'Risk & Siting', 'Training', 'Plugins', 'Settings']);
+      .toEqual(['Model', 'Network', 'Generation', 'Renewables', 'Storage', 'Demand', 'Market', 'Policy', 'Structure', 'Run', 'Results', 'Analysis', 'Tools',
+        'Training', 'Plugins', 'Settings']);
     expect(openMenu()).toBeNull();
   });
 
-  it('opens a menu, opens the chosen view, closes, and names the view beside its area', async () => {
+  it('opens a menu, opens the chosen view, closes, and names the function beside its part', async () => {
     await show();
-    await click(area('model'));
+    await click(part('model'));
     expect(openMenu()).toBe('Model');
-    expect(area('model')?.getAttribute('aria-expanded')).toBe('true');
-    expect(view('forge')?.textContent).toContain('Shape & transform data');
-    await click(view('forge'));
-    expect(tab()).toBe('Forge');
+    expect(part('model')?.getAttribute('aria-expanded')).toBe('true');
+    expect(view('model-time')?.textContent).toContain('Time');
+    await click(view('model-time'));
+    expect(tab()).toBe('model/time');
     expect(openMenu()).toBeNull();
-    expect(area('model')?.textContent).toBe('Model: Forge');
-    await click(area('model'));
-    expect(q('[role="menu"] [aria-current="page"]')).toBe(view('forge'));
+    expect(part('model')?.textContent).toBe('Model: Time');
+    await click(part('model'));
+    expect(q('[role="menu"] [aria-current="page"]')).toBe(view('model-time'));
   });
 
   it('closes on a second click and on a press outside', async () => {
     await show();
-    await click(area('results'));
-    await click(area('results'));
+    await click(part('results'));
+    await click(part('results'));
     expect(openMenu()).toBeNull();
-    await click(area('results'));
+    await click(part('results'));
     await send(q('main')!, pointer('pointerdown'));
     expect(openMenu()).toBeNull();
   });
 
   it('moves with the mouse only while a menu is open, and not by touch', async () => {
     await show();
-    await send(area('setup')!, pointer('pointerover'));
+    await send(part('network')!, pointer('pointerover'));
     expect(openMenu()).toBeNull();
-    await click(area('model'));
-    await send(area('setup')!, pointer('pointerover', 'touch'));
+    await click(part('model'));
+    await send(part('network')!, pointer('pointerover', 'touch'));
     expect(openMenu()).toBe('Model');
-    await send(area('risk')!, pointer('pointerover'));
-    expect(openMenu()).toBe('Risk & Siting');
+    await send(part('analysis')!, pointer('pointerover'));
+    expect(openMenu()).toBe('Analysis');
   });
 
   it('draws the menu outside the bar and does not render the content again', async () => {
     await show();
     const drawn = contentDraws;
-    await click(area('model'));
+    await click(part('model'));
     expect(q('nav [role="menu"]')).toBeNull();
-    await click(area('model'));
+    await click(part('model'));
     expect(contentDraws).toBe(drawn);
   });
 });
@@ -105,66 +107,66 @@ describe('with the keyboard', () => {
   it('has one tab stop; arrows move along the bar and round its ends', async () => {
     await show();
     expect(document.querySelectorAll('[role="menubar"] [tabindex="0"]').length).toBe(1);
-    await focus(area('model'));
+    await focus(part('model'));
     await key('ArrowRight');
-    expect(document.activeElement).toBe(area('setup'));
+    expect(document.activeElement).toBe(part('network'));
     await key('Home');
     await key('ArrowLeft');
-    expect(document.activeElement).toBe(area('risk'));
+    expect(document.activeElement).toBe(part('tools'));
   });
 
   it('opens downwards, moves, and returns the focus on Escape', async () => {
     await show();
-    await focus(area('model'));
-    await key('ArrowDown');
-    expect(document.activeElement).toBe(view('data'));
+    await focus(part('model'));
     await key('ArrowDown');
     expect(document.activeElement).toBe(view('build'));
-    await key('End');
-    expect(document.activeElement).toBe(view('forge'));
     await key('ArrowDown');
-    expect(document.activeElement).toBe(view('data'));
-    await key('c');
-    expect(document.activeElement).toBe(view('composites'));
+    expect(document.activeElement).toBe(view('model'));
+    await key('End');
+    expect(document.activeElement).toBe(view('model-check'));
+    await key('ArrowDown');
+    expect(document.activeElement).toBe(view('build'));
+    await key('t');
+    expect(document.activeElement).toBe(view('model-time'));
     let heardOutside = false;
     const listen = () => { heardOutside = true; };
     window.addEventListener('keydown', listen);
     await key('Escape');
     window.removeEventListener('keydown', listen);
     expect(openMenu()).toBeNull();
-    expect(document.activeElement).toBe(area('model'));
+    expect(document.activeElement).toBe(part('model'));
     expect(heardOutside).toBe(false); // Escape closes the menu, not the tour behind it
   });
 
   it('left and right in an open menu go to the neighbour menu', async () => {
     await show();
-    await focus(area('model'));
+    await focus(part('model'));
     await key('Enter');
     await key('ArrowRight');
-    expect(openMenu()).toBe('Setup');
-    expect(document.activeElement).toBe(view('market'));
+    expect(openMenu()).toBe('Network');
+    expect(document.activeElement).toBe(view('network-reduction'));
     await key('ArrowLeft');
-    expect(document.activeElement).toBe(view('data'));
+    expect(document.activeElement).toBe(view('build'));
   });
 });
 
 describe('after a menu closed', () => {
   const marked = () => document.querySelectorAll('.is-open, [aria-expanded="true"], [aria-controls]').length;
-  it('no area keeps the look of an open one, however the menu was closed', async () => {
+  it('no part keeps the look of an open one, however the menu was closed', async () => {
     await show({ start: 'Build' });
-    await click(area('risk'));
+    await click(part('analysis'));
     expect(marked()).toBe(1);
     await key('Escape');
     expect(marked()).toBe(0);
-    await click(area('model'));
-    await send(area('risk')!, pointer('pointerover'));
+    await click(part('model'));
+    await send(part('analysis')!, pointer('pointerover'));
     expect(marked()).toBe(1);
-    await click(area('risk'));
+    await click(part('analysis'));
     expect(marked()).toBe(0);
-    await click(area('risk'));
+    await click(part('analysis'));
     await send(q('main')!, pointer('pointerdown'));
     expect(marked()).toBe(0);
-    await click(area('risk'));
+    await click(part('analysis'));
     await act(async () => { window.dispatchEvent(new Event('blur')); }); // a press in the page around an embedded frame
     expect(marked()).toBe(0);
     expect(document.querySelectorAll('[role="menubar"] .is-active').length).toBe(1);
@@ -172,53 +174,54 @@ describe('after a menu closed', () => {
 });
 
 describe('the rest of the keys', () => {
-  it('opens upwards on the last view, chooses with a click key, and Tab leaves the menu', async () => {
+  it('opens upwards on the last function, chooses with a click key, and Tab leaves the menu', async () => {
     await show();
-    await focus(area('results'));
-    await key('ArrowUp');
-    expect(document.activeElement).toBe(view('history'));
+    await focus(part('results'));
     await key('ArrowUp');
     expect(document.activeElement).toBe(view('reporting'));
+    await key('ArrowUp');
+    expect(document.activeElement).toBe(view('analytics'));
     await key('Tab');
     expect(openMenu()).toBeNull();
-    expect(document.activeElement).toBe(area('results'));
+    expect(document.activeElement).toBe(part('results'));
     await key(' ');
-    expect(document.activeElement).toBe(view('analytics'));
+    expect(document.activeElement).toBe(view('history'));
+    await key('ArrowDown');
     // Enter on a focused button is a click in the browser; the menu must not swallow the key.
     const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
     await send(view('analytics')!, enter);
     expect(enter.defaultPrevented).toBe(false);
     await click(view('analytics'));
     expect(tab()).toBe('Analytics');
-    expect(document.activeElement).toBe(area('results'));
+    expect(document.activeElement).toBe(part('results'));
   });
 });
 
 describe('what the bar says', () => {
   it('follows a jump from anywhere', async () => {
     await show({ start: 'Build' });
-    expect(area('model')?.textContent).toBe('Model: Build');
+    expect(part('model')?.textContent).toBe('Model: Build');
     await click(q('#jump'));
-    expect(area('model')?.textContent).toBe('Model');
-    expect(area('risk')?.textContent).toBe('Risk & Siting: Siting');
-    expect(area('risk')?.getAttribute('aria-current')).toBe('true');
+    expect(part('model')?.textContent).toBe('Model');
+    expect(part('renewables')?.textContent).toBe('Renewables: Siting');
+    expect(part('renewables')?.getAttribute('aria-current')).toBe('true');
     await click(q('[data-tour="nav-settings"]'));
     expect(q('[data-tour="nav-settings"]')?.getAttribute('aria-current')).toBe('page');
     expect(q('[role="menubar"] [aria-current]')).toBeNull();
   });
 
-  it('opens the only view of an area without a menu', async () => {
+  it('opens an external module from the menu of Tools', async () => {
     await show({ external: [{ manifest: { id: 'mine', label: 'Mine' }, files: {}, enabled: true, installedAt: '' }] });
-    expect(area('more')?.hasAttribute('aria-haspopup')).toBe(false);
-    await click(area('more'));
+    await click(part('tools'));
+    await click(view('mine'));
     expect(tab()).toBe('mine');
-    expect(openMenu()).toBeNull();
+    expect(part('tools')?.textContent).toBe('Tools: Mine');
   });
 
-  it('carries the badges on the area and in the menu', async () => {
+  it('carries the badges on the part and in the menu', async () => {
     await show({ validation: { valid: false, errors: ['a', 'b'], warnings: ['c'] } });
-    expect(area('results')?.querySelector('.nav-badge')?.textContent).toBe('3');
-    await click(area('results'));
+    expect(part('results')?.querySelector('.nav-badge')?.textContent).toBe('3');
+    await click(part('results'));
     expect(view('analytics')?.querySelector('.nav-badge')?.textContent).toBe('3');
     expect(q('[data-tour="nav-plugins"] .nav-badge')?.textContent).toBe('2');
   });
@@ -237,10 +240,10 @@ describe('pointing at a view', () => {
     expect(openMenu()).toBeNull();
   });
 
-  it('falls back to the area when the user closed the menu, and to nothing for an unknown view', async () => {
+  it('falls back to the part when the user closed the menu, and to nothing for an unknown view', async () => {
     await show({ point: 'nav-history' });
     await key('Escape');
-    expect(findTarget('[data-tour="nav-history"]')).toBe(area('results'));
+    expect(findTarget('[data-tour="nav-history"]')).toBe(part('results'));
     expect(findTarget('[data-tour="nav-nothing"]')).toBeNull();
   });
 });

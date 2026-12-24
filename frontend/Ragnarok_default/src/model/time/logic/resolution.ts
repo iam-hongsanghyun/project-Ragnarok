@@ -4,7 +4,7 @@
  *
  * Core no longer strides the snapshots at run time (the old `snapshotWeight` run option point-sampled every k-th
  * row). The resolution is a property of the WORKBOOK: its snapshots and their weightings. Changing it is the
- * Forge → Temporal transform (`POST /api/transform/temporal`, resample takes block means), which writes the reduced
+ * Model → Time → Temporal clustering transform (`POST /api/transform/temporal`, resample takes block means), which writes the reduced
  * snapshots, the weightings and the aggregated series into the workbook. Setting the weightings from the timestamp
  * spacing is the other visible action (`POST /api/model/set-weightings-from-spacing`).
  */
@@ -68,5 +68,5 @@ export function resampleOffset(hours: number): string {
 export function strideNotice(snapshotWeight: number | null | undefined): string | null {
   const w = Number(snapshotWeight);
   if (!Number.isFinite(w) || w <= 1) return null;
-  return `This preset asked for every ${w}th snapshot. A run-time stride no longer exists: use Resample ${w}h (Run → Resolution, or Forge → Temporal) to write that resolution into the workbook.`;
+  return `This preset asked for every ${w}th snapshot. A run-time stride no longer exists: use Resample ${w}h (Run → Resolution, or Model → Time → Temporal clustering) to write that resolution into the workbook.`;
 }

@@ -77,7 +77,7 @@ export function useModelLoad({
     // A load replaces the working model: nothing before it may be undone.
     clearHistory();
     userLoadedRef.current = true;
-    // The browser's settings are about to become this project's (features/core/settings/logic): stop writing them until adopted.
+    // The browser's settings are about to become this project's (app/project_settings/logic): stop writing them until adopted.
     disarmAppStateCapture();
     // The backend session is the source of truth for the working model. Every
     // load path funnels through here, so mirror the model into the session once

@@ -29,7 +29,7 @@ export interface WindowSectionProps {
   snapshotTimestamps: string[];
   /** The workbook's own resolution: the weighting of its snapshots and their timestamp spacing. */
   resolution?: WorkbookResolution;
-  /** Resample the working workbook to `hours` (Forge → Temporal, written into the workbook). */
+  /** Resample the working workbook to `hours` (Model → Time → Temporal clustering, written into the workbook). */
   onApplyResolution?: (hours: number) => Promise<void> | void;
   /** Fill the snapshot weightings from the timestamp spacing (a visible action). */
   onSetWeightingsFromSpacing?: () => Promise<void> | void;
@@ -163,7 +163,7 @@ function ResolutionRow(props: WindowSectionProps) {
             key={n}
             disabled={busy || !props.onApplyResolution}
             className={`tb-btn sg-solver-btn${res && res.weightingHours === n ? '' : ' tb-btn--muted'}`}
-            title={`Resample the workbook to ${n}h: block-mean series, weights ${n}, written into the workbook (Forge → Temporal)`}
+            title={`Resample the workbook to ${n}h: block-mean series, weights ${n}, written into the workbook (Model → Time → Temporal clustering)`}
             onClick={() => void run(() => props.onApplyResolution?.(n))}
           >
             {n}h

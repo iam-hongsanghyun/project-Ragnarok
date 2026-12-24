@@ -95,7 +95,7 @@ function get<T>(key: string): Promise<T | null> {
 
 
 /** localStorage key of the live run controls. In localStorage (not IndexedDB) so they travel with the
- *  project like every other setting (features/core/settings/logic). */
+ *  project like every other setting (app/project_settings/logic). */
 export const CONTROLS_STORAGE_KEY = 'ragnarok:session:controls';
 
 /** Persist the lightweight run controls. Best-effort. */

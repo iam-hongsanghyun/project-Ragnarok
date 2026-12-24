@@ -7,13 +7,15 @@
  * persisted keys, and the top-bar chip resolves where to go with `resumeTarget`.
  */
 import React, { useState } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { TrainingView } from './TrainingView';
 import { button, click, mount, type Mounted } from 'app/testing/dom';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { TUTORIALS, modulesWithSteps, resumeTarget } from 'training/logic/catalog';
 import { emptyProgress } from 'training/logic/progress';
 import type { TutorialProgress } from 'training/logic/types';
+
+jest.mock('app/charts/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
 
 const course = TUTORIALS[0];
 const modules = modulesWithSteps(course);

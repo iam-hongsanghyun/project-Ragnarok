@@ -140,7 +140,7 @@ def test_no_sampling_keeps_the_workbook_weights_and_a_stride_is_refused() -> Non
         assert float(n.snapshot_weightings[col].iloc[0]) == pytest.approx(1.0)
     with pytest.raises(HTTPException) as err:
         build_network(_model(48), SCENARIO, {"snapshotCount": 48, "snapshotWeight": 4})
-    assert err.value.status_code == 400 and "Forge -> Temporal" in str(err.value.detail)
+    assert err.value.status_code == 400 and "Model -> Time -> Temporal clustering" in str(err.value.detail)
     build_network(_model(48), SCENARIO, {"snapshotWeight": 1})  # 1 is the only value and stays accepted
 
 

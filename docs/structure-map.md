@@ -188,12 +188,30 @@ The area register in `mcp/catalogue.py` can then follow the same parts; its orde
 One entry for each part, in this order: **Model, Network, Generation, Renewables, Storage, Demand, Market, Policy, Structure, Run, Results,
 Analysis**; then **Tools**; at the right **Training, Plugins, Settings**. The entries below a part are its sub-functions.
 
-Source of the entries: each view and each section states `part` and `function` itself, next to its component, as views already do
-(`shell/tabs/coreViews.tsx`, the `manifest.tsx` files). `shell/tabs/areas.ts` holds the order of the parts and nothing else. A test compares the
-stated parts with the folders, so the menu and the folders cannot differ.
+Done with item 10. Every function folder of the screen has a `menu.tsx` that states its entry: name, hint, icon and items. An item is a whole view
+or a section. `app/shell/tabs/registry.ts` lists the menus, `parts.ts` holds the order and the names of the parts and nothing else.
+`registry.menu.test.ts` compares the list with the folders in both directions, so the menu and the folders cannot differ.
+`app/shell/FunctionPage.tsx` draws a function: its items beside the open one, or above it when one of them is a whole view.
 
-External modules name one of the areas `model`, `setup`, `results`, `risk` in `tabmodule.json`. These words must still work:
-`setup` goes to Structure, `risk` to Analysis, any other word to Tools (today: More).
+Old tabs and old section keys are known by one file, `app/shell/tabs/savedPlace.ts`: it is asked for every tab that comes from a saved project, a
+link, an embedding host or an agent. `savedPlace.test.ts` goes through all 46 sections and all old tabs.
+
+External modules name a part in `tabmodule.json`. The old words still work: `setup` goes to Structure, `risk` to Analysis, any unknown word to Tools.
+
+Functions without an old view or section of their own, and what they show:
+
+| Function | Shows |
+|---|---|
+| Model / Files | the file toolbar, which the Editor also keeps |
+| Model / Check | Clean placeholder bounds. The findings stay where they were: Tools / Data and Forge, and Validation in Analytics |
+| Generation / Outages | Relax maintenance, before in the Solver section |
+| Market / Rules, Companies, Contracts; Policy / Support | the cards of the Actor market about them; the stage tabs name them with a button |
+| Demand / Flexible | the value of flexible demand, before in Procurement strategy |
+| Run / Queue | the queue, before a tab of History, and the solver settings |
+| Tools / Master model | opens the dialog; the button in the top bar stays |
+
+Still open, for the sessions of items 5 to 8: Composites and Retirement show every asset under each part, because neither can filter yet. A filtered screen
+replaces the item in the `menu.tsx` of the part. Outages of lines, storage and renewables, and expansion of plants, have no screen, so they have no folder and no entry.
 
 ### Views
 
@@ -202,24 +220,38 @@ External modules name one of the areas `model`, `setup`, `results`, `risk` in `t
 | `Data` | Model | Tools / Data |
 | `Build` | Model | Model / Build |
 | `Model` | Model | Model / Editor |
-| `Composites` | Model | opened from Generation / Plants, Storage / Plants, Demand / P2X, each showing its own types |
-| `Forge` | Model | Tools / Forge; its network tools go to Network / Reduction and Line rating, Model / Time, Model / Build |
-| `Market` (Market & Policy) | Setup | ends as a view; the id opens Market |
+| `Composites` | Model | Generation / Plants, Storage / Plants, Demand / Power-to-X; the same view under three tab ids, not filtered yet |
+| `Forge` | Model | Tools / Forge keeps Round, Adjust values and Capacity target; the other 15 tools are below |
+| `Market` (Market & Policy) | Setup | ended as a view; the id opens the section that was open, else Market / Fuel |
 | `ControlPanel` | Setup | Policy / Constraints |
 | `Chain` | Setup | Structure / Stages |
 | `MarketSim` (Actor market) | Setup | Structure / Stages; its rule, contract, ledger and policy cards are shown by Market and Policy |
 | `Analytics` | Results | Results / Analytics |
-| `PostAnalysis` | Results | ends as a view; the id opens Analysis |
+| `PostAnalysis` | Results | ended as a view; the id opens the section that was open, else Analysis / Company |
 | `Reporting` | Results | Results / Reporting |
-| `History` | Results | Results / History |
+| `History` | Results | Results / History; its Queue is Run / Queue |
 | `PhysicalRisk` | Risk & Siting | Analysis / Climate risk |
 | `Siting` | Risk & Siting | Renewables / Siting |
 | `Training`, `Plugins`, `Settings` | right of the bar | the same |
 
-### Sections of `SettingsView.tsx`
+Tools of the Forge (`tools/forge/operations.ts`, `MOVED_TOOLS`):
 
-Settings, Market & Policy and Post-analysis are one component, `features/core/settings/SettingsView.tsx`, cut three ways by groups
-(lines 156-222). All 46 sections and their new places:
+| Tools | New place |
+|---|---|
+| Snap to nearest bus, Merge another network | Model / Build |
+| Marginal cost curve | Model / Editor |
+| Retarget snapshot window, Temporal clustering, Write sample | Model / Time |
+| Clean placeholder bounds | Model / Check |
+| Reduce / cluster network, Slice window / buses | Network / Reduction |
+| Seasonal line ratings | Network / Line rating |
+| Attach renewable profiles | Renewables / Siting |
+| Attach hydro inflow | Storage / Plants |
+| Forecast to future year, Driver-based demand forecast | Demand / Forecast |
+| EV fleet demand | Demand / EV |
+
+### Sections of the old Settings
+
+Settings, Market & Policy and Post-analysis were one component cut three ways by groups. All 46 sections and where they are now:
 
 | Section id | Label | Today | New place |
 |---|---|---|---|
@@ -253,7 +285,7 @@ Settings, Market & Policy and Post-analysis are one component, `features/core/se
 | `pollutants` | SOx, NOx and dust | Policy | Policy / Carbon |
 | `annualBudgets` | Annual budgets | Policy | Policy / Limits |
 | `constraints` | Standard Constraints | Policy | Policy / Constraints |
-| `constraintsAdvanced` | Advanced Constraints | Policy | Policy / Constraints; its carrier growth table goes to the Expansion folders |
+| `constraintsAdvanced` | Advanced Constraints | Policy | Policy / Constraints; its carrier growth table is still in it and goes to the Expansion folders with item 6 |
 | `fuelContracts` | Fuel contracts | Market | Market / Fuel |
 | `assetSwap` | Asset swap (repowering) | Market | Analysis / Company |
 | `ess` | ESS business case | Market | Analysis / Company |
@@ -270,12 +302,10 @@ Settings, Market & Policy and Post-analysis are one component, `features/core/se
 | `modules` | External modules | App | Plugins |
 | `sessions` | Sessions | App | Settings |
 
-Analysis holds sections that are stated **before** a run although their part "needs a finished run" (`outageMc`, `elcc`,
-`convergence`, `merchant`, `assetSwap`, `ess`, `lmpDecomposition`, ...). They ask for a study to be run together with the next solve. The section must
-say so, or users will look for a result there first.
+Studies that are stated **before** a run and carried out by it (`outageMc`, `elcc`, `convergence`, `merchant`, ...) say so at the top of their section.
 
-What must keep working: the stored keys `ui:settings-section`, `ui:market-section`, `ui:analysis-section`; the attribute `data-settings-section`,
-which the tours and the list of setting problems use; and a jump to any section from any view (`navigate`, used by Decisions).
+The keys `ui:settings-section`, `ui:market-section` and `ui:analysis-section` are still read; the open item of a function is kept in `ui:menu:<part>/<function>`.
+The attribute `data-settings-section` stays on the buttons of the items, for the tours and the list of setting problems.
 
 ## 4. Work that is more than a move
 
@@ -306,8 +336,7 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 - [ ] **7. One retirement calculation** ([4.3](#43-retirement)). Needs an answer about `fom_cost` first. *Beside: 5, 8, 10.*
 - [ ] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). *Beside: 5, 6, 7, 10.*
 - [ ] **9. Limits over a period** ([4.5](#45-limits-over-a-period)). *Beside: 5, 8, 10.*
-- [ ] **10. The screen: menu from the parts, `SettingsView` cut** ([section 3](#3-the-menu-bar)). Files: `SettingsView.tsx`, `shell/tabs/*`, `postAnalysisManifest.tsx`, the tours in
-  `training/tour/steps.ts`. *Beside: server work of 5 to 9, not their screens.*
+- [x] **10. The screen: menu from the parts, `SettingsView` cut** ([section 3](#3-the-menu-bar)).
 - [ ] **11. Cut the imports from `app/` into the parts**, server 39 and screen 66 ([below](#imports-that-point-the-wrong-way)); then a test that forbids both. *Last; most disappear with 5 to 8.*
 - [ ] **12. Rewrite the guides**: `module-map.md`, `module.md`, `plugin.md`, `mcp-coverage.md`, the agent files. *Beside: 11.*
 
@@ -554,7 +583,7 @@ The pick is what the table says.
 | 1 | **Where the parts are** | (a) `backend/<part>/`, `src/<part>/`; (b) `backend/app/<part>/`, `src/features/<part>/` | (a). With (b) the agreed `app/` would be `backend/app/app/`. (a) costs a new start rule for `.env` and pandas (item 1) |
 | 2 | **`control_panel`**: rules that ignore values such as ramp limits or minimum up time | `policy/constraints/`; `structure/horizon/` | `policy/constraints/`: it is about which constraints hold. But it is no policy |
 | 3 | **MGA** (near-optimal alternatives) | `structure/horizon/`; `analysis/` | screen in `structure/horizon/`, calculation in the engine. The tree has no good place: it is a way of solving, not a horizon |
-| 4 | **The Actor market tab** | whole in Structure / Stages; cut over Market, Policy, Structure | files are cut by function, the tab stays whole until item 10 |
+| 4 | **The Actor market tab** | whole in Structure / Stages; cut over Market, Policy, Structure | cut: stages and runs in Structure / Stages, the cards about rules, companies, contracts and policies at their function |
 | 5 | **The loops of rolling, multi-year, sampling and day-ahead** (`pypsa/rolling.py`, `pathway.py`, `sampling.py`, `day_ahead*.py`) | `run/engine/`; `structure/` | engine: it calls them, and may not import a part |
 | 6 | **`market_dispatch/price.py`, `rules.py`, `settings.py`** | `structure/stages/`; `market/rules/` | stages: they read the fleet of one solved day. The price rule itself is market design |
 | 7 | **`market_baseline/line_answer.py`** (which lines are built) | `structure/stages/`; `network/expansion/` | stages: it is the LT step of the market simulation |

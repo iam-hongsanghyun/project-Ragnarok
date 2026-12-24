@@ -29,7 +29,7 @@ register_backend(PypsaBackend())
 #: run of it stops with this text. It is never switched to another engine without the user.
 REMOVED_ENGINES: dict[str, str] = {
     "mago": "This project is set to run on the engine 'mago', which is no longer part of Ragnarok. "
-            "To run it with PyPSA (least-cost dispatch, so other results), set the engine to PyPSA: Settings > Solver, "
+            "To run it with PyPSA (least-cost dispatch, so other results), set the engine to PyPSA: Run > Queue > Solver, "
             "or the run setting backend = pypsa.",
 }
 

@@ -104,8 +104,8 @@ export const MODULE_9_DECISION: TutorialStep[] = [
     id: 'm9-scenarios',
     section: SECTION,
     title: 'Scenarios — running the experiment set deliberately',
-    tab: 'Settings',
-    where: 'Settings → Scenarios',
+    tab: 'run/scenarios',
+    where: 'Run → Scenarios → Scenarios',
     concept: [
       'So far every sensitivity in this course has been run by hand: change a setting, run, note the '
       + 'number, change it back. That works for one or two and falls apart at a dozen — you lose track '
@@ -124,7 +124,7 @@ export const MODULE_9_DECISION: TutorialStep[] = [
       + 'is a selection effect.',
     ],
     explain: [
-      'Settings → Scenarios. Whatever settings the app currently holds can be saved as a named scenario '
+      'Run → Scenarios → Scenarios. Whatever settings the app currently holds can be saved as a named scenario '
       + 'with "Add as Scenario" — from here or from the Run console.',
 
       'Build a small set that covers what this course has found to matter: a central case, a low and a '
@@ -140,8 +140,9 @@ export const MODULE_9_DECISION: TutorialStep[] = [
     ],
     spotlights: [
       {
-        selector: '[data-tour="nav-settings"]',
+        selector: '[data-settings-section="scenarios"]',
         title: 'Scenarios',
+        tab: 'run/scenarios',
         note: 'The scenario difference table and the batch runner. The table shows only the settings that '
           + 'differ between scenarios, which is how you check that an experiment varies what you intended '
           + 'and nothing else.',
@@ -417,7 +418,7 @@ export const MODULE_9_DECISION: TutorialStep[] = [
       {
         selector: '[data-tour="areas"]',
         title: 'What the course never used',
-        note: 'Physical Risk, Siting, Post-analysis and most of Data have gone untouched for nine '
+        note: 'Climate risk, Siting, Company, Bidding, Contracts and most of Data have gone untouched for nine '
           + 'modules. Each is a class of question this model has not asked — which is a useful, concrete '
           + 'way to see the boundary of what you have built.',
       },
@@ -471,15 +472,16 @@ export const MODULE_9_DECISION: TutorialStep[] = [
       + 'assumption list. The purpose of the annex is that someone could reproduce you, and that is not '
       + 'the same audience or the same document.',
 
-      'Ragnarok\'s Post-analysis view is worth knowing about here: it holds workflows that turn a solved '
+      'Ragnarok\'s Analysis menu is worth knowing about here: it holds workflows that turn a solved '
       + 'model into financial questions — NPV, payback, ownership, PPA valuation — which is the language '
       + 'most decisions are actually made in. This course has not used it, and for a study that ends in '
       + 'an investment decision it is where the last mile happens.',
     ],
     spotlights: [
       {
-        selector: '[data-tour="nav-postanalysis"]',
+        selector: '[data-settings-section="decisions"]',
         title: 'The last mile',
+        tab: 'analysis/company',
         note: 'Decisions framed as money questions — NPV, payback, ownership, PPA valuation — computed '
           + 'from a solved model without re-solving. Unused by this course, and where a study aimed at an '
           + 'investment committee would finish.',
@@ -534,7 +536,7 @@ export const MODULE_9_DECISION: TutorialStep[] = [
       + 'a single question? Where the answer is no, that gap is what your documentation is missing.',
 
       'Two gaps are almost always the same ones. First, settings that live outside the workbook — the '
-      + 'discount rate is in Project defaults and the carbon price in Market & Policy, and neither is in '
+      + 'discount rate is in Project defaults and the carbon price in the Policy menu, and neither is in '
       + 'the exported model. Second, the sequence: which runs were done in which order and which one the '
       + 'headline came from.',
 
@@ -549,10 +551,11 @@ export const MODULE_9_DECISION: TutorialStep[] = [
           + 'workbook.',
       },
       {
-        selector: '[data-tour="nav-settings"]',
+        selector: '[data-settings-section="projectDefaults"]',
         title: 'The settings that travel separately',
-        note: 'The discount rate is in Project defaults; the carbon price and constraints are in Market & '
-          + 'Policy. None of them is in the exported workbook, which is the commonest reproducibility gap '
+        tab: 'Settings',
+        note: 'The discount rate is in Project defaults; the carbon price and constraints are in the '
+          + 'Policy menu. None of them is in the exported workbook, which is the commonest reproducibility gap '
           + 'in this tool.',
       },
     ],
@@ -684,8 +687,8 @@ export const MODULE_9_DECISION: TutorialStep[] = [
       {
         selector: '[data-tour="areas"]',
         title: 'What is left',
-        note: 'Physical Risk, Siting, Post-analysis, and most of Settings\' study modes. Nine modules in, '
-          + 'each of those is now a section you could read and use rather than a mystery.',
+        note: 'Climate risk, Siting, and most of the studies under Structure, Network and Analysis. Nine modules in, '
+          + 'each of those is now a page you could read and use rather than a mystery.',
       },
       {
         selector: '[data-tour="nav-data"]',

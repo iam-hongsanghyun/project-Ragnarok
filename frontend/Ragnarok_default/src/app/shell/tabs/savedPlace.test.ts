@@ -1,0 +1,100 @@
+/** Projects, links and hosts keep the tab ids and section ids of the old menu: each still opens what it named. */
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { isView } from './types';
+import { FUNCTIONS, functionOfTab, placeOf } from './registry';
+import { isKnownTab, NAVIGABLE_TABS, placeOfFunction, savedPlace } from './savedPlace';
+
+jest.mock('app/charts/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
+
+beforeEach(() => window.localStorage.clear());
+const keep = (key: string, value: unknown) => window.localStorage.setItem(key, JSON.stringify(value));
+
+/** The sections of the old Settings, Market & Policy and Post-analysis, with the function that shows each today. */
+const SETTINGS: Record<string, string> = {
+  scenarios: 'run/scenarios', window: 'structure/horizon', planning: 'structure/horizon', rolling: 'structure/horizon', dayAhead: 'structure/day_ahead',
+  retirement: 'generation/retirement', capacityMarket: 'market/capacity', demandResponse: 'demand/flexible', evFleets: 'demand/ev',
+  stochastic: 'structure/horizon', sclopf: 'network/security', riskTwoStage: 'structure/horizon', iterativeExpansion: 'network/expansion', cofiring: 'generation/plants',
+  reserve: 'market/reserves', outageMc: 'analysis/reliability', correlatedSampling: 'analysis/reliability', ramp: 'generation/plants', elcc: 'analysis/reliability',
+  convergence: 'analysis/reliability', lmpDecomposition: 'analysis/prices', powerflow: 'network/security', marketsim: 'market/rules', contingency: 'network/security',
+  mga: 'structure/horizon', solver: 'run/queue', modules: 'plugins',
+  apiKeys: 'settings', appearance: 'settings', projectDefaults: 'settings', limits: 'settings', sessions: 'settings',
+};
+const MARKET: Record<string, string> = {
+  carbon: 'policy/carbon', pollutants: 'policy/carbon', fuelContracts: 'market/fuel', annualBudgets: 'policy/limits', constraints: 'policy/constraints', constraintsAdvanced: 'policy/constraints',
+};
+const ANALYSIS: Record<string, string> = {
+  decisions: 'analysis/company', procurement: 'analysis/contracts', company: 'analysis/company', merchant: 'analysis/bidding', bidding: 'analysis/bidding', ppa: 'analysis/contracts',
+  assetSwap: 'analysis/company', ess: 'analysis/company',
+};
+
+describe('the 46 old sections', () => {
+  it('are all here', () => expect(Object.keys({ ...SETTINGS, ...MARKET, ...ANALYSIS })).toHaveLength(46));
+
+  const opens = (tab: string, key: string, sections: Record<string, string>) => it(`a project saved on ${tab} opens the section that was open`, () => {
+    for (const [id, fnId] of Object.entries(sections)) {
+      window.localStorage.clear();
+      keep(key, id);
+      const place = savedPlace(tab);
+      for (const [k, v] of place.set) keep(k, v);
+      expect([id, functionOfTab(place.tab)?.id]).toEqual([id, fnId]);
+      // The page draws the item the function keeps as its open one.
+      const { fn, item } = placeOf(id, fnId)!;
+      expect(isView(item)).toBe(false);
+      expect(JSON.parse(window.localStorage.getItem(fn.storageKey ?? `ui:menu:${fn.id}`) ?? 'null')).toBe(id);
+    }
+  });
+  opens('Settings', 'ui:settings-section', SETTINGS);
+  opens('Market', 'ui:market-section', MARKET);
+  opens('PostAnalysis', 'ui:analysis-section', ANALYSIS);
+});
+
+describe('the old tabs', () => {
+  it.each([
+    ['Data', 'tools/data'], ['Build', 'model/build'], ['Model', 'model/editor'], ['Composites', 'generation/plants'], ['Forge', 'tools/forge'],
+    ['Market', 'market/fuel'], ['ControlPanel', 'policy/constraints'], ['Chain', 'structure/stages'], ['MarketSim', 'structure/stages'],
+    ['Analytics', 'results/analytics'], ['PostAnalysis', 'analysis/company'], ['Reporting', 'results/reporting'], ['History', 'results/history'],
+    ['PhysicalRisk', 'analysis/climate_risk'], ['Siting', 'renewables/siting'], ['Training', 'training'], ['Plugins', 'plugins'], ['Settings', 'settings'],
+    ['P2X', 'demand/p2x'], ['Screening', 'renewables/siting'],
+  ])('%s opens %s, in any case', (tab, fn) => {
+    for (const typed of [tab, tab.toLowerCase()]) {
+      const place = savedPlace(typed);
+      expect(functionOfTab(place.tab)?.id).toBe(fn);
+      expect(isKnownTab(place.tab)).toBe(true);
+    }
+    expect(NAVIGABLE_TABS).toContain(tab);
+  });
+
+  it('follow a tool, a list or a screen that left them, once', () => {
+    const goes = (tab: string, key: string, value: string, fn: string, item: string) => {
+      window.localStorage.clear();
+      keep(key, value);
+      const place = savedPlace(tab);
+      expect(functionOfTab(place.tab)?.id).toBe(fn);
+      expect(place.set[0]).toEqual([`ui:menu:${fn}`, item]);
+      for (const [k, v] of place.set) keep(k, v);
+      expect(savedPlace(tab)).toEqual({ tab, set: [] });
+    };
+    goes('Forge', 'ui:forge-operation', 'forecast', 'demand/forecast', 'forge:forecast');
+    goes('History', 'ui:history-subtab', 'Queue', 'run/queue', 'queue');
+    goes('MarketSim', 'ui:market:tab', 'policies', 'policy/support', 'actorPolicies');
+    goes('Settings', 'ui:settings-section', 'solver', 'run/queue', 'solver');
+  });
+
+  it('stay where they are when their open part did not move, and leave an unknown id alone', () => {
+    keep('ui:forge-operation', 'adjust');
+    keep('ui:settings-section', 'limits');
+    expect(savedPlace('Forge')).toEqual({ tab: 'Forge', set: [] });
+    expect(savedPlace('Settings')).toEqual({ tab: 'Settings', set: [] });
+    expect(savedPlace('someModule')).toEqual({ tab: 'someModule', set: [] });
+  });
+});
+
+it('a menu entry opens the item that was open last, and one of the present tabs always', () => {
+  keep('ui:menu:policy/carbon', 'pollutants');
+  expect(placeOfFunction('policy/carbon')?.tab).toBe('policy/carbon');
+  keep('ui:menu:generation/plants', 'ramp');
+  expect(placeOfFunction('generation/plants')?.tab).toBe('generation/plants');
+  keep('ui:menu:generation/plants', 'gone');
+  expect(placeOfFunction('generation/plants')?.tab).toBe('Composites');
+  for (const f of FUNCTIONS) if (f.items.length > 0) expect(savedPlace(placeOfFunction(f.id)!.tab).tab).toBe(placeOfFunction(f.id)!.tab);
+});

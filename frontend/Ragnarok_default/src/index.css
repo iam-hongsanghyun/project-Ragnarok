@@ -278,7 +278,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .tab-nav,
@@ -7023,6 +7024,25 @@ th:hover .col-delete-btn {
   background: var(--surface);
 }
 
+/* The page of a function (app/shell/FunctionPage.tsx): its items above the open one, or beside it in .settings-view. */
+.function-page,
+.function-page-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+.function-page-main { overflow: hidden; }
+.function-page-items {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  padding: 3px 12px;
+}
+.function-page-items .subnav-btn { padding: 4px 12px; }
+
 /* Settings → External modules. */
 .settings-modules-list {
   display: flex;
@@ -7072,8 +7092,10 @@ th:hover .col-delete-btn {
   display: flex;
   align-items: center;
   gap: 2px;
-  flex-shrink: 0;
+  min-width: 0;
 }
+/* In a window too narrow for all parts in one row, they go on in the next one. */
+.menubar-row { flex-wrap: wrap; }
 
 .nav-entry {
   display: inline-flex;
@@ -7214,8 +7236,9 @@ th:hover .col-delete-btn {
 
 /* The top bar in a narrow window: details go first, then names become icons; the areas always keep their names.
    Stays below the rules it changes. */
-@media (max-width: 1100px) {
+@media (max-width: 1700px) {
   .topbar-run-meta { display: none; }
+  .nav-entry { padding: 0 7px; }
   .nav-entry--single .nav-entry-name { display: none; }
   .nav-entry--single .nav-entry-icon { display: inline-flex; }
   .nav-entry--single { padding: 0 6px; }
@@ -7223,7 +7246,6 @@ th:hover .col-delete-btn {
 @media (max-width: 860px) {
   .topbar { gap: 6px; }
   .topbar-brand-name { display: none; }
-  .nav-entry { padding: 0 7px; }
   .tour-button-long { display: none; }
   .tour-button-short { display: inline; }
 }

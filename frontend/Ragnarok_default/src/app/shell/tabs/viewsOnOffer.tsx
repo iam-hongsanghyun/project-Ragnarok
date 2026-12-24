@@ -1,10 +1,29 @@
-/** The views a workspace shows: core, the built-in modules, and the external modules switched on. */
+/** The menu bar as a workspace shows it: the functions of every part, and the external modules that are switched on. */
 import React from 'react';
+import type { WorkspaceTab } from 'app/types';
 import { lineIcon } from 'app/components/lineIcon';
-import { areaOfManifest, type ViewEntry } from './areas';
-import { CORE_VIEWS } from './coreViews';
+import { partOfManifest, PARTS, RIGHT_PARTS, type PartId } from './parts';
 import type { ExternalTabModule } from './external/types';
-import { TAB_MODULES } from './registry';
+import { FUNCTIONS, tabsOf } from './registry';
+import type { FunctionMenu } from './types';
+
+/** One entry of a menu. */
+export interface ViewEntry {
+  /** The function (`policy/carbon`), or the id of an external module. */
+  id: string;
+  label: string;
+  hint: string;
+  icon: React.ReactNode;
+  /** Every tab that belongs to the entry; empty for one that opens a dialog. */
+  tabs: WorkspaceTab[];
+  action?: FunctionMenu['action'];
+}
+export interface Part { id: PartId; label: string; views: ViewEntry[] }
+export interface ViewGroups {
+  parts: Part[];
+  /** The entries at the right of the bar. */
+  single: ViewEntry[];
+}
 
 // Shared by all external modules (their code carries no icon): a hexagonal node, a unit that docks into the app.
 const EXTERNAL_ICON = lineIcon(<>
@@ -12,14 +31,21 @@ const EXTERNAL_ICON = lineIcon(<>
   <circle cx="10" cy="9.8" r="1.7" />
 </>);
 
-export function viewsOnOffer(external: readonly ExternalTabModule[]): ViewEntry[] {
-  return [
-    ...CORE_VIEWS,
-    ...TAB_MODULES.map((m) => ({
-      id: m.id, label: m.label, hint: m.hint, icon: m.icon, order: m.order, place: m.area,
+const entryOf = (f: FunctionMenu): ViewEntry => ({ id: f.id, label: f.label, hint: f.hint, icon: f.icon, tabs: tabsOf(f), action: f.action });
+
+/** The functions of a part come in the order of the registry, then its external modules by the order they state. */
+export function viewsOnOffer(external: readonly ExternalTabModule[]): ViewGroups {
+  const modules = external.filter((m) => m.enabled).map((m) => m.manifest).sort((a, b) => (a.order ?? 200) - (b.order ?? 200));
+  return {
+    parts: PARTS.map(({ id, label }) => ({
+      id,
+      label,
+      views: [
+        ...FUNCTIONS.filter((f) => f.id.startsWith(`${id}/`)).map(entryOf),
+        ...modules.filter((m) => partOfManifest(m.area) === id)
+          .map((m) => ({ id: m.id, label: m.label, hint: m.hint ?? m.label, icon: EXTERNAL_ICON, tabs: [m.id] })),
+      ],
     })),
-    ...external.filter((m) => m.enabled).map(({ manifest: m }) => ({
-      id: m.id, label: m.label, hint: m.hint ?? m.label, icon: EXTERNAL_ICON, order: m.order ?? 200, place: areaOfManifest(m.area),
-    })),
-  ];
+    single: RIGHT_PARTS.flatMap((id) => FUNCTIONS.filter((f) => f.id === id).map(entryOf)),
+  };
 }

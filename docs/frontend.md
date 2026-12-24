@@ -456,28 +456,33 @@ in place. Used by both `BuildView` and `ModelView` for per-sheet CSV imports.
 
 ### 3.1 The top bar menus
 
-**File:** `app/shell/MenuBar.tsx`, with `app/shell/PopupMenu.tsx` and the rules in `app/shell/tabs/areas.ts`
+**File:** `app/shell/MenuBar.tsx`, with `app/shell/PopupMenu.tsx`, `app/shell/FunctionPage.tsx` and `app/shell/tabs/`
 
-The views are grouped into four areas, each a menu in the top bar: Model (Data, Build, Model, Composites, Forge),
-Setup (Market & Policy, Control Panel, Chain), Results (Analytics, Post-analysis, Reporting, History) and Risk &
-Siting (Physical Risk, Siting). Training, Plugins and Settings have an entry of their own at the right.
+The menu bar is the folder tree of `src`: one menu for each part (`tabs/parts.ts`: order and names), one entry for each function folder
+of the part. Training, Plugins and Settings have an entry of their own at the right.
 
-- A view names its place itself: core views in `app/shell/tabs/coreViews.tsx`, module tabs with `area` in their manifest
-  (`bar` = an entry of its own), external modules with `area` in `tabmodule.json`. An external module without a known
-  area goes to **More**, which exists only then.
-- An area whose views are all switched off is not shown. An area with one view opens it without a menu.
-- The open view stands beside the name of its area (`Model: Forge`) and is marked in the menu.
-- `useViews` holds only the open view (`tab`). Which menu is open is known only inside `AreaMenus`, and the menu is drawn
+- A function states its entry itself, in the `menu.tsx` of its folder: name, hint, icon and its items. An item is a whole view (`tab`,
+  drawn by `App`) or a section (`render`). `tabs/registry.ts` lists the menus; `registry.menu.test.ts` compares it with the folders both ways.
+  A new function needs its folder, a `menu.tsx` and one line in the registry.
+- `FunctionPage` draws a function: its items beside the open one, or above it when one of them is a whole view. A function that is one
+  whole view has no list. The open item is a project key, `ui:menu:<part>/<function>`.
+- `useViews`: `openItem(id)` opens a section or view wherever it is, `openFunction(id)` a menu entry. No caller needs to know the tab.
+- `tabs/savedPlace.ts` is the only file that knows the old tabs and section keys (`Market`, `PostAnalysis`, `ui:settings-section`, ...). It
+  is asked for every tab that comes from outside: a saved project, `?view=`, an embedding host, an agent. `savedPlace.test.ts` lists all of them.
+- External modules name a part as `area` in `tabmodule.json`; `setup` is Structure, `risk` is Analysis, anything else is Tools.
+- The open function stands beside the name of its part (`Policy: Carbon`) and is marked in the menu.
+- `useViews` holds only the open view (`tab`). Which menu is open is known only inside `PartMenus`, and the menu is drawn
   at the end of the page (`position: fixed`, `--z-popover`), so the content neither moves nor renders again.
 - Keys follow the menu-bar pattern: one tab stop, arrows, Home / End, first letter, Enter, Escape. The mouse moves an
-  open menu to the neighbour area; touch opens and closes by tap.
+  open menu to the neighbour part; touch opens and closes by tap.
 - Badges: the last validation on Analytics and on Results, the number of plug-ins on Plugins.
-- `data-tour="nav-<view>"` names the entry of a view, `area-<area>` that of an area. While a tour step or a walkthrough
-  stop points at a view (`usePointAtView`), the menu that holds it stays open.
+- `data-tour="nav-<view>"` names the entry of a function by its first tab (`nav-history`, `nav-policy-carbon`), `area-<part>` that of a part.
+  While a tour step or a walkthrough stop points at an entry (`usePointAtView`), the menu that holds it stays open.
+  `data-settings-section="<item>"` names an item on the page of its function.
 - `FileMenu` is the file name with Clear and Clear cache below it.
 - In a narrow window the status text shortens first, then the file name; Training, Plugins and Settings become icons
-  and the tour button reads "Tour". What still does not fit goes to a second row, never over the areas.
-  The areas keep their names.
+  and the tour button reads "Tour". What still does not fit goes to a second row, never over the menus.
+  The menus keep their names.
 
 ### 3.2 ResizablePanels
 
@@ -540,7 +545,7 @@ reset the model.
 | `currencySymbol` | `string` | For CAPEX / cost columns |
 | `dateFormat` | `DateFormat` | For snapshot parsing |
 | `onOpenRunSetup` | `() => void \| undefined` | Open the run dialog |
-| `onOpenConstraintsWorkspace` | `() => void \| undefined` | The Constraints step's button: App routes it to Market & Policy, Standard Constraints (`handleSettingsNavigate('constraints')`); the step itself is a read-only summary |
+| `onOpenConstraintsWorkspace` | `() => void \| undefined` | The Constraints step's button: App opens Policy, Constraints (`openItem('constraints')`); the step itself is a read-only summary |
 | `onSessionSync` | `() => Promise<void> \| undefined` | Push the working model to the session (the time-units preview is computed by the server from the session); absent = no Time units button |
 
 **Time units drawer.** On the Generators, Links and Processes steps (`TIME_UNIT_SHEETS`) a **Time units (n)** button in the

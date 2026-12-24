@@ -1,6 +1,6 @@
 /**
- * MarketSimView: the Actor market tab. The first screen sets up a run, checks its inputs, starts it and lists the runs; Policies and each stage that is
- * not off have a tab of their own (`cards.ts`). Settings are a project setting (`MARKET_SETTINGS_KEY`); a run works in its own process on the server.
+ * MarketSimView: the Actor market tab. The first screen sets up a run, checks its inputs, starts it and lists the runs; each stage that is
+ * not off has a tab of their own (`cards.ts`). Settings are a project setting (`MARKET_SETTINGS_KEY`); a run works in its own process on the server.
  */
 import React from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
@@ -10,7 +10,7 @@ import {
   checkInputs, continueRun, deleteRun, getRun, getStored, isActive, listRuns, MARKET_SETTINGS_KEY, setsOf, STAGES, startRun, stopRun, wayOf,
   type ChainSettingsUsed, type Connected, type InputCheck, type MarketRun, type MarketRunDetail, type MarketSettings, type Stage,
 } from './api';
-import { cardsOf, TAB_LABEL, tabsOf, type InputCardProps, type MarketTab, type ResultCard } from './cards';
+import { cardsOf, HOME_LABEL, isUsed, MARKET_CARDS, TAB_LABEL, tabsOf, type InputCard, type InputCardProps, type MarketCard, type MarketHome, type MarketTab, type ResultCard } from './cards';
 import type { ChainSetting } from 'structure/stages/chain/api';
 import type { OnEdit } from 'market/rules/market_rules/ruleEdits';
 import { ChainValues } from './ChainValues';
@@ -31,9 +31,15 @@ export interface MarketSimViewProps {
   pollSeconds: number;
   /** Opens the Chain tab, where the settings of the chain are. */
   onOpenChain: () => void;
+  /** Opens a function of the menu: where the cards about rules, companies, contracts and policies are. */
+  onOpenFunction: (id: MarketHome | 'structure/stages') => void;
 }
 
-export function MarketSimView({ model, onEdit, pollSeconds, onOpenChain }: MarketSimViewProps) {
+/** Edits still on their way: a check or a run reads the session, so it waits for them, also for one made on the page of another part. */
+const saving: { current: Promise<unknown> } = { current: Promise.resolve() };
+
+/** With `home`, only the cards of that function of Market or Policy, on the same project settings and runs. */
+export function MarketSimView({ model, onEdit, pollSeconds, onOpenChain, onOpenFunction, home }: MarketSimViewProps & { home?: MarketHome }) {
   const [settings, setSettings] = usePersistedState<MarketSettings>(MARKET_SETTINGS_KEY, {});
   const [open, setOpen] = usePersistedState<string | null>('ui:market:run', null);
   const [chosen, setChosen] = usePersistedState<MarketTab>('ui:market:tab', 'run');
@@ -50,8 +56,6 @@ export function MarketSimView({ model, onEdit, pollSeconds, onOpenChain }: Marke
   const [readError, setReadError] = React.useState<string | null>(null);
   const shown = React.useRef(open);
   shown.current = open;
-  // An edit that is still on its way: a check or a run reads the session, so it waits for it.
-  const saving = React.useRef<Promise<unknown>>(Promise.resolve());
   const edit: OnEdit = (sheet, ops) => { const sent = onEdit(sheet, ops); saving.current = Promise.all([saving.current, sent]); return sent; };
 
   const there = tabsOf(settings);
@@ -144,6 +148,27 @@ export function MarketSimView({ model, onEdit, pollSeconds, onOpenChain }: Marke
     </>
   );
 
+  if (home) {
+    const cards = MARKET_CARDS.filter((c) => c.home === home);
+    return (
+      <ViewPanel name="market-sim">
+        <div className="msim-scroll">
+          <p className="msim-note">
+            For the actor market, where companies decide by year, month and day.{' '}
+            <button type="button" className="ghost-button sm" onClick={() => onOpenFunction('structure/stages')}>Set up and run it</button>
+          </p>
+          {cards.filter((c): c is InputCard => c.place === 'inputs').map((c) => (
+            <section key={c.id} className="msim-section" aria-label={c.title}>
+              <h4>{c.title}</h4>
+              {isUsed(c, settings) ? <c.Card {...inputs} /> : <NotUsed card={c} />}
+            </section>
+          ))}
+          <Results cards={cards.filter((c): c is ResultCard => c.place === 'run')} tab={null} runs={runs} open={open} detail={result} onOpen={setOpen} />
+        </div>
+      </ViewPanel>
+    );
+  }
+
   return (
     <ViewPanel name="market-sim">
       <ViewPaneHeader>
@@ -158,11 +183,12 @@ export function MarketSimView({ model, onEdit, pollSeconds, onOpenChain }: Marke
       {there.filter((t) => visited.current.has(t)).map((t) => (
         <div key={t} className="msim-scroll" data-tab={t} style={t === tab ? undefined : { display: 'none' }}>
           {t === 'run' && first}
-          {t !== 'run' && t !== 'policies' && <StageHead stage={t} settings={settings} onChange={setSettings} chain={chainUsed[t]} onOpenChain={onOpenChain} />}
-          {cardsOf(t, there).map((c) => c.place === 'inputs' && (!c.asks || wayOf(settings.stages, c.asks) === 'simulate') && (
+          {t !== 'run' && <StageHead stage={t} settings={settings} onChange={setSettings} chain={chainUsed[t]} onOpenChain={onOpenChain} />}
+          <Elsewhere cards={cardsOf(t, there)} onOpen={onOpenFunction} />
+          {cardsOf(t, there).map((c) => c.place === 'inputs' && !c.home && isUsed(c, settings) && (
             <section key={c.id} className="msim-section" aria-label={c.title}><h4>{c.title}</h4><c.Card {...inputs} /></section>
           ))}
-          <Results cards={cardsOf(t, there).filter((c): c is ResultCard => c.place === 'run')} tab={t} runs={runs} open={open} detail={result} onOpen={setOpen} />
+          <Results cards={cardsOf(t, there).filter((c): c is ResultCard => c.place === 'run' && !c.home)} tab={t} runs={runs} open={open} detail={result} onOpen={setOpen} />
         </div>
       ))}
     </ViewPanel>
@@ -184,6 +210,27 @@ function StageHead({ stage, settings, onChange, chain, onOpenChain }: {
   );
 }
 
+/** The cards about a tab that Market or Policy shows, one button for each place. */
+function Elsewhere({ cards, onOpen }: { cards: readonly MarketCard[]; onOpen: (home: MarketHome) => void }) {
+  const homes = (Object.keys(HOME_LABEL) as MarketHome[]).filter((h) => cards.some((c) => c.home === h));
+  if (homes.length === 0) return null;
+  return (
+    <section className="msim-section" aria-label="In other menus">
+      {homes.map((h) => (
+        <p key={h} className="msim-note">
+          <button type="button" className="ghost-button sm" onClick={() => onOpen(h)}>{HOME_LABEL[h]}</button>{' '}
+          {cards.filter((c) => c.home === h).map((c) => c.title).join('; ')}
+        </p>
+      ))}
+    </section>
+  );
+}
+
+function NotUsed({ card }: { card: InputCard }) {
+  const stages = card.tabs.join(' or ');
+  return <p className="msim-note">{card.asks ? `Used only while ${card.asks} is simulated` : `Used only while ${stages} is not off`}. The values stay in the project.</p>;
+}
+
 /** How an optimised LT looks at the years. Until it is chosen it follows the order of the years. */
 function LtPlan({ settings, onChange }: { settings: MarketSettings; onChange: (s: MarketSettings) => void }) {
   return (
@@ -199,19 +246,20 @@ function LtPlan({ settings, onChange }: { settings: MarketSettings; onChange: (s
   );
 }
 
-/** The results of the open run that belong to one tab. On every tab but the first the run can be chosen too. */
+/** The results of the open run that belong to one tab, or to a function of another part (`tab` null). Everywhere but on the first tab the run can be chosen too. */
 function Results({ cards, tab, runs, open, detail, onOpen }: {
-  cards: readonly ResultCard[]; tab: MarketTab; runs: readonly MarketRun[]; open: string | null; detail: MarketRunDetail | null; onOpen: (run: string | null) => void;
+  cards: readonly ResultCard[]; tab: MarketTab | null; runs: readonly MarketRun[]; open: string | null; detail: MarketRunDetail | null; onOpen: (run: string | null) => void;
 }) {
-  const stage = tab === 'run' || tab === 'policies' ? null : tab;
-  const of = stage ?? 'the policies';
+  const stage = tab === 'run' ? null : tab;
+  const of = stage ?? 'a run';
+  if (tab === null && cards.length === 0) return null;
   return (
     <>
       {tab !== 'run' && (
         <section className="msim-section" aria-label={`Results of ${of}`}>
           <h4>Results of {of}</h4>
           <label className="msim-field"><span>Run</span>
-            <select aria-label={`Run whose ${stage ?? 'policy'} results are shown`} value={detail ? open ?? '' : ''} onChange={(e) => onOpen(e.target.value || null)}>
+            <select aria-label={stage ? `Run whose ${stage} results are shown` : 'Run whose results are shown'} value={detail ? open ?? '' : ''} onChange={(e) => onOpen(e.target.value || null)}>
               <option value="">{runs.length ? 'Choose...' : 'No runs yet'}</option>
               {runs.map((r) => <option key={r.run} value={r.run}>{r.title || r.run}</option>)}
             </select>

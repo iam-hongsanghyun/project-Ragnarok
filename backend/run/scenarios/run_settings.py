@@ -171,7 +171,7 @@ _SETTINGS_FIELDS = {
     "objectiveAutoScale": "objectiveAutoScale", "currencyCode": "currencyCode", "currencySymbol": "currencySymbol",
     "dateFormat": "dateFormat", "queuePollSeconds": "queuePollSeconds",
 }
-# Settings -> Solver -> Advanced (the Settings object's ``advancedSolve``), with the keys each object setting accepts.
+# Run -> Queue -> Solver -> Advanced (the Settings object's ``advancedSolve``), with the keys each object setting accepts.
 ADVANCED_FIELDS = (
     "solverName", "crossover", "fixedLimitsAsBounds", "transmissionLosses", "linearizedUnitCommitment", "committableBigM", "cycleBasisMethod",
     "computeInfeasibilities", "twoStage", "riskPreference", "iterativeExpansion", "cofiringConfig", "piecewiseOptions", "adequacyReadout",
