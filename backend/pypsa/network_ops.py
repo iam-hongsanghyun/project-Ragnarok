@@ -23,7 +23,7 @@ from backend.app.hook_registry import engine_hooks
 from backend.app.project_settings import limits
 
 from backend.run.engine.network import build_components
-from backend.run.engine.network.serialize import network_to_model, preserved_config_sheets
+from backend.run.engine.network.serialize import carry_own_columns, network_to_model, preserved_config_sheets
 
 TEMPORAL_METHODS = ("resample", "downsample", "segment")
 ANALYSIS_PARTS = ("subnetworks", "ptdf", "bodf", "cycles", "adjacency", "incidence")
@@ -51,6 +51,7 @@ def _to_model(
     reduced = network_to_model(network)
     for sheet, rows in preserved_config_sheets(source).items():
         reduced.setdefault(sheet, rows)
+    carry_own_columns(reduced, source)
     if time_axis != "same" and isinstance(network.snapshots, pd.DatetimeIndex):
         labels = [str(r.get("snapshot", "")) for r in reduced.get("snapshots", [])]
         engine_hooks.realign_time_axis(reduced, labels, network.snapshots, time_axis)
@@ -201,8 +202,10 @@ def merge_models(
         merged = base.merge(extra, components_to_skip=components_to_skip, inplace=False, with_time=with_time)
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=400, detail=f"merge failed: {exc}") from exc
+    joined = _to_model(merged, model, time_axis="filter")
+    carry_own_columns(joined, other)
     return {
-        "model": _to_model(merged, model, time_axis="filter"),
+        "model": joined,
         "before": before,
         "after": _counts(merged),
         "merged": _counts(extra),

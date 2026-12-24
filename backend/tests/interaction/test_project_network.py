@@ -314,16 +314,14 @@ def test_a_file_replaces_the_settings_and_leaves_no_old_key(app: App) -> None:
     assert app.tool(n, "get_app_state")["state"] == {"ui:check:stale": "9"}  # the import is one edit: its undo brings the settings before it back
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="backend/run/scenarios/run_settings.py:468: the default window is 168 snapshots times their length, not the 168 h of the table")
 def test_rolling_without_a_length_takes_the_default_of_the_table(app: App) -> None:
     s = app.new()
     table = {r["setting"]: r["default"] for r in app.tool(s, "get_run_settings")["settings"]}
     app.tool(s, "set_run_settings", values={"rolling": True})
     assert (table["rollingWindowHours"], table["rollingOverlapHours"]) == (168, 24)
-    near([setting(app, s, "rollingWindowHours"), setting(app, s, "rollingOverlapHours")], [168, 24])  # found: 336 and 48 on snapshots of two hours
+    near([setting(app, s, "rollingWindowHours"), setting(app, s, "rollingOverlapHours")], [168, 24])
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="backend/run/scenarios/run_settings.py:468: a workbook gives a project that never had rolling settings a window of 336 h")
 def test_blank_rolling_settings_stay_blank_in_the_workbook(app: App) -> None:
     s, n = app.new(), app.empty()
     app.tool(s, "set_run_settings", values={"carbonPrice": 5})
@@ -384,7 +382,6 @@ def test_undo_takes_back_each_edit_and_revert_all_of_them(app: App) -> None:
 
 
 @pytest.mark.parametrize("tool, arguments", [("cluster_network", {"method": "single", "n_clusters": 1}), ("apply_seasonal_rating", {"ratings": {"wire0": {"summer": 7, "winter": 8}}})])
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="backend/app/journal/journal.py:234: the undo of a replaced model puts back the whole project.db, so settings changed after the edit are lost")
 def test_undo_of_a_model_edit_keeps_settings_made_after_it(app: App, tool: str, arguments: dict[str, Any]) -> None:
     s = app.new()
     second_bus(app, s, load=28, limit=17)
@@ -392,7 +389,12 @@ def test_undo_of_a_model_edit_keeps_settings_made_after_it(app: App, tool: str, 
     app.tool(s, tool, **arguments)
     app.tool(s, "set_run_settings", values={"carbonPrice": 30})
     undo(app, s)
-    assert setting(app, s, "carbonPrice") == 30  # found: 5
+    assert setting(app, s, "carbonPrice") == 30
+    assert len(app.rows(s, "buses")) == 2 and not app.model(s).get("lines-s_max_pu")
+    app.tool(s, "set_app_state", state={"ui:check:late": "4"})
+    undo(app, s)  # the undo of the undo: the edit is back, and the settings are still those of now
+    assert len(app.rows(s, "buses")) == 1 or app.model(s)["lines-s_max_pu"]
+    assert setting(app, s, "carbonPrice") == 30 and app.tool(s, "get_app_state")["state"]["ui:check:late"] == "4"
 
 
 # ── network ──────────────────────────────────────────────────────────────────
@@ -504,14 +506,18 @@ def test_two_buses_in_one_give_the_base_again(app: App) -> None:
 
 
 @pytest.mark.parametrize("tool, arguments", [("cluster_network", {"method": "single", "n_clusters": 1}), ("slice_model", {"start": 0, "end": 3})])
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="backend/network/reduction/cluster_model.py:36 and backend/pypsa/network_ops.py:142: columns that PyPSA does not know are dropped from the units")
 def test_a_smaller_model_keeps_what_ragnarok_knows_of_a_unit(app: App, tool: str, arguments: dict[str, Any]) -> None:
     s = app.new()
     second_bus(app, s, load=20, limit=9)
     app.tool(s, "set_component", component="Generator", name="coal", attributes={"forced_outage_rate": 0.06, "retirement_fixed_cost": 1234.5})
+    app.tool(s, "set_component", component="Carrier", name="coal", attributes={"fuel_cost_thermal": 7.5})
+    app.tool(s, "edit_sheet", name="buses", ops=[{"op": "set", "row": i, "column": c, "value": v} for i in range(2) for c, v in (("zone", "west"), ("place", f"p{i}"))])
     app.tool(s, tool, **arguments)
+    assert next(c for c in app.rows(s, "carriers") if c["name"] == "coal").get("fuel_cost_thermal") == 7.5
+    merged = tool == "cluster_network"  # two buses in one: what both state alike stays, what differs has no single value
+    assert [(b.get("zone"), b.get("place")) for b in app.rows(s, "buses")] == ([("west", None)] if merged else [("west", "p0"), ("west", "p1")])
     coal = app.rows(s, "generators")[0]
-    assert (coal.get("owner"), coal.get("forced_outage_rate"), coal.get("retirement_fixed_cost")) == ("North", 0.06, 1234.5)  # found: all three gone
+    assert (coal.get("owner"), coal.get("forced_outage_rate"), coal.get("retirement_fixed_cost")) == ("North", 0.06, 1234.5)
 
 
 def test_parallel_lines_of_merged_buses_add_up(app: App) -> None:
