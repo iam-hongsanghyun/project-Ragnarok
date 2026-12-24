@@ -469,7 +469,6 @@ def test_expansion_19(app: App) -> None:
     close(costs(run)["Capital cost"], sum(r["capex_weighted"] for r in run["expansionResults"]), rtol=0, atol=3.1)
 
 
-@pytest.mark.xfail(strict=True, reason="results/expansion.py:155 leaves fom_total out of a run with periods, so the cost of the run lacks what the solver paid")
 def test_expansion_20(app: App) -> None:
     """Fixed cost by period -> cost of the run: 4 per MW in each period in which the unit stands, by the weight of the period."""
     run = two_periods(app)
