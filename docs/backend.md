@@ -109,6 +109,7 @@ backend/
       app_state.py       Every saved setting as key and text
       limits.py, data_root.py, dates.py
     journal/journal.py   Edit history, diff and undo
+    log/                 kinds.py, book.py, store.py, parts.py: originals and entries of bulk operations
     events/              events_bus.py, change_events.py, actor_context.py
     hook_registry/module_hooks.py  Hook registry and discovery (§5.14)
     server/
@@ -2041,6 +2042,30 @@ Journal data lands under `backend/data/journal/` and is **gitignored** — it is
 state. Tests must not write there: `conftest.py` has an autouse fixture pointing
 `RAGNAROK_JOURNAL_DIR` at the test's tmp dir, because the journal wraps the facade at
 app import and would otherwise append to the repo from any test that touches a session.
+
+### `app/log/`: what is applied to the model
+
+A function that changes many values at once does not overwrite them. It writes an entry in the log of the part that owns the rows, the
+original values are kept, and the values of the model are computed from the originals with the entries in order of time (`app/log/__init__.py`
+has the calculation). The journal answers *who changed what, when*; the log answers *what acts on this value now*.
+
+- Applying the same kind of operation again on the same cells **replaces** its earlier entry: x 2, then x 4, is x 4 of the original. `mode: add` keeps the
+  earlier one, so both act. The new entry has the present time, so it comes after every other entry of these cells.
+- A log belongs to a part: model, network, generation, renewables, storage, demand, policy. A tool that changes rows of several parts, as the Forge,
+  makes one entry in each of their logs. Taking an entry out computes its cells again with the entries of all functions that remain.
+- A value that is found changed was typed, or written by a function that keeps no log. It is the new original of that cell, or of that hour of a series; the entries
+  before it no longer act there, and their line says so. Renaming an asset ends its entries (`gone`); the values stay.
+- An operation is one journal entry, so undoing it takes back values and log together. It copies the project, as an import does.
+- Stored in four sheets of the project (`RAGNAROK_Log`, `LogCells`, `LogOriginals`, `LogSeries`, [project-file.md](./project-file.md) section 3), so it is exported and imported.
+
+To put a function on the log: work out an amount per cell from `Book.before(...)`, then `store.change(session, summary, lambda book: book.apply(...))`. An operation that is
+not a set, multiply, add or derive registers its effect in `app/log/kinds.py`. `backend/tools/forge/on_log.py` is the example.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/function-log?session_id&function&sheet&column` | The entries that act now, each with its cells: original and present value |
+| `POST` | `/api/function-log/remove` `{sessionId, function, entry}` | Take one entry out |
+| `POST` | `/api/function-log/back` `{sessionId, function, entry}` | Take out every later entry of the function; without `entry`, all of them: back to the original |
 
 ### `app/events/events_bus.py` + `app/events/routes.py`
 

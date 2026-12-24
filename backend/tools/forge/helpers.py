@@ -59,8 +59,13 @@ def _js_number(value: Any) -> float:
 _SEP = "\x00"
 
 
-def _cell_key(sheet: str, name: str, attribute: str) -> str:
+def cell_key(sheet: str, name: str, attribute: str) -> str:
     return f"{sheet}{_SEP}{name}{_SEP}{attribute}"
+
+
+def has_number(row: Row, attribute: str) -> bool:
+    """Whether a multiply or an add can act on the cell; an empty one counts as 0, a missing one does not."""
+    return math.isfinite(_js_number(row.get(attribute, _MISSING)))
 
 
 def columns_of(rows: list[Row]) -> list[str]:
@@ -125,7 +130,7 @@ def apply_adjustments(
                 continue
             nxt = apply_action(current if finite else 0.0, action, amount)
             if nxt != current or not finite:
-                key = _cell_key(sheet, cell_text(row.get("name")), attribute)
+                key = cell_key(sheet, cell_text(row.get("name")), attribute)
                 if key not in next_baseline:
                     next_baseline[key] = row.get(attribute)  # absent -> None
                 row[attribute] = int(nxt) if float(nxt).is_integer() and abs(nxt) < 1e15 else nxt
@@ -155,7 +160,7 @@ def revert_adjustments(
         for row in rows:
             if not row_matches(row, adj.get("filters") or []):
                 continue
-            key = _cell_key(sheet, cell_text(row.get("name")), attribute)
+            key = cell_key(sheet, cell_text(row.get("name")), attribute)
             if key not in baseline:
                 continue
             orig = baseline[key]

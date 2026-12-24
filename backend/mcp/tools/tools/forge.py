@@ -24,22 +24,27 @@ _ADJUSTMENT_DOC = (
     "(filters are ANDed equality matches; multiply amount is a percent, 100 = unchanged)."
 )
 
+_MODE_DOC = (
+    "Each edit is an entry in the log of the function that owns the rows, computed from the kept ORIGINAL values: mode 'replace' (default) takes the place of the "
+    "earlier entry of the same kind on the same cells, so x2 and then x4 gives x4; 'add' leaves it, so both act. See get_function_log, remove_log_entry, go_back_in_log."
+)
+
 
 @mcp.tool(
     annotations=_MUT,
     description=(
-        "Increase, decrease or set values in bulk, e.g. scale all gas generator capacity or costs by a percentage (Forge bulk adjust): " + _ADJUSTMENT_DOC + " Later adjustments see earlier ones. multiply/add skip rows "
-        "whose attribute is not numeric; set always writes. Returns {changed, perAdjustment, baseline}; keep "
-        "'baseline' to undo with revert_adjustments (it holds the ORIGINAL values, first touch wins). Without "
-        "confirm=true returns the dry-run counts only."
+        "Increase, decrease or set values in bulk, e.g. scale all gas generator capacity or costs by a percentage (Forge bulk adjust): " + _ADJUSTMENT_DOC + " The lines of one call all act, in order. multiply/add skip rows "
+        "whose attribute is not numeric; set always writes. " + _MODE_DOC + " Returns {changed, perAdjustment, baseline, log}: log has the entries "
+        "with original and new values; baseline holds the originals for revert_adjustments. Without "
+        "confirm=true returns the dry run."
     ),
 )
 async def adjust_values(
-    adjustments: list[dict[str, Any]], baseline: dict[str, Any] | None = None, confirm: bool = False,
+    adjustments: list[dict[str, Any]], baseline: dict[str, Any] | None = None, confirm: bool = False, mode: str = "replace",
 ) -> Any:
     gated = _needs_confirm(cheap=False) and not confirm
     res = await get_client().forge_adjust(
-        {"adjustments": adjustments, "baseline": baseline or {}, "apply": not gated}
+        {"adjustments": adjustments, "baseline": baseline or {}, "apply": not gated, "mode": mode}
     )
     res["sheets"] = {name: len(rows) for name, rows in (res.get("sheets") or {}).items()}  # counts, not rows
     return _gated_preview(res) if gated else res
@@ -49,7 +54,7 @@ async def adjust_values(
     annotations=_MUT,
     description=(
         "Undo adjust_values: restore the cells targeted by 'adjustments' to their ORIGINAL value from 'baseline' "
-        "(a cell that was absent originally is removed). " + _ADJUSTMENT_DOC + " Idempotent. Without confirm=true "
+        "(a cell that was absent originally is removed), and take these cells out of the log. " + _ADJUSTMENT_DOC + " Idempotent. Without confirm=true "
         "returns the dry-run count."
     ),
 )
@@ -126,7 +131,7 @@ async def adjust_carrier_capacity(
         "This is the ONLY way to do 'raise marginal_cost 20% on every coal generator' "
         "in one call. Without confirm=true it returns a real preview (match count + "
         "before/after sample + warnings); a non-empty 'warnings' means apply would fail. "
-        "confirm=true applies it."
+        "confirm=true applies it. " + _MODE_DOC + " The preview lists the entries already applied to these cells (applied) and those it would replace (replaces)."
     ),
 )
 async def forge_query(
@@ -136,10 +141,11 @@ async def forge_query(
     filters: list[dict[str, Any]] | None = None,
     temporal: bool = False,
     confirm: bool = False,
+    mode: str = "replace",
 ) -> Any:
     client = get_client()
     req = {"target": target, "attribute": attribute, "edit": edit,
-           "filters": filters or [], "temporal": temporal}
+           "filters": filters or [], "temporal": temporal, "mode": mode}
     # The forge /preview endpoint IS the human-readable confirmation (real match
     # count + sample), so a gated call returns that instead of the generic stub.
     if _needs_confirm(cheap=False) and not confirm:

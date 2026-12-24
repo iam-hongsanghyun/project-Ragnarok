@@ -204,6 +204,10 @@ AREAS: dict[str, Area] = {
                     ),
                 ),
                 (
+                    "see what is applied to the model and go back to the original values",
+                    ("get_function_log", "remove_log_entry", "go_back_in_log", "go_back_in_log(confirm=true)"),
+                ),
+                (
                     "clean an imported model: annuity rate and placeholder bounds",
                     (
                         "check_model",
@@ -919,6 +923,10 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_MaintenanceSchedule": ("planned outages on fixed dates", ("get_maintenance_plan", "set_maintenance_schedule", "place_maintenance")),
     "RAGNAROK_MaintenanceRules": ("limits for placing maintenance", ("get_maintenance_plan", "set_maintenance_schedule")),
     "RAGNAROK_OutageSamples": ("forced outages a chain draws; written into the run, not the project", ("get_run_model_sheet", "get_chain_run")),
+    "RAGNAROK_Log": ("the log: bulk operations that act on the model, one row each", ("get_function_log", "remove_log_entry", "go_back_in_log")),
+    "RAGNAROK_LogCells": ("the cells of each entry of the log, with its amount", ("get_function_log",)),
+    "RAGNAROK_LogOriginals": ("the original values of these cells", ("get_function_log", "go_back_in_log")),
+    "RAGNAROK_LogSeries": ("the original time series, one column <sheet>:<asset>", ("get_function_log", "go_back_in_log")),
     "RAGNAROK_TimeUnits": ("time units of ramp limits and up / down times", ("get_time_units", "set_time_units")),
     "RAGNAROK_Composites": ("plants placed as one unit", ("list_plants", "place_composite", "edit_plant", "remove_plant")),
     "RAGNAROK_CompositeTemplates": ("saved plant templates", ("list_composite_templates", "save_composite_template", "delete_composite_template")),

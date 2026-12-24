@@ -27,7 +27,7 @@ INDEX_KEYS = ("snapshot", "name", "datetime", "period")
 #: (``isSeriesSheet`` in ``app/session/api/session.ts``) all read it.
 MODULE_SERIES_SHEETS = frozenset({
     "RAGNAROK_CarrierOutputCap", "RAGNAROK_CarrierOutputFloor", "RAGNAROK_FuelPrices", "RAGNAROK_FlexDemandMin", "RAGNAROK_FlexDemandMax",
-    "RAGNAROK_ForecastLoad", "RAGNAROK_ForecastAvailability", "RAGNAROK_InflowSeries",
+    "RAGNAROK_ForecastLoad", "RAGNAROK_ForecastAvailability", "RAGNAROK_InflowSeries", "RAGNAROK_LogSeries",
 })
 
 

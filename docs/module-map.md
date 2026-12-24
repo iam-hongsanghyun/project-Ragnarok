@@ -41,6 +41,7 @@ backend/
     session/                 the working model: session store, project.db store, series windows, sheet statistics, merge of a fragment
     project_settings/        app state, config files, data folder, dates, limits, how the core reads the run settings
     journal/                 history of edits, diff and undo
+    log/                     the log of what was applied to the model: originals, entries, the values computed from them; each part registers its rows
     events/                  live messages to open screens, and who made a change
     server/                  health, start-up status, log, other backends on this machine
     hook_registry/           how a part plugs into a run
@@ -66,33 +67,39 @@ backend/
       project_file/          project workbook, project.db, template, examples
       pypsa_io/              netCDF, HDF5, PyPSA Excel and CSV, MATPOWER, pandapower
     check/                   checks before a run, reasons after a failed one, repairs
+    log/                     whose entries stand in the log of this part: what no other part claims
   network/                   lines, transformers and buses
     reduction/               clustering and slice
     line_rating/             seasonal line rating
     security/                power flow, N-1 study, AC check of a dispatch, phase shifters
     outages/                 which lines and links the outage calculation counts as the network's
     expansion/               its lines, transformers and links; solve in rounds, because a line that grows changes its impedance
+    log/                     whose entries stand in the log of this part: lines, transformers, links between electric buses, buses
   generation/                power plants
     plants/                  the plant types that generate; configurations, part load, start costs, hydro cascade
     outages/                 which plants can fail; the companion step of Force-LP: planned outages of generators
     retirement/              which assets of generation may close
     expansion/               which plants may be expanded, and their room
+    log/                     whose entries stand in the log of this part: plants that are not wind or solar, and their carriers
   renewables/                wind, solar and their sites
     siting/                  renewable potentials as plants, and the best mix of places
       screening/             statistics of candidate sites and regions
     outages/                 which wind and solar units have maintenance
     retirement/              which wind and solar units may close
     expansion/               which wind and solar plants may be expanded, and their room
+    log/                     whose entries stand in the log of this part: wind and solar plants and carriers
   storage/                   what stores energy
     plants/                  the plant types that store: battery, pumped hydro
     outages/                 which storage units, stores and their links the outage calculation counts
     retirement/              which storage units may close
     expansion/               which storage may be expanded, and its room
+    log/                     whose entries stand in the log of this part: storage units and stores
   demand/                    what uses electricity
     forecast/                future demand: growth and drivers
     flexible/                shiftable and price-sensitive load, and its value
     ev/                      electric vehicles as storage, EV movement between regions
     p2x/                     power-to-X chains, hydrogen rules, results
+    log/                     whose entries stand in the log of this part: loads
   market/                    prices, money and the companies
     fuel/                    fuel prices, fuel contracts and variable O&M
     rules/                   market design and clearing by rule: auction, simulation, the market sheet
@@ -116,6 +123,7 @@ backend/
       policy_choice/         combinations of policies a project may have, their finance, and sharing out the yearly limits
     constraints/             user constraints and the constraint language
       control_panel/         switch PyPSA limits off by rule
+    log/                     whose entries stand in the log of this part: global constraints
   structure/                 how the problem is solved
     horizon/                 the window and what is uncertain in it
       stochastic/            weighted scenarios inside one solve

@@ -46,6 +46,8 @@ Hook kinds, in the order a run reaches them:
     The same for the one calculation of expansion (:mod:`backend.app.expansion.parts`).
 ``outage_part``
     The same for the one calculation of outages and maintenance (:mod:`backend.app.outages.parts`).
+``log_part``
+    The same for the logs of what was applied to the model (:mod:`backend.app.log.parts`).
 ``health``
     ``fn() -> (name, block, is_problem)`` for ``GET /api/health``, not a step of a run: the state of a part as its own block of the report.
 
@@ -83,7 +85,7 @@ _log = logging.getLogger(__name__)
 
 #: Where the engine asks the parts besides the kinds above: see :mod:`.engine_hooks`, which also runs them.
 ENGINE_KINDS = ("workbook_upgrade", "model_check", "horizon_step", "solve_loop", "after_solve", "time_axis", "stored_results")
-KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", "retirement_part", "expansion_part", "outage_part", "health", *ENGINE_KINDS)
+KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", "retirement_part", "expansion_part", "outage_part", "log_part", "health", *ENGINE_KINDS)
 #: Kinds whose hooks return keys of the result.
 PAYLOAD_KINDS = ("study", "post_solve", "after_solve")
 

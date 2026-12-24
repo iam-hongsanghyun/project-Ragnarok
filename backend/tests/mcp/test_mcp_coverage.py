@@ -94,6 +94,7 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "p2x": {"inputs": ("build_p2x_chain", "set_rfnbo_config"), "reads": ("preview_p2x_chain", "check_rfnbo", "get_p2x_results")},
     "climate_risk": {"inputs": ("physical_risk_seed", "physical_risk_edit_assets", "physical_risk_set_scenario", "physical_risk_run"), "reads": ("physical_risk_report",)},
     "plants": {"inputs": ("add_plant", "edit_plant", "remove_plant"), "reads": ("list_plants", "get_plant_results")},
+    "log": {"inputs": ("adjust_values", "forge_query", "remove_log_entry", "go_back_in_log"), "reads": ("get_function_log",)},
     "outages": {"inputs": ("set_outages", "set_maintenance", "set_maintenance_schedule", "set_partial_outages", "set_chain_settings"), "reads": ("get_outages", "get_maintenance_plan", "get_partial_outages")},
     "queue": {"inputs": ("submit_solve", "cancel_solve", "set_queue_concurrency"), "reads": ("get_queue", "get_server_info")},
     "history": {"inputs": ("rename_run", "delete_run", "promote_run"), "reads": ("list_runs", "get_server_info")},

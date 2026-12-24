@@ -13,6 +13,7 @@
  * `buildRequest` is the one place the UI's percent-based multiply is converted
  * to the raw factor the backend expects (× 80% → factor 0.8).
  */
+import type { LogEntry } from 'app/log/api';
 
 export type WireFilterOp = 'eq' | 'ne' | 'contains' | 'in' | 'gt' | 'lt' | 'ge' | 'le';
 export type EditOp = 'set' | 'add' | 'multiply' | 'derive';
@@ -84,7 +85,11 @@ export interface QueryEditRequest {
   temporal: boolean;
   filters: QueryFilterWire[];
   edit: QueryEditWire;
+  /** `replace` (default): takes the place of an earlier edit of the same kind on the same rows. `add`: both act. */
+  mode?: LogMode;
 }
+
+export type LogMode = 'replace' | 'add';
 
 export interface QuerySampleRow {
   name: string;
@@ -104,6 +109,9 @@ export interface QueryPreview {
   energyBeforeMwh?: number | null;
   energyAfterMwh?: number | null;
   warnings: string[];
+  /** The entries of the log that act on these rows now, and the numbers of those this edit would replace. */
+  applied?: LogEntry[];
+  replaces?: number[];
 }
 
 export interface QueryApplyResult {

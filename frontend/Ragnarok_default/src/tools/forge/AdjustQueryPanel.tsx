@@ -27,6 +27,8 @@ import {
   PYPSA_COMPONENTS,
   PypsaComponentSchema,
 } from 'app/constants/pypsa_schema';
+import { getLog, type LogEntry } from 'app/log/api';
+import { notesOf, when } from 'app/log/PartLog';
 import { getSheetDistinct } from 'app/session/api/session';
 import {
   AddScope,
@@ -35,6 +37,7 @@ import {
   buildRequest,
   DeriveState,
   EditOp,
+  LogMode,
   MULTI_OPS,
   NUMERIC_OPS,
   PANEL_FILTER_OPS,
@@ -81,6 +84,11 @@ const ADD_SPLITS: Array<{ value: AddSplit; label: string }> = [
   { value: 'equal', label: 'equally' },
 ];
 
+const LOG_MODES: Array<{ value: LogMode; label: string }> = [
+  { value: 'replace', label: 'replace the earlier edit of this kind' },
+  { value: 'add', label: 'add as a new line, so both act' },
+];
+
 const BUS_REFS = ['bus', 'bus0', 'bus1', 'bus2', 'bus3', 'bus4'];
 /** Encodes a linked-bus filter column option; own columns are the bare name. */
 const VIA_SEP = '::';
@@ -115,6 +123,8 @@ interface Spec {
   scope: AddScope;
   split: AddSplit;
   derive: DeriveState;
+  /** Missing in projects saved before the log. */
+  mode?: LogMode;
 }
 
 const BLANK_SPEC: Spec = {
@@ -135,6 +145,10 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
   const [preview, setPreview] = useState<QueryPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  /** What is already applied to the chosen attribute, whatever the rows. */
+  const [applied, setApplied] = useState<LogEntry[]>([]);
+  const [applies, setApplies] = useState(0);
 
   const patch = (p: Partial<Spec>) => setSpec({ ...spec, ...p });
 
@@ -168,6 +182,16 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
   const temporal = both ? spec.temporalPref : canTemporal;
   const seriesSheet = spec.target && spec.attribute ? `${spec.target}-${spec.attribute}` : '';
   const seriesVisible = !!seriesSheet && sheetsWithRows.includes(seriesSheet);
+
+  useEffect(() => {
+    let live = true;
+    setApplied([]);
+    if (seriesSheet) {
+      getLog(temporal ? { sheet: seriesSheet } : { sheet: spec.target, column: spec.attribute })
+        .then((entries) => { if (live) setApplied(entries); }, () => { /* no model in the session yet: nothing is applied */ });
+    }
+    return () => { live = false; };
+  }, [seriesSheet, temporal, spec.target, spec.attribute, applies, model]);
 
   // Filter column options: the target's own columns (schema + actual data,
   // covering user-defined ones), then each linked bus's columns as
@@ -210,8 +234,9 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
     });
   const removeFilter = (id: string) => patch({ filters: spec.filters.filter((f) => f.id !== id) });
 
-  const request = (): QueryEditRequest =>
-    buildRequest({
+  const request = (): QueryEditRequest => ({
+    mode: spec.mode ?? 'replace',
+    ...buildRequest({
       target: spec.target,
       attribute: spec.attribute,
       temporal,
@@ -222,7 +247,8 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
       scope: spec.scope,
       split: spec.split,
       derive: spec.derive,
-    });
+    }),
+  });
 
   const ready = !!spec.target && !!spec.attribute
     && (effectiveOp !== 'derive' || !!spec.derive.source_attr);
@@ -244,6 +270,8 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
       const where = r.temporal ? r.seriesSheet : r.sheet;
       onStatus(`Adjusted ${r.changed} ${r.temporal ? 'series column' : 'cell'}${r.changed === 1 ? '' : 's'} in ${where} (${r.matched} matched).`);
       setPreview(null);
+      setApplies((n) => n + 1);
+      patch({ mode: 'replace' }); // stacking is a choice for one edit
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Apply failed.');
     } finally { setBusy(false); }
@@ -261,7 +289,9 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
           (<code>province (via bus)</code>), matching <em>any</em> of the
           selected values — then edit. Temporal attributes are adjusted as
           series: multiply, set a constant, or add MW / MWh to each matched
-          load or divided across them. Preview runs server-side before you
+          load or divided across them. The original values are kept: the same
+          kind of edit on the same rows replaces the earlier one, and the Log of
+          each part takes it out again. Preview runs server-side before you
           apply.
         </p>
       </header>
@@ -388,6 +418,29 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
           </>
         )}
       </div>
+
+      {applied.length > 0 && (
+        <>
+          <div className="sg-setting-row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+            <label className="sg-setting-label">Already applied</label>
+            {applied.map((e) => (
+              <div key={e.id}>
+                {e.text} <span className="sg-setting-hint">({e.cells.length} {e.series ? 'series' : 'values'}, {when(e.time)}, log of {e.function}){preview?.replaces?.includes(e.id) ? ' — replaced by this edit' : ''}</span>
+                {notesOf(e).map((note) => <p key={note} className="sg-setting-hint">{note}</p>)}
+              </div>
+            ))}
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">This edit will</label>
+            <SearchableSelect
+              className="forge-adjust-select"
+              value={spec.mode ?? 'replace'}
+              options={LOG_MODES}
+              onChange={(v) => { patch({ mode: v as LogMode }); setPreview(null); }}
+            />
+          </div>
+        </>
+      )}
 
       {/* Actions */}
       <div className="forge-actions">

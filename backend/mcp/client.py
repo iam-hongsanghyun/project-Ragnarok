@@ -433,6 +433,16 @@ class RagnarokClient:
             {"sessionId": self.session_id, "toVersion": to_version},
         )
 
+    # ── log of what is applied to the model, by function ───────────────────────
+    async def get_function_log(self, function: str | None = None, sheet: str | None = None, column: str | None = None) -> Any:
+        return await self._get("/api/function-log", {"session_id": self.session_id, "function": function, "sheet": sheet, "column": column})
+
+    async def change_function_log(self, what: str, function: str, entry: int | None) -> Any:
+        body = {"sessionId": self.session_id, "function": function, "entry": entry}
+        if what == "remove":
+            return await self._post("/api/function-log/remove", body)
+        return await self._post("/api/function-log/back", body)
+
     # ── plugins (run the installed extension hooks) ────────────────────────────
     async def run_plugin_analyze(
         self, plugin_id: str, config: dict[str, Any] | None = None,
