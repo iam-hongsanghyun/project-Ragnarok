@@ -293,7 +293,6 @@ def test_demand_10(part: Part, driven: tuple[str, str]) -> None:
     assert loads(part, zero) == near(list(base.LOAD))
 
 
-@bug("demand/forecast/routes.py:98 writes the snapshots sheet anew with the dates only: 2 h become 1 h and the run has half the energy")
 def test_demand_11(part: Part, driven: tuple[str, str]) -> None:
     assert kpis(part, driven[1])["snapshotWeightHours"] == base.WEIGHT
 

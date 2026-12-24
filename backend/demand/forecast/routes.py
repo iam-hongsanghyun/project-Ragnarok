@@ -95,7 +95,9 @@ def driver_forecast_snapshots(payload: DriverForecast) -> dict:
             new_snaps = [str(r.get(idx)) for r in new_rows]
 
     if new_snaps:
-        model["snapshots"] = [{"snapshot": s} for s in new_snaps]
+        kept = model.get("snapshots") or [{"snapshot": s} for s in new_snaps]
+        moved = delta if model.get("snapshots") else 0
+        model["snapshots"] = [{**s, "snapshot": timeseries.shift_snapshot_year(str(s.get("snapshot")), moved)} for s in kept]
     model_store.resave_model(payload.sessionId, model)
     return {"snapshots": len(new_snaps), **meta}
 
