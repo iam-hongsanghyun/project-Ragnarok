@@ -216,7 +216,6 @@ def test_demand_05(part: Part) -> None:
     assert rows(part, session, "loads")[1]["p_set"] == near(12 * FACTOR)
 
 
-@bug("demand/forecast/routes.py moves the dates of the series, the snapshots and the run window, not start and end of RAGNAROK_FlexDemand: every run is then refused")
 def test_demand_06(part: Part) -> None:
     session = base.copy(part, "base", "deadline")
     tool(part, session, "set_flex_demand", **JOB)

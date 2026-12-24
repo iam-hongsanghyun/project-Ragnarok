@@ -25,6 +25,18 @@ def row_hours(model: dict, requested: float) -> float:
     return requested if requested and requested > 0 else 1.0
 
 
+def move_flexible_demand(model: dict[str, Any], delta: int) -> None:
+    """``start`` and ``end`` of the flexible demand resources move ``delta`` years, with the snapshots they name."""
+    from backend.app.session import timeseries
+    from backend.demand.flexible import flex
+
+    if model.get(flex.SHEET):
+        model[flex.SHEET] = [
+            {k: timeseries.shift_snapshot_year(str(v), delta) if k in ("start", "end") and not flex.blank(v) else v for k, v in row.items()}
+            for row in model[flex.SHEET]
+        ]
+
+
 class DriverForecast(BaseModel):
     """Body for ``POST /api/session/snapshots/driver-forecast`` (I3).
 
@@ -98,6 +110,7 @@ def driver_forecast_snapshots(payload: DriverForecast) -> dict:
         kept = model.get("snapshots") or [{"snapshot": s} for s in new_snaps]
         moved = delta if model.get("snapshots") else 0
         model["snapshots"] = [{**s, "snapshot": timeseries.shift_snapshot_year(str(s.get("snapshot")), moved)} for s in kept]
+    move_flexible_demand(model, delta)
     model_store.resave_model(payload.sessionId, model)
     return {"snapshots": len(new_snaps), **meta}
 
@@ -182,5 +195,6 @@ def forecast_snapshots(payload: SnapshotForecast) -> dict:
         {**s, "snapshot": timeseries.shift_snapshot_year(str(s.get("snapshot")), delta)} for s in kept
     ]
 
+    move_flexible_demand(model, delta)
     model_store.resave_model(payload.sessionId, model)
     return {"toYear": to_year, "growthFactor": round(factor, 4), "grown": grown, "method": method, "note": note}
