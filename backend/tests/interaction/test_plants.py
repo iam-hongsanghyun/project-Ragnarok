@@ -7,9 +7,6 @@ of one folder write is one row; a column with two meanings, two). ``test_plants_
 
 A size is MW of electric output everywhere the user sees it. PyPSA counts a Link at its input, so a turbine of ``P`` MW and efficiency ``eta`` is a Link of
 ``P / eta`` with its costs per MW times ``eta``; both must cancel in the run and in the results by plant.
-
-A fault of the app is a strict xfail that accepts only :class:`KnownBug`, raised by :func:`bug` around the one assert that shows it: any other value that is
-wrong in the same test still fails.
 """
 from __future__ import annotations
 
@@ -20,7 +17,6 @@ import queue
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -293,24 +289,6 @@ def mw(run: dict[str, Any], sheet: str, name: str) -> list[float]:
 def mwh(run: dict[str, Any], sheet: str, name: str) -> float:
     return sum(abs(v) * W for v in mw(run, sheet, name))
 
-
-class KnownBug(Exception):
-    """A value that is wrong because of a fault of the app that is written down."""
-
-
-@contextmanager
-def bug() -> Iterator[None]:
-    try:
-        yield
-    except AssertionError as exc:
-        raise KnownBug(str(exc)) from exc
-
-
-def known(reason: str) -> Any:
-    return pytest.mark.xfail(strict=True, raises=KnownBug, reason=reason)
-
-
-OPT = "app/composites/fields.py:58 opt() reads an entered 0 as blank"
 
 # ── the runs: each is solved once, for every row that needs it ───────────────
 
@@ -922,11 +900,17 @@ def test_plants_48(desk: Desk) -> None:
     assert plant["totalCost"] == near(ONE * (6 / 0.35 + 2) + TWO * 15 + 60)
 
 
-@known("app/composites/results.py:166 leaves the start-up cost out of totalCost unless the plant has warm / cold tiers (a stated choice in the code; the tool does not say so)")
 def test_plants_49(desk: Desk) -> None:
+    """The total leaves start-up and shut-down costs out, unless the plant has warm / cold start costs or configurations, and says so."""
     plant = starts(desk)["plants"]["cc"]
-    with bug():
-        assert plant["totalCost"] == near(180 * 17 + 60)
+    assert plant["totalCost"] == near(180 * 17)
+    assert "1 start(s) at 60 each" in plant["totalCostNote"]
+    stop = alone(desk, "stop", "ccgt", STOP)["plants"]["cc"]
+    assert stop["totalCost"] == near(W * 80 * 17)
+    assert "1 start(s) at 60 each and 1 stop(s) at 40 each" in stop["totalCostNote"]
+    assert "1 start(s) at 20 each" in idle(desk)["plants"]["mix"]["totalCostNote"]  # the stand-by cost is in the total, the start is not
+    whole = (tiers(desk)["plants"]["cc"], modes(desk)["plants"]["cc"], turbines(desk)["plants"]["cc"])
+    assert not any("totalCostNote" in p for p in whole)  # 65 and 60 are in the total; the last has no on / off decisions
 
 
 def test_plants_50(desk: Desk) -> None:
@@ -1275,20 +1259,42 @@ def test_plants_87(desk: Desk) -> None:
     assert desk.model(early) == want
 
 
-@known("app/composites/registry.py:125 the CO2 factor that a plant fills into a carrier of the user stays when the plant goes")
 def test_plants_88(desk: Desk) -> None:
+    def factor(session: str) -> Any:
+        return desk.row(session, "carriers", "gas").get("co2_emissions")
+
+    def remove(session: str, name: str) -> None:
+        desk.part.tool_with(session, "remove_plant", plant_id=name)
+
     session = desk.copy("blank")
     at = next(i for i, r in enumerate(desk.rows(session, "carriers")) if r["name"] == "gas")
-    for value, want in ((0, 0), (0.198, 0.198)):  # a stated factor, also 0, is kept
-        desk.cell(session, "carriers", at, "co2_emissions", value)
-        assert not any("co2_emissions" in r for r in desk.post(session, "plant", type="ccgt", spec=CCGT)["fragment"]["sheets"]["carriers"] if r["name"] == "gas"), want
+    for stated in (0, 0.198):  # a stated factor, also 0 and that of the plant, is kept
+        desk.cell(session, "carriers", at, "co2_emissions", stated)
+        desk.add(session, "ccgt", CCGT)
+        assert factor(session) == stated
+        remove(session, "cc")
+        assert factor(session) == stated
     desk.cell(session, "carriers", at, "co2_emissions", None)
     before = desk.model(session)
     desk.add(session, "ccgt", CCGT)
-    assert desk.row(session, "carriers", "gas")["co2_emissions"] == 0.198
-    desk.part.tool_with(session, "remove_plant", plant_id="cc")
-    with bug():
-        assert desk.model(session) == before
+    opened, stated, detached = desk.opened(session), desk.copy("stated", session), desk.copy("detached", session)
+    assert factor(session) == 0.198
+    desk.add(session, "ocgt", OCGT)  # it relies on the factor too
+    remove(session, "cc")
+    assert factor(session) == 0.198
+    remove(session, "oc")
+    desk.post(opened, "plant/delete", plantId="cc", apply=True)
+    assert desk.model(session) == desk.model(opened) == before
+    desk.part.tool_with(stated, "edit_plant", plant_id="cc", spec={"params": {"fuels.gas_co2": 0.21}})  # an edit writes its own value again
+    assert factor(stated) == 0.21
+    row = next(i for i, r in enumerate(desk.rows(stated, "carriers")) if r["name"] == "gas")
+    desk.cell(stated, "carriers", row, "co2_emissions", 0.25)  # the user's from here on
+    remove(stated, "cc")
+    assert factor(stated) == 0.25
+    desk.add(detached, "ocgt", OCGT)
+    desk.part.tool_with(detached, "detach_composite", plant_id="cc")  # plain rows keep every value
+    remove(detached, "oc")
+    assert factor(detached) == 0.198
 
 
 def test_plants_89(desk: Desk) -> None:

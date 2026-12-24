@@ -148,6 +148,19 @@ def _cascade(run: StoredRun, reg: dict[str, Any], include_series: bool) -> dict[
     return out
 
 
+def _left_out(run: StoredRun, main: dict[str, str], starts: int, tiers: bool) -> str | None:
+    """The costs of starting and stopping that the run paid and the total cost of the plant leaves out; ``None`` when there are none.
+
+    ``tiers``: the plant has warm or cold start costs, so its starts are in the total."""
+    sheet, name = main["sheet"], main["name"]
+    row = run.row(sheet, name)
+    stops = round(float(run.col(f"{sheet}-shut_down", name).sum()))
+    solved = bool((rows := run.series.get(f"{sheet}-start_up")) and name in rows[0])      # without on/off decisions nothing was paid
+    left = [f"{count} {what}(s) at {cost:g} each" for what, count, cost, counted in (
+        ("start", starts, to_float(row.get("start_up_cost")), tiers), ("stop", stops, to_float(row.get("shut_down_cost")), False)) if solved and count and cost and not counted]
+    return f"totalCost leaves out {' and '.join(left)}: start-up costs are in it only for a plant with warm or cold start costs or with configurations." if left else None
+
+
 def read_generator(plant: PlantRead) -> None:
     """A plain generator has only the figures of its output."""
     plant.electricity_figures()
@@ -233,3 +246,5 @@ def read_thermal(plant: PlantRead) -> None:
     plant.commitment = out.get("standByCost", 0.0) + (out["startCosts"]["startCost"] if "startCosts" in out else 0.0)
     if (cfg := out.get("configurations")) and cfg["used"] and not cfg["single"]:
         plant.commitment += cfg["transitionCost"]
+    elif note := _left_out(run, main, starts, "startCosts" in out):
+        out["totalCostNote"] = note
