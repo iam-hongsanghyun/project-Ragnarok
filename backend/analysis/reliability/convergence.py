@@ -60,7 +60,7 @@ Algorithm:
 
 **B) Maintenance placement.** :func:`backend.app.outages.placement_study.place_maintenance`: one contiguous outage of ``maintenanceWeeks`` for each
 eligible unit, in the window with the lowest peak of net load plus what is already out. Its mask is multiplied with the forced-outage mask, so a unit can be
-down for either reason.
+down for either reason. A unit whose maintenance is already decided (dates in the schedule, or placed by the solve) gets no second outage.
 """
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ from backend.app.outages.outage_rates import (
     unit_counts,
     unit_outage_rates,
 )
-from backend.app.outages.placement_study import place_maintenance
+from backend.app.outages.placement_study import decided, place_maintenance
 from backend.app.outages.sampler import sample_outage_masks
 from backend.app.utils.renewables import is_variable_renewable
 from backend.app.utils.shedding import is_shedding
@@ -412,10 +412,13 @@ def build_convergence(
             net_load = load - renewable_floor
             eligible_names = [thermal_names[i] for i in eligible_idx]
             eligible_caps = thermal_cap[eligible_idx]
+            is_decided, out = decided(network, model, thermal_names)
+            already_out_mw = thermal_cap @ out
             eligible_mask, schedule = place_maintenance(
                 eligible_names, eligible_caps, net_load, weights,
-                maintenance_weeks=maintenance_weeks,
+                maintenance_weeks=maintenance_weeks, is_decided=is_decided[eligible_idx], already_out_mw=already_out_mw,
             )
+            kept = [thermal_names[i] for i in eligible_idx if is_decided[i]]
             planned_mask = np.ones((len(thermal_names), T), dtype=bool)
             for row, i in enumerate(eligible_idx):
                 planned_mask[i, :] = eligible_mask[row, :]
@@ -441,7 +444,7 @@ def build_convergence(
             # peak(net_load - committed planned-outage MW) — the worst-case
             # margin impact of the schedule, evaluated at solved (no forced
             # outage) availability so it isolates the maintenance effect.
-            planned_outage_mw = np.zeros(T)
+            planned_outage_mw = already_out_mw.copy()
             for row, i in enumerate(eligible_idx):
                 planned_outage_mw += eligible_caps[row] * (~eligible_mask[row, :])
             peak_net_load_before = float(net_load.max()) if T else 0.0
@@ -459,6 +462,11 @@ def build_convergence(
                         "value": str(len(schedule_rows)),
                         "detail": f"{maintenance_weeks:g} weeks/yr each, staggered",
                     },
+                    *([{
+                        "label": "Units with maintenance of their own",
+                        "value": str(len(kept)),
+                        "detail": f"no second outage: {', '.join(kept)}",
+                    }] if kept else []),
                     {
                         "label": "Peak net load (before)",
                         "value": f"{peak_net_load_before:,.1f} MW",

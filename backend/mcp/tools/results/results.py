@@ -486,7 +486,7 @@ _ANALYTICS_REFERENCE: list[dict[str, Any]] = [
             "seed": "int",
             "forcedOutageRate": "EFOR fallback when a generator has no explicit rate",
             "mttrHours": "mean time to repair, hours",
-            "maintenanceEnabled": "bool — schedule planned outages into low-load windows",
+            "maintenanceEnabled": "bool — schedule planned outages into low-load windows; a unit with maintenance of its own gets no second one",
             "maintenanceWeeks": "length of each planned maintenance outage, weeks",
             "maintenanceCarriers": "carriers to schedule maintenance for; empty = auto",
         },

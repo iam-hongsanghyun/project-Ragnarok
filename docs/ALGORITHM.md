@@ -856,6 +856,9 @@ for generators; they do not sample links. When the run they read already obeys a
 $a_{g,t} = \overline p_{g,t}\,(1 - o_{g,t})$ and not $\overline p_{g,t}\,(1 - o^{run}_{g,t})(1 - o_{g,t})$ (ASCII: `avail = p_max_pu*(1-o)`, not `p_max_pu*(1-o_run)*(1-o)`). The physical-risk uplift raises $f$ to at most $0.95 - q$. A partial state that cannot be read, is incomplete, adds
 up to $f + q \ge 1$ or belongs to wind, solar or another component stops the run with the reason.
 
+Planned outages act once too. The convergence study can place one for each unit; a unit whose maintenance is decided (a row in `RAGNAROK_MaintenanceSchedule`, `maintenance_source` =
+`series`, or an outage that PyPSA placed in the run) gets none, and the MW it has out count as load where the others are placed.
+
 Checked by hand: a 100 MW unit with $f = 0.1$, $q = 0.2$, $a = 0.5$, one of 60 MW with $f = 0.2$, load 100 MW. The pair is short by 50 MW in 0.04 of the time, 40 MW
 in 0.08 and 100 MW in 0.02: LOLE $8760 \cdot 0.14 = 1{,}226.4$ h and EUE $8760 \cdot 7.2 = 63{,}072$ MWh per year.
 

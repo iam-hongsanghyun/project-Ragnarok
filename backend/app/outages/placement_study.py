@@ -1,7 +1,10 @@
 """Maintenance as the convergence study places it: one outage of the same length for each unit, on snapshots.
 
-The chain places maintenance with :mod:`.pasa` instead: whole days, each unit's own need, limits, and the dates that are already set. This rule knows none
-of these. The two give different dates, so both stay.
+The chain places maintenance with :mod:`.pasa` instead: whole days, each unit's own need, and limits. This rule knows none of these. The two give different
+dates, so both stay.
+
+**One planned outage, not two.** Both keep what is already decided (:func:`decided`). Such a unit gets no outage here: its own is in its availability. The
+others are placed around it.
 
 Net load is the load the
 dispatchable/thermal fleet must cover after subtracting the deterministic,
@@ -39,10 +42,55 @@ solved availability signal; $w_t$ (h) snapshot weight; 168 = hours/week.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import Any
+
 import numpy as np
+import pandas as pd
+import pypsa
+
+from backend.app.outages import maintenance_schedule as ms
+from backend.app.outages.samples import before_outages
 
 _EPS = 1e-9
 _HOURS_PER_WEEK = 168.0
+
+
+def decided(network: pypsa.Network, model: dict[str, Any] | None, names: Sequence[str]) -> tuple[np.ndarray, np.ndarray]:
+    """Generators whose maintenance is decided before a study places any, and the share of each that is out for it.
+
+    Decided, as in the placement of the chain (:mod:`.maintenance`): the unit has a row in ``RAGNAROK_MaintenanceSchedule`` (the sheet then decides, also when
+    its dates are outside the run), or its ``maintenance_source`` is ``series``. Also: PyPSA placed its maintenance in this run.
+
+    Args:
+        network: the solved network.
+        model: the run's workbook rows; ``None`` reads the network only.
+        names: (G,) names of generators.
+
+    Returns:
+        ``(is_decided, out)``: (G,) bool, and (G, T) share of the unit that is out for planned maintenance (0 to 1), 0 for a unit that is not decided.
+    """
+    index = network.snapshots
+    times = index.get_level_values(-1) if isinstance(index, pd.MultiIndex) else index
+    years = index.get_level_values(0).to_numpy() if isinstance(index, pd.MultiIndex) else None
+    rows = [o for o in ms.read(model or {}) if o.component == "generators"]
+    in_series = {str(r.get("name")) for r in (model or {}).get("generators") or [] if isinstance(r, dict) and str(r.get("maintenance_source") or "").strip().lower() == ms.SERIES}
+    solved = network.generators_t.get("maintenance", pd.DataFrame())
+    limit, before = network.get_switchable_as_dense("Generator", "p_max_pu"), before_outages(network, "generators")
+    found, out = np.zeros(len(names), dtype=bool), np.zeros((len(names), len(index)))
+    for i, name in enumerate(names):
+        own = [o for o in rows if o.name == name]
+        if own:
+            found[i] = True
+            if any(o.start is not None for o in own):
+                out[i] = ms.out_share(own, pd.DatetimeIndex(times), years)
+        elif name in in_series:
+            found[i] = True
+            out[i] = np.asarray(before.get(name, limit[name])) <= _EPS
+        elif name in solved.columns and (solved[name] > 0.5).any():
+            found[i] = True
+            out[i] = solved[name].to_numpy(dtype=float) * float(network.generators["maintenance_pu"].get(name, 1.0))
+    return found, out
 
 
 def _maintenance_window_length(
@@ -76,6 +124,8 @@ def place_maintenance(
     weights: np.ndarray,
     *,
     maintenance_weeks: float,
+    is_decided: np.ndarray | None = None,
+    already_out_mw: np.ndarray | None = None,
 ) -> tuple[np.ndarray, list[tuple[str, int, int]]]:
     """Schedule each unit's planned outage into the lowest-impact window.
 
@@ -88,6 +138,10 @@ def place_maintenance(
             algorithm only uses relative comparisons, so sign is fine.
         weights: (T,) snapshot weight (h).
         maintenance_weeks: Planned-outage duration per unit, weeks/yr.
+        is_decided: (G,) units that get no outage here (:func:`decided`). Their
+            row of the mask stays True. ``None`` = no unit.
+        already_out_mw: (T,) MW out for the maintenance that is decided, of the
+            whole fleet; the placement avoids it. ``None`` = none.
 
     Returns:
         ``(mask, schedule)``: ``mask`` is a boolean (G, T) array (True =
@@ -115,8 +169,8 @@ def place_maintenance(
     if n_starts <= 0:
         return mask, schedule
 
-    committed_outage_mw = np.zeros(T)  # running sum of already-placed units' MW, per snapshot
-    order = sorted(range(G), key=lambda i: -unit_caps[i])
+    committed_outage_mw = np.zeros(T) if already_out_mw is None else np.array(already_out_mw, dtype=float)  # running sum of already-placed units' MW, per snapshot
+    order = sorted((i for i in range(G) if is_decided is None or not is_decided[i]), key=lambda i: -unit_caps[i])
 
     for i in order:
         name = unit_names[i]

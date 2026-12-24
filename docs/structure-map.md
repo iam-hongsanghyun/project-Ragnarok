@@ -89,7 +89,7 @@ backend/
     reduction/            clustering, slice
     line_rating/          seasonal line rating
     security/             power flow, phase shifters, N-1, AC feasibility
-    outages/              outages of lines: NEW, nothing exists today
+    outages/              lines, transformers and DC links; a line has nothing to set yet
     expansion/            iterative line expansion; limits on new lines
   generation/
     plants/               generator, CCGT, OCGT, gas+H2 co-firing, hydro cascade, start costs, configurations
@@ -214,7 +214,7 @@ Functions without an old view or section of their own, and what they show:
 | Tools / Master model | opens the dialog; the button in the top bar stays |
 
 A function of several parts opens the screen of the part it is under: Plants, Retirement and Expansion show that part's assets only. Model / All composites is the composite builder without
-a filter; a plant from a file has no type and is shown only there. Outages of lines, storage and renewables have no entry yet: their screens come with item 8.
+a filter; a plant from a file has no type and is shown only there. Outages have a screen in each part (`src/<part>/outages/`), but no entry in the menu yet.
 
 ### Views
 
@@ -337,7 +337,8 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 - [x] **5. One composite builder** ([4.1](#41-composite-plants)). The parts register their types; what the menu must open is there. *Beside: 6, 7, 9, 10.*
 - [ ] **6. One expansion calculation** ([4.2](#42-expansion-limits)). *Beside: 5, 8, 10. Not 7: both cut `project_finance/assets.py`.*
 - [x] **7. One retirement calculation** ([4.3](#43-retirement)). `fom_cost` is money per year everywhere (the user's word). Generation, Renewables and Storage / Retirement open the three screens.
-- [ ] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). *Beside: 5, 6, 7, 10.*
+- [x] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). *Beside: 5, 6, 7, 10.* One sampler, an outage rate that acts once and one planned outage per unit, all
+  decided by the user, are in. The four screens exist; the menu does not open them yet.
 - [x] **9. Limits over a period** ([4.5](#45-limits-over-a-period)). *Beside: 5, 8, 10.*
 - [x] **10. The screen: menu from the parts, `SettingsView` cut** ([section 3](#3-the-menu-bar)).
 - [ ] **11. Cut the imports from `app/` into the parts**, server 38 and screen 66 ([below](#imports-that-point-the-wrong-way)); then a test that forbids both. *Last; most disappear with 5 to 8.*
@@ -408,24 +409,49 @@ Done. The calculation is once, in `backend/app/retirement/`; the parts register 
 
 ### 4.4 Outages and maintenance
 
-| Calculation | Where | Differs in |
+Done on 2026-12-24. The calculation stands once in `backend/app/outages` and imports no part.
+
+| Calculation | Where in `app/outages` | Who calls it |
 |---|---|---|
-| Random outages for ST | `pypsa/chain/outages.py` `_states` 154, `draw` 196 | own random stream for each unit; step from the clock; several units in one row |
-| Random outages for the studies | `studies/adequacy/outage_mc.py` `sample_outage_masks` 143 | one random stream for the fleet; step from the snapshot **weight**; generators and storage, no links |
-| Mean loss | `pypsa/chain/outages.py` `average_rows` 220, `expected_shares` 241 | no random numbers |
-| Placement for the chain | `pypsa/chain/pasa.py` 137 (rule), 199 (optimised), through `run/chain/maintenance.py` | whole days; limits, gaps, several events, reserve, dates already set |
-| Placement for the study | `adequacy/convergence.py` `place_maintenance` 340-412 | snapshots; one length for all; one event; ignores dates already set |
-| Applying a schedule | `pypsa/maintenance_schedule.py` 143-217 | used by all; one already |
+| Rates, repair times, partial state | `outage_rates.py`, `partial_outages.py` | chain, PASA, the studies in `analysis/reliability` |
+| Which assets fail, as units | `units.py`, asks `parts.py`; units in a row: `outage_rates.unit_counts` | chain, PASA; the studies count the units of a row the same way |
+| States from step to step | `sampler.py`: `step_chances`, `state_chances`, `walk` | the draw, below |
+| The draw | `sampler.py` `states`: own random stream for each unit and sample; step from the clock; several units in one row | `samples.py` (events of ST, ranking) and `sample_outage_masks` (LOLE of PASA; `outage_mc.py`, `elcc.py`, `convergence.py`) |
+| Availability before the outages of the run | `samples.py` `before_outages` | the three studies, through `maintenance_available_pmax(network, draws=...)` |
+| Mean loss | `samples.py` `average_rows`, `expected_shares` | chain; no random numbers |
+| Placement for the chain | `maintenance.py` with `pasa.py` | chain, `/api/chain/maintenance/place`: whole days; limits, gaps, several events, reserve, dates already set |
+| Placement for the study | `placement_study.py` `place_maintenance` | `convergence.py`: snapshots; one length for all; one event; a unit whose maintenance is decided gets none (`decided`) |
+| Applying a schedule | `maintenance_schedule.py` | every run |
 | PyPSA's own maintenance | columns `maintainable`, `maintenance_*` | binaries in the solve; stays PyPSA's |
 
-- **The chances per step are one function already** (`step_chances`, `state_chances`). Two samplers use them. One sampler is possible, but the studies' numbers change, because the random numbers are drawn in another order.
-  This needs a new captured baseline and the user's yes.
-- **Different on purpose**: outages in the ST samples and in LOLE use other streams (`ranking.py` says so).
-- **Possible fault, read but not run**: the studies read the solved `p_max_pu`. In an ST run with outages switched on, forced outages are already in it, and the study draws them again. In the same way
-  `place_maintenance` can give a unit its maintenance twice. A small case should settle this before the merge.
-- **The one calculation**, `app/outages/`: `samples.py`, `sampler.py`, `pasa.py`, `maintenance.py`, `maintenance_schedule.py`, `outage_rates.py`, `partial_outages.py`, `units.py`.
-- **Each part registers**: what can fail, its unit size, and which limit an outage lowers. Reliability measures (LOLE, EUE, ELCC) stay in `analysis/reliability`.
-- **Empty today**: storage units and lines have no random outage and no schedule. The four `outages/` folders of the tree start with content for generation only; random outages leave out wind and solar, so renewables start with the maintenance schedule only; storage and network are new functions.
+**What a part registers** (`<part>/outages/hooks.py`, `parts.register`): its assets, which of them fail, the chain settings that act on them, and one note. An asset has one part or none.
+
+| Part | Its assets | Random outages | Maintenance |
+|---|---|---|---|
+| network | lines, transformers, links between two electric buses | links that state a rate; lines and transformers none | links; lines and transformers none |
+| generation | generators but wind and solar; links and processes that give electricity | generators always (blank = the default rate; water of a hydro cascade only when stated), links when stated, processes none | yes |
+| renewables | wind and solar generators | none | yes |
+| storage | storage units, stores, links that charge or discharge a store | those links, when stated; storage units and stores none | those links |
+
+- Electrolysers and other links without electricity at their end have no part. They are calculated as before and listed as `withoutPart`. Load shedding never fails.
+- Every setting keeps its key and is one value for the whole system. A part shows those that act on it.
+- The chain registers its operating reserve and its settings as readers (`parts.register_reader`); `Settings` of the chain is no longer imported.
+- The routes `/api/outages` stand in `app/server/routes_outages.py`: in `app/outages` they would close an import cycle with the session.
+- Screen: `app/outages/PartOutages.tsx`, shown by `src/<part>/outages/*Outages.tsx`. Placing stays in the Chain view, for all parts together. MCP: `get_outages`, `set_outages`, and `part` on the older tools.
+- Proof: `tests/fixtures/outages_baseline.json` was captured before the change; `tests/app/test_outages_by_part.py` compares. The figures of the two decisions below were captured again; `_outages_case.CHANGED` names them.
+
+**Decided by the user on 2026-12-24, and done:**
+
+- **One way to draw**, that of the chain. The same seed and sample number give the same outages in ST, in the LOLE of PASA and in the studies; member k of a study is sample k. Before, a study drew its whole fleet from one
+  stream, so another unit changed the outages of all, took the snapshot weight for the length of a step, and let a row with `outage_unit_mw` fail as one. `outageSeed`, `loleSeed` and the seed of each study stay settings.
+  With `loleSeed` = `outageSeed` the LOLE is measured on the very samples that ST can solve and that are ranked; another seed keeps them apart.
+- **The rate acts once.** A run keeps the `p_max_pu` from before its forced outages, and the studies draw on that. So their draw does not depend on the sample or the mean loss the run obeys. Planned outages stay in it.
+- **One planned outage.** The convergence study places no maintenance for a unit that has its own: a row in the schedule, `maintenance_source` = `series`, or maintenance that PyPSA placed in the
+  run. The others are placed around it, as the chain does. Only this study had the fault: outage Monte Carlo and ELCC place nothing, and PASA always kept such units. Test: `tests/analysis/test_outages_once.py`.
+
+**Open** (a new function, not part of this item):
+
+- **Lines and storage units** have no random outage and no schedule: a new function, not part of this item.
 
 ### 4.5 Limits over a period
 
@@ -502,7 +528,7 @@ the piece belongs to the engine and moved there. `tests/test_engine_imports_no_p
 | `app/session/sqlite_store.py`, `app/project_settings/dates.py`, `limits.py` | `run/scenarios/run_settings` (3) | the run settings register their sheet with the store |
 | `app/expansion/edit.py`, `view.py`, `routes.py`, `total_limits.py` | 9, into `policy/support`, `market/companies`, `structure/stages` | with item 6 |
 | `app/finance/formulas.py` | 1, a type | pass the values |
-| `app/outages/maintenance.py`, `units.py` | 6, chain settings and hydro | with item 8: arguments in place of the chain's `Settings` |
+| `app/outages/maintenance.py`, `units.py` | 6, chain settings and hydro | done with item 8: the parts and the chain register (`app/outages/parts.py`) |
 | `app/run_store.py` | 1, stored runs | stays: it exists only to forward an old address |
 
 **From `app` into a part (screen)**: `app/session` 19 (loading a project sets the state of every part: each part should register its own restore), `app/shell` 17 (10 of them the list of tabs, which is allowed),
