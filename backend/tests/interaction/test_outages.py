@@ -29,6 +29,7 @@ SHED = 2000.0  # currency per MWh not served
 YEAR = 1 / base.YEARS  # 1095 runs of 8 h in a year
 SHORT = 1e4  # MW of the shedding unit in the hand rule: more than any load
 T0, T2, T4, T6 = (f"2030-06-01T{hour:02d}:00:00" for hour in (0, 2, 4, 6))
+ROLLING = {"rollingConfig": {"enabled": True, "horizonHours": 4, "overlapHours": 0}}
 CLOSE = {"rtol": 1e-6, "atol": 1e-4}
 
 
@@ -358,6 +359,30 @@ def test_maintenance_of_share_zero_is_none(app: Outages) -> None:
     check_run(app.run(s), (100, 100, 100, 100))
 
 
+@pytest.mark.parametrize(
+    "hours",
+    [(T0, T2), pytest.param((T4, T6), marks=pytest.mark.xfail(strict=True, reason="app bug: maintenance_schedule.spans gives the only day of a run 1 h, so dates after 01:00 are not seen"))],
+    ids=["from midnight", "from 04"],
+)
+def test_the_placement_sees_the_dates_of_other_units(app: Outages, hours: tuple[str, str]) -> None:
+    """Coal is out by dates and one unit at most may be out in a day: the gas unit has no day left, whatever the hours of coal. No problem is solved."""
+    s = app.copy("crew")
+    dates = {"component": "generators", "name": "coal", "start": hours[0], "end": hours[1], "share_out": 0.4}
+    app.part.tool_with(s, "set_maintenance_schedule", schedule=[dates], rules=[{"rule": "crew", "max_units": 1}])
+    app.part.tool_with(s, "set_maintenance", component="Generator", name="gas", maintenance_duration=2, maintenance_events=1, maintenance_pu=0.5)
+    with pytest.raises(RuntimeError, match="crew limit"):
+        app.part.api("POST", "/api/chain/maintenance/place", {"sessionId": s, "settings": {}, "apply": False})
+
+
+def test_a_rolling_run_refuses_a_need_without_dates(app: Outages, solver_placed: tuple[str, Run]) -> None:
+    """Windows cannot share one outage: refused by name. ``relax_maintenance`` takes the need away, and the run is the base."""
+    s = app.copy("relax", solver_placed[0])
+    with pytest.raises(RuntimeError, match="coal"):
+        app.run(s, **ROLLING)
+    app.part.tool_with(s, "relax_maintenance")
+    check_run(app.run(s, **ROLLING), (100, 100, 100, 100))
+
+
 # ── forced outages: the chain and the studies draw the same ──────────────────
 
 CHAIN = {"outageSamples": 4, "outageSeed": 7, "defaultOutageRate": 0, "defaultRepairHours": 3, "stepHours": 2, "ltStepHours": 2}
@@ -466,9 +491,6 @@ def sampled(app: Outages) -> str:
     app.sheets(s, RAGNAROK_OutageSamples=[{**row, "sample": 3, "start": T2, "end": T6, "share_out": 0.6}, {**row, "sample": 2, "start": T0, "end": T6, "share_out": 1}])
     app.dates(s, {**row, "start": T4, "end": T6, "share_out": 0.4})
     return s
-
-
-ROLLING = {"rollingConfig": {"enabled": True, "horizonHours": 4, "overlapHours": 0}}
 
 
 @pytest.mark.parametrize(
