@@ -7,7 +7,6 @@ import { SETTINGS_CONFIG } from 'app/constants';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import type { AdvancedSolveOptions, CrossoverMode } from 'run/queue/options/logic/advancedSolve';
 import { SolverAdvanced } from './SolverAdvanced';
-import { RelaxMaintenancePanel } from 'generation/outages/RelaxMaintenancePanel';
 
 const CROSSOVER_MODES: Array<{ value: CrossoverMode; label: string }> = [
   { value: 'on', label: 'On' },
@@ -31,9 +30,6 @@ export interface SolverSectionProps {
   onSolveAcceptanceChange: (v: SolveAcceptance) => void;
   onObjectiveAutoScaleChange: (v: boolean) => void;
   onQueuePollSecondsChange: (v: number) => void;
-  /** Visible workbook steps read and write the session: push the working model first, pull it back after. */
-  onSessionSync?: () => Promise<void>;
-  onSessionReload?: () => Promise<void>;
 }
 
 export function SolverSection(props: SolverSectionProps) {
@@ -209,22 +205,12 @@ export function SolverSection(props: SolverSectionProps) {
           <span className="sg-setting-hint" style={{ alignSelf: 'center' }}>seconds</span>
         </div>
         <p className="sg-setting-hint">
-          How often the Queue tab refreshes <b>while a run is active</b> (live
+          How often the queue refreshes <b>while a run is active</b> (live
           status + the "finished" notification). When the queue is idle it backs
           off automatically. Lower = snappier updates, more backend requests.
         </p>
       </div>
       <SolverAdvanced value={props.advancedSolve} onChange={props.onAdvancedSolveChange} />
-      {props.onSessionSync && props.onSessionReload && (
-        <div className="sg-setting-row">
-          <label className="sg-setting-label">Relax maintenance (Force LP companion)</label>
-          <p className="sg-setting-hint">
-            Force LP and linearised unit commitment are refused for units that carry maintenance windows. This visible step sets
-            maintainable to false on those generators, links and processes. Preview lists the rows; nothing is written until you apply.
-          </p>
-          <RelaxMaintenancePanel onSessionSync={props.onSessionSync} onSessionReload={props.onSessionReload} />
-        </div>
-      )}
     </section>
   );
 }

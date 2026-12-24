@@ -68,7 +68,7 @@ export function ExternalModuleHost({ module: mod }: { module: ExternalTabModule 
         <div className="external-module-error">
           <h3>Module “{mod.manifest.label}” failed</h3>
           <p>{error}</p>
-          <p>Fix the module and re-add it from Settings → External modules (re-adding the same id updates it in place).</p>
+          <p>Fix the module and re-add it from Plugins → External modules (re-adding the same id updates it in place).</p>
         </div>
       )}
       <div ref={hostRef} className="external-module-mount" />

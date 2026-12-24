@@ -421,7 +421,7 @@ def build_network(
 
     # ── Snapshot window ────────────────────────────────────────────────────────
     # Core slices the window and keeps the workbook's weightings as they are. It never strides: resolution is a
-    # visible transform (Forge -> Temporal, which writes the reduced snapshots, weightings and series). Test-run
+    # visible transform (Model -> Time -> Temporal clustering, which writes the reduced snapshots, weightings and series). Test-run
     # sampling is a module (backend/run/engine/sampling.py) that writes sampled snapshots and weightings.
     start = max(0, int(number(options.get("snapshotStart"), 0)))
     # snapshotCount wins when present. Absent, fall back to snapshotEnd —
@@ -440,7 +440,7 @@ def build_network(
             status_code=400,
             detail=(
                 f"snapshotWeight={stride} (a run-time stride) is no longer a run option: it point-sampled every {stride}th row. "
-                f"Reduce the resolution as a visible transform instead - Forge -> Temporal (resample '{stride}h' takes block means "
+                f"Reduce the resolution as a visible transform instead - Model -> Time -> Temporal clustering (resample '{stride}h' takes block means "
                 "and writes the snapshots, the weightings and the aggregated series into the workbook; "
                 "POST /api/transform/temporal) - then run at snapshotWeight 1."
             ),

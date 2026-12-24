@@ -1,7 +1,8 @@
-/** Each tool of the rail shows its own panel, one at a time, whichever file draws it; a preview is still there after a look at another tool. */
+/** Each tool shows its own panel alone, in the rail of the Forge or on the page of the part it belongs to. */
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { ForgeView } from './ForgeView';
+import { MOVED_TOOLS, type Operation } from './operations';
 import { button, click, mount, type Mounted } from 'app/testing/dom';
 
 let mounted: Mounted | null = null;
@@ -15,9 +16,9 @@ const model = {
 const size = (buses: number) => ({ buses, lines: 1, transformers: 0, links: 0, generators: 1, loads: 0, storageUnits: 0 });
 const reduced = { model: { buses: [{ name: 'a' }] }, busmap: { a: 'a', b: 'a', c: 'a' }, method: 'modularity', before: size(3), after: size(1) };
 
-const show = async () => {
+const show = async (tool?: Operation) => {
   mounted = await mount(
-    <ForgeView model={model as never} onApplySheets={jest.fn()} onClusterPreview={async () => reduced as never} />,
+    <ForgeView tool={tool} model={model as never} onApplySheets={jest.fn()} onClusterPreview={async () => reduced as never} />,
   );
   return mounted.container;
 };
@@ -37,19 +38,28 @@ describe('ForgeView', () => {
     ['writeSample', 'Writing a sample needs a live backend session.'],
     ['seasonalRating', 'Seasonal line ratings need a live backend session.'],
   ])('%s shows its panel alone', async (tool, title) => {
-    const root = await show();
-    await pick(root, tool);
+    const root = await show(tool in MOVED_TOOLS ? tool as Operation : undefined);
+    if (!(tool in MOVED_TOOLS)) await pick(root, tool);
     expect(shown(root)).toEqual([title]);
+    expect(root.querySelector('[data-forge-op]') === null).toBe(tool in MOVED_TOOLS);
   });
 
-  it('keeps a preview while another tool is looked at', async () => {
+  it('lists in its rail only the tools no part owns, also when the project had another one open', async () => {
+    window.localStorage.setItem('ui:forge-operation', '"cluster"');
     const root = await show();
-    await pick(root, 'cluster');
+    expect(Array.from(root.querySelectorAll('[data-forge-op]')).map((b) => b.getAttribute('data-forge-op'))).toEqual(['round', 'adjust', 'capacityTarget']);
+    expect(shown(root)).toEqual(['Round / Ceiling / Floor']);
+  });
+
+  it('keeps a preview while the other tool of the same page is looked at', async () => {
+    const page = (tool: Operation) => <ForgeView tool={tool} model={model as never} onApplySheets={jest.fn()} onClusterPreview={async () => reduced as never} />;
+    mounted = await mount(page('cluster'));
+    const root = mounted.container;
     await click(button(root, 'Preview reduction') as HTMLElement);
     expect(root.textContent).toContain('Reduced 3 → 1 buses');
-    await pick(root, 'round');
+    await mounted.rerender(page('sliceNetwork'));
     expect(root.textContent).not.toContain('Reduced 3 → 1 buses');
-    await pick(root, 'cluster');
+    await mounted.rerender(page('cluster'));
     expect(root.textContent).toContain('Reduced 3 → 1 buses');
   });
 });

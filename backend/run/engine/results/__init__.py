@@ -653,7 +653,7 @@ def run_pypsa(
                 # skipped crossover and handed back an all-zeros point — and it
                 # presented that cause as the explanation. But a model that is
                 # simply short of capacity trips the same gate, and then the
-                # message sent that user to Settings → Solver → simplex, which
+                # message sent that user to Run → Queue → Solver → simplex, which
                 # cannot help: the shortfall is in their model, not the solver.
                 # `diagnose_infeasibility` already knows how to name the deficit,
                 # the starved budget and the component responsible, so lead with it.
@@ -675,7 +675,7 @@ def run_pypsa(
                     f"The solver reported status='{solve_status}', "
                     f"condition='{solve_condition}', which is typical of an "
                     "interior-point run that skipped crossover — if the model looks "
-                    "sound, re-run with Settings → Solver → Method = 'simplex' (or "
+                    "sound, re-run with Run → Queue → Solver → Method = 'simplex' (or "
                     "Solution acceptance = 'Strict') to confirm."
                     if claimed_success
                     else f"The solver reported status='{solve_status}', "
@@ -711,7 +711,7 @@ def run_pypsa(
             strict_hint = (
                 " Solution acceptance is set to Strict; this solve was accepted "
                 "by the solver toolchain and Lenient mode would keep it — "
-                "see Settings → Solver."
+                "see Run → Queue → Solver."
                 if strict and solve_status.lower() in ("ok", "warning")
                 and solve_condition not in ("infeasible", "unbounded", "infeasible_or_unbounded")
                 else ""

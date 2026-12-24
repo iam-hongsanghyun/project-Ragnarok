@@ -210,7 +210,7 @@ The PyPSA 1.4 solve options are in [§7.6](#76-other-pypsa-14-solve-options).
 | `backend` | `str` | `"pypsa"` | Backend name from the registry |
 | `snapshotStart` | `int` | `0` | 0-based index of the first snapshot to model |
 | `snapshotCount` | `int` | all | Number of snapshots to use |
-| `snapshotWeight` | `int` | `1` | **Removed as a run option (step 4):** a value above 1 refuses the run (it point-sampled every k-th row). Resolution is a visible transform (Forge → Temporal). Read only to re-derive a stored run from before build version 4 (`run/engine/network/legacy_window.py`). |
+| `snapshotWeight` | `int` | `1` | **Removed as a run option (step 4):** a value above 1 refuses the run (it point-sampled every k-th row). Resolution is a visible transform (Model → Time → Temporal clustering). Read only to re-derive a stored run from before build version 4 (`run/engine/network/legacy_window.py`). |
 | `forceLp` | `bool` | `false` | PyPSA's `linearized_unit_commitment` (the binaries become continuous, nothing is cleared); refused for `maintainable` units (visible step `POST /api/model/relax-maintenance`) |
 | `enableLoadShedding` | `bool` | `false` | `n.optimize.add_load_shedding`: one `"<bus> load shedding"` generator per bus, carrier `LoadShedding` |
 | `loadSheddingCost` | `float` | system_defaults | VOLL marginal cost (currency/MWh) |
@@ -312,7 +312,7 @@ It is the only engine. The engine is the setting `backend` of the project.
 `mago` was an engine until 2026-12-23 (`REMOVED_ENGINES` in the registry). A project saved with it opens
 unchanged, its sheets `RAGNAROK_MarketRules` and `RAGNAROK_MarketParameters` included.
 `GET /api/session/run-settings/problems` and `/api/validate` name the setting, and `/api/queue` refuses the run
-with the reason, until the user sets the engine to PyPSA (Settings > Solver, or `set_run_settings`). Nothing
+with the reason, until the user sets the engine to PyPSA (Run > Queue > Solver, or `set_run_settings`). Nothing
 switches it silently. Runs it stored open like any run; the block `mago` of their result is kept in the file and
 shown nowhere.
 

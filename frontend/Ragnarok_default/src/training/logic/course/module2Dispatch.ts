@@ -303,7 +303,7 @@ export const MODULE_2_DISPATCH: TutorialStep[] = [
       'An objective of 12,000 means coal contributed nothing — check coal_1\'s `bus` and `carrier` cells '
       + 'before anything else. A detached generator does not error; it simply is not there.',
       'An objective of 2,500 rather than 7,500 is one hour rather than three: the simulation window in '
-      + 'Settings → Setup is narrowed, or the snapshot weight is not 1h.',
+      + 'Structure → Horizon → Simulation window is narrowed, or the snapshot weight is not 1h.',
     ],
   },
 
@@ -1195,8 +1195,8 @@ export const MODULE_2_DISPATCH: TutorialStep[] = [
       {
         selector: '[data-tour="areas"]',
         title: 'What is still untouched',
-        note: 'Most of the views have gone unused so far. Forge, Market & Policy and Post-analysis all '
-          + 'act on the model you have just built — the next modules are largely about those views, not '
+        note: 'Most of the menus have gone unused so far. Demand, Policy, Structure and Analysis all '
+          + 'act on the model you have just built — the next modules are largely about those menus, not '
           + 'about building more sheets.',
       },
     ],

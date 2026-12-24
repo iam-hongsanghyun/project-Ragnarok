@@ -1,7 +1,7 @@
 /**
  * Pointing at a view from outside the top bar, for the tour and the walkthroughs.
  *
- * A view of an area is only on screen while the area's menu is open. While a step points at one, the overlay names
+ * The entry of a view is only on screen while the menu of its part is open. While a step points at one, the overlay names
  * it here and the menu bar holds that menu open; the ring then finds the entry like any other element.
  */
 import { useEffect, useSyncExternalStore } from 'react';
@@ -31,7 +31,7 @@ export function usePointAtView(selector: string | null | undefined) {
   }, [view]);
 }
 
-/** `document.querySelector`, except that a `nav-<view>` target falls back to the area that holds the view. */
+/** `document.querySelector`, except that a `nav-<view>` target falls back to the part that holds the view. */
 export function findTarget(selector: string): Element | null {
   const direct = document.querySelector(selector);
   if (direct) return direct;

@@ -38,7 +38,7 @@ describe('generatorCarriers', () => {
 
 /**
  * A scenario ("Run … in order") run takes constraints from the SAVED preset,
- * never from the live table. Regression: a gas cap added in Market & Policy but
+ * never from the live table. Regression: a gas cap added in Policy → Constraints but
  * not saved into the active scenario was dropped silently — the solved run's
  * narrative listed only the preset's nuclear/coal caps.
  */

@@ -1,83 +1,70 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { WorkspaceTab } from 'app/types';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { useServerChange } from 'app/hooks/useServerChange';
+import { APP_STATE_LIVE_EVENT } from 'app/project_settings/logic/appState';
 import { isEmbedded, listenForShowRequests } from './embedHost';
-import { groupViews } from './tabs/areas';
 import { useExternalModules } from './tabs/external/useExternalModules';
-import { isTabModule, movedView, TAB_MODULES } from './tabs/registry';
-import { viewsOnOffer } from './tabs/viewsOnOffer';
+import { isKnownTab, placeOfFunction, placeOfItem, savedPlace, type Place } from './tabs/savedPlace';
+import { viewsOnOffer, type ViewEntry } from './tabs/viewsOnOffer';
 
-/** Tabs that are neither built-in modules nor external ones — always valid. */
-const KNOWN_CORE_TABS: ReadonlySet<string> = new Set([
-  'Welcome', 'Build', 'Model', 'Market', 'Settings', 'Analytics', 'History', 'Plugins',
-]);
+/** `?view=model` (any case) opens that view on load; undefined without one. Navigation only: the session's model stays. */
+const tabFromUrl = (): WorkspaceTab | undefined => new URLSearchParams(window.location.search).get('view')?.trim() || undefined;
 
-/**
- * Deep link: `?view=model` (any case) opens that view on load. Matches
- * a tab id case-insensitively; an unknown id yields 'Welcome' (and the bounce
- * effect in `useViews` also rejects unknown tabs and external modules that are off). Navigation only: nothing
- * here clears or reloads the session's model.
- */
-function initialTabFromUrl(): WorkspaceTab {
-  const raw = new URLSearchParams(window.location.search).get('view')?.trim();
-  if (!raw) return 'Welcome';
-  const moved = movedView(raw);
-  if (moved !== raw) return moved;
-  const lower = raw.toLowerCase();
-  const core = Array.from(KNOWN_CORE_TABS).find((t) => t.toLowerCase() === lower);
-  if (core) return core;
-  // Module tabs (Data, Forge, Siting, ...) match case-insensitively too; an
-  // external module's id is not known yet at first render, so it passes through
-  // as typed (the guard effect below sends an unknown id to Welcome).
-  const module = TAB_MODULES.find((m) => m.id.toLowerCase() === lower);
-  return module ? module.id : raw;
+/** Store what the place needs before it is drawn; a page that is open now takes it in at once. */
+function store(place: Place) {
+  if (place.set.length === 0) return;
+  try { place.set.forEach(([key, value]) => window.localStorage.setItem(key, JSON.stringify(value))); } catch { /* the view opens on its first item */ }
+  window.dispatchEvent(new CustomEvent<string[]>(APP_STATE_LIVE_EVENT, { detail: place.set.map(([key]) => key) }));
 }
 
-/** The open view, the views on offer and the ways to switch between them. */
+/** The open view, the menus and the ways to switch between views. */
 export function useViews() {
   // The workspace tab is part of the project's saved state. A URL carrying
-  // `?view=<tab id>` (host embedding) wins over the stored tab, see initialTabFromUrl.
-  const [tab, setTab] = usePersistedState<WorkspaceTab>(
-    'ui:app:tab',
-    'Welcome',
-    new URLSearchParams(window.location.search).get('view')?.trim() ? initialTabFromUrl() : undefined,
-  );
+  // `?view=<tab id>` (host embedding) wins over the stored tab.
+  const [tab, setStoredTab] = usePersistedState<WorkspaceTab>('ui:app:tab', 'Welcome', tabFromUrl());
+  /** The tab this screen itself opened last. Any other value came from outside and may be an old one. */
+  const opened = useRef<WorkspaceTab | null>(null);
+  const setTab = useCallback((next: WorkspaceTab) => { opened.current = next; setStoredTab(next); }, [setStoredTab]);
+  const goTo = useCallback((place: Place | null) => {
+    if (!place) return;
+    store(place);
+    setTab(place.tab);
+  }, [setTab]);
 
-  // External tab-modules (Settings → External modules): third-party MODULES — a
+  // External tab-modules (Plugins → External modules): third-party MODULES — a
   // whole tab from a user-picked directory or .zip. Distinct from plugins.
   const externalModules = useExternalModules();
   const activeExternalModule = externalModules.installed.find(
     (m) => m.enabled && m.manifest.id === tab,
   ) ?? null;
-  // The tab of an external module that was removed or switched off must be unreachable
-  // even when something navigates there: go to Welcome rather than render a tab the bar
-  // doesn't show.
   useEffect(() => {
-    const moved = movedView(tab);
-    if (moved !== tab) { setTab(moved); return; }
+    if (opened.current !== tab) {
+      const place = savedPlace(tab);
+      store(place);
+      opened.current = place.tab;
+      if (place.tab !== tab) { setStoredTab(place.tab); return; }
+    }
+    // The tab of an external module that was removed or switched off must be unreachable
+    // even when something navigates there: go to Welcome rather than render a tab the bar
+    // doesn't show.
     const knownExternal = externalModules.installed.some(
       (m) => m.enabled && m.manifest.id === tab,
     );
-    if (!isTabModule(tab) && !KNOWN_CORE_TABS.has(tab) && !knownExternal) setTab('Welcome');
-  }, [tab, externalModules.installed, setTab]);
-  const viewGroups = useMemo(() => groupViews(viewsOnOffer(externalModules.installed)), [externalModules.installed]);
+    if (!isKnownTab(tab) && !knownExternal) setTab('Welcome');
+  }, [tab, externalModules.installed, setTab, setStoredTab]);
+  const viewGroups = useMemo(() => viewsOnOffer(externalModules.installed), [externalModules.installed]);
 
   // A tab module installed, enabled or removed over MCP appears in the top bar without a reload.
   useServerChange(['modules'], () => { void externalModules.refresh(); });
 
-  // Cross-tab navigation from the Decisions launcher: the launcher lives in the
-  // Post-analysis tab but some workflows (asset swap, ESS) live in Market & Policy.
-  // Seed the destination tab's persisted section, then switch tab — SettingsView
-  // remounts (keyed by variant) and reads the seeded section on mount.
-  const handleSettingsNavigate = useCallback((section: string) => {
-    const marketSections = new Set(['assetSwap', 'ess', 'carbon', 'constraints', 'constraintsAdvanced']);
-    const analysisSections = new Set(['decisions', 'procurement', 'company', 'merchant', 'bidding', 'ppa']);
-    const dest: WorkspaceTab = marketSections.has(section) ? 'Market' : analysisSections.has(section) ? 'PostAnalysis' : 'Settings';
-    const key = dest === 'Market' ? 'ui:market-section' : dest === 'PostAnalysis' ? 'ui:analysis-section' : 'ui:settings-section';
-    try { window.localStorage.setItem(key, JSON.stringify(section)); } catch { /* ignore */ }
-    setTab(dest);
-  }, [setTab]);
+  /** Open a section or view wherever it is; `fnId` when several functions show it. */
+  const openItem = useCallback((id: string, fnId?: string) => goTo(placeOfItem(id, fnId)), [goTo]);
+  /** Open a menu entry: the item of the function that was open last. An external module opens under its own id. */
+  const openEntry = useCallback((entry: ViewEntry) => goTo(placeOfFunction(entry.id) ?? { tab: entry.tabs[0], set: [] }), [goTo]);
+
+  /** Open a function of the menu by its id. */
+  const openFunction = useCallback((id: string) => goTo(placeOfFunction(id)), [goTo]);
   // An embedding host (Bifrost's Ragnarok tab) asking us to show something. The
   // agent can then point at the map instead of describing where to look. The
   // listener validates origin and whitelists the tab; `select` is data the view
@@ -86,19 +73,19 @@ export function useViews() {
     if (!isEmbedded()) return undefined;
     return listenForShowRequests(({ tab: dest, select, view }) => {
       if (select) {
-        // Seeded the same way handleSettingsNavigate seeds a section: the
+        // Seeded the same way `store` seeds a section: the
         // destination view reads it on mount rather than us reaching into it.
         try { window.localStorage.setItem('ui:embed-select', JSON.stringify(select)); } catch { /* ignore */ }
       }
       if (view && dest === 'Model') {
         try { window.localStorage.setItem('ui:model-subtab', JSON.stringify(view)); } catch { /* ignore */ }
       }
-      setTab(dest);
+      goTo(savedPlace(dest));
     });
-  }, [setTab]);
+  }, [goTo]);
 
   return {
-    tab, setTab, externalModules, activeExternalModule, viewGroups, handleSettingsNavigate,
+    tab, setTab, openItem, openFunction, openEntry, externalModules, activeExternalModule, viewGroups,
   };
 }
 

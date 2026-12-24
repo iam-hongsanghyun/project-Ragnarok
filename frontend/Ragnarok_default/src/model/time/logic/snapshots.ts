@@ -15,7 +15,7 @@
  *   WEIGHT — how many real hours each snapshot stands for, used to scale
  *   energy and cost totals. Usually equal to the resolution, but not always:
  *   12 snapshots weighted 730 h each represent a year in monthly blocks. Weight
- *   is global app state (Settings → Simulation window), not a sheet column, so
+ *   is global app state (Structure → Horizon → Simulation window), not a sheet column, so
  *   this module only reports the weight that would match a spec.
  *
  * Date arithmetic is naive — no timezone, no DST. Snapshots are labels on a

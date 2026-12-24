@@ -14,7 +14,7 @@ export type BrowserFileHandle = any;
 
 // ── UI state ──────────────────────────────────────────────────────────────────
 
-/** Built-in tab names. External tab-modules (Settings → External modules) mount
+/** Built-in tab names. External tab-modules (Plugins → External modules) mount
  *  under their own manifest id, so any string is a valid workspace tab; the
  *  `KnownWorkspaceTab | (string & {})` shape keeps literal autocompletion for
  *  the built-ins while admitting external ids. */
