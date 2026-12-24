@@ -74,7 +74,7 @@ is a PyPSA attribute in PyPSA's units (MW, MWh, currency/MWh, t/MWh).
 | `<list>` (`buses`, `carriers`, `generators`, `loads`, `lines`, `links`, `transformers`, `stores`, `storage_units`, …) | static | One row per component: `{"name": "gas", "bus": "zone", "p_nom": 100, …}` |
 | `<list>-<attr>` (`generators-p_max_pu`, `loads-p_set`, …) | series | One row per snapshot: `{"snapshot": …, "<component name>": value, …}` |
 | `<list>-<attr>-pw` | static | Piecewise curve breakpoints ([backend.md](./backend.md) §5.7) |
-| `RAGNAROK_FuelPrices`, `RAGNAROK_CarrierOutputCap`, `RAGNAROK_FlexDemandMin`, `RAGNAROK_FlexDemandMax`, `RAGNAROK_ForecastLoad`, `RAGNAROK_ForecastAvailability`, `RAGNAROK_InflowSeries` | series | One row per snapshot |
+| `RAGNAROK_FuelPrices`, `RAGNAROK_CarrierOutputCap`, `RAGNAROK_FlexDemandMin`, `RAGNAROK_FlexDemandMax`, `RAGNAROK_ForecastLoad`, `RAGNAROK_ForecastAvailability`, `RAGNAROK_InflowSeries`, `RAGNAROK_LogSeries` | series | One row per snapshot |
 | any other `RAGNAROK_*` | static | Module or app configuration (below) |
 
 A column that only some rows carry is still a column. A missing attribute takes
@@ -109,6 +109,11 @@ PyPSA's default.
 | `RAGNAROK_Pollutants` | SOx, NOx, dust ...: `name`, `year` (holds from this year on, blank = always), `price` (currency/t), `limit` (t per year, all generators) |
 | `RAGNAROK_EmissionFactors` | `pollutant`, `carrier` or `generator`, `factor` (before abatement), `unit` (`g`, `kg` or `t` followed by `/MWh_fuel` or `/MWh_electric`). No row or a blank factor: not counted |
 | `RAGNAROK_Abatement` | `equipment`, `carrier` or `generator`, `pollutant`, `removal` (0-1), `variable_cost` (currency per MWh of electricity), `efficiency_loss` (0-1, part of the output) |
+| `RAGNAROK_Log` | The log of what was applied to the model ([backend.md](./backend.md) `app/log`), one row per entry: `id` (number, in order of time), `function` (whose log), `kind` (`set`, `multiply`, `add`, `derive`, and those of the demand functions: `forecast`, `ev_load`, `ev_fleets`, `demand_response`, `with_peak`), `sheet`, `column` (blank for a series sheet), `target` (the rows, in words), `parameters` (JSON), `time` (UTC), `actor`, `source` (the tool) |
+| `RAGNAROK_LogCells` | The cells of each entry: `entry`, `name` (of the row, `#3` = third row where names repeat, and always in `snapshots`), `amount`, `dropped` (`typed`: changed afterwards outside the log; `gone`: no such row) |
+| `RAGNAROK_LogOriginals` | `sheet`, `column`, `name`, `original`: the first original, which stays (blank = the cell was absent). With `at` (row of the series, from 0; 0 for a static cell) and `after` (number of the last entry then): a value typed over it. `of`: number of snapshots then, for a cell of `snapshots` |
+| `RAGNAROK_LogSeries` | The first original series: `snapshot` and one column `<sheet>:<asset>` each; `<after>:<sheet>:<asset>` is a series typed over whole after that entry, `given <entry>:<sheet>:<asset>` a series that came with an entry |
+| `RAGNAROK_LogRows` | The snapshots an entry took away (a trend forecast keeps one year): `entry`, `sheet`, `at` (place, from 0), `of` (number of rows before), `row`, `original`, `typed`, `given`, `cells` (JSON). They come back when the entry is taken out |
 | `RAGNAROK_TimeUnits` | Time units of time-based columns |
 | `RAGNAROK_MarketRules`, `RAGNAROK_MarketParameters` | Not read. The market of the engine mago, gone since 2026-12-23; kept in an old project as sheets Ragnarok does not know |
 | `RAGNAROK_PeriodBudgets` | Energy or CO2 limits over a month, a year or any range (§8) |

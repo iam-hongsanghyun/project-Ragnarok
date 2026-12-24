@@ -1,12 +1,15 @@
 """EV movement in the demand series, written into the session (``/api/session/snapshots/ev-demand``)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from typing import Any, Literal
+
+from fastapi import APIRouter
 from pydantic import BaseModel
 
-from backend.app.session import model_store
-from backend.demand.flexible.rows import follow_peaks, load_peaks
-from ..forecast.routes import electric_columns, row_hours
+from backend.app.log.book import Book
+
+from ..forecast.routes import changed, electric_columns, row_hours
+from . import on_log
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 
@@ -27,32 +30,20 @@ class EvDemand(BaseModel):
     workShares: dict[str, float] | None = None
     snapshotWeight: float = 1.0
     sheet: str = "loads-p_set"
+    mode: Literal["replace", "add"] = "replace"  # of the charging load that is applied already; add: on top of it
     sessionId: str = "default"
 
 
 @router.post("/snapshots/ev-demand")
 def ev_demand_snapshots(payload: EvDemand) -> dict:
-    """Apply the EV-fleet demand reshaping to the demand series (M4)."""
-    from . import ev_movement as ev_demand
+    """Apply the EV-fleet demand reshaping to the demand series (M4), computed from the original demand."""
+    def run(book: Book) -> dict[str, Any]:
+        if not book.rows(payload.sheet):
+            raise ValueError(f"No {payload.sheet!r} series in the model.")
+        return on_log.add_load(
+            book, payload.sheet, fleet_size=payload.fleetSize, kwh_per_vehicle_day=payload.kwhPerVehicleDay, home_charging_share=payload.homeChargingShare,
+            home_shares=payload.homeShares, work_shares=payload.workShares, mode=payload.mode,
+            step_hours=row_hours({"snapshots": book.rows("snapshots") or []}, payload.snapshotWeight), electric=lambda rows: electric_columns(book.model(), rows),
+        )
 
-    model = model_store.load_full_model(payload.sessionId)
-    if not model:
-        raise HTTPException(status_code=400, detail="No working model in this session.")
-    rows = model.get(payload.sheet)
-    if not rows:
-        raise HTTPException(status_code=400, detail=f"No {payload.sheet!r} series in the model.")
-    new_rows, meta = ev_demand.ev_demand_adjustment(
-        rows,
-        fleet_size=payload.fleetSize,
-        kwh_per_vehicle_day=payload.kwhPerVehicleDay,
-        home_charging_share=payload.homeChargingShare,
-        home_shares=payload.homeShares,
-        work_shares=payload.workShares,
-        snapshot_weight=row_hours(model, payload.snapshotWeight),
-        electric=electric_columns(model, rows),
-    )
-    peaks = load_peaks(model)
-    model[payload.sheet] = new_rows
-    follow_peaks(model, peaks)
-    model_store.resave_model(payload.sessionId, model)
-    return {"rows": len(new_rows), **meta}
+    return changed(payload.sessionId, "Charging load of EVs in the demand", run)

@@ -27,6 +27,8 @@ import { NetworkToolsView, type NetworkToolProps } from 'network/reduction/Netwo
 import { isNetworkTool, OP_GROUPS, OPERATIONS, type Operation } from './operations';
 import { MOVED_TOOLS } from 'app/shell/tabs/movedTools';
 import { AdjustQueryPanel } from './AdjustQueryPanel';
+import { AppliedDemand } from './AppliedDemand';
+import type { LogMode } from './logic/queryEdit';
 import type { QueryApplyResult, QueryEditRequest, QueryPreview } from 'tools/forge/logic/queryEdit';
 
 export interface ForgeViewProps extends NetworkToolProps {
@@ -69,16 +71,16 @@ export interface ForgeViewProps extends NetworkToolProps {
   }) => Promise<{ snapshots: number; retargeted: string[] }>;
   /** T1(b) — project the series to a future year (grow demand, re-date). */
   onForecastSnapshots?: (opts: {
-    fromYear: number; toYear: number; growthPct: number; method: string;
-  }) => Promise<{ toYear: number; growthFactor: number; grown: string[]; note?: string }>;
+    fromYear: number; toYear: number; growthPct: number; method: string; mode: LogMode;
+  }) => Promise<{ fromYear: number; toYear: number; growthFactor: number; grown: string[]; note?: string }>;
   /** I3 — driver-based demand forecast (evolve the demand SHAPE from drivers). */
   onDriverForecast?: (opts: {
     fromYear: number; toYear: number; popGrowthPct: number; gdpGrowthPct: number;
-    gdpElasticity: number; heatAddedGWh: number; evAddedGWh: number;
-  }) => Promise<{ snapshots: number; macroFactor: number; heatAddedMwh: number; evAddedMwh: number }>;
+    gdpElasticity: number; heatAddedGWh: number; evAddedGWh: number; mode: LogMode;
+  }) => Promise<{ fromYear: number; toYear: number; snapshots: number; macroFactor: number; heatAddedMwh: number; evAddedMwh: number }>;
   /** M4 — EV-fleet demand reshaping (home overnight / work daytime charging). */
   onEvDemand?: (opts: {
-    fleetSize: number; kwhPerVehicleDay: number; homeChargingShare: number;
+    fleetSize: number; kwhPerVehicleDay: number; homeChargingShare: number; mode: LogMode;
   }) => Promise<{ rows: number; addedMwh: number; homeMwh: number; workMwh: number }>;
   /** I4 — attach GloFAS discharge-shaped hydro inflow to storage units. */
   onAttachHydroInflow?: (opts: {
@@ -307,6 +309,8 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
   const [fTo, setFTo] = usePersistedState('ui:forge:forecast-to', 2035);
   const [fGrowth, setFGrowth] = usePersistedState('ui:forge:forecast-growth', 2);
   const [fMethod, setFMethod] = usePersistedState<'cagr' | 'linear' | 'regression' | 'arima' | 'prophet'>('ui:forge:forecast-method', 'cagr');
+  const [fMode, setFMode] = usePersistedState<LogMode>('ui:forge:forecast-mode', 'replace');
+  const [evMode, setEvMode] = usePersistedState<LogMode>('ui:forge:ev-mode', 'replace');
   const [tempBusy, setTempBusy] = useState(false);
   const [tempError, setTempError] = useState<string | null>(null);
   // I3 driver-forecast inputs.
@@ -370,7 +374,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
     if (!onEvDemand) return;
     setTempBusy(true); setTempError(null);
     try {
-      await onEvDemand({ fleetSize: evFleet, kwhPerVehicleDay: evKwh, homeChargingShare: evHome });
+      await onEvDemand({ fleetSize: evFleet, kwhPerVehicleDay: evKwh, homeChargingShare: evHome, mode: evMode });
     } catch (e) {
       setTempError(e instanceof Error ? e.message : 'EV demand failed.');
     } finally { setTempBusy(false); }
@@ -380,10 +384,11 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
     if (!onDriverForecast) return;
     setTempBusy(true); setTempError(null);
     try {
-      await onDriverForecast({
+      const r = await onDriverForecast({
         fromYear: fFrom, toYear: fTo, popGrowthPct: dPop, gdpGrowthPct: dGdp,
-        gdpElasticity: dElas, heatAddedGWh: dHeat, evAddedGWh: dEv,
+        gdpElasticity: dElas, heatAddedGWh: dHeat, evAddedGWh: dEv, mode: fMode,
       });
+      setStatus(`Demand evolved from ${r.fromYear} to ${r.toYear}: macro factor ×${r.macroFactor}.`);
     } catch (e) {
       setTempError(e instanceof Error ? e.message : 'Driver forecast failed.');
     } finally { setTempBusy(false); }
@@ -404,9 +409,9 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
     if (!onForecastSnapshots) return;
     setTempBusy(true); setTempError(null);
     try {
-      const r = await onForecastSnapshots({ fromYear: fFrom, toYear: fTo, growthPct: fGrowth, method: fMethod });
+      const r = await onForecastSnapshots({ fromYear: fFrom, toYear: fTo, growthPct: fGrowth, method: fMethod, mode: fMode });
       const how = r.note ? ` (${r.note})` : '';
-      setStatus(`Projected to ${r.toYear}: demand ×${r.growthFactor} on ${r.grown.length} sheet(s)${how}.`);
+      setStatus(`Projected from ${r.fromYear} to ${r.toYear}: demand ×${r.growthFactor} on ${r.grown.length} sheet(s)${how}.`);
     } catch (e) {
       setTempError(e instanceof Error ? e.message : 'Forecast failed.');
     } finally { setTempBusy(false); }
@@ -816,6 +821,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                 ≈{Math.round((evFleet * evKwh) / 1000).toLocaleString()} MWh/day of charging; {Math.round(evHome * 100)}% overnight at home, the rest at work.
               </p>
             </div>
+            <AppliedDemand model={model} kind="ev_load" mode={evMode} onMode={setEvMode} />
             <div className="forge-actions">
               <button className="run-button" disabled={tempBusy || !onEvDemand} onClick={runEvDemand}>
                 {tempBusy ? 'Applying…' : 'Add EV fleet load'}
@@ -827,7 +833,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
           <section className="forge-section">
             <header className="forge-section-header">
               <h3>Driver-based demand forecast</h3>
-              <p>Evolve the demand <em>shape</em>, not just its level: population and GDP scale the base profile, while electrified heat (winter-peaking, morning/evening) and EV charging (overnight + midday work) add load with their own hourly patterns. A decade out the peak can move to a winter evening — which uniform growth can't produce.</p>
+              <p>Evolve the demand <em>shape</em>, not just its level: population and GDP scale the base profile, while electrified heat (winter-peaking, morning/evening) and EV charging (overnight + midday work) add load with their own hourly patterns. A decade out the peak can move to a winter evening — which uniform growth can't produce. A load with one number instead of a series grows with population and GDP only.</p>
             </header>
             <div className="sg-setting-row">
               <label className="sg-setting-label">From year → to year</label>
@@ -855,6 +861,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
               </div>
               <p className="sg-setting-hint">Heat lands winter-heavy on morning/evening hours; EV lands overnight with a midday work bump — split across loads by their size.</p>
             </div>
+            <AppliedDemand model={model} kind="forecast" mode={fMode} onMode={setFMode} />
             <div className="forge-actions">
               <button className="run-button" disabled={tempBusy || fTo < fFrom || !onDriverForecast} onClick={runDriverForecast}>
                 {tempBusy ? 'Evolving…' : `Evolve demand to ${fTo}`}
@@ -866,7 +873,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
           <section className="forge-section">
             <header className="forge-section-header">
               <h3>Forecast to future year</h3>
-              <p>Project demand to a future year. <strong>CAGR / Linear</strong> grow the current window by a rate you set. <strong>Regression / ARIMA / Prophet</strong> instead fit the trend from your series' own annual history (needs ≥3 years) and project the base-year window forward. Availability profiles (p_max_pu) are re-dated but not grown.</p>
+              <p>Project demand to a future year. <strong>CAGR / Linear</strong> grow the current window by a rate you set. <strong>Regression / ARIMA / Prophet</strong> instead fit the trend from your series' own annual history (needs ≥3 years) and project the base-year window forward. A load with one number instead of a series grows by the same factor. Availability profiles (p_max_pu) are re-dated but not grown.</p>
             </header>
             <div className="sg-setting-row">
               <label className="sg-setting-label">From year → to year</label>
@@ -900,6 +907,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                 </p>
               </div>
             )}
+            <AppliedDemand model={model} kind="forecast" mode={fMode} onMode={setFMode} />
             <div className="forge-actions">
               <button className="run-button" disabled={tempBusy || fTo < fFrom || !onForecastSnapshots} onClick={runForecast}>
                 {tempBusy ? 'Projecting…' : `Project to ${fTo}`}

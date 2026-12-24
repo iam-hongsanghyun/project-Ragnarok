@@ -9,6 +9,7 @@ run puts on ``RunContext.emissions_factors``; the module keeps no carrier read o
 """
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -21,7 +22,7 @@ from backend.demand import flexible as dr
 from backend.app.hook_registry import module_hooks as mh
 from backend.run.engine.emission_charges import term as cp_term
 from backend.run.engine.emission_charges import carrier_emission_factors
-from backend.app.session import model_store
+from backend.app.session import model_store, session_store
 from backend.demand.flexible import routes as demand_response_routes
 from backend.run.engine.network import build_network
 
@@ -138,19 +139,19 @@ def test_a_users_own_dr_named_bus_is_not_the_modules() -> None:
     assert {r["name"] for r in dr.remove_rows(model)[0]["buses"]} == {"b", "dr_site"}
 
 
-def test_apply_endpoint_writes_the_changed_sheets(monkeypatch: pytest.MonkeyPatch) -> None:
-    store: dict[str, Any] = {}
-    base = _model()
-    monkeypatch.setattr(demand_response_routes, "_model", lambda _sid: {**base, **store})
-    monkeypatch.setattr(model_store, "merge_static_model", lambda sid, sheets: store.update(sheets) or {})
-    prev = demand_response_routes.demand_response_preview(demand_response_routes.DemandResponseBody(config={**SHIFT, "loads": ["L"]}))
+def test_apply_endpoint_writes_the_changed_sheets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path)
+    model_store.save_model("dr", _model())
+    before = model_store.load_full_model("dr")
+    body = demand_response_routes.DemandResponseBody(sessionId="dr", config={**SHIFT, "loads": ["L"]})
+    prev = demand_response_routes.demand_response_preview(body)
     assert prev["existing"] == {} and [r["name"] for r in prev["rows"]["links"]] == ["drlink_L"]
-    assert store == {}                                          # the preview writes nothing
-    out = demand_response_routes.demand_response_apply(demand_response_routes.DemandResponseBody(config={**SHIFT, "loads": ["L"]}))
+    assert model_store.load_full_model("dr") == before          # the preview writes nothing
+    out = demand_response_routes.demand_response_apply(body)
     assert out["sheetsWritten"] == ["buses", "links", "loads", "stores"]
-    assert dr.workbook_rows({**base, **store})["links"] == ["drlink_L"]
-    gone = demand_response_routes.demand_response_apply(demand_response_routes.DemandResponseBody(config={}))
-    assert gone["removed"]["links"] == ["drlink_L"] and dr.workbook_rows({**base, **store}) == {}
+    assert dr.workbook_rows(model_store.load_full_model("dr"))["links"] == ["drlink_L"]
+    gone = demand_response_routes.demand_response_apply(demand_response_routes.DemandResponseBody(sessionId="dr", config={}))
+    assert gone["removed"]["links"] == ["drlink_L"] and dr.workbook_rows(model_store.load_full_model("dr")) == {}
 
 
 # ── carbon pricing: one shared factor source ─────────────────────────────────────

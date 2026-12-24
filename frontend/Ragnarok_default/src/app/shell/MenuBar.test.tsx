@@ -123,7 +123,7 @@ describe('with the keyboard', () => {
     await key('ArrowDown');
     expect(document.activeElement).toBe(view('model'));
     await key('End');
-    expect(document.activeElement).toBe(view('model-check'));
+    expect(document.activeElement).toBe(view('model-log'));
     await key('ArrowDown');
     expect(document.activeElement).toBe(view('build'));
     await key('t');

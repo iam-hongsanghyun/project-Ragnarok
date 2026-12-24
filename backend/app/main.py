@@ -382,6 +382,10 @@ app.include_router(_project_workbook_routes.router)
 app.include_router(_run_store_routes.files_router)
 app.include_router(_pypsa_io_routes.network_files_router)
 
+# What is applied to the model, by function, and taking it out again.
+from .log import routes as _function_log_routes  # noqa: E402
+app.include_router(_function_log_routes.router)
+
 # ── Serve the built client (server mode) ─────────────────────────────────────
 # Server mode: ONE process serves both the API and the SPA, so a browser on
 # another machine just opens http://<this-host>:8000 — same-origin, which makes

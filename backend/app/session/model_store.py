@@ -39,6 +39,11 @@ has_model = _impl.has_model
 is_series_sheet = _impl.is_series_sheet
 
 
+def unjournaled():
+    """The store without the journal, for a write made inside a journal entry (:mod:`backend.app.log.store`)."""
+    return _impl
+
+
 def get_cost_basis_migration(session_id: str):
     """The session's un-acknowledged cost-basis migration report (SQLite store), else ``None``."""
     fn = getattr(_impl, "get_cost_basis_migration", None)

@@ -356,6 +356,10 @@
   "POST /api/export/hdf5",
   "POST /api/import/netcdf",
   "POST /api/import/hdf5",
+  "GET /api/function-log",
+  "POST /api/function-log/remove",
+  "POST /api/function-log/typed/remove",
+  "POST /api/function-log/back",
   "MOUNT /"
  ],
  "mcpTools": [
@@ -716,6 +720,10 @@
   "set_capacity_limit",
   "get_price_outlook",
   "list_retirement_units",
-  "list_expansion_room"
+  "list_expansion_room",
+  "get_function_log",
+  "remove_log_entry",
+  "go_back_in_log",
+  "take_back_typed_value"
  ]
 }

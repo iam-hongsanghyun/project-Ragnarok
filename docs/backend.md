@@ -109,6 +109,7 @@ backend/
       app_state.py       Every saved setting as key and text
       limits.py, data_root.py, dates.py
     journal/journal.py   Edit history, diff and undo
+    log/                 kinds.py, book.py, store.py, parts.py: originals and entries of bulk operations
     events/              events_bus.py, change_events.py, actor_context.py
     hook_registry/module_hooks.py  Hook registry and discovery (§5.14)
     server/
@@ -2041,6 +2042,49 @@ Journal data lands under `backend/data/journal/` and is **gitignored** — it is
 state. Tests must not write there: `conftest.py` has an autouse fixture pointing
 `RAGNAROK_JOURNAL_DIR` at the test's tmp dir, because the journal wraps the facade at
 app import and would otherwise append to the repo from any test that touches a session.
+
+### `app/log/`: what is applied to the model
+
+A function that changes many values at once does not overwrite them. It writes an entry in the log of the part that owns the rows, the
+original values are kept, and the values of the model are computed from the originals with the entries in order of time (`app/log/__init__.py`
+has the calculation). The journal answers *who changed what, when*; the log answers *what acts on this value now*.
+
+- Applying the same kind of operation again on the same cells **replaces** its earlier entry: x 2, then x 4, is x 4 of the original. `mode: add` keeps the
+  earlier one, so both act. The new entry has the present time, so it comes after every other entry of these cells.
+- A log belongs to a part: model, network, generation, renewables, storage, demand, policy. A tool that changes rows of several parts, as the Forge,
+  makes one entry in each of their logs. Taking an entry out computes its cells again with the entries of all functions that remain.
+- The first original of a cell is kept for good: no entry added, replaced or taken out changes or drops it, so back to the original always works.
+- A value that is found changed was typed, or written by a function that keeps no log. It counts as the original of that cell, or of that hour of a series, from then on; the
+  entries before it no longer act there, and their line says so with the original of before (`earlier`). The first original stays below it: the list `typed` has every
+  such value, and taking one back brings the original of before and its entries back.
+- An original leaves only with its cell: when the asset is renamed or deleted (`gone`; the values stay), or when the series has another number of snapshots.
+- An operation is one journal entry, so undoing it takes back values and log together. It copies the project, as an import does.
+- Stored in five sheets of the project (`RAGNAROK_Log`, `LogCells`, `LogOriginals`, `LogSeries`, `LogRows`, [project-file.md](./project-file.md) section 3), so it is exported and imported.
+
+To put a function on the log: work out an amount per cell from `Book.before(...)`, then `store.change(session, summary, lambda book: book.apply(...))`. An operation that is
+not a set, multiply, add or derive registers its effect with `kinds.register(kind, effect, words)` from its own folder. `backend/tools/forge/on_log.py` is the example.
+
+- **Given series**: `apply(..., given={asset: [value per snapshot]})` keeps a series that comes from outside with the entry; the effect has it as `parameters["given"]` (NaN = blank).
+  `Book.open_series(sheet, assets)` first, where an asset may have no series yet: its original is blank, and the sheet goes again when nothing is left in it.
+- **Switches**: `kinds.register(..., switch=True)`: 1 and 0 are written as `True` and `False`.
+- **Blanks**: `kinds.register(..., blanks=True)`: where the effect gives NaN for a number, the cell becomes blank. Without it the cell keeps its original.
+- **Snapshots** are called by their place (`#1`), so entries and originals stay with them when a forecast changes the dates or takes some away. The answers have the time as `label`.
+
+A kind that also does something else than change values has an `undo`, which runs when its entry is taken out. The functions of demand use it (`on_log.py` in each folder):
+
+- `demand/forecast`: growth and drivers are one kind. A load without a series, with one `p_set` in `loads`, grows too: a second entry of the same forecast (`with`); heat and EV load has a shape and goes to the loads with a series. A forecast made again starts from the original demand and year, also when `fromYear` is the year the last one reached;
+  `mode: add` goes on from it. The answer has `fromYear`, `toYear`, the factor and `log`. Taking it out moves the snapshots back; a trend fit keeps one year of the history, and the
+  other years are kept in `RAGNAROK_LogRows` and come back (blank in a series written since). Dates stay as they are when somebody set the snapshots to another year after the forecast.
+- `demand/ev`: the charging load is added to the original demand (`mode` as above). The fleets are rows of their own, one entry; removing it takes them out.
+- `demand/flexible`: the rows are one entry. Their sizes are shares of the peak of their load: after each change of the demand by the log an entry that nobody has to remove
+  (`automatic`) brings them to the new peak, `x' = x * peak_after / peak_before`, and it goes when the demand is back (`kinds.follow`).
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/function-log?session_id&function&sheet&column` | The entries that act now, each with its cells: original and present value; and `typed`, the values typed over an original |
+| `POST` | `/api/function-log/remove` `{sessionId, function, entry}` | Take one entry out |
+| `POST` | `/api/function-log/typed/remove` `{sessionId, function, sheet, column, name}` | Take back a value typed over an original |
+| `POST` | `/api/function-log/back` `{sessionId, function, entry}` | Take out every later entry of the function; without `entry`, all of them: back to the original |
 
 ### `app/events/events_bus.py` + `app/events/routes.py`
 

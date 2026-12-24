@@ -14,7 +14,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.app.session import model_store
+
 from .. import ev as ev_fleet
+from ..forecast.routes import changed
+from . import on_log
 
 router = APIRouter(tags=["ev-fleet"])
 
@@ -58,8 +61,6 @@ def ev_fleet_preview(body: EvFleetBody) -> dict[str, Any]:
 @router.post("/api/ev-fleet/apply")
 def ev_fleet_apply(body: EvFleetBody) -> dict[str, Any]:
     """Write the module's rows and series columns into the session workbook (its previous rows replaced)."""
-    _model_in, out = _compute(body)
-    if out["sheets"]:
-        model_store.resave_model(body.sessionId, out["model"])
-    return {"rows": out["rows"], "series": out["series"], "removed": out["removed"], "sheetsWritten": out["sheets"],
+    out = changed(body.sessionId, "EV fleets", lambda book: on_log.write_fleets(book, body.config))
+    return {"log": out["log"], "rows": out["rows"], "series": out["series"], "removed": out["removed"], "sheetsWritten": out["sheets"],
             "fleets": out["fleets"], "notes": out["notes"]}

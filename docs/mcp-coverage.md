@@ -2,7 +2,7 @@
 
 Audit of 2026-12-23. Everything a person can set, run, read or undo in Ragnarok was listed from the code (routes, run settings and options, input sheets, screen actions, studies, result cards) and compared with the MCP tools. A gap is something the screen can do and an agent cannot, or a tool text that leads to a wrong call.
 
-358 tools reach 341 of 352 API operations; the other 11 have a reason (section 4). 277 tools were called for real on a separate server with small models. The market simulation came after that count.
+362 tools reach 345 of 356 API operations; the other 11 have a reason (section 4). 277 tools were called for real on a separate server with small models. The market simulation came after that count.
 
 The tool list is in [bifrost-agent.md](bifrost-agent.md). An agent finds its way with `tool_catalogue`: areas, recipes, and with `area='sheets'` every `RAGNAROK_` sheet and the tools for it.
 
@@ -103,6 +103,7 @@ A new button that works only in the browser is not seen by a test.
 | Feature | Screen | Routes start with | Tools | Called |
 |---|---|---|---|---|
 | Plug-ins, browser plug-ins, tab modules | Plugins | `/api/modules`, `/api/modules/install`, `/api/modules/install-path`, `/api/modules/{module_id}`, `/api/plugins`, `/api/plugins/install`, `/api/plugins/{plugin_id}`, `/api/runs/{name}`, `/api/session` | `list_plugins`, `list_tab_modules`, `install_tab_module`, `set_tab_module_enabled`, `remove_tab_module`, `run_plugin_analysis`, `run_plugin_transform`, `run_plugin_contribute`, `get_plugin`, `install_plugin`, `uninstall_plugin`, `list_frontend_plugins`, `install_frontend_plugin`, `uninstall_frontend_plugin`, `refresh_plugins`, `list_plugin_files`, `upload_plugin_file`, `delete_plugin_file`, `get_plugin_options`, `run_plugin_action`, `install_tab_module_zip` | all 21 |
+| Log of what is applied to the model | The Log of each part (Model, Network, Generation, Renewables, Storage, Demand, Policy) | `/api/function-log` | `get_function_log`, `remove_log_entry`, `go_back_in_log`, `take_back_typed_value` | all 3 |
 | Journal, undo | Results: History (Edits) | `/api/session` | `get_journal`, `get_journal_diff`, `undo_journal_entry`, `revert_session` | all 4 |
 | Servers, data folder, log | Settings: Sessions; Results: Analytics (Log) | `/api/backends`, `/api/backends/open-folder`, `/api/backends/stop`, `/api/config/build-id`, `/api/data-folder`, `/api/health`, `/api/identity`, `/api/log`, `/api/session-folders`, `/api/status` | `get_data_folder`, `open_data_folder`, `set_default_data_folder`³, `stop_backend`, `list_backends`, `get_server_info`, `get_server_log` | 6 of 7 |
 | Which tool for what, list of sheets | - | - | `tool_catalogue` | all 1 |

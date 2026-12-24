@@ -365,4 +365,8 @@ TOOL_ORDER: tuple[str, ...] = (
     "get_price_outlook",
     "list_retirement_units",
     "list_expansion_room",
+    "get_function_log",
+    "remove_log_entry",
+    "go_back_in_log",
+    "take_back_typed_value",
 )

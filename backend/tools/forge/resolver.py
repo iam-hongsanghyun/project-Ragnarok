@@ -546,8 +546,13 @@ def resolve_temporal(
 _SAMPLE = 20
 
 
-def preview(model: dict[str, list[dict]], query: Query) -> dict[str, Any]:
+def preview(
+    model: dict[str, list[dict]], query: Query, *, names: list[str] | None = None, now: dict[str, list[dict]] | None = None
+) -> dict[str, Any]:
     """Match count + a before/after sample, without mutating anything.
+
+    ``model`` holds the values the edit starts from. Where these are not the present ones (the edit replaces an earlier one),
+    ``now`` holds the present values, shown as before, and ``names`` the rows matched on them.
 
     Temporal previews report PERIOD ENERGY [MWh] per matched series (before →
     after) plus the group total, so the add/split semantics are visible before
@@ -556,7 +561,8 @@ def preview(model: dict[str, list[dict]], query: Query) -> dict[str, Any]:
     """
     if query.edit is None:
         raise ForgeQueryError("An edit is required.")
-    names = match_target_names(model, query.target, query.filters)
+    names = match_target_names(model, query.target, query.filters) if names is None else names
+    now = model if now is None else now
     target_total = len(model.get(query.target) or [])
     sample: list[dict[str, Any]] = []
     warnings: list[str] = []
@@ -569,9 +575,10 @@ def preview(model: dict[str, list[dict]], query: Query) -> dict[str, Any]:
         except ForgeQueryError as exc:
             warnings.append(str(exc))
         present = len(plan.present) if plan else 0
+        before_mwh = {c: s[0] * plan.dt_hours for c, s in _column_stats(now.get(sheet) or [], plan.present).items()} if plan else {}
         if plan:
             for cp in plan.columns[:_SAMPLE]:
-                sample.append({"name": cp.column, "before": cp.e_before, "after": cp.e_after})
+                sample.append({"name": cp.column, "before": before_mwh[cp.column], "after": cp.e_after})
             if present < len(names):
                 warnings.append(
                     f"{len(names)} matched, but {present} have a column in '{sheet}'."
@@ -584,13 +591,13 @@ def preview(model: dict[str, list[dict]], query: Query) -> dict[str, Any]:
             "seriesColumnsPresent": present,
             "sample": sample,
             "sampleKind": "energyMwh",
-            "energyBeforeMwh": plan.energy_before if plan else None,
+            "energyBeforeMwh": sum(before_mwh.values()) if plan else None,
             "energyAfterMwh": plan.energy_after if plan else None,
             "warnings": warnings,
         }
 
     idx = name_to_index(model, query.target)
-    rows = model.get(query.target) or []
+    rows, shown = model.get(query.target) or [], now.get(query.target) or []
     for n in names[:_SAMPLE]:
         i = idx.get(n)
         row = rows[i] if i is not None else {}
@@ -599,7 +606,7 @@ def preview(model: dict[str, list[dict]], query: Query) -> dict[str, Any]:
             after: float | None = None
         else:
             after = apply_edit(before, row, query.edit)
-        sample.append({"name": n, "before": row.get(query.attribute), "after": after})
+        sample.append({"name": n, "before": shown[i].get(query.attribute) if i is not None else None, "after": after})
     return {
         "matched": len(names),
         "targetTotal": target_total,

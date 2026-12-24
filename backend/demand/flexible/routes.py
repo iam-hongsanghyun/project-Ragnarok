@@ -12,7 +12,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.app.session import model_store
+
 from .. import flexible as demand_response
+from ..forecast.routes import changed
+from . import on_log
 
 router = APIRouter(tags=["operations-modules"])
 
@@ -53,8 +56,6 @@ def demand_response_preview(body: DemandResponseBody) -> dict[str, Any]:
 @router.post("/api/demand-response/apply")
 def demand_response_apply(body: DemandResponseBody) -> dict[str, Any]:
     """Write the module's rows into the session workbook (previous ``dr_*`` rows replaced)."""
-    _model_in, out = _dr_rows(body)
-    sheets = {sheet: out["model"].get(sheet) or [] for sheet in out["sheets"]}
-    if sheets and model_store.merge_static_model(body.sessionId, sheets) is None:
-        raise HTTPException(status_code=400, detail="No session to write into.")
-    return {"rows": out["rows"], "removed": out["removed"], "sheetsWritten": sorted(sheets), "notes": out["notes"]}
+    options = {"pathwayConfig": body.pathwayConfig} if body.pathwayConfig else None
+    out = changed(body.sessionId, "Demand response", lambda book: on_log.write(book, body.config, options))
+    return {"rows": out["rows"], "removed": out["removed"], "sheetsWritten": sorted(out["sheets"]), "notes": out["notes"], "log": out["log"]}

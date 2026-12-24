@@ -199,6 +199,7 @@ NUMBERS: tuple[Number, ...] = (
 _SHARED = "shared helper without an input of its own; it works inside the checks of the functions that call it"
 NO_NUMBERS: dict[str, str] = {
     "model/composites": "a screen only: the composite builder of app/composites without a filter; its numbers are the ones checked there",
+    **{f"{part}/log": "it says which rows are its own; the numbers are checked under app/log" for part in ("model", "network", "generation", "renewables", "storage", "demand", "policy")},
     "app/events": "it sends notes of changes and takes no number",
     "app/server": "its inputs are folders and ports of this machine",
     "app/hook_registry": "it takes no number; the hooks are listed, and they bring the numbers into the built model",
@@ -337,6 +338,17 @@ def check_journal(part: Part) -> None:
     one(part, "app/journal", "an undone change gives the number of before", part.tool_with(session, "get_sheet_page", name="generators")["rows"] == first["rows"])
 
 
+def check_log(part: Part) -> None:
+    session = inputs.grid(part)
+    for percent in (113.7, 127.3):
+        part.tool_with(session, "adjust_values", adjustments=[{**inputs.ADJUST, "amount": percent}])
+    entry = part.tool_with(session, "get_function_log", function="generation")["entries"][0]
+    one(part, "app/log", "the second factor on the original", holds(entry, 1.273 * GAS[2]) and holds(part.tool_with(session, "get_sheet_page", name="generators"), 1.273 * GAS[2]))
+    one(part, "app/log", "the log in the stored project", holds(project_file(part, session), 1.273))
+    part.tool_with(session, "go_back_in_log", function="generation")
+    one(part, "app/log", "back to the original", holds(part.tool_with(session, "get_sheet_page", name="generators"), GAS[2]))
+
+
 def check_discounting(part: Part) -> None:
     session = inputs.grid(part)
     part.api("PUT", "/api/session/run-settings", {"sessionId": session, "values": BUILT})
@@ -416,7 +428,7 @@ def check_results(part: Part) -> None:
         part.answer(f"study {study}", found)
 
 
-MORE: tuple[Callable[[Part], None], ...] = (check_journal, check_discounting, check_files, check_master, check_plugin, check_data, check_results)
+MORE: tuple[Callable[[Part], None], ...] = (check_journal, check_log, check_discounting, check_files, check_master, check_plugin, check_data, check_results)
 
 
 # ── the run settings ─────────────────────────────────────────────────────────

@@ -461,6 +461,19 @@ def an_adjustment(part: Part, session: str) -> dict[str, Any]:
     return part.api("POST", "/api/forge/adjust", {"sessionId": session, "adjustments": [ADJUST], "apply": True})["baseline"]
 
 
+def a_log_entry(part: Part, session: str) -> int:
+    """An entry in the log of generation; ``gas`` is a plant."""
+    return part.api("POST", "/api/forge/adjust", {"sessionId": session, "adjustments": [ADJUST], "apply": True})["log"][0]["id"]
+
+
+def a_typed_value(part: Part, session: str) -> str:
+    """``gas`` with a value typed over its original."""
+    a_log_entry(part, session)
+    row = next(i for i, r in enumerate(part.api("GET", "/api/session/sheet/generators", params={"session_id": session})["rows"]) if r["name"] == "gas")
+    part.api("PATCH", "/api/session/sheet/generators", {"sessionId": session, "ops": [{"op": "set", "row": row, "col": "p_nom", "value": 77}]})
+    return "gas"
+
+
 def a_risk_run(part: Part, session: str) -> str:
     return next(iter(part.api("GET", f"/api/physical-risk/session/{session}")["runs"]), "none")
 
@@ -556,6 +569,9 @@ ROUTES: dict[str, dict[str, Any]] = {
     "POST /api/flex-demand/remove": {"json": {"name": after(lambda part, session: part.api("POST", "/api/flex-demand/set", {"sessionId": session, "resource": SHIFT}), "heat")}},
     "POST /api/forge/adjust": {"json": {"adjustments": [ADJUST], "apply": True}},
     "POST /api/forge/adjust/revert": {"json": {"adjustments": [ADJUST], "baseline": an_adjustment, "apply": True}},
+    "POST /api/function-log/remove": {"json": {"function": "generation", "entry": a_log_entry}},
+    "POST /api/function-log/typed/remove": {"json": {"function": "generation", "sheet": "generators", "column": "p_nom", "name": a_typed_value}},
+    "POST /api/function-log/back": {"json": {"function": "generation", "entry": a_log_entry}},
     "POST /api/forge/fill-discount-rate": {"json": {"discountRate": 0.07, "apply": True}},
     "POST /api/forge/query/preview": {"json": QUERY},
     "POST /api/forge/query/apply": {"json": QUERY},
@@ -668,6 +684,8 @@ TOOLS: dict[str, dict[str, Any]] = {
     "save_scenario": {"scenario_id": "high", "fields": {"label": "High", "carbonPrice": 40}}, "set_custom_dsl": {"text": ""},
     "set_carbon_price": {"price": 40}, "set_carbon_schedule": {"schedule_id": "path", "schedule": [{"year": 2030, "price": 40}], "name": "Path"},
     "delete_carbon_schedule": {"schedule_id": after(lambda part, session: part.tool(session, "set_carbon_schedule", schedule_id="path", schedule=[{"year": 2030, "price": 40}], confirm=True), "path")},
+    "take_back_typed_value": {"function": "generation", "sheet": "generators", "column": "p_nom", "name": a_typed_value},
+    "remove_log_entry": {"function": "generation", "entry_id": a_log_entry}, "go_back_in_log": {"function": "generation", "entry_id": a_log_entry},
     "adjust_values": {"adjustments": [ADJUST]}, "revert_adjustments": {"adjustments": [ADJUST], "baseline": an_adjustment}, "add_conversion": {"template_id": "electrolyser", "anchor_bus": "grid"},
     "merge_fragment": {"fragment": a_fragment}, "fill_discount_rate": {"discount_rate": 0.07}, "apply_seasonal_rating": {"ratings": {"tie": {"summer": 0.9, "winter": 1.0}}},
     "set_maintenance": {"name": "gas", "maintainable": True, "maintenance_duration": 4}, "forge_query": QUERY, "merge_models": {"other_session_id": lambda part, _s: market(part)},

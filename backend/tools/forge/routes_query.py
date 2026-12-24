@@ -5,10 +5,9 @@ temporal), narrow rows with ANDed filters (each on the target *or* a one-hop
 linked component), and edit — set / add / multiply / derive-from-attribute.
 
 ``preview`` returns match counts + a before/after sample (no mutation); ``apply``
-writes through the session store (``patch_sheet`` for static, ``transform_series``
-for temporal). The heavy lifting is the pure resolver in :mod:`backend.tools.forge.resolver`;
-this router is a thin session-loading + execution wrapper (mirrors the
-pure ``cluster_model`` / thin ``cluster_network`` split in :mod:`backend.network.reduction.routes`).
+writes an entry of the log (:mod:`.on_log`), so an edit is computed from the original
+values and the same edit again replaces the first. The rows and amounts come from the
+pure resolver in :mod:`backend.tools.forge.resolver`.
 """
 
 from __future__ import annotations
@@ -18,8 +17,9 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from backend.app.log import store
+from . import on_log
 from . import resolver as fr
-from backend.app.session import model_store
 
 router = APIRouter(prefix="/api/forge", tags=["forge"])
 
@@ -57,6 +57,8 @@ class QueryEditRequest(BaseModel):
     temporal: bool = False
     filters: list[FilterModel] = []
     edit: EditModel
+    #: replace: takes the place of an earlier edit of the same kind on the same cells. add: both act.
+    mode: Literal["replace", "add"] = "replace"
 
 
 def _to_query(req: QueryEditRequest) -> fr.Query:
@@ -92,58 +94,21 @@ def _to_query(req: QueryEditRequest) -> fr.Query:
     )
 
 
-def _load_model(session_id: str) -> dict[str, list[dict[str, Any]]]:
-    model = model_store.load_full_model(session_id)
-    if not model:
-        raise HTTPException(status_code=400, detail="No working model in this session.")
-    return model
-
-
 @router.post("/query/preview")
 def query_preview(req: QueryEditRequest) -> dict[str, Any]:
-    """Match count + before/after sample. No mutation."""
-    model = _load_model(req.sessionId)
+    """Match count, before/after sample, and what is already applied to these cells. No mutation."""
+    book = store.opened(req.sessionId)
     try:
-        return fr.preview(model, _to_query(req))
-    except fr.ForgeQueryError as exc:
+        return on_log.preview(book, _to_query(req), req.mode)
+    except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/query/apply")
 def query_apply(req: QueryEditRequest) -> dict[str, Any]:
-    """Resolve the query and write the edit into the session."""
-    model = _load_model(req.sessionId)
+    """Resolve the query and apply it as an entry of the log, computed from the original values."""
     query = _to_query(req)
     try:
-        names = fr.match_target_names(model, query.target, query.filters)
-        if query.temporal:
-            action = fr.resolve_temporal(model, query.target, query.attribute, names, query.edit)
-            sheet = action["sheet"]
-            present = action.get("present", 0)
-            for op, params in action["steps"]:
-                if model_store.transform_series(req.sessionId, sheet, op, params) is None:
-                    raise HTTPException(
-                        status_code=404,
-                        detail=f"Time-series sheet {sheet!r} not found in session.",
-                    )
-            return {
-                "matched": len(names),
-                "temporal": True,
-                "seriesSheet": sheet,
-                "changed": present,
-            }
-        ops = fr.resolve_static_ops(model, query.target, query.attribute, names, query.edit)
-        if ops:
-            result = model_store.patch_sheet(req.sessionId, query.target, ops)
-            if result is None:
-                raise HTTPException(
-                    status_code=404, detail=f"Sheet {query.target!r} not found in session."
-                )
-        return {
-            "matched": len(names),
-            "temporal": False,
-            "sheet": query.target,
-            "changed": len(ops),
-        }
-    except fr.ForgeQueryError as exc:
+        return store.change(req.sessionId, on_log.summary(query), lambda book: on_log.apply(book, query, req.mode))
+    except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

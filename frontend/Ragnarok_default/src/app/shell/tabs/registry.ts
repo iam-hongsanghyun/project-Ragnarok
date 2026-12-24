@@ -11,27 +11,33 @@ import { menu as modelComposites } from 'model/composites/menu';
 import { menu as modelTime } from 'model/time/menu';
 import { menu as modelFiles } from 'model/files/menu';
 import { menu as modelCheck } from 'model/check/menu';
+import { menu as modelLog } from 'model/log/menu';
 import { menu as networkReduction } from 'network/reduction/menu';
 import { menu as networkLineRating } from 'network/line_rating/menu';
 import { menu as networkSecurity } from 'network/security/menu';
 import { menu as networkOutages } from 'network/outages/menu';
 import { menu as networkExpansion } from 'network/expansion/menu';
+import { menu as networkLog } from 'network/log/menu';
 import { menu as generationPlants } from 'generation/plants/menu';
 import { menu as generationOutages } from 'generation/outages/menu';
 import { menu as generationRetirement } from 'generation/retirement/menu';
 import { menu as generationExpansion } from 'generation/expansion/menu';
+import { menu as generationLog } from 'generation/log/menu';
 import { menu as renewablesSiting } from 'renewables/siting/menu';
 import { menu as renewablesOutages } from 'renewables/outages/menu';
 import { menu as renewablesRetirement } from 'renewables/retirement/menu';
 import { menu as renewablesExpansion } from 'renewables/expansion/menu';
+import { menu as renewablesLog } from 'renewables/log/menu';
 import { menu as storagePlants } from 'storage/plants/menu';
 import { menu as storageOutages } from 'storage/outages/menu';
 import { menu as storageRetirement } from 'storage/retirement/menu';
 import { menu as storageExpansion } from 'storage/expansion/menu';
+import { menu as storageLog } from 'storage/log/menu';
 import { menu as demandForecast } from 'demand/forecast/menu';
 import { menu as demandFlexible } from 'demand/flexible/menu';
 import { menu as demandEv } from 'demand/ev/menu';
 import { menu as demandP2x } from 'demand/p2x/menu';
+import { menu as demandLog } from 'demand/log/menu';
 import { menu as marketFuel } from 'market/fuel/menu';
 import { menu as marketRules } from 'market/rules/menu';
 import { menu as marketCompanies } from 'market/companies/menu';
@@ -42,6 +48,7 @@ import { menu as policyCarbon } from 'policy/carbon/menu';
 import { menu as policyLimits } from 'policy/limits/menu';
 import { menu as policySupport } from 'policy/support/menu';
 import { menu as policyConstraints } from 'policy/constraints/menu';
+import { menu as policyLog } from 'policy/log/menu';
 import { menu as structureHorizon } from 'structure/horizon/menu';
 import { menu as structureStages } from 'structure/stages/menu';
 import { menu as structureDayAhead } from 'structure/day_ahead/menu';
@@ -66,14 +73,14 @@ import { isView, type FunctionMenu, type MenuItem } from './types';
 import { PARTS } from './parts';
 
 export const FUNCTIONS: readonly FunctionMenu[] = [
-  modelBuild, modelEditor, modelComposites, modelTime, modelFiles, modelCheck,
-  networkReduction, networkLineRating, networkSecurity, networkOutages, networkExpansion,
-  generationPlants, generationOutages, generationRetirement, generationExpansion,
-  renewablesSiting, renewablesOutages, renewablesRetirement, renewablesExpansion,
-  storagePlants, storageOutages, storageRetirement, storageExpansion,
-  demandForecast, demandFlexible, demandEv, demandP2x,
+  modelBuild, modelEditor, modelComposites, modelTime, modelFiles, modelCheck, modelLog,
+  networkReduction, networkLineRating, networkSecurity, networkOutages, networkExpansion, networkLog,
+  generationPlants, generationOutages, generationRetirement, generationExpansion, generationLog,
+  renewablesSiting, renewablesOutages, renewablesRetirement, renewablesExpansion, renewablesLog,
+  storagePlants, storageOutages, storageRetirement, storageExpansion, storageLog,
+  demandForecast, demandFlexible, demandEv, demandP2x, demandLog,
   marketFuel, marketRules, marketCompanies, marketReserves, marketCapacity, marketContracts,
-  policyCarbon, policyLimits, policySupport, policyConstraints,
+  policyCarbon, policyLimits, policySupport, policyConstraints, policyLog,
   structureHorizon, structureStages, structureDayAhead,
   runScenarios, runQueue,
   resultsHistory, resultsAnalytics, resultsReporting,
