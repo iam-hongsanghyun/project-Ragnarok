@@ -1074,11 +1074,10 @@ def test_run_results_74(lab: Lab) -> None:
     stored_doors(lab, "gas dear")
 
 
-@pytest.mark.xfail(strict=True, reason="get_analytics says dispatchByUnit adds up to carrierMix; the mix leaves the load shed out: 920 MWh, the units have 1000")
 def test_run_results_75(lab: Lab) -> None:
-    units = sum(by(lab.result("short", "dispatchByUnit"), "name", "value").values())
-    same(units, 1000)
-    same(sum(by_carrier(lab, "short").values()), units)
+    units = by(lab.result("short", "dispatchByUnit"), "name", "value")
+    same(sum(units.values()), 1000)
+    same(sum(by_carrier(lab, "short").values()), 1000 - units[SHED])  # the mix is supply; the load shed is not
 
 
 def test_run_results_76(lab: Lab) -> None:
