@@ -1,4 +1,4 @@
-"""Write the parts of docs/market-exchange.md that come from backend/app/market/exchange: the tables (tables.json), the names of
+"""Write the parts of docs/market-exchange.md that come from backend/app/exchange: the tables (tables.json), the names of
 RAGNAROK_SimMarket (market_names.json) and the instruments of RAGNAROK_SimPolicies (policy_instruments.json)."""
 
 from __future__ import annotations
@@ -10,10 +10,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from backend.app.market.exchange.market_names import groups
-from backend.app.market.exchange.policy_instruments import blocks, needed
-from backend.app.market.exchange.policy_instruments import listed as instruments
-from backend.app.market.market_rules.market_view import listed
+from backend.app.exchange.market_names import groups
+from backend.policy.support.policy_instruments import blocks, needed
+from backend.policy.support.policy_instruments import listed as instruments
+from backend.market.rules.market_view import listed
 
 DOCS = ROOT / "docs"
 START, END = "<!-- tables:start -->", "<!-- tables:end -->"
@@ -30,7 +30,7 @@ PARTS = {
 
 def tables_text() -> str:
     """The tables as Markdown, in the order of their parts."""
-    tables = json.loads((ROOT / "backend/app/market/exchange/tables.json").read_text(encoding="utf-8"))
+    tables = json.loads((ROOT / "backend/app/exchange/tables.json").read_text(encoding="utf-8"))
     out: list[str] = []
     for part, title in PARTS.items():
         out += [f"### {title}", ""]

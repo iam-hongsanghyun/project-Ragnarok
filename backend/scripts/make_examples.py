@@ -21,14 +21,14 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app.core.session import model_store, session_store, sqlite_store
+from backend.app.session import model_store, session_store, sqlite_store
 from backend.app.main import _network_to_model_json
 
 AUTHOR_SESSION = "__example_author__"
 #: Cost columns follow PyPSA: overnight_cost + discount_rate + lifetime, annuitised by PyPSA itself.
 EXAMPLE_DISCOUNT = 0.05
 EXAMPLE_LIFETIME = 20
-EXAMPLE_KV_KEY = "example"  # matches model/project_file/routes_examples.py
+EXAMPLE_KV_KEY = "example"  # matches model/files/project_file/routes_examples.py
 # Non-input catalogs / computed components the converter may emit; an example
 # carries only user-authored input sheets.
 DROP_SHEETS = ("sub_networks", "line_types", "transformer_types")
@@ -193,7 +193,7 @@ def build_company_view() -> pypsa.Network:
 #
 # Authored here rather than by hand so the numbers the lessons state can be
 # regenerated: ``make_examples training_m16 training_m16_start training_m17 ...``.
-# Every figure the lessons quote is pinned in tests/test_training_checkpoints.py.
+# Every figure the lessons quote is pinned in tests/training/test_training_checkpoints.py.
 
 PATHWAY_PERIODS = (2030, 2040, 2050)
 #: Years each period stands for, and the discount rate the objective weights are built from.
@@ -350,7 +350,7 @@ def build_bess_system(battery: str = "none") -> pypsa.Network:
 
 def _add_plant(model: dict, type_id: str, spec: dict) -> None:
     """Merge one plant (the plant picker's fragment, registry row included) into ``model`` in place."""
-    from backend.app.model.workbook import fragment_merge
+    from backend.app.session import fragment_merge
     from backend.app.model.plants import catalog
 
     built = catalog.build_plant(type_id, spec, model)
@@ -571,7 +571,7 @@ def author(ex: Example) -> None:
     if ex.tag is not None:
         ex.tag(model)
     if ex.probe_model:
-        from backend.pypsa.results import run_pypsa
+        from backend.run.engine.results import run_pypsa
 
         res = run_pypsa(model, {"discountRate": EXAMPLE_DISCOUNT, "carbonPrice": 0.0}, {"enableLoadShedding": False})
         total = float(sum(r["value"] for r in res["costBreakdown"]))

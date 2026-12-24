@@ -7,7 +7,7 @@
 # only in special builds; the stock pip/conda `highspy` rejects solver="hipo".
 #
 # Ragnarok treats HiPO as an OPT-IN CAPABILITY: the backend probes the installed
-# HiGHS and falls back to IPM where HiPO is absent (backend/pypsa/results
+# HiGHS and falls back to IPM where HiPO is absent (backend/run/engine/results
 # `_highs_has_hipo`). So this script is OPTIONAL — run it only on a machine
 # where you want HiPO; every other machine keeps working unchanged.
 #

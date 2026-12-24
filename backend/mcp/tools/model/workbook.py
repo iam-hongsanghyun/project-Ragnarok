@@ -16,8 +16,8 @@ from typing import Any
 
 from mcp.types import ToolAnnotations
 
-from ...catalogue import declare_areas
-from ...server import _BUILD_ANN, _MUT, _RO, _gated_preview, _needs_confirm, _preview, get_client, mcp
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.server import _BUILD_ANN, _MUT, _RO, _gated_preview, _needs_confirm, _preview, get_client, mcp
 
 
 @mcp.tool(
@@ -53,7 +53,7 @@ _ANGLE_NOTES = {
     "v_ang_max": "Limit on the angle difference in both directions (degrees); inf = none.",
     "v_ang_min": "Ignored since PyPSA 1.4: use v_ang_max.",
 }
-#: What the workbook shows beside a column (frontend ``features/model/workbook/logic/attributeHints.ts``).
+#: What the workbook shows beside a column (frontend ``model/editor/logic/attributeHints.ts``).
 _COLUMN_NOTES: dict[str, dict[str, str]] = {
     "generators": {**_OUTAGE_NOTES, **_MAINTENANCE_NOTES},
     "links": {**_OUTAGE_NOTES, **_MAINTENANCE_NOTES},

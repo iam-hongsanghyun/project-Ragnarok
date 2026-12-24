@@ -1645,7 +1645,7 @@ It is the inverse of `build_network`: one row per component (schema input column
 default, e.g. `p_nom_max`, is not emitted), one `<list>-<attr>` sheet per non-empty time-varying frame, a `snapshots`
 sheet that carries non-unit weightings, `(period, timestep)` snapshots as `period` + `snapshot` columns, and `-pw`
 piecewise sheets. It emits only what PyPSA knows: Ragnarok config sheets (`RAGNAROK_*`) are not in a network, so carry
-them over from the incoming `model` yourself. Round trip and idempotence are pinned by `backend/tests/test_model_io.py`.
+them over from the incoming `model` yourself. Round trip and idempotence are pinned by `backend/tests/model/test_model_io.py`.
 `backend.app.main._network_to_model_json` is the same function under its old private name.
 
 **Vendoring a library: load it under a plugin-unique alias.** `plugin.py`
@@ -1750,9 +1750,9 @@ with `plugin.py` / manifest `kind:"backend"` → backend upload; `index.js` /
 Selecting one renders its config form; the action runs `transform`/`contribute`,
 then the editor rehydrates from the session and switches to the Model tab. The
 model never enters the browser. If the backend is unreachable the list is simply
-empty — frontend plugins still work. See `src/features/core/extensions/api.ts`,
-`src/features/core/extensions/BackendPluginDetail.tsx`, and `peekPackageKind` in
-`src/features/core/extensions/frontendPlugins.ts`.
+empty — frontend plugins still work. See `src/plugins/api.ts`,
+`src/plugins/BackendPluginDetail.tsx`, and `peekPackageKind` in
+`src/plugins/frontendPlugins.ts`.
 
 ---
 

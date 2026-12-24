@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.market import market_ledger
-from backend.app.market.exchange import Row, Tables, run_part
+from backend.market.companies import market_ledger
+from backend.app.exchange import Row, Tables, run_part
 
 CLOCK = ("00:00", "06:00", "12:00", "18:00")
 SUN, PRICE = (0.0, 60.0, 100.0, 0.0), (40.0, 50.0, 30.0, 80.0)

@@ -1,1 +1,0 @@
-"""Modules group: features that change what the solve does (reserves, demand response, EV fleet, control panel, fuel costs, constraints, carbon pricing, budgets, emissions, stochastic). See ``docs/module-map.md``."""

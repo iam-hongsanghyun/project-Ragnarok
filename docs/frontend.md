@@ -94,14 +94,14 @@ frontend/Ragnarok_default/src/
     use*.ts                  Its state and handlers, called by App.tsx when several views share them (see Section 2).
     logic/                   Pure code: no React, no UI imports (lint rule in package.json).
   features/core/             session, journal, events, settings, server, extensions.
-  features/training/         The course, the walkthroughs and the guided tour (one feature, no subgroup).
+  training/         The course, the walkthroughs and the guided tour (one feature, no subgroup).
   features/model/            workbook (build, grid, sld), forge, plants, p2x, importers, pypsa_io, project_file,
                              master, model_check, temporal, piecewise.
   features/modules/          carbon_pricing, annual_budgets, fuel_costs, emissions, constraints, reserves,
                              demand_response, ev_fleet, stochastic, control_panel.
   features/run/              queue, options (also pathway, rolling, sampling, resolution, window), scenarios, chain, store.
   features/studies/          reporting, adequacy, market_studies, company, procurement.
-  features/results/          The results screen: dashboard/ (grid and presets), cards/, comparison/, logic/, api/.
+  results/analytics/          The results screen: dashboard/ (grid and presets), cards/, comparison/, logic/, api/.
   features/risk/             physical_risk, siting (with screening).
   lib/                       Pure code used by many features.
     types/index.ts           All shared TypeScript types and interfaces.
@@ -126,34 +126,34 @@ hooks it needs, and passes the values to the views as props.
 
 | Hook | What it does |
 |---|---|
-| `shell/useViews` | The open view, the views on offer and the ways to switch between them. |
-| `features/training/useTraining` | The open tutorial, the progress and the running walkthrough. Called by the app, not by the Training view, because a walkthrough goes on in other views. |
-| `features/core/session/useWorkingModel` | The model on the screen, its undo history, and how its edits reach the backend session. |
-| `features/run/scenarios/useRunControls` | The live settings of the next run: read as a scenario, and set from one. |
-| `features/run/scenarios/useScenarios` | The saved scenarios, which one is active, and the file name that follows it. |
-| `features/results/useShownRun` | The run whose results are on the screen: its payload, the parts fetched on demand, and what the charts look at. |
-| `features/core/session/useModelLoad` | Replacing the working model: a new one, the one the session holds, or its static sheets after a change on the server. |
-| `features/core/session/useOutsideChanges` | Changes made by someone else (an agent over MCP, another client): model, settings, other sessions. |
-| `features/run/scenarios/useConfigSheets` | Writes the run's configuration into the RAGNAROK_* sheets of the model, so it travels with the workbook. |
-| `features/core/session/useSessionRestore` | Restores the last session when the app starts and saves the run controls as they change. |
-| `features/model/workbook/useModelFacts` | What the screens read off the working model: map geometry and the values their pickers offer. |
-| `features/model/model_check/useWorkingModelIssues` | The issues of the working model: its static sheets here, its series from the sheet list of the session. |
-| `features/model/importers/useImportedFragments` | Merges imported data into the working model and the session. |
-| `features/model/plants/useComposites` | Adds, edits and removes composites and conversions, and holds which one is open. |
-| `features/model/workbook/useSheetEdits` | Edits of rows, columns and series sheets from the grids, each sent to the session. |
-| `features/run/store/useStoredRuns` | The runs stored on the backend: list, rename, export, delete. |
-| `features/run/store/useOpenRun` | Opens a stored run, to look at its results or as the working project, and imports result files as runs. |
-| `features/run/queue/useRunQueue` | The queue on the backend: polling, notices when a run ends, and the actions on its rows. |
-| `features/run/queue/useRunSubmit` | Starts work from the live settings: a run, a batch of scenarios, a validation, an LP file. |
-| `features/model/project_file/useWorkbookFile` | Open and Save of the input workbook (.xlsx). |
-| `features/model/project_file/useProjectFiles` | Whole projects: import, export, the bundled examples, an empty start, and a model derived from the master. |
-| `features/model/pypsa_io/usePypsaFiles` | PyPSA's own file formats: netCDF, HDF5, the CSV folder and the PyPSA workbook. |
-| `features/model/forge/useForgeActions` | The Forge actions that change the working model on the server and bring the result back. |
-| `features/run/options/useTimeAxisActions` | Visible changes to the workbook's time axis and storage flags that a run asks for. |
-| `features/core/session/useClearModel` | Clear drops the model; Clear cache also wipes every saved preference and reloads. |
-| `shell/useLeaveGuard` | Asks before the browser leaves the page while there is a model or a run to lose. |
-| `features/core/extensions/usePluginStorageNotice` | Tells the user when the browser refused to store a plugin. |
-| `features/core/extensions/usePluginModelActions` | What a plug-in may do to the working model: build it on the backend, or add sheets to it. |
+| `app/shell/useViews` | The open view, the views on offer and the ways to switch between them. |
+| `training/useTraining` | The open tutorial, the progress and the running walkthrough. Called by the app, not by the Training view, because a walkthrough goes on in other views. |
+| `app/session/useWorkingModel` | The model on the screen, its undo history, and how its edits reach the backend session. |
+| `run/scenarios/useRunControls` | The live settings of the next run: read as a scenario, and set from one. |
+| `run/scenarios/useScenarios` | The saved scenarios, which one is active, and the file name that follows it. |
+| `results/analytics/useShownRun` | The run whose results are on the screen: its payload, the parts fetched on demand, and what the charts look at. |
+| `app/session/useModelLoad` | Replacing the working model: a new one, the one the session holds, or its static sheets after a change on the server. |
+| `app/session/useOutsideChanges` | Changes made by someone else (an agent over MCP, another client): model, settings, other sessions. |
+| `run/scenarios/useConfigSheets` | Writes the run's configuration into the RAGNAROK_* sheets of the model, so it travels with the workbook. |
+| `app/session/useSessionRestore` | Restores the last session when the app starts and saves the run controls as they change. |
+| `model/editor/useModelFacts` | What the screens read off the working model: map geometry and the values their pickers offer. |
+| `model/check/useWorkingModelIssues` | The issues of the working model: its static sheets here, its series from the sheet list of the session. |
+| `tools/data/useImportedFragments` | Merges imported data into the working model and the session. |
+| `app/composites/useComposites` | Adds, edits and removes composites and conversions, and holds which one is open. |
+| `model/editor/useSheetEdits` | Edits of rows, columns and series sheets from the grids, each sent to the session. |
+| `results/history/useStoredRuns` | The runs stored on the backend: list, rename, export, delete. |
+| `results/history/useOpenRun` | Opens a stored run, to look at its results or as the working project, and imports result files as runs. |
+| `run/queue/useRunQueue` | The queue on the backend: polling, notices when a run ends, and the actions on its rows. |
+| `run/queue/useRunSubmit` | Starts work from the live settings: a run, a batch of scenarios, a validation, an LP file. |
+| `model/files/project_file/useWorkbookFile` | Open and Save of the input workbook (.xlsx). |
+| `model/files/project_file/useProjectFiles` | Whole projects: import, export, the bundled examples, an empty start, and a model derived from the master. |
+| `model/files/pypsa_io/usePypsaFiles` | PyPSA's own file formats: netCDF, HDF5, the CSV folder and the PyPSA workbook. |
+| `tools/forge/useForgeActions` | The Forge actions that change the working model on the server and bring the result back. |
+| `model/time/useTimeAxisActions` | Visible changes to the workbook's time axis and storage flags that a run asks for. |
+| `app/session/useClearModel` | Clear drops the model; Clear cache also wipes every saved preference and reloads. |
+| `app/shell/useLeaveGuard` | Asks before the browser leaves the page while there is a model or a run to lose. |
+| `plugins/usePluginStorageNotice` | Tells the user when the browser refused to store a plugin. |
+| `plugins/usePluginModelActions` | What a plug-in may do to the working model: build it on the backend, or add sheets to it. |
 
 ### 2.1 State Overview
 
@@ -227,7 +227,7 @@ The `ScenarioPreset` matching `scenarioCatalog.activeScenarioId`, or `null`.
 
 ### 2.3 Model Lifecycle: resetForNewModel
 
-Code: `features/core/session/useModelLoad.ts`.
+Code: `app/session/useModelLoad.ts`.
 
 ```
 resetForNewModel(nextModel: WorkbookModel, name?: string) -> void
@@ -248,7 +248,7 @@ Actions performed in order:
 
 ### 2.4 Undo / Redo
 
-Code: `features/core/session/useWorkingModel.ts`.
+Code: `app/session/useWorkingModel.ts`.
 
 The undo stack is a `useRef<WorkbookModel[]>` without a limit unless the
 user sets Settings > Limits > Undo steps on the screen (`limitUndoSteps`). Every mutation handler calls `pushHistory()` before
@@ -269,7 +269,7 @@ text input or textarea has focus.
 
 ### 2.5 Model Edit Handlers
 
-Code: `features/model/workbook/useSheetEdits.ts`.
+Code: `model/editor/useSheetEdits.ts`.
 
 All handlers call `pushHistory()` before mutating. All mutations produce a new
 immutable model via `setModel`.
@@ -288,7 +288,7 @@ immutable model via `setModel`.
 
 ### 2.6 File Open and Save
 
-Code: `features/model/project_file/useWorkbookFile.ts`.
+Code: `model/files/project_file/useWorkbookFile.ts`.
 
 | Handler | Notes |
 |---|---|
@@ -317,7 +317,7 @@ Uses `window.showSaveFilePicker` when present; falls back to a programmatic
 
 ### 2.7 Project Import / Export
 
-Code: `features/model/project_file/useProjectFiles.ts`.
+Code: `model/files/project_file/useProjectFiles.ts`.
 
 | Handler | Notes |
 |---|---|
@@ -332,7 +332,7 @@ Code: `features/model/project_file/useProjectFiles.ts`.
 
 ### 2.9 CSV / netCDF / HDF5 Import-Export
 
-Code: `features/model/pypsa_io/usePypsaFiles.ts`.
+Code: `model/files/pypsa_io/usePypsaFiles.ts`.
 
 | Handler | Notes |
 |---|---|
@@ -343,7 +343,7 @@ Code: `features/model/pypsa_io/usePypsaFiles.ts`.
 
 ### 2.10 Run Lifecycle
 
-Code: `features/run/queue/useRunSubmit.ts` (start) and `features/run/queue/useRunQueue.ts` (track).
+Code: `run/queue/useRunSubmit.ts` (start) and `run/queue/useRunQueue.ts` (track).
 
 Solves run through the server queue. The browser does not poll a single job.
 
@@ -357,7 +357,7 @@ Solves run through the server queue. The browser does not poll a single job.
 result goes to the Analytics → Validation sub-tab. No job starts. Otherwise
 `POST /api/queue` receives `{sessionId, scenario, options}`; `?staged=true` is sent for
 "Queue next Run". `scenario` holds `constraints`, `constraintSpecs` (from `customDsl` via
-`dslToSpecs`, `features/modules/constraints/logic/dsl.ts`), `carbonPrice` and `discountRate`. `options` holds the
+`dslToSpecs`, `policy/constraints/logic/dsl.ts`), `carbonPrice` and `discountRate`. `options` holds the
 solver settings, snapshot window, pathway / rolling / stochastic / SCLOPF config, and the
 advanced solve options (`advancedSolve`, flattened into `options`). The response is
 `{id, status, position}`.
@@ -380,10 +380,10 @@ A scenario batch posts one `POST /api/queue` per scenario, each with its own `ru
 
 ### 2.11 Stored-Run (History) Handlers
 
-Code: `features/run/store/useStoredRuns.ts` and `features/run/store/useOpenRun.ts`.
+Code: `results/history/useStoredRuns.ts` and `results/history/useOpenRun.ts`.
 
 The server is the single source of truth for run history: every successful solve is stored
-(`backend/app/run/store/run_store.py`) and listed by `GET /api/runs` as a `BackendRunMeta`. The
+(`backend/results/history/run_store.py`) and listed by `GET /api/runs` as a `BackendRunMeta`. The
 browser keeps no history array of its own.
 
 | Handler | Signature | Effect |
@@ -397,7 +397,7 @@ browser keeps no history array of its own.
 
 ### 2.12 Scenario Handlers
 
-Code: `features/run/scenarios/useScenarios.ts`; the live controls are in `useRunControls.ts` beside it.
+Code: `run/scenarios/useScenarios.ts`; the live controls are in `useRunControls.ts` beside it.
 
 | Handler | Signature | Effect |
 |---|---|---|
@@ -418,7 +418,7 @@ result as `frontendPlugins`. This value is passed as the `host` prop to
 `PluginsView`, which passes it to `PluginDetail`. All plugin installs,
 uninstalls, config reads, and config writes go through `host`. None of them
 touch the Ragnarok backend. What a plug-in does to the model (build it on the backend, add sheets) is in
-`features/core/extensions/usePluginModelActions.ts`.
+`plugins/usePluginModelActions.ts`.
 
 ### 2.14 customDsl and constraintSpecs
 
@@ -456,13 +456,13 @@ in place. Used by both `BuildView` and `ModelView` for per-sheet CSV imports.
 
 ### 3.1 The top bar menus
 
-**File:** `shell/MenuBar.tsx`, with `shell/PopupMenu.tsx` and the rules in `shell/tabs/areas.ts`
+**File:** `app/shell/MenuBar.tsx`, with `app/shell/PopupMenu.tsx` and the rules in `app/shell/tabs/areas.ts`
 
 The views are grouped into four areas, each a menu in the top bar: Model (Data, Build, Model, Composites, Forge),
 Setup (Market & Policy, Control Panel, Chain), Results (Analytics, Post-analysis, Reporting, History) and Risk &
 Siting (Physical Risk, Siting). Training, Plugins and Settings have an entry of their own at the right.
 
-- A view names its place itself: core views in `shell/tabs/coreViews.tsx`, module tabs with `area` in their manifest
+- A view names its place itself: core views in `app/shell/tabs/coreViews.tsx`, module tabs with `area` in their manifest
   (`bar` = an entry of its own), external modules with `area` in `tabmodule.json`. An external module without a known
   area goes to **More**, which exists only then.
 - An area whose views are all switched off is not shown. An area with one view opens it without a menu.
@@ -481,7 +481,7 @@ Siting (Physical Risk, Siting). Training, Plugins and Settings have an entry of 
 
 ### 3.2 ResizablePanels
 
-**File:** `shell/ResizablePanels.tsx`
+**File:** `app/shell/ResizablePanels.tsx`
 
 Flexbox split container with draggable gutters between child panels. Panel
 sizes are stored as percentages and persisted to `localStorage` under the key
@@ -510,7 +510,7 @@ all data mutations are delegated to callbacks received as props from `App.tsx`.
 
 ### 4.1 BuildView
 
-**File:** `features/model/workbook/build/BuildView.tsx`
+**File:** `model/build/BuildView.tsx`
 
 Guided wizard for constructing a PyPSA model from scratch. Renders a horizontal
 step strip, a `TablesPane` scoped to the active step's sheet, a schema/issue
@@ -544,17 +544,17 @@ reset the model.
 | `onSessionSync` | `() => Promise<void> \| undefined` | Push the working model to the session (the time-units preview is computed by the server from the session); absent = no Time units button |
 
 **Time units drawer.** On the Generators, Links and Processes steps (`TIME_UNIT_SHEETS`) a **Time units (n)** button in the
-step guidance bar opens `features/model/temporal/TimeUnitsPanel.tsx`, a drawer that edits the `RAGNAROK_TimeUnits` sheet through the same
+step guidance bar opens `model/time/TimeUnitsPanel.tsx`, a drawer that edits the `RAGNAROK_TimeUnits` sheet through the same
 `onUpdateRow` / `onBulkPaste` / `onDeleteRow` handlers as any sheet (so edits are undoable and synced to the session by
 `patchSheet`). The vocabulary (components, ramp / time attributes, units) comes from `GET /api/time-units`
-(`features/model/temporal/api/timeUnits.ts`), never from the browser; a row is added only with a non-negative value, so the sheet never holds a
+(`model/time/api/timeUnits.ts`), never from the browser; a row is added only with a non-negative value, so the sheet never holds a
 half-written row. **Preview per-snapshot values** pushes the model (`onSessionSync`) and calls `POST /api/time-units/preview`;
 the converted table (`stepHours`, `pypsaValue`, `blank`, `note`) is displayed as the server returned it and is dropped as soon as
 a row changes. The preview is at the workbook's own weightings; a run converts at its own step.
 
 ### 4.2 ModelView
 
-**File:** `features/model/workbook/ModelView.tsx`
+**File:** `model/editor/ModelView.tsx`
 
 The workbook input editor. Three resizable columns: `SheetTree` (left),
 `TablesPane` (centre), `MapPane` (right). `FileToolbar` sits above the columns.
@@ -592,7 +592,7 @@ File-operation props (`onOpen`, `onSave`, `onSaveAs`, `onImportProject`,
 
 #### `FileToolbar`
 
-**File:** `features/model/project_file/FileToolbar.tsx`
+**File:** `model/files/project_file/FileToolbar.tsx`
 
 The file-operation toolbar at the top of `ModelView`. Less-common formats
 (CSV folder, netCDF, HDF5) are grouped under a `<details>` disclosure element
@@ -600,7 +600,7 @@ labelled "More formats…".
 
 #### `SheetTree`
 
-**File:** `features/model/workbook/SheetTree.tsx`
+**File:** `model/editor/SheetTree.tsx`
 
 Left-column component navigator. Shows only groups where the static sheet or
 at least one temporal sheet has data. Supports a text filter and collapsible
@@ -624,9 +624,9 @@ with initial sizes `[20, 80]`.
 | Setup | `window` | Simulation window |
 | Setup | `planning` | Multi-year planning |
 | Setup | `rolling` | Rolling horizon |
-| Setup | `dayAhead` | Day-ahead and real time (`features/run/day_ahead/sections/DayAhead.tsx`) |
-| Setup | `retirement` | Economic retirement (`features/modules/retirement/sections/Retirement.tsx`) |
-| Setup | `capacityMarket` | Capacity market (`features/modules/capacity_market/sections/CapacityMarket.tsx`) |
+| Setup | `dayAhead` | Day-ahead and real time (`structure/day_ahead/sections/DayAhead.tsx`) |
+| Setup | `retirement` | Economic retirement (`app/retirement/sections/Retirement.tsx`) |
+| Setup | `capacityMarket` | Capacity market (`market/capacity/sections/CapacityMarket.tsx`) |
 | Policy | `carbon` | Carbon price |
 | Policy | `constraints` | Standard Constraints |
 | Policy | `constraintsAdvanced` | Advanced Constraints |
@@ -652,14 +652,14 @@ with initial sizes `[20, 80]`.
 | `Solver.tsx` | `solver` |
 | `Appearance.tsx` | `appearance` |
 | `ProjectDefaults.tsx` | `projectDefaults` |
-| `Limits.tsx` | `limits`; one box per entry of `LIMIT_FIELDS` (`features/core/settings/logic/limits.ts`), blank = no limit. The keys and labels match `backend/app/core/settings/limits.py`. `headOf(rows, key, what)` cuts a chart's series and gives the sentence that says so; `SESSION_HEADER` (`features/core/session/api/session.ts`) names the session on a request without one |
+| `Limits.tsx` | `limits`; one box per entry of `LIMIT_FIELDS` (`app/project_settings/logic/limits.ts`), blank = no limit. The keys and labels match `backend/app/project_settings/limits.py`. `headOf(rows, key, what)` cuts a chart's series and gives the sentence that says so; `SESSION_HEADER` (`app/session/api/session.ts`) names the session on a request without one |
 
 `SettingsView` never calls `setModel` directly. All mutations go through the
 callbacks from `App.tsx` (`useRunControls`, `useSettings`).
 
 ### 4.4 AnalyticsView
 
-**File:** `features/results/AnalyticsView.tsx`
+**File:** `results/analytics/AnalyticsView.tsx`
 
 Results and validation dashboard with five sub-tabs: Validation, Result,
 Analytics, Comparison and Log. The view owns no local state; sub-tab routing is
@@ -693,8 +693,8 @@ Sub-tab routing:
 | `onNeedSeries` | `(windows) => void` | Asks `useShownRun` to hydrate per-asset output series for a stored run |
 
 **Server-side results.** For a stored run, these read the backend instead of
-recomputing from raw series, and show loading and error states (`shared/hooks/useAsync.ts`,
-client in `features/results/api/resultsDerived.ts`, routes `backend/app/results/<feature>/routes.py`):
+recomputing from raw series, and show loading and error states (`app/hooks/useAsync.ts`,
+client in `results/analytics/api/resultsDerived.ts`, routes `backend/results/<feature>/routes.py`):
 
 | Surface | Endpoint |
 |---|---|
@@ -713,7 +713,7 @@ in-browser derivation.
 
 ### 4.5 PluginsView
 
-**File:** `features/core/extensions/PluginsView.tsx`
+**File:** `plugins/PluginsView.tsx`
 
 Two-column layout (via `ResizablePanels`, initial sizes `[22, 78]`): a left
 rail for install and plugin selection, and a `PluginDetail` main area. The
@@ -745,13 +745,13 @@ view falls back to `installed[0]`.
 
 ### 4.6 Siting, with Screening as a part
 
-**Files:** `features/risk/siting/`: `SitingView.tsx` (potentials, preview, add, take out, undo), `PlanFields.tsx` (the questions), `fields.tsx` (their boxes), `MixFields.tsx` and `HourTable.tsx` (the best mix and its weights by month and hour), `SitingMap.tsx`, `PreviewTables.tsx`, `logic/plan.ts` (the plan as the
+**Files:** `renewables/siting/`: `SitingView.tsx` (potentials, preview, add, take out, undo), `PlanFields.tsx` (the questions), `fields.tsx` (their boxes), `MixFields.tsx` and `HourTable.tsx` (the best mix and its weights by month and hour), `SitingMap.tsx`, `PreviewTables.tsx`, `logic/plan.ts` (the plan as the
 server keeps it), `api.ts`. For a raster `PlanFields.tsx` asks for the band and what a cell holds instead of the columns.
 
 The server calculates. The view puts the browser's edits on the server (`onSyncModel`), asks `POST /api/siting/preview` 0.4 s after the last change, and shows the answer. After *Add*, *Take out* or *Undo* it reads the model
 again (`onModelChanged`). State in the project: `ui:siting:potential` (the open one) and `ui:siting:plan:<id>`. Keys of the old scan (`ui:siting:bbox` and others) are ignored.
 
-`SitingView.tsx` has two parts, *Potential to plants* and *Screening* (`screening/`), kept in `ui:siting:view`. The old module id `Screening` and the address `?view=screening` lead to the second one (`shell/tabs/registry.ts`).
+`SitingView.tsx` has two parts, *Potential to plants* and *Screening* (`screening/`), kept in `ui:siting:view`. The old module id `Screening` and the address `?view=screening` lead to the second one (`app/shell/tabs/registry.ts`).
 In Screening, **Open in Siting** opens `HandOverDialog` for the MW of each site, posts `potentials/from-screening` and shows the first part on the new potential.
 
 ## 5. Features
@@ -805,7 +805,7 @@ schema-driven field inputs for the selected row.
 
 ### 5.2 Analytics Dashboard and Cards
 
-**Files:** `features/results/`, and the `cards/` folder of each feature
+**Files:** `results/analytics/`, and the `cards/` folder of each feature
 
 #### `AnalyticsPane`
 
@@ -860,7 +860,7 @@ Displays the four sub-tab labels with optional issue or validation badges.
 
 ### 5.3 Run Dialog, Queue and History
 
-**Files:** `features/run/queue/RunDialog.tsx`, `features/run/queue/QueueView.tsx`, `features/run/store/HistoryView.tsx`
+**Files:** `run/queue/RunDialog.tsx`, `run/queue/QueueView.tsx`, `results/history/HistoryView.tsx`
 
 #### `RunDialog`
 
@@ -890,17 +890,17 @@ The primary button label switches to `'Validate'` when `dryRun` is true.
 
 #### `QueueView`
 
-The run queue (`features/run/queue/QueueView.tsx`), fed by `queueJobs`. One row per `QueueJob` with its
+The run queue (`run/queue/QueueView.tsx`), fed by `queueJobs`. One row per `QueueJob` with its
 status (`staged`, `queued`, `running`, `done`, `error`, `cancelled`), position, cores and
 elapsed time. A running row shows the phase and solver progress (`RunProgressStatus`), and active
-rows how long similar stored runs took (`lib/utils/runProgress.ts`). Per-row actions are Cancel (`POST /api/queue/{id}/cancel`), Rerun
+rows how long similar stored runs took (`app/utils/runProgress.ts`). Per-row actions are Cancel (`POST /api/queue/{id}/cancel`), Rerun
 (`POST /api/queue/{id}/rerun`), Import (`POST /api/queue/{id}/import`, loads the item's
 model into the session) and Delete (`DELETE /api/queue/{id}`). A concurrency control posts
 `POST /api/queue/concurrency`.
 
 #### `HistoryView`
 
-The run history (`features/run/store/HistoryView.tsx`), fed by `backendRuns`. One row per stored run:
+The run history (`results/history/HistoryView.tsx`), fed by `backendRuns`. One row per stored run:
 a select checkbox, the label (click to rename), metadata, and View results, Download Excel,
 Export project and Delete actions, with bulk delete on the selection. Rows can be
 reordered by drag and drop (order kept in `localStorage`, key `ragnarok.history.manualOrder`).
@@ -917,7 +917,7 @@ View selected opens one run's Result or, for two or more, the Comparison sub-tab
 
 #### `ComparisonPane`
 
-Analytics > Comparison (`features/results/comparison/ComparisonPane.tsx`). The user picks two or more stored
+Analytics > Comparison (`results/analytics/comparison/ComparisonPane.tsx`). The user picks two or more stored
 runs (Settings > Limits can limit how many); one request, `GET /api/results/compare`, returns a column per run for the shown topics
 (key metrics, generation mix, installed capacity, cost, emissions, capacity expansion,
 generation over time). `ComparisonMatrix` draws one row per topic with a shared legend and
@@ -926,7 +926,7 @@ matrix scrolls sideways (`.cmp-scroll`) with each column at least 220 px wide.
 
 ### 5.4 Plugin Host: frontendPlugins and the runtime
 
-**Files:** `features/core/extensions/frontendPlugins.ts`, `features/core/extensions/logic/runtime.ts`
+**Files:** `plugins/frontendPlugins.ts`, `plugins/logic/runtime.ts`
 
 #### `useFrontendPlugins() -> FrontendPluginHost`
 
@@ -969,7 +969,7 @@ allows it: until then `PluginConsent.tsx` stands in for the plugin and `loadPlug
 | `manifest` | `Record<string, unknown>` | Full parsed `module.json` |
 | `files` | `Record<string, string>` | Text files from the package keyed by relative path |
 
-#### `features/core/extensions/logic/runtime.ts`
+#### `plugins/logic/runtime.ts`
 
 Provides the in-browser CommonJS evaluator for plugin entry files.
 
@@ -1002,7 +1002,7 @@ interface PluginModule {
 
 ### 5.5 PluginDetail
 
-**File:** `features/core/extensions/PluginDetail.tsx`
+**File:** `plugins/PluginDetail.tsx`
 
 Detail pane for one installed plugin. Renders config fields, run actions, and
 analyze output.
@@ -1039,7 +1039,7 @@ plugin servers; this component is advisory only.
 
 ### 5.6 PluginPanel
 
-**File:** `features/core/extensions/PluginPanel.tsx`
+**File:** `plugins/PluginPanel.tsx`
 
 Panel area for one or more plugins with a manifest config schema. Renders
 Description / Input / Output inner tabs.
@@ -1064,18 +1064,18 @@ Description / Input / Output inner tabs.
 
 Renders one plugin config field row. Supports types: `text`, `number`,
 `boolean` toggle, `select`, `file` picker, `action` button. Exported from
-`features/core/extensions/ModuleManagerSection.tsx` for reuse in both `PluginPanel`
+`plugins/ModuleManagerSection.tsx` for reuse in both `PluginPanel`
 and `PluginDetail`.
 
 ### 5.6b BackendPluginDetail
 
-**Files:** `features/core/extensions/BackendPluginDetail.tsx`, `features/core/extensions/api.ts`
+**Files:** `plugins/BackendPluginDetail.tsx`, `plugins/api.ts`
 
 Detail pane for one **backend** (server-side) plugin — the counterpart of
 `PluginDetail` for plugins installed into the Ragnarok backend (see
 [docs/plugin.md §16](plugin.md#16-backend-server-side-plugins)). It renders the
 same `PluginPanel` config GUI from the manifest's `config` schema, but every
-hook runs on the server via `features/core/extensions/api.ts`:
+hook runs on the server via `plugins/api.ts`:
 
 - A `transform`/`contribute` action POSTs to `/api/plugins/{plugin_id}/transform` (or `/contribute`); the
   backend writes the result into the session and the parent rehydrates the
@@ -1095,7 +1095,7 @@ backend upload; `module.json` + JS entry → frontend localStorage install.
 
 ### 5.7 Input Tables
 
-**Files:** `features/model/workbook/grid/`
+**Files:** `model/editor/grid/`
 
 #### `TablesPane`
 
@@ -1134,7 +1134,7 @@ clipboard paste. Highlights cells with model issues.
 
 ### 5.8 Map Components
 
-**Files:** `shared/map/`
+**Files:** `app/map/`
 
 #### `MapPane`
 
@@ -1152,7 +1152,7 @@ as polylines. Togglable layers per component type. Results-agnostic.
 
 #### Basemap
 
-Every Leaflet map takes its tile layer from `lib/map/basemap.ts` (`BASEMAP_URL`, `BASEMAP_ATTRIBUTION`, `BASEMAP_MAX_NATIVE_ZOOM`):
+Every Leaflet map takes its tile layer from `app/map/basemap.ts` (`BASEMAP_URL`, `BASEMAP_ATTRIBUTION`, `BASEMAP_MAX_NATIVE_ZOOM`):
 Esri World Light Gray Base, keyless. The CARTO `basemaps.cartocdn.com` raster tiles replaced earlier now answer every request with an
 "API KEY REQUIRED" image, so they are not used. The layer has no place names, and its detail is not uniform (outside cities the service
 answers with a "Map data not yet available" tile from zoom 14), so tiles are requested to zoom 13 and stretched beyond.
@@ -1173,7 +1173,7 @@ bounds fitting.
 
 ### 5.8b Model check and clean-ups
 
-`features/model/model_check/ModelCheckPanel.tsx` runs `POST /api/model-check` (`features/model/model_check/api.ts`) on the session's workbook
+`model/check/ModelCheckPanel.tsx` runs `POST /api/model-check` (`model/check/api.ts`) on the session's workbook
 (debounced when the model changes; **Check again**) and lists the warnings with their visible actions. It is mounted by the Data
 view (`DataView` passes `afterImport` to `DataImportView`, under the "added to the workbook" banner) and by the Forge view. A finding
 whose `code` the panel knows gets its button: `weighting_spacing` runs App's `handleSetWeightingsFromSpacing`;
@@ -1181,14 +1181,14 @@ whose `code` the panel knows gets its button: `weighting_spacing` runs App's `ha
 nothing when the session holds no model or no warning.
 
 `PlaceholderBoundsPanel` is the preview-then-apply form of `POST /api/forge/clean-placeholder-bounds`
-(`cleanPlaceholderBounds` in `features/model/forge/api/repairsApi.ts`): **Preview clean-up** lists the cells, **Apply clean-up** writes. It is also the
+(`cleanPlaceholderBounds` in `model/check/repairsApi.ts`): **Preview clean-up** lists the cells, **Apply clean-up** writes. It is also the
 Forge tool *Clean placeholder bounds* (group Numeric). Both take `onSessionSync` (App `handleSessionSync`: push the working model to
 the session, the server reads the session) and `onSessionReload` (`reloadSessionModel`: pull the session back after the server wrote
 sheets).
 
 ### 5.9 Validation
 
-**Files:** `features/model/model_check/`
+**Files:** `model/check/`
 
 #### `ValidationPane`
 
@@ -1228,7 +1228,7 @@ model update:
 
 ### 5.10 Settings Hook
 
-**File:** `features/core/settings/useSettings.ts`
+**File:** `settings/useSettings.ts`
 
 #### `useSettings() -> [AppSettings, (patch: Partial<AppSettings>) => void]`
 
@@ -1253,19 +1253,19 @@ with the project like every project setting (`features/core/settings/logic`,
 
 ### 5.11 Constraints Table
 
-**File:** `features/modules/constraints/GlobalConstraintsSection.tsx`
+**File:** `policy/constraints/GlobalConstraintsSection.tsx`
 
 Renders a table for adding and editing `CustomConstraint` rows (metric, carrier,
 value, unit, enabled toggle). Used by `SettingsView` for the Standard
 Constraints section.
 
 The same section also holds the native `global_constraints` sheet editor
-(`features/modules/constraints/sections/Constraints/GlobalConstraintsTableEditor.tsx`) and the
+(`policy/constraints/sections/Constraints/GlobalConstraintsTableEditor.tsx`) and the
 carrier growth-limit editor (`.../Constraints/CarrierGrowthEditor.tsx`). The
 growth editor edits `max_growth` (MW of new capacity per investment period) and
 `max_relative_growth` (ratio) on the `carriers` sheet; empty means unlimited. Both
-editors show per-row hints from `features/modules/constraints/logic/globalConstraintHints.ts`, which mirrors
-the server's `validate_model` checks (`backend/app/modules/constraints/constraint_checks.py`):
+editors show per-row hints from `policy/constraints/logic/globalConstraintHints.ts`, which mirrors
+the server's `validate_model` checks (`backend/policy/constraints/constraint_checks.py`):
 `investment_period` on a single-period run for `primary_energy` / `operational_limit`
 (a PyPSA 1.4 `ValueError`), a period outside the configured ones, a
 `tech_capacity_expansion_limit` without a carrier, and growth limits that cannot bind
@@ -1275,7 +1275,7 @@ on a single-period run.
 
 ## 6. Shared — Types
 
-**File:** `lib/types/index.ts`
+**File:** `app/types/index.ts`
 
 Key types and their meanings:
 
@@ -1376,8 +1376,8 @@ used by `temporalSheetToWorksheet` to fix column order before SheetJS export.
 
 ### 7.2 Result export
 
-The backend writes the result workbook of a stored run (`backend/app/run/store/export_jobs.py`); the screen only starts
-the job and saves the file (`features/run/store/useStoredRuns.ts`).
+The backend writes the result workbook of a stored run (`backend/results/history/export_jobs.py`); the screen only starts
+the job and saves the file (`results/history/useStoredRuns.ts`).
 
 ### 7.3 csvFolder.ts
 
@@ -1435,7 +1435,7 @@ Utility functions for chart data preparation and aggregation.
 
 ### 7.6 resultsDerived.ts
 
-Clients of the server's result routes (`features/results/api/resultsDerived.ts`); the browser renders
+Clients of the server's result routes (`results/analytics/api/resultsDerived.ts`); the browser renders
 what they return and derives none of it.
 
 | Function | Route | Notes |
@@ -1455,16 +1455,16 @@ what they return and derives none of it.
 `RunResults.assetDetails` holds the server's per-asset records for the cards that still read
 them (the map's nodal prices and the load analysis). The dashboard reports the kinds its layout
 needs (`onNeedAssets`); `useShownRun` loads them with `fetchRunAssetKind` for the selected period
-and `emptyAssetDetails()` (`features/results/logic/analytics.ts`) is the value until they arrive. Per-asset
+and `emptyAssetDetails()` (`results/analytics/logic/analytics.ts`) is the value until they arrive. Per-asset
 charts do not use them: `useMetricOptions` reads `GET /api/runs/{name}/metrics`.
 
 ### 7.8 Constraint DSL (dsl.ts)
 
-**File:** `features/modules/constraints/logic/dsl.ts`
+**File:** `policy/constraints/logic/dsl.ts`
 
 Parses the human-friendly Advanced Constraints code box into structured
 `ConstraintSpec` objects (the wire format sent to the backend). Mirrors the
-backend parser in `backend/app/modules/constraints/constraint_dsl.py`.
+backend parser in `backend/policy/constraints/constraint_dsl.py`.
 
 **Grammar (one constraint per line; `#` comments; blank lines ignored):**
 ```
@@ -1488,7 +1488,7 @@ selectors (`column` omitted with `values` set means the carrier column).
 
 ### 7.9 Custom DSL text (custom.ts)
 
-**File:** `features/modules/constraints/logic/custom.ts`
+**File:** `policy/constraints/logic/custom.ts`
 
 Persistence for the free-text Advanced Constraints DSL. Stored as a single-row
 sheet `RAGNAROK_CustomDSL` holding the raw multiline text.

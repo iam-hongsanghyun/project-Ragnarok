@@ -1,0 +1,85 @@
+"""Hooks of the market simulation: its guards and the solve it replaces (see :mod:`backend.app.hook_registry.module_hooks`).
+
+The registry loads the file ``hooks.py`` of a folder, so this one also loads the hooks of the other studies of the folder.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import HTTPException
+
+from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.core_modes import refuse_with_core_modes
+from backend.run.engine import day_ahead_config
+
+from backend.analysis.bidding import hooks as hooks_bidding  # noqa: F401  (they register themselves; goes when each has a folder of its own)
+from backend.analysis.contracts import hooks as hooks_contracts  # noqa: F401  (they register themselves; goes when each has a folder of its own)
+from backend.analysis.prices import hooks as hooks_prices  # noqa: F401  (they register themselves; goes when each has a folder of its own)
+
+MODULE = "market-studies"
+
+
+def _guard_day_ahead(ctx: mh.RunContext) -> None:
+    """Market simulation takes the place of the solve, so there would be no day-ahead and no real time whose results it could read."""
+    if (ctx.options.get("marketSimConfig") or {}).get("enabled") and day_ahead_config.parse(ctx.options.get(day_ahead_config.OPTION_KEY)).enabled:
+        raise HTTPException(status_code=400, detail=(
+            "Market simulation (merit order or auction) clears the hours from the model in place of the solve, so day-ahead and real-time runs would "
+            "have no effect on it. Switch off day-ahead and rolling horizon to simulate the market, or switch off market simulation to run both stages."))
+
+
+def _guard_auction(ctx: mh.RunContext) -> None:
+    """The auction engine: wrong settings or rows, and what it does not combine with, stop the run before anything is built."""
+    from backend.market.reserves import products, regions
+    from backend.market.reserves.reserves import validate_reserve_config
+
+    from . import auction_inputs
+    from .auction import AuctionSettings
+
+    cfg = ctx.options.get("marketSimConfig") or {}
+    if not cfg.get("enabled") or cfg.get("engine") != "auction":
+        return
+    if (cfg.get("strategic") or {}).get("enabled"):
+        raise HTTPException(status_code=400, detail="Strategic bidding searches on the merit-order stack and cannot use the auction. Switch one of them off")
+    if ctx.pathway is not None and bool(getattr(ctx.pathway, "enabled", False)):
+        raise HTTPException(status_code=400, detail="The auction clears the hours of one year and cannot be combined with investment periods")
+    refuse_with_core_modes(ctx, True, "The auction")
+    reserve_cfg = ctx.options.get("reserveConfig") or {}
+    if by_region := [p.name for p in products.of(reserve_cfg) if regions.stated(p.cfg)]:
+        raise HTTPException(status_code=400, detail=(
+            f"The auction clears each reserve product for the whole system and cannot clear one by region: {', '.join(by_region)}. Clear "
+            "reserveConfig.regionColumn of these products, or run the cost optimisation, which holds and prices reserve by region."))
+    try:
+        validate_reserve_config(reserve_cfg)
+        AuctionSettings.parse(cfg.get("auction"))
+        auction_inputs.read(ctx.model or {})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _market_sim(ctx: mh.RunContext) -> dict[str, Any] | None:
+    market_sim_cfg = ctx.options.get("marketSimConfig") or {}
+    if not bool(market_sim_cfg.get("enabled", False)):
+        return None
+    from .auction_engine import AuctionError
+    from .simulation import run_market_sim_study
+
+    ctx.about_to_solve(is_problem=False)
+    try:
+        return run_market_sim_study(
+            ctx.network,
+            market_sim_cfg,
+            currency=ctx.currency,
+            snapshot_count=ctx.snapshot_count,
+            snapshot_weight=ctx.snapshot_weight,
+            notes=ctx.notes,
+            model=ctx.model,
+            owner_column=ctx.owner_column,
+            reserve_cfg=ctx.options.get("reserveConfig"),
+        )
+    except AuctionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+mh.register("guard", "market-sim-day-ahead", _guard_day_ahead, module=MODULE, order=25)
+mh.register("guard", "auction", _guard_auction, module=MODULE, order=30)
+mh.register("replace_solve", "market-sim", _market_sim, module=MODULE, order=10)

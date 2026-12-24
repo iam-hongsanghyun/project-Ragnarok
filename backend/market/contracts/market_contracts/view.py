@@ -1,0 +1,162 @@
+"""The sheets of contracts, offers, obligations and certificates with what each column is for, and what is wrong or missing in each row."""
+
+from __future__ import annotations
+
+import json
+import math
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, check, definitions, is_blank
+from ..contract_terms import read as terms_of
+from backend.app.exchange.lookups import PLANT_SHEETS, listed_numbers, types
+from backend.app.exchange.market_names import entry
+from backend.policy.support.obligations import check_year, obligation_of
+from backend.market.companies.market_ledger.contracts import unit_of
+from .ranges import names
+
+MARKET = "RAGNAROK_SimMarket"
+RULES = ("ppa_price_rule", "ppa_seller_share", "certificate_price_rule", "certificate_price")
+
+
+@cache
+def sheets() -> dict[str, dict[str, Any]]:
+    """The sheets by their short name (``contracts``, ``tariffs``, ``offers``, ``obligations``, ``certificates``), with a field per column."""
+    return fields_of(Path(__file__).parent / "sheets.json")
+
+
+@cache
+def fields_of(file: Path) -> dict[str, dict[str, Any]]:
+    """The sheets of a file by their short name, each field with whether its column is needed."""
+    out = {}
+    for s in json.loads(file.read_text(encoding="utf-8")):
+        table = definitions()[s["sheet"]]
+        need = {c["name"]: c["need"] == "yes" for c in table["columns"]}
+        out[s["id"]] = s | {"key": table["key"], "fields": [f | {"need": need[f["name"]]} for f in s["fields"]]}
+    return out
+
+
+def named(tables: Tables) -> dict[str, list[str]]:
+    """What the names in a cell can be, by the ``from`` of its field."""
+    def column(table: str, name: str) -> list[str]:
+        return [str(r[name]) for r in tables.get(table) or [] if not is_blank(r.get(name))]
+
+    actors = column("RAGNAROK_SimActors", "actor")
+    who = [*actors, *column("RAGNAROK_SimActors", "type")]
+    generators, projects = column("generators", "name"), column("RAGNAROK_SimProjects", "project")
+    plants = [n for s in PLANT_SHEETS for n in column(s, "name")]
+    carriers = [*column("generators", "carrier"), *column("links", "carrier"), *column("RAGNAROK_SimProjects", "carrier")]
+    found = {
+        "who": who, "parties": [*who, "all", OUTSIDE], "buyers": [*who, OUTSIDE], "receivers": [*actors, OUTSIDE], "sites": column("RAGNAROK_SimSites", "site"),
+        "things": [*projects, *plants, *column("RAGNAROK_SimDemands", "demand")], "supply": [*projects, *generators],
+        "tariffs": [str(r["contract"]) for r in tables.get("RAGNAROK_SimContracts") or [] if r.get("kind") == "tariff" and not is_blank(r.get("contract"))],
+        "carriers": carriers, "grantees": ["all", *who, *projects, *plants, *carriers],
+    }
+    return {k: list(dict.fromkeys(v)) for k, v in found.items()}
+
+
+def cell(field: dict[str, Any], value: Any, known: dict[str, list[str]]) -> Any:
+    """A value as the sheet holds it, or why it does not fit its column.
+
+    Raises:
+        ExchangeError: It does not fit.
+    """
+    name, kind = field["name"], field["kind"]
+    if is_blank(value) or not str(value).strip():
+        return None
+    said = str(value).strip()
+    if kind in ("number", "year"):
+        try:
+            number = float(said)
+            if isinstance(value, bool) or not math.isfinite(number):
+                raise ValueError
+        except ValueError:
+            raise ExchangeError(f"{name}: {value!r} is not a number") from None
+        if kind == "year" and not number.is_integer():
+            raise ExchangeError(f"{name}: {said} is not a whole number")
+        bounds = []
+        if "least" in field:
+            bounds.append((f"{field['least']:g} or more", number >= field["least"]))
+        if "most" in field:
+            bounds.append((f"{field['most']:g} or less", number <= field["most"]))
+        if "above" in field:
+            bounds.append((f"above {field['above']:g}", number > field["above"]))
+        if not all(fits for _, fits in bounds):
+            raise ExchangeError(f"{name}: {number:g} must be {' and '.join(b for b, _ in bounds)}")
+        return int(number) if kind == "year" else number
+    if kind == "list":
+        listed_numbers(said, name, int(field["least"]), int(field["most"]))
+    if kind == "choice" and said not in (allowed := [c["value"] for c in field["choices"]]):
+        if name in ("price_unit", "quantity_unit") and unit_of(said) in {unit_of(a) for a in allowed}:
+            return said  # the same unit in other words
+        raise ExchangeError(f"{name}: {said} is not one of {', '.join(allowed)}")
+    if kind in ("name", "names"):
+        parts = names(said) if kind == "names" else (said,)
+        if lost := [p for p in parts if p not in known[field["from"]]]:
+            raise ExchangeError(f"{name}: there is no {', '.join(lost)}")
+        return ", ".join(parts)
+    return said
+
+
+def unfit(sheet: dict[str, Any], row: Row, known: dict[str, list[str]]) -> list[str]:
+    """The columns of a row that are blank and needed, or hold what they cannot."""
+    out = [f"{f['name']} is blank" for f in sheet["fields"] if f["need"] and is_blank(row.get(f["name"]))]
+    for f in sheet["fields"]:
+        try:
+            cell(f, row.get(f["name"]), known)
+        except ExchangeError as why:
+            out.append(str(why))
+    return out
+
+
+def wrong_in(sheet: dict[str, Any], i: int, row: Row, tables: Tables, known: dict[str, list[str]]) -> list[str]:
+    """What does not fit in a row, and what it still needs."""
+    if out := unfit(sheet, row, known):
+        return out
+    try:
+        if sheet["id"] in ("contracts", "offers"):
+            terms_of(row, i, table=sheet["sheet"])
+            if not is_blank(row.get("quantity")) and is_blank(row.get("quantity_unit")):
+                out.append("quantity_unit is blank (quantity is stated)")
+        elif sheet["id"] == "obligations":
+            obligation_of(i, row, types(tables))
+    except ExchangeError as why:
+        out.append(str(why).removeprefix(f"{sheet['sheet']}, row {i}: "))
+    return out
+
+
+def _rules(tables: Tables) -> list[dict[str, Any]]:
+    """The rules of the market that these sheets need, with every value stated; they are changed with the other rules of the market."""
+    return [{"name": n, "about": entry(n)["about"], "stated": [{"value": r.get("value"), "from_date": r.get("from_date")} for r in tables.get(MARKET) or [] if r.get("name") == n]}
+            for n in RULES]
+
+
+def _problems(tables: Tables, year: int | None) -> list[str]:
+    """What concerns more than one row."""
+    out = []
+    for s in sheets().values():
+        rows = tables.get(s["sheet"]) or []
+        if all(not is_blank(r.get(f["name"])) for r in rows for f in s["fields"] if f["need"]):
+            try:
+                check(s["sheet"], rows)
+            except ExchangeError as why:
+                out.append(str(why))
+    if year is not None:
+        try:
+            check_year(tables, year)
+        except (ExchangeError, KeyError) as why:
+            out += [str(why)] if isinstance(why, ExchangeError) else []
+    if tables.get("RAGNAROK_SimPpaOffers") and not any(r.get("name") == "ppa_price_rule" for r in tables.get(MARKET) or []):
+        out.append(f"{MARKET}: no row named ppa_price_rule, so no partners are found for the PPAs that may be signed")
+    return out
+
+
+def contracts(tables: Tables, year: int | None = None) -> dict[str, Any]:
+    """Every sheet with its fields and rows, the names a cell can hold, the market rules they need and what is wrong."""
+    known = named(tables)
+    return {
+        "year": year, "names": known, "rules": _rules(tables), "problems": _problems(tables, year),
+        "sheets": [s | {"rows": [{"row": i, "values": {f["name"]: r.get(f["name"]) for f in s["fields"] if not is_blank(r.get(f["name"]))}, "wrong": wrong_in(s, i, r, tables, known)}
+                                 for i, r in enumerate(tables.get(s["sheet"]) or [], start=1)]} for s in sheets().values()],
+    }

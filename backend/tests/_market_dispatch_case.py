@@ -6,7 +6,7 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.market.exchange import Row, Tables
+from backend.app.exchange import Row, Tables
 
 
 def labels(hours: int, start: str = "2030-01-01", step: int = 1) -> list[str]:

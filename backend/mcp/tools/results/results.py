@@ -2,7 +2,7 @@
 
 Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
 
-The maths lives in ``backend/app/results/``, so the UI
+The maths lives in ``backend/results/``, so the UI
 and these tools return the same numbers. All read-only:
 
 * ``get_analytics`` / ``get_derived`` / ``describe_analytics`` - a run's full analytics, one derived series, and what an analytics option writes.
@@ -29,8 +29,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ...catalogue import declare_areas
-from ...server import _RO, get_client, mcp
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.server import _RO, get_client, mcp
 
 
 @mcp.tool(

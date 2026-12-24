@@ -5,7 +5,7 @@ operating reserve, outages with a partial state, discounting with annuity, rate 
 
 ## Hydro cascade (dams on one river)
 
-Code: `backend/app/model/plants/hydro.py` (rows), `hydro_solve.py` (solve time), `results.py` (`_cascade`). Tests: `backend/tests/test_plants_hydro.py`.
+Code: `backend/generation/plants/hydro.py` (rows), `hydro_solve.py` (solve time), `results.py` (`_cascade`). Tests: `backend/tests/generation/test_plants_hydro.py`.
 
 Sets: dams $d$; $U(d)$ the dams that flow directly into $d$; snapshots $t$ with length $w_t$ (h).
 
@@ -79,7 +79,7 @@ Stochastic runs are refused with an end volume or a release before the start.
 
 ## Operating configurations of a combined-cycle plant
 
-Code: `backend/app/model/plants/configurations.py` (what may be stated), `configurations_solve.py` (the rows), `configurations_results.py`. Fields `configurations`, `transitions`,
+Code: `backend/generation/plants/configurations.py` (what may be stated), `configurations_solve.py` (the rows), `configurations_results.py`. Fields `configurations`, `transitions`,
 `startConfiguration`, `availabilityBasis`, `configurationReserve` of the plant types `ccgt` and `cofiring_network`. Tests: `backend/tests/test_plants_configurations*.py`.
 
 A plant can run as one gas turbine alone, one with the steam turbine, two with it, and so on. Each way is a configuration $k$ with its own range, fuel line, variable O&M, minimum
@@ -195,7 +195,7 @@ transition, time, fuel and output of a transition, minimum times, ramps, plus ra
 
 ## Operating reserve
 
-Code: `backend/app/modules/reserves/reserves.py`. Settings: `reserveConfig`. Tests: `backend/tests/test_reserves.py`, `backend/tests/test_chain_reserves.py`.
+Code: `backend/market/reserves/reserves.py`. Settings: `reserveConfig`. Tests: `backend/tests/market/test_reserves.py`, `backend/tests/structure/test_chain_reserves.py`.
 The reserve is held inside the solve, for the whole system or for each region ([below](#reserve-by-region)), in every mode that solves with PyPSA except stochastic scenarios.
 
 Sets: generators $g$ and storage units $s$ that may hold reserve; snapshots $t$; $y(t)$ the investment period of $t$.
@@ -292,8 +292,8 @@ and serves 100 h: below 5 per MW and hour LT builds none and 2,000 MWh are missi
 
 ### Several reserve products
 
-Code: `backend/app/modules/reserves/products.py`. Settings: the fields of `reserveConfig` are product 1, upward; `reserveConfig.products` lists the others. Tests:
-`backend/tests/test_reserve_products.py`. Without a list and without `responseMinutes`, no variable and no row is added: the problem is the one above.
+Code: `backend/market/reserves/products.py`. Settings: the fields of `reserveConfig` are product 1, upward; `reserveConfig.products` lists the others. Tests:
+`backend/tests/market/test_reserve_products.py`. Without a list and without `responseMinutes`, no variable and no row is added: the problem is the one above.
 
 Each product $k$ has its own reserve $r_k$, requirement $R_k$, missing reserve $z_k$, penalty and price, with the equations above. Only what a unit can give is shared.
 
@@ -356,8 +356,8 @@ of both. A unit with 0.6 per hour holds 8 MW within 10 min and 22 of 25 MW withi
 
 ### Reserve from flexible demand
 
-Code: `backend/app/modules/demand_response/flex_reserve.py`. Settings: `includeFlexDemand`, `flexDemandNames`, `reserveDurationHours` of each product. Tests:
-`backend/tests/test_flex_demand_reserve.py`. Without `includeFlexDemand` no variable and no row is added.
+Code: `backend/demand/flexible/flex_reserve.py`. Settings: `includeFlexDemand`, `flexDemandNames`, `reserveDurationHours` of each product. Tests:
+`backend/tests/demand/test_flex_demand_reserve.py`. Without `includeFlexDemand` no variable and no row is added.
 
 Up is less draw from the grid, down is more. A call of product $k$ begins with snapshot $t$, lasts $h_k$ hours and covers the snapshots $t \dots t + m_k$. All products of one
 direction may be called together. After a call the resource goes back to its plan before the next one; two calls in a row are not covered, as for storage.
@@ -433,8 +433,8 @@ PASA does not count flexible demand as a holder of reserve, as it does not know 
 
 ### Reserve by region
 
-Code: `backend/app/modules/reserves/regions.py`. Settings: `regionColumn`, `regions`, `regionSharing`, of `reserveConfig` (product 1) and of each entry of `reserveConfig.products`.
-Tests: `backend/tests/test_reserve_regions.py`. With `regionColumn` blank no variable and no row is added: the problem is the one above.
+Code: `backend/market/reserves/regions.py`. Settings: `regionColumn`, `regions`, `regionSharing`, of `reserveConfig` (product 1) and of each entry of `reserveConfig.products`.
+Tests: `backend/tests/market/test_reserve_regions.py`. With `regionColumn` blank no variable and no row is added: the problem is the one above.
 
 `regionColumn` names a column of the sheet `buses`; its values are the regions. `regions` states what differs from the product in a region (`requirementType`, also `none`, `fraction`,
 `requirementMw`, `windError`, `solarError`, `shortfallPrice`; blank = the value of the product). `regionSharing` states `mostMw` that may be held for region `to` in region `from`, or
@@ -490,8 +490,8 @@ the result of the system product. LT, MT and ST of one chain hold the same amoun
 
 ### Operating reserve in PASA
 
-Code: `backend/app/run/chain/reserve_share.py`, `storage_dispatch` in `backend/app/studies/adequacy/adequacy.py`. Setting: `pasaReserve` (`off` to start, `on`).
-Tests: `backend/tests/test_chain_reserve_share.py`. With the setting off, with the reserve option off or with $R_t = 0$, PASA gives the numbers it gave before.
+Code: `backend/structure/stages/chain/reserve_share.py`, `storage_dispatch` in `backend/analysis/reliability/adequacy.py`. Setting: `pasaReserve` (`off` to start, `on`).
+Tests: `backend/tests/structure/test_chain_reserve_share.py`. With the setting off, with the reserve option off or with $R_t = 0$, PASA gives the numbers it gave before.
 
 | Symbol | Meaning | Unit |
 |---|---|---|
@@ -540,8 +540,8 @@ year. With `largestUnit` (80 MW) every outage is short: $P = 0.28$, LOLE 2,452.8
 
 ### Transmission limits in PASA
 
-Code: `backend/app/studies/adequacy/region_cuts.py` (the cuts), `backend/app/run/chain/pasa_network.py` (the regions). Settings: `pasaNetwork` (`off` to start, `column`,
-`auto`), `pasaRegionColumn`, `pasaRegions`. Tests: `backend/tests/test_pasa_network.py`. Off, PASA gives the numbers it gave before.
+Code: `backend/analysis/reliability/region_cuts.py` (the cuts), `backend/structure/stages/chain/pasa_network.py` (the regions). Settings: `pasaNetwork` (`off` to start, `column`,
+`auto`), `pasaRegionColumn`, `pasaRegions`. Tests: `backend/tests/structure/test_pasa_network.py`. Off, PASA gives the numbers it gave before.
 
 | Symbol | Meaning | Unit |
 |---|---|---|
@@ -602,8 +602,8 @@ $100 - 0 - 80 = 20$ MW in 10 % of the hours: LOLE 876 h, EUE 17,520 MWh per year
 
 ## Flexible demand
 
-Code: `backend/app/modules/demand_response/` (`flex.py`, `flex_network.py`, `flex_windows.py`, `flex_calls.py`). Sheet: `RAGNAROK_FlexDemand`. Tests: `backend/tests/test_flex_demand.py`,
-`backend/tests/test_flex_demand_time.py`, `backend/tests/test_flex_demand_sites.py`, `backend/tests/test_flex_demand_calls.py`, `backend/tests/test_demand_response_baseline.py`. The fields, and how the old demand response settings map to them: [flexible-demand.md](flexible-demand.md).
+Code: `backend/demand/flexible/` (`flex.py`, `flex_network.py`, `flex_windows.py`, `flex_calls.py`). Sheet: `RAGNAROK_FlexDemand`. Tests: `backend/tests/demand/test_flex_demand.py`,
+`backend/tests/demand/test_flex_demand_time.py`, `backend/tests/demand/test_flex_demand_sites.py`, `backend/tests/demand/test_flex_demand_calls.py`, `backend/tests/demand/test_demand_response_baseline.py`. The fields, and how the old demand response settings map to them: [flexible-demand.md](flexible-demand.md).
 The rows up to *Rate of change* are made by ordinary PyPSA components, the ones after it are added to the model.
 
 Sets: snapshots $t$; loads $l$; resources $k$ of kind `reduce`, $K_l$ those on load $l$; $T_0$ and $T$ the first and last snapshot of a window.
@@ -763,8 +763,8 @@ keep the limits.
 
 ### Value of flexible demand
 
-Code: `backend/app/modules/demand_response/flex_alone.py` (the schedules) and `backend/app/studies/procurement/flexibility.py` (the bills). Tests:
-`backend/tests/test_flex_demand_value.py`.
+Code: `backend/demand/flexible/flex_alone.py` (the schedules) and `backend/demand/flexible/flexibility.py` (the bills). Tests:
+`backend/tests/demand/test_flex_demand_value.py`.
 
 The value is a difference of cost: with a **reference schedule** that uses no flexibility, and with the flexibility used. Both keep the same limits, so limits that leave no choice give 0.
 
@@ -816,8 +816,8 @@ Limits of this: the buyer knows all prices of the run and does not change them, 
 
 ## Forced outages with a partial state
 
-Code: `backend/pypsa/chain/outages.py` (`state_chances`, `first_state`, `next_state`), `sample_outage_masks` in `backend/app/studies/adequacy/outage_mc.py`.
-Data: columns of `generators` and `links`. Tests: `backend/tests/test_partial_outages.py`. A unit is up, partly out or out. It goes from up to either state and from
+Code: `backend/app/outages/samples.py` (`state_chances`, `first_state`, `next_state`), `sample_outage_masks` in `backend/app/studies/adequacy/outage_mc.py`.
+Data: columns of `generators` and `links`. Tests: `backend/tests/app/test_partial_outages.py`. A unit is up, partly out or out. It goes from up to either state and from
 each back to up, never from one outage state to the other.
 
 | Symbol | Meaning | Column | Unit |
@@ -857,9 +857,9 @@ in 0.08 and 100 MW in 0.02: LOLE $8760 \cdot 0.14 = 1{,}226.4$ h and EUE $8760 \
 
 ## Pollutants (SOx, NOx, dust)
 
-Code: `backend/pypsa/emission_charges/` (`pollutants.py`; the charge in `term.py`) and `backend/app/modules/emissions/` (`limits.py`, `report.py`). Input: the
-sheets `RAGNAROK_Pollutants`, `RAGNAROK_EmissionFactors`, `RAGNAROK_Abatement` ([project-file.md](project-file.md)). Tests: `backend/tests/test_pollutants.py`,
-`backend/tests/test_pollutants_chain.py`, `backend/tests/test_co2_only_baseline.py`. CO2 uses the same rules and keeps its own inputs.
+Code: `backend/run/engine/emission_charges/` (`pollutants.py`; the charge in `term.py`) and `backend/policy/carbon/emissions/` (`limits.py`, `report.py`). Input: the
+sheets `RAGNAROK_Pollutants`, `RAGNAROK_EmissionFactors`, `RAGNAROK_Abatement` ([project-file.md](project-file.md)). Tests: `backend/tests/policy/test_pollutants.py`,
+`backend/tests/policy/test_pollutants_chain.py`, `backend/tests/policy/test_co2_only_baseline.py`. CO2 uses the same rules and keeps its own inputs.
 
 | Symbol | Meaning | Unit |
 |---|---|---|
@@ -897,7 +897,7 @@ $$ \sum_{t \in Y} w_t \sum_g a_{g,j}\, p_{g,t} \le L_{j,Y}\, \frac{\sum_{t \in Y
 
 ASCII: `sum w[t]*a[g,j]*p[g,t] <= L * sum(w)/8760;  lambda = -mu/omega`
 
-$\lambda$ (currency per t) is what one more tonne would save. The limit is a period budget (`modules/constraints/period_budgets.py`), the form a CO2 limit has in a
+$\lambda$ (currency per t) is what one more tonne would save. The limit is a period budget (`policy/limits/period_budgets.py`), the form a CO2 limit has in a
 rolling run. So rolling windows get what is left of it, the MT plan splits it over the year, ST follows that plan, LT holds it in every period, and
 each single year of a pathway gets its own. A rolling run has one price per window. A run with unit commitment has none. With $a$ changing over time (a factor per
 MWh of fuel and an efficiency series) a limit is refused, because the row uses one $a_{g,j}$.
@@ -914,8 +914,8 @@ $a$ = 0.5 / 0.5 kg = 0.001 t/MWh.
 
 ## Fuel contracts and take-or-pay
 
-Code: `backend/app/modules/fuel_costs/` (`contracts.py`, `contract_solve.py`). Input: the sheet `RAGNAROK_FuelContracts` ([project-file.md](project-file.md)).
-Tests: `backend/tests/test_fuel_contracts.py`, `backend/tests/test_no_contract_baseline.py`. All prices and quantities come from the user.
+Code: `backend/market/fuel/` (`contracts.py`, `contract_solve.py`). Input: the sheet `RAGNAROK_FuelContracts` ([project-file.md](project-file.md)).
+Tests: `backend/tests/market/test_fuel_contracts.py`, `backend/tests/market/test_no_contract_baseline.py`. All prices and quantities come from the user.
 
 | Symbol | Meaning | Unit |
 |---|---|---|
@@ -957,7 +957,7 @@ The windows together never pass the maximum, and the payment is computed once, f
 unevenly: contract fuel can stay unused that one solve would use, and the run notes say so.
 
 **Chain.** The MT run gives a plan for each quantity, named `<contract> maximum <year>` and `<contract> take <year>`. The windows of ST follow it as they follow any
-yearly limit (`backend/pypsa/chain/paths.py`), and may never pass the maximum. A duty that MT leaves partly unused is planned as MT uses it. Each single year of a
+yearly limit (`backend/structure/stages/chain/paths.py`), and may never pass the maximum. A duty that MT leaves partly unused is planned as MT uses it. Each single year of a
 pathway gets the rows that hold in it.
 
 **Refused, with the reason:** a fuel without a market price, a unit whose fuel cost is not known apart (piecewise costs, `stand_by_cost`), and near-optimal
@@ -974,8 +974,8 @@ Checked by hand: load 100 MW in one hour that stands for 8760 h, `coal` 40 per M
 
 ## Plans made again during a rolling run
 
-Code: `backend/app/run/chain/mt_update.py`, `expected_shares` in `backend/pypsa/chain/outages.py`, `Path.renew` in `backend/pypsa/chain/paths.py`. Setting: `mtUpdate` of the chain
-(`off` to start: every result is the one of before). Tests: `backend/tests/test_chain_mt_update.py`. How a window follows a plan does not change
+Code: `backend/structure/stages/chain/mt_update.py`, `expected_shares` in `backend/app/outages/samples.py`, `Path.renew` in `backend/structure/stages/chain/paths.py`. Setting: `mtUpdate` of the chain
+(`off` to start: every result is the one of before). Tests: `backend/tests/structure/test_chain_mt_update.py`. How a window follows a plan does not change
 ([optimisation-chain.md](./optimisation-chain.md) §1.6).
 
 | Symbol | Meaning | Unit |
@@ -999,8 +999,8 @@ ASCII: `B' = max(0, B - use before t0); E'[s,0] = E[s,t0]`
 A limit over the whole run that is not tracked but spread by hours (carrier shares, energy terms of the constraint language) counts with the share of the hours that is left,
 as it does in a window.
 
-Limits that a module keeps itself are handed over by the module (`STATE_HAND_OVER` and `handed_over` in `backend/pypsa/chain/paths.py`): flexible demand
-(`backend/app/modules/demand_response/flex_rest.py`) and fuel contracts (`contract_solve.py`). For the period $k$ of a flexible demand that holds $t_0$, and for a contract $c$ in the year of $t_0$:
+Limits that a module keeps itself are handed over by the module (`STATE_HAND_OVER` and `handed_over` in `backend/structure/stages/chain/paths.py`): flexible demand
+(`backend/demand/flexible/flex_rest.py`) and fuel contracts (`contract_solve.py`). For the period $k$ of a flexible demand that holds $t_0$, and for a contract $c$ in the year of $t_0$:
 
 $$ E'_k = E_k - U_k, \quad N'_k = N - n_k, \quad D' = D - (t_0 - a), \quad R' = R - (t_0 - b), \qquad Q'_c = \max(0, Q_c - F_c), \quad T'_c = \max(0, T_c - F_c) $$
 
@@ -1009,7 +1009,7 @@ ASCII: `E'[k] = E[k] - U[k]; N'[k] = N - n[k]; D' = D - (t0-a); R' = R - (t0-b);
 $E$, $U$: energy of the period and what was done before $t_0$ (MWh; for `serve` with what was given up); $N$, $n$: most calls, calls begun; $D$, $R$: longest call and rest (h); $a$, $b$: start of the call that lasts
 at $t_0$, end of the last call; $Q$, $T$, $F$: maximum, take-or-pay and fuel taken (MWh of fuel). Later periods keep their full amounts, and periods given in hours keep their borders. The buffer of a `shift`
 starts at its level $e_{t_0}$, and its base keeps the bounds from the lowest and highest level of the period, $-\min e \le b_k \le E - \max e$. Not handed over: the power of a resource in the last snapshot before $t_0$, so
-the first step of the new MT has no limit from the rate of change. The plans of contracts are made again with the others. Tests: `backend/tests/test_chain_update_state.py`.
+the first step of the new MT has no limit from the rate of change. The plans of contracts are made again with the others. Tests: `backend/tests/structure/test_chain_update_state.py`.
 
 **New plan.** With $\hat A'_k$ the plan of the new MT, which starts at 0 for a limit:
 
@@ -1041,8 +1041,8 @@ that day, and D what C lacks later: $96{,}000 + 288{,}000 = 384{,}000$, the cost
 
 ## Water values from inflow scenarios
 
-Code: `backend/pypsa/chain/water_values.py` (the mean), `backend/app/run/chain/inflow_scenarios.py` (the inflows), `stages.py` (the solves). Tests:
-`backend/tests/test_chain_water_values.py`, `test_chain_cascade_values.py`. Setting `inflowScenarios`, off to start with.
+Code: `backend/structure/stages/chain/water_values.py` (the mean), `backend/structure/stages/chain/inflow_scenarios.py` (the inflows), `stages.py` (the solves). Tests:
+`backend/tests/structure/test_chain_water_values.py`, `test_chain_cascade_values.py`. Setting `inflowScenarios`, off to start with.
 
 MT is solved once for each inflow scenario $k$ with probability $\pi_k$. The value of water in storage $s$ at instant $t$ is the dual of its energy balance, and ST
 gets the mean as the price of its storage plan:
@@ -1103,8 +1103,8 @@ method `price` then runs D in the first window and keeps the water: 600,000. In 
 
 ## Water values when the next inflow is not known (SDDP)
 
-Code: `backend/pypsa/chain/sddp.py` (the method), `sddp_model.py` (from MT to stages and back), `water_cuts.py` (how ST uses the answer), `backend/app/run/chain/stages.py`.
-Tests: `backend/tests/test_chain_sddp.py`, `test_chain_sddp_mt.py`. Setting `inflowScenarios` = `sddp`, off to start with; `on` is the mean of the section above and is unchanged.
+Code: `backend/structure/stages/chain/sddp.py` (the method), `sddp_model.py` (from MT to stages and back), `water_cuts.py` (how ST uses the answer), `backend/structure/stages/chain/stages.py`.
+Tests: `backend/tests/structure/test_chain_sddp.py`, `test_chain_sddp_mt.py`. Setting `inflowScenarios` = `sddp`, off to start with; `on` is the mean of the section above and is unchanged.
 
 **What is known when.** The run is cut into stages of `sddpStageHours` (168 to start). The inflow of a stage is that of one of the stated scenarios for those dates. It is known when the
 stage begins; the inflow of later stages is not. From one stage to the next, with $\pi_j$ the probability of scenario $j$ and $\rho$ = `sddpPersistence`:
@@ -1195,8 +1195,8 @@ M. V. F. Pereira and L. M. V. G. Pinto (1991), Multi-stage stochastic optimizati
 
 ## Auction clearing
 
-Code: `backend/app/studies/market_studies/` (`auction_engine.py`, `auction.py`, `auction_inputs.py`, `auction_reserves.py`). Tests: `backend/tests/test_auction.py`,
-`backend/tests/test_auction_reserves.py`.
+Code: `backend/market/rules/` (`auction_engine.py`, `auction.py`, `auction_inputs.py`, `auction_reserves.py`). Tests: `backend/tests/market/test_auction.py`,
+`backend/tests/market/test_auction_reserves.py`.
 Switched on with `marketSimConfig.engine` = `auction`; settings in `marketSimConfig.auction`; rows in `RAGNAROK_AuctionOffers`, `RAGNAROK_AuctionBlocks`,
 `RAGNAROK_AuctionLimits` and `RAGNAROK_AuctionReserves` ([project-file.md](project-file.md)). The merit-order stack stays the default.
 
@@ -1322,8 +1322,8 @@ auction has the lowest, which equals what a slightly smaller requirement saves. 
 
 ## Economic retirement and the capacity market
 
-Code: `backend/app/modules/retirement/`, `backend/app/modules/capacity_market/`. Run options: `retirementConfig`, `capacityMarketConfig`, both off to start: the problem and the
-results are then those of before. Tests: `backend/tests/test_retirement_capacity_market.py`, `backend/tests/test_retirement_chain.py`.
+Code: `backend/app/retirement/`, `backend/market/capacity/`. Run options: `retirementConfig`, `capacityMarketConfig`, both off to start: the problem and the
+results are then those of before. Tests: `backend/tests/app/test_retirement_capacity_market.py`, `backend/tests/app/test_retirement_chain.py`.
 
 They work where capacity is chosen: a single run, and the LT stage of a chain. Both are in one solve, because the income from capacity decides which units stay.
 
@@ -1430,8 +1430,8 @@ load needs it. With a fixed cost of 5,000 in the run 50 MW stay, with 10,000 non
 
 ## Day-ahead and real time
 
-Code: `backend/pypsa/day_ahead.py`, settings in `backend/pypsa/day_ahead_config.py`, results in `backend/app/run/day_ahead/results.py`. Run option: `dayAheadConfig`, off to
-start: a rolling run is then the one of before. Tests: `backend/tests/test_day_ahead.py`, and `backend/tests/test_day_ahead_together.py` for the features that carry something
+Code: `backend/run/engine/day_ahead.py`, settings in `backend/run/engine/day_ahead_config.py`, results in `backend/structure/day_ahead/results.py`. Run option: `dayAheadConfig`, off to
+start: a rolling run is then the one of before. Tests: `backend/tests/structure/test_day_ahead.py`, and `backend/tests/structure/test_day_ahead_together.py` for the features that carry something
 from window to window.
 
 Every rolling window is one day-ahead decision. It is solved with the forecast of load, wind and solar. That fixes the on/off state of the slow units for the rows the window
@@ -1469,7 +1469,7 @@ ASCII: `u[g,t] = u^[g,t] for slow g and t < c; actual values for t < tau+k+m, el
 - Outages of a sample (`outages`): `known` puts them into both stages. With `surprise`, a solve knows only those that began before the end of its known rows, with their end.
 - A problem with on/off decisions is solved once more with them fixed, for its prices (`pricing`).
 
-**Limits.** A limit over the run or a period gives each window a share $B_{[s,e)}$. All real-time solves of the window use this one share (`backend/pypsa/rolling.py`, `Share`):
+**Limits.** A limit over the run or a period gives each window a share $B_{[s,e)}$. All real-time solves of the window use this one share (`backend/run/engine/rolling.py`, `Share`):
 
 $$ B_{[s,e)} = (B - U_s)\,\frac{H_{[s,e)}}{H_{[s,T)}}, \qquad \sum_{t \in [\tau,h)} w_t\,a\,p_t \;\le\; B_{[s,e)} - \sum_{t \in [s,\tau)} w_t\,a\,p_t - \sum_{t \in [h,e)} w_t\,a\,\hat p_t $$
 
@@ -1529,7 +1529,7 @@ switched off and gas gives $6 \cdot 20 \cdot 50 = 6{,}000$.
 
 ## Discounting, annuity, rate of return and WACC
 
-`backend/app/core/discounting`. Tests against analytical solutions: `backend/tests/test_discounting.py`. These formulas stand here once. The modules build their own cash flows and refer to this section.
+`backend/app/discounting`. Tests against analytical solutions: `backend/tests/app/test_discounting.py`. These formulas stand here once. The modules build their own cash flows and refer to this section.
 
 **Discount factor and present value.** A flow $F_k$ at the time $t_k$, in years from the day of the value; $t_k < 0$ is before that day, and $t_k$ need not be whole:
 
@@ -1583,17 +1583,17 @@ Real flows need a real rate and nominal flows a nominal one. What each user of t
 | Used by | Time 0 | Investment at | Yearly flows at | Range of the IRR | Tax in the WACC |
 |---|---|---|---|---|---|
 | Company finance, battery business case (`studies/company`) | the investment | 0 | 1, 2, ... | -90 % to 1000 %, raised tenfold at a time to $10^9$ | - |
-| Physical risk (`risk/physical_risk/finance.py`) | the investment | 0 | 1, 2, ... | -95 % to 100 % | none |
-| Carbon cost (`risk/physical_risk/transition.py`) | first year of the price path | - | 0, 1, 2, ... | - | - |
+| Physical risk (`analysis/climate_risk/finance.py`) | the investment | 0 | 1, 2, ... | -95 % to 100 % | none |
+| Carbon cost (`analysis/climate_risk/transition.py`) | first year of the price path | - | 0, 1, 2, ... | - | - |
 | Candidate project (`market/project_finance`) | start-up day | middle of each building year | 1, 2, ... | -50 % to 100 %, doubled up to $2^{19}$; own search | the tax rate, in `wacc_first_year` only |
-| Grid (`market/project_finance/grid.py`) | first day of operation | end of each building year | 1, 2, ... | - | - |
+| Grid (`market/companies/project_finance/grid.py`) | first day of operation | end of each building year | 1, 2, ... | - | - |
 | Optimisation baselines (`market/market_baseline`) | first solved year | - | 0, 1, 2, ... | - | - |
 
 The WACC of a candidate project is found by Brent's method in `cashflow.py`: where the flows have several rates, it can return another of them than the bisection. Company finance and physical risk end the search for the IRR once the present value is within $10^{-6}$ currency of 0. The cost-benefit figures of physical risk are discounted by CLIMADA in its own environment, not here.
 
 ## Finance of a candidate project (market simulation)
 
-`backend/app/market/project_finance`. The needed price of a project, its cost of capital, its loan and what a policy does to them. All amounts are per MW. The basic formulas are in
+`backend/market/companies/project_finance`. The needed price of a project, its cost of capital, its loan and what a policy does to them. All amounts are per MW. The basic formulas are in
 [Discounting, annuity, rate of return and WACC](#discounting-annuity-rate-of-return-and-wacc). Tables:
 [market-exchange.md](market-exchange.md).
 
@@ -1755,9 +1755,9 @@ A plant that retires by $Y$ leaves its place to the new one, though both are on 
 a known retirement or the end of the limit will make room, keeps its place from then on and holds up nobody behind it; otherwise it ends (`retired` without `online_year`, the reason in `note`, `not_begun_mw` to its owner). Decisions are taken in
 the order of the queue. Lines, and links that make no power on an electric bus, are not counted.
 
-Checked by hand (`backend/tests/test_market_total_limits.py`): 10 GW at a bus with 6 GW of solar leave 4 GW for wind, whose own limit is 5 GW; 80 MW that close in 2032 let 100 MW decided in 2030 with a lead of 2 years begin at once.
+Checked by hand (`backend/tests/app/test_market_total_limits.py`): 10 GW at a bus with 6 GW of solar leave 4 GW for wind, whose own limit is 5 GW; 80 MW that close in 2032 let 100 MW decided in 2030 with a lead of 2 years begin at once.
 
-Checked by hand (`backend/tests/test_market_project_finance.py`): 1,000 per MW, 10 MWh/yr, 2 years, half lent for 1 year at 5 %, tax 20 % with refund, $r_e$ 10 %. $605 = 0.88R - 462 + 0.8R + 100$, so $R = 575.60$ and $p^* = 57.56$.
+Checked by hand (`backend/tests/market/test_market_project_finance.py`): 1,000 per MW, 10 MWh/yr, 2 years, half lent for 1 year at 5 %, tax 20 % with refund, $r_e$ 10 %. $605 = 0.88R - 462 + 0.8R + 100$, so $R = 575.60$ and $p^* = 57.56$.
 From risk: 1,000 per MW, 1 year, half lent, $r_e$ 10 %, base 3 %, $m$ 1 %, $k$ 0.5, $LGD$ 0.4 and $cv = 0.3974$. With $s = 3\,\%$ the service is $500 \cdot 1.06 = 530$ and $R = 550 + 530 = 1{,}080$, so $1 - 1/DSCR = 550/1{,}080 = 1.2816\,cv$,
 $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 108$ for 10 MWh.
 
@@ -1835,7 +1835,7 @@ $\chi = 0.1$, $PD = 0.05$ and $s = 0.05 \cdot 0.4 + 0.01 = 3\,\%$ again: $p^* = 
 
 ## Choosing among policies and sharing out their limits (market simulation)
 
-`backend/app/market/policy_choice`, with the rules read in `exchange/policy_rules.py`. A policy here is a block of instruments. Where every policy of the set is mandatory it runs only for a company with a rule for `apply`, and then gives what `build` gives.
+`backend/policy/support/policy_choice`, with the rules read in `exchange/policy_rules.py`. A policy here is a block of instruments. Where every policy of the set is mandatory it runs only for a company with a rule for `apply`, and then gives what `build` gives.
 
 **Combinations.** $A$: automatic policies with a row for the project, in the order of the list, $C$: chosen ones, $F$: forbidden pairs, $m$: most policies of a project (none = $\infty$), $R$: automatic policies that have refused it.
 
@@ -1900,7 +1900,7 @@ ASCII: `keeps it if Q_i(A) > 0 and (Q_i(A) >= Q1_i or q_i(A) >= least_mw_i)`
 
 Otherwise the choice is refused, and limits and partners are shared out again. Of several that got less only the first to sign is refused in a round, since the others may be short because of it; when a limit puts out a
 project that had a partner, those refused before are tried once more. Each round refuses a choice or lets one that is out stay out, so it ends. As with the matching itself this is a rule, not a search for the largest sum.
-$q^{least}$: `least_mw` of the application (MW). Tests by hand: `backend/tests/test_market_policy_ppa.py`.
+$q^{least}$: `least_mw` of the application (MW). Tests by hand: `backend/tests/policy/test_market_policy_ppa.py`.
 
 **When a plant that stands would sell** (`market_contracts/ranges.py`, where its outlook sells `in_merit`). The lowest price of its owner is what the market pays in the hours $t$ with
 
@@ -1909,7 +1909,7 @@ $$ \pi_t \ge c + c^{CO2}(r), \qquad r = \frac{e}{\eta} $$
 ASCII: `sells in t if price[t] >= c + c_CO2(r); r = e / eta`
 
 $c$: running cost without carbon (currency/MWh), $e$: `co2_emissions` of the carrier (t/MWh of fuel), $\eta$: efficiency (-), $r$: emissions (t/MWh; `co2` of the project where it was built from one), $c^{CO2}$: the carbon its offer
-holds in the year (currency/MWh), with the floor and the paid share (see [Carbon price with a floor and free allowances](#carbon-price-with-a-floor-and-free-allowances-market-simulation)). Tests by hand: `backend/tests/test_market_contract_matching.py`.
+holds in the year (currency/MWh), with the floor and the paid share (see [Carbon price with a floor and free allowances](#carbon-price-with-a-floor-and-free-allowances-market-simulation)). Tests by hand: `backend/tests/market/test_market_contract_matching.py`.
 
 **What a company is shown to bid and compare with** (`break_even.py`, `options.py`). $NPV_E(b)$: value of the equity on the start-up day at the expected prices with the bid $b$ in the place of the stated value [currency/MW], $\underline b, \overline b$: the least and the most the policy can pay
 (a grant: 0 and what it is for), $s_\tau$: money spent after grants at the time $\tau \le 0$ [currency/MW], $r_e$: return of equity [1/yr], $d$: debt share, $Y$: start-up year, $y$: year of the decision.
@@ -1919,7 +1919,7 @@ $$ b^* = \min\{ b \in [\underline b, \overline b] : NPV_E(b) \ge 0 \}, \qquad I 
 ASCII: `b* = the lowest bid at which the equity is worth at least 0; I = sum s*(1+r_e)^-tau; I_E = (1-d)*I; NPV_0 = NPV_E/(1+r_e)^(Y-y)`
 
 $b^*$ is found on the line between a bid that is too low and one that is enough, with a halving every third step, to $10^{-10}$ of the investment. It takes up to about 15 more solves for each combination that needs a bid; measured here
-a price took about 20 ms, a grant about 5 ms or less. A policy that pays a rate or a share has the needed price of the combination as its bid. Tests: `backend/tests/test_market_policy_break_even.py`.
+a price took about 20 ms, a grant about 5 ms or less. A policy that pays a rate or a share has the needed price of the combination as its bid. Tests: `backend/tests/policy/test_market_policy_break_even.py`.
 
 **What a project earns at the amount it is paid** (`bid_profit.py`), where a policy pays the own or the last bid. $\Pi(b)$: $NPV_0$ when the project is paid $b$ [currency/MW], and likewise $I(b)$, $I_E(b)$, are given at points $b^* = b_0 < b_1 < \dots$ and read on lines:
 
@@ -1929,9 +1929,9 @@ ASCII: `profit(b) = P[k] + (P[k+1]-P[k])/(b[k+1]-b[k])*(b-b[k]); last b = min(hi
 
 A span is cut in three until the numbers at both cuts are within $10^{-4} I(b^*)$ of the line, or it is $10^{-3}$ of the whole. Without tax and loan $\Pi$ is one line: per unit of a price $E\,a(r_e, n)(1+r_e)^{-(Y-y)}$ and of a grant
 $(1+r_e)^{-(Y-y)}$ ($E$ energy [MWh/MW/yr], $a$ annuity factor of $n$ years). Losses carried forward and the size and terms of the loan bend it. Measured: 4 solves without them, 40 to 70 with them (0.05 to 0.3 s, 1.6 s for a grant with loan
-terms from risk) for each combination. Checked against a full recalculation at two bids: `backend/tests/test_market_policy_break_even.py`.
+terms from risk) for each combination. Checked against a full recalculation at two bids: `backend/tests/policy/test_market_policy_break_even.py`.
 
-Contracts with several plants at different prices are settled per plant; a fixed quantity over several plants is paid their mean price of the hour, weighted by output. Tests: `backend/tests/test_market_policy_bids.py`.
+Contracts with several plants at different prices are settled per plant; a fixed quantity over several plants is paid their mean price of the hour, weighted by output. Tests: `backend/tests/policy/test_market_policy_bids.py`.
 
 **Total capacity and policies.** A combination is worked out for the MW there is room for: $\min(\text{MW left of the project},\ R(p, Y))$ with the room $R$ of the limits of kind `total`. When companies decide at the same time,
 what one of them asked for may find no room. Such a plant never begins, so it is refused whatever it asked for, and the policies, the yearly limits and the buyers of ppas are shared out again without it, until all that is
@@ -1939,7 +1939,7 @@ selected begins or waits. ASCII: `mw = min(max_mw - built, R[p, Y])`; tests `tes
 
 ## One day of the market simulation
 
-One day of supply for a demand that is already decided (`backend/app/market/market_dispatch`). PyPSA dispatches; who decides, and settlement, are elsewhere. The network holds
+One day of supply for a demand that is already decided (`backend/structure/stages/market_dispatch`). PyPSA dispatches; who decides, and settlement, are elsewhere. The network holds
 one load per bus and no company or use. Tables and settings: [market-exchange.md](market-exchange.md).
 
 **Demand** (`demand.py`). A demand that nobody decided on is its base demand; decisions replace it for the whole day, and the hours of the look-ahead are always the base demand:
@@ -2029,7 +2029,7 @@ Days solved in turn equal `optimize_windows` with the same window, with unit com
 
 ## Price outlook without a daily market
 
-Code: `backend/app/market/market_price_outlook/`. Where neither a simulated day (ST) nor a stated price serves a project, its yearly decision rests on a price worked out from costs and the market structure. A project decided in year $Y$ with a lead of $L$ years sells from $y = Y + L$, and only these years are looked at.
+Code: `backend/structure/stages/market_price_outlook/`. Where neither a simulated day (ST) nor a stated price serves a project, its yearly decision rests on a price worked out from costs and the market structure. A project decided in year $Y$ with a lead of $L$ years sells from $y = Y + L$, and only these years are looked at.
 
 **Fleet and offers.** What is known on the first day of $Y$ goes on to $y$: plants on their way begin and finish within the yearly limits of building, those whose retirement is decided leave. No new decision, no random outage. Every plant offers its variable cost, also where `offer_rule` is `offer`:
 
@@ -2070,11 +2070,11 @@ ASCII: `mean price[y] = sum(w*h*a*lambda) / sum(w*h*a)`
 
 **Limits.** Demand, weather and fuel series of a later year are those of $Y$ moved to its dates; only the demand path, carbon price, contracts and rules by date change. Chosen days that do not follow each other hand storage levels and on/off state to the next chosen day as if they did, so storage over seasons is not in the price; a note counts the gaps. One dispatch is solved per day and year (two where the price rule is `uniform`), so the time grows with days times start-up years.
 
-**Checks** (`backend/tests/test_market_price_outlook.py`): coal 100 MW at 30 and gas 100 MW at 70 with loads of 80, 150, 80 and 80 MW in 12 h snapshots, days of weight 100 and 265: $\bar\lambda = 310800/8760 = 35.48$, by hand. All days of a year equal the prices and dispatch of a real run at cost, a battery included. The same rows as days of a past year give the same finance.
+**Checks** (`backend/tests/structure/test_market_price_outlook.py`): coal 100 MW at 30 and gas 100 MW at 70 with loads of 80, 150, 80 and 80 MW in 12 h snapshots, days of weight 100 and 265: $\bar\lambda = 310800/8760 = 35.48$, by hand. All days of a year equal the prices and dispatch of a real run at cost, a battery included. The same rows as days of a past year give the same finance.
 
 ## Optimisation baselines and the three ways (market simulation)
 
-`backend/app/market/market_baseline`. The same system is run three times through the same clock, daily dispatch and ledger; only who decides differs.
+`backend/structure/stages/market_baseline`. The same system is run three times through the same clock, daily dispatch and ledger; only who decides differs.
 
 | Way | Who decides | What it knows |
 |---|---|---|
@@ -2142,12 +2142,12 @@ actors. They act on each other, so another order would share them differently; o
 **Not in the investment solve:** on/off decisions with their start costs and minimum outputs, ramps, reserves, and limits over a year or month. The days of the run have the first three. A project is a generator, so storage is not a candidate. The reactance of a line does
 not change when it is widened. Plants built from projects do not close before the end.
 
-Checked by hand (`backend/tests/test_market_baseline.py`): a project of 180,485 per MW and year that saves 876,000 is decided two years ahead and once; use that falls from 100 to 10 MW after the decision leaves 40 of 50 MW idle in `yearly` and builds 10 in
+Checked by hand (`backend/tests/structure/test_market_baseline.py`): a project of 180,485 per MW and year that saves 876,000 is decided two years ahead and once; use that falls from 100 to 10 MW after the decision leaves 40 of 50 MW idle in `yearly` and builds 10 in
 `whole`; a line whose MW saves 350,400 a year is widened by exactly the 40 MW that are short at 90 % of that cost and not at 101 %; without surprises both ways decide the same.
 
 ## Optimised stages in a run of the market
 
-`backend/app/market/market_optimise`. Each of LT, PASA, MT and ST is off, optimised or simulated, in any combination. An optimised stage is solved for the least cost of the whole
+`backend/structure/stages/market_optimise`. Each of LT, PASA, MT and ST is off, optimised or simulated, in any combination. An optimised stage is solved for the least cost of the whole
 system with the parts of the [optimisation chain](optimisation-chain.md) and gives the tables that the simulated one gives.
 
 | Function | Takes besides the project's sheets | Gives |
@@ -2192,14 +2192,14 @@ ASCII: `T = B*24*sum(W_r)/H_Y;  c = (T - U)/sum over days left of W_r*dA_r;  Ada
 $\Delta\hat A_r$: what the plan uses on day $r$ ($24B/H_Y$ outside the plan). Together the days use $T$, which is $B$ when they stand for the whole period. An optimised ST without a plan shares $T$ by hours.
 A limit from above ends with the last chosen day, and what must be used at least is used within each day: a day that put it off to its look-ahead would do so every day.
 
-The day follows its limit and plan by the rule of a rolling run (`pypsa/chain/paths.py`: `apply_limit_path`). With every day solved and $W = 1$ that is the rule itself. For $\ge$ and $=$ the minimum with $B^{day}$ is left out. $U$ is a row
+The day follows its limit and plan by the rule of a rolling run (`structure/stages/chain/paths.py`: `apply_limit_path`). With every day solved and $W = 1$ that is the rule itself. For $\ge$ and $=$ the minimum with $B^{day}$ is left out. $U$ is a row
 `limit: <name>` of `state_operation` (`used`, `until`); once `until` has passed it is 0. Held are limits of `RAGNAROK_PeriodBudgets`, `RAGNAROK_AnnualBudgets`, `global_constraints`,
 `e_sum_min` / `e_sum_max` and `RAGNAROK_Pollutants`; without rows of kind `yearly_limits` a day holds none of them and says so. A row of `RAGNAROK_PeriodBudgets` whose `start` and `end` lie within one day needs no plan: that day holds it as stated, whatever number of days it stands for. Dates of limits are not moved with `seriesYear`; the check names limits dated outside the years of the run. Fuel contracts, output caps by hour and own constraints get no plan and are not held.
 
 *The price.* A binding limit adds $a_g \hat\lambda$ to what a unit costs the dispatch. Under `zonal` the price of a bus is a dual, so it holds that amount when such a unit is marginal. Under `uniform` the
 price is the cost or offer of the unit that sets it, without $a_g \hat\lambda$: the limit moves the price only when another unit sets it.
 
-**ST** (`st.py`). The windows of the chain (`pypsa/rolling.py`) one after the other, each with the problem $x^A$ of [a day](#one-day-of-the-market-simulation) under `offer_rule = cost`:
+**ST** (`st.py`). The windows of the chain (`run/engine/rolling.py`) one after the other, each with the problem $x^A$ of [a day](#one-day-of-the-market-simulation) under `offer_rule = cost`:
 
 $$ \lambda_{b,t} = \frac{\partial C}{\partial d_{b,t}}, \qquad \lambda_t = \frac{\sum_b d_{b,t}\,\lambda_{b,t}}{\sum_b d_{b,t}}\ (\text{uniform}) $$
 
@@ -2230,8 +2230,8 @@ optimised ST with windows of a day give the same dispatch and cost, with a unit 
 
 ## Market clock
 
-Code: `backend/app/market/market_clock/`, use of demands in `backend/app/market/exchange/demands.py`. Tables: [market-exchange.md](market-exchange.md).
-Tests: `backend/tests/test_market_clock.py`, `test_market_runs.py`, `test_market_stages.py`, `test_market_timing.py`,
+Code: `backend/structure/stages/market_clock/`, use of demands in `backend/app/exchange/demands.py`. Tables: [market-exchange.md](market-exchange.md).
+Tests: `backend/tests/structure/test_market_clock.py`, `test_market_runs.py`, `test_market_stages.py`, `test_market_timing.py`,
 `test_market_stage_mix.py` (all 81 ways to set the stages), `test_market_stage_mix_values.py`.
 
 When nothing else is set, a year $y$ is one LT step, one MT step per month that has simulated days, one ST step per simulated day, and its closing. The step numbers of a plan are
@@ -2403,8 +2403,8 @@ load at `shortage_value`, or stops when none is stated, and the error repeats wh
 
 ## Market PASA
 
-Code: `backend/app/market/market_pasa/`, on the regions and cuts of the chain's PASA ([Transmission limits in PASA](#transmission-limits-in-pasa)).
-Tests: `backend/tests/test_market_pasa.py`, `test_market_all_parts.py`.
+Code: `backend/structure/stages/market_pasa/`, on the regions and cuts of the chain's PASA ([Transmission limits in PASA](#transmission-limits-in-pasa)).
+Tests: `backend/tests/structure/test_market_pasa.py`, `test_market_all_parts.py`.
 
 After the decisions of a year (LT) and of a month (MT) it asks whether load can be served in every snapshot that the year or month has, simulated or not. Nothing is optimised.
 With one of the two off it looks after the other alone; with both off it looks once at every snapshot of each year, with the fleet and the outages the project states, and a shortage is reported without a question.
@@ -2443,7 +2443,7 @@ Checked by hand: S uses 210 MW and has 100 MW and a line of 100 MW, so with 200 
 
 ## Market ledger
 
-Code: `backend/app/market/market_ledger/`. Tests: `backend/tests/test_market_ledger.py` (two regions, a loan, a contract for difference; all by hand).
+Code: `backend/market/companies/market_ledger/`. Tests: `backend/tests/market/test_market_ledger.py` (two regions, a loan, a contract for difference; all by hand).
 Every payment has a payer and a receiver, so all payments add up to 0 with `outside` counted.
 
 | Symbol | Meaning | Column | Unit |
@@ -2529,7 +2529,7 @@ Checked by hand: the two regions of [market-exchange.md](market-exchange.md) §6
 
 ## Carbon price with a floor and free allowances (market simulation)
 
-Code: `market/exchange/carbon.py` (every formula here), used by `market_dispatch/supply.py`, `project_finance/`, `market_baseline/system.py` and `market_ledger/allowances.py`. Tests by hand: `test_market_carbon.py`.
+Code: `policy/carbon/carbon.py` (every formula here), used by `market_dispatch/supply.py`, `project_finance/`, `market_baseline/system.py` and `market_ledger/allowances.py`. Tests by hand: `test_market_carbon.py`.
 A plant or project that only has `carbon_price` does not come here: every tonne costs that price, in the running cost, as before.
 
 **Price of a tonne** in year $y$:
@@ -2594,7 +2594,7 @@ Benchmarks and amounts are for plants, not for the supply of a fuel: there they 
 
 ## PPAs and the RPS (market simulation)
 
-Code: `market/exchange/contract_terms.py`, `market/market_ledger/periods.py` and `certificates.py`, `market/project_finance/coverage.py`, `contract_price.py` and
+Code: `market/contracts/contract_terms.py`, `market/companies/market_ledger/periods.py` and `certificates.py`, `market/companies/project_finance/coverage.py`, `contract_price.py` and
 `certificate_income.py`, `market/market_contracts/`. Tests by hand: `test_market_contract_terms.py`, `test_market_contract_finance.py`, `test_market_contract_matching.py`, `test_market_obligations.py`.
 
 **A settlement period of a ppa.** Sums over the simulated hours of an hour, month or year, each with the days it stands for:
@@ -2691,7 +2691,7 @@ Checked by hand: a plant that makes 960 MWh a day against an obligation of 600 (
 
 ## Grid finance, tariffs that follow cost, and refunds (market simulation)
 
-Code: `market/project_finance/grid.py`, `debt.py`, `market/market_baseline/line_answer.py` and `market/market_ledger/grid.py`, `supply_tariff.py`, `refunds.py`; the rules and who is in a group: `market/exchange/tariff_rules.py`, `refund_rules.py`.
+Code: `market/companies/project_finance/grid.py`, `debt.py`, `structure/stages/market_baseline/line_answer.py` and `market/companies/market_ledger/grid.py`, `supply_tariff.py`, `refunds.py`; the rules and who is in a group: `market/contracts/tariff_rules.py`, `refund_rules.py`.
 Tests by hand: `test_market_grid_finance.py`, `test_market_line_answer.py`, `test_market_supply_tariff.py`, `test_market_refunds.py`. Without their sheets nothing of this is done.
 
 **Yearly cost of the grid.** An investment of $K$ is paid in equal parts at the end of its $n$ years of building. A share $s_i$ comes from source $i$. With interest while it is built, and with what the
@@ -2801,8 +2801,8 @@ is not known, so the rate of the last one is used. MWh under a ppa get no refund
 
 ## The offers of a day as a game (market simulation)
 
-Code: `backend/app/market/market_game/`. The search is Mago's (`model_game_players`, over `mago_ragnarok.game`); Ragnarok says what each set of markups earns.
-Tests: `backend/tests/test_market_game.py`, all by hand.
+Code: `backend/structure/stages/market_game/`. The search is Mago's (`model_game_players`, over `mago_ragnarok.game`); Ragnarok says what each set of markups earns.
+Tests: `backend/tests/structure/test_market_game.py`, all by hand.
 
 The players are the companies whose offer rule has a list of markups (`markup/1`, `markup/2`, ... in `RAGNAROK_SimRuleValues`). A profile $m$ is one markup of each.
 All other decisions of the day stay as the rules make them.
@@ -2873,7 +2873,7 @@ At a tie the company with 40 MW gains by moving, so the four equilibria are (20,
 
 ## Renewable potential shared among buses
 
-Code: `backend/app/risk/siting/` (`sphere.py`, `share.py`, `raster.py`, `availability.py`, `mix.py`, `mix_plan.py`, `cut.py`, `plan.py`, `entry.py`, `hooks.py`). Tests: `backend/tests/test_siting_potential.py`, `test_siting_files.py`, `test_siting_cases.py`, `test_siting_mix.py`, `test_siting_mix_plan.py`, `test_siting.py`.
+Code: `backend/renewables/siting/` (`sphere.py`, `share.py`, `raster.py`, `availability.py`, `mix.py`, `mix_plan.py`, `cut.py`, `plan.py`, `entry.py`, `hooks.py`). Tests: `backend/tests/renewables/test_siting_potential.py`, `test_siting_files.py`, `test_siting_cases.py`, `test_siting_mix.py`, `test_siting_mix_plan.py`, `test_siting.py`.
 Ragnarok does not work out a potential. The user gives places $i$ (points or areas), each with a carrier and a greatest capacity; Siting shares them among buses, cuts what a bus gets into
 plants, and writes the plants.
 

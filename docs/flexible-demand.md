@@ -4,7 +4,7 @@ Stage F1 of [STATUS.md](STATUS.md) 2.0. One record describes one flexible demand
 load that can move by some hours. The demand response settings that existed before are read into the same record, and F2 to F6 build on it.
 The equations and symbols are in [ALGORITHM.md](ALGORITHM.md#flexible-demand).
 
-Code: `backend/app/modules/demand_response/` (`flex.py` the format, `flex_network.py` the PyPSA components, `shift.py` the old settings,
+Code: `backend/demand/flexible/` (`flex.py` the format, `flex_network.py` the PyPSA components, `shift.py` the old settings,
 `routes_flex.py` the API). Screen: Settings, Demand response, *Flexible demand resources*. MCP: `list_flex_demand`, `set_flex_demand`,
 `remove_flex_demand`, `preview_flex_demand`.
 
@@ -156,7 +156,7 @@ Two differences are kept so that results do not move. The old elastic blocks sit
 little demand they can take off more than the load uses. And the apply step still writes `dr_*` rows into the workbook. A name in `loads` that is not in the
 model is still passed over, but the notes of the run now say so.
 
-`backend/tests/test_demand_response_baseline.py` compares with results captured from the code before this step.
+`backend/tests/demand/test_demand_response_baseline.py` compares with results captured from the code before this step.
 
 ## 6. What the later steps add
 
@@ -196,5 +196,5 @@ be stated in the format, and then it can charge in several places. Nothing is co
 | chargers at a place x share of the fleet plugged in there, by hour | a `site`, with its hourly upper limit |
 | charging efficiency | `factor` = 1 / efficiency |
 
-`backend/tests/test_flex_demand_sites.py` runs one fleet both ways, over a day, and the costs are equal. As in the EV module the fleet is one battery: the shares limit the power, not which
+`backend/tests/demand/test_flex_demand_sites.py` runs one fleet both ways, over a day, and the costs are equal. As in the EV module the fleet is one battery: the shares limit the power, not which
 car holds the energy. Driving energy that is known only as a total by a deadline is `serve`.

@@ -14,7 +14,7 @@
 * ``POST /api/build/plant/template/delete`` delete a template (preview / apply)
 * ``GET  /api/build/plant/results/{run}``  results of a stored run grouped by plant id (generation, fuel, H2 share, avoided CO2, starts)
 
-Every write returns a *change set* (``remove`` / ``release`` / ``fragment``, see ``backend/app/model/plants/registry.py``). With an
+Every write returns a *change set* (``remove`` / ``release`` / ``fragment``, see ``backend/app/composites/registry.py``). With an
 inline ``model`` the call is stateless (the browser applies the change set to the model it holds); without one it works on
 the session model and ``apply`` writes it. The H2 blend-share run option (``options.cofiringConfig``) is registered here.
 """
@@ -28,11 +28,13 @@ from pydantic import BaseModel, Field
 
 from backend.app.model.plants import cofiring
 
-from ...core.session import model_store
-from ...run.store import run_store
-from . import catalog, hydro, registry, technologies
+from backend.app.session import model_store
+from backend.results.history import run_store
+from . import catalog
+from backend.generation.plants import hydro
+from backend.app.composites import registry, technologies
 from . import results as plant_results
-from ...run.options.reference import RunOption, register_options
+from backend.run.queue.options.reference import RunOption, register_options
 
 router = APIRouter(tags=["plants"])
 

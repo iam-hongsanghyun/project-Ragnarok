@@ -14,7 +14,7 @@ loads, or executes plugin code. It only ever receives ``{model, scenario,
 options}`` and solves.
 
 The engine that actually builds and solves a network lives in a sibling package
-(``backend.pypsa`` today). The host selects it via ``options["backend"]`` and
+(``backend.run.engine`` today). The host selects it via ``options["backend"]`` and
 never imports engine internals directly except through the registry and the
 file-converter endpoints.
 """

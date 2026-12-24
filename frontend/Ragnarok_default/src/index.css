@@ -14,15 +14,15 @@
    cascade order.
    ════════════════════════════════════════════════════════════════════ */
 
-@import "./styles/_tokens.css";
-@import "./styles/_validation.css";
-@import "./styles/_plugin-tables.css";
-@import "./styles/_log-pane.css";
-@import "./styles/_training.css";
-@import "./styles/_reporting.css";
-@import "./styles/_screening.css";
-@import "./styles/_operations.css";
-@import "./styles/_data_io.css";
+@import "./app/styles/_tokens.css";
+@import "./app/styles/_validation.css";
+@import "./plugins/_plugin-tables.css";
+@import "./app/server/_log-pane.css";
+@import "./training/_training.css";
+@import "./results/reporting/_reporting.css";
+@import "./renewables/siting/_screening.css";
+@import "./app/styles/_operations.css";
+@import "./tools/data/_data_io.css";
 
 
 .sidebar {
@@ -6490,7 +6490,7 @@ th:hover .col-delete-btn {
   font-weight: 600;
 }
 
-/* Top-level error-boundary fallback (see shell/ErrorBoundary). */
+/* Top-level error-boundary fallback (see app/shell/ErrorBoundary). */
 .app-crash {
   display: flex;
   align-items: center;
@@ -7129,7 +7129,7 @@ th:hover .col-delete-btn {
 .nav-badge.is-ok { background: var(--brand); }
 .nav-badge.is-error { background: var(--danger); }
 
-/* An (i) beside a term and the popup it opens (see shared/components/InfoPopup.tsx). */
+/* An (i) beside a term and the popup it opens (see app/components/InfoPopup.tsx). */
 .info-popup { display: inline-block; margin-left: 4px; }
 .info-popup-mark {
   width: 16px;
@@ -7172,7 +7172,7 @@ th:hover .col-delete-btn {
 }
 .info-popup-box a { color: var(--brand); }
 
-/* A menu below a button of the bar: an overlay at the end of the page (see shell/PopupMenu.tsx). */
+/* A menu below a button of the bar: an overlay at the end of the page (see app/shell/PopupMenu.tsx). */
 .popup-menu {
   position: fixed;
   z-index: var(--z-popover);

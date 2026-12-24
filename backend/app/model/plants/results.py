@@ -30,13 +30,13 @@ from typing import Any
 import numpy as np
 
 from backend.app.model.plants import cofiring as cf
-from backend.app.model.plants import startcosts as sc
+from backend.generation.plants import startcosts as sc
 
-from ..p2x.results import P2XResultsError, _f, _Run
-from . import configurations_results
-from .hydro import TYPE_ID as HYDRO
-from .hydro import flow_factor, volume_factor
-from .registry import plant_ids, plant_rows, registry_map
+from backend.demand.p2x.results import P2XResultsError, _f, _Run
+from backend.generation.plants import configurations_results
+from backend.generation.plants.hydro import TYPE_ID as HYDRO
+from backend.generation.plants.hydro import flow_factor, volume_factor
+from backend.app.composites.registry import plant_ids, plant_rows, registry_map
 
 TOL = 1e-6
 
@@ -112,7 +112,7 @@ def _start_costs(run: _Run, sheet: str, name: str) -> dict[str, Any] | None:
     off in all of them; the charge is that tier's cost (the hot cost is PyPSA's ``start_up_cost``). ASCII: tier_t = #{j : sum_{k=1..K_j} u[t-k] = 0}.
     ``None`` for a unit without tier rows or a run without a stored status series. Under Force-LP the status is fractional and rounded at 0.5.
     """
-    from ....pypsa.network import time_units as tu
+    from backend.run.engine.network import time_units as tu
 
     try:
         plans = sc.read_plans(run.model)
@@ -342,7 +342,7 @@ def _plant(run: _Run, pid: str, reg: dict[str, Any] | None, include_series: bool
         out["commitmentCost"] = commitment
     out["totalCost"] = out["operatingCost"] + out["fixedCost"] + out["fuelCost"] + commitment
     if ptype == "p2x":
-        from ..p2x import results as p2x_results
+        from backend.demand.p2x import results as p2x_results
         try:
             res = p2x_results.p2x_results({"model": run.model, "result": {"outputs": {"series": run.series, "static": run.static}, "runMeta": run.meta},
                                            "options": run.options, "scenario": run.scenario}, chain_id=pid)

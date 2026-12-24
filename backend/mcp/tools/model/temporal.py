@@ -19,8 +19,8 @@ from typing import Any
 
 from mcp.types import ToolAnnotations
 
-from ...catalogue import declare_areas
-from ...server import _BUILD_ANN, _EDIT, _MUT, _RO, _needs_confirm, _preview, get_client, mcp
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.server import _BUILD_ANN, _EDIT, _MUT, _RO, _needs_confirm, _preview, get_client, mcp
 
 
 async def _post(path: str, body: dict[str, Any]) -> Any:

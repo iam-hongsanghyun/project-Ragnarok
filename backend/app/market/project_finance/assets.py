@@ -6,14 +6,14 @@ from collections.abc import Callable, Collection
 
 import numpy as np
 
-from backend.app.core.discounting import discount_factors, level_repayment
+from backend.app.discounting import discount_factors, level_repayment
 
-from ..exchange import ExchangeError, Row, Tables, is_blank
-from .debt import HELD, debt_limit, over, position, total
-from .grid import Grid
-from .inputs import LINES, PROJECTS, Cells, actors_of, find, in_years, rows_of
-from .project import Finance
-from .total_limits import YEARLY, Totals, yearly_rows
+from backend.app.exchange import ExchangeError, Row, Tables, is_blank
+from backend.market.companies.project_finance.debt import HELD, debt_limit, over, position, total
+from backend.market.companies.project_finance.grid import Grid
+from backend.market.companies.project_finance.inputs import LINES, PROJECTS, Cells, actors_of, find, in_years, rows_of
+from backend.market.companies.project_finance.project import Finance
+from backend.app.expansion import total_limits  # the module, not its names: it may be half loaded here
 
 ASSETS, LOANS, PAYMENTS, DECISIONS = "state_assets", "state_loans", "state_loan_payments", "decisions"
 #: How ``note`` of a plant begins whose decision ended because no total leaves room for it.
@@ -185,9 +185,9 @@ def start_building(tables: Tables, assets: list[Row], year: int, held: Collectio
     the decision ends: its row becomes ``retired`` without an ``online_year``, with the reason in ``note``. It is never cut to fit.
     ``held``: the ``id`` of rows that a debt limit holds back. They keep their place in the totals, and the next in a yearly queue may go.
     """
-    limits = [c for c in yearly_rows(tables) if in_years(c, year)]
+    limits = [c for c in total_limits.yearly_rows(tables) if in_years(c, year)]
     for c in limits:
-        c.text("kind", YEARLY)
+        c.text("kind", total_limits.YEARLY)
         c.number_in("mw", 0)
     projects = {str(c.row["project"]): c for c in rows_of(tables, PROJECTS)}
 
@@ -209,7 +209,7 @@ def start_building(tables: Tables, assets: list[Row], year: int, held: Collectio
     closed: set[int] = set()
     begun = []
     waiting = waiting_in_order(assets, year)
-    totals = Totals(tables)
+    totals = total_limits.Totals(tables)
     turns = totals.queue(assets, waiting, year)[1] if totals else [(year, "")] * len(waiting)
     for a, (turn, why) in zip(waiting, turns):
         project, mw = project_of(a), float(a["mw"])

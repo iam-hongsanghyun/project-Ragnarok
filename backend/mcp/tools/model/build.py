@@ -2,7 +2,7 @@
 
 Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
 
-The maths lives in ``backend/app/model/forge/snap.py``, ``conversions.py``, so the UI and these tools return the same numbers.
+The maths lives in ``backend/model/build/snap.py``, ``conversions.py``, so the UI and these tools return the same numbers.
 
 * ``snap_to_buses``    - WRITE/GATE: connect components with x/y to their nearest bus.
 * ``list_conversions`` - read-only: the sector-coupling conversion templates.
@@ -13,9 +13,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from ...catalogue import declare_areas
-from ...server import _MUT, _RO, _apply_model, _gated_preview, _needs_confirm, _outcome, get_client, mcp
-from ..core.run_settings import project_setting
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.server import _MUT, _RO, _apply_model, _gated_preview, _needs_confirm, _outcome, get_client, mcp
+from ..run.run_settings import project_setting
 
 
 @mcp.tool(

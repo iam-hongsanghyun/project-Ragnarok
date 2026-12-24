@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ...catalogue import declare_areas
-from ...server import _EDIT, _RO, _needs_confirm, _preview, get_client, mcp
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.server import _EDIT, _RO, _needs_confirm, _preview, get_client, mcp
 
 
 async def choose(kind: str, effect: str, choice: dict[str, Any], confirm: bool) -> Any:

@@ -16,8 +16,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ...catalogue import declare_areas
-from ...server import _EXPORT_ANN, _RO, get_client, mcp
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.server import _EXPORT_ANN, _RO, get_client, mcp
 
 
 @mcp.tool(

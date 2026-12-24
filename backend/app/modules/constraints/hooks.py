@@ -1,17 +1,19 @@
-"""Constraints module hooks (see :mod:`backend.app.core.hook_registry.module_hooks`)."""
+"""Constraints module hooks (see :mod:`backend.app.hook_registry.module_hooks`)."""
 from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any
 
-from backend.app.core.hook_registry import module_hooks as mh
-from backend.pypsa.chain import periods
-from backend.pypsa.utils.shedding import shedding_names
+from backend.app.hook_registry import module_hooks as mh
+from backend.structure.stages.chain import periods
+from backend.app.utils.shedding import shedding_names
 
-from . import carrier_output_cap, constraint_checks, investment_periods, period_budgets
-from .constraint_dsl import apply_constraint_specs, apply_dsl_constraints
-from .custom_constraints import apply_custom_constraints
-from .native_routing import (
+from backend.policy.limits import carrier_output_cap
+from backend.policy.constraints import constraint_checks
+from backend.policy.limits import investment_periods, period_budgets
+from backend.policy.constraints.constraint_dsl import apply_constraint_specs, apply_dsl_constraints
+from backend.policy.constraints.custom_constraints import apply_custom_constraints
+from backend.policy.constraints.native_routing import (
     dsl_candidates,
     route_native,
     routed_keys,
@@ -99,7 +101,7 @@ def _route_native(ctx: mh.RunContext, scenario: dict[str, Any]) -> None:
     on the built network and before the solve, so the rows are part of the model PyPSA builds).
 
     Same precedence as :func:`_prepare`: ``constraintSpecs`` over the DSL text. Rolling, stochastic and pathway
-    runs keep the linopy path (see :mod:`.native_routing`).
+    runs keep the linopy path (see :mod:`backend.policy.constraints.native_routing`).
     """
     candidates = structured_candidates(scenario.get("constraints") or [])
     if scenario.get("constraintSpecs"):
@@ -122,7 +124,7 @@ def _dsl_fallback(data: dict[str, Any]) -> dict[str, Any]:
 
     Resolved at submit time so the queued snapshot carries the text it will solve with.
     """
-    from backend.app.run.options import guards as run_guards
+    from backend.run.queue.options import guards as run_guards
 
     data["scenario"] = run_guards.apply_model_dsl_fallback(data.get("model"), data.get("scenario"))
     return data

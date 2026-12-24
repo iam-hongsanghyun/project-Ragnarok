@@ -84,7 +84,7 @@ Two plugin kinds exist, with different relationships to the backend:
 * **Frontend plugins** run in the browser; they contribute rows and constraints
   to `model` and `scenario` *before* the payload is sent here. The **solve
   pipeline** has no plugin hooks — no plugin code executes at any solve stage.
-* **Backend plugins** (`app/core/extensions/plugins.py` + `app/core/extensions/routes_plugins.py`) are
+* **Backend plugins** (`plugins/plugins.py` + `plugins/routes_plugins.py`) are
   3rd-party Python packages installed at runtime into `backend/data/plugins/`
   and run **in the backend process** via `/api/plugins/*`, writing into the
   server-side session. See [docs/plugin.md §16](plugin.md#16-backend-server-side-plugins)
@@ -94,8 +94,8 @@ Two plugin kinds exist, with different relationships to the backend:
 backend/
   app/                   Engine-agnostic host. One feature = one folder: app/<group>/<feature>/
     main.py              FastAPI app: middleware, start-up, list of routes, web client
-    run_store.py         Forwarding file: the old path of app/run/store/run_store.py, for plugins
-    sqlite_store.py      Forwarding file: the old path of app/core/session/sqlite_store.py, for outside scripts
+    run_store.py         Forwarding file: the old path of results/history/run_store.py, for plugins
+    sqlite_store.py      Forwarding file: the old path of app/session/sqlite_store.py, for outside scripts
     core/                What every feature needs
       session/
         payloads.py        RunPayload Pydantic model
@@ -177,7 +177,7 @@ scripts outside this repository. Code in this repository imports the real module
 
 ### 2.1 Request/response models
 
-**`RunPayload`** (`backend/app/core/session/payloads.py`) — the body for every solve, validate,
+**`RunPayload`** (`backend/app/session/payloads.py`) — the body for every solve, validate,
 and export/import endpoint.
 
 | Field | Type | Description |
@@ -203,7 +203,7 @@ The PyPSA 1.4 solve options are in [§7.6](#76-other-pypsa-14-solve-options).
 | `backend` | `str` | `"pypsa"` | Backend name from the registry |
 | `snapshotStart` | `int` | `0` | 0-based index of the first snapshot to model |
 | `snapshotCount` | `int` | all | Number of snapshots to use |
-| `snapshotWeight` | `int` | `1` | **Removed as a run option (step 4):** a value above 1 refuses the run (it point-sampled every k-th row). Resolution is a visible transform (Forge → Temporal). Read only to re-derive a stored run from before build version 4 (`network/legacy_window.py`). |
+| `snapshotWeight` | `int` | `1` | **Removed as a run option (step 4):** a value above 1 refuses the run (it point-sampled every k-th row). Resolution is a visible transform (Forge → Temporal). Read only to re-derive a stored run from before build version 4 (`run/engine/network/legacy_window.py`). |
 | `forceLp` | `bool` | `false` | PyPSA's `linearized_unit_commitment` (the binaries become continuous, nothing is cleared); refused for `maintainable` units (visible step `POST /api/model/relax-maintenance`) |
 | `enableLoadShedding` | `bool` | `false` | `n.optimize.add_load_shedding`: one `"<bus> load shedding"` generator per bus, carrier `LoadShedding` |
 | `loadSheddingCost` | `float` | system_defaults | VOLL marginal cost (currency/MWh) |
@@ -284,13 +284,13 @@ Each queued solve spawns a child process using Python's `multiprocessing`
 be pickled) calls `backend.run()` and puts `("ok", result)` or `("err", msg)`
 onto a `multiprocessing.Queue`; the queue runner collects it and transitions the
 item to `done` or `error`. The queue is in-process memory with disk-backed
-payloads; see `_QueueItem` in `backend/app/run/queue/queue.py`.
+payloads; see `_QueueItem` in `backend/run/queue/queue.py`.
 
 ---
 
 ## 3. Backend registry and adapter
 
-`backend/app/core/engines/registry.py` maps `options["backend"]` strings to
+`backend/run/engine/engines/registry.py` maps `options["backend"]` strings to
 adapter instances.
 
 | Function | Description |
@@ -299,7 +299,7 @@ adapter instances.
 | `get_backend(name=None)` | Returns the backend for `name`, defaulting to `"pypsa"`. Raises `BackendError` if `name` is given but not registered. |
 | `available_backends()` | Returns `[b.capabilities() for b in _BACKENDS.values()]`. |
 
-`PypsaBackend` (in `backend/pypsa/adapter.py`) is the reference adapter.
+`PypsaBackend` (in `backend/run/engine/adapter.py`) is the reference adapter.
 It is the only engine. The engine is the setting `backend` of the project.
 
 `mago` was an engine until 2026-12-23 (`REMOVED_ENGINES` in the registry). A project saved with it opens
@@ -309,7 +309,7 @@ with the reason, until the user sets the engine to PyPSA (Settings > Solver, or 
 switches it silently. Runs it stored open like any run; the block `mago` of their result is kept in the file and
 shown nowhere.
 
-Each adapter satisfies the `Backend` protocol defined in `backend/app/core/engines/base.py`:
+Each adapter satisfies the `Backend` protocol defined in `backend/run/engine/engines/base.py`:
 `name`, `label`, `capabilities()`, and `run()`.
 
 `PypsaBackend.capabilities()` returns:
@@ -337,7 +337,7 @@ Each adapter satisfies the `Backend` protocol defined in `backend/app/core/engin
 
 `PypsaBackend.run(model, scenario, options)` is a thin forwarding call to
 `run_pypsa(model, scenario, options or {})`. All solve logic lives in
-`backend/pypsa/results/__init__.py`.
+`backend/run/engine/results/__init__.py`.
 
 To add a future backend, implement the `Backend` protocol and call
 `register_backend(MyBackend())` at import time. No other file needs to change.
@@ -346,7 +346,7 @@ To add a future backend, implement the `Backend` protocol and call
 
 ## 4. Solve pipeline
 
-`run_pypsa(model, scenario, options)` in `backend/pypsa/results/__init__.py`
+`run_pypsa(model, scenario, options)` in `backend/run/engine/results/__init__.py`
 is the complete pipeline.
 
 **Mode combinations refused with HTTP 400** (checked at the top of `run_pypsa`):
@@ -377,9 +377,9 @@ One of three paths:
 All paths pass `solver_name` (from `options.solverName`, default `highs`),
 `extra_functionality`, and `solver_options`. For HiGHS, `solver_options` come from
 `solverThreads`, `solverType` and `crossover`. `solverName = "tz-highs"` is HiGHS too, loaded from the TZ-HiGHS build in
-`<venv>/tz-highs` (`backend/pypsa/tz_highs.py`): both builds import as `highspy`, so the run's worker process puts that folder
+`<venv>/tz-highs` (`backend/run/engine/tz_highs.py`): both builds import as `highspy`, so the run's worker process puts that folder
 first on `sys.path` before the first solve. For another solver only its thread key is mapped, and
-`options.solverOptions` is merged last (`backend/pypsa/optimise_options.py`).
+`options.solverOptions` is merged last (`backend/run/engine/optimise_options.py`).
 
 **`extra_functionality(n, snapshots)`** is composed by `module_hooks.compose_constraints` from the modules' `constraints` hooks (§5.14). It is called by
 PyPSA/linopy after the LP model is assembled but before it is solved, and applies, in the declared order: the carbon-pricing term (10), the annual-budgets
@@ -408,7 +408,7 @@ emissions breakdown, and the full PyPSA-native output dataset. See
 
 ### 5.1 `build_network` — processing order
 
-`build_network(model, scenario, options)` in `backend/pypsa/network/__init__.py`
+`build_network(model, scenario, options)` in `backend/run/engine/network/__init__.py`
 returns `(network, notes)`.
 
 `notes` is a `list[str]` of human-readable narrative strings accumulated
@@ -424,7 +424,7 @@ Processing order:
 5. Bulk-add every component class in dependency-safe order (carriers and buses first) using PyPSA's `network.add()`. Only `input_static_attributes` columns are kept; others are dropped before `add()`.
 6. Refuse dangling bus references (`refuse_unknown_buses`: PyPSA's own strict `check_for_unknown_buses`; rows are never dropped silently). Placeholder bounds (>= 1e9 in `*_nom_max`, `*_sum_max`, `*_sum_min`, `lifetime`) and a finite `v_ang_min` are **no longer converted**: the model check warns (`placeholder_bounds`) and `POST /api/forge/clean-placeholder-bounds` blanks them visibly (the row then takes PyPSA's `inf` default); PyPSA warns about `v_ang_min`.
 7. Apply time-series sheets (`<list_name>-<attr>`), aligning each to `network.snapshots`.
-8. Slice the snapshot window (`snapshotStart`, `snapshotCount`); the workbook's weightings are kept as they are. **No stride:** `snapshotWeight` above 1 is refused (resolution is the Forge temporal transform, §5.13). With `samplingConfig.enabled` the **test-run sampling module** (`backend/pypsa/sampling.py`, `apply_test_run_sampling`) writes the sampled snapshots and weightings and the run notes say so; `POST /api/transform/sample` writes the same result into the workbook. Pathway mode ignores the window (and sampling, with a note).
+8. Slice the snapshot window (`snapshotStart`, `snapshotCount`); the workbook's weightings are kept as they are. **No stride:** `snapshotWeight` above 1 is refused (resolution is the Forge temporal transform, §5.13). With `samplingConfig.enabled` the **test-run sampling module** (`backend/run/engine/sampling.py`, `apply_test_run_sampling`) writes the sampled snapshots and weightings and the run notes say so; `POST /api/transform/sample` writes the same result into the workbook. Pathway mode ignores the window (and sampling, with a note).
 9. **Annual-budgets module** (§5.12): write `annual × Σw/8760` into the `e_sum_*` / GlobalConstraint `constant` of the rows in `RAGNAROK_AnnualBudgets`. Every other `e_sum` / `constant` passes through as PyPSA's total.
 10. **Carbon price: recorded, not converted.** The price is stored in `network.meta` (`emission_charges.set_plan`); `marginal_cost` is untouched. The carbon-pricing module adds the term to the objective in `extra_functionality` (§7.5).
 11. **Cost basis: no conversion.** `capital_cost`, `overnight_cost` and `fom_cost` pass to PyPSA unchanged (see §5.11); the builder only refuses an `overnight_cost` row that has no `discount_rate`. Then copy the `plant` annotation column (`serialize.ANNOTATION_COLUMNS`) onto the network frames so a PyPSA export keeps which components form a plant.
@@ -476,7 +476,7 @@ warning that supply shortfalls will surface as solver infeasibility.
 `p_nom` is the system peak `max(1, max_t Σ_l p_set[l, t])` MW (`system_peak_load`): each load contributes its time series when it has one and its
 static `p_set` otherwise, so a bus with both kinds counts both (audit finding 18; the old size was `max(time-series peak, static sum)`, short by the
 smaller of the two). The generators carry the shedding **carrier** (`system_defaults.json` → `load_shedding.carrier`, `LoadShedding`);
-`backend/pypsa/utils/shedding.py` (`is_shedding`, `shedding_names`, `shedding_mask`) is the one place that tells them from supply, and the ~20
+`backend/app/utils/shedding.py` (`is_shedding`, `shedding_names`, `shedding_mask`) is the one place that tells them from supply, and the ~20
 result paths use it (energy mix, emissions, merit order, adequacy, ELCC, convergence, reserves, custom constraints, DSL, diagnostics, run store,
 derived results). The compat reader still recognises the names `load_shedding_<bus>` of runs stored before build version 4 and the price-elastic
 demand blocks `load_shedding_elastic_*`.
@@ -561,7 +561,7 @@ line. Per-unit curves need a fixed, finite nominal capacity (`*_extendable = fal
 `x = 0` and end at `x = 1`; capital curves may be on extendable assets. A scalar cost on a component
 that has a curve is ignored by PyPSA.
 
-**Build** (`network/__init__.py`): after the components exist, `apply_piecewise_sheets` parses each
+**Build** (`run/engine/network/__init__.py`): after the components exist, `apply_piecewise_sheets` parses each
 `-pw` sheet (`rows_to_frame`), validates it and calls PyPSA's `_import_piecewise_from_df`; every
 refusal is a 400 naming the sheet and component. Two build steps treat curves like the scalars
 they replace: a `capital_cost` curve goes to PyPSA exactly as written (it must already be periodised for the horizon; PyPSA refuses a curve combined with `overnight_cost`, and the migration flags such curves for review); the carbon price is added to every segment price of an emitting
@@ -590,7 +590,7 @@ company statement and economics read the realised average (`overlay_piecewise_ma
 the breakdown sums to the objective.
 
 **API / MCP.** `GET /api/piecewise/catalog`, `POST /api/piecewise/check`, `POST /api/piecewise/options/check`
-(`backend/app/model/piecewise/routes.py`); MCP tools `describe_piecewise`, `get_piecewise_curve`,
+(`backend/model/editor/piecewise/routes.py`); MCP tools `describe_piecewise`, `get_piecewise_curve`,
 `set_piecewise_curve`, `clear_piecewise_curve`, `check_piecewise_options`.
 
 ---
@@ -611,43 +611,43 @@ sheet kind is needed. Edit them in the Generators, Links, Processes and Transfor
 
 Checks: `_check_maintenance_attributes` (positive duration and event count for a
 maintainable unit) and `_check_phase_shift_bounds` (`phase_shift_min <= phase_shift_max`) in
-`backend/pypsa/network/validators.py`. Both run in the validation pass.
+`backend/run/engine/network/validators.py`. Both run in the validation pass.
 
 Results: `generators_t.maintenance` and `maintenance_start` are extracted by
 `full_outputs.py`; the analytics maintenance card reads them. `transformers-phase_shift_opt`
 holds the optimised angle, shown by the phase-shifter card. Adequacy uses `maintenance_pu`
-(`backend/app/studies/adequacy/adequacy.py`). The power-flow study ignores the optimised angles and warns when a
-phase-shifting transformer is present (`results/power_flow.py`).
+(`backend/analysis/reliability/adequacy.py`). The power-flow study ignores the optimised angles and warns when a
+phase-shifting transformer is present (`network/security/power_flow.py`).
 
 Force-LP is PyPSA's `linearized_unit_commitment` and does not relax `maintainable` (PyPSA has no switch for it), so a Force-LP run with a maintainable
-unit is refused with the visible workbook step that writes `maintainable = False` (`network/force_lp.py`, `POST /api/model/relax-maintenance`).
+unit is refused with the visible workbook step that writes `maintainable = False` (`run/engine/network/force_lp.py`, `POST /api/model/relax-maintenance`).
 
-**Fixed dates.** `backend/pypsa/maintenance_schedule.py` applies the sheet `RAGNAROK_MaintenanceSchedule` in `build_network`, before
+**Fixed dates.** `backend/app/outages/maintenance_schedule.py` applies the sheet `RAGNAROK_MaintenanceSchedule` in `build_network`, before
 the Force-LP check: `p_max_pu` and `p_min_pu` times the share left in each snapshot (in part for a coarse one), and `maintainable` off for the
-units of the sheet. `backend/app/run/chain/maintenance.py` makes the dates (`POST /api/chain/maintenance/place`, `apply: false` previews;
-`GET` / `POST /api/chain/maintenance` for the two sheets) with the rule and the MILP of `backend/pypsa/chain/pasa.py`.
+units of the sheet. `backend/app/outages/maintenance.py` makes the dates (`POST /api/chain/maintenance/place`, `apply: false` previews;
+`GET` / `POST /api/chain/maintenance` for the two sheets) with the rule and the MILP of `backend/app/outages/pasa.py`.
 
-**Partial outages.** `backend/app/studies/adequacy/partial_outages.py` checks the columns `partial_outage_*` before every run and serves `GET` / `POST
+**Partial outages.** `backend/app/outages/partial_outages.py` checks the columns `partial_outage_*` before every run and serves `GET` / `POST
 /api/chain/partial-outages`; `outage_rates.py` reads them for every sampler.
 
-**Regions of PASA.** `backend/app/run/chain/pasa_network.py` puts the buses into regions and reads what the lines, transformers and links between them carry
-(`POST /api/chain/pasa-regions` shows them); `backend/app/studies/adequacy/region_cuts.py` works out every cut, with storage and the operating reserve.
+**Regions of PASA.** `backend/structure/stages/chain/pasa_network.py` puts the buses into regions and reads what the lines, transformers and links between them carry
+(`POST /api/chain/pasa-regions` shows them); `backend/analysis/reliability/region_cuts.py` works out every cut, with storage and the operating reserve.
 Equations: [ALGORITHM.md](ALGORITHM.md#transmission-limits-in-pasa).
 
-**Water values from inflow scenarios.** `backend/app/run/chain/inflow_scenarios.py` reads the scenarios and makes the inflow of each; `stages.py` solves them inside the MT run
-(`ctx.solve_other`, `options.chainStage.scenario`); `backend/pypsa/chain/water_values.py` takes the mean and the spread. They are stored in `chainPlan.water` of the MT run.
+**Water values from inflow scenarios.** `backend/structure/stages/chain/inflow_scenarios.py` reads the scenarios and makes the inflow of each; `stages.py` solves them inside the MT run
+(`ctx.solve_other`, `options.chainStage.scenario`); `backend/structure/stages/chain/water_values.py` takes the mean and the spread. They are stored in `chainPlan.water` of the MT run.
 `GET` / `POST /api/chain/inflow-scenarios` and `GET /api/chain/water-values` serve them. Equations: [ALGORITHM.md](ALGORITHM.md#water-values-from-inflow-scenarios).
 
-**SDDP.** With `inflowScenarios` = `sddp`, `stages.py` reads the LP of every scenario from its solver model and gives them to `backend/pypsa/chain/sddp_model.py`, which cuts them into stages for
+**SDDP.** With `inflowScenarios` = `sddp`, `stages.py` reads the LP of every scenario from its solver model and gives them to `backend/structure/stages/chain/sddp_model.py`, which cuts them into stages for
 `sddp.py` (forward and backward passes with HiGHS, no knowledge of PyPSA). The plan of MT then has `chainPlan.cuts` (rows of `RAGNAROK_WaterCuts`) and `chainPlan.sddp` (convergence, values and levels).
 `water_cuts.py` checks the sheet before a run and adds the future cost to each window of ST. Equations:
 [ALGORITHM.md](ALGORITHM.md#water-values-when-the-next-inflow-is-not-known-sddp).
 
 ### 5.9 `p2x` — power-to-X routes, chains, RFNBO, results
 
-A use-case surface over the core model; no separate engine. Code: `backend/app/model/p2x/`
+A use-case surface over the core model; no separate engine. Code: `backend/demand/p2x/`
 (`technologies.json` + `technologies.py`, `chains.py`, `config_store.py`, `results.py`), the router
-`backend/app/model/p2x/routes.py` and the solve fragment `backend/app/model/p2x/rfnbo.py` (a `constraints` hook, §5.14).
+`backend/demand/p2x/routes.py` and the solve fragment `backend/demand/p2x/rfnbo.py` (a `constraints` hook, §5.14).
 
 | Route | Purpose |
 |---|---|
@@ -669,8 +669,8 @@ PyPSA 1.4 `Process`es (`conversion_row` in `chains.py`; `spec.componentType` = `
 `Process` has `rate0 = -1` at `bus0` (H2, `p_nom` in MW_H2, LHV), `rate1 = 1/h` at the product bus and negative `rate2` (electricity) and
 `rate3` (N2 or CO2); the Link form carries the same numbers as `efficiency` / `efficiency2` / `efficiency3`. Flows have the same sign
 convention (`p_i = -rate_i p`, positive = drawn from the bus), so the two forms are the same LP: identical objective, series, sizes,
-LCOH / LCOA / LCOM (`tests/test_p2x_process_parity.py`). A Process carries the same PyPSA cost columns as a Link
-(`tests/test_process_capex_annuitisation.py`). The registry (`RAGNAROK_P2X`, version 2) records `componentType` and each component's
+LCOH / LCOA / LCOM (`tests/demand/test_p2x_process_parity.py`). A Process carries the same PyPSA cost columns as a Link
+(`tests/run/test_process_capex_annuitisation.py`). The registry (`RAGNAROK_P2X`, version 2) records `componentType` and each component's
 `sheet`; the results read series from `processes-pN` or `links-pN` by that field, so a chain stored with Links (version 1)
 reads unchanged. Costs follow PyPSA's own split: each priced component carries `overnight_cost` (EUR per MW or MWh), `fom_cost` (EUR per MW
 or MWh **per modelled horizon**: yearly fixed O&M × the workbook's horizon in years, `cost_basis.horizon_years`, written visibly and refreshed by re-applying the chain), `lifetime` and `discount_rate` (the chain's rate; the UI sets it from Settings); `capital_cost` is blank. PyPSA annualises `overnight_cost` with the row's rate and lifetime and scales it by `n.nyears`. The registry row
@@ -702,10 +702,10 @@ is gone). A period slice takes its share of the stored window.
 
 ### 5.10 `plants` — Build plant picker, co-firing, results by plant
 
-One plant-type picker over the core model; no separate engine. Code: `backend/app/model/plants/` (`technologies.json` +
+One plant-type picker over the core model; no separate engine. Code: `backend/generation/plants/` (`technologies.json` +
 `technologies.py`, `thermal.py`, `catalog.py`, `registry.py`, `results.py`, `partload.py`, `startcosts.py`), the router `backend/app/model/plants/routes.py`, the MCP tools
-`backend/mcp/tools/model/plants.py` and the solve fragment `backend/app/model/plants/cofiring.py` (a `constraints` hook, §5.14). The P2X chain is built by
-`model/p2x/chains.py` (not duplicated).
+`backend/mcp/tools/app/composites.py` and the solve fragment `backend/app/model/plants/cofiring.py` (a `constraints` hook, §5.14). The P2X chain is built by
+`demand/p2x/chains.py` (not duplicated).
 
 | Route | Purpose |
 |---|---|
@@ -718,7 +718,7 @@ One plant-type picker over the core model; no separate engine. Code: `backend/ap
 | `GET /api/build/plant/results/{run}` | results grouped by plant id. Query: `plant`, `period`, `include_series` |
 
 **Change set.** Every write returns `change = {remove: {sheet: [names]}, release: [{sheet, name}], fragment, kept}`; the browser
-applies it to the model it holds (`features/model/plants/logic/plants.ts`), the session applies the same thing (`registry.apply_change`). A plant is the set
+applies it to the model it holds (`app/composites/logic/plants.ts`), the session applies the same thing (`registry.apply_change`). A plant is the set
 of rows whose `plant` column equals its id plus one `RAGNAROK_PLANTS` row (type, normalised spec, components, feeders, blend). The
 `plant` column survives the session store (sheet columns are the union of the row keys), the workbook export / import and, because
 `build_network` copies `ANNOTATION_COLUMNS` onto the PyPSA frames, `export_to_netcdf` / `csv` / `excel`; the registry is Ragnarok-only
@@ -796,7 +796,7 @@ placeholders in `technologies.json`, 2026-10-29). Override per plant with an OEM
 
 Merge / delete: `links-efficiency-pw` rows (several breakpoints per component) are exempt from the name-dedupe in `fragment_merge`, replaced by name on
 a merge and removed with their plant (`registry.delete_change`); `RAGNAROK_StartCosts` is a keyed sheet like `RAGNAROK_TimeUnits`. Tests:
-`backend/tests/test_plants_extras.py`.
+`backend/tests/generation/test_plants_extras.py`.
 
 **Run option `options.cofiringConfig`** (documented by `describe_run_options`): `{enabled, plants, minShare, maxShare, unit: energy|vol,
 scope: hourly|period, perPlant}`. A run that sets none takes each plant's stored `blendMax` / `blendMin`; an explicit value, even
@@ -808,7 +808,7 @@ the H2 share per hour (energy and vol), emissions and the emissions avoided agai
 (`e_g x H2 energy`); BESS charge / discharge and cycles; P2X LCOH. Fuel supplier rows are shared and not booked on a plant; fuel is valued
 at the nodal price of the plant's fuel bus.
 
-**MCP** (`backend/mcp/tools/model/plants.py`): `list_plant_types` (read-only), `get_plant_results` (read-only), `add_plant`, `edit_plant`, `remove_plant`
+**MCP** (`backend/mcp/tools/app/composites.py`): `list_plant_types` (read-only), `get_plant_results` (read-only), `add_plant`, `edit_plant`, `remove_plant`
 (gated by `confirm`). `add_conversion` is unchanged.
 
 **Run list.** `GET /api/runs` entries carry `isPathway` and `pathwayPeriods` (derived from the stored pathway block for runs saved before
@@ -833,7 +833,7 @@ alone because it also decides retirement in a multi-period run. Transformers wer
 and are left alone. Components with a piecewise `capital_cost` curve are **flagged for review** and untouched. Saved scenario presets (`RAGNAROK_Scenarios`) whose `modelOverrides` set `capital_cost` are retargeted to `overnight_cost` (the project rate is added as a `discount_rate` override for a row that has none, and reported). The solve is
 unchanged because the old window factor equals `n.nyears`: the three audited objectives (capacity_expansion 1,194,599.23;
 training_m17_store 948,727.73; training_m16 626,611,133.65) are bit-identical before and after
-(`tests/test_cost_basis.py`, from the pre-change workbooks in `tests/fixtures/legacy_cost_basis`).
+(`tests/run/test_cost_basis.py`, from the pre-change workbooks in `tests/fixtures/legacy_cost_basis`).
 Multi-period models: PyPSA scales `overnight_cost` by each period's `nyears`; equal to the old figures while a period represents 8760 h.
 
 Where it runs: `sqlite_store._ensure_cost_basis` (any session `project.db` without the sheet - a bundled or older example - is migrated on
@@ -848,14 +848,14 @@ agent, a PyPSA file) is stamped as current and not converted.
 as the original solve did. No legacy code path is kept; the stored run is never rewritten.
 
 **`build_components`** is the 1:1 builder (network sheet, snapshots, components, time series, nothing else) used by every build that is
-serialised back to a workbook: Forge transforms (`backend/app/model/forge/routes_line_rating.py`, `routes_temporal_cluster.py`, `routes_reduction.py`, `routes_merge.py`, `routes_capacity.py`, `backend/pypsa/network_ops.py`) and the netcdf / h5 export. **Forge → Fill
+serialised back to a workbook: Forge transforms (`backend/network/line_rating/routes.py`, `routes_temporal_cluster.py`, `routes_reduction.py`, `routes_merge.py`, `routes_capacity.py`, `backend/pypsa/network_ops.py`) and the netcdf / h5 export. **Forge → Fill
 discount rate** (`POST /api/forge/fill-discount-rate`) writes the Settings rate into `discount_rate` for rows with an `overnight_cost`.
 Modules write PyPSA columns (conversion templates, plants, P2X: `overnight_cost`, `lifetime`, `discount_rate`, `fom_cost` = yearly O&M × `horizon_years`; Siting writes the `overnight_cost`, `lifetime` and `discount_rate` the user states and refuses expansion plants without them).
 
 
 ### 5.12 `annual_budgets` — yearly energy and emission budgets as PyPSA horizon totals
 
-**Module:** `backend/app/modules/annual_budgets/`. PyPSA's `e_sum_min` / `e_sum_max` (generators) and the `constant` of a GlobalConstraint
+**Module:** `backend/policy/limits/annual_budgets/`. PyPSA's `e_sum_min` / `e_sum_max` (generators) and the `constant` of a GlobalConstraint
 (`primary_energy`, `operational_limit`) are totals over the weighted modelled snapshots and are never scaled to the horizon (Ragnarok used to scale
 `e_sum` by `min(1, hours/8760)`, or the smallest period in a pathway, which under-scaled multi-year runs; it never scaled a GlobalConstraint, so an
 annual CO2 cap typed for a 168 h run was non-binding; nothing else scales it: the DSL `emissions` atom and the structured MWh budgets only apportion a
@@ -874,11 +874,11 @@ window by window (each window gets what is left; see *Period budgets* below) - a
 
 Where it runs: `build_network` after windowing (it needs the final weightings), so it is recomputed whenever the window changes; the table is in the run notes, in
 `annualBudgets` of the results and `network.meta`; `POST /api/annual-budgets/apply` writes the values into the workbook rows for the workbook's own horizon (re-apply after
-changing snapshots). The same step warns when the timestamp spacing disagrees with the weightings (`utils/weightings.py`; `model_check` code `weighting_spacing`): it only
+changing snapshots). The same step warns when the timestamp spacing disagrees with the weightings (`app/utils/weightings.py`; `model_check` code `weighting_spacing`): it only
 warns, and the notes say which weighting was used. Run option `options.annualBudgets.enabled`. MCP: `get_annual_budgets` (read-only), `set_annual_budget`, `apply_annual_budgets`
 (gated). Routes `/api/annual-budgets[/preview|/set|/apply]`.
 
-**Budget against achieved (results read-back).** `GET /api/runs/{name}/annual-budgets` (`modules/annual_budgets/routes_run.py`, `modules/annual_budgets/report.py`
+**Budget against achieved (results read-back).** `GET /api/runs/{name}/annual-budgets` (`policy/limits/annual_budgets/routes_run.py`, `policy/limits/annual_budgets/report.py`
 `budget_report`) rebuilds the stored run's network from its outputs and adds, to each row of `result.annualBudgets`, what the solve achieved: a
 generator `e_sum` = `n.statistics.supply` of that generator (weighted by the `generators` weighting, the one `e_sum` uses); a CO2 `primary_energy`
 GlobalConstraint = `primary_energy_emissions(...).total`, the constraint's left-hand side (only the period's rows when it has an `investment_period`);
@@ -903,9 +903,9 @@ PyPSA lacks is a module that writes visible inputs.
 | Module | Code | What it writes | Visible as |
 |---|---|---|---|
 | Resolution | `network_ops.temporal_cluster`, `POST /api/transform/temporal` | reduced snapshots, weightings (block-sum), block-mean series (`resample`) or point samples (`downsample`) | the workbook; the Run dialog's Resolution buttons call it |
-| Weightings from the spacing | `utils/weightings.py` `set_weightings_from_spacing`, `POST /api/model/set-weightings-from-spacing` | `objective` / `stores` / `generators` of the snapshots sheet = the forward gap to the next stamp (irregular spacing and pathway periods handled) | offered from the `weighting_spacing` warning of `model_check` (`finding.action`), the snapshot builder, Settings → Window, MCP |
+| Weightings from the spacing | `app/utils/weightings.py` `set_weightings_from_spacing`, `POST /api/model/set-weightings-from-spacing` | `objective` / `stores` / `generators` of the snapshots sheet = the forward gap to the next stamp (irregular spacing and pathway periods handled) | offered from the `weighting_spacing` warning of `model_check` (`finding.action`), the snapshot builder, Settings → Window, MCP |
 | Test-run sampling | `sampling.py` `apply_test_run_sampling`, `sample_model`, `POST /api/transform/sample` | sampled snapshots; `objective` / `generators` = `w_t · Σ_window w / Σ_kept w`, `stores` = `w_t`; `start_up_cost` / `shut_down_cost` × the same factor (`samplingConfig.scaleStartUpCosts`, default on: PyPSA charges them per event, unweighted) | run notes; the transform writes the workbook |
-| Time units | `network/time_units.py`, sheet `RAGNAROK_TimeUnits` (`component, name, attribute, value, unit`) | PyPSA's per-snapshot `ramp_limit_*` and `min_up_time` / `min_down_time` / `up_time_before` / `down_time_before` at **solve** time | run notes; `POST /api/time-units/preview`; MCP `get_time_units` / `preview_time_units` / `set_time_units`; the Build **Time units** drawer (`GET /api/time-units` also returns the vocabulary: `components`, `attributes`, `units`) |
+| Time units | `run/engine/network/time_units.py`, sheet `RAGNAROK_TimeUnits` (`component, name, attribute, value, unit`) | PyPSA's per-snapshot `ramp_limit_*` and `min_up_time` / `min_down_time` / `up_time_before` / `down_time_before` at **solve** time | run notes; `POST /api/time-units/preview`; MCP `get_time_units` / `preview_time_units` / `set_time_units`; the Build **Time units** drawer (`GET /api/time-units` also returns the vocabulary: `components`, `attributes`, `units`) |
 | Rolling hours | `rolling.py` `resolve_rolling` | `horizonHours` / `overlapHours` → snapshot counts | run notes; `runMeta.rolling` |
 
 **Time-units equations.** With the solve's time step `w` = the smallest `stores` weighting (the hours between two snapshots; test-run sampling scales `objective` /
@@ -915,7 +915,7 @@ PyPSA bounds the output of the snapshot where a unit starts (and of the last run
 the convention is the fraction of `p_nom` reachable from standstill within one snapshot, the same linear ramp as `ramp_limit_up`, never below `p_min_pu` (a lower value forbids the
 start altogether; the note says so). Non-uniform weights use the smallest step (no ramp above the physical rate, no minimum time short of the stated duration), with a note. A typed
 number in the component column is PyPSA's per-snapshot value and passes through; a row for the same attribute replaces it (and says so). The `rampConfig` run option is only a default
-rate (per hour) for generators that have neither a row nor a typed value. Ragnarok has **no ramp constraint of its own** any more (`network/ramp.py` only reads the native one back), so the
+rate (per hour) for generators that have neither a row nor a typed value. Ragnarok has **no ramp constraint of its own** any more (`run/engine/network/ramp.py` only reads the native one back), so the
 window coupling under rolling horizon, the committable formulation and the start / shut-down limits are PyPSA's.
 
 **Operations.** Force-LP = `linearized_unit_commitment` (nothing cleared; Module 11's relaxation reads 8,640, not 7,200, and prices 20/20/0/0/36/20). Rolling horizon refuses cyclic
@@ -924,14 +924,14 @@ declared in the run notes when on; PyPSA carries storage, dispatch and commitmen
 
 **Schema 4 / buildVersion 4.** `migrate_cost_basis` gains the 3 → 4 step (`time_units.migrate_to_time_units`): plant-template rows (committable, with a `plant` tag) had `ceil(hours/dt)` snapshots and `rate·dt` per
 snapshot written with the workbook's spacing `dt`; they become `hours` and `per_hour` rows; in a workbook with a preset whose `rampConfig` is enabled, a generator's own `ramp_limit_*` was a rate per hour under the old
-module and becomes a `per_hour` row. A stored run before 4 is re-derived through `build_stored_network(legacy=True)`: `network/legacy_window.py` reproduces the stride and the sampled weights it was solved with,
+module and becomes a `per_hour` row. A stored run before 4 is re-derived through `build_stored_network(legacy=True)`: `run/engine/network/legacy_window.py` reproduces the stride and the sampled weights it was solved with,
 and its workbook is migrated in memory. Delete both compat paths together with the version-3 one once no stored run predates 4.
 
 ### 5.14 Backend modules and the hook registry (core cleanup step 7)
 
 The core `run_pypsa` is **build, optimise, store**. What PyPSA lacks is a module package `backend/app/<group>/<module>/` that either hands PyPSA a *declared*
 constraint or reads the solved network back as a study. A module declares what it contributes in `<module>/hooks.py` through
-`backend/app/core/hook_registry/module_hooks.py`; the core discovers those files by scanning the folders of `PART_FOLDERS` (`backend/paths.py`) at any depth and never imports a
+`backend/app/hook_registry/module_hooks.py`; the core discovers those files by scanning the folders of `PART_FOLDERS` (`backend/paths.py`) at any depth and never imports a
 module by name. A module that fails to import is listed in `module_hooks.diagnostics()`, and while that list is not empty `run_guards` refuses every run (HTTP 500 with the module and its
 error): its constraints would be missing without a word. With **zero** modules a run still builds, solves and stores (no constraints, no study blocks; `test_module_hooks.py`).
 
@@ -958,37 +958,37 @@ a custom constraint with an unknown metric, an unreadable `RAGNAROK_PLANTS` or `
 | `stored_results` | `fn(ctx) -> {key: value}` | a run imported with its solved series is read | `fuel_costs` (note on contracts, order 10), `emissions` (`pollutants`, order 20) |
 | `study` | `fn(ctx) -> {key: value}` | after the core has read the network | `network_security` (`phaseShifters`), `fuel_costs` (`fuelCosts`), `market_studies`, `company`, `adequacy`, `reserves`, `emissions`, `demand_response` |
 
-The engine imports no part (`test_engine_imports_no_part.py`); the kinds from `workbook_upgrade` to `stored_results` are where it asks instead, and `core/hook_registry/engine_hooks.py` runs them.
+The engine imports no part (`test_engine_imports_no_part.py`); the kinds from `workbook_upgrade` to `stored_results` are where it asks instead, and `app/hook_registry/engine_hooks.py` runs them.
 
 Rules (kept in the module docstring of `module_hooks.py`): order comes from the declared `order` and the hook id, never import order; a second claim on a hook id or a
 result key is an error at declaration; every declared `payload_keys` entry is present in the payload (`None` when the study did not run); a module sees only
 `RunContext`. `module_hooks.registered()` returns the declared surface as data; `test_module_hooks.py` pins its hash (a change is a deliberate edit), enforces the
-core-to-module import allowlist in both directions (a stale row fails), and fails any production import of a compatibility shim (none are left in `backend/pypsa`; two are kept in `backend/app` for code outside this repository, §1).
+core-to-module import allowlist in both directions (a stale row fails), and fails any production import of a compatibility shim (none are left in `backend/run/engine`; two are kept in `backend/app` for code outside this repository, §1).
 A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/app/<group>/<module>/hooks.py` has no `MODULES` entry (the tools that write its inputs and read its preview / results), when a `study` hook's payload key is not in `backend/mcp/tools/results/results.py` (`describe_studies` / `get_study_result`), when a registered run option is missing from `describe_run_options`, or when a new `/api` route is reached by no tool.
 
 | Module package | Contents | Note |
 |---|---|---|
-| `run/chain/` | follows a plan for yearly limits and storage levels in a rolling run (`RAGNAROK_ChainPaths`); run notes on how far the run left it | `guard`, `constraints` and `post_solve` hooks; the rule is in `backend/pypsa/chain/` ([optimisation-chain.md](./optimisation-chain.md)) |
-| `run/day_ahead/` | day-ahead plan on a forecast, then real time; makes the runner of `backend/pypsa/day_ahead.py` and the `dayAhead` block (cost of both stages, forecast error, redispatch, settlement) | `constraints` hook (after the reserves) and `post_solve` hook; [ALGORITHM.md](./ALGORITHM.md#day-ahead-and-real-time) |
+| `run/chain/` | follows a plan for yearly limits and storage levels in a rolling run (`RAGNAROK_ChainPaths`); run notes on how far the run left it | `guard`, `constraints` and `post_solve` hooks; the rule is in `backend/structure/stages/chain/` ([optimisation-chain.md](./optimisation-chain.md)) |
+| `run/day_ahead/` | day-ahead plan on a forecast, then real time; makes the runner of `backend/run/engine/day_ahead.py` and the `dayAhead` block (cost of both stages, forecast error, redispatch, settlement) | `constraints` hook (after the reserves) and `post_solve` hook; [ALGORITHM.md](./ALGORITHM.md#day-ahead-and-real-time) |
 | `modules/retirement/` | existing units that may lose capacity which no longer pays its yearly fixed cost; the `retirement` block | `submit`, `guard`, `build_step` and `post_solve` hooks; the workbook is not changed; [ALGORITHM.md](./ALGORITHM.md#economic-retirement-and-the-capacity-market) |
 | `modules/capacity_market/` | requirement on all credited capacity and its price, or a payment per credited MW; the `capacityMarket` block | `submit`, `guard`, `constraints`, `post_solve` and `hint` hooks; the payment is a transfer and not in the cost breakdown; [ALGORITHM.md](./ALGORITHM.md#economic-retirement-and-the-capacity-market) |
-| `modules/reserves/` | spinning-reserve variable, headroom and requirement constraints (a fraction of load, the largest unit with the capacity the run chooses, a fixed MW); the spinning rule (`spinning`, `minStableLoad`: only a generating unit holds reserve, `r <= (1 - m) / m x p`, a committable unit on its status); a provider selector (`column=value`); per-unit columns `reserve_min_load_pu`, `reserve_max_pu`; storage units from standstill, also those the run sizes (`includeStorageUnits`); missing reserve at a penalty (`shortfallPrice`; blank = the requirement must hold); the `reserve` block; reserve by unit and hour in the output series `generators-r`, `storage_units-r`. `products.py`: further products, up and down, that share the headroom, ramp and stored energy of the units (`products`, series `-r2`, `-r3`, ...; the block then has `products`), the response time (`responseMinutes`); flexible demand as a holder (`includeFlexDemand`; `modules/demand_response/flex_reserve.py` registers it under `STATE_PROVIDERS`, series `generators-r_flex`, `links-r_flex`); wind and solar forecast errors in a requirement (`windError`, `solarError`). `regions.py`: a requirement and a price per region (`regionColumn`, `regions`, `regionSharing`; the block then has `regions` and `sharing`), checked against the buses by a `guard` hook. Equations: [ALGORITHM.md](./ALGORITHM.md#operating-reserve) | `options.reserveConfig` |
+| `modules/reserves/` | spinning-reserve variable, headroom and requirement constraints (a fraction of load, the largest unit with the capacity the run chooses, a fixed MW); the spinning rule (`spinning`, `minStableLoad`: only a generating unit holds reserve, `r <= (1 - m) / m x p`, a committable unit on its status); a provider selector (`column=value`); per-unit columns `reserve_min_load_pu`, `reserve_max_pu`; storage units from standstill, also those the run sizes (`includeStorageUnits`); missing reserve at a penalty (`shortfallPrice`; blank = the requirement must hold); the `reserve` block; reserve by unit and hour in the output series `generators-r`, `storage_units-r`. `products.py`: further products, up and down, that share the headroom, ramp and stored energy of the units (`products`, series `-r2`, `-r3`, ...; the block then has `products`), the response time (`responseMinutes`); flexible demand as a holder (`includeFlexDemand`; `demand/flexible/flex_reserve.py` registers it under `STATE_PROVIDERS`, series `generators-r_flex`, `links-r_flex`); wind and solar forecast errors in a requirement (`windError`, `solarError`). `regions.py`: a requirement and a price per region (`regionColumn`, `regions`, `regionSharing`; the block then has `regions` and `sharing`), checked against the buses by a `guard` hook. Equations: [ALGORITHM.md](./ALGORITHM.md#operating-reserve) | `options.reserveConfig` |
 | `modules/constraints/` | custom constraints, the DSL, `constraintSpecs`, `constraint_checks` | kinds PyPSA's `GlobalConstraint` expresses exactly are written as native rows (`native_routing.py`, §8.5); the rest are declared linopy constraints |
-| `modules/network_security/` | power flow and N-1 study in the place of a solve, AC check of a dispatch, phase shifters | `replace_solve`, `after_solve` and `study` hooks; the calculations are in `backend/pypsa` (`results/power_flow.py`, `results/contingency.py`, `results/phase_shift.py`, `ac_feasibility.py`) |
-| `modules/line_expansion/` | line expansion in rounds | `solve_loop` hook; `backend/pypsa/iterative_expansion.py` |
+| `modules/network_security/` | power flow and N-1 study in the place of a solve, AC check of a dispatch, phase shifters | `replace_solve`, `after_solve` and `study` hooks; the calculations are in `backend/run/engine` (`network/security/power_flow.py`, `network/security/contingency.py`, `network/security/phase_shift.py`, `ac_feasibility.py`) |
+| `modules/line_expansion/` | line expansion in rounds | `solve_loop` hook; `backend/network/expansion/iterative_expansion.py` |
 | `modules/stochastic/` | scenario overrides, collapse to the representative scenario, duals divided by the probability, `GlobalConstraint.mu` recovery | `set_scenarios` / `set_risk_preference` stay native |
 | `modules/demand_response/` | shiftable and price-elastic rewiring (DR bus + Link + Store), `demandResponse` / `priceElastic` blocks; the common format for flexible demand (`flex.py`, `flex_network.py`, `flex_windows.py` for the solve of windows and periods, `flex_calls.py` for limits on calls) and its `flexDemand` block | declared, reported build steps; the old settings are read into the common format; `rows.py` writes the `dr_*` components into the workbook as visible rows (`/api/demand-response/apply`); `routes_flex.py` lists, sets, removes and previews resources (`/api/flex-demand`) ([flexible-demand.md](./flexible-demand.md)) |
 | `modules/ev_fleet/` | EV fleets at a fixed bus as energy storage, one-way smart charging or vehicle-to-grid: one `StorageUnit` `ev_<f>` (carrier `EV`) per fleet, like a BESS (chargers = `p_nom`, battery / chargers = `max_hours`, `p_min_pu` = -plugged-in share, `p_max_pu` = V2G share x plugged-in share, driving = negative `inflow`, degradation cost = `marginal_cost`); the `evFleets` block | `fleet.py` writes the row and the `storage_units-p_max_pu` / `-p_min_pu` / `-inflow` columns into the workbook (`/api/ev-fleet/apply`, MCP `apply_ev_fleets`); defaults in `defaults.json`, all flagged assumptions; the run only reads them back (`results.py`) |
-| `model/p2x/rfnbo.py`, `model/plants/cofiring.py`, `model/plants/startcosts.py` | RFNBO matching, co-firing blend share, hot / warm / cold start-cost tiers | `constraints` hooks of the p2x and plants modules |
+| `demand/p2x/rfnbo.py`, `model/plants/cofiring.py`, `generation/plants/startcosts.py` | RFNBO matching, co-firing blend share, hot / warm / cold start-cost tiers | `constraints` hooks of the p2x and plants modules |
 | `modules/fuel_costs/` | fuel price series and VOM as time-varying marginal cost (`inputs.py`, `plan.py`), the fuel / VOM / carbon breakdown and ex-post LCOE (`report.py`); the `fuelCosts` block | `options.fuelCosts.enabled`; §5.15 |
-| `backend/pypsa/emission_charges/` | `thermal_basis_factor` (carrier `co2_emissions` / efficiency: the one factor function), `carrier_emission_factors`, `primary_energy_emissions`, `emissionsBreakdown` | `results/assets/details.py`, `results/analysis/analysis.py` and `run_statistics` call these |
+| `backend/run/engine/emission_charges/` | `thermal_basis_factor` (carrier `co2_emissions` / efficiency: the one factor function), `carrier_emission_factors`, `primary_energy_emissions`, `emissionsBreakdown` | `results/analytics/assets/details.py`, `results/analytics/analysis/analysis.py` and `run_statistics` call these |
 | `studies/market_studies/` | market simulation (merit-order stack; auction with blocks, zones, reserve and settlement: `auction*.py`, `routes.py`, equations in [ALGORITHM.md](ALGORITHM.md#auction-clearing)), strategic bidding, merchant, bid strategy, optimal bid, PPA + explorer, price formation, LMP decomposition | study and `replace_solve` hooks |
-| `market/market_clock/`, `market/market_ledger/` | market simulation with companies that decide: LT, PASA, MT and ST, each off, simulated or optimised (`optimised.py`, and its checks in `optimised_check.py`), in the order and at the intervals the user sets, checks of the answers, one SQLite file per run (`<data>/market_runs`), a process per run; the runs of several policy sets go one after the other (`in_turn.py`); settlement and statements ([ALGORITHM.md](ALGORITHM.md#market-clock)). What a tonne of CO2 costs whom (floor, paid share, free allowances) is one function for all parts, `market/exchange/carbon.py` ([ALGORITHM.md](ALGORITHM.md#carbon-price-with-a-floor-and-free-allowances-market-simulation)) | none; own runs under `/api/market` |
-| `market/market_rules/` | choosing the rules: the names the market's rules may have (`market/exchange/market_names.json`, the one list every part reads its names, choices and limits from), the rules of the connected pack with what each asks, which row holds for whom, and a choice as edits of its sheet; writes nothing | `/api/market/rules` |
-| `market/market_policies/` | policy sets: the instruments they may have (`market/exchange/policy_instruments.json`, the one list every part reads instruments, units and limits from, with the one reading of `active`), which row holds for each candidate project and standing plant and why (by the one rule of `market/exchange/policy_reach.py`, target, region and left-out names, which finance, dispatch, contracts and baselines use), whom a row reaches, how each policy applies, which go together and their yearly limits, what a block still needs, and a choice as edits of the sheet, for the screen and MCP alike; writes nothing | `/api/market/policies` |
-| `market/policy_choice/` | how companies choose among policies: the combinations a project may have with the finance of each, the yearly limits by cost, MW and MWh shared out by bids, priority or one share, the ppas of all applicants matched at once, and what goes on into later years ([ALGORITHM.md](ALGORITHM.md#choosing-among-policies-and-sharing-out-their-limits-market-simulation)); called by the clock around the yearly decisions. The rules are read by `market/exchange/policy_rules.py`; `market/exchange/policy_bids.py` puts what a project selected by its bid is paid in the place of the stated value, for the finance and the ledger | `/api/market/policies/options`; tables `policy_options`, `policy_requests`, `policy_years` of a run |
+| `market/market_clock/`, `market/market_ledger/` | market simulation with companies that decide: LT, PASA, MT and ST, each off, simulated or optimised (`optimised.py`, and its checks in `optimised_check.py`), in the order and at the intervals the user sets, checks of the answers, one SQLite file per run (`<data>/market_runs`), a process per run; the runs of several policy sets go one after the other (`in_turn.py`); settlement and statements ([ALGORITHM.md](ALGORITHM.md#market-clock)). What a tonne of CO2 costs whom (floor, paid share, free allowances) is one function for all parts, `policy/carbon/carbon.py` ([ALGORITHM.md](ALGORITHM.md#carbon-price-with-a-floor-and-free-allowances-market-simulation)) | none; own runs under `/api/market` |
+| `market/market_rules/` | choosing the rules: the names the market's rules may have (`app/exchange/market_names.json`, the one list every part reads its names, choices and limits from), the rules of the connected pack with what each asks, which row holds for whom, and a choice as edits of its sheet; writes nothing | `/api/market/rules` |
+| `market/market_policies/` | policy sets: the instruments they may have (`policy/support/policy_instruments.json`, the one list every part reads instruments, units and limits from, with the one reading of `active`), which row holds for each candidate project and standing plant and why (by the one rule of `policy/support/policy_reach.py`, target, region and left-out names, which finance, dispatch, contracts and baselines use), whom a row reaches, how each policy applies, which go together and their yearly limits, what a block still needs, and a choice as edits of the sheet, for the screen and MCP alike; writes nothing | `/api/market/policies` |
+| `market/policy_choice/` | how companies choose among policies: the combinations a project may have with the finance of each, the yearly limits by cost, MW and MWh shared out by bids, priority or one share, the ppas of all applicants matched at once, and what goes on into later years ([ALGORITHM.md](ALGORITHM.md#choosing-among-policies-and-sharing-out-their-limits-market-simulation)); called by the clock around the yearly decisions. The rules are read by `policy/support/policy_rules.py`; `policy/support/policy_bids.py` puts what a project selected by its bid is paid in the place of the stated value, for the finance and the ledger | `/api/market/policies/options`; tables `policy_options`, `policy_requests`, `policy_years` of a run |
 | `market/market_contracts/` | ppas between generators and consumers: the lowest price of the seller and the highest of the buyer for each pair, and who signs (`ranges`, `match`); the sheets of contracts, tariffs by hour, offers, obligations and certificates with what each column means (`sheets.json`), what is wrong in a row, and a choice as edits of the sheet; writes nothing ([ALGORITHM.md](ALGORITHM.md#ppas-and-the-rps-market-simulation)) | `/api/market/contracts` |
-| `market/market_capacity_limits/` | the limits on new capacity (`RAGNAROK_SimBuildLimits`) with the MW used and left of each total and what is wrong with a row, and a limit as edits of the sheet; the rule is `market/project_finance/total_limits.py`, which finance, both optimisations and the input check use ([ALGORITHM.md](ALGORITHM.md#finance-of-a-candidate-project-market-simulation)); writes nothing | `/api/market/capacity-limits` |
+| `market/market_capacity_limits/` | the limits on new capacity (`RAGNAROK_SimBuildLimits`) with the MW used and left of each total and what is wrong with a row, and a limit as edits of the sheet; the rule is `app/expansion/total_limits.py`, which finance, both optimisations and the input check use ([ALGORITHM.md](ALGORITHM.md#finance-of-a-candidate-project-market-simulation)); writes nothing | `/api/market/capacity-limits` |
 | `market/market_price_outlook/` | the price a yearly decision can expect where no simulated day and no stated price serves it: the chosen days (`RAGNAROK_SimOutlookDays`) of the start-up years dispatched at variable cost by `market_dispatch`, in the shape in which finance reads past days ([ALGORITHM.md](ALGORITHM.md#price-outlook-without-a-daily-market)) | part `outlook` of the clock; `/api/market/price-outlook` |
 | `market/market_tariffs/` | the sheets of grid finance, tariffs that follow cost and refunds (`sheets.json`): what each column means, what is wrong in a row, what a run would miss, and a choice as edits of the sheet, by the helpers of `market_contracts`; writes nothing. Which lines are begun in a year in which the actors decide is in `market_baseline/line_answer.py`, called once by the yearly step of `market_clock/runner.py`; money and debt limits are in `project_finance` (`grid`, `debt`), payments in `market_ledger` (`grid`, `supply_tariff`, `refunds`) ([ALGORITHM.md](ALGORITHM.md#grid-finance-tariffs-that-follow-cost-and-refunds-market-simulation)) | `/api/market/tariffs` |
 | `market/market_pasa/` | whether the yearly and monthly decisions of a market run can serve load, by region and month; uses the regions and cuts of `run/chain` ([ALGORITHM.md](ALGORITHM.md#market-pasa)) | none; called by the clock, table `pasa` of a run |
@@ -997,13 +997,13 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | `studies/company/` | company breakdown, statement, finance, asset swap, ESS business case | study hooks |
 | `studies/adequacy/` | adequacy / LOLE, outage Monte Carlo, ELCC, correlated sampling, convergence sampling | study hooks; never raise into the solve |
 | `model/model_check/` | `checks.py` (`/api/model-check`), `diagnostics.py` (infeasibility) | `diagnose` hook |
-| `studies/procurement/` | the CVaR procurement LP behind `/api/procurement/optimize`; `flexibility.py`: the value of flexible demand for its buyer and the system (`/api/procurement/flexibility`), on `modules/demand_response/flex_alone.py` | the LP is stand-alone; the value reads stored runs |
+| `studies/procurement/` | the CVaR procurement LP behind `/api/procurement/optimize`; `flexibility.py`: the value of flexible demand for its buyer and the system (`/api/procurement/flexibility`), on `demand/flexible/flex_alone.py` | the LP is stand-alone; the value reads stored runs |
 | `model/demand_forecast/` | demand growth and snapshot retargeting (`growth.py`) | `timeseries` re-exports |
 | `model/forge/clustering/` | busmap by column, conflict-aware strategies, parallel-link merge | `cluster_model.py` in the same folder calls it |
 
-The old paths (`backend/pypsa/results/<study>.py`, `network/{reserves,rfnbo,cofiring,custom_constraints,constraint_dsl,constraint_checks,demand_response}.py`,
+The old paths (`backend/run/engine/results/<study>.py`, `network/{reserves,rfnbo,cofiring,custom_constraints,constraint_dsl,constraint_checks,demand_response}.py`,
 `stochastic.py`, `model_check.py`, `utils/emissions.py`, `results/{emissions,diagnostics}.py`) were one-line `sys.modules` shims onto the new modules; they were
-deleted in module-map step 0.3 (2026-12-22). Import the real module. Not hooks: `model/forge/repairs.py` (a visible Forge action), MGA (a native `optimize_mga` path), power flow and contingency (native solves).
+deleted in module-map step 0.3 (2026-12-22). Import the real module. Not hooks: `model/check/repairs.py` (a visible Forge action), MGA (a native `optimize_mga` path), power flow and contingency (native solves).
 
 **Constraint kinds PyPSA expresses** are routed to native `global_constraints` rows by the `constraints` module (§8.5): carrier energy limits and the load-shed cap
 (`operational_limit`), carrier capacity limits (`tech_capacity_expansion_limit`) and a bare DSL `emissions` cap (`primary_energy`), each only when the native row is
@@ -1012,7 +1012,7 @@ provably the same constraint; the kinds PyPSA has no type for (intensity, shares
 
 ### 5.15 `fuel_costs` — fuel price series as time-varying marginal cost
 
-**Module:** `backend/app/modules/fuel_costs/`. PyPSA's `marginal_cost` is one number per unit, a fuel price is a series per carrier, and a thermal unit pays
+**Module:** `backend/market/fuel/`. PyPSA's `marginal_cost` is one number per unit, a fuel price is a series per carrier, and a thermal unit pays
 `fuel / efficiency` per MWh of electricity. The module owns that translation, visibly: inputs are model sheets, the written values are in the run notes and the
 `fuelCosts` result. Carbon is **not** in it (the carbon-pricing module adds it to the objective, §7.5) and the system marginal price is an **output**
 (`buses_t.marginal_price`); nothing here writes either.
@@ -1022,7 +1022,7 @@ that snapshot, the unit keeps the workbook's marginal cost there and the notes s
 constant series for a carrier with no column in the sheet; `RAGNAROK_VariableOM` (static rows `component` Generator | Link, `name` or `carrier`, `vom` in currency/MWh of electric
 output; a name row beats a carrier row; no row = 0 and the notes list the units).
 
-**Editing the inputs** (`backend/app/modules/fuel_costs/edit.py`, routes in `modules/fuel_costs/routes.py`; MCP `get_fuel_inputs`, `set_fuel_price`, `set_vom`, `set_fuel_price_scenario`). `GET /api/fuel-costs/inputs` reads what the module will
+**Editing the inputs** (`backend/market/fuel/edit.py`, routes in `market/fuel/routes.py`; MCP `get_fuel_inputs`, `set_fuel_price`, `set_vom`, `set_fuel_price_scenario`). `GET /api/fuel-costs/inputs` reads what the module will
 see; `POST /api/fuel-costs/{price,vom,scenario-price}/{set,remove}` write one input each and re-read the result with `read_price_sheet` / `read_vom` / `read_price_scenarios`, so a row a run would refuse is a 400 here with the valid
 choices. A constant goes to `carriers.fuel_cost_thermal`, a series to a column of `RAGNAROK_FuelPrices` (stored through `merge_series_sheets`, snapshots must be on the model's axis and take the `snapshots` sheet's spelling);
 a constant for a carrier that already has a series is refused (the series would win silently). `unit` converts from the fuel's native unit with the fuel-price importer's factors (`model/importers/databases/fuel_prices`: gas MMBtu,
@@ -1067,7 +1067,7 @@ alone. The deterministic path is unchanged. Scenario fuel prices, applied in thi
 1. `RAGNAROK_FuelPriceScenarios` rows `{scenario, carrier, snapshot (blank = all), price | multiplier}` (price replaces, then the multiplier scales; a blank base price stays blank under a multiplier). It is a second, LONG, static sheet, not a
    `scenario` column in `RAGNAROK_FuelPrices`: a key column would repeat the `snapshot` labels and put a text column among the values, which the wide-sheet contract (unique `snapshot` key, numeric columns: windowing, `merge_series_sheets`,
    Forge realign, transforms) does not allow. Rows are ignored (with a note) in a run that is not stochastic.
-2. stochastic override rows `carriers.fuel_price` (scope `name` / `carrier` = the carrier, or `all`; `multiply` | `set`), the same mechanism as every other override (`modules/stochastic/scenarios.py` skips them in `apply_scenarios`; the module reads them).
+2. stochastic override rows `carriers.fuel_price` (scope `name` / `carrier` = the carrier, or `all`; `multiply` | `set`), the same mechanism as every other override (`structure/horizon/stochastic/scenarios.py` skips them in `apply_scenarios`; the module reads them).
    They scale the fuel term only: neither the VOM nor the static `marginal_cost`.
 
 An `efficiency` override is honoured. A `marginal_cost` override whose scope reaches a unit the module prices (generators or links, by name, carrier or all rows) is **refused with HTTP 400** naming the scenario and unit (guard and build): the
@@ -1254,14 +1254,14 @@ Walks every component in the schema and extracts all output attributes.
 }
 ```
 
-Only attributes with `status="output"` in the runtime schema (`backend/pypsa/pypsa_schema_builder.py`) are extracted.
+Only attributes with `status="output"` in the runtime schema (`backend/run/engine/pypsa_schema_builder.py`) are extracted.
 `static_or_series` output attributes are recorded as series. NaN values are
 omitted. Multi-investment results include a `period` key alongside `snapshot`
 in each series row.
 
 The frontend uses `outputs` as the `assetDetails` cache for per-asset drilldown
 and export-project. The solve pipeline itself keeps no state between runs; the
-completed bundle is persisted by the run store (`app/run/store/run_store.py`) for
+completed bundle is persisted by the run store (`results/history/run_store.py`) for
 History / "View result".
 
 ---
@@ -1270,7 +1270,7 @@ History / "View result".
 
 ### 7.1 Pathway (multi-investment)
 
-**Module:** `backend/pypsa/pathway.py`
+**Module:** `backend/run/engine/pathway.py`
 
 **Data classes:**
 
@@ -1295,7 +1295,7 @@ When pathway is enabled:
 
 ### 7.2 Rolling horizon
 
-**Module:** `backend/pypsa/rolling.py`
+**Module:** `backend/run/engine/rolling.py`
 
 **`RollingHorizonConfig`** — windows of a fixed length (`window: "hours"`, `horizonHours` / `overlapHours`, or the
 older snapshot counts) or one per calendar month (`window: "month"`, `lookaheadDays`). `resolve_rolling` converts hours
@@ -1309,7 +1309,7 @@ window fails the run is an error.
 
 Refused with a 400 (nothing is switched off silently): capacity expansion, cyclic storage (step *Make non-cyclic for
 rolling*), and `maintainable` units, which PyPSA would put into maintenance once per window (step *Relax maintenance*).
-CO2 caps, `e_sum` limits and period budgets are tracked over the windows (`modules/constraints/period_budgets.py`).
+CO2 caps, `e_sum` limits and period budgets are tracked over the windows (`policy/limits/period_budgets.py`).
 
 **End of the run.** `terminalSoc` (default off) asks the last window to end with the starting storage level, at a
 penalty for every MWh short. The automatic penalty is `min(2 x dearest real cost, 0.9 x discharge efficiency x VOLL)`:
@@ -1319,7 +1319,7 @@ Rolling cannot be combined with stochastic or SCLOPF.
 
 ### 7.3 Stochastic
 
-**Module:** `backend/app/modules/stochastic/scenarios.py` (hooks in `modules/stochastic/hooks.py`)
+**Module:** `backend/structure/horizon/stochastic/scenarios.py` (hooks in `structure/horizon/stochastic/hooks.py`)
 
 **Data classes (all frozen):**
 
@@ -1366,11 +1366,11 @@ Stochastic cannot be combined with rolling horizon or SCLOPF.
 
 **CVaR (`options.riskPreference`).** `{alpha, omega}` with `0 < alpha < 1` and
 `0 <= omega <= 1` calls `network.set_risk_preference(alpha, omega)`
-(`backend/pypsa/optimise_options.py`). It needs an enabled `stochasticConfig`, otherwise
+(`backend/run/engine/optimise_options.py`). It needs an enabled `stochasticConfig`, otherwise
 the run is refused with HTTP 400. The GUI has no control for it. Use the API or the MCP
 `submit_solve` options.
 
-**Scenario-invariant attributes.** `is_scenario_invariant(attribute)` in `backend/app/modules/stochastic/scenarios.py`
+**Scenario-invariant attributes.** `is_scenario_invariant(attribute)` in `backend/structure/horizon/stochastic/scenarios.py`
 checks PyPSA's own `RE_INVARIANT_ATTRS`. An override on one of these attributes (for example
 `p_nom_set` or `carrier`) is refused with HTTP 400 naming the scenario and the attribute.
 PyPSA would raise a `ConsistencyError` at solve time, so the check runs first.
@@ -1392,7 +1392,7 @@ The `securityConstrained` key in the result dict reports `enabled: true` and
 
 ### 7.5 Carbon price
 
-**Code:** `backend/pypsa/emission_charges/` (`price.py`, `term.py`); the hook and the preview are the module `backend/app/modules/carbon_pricing/`. PyPSA has no native carbon price (its CO2 instrument is the
+**Code:** `backend/run/engine/emission_charges/` (`price.py`, `term.py`); the hook and the preview are the module `backend/policy/carbon/carbon_pricing/`. PyPSA has no native carbon price (its CO2 instrument is the
 `primary_energy` GlobalConstraint), so the module sends one: the price is **one extra term of the objective**, added by
 `extra_functionality` (`emission_charges.extra_functionality`, called first inside `run_pypsa`'s closure and by every study that
 solves a copy). `marginal_cost` stays what the workbook states, so `n.statistics.opex` is the fuel cost.
@@ -1419,7 +1419,7 @@ carry no emissions: the fuel generator does, at η = 1 (as `primary_energy`). Th
   price with a piecewise `marginal_cost` curve combined with MGA / bidding. A varying schedule with a piecewise curve now works (the term does not depend on the curve).
 * MCP: `get_carbon_price` (read-only), `set_carbon_price` (writes the scenario preset). Route `POST /api/carbon-price/preview`.
 
-* Other pollutants (`backend/pypsa/emission_charges/pollutants.py`; `limits.py` and `report.py` in `modules/emissions/`) use the same term: `charge_frame` = carbon + priced pollutants + abatement cost.
+* Other pollutants (`backend/run/engine/emission_charges/pollutants.py`; `limits.py` and `report.py` in `modules/emissions/`) use the same term: `charge_frame` = carbon + priced pollutants + abatement cost.
   Their yearly limits are period budgets. The build step runs first (order 5), because it lowers the efficiency that CO2 and the fuel costs read. Result block
   `pollutants`; routes `GET /api/pollutants`, `POST /api/pollutants/preview`, `POST /api/pollutants/set`; MCP `get_pollutants`, `set_pollutants`. Equations:
   [ALGORITHM.md](ALGORITHM.md#pollutants-sox-nox-dust).
@@ -1447,7 +1447,7 @@ readers are the functions that consume them.
 | `iterativeExpansion` | Iterative transmission expansion (`optimize_transmission_expansion_iteratively`) | `iterative_expansion.py` (`run_iterative_expansion`) |
 | `twoStage` | Sizes capacities on the LP relaxation, fixes them, then re-solves the dispatch | `optimise_extras.py` (`run_two_stage`) |
 | `nonLinearPowerFlowAfterOptimise` | AC power flow on a copy of the solved dispatch; result in `acFeasibility` | `ac_feasibility.py` (`run_ac_feasibility`) |
-| `powerFlowConfig` | Power-flow study (`lpf` or `pf`) instead of an LP | `results/power_flow.py` |
+| `powerFlowConfig` | Power-flow study (`lpf` or `pf`) instead of an LP | `network/security/power_flow.py` |
 
 Network-analysis outputs (PTDF, BODF, cycles, incidence) need no solve. They are served by
 `POST /api/analysis/network` and the MCP `network_analysis` tool.
@@ -1468,7 +1468,7 @@ use.
 | `gen_p` | `n.model["Generator-p"]` — the dispatch variable |
 | `dim` | Generator dimension name in the linopy variable |
 | `weights` | `n.snapshot_weightings["generators"]` |
-| `supply_gens` | Generator names that are not shedding generators (`utils/shedding.py`, by carrier) |
+| `supply_gens` | Generator names that are not shedding generators (`app/utils/shedding.py`, by carrier) |
 | `shed_gens` | Generator names of the shedding carrier (legacy `load_shedding_` names included) |
 | `modeled_hours` | `float(weights.sum())` |
 | `cap_var` | `n.model["Generator-p_nom"]` if extendable generators are present, else `None` |
@@ -1497,7 +1497,7 @@ Supported metrics:
 | `carrier_max_cf` | Σ(carrier dispatch) <= (value/100)·capacity·hours | Handles extendable capacity via `Generator-p_nom` linopy variable. |
 | `carrier_min_cf` | Σ(carrier dispatch) >= (value/100)·capacity·hours | Same capacity handling as max. |
 
-### 8.5 Native routing (`modules/constraints/native_routing.py`)
+### 8.5 Native routing (`policy/constraints/native_routing.py`)
 
 `_prepare` of the constraints hook (once per run, on the built network, before the solve) reduces every enabled structured constraint, `constraintSpecs` entry or DSL
 line (same precedence as the linopy path) to `atom(carrier) <sense> K` (one atom, any coefficient, constants on either side) and writes it as
@@ -1523,7 +1523,7 @@ not routed. `build_applied_constraints` reads `mu` for routed rows and the linop
 `emissions` cap is a CO2 `GlobalConstraint`, so `co2Shadow` (which looks at global constraints first) now reports it (in kt, as for any CO2 budget); before it reported
 only `co2_cap` intensity rows. Test: `test_native_constraint_routing.py` (each routed kind solved both ways: equal objective and equal dual, to 1e-9).
 
-### 8.6 Per-snapshot carrier output cap (`modules/constraints/carrier_output_cap.py`)
+### 8.6 Per-snapshot carrier output cap (`policy/limits/carrier_output_cap.py`)
 
 The same module reads `RAGNAROK_CarrierOutputFloor`, the same shape with a lower bound (sum >= floor, linopy name
 `carrier_output_floor_<column>`, dual source `carrier_output_floor`). In either sheet a column is a carrier name or a
@@ -1552,12 +1552,12 @@ ASCII: `sum(Generator-p[g, t] for g with carrier c) <= cap[c, t]`. It is a **fle
   block-mean cap of the original hours each kept snapshot stands for, and leaves a block with any blank hour uncapped (`carrier_output_cap.realign`).
 * **Model check** warns `carrier_cap_no_generators` (a capped carrier no generator carries) and `carrier_cap_off_axis` (a snapshot label not in `snapshots`).
 * **Delivery by a backend plugin.** A `contribute` hook returning `{"sheets": {"RAGNAROK_CarrierOutputCap": rows}}` is stored as a series sheet
-  (`core/extensions/routes_plugins.py::contribute_plugin` sends registered series sheets through `model_store.merge_series_sheets`; `merge_static_model` leaves series alone).
+  (`plugins/routes_plugins.py::contribute_plugin` sends registered series sheets through `model_store.merge_series_sheets`; `merge_static_model` leaves series alone).
 
-Tests: `backend/tests/test_carrier_output_cap.py` (analytical, parity with a hand-written `extra_functionality` at rtol 1e-9, rolling window count, refused
+Tests: `backend/tests/policy/test_carrier_output_cap.py` (analytical, parity with a hand-written `extra_functionality` at rtol 1e-9, rolling window count, refused
 modes, Forge alignment, model check, plugin delivery then a run).
 
-#### Period budgets (`RAGNAROK_PeriodBudgets`, `modules/constraints/period_budgets.py`)
+#### Period budgets (`RAGNAROK_PeriodBudgets`, `policy/limits/period_budgets.py`)
 
 Energy or emission limits over a period - a month (`period = YYYY-MM`), a year (`YYYY`) or any `start`/`end` range - on a carrier, a list of
 generators, or (emissions) every generator; sense `<=`, `>=` or `==`; the value is the period TOTAL (MWh or tCO2). The column contract and the
@@ -1574,15 +1574,15 @@ rule are in the module docstring; [project-file.md](./project-file.md) §3 lists
 * **Custom constraints under rolling**: `carrier_max_gen`, `carrier_min_gen` and `max_load_shed` become whole-run budgets too
   (`modules/constraints/hooks.py`). DSL lines keep a flat share per window.
 * **With a plan** (`RAGNAROK_ChainPaths`): the window follows the plan instead of the hour share
-  ([optimisation-chain.md](./optimisation-chain.md) §1.6, `backend/pypsa/chain/paths.py`). Storage plans are added by
-  `backend/app/run/chain/hooks.py`.
-* **Chain over investment periods**: LT applies the rows, and each single year gets its part (`modules/constraints/investment_periods.py`, [optimisation-chain.md](./optimisation-chain.md) step d).
+  ([optimisation-chain.md](./optimisation-chain.md) §1.6, `backend/structure/stages/chain/paths.py`). Storage plans are added by
+  `backend/structure/stages/chain/hooks.py`.
+* **Chain over investment periods**: LT applies the rows, and each single year gets its part (`policy/limits/investment_periods.py`, [optimisation-chain.md](./optimisation-chain.md) step d).
 * **Refused** (400): other pathway runs, stochastic, power-flow, contingency; a row that cannot be read.
 * **Cost of the build:** a year of daily budgets is thousands of rows. Each row holds only the snapshots of its period (`_budget_row`), is frozen to
   linopy's sparse form, and the run's index is read once per solve (`_Window`). Written over the whole year per row, 3,423 budgets took 243 s of a
   270 s full-year build; now 17 s. The LP is the same, and every budget keeps its own name and dual in `appliedConstraints`.
 
-Tests: `backend/tests/test_period_budgets.py` (hand-worked objective 5,264,000; aligned, misaligned and overlapping windows equal the single solve;
+Tests: `backend/tests/policy/test_period_budgets.py` (hand-worked objective 5,264,000; aligned, misaligned and overlapping windows equal the single solve;
 CO2 cap and `e_sum` tracked under rolling; emissions by month; malformed rows; the sparse rows equal the documented equation, in the LP and in the solution).
 
 ### 8.2 `apply_constraint_specs` — JSON spec wire format
@@ -1613,7 +1613,7 @@ Used when `scenario["constraintSpecs"]` is absent. Parses the text line by line;
 `#` starts a comment; blank lines are ignored. Bad lines fail the solve (HTTP 400).
 
 **Which DSL a run uses (precedence).** At submit time (`_resolve_payload_model`,
-`backend/app/run/options/guards.py`): `scenario.constraintSpecs` when the key is present (even
+`backend/run/queue/options/guards.py`): `scenario.constraintSpecs` when the key is present (even
 `[]`), else `scenario.customDsl` when present (even `""`), else the text of the model's
 `RAGNAROK_CustomDSL` sheet (first row, column `text`), which is copied into
 `scenario.customDsl` so the queued snapshot carries it. The browser always sends
@@ -1626,10 +1626,10 @@ window (`snapshotCount` wins, else `snapshotEnd - snapshotStart`), DSL text that
 parse, and an enabled `carrier_*` constraint whose carrier no generator uses. Each refuses
 the run with HTTP 400 and a sentence naming what to fix.
 
-**Scenario presets on the backend.** `backend/app/run/scenarios/presets.py` ports the
+**Scenario presets on the backend.** `backend/run/scenarios/presets.py` ports the
 browser's preset, carbon-library and DSL-sheet logic; `/api/scenarios/*` serves it and the
 MCP tools `list_scenarios`, `describe_scenario`, `submit_scenario`, `submit_scenarios` use
-it. `backend/app/run/options/reference.py` documents every run key (`/api/run-options`,
+it. `backend/run/queue/options/reference.py` documents every run key (`/api/run-options`,
 MCP `describe_run_options`). `backend/tests/fixtures/scenario_parity.json` is shared
 with the frontend's `backendParity.test.ts` so the two implementations stay equal.
 
@@ -1682,20 +1682,20 @@ cf(Solar) <= 0.4
 
 ## 9. Utilities
 
-### `backend/pypsa/utils/coerce.py`
+### `backend/app/utils/coerce.py`
 
 | Function | Signature | Description |
 |---|---|---|
 | `number` | `(value, default=0.0) -> float` | Safe float coercion. Returns `default` for `None`, `""`, NaN, Inf. `True` → 1.0, `False` → 0.0. |
 | `text` | `(value, default="") -> str` | Safe string coercion. Returns `default` for `None` or blank after strip. |
 
-### `backend/pypsa/utils/workbook.py`
+### `backend/app/utils/workbook.py`
 
 | Function | Signature | Description |
 |---|---|---|
 | `workbook_rows` | `(model, sheet) -> list[dict]` | Returns `model[sheet]` or `[]` if absent. Never returns `None`. |
 
-### `backend/pypsa/utils/series.py`
+### `backend/app/utils/series.py`
 
 | Function | Signature | Description |
 |---|---|---|
@@ -1704,9 +1704,9 @@ cf(Solar) <= 0.4
 
 ### `backend/pypsa/utils/annuity.py` (removed)
 
-Deleted: Ragnarok no longer annuitises anything. Use `capital_recovery_factor(rate, years)` of `backend/app/core/discounting` (equal to `pypsa.costs.annuity`; `annuity(r, inf) = r`) wherever a module needs an annuity of its own input.
+Deleted: Ragnarok no longer annuitises anything. Use `capital_recovery_factor(rate, years)` of `backend/app/discounting` (equal to `pypsa.costs.annuity`; `annuity(r, inf) = r`) wherever a module needs an annuity of its own input.
 
-### `backend/pypsa/constants.py`
+### `backend/run/engine/constants.py`
 
 | Function | Signature | Description |
 |---|---|---|
@@ -1714,10 +1714,10 @@ Deleted: Ragnarok no longer annuitises anything. Use `capital_recovery_factor(ra
 | `carrier_color` | `(network, carrier) -> str` | Prefers `network.carriers["color"]` when present and non-blank, falls back to `default_carrier_color`. |
 | `generator_color` | `(network, generator) -> str` | Prefers explicit `network.generators["color"]`, then delegates to `carrier_color`. |
 
-### `backend/pypsa/pypsa_schema.py`
+### `backend/run/engine/pypsa_schema.py`
 
 Schema accessors over the runtime schema. `load_pypsa_schema()` calls
-`backend/pypsa/pypsa_schema_builder.build_pypsa_schema()`, which reads the installed PyPSA,
+`backend/run/engine/pypsa_schema_builder.build_pypsa_schema()`, which reads the installed PyPSA,
 and is cached with `lru_cache(maxsize=1)`. The frontend gets the same schema from
 `GET /api/config`, so a PyPSA upgrade changes both sides without code changes.
 `network_import_policy.json` is the one curated file.
@@ -1742,7 +1742,7 @@ and is cached with `lru_cache(maxsize=1)`. The frontend gets the same schema fro
 
 ### `backend/config/system_defaults.json`
 
-Read and cached by `load_system_defaults()` in `backend/app/core/settings/config.py`
+Read and cached by `load_system_defaults()` in `backend/app/project_settings/config.py`
 (`lru_cache(maxsize=None)`). Loaded once per process.
 
 | Section | Key | Default | Description |
@@ -1765,7 +1765,7 @@ The `simulation` keys reach the frontend as `simulation_defaults`
 `backend/env_file.py` - from `backend/__init__.py`, which Python runs before any package below it,
 before any setting is read. A variable already in the process environment wins.
 Every `RAGNAROK_*` / `CLIMATERISK_*` variable the code reads is listed in
-`.env.example` (enforced by `backend/tests/test_env_file.py`). `RAGNAROK_PORT`
+`.env.example` (enforced by `backend/tests/app/test_env_file.py`). `RAGNAROK_PORT`
 and `RAGNAROK_PLUGINS_ENV` are read by the launcher scripts only.
 
 ### FastAPI app settings
@@ -1796,7 +1796,7 @@ raising.
 
 ### 11.1 `model_store.py` — storage facade
 
-Files of 11.1 to 11.4 are in `backend/app/core/session/`.
+Files of 11.1 to 11.4 are in `backend/app/session/`.
 
 All app code (routes, run/queue, plugins) imports `model_store`, never a
 concrete store. The engine is selected once at import time from the
@@ -1923,9 +1923,9 @@ browser only receives what it draws.
 
 ### 11.5 Session routes — `/api/session/*`
 
-The model, its sheets and its series are in `core/session/routes.py`. Other features own the rest of the addresses: saved settings
-`core/settings/routes_project.py`, run settings `core/settings/routes_run_settings.py`, snapshot retarget `model/temporal/routes_snapshots.py`, the
-forecasts `model/demand_forecast/routes.py` and `routes_ev.py`, fragment merge `model/workbook/routes.py`.
+The model, its sheets and its series are in `app/session/routes.py`. Other features own the rest of the addresses: saved settings
+`settings/routes_project.py`, run settings `run/scenarios/routes_run_settings.py`, snapshot retarget `model/time/routes_snapshots.py`, the
+forecasts `demand/forecast/routes.py` and `routes_ev.py`, fragment merge `app/session/routes_fragment.py`.
 
 | Method | Path | Body / Params | Returns |
 |---|---|---|---|
@@ -1952,7 +1952,7 @@ Backend plugins write into the same session via their own router (see
 
 ## 11.7 `limits.py` — the user's limits
 
-File: `backend/app/core/settings/limits.py`.
+File: `backend/app/project_settings/limits.py`.
 
 How much work one request or study may do is the user's setting (**Settings > Limits**), never a number in the code.
 Every limit starts blank, and blank means no limit. The values are the `limits` object of the Settings object in
@@ -1966,9 +1966,9 @@ setting in the refusal or in the note.
 | Setting | Place | Over the limit |
 |---|---|---|
 | `limitSitingCandidates` | `POST /api/siting/weather` | cuts `gridPoints` to this many with a note; without a grid, 422 above it |
-| `limitEssSteps` | `studies/company/ess.py` | sweeps this many sizes, note in `essBusinessCase.notes` |
-| `limitBidSteps` | `studies/market_studies/optimal_bid.py` | sweeps this many markups, note in `optimalBid.notes` |
-| `limitFinanceYears` | `studies/company/finance.py` | cash flows stop there, note in `companyFinance.notes`. An infinite or missing lifetime still counts as 25 years |
+| `limitEssSteps` | `analysis/company/ess.py` | sweeps this many sizes, note in `essBusinessCase.notes` |
+| `limitBidSteps` | `analysis/bidding/optimal_bid.py` | sweeps this many markups, note in `optimalBid.notes` |
+| `limitFinanceYears` | `analysis/company/finance.py` | cash flows stop there, note in `companyFinance.notes`. An infinite or missing lifetime still counts as 25 years |
 | `limitCompareRuns` | `GET /api/results/compare` | 400 |
 | `limitDemandYears` | `GET /api/demand-db/slice` | 400 |
 | `limitDatasetSites` | `POST /api/screening/validate`, `/datasets` | not valid / 422 |
@@ -1976,12 +1976,12 @@ setting in the refusal or in the note.
 | `limitStructureSites` | `POST /api/screening/regions/structure` | 422 |
 | `limitLagHours` | `POST /api/screening/lagged` `maxLagHours` | 422 |
 | `limitMatrixBranches` | `POST /api/analysis/network` | the matrix is `{omitted: reason}`; `maxBranches` in the request wins |
-| `limitMgaCarriers` | `pypsa/results/mga.py`, two solves per carrier | explores this many, the rest are in `nearOptimal.droppedCarriers` |
+| `limitMgaCarriers` | `run/engine/results/mga.py`, two solves per carrier | explores this many, the rest are in `nearOptimal.droppedCarriers` |
 | `limitResultRows` | `lmpDecomposition.lines`, `adequacy.worstPeriods`, fuel-cost notes and `GET /api/fuel-costs/inputs`, sheet statistics (`top`), supply-chain sectors | shorter list; said in `note` / `notes` / `truncated` / `topLimit` / `detail` |
 | `limitStatisticsTimes` | `POST /api/statistics/query` with `aggregateTime: false` | averaged into this many steps, said in `notes` |
 | `limitChartSeries` | the screen's charts (LMP by bus, transition risk, input analyser, screening profiles and lags) | the chart says how many it leaves out |
 | `limitUploadMb` | screening dataset, Siting potential, plugin zip, plugin data file, module zip | 413 |
-| `limitRunFileMb` | stored-run cards that load the whole run (`_bundle` in `results/stored_run/stored_run.py`) | 413. Blank on a server with little memory can run it out of memory (a 2.7 GB run on 8 GB did) |
+| `limitRunFileMb` | stored-run cards that load the whole run (`_bundle` in `results/analytics/stored_run/stored_run.py`) | 413. Blank on a server with little memory can run it out of memory (a 2.7 GB run on 8 GB did) |
 | `limitJournalEntries`, `limitJournalMb` | `journal.py` after each edit | the oldest entries, or their undo copies, are removed; `notes` of `GET /api/session/journal`. Blank keeps everything, so the undo copies grow on disk |
 | `limitUndoSteps` | the screen's Undo button | the oldest steps are forgotten |
 
@@ -1998,14 +1998,14 @@ Three pieces that exist so a mutation can come from something other than a human
 a keyboard and still be accountable. An agent driving the model is only acceptable if
 every edit is attributable, inspectable and reversible.
 
-### `core/events/actor_context.py`
+### `app/events/actor_context.py`
 
 `ActorContextMiddleware` stamps each request with who is editing — `user` (a browser
 with no actor header), `mcp` (a tool call over the MCP server) or `agent`. The value
 rides in a context var, so the journal can record it without every endpoint having to
 pass it down.
 
-### `core/journal/journal.py` + `core/journal/routes.py`
+### `app/journal/journal.py` + `app/journal/routes.py`
 
 `wrap_model_store()` wraps the **store facade** (not the endpoints), so every session
 mutation is journalled wherever it originates — a browser edit, an importer, an MCP
@@ -2025,7 +2025,7 @@ state. Tests must not write there: `conftest.py` has an autouse fixture pointing
 `RAGNAROK_JOURNAL_DIR` at the test's tmp dir, because the journal wraps the facade at
 app import and would otherwise append to the repo from any test that touches a session.
 
-### `core/events/events_bus.py` + `core/events/routes.py`
+### `app/events/events_bus.py` + `app/events/routes.py`
 
 An SSE stream (`GET /api/events`) carrying `session.version` events, so a client sees
 an out-of-band change without polling — which is what a second actor editing the same
@@ -2039,13 +2039,13 @@ share (server object, confirm guard, file paths), and `backend/mcp/client.py`
 reaches the app purely over HTTP (`RAGNAROK_API_BASE`) — nothing in the tool surface
 requires being in-process, so an external IDE can drive the same contract the GUI uses.
 Coverage is the point: a capability reachable in the GUI but not as a tool is a gap, and
-`backend/tests/test_mcp_server.py` is where that is held.
+`backend/tests/mcp/test_mcp_server.py` is where that is held.
 
 ## 12. Run store (History)
 
 ### 12.1 `run_store.py`
 
-File: `backend/app/run/store/run_store.py`.
+File: `backend/results/history/run_store.py`.
 
 Every successful solve is persisted automatically: the solve worker hands the
 finished bundle (`{model, scenario, options, result}`) to `store_run`, which
@@ -2095,7 +2095,7 @@ propagates into the solve.
 
 ### 12.2 Run and export endpoints
 
-These live in `backend/app/run/store/routes.py`; the export jobs are in `export_jobs.py` beside it.
+These live in `backend/results/history/routes.py`; the export jobs are in `export_jobs.py` beside it.
 
 | Method | Path | Description |
 |---|---|---|
@@ -2134,7 +2134,7 @@ screen's `/api/status` poll).
 
 ## 13. Project workbook
 
-**Module:** `backend/app/model/project_file/workbook.py` — lossless, round-trippable
+**Module:** `backend/model/files/project_file/workbook.py` — lossless, round-trippable
 project xlsx read/write. It produces the **exact layout** the frontend's
 `buildProjectWorkbook` / `parseProjectWorkbook` use, so server- and
 client-written workbooks are interchangeable. The input/output column
@@ -2172,8 +2172,8 @@ implementations cannot drift apart.
 
 ## 14. External-data importers — `/api/import/*`
 
-**Module:** `backend/app/model/importers/routes.py`; importer implementations live
-in `backend/app/model/importers/`. The Data view's three-pane shell routes through
+**Module:** `backend/tools/data/routes.py`; importer implementations live
+in `backend/tools/data/`. The Data view's three-pane shell routes through
 these endpoints: the browser sends only a filter blob (plus any
 bring-your-own-key secrets); fetch and convert run on the backend.
 
@@ -2189,7 +2189,7 @@ bring-your-own-key secrets); fetch and convert run on the backend.
 | `DELETE` | `/api/import/secrets/{name}` | Remove a server-recorded key |
 
 (`POST /api/import/netcdf` / `/api/import/hdf5` share the prefix but are the
-binary format converters in `model/pypsa_io/routes.py` — see [Section 2.2](#22-endpoints).)
+binary format converters in `model/files/pypsa_io/routes.py` — see [Section 2.2](#22-endpoints).)
 
 **`POST /run`** body: `{dataset_ids, country_iso, filters, convert_options?,
 secrets?}` (`database_id` is the back-compat single-dataset form). The
@@ -2234,10 +2234,10 @@ v1.5 is imported as before, and the KOR/2023 starter pack is pinned to it.
 ### 14.1 Demand database — `/api/demand-db/*` (D2)
 
 A Ragnarok-owned, offline snapshot of historical hourly load, so users pull demand without
-per-user API calls or keys. Code: `backend/app/model/importers/demand_store/` (catalogue, parsers, store,
+per-user API calls or keys. Code: `backend/tools/data/demand_store/` (catalogue, parsers, store,
 refresh CLI), the Data-view importer `model/importers/databases/demand_db/` (dataset id `demand_db`,
-category demand), the router `model/importers/routes_demand_db.py`, and the MCP tools in
-`backend/mcp/tools/model/importers.py` (`list_demand_db`, `get_demand_db_slice`, gated
+category demand), the router `tools/data/routes_demand_db.py`, and the MCP tools in
+`backend/mcp/tools/tools/importers.py` (`list_demand_db`, `get_demand_db_slice`, gated
 `import_demand_db`; see [bifrost-agent.md](./bifrost-agent.md) §2.7).
 
 | Method | Path | Description |
@@ -2264,10 +2264,10 @@ year bounds come from the manifest on every request, so a refresh needs no resta
 **Refresh.**
 
 ```bash
-python -m backend.app.model.importers.demand_store.refresh --countries DE FR GB --sources opsd
-python -m backend.app.model.importers.demand_store.refresh --countries ERCO PJM CISO --sources eia930 --years 2023
-python -m backend.app.model.importers.demand_store.refresh --countries DEU FRA --years 2021-2023 --sources entsoe   # needs a token
-python -m backend.app.model.importers.demand_store.refresh --dry-run        # print the plan, touch nothing
+python -m backend.tools.data.demand_store.refresh --countries DE FR GB --sources opsd
+python -m backend.tools.data.demand_store.refresh --countries ERCO PJM CISO --sources eia930 --years 2023
+python -m backend.tools.data.demand_store.refresh --countries DEU FRA --years 2021-2023 --sources entsoe   # needs a token
+python -m backend.tools.data.demand_store.refresh --dry-run        # print the plan, touch nothing
 ```
 
 `--countries` takes area codes (`DE`, `GB_GBN`, `ERCO`) or country codes (`DEU`, `GB` expands to
@@ -2299,16 +2299,16 @@ more than 20 % of a slice is rejected the write fails as schema drift. Re-runs a
 (identical content: no file change, `retrieved_at` kept); a revised upstream figure replaces the
 stored one and is counted under `changed` in `refresh_log.jsonl`.
 
-Tests: `backend/tests/test_demand_db.py` (fixtures in `backend/tests/fixtures/demand_db/`, no
+Tests: `backend/tests/tools/test_demand_db.py` (fixtures in `backend/tests/fixtures/demand_db/`, no
 network). The live OPSD check is marked `integration`: `RAGNAROK_INTEGRATION=1 pytest -m integration`.
 
 ### 14.2 Screening — `/api/screening/*`
 
 A statistical pre-screen of solar and wind sites, and of the regions they sit in, on uploaded historical
 series. It only analyses; chosen sites go to Siting (§14.3). A part of the module Siting
-(frontend `src/features/risk/siting/screening/`). Code: `backend/app/risk/siting/screening/` (`datasets.py` parse / validate / store,
-`correlation.py` the statistics), router `backend/app/risk/siting/screening/routes.py`, MCP tools
-`backend/mcp/tools/risk/siting_screening.py` (names keep the `siting_` prefix; see [bifrost-agent.md](./bifrost-agent.md)).
+(frontend `src/renewables/siting/screening/`). Code: `backend/renewables/siting/screening/` (`datasets.py` parse / validate / store,
+`correlation.py` the statistics), router `backend/renewables/siting/screening/routes.py`, MCP tools
+`backend/mcp/tools/renewables/siting_screening.py` (names keep the `siting_` prefix; see [bifrost-agent.md](./bifrost-agent.md)).
 
 **Dataset store.** A dataset is not model sheets. It lives per session under
 `<data root>/screening_datasets/<session id>/<dataset id>/` as `series.parquet` (UTC timestamp index x site
@@ -2405,7 +2405,7 @@ level, region upload, old-folder migration), `test_mcp_screening.py`.
 ### 14.3 Siting — `/api/siting/*`
 
 A renewable potential from the user's file is shared among the buses, cut into plants and added to the model. Equations: [ALGORITHM.md](ALGORITHM.md#renewable-potential-shared-among-buses).
-Code: `backend/app/risk/siting/`: `files.py` finds the layers in the uploaded files, `potential.py` reads a table or map (pandas; geopandas, pyogrio and pyproj) and reports each row that cannot be used, `raster.py` shares a raster cell by cell in windows (rasterio), `share.py` and `sphere.py` share it, `availability.py`
+Code: `backend/renewables/siting/`: `files.py` finds the layers in the uploaded files, `potential.py` reads a table or map (pandas; geopandas, pyogrio and pyproj) and reports each row that cannot be used, `raster.py` shares a raster cell by cell in windows (rasterio), `share.py` and `sphere.py` share it, `availability.py`
 puts hourly series on the snapshots, `weather.py` fills missing ones on request, `mix_plan.py` reads totals, load and standing plants for the best mix and `mix.py` solves it, `cut.py` cuts, `sheets.py` and `tables.py` read the model and uploaded tables, `plan.py` holds the user's choices (`Plan`) and joins the steps (`compute`), `entry.py` writes and removes the rows,
 `hooks.py` holds the potential over the building years, `store.py` keeps the files.
 
@@ -2436,8 +2436,8 @@ Tests: `test_siting_files.py` (every file type, coordinate systems, rasters agai
 
 ## 15. Boot config — `/api/config`
 
-**Module:** `backend/app/core/settings/routes.py`, an isolated wrapper around
-`backend/app/core/settings/config_provider.py`. The bundle is dynamic — the PyPSA schema and
+**Module:** `backend/settings/routes.py`, an isolated wrapper around
+`backend/app/project_settings/config_provider.py`. The bundle is dynamic — the PyPSA schema and
 standard types are computed live from the installed package, capabilities come
 from the live backend registry — and memoised for the life of the process.
 
@@ -2464,7 +2464,7 @@ from the live backend registry — and memoised for the life of the process.
 
 A **tab-module** is a whole Ragnarok tab (see [module.md](./module.md)); a
 **plugin** (`/api/plugins/*`) is a small extension. Third-party modules are
-stored on the server by `app/core/extensions/tab_modules.py`:
+stored on the server by `plugins/tab_modules.py`:
 
 ```
 backend/data/modules/<id>/tabmodule.json   manifest (id, label, hint, description, order, entry)

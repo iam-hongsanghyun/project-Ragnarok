@@ -47,7 +47,7 @@ M1–M5 done (2026-12-22): backend, API, MCP tools and screens are arranged in t
 
 M2–M4 only one session at a time.
 
-Two old paths stay after the move: `backend/app/run_store.py` (example plugins) and `backend/app/sqlite_store.py` (`ragnarok_writer.py` of the `oep` repository uses `build_file`). `oep` calls it without PyPSA, putting in fake modules for `backend.pypsa.pypsa_schema` and `backend.pypsa.network.cost_basis`, so check in 2.10 that it still loads in this way.
+Two old paths stay after the move: `backend/app/run_store.py` (example plugins) and `backend/app/sqlite_store.py` (`ragnarok_writer.py` of the `oep` repository uses `build_file`). `oep` calls it without PyPSA, putting in fake modules for `backend.run.engine.pypsa_schema` and `backend.run.engine.network.cost_basis`, so check in 2.10 that it still loads in this way.
 
 **F flexibility framework** (built inside the demand module).
 
@@ -183,7 +183,7 @@ Seen in this run (not defects):
 
 ## 6. Findings from the check on model S
 
-Compared with the answer of solving the whole in one go (`backend/tests/test_chain_model_s.py`, about 6 minutes).
+Compared with the answer of solving the whole in one go (`backend/tests/structure/test_chain_model_s.py`, about 6 minutes).
 
 | Stage | Result |
 |---|---|

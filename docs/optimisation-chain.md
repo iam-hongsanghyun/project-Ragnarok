@@ -106,7 +106,7 @@ $$ P_i = \hat P_i \quad \forall i \in \text{extendable} $$
 ASCII: `P[i] = P_hat[i]` for every extendable asset i.
 
 - $\hat P_i$ is `p_nom_opt`, `s_nom_opt` or `e_nom_opt`, at full precision.
-- The mechanism exists: `apply_model_overrides` (`backend/app/run/scenarios/overrides.py`). It skips an unknown row without
+- The mechanism exists: `apply_model_overrides` (`backend/run/scenarios/overrides.py`). It skips an unknown row without
   a word, so the chain must first check that every name exists.
 - Investment-only global constraints (`tech_capacity_expansion_limit`, `transmission_expansion_cost_limit`,
   `transmission_volume_expansion_limit`) have no variables left. The chain drops them from MT and ST and says so.
@@ -447,7 +447,7 @@ ASCII: `T_chain = T_LT + T_PASA + T_MT + ceil(K/c) * T_ST(c)`.
 
 ### 1.10 Operating reserves
 
-With the reserve option on (`reserveConfig`, `backend/app/modules/reserves/`), LT, MT and every window of ST hold the reserve inside the solve, also in each
+With the reserve option on (`reserveConfig`, `backend/market/reserves/`), LT, MT and every window of ST hold the reserve inside the solve, also in each
 year of a pathway. A share of load is taken from the mean load of the time step, so LT and MT do not see the requirement of a short peak. A unit in
 maintenance, on outage, switched off or outside its lifetime holds nothing; on average loss (LT, MT) it holds what is left of it. Each result has the
 requirement, the reserve held and its price per MW and hour. A reserve that cannot be added stops the stage with the reason; a stage is never solved
@@ -589,13 +589,13 @@ When a maintenance or adequacy rule is active, the gap also contains the cost of
 
 ### 3.1 Where it lives: an extension of the PyPSA layer
 
-The chain is built in `backend/pypsa/`, on PyPSA's own objects. It is not a second engine beside it.
+The chain is built in `backend/run/engine/`, on PyPSA's own objects. It is not a second engine beside it.
 
 | Layer | What is there | Knows about |
 |---|---|---|
-| `backend/pypsa/chain/` *(new)* | one function per stage, the hand-offs, the path rule, and `optimize_chain(n, definition)` | `pypsa.Network` only |
-| `backend/pypsa/reliability.py` *(new)* | the number work that PASA needs, moved from `backend/app/studies/adequacy/`: `sample_outage_masks`, `place_maintenance`, `storage_dispatch`, `compute_adequacy`. The study modules import it from there | arrays and `pypsa.Network` |
-| `backend/app/run/chain/` *(new)* | the definition and its check, templates, queue, stored runs, report, HTTP | the app |
+| `backend/structure/stages/chain/` *(new)* | one function per stage, the hand-offs, the path rule, and `optimize_chain(n, definition)` | `pypsa.Network` only |
+| `backend/pypsa/reliability.py` *(new)* | the number work that PASA needs, moved from `backend/analysis/reliability/`: `sample_outage_masks`, `place_maintenance`, `storage_dispatch`, `compute_adequacy`. The study modules import it from there | arrays and `pypsa.Network` |
+| `backend/structure/stages/chain/` *(new)* | the definition and its check, templates, queue, stored runs, report, HTTP | the app |
 
 - Every solve is PyPSA's own call: `n.optimize(...)`, with the path rule in `extra_functionality`, `n.cluster.temporal`
   for blocks, `p_max_pu` for outages. There is no new solver interface and no changed PyPSA source.
@@ -646,7 +646,7 @@ structure that can be edited.
 | Stages | `invest`, `adequacy`, `dispatch`, `rolling`. LT and PASA can be left out. The order in `stages` is the running order | Another order than LT, PASA, MT, ST; two stages of one kind; a chain without MT or ST. The check refuses them at the card |
 | Settings of a stage | Every chain setting it uses, by its key: LT `ltStepHours`, `ltCommitment`; PASA the settings of placement and of the reliability target; MT `stepHours`, `commitment`, `minStorageHours`, `inflowScenarios`, `cascadePlans` and the settings `sddp...`; ST its windows and the settings of forced outages. The stage's own value goes over the module's, and one left out is the module's | Unit commitment and time step of ST: they are those of the run |
 | Links | `yearly_limits` and `storage_level` from MT to ST, with `target` (`band`), `hard`, `price`. `capacities` and `maintenance` are filled in and always `fixed` | `at_least`; `outages`, `firm_capacity` and `storage_start` as links. The first two are the settings `outages` (ST) and `adequacyLoop` (PASA) |
-| Templates | `backend/app/run/chain/templates.py`: four choices of stages times four levels | Own templates under a name |
+| Templates | `backend/structure/stages/chain/templates.py`: four choices of stages times four levels | Own templates under a name |
 
 The rest of this section is the whole design; where it differs, the table above says what works today.
 
@@ -837,7 +837,7 @@ how the chain behaves.
 | One run only | `options.chainConfig` *(new)* replaces the project's chain for that submit, as `options.controlSwitches` does |
 | `RAGNAROK_RunSettings` | two rows, `chain` (true/false) and `chainName`. The structure itself travels in `RAGNAROK_AppState` |
 
-This is how the Control Panel module works today (`ragnarok:control-panel:rules`, `backend/app/modules/control_panel/`), and the
+This is how the Control Panel module works today (`ragnarok:control-panel:rules`, `backend/policy/constraints/control_panel/`), and the
 chain module copies that pattern.
 
 ### 3.4 Running one stage again
@@ -867,9 +867,9 @@ button per period that shows its runs, and one capacity column per period. *Chec
 
 The whole design:
 
-A first-party module with the id `Chain` *(new)*, built like the Control Panel: `src/features/run/chain/manifest.tsx` and
-`ChainView.tsx`, an entry in `shell/tabs/registry.ts`, `shell/tabs/types.ts`, `config/app_config.json` and `App.tsx`, and the
-id in `shell/tabs/registry.test.ts` and `backend/app/core/extensions/tab_modules.py`.
+A first-party module with the id `Chain` *(new)*, built like the Control Panel: `src/structure/stages/chain/manifest.tsx` and
+`ChainView.tsx`, an entry in `app/shell/tabs/registry.ts`, `app/shell/tabs/types.ts`, `app/config/app_config.json` and `App.tsx`, and the
+id in `app/shell/tabs/registry.test.ts` and `backend/plugins/tab_modules.py`.
 
 | Area | What it shows |
 |---|---|
@@ -911,7 +911,7 @@ Existing tools carry the rest: `describe_run_options(key="options.chainConfig")`
 `get_study_result(study="chain")`, `compare_runs`. Recipe for the tool catalogue: `get_chain_definition ->
 preview_chain -> set_chain_definition(confirm=true) -> submit_chain(confirm=true) -> get_chain_run`.
 
-`backend/tests/test_mcp_coverage.py` already fails when an endpoint, run option or study has no tool. So MCP support
+`backend/tests/mcp/test_mcp_coverage.py` already fails when an endpoint, run option or study has no tool. So MCP support
 ships in the same step as each feature.
 
 ---
@@ -923,14 +923,14 @@ ships in the same step as each feature.
 | Need | Exists | Missing |
 |---|---|---|
 | Windows with look-ahead | `optimize_windows` (both kinds, stops at a failed window; step 0) | a replaceable solve per window (§6) |
-| Limits tracked across windows | `period_budgets.window_rhs`, `carry_whole_run_limits`; following a path: `chain/paths.py` (step a1) | - |
-| Storage target at a window's end | `terminal_soc_hook`, last window only; every window from a path: `chain/paths.py` (step a1) | - |
+| Limits tracked across windows | `period_budgets.window_rhs`, `carry_whole_run_limits`; following a path: `structure/stages/chain/paths.py` (step a1) | - |
+| Storage target at a window's end | `terminal_soc_hook`, last window only; every window from a path: `structure/stages/chain/paths.py` (step a1) | - |
 | Coarse time steps | `network_ops.temporal_cluster` | a call inside a run; today it rewrites the workbook |
 | Fixed capacities | `run_two_stage`, `apply_model_overrides` | from one run to another, with different time steps |
 | Maintenance | PyPSA `maintainable`; `place_maintenance` | per-unit data in the rule, and a schedule that reaches the dispatch (§1.8) |
 | Forced outages | `sample_outage_masks`, for LOLE only | samples in the dispatch, unit sizes, links, ramp handling (§1.9) |
 | Adequacy | outage sampling, ELCC, convergence | running without an LP, feedback to LT |
-| Multi-year | `pathway.py`; one year as a single-year model: `chain/periods.py` (step d) | the PASA loop over several periods |
+| Multi-year | `pathway.py`; one year as a single-year model: `structure/stages/chain/periods.py` (step d) | the PASA loop over several periods |
 | Linked runs | queue, run store, scenarios | a chain tag, waiting items, coordinator |
 
 `run_two_stage` is the nearest thing to a chain today. Both its stages use the same hourly snapshots in one process.
@@ -943,7 +943,7 @@ Points 4, 5, 7 and 8 are **fixed in step 0**. They were reproduced first, and th
 were read in the code and stay open.
 
 **1. A yearly limit under rolling is kept, but badly spread.** The limit itself is safe:
-`carry_whole_run_limits` (`backend/app/modules/constraints/period_budgets.py:268`) tracks CO2 caps and energy sums over the
+`carry_whole_run_limits` (`backend/policy/limits/period_budgets.py:268`) tracks CO2 caps and energy sums over the
 windows. But each window's share is what is left, times its share of the remaining *hours*
 (`period_budgets.py:390`). A winter-peaking system gets no more budget in January than in May.
 
@@ -989,11 +989,11 @@ The result holds only unit, start and weeks, for display (`convergence.py:578`).
 
 **7. Outage rates per unit were dropped. Fixed.** The network build keeps PyPSA's own columns only, so
 `forced_outage_rate` and `mean_time_to_repair` never reached the adequacy studies, and every unit got the global rate.
-`unit_outage_rates` (`backend/app/studies/adequacy/outage_rates.py`) now reads them from the sheet for all three studies. A stated
+`unit_outage_rates` (`backend/app/outages/outage_rates.py`) now reads them from the sheet for all three studies. A stated
 0 means "never fails". A value that cannot be a rate is named in the run notes.
 
 **8. A failed window did not stop a rolling run. Fixed.** Both loops logged a warning and went on from a storage level
-that was never solved. `optimize_windows` (`backend/pypsa/rolling.py`) now stops there, keeps the earlier windows, and
+that was never solved. `optimize_windows` (`backend/run/engine/rolling.py`) now stops there, keeps the earlier windows, and
 names the failed one. If the first window fails, the run is an error.
 
 **9. Nothing links runs.** Sizing with one run and dispatching with another means copying capacities by hand.
@@ -1042,7 +1042,7 @@ state is at its starting value.
 
 | | |
 |---|---|
-| Files | `backend/pypsa/rolling.py`, `backend/pypsa/results/__init__.py`, `backend/app/studies/adequacy/{outage_rates,outage_mc,elcc,convergence,hooks}.py` |
+| Files | `backend/run/engine/rolling.py`, `backend/run/engine/results/__init__.py`, `backend/analysis/reliability/{outage_rates,outage_mc,elcc,convergence,hooks}.py` |
 | Work | Points 4, 5, 7 and 8 of §4.2 |
 | Tests | `test_rolling_horizon.py`, `test_outage_rates.py`. The window loop gives the same result as PyPSA's own on a model with ramps and storage |
 
@@ -1050,7 +1050,7 @@ state is at its starting value.
 
 | | |
 |---|---|
-| Files | `backend/pypsa/chain/paths.py` (the rule), `backend/pypsa/chain/handoff.py` (a plan from a solved network), `backend/app/run/chain/hooks.py` (storage plans, run notes), `modules/constraints/period_budgets.py` (a budget with a plan follows it), `modules/constraints/hooks.py` (plain energy caps become budgets) |
+| Files | `backend/structure/stages/chain/paths.py` (the rule), `backend/structure/stages/chain/handoff.py` (a plan from a solved network), `backend/structure/stages/chain/hooks.py` (storage plans, run notes), `policy/limits/period_budgets.py` (a budget with a plan follows it), `modules/constraints/hooks.py` (plain energy caps become budgets) |
 | Work | Sheet `RAGNAROK_ChainPaths`: `kind`, `name`, `time`, `value`, `unit`, `price`, and optional `method` and `band`, which are one per name. Linear in between. `stages.py` moves to step a2, where the first stage is needed |
 | Tests | `test_chain_paths.py`: models A and B exact for all three methods, a price where `price` drifts and `target` holds, a straight path gives today's result, model S on its own full-solve plan |
 | MCP | The sheet through `edit_sheet`; its columns in `describe_project_file` (`docs/project-file.md` §8) |
@@ -1061,7 +1061,7 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 
 | | |
 |---|---|
-| Files | `backend/app/run/chain/stages.py`, `backend/pypsa/chain/handoff.py`, `modules/constraints/hooks.py` (an MT run knows its limits by the names a rolling run uses), `run/chain/routes.py`, `backend/mcp/tools/run/chain.py`, `src/features/run/chain/` |
+| Files | `backend/structure/stages/chain/stages.py`, `backend/structure/stages/chain/handoff.py`, `modules/constraints/hooks.py` (an MT run knows its limits by the names a rolling run uses), `structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/features/run/chain/` |
 | Work | An ordinary run with `options.chainStage`: coarse blocks (`stepHours`), commitment off or relaxed, capacities fixed. It stores its plans; *Apply* writes them to `RAGNAROK_ChainPaths` |
 | Points | One per day. A plan that turns in the middle of a day is therefore rounded off |
 | Ramps | $\rho' = \min(1, k\rho)$ for blocks $k$ times as long. ASCII: `ramp = min(1, k*ramp)`. Looser than the truth, so no possible plan is lost |
@@ -1073,7 +1073,7 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 
 | | |
 |---|---|
-| Files | `backend/app/run/chain/definition.py` (schema and check), `backend/app/run/chain/runner.py` (MT, then ST), `backend/app/run/queue/worker.py` (one branch in `_solve_worker`), `backend/app/run/progress/solve_progress.py` (`part`), `run/chain/routes.py`, `backend/mcp/tools/run/chain.py`, `src/features/run/chain/` |
+| Files | `backend/structure/stages/chain/definition.py` (schema and check), `backend/structure/stages/chain/runner.py` (MT, then ST), `backend/run/queue/worker.py` (one branch in `_solve_worker`), `backend/run/queue/progress/solve_progress.py` (`part`), `structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/features/run/chain/` |
 | Work | One queue item with `options.chainRun`, and both solves in its one worker process. So cancel, restart and rerun work as for any run, and no status `waiting` is needed yet. Several ST runs side by side (step c2) will need separate items |
 | Definition | `_app_state` key `ragnarok:chain:definition`: one `dispatch` and one `rolling` stage, links for `yearly_limits` and `storage_level`. ST settings are `window` (`hours`, `month`), `windowHours`, `overlapHours`, `lookaheadDays`, the fields of the run's own rolling settings; blank = those settings. MT settings stay in `ragnarok:chain:settings`. No number is stated twice |
 | Plans | In the ST run's copy of the model. The project's sheet does not change |
@@ -1084,7 +1084,7 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 
 | | |
 |---|---|
-| Files | `backend/app/run/chain/report.py`, `runner.py` (`st_only`), `run/chain/hooks.py` (`chainFollow`), `backend/app/run/store/run_store.py` (`chain` in the History entry), `run/chain/routes.py`, `backend/mcp/tools/run/chain.py`, `src/features/run/chain/` |
+| Files | `backend/structure/stages/chain/report.py`, `runner.py` (`st_only`), `structure/stages/chain/hooks.py` (`chainFollow`), `backend/results/history/run_store.py` (`chain` in the History entry), `structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/features/run/chain/` |
 | Report | Made from the two stored runs when it is read, so a changed threshold acts at once: cost, shed load, emissions, price, the gap $100 (C_{ST} - C_{MT}) / \lvert C_{MT} \rvert$, and per plan the largest distance on each side. ASCII: `gap = 100*(C_ST - C_MT)/abs(C_MT)`. It is an estimate, never called a bound (§2.3) |
 | Warnings | Shed load that MT did not have; gap above `gapWarnPct`; distance above `planWarnPct`, as a share of the plan's largest value. Both are in `ragnarok:chain:settings` and start at 2 % |
 | ST again | Stored model and options of the ST run, plans of its MT run, new methods, bands and windows. The plans of the project's sheet that MT's replaced come back first, so a method set in one rerun does not stay for the next |
@@ -1099,7 +1099,7 @@ built.
 
 | | |
 |---|---|
-| Files | `backend/pypsa/chain/stages.py` (`optimize_chain`). `backend/app/run/chain/definition.py` (schema, tables of kinds and methods, the check), `backend/app/run/chain/templates.py`, `backend/app/run/chain/coordinator.py`, `backend/app/run/chain/report.py`, `run/chain/routes.py`, `backend/mcp/tools/run/chain.py` *(all new)*. `run/queue/` (chain item with child entries, status `waiting`), `run_store.py` (tag), the two `RAGNAROK_RunSettings` rows, `run/options/reference.py`, Queue and History (one item per chain) |
+| Files | `backend/pypsa/chain/stages.py` (`optimize_chain`). `backend/structure/stages/chain/definition.py` (schema, tables of kinds and methods, the check), `backend/structure/stages/chain/templates.py`, `backend/app/run/chain/coordinator.py`, `backend/structure/stages/chain/report.py`, `structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py` *(all new)*. `run/queue/` (chain item with child entries, status `waiting`), `run_store.py` (tag), the two `RAGNAROK_RunSettings` rows, `run/queue/options/reference.py`, Queue and History (one item per chain) |
 | Work | Read paths and prices from the solved MT network in a `study` hook. Build the ST model in the worker. Report the gap |
 | Tests | One test per row of the check table in §3.3. Every template passes the check. A kind that is not built yet is refused as such. Dual signs against a hand-made case. Model A through the whole chain. Restart of the server between MT and ST. Renaming and deleting the MT run. ST re-run alone gives the same cost. `optimize_chain` and the queued chain give the same cost. A project keeps its chains after save and open |
 | Check | S: true gap and reported gap, at MT steps of 1, 3 and 6 h. Measured below |
@@ -1126,7 +1126,7 @@ The plan of the step was:
 
 | | |
 |---|---|
-| Files | `src/features/run/chain/` *(new)*, `shell/tabs/registry.ts`, `shell/tabs/types.ts`, `config/app_config.json`, `App.tsx`, `features/run/chain/api.ts` *(new)*, `docs/module.md` |
+| Files | `src/features/run/chain/` *(new)*, `app/shell/tabs/registry.ts`, `app/shell/tabs/types.ts`, `app/config/app_config.json`, `App.tsx`, `structure/stages/chain/api.ts` *(new)*, `docs/module.md` |
 | Work | §3.5. The kinds and methods come from `GET /api/chain`, so later steps appear in the tab without new screens |
 | Tests | Template to structure and back without change. Errors shown at the right card. A change through MCP shows up in an open tab |
 | Check | In the browser: build MT to ST from a template, change `target` to `hard`, run, read the gap |
@@ -1134,7 +1134,7 @@ The plan of the step was:
 **Step b: LT to MT and ST (done)**
 
 Built as: stage kind `invest` in `definition.py`; `stages.py` prepares LT as it does MT, with its own step and commitment (`ltStepHours`,
-`ltCommitment`); `backend/app/run/chain/capacities.py` reads, fixes and applies the capacities and drops investment-only limits; `report.py` adds the
+`ltCommitment`); `backend/structure/stages/chain/capacities.py` reads, fixes and applies the capacities and drops investment-only limits; `report.py` adds the
 investment and the distance $100 (I_{LT} + C_{ST} - C_{LT}) / \lvert C_{LT} \rvert$; MCP `apply_chain_capacities`. Tests: `test_chain_invest.py`. Notes:
 
 - LT runs only when an asset is extendable, so the standard chain holds it.
@@ -1155,15 +1155,15 @@ investment and the distance $100 (I_{LT} + C_{ST} - C_{LT}) / \lvert C_{LT} \rve
 
 | | |
 |---|---|
-| Files | `backend/pypsa/chain/handoff.py` (capacities), `backend/pypsa/chain/stages.py`, `network_ops.py` (block means on a copy of the model) |
+| Files | `backend/structure/stages/chain/handoff.py` (capacities), `backend/pypsa/chain/stages.py`, `network_ops.py` (block means on a copy of the model) |
 | Work | Fix capacities, drop investment-only constraints, stop on an unknown name. Keep rules with ramps and unit times right on the new step (`time_units.apply_to_network` does this already) |
 | Tests | One-bus screening-curve model with a known optimal mix of base and peak units. LT at 1 h gives the same capacities as `run_two_stage` without unit commitment. Lower bound: $C_{LT} \le C^{*}$ at 2, 3, 4 and 6 h |
 | Check | S with extendable wind, gas and battery: capacities and cost against the full solve |
 
 **Step c1: PASA maintenance (done)**
 
-Built as: `backend/pypsa/chain/pasa.py` (rule, MILP, second pass), `backend/app/run/chain/maintenance.py` (classes, limits, messages),
-`backend/pypsa/maintenance_schedule.py` (every run obeys the sheet), stage kind `adequacy` in the definition and `runner.py`, the *Maintenance*
+Built as: `backend/app/outages/pasa.py` (rule, MILP, second pass), `backend/app/outages/maintenance.py` (classes, limits, messages),
+`backend/app/outages/maintenance_schedule.py` (every run obeys the sheet), stage kind `adequacy` in the definition and `runner.py`, the *Maintenance*
 block of the Chain tab, MCP `get_maintenance_plan`, `place_maintenance`, `set_maintenance_schedule`. What differs from the table below:
 
 - No automatic limit per `plant`. That tag also joins the parts of one block, which go out together. Use a `group` row with `per`.
@@ -1184,7 +1184,7 @@ block of the Chain tab, MCP `get_maintenance_plan`, `place_maintenance`, `set_ma
 
 | | |
 |---|---|
-| Files | `backend/pypsa/reliability.py` *(new, moved code)*, `backend/pypsa/chain/pasa.py` *(new)*, `backend/app/studies/adequacy/*` (import from there), `backend/app/run/chain/hooks.py` (a `replace_solve` hook for the PASA run, as the market simulation uses) |
+| Files | `backend/pypsa/reliability.py` *(new, moved code)*, `backend/app/outages/pasa.py` *(new)*, `backend/app/studies/adequacy/*` (import from there), `backend/structure/stages/chain/hooks.py` (a `replace_solve` hook for the PASA run, as the market simulation uses) |
 | Work | The rule with per-unit length, number and share on daily steps, and a second pass. The one-bus MILP as a choice. Sheet `RAGNAROK_MaintenanceSchedule` and its use in LT, MT and ST. Today the studies require `network.is_solved`; PASA must accept given capacities |
 | Classes and limits | The classes of §1.8 with the column `maintenance_source`, the sheet `RAGNAROK_MaintenanceRules`, the column `plant`, the MILP as a fallback, and the message that names units and limits |
 | Tests | A model without maintenance input: nothing placed, every series unchanged. A thermal unit with a stated need and two zero weeks: nothing added. Solar nights and a 23 h zero run: not maintenance. Each limit alone, against a case worked by hand. Two units of one plant never out together. A typed outage uses up the crew limit. A case the rule cannot solve and the MILP can. A case that cannot be met names the unit and the limit. Moved code gives the same numbers as before. Two equal units and two low-load weeks: one outage in each. Units with different lengths and shares. Rows typed by the user stay. ST without `committable` units has no integer variable |
@@ -1192,13 +1192,13 @@ block of the Chain tab, MCP `get_maintenance_plan`, `place_maintenance`, `set_ma
 
 **Step c2: forced outages in ST (done)**
 
-Built as: `backend/pypsa/chain/outages.py` (draw, sheet, derating), `backend/app/run/chain/outages.py` (which units fail), `figures.py` (mean, standard
+Built as: `backend/app/outages/samples.py` (draw, sheet, derating), `backend/app/outages/units.py` (which units fail), `figures.py` (mean, standard
 error, range), `runner.py` (one ST solve per sample), the *Forced outages* switch of the Chain tab, and the settings `outages`, `outageSamples`,
 `outageSeed`, `defaultOutageRate`, `defaultRepairHours`, `largeUnitWarnPct`. What differs from the method in §1.9 and the table below:
 
 - **One queue item, samples one after the other.** Separate items are only needed to solve side by side. They would need the status `waiting`, a
   shared parent and a step that gathers the results. Run time is therefore $K\,T_{ST}$.
-- **The ranking came after c3** (`backend/app/run/chain/ranking.py`, setting `outagePick`, tests `test_chain_ranking.py`). It starts at `first`, so ST
+- **The ranking came after c3** (`backend/structure/stages/chain/ranking.py`, setting `outagePick`, tests `test_chain_ranking.py`). It starts at `first`, so ST
   gets the first $K$ samples as they are drawn: a fair mean with an exact standard error, but wider than with `groups`.
   - The ranked samples are numbers 1 to $N$ (`loleSamples`) of ST's own draw (`outageSeed`). ST therefore solves the very outages that were ranked.
     They are not the samples on which the loop of c3 measures LOLE, which have `loleSeed` and their own streams.
@@ -1231,14 +1231,14 @@ error, range), `runner.py` (one ST solve per sample), the *Forced outages* switc
 
 | | |
 |---|---|
-| Files | `backend/pypsa/reliability.py` (own random stream, unit size), `backend/pypsa/chain/outages.py` *(new)*: ranking, choice, event rows, derating. `backend/app/run/chain/report.py` (mean, SE, range). Schema for `outage_unit_mw` |
+| Files | `backend/pypsa/reliability.py` (own random stream, unit size), `backend/app/outages/samples.py` *(new)*: ranking, choice, event rows, derating. `backend/structure/stages/chain/report.py` (mean, SE, range). Schema for `outage_unit_mw` |
 | Work | Sheet `RAGNAROK_OutageSamples`: `sample`, `component`, `name`, `start`, `end`, `share_out`. One row per event, so a unit with 5 % and 48 h has about nine rows a year. ST runs per sample in the Queue |
 | Tests | Same seed, same events. Adding a unit leaves the others' events alone. Share of hours out tends to $f_g$. A trip under a ramp limit does not change output before the trip (the 72,600 case of §1.5), also at a window's first hour. $f_g = 0$ gives the run without outages. On a small case, the mean over all samples equals the mean the grouping estimates, within its error |
 | Check | On S with $K$ = 1, 10 and 50: mean, SE and run time, side by side and in a row. This sets the default $K$ |
 
 **Step c3: LT and PASA loop (done)**
 
-Built as: `backend/app/run/chain/adequacy_loop.py` (measure, credits, loop, the firm-capacity row of LT as a `constraints` hook), `runner.py` (one
+Built as: `backend/structure/stages/chain/adequacy_loop.py` (measure, credits, loop, the firm-capacity row of LT as a `constraints` hook), `runner.py` (one
 `build` per pass: LT, then PASA's dates on its capacities, then the samples), the *Build to a reliability target* switch of the Chain tab, and the
 settings `adequacyLoop`, `loleTarget`, `loleSamples`, `loleSeed`, `maxRounds`, `toleranceMw`, `tolerancePct`,
 `creditSteps`. Tests: `test_chain_adequacy.py`.
@@ -1275,7 +1275,7 @@ What differs from §2.2 and the table below, or was left open there:
 
 **Step d: multi-year (done)**
 
-Built as: `backend/pypsa/chain/periods.py` (the rules below), `backend/app/run/chain/pathway.py` (checks, what LT hands to each period), `runner.py` (PASA,
+Built as: `backend/structure/stages/chain/periods.py` (the rules below), `backend/structure/stages/chain/pathway.py` (checks, what LT hands to each period), `runner.py` (PASA,
 MT and ST once per period), `report.py` (the periods and their total). A run with
 `pathwayConfig` on takes this route, also with one period; any other run is as before. Weights and years are those of
 the pathway; the only settings of its own are `carryLimits` and `carryStorage` (U6 below). Tests: `test_chain_periods.py`.
@@ -1298,7 +1298,7 @@ What the text below left open:
 - **Without an LT stage** (U8): nothing is extendable (else refused), the capacities are those of the model, and a limit over all periods is divided
   by years alone, $B_p = B\,y_p / \sum_q y_q$ (ASCII: `B[p] = B * y[p] / sum(y)`), so $L_p$ is the same in every year. `e_sum_max` / `e_sum_min` are divided equally over the periods in
   which the generator exists. A `>=` limit also asks its part of a period in which nothing can meet it. The result says how limits were divided; there is no LT cost to compare with.
-- **Other limits (U3)**, in `backend/app/modules/constraints/investment_periods.py`. LT applies all of them, and each single year gets its own part. A run note names every
+- **Other limits (U3)**, in `backend/policy/limits/investment_periods.py`. LT applies all of them, and each single year gets its own part. A run note names every
   part, and every limit that a year does not have.
   - `RAGNAROK_PeriodBudgets`: a row belongs to the periods whose snapshots lie in its dates; the optional column `investment_period` (one year, or several with
     commas) narrows them, for periods that share dates. One period: the value is for the modelled year and is passed on as it is. Several: one limit over all
@@ -1332,8 +1332,8 @@ What the text below left open:
   | 3 | 2.71 | 2.83 | 545.8 / 743.0 |
 
   From a new seed: 2.41 (standard error 0.39) and 3.32 (0.44), so both are at the target within the error.
-- **Periods side by side (U5)**: the run stays one item of the Queue. After LT its worker starts one process per period (`backend/app/run/progress/parallel_parts.py`,
-  `run/chain/one_period.py`). The Queue's parallel-runs setting is the limit for everything: the queue gives a running chain the slots that are free, before
+- **Periods side by side (U5)**: the run stays one item of the Queue. After LT its worker starts one process per period (`backend/run/queue/progress/parallel_parts.py`,
+  `structure/stages/chain/one_period.py`). The Queue's parallel-runs setting is the limit for everything: the queue gives a running chain the slots that are free, before
   it starts waiting runs, and takes them back as periods finish. With the setting at 1 the periods run one after the other in the one process. Each period
   uses the cores a run of the Queue gets. The result is the sequential one, and the Queue and MCP `get_queue` (`progress.parts`) show every period.
 - A period that fails does not stop the others, in either mode. The chain then ends as failed and names the period; the solved ones are in History.
@@ -1373,7 +1373,7 @@ What the text below left open:
 
 | | |
 |---|---|
-| Files | `backend/pypsa/chain/periods.py` *(new)*, using `active_assets` from `results/pathway_periods.py` |
+| Files | `backend/structure/stages/chain/periods.py` *(new)*, using `active_assets` from `run/engine/results/pathway_periods.py` |
 | Work | LT is one pathway run on coarse steps. Each period then becomes a single-year model with the assets active in it, and goes through PASA, MT and ST. Periods do not depend on each other after LT, so the queue may run them side by side |
 | Tests | A pathway with one period equals step b. A two-period cap: the parts add up to the total |
 | Check | Two-period version of S against one full pathway solve |
@@ -1442,7 +1442,7 @@ change**, not rules.
 | **D8** | One Queue item per chain, stage runs under it | - |
 | **D9** | Plain runs stay the default. A chain is switched on | *Solve as a chain* |
 | **D10** | `run_two_stage` stays. Review after step b | - |
-| **D11** | Extend `backend/pypsa/`, leave the PyPSA package as it is | - |
+| **D11** | Extend `backend/run/engine/`, leave the PyPSA package as it is | - |
 | **D12** | Two choices to start (stages, level), the rest in the tab | - |
 
 ---

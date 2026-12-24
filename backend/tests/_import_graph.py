@@ -89,9 +89,9 @@ def cycles(edges) -> list[set[str]]:
     return sorted((set(g) for g in groups), key=lambda g: (-len(g), sorted(g)))
 
 
-#: ``shed_carrier`` reads the carrier of load shedding from the app settings. This one import alone holds ``pypsa/utils``, the place of shared
+#: ``shed_carrier`` reads the carrier of load shedding from the app settings. This one import alone holds ``app/utils``, the place of shared
 #: helpers, in the large cycle. It is set aside, or every new use of a helper would count as a new import on a cycle.
-SET_ASIDE = ('pypsa/utils', 'core/settings')
+SET_ASIDE = ('app/utils', 'app/project_settings')
 
 
 def cycle_edges(edges) -> set[str]:

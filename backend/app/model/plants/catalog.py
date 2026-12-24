@@ -2,8 +2,8 @@
 
 Types: ``generator`` (a plain Generator), ``bess`` (StorageUnit), ``ccgt``, ``ocgt``, ``cofiring_simple`` (one Generator
 burning a fixed gas / H2 blend), ``cofiring_network`` (gas bus + H2 bus -> fuel bus -> turbine Link, with the blend-share
-run option), ``p2x`` (the P2X chain through :func:`backend.app.model.p2x.chains.build_chain`, not duplicated) and ``hydro_cascade`` (several dams on one
-river, :mod:`.hydro`; its dams are a ``table`` field: a list of rows with their own columns).
+run option), ``p2x`` (the P2X chain through :func:`backend.demand.p2x.chains.build_chain`, not duplicated) and ``hydro_cascade`` (several dams on one
+river, :mod:`backend.generation.plants.hydro`; its dams are a ``table`` field: a list of rows with their own columns).
 
 Every plant is added with **a bus and a capacity** (fixed MW or extendable) plus a few key fields; everything else comes
 from the technology data file and sits behind ``advanced: true`` fields. The spec is flat so a form, a JSON body and an
@@ -15,13 +15,13 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from backend.app.core.discounting import capital_recovery_factor
+from backend.app.discounting import capital_recovery_factor
 
-from ....pypsa.network.cost_basis import horizon_years
-from ..p2x import chains as p2x_chains
-from . import configurations, hydro
-from . import technologies as tech
-from .registry import (
+from backend.run.engine.network.cost_basis import horizon_years
+from backend.demand.p2x import chains as p2x_chains
+from backend.generation.plants import configurations, hydro
+from backend.app.composites import technologies as tech
+from backend.app.composites.registry import (
     PLANT_COLUMN,
     Ctx,
     PlantError,
@@ -402,7 +402,7 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
 
     Returns:
         ``{plantId, type, label, fragment, registry, summary, warnings, spec, technologies}`` (``technologies`` = the technology-data keys the build read: ``plants`` and ``p2x``); ``fragment`` merges through
-        :func:`backend.app.model.workbook.fragment_merge.merge_fragment` and already contains the registry row.
+        :func:`backend.app.session.fragment_merge.merge_fragment` and already contains the registry row.
 
     Raises:
         PlantError: unknown type, bad bus, name clash, invalid numbers.
@@ -493,7 +493,7 @@ def edit_plant(model: dict[str, list[dict[str, Any]]], plant_id: str, patch: dic
     Raises:
         PlantError: no such plant, or it has no registry row (imported from a file: delete and add it again).
     """
-    from .registry import apply_change, delete_change, registry_map
+    from backend.app.composites.registry import apply_change, delete_change, registry_map
 
     reg = registry_map(model).get(plant_id)
     if reg is None:
@@ -566,7 +566,7 @@ def sheet_patches(model: dict[str, list[dict[str, Any]]]) -> dict[str, dict[str,
     Raises:
         PlantError: a cell cannot be parsed.
     """
-    from .registry import registry_map
+    from backend.app.composites.registry import registry_map
 
     regs = registry_map(model)
     out: dict[str, dict[str, Any]] = {}
@@ -589,7 +589,7 @@ def sheet_patches(model: dict[str, list[dict[str, Any]]]) -> dict[str, dict[str,
 
 def _combine(model_fragments: list[dict[str, Any]]) -> dict[str, Any]:
     """One fragment from several (rows merged by name, like the fragment merge does)."""
-    from ..workbook import fragment_merge
+    from backend.app.session import fragment_merge
 
     acc: dict[str, list[dict[str, Any]]] = {}
     for frag in model_fragments:
@@ -603,7 +603,7 @@ def sync_composites(model: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
     Returns ``{plantIds, patches, added, change}``; ``change`` is None when no row differs. ``added`` = composites of an older workbook that
     had no sheet row yet: their row is written (the migration; nothing is re-derived for them).
     """
-    from .registry import apply_change, registry_map
+    from backend.app.composites.registry import apply_change, registry_map
 
     patches = sheet_patches(model)
     have = {str(r.get("name")) for r in model.get(COMPOSITES_SHEET) or []}
@@ -652,7 +652,7 @@ def place_plants(type_id: str, spec_in: dict[str, Any] | None, buses: list[str],
     """
     import re
 
-    from ..workbook import fragment_merge
+    from backend.app.session import fragment_merge
 
     _refuse_unplaceable(type_id)
     if not buses or len(set(buses)) != len(buses):
@@ -680,15 +680,15 @@ def place_plants(type_id: str, spec_in: dict[str, Any] | None, buses: list[str],
 
 def detach_change(model: dict[str, list[dict[str, Any]]], plant_id: str) -> dict[str, Any]:
     """Turn composite ``plant_id`` into plain rows: its children keep every value but lose the owner tag; the registry and sheet rows go."""
-    from .registry import REGISTRY_SHEET as REG
-    from .registry import plant_rows
+    from backend.app.composites.registry import REGISTRY_SHEET as REG
+    from backend.app.composites.registry import plant_rows
 
     rows = plant_rows(model, plant_id)
     if not rows:
         raise PlantError(f"No composite {plant_id!r} in the model.")
     remove = {s: [plant_id] for s in (REG, COMPOSITES_SHEET) if plant_id in rows.get(s, [])}
     release = [{"sheet": s, "name": n} for s, names in rows.items() if s not in remove for n in names]
-    from .registry import registry_map
+    from backend.app.composites.registry import registry_map
 
     warnings = []
     reg = registry_map(model).get(plant_id) or {}
@@ -728,7 +728,7 @@ def save_template_change(model: dict[str, list[dict[str, Any]]], plant_id: str, 
     """
     import json
 
-    from .registry import registry_map
+    from backend.app.composites.registry import registry_map
 
     reg = registry_map(model).get(plant_id)
     if reg is None:
@@ -766,7 +766,7 @@ def place_source(model: dict[str, list[dict[str, Any]]], type_id: str | None, sp
     Raises:
         PlantError: none or several sources, or an unknown composite / template.
     """
-    from .registry import registry_map
+    from backend.app.composites.registry import registry_map
 
     given = [x for x, v in (("type", type_id), ("fromPlant", from_plant), ("template", template)) if v]
     if len(given) != 1:

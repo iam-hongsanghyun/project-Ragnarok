@@ -1,7 +1,7 @@
 """Area registry for the MCP tool surface: the single source of truth for "which tool is for what".
 
 Every tool module declares, next to its tools, ``declare_areas({"tool_name": "area_id", ...})``. A test
-(``backend/tests/test_mcp_catalogue.py``) fails when a registered tool has no area, when an area names a tool that
+(``backend/tests/mcp/test_mcp_catalogue.py``) fails when a registered tool has no area, when an area names a tool that
 does not exist, and when the generated documentation block in ``docs/bifrost-agent.md`` is out of date.
 
 This module imports nothing from :mod:`backend.mcp.server` (the server imports it), so it is safe to import first.

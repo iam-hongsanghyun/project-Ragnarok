@@ -1,0 +1,114 @@
+import React, { useMemo } from 'react';
+import { ChartMode, TimeSeriesRow, TimeSeriesSeries } from 'app/types';
+import { numberValue, isoDate, isoTime } from 'app/utils/helpers';
+import { effectiveSpanMs } from 'results/analytics/logic/analytics';
+import { buildTimeSeriesOption } from 'app/charts/options';
+import { readChartTheme } from 'app/charts/theme';
+import { useEChart } from 'app/charts/echarts/useEChart';
+
+const H24 = 86_400_000;
+const H7D = 7 * H24;
+const H90D = 90 * H24;
+
+// All x-axis labels use the canonical ISO target format (YYYY-MM-DD), never locale month names.
+function formatXLabel(ts: string | undefined, spanMs: number): string {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return ts;
+  if (spanMs <= H24)  return isoTime(d);                      // HH:MM
+  if (spanMs <= H7D)  return `${isoDate(d)}T${isoTime(d)}`;   // YYYY-MM-DDTHH:MM
+  if (spanMs <= H90D) return isoDate(d);                      // YYYY-MM-DD
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; // YYYY-MM
+}
+
+export function InteractiveTimeSeriesCard({
+  title,
+  description,
+  data,
+  series,
+  mode,
+  stacked,
+  xAxisTitle,
+  yAxisTitle,
+  showLegend = true,
+  showAxisLabels = true,
+  xLabelAngle = 0,
+}: {
+  title: string;
+  description: string;
+  data: TimeSeriesRow[];
+  series: TimeSeriesSeries[];
+  mode: ChartMode;
+  stacked: boolean;
+  xAxisTitle?: string;
+  yAxisTitle?: string;
+  showLegend?: boolean;
+  showAxisLabels?: boolean;
+  xLabelAngle?: number;
+}) {
+  // Series that never leave ~zero are dropped from the chart AND the legend,
+  // same as the old SVG renderer did.
+  const visibleSeries = useMemo(
+    () => series.filter((item) =>
+      data.some((row) => Math.abs(numberValue(row[item.key] as string | number | undefined)) > 1e-6),
+    ),
+    [data, series],
+  );
+
+  const option = useMemo(() => {
+    if (!data.length || !visibleSeries.length) return null;
+    const spanMs = effectiveSpanMs(data);
+    const xLabels = data.map((row) => (row.timestamp ? formatXLabel(row.timestamp, spanMs) : row.label));
+    return buildTimeSeriesOption({
+      xLabels,
+      rows: data,
+      series: visibleSeries,
+      mode,
+      stacked,
+      xAxisTitle,
+      yAxisTitle,
+      showAxisLabels,
+      xLabelAngle: Number.isFinite(xLabelAngle) ? xLabelAngle : 0,
+      theme: readChartTheme(),
+      title,
+      showLegend,
+    });
+  }, [data, visibleSeries, mode, stacked, xAxisTitle, yAxisTitle, showAxisLabels, xLabelAngle, title, showLegend]);
+
+  const hostRef = useEChart<HTMLDivElement>(option);
+
+  if (!series.length) {
+    return (
+      <section className="chart-card chart-card-wide">
+        <div className="chart-card-header">
+          <div><h3>{title}</h3><p>{description}</p></div>
+        </div>
+        <p className="empty-text">No series match the current selection.</p>
+      </section>
+    );
+  }
+
+  if (!data.length) {
+    return (
+      <section className="chart-card">
+        <div className="chart-card-header">
+          <div><h3>{title}</h3><p>{description}</p></div>
+        </div>
+        <p className="empty-text">No data points in range for the current selection.</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="chart-card chart-card-wide">
+      <div className="chart-card-header">
+        <div><h3>{title}</h3><p>{description}</p></div>
+      </div>
+      <div className="chart-shell">
+        <div className="chart-main">
+          <div ref={hostRef} className="echart-host" role="img" />
+        </div>
+      </div>
+    </section>
+  );
+}

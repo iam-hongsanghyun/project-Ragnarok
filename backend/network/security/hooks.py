@@ -1,0 +1,68 @@
+"""Network-security module hooks (see :mod:`backend.app.hook_registry.module_hooks`)."""
+from __future__ import annotations
+
+from typing import Any
+
+from backend.app.hook_registry import module_hooks as mh
+from backend.network.security.ac_feasibility import run_ac_feasibility
+from backend.network.security.contingency import run_contingency
+from backend.network.security.phase_shift import build_phase_shifters
+from backend.network.security.power_flow import run_power_flow
+
+MODULE = "network-security"
+
+
+def _power_flow(ctx: mh.RunContext) -> dict[str, Any] | None:
+    if not ctx.pf_enabled:
+        return None
+    settings = ctx.options.get("powerFlowConfig") or {}
+    ctx.about_to_solve(is_problem=False)
+    return run_power_flow(
+        ctx.network,
+        linear=bool(settings.get("linear", False)),
+        currency=ctx.currency,
+        snapshot_count=ctx.snapshot_count,
+        snapshot_weight=ctx.snapshot_weight,
+        notes=ctx.notes,
+        model=ctx.model,
+        pf_options=settings,  # P34: xTol / useSeed / distributeSlack / slackWeights / skipPre
+    )
+
+
+def _contingency(ctx: mh.RunContext) -> dict[str, Any] | None:
+    if not ctx.contingency_enabled:
+        return None
+    ctx.about_to_solve(is_problem=False)
+    return run_contingency(
+        ctx.network,
+        currency=ctx.currency,
+        snapshot_count=ctx.snapshot_count,
+        snapshot_weight=ctx.snapshot_weight,
+        notes=ctx.notes,
+        model=ctx.model,
+        config=ctx.options.get("contingencyConfig") or {},  # P38: snapshot / branchOutages
+    )
+
+
+def _ac_feasibility(ctx: mh.RunContext, solve_kwargs: dict[str, Any]) -> dict[str, Any]:
+    if not ctx.oo.nonlinear_pf:
+        return {}
+    found = run_ac_feasibility(ctx.network, ctx.oo.nonlinear_pf, solve_kwargs)
+    ctx.notes.append(
+        "AC feasibility check of the LOPF dispatch: "
+        + (
+            f"converged, |V| {found.get('voltageMin')}–{found.get('voltageMax')} pu, "
+            f"slack shift {found.get('slackShiftMwh')} MWh."
+            if found.get("converged")
+            else f"did not converge ({found.get('error') or 'see maxMismatch'})."
+        )
+    )
+    return {"acFeasibility": found}
+
+
+# A power flow takes the run before anything else, an N-1 study after everything else that may take it (the market simulation, 10).
+mh.register("replace_solve", "power-flow", _power_flow, module=MODULE, order=0)
+mh.register("replace_solve", "contingency", _contingency, module=MODULE, order=1000)
+mh.register("after_solve", "ac-feasibility", _ac_feasibility, module=MODULE, order=10, payload_keys=("acFeasibility",))
+mh.register("study", "phase-shifters", lambda ctx: {"phaseShifters": build_phase_shifters(ctx.network)}, module=MODULE, order=0,
+            payload_keys=("phaseShifters",))

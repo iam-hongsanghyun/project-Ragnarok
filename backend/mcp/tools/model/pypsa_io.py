@@ -16,9 +16,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ...catalogue import declare_areas
-from ...client import RagnarokSettingUp
-from ...server import (
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.client import RagnarokSettingUp
+from backend.mcp.server import (
     _EXPORT_ANN,
     _MUT,
     _RO,

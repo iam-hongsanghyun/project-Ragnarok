@@ -5,7 +5,7 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.model.workbook import fragment_merge
+from backend.app.session import fragment_merge
 from backend.app.model.plants import catalog
 
 Model = dict[str, list[dict[str, Any]]]

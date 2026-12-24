@@ -1,0 +1,60 @@
+"""Demand response: the ``dr_*`` rows as a visible workbook step with a preview.
+
+* ``POST /api/demand-response/preview`` - the ``dr_*`` rows the demand-response module would write. Read-only.
+* ``POST /api/demand-response/apply`` - write them (buses / links / stores / loads / generators / carriers);
+  a disabled config removes the module's rows.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from backend.app.session import model_store
+from .. import flexible as demand_response
+
+router = APIRouter(tags=["operations-modules"])
+
+
+def _model(session_id: str) -> dict[str, Any]:
+    model = model_store.load_full_model(session_id)
+    if not model:
+        raise HTTPException(status_code=400, detail=f"No model loaded in session {session_id!r}.")
+    return model
+
+
+class SessionBody(BaseModel):
+    sessionId: str = "default"
+
+
+class DemandResponseBody(SessionBody):
+    config: dict[str, Any] | None = None
+    pathwayConfig: dict[str, Any] | None = None
+
+
+def _dr_rows(body: DemandResponseBody) -> tuple[dict[str, Any], dict[str, Any]]:
+    model = _model(body.sessionId)
+    options = {"pathwayConfig": body.pathwayConfig} if body.pathwayConfig else None
+    try:
+        return model, demand_response.compute_rows(model, body.config, options)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/demand-response/preview")
+def demand_response_preview(body: DemandResponseBody) -> dict[str, Any]:
+    """The rows the module would write for ``config``, the rows it already wrote, and the sheets that would change."""
+    model, out = _dr_rows(body)
+    return {"existing": demand_response.workbook_rows(model), "rows": out["rows"], "removed": out["removed"],
+            "sheets": out["sheets"], "notes": out["notes"]}
+
+
+@router.post("/api/demand-response/apply")
+def demand_response_apply(body: DemandResponseBody) -> dict[str, Any]:
+    """Write the module's rows into the session workbook (previous ``dr_*`` rows replaced)."""
+    _model_in, out = _dr_rows(body)
+    sheets = {sheet: out["model"].get(sheet) or [] for sheet in out["sheets"]}
+    if sheets and model_store.merge_static_model(body.sessionId, sheets) is None:
+        raise HTTPException(status_code=400, detail="No session to write into.")
+    return {"rows": out["rows"], "removed": out["removed"], "sheetsWritten": sorted(sheets), "notes": out["notes"]}

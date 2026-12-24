@@ -3,8 +3,8 @@ import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App';
 import { ConfigBootstrap } from './ConfigBootstrap';
-import { trustPluginsInstalledHere } from 'features/core/extensions/logic/trust';
-import { restoreAtBoot } from 'features/core/settings/logic/appState';
+import { trustPluginsInstalledHere } from 'plugins/logic/trust';
+import { restoreAtBoot } from 'app/project_settings/logic/appState';
 
 /**
  * Wipe stale, build-coupled state when the bundle ID changes.

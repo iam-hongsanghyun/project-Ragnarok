@@ -4,7 +4,7 @@
 # Kept OUT of backend/requirements.txt: it installs as `import highspy`, like HiGHS itself, so the two
 # cannot share a site-packages. Install it with
 #     python -m backend.scripts.install_tz_highs
-# which puts it in <venv>/tz-highs; a run that asks for it loads it from there (backend/pypsa/tz_highs.py).
+# which puts it in <venv>/tz-highs; a run that asks for it loads it from there (backend/run/engine/tz_highs.py).
 # The wheels are on GitHub, not PyPI. Hashes are the release's own, one per platform wheel.
 --find-links https://github.com/transition-zero/TZ-HiGHS/releases/expanded_assets/v1.0.0
 tz-highspy==1.0.0+highs1.16.0 \
