@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from typing import Any
 
+from backend.app.log.book import same
 from backend.tools.forge.helpers import Model, Row, cell_text, copy_rows
 
 #: Component sheets whose rows can carry PyPSA's cost columns.
-_COST_SHEETS = ("generators", "storage_units", "stores", "lines", "links", "processes", "transformers")
+COST_SHEETS = ("generators", "storage_units", "stores", "lines", "links", "processes", "transformers")
 
 
-def fill_discount_rate(model: Model, rate: float, *, overwrite: bool = False) -> dict[str, Any]:
+def _blank(value: Any) -> bool:
+    return cell_text(value).strip() in ("", "nan", "NaN", "None")
+
+
+def fill_discount_rate(model: Model, rate: float, *, overwrite: bool = False, start: Mapping[str, Sequence[Any]] | None = None) -> dict[str, Any]:
     """Write ``discount_rate`` into every row that carries an ``overnight_cost``.
 
     PyPSA annuitises ``overnight_cost`` with the ROW's own ``discount_rate`` and refuses a row that has
@@ -18,8 +24,12 @@ def fill_discount_rate(model: Model, rate: float, *, overwrite: bool = False) ->
     Settings -> Discount rate value lands in the workbook column, where it can be read and edited
     per asset. Rows that already carry a rate are left alone unless ``overwrite``.
 
+    Args:
+        start: sheet -> the rate that each row has without an earlier fill; the present rates where it is not given. A row that only an
+            earlier fill gave a rate is filled again, unless it has this rate already.
+
     Returns:
-        ``{sheets, filled, overwritten, skipped}``; ``sheets`` holds only the changed sheets' rows.
+        ``{sheets, filled, overwritten, skipped, written}``; ``sheets`` holds only the changed sheets' rows, ``written`` the places of the rows written.
 
     Raises:
         ValueError: ``rate`` is not a fraction in [0, 1) (a percentage typed as 5 would be 500 %).
@@ -27,26 +37,28 @@ def fill_discount_rate(model: Model, rate: float, *, overwrite: bool = False) ->
     if not 0.0 <= float(rate) < 1.0:
         raise ValueError(f"discount rate must be a fraction in [0, 1) (0.05 = 5 %), got {rate!r}.")
     changed: dict[str, list[Row]] = {}
+    written: dict[str, list[int]] = {}
     filled = overwritten = skipped = 0
-    for sheet in _COST_SHEETS:
+    for sheet in COST_SHEETS:
         rows = copy_rows(model, sheet)
-        touched = False
-        for row in rows:
-            if cell_text(row.get("overnight_cost")).strip() in ("", "nan", "NaN", "None"):
+        places: list[int] = []
+        for i, row in enumerate(rows):
+            if _blank(row.get("overnight_cost")):
                 continue
-            have = cell_text(row.get("discount_rate")).strip() not in ("", "nan", "NaN", "None")
-            if have and not overwrite:
+            now = row.get("discount_rate")
+            have = not _blank(start[sheet][i] if start and sheet in start else now)
+            if not overwrite and (have or same(now, float(rate))):
                 skipped += 1
                 continue
             row["discount_rate"] = float(rate)
-            touched = True
+            places.append(i)
             if have:
                 overwritten += 1
             else:
                 filled += 1
-        if touched:
-            changed[sheet] = rows
-    return {"sheets": changed, "filled": filled, "overwritten": overwritten, "skipped": skipped}
+        if places:
+            changed[sheet], written[sheet] = rows, places
+    return {"sheets": changed, "filled": filled, "overwritten": overwritten, "skipped": skipped, "written": written}
 
 
 def clean_placeholder_bounds(model: Model) -> dict[str, Any]:
@@ -60,14 +72,17 @@ def clean_placeholder_bounds(model: Model) -> dict[str, Any]:
         ``{sheets, cleaned, cells}``; ``sheets`` holds only the changed sheets' rows, ``cells`` lists
         ``{sheet, name, column, value}``.
     """
-    from backend.run.engine.network.placeholders import find_placeholders
+    from backend.run.engine.network.placeholders import (
+        find_placeholders,
+        is_placeholder,
+    )
 
     cells = find_placeholders(model)
     changed: dict[str, list[Row]] = {}
     for sheet, name, column, _value in cells:
         rows = changed.setdefault(sheet, copy_rows(model, sheet))
         for row in rows:
-            if cell_text(row.get("name")) == name and column in row:
+            if cell_text(row.get("name")) == name and is_placeholder(column, row.get(column)):
                 row.pop(column)
     return {
         "sheets": changed,

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from backend.app.hook_registry import module_hooks as mh
 
+from . import on_log  # noqa: F401 - registers the operations of the repairs
 from .diagnostics import diagnose_infeasibility, diagnosis_text
 
 

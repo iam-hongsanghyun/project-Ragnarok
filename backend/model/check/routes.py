@@ -3,18 +3,21 @@ discount rate, clean placeholder bounds), and the consistency check (P37) and ne
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.app.log import store
+from backend.app.log.book import Book
 from backend.run.engine.network import validate_model
 from backend.app.session import model_store
 from backend.app.session.payloads import RunPayload
 from backend.app.project_settings import limits
 from backend.policy.constraints.constraint_checks import consistency_report
 from backend.run.queue import submit
-from . import network_analysis as analysis, repairs
+from . import network_analysis as analysis, on_log
 
 validate_router = APIRouter()
 model_check_router = APIRouter()
@@ -56,17 +59,12 @@ def model_check_case(payload: RunPayload) -> dict[str, Any]:
 repair_router = APIRouter(tags=["forge-build"])
 
 
-def _session_model(session_id: str, *, static_only: bool = True) -> dict[str, list[dict[str, Any]]]:
-    model = model_store.load_full_model(session_id, static_only=static_only)
-    if not model:
-        raise HTTPException(status_code=400, detail="No working model in this session.")
-    return model
-
-
-def _write_sheets(session_id: str, model: dict[str, list[dict[str, Any]]], sheets: dict[str, list[dict[str, Any]]]) -> None:
-    merged = {**model, **sheets}
-    if model_store.merge_static_model(session_id, merged) is None:
-        raise HTTPException(status_code=400, detail="No session to write into.")
+def _repair(session_id: str, apply: bool, summary: str, run: Callable[[Book], dict[str, Any]]) -> dict[str, Any]:
+    """Run a repair through the log of the model, or only on a copy of it for the preview."""
+    try:
+        return store.change(session_id, summary, run) if apply else run(store.opened(session_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 class FillDiscountRateRequest(BaseModel):
@@ -80,19 +78,11 @@ class FillDiscountRateRequest(BaseModel):
 def fill_discount_rate(req: FillDiscountRateRequest) -> dict[str, Any]:
     """Write ``discount_rate`` into every row with an ``overnight_cost`` (PyPSA's own annuity column).
 
-    The Settings -> Discount rate action. A preview (counts only) unless ``apply``.
+    The Settings -> Discount rate action. A preview (counts only) unless ``apply``. It is an entry in the log of the part that owns
+    each row; filled again with another rate, it replaces the earlier fill of the rows it writes.
     """
-    model = _session_model(req.sessionId)
-    try:
-        result = repairs.fill_discount_rate(model, req.discountRate, overwrite=req.overwrite)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    result["applied"] = False
-    if req.apply and result["sheets"]:
-        _write_sheets(req.sessionId, model, result["sheets"])
-        result["applied"] = True
-    result["sheets"] = {s: len(rows) for s, rows in result["sheets"].items()}
-    return result
+    return _repair(req.sessionId, req.apply, f"Fill the discount rate {req.discountRate:g}",
+                   lambda book: on_log.fill_rate(book, req.discountRate, overwrite=req.overwrite, apply=req.apply))
 
 
 class CleanPlaceholderBoundsRequest(BaseModel):
@@ -105,16 +95,11 @@ def clean_placeholder_bounds(req: CleanPlaceholderBoundsRequest) -> dict[str, An
     """Blank every finite 1e9+ bound (1e12 standing for "no limit") so the row takes PyPSA's ``inf`` default.
 
     The run no longer snaps these itself; the model check flags them and this is the visible fix.
-    A preview (the cells it would clear) unless ``apply``.
+    A preview (the cells it would clear) unless ``apply``. The bounds are kept in the log of the part that owns each row.
     """
-    model = _session_model(req.sessionId)
-    result = repairs.clean_placeholder_bounds(model)
-    result["applied"] = False
-    if req.apply and result["sheets"]:
-        _write_sheets(req.sessionId, model, result["sheets"])
-        result["applied"] = True
-    result["sheets"] = {s: len(rows) for s, rows in result["sheets"].items()}
-    return result
+    sheets = [str(e["name"]) for e in (model_store.get_meta(req.sessionId) or {}).get("sheets") or [] if isinstance(e, dict)]
+    static = [s for s in sheets if "-" not in s and not s.startswith("RAGNAROK_")]
+    return _repair(req.sessionId, req.apply, "Clean placeholder bounds", lambda book: on_log.clean_bounds(book, static, apply=req.apply))
 
 
 analysis_router = APIRouter(tags=["optimise"])
