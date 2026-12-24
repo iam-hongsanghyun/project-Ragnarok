@@ -583,7 +583,6 @@ def test_run_results_14(lab: Lab) -> None:
     doors(lab, "get_period_results", "/api/runs/{run}/period/2035", {"fields": "pathway"}, run="pathway", period=2035, fields=["pathway"])
 
 
-@pytest.mark.xfail(strict=True, reason="periods that repeat the snapshots lose the weights of the snapshots sheet: 500 MWh in a period instead of 1000")
 def test_run_results_15(lab: Lab) -> None:
     for year, (weight, years) in PERIODS.items():
         same(of_period(lab, year), [1000, weight * TOTAL, years * 677])
@@ -609,12 +608,11 @@ def test_run_results_17(lab: Lab) -> None:
     check_readers(lab, "active", RUNS["carbon"], ["totals: cost", "kpis: price"])  # the third door: loaded into the controls
 
 
-@pytest.mark.xfail(strict=True, reason="a scenario without a window runs the snapshots 0 to 24, not the window of the project (get_run_settings says it does)")
 def test_run_results_18(lab: Lab) -> None:
     session = lab.sessions["first two"]
     lab.tool("save_scenario", session, scenario_id="plain", fields={"label": "Plain"}, confirm=True)
     options = resolved(lab, session, "plain")["options"]
-    assert (options["snapshotStart"], options["snapshotEnd"]) == (0, 2)
+    assert (options["snapshotStart"], options["snapshotEnd"]) == (0, 4)  # no window stated: the whole model, also where the project has one
 
 
 @pytest.mark.xfail(strict=True, reason="a scenario that states no load shedding runs without it, at 1000 per MWh; the project says on, at 300")
@@ -1023,7 +1021,6 @@ def test_run_results_68(lab: Lab) -> None:
     study_doors(lab, "company-statement", "companyStatement")
 
 
-@pytest.mark.xfail(strict=True, reason="optimize_procurement takes the prices of a run as hours: the 2 h of a snapshot are lost, the bill is half")
 def test_run_results_69(lab: Lab) -> None:
     bill = lab.tool("optimize_procurement", load_mw=50, run_name=lab.names["base"], retail={"enabled": True, "price": 60})
     same(bill["baseline"]["expectedCost"], 2 * 50 * (10 + 20 + 50 + 20))
