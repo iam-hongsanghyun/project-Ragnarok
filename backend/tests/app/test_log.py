@@ -11,7 +11,8 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.log import store
+from backend.app.log import kinds, store
+from backend.app.log.book import Book
 from backend.app.main import app
 from backend.app.session import model_store, session_store
 from backend.tests._base_model import LOAD, SHEETS, SIZE
@@ -288,3 +289,56 @@ def test_the_log_travels_with_the_project(api: TestClient, kind: str) -> None:
     for function in ("generation", "renewables", "demand"):
         ok(api.post("/api/function-log/back", json={"sessionId": other, "function": function}))
     assert sizes(other) == {**SIZE, "oil": 41.5, "breeze": 30} and town(other) == list(LOAD)
+
+
+# ── operations of a function ─────────────────────────────────────────────────
+
+GENERATION = {"parameters": {"amount": 0.5}, "target": "test", "source": "test", "time": "2030-01-01T00:00:00+00:00"}
+
+
+@pytest.fixture()
+def kind(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The operations of these tests are gone after them."""
+    monkeypatch.setattr(kinds, "_kinds", dict(kinds._kinds))
+
+
+def applied(operation: str, sheet: str, column: str, amounts: dict[str, float], **more: Any) -> None:
+    store.change(S, "test", lambda book: book.apply("generation", operation, sheet, column, amounts, **{**GENERATION, **more}))
+
+
+def rows(sheet: str) -> list[dict[str, Any]]:
+    return (model_store.get_sheet_page(S, sheet) or {"rows": []})["rows"]
+
+
+def opened_again(api: TestClient) -> None:
+    saved = api.get("/api/project-file", params={"session_id": S})
+    ok(api.post("/api/project-file", params={"session_id": S}, files={"file": ("p.db", io.BytesIO(saved.content))}))
+
+
+def test_an_entry_with_a_given_series(api: TestClient, kind: None) -> None:
+    """The series is kept with the entry: other entries act on it, the next one takes its place, and before the first there was no sheet."""
+    kinds.register("profile", lambda v, a, p: p["given"] * a, lambda _p: "profile")
+    sheet, wind = "generators-p_max_pu", [0.2, 0.4, None, 0.8]
+
+    def profile(values: list[Any]) -> None:
+        def write(book: Book) -> None:
+            book.open_series(sheet, ["breeze"])
+            book.apply("generation", "profile", sheet, "", {"breeze": 1.0}, given={"breeze": values}, **GENERATION)
+        store.change(S, "test", write)
+
+    def now() -> list[Any]:
+        return [r.get("breeze") for r in rows(sheet)]
+
+    profile([0.1, 0.1, 0.1, 0.1])
+    applied("multiply", sheet, "", {"breeze": 0.5})
+    assert now() == [0.05] * 4
+    profile(wind)
+    opened_again(api)
+    assert now() == wind and [e["kind"] for e in log(api, "generation")] == ["multiply", "profile"]
+    applied("multiply", sheet, "", {"breeze": 0.5})  # computed again from the kept series, now after it
+    assert now() == [0.1, 0.2, None, 0.4]
+    with pytest.raises(ValueError, match="another number of values"):
+        profile([1.0])
+    back(api, "generation")
+    assert rows(sheet) == [] and sheet not in (model_store.load_full_model(S) or {})
+    assert not any(c.startswith("given") for r in rows("RAGNAROK_LogSeries") for c in r)

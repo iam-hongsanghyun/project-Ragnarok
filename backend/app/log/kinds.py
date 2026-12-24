@@ -11,7 +11,8 @@ if TYPE_CHECKING:
     from .book import Book, Entry
 
 #: ``(values, amount, parameters) -> values``; a blank is NaN. A static cell is an array of one. For a series the parameters also have ``name`` (of the asset)
-#: and ``stamps`` (the snapshot labels).
+#: and ``stamps`` (the snapshot labels), and ``given``
+#: where the entry was given a series for the asset (:meth:`Book.apply`): an array with NaN for a blank.
 Effect = Callable[[np.ndarray, float, dict[str, Any]], np.ndarray]
 
 #: Asked before a change with the book; what it returns runs after the change. For values that follow others.
