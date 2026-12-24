@@ -2,11 +2,13 @@
 
 Algorithm (KPI strip):
     $$\\text{LF} = \\frac{\\bar P}{P_{peak}},\\quad
-      \\bar P = \\frac{\\sum_c E_c}{N\\,w},\\quad
+      \\bar P = \\frac{\\sum_t w_t P_t}{\\sum_t w_t},\\quad
       \\text{RES} = 100\\,\\frac{\\sum_{c\\in R} E_c}{\\sum_c E_c}$$
-    ASCII: LF = avg_load / peak_load; avg_load = total_dispatch_MWh / (snapshots * weight_h);
+    ASCII: LF = avg_load / peak_load; avg_load = sum(w_t * P_t) / sum(w_t);
     RES% = 100 * renewable_MWh / total_dispatch_MWh.
-    E_c = dispatch of carrier c (MWh); N = snapshot count; w = snapshot weight (h).
+    P_t = load on the electricity buses at snapshot t (MW), served or not; w_t = hours of the snapshot (h);
+    P_peak = max P_t (MW); E_c = dispatch of carrier c (MWh).
+    A result without its load series has avg_load = total_dispatch_MWh / modelled hours and the peak of its summary (whole MW).
 """
 from __future__ import annotations
 
@@ -14,6 +16,7 @@ import math
 import re
 from typing import Any, Callable
 
+from backend.run.engine.results.dispatch import _is_electricity
 from ..assets.details import _NON_RENEWABLE_ZERO_EF, fmt, Model, number_value, Row, string_value
 
 
@@ -62,6 +65,7 @@ def compute_kpis(
     currency_symbol: str = "$",
     system_load_per_snapshot: Callable[[], list[float]] | None = None,
     converted_carriers: set[str] | None = None,
+    electricity_load: tuple[float, float] | None = None,
 ) -> dict[str, Any]:
     """The nine headline metrics of the KPI strip for one run.
 
@@ -69,6 +73,9 @@ def compute_kpis(
     buses (``carrierMix``). A carrier is renewable when its ``co2_emissions`` is 0 and it is not a storage
     carrier, nuclear, or one of ``converted_carriers`` (carriers of Links / Processes, e.g. a gas + H2
     co-fired turbine: its output is not split by hydrogen share and counts as non-renewable).
+
+    ``electricity_load`` = (peak MW, mean MW) of the load (:func:`electricity_load_mw`); without it both come from the
+    summary and the dispatch.
 
     ``carriers`` are the model's ``carriers`` rows (for ``co2_emissions``);
     ``system_load_per_snapshot`` is a lazy fallback used only when the summary
@@ -137,6 +144,8 @@ def compute_kpis(
         avg_load = sum(load()) / len(load())
     else:
         avg_load = None
+    if electricity_load is not None:
+        peak_load, avg_load = electricity_load
     load_factor = avg_load / peak_load if peak_load and avg_load else None
 
     by_name = {string_value(c.get("name")): c for c in carriers}
@@ -165,6 +174,24 @@ def compute_kpis(
         "snapshotWeightHours": run_meta.get("snapshotWeight"),
         "currencySymbol": currency_symbol,
     }
+
+
+def electricity_load_mw(rows: list[tuple[Row, float]], model: Model) -> tuple[float, float] | None:
+    """(peak MW, mean MW) of the load on the electricity buses; of every bus when the model has none of them.
+
+    Args:
+        rows: ``(row of the output sheet loads-p, hours it stands for)`` of the snapshots.
+        model: the static sheets of the run (``buses``, ``loads``).
+    """
+    hours = sum(h for _, h in rows)
+    if not hours > 0:
+        return None
+    other = {string_value(b.get("name")) for b in model.get("buses") or [] if not _is_electricity(b.get("carrier"))}
+    if len(other) == len(model.get("buses") or []):
+        other = set()
+    skip = {string_value(r.get("name")) for r in model.get("loads") or [] if string_value(r.get("bus")) in other} | {"snapshot", "period"}
+    mw = [sum(number_value(v) for k, v in row.items() if k not in skip) for row, _ in rows]
+    return max(mw), sum(p * h for p, (_, h) in zip(mw, rows, strict=True)) / hours
 
 
 def system_load_series(asset_buses: dict[str, Any]) -> list[float]:

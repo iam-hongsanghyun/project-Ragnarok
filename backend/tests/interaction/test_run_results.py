@@ -733,7 +733,6 @@ def test_run_results_32(lab: Lab) -> None:
     doors(lab, "get_kpis", "/api/runs/{run}/kpis")
 
 
-@pytest.mark.xfail(strict=True, reason="kpis.loadFactor divides the served energy by the peak of the load: 0.676 with load shed, load-analysis says 0.735")
 def test_run_results_33(lab: Lab) -> None:
     factor = sum(LOAD) / 4 / 170
     same(analysis(lab, "short", "load-analysis")["systemLoadFactor"], factor)

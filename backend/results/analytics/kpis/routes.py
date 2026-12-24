@@ -7,6 +7,7 @@ from fastapi import APIRouter
 
 from backend.results.history import run_store
 from ..assets import details as rd
+from ..assets.time_window import rows_with_hours
 from ..stored_run import stored_run
 from . import kpis as kpi_strip
 
@@ -37,8 +38,12 @@ def get_run_kpis(name: str, currency: str = "$", period: int | None = None) -> d
         stats = stored_run.run_stats(name)
         if stats is not None:
             result = {**result, "runMeta": {**(result.get("runMeta") or {}), "modeledHours": stats["modeledHours"]}}
+    whole = (analytics.get("result") or {}).get("runMeta") or {}
+    loads = (run_store.run_series_sheets(name, lambda sheet: sheet == "loads-p") or {}).get("loads-p") or []
+    rows = rows_with_hours(loads, whole.get("snapshotWeights"), rd.number_value(whole.get("snapshotWeight")) or 1.0, period)
     kpis = kpi_strip.compute_kpis(
         result, model_static.get("carriers") or [], kpi_strip._storage_carriers(model_static), currency, load_fallback,
         converted_carriers=kpi_strip._converted_carriers(model_static),
+        electricity_load=kpi_strip.electricity_load_mw(rows, model_static),
     )
     return {"run": name, "period": period, "kpis": kpis}
