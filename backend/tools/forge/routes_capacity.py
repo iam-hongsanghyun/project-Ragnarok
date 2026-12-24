@@ -1,13 +1,14 @@
-"""Scale the capacity of a carrier, ``/api/transform/scale-carrier-capacity``. Returns a new workbook model for the caller to swap into the session."""
+"""Scale the capacity of a carrier, ``/api/transform/scale-carrier-capacity``. Returns a new workbook model, with the sheets of the log, for the caller to swap into the session."""
 from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from backend.app.log import store
 from backend.app.session.loaded import loaded_model
-from .carrier_capacity import scale_carrier_capacity
+from . import on_log
 
 router = APIRouter(prefix="/api/transform", tags=["transform"])
 
@@ -23,13 +24,11 @@ class ScaleCarrierCapacityRequest(BaseModel):
 
 @router.post("/scale-carrier-capacity")
 async def scale_carrier_capacity_endpoint(req: ScaleCarrierCapacityRequest) -> dict[str, Any]:
-    """Adjust a carrier's total capacity to a target and return the new model."""
+    """Adjust a carrier's total capacity to a target and return the new model. The target is an entry of the log: another one for the carrier takes its place."""
     model = loaded_model(req.sessionId)
-    return scale_carrier_capacity(
-        model,
-        carrier=req.carrier,
-        target_mw=req.targetMw,
-        method=req.method,
-        mode=req.mode,
-        shares=req.shares,
-    )
+    book = store.opened(req.sessionId)
+    try:
+        result = on_log.capacity(book, carrier=req.carrier, target_mw=req.targetMw, method=req.method, mode=req.mode, shares=req.shares)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"model": {**model, **book.changes()}, **result}

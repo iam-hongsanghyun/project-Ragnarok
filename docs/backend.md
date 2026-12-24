@@ -2087,6 +2087,13 @@ Steps that a run asks for, with a kind of their own; the engine functions they u
 
 - `model/time`: `spacing_weight` (log of the model, one entry for each of the three weighting columns) and `not_cyclic` (by owner, one entry for each cyclic column that has a true flag).
 - `generation/outages`: `switch_off` on `maintainable`, by owner. The entries of one step in one log belong together (`with`), so taking one out takes out the step there.
+Two operations of the Forge are kinds of their own (`tools/forge/on_log.py`), by owner of the rows:
+
+- Capacity of a carrier to a target (`POST /api/transform/scale-carrier-capacity`): `capacity_target` on `p_nom_max` (`cap`) or `p_nom` (`fix`), and on a `p_nom` that has to come down to the new
+  `p_nom_max`; `capacity_extendable` on `p_nom_extendable`. They are taken out together (`with`). Another target for the carrier, of either mode, takes their place and has its shares from the values
+  without them. The route writes nothing: its `model` has the sheets of the log, and the caller saves it.
+- Rounding (`POST /api/forge/round` `{sessionId, sheet, decimals, op, columns, apply}`): `round`, one entry per column, or one for a series sheet. Rounding again starts from the original, so more
+  decimals bring digits back. Without `apply` it says what would change.
 
 | Method | Path | Purpose |
 |---|---|---|

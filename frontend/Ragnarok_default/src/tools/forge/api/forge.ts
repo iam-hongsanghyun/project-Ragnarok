@@ -1,5 +1,5 @@
 /**
- * Client for the Forge "Query & Edit" engine (`/api/forge/query`). Preview is a
+ * Client for the Forge "Query & Edit" engine (`/api/forge/query`) and rounding (`/api/forge/round`). Preview is a
  * dry run (match count + before/after sample); apply writes through the session
  * store. Both take the full query spec built by `tools/forge/logic/queryEdit`.
  */
@@ -9,9 +9,10 @@ import type {
   QueryEditRequest,
   QueryPreview,
 } from 'tools/forge/logic/queryEdit';
+import type { RoundOp } from 'tools/forge/logic/transforms';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 
-async function post<T>(path: string, req: QueryEditRequest): Promise<T> {
+async function post<T>(path: string, req: { sessionId?: string }): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -39,3 +40,7 @@ export const forgeQueryPreview = (req: QueryEditRequest): Promise<QueryPreview> 
 
 export const forgeQueryApply = (req: QueryEditRequest): Promise<QueryApplyResult> =>
   post<QueryApplyResult>('/api/forge/query/apply', req);
+
+/** Round columns of a sheet of the session, from the kept original values. */
+export const forgeRound = (req: { sheet: string; columns: string[]; op: RoundOp; decimals: number }): Promise<{ changed: number }> =>
+  post<{ changed: number }>('/api/forge/round', { ...req, apply: true } as { sessionId?: string });

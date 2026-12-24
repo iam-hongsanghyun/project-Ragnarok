@@ -136,7 +136,9 @@ export function CapacityTargetPanel({ model, onScaleCarrierCapacity, onStatus }:
           Adjust a carrier's total capacity to a target and distribute it across its
           generators. <b>Expansion limit</b> writes <code>p_nom_max</code> (extendable — the
           solver builds up to the target); <b>fixed capacity</b> writes <code>p_nom</code>
-          (installed capacity equals the target).
+          (installed capacity equals the target). The original values are kept: another target for the
+          carrier starts from them and replaces this one. The Log of the part that owns the
+          generators shows it and takes it back.
         </p>
       </header>
 

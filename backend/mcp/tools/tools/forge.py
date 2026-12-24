@@ -79,7 +79,9 @@ async def revert_adjustments(
         "'custom' (per-generator MW in `shares`, must sum to target_mw). mode: 'cap' "
         "writes p_nom_max and marks units extendable — built capacity is bounded AT the "
         "target; 'fix' writes p_nom and marks units non-extendable — installed capacity "
-        "EQUALS the target. Without confirm=true it returns the change per generator; nothing is written."
+        "EQUALS the target. The original values are kept in the log of the function that owns the generators: another target for the carrier, of either mode, replaces "
+        "this one and takes its shares from the originals. See get_function_log, remove_log_entry, go_back_in_log. "
+        "Without confirm=true it returns the change per generator; nothing is written."
     ),
 )
 async def adjust_carrier_capacity(
@@ -112,6 +114,7 @@ async def adjust_carrier_capacity(
         "after": resp.get("after"),
         "perUnit": resp.get("perUnit"),
         "notes": resp.get("notes"),
+        "log": resp.get("log"),
     }
 
 

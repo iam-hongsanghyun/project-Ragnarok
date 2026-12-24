@@ -17,7 +17,8 @@ import { usePersistedState } from 'app/hooks/usePersistedState';
 import { FORGE_CONFIG, VALIDATION_CONFIG } from 'app/constants';
 import { LeftRail, ViewPanel } from 'app/components/primitives';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { applyRounding, numericColumns, rowsOf, type RoundOp } from 'tools/forge/logic/transforms';
+import { forgeRound } from 'tools/forge/api/forge';
+import { cellsToRound, numericColumns, rowsOf, type RoundOp } from 'tools/forge/logic/transforms';
 import { nonEmptySheets, roundFindings, snapFindings, type ForgeFinding } from 'tools/forge/logic/validate';
 import { CostCurvePanel } from 'model/editor/piecewise/CostCurvePanel';
 import { CapacityTargetPanel, type ScaleCarrierCapacityResult } from './CapacityTargetPanel';
@@ -199,17 +200,27 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
   const selectedRoundAttrs = roundAttrs.filter((a) => roundCols.includes(a));
   const roundPreview = useMemo(() => {
     if (!activeRoundSheet || selectedRoundAttrs.length === 0) return 0;
-    return applyRounding(rowsOf(model, activeRoundSheet), selectedRoundAttrs, roundOp, decimals).changed;
+    return cellsToRound(rowsOf(model, activeRoundSheet), selectedRoundAttrs, roundOp, decimals);
   }, [model, activeRoundSheet, selectedRoundAttrs, roundOp, decimals]);
 
   const toggleRoundAttr = (col: string) =>
     setRoundAttrs((prev) => (prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col]));
 
-  const applyRound = () => {
-    const { rows, changed } = applyRounding(rowsOf(model, activeRoundSheet), selectedRoundAttrs, roundOp, decimals);
-    onApplySheets({ [activeRoundSheet]: rows });
-    const opLabel = ROUND_OPS.find((o) => o.value === roundOp)?.label ?? roundOp;
-    setStatus(`${opLabel}: changed ${changed} cell${changed === 1 ? '' : 's'} across ${selectedRoundAttrs.length} attribute${selectedRoundAttrs.length === 1 ? '' : 's'} in ${activeRoundSheet}.`);
+  const [roundBusy, setRoundBusy] = useState(false);
+  const applyRound = async () => {
+    if (!onSessionSync || !onSessionReload) return;
+    setRoundBusy(true);
+    try {
+      await onSessionSync();
+      const { changed } = await forgeRound({ sheet: activeRoundSheet, columns: selectedRoundAttrs, op: roundOp, decimals });
+      await onSessionReload();
+      const opLabel = ROUND_OPS.find((o) => o.value === roundOp)?.label ?? roundOp;
+      setStatus(`${opLabel}: changed ${changed} cell${changed === 1 ? '' : 's'} across ${selectedRoundAttrs.length} attribute${selectedRoundAttrs.length === 1 ? '' : 's'} in ${activeRoundSheet}.`);
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : 'Rounding failed.');
+    } finally {
+      setRoundBusy(false);
+    }
   };
 
   // ── Operation 5: Attach renewable profiles (Open-Meteo, by coordinate) ────
@@ -497,7 +508,11 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
           <section className="forge-section">
             <header className="forge-section-header">
               <h3>Round / Ceiling / Floor</h3>
-              <p>Apply a rounding operation to selected numeric attributes. Empty and non-numeric cells are left untouched.</p>
+              <p>
+                Apply a rounding operation to selected numeric attributes. Empty and non-numeric cells are left untouched. The original
+                values are kept: rounding the same attributes again starts from them and replaces the earlier rounding. The Log of the
+                part that owns the rows shows it and takes it back.
+              </p>
             </header>
 
             <div className="sg-setting-row">
@@ -563,15 +578,15 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
             <div className="forge-actions">
               <button
                 className="run-button"
-                disabled={selectedRoundAttrs.length === 0}
-                onClick={applyRound}
+                disabled={selectedRoundAttrs.length === 0 || roundBusy || !onSessionSync || !onSessionReload}
+                onClick={() => { void applyRound(); }}
               >
-                Apply
+                {roundBusy ? 'Applying…' : 'Apply'}
               </button>
               <span className="sg-setting-hint">
                 {selectedRoundAttrs.length === 0
                   ? 'Select at least one attribute.'
-                  : `${roundPreview} cell${roundPreview === 1 ? '' : 's'} will change.`}
+                  : `${roundPreview} cell${roundPreview === 1 ? ' is' : 's are'} not rounded so now.`}
               </span>
             </div>
           </section>
