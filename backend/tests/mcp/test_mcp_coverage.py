@@ -200,6 +200,7 @@ def test_reach_map_names_the_new_tools() -> None:
         ("GET", "/api/runs/{}/annual-budgets"): "get_annual_budgets", ("GET", "/api/runs/{}/derived"): "get_run_totals",
         ("PUT", "/api/p2x/rfnbo/config"): "set_rfnbo_config", ("POST", "/api/p2x/rfnbo/checks"): "check_rfnbo",
         ("POST", "/api/forge/fill-discount-rate"): "fill_discount_rate",
+        ("POST", "/api/session/model"): "slice_model",  # through a helper that its module takes by an absolute import
     }
     for op, tool in wants.items():
         assert tool in reach_map.get(op, set()), (op, sorted(reach_map.get(op, set())))

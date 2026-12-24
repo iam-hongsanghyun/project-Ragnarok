@@ -51,7 +51,7 @@ STATUSES = ("ok", "input", "network", "program", "none", "bug")
 class Row:
     function: str
     step: str  # on | connected | numbers
-    kind: str  # route | tool | hook | tab | section | setting | check | function
+    kind: str  # route | tool | hook | menu | tab | section | old tab | old section | address | setting | check | function
     item: str
     status: str
     detail: str = ""
@@ -455,7 +455,8 @@ def tool_functions(part: Part) -> dict[str, tuple[str, list[str]]]:
                 of[tool].append(name)
     out = {}
     for t in mcp._tool_manager.list_tools():
-        target = part.functions.target.get(Path(inspect_file(t.fn)).relative_to(REPO_ROOT).as_posix(), "")
+        file = Path(inspect_file(t.fn)).relative_to(REPO_ROOT).as_posix()
+        target = part.functions.target.get(file, file)
         home = target.split("/")[3] if target.count("/") > 3 else "mcp"
         called = sorted(of.get(t.name, []))
         votes: Counter[str] = Counter()

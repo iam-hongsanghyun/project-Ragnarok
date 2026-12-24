@@ -51,7 +51,7 @@ register_options([
     RunOption(f"options.{chain_settings.OPTION_KEY}", "object", f"Chain-module settings for this run only, over the project's ({chain_settings.STATE_KEY}): "
               + "; ".join(f"{s.key} ({s.unit or ' | '.join(s.choices)}): {s.label}" for s in chain_settings.SPECS)
               + ". Used when the model holds plans (RAGNAROK_ChainPaths). The values a run used are kept with it.", None, None, None,
-              "backend/app/run/chain/settings.py", "api", "chain"),
+              "backend/structure/stages/chain/settings.py", "api", "chain"),
     RunOption(f"options.{stages.OPTION_KEY}", "object", "{\"kind\": \"invest\"} makes this run an LT run: extendable capacities are chosen on coarse blocks "
               "(chain settings ltStepHours, ltCommitment) and kept with the run (chainCapacities). {\"kind\": \"dispatch\"} makes it an MT run: the run window is solved once on "
               "coarse blocks (chain settings stepHours, commitment), and the run stores the plans of yearly limits and long storage, with prices, that "

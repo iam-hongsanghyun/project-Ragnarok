@@ -88,6 +88,22 @@ def chain_grid(part: Part) -> str:
     return session
 
 
+def a_store(part: Part, label: str = "store") -> str:
+    """Six hours of one electric bus and a store behind a link that fills it and one that empties it."""
+    session = part.new_session(label)
+    sheets = {
+        "snapshots": [{"snapshot": f"2030-06-01 {h:02d}:00:00"} for h in range(6)],
+        "buses": [{"name": "grid", "carrier": "AC", "v_nom": 380}, {"name": "tank", "carrier": "battery"}],
+        "generators": [{"name": "gas", "bus": "grid", "carrier": "gas", "p_nom": 200, "marginal_cost": 60}],
+        "loads": [{"name": "use", "bus": "grid", "p_set": 90}],
+        "stores": [{"name": "cells", "bus": "tank", "carrier": "battery", "e_nom": 80}],
+        "links": [{"name": "charge", "bus0": "grid", "bus1": "tank", "carrier": "battery", "p_nom": 50, "efficiency": 0.9},
+                  {"name": "discharge", "bus0": "tank", "bus1": "grid", "carrier": "battery", "p_nom": 40, "efficiency": 0.9}],
+    }
+    part.api("POST", "/api/session/model", {"model": sheets, "sessionId": session, "filename": "store.xlsx"})
+    return session
+
+
 # ── files ────────────────────────────────────────────────────────────────────
 
 def zipped(files: dict[str, str]) -> bytes:
@@ -406,6 +422,7 @@ def a_planned_potential(part: Part, session: str, more: dict[str, Any] | None = 
 
 ADJUST = {"sheet": "generators", "attribute": "p_nom", "action": "multiply", "amount": 110, "filters": [{"column": "name", "value": "gas_north"}]}
 QUERY = {"target": "generators", "attribute": "p_nom", "filters": [{"column": "carrier", "op": "eq", "value": "gas"}], "edit": {"op": "multiply", "amount": 1.1}}
+OUTAGE = {"part": "generation", "rows": [{"component": "generators", "name": "gas_north", "forced_outage_rate": 0.1}]}
 PATH = [{"time": "2030-06-01 00:00", "value": 0, "price": 0}, {"time": "2030-06-01 23:00", "value": 100000, "price": 0}]
 PLAN = {"mapping": {"name": "name", "lat": "lat", "lon": "lon", "carrier": "carrier", "mw": "mw"}, "sharing": {"method": "nearest"}, "standing": {"mode": "none"}, "entry": {"way": "existing"}}
 WEATHER = {"weather": {"source": "open-meteo", "dateFrom": "2020-06-01", "dateTo": "2020-06-01", "kinds": {"wind": "wind", "solar": "solar"}}}
@@ -518,6 +535,7 @@ ROUTES: dict[str, dict[str, Any]] = {
     "POST /api/piecewise/quadratic-fit": {"json": {"points": [[0, 0], [0.5, 20], [1, 60]]}},
     "POST /api/plugins/{plugin_id}/action": {"json": {"hook": "fill"}},
     "POST /api/plugins/{plugin_id}/analyze": {"json": {"config": {"value": 7}, "runs": [RUN]}},
+    "POST /api/outages": {"json": OUTAGE},
     "POST /api/pollutants/set": {"json": {"pollutants": [POLLUTANT], "factors": [FACTOR]}},
     "POST /api/procurement/flexibility": {"json": {"run": RUN}},
     "POST /api/procurement/optimize": {"json": {"prices": [50, 60, 40, 80], "loadMw": 10, "retail": {"enabled": True, "price": 70}}},
@@ -601,14 +619,15 @@ TOOLS: dict[str, dict[str, Any]] = {
     "check_piecewise_options": {"piecewise_options": [{"component": "Generator", "attribute": "marginal_cost", "names": ["gas_north"]}]},
     "temporal_cluster": {"method": "resample", "offset": "3h"}, "slice_model": {"start": 0, "end": 12}, "set_carrier_growth_limit": {"max_growth": 100},
     "sample_workbook": {"options": {"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 4, "blockCount": 2, "gapSnapshots": 4}}},
-    "set_rfnbo_config": {"config": {"enabled": True, "temporal": "monthly"}}, "add_plant": {"type": "bess", "spec": BATTERY}, "edit_plant": {"spec": {"pNom": 25}},
-    "place_composite": {"type": "bess", "spec": {"pNom": 20, "maxHours": 2}}, "save_composite_template": {"name": "two hours"}, "delete_composite_template": {"name": a_template},
+    "set_rfnbo_config": {"config": {"enabled": True, "temporal": "monthly"}}, "add_plant": {"type": "bess", "spec": BATTERY, "part": "storage"}, "edit_plant": {"spec": {"pNom": 25}},
+    "place_composite": {"type": "bess", "spec": {"pNom": 20, "maxHours": 2}, "part": "storage"}, **{tool: {"part": "storage"} for tool in ("list_plant_types", "list_plants", "get_plant_results", "list_composite_templates")}, "save_composite_template": {"name": "two hours"}, "delete_composite_template": {"name": a_template},
     "set_fuel_price": {"price": 20}, "set_vom": {"component": "Generator", "name": "gas_north", "vom": 3}, "set_fuel_price_scenario": {"scenario": "high", "price": 30}, "set_fuel_contracts": {"contracts": [CONTRACT]},
     "set_annual_budget": {"component": "generators", "name": "gas_north", "attribute": "e_sum_max", "annual": 1000}, "set_pollutants": {"pollutants": [POLLUTANT], "factors": [FACTOR]},
     "set_time_units": {"rows": [UNIT]}, "set_flex_demand": SHIFT, "remove_flex_demand": {"name": after(lambda part, session: part.call_tool(session, "set_flex_demand", SHIFT | {"confirm": True}), "heat")},
     "set_control_switches": {"rules": [SWITCH]}, "preview_control_switches": {"rules": [SWITCH]}, "get_column_values": {"component": "generators", "column": "carrier"},
     "set_chain_path": {"kind": "yearly_limits", "name": a_limit, "rows": PATH}, "delete_chain_path": {"kind": "yearly_limits", "name": a_path}, "set_chain_settings": {"values": {"band": 0.2}},
     "apply_chain_paths": {"run": chain_run("MT")}, "rerun_chain_st": {"run": chain_run("chain")}, "apply_chain_capacities": {"run": RUN}, "set_maintenance_schedule": {"rules": [{"rule": "crew", "max_units": 1}]},
+    "set_outages": OUTAGE, **{tool: {"part": "generation"} for tool in ("get_outages", "get_partial_outages", "get_maintenance_plan", "list_retirement_units", "list_expansion_room")},
     "set_partial_outages": {"rows": [{"component": "generators", "name": "gas_north", "partial_outage_rate": 0.1, "partial_outage_capacity_pu": 0.5}]},
     "set_inflow_scenarios": {"rows": [{"name": "dry", "probability": 1, "source": "model", "factor": 0.8}]}, "set_auction_inputs": {"offers": [OFFER]},
     "optimize_procurement": {"prices": [50, 60, 40, 80], "load_mw": 10, "retail": {"enabled": True, "price": 70}}, "decide_market_baseline": {"way": "whole"}, "set_market_game_settings": {"settings": {"ask": "least"}},

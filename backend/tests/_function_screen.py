@@ -1,11 +1,13 @@
 """The screen side of :mod:`backend.tests._function_check`, read as text: the tabs, the sections and the routes they call.
 
-The tab registry imports icons and the section list is inside one component, so neither can be read in Jest without rendering that component.
-Nothing here names a file: a registry is found by what stands in it, and a component by the import of the file that shows it.
+The menu bar is the ``menu`` of every function folder, in the order of the one list that collects them. Nothing here names a file: a menu and the list
+are found by what stands in them, and a component by the import of the file that shows it. Only what an old project may name, the 18 tabs and 46
+sections of before, is read from the tables of the map.
 """
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -58,7 +60,7 @@ def closure(start: Path) -> list[Path]:
         path = todo.pop()
         if path.suffix in (".ts", ".tsx"):
             for p in imports(path)[0]:
-                if p not in seen:
+                if p not in seen and "export const FUNCTIONS" not in text(p):  # the list of all menus is not part of one view
                     seen.add(p)
                     todo.append(p)
     return sorted(seen)
@@ -83,41 +85,116 @@ def served(address: str, routes: list[str]) -> list[str]:
     return [r for r in routes if re.sub(r"\{[^}]*\}", "x", r.split(" ", 1)[1]).startswith(begins)]
 
 
-def tabs() -> dict[str, Path]:
-    """``{tab id: the file that registers it}``: the core views and the manifest of each tab-module."""
-    out: dict[str, Path] = {}
-    listed = set()
+@dataclass(frozen=True)
+class Item:
+    """What a function of the menu shows: a whole view (``tab``) or a section."""
+
+    id: str
+    label: str
+    tab: str | None
+    shows: str  # the source that draws a section: its component is the first one in it
+
+
+@dataclass(frozen=True)
+class Menu:
+    id: str
+    label: str
+    file: Path
+    items: tuple[Item, ...]
+    action: str | None
+
+
+def _entries(array: str) -> list[str]:
+    """The source of each entry of an array, cut at the commas that are not inside of brackets or a text."""
+    out, depth, start, quote = [], 0, 0, ""
+    for i, c in enumerate(array):
+        if quote:
+            quote = "" if c == quote else quote
+        elif c in "'`\"":
+            quote = c
+        elif c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        elif c == "," and depth == 0:
+            out.append(array[start:i])
+            start = i + 1
+    return [e for e in map(str.strip, [*out, array[start:]]) if e]
+
+
+def _stated(source: str, key: str) -> str | None:
+    found = re.search(rf"\b{key}: '([^']*)'", source)
+    return found.group(1) if found else None
+
+
+def _item(source: str) -> Item:
+    """An entry of ``items``: an object, or a call of one of the three helpers that make one."""
+    if source.startswith("{"):
+        return Item(_stated(source, "id") or "", _stated(source, "label") or "", _stated(source, "tab"), source)
+    helper, _, given = source.partition("(")
+    words = re.findall(r"'([^']*)'", given)
+    if helper == "compositesItem":
+        return Item(words[0], "Composites", words[0], "")
+    if helper == "forgeTool":
+        return Item(f"forge:{words[0]}", words[0], None, "forgeTool")
+    if helper == "outagesItem":
+        return Item(words[0], words[1], None, f"<{given.rstrip(') ').rsplit(',', 1)[1].strip()} />")
+    raise AssertionError(f"an entry of a menu that this check cannot read: {source}")
+
+
+def menus() -> list[Menu]:
+    """Every function of the menu bar, in its order: the files that state a menu, by the list that collects them."""
+    of: dict[Path, Menu] = {}
     for path in sources():
-        body = text(path)
-        for name in re.findall(r"export const (\w+): TabModuleDefinition = \{", body):
-            out[re.search(r"id: '(\w+)'", body.split(name, 1)[1]).group(1)] = path  # type: ignore[union-attr]
-            listed.add(name)
-        if "export const CORE_VIEWS" in body:
-            for tab in re.findall(r"\bid: '(\w+)', label:", body.split("export const CORE_VIEWS", 1)[1]):
-                out[tab] = path
-    registry = next(text(p) for p in sources() if "export const TAB_MODULES" in text(p)).split("export const TAB_MODULES", 1)[1].split("]", 2)
-    named = set(re.findall(r"\w+Module\b", "".join(registry[:2])))
-    assert named == listed, f"tab-modules and their list differ: {sorted(named ^ listed)}"
-    return out
+        if "export const menu: FunctionMenu = {" in text(path):
+            body = text(path).split("export const menu: FunctionMenu = {", 1)[1]
+            array = re.search(r"\n  items: \[(.*?)\],?\n", body, flags=re.DOTALL)
+            assert array, f"{path}: its items were not found"
+            of[path] = Menu(_stated(body, "id") or "", _stated(body, "label") or "", path, tuple(map(_item, _entries(array.group(1)))), _stated(body, "action"))
+    registry = next(p for p in sources() if "export const FUNCTIONS" in text(p))
+    named = {name: resolve(place, registry) for name, place in re.findall(r"import \{ menu as (\w+) \} from '([^']+)'", text(registry))}
+    listed = [named.get(name) for name in re.findall(r"\w+", text(registry).split("export const FUNCTIONS", 1)[1].split("= [", 1)[1].split("]", 1)[0])]
+    assert len(set(listed)) == len(listed) and set(listed) == set(of), f"the menus and their list differ: {sorted(map(str, set(listed) ^ set(of)))}"
+    return [of[p] for p in listed if p]
 
 
-def component_of(path: Path, condition: str) -> Path | None:
-    """The file of the component ``path`` shows when ``condition`` holds."""
-    after = text(path).split(condition, 1)
-    shown = re.search(r"<([A-Z]\w+)", after[1]) if len(after) > 1 else None
-    if not shown:
-        return None
-    named = re.search(rf"""import\s+(?:\w+\s*,\s*)?(?:\{{[^}}]*\b{shown.group(1)}\b[^}}]*\}}|{shown.group(1)})\s+from\s+['"]([^'"]+)['"]""", text(path))
-    return resolve(named.group(1), path) if named else path
+def _imported(name: str, path: Path) -> Path | None:
+    """The file of a component a file uses; the file itself when it is defined there."""
+    named = re.search(rf"""import\s+(?:\w+\s*,\s*)?(?:\{{[^}}]*\b{name}\b[^}}]*\}}|{name})\s+from\s+['"]([^'"]+)['"]""", text(path))
+    if named:
+        return resolve(named.group(1), path)
+    return path if re.search(rf"\b(?:function|const|class) {name}\b", text(path)) else None
 
 
-def sections() -> tuple[dict[str, str], Path]:
-    """``({section id: label}, the file that shows them)``."""
+def component_of_view(tab: str) -> Path | None:
+    """The file of the component drawn while ``tab`` is open: by a condition in the app, or by a table of tabs and components."""
     for path in sources():
-        rows = re.findall(r"\{ id: '(\w+)',\s*label: '([^']+)',\s*group: '\w+' \}", text(path))
-        if rows and "section === '" in text(path):
-            return dict(rows), path
-    raise AssertionError("the list of sections was not found")
+        after = text(path).split(f"tab === '{tab}' &&", 1)
+        if len(after) > 1 and (shown := re.search(r"<([A-Z]\w+)", after[1])):
+            return _imported(shown.group(1), path)
+    for path in sources():
+        table = re.search(r"const VIEWS: Record<\w+, [^=]*?> = \{(.*?)\n\};", text(path), flags=re.DOTALL)
+        if table and (shown := re.search(rf"^\s*'?{re.escape(tab)}'?: (\w+),", table.group(1), flags=re.MULTILINE)):
+            return _imported(shown.group(1), path)
+    return None
+
+
+def component_of_section(menu: Menu, item: Item) -> Path | None:
+    if item.shows == "forgeTool":
+        helper = _imported("forgeTool", menu.file)
+        tools = next(text(p) for p in sources() if "export const OPERATIONS" in text(p))
+        return helper if f"id: '{item.label}'" in tools.split("export const OPERATIONS", 1)[1].split("];", 1)[0] else None
+    shown = re.search(r"<([A-Z]\w+)", item.shows)
+    return _imported(shown.group(1), menu.file) if shown else None
+
+
+def old_places() -> tuple[list[str], dict[str, str], dict[str, tuple[str, str]]]:
+    """What projects of before the menu followed the parts may name: ``(tabs, {section: its function in the map}, {tab that ended: (key of its open section, first section)})``."""
+    tabs = [name for cells in _table_rows("### Views") for name in re.findall(r"`(\w+)`", cells[0])]
+    sections = {cells[0].strip("`"): cells[3] for cells in _table_rows("### Sections of the old Settings")}
+    saved = next(text(p) for p in sources() if "export function savedPlace" in text(p))
+    ended = {tab: (key, first) for tab, key, first in re.findall(r"^  (\w+): \['([^']+)', '(\w+)'\],", saved.split("OLD_SECTION", 1)[1].split("};", 1)[0], flags=re.MULTILINE)}
+    return tabs, sections, ended
 
 
 def _look(part: Part, function: str, kind: str, item: str, start: Path | None, routes: list[str]) -> None:
@@ -137,19 +214,32 @@ def _look(part: Part, function: str, kind: str, item: str, start: Path | None, r
 def check(part: Part) -> None:
     routes = list(part.routes())
     functions = part.functions
-    place = {re.findall(r"`(\w+)`", cells[0])[i]: cells[2] for cells in _table_rows("### Views") for i in range(len(re.findall(r"`(\w+)`", cells[0])))}
-    app = next(p for p in sources() if p.parent == SCREEN and p.name == "App.tsx")
-    for tab, file in tabs().items():
-        stated = place.get(tab, "")
-        where = {"Market": "market", "PostAnalysis": "analysis"}.get(tab) or (tab.lower() if stated == "the same" else functions.of_place(stated)) or functions.of_file(file)
-        part.add(where, "on", "tab", tab, "ok" if tab in place else "bug", "registered" if tab in place else "not in the table of the map")
-        _look(part, where, "tab", tab, component_of(app, f"tab === '{tab}'"), routes)
-    listed, shows = sections()
-    place = {cells[0].strip("`"): cells[3] for cells in _table_rows("### Sections of `SettingsView.tsx`")}
-    for section in listed:
-        where = functions.of_place(place.get(section, "")) or "settings"
-        part.add(where, "on", "section", section, "ok" if section in place else "bug", listed[section] if section in place else "not in the table of the map")
-        _look(part, where, "section", section, component_of(shows, f"section === '{section}'"), routes)
+    seen: dict[str, Item] = {}
+    at: dict[str, list[str]] = {}
+    for menu in menus():
+        right = menu.id == menu.file.parent.relative_to(SCREEN).as_posix() and bool(menu.label) and bool(menu.items or menu.action)
+        part.add(menu.id, "on", "menu", menu.id, "ok" if right else "bug", f"{menu.label}: {len(menu.items)} items" if right else "its id is not its folder, or it has no name or nothing to open")
+        for item in menu.items:
+            kind = "section" if item.tab is None else "tab"
+            name = f"{item.id} in {menu.id}" if item.id in seen else item.id  # one that several parts show, each with its own component
+            seen.setdefault(item.id, item)
+            at.setdefault(item.id, []).append(menu.id)
+            right = bool(item.id and item.label)
+            part.add(menu.id, "on", kind, name, "ok" if right else "bug", item.label if right else "it has no id or no name")
+            _look(part, menu.id, kind, name, component_of_view(item.tab) if item.tab else component_of_section(menu, item), routes)
+    tabs, sections, ended = old_places()
+    for tab in tabs:
+        if tab.lower() in ended:  # the view ended: it opens the section that was open
+            key, first = ended[tab.lower()]
+            where = at.get(first, [""])[0]
+            part.add(where or "app/shell", "on", "old tab", tab, "ok" if where else "bug", f"opens the section kept in {key}, else {first}" if where else f"its first section {first} is in no menu")
+        else:  # the tab of a view, or of the sections of a function
+            found = [m.id for m in menus() if any(i.tab == tab for i in m.items) or m.id == tab.lower()]
+            part.add(found[0] if found else "app/shell", "on", "old tab", tab, "ok" if found else "bug", "still a tab" if found else "no function has it")
+    for section, place in sections.items():
+        found, stated = at.get(section, []), functions.of_place(place)
+        right = bool(found) and found[0] == stated
+        part.add(stated, "on", "old section", section, "ok" if right else "bug", "in " + ", ".join(found) if right else f"the map says {stated}, the menu has it in {found or 'no function'}")
     for address in sorted(addresses(sources())):
         found = served(address, routes)
         part.add(functions.of_code(part.routes()[found[0]].endpoint) if found else "app/shell", "connected", "address", address, "ok" if found else "bug",

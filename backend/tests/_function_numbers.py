@@ -61,6 +61,16 @@ def an_extendable_unit(part: Part, session: str) -> None:
     part.tool_with(session, "set_component", component="Generator", name="gas_north", attributes={"p_nom_extendable": True, "lifetime": 20})
 
 
+def a_cable(part: Part, session: str) -> None:
+    """A link between two electric buses, which belongs to the network."""
+    part.tool_with(session, "add_component", component="Link", name="cable", attributes={"bus0": "north", "bus1": "south", "p_nom": 100, "efficiency": 1, "carrier": "AC"})
+
+
+def may_retire(component: str, name: str) -> Callable[[Part, str], Any]:
+    """A unit with a fixed cost, so that the number written later changes the cost and nothing else."""
+    return lambda part, session: part.tool_with(session, "set_component", component=component, name=name, attributes={"retirement_fixed_cost": 1000.0})
+
+
 def a_working_plan(part: Part, session: str) -> str:
     return inputs.a_planned_potential(part, session)
 
@@ -71,6 +81,39 @@ def an_annuity(rate: float, years: int) -> float:
 
 #: The gas of the example has 0.18 t/MWh at an efficiency of 1; its units cost 95, 70 and 55 per MWh.
 GAS = ("gas_north", 95.0, 200.0)
+#: A day in the window of :data:`BUILT` on which a share of a unit is out; what is left of it comes into the built model.
+OUT = {"start": "2030-06-01", "end": "2030-06-01", "share_out": 0.373}
+
+
+def an_outage(part_of_system: str, component: str, name: str, size: float, **more: Any) -> tuple[Number, Number]:
+    """The rate of a part that can fail (its maintenance where it cannot) and the dates of its maintenance."""
+    row = {"component": component, "name": name}
+    column = {"maintenance_pu": 0.731} if part_of_system == "renewables" else {"forced_outage_rate": 0.0137}
+    mine = {"part": part_of_system}
+    return (
+        Number(f"{part_of_system}/outages", next(iter(column)).replace("_", " "), "set_outages", mine | {"rows": [row | column]}, next(iter(column.values())),
+               {"get_outages": mine, "GET /api/outages": mine, **sheet(component)}, **more),
+        Number(f"{part_of_system}/outages", "share that is out on a day", "set_maintenance_schedule", mine | {"schedule": [row | OUT]}, 0.373,
+               {"get_outages": mine, "GET /api/outages": mine, "GET /api/chain/maintenance": mine}, built=((1 - 0.373) * size,), **more),
+    )
+
+
+def an_expansion(part_of_system: str, component: str, name: str, most: float) -> Number:
+    """The greatest size an asset may grow to."""
+    of = {"part": part_of_system}
+    return Number(f"{part_of_system}/expansion", "greatest size of an asset that may grow", "set_component",
+                  {"component": component, "name": name, "attributes": {"p_nom_extendable": True, "p_nom_max": most, "capital_cost": 1234.5}}, most,
+                  {"list_expansion_room": of, "POST /api/expansion/room": of}, built=(most, 1234.5))
+
+
+def a_retirement(part_of_system: str, component: str, name: str, column: str) -> Number:
+    """The yearly cost that a unit saves when it closes, with retirement on for its part only."""
+    of = {"part": part_of_system}
+    return Number(f"{part_of_system}/retirement", "fixed cost of a unit that may retire", "set_component", {"component": component, "name": name, "attributes": {"retirement_fixed_cost": 12345.0}}, 12345.0,
+                  {"list_retirement_units": of, "POST /api/retirement/units": of, **sheet(column)}, built=(12345.0 * 6 / 8760,), before=may_retire(component, name),
+                  settings={"retirementConfig": {"parts": {part_of_system: {"enabled": True, "units": "all"}}}})
+
+
 FLEET = {"name": "cars", "bus": "north", "vehicles": 1013, "batteryKWh": 40, "chargerKW": 10, "dailyKWh": 4, "chargeEfficiency": 1.0}
 
 NUMBERS: tuple[Number, ...] = (
@@ -99,8 +142,21 @@ NUMBERS: tuple[Number, ...] = (
     Number("app/outages", "share of time in a third state", "set_partial_outages",
            {"rows": [{"component": "generators", "name": "gas_north", "partial_outage_rate": 0.0137, "partial_outage_capacity_pu": 0.517}]}, 0.0137, {"get_partial_outages": {}, "GET /api/chain/partial-outages": {}}),
     Number("generation/retirement", "fixed cost of a unit that may retire", "set_component", {"component": "Generator", "name": "gas_north", "attributes": {"retirement_fixed_cost": 12345.0}}, 12345.0, sheet("generators"),
-           built=(12345.0 * 6 / 8760,), before=lambda part, session: part.tool_with(session, "set_component", component="Generator", name="gas_north", attributes={"retirement_fixed_cost": 1000.0}),
+           built=(12345.0 * 6 / 8760,), before=may_retire("Generator", "gas_north"),
            settings={"retirementConfig": {"enabled": True, "rules": [{"component": "generators", "column": "name", "values": ["gas_north"]}]}}),
+    a_retirement("renewables", "Generator", "wind_north", "generators"),
+    a_retirement("storage", "StorageUnit", "battery_south", "storage_units"),
+    Number("app/retirement_view", "yearly fixed cost of a unit in the list of units", "set_component", {"component": "Generator", "name": "gas_north", "attributes": {"retirement_fixed_cost": 12345.0}}, 12345.0,
+           {"list_retirement_units": {}, "POST /api/retirement/units": {}}),
+    an_expansion("generation", "Generator", "gas_north", 987.5),
+    an_expansion("renewables", "Generator", "wind_north", 876.5),
+    an_expansion("storage", "StorageUnit", "battery_south", 654.5),
+    Number("app/expansion_view", "room between the size now and the greatest one", "set_component", {"component": "Generator", "name": "gas_north", "attributes": {"p_nom_extendable": True, "p_nom_max": 987.5}},
+           987.5 - GAS[2], {"list_expansion_room": {}, "POST /api/expansion/room": {}}, stored=987.5),
+    *an_outage("generation", "generators", "gas_north", GAS[2]),
+    *an_outage("renewables", "generators", "wind_north", 500 * 0.35),  # its size and availability in the first hour
+    *an_outage("network", "links", "cable", 100, before=a_cable),
+    *an_outage("storage", "links", "charge", 50, session=inputs.a_store),
     Number("storage/plants", "hours of a battery", "set_component", {"component": "StorageUnit", "name": "battery_south", "attributes": {"max_hours": 5.7}}, 5.7, sheet("storage_units"), built=(5.7 * 120,)),
     Number("renewables/siting", "potential at the places", "apply_siting_potential", {"potential_id": a_working_plan}, 121.7, sheet("generators"), stored=None, built=(121.7 * 0.4,)),
     Number("demand/forecast", "growth of the demand", "forecast_demand", {"from_year": 2030, "to_year": 2031, "growth_pct": 3.7, "method": "cagr"}, 1.037, stored=None),
@@ -140,6 +196,7 @@ NUMBERS: tuple[Number, ...] = (
 #: Functions without a number check, each with the reason.
 _SHARED = "shared helper without an input of its own; it works inside the checks of the functions that call it"
 NO_NUMBERS: dict[str, str] = {
+    "model/composites": "a screen only: the composite builder of app/composites without a filter; its numbers are the ones checked there",
     "app/events": "it sends notes of changes and takes no number",
     "app/server": "its inputs are folders and ports of this machine",
     "app/hook_registry": "it takes no number; the hooks are listed, and they bring the numbers into the built model",

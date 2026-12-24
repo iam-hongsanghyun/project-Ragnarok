@@ -14,9 +14,10 @@ import pytest
 
 from backend.tests import _function_check as check
 from backend.tests import _function_imports as imports
+from backend.tests import _function_screen as screen
 
 #: Bugs of the app that are known and not repaired yet: ``(step, kind, item)`` and what its text must say.
-KNOWN = {("on", "imports", "structure/stages"): "backend/app/run/chain/settings.py"}
+KNOWN: dict[tuple[str, str, str], str] = {}
 
 
 @pytest.fixture(scope="module")
@@ -48,6 +49,16 @@ def test_two_results_are_compared_by_what_changed(tmp_path: Path) -> None:
     text = "\n".join(check.compare(before, after))
     assert "gone: on tool old" in text and "ok -> bug" in text and "items[0]: 1 -> 2" in text
     assert "b.py:9" not in text, "the file of a finding moves and is not a difference"
+
+
+def test_the_menu_is_read_whole() -> None:
+    """The screen is read as text: a menu written in another way must not make its rows disappear."""
+    menus = screen.menus()
+    assert {m.id for m in menus} == {p.parent.relative_to(check.SCREEN).as_posix() for p in check.SCREEN.rglob("menu.tsx")}
+    assert all(i.id and i.label for m in menus for i in m.items)
+    tabs, sections, ended = screen.old_places()
+    assert (len(tabs), len(sections), sorted(ended)) == (18, 46, ["market", "postanalysis"]), "what an old project may name does not change"
+    assert set(sections) <= {i.id for m in menus for i in m.items}
 
 
 def test_an_import_that_leads_nowhere_is_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

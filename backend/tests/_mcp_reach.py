@@ -114,13 +114,14 @@ def _module(file: Path) -> str:
 
 
 def _imported(tree: ast.Module, module: str) -> dict[str, tuple[str, str]]:
-    """Names a module takes from others of the package by a relative import: ``{name: (module, name there)}``."""
+    """Names a module takes from others of the package, by a relative or an absolute import: ``{name: (module, name there)}``."""
+    here = "backend.mcp."
     out: dict[str, tuple[str, str]] = {}
     for n in tree.body:
-        if isinstance(n, ast.ImportFrom) and n.level and n.module:
-            package = module.split(".")[: -n.level]
+        if isinstance(n, ast.ImportFrom) and n.module and (n.level or n.module.startswith(here)):
+            source = ".".join([*module.split(".")[: -n.level], n.module]) if n.level else n.module.removeprefix(here)
             for a in n.names:
-                out[a.asname or a.name] = (".".join([*package, n.module]), a.name)
+                out[a.asname or a.name] = (source, a.name)
     return out
 
 
