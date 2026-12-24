@@ -155,7 +155,7 @@ def _section_overview(ctx: dict[str, Any]) -> list[dict[str, Any]]:
             for s in summary
         ]))
     window = ""
-    if meta.get("snapshotStart") and meta.get("snapshotEnd"):
+    if meta.get("snapshotStart") is not None and meta.get("snapshotEnd") is not None:
         window = f" over {meta['snapshotStart']} – {meta['snapshotEnd']}"
     parts = [
         (
@@ -336,13 +336,16 @@ def _section_emissions(ctx: dict[str, Any]) -> list[dict[str, Any]]:
         ))
     elif shadow.get("note"):
         blocks.append(_narrative(str(shadow.get("note"))))
-    series = result.get("systemEmissionsSeries") or []
+    series = result.get("systemEmissionsSeries") or []  # t/h of each snapshot
     if series:
+        hours = (result.get("runMeta") or {}).get("snapshotWeights") or []
+        known = len(hours) == len(series)  # a run without its hours keeps the rate
         blocks.append(_line(
             "System emissions over time",
-            "tCO2e",
+            "tCO2e" if known else "tCO2e/h",
             [row.get("label", "") for row in series],
-            [{"key": "emissions", "label": "Emissions", "values": [row.get("value") for row in series]}],
+            [{"key": "emissions", "label": "Emissions",
+              "values": [float(row.get("value") or 0.0) * h for row, h in zip(series, hours, strict=True)] if known else [row.get("value") for row in series]}],
         ))
     return blocks
 
@@ -941,7 +944,7 @@ def build_report(run_name: str, perspective: str) -> dict[str, Any] | None:
         })
     label = analytics.get("label") or resolved
     window = ""
-    if analytics.get("snapshotStart") and analytics.get("snapshotEnd"):
+    if analytics.get("snapshotStart") is not None and analytics.get("snapshotEnd") is not None:
         window = f"{analytics['snapshotStart']} – {analytics['snapshotEnd']}"
     return {
         "runName": resolved,

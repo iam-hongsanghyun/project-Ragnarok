@@ -320,7 +320,6 @@ def test_annual_budgets_with_periods_use_the_hours_of_the_sheet(app: App) -> Non
     assert rows == pytest.approx({"co2": CAP * (5 + 7), "coal": 700 * 2}, rel=RTOL)
 
 
-@pytest.mark.xfail(strict=True, reason="company_statement.py: with periods the tonnes are times the years of each period, the energy and the carbon cost beside them are not (found 3038625, by hand 525600 t)")
 def test_company_statement_with_periods_has_the_tonnes_of_its_energy(pathway: Run) -> None:
     north = next(r for r in pathway.result["companyStatement"]["companies"] if r["company"] == "North")  # coal alone
     assert north["emissionsTonnes"] == pytest.approx(north["energyMWh"] * RATE["coal"], rel=RTOL)

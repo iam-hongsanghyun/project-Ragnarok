@@ -121,7 +121,7 @@ def _derive_name(scenario: dict[str, Any], options: dict[str, Any]) -> str:
     """
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%S")
     raw_label = (
-        (options.get("runLabel") if isinstance(options, dict) else None)
+        ((options.get("runLabel") or options.get("scenarioLabel")) if isinstance(options, dict) else None)
         or (scenario.get("label") if isinstance(scenario, dict) else None)
         or ""
     )
@@ -133,11 +133,22 @@ def _derive_name(scenario: dict[str, Any], options: dict[str, Any]) -> str:
 
 def _label_for_bundle(scenario: dict[str, Any], options: dict[str, Any], filename: str) -> str:
     """Human-facing label for the meta sidecar (falls back to the filename)."""
-    if isinstance(options, dict) and options.get("runLabel"):
-        return str(options["runLabel"])
+    if isinstance(options, dict) and (options.get("runLabel") or options.get("scenarioLabel")):
+        return str(options.get("runLabel") or options["scenarioLabel"])
     if isinstance(scenario, dict) and scenario.get("label"):
         return str(scenario["label"])
     return _filename_label_stem(filename) or "Run"
+
+
+def _stated_hours(model: dict[str, Any]) -> float:
+    """Hours of all rows of the snapshots sheet: ``generators`` of a row, 1 when it states none."""
+    hours = 0.0
+    for row in model.get("snapshots") or []:
+        try:
+            hours += float(row["generators"])
+        except (KeyError, TypeError, ValueError):
+            hours += 1.0
+    return hours or 1.0
 
 
 def _total_demand_mwh(model: dict[str, Any]) -> float | None:
@@ -176,13 +187,13 @@ def _total_demand_mwh(model: dict[str, Any]) -> float | None:
         return total
     loads = model.get("loads")
     if isinstance(loads, list) and loads:
-        peak = 0.0
+        power = 0.0
         for row in loads:
             try:
-                peak += float(row.get("p_set"))  # type: ignore[arg-type]
+                power += float(row.get("p_set"))  # type: ignore[arg-type]
             except (TypeError, ValueError):
                 continue
-        return peak if peak else None
+        return power * _stated_hours(model) if power else None
     return None
 
 
@@ -352,7 +363,7 @@ def build_run_meta(name: str, bundle: dict[str, Any], size_bytes: int = 0) -> di
         # snapshot year, the effective resolution (hours/snapshot), rolling
         # batch count, total annual demand, and any non-standard settings.
         "scenarioYear": _scenario_year(model, options.get("snapshotStart") or 0),
-        "resolutionHours": (options.get("chainStage") or {}).get("stepHours") or options.get("snapshotWeight"),
+        "resolutionHours": (options.get("chainStage") or {}).get("stepHours") or (run_meta or {}).get("snapshotWeight") or options.get("snapshotWeight"),
         "windowCount": rolling_meta.get("windowCount") if rolling_meta else None,
         "totalDemandMwh": _total_demand_mwh(model),
         "tags": _nonstandard_tags(scenario, options, result),
@@ -1286,6 +1297,10 @@ def rename_run(old: str, new: str) -> tuple[dict[str, Any] | None, str]:
             meta["label"] = new
             meta["scenarioLabel"] = new
             _kv_set(conn, "meta", meta)
+            for key in ("head", "analytics"):  # the comparison and the reports read the label here
+                stored = _kv_get(conn, key)
+                if isinstance(stored, dict):
+                    _kv_set(conn, key, {**stored, "label": new})
             conn.commit()
         logger.info("Renamed run %s -> %s", old, new)
         return meta, ""

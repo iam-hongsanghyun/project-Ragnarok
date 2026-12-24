@@ -91,7 +91,7 @@ interface PlantTypeName { id: string; label: string }
 /** What the backend returns for add / edit / delete (`change` in the response). */
 export interface PlantChange {
   remove: Record<string, string[]>;
-  release: Array<{ sheet: string; name: string }>;
+  release: Array<{ sheet: string; name: string; plant?: string }>;
   fragment: { sheets: Record<string, Array<Record<string, unknown>>>; snapshots?: string[] } | null;
   kept: { buses: string[]; carriers: string[] };
 }
@@ -170,7 +170,7 @@ export function applyPlantChange(model: WorkbookModel, change: Pick<PlantChange,
     out[rel.sheet] = out[rel.sheet].map((r) => {
       if (stringValue(r.name) !== rel.name) return r;
       const { [PLANT_COLUMN]: _drop, ...rest } = r;
-      return rest;
+      return rel.plant ? { ...rest, [PLANT_COLUMN]: rel.plant } : rest;   // another plant uses the row: it leaves with that one
     });
   }
   return out;

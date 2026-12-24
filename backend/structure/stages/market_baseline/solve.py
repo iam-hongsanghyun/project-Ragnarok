@@ -37,6 +37,8 @@ from backend.app.utils.shedding import SUFFIX
 
 from backend.app.exchange import ExchangeError, Tables, is_blank
 from backend.app.exchange.lookups import Cells, rows_of
+from backend.app.retirement.age import closed_in
+from backend.app.retirement.closings import AGE, RULE_COLUMN
 from backend.market.companies.build_limits.building import counts, waiting_in_order
 from backend.market.companies.build_limits.lines import is_expansion, line_of
 from backend.market.companies.project_finance.inputs import LINES, PROJECTS
@@ -100,13 +102,15 @@ class _Open:
     line_price: dict[tuple[str, int], float]  # (line, year of the decision) -> currency/MW/yr
 
 
-def _retirable(tables: Tables, settings: Settings, f: Fleet, n: Any, task_is_lines: bool) -> tuple[dict[str, tuple[str, float, float]], int]:
-    """Plants that may close. One that was built from a project does not close before its life ends, and a link between two places is no plant."""
+def _retirable(tables: Tables, settings: Settings, f: Fleet, n: Any, task_is_lines: bool, last: int) -> tuple[dict[str, tuple[str, float, float]], int]:
+    """Plants that may close. One that was built from a project does not close before its life ends, one whose life ends in the years looked at closes then, and
+    a link between two places is no plant."""
     if task_is_lines or settings.word("retirement") == "none":
         return {}, 0
     notice, out, grid = settings.whole("retire_years", 0, "retirement is whole"), {}, electric(n)
     for a in f.rows:
-        if a["status"] != "running" or not is_blank(a.get("project")) or not is_blank(a.get("retire_year")) or a["component"] not in PLANTS or float(a["mw"]) <= 0:
+        set_to_close = not is_blank(a.get("retire_year")) and (a.get(RULE_COLUMN) != AGE or closed_in(a["retire_year"], last))
+        if a["status"] != "running" or not is_blank(a.get("project")) or set_to_close or a["component"] not in PLANTS or float(a["mw"]) <= 0:
             continue
         if a["component"] == "links" and n.links.at[str(a["asset"]), "bus0"] in grid:
             continue
@@ -171,7 +175,7 @@ class _Model:
         # What is decided for a year is decided on what is known when deciding; the whole-period way knows all that will ever be known.
         see = (lambda y: y) if len(years) > 1 or task.all_fixed else (lambda y: task.first)
         self.parts = [build_year(task.tables, o.settings, o.fleet, years, y, see(y), task.policy, known, task.every_hour) for y in years]
-        o.retirable, o.notice = _retirable(task.tables, o.settings, o.fleet, self.parts[0].n, task.only_lines)
+        o.retirable, o.notice = _retirable(task.tables, o.settings, o.fleet, self.parts[0].n, task.only_lines, years[-1])
         self.of = np.concatenate([np.full(len(p.at), i) for i, p in enumerate(self.parts)])  # solved row -> number of its year
         self.weight = np.concatenate([p.hours.weight for p in self.parts])
         self.beta = discount_factors(task.discount_rate, [y - years[0] for y in years])

@@ -401,7 +401,6 @@ def test_fuel_12(part: check.Part, series: str) -> None:
     assert (row["newMin"], row["newMax"]) == close((27, 51))
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="run/engine/network/serialize.py network_to_model(): only columns of PyPSA are kept, so carriers.fuel_cost_thermal is lost")
 @pytest.mark.parametrize("change", [RESAMPLED, SLICED], ids=["resampled", "sliced"])
 def test_fuel_13(part: check.Part, priced: str, change: tuple[str, dict[str, Any]]) -> None:
     """A constant price has nothing to do with the time axis."""
