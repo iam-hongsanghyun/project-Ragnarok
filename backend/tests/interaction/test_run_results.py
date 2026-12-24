@@ -1177,7 +1177,6 @@ def test_run_results_85(lab: Lab) -> None:
     assert lab.part.api("GET", "/api/reports/latest/investor")["runName"] == newest
 
 
-@pytest.mark.xfail(strict=True, reason="compare_run_statistics gives no opex for any run as soon as one of them has a committable unit; by hand 12800 and 13200")
 def test_run_results_86(lab: Lab) -> None:
     names = [lab.names[r] for r in ("base", "integer")]
     items = lab.ask("compare_run_statistics", run_names=names, metrics=["supply", "opex"])["items"]
