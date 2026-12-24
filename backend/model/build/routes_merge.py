@@ -5,9 +5,9 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from backend.pypsa import network_ops
 from backend.app.session.loaded import TransformBody, loaded_model
 from backend.results.history import run_store
+from .merge_models import merge_models
 
 router = APIRouter(tags=["optimise"])
 
@@ -31,7 +31,7 @@ def merge_network(req: MergeRequest) -> dict[str, Any]:
         other = run.get("model") or {}
     else:
         other = loaded_model(req.otherSessionId or "")
-    return network_ops.merge_models(
+    return merge_models(
         loaded_model(req.sessionId), other, scenario=req.scenario, options=req.options,
         components_to_skip=req.componentsToSkip, with_time=req.withTime,
     )

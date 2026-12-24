@@ -126,15 +126,15 @@ def _gen_model(extra: dict | None = None, hours: int = 24, **gen: Any) -> dict[s
 
 def test_d20_a_transform_build_does_not_leak_run_time_conversions_into_the_workbook() -> None:
     """The reduced workbook is the user's model: no e_sum scaling, no carbon adder, no annuity, no window."""
-    from backend.pypsa import network_ops
+    from backend.run.engine.network import network_ops
 
     model = _gen_model(capital_cost=1000.0)
     model["generators"][1]["e_sum_max"] = 1000.0
     model["carriers"][2]["co2_emissions"] = 0.2
     model["generators"][1]["marginal_cost"] = 10.0
     scenario = {"discountRate": 0.05, "carbonPrice": 50.0}
-    network = network_ops._build(model, scenario, {})
-    reduced = network_ops._to_model(network, model)
+    network = network_ops.build_plain(model, scenario, {})
+    reduced = network_ops.to_workbook(network, model)
     gas = next(g for g in reduced["generators"] if g["name"] == "gas")
     wind = next(g for g in reduced["generators"] if g["name"] == "w")
     assert gas["e_sum_max"] == 1000.0            # was 2.7397 (24 h / 8760 h)

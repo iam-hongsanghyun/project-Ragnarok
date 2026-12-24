@@ -926,7 +926,7 @@ ships in the same step as each feature.
 | Windows with look-ahead | `optimize_windows` (both kinds, stops at a failed window; step 0) | a replaceable solve per window (§6) |
 | Limits tracked across windows | `period_budgets.window_rhs`, `carry_whole_run_limits`; following a path: `structure/stages/chain/paths.py` (step a1) | - |
 | Storage target at a window's end | `terminal_soc_hook`, last window only; every window from a path: `structure/stages/chain/paths.py` (step a1) | - |
-| Coarse time steps | `network_ops.temporal_cluster` | a call inside a run; today it rewrites the workbook |
+| Coarse time steps | `temporal_cluster` (`backend/model/time/temporal_cluster.py`) | a call inside a run; today it rewrites the workbook |
 | Fixed capacities | `run_two_stage`, `apply_model_overrides` | from one run to another, with different time steps |
 | Maintenance | PyPSA `maintainable`; `place_maintenance` | per-unit data in the rule, and a schedule that reaches the dispatch (§1.8) |
 | Forced outages | `sample_outage_masks`, for LOLE only | samples in the dispatch, unit sizes, links, ramp handling (§1.9) |
@@ -1156,7 +1156,7 @@ investment and the distance $100 (I_{LT} + C_{ST} - C_{LT}) / \lvert C_{LT} \rve
 
 | | |
 |---|---|
-| Files | `backend/structure/stages/chain/handoff.py` (capacities), `backend/pypsa/chain/stages.py`, `network_ops.py` (block means on a copy of the model) |
+| Files | `backend/structure/stages/chain/handoff.py` (capacities), `backend/pypsa/chain/stages.py`, `backend/model/time/temporal_cluster.py` (block means on a copy of the model) |
 | Work | Fix capacities, drop investment-only constraints, stop on an unknown name. Keep rules with ramps and unit times right on the new step (`time_units.apply_to_network` does this already) |
 | Tests | One-bus screening-curve model with a known optimal mix of base and peak units. LT at 1 h gives the same capacities as `run_two_stage` without unit commitment. Lower bound: $C_{LT} \le C^{*}$ at 2, 3, 4 and 6 h |
 | Check | S with extendable wind, gas and battery: capacities and cost against the full solve |
