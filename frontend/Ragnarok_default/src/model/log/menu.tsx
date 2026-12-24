@@ -1,3 +1,20 @@
-import { logMenu } from 'app/log/menuItem';
+import React from 'react';
+import { PartLog } from 'app/log/PartLog';
+import { lineIcon } from 'app/components/lineIcon';
+import type { FunctionMenu } from 'app/shell/tabs/types';
 
-export const menu = logMenu('model', 'the model as a whole');
+export const menu: FunctionMenu = {
+  id: 'model/log',
+  label: 'Log',
+  hint: 'What is applied to the model as a whole: take an entry out, or go back to the original values',
+  icon: lineIcon(<path d="M5 4h10M5 8h10M5 12h6M5 16h4" />),
+  items: [
+    {
+      id: 'modelLog',
+      label: 'What is applied',
+      render: ({ onSessionSync, onSessionReload }) => onSessionSync && onSessionReload && (
+        <PartLog part="model" title="Applied to the model as a whole" onSessionSync={onSessionSync} onSessionReload={onSessionReload} />
+      ),
+    },
+  ],
+};
