@@ -632,7 +632,6 @@ def test_run_results_20(lab: Lab) -> None:
         assert {k: options[k] for k in hand} == hand
 
 
-@pytest.mark.xfail(strict=True, reason="a run of submit_scenario is stored as 'bifrost-model'; only submit_scenarios hands its label on")
 def test_run_results_21(lab: Lab) -> None:
     assert listed(lab)[lab.names["gas dear"]]["label"] == "Gas dear"
 

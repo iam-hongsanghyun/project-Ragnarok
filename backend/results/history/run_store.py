@@ -121,7 +121,7 @@ def _derive_name(scenario: dict[str, Any], options: dict[str, Any]) -> str:
     """
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%S")
     raw_label = (
-        (options.get("runLabel") if isinstance(options, dict) else None)
+        ((options.get("runLabel") or options.get("scenarioLabel")) if isinstance(options, dict) else None)
         or (scenario.get("label") if isinstance(scenario, dict) else None)
         or ""
     )
@@ -133,8 +133,8 @@ def _derive_name(scenario: dict[str, Any], options: dict[str, Any]) -> str:
 
 def _label_for_bundle(scenario: dict[str, Any], options: dict[str, Any], filename: str) -> str:
     """Human-facing label for the meta sidecar (falls back to the filename)."""
-    if isinstance(options, dict) and options.get("runLabel"):
-        return str(options["runLabel"])
+    if isinstance(options, dict) and (options.get("runLabel") or options.get("scenarioLabel")):
+        return str(options.get("runLabel") or options["scenarioLabel"])
     if isinstance(scenario, dict) and scenario.get("label"):
         return str(scenario["label"])
     return _filename_label_stem(filename) or "Run"
