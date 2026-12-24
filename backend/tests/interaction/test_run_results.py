@@ -1082,7 +1082,6 @@ def test_run_results_76(lab: Lab) -> None:
     stored_doors(lab, "one")
 
 
-@pytest.mark.xfail(strict=True, reason="History shows the demand of the whole workbook: 1000 MWh for a run of the first two snapshots, which have 440")
 def test_run_results_77(lab: Lab) -> None:
     runs = listed(lab)  # compares route and tool
     same(runs[lab.names["base"]]["totalDemandMwh"], 1000)

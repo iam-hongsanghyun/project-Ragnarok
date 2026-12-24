@@ -151,6 +151,25 @@ def _stated_hours(model: dict[str, Any]) -> float:
     return hours or 1.0
 
 
+def _run_demand_mwh(result: dict[str, Any], model: dict[str, Any]) -> float | None:
+    r"""Energy demand (MWh) of the snapshots the run solved.
+
+    Algorithm:
+        $$ D = \sum_t w_t \sum_l p_{l,t} $$
+        ASCII: D = sum over t of w(t) * sum over l of p(l, t)
+
+        p: load (MW, output sheet ``loads-p``: every load, with a series or one value); w: hours of the snapshot
+        (``runMeta.snapshotWeights``, h); l: load; t: snapshot of the run.
+
+    A bundle without its solved loads (a project exported before a run) has the demand of its workbook.
+    """
+    rows = ((result.get("outputs") or {}).get("series") or {}).get("loads-p")
+    hours = (result.get("runMeta") or {}).get("snapshotWeights")
+    if not rows or not hours or len(hours) != len(rows):
+        return _total_demand_mwh(model)
+    return sum(h * sum(float(v or 0.0) for k, v in row.items() if k not in ("snapshot", "period")) for row, h in zip(rows, hours, strict=True))
+
+
 def _total_demand_mwh(model: dict[str, Any]) -> float | None:
     r"""Annual energy demand (MWh) of the loads-p_set sheet.
 
@@ -361,11 +380,11 @@ def build_run_meta(name: str, bundle: dict[str, Any], size_bytes: int = 0) -> di
         "scenarioLabel": scenario_label,
         # History-card display fields (see HistoryView): scenario name, the
         # snapshot year, the effective resolution (hours/snapshot), rolling
-        # batch count, total annual demand, and any non-standard settings.
+        # batch count, demand of the run, and any non-standard settings.
         "scenarioYear": _scenario_year(model, options.get("snapshotStart") or 0),
         "resolutionHours": (options.get("chainStage") or {}).get("stepHours") or (run_meta or {}).get("snapshotWeight") or options.get("snapshotWeight"),
         "windowCount": rolling_meta.get("windowCount") if rolling_meta else None,
-        "totalDemandMwh": _total_demand_mwh(model),
+        "totalDemandMwh": _run_demand_mwh(result, model),
         "tags": _nonstandard_tags(scenario, options, result),
         # An MT run of the Chain module: it carries the plans a rolling run can follow.
         **({"chainStage": options["chainStage"].get("kind")} if isinstance(options.get("chainStage"), dict) else {}),
