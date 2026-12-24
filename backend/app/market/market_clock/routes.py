@@ -15,6 +15,7 @@ from ...core.session.session_store import default_page_size
 from ...core.settings import app_state
 from backend.pypsa.chain import settings as chain_settings
 from ..exchange import Tables
+from ..market_optimise.sheets import chain_settings_used
 from . import jobs
 from . import settings as run_settings
 from .inputs import check_inputs
@@ -80,9 +81,13 @@ class SettingsRequest(BaseModel):
 
 @router.get("/settings")
 def get_settings(session_id: str = "default") -> dict[str, Any]:
-    """The settings of the project, how each stage is done, the length of one round, what is missing, and the parts that are connected."""
+    """The settings of the project, how each stage is done, the length of one round, what is missing, the parts that are connected, and by stage the
+    settings of the chain it reads when it is optimised (set on the Chain tab)."""
     now = _settings(session_id)
-    return {"settings": now, "stages": run_settings.choices(now), "period": _period(now), "missing": run_settings.missing(now), "connected": _answer(connected)}
+    return {
+        "settings": now, "stages": run_settings.choices(now), "period": _period(now), "missing": run_settings.missing(now), "connected": _answer(connected),
+        "chainSettings": chain_settings_used(chain_settings.stored(_state(session_id))),
+    }
 
 
 @router.post("/settings")

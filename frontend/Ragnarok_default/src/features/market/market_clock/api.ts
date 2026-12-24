@@ -1,6 +1,7 @@
 /** Calls of the market simulation: settings, input check, runs and their tables (backend/app/market/market_clock/routes.py). */
 import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
+import type { ChainSetting } from 'features/run/chain/api';
 
 /** The project setting of a market run. Same key as `market_clock/settings.py`. */
 export const MARKET_SETTINGS_KEY = 'ragnarok:market:settings';
@@ -139,7 +140,9 @@ const whole = (settings: MarketSettings) => ({
 
 const runPath = (run: string) => `/runs/${encodeURIComponent(run)}`;
 
-export const getConnected = () => getMarket<{ connected: Connected }>('/settings', { session_id: DEFAULT_SESSION_ID }).then((r) => r.connected);
+/** By stage, the settings of the chain it reads when it is optimised. */
+export type ChainSettingsUsed = Partial<Record<Stage, ChainSetting[]>>;
+export const getStored = () => getMarket<{ connected: Connected; chainSettings?: ChainSettingsUsed }>('/settings', { session_id: DEFAULT_SESSION_ID });
 export const checkInputs = (settings: MarketSettings) => post<InputCheck>('/check', { sessionId: DEFAULT_SESSION_ID, settings: whole(settings) });
 export const startRun = (title: string, settings: MarketSettings) => post<MarketRun>('/runs', { sessionId: DEFAULT_SESSION_ID, title, settings: whole(settings) });
 export const listRuns = () => getMarket<{ runs: MarketRun[] }>('/runs').then((r) => r.runs);

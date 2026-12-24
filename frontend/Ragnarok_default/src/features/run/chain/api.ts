@@ -8,7 +8,7 @@
 import { API_BASE } from 'lib/constants';
 import { DEFAULT_SESSION_ID } from 'features/core/session/api/session';
 
-/** The app-state key the settings live under (mirrors `backend/app/run/chain/settings.STATE_KEY`). */
+/** The app-state key the settings live under (mirrors `backend/pypsa/chain/settings.STATE_KEY`). */
 export const CHAIN_SETTINGS_KEY = 'ragnarok:chain:settings';
 
 /** The app-state key of the chain definition (mirrors `backend/app/run/chain/definition.STATE_KEY`). */
