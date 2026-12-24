@@ -12,7 +12,7 @@ from .day import Day, Source
 from .game import Valued, key_of, look
 from .store import GameStore
 
-_workers = Workers("backend.app.market.market_game.worker")
+_workers = Workers(f"{__package__}.worker")
 
 
 def _launch(store: GameStore) -> None:

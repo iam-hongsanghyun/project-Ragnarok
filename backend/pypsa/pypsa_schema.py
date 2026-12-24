@@ -6,6 +6,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from backend.paths import BACKEND_DIR
+
 #: Hourly results that are not PyPSA attributes: a module's variable ``<Component>-<attr>``, which PyPSA writes to
 #: ``n.<list_name>_t.<attr>``. ``r``: operating reserve held (MW), ``r2``, ``r3``, ... the same for further reserve products,
 #: ``r_flex``, ``r2_flex``, ... that of flexible demand, ``r_plant``, ... that of a plant with
@@ -31,7 +33,7 @@ def _backend_config_dir() -> Path:
     at runtime — see ``backend/pypsa/pypsa_schema_builder.py`` — so there
     is no JSON file involved for those.
     """
-    return Path(__file__).resolve().parents[1] / "data" / "config"
+    return BACKEND_DIR / "data" / "config"
 
 
 def _network_import_policy_path() -> Path:

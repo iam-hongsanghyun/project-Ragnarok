@@ -49,6 +49,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from ..paths import REPO_ROOT
+
 logger = logging.getLogger("ragnarok.mcp.autostart")
 
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost"})
@@ -98,7 +100,7 @@ class AutostartConfig:
     def from_env(cls) -> AutostartConfig:
         """Read the autostart settings from ``os.environ``."""
         repo_env = os.environ.get("RAGNAROK_REPO_ROOT", "").strip()
-        repo_root = Path(repo_env or Path(__file__).resolve().parents[2]).resolve()
+        repo_root = Path(repo_env).resolve() if repo_env else REPO_ROOT
         api_base = (os.environ.get("RAGNAROK_API_BASE", "").strip() or DEFAULT_API_BASE).rstrip("/")
         parts = urlsplit(api_base)
         port = parts.port or (443 if parts.scheme == "https" else 80)

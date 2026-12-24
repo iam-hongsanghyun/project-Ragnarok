@@ -29,6 +29,9 @@ import numpy as np
 import pandas as pd
 import pypsa
 
+from backend.env_file import environ_for_other_python
+from backend.paths import BACKEND_DIR
+
 from . import pandapower_env
 from .pandapower_env import PandapowerSettingUp, PandapowerUnavailable
 from .serialize import network_to_model
@@ -219,8 +222,7 @@ def network_from_matpower(
     return network_from_ppc(ppc, overwrite_zero_s_nom=overwrite_zero_s_nom)
 
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
-_DUMP_SCRIPT = _REPO_ROOT / "backend" / "scripts" / "pandapower_dump.py"
+_DUMP_SCRIPT = BACKEND_DIR / "scripts" / "pandapower_dump.py"
 _PANDAPOWER_TIMEOUT_S = 120
 
 
@@ -263,7 +265,7 @@ def pandapower_dump_via_subprocess(text: str) -> dict[str, Any]:
     py = pandapower_env.require_python()
     proc = subprocess.run(  # noqa: S603 - fixed argv, no shell, input over stdin
         [str(py), str(_DUMP_SCRIPT)], input=text, capture_output=True, text=True,
-        timeout=_PANDAPOWER_TIMEOUT_S, check=False,
+        timeout=_PANDAPOWER_TIMEOUT_S, check=False, env=environ_for_other_python(),
     )
     if proc.returncode != 0:
         tail = (proc.stderr or "").strip().splitlines()[-3:]

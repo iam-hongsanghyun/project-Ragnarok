@@ -14,7 +14,7 @@ from .settings import missing, optimised, running
 from .state import opening
 from .store import RunStore, runs
 
-_workers = Workers("backend.app.market.market_clock.worker")
+_workers = Workers(f"{__package__}.worker")
 _started = _workers.started
 
 
@@ -54,7 +54,7 @@ def start_together(sheets: Tables, each: list[dict[str, Any]], title: str = "", 
         policy = settings.get("policy") or "no policy"
         stores.append(RunStore.create(run, sheets, {"title": f"{title}: {policy}" if title else policy, "session": session, "settings": settings, "steps": n,
                                                     "together": names}))
-    _workers.launch_in_turn(list(stores), "backend.app.market.market_clock.in_turn")
+    _workers.launch_in_turn(list(stores), f"{__package__}.in_turn")
     return describe(names[0])
 
 

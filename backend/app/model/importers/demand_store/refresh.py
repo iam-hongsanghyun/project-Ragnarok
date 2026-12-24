@@ -492,7 +492,7 @@ def _slice_line(s: dict[str, Any]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="python -m backend.app.model.importers.demand_store.refresh", description=__doc__.split("\n\n")[0])
+    ap = argparse.ArgumentParser(prog=f"python -m {__package__}.refresh", description=__doc__.split("\n\n")[0])
     ap.add_argument("--countries", nargs="+", help="area / country codes (DE FR GB ERCO PJM ...); default all")
     ap.add_argument("--years", nargs="+", help="years or ranges, e.g. 2019 2021-2023; default: all for OPSD, last 3 for EIA/ENTSO-E")
     ap.add_argument("--sources", nargs="+", choices=ALL_SOURCES, help="default: opsd eia930 (+entsoe when a token is configured)")

@@ -20,6 +20,7 @@ from typing import Any
 import pandas as pd
 
 from ...context import ImportContext
+from ... import demand_store
 from ...demand_store import catalogue, parsers, store
 from ...protocol import (
     ConvertOptions,
@@ -35,7 +36,7 @@ from ...protocol import (
 
 _NO_SNAPSHOT = (
     "No demand snapshot has been built yet - run "
-    "`python -m backend.app.model.importers.demand_store.refresh` (see docs/backend.md, Demand database)."
+    f"`python -m {demand_store.__name__}.refresh` (see docs/backend.md, Demand database)."
 )
 _FALLBACK_COUNTRIES = ["USA", "DEU", "FRA", "GBR"]
 

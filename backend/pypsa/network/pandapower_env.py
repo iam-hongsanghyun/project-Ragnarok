@@ -32,10 +32,10 @@ Files:
     ``<repo>/logs/pandapower-setup.log``    pip output and tracebacks of every build.
     ``<repo>/logs/pandapower-setup.lock``   present while a build runs (cross-process guard).
 
-This file is stdlib-only and runnable as a script, so the setup script can build the
-environment without importing the PyPSA stack::
+This file needs only the standard library and ``backend/paths.py`` and is runnable as a script, so the setup
+script can build the environment without importing the PyPSA stack::
 
-    python backend/pypsa/network/pandapower_env.py     # exit 0 ready, 1 failed, 2 busy
+    sh backend/scripts/setup_pandapower_env.sh     # exit 0 ready, 1 failed, 2 busy
 
 Algorithm: none (environment provisioning). Build steps, in order::
 
@@ -58,13 +58,14 @@ import traceback
 from pathlib import Path
 from typing import Any, TextIO
 
+from backend.paths import BACKEND_DIR, REPO_ROOT
+
 logger = logging.getLogger(__name__)
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
-ENV_DIR = _REPO_ROOT / ".venv-pandapower"
-REQUIREMENTS = _REPO_ROOT / "backend" / "requirements-pandapower.txt"
-LOG_FILE = _REPO_ROOT / "logs" / "pandapower-setup.log"
-LOCK_FILE = _REPO_ROOT / "logs" / "pandapower-setup.lock"
+ENV_DIR = REPO_ROOT / ".venv-pandapower"
+REQUIREMENTS = BACKEND_DIR / "requirements-pandapower.txt"
+LOG_FILE = REPO_ROOT / "logs" / "pandapower-setup.log"
+LOCK_FILE = REPO_ROOT / "logs" / "pandapower-setup.lock"
 STAMP_NAME = ".req_hash"
 
 RETRY_AFTER_S = 15  # advised client wait while a build runs

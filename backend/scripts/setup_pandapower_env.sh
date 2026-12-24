@@ -18,4 +18,6 @@ for c in "$ROOT/.venv-pypsa/bin/python" python3.13 python3.12 python3.11 python3
 done
 [ -n "$PY" ] || { echo "ERROR: Python 3.11 or later is required (https://www.python.org/downloads/)" >&2; exit 1; }
 
-exec "$PY" "$ROOT/backend/pypsa/network/pandapower_env.py"
+# Run by path, not with -m: the package around it needs PyPSA. It finds backend/paths.py through the first argument.
+exec "$PY" -c 'import runpy, sys; sys.path.insert(0, sys.argv[1]); runpy.run_path(sys.argv[2], run_name="__main__")' \
+  "$ROOT" "$ROOT/backend/pypsa/network/pandapower_env.py"

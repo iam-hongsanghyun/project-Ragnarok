@@ -13,7 +13,7 @@ from .files import RunError, hold, surroundings
 from .store import RunStore
 
 _log = logging.getLogger("pypsa_gui.market_clock")
-WORKER = "backend.app.market.market_clock.worker"
+WORKER = f"{__package__}.worker"
 
 
 def work_through(queue: str, runs: list[str]) -> None:
