@@ -63,4 +63,29 @@ describe('ForgeView', () => {
     await mounted.rerender(page('cluster'));
     expect(root.textContent).toContain('Reduced 3 → 1 buses');
   });
+
+  it('rounds in the session, not in the browser', async () => {
+    const calls: string[] = [];
+    const before = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: { body?: string }) => {
+      if (url.endsWith('/api/forge/round')) calls.push(init?.body ?? '');
+      return { ok: true, status: 200, json: async () => ({ changed: 1, findings: [] }) };
+    }) as never;
+    try {
+      const step = (name: string) => async () => { calls.push(name); };
+      mounted = await mount(
+        <ForgeView currencySymbol="$" model={{ generators: model.generators } as never} onApplySheets={jest.fn()} onSessionSync={step('sync')} onSessionReload={step('reload')} />,
+      );
+      const root = mounted.container;
+      const box = Array.from(root.querySelectorAll('.forge-check')).find((l) => l.textContent === 'p_nom')?.querySelector('input');
+      await click(box as HTMLElement);
+      calls.length = 0; // the model check has read the session
+      await click(button(root, 'Apply') as HTMLElement);
+      expect([calls[0], calls[2]]).toEqual(['sync', 'reload']);
+      expect(JSON.parse(calls[1])).toMatchObject({ sheet: 'generators', columns: ['p_nom'], op: 'round', apply: true });
+      expect(root.textContent).toContain('changed 1 cell');
+    } finally {
+      globalThis.fetch = before;
+    }
+  });
 });

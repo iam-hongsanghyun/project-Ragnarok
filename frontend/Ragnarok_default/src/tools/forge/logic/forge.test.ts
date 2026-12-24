@@ -1,5 +1,5 @@
 import { describe, test, expect } from '@jest/globals';
-import { applyRounding, numericColumns } from './transforms';
+import { cellsToRound, numericColumns } from './transforms';
 import { buildTargets, sheetSnappable } from 'model/build/logic/snap';
 import { nonEmptySheets, roundFindings, snapFindings } from './validate';
 import type { GridRow, WorkbookModel } from 'app/types';
@@ -14,19 +14,10 @@ describe('forge/transforms', () => {
     expect(numericColumns(rows)).toEqual(['p', 'q']);
   });
 
-  test('round respects decimals and converts numeric strings', () => {
-    const { rows: out, changed } = applyRounding(rows, ['p', 'q', 's'], 'round', 1);
-    expect(out[0].p).toBe(1.2);
-    expect(out[0].q).toBe(5.7);
-    expect(out[0].s).toBe('abc'); // non-numeric untouched
-    expect(out[1].p).toBe(2); // already whole → unchanged
-    expect(changed).toBe(2);
-    expect(out[1]).toBe(rows[1]); // unchanged row keeps identity
-  });
-
-  test('ceil and floor', () => {
-    expect(applyRounding(rows, ['p'], 'ceil', 0).rows[0].p).toBe(2);
-    expect(applyRounding(rows, ['p'], 'floor', 0).rows[0].p).toBe(1);
+  test('cellsToRound counts numbers and numeric strings with more digits', () => {
+    expect(cellsToRound(rows, ['p', 'q', 's'], 'round', 1)).toBe(2); // not the text, not the whole number
+    expect(cellsToRound(rows, ['p'], 'ceil', 0)).toBe(1);
+    expect(cellsToRound(rows, ['p', 'q'], 'floor', 3)).toBe(0);
   });
 });
 

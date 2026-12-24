@@ -1289,6 +1289,9 @@ class RagnarokClient:
         path = "/api/forge/adjust/revert" if revert else "/api/forge/adjust"
         return await self._post(path, {**body, "sessionId": self.session_id})
 
+    async def forge_round(self, body: dict[str, Any]) -> Any:
+        return await self._post("/api/forge/round", {**body, "sessionId": self.session_id})
+
     async def list_conversions(self) -> Any:
         return await self._get("/api/build/conversions", {"session_id": self.session_id})
 

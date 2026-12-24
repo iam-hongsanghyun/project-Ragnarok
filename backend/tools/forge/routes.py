@@ -1,4 +1,4 @@
-"""Forge's bulk adjust and its revert, as endpoints (WA8).
+"""Forge's bulk adjust, its revert and rounding, as endpoints (WA8).
 
 The pure code is :mod:`.helpers`, so the GUI and the MCP server run the same code. Each endpoint takes its data from the
 body when given (``model``) and otherwise from the session, and mutates the session only when ``apply`` is true.
@@ -77,3 +77,28 @@ def adjust_revert(req: AdjustRequest) -> dict[str, Any]:
     """Restore the cells the adjustments target to their original (baseline) value."""
     lines = _adjustments(req)
     return _run(req, "Forge: revert adjustments", lambda book: on_log.revert(book, lines, req.baseline), lambda model: fh.revert_adjustments(model, lines, req.baseline))
+
+
+class RoundRequest(BaseModel):
+    sessionId: str = "default"
+    sheet: str
+    decimals: int = Field(ge=0)
+    op: Literal["round", "ceil", "floor"] = "round"
+    columns: list[str] | None = Field(None, description="Default: every column whose filled cells are all numbers.")
+    apply: bool = Field(False, description="Write it into the session; without it only what would change is said.")
+
+
+@router.post("/api/forge/round")
+def round_values(req: RoundRequest) -> dict[str, Any]:
+    """Round the numbers of a sheet, static or series, as entries of the log: rounding the same cells again starts from the original values and replaces the first.
+
+    Returns ``{sheet, op, decimals, columns, changed, examples, log, applied}``.
+    """
+    def run(book: Book) -> dict[str, Any]:
+        return on_log.round_values(book, req.sheet, req.decimals, req.op, req.columns)
+
+    try:
+        result = store.change(req.sessionId, f"Forge: {req.op} {req.sheet} to {req.decimals} decimals", run) if req.apply else run(store.opened(req.sessionId))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {**result, "applied": req.apply}

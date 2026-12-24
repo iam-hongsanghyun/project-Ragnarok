@@ -1,24 +1,43 @@
-"""The adjustments of the Forge on the log of :mod:`backend.app.log`: each one is an entry of the function its rows belong to, computed from the original."""
+"""The adjustments of the Forge on the log of :mod:`backend.app.log`: each one is an entry of the function its rows belong to, computed from the original.
+
+The capacity target of a carrier (:func:`capacity`) and rounding (:func:`round_values`) have operations of their own.
+
+Algorithm (rounding to d decimals):
+    $$ x' = \\lfloor x \\cdot 10^d + 1/2 \\rfloor / 10^d $$
+    ASCII: new = floor(x * 10^d + 0.5) / 10^d; ceil and floor: ceil(x * 10^d) / 10^d, floor(x * 10^d) / 10^d.
+
+    x: value of a cell, in the unit of its column; d: decimals (1).
+"""
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from backend.app.log import store
-from backend.app.log.book import Book, tidy
+import numpy as np
+
+from backend.app.log import kinds, store
+from backend.app.log.book import SHEETS, SNAPSHOTS, Book, number, numbers, tidy
 from backend.app.log.parts import component_of, owner_of
-from backend.app.session.timeseries import is_series_sheet_name
+from backend.app.session.timeseries import is_series_sheet_name, series_index_col
 
 from . import helpers as fh
 from . import resolver as fr
+from .carrier_capacity import scale_carrier_capacity
 
 SOURCE = "Forge"
+TARGET, EXTENDABLE, ROUND = "capacity_target", "capacity_extendable", "round"
 _SIGNS = {"eq": "=", "ne": "is not", "contains": "contains", "in": "in", "gt": ">", "lt": "<", "ge": ">=", "le": "<="}
 
 
-def _file(book: Book, kind: str, sheet: str, column: str, amounts: Mapping[str, float], parameters: dict[str, Any], target: str, mode: str, keep: list[int]) -> tuple[list[int], int]:
-    """One entry per function that owns some of the rows; their numbers, and how many cells have another value."""
+def _file(book: Book, kind: str, sheet: str, column: str, amounts: Mapping[str, float], parameters: dict[str, Any], target: str, mode: str, keep: list[int], *,
+          first: dict[str, int] | None = None, always: Collection[str] = ()) -> tuple[list[int], int]:
+    """One entry per function that owns some of the rows; their numbers, and how many cells have another value.
+
+    Args:
+        first: function -> the first entry of the operation in its log, which the later ones go with (``with``). It is filled here.
+        always: cells that are written even where the log would take the new value for the old one.
+    """
     owner = owner_of(book.rows)
     component = component_of(sheet)
     rows, places = book.rows(component) or [], book.names(component)
@@ -27,8 +46,11 @@ def _file(book: Book, kind: str, sheet: str, column: str, amounts: Mapping[str, 
         by_function.setdefault(owner(sheet, rows[places[name]] if name in places else {}), {})[name] = amount
     ids, changed = [], 0
     for function, cells in by_function.items():
-        entry, count = book.apply(function, kind, sheet, column, cells, parameters=parameters, target=target, source=SOURCE, mode=mode, keep=keep, **store.now())
+        joined = {**parameters, "with": first[function]} if first and function in first else parameters
+        entry, count = book.apply(function, kind, sheet, column, cells, parameters=joined, target=target, source=SOURCE, mode=mode, keep=keep, always=any(n in always for n in cells), **store.now())
         ids += [] if entry is None else [entry]
+        if first is not None and entry is not None:
+            first.setdefault(function, entry)
         changed += count
     return ids, changed
 
@@ -156,3 +178,112 @@ def summary(query: fr.Query) -> str:
     """What the journal calls it."""
     return f"{SOURCE}: {query.edit.op if query.edit else ''} {query.attribute} of {_words(query)}"
 
+
+# ── /api/transform/scale-carrier-capacity ────────────────────────────────────
+
+_SPLIT = {"proportional": "in proportion to p_nom", "equal": "in equal parts", "custom": "by unit"}
+
+
+def _target_words(p: dict[str, Any]) -> str:
+    return "not above the new p_nom_max" if p.get("lowered") else f"= {p['target_mw']:,.10g} MW in all, {_SPLIT[p['method']]}"
+
+
+kinds.register(TARGET, lambda v, a, p: np.minimum(v, a) if p.get("lowered") else np.full_like(v, a), _target_words)
+kinds.register(EXTENDABLE, lambda v, a, _p: np.full_like(v, a), lambda p: "= yes" if p["mode"] == "cap" else "= no", switch=True)
+
+
+def capacity(book: Book, *, carrier: str, target_mw: float, method: str, mode: str, shares: dict[str, float] | None) -> dict[str, Any]:
+    """Set the capacity of a carrier in place of the target it has: the shares come from the values without that target, also when it was of the other ``mode``.
+
+    Returns the answer of :func:`.carrier_capacity.scale_carrier_capacity` without ``model`` (``before``: the present values), and ``log``.
+    """
+    sheet = "generators"
+    names = book.names(sheet)
+    cells = {name: i for name, i in names.items() if str((book.rows(sheet) or [])[i].get("carrier", "")) == carrier}
+    present = [value if np.isfinite(value := number((book.rows(sheet) or [])[i].get("p_nom"))) else 0.0 for i in cells.values()]
+    for column in ("p_nom", "p_nom_max", "p_nom_extendable"):
+        book.settle(sheet, column)
+    for entry in [e for e in book.entries.values() if e.kind in (TARGET, EXTENDABLE)]:
+        if mine := [n for n in cells if n in entry.names or n in entry.dropped]:
+            book.amounts(entry.id, dict.fromkeys(mine))
+    base = {n: dict((book.rows(sheet) or [])[i]) for n, i in cells.items()}
+    new = {n: dict(row) for n, row in base.items()}
+    result = scale_carrier_capacity({sheet: list(new.values())}, carrier=carrier, target_mw=target_mw, method=method, mode=mode, shares=shares)
+
+    nominal = "p_nom_max" if mode == "cap" else "p_nom"
+    parameters = {"carrier": carrier, "target_mw": tidy(target_mw), "method": method, "mode": mode}
+    lowered = {n: new[n]["p_nom"] for n in cells if mode == "cap" and new[n].get("p_nom") != base[n].get("p_nom")}
+    switched = {n: float(new[n]["p_nom_extendable"]) for n in cells if base[n].get("p_nom_extendable") is not new[n]["p_nom_extendable"]}
+    first: dict[str, int] = {}
+    ids: list[int] = []
+    for kind, column, amounts, more in ((TARGET, nominal, {n: new[n][nominal] for n in cells}, {}), (TARGET, "p_nom", lowered, {"lowered": True}), (EXTENDABLE, "p_nom_extendable", switched, {})):
+        ids += _file(book, kind, sheet, column, amounts, {**parameters, **more}, f"{sheet} where carrier = {carrier}", "replace", [], first=first)[0]
+    units = [{**unit, "before": before} for unit, before in zip(result["perUnit"], present, strict=True)]
+    return {**{k: v for k, v in result.items() if k != "model"}, "before": sum(present), "perUnit": units, "log": book.view(ids=ids)}
+
+
+# ── /api/forge/round ─────────────────────────────────────────────────────────
+
+#: Columns that say which row it is: they are rounded only when they are named.
+_ROW_KEYS = ("snapshot", "name", "datetime", "timestep", "index", "period")
+_STEP = {"round": lambda v: np.floor(v + 0.5), "ceil": np.ceil, "floor": np.floor}
+EXAMPLES = 5  # cells an answer shows
+
+
+def rounded(values: np.ndarray, op: str, decimals: int) -> np.ndarray:
+    """Values to a number of decimals, half up for ``round``. One without a digit there, as it is too large, stays."""
+    with np.errstate(over="ignore", invalid="ignore"):
+        factor = np.power(10.0, decimals)
+        out = _STEP[op](values * factor) / factor
+    return np.where(np.isfinite(out), out, values)
+
+
+kinds.register(ROUND, lambda v, a, p: rounded(v, p["op"], int(a)), lambda p: f"{ {'round': 'rounded', 'ceil': 'rounded up', 'floor': 'rounded down'}[p['op']]} to {p['decimals']} decimals")
+
+
+def _numbers(values: list[Any]) -> np.ndarray:
+    """The numbers of cells; NaN for a blank, a text and a switch."""
+    return numbers([None if isinstance(v, bool) else v for v in values])
+
+
+def round_values(book: Book, sheet: str, decimals: int, op: str, columns: list[str] | None) -> dict[str, Any]:
+    """Round columns of a sheet, static or series, from their values without an earlier rounding. Blank and text cells stay.
+
+    Args:
+        columns: ``None``: every column whose filled cells are all numbers.
+
+    Returns:
+        ``{sheet, op, decimals, columns, changed, examples, log}``; ``changed``: cells with another value than now.
+    """
+    if sheet in SHEETS:
+        raise ValueError(f"{sheet!r} is a sheet of the log.")
+    rows, series = book.rows(sheet), is_series_sheet_name(sheet)
+    if rows is None:
+        raise ValueError(f"The model has no sheet {sheet!r}.")
+    there = list(dict.fromkeys(c for r in rows for c in r))
+    if columns is None:
+        filled = {c: _numbers([r[c] for r in rows if r.get(c) not in (None, "")]) for c in there if c not in _ROW_KEYS}
+        columns = [c for c, x in filled.items() if x.size and not np.isnan(x).any()]
+    columns = list(dict.fromkeys(columns))
+    if unknown := [c for c in columns if c not in there]:
+        raise ValueError(f"Sheet {sheet!r} has no column {', '.join(unknown)}.")
+    key = series_index_col(there) if series else "snapshot" if sheet == SNAPSHOTS else "name"
+    if key in columns:
+        raise ValueError(f"{key} names the rows of {sheet!r} and cannot be rounded.")
+
+    before = {c: _numbers([r.get(c) for r in rows]) for c in columns}
+    at = book.names(sheet)
+    if series:
+        groups = {"": [c for c in columns if not np.isnan(before[c]).all()]}
+    else:
+        groups = {c: [n for n, i in at.items() if not np.isnan(before[c][i])] for c in columns}
+    ids: list[int] = []
+    for column, cells in groups.items():
+        start = {n: numbers(values) for n, values in book.before(ROUND, sheet, column, cells).items()}
+        # The log takes a difference of 1e-9 of the value for none; with large numbers that is a digit to round.
+        digits = {n for n, x in start.items() if not np.array_equal(rounded(x, op, decimals), x, equal_nan=True)}
+        ids += _file(book, ROUND, sheet, column, dict.fromkeys(cells, float(decimals)), {"decimals": decimals, "op": op}, sheet, "replace", [], always=digits)[0]
+    after = book.rows(sheet) or []
+    other = [(i, c) for c, x in before.items() for i in np.flatnonzero(~np.isnan(x) & (numbers([r.get(c) for r in after]) != x)).tolist()]
+    examples = [{"row": after[i].get("name", after[i].get("snapshot")), "column": c, "before": tidy(before[c][i]), "after": after[i].get(c)} for i, c in other[:EXAMPLES]]
+    return {"sheet": sheet, "op": op, "decimals": decimals, "columns": columns, "changed": len(other), "examples": examples, "log": book.view(ids=ids)}

@@ -2,8 +2,7 @@
  * Forge — numeric attribute transforms (round / ceil / floor).
  *
  * Pure, model-agnostic functions over workbook rows so they are unit-testable
- * and reusable by the Forge view. Non-numeric or empty cells are always left
- * untouched; only cells that actually change are rewritten.
+ * and reusable by the Forge view. They only count; the values are written by the server.
  */
 import type { GridRow, WorkbookModel } from 'app/types';
 
@@ -99,41 +98,18 @@ function applyOp(value: number, op: RoundOp, decimals: number): number {
   return Math.round(value * factor) / factor;
 }
 
-export interface RoundResult {
-  rows: GridRow[];
-  /** Number of cells whose value actually changed. */
-  changed: number;
-}
-
 /**
- * Apply round / ceil / floor to `attrs` across all rows.
- *
- * Algorithm: for d decimals and f = 10^d,
- *   round → round(x·f)/f,   ceil → ceil(x·f)/f,   floor → floor(x·f)/f.
- * Empty / non-numeric cells are skipped. A new rows array is returned;
- * untouched rows keep their object identity (cheap React diffing).
+ * How many cells of `attrs` are not at `decimals` places now, by round / ceil / floor. Empty and
+ * non-numeric cells do not count. The rounding itself is the server's (`POST /api/forge/round`).
  */
-export function applyRounding(
-  rows: GridRow[],
-  attrs: string[],
-  op: RoundOp,
-  decimals: number,
-): RoundResult {
+export function cellsToRound(rows: GridRow[], attrs: string[], op: RoundOp, decimals: number): number {
   const d = Math.max(0, Math.trunc(decimals));
-  let changed = 0;
-  const out = rows.map((row) => {
-    let next: GridRow | null = null;
+  let count = 0;
+  for (const row of rows) {
     for (const attr of attrs) {
       const n = asFiniteNumber(row[attr]);
-      if (n === null) continue;
-      const v = applyOp(n, op, d);
-      if (v !== n) {
-        if (!next) next = { ...row };
-        next[attr] = v;
-        changed += 1;
-      }
+      if (n !== null && applyOp(n, op, d) !== n) count += 1;
     }
-    return next ?? row;
-  });
-  return { rows: out, changed };
+  }
+  return count;
 }

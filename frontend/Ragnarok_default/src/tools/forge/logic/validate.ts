@@ -7,7 +7,7 @@
  */
 import type { GridRow, WorkbookModel } from 'app/types';
 import { stringValue } from 'app/utils/helpers';
-import { applyRounding, numericColumns } from './transforms';
+import { cellsToRound, numericColumns } from './transforms';
 import { SNAP_ANCHORS, anchorCoord } from 'model/build/logic/snap';
 
 export interface ForgeFinding {
@@ -48,7 +48,7 @@ export function roundFindings(
   for (const sheet of nonEmptySheets(model)) {
     const rows = model[sheet] as GridRow[];
     for (const col of numericColumns(rows)) {
-      const changed = applyRounding(rows, [col], 'round', decimals).changed;
+      const changed = cellsToRound(rows, [col], 'round', decimals);
       let big = 0;
       let small = 0;
       for (const row of rows) {

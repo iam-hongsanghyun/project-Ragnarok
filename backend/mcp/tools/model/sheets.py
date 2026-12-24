@@ -19,6 +19,7 @@ from datetime import datetime
 from typing import Any
 
 from backend.mcp.catalogue import declare_areas
+from backend.mcp.client import RagnarokAPIError
 from backend.mcp.server import _MUT, _needs_confirm, _preview, _resolve_in, get_client, mcp
 from ..app.session import read_sheet
 
@@ -110,52 +111,35 @@ async def clear_sheet(sheet: str, confirm: bool = False) -> Any:
     return {"status": "cleared", "sheet": sheet, "rows": count}
 
 
-_ROUND = {"round": lambda v: math.floor(v + 0.5), "ceil": math.ceil, "floor": math.floor}
-
-
 @mcp.tool(
     annotations=_MUT,
     description=(
         "Round the numbers of a sheet (Forge -> Round): op = round (half up) | ceil | floor, to `decimals` places. columns: which ones; default every column "
-        "whose filled cells are all numbers. Works on static and time-series sheets; blank and text cells stay. Without confirm=true it returns how many "
-        "cells would change and examples."
+        "whose filled cells are all numbers. Works on static and time-series sheets; blank and text cells stay. The original values are kept in the log of the "
+        "function that owns the rows: rounding the same cells again starts from them and replaces the earlier rounding, so more decimals bring digits back. See "
+        "get_function_log, remove_log_entry, go_back_in_log. Without confirm=true it returns how many cells would change and examples."
     ),
 )
 async def round_values(sheet: str, decimals: int, op: str = "round", columns: list[str] | None = None, confirm: bool = False) -> Any:
-    if op not in _ROUND or decimals < 0:
+    if op not in ("round", "ceil", "floor") or decimals < 0:
         return {"error": "op must be round | ceil | floor, and decimals 0 or more."}
-    data = await read_sheet(sheet)
-    if data is None:
-        return _missing(sheet)
-    rows = data["rows"]
-    if columns is None:
-        filled = {c: [r[c] for r in rows if r.get(c) not in (None, "")] for c in data["columns"] if c not in _SERIES_KEYS}
-        columns = [c for c, cells in filled.items() if cells and all(_number(v) is not None for v in cells)]
-    unknown = [c for c in columns if c not in data["columns"]]
-    if unknown:
-        return {"error": f"sheet {sheet!r} has no column {', '.join(unknown)}.", "columns": data["columns"]}
-    factor = 10**decimals
-    out, examples, changed = [], [], 0
-    for row in rows:
-        new = dict(row)
-        for c in columns:
-            before = _number(row.get(c))
-            if before is None:
-                continue
-            after = _ROUND[op](before * factor) / factor
-            if after != before:
-                new[c] = after
-                changed += 1
-                if len(examples) < 5:
-                    examples.append({"row": row.get("name", row.get("snapshot")), "column": c, "before": before, "after": after})
-        out.append(new)
-    change = {"sheet": sheet, "op": op, "decimals": decimals, "columns": columns, "changed": changed}
-    if not changed:
+    gated = _needs_confirm(cheap=False) and not confirm
+    try:
+        res = await get_client().forge_round({"sheet": sheet, "decimals": decimals, "op": op, "columns": columns, "apply": not gated})
+    except RagnarokAPIError as exc:
+        if exc.status != 400:
+            raise
+        data = await read_sheet(sheet)
+        if data is None:
+            return _missing(sheet)
+        unknown = [c for c in columns or [] if c not in data["columns"]]
+        return {"error": f"sheet {sheet!r} has no column {', '.join(unknown)}.", "columns": data["columns"]} if unknown else {"error": exc.detail}
+    change = {k: res[k] for k in ("sheet", "op", "decimals", "columns", "changed")}
+    if not res["changed"]:
         return {"status": "nothing to change", **change}
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(f"{op} {changed} cell(s) of sheet {sheet!r}.", {**change, "examples": examples})
-    await _rewrite(sheet, out, data["columns"], len(rows))
-    return {"status": "applied", **change}
+    if gated:
+        return _preview(f"{op} {res['changed']} cell(s) of sheet {sheet!r}.", {**change, "examples": res["examples"]})
+    return {"status": "applied", **change, "log": res["log"]}
 
 
 _DATE_FORMATS = {"ymd": ("%Y/%m/%d", "%Y.%m.%d"), "dmy": ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y"), "mdy": ("%m/%d/%Y", "%m-%d-%Y", "%m.%d.%Y")}

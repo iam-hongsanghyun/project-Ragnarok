@@ -635,6 +635,7 @@ ROUTES: dict[str, dict[str, Any]] = {
     "POST /api/transform/cluster": {"json": {"nClusters": 1}},
     "POST /api/transform/merge": {"json": {"otherSessionId": lambda part, _session: market(part)}},
     "POST /api/transform/sample": {"json": {"options": {"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 1, "blockCount": 2, "gapSnapshots": 1}}}},
+    "POST /api/forge/round": {"json": {"sheet": "generators", "decimals": 1}},
     "POST /api/transform/scale-carrier-capacity": {"json": {"targetMw": 400}},
     "POST /api/transform/seasonal-rating": {"json": {"ratings": {"tie": {"summer": 0.9, "winter": 1.0}}}},
     "POST /api/transform/slice": {"json": {"start": 0, "end": 3}},

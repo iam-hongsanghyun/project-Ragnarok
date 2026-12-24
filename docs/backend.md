@@ -2079,6 +2079,14 @@ A kind that also does something else than change values has an `undo`, which run
 - `demand/flexible`: the rows are one entry. Their sizes are shares of the peak of their load: after each change of the demand by the log an entry that nobody has to remove
   (`automatic`) brings them to the new peak, `x' = x * peak_after / peak_before`, and it goes when the demand is back (`kinds.follow`).
 
+Two operations of the Forge are kinds of their own (`tools/forge/on_log.py`), by owner of the rows:
+
+- Capacity of a carrier to a target (`POST /api/transform/scale-carrier-capacity`): `capacity_target` on `p_nom_max` (`cap`) or `p_nom` (`fix`), and on a `p_nom` that has to come down to the new
+  `p_nom_max`; `capacity_extendable` on `p_nom_extendable`. They are taken out together (`with`). Another target for the carrier, of either mode, takes their place and has its shares from the values
+  without them. The route writes nothing: its `model` has the sheets of the log, and the caller saves it.
+- Rounding (`POST /api/forge/round` `{sessionId, sheet, decimals, op, columns, apply}`): `round`, one entry per column, or one for a series sheet. Rounding again starts from the original, so more
+  decimals bring digits back. Without `apply` it says what would change.
+
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/function-log?session_id&function&sheet&column` | The entries that act now, each with its cells: original and present value; and `typed`, the values typed over an original |

@@ -40,6 +40,7 @@
   "POST /api/forge/clean-placeholder-bounds",
   "POST /api/forge/adjust",
   "POST /api/forge/adjust/revert",
+  "POST /api/forge/round",
   "GET /api/build/conversions",
   "POST /api/build/conversion",
   "POST /api/session/merge-fragment",
