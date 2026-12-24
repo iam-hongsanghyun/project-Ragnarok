@@ -632,7 +632,7 @@ with initial sizes `[20, 80]`.
 | Setup | `planning` | Multi-year planning |
 | Setup | `rolling` | Rolling horizon |
 | Setup | `dayAhead` | Day-ahead and real time (`structure/day_ahead/sections/DayAhead.tsx`) |
-| Setup | `retirement` | Economic retirement, the common values (`app/retirement/sections/Retirement.tsx`). One part with its units: `generation/retirement/GenerationRetirement.tsx`, `renewables/retirement/RenewablesRetirement.tsx`, `storage/retirement/StorageRetirement.tsx`, over `app/retirement/sections/PartRetirement.tsx` |
+| Setup | `retirement` | Economic retirement. Each part opens its own screen with its units, and the common values (`app/retirement/sections/Retirement.tsx`) folded in it: `generation/retirement/GenerationRetirement.tsx`, `renewables/retirement/RenewablesRetirement.tsx`, `storage/retirement/StorageRetirement.tsx`, over `app/retirement/sections/PartRetirement.tsx` |
 | Setup | `capacityMarket` | Capacity market (`market/capacity/sections/CapacityMarket.tsx`) |
 | Policy | `carbon` | Carbon price |
 | Policy | `constraints` | Standard Constraints |

@@ -715,9 +715,9 @@ comparison existed have no table of plans.
 
 #### Economic retirement
 
-*Generation, Renewables or Storage → Retirement*. The run chooses how much of an existing unit is kept, between 0 and today's `p_nom`. It works in a single run and in a chain with LT.
+*Generation, Renewables or Storage → Retirement*. Each shows its own units and may state its own values; the common values, for all three, are at the foot of each. The run chooses how much of an existing unit is kept, between 0 and today's `p_nom`. It works in a single run and in a chain with LT.
 
-1. Give each unit its yearly fixed cost of staying open in the column `retirement_fixed_cost` (currency per MW and year). A unit without it cannot retire.
+1. Give each unit its yearly fixed cost of staying open in the column `fom_cost` (currency per MW and year; the older `retirement_fixed_cost` is read where that is blank or 0). A unit without it cannot retire.
 2. Say which units may retire: all with a stated cost, by rule (sheet, column, values), or one by one with the column `can_retire` (true or false).
 3. Choose any MW or whole units. The size of a unit is `p_nom_mod`, else `outage_unit_mw`.
 
