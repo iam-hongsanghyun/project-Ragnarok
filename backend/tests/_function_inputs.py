@@ -3,7 +3,8 @@
 A required input is filled in by its name (:data:`VALUES`); :data:`ROUTES` and :data:`TOOLS` state more where a name is not enough. A new route or
 tool needs no line here: without one it is called with what its names give, and an answer that an input is missing is recorded as that.
 
-The grid is the bundled example ``company_view`` (three buses, one day), the market the example of ``docs/market-exchange``.
+The grid is the bundled example ``company_view`` (three buses, one day), the market the example of ``docs/market-exchange``, the game a market of two units. Each is
+put in the server once, in the first part; every item works on a copy of the stored session, with at most one change (:func:`backend.tests._base_model.copy`).
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from backend.paths import REPO_ROOT
+from backend.tests import _base_model as base
 
 if TYPE_CHECKING:
     from backend.tests._function_check import Part
@@ -29,11 +31,17 @@ HOOKS_OF_A_SPLIT_FILE = {h: "policy/limits" for h in (
 
 # ── sessions ─────────────────────────────────────────────────────────────────
 
+def put_in(part: Part) -> None:
+    """The three models of the check, each put in once. The parts that start later have them in their data folder."""
+    part.api("POST", f"/api/examples/{GRID}/load", params={"session_id": "base-grid"})
+    for session, sheets, settings in (("base-market", market_sheets(), MARKET_SETTINGS), ("base-game", GAME_SHEETS, GAME_SETTINGS)):
+        part.api("POST", "/api/session/model", {"model": sheets, "sessionId": session, "filename": f"{session}.xlsx"})
+        part.api("POST", "/api/market/settings", {"sessionId": session, "settings": settings})
+
+
 def grid(part: Part, label: str = "grid") -> str:
     """A session with the example grid."""
-    session = part.new_session(label)
-    part.api("POST", f"/api/examples/{GRID}/load", params={"session_id": session})
-    return session
+    return base.copy(part, "base-grid", label)
 
 
 def market_sheets(_part: Any = None, _session: str = "") -> dict[str, Any]:
@@ -53,32 +61,28 @@ MARKET_SETTINGS = {"fromYear": 2030, "toYear": 2030, "days": "all", "seriesYear"
 
 
 def market(part: Part, label: str = "market") -> str:
-    session = part.new_session(label)
-    part.api("POST", "/api/session/model", {"model": market_sheets(), "sessionId": session, "filename": "two_regions.xlsx"})
-    part.api("POST", "/api/market/settings", {"sessionId": session, "settings": MARKET_SETTINGS})
-    return session
+    return base.copy(part, "base-market", label)
+
+
+#: A market where two companies choose their offers, for one snapshot.
+GAME_SHEETS: dict[str, Any] = {
+    "snapshots": [{"snapshot": "2030-01-01 00:00", "generators": 1, "objective": 1, "stores": 1}],
+    "buses": [{"name": "S", "carrier": "AC", "v_nom": 380}],
+    "generators": [{"name": n, "bus": "S", "carrier": "gas", "p_nom": 60, "marginal_cost": 10, "owner": n.upper()} for n in ("a", "b")],
+    "RAGNAROK_SimActors": [{"actor": a, "type": t} for a, t in (("A", "firm"), ("B", "firm"), ("Users", "user"), ("Pool", "pool"))],
+    "RAGNAROK_SimSites": [{"site": "town", "actor": "Users", "bus": "S"}],
+    "RAGNAROK_SimDemands": [{"demand": "use", "site": "town", "use": "all", "annual_mwh": 876000, "shape": "flat"}],
+    "RAGNAROK_SimShapes": [{"snapshot": "2030-01-01 00:00", "flat": 1}],
+    "RAGNAROK_SimMarket": [{"name": k, "value": v} for k, v in (("price_rule", "uniform"), ("offer_rule", "offer"), ("buyer", "Pool"), ("constrained_on", "cost"), ("constrained_off", "none"))],
+    "RAGNAROK_SimRules": [{"applies_to": "firm", "stage": "ST", "decision": "offer", "rule": "offer_against_rivals"}],
+    "RAGNAROK_SimRuleValues": [{"applies_to": "firm", "decision": "offer", "name": n, "value": v, "unit": u} for n, v, u in
+                                 (("markup/1", 0, "currency/MWh"), ("markup/2", 10, "currency/MWh"), ("price_cap", 200, "currency/MWh"), ("looking", 1, "0-1"))],
+}
+GAME_SETTINGS = {"fromYear": 2030, "toYear": 2030, "days": "all", "seed": 7, "actors": "mago"}
 
 
 def game_market(part: Part) -> str:
-    """A market where two companies choose their offers, for one snapshot."""
-    session = part.new_session("game")
-    money = "currency/MWh"
-    values = [("markup/1", 0, money), ("markup/2", 10, money), ("price_cap", 200, money), ("looking", 1, "0-1")]
-    sheets = {
-        "snapshots": [{"snapshot": "2030-01-01 00:00", "generators": 1, "objective": 1, "stores": 1}],
-        "buses": [{"name": "S", "carrier": "AC", "v_nom": 380}],
-        "generators": [{"name": n, "bus": "S", "carrier": "gas", "p_nom": 60, "marginal_cost": 10, "owner": n.upper()} for n in ("a", "b")],
-        "RAGNAROK_SimActors": [{"actor": a, "type": t} for a, t in (("A", "firm"), ("B", "firm"), ("Users", "user"), ("Pool", "pool"))],
-        "RAGNAROK_SimSites": [{"site": "town", "actor": "Users", "bus": "S"}],
-        "RAGNAROK_SimDemands": [{"demand": "use", "site": "town", "use": "all", "annual_mwh": 876000, "shape": "flat"}],
-        "RAGNAROK_SimShapes": [{"snapshot": "2030-01-01 00:00", "flat": 1}],
-        "RAGNAROK_SimMarket": [{"name": k, "value": v} for k, v in (("price_rule", "uniform"), ("offer_rule", "offer"), ("buyer", "Pool"), ("constrained_on", "cost"), ("constrained_off", "none"))],
-        "RAGNAROK_SimRules": [{"applies_to": "firm", "stage": "ST", "decision": "offer", "rule": "offer_against_rivals"}],
-        "RAGNAROK_SimRuleValues": [{"applies_to": "firm", "decision": "offer", "name": n, "value": v, "unit": u} for n, v, u in values],
-    }
-    part.api("POST", "/api/session/model", {"model": sheets, "sessionId": session, "filename": "game.xlsx"})
-    part.api("POST", "/api/market/settings", {"sessionId": session, "settings": {"fromYear": 2030, "toYear": 2030, "days": "all", "seed": 7, "actors": "mago"}})
-    return session
+    return base.copy(part, "base-game", "game")
 
 
 def chain_grid(part: Part) -> str:
@@ -89,18 +93,15 @@ def chain_grid(part: Part) -> str:
 
 
 def a_store(part: Part, label: str = "store") -> str:
-    """Six hours of one electric bus and a store behind a link that fills it and one that empties it."""
-    session = part.new_session(label)
+    """The grid and a store behind a link that fills it and one that empties it."""
+    session = grid(part, label)
     sheets = {
-        "snapshots": [{"snapshot": f"2030-06-01 {h:02d}:00:00"} for h in range(6)],
-        "buses": [{"name": "grid", "carrier": "AC", "v_nom": 380}, {"name": "tank", "carrier": "battery"}],
-        "generators": [{"name": "gas", "bus": "grid", "carrier": "gas", "p_nom": 200, "marginal_cost": 60}],
-        "loads": [{"name": "use", "bus": "grid", "p_set": 90}],
+        "buses": [{"name": "tank", "carrier": "battery"}],
         "stores": [{"name": "cells", "bus": "tank", "carrier": "battery", "e_nom": 80}],
-        "links": [{"name": "charge", "bus0": "grid", "bus1": "tank", "carrier": "battery", "p_nom": 50, "efficiency": 0.9},
-                  {"name": "discharge", "bus0": "tank", "bus1": "grid", "carrier": "battery", "p_nom": 40, "efficiency": 0.9}],
+        "links": [{"name": "charge", "bus0": "north", "bus1": "tank", "carrier": "battery", "p_nom": 50, "efficiency": 0.9},
+                  {"name": "discharge", "bus0": "tank", "bus1": "north", "carrier": "battery", "p_nom": 40, "efficiency": 0.9}],
     }
-    part.api("POST", "/api/session/model", {"model": sheets, "sessionId": session, "filename": "store.xlsx"})
+    part.api("POST", "/api/session/merge-fragment", {"sessionId": session, "fragment": {"sheets": sheets}, "apply": True})
     return session
 
 
@@ -184,8 +185,8 @@ def make_first_run(part: Part) -> None:
     """One run the whole way: the project's settings, the queue, a worker, the store. All parts read it."""
     from fastapi.testclient import TestClient
 
-    session = "first"
-    part.api("POST", f"/api/examples/{GRID}/load", params={"session_id": session})
+    put_in(part)
+    session = grid(part, "first")
     part.api("PUT", "/api/session/run-settings", {"sessionId": session, "values": FIRST_RUN})
     part.call_tool(session, "set_flex_demand", SHIFT | {"confirm": True})
     a_plant(part, session)

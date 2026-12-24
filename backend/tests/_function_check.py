@@ -285,11 +285,13 @@ class Part:
         self._sessions = 0
         self.last: Any = None  # the answer of the last tool
         self.shared: dict[Any, str] = {}
+        self.counts: Counter[str] = Counter()  # what this part asked of the app: models put in, problems built, runs
         from fastapi.testclient import TestClient
 
         from backend.app.main import app
 
         self.app = app
+        app.add_middleware(Counting, counts=self.counts)
         keep_apart(folder)
         self.client = TestClient(app)
         self.guard.install(folder)
@@ -376,6 +378,22 @@ class Part:
         if not hasattr(self, "_routes"):
             self._routes = {f"{m} {r.path}": r for r in api_routes(self.app) for m in sorted(r.methods or ())}
         return self._routes
+
+
+class Counting:
+    """Counts the requests that put a whole model in the server or build one for a solve, from the check and from the tools alike."""
+
+    KINDS = (("whole models put in", re.compile(r"POST /api/(session/model|examples/[^/]+/load)$")), ("files read back as a model", re.compile(r"POST /api/(project-file|import/(?!run)[^/]+(/load)?|session/master/import)$")),
+             ("problems built for a look", re.compile(r"POST /api/optimise/export-lp$")))
+
+    def __init__(self, app: Any, counts: Counter[str]) -> None:
+        self.app, self.counts = app, counts
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] == "http":
+            for kind, asked in self.KINDS:
+                self.counts[kind] += bool(asked.match(f"{scope['method']} {scope['path']}"))
+        await self.app(scope, receive, send)
 
 
 def api_routes(app: Any) -> list[Any]:
@@ -627,10 +645,12 @@ def run(out: Path, parts: Iterable[str] = PARTS, keep: Path | None = None) -> li
 
     rows: list[Row] = []
     answers: dict[str, Any] = {}
+    counts: Counter[str] = Counter()
     for done in [first_done, *procs]:
         found = done.check()
         rows += [Row(**r) for r in found["rows"]]
         answers |= found["answers"]
+        counts.update(found.get("counts", {}))
     if "registries" in parts:  # read as text, so it reports even when the app does not start
         rows += [Row(function, "on", "imports", function, "bug" if wrong else "ok", f"{len(wrong)} lead nowhere" if wrong else "", "; ".join(wrong))
                  for function, wrong in imports.by_function(Functions()).items()]
@@ -639,7 +659,7 @@ def run(out: Path, parts: Iterable[str] = PARTS, keep: Path | None = None) -> li
     write(out, rows, answers)
     if keep is None:
         shutil.rmtree(root, ignore_errors=True)
-    print(f"{len(rows)} rows in {time.time() - began:.0f} s -> {out}", file=sys.stderr)
+    print(f"{len(rows)} rows in {time.time() - began:.0f} s -> {out}; " + ", ".join(f"{n} {what}" for what, n in sorted(counts.items())), file=sys.stderr)
     return rows
 
 
@@ -763,7 +783,7 @@ def main(argv: list[str]) -> int:
         else:
             part = Part(argv[1], folder)
             CHECKS[argv[1].partition("-")[0]](part)
-        (folder / "part.json").write_text(json.dumps({"rows": [asdict(r) for r in part.rows], "answers": part.answers}, default=str), encoding="utf-8")
+        (folder / "part.json").write_text(json.dumps({"rows": [asdict(r) for r in part.rows], "answers": part.answers, "counts": part.counts}, default=str), encoding="utf-8")
         return 0
     print(__doc__)
     return 2
