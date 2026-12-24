@@ -342,3 +342,21 @@ def test_an_entry_with_a_given_series(api: TestClient, kind: None) -> None:
     back(api, "generation")
     assert rows(sheet) == [] and sheet not in (model_store.load_full_model(S) or {})
     assert not any(c.startswith("given") for r in rows("RAGNAROK_LogSeries") for c in r)
+
+
+def test_a_switch_is_written_as_true_and_false(api: TestClient, kind: None) -> None:
+    kinds.register("switch", lambda v, a, _p: np.full_like(v, a), lambda _p: "switch", switch=True)
+    given = {"coal": True, "gas": "TRUE", "oil": None}
+
+    def now() -> dict[str, Any]:
+        return {r["name"]: r.get("committable") for r in rows("generators") if r["name"] in given}
+
+    model_store.patch_sheet(S, "generators", [{"op": "set", "row": i, "column": "committable", "value": v} for i, v in enumerate(given.values()) if v is not None])
+    applied("switch", "generators", "committable", dict.fromkeys(given, 0.0))
+    assert all(v is False for v in now().values())
+    applied("switch", "generators", "committable", {"oil": 1.0})
+    opened_again(api)
+    assert now() == {"coal": False, "gas": False, "oil": True} and now()["oil"] is True
+    assert ok(api.get("/api/function-log", params={"session_id": S}))["typed"] == []  # what the log wrote does not count as typed
+    back(api, "generation")
+    assert now() == given and now()["coal"] is True

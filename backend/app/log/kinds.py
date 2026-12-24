@@ -28,21 +28,24 @@ class Kind:
         words: its parameters as a line of the log shows them.
         undo: takes back what it did besides values of cells (rows, dates), after its entry was taken out.
         automatic: the program keeps the entry up to date, so nobody takes it out.
+        switch: its values are true and false: 1 is written as ``True`` and 0 as ``False``.
     """
 
     effect: Effect
     words: Callable[[dict[str, Any]], str]
     undo: Callable[[Book, Entry], None] | None = None
     automatic: bool = False
+    switch: bool = False
 
 
 _kinds: dict[str, Kind] = {}
 followers: list[Follower] = []
 
 
-def register(kind: str, effect: Effect, words: Callable[[dict[str, Any]], str], *, undo: Callable[[Book, Entry], None] | None = None, automatic: bool = False) -> None:
+def register(kind: str, effect: Effect, words: Callable[[dict[str, Any]], str], *, undo: Callable[[Book, Entry], None] | None = None, automatic: bool = False,
+             switch: bool = False) -> None:
     """Add an operation (:class:`Kind`)."""
-    _kinds[kind] = Kind(effect, words, undo, automatic)
+    _kinds[kind] = Kind(effect, words, undo, automatic, switch)
 
 
 def follow(follower: Follower) -> None:

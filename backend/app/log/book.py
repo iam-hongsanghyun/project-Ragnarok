@@ -68,9 +68,11 @@ def tidy(value: float) -> float | int:
 
 
 def same(a: Any, b: Any) -> bool:
-    """Whether two cells hold the same value; a number keeps its value through a workbook, not its last digit."""
+    """Whether two cells hold the same value; a number keeps its value through a workbook, not its last digit, and a switch may come back as a text."""
     if a == b:
         return True
+    if isinstance(a, bool) or isinstance(b, bool):
+        return text(a).lower() == text(b).lower()
     x, y = number(a), number(b)
     if math.isnan(x) and math.isnan(y):
         return text(a) == text(b)
@@ -309,7 +311,7 @@ class Book:
         raw = list(original.values)
         x = numbers(raw)
         more = {"name": key[2], "stamps": self.stamps(key[0])} if is_series_sheet_name(key[0]) else {}
-        touched = np.zeros(len(raw), dtype=bool)
+        touched, switch = np.zeros(len(raw), dtype=bool), np.zeros(len(raw), dtype=bool)
         steps: list[tuple[int, int, Any]] = [(e.id, 0, e) for e in entries]
         typed: dict[int, list[tuple[int, Any]]] = {}
         for (after, at), value in original.typed.items():
@@ -325,9 +327,12 @@ class Book:
                 y = kinds.effect(what.kind)(x, what.names[key[2]], {**what.parameters, **more, **given})
             except ValueError as exc:
                 raise ValueError(f"Entry {what.id} ({self.words(what)}) cannot be computed for {key[2]!r}: {exc}.") from exc
-            touched |= ~((x == y) | (np.isnan(x) & np.isnan(y)))
+            other = ~((x == y) | (np.isnan(x) & np.isnan(y)))
+            touched |= other
+            switch = np.where(other, kinds.of(what.kind).switch, switch)
             x = y
-        return [tidy(new) if use else old for new, use, old in zip(x.tolist(), (touched & ~np.isnan(x)).tolist(), raw)]
+        written = (touched & ~np.isnan(x)).tolist()
+        return [(bool(new) if yes_no else tidy(new)) if use else old for new, use, yes_no, old in zip(x.tolist(), written, switch.tolist(), raw)]
 
     def _compute(self, sheet: str, column: str, names: Iterable[str]) -> int:
         """Compute cells again from their originals; how many have another value than before."""
