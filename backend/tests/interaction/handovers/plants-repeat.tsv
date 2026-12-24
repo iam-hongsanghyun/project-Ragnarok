@@ -1,0 +1,11 @@
+id	action	warns	visible	on_repeat
+add-named	POST /api/build/plant, add_plant with a plantId	yes: the second call is refused with "The name 'cc' is already used in the model"	list_plants, GET /api/build/plants, RAGNAROK_Composites	refused, nothing changes (another name adds another plant)
+add-unnamed	POST /api/build/plant, add_plant without a plantId	no	list_plants, GET /api/build/plants, RAGNAROK_Composites	adds a second one (bess, bess_2)
+edit	POST /api/build/plant/edit, edit_plant	no	list_plants (include_spec), RAGNAROK_Composites	sets the same state
+remove	POST /api/build/plant/delete, remove_plant	yes: the second call is refused with "No plant 'cc' in the model" and the plants that are there	list_plants, GET /api/build/plants	refused, nothing changes
+place	POST /api/build/plant/place, place_composite	yes: the second call is refused with "The name 'u_east' is already used in the model"	list_plants, GET /api/build/plants, RAGNAROK_Composites	refused, nothing changes (another prefix adds more plants)
+sync	POST /api/build/composite/sync, sync_composites	yes: applied false and an empty plantIds	list_plants, RAGNAROK_Composites	nothing is left to do, nothing changes
+detach	POST /api/build/plant/detach, detach_composite	yes: the second call is refused with "No composite 'cc' in the model"	list_plants, GET /api/build/plants	refused, nothing changes
+template-save	POST /api/build/plant/template/save, save_composite_template	yes: replaced true in the answer and in the preview	list_composite_templates, RAGNAROK_CompositeTemplates	sets the same state
+template-delete	POST /api/build/plant/template/delete, delete_composite_template	yes: the second call is refused with "No template 'kept'" and the templates that are there	list_composite_templates	refused, nothing changes
+conversion	POST /api/build/conversion, add_conversion	no	list_plants for a CCGT or OCGT, the links sheet for the others	adds a second one, also under a stated name (unit, unit_2)
