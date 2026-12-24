@@ -41,7 +41,7 @@ from backend.app.exchange import ExchangeError, Row, Tables, run_part
 from backend.app.exchange.lookups import step_year
 from ..market_clock.calendar import year_sheets
 from ..market_dispatch import solve_day
-from backend.app.expansion.building import start_building
+from backend.market.companies.build_limits.building import start_building
 from backend.market.companies.project_finance.assets import advance, finish_lines, name_projects
 from backend.market.companies.project_finance.outlook import start_years
 from .days import chosen_days, in_year

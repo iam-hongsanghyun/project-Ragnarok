@@ -37,7 +37,7 @@ def _interface(rel: str, name: str) -> set[str]:
 def test_every_screen_setting_can_be_read_and_set_by_an_agent() -> None:
     screen = _interface("app/project_settings/logic/types.ts", "AppSettings") - {"advancedSolve", "limits"}
     assert screen <= set(rs._SETTINGS_FIELDS.values())
-    assert _interface("run/queue/options/logic/advancedSolve.ts", "AdvancedSolveOptions") == set(rs.ADVANCED_FIELDS)
+    assert _interface("app/project_settings/logic/advancedSolve.ts", "AdvancedSolveOptions") == set(rs.ADVANCED_FIELDS)
     assert set(rs.ADVANCED_FIELDS) == set(sp.ADVANCED_OPTION_KEYS)
     assert set(rs.ADVANCED_FIELDS) | set(rs._SETTINGS_FIELDS) <= set(rs.BY_KEY)
 

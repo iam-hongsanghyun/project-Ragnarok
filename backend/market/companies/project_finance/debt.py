@@ -15,7 +15,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from backend.app.exchange import Row, Tables, is_blank
-from .inputs import PROJECTS, Cells, rows_of
+from backend.app.exchange.lookups import Cells, rows_of
+from .inputs import PROJECTS
 
 LIMITS = "RAGNAROK_SimDebtLimits"
 _NEAR = 1e-9

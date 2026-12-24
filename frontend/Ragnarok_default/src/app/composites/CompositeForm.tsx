@@ -9,13 +9,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { GridRow, WorkbookModel } from 'app/types';
 import { derivedLines, type PlantCard, type PlantChange } from 'app/composites/logic/plants';
-import { connectionsOf, fragmentComponentRows, isElectricCarrier, isGasCarrier, isH2Carrier, portPhrase } from 'model/editor/logic/connections';
+import { connectionsOf, fragmentComponentRows, isElectricCarrier, isGasCarrier, isH2Carrier, portPhrase } from 'app/composites/logic/connections';
 import { stringValue } from 'app/utils/helpers';
 import {
-  fetchPlantTechnologies, fetchPlantTypes, previewPlant, previewPlantEdit,
-  type PlantField, type PlantPreview, type PlantTechnologies, type PlantType,
+  fetchP2XTechnologies, fetchPlantTechnologies, fetchPlantTypes, previewPlant, previewPlantEdit,
+  type PlantField, type PlantPreview, type PlantTechnologies, type PlantType, type TechCatalogue, type TechEntry,
 } from 'app/composites/api';
-import { fetchTechnologies, type TechCatalogue, type TechEntry } from 'demand/p2x/api';
 import { ConnectionSchematic } from './ConnectionSchematic';
 import { parseSeries, rowNames, RowSelect, TableField, withTable, type TableRow } from './TableField';
 
@@ -121,7 +120,7 @@ function TechnologyData({ keys }: { keys: { plants: string[]; p2x: string[] } })
   useEffect(() => {
     let live = true;
     if (needPlants && !plants) fetchPlantTechnologies().then((t) => { if (live) setPlants(t); }).catch(() => undefined);
-    if (needP2x && !p2x) fetchTechnologies().then((t) => { if (live) setP2x(t); }).catch(() => undefined);
+    if (needP2x && !p2x) fetchP2XTechnologies().then((t) => { if (live) setP2x(t); }).catch(() => undefined);
     return () => { live = false; };
   }, [needPlants, needP2x, plants, p2x]);
   if (!needPlants && !needP2x) return null;

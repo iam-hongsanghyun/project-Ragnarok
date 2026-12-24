@@ -15,7 +15,10 @@
  */
 
 import { API_BASE } from 'app/constants';
+import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import { collectSecretsFor } from 'settings/api/secrets';
+
+export type { ProvenanceRow, WorkbookFragment } from 'app/workbook/mergeFragment';
 
 export type FilterKind = 'number' | 'select' | 'multiselect' | 'range' | 'toggle' | 'date';
 
@@ -126,25 +129,6 @@ export interface RunImportResponse {
   country_iso: string;
   preview: PreviewSummary;
   fragment: WorkbookFragment;
-}
-
-export interface ProvenanceRow {
-  database_id: string;
-  country_iso: string;
-  country_name: string;
-  filters_json: string;
-  convert_options_json: string;
-  fetch_timestamp: string;
-  row_counts_json: string;
-}
-
-export interface WorkbookFragment {
-  sheets: Record<string, Array<Record<string, unknown>>>;
-  provenance?: ProvenanceRow;
-  /** Ordered ISO-`T` snapshot strings the importer's time-series cover.
-   *  When present the frontend merger unions this with the workbook's
-   *  existing snapshot range. Static-only sources omit the field. */
-  snapshots?: string[];
 }
 
 export interface GeoJSONFeature {

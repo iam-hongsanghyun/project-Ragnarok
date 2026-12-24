@@ -1,7 +1,11 @@
 import React from 'react';
 import { lineIcon } from 'app/components/lineIcon';
 import type { FunctionMenu } from 'app/shell/tabs/types';
+import { registerP2XTechnologies } from 'app/composites/api';
 import { compositesItem } from 'app/composites/menuItem';
+import { fetchTechnologies } from './api';
+
+registerP2XTechnologies(fetchTechnologies);
 
 export const menu: FunctionMenu = {
   id: 'demand/p2x',

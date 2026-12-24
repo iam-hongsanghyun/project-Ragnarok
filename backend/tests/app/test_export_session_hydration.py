@@ -2,7 +2,7 @@
 
 The working model's series live in the session db and page into the grid on
 demand — the React model keeps only the static/topology sheets (see
-``stripSeriesSheets`` in ``model/editor/logic/sheets.ts``). So every export whose payload comes from
+``stripSeriesSheets`` in ``app/workbook/sheets.ts``). So every export whose payload comes from
 the editor arrives series-less, and an export built from that payload alone drops
 the entire temporal input: no ``loads-p_set``, no ``generators-p_max_pu``.
 

@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, check, definitions, is_blank
+from backend.app.exchange.lookups import Cells, name_of, names_in, rows_of
 from .. import policy_instruments as listed
 from ..policy_reach import (
     Fit,
@@ -15,8 +16,6 @@ from ..policy_reach import (
     faults,
     holds_in,
     leaves_out,
-    name_of,
-    names_in,
     not_on_plants,
     standing,
     ties,
@@ -32,14 +31,12 @@ from backend.market.companies.project_finance.inputs import (
     POLICIES,
     PROJECTS,
     Case,
-    Cells,
     actors_of,
     basis,
     finance_row,
     follows_risk,
     lacking_parts,
     row_for,
-    rows_of,
     switched_on,
     value_of,
 )

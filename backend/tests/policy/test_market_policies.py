@@ -15,6 +15,7 @@ from backend.app.session.session_store import _apply_ops
 from backend.app.main import app
 from backend.market.companies import market_ledger
 from backend.app.exchange import ExchangeError, Tables
+from backend.app.exchange.lookups import rows_of
 from backend.policy.carbon import carbon
 from backend.app.exchange import definitions
 from backend.policy.support import policy_instruments as listed
@@ -29,7 +30,7 @@ from backend.market.companies.market_ledger.contracts import in_force
 from backend.policy.support.market_policies import edit, view
 from backend.market.companies.project_finance import compare, describe
 from backend.app.finance.formulas import FORMULAS
-from backend.market.companies.project_finance.inputs import Case, policy_rows, rows_of
+from backend.market.companies.project_finance.inputs import Case, policy_rows
 from backend.paths import REPO_ROOT
 from backend.tests._market_dispatch_case import case, smp, step_of
 from backend.tests._market_example import day_step, day_tables

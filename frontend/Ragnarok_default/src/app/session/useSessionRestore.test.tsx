@@ -23,8 +23,7 @@ it('stores the controls under the name of the project', async () => {
   function Probe({ filename }: { filename: string }) {
     useSessionRestore({
       workingModel: { userLoadedRef: { current: false }, setSessionBootChecked: () => undefined } as never,
-      runControls: { captureCurrentScenario: () => null } as never,
-      scenarios: { filename, projectNameRef: { current: 'live' } } as never, modelLoad: {} as never, setStatus: () => undefined,
+      restore: { filename, projectNameRef: { current: 'live' }, captureControls: () => ({}) } as never, modelLoad: {} as never, setStatus: () => undefined,
     });
     return null;
   }
