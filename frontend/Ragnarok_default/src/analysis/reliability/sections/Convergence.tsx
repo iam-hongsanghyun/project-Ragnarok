@@ -168,7 +168,7 @@ export function ConvergenceSection(props: ConvergenceSectionProps) {
                 On
               </button>
             </div>
-            <p className="sg-setting-hint">Schedules planned outages into low-load windows and folds them into the risk.</p>
+            <p className="sg-setting-hint">Schedules planned outages into low-load windows and folds them into the risk. A unit that already has maintenance dates gets no second outage.</p>
           </div>
 
           {cfg.maintenanceEnabled && (

@@ -371,7 +371,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "seed": (_I, None, "RNG seed."),
         "forcedOutageRate": (_N, "fraction", "Outage rate of generators with a blank forced_outage_rate cell (generators sheet column)."),
         "mttrHours": (_N, "hours", "Mean time to repair of generators with a blank mean_time_to_repair cell (generators sheet column, hours)."),
-        "maintenanceEnabled": (_B, None, "Schedule planned maintenance into low-load windows."),
+        "maintenanceEnabled": (_B, None, "Schedule planned maintenance into low-load windows. A unit that already has maintenance dates, or that the run placed, gets no second outage."),
         "maintenanceWeeks": (_N, "weeks", "Length of each maintenance outage."),
         "maintenanceCarriers": ("string[]", None, "Carriers to schedule maintenance for; empty = auto."),
     },
