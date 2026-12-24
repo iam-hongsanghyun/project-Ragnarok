@@ -863,6 +863,7 @@ as the original solve did. No legacy code path is kept; the stored run is never 
 **`build_components`** is the 1:1 builder (network sheet, snapshots, components, time series, nothing else) used by every build that is
 serialised back to a workbook: Forge transforms (`backend/network/line_rating/routes.py`, `backend/network/reduction/`, `backend/tools/forge/routes_capacity.py`, and through `backend/run/engine/network/network_ops.py` `backend/model/time/temporal_cluster.py` and `backend/model/build/merge_models.py`) and the netcdf / h5 export. **Forge → Fill
 discount rate** (`POST /api/forge/fill-discount-rate`) writes the Settings rate into `discount_rate` for rows with an `overnight_cost`.
+It and `POST /api/forge/clean-placeholder-bounds` write through the log (`backend/model/check/on_log.py`, kinds `fill_rate` and `blank`), so the original rates and bounds can be taken back.
 Modules write PyPSA columns (conversion templates, plants, P2X: `overnight_cost`, `lifetime`, `discount_rate`, `fom_cost` = yearly O&M; Siting writes the `overnight_cost`, `lifetime` and `discount_rate` the user states and refuses expansion plants without them).
 
 

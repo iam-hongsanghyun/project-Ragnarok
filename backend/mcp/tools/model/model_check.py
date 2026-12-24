@@ -27,7 +27,8 @@ def _forge_gate(preview: dict[str, Any], effect: str, confirm: bool) -> dict[str
     description=(
         "Write the project discount rate (fraction per year, 0.05 = 5 %) into the discount_rate column of every row that has an overnight_cost, so PyPSA annuitises each cost with it "
         "(Forge, the Settings -> Discount rate action). overwrite=true also replaces a discount_rate a row already carries. Without confirm=true it returns the preview (the sheets it would rewrite, with row counts); "
-        "re-call with confirm=true to write. Run it once after importing a model whose costs are overnight."
+        "re-call with confirm=true to write. Run it once after importing a model whose costs are overnight. "
+        "The original rates are kept in the log (get_function_log): a repeat with another rate replaces the earlier fill, and remove_log_entry or go_back_in_log brings the originals back."
     ),
 )
 async def fill_discount_rate(discount_rate: float, overwrite: bool = False, confirm: bool = False) -> Any:
@@ -46,7 +47,8 @@ async def fill_discount_rate(discount_rate: float, overwrite: bool = False, conf
     annotations=_MUT,
     description=(
         "Blank every finite placeholder bound of 1e9 or more (1e12 standing for 'no limit') so the row takes PyPSA's inf default (Forge fix; check_model flags these). "
-        "Without confirm=true it returns the preview (the sheets it would rewrite with row counts, and the cells it would clear); re-call with confirm=true to write."
+        "Without confirm=true it returns the preview (the sheets it would rewrite with row counts, and the cells it would clear); re-call with confirm=true to write. "
+        "The bounds are kept in the log (get_function_log): a repeat on the same cells replaces the earlier entry, and remove_log_entry or go_back_in_log brings them back."
     ),
 )
 async def clean_placeholder_bounds(confirm: bool = False) -> Any:
