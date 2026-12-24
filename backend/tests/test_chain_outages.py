@@ -20,10 +20,10 @@ from fastapi.testclient import TestClient
 
 from backend.app.core.session import model_store
 from backend.app.run.store import run_store
-from backend.app.run.chain import figures, report, settings
+from backend.app.run.chain import figures, report
 from backend.app.run.chain import outages as chain_outages
 from backend.app.main import app
-from backend.pypsa.chain import outages
+from backend.pypsa.chain import outages, settings
 from backend.pypsa.results import run_pypsa
 from backend.tests._plants_fixtures import add_plant
 from backend.tests.test_chain_paths import SCENARIO, _cost, _energy, _model

@@ -19,8 +19,8 @@ import pandas as pd
 import pytest
 
 from backend.app.run.store import run_store
-from backend.app.run.chain import adequacy_loop, figures, outages, report, settings
-from backend.pypsa.chain import outages as samples
+from backend.app.run.chain import adequacy_loop, figures, outages, report
+from backend.pypsa.chain import outages as samples, settings
 from backend.pypsa.network import build_network
 from backend.pypsa.network.snapshots import run_times
 from backend.pypsa.results import run_pypsa

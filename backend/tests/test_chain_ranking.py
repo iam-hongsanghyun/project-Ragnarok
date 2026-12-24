@@ -14,8 +14,8 @@ from fastapi import HTTPException
 
 from backend.app.run.store import run_store
 from backend.app.run.chain import outages as chain_outages
-from backend.app.run.chain import ranking, report, settings
-from backend.pypsa.chain import outages
+from backend.app.run.chain import ranking, report
+from backend.pypsa.chain import outages, settings
 from backend.pypsa.network.snapshots import run_times
 from backend.tests.test_chain_outages import ON, _system
 from backend.tests.test_chain_report import _solve_again

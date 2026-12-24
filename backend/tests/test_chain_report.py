@@ -19,9 +19,9 @@ from backend.app.core.session import payloads
 from backend.app.run.queue import files as queue_files, queue as run_queue, worker
 from backend.app.core.session import model_store
 from backend.app.run.store import run_store
-from backend.app.run.chain import report, settings
+from backend.app.run.chain import report
 from backend.app.main import app
-from backend.pypsa.chain import paths
+from backend.pypsa.chain import paths, settings
 from backend.tests.test_chain_paths import _limit_plan, _model
 from backend.tests.test_chain_run import _chain, _work, store  # noqa: F401 - store is a fixture
 

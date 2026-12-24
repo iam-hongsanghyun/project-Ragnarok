@@ -64,7 +64,7 @@ from . import (
     stages,
 )
 from . import definition as chain_definition
-from . import settings as chain_settings
+from backend.pypsa.chain import settings as chain_settings
 
 OPTION_KEY = "chainRun"
 #: Tag of an ST run in History.

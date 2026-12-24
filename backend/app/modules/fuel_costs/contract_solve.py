@@ -32,7 +32,7 @@ import pandas as pd
 import xarray as xr
 from fastapi import HTTPException
 
-from backend.app.run.chain import settings as chain_settings
+from backend.pypsa.chain import settings as chain_settings
 from backend.pypsa.chain import handoff
 from backend.pypsa.chain import paths as chain_paths
 from backend.pypsa.day_ahead import STATE_COSTS, STATE_KEEP

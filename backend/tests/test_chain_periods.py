@@ -19,10 +19,10 @@ from fastapi.testclient import TestClient
 from backend.app.core.session import model_store
 from backend.app.run.store import run_store
 from backend.app.run.progress import parallel_parts
-from backend.app.run.chain import adequacy_loop, pathway, report, settings
+from backend.app.run.chain import adequacy_loop, pathway, report
 from backend.app.main import app
 from backend.pypsa import maintenance_schedule as ms
-from backend.pypsa.chain import paths, periods
+from backend.pypsa.chain import paths, periods, settings
 from backend.tests.test_chain_invest import _sized
 from backend.tests.test_chain_paths import SCENARIO, STAMPS, _limit_plan, _model
 from backend.tests.test_chain_run import BASE, STEP4, _chain, _work, store  # noqa: F401

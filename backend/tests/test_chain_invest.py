@@ -17,8 +17,9 @@ from fastapi.testclient import TestClient
 
 from backend.app.core.session import model_store
 from backend.app.run.store import run_store
-from backend.app.run.chain import capacities, definition, report, settings
+from backend.app.run.chain import capacities, definition, report
 from backend.app.main import app
+from backend.pypsa.chain import settings
 from backend.pypsa.results import run_pypsa
 from backend.tests.test_chain_paths import SCENARIO, _energy, _model
 from backend.tests.test_chain_run import _chain, _work, store  # noqa: F401

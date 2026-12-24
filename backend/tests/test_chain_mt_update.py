@@ -19,10 +19,10 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.modules.constraints import period_budgets
-from backend.app.run.chain import mt_update, report, settings
+from backend.app.run.chain import mt_update, report
 from backend.app.run.progress import solve_progress
 from backend.app.run.store import run_store
-from backend.pypsa.chain import outages, paths
+from backend.pypsa.chain import outages, paths, settings
 from backend.pypsa.maintenance_schedule import Outage
 from backend.pypsa.results import run_pypsa
 from backend.tests.test_chain_outages import ON, _system

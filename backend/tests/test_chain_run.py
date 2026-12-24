@@ -16,12 +16,12 @@ from backend.app.core.hook_registry import module_hooks
 from backend.app.core.session import model_store, session_store
 from backend.app.run.store import run_store
 from backend.app.run.progress import solve_progress
-from backend.app.run.chain import definition, plans, report, settings
+from backend.app.run.chain import definition, plans, report
 from backend.app.core.session.payloads import RunPayload
 from backend.app.run.queue.submit import _resolve_payload_model
 from backend.app.main import app
 from backend.pypsa import maintenance_schedule
-from backend.pypsa.chain import paths
+from backend.pypsa.chain import paths, settings
 from backend.pypsa.results import run_pypsa
 from backend.tests.test_chain_paths import SCENARIO, _cost, _limit_plan, _model, _run
 from backend.tests.test_chain_stages import ROLLING, STEP4, _mt

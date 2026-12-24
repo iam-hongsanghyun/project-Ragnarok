@@ -19,7 +19,7 @@ from backend.app.market.exchange import ExchangeError, Row, Tables, check, is_bl
 from backend.app.market.market_dispatch import settings as day_rules
 from backend.app.market.market_dispatch.window import Window, of_step
 from backend.app.run.chain import maintenance
-from backend.app.run.chain import settings as chain_settings
+from backend.pypsa.chain import settings as chain_settings
 from backend.pypsa import maintenance_schedule as schedule
 
 from . import notes

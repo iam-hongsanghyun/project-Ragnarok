@@ -26,7 +26,7 @@ from backend.pypsa.rolling import _energy_stores
 from backend.pypsa.utils.coerce import number
 
 from . import plans
-from . import settings as chain_settings
+from backend.pypsa.chain import settings as chain_settings
 
 #: Global constraints on what is used over the time they cover. PyPSA multiplies the use by the period's years.
 _USE = ("primary_energy", "operational_limit")

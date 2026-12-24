@@ -57,7 +57,7 @@ from backend.pypsa.rolling import (
 from backend.pypsa.utils.shedding import shedding_names
 
 from . import capacities, figures, inflow_scenarios, maintenance, pathway
-from . import settings as chain_settings
+from backend.pypsa.chain import settings as chain_settings
 from .capacities import is_on
 
 OPTION_KEY = "chainStage"

@@ -2,7 +2,7 @@
 
 They live in the project's app state under :data:`STATE_KEY` (``{"band": 0.25, ...}``), are edited on the Chain tab or with
 the MCP tool ``set_chain_settings``, and are copied into ``options.chainSettings`` when a run is submitted.
-A key that is not stored shows its starting value from :class:`backend.pypsa.chain.paths.Settings`.
+A key that is not stored shows its starting value from :class:`.paths.Settings`.
 """
 from __future__ import annotations
 
@@ -14,7 +14,8 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.core.settings import app_state
-from backend.pypsa.chain.paths import METHODS, SHEET, Settings
+
+from .paths import METHODS, SHEET, Settings
 
 STATE_KEY = "ragnarok:chain:settings"
 OPTION_KEY = "chainSettings"
