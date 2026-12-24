@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from backend.app.retirement import fixed_cost
 from backend.app.session.payloads import RunPayload
 from backend.run.queue import submit
 from backend.results.history.import_results import _content_hash, _store_bundle_as_run
@@ -20,8 +21,8 @@ def _model_payload_to_network(payload: RunPayload):
     Uses :func:`build_components` - the 1:1 hand-over to PyPSA with none of the run-time
     steps (snapshot window, carbon adder, load shedding, e_sum scaling, Force-LP, ...). So
     ``capital_cost`` / ``overnight_cost`` / ``fom_cost`` / ``discount_rate`` / ``lifetime``
-    land in the file exactly as the workbook holds them, and a downstream PyPSA tool reads the
-    same costs Ragnarok solves.
+    land in the file exactly as the workbook holds them, except ``fom_cost``: per year in the workbook and for
+    the whole time axis in PyPSA, so it is multiplied by the years. A downstream PyPSA tool reads the same costs Ragnarok solves.
 
     The model's time-series sheets are re-attached from the session first - the
     editor posts static sheets only, so without this the exported .nc / .h5
@@ -31,6 +32,7 @@ def _model_payload_to_network(payload: RunPayload):
 
     model = submit._session_series_only(payload.model, payload.sessionId)  # a PyPSA file carries no app settings
     network, _notes = build_components(model, payload.options or {})
+    fixed_cost.to_run(network)
     return network
 
 

@@ -6,6 +6,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from backend.app.retirement.age import row_exists_in
 from backend.app.utils.shedding import is_shedding
 from ..assets.details import carrier_color, number_value, Row, Series, string_value
 
@@ -111,18 +112,13 @@ def select_generator_energy(entries: list[Row] | None, period: int | None) -> li
 def _active_in_period(row: Row, period: int) -> bool:
     """Whether an asset exists in an investment period: ``build_year <= period < build_year + lifetime``.
 
-    The rule of ``pypsa.Network.get_active_assets`` (and of ``stat_metrics``, which counts an asset
-    outside it as 0); an ``active`` flag of false switches the asset off in every period. A blank
-    ``build_year`` is 0 and a blank or non-finite ``lifetime`` is unlimited.
+    The one rule of :mod:`backend.app.retirement.age`, which is PyPSA's (``stat_metrics`` counts an asset outside it as 0); an ``active`` flag of
+    false switches the asset off in every period.
     """
     flag = row.get("active")
     if flag is False or string_value(flag).lower() in ("false", "0"):
         return False
-    build_year = _num(row.get("build_year"))
-    lifetime = number_value(row.get("lifetime"))
-    if not math.isfinite(lifetime) or lifetime <= 0:
-        lifetime = math.inf
-    return build_year <= period < build_year + lifetime
+    return row_exists_in(row, period)
 
 
 def carrier_performance(

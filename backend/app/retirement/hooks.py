@@ -8,7 +8,8 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 
 from . import units
-from .config import OPTION_KEY, chooses, is_on, parse, settled
+from .config import COMPONENTS, OPTION_KEY, chooses, is_on, parse, settled
+from .fixed_cost import unused_note
 
 MODULE = "retirement"
 PAYLOAD_KEY = "retirement"
@@ -23,7 +24,7 @@ def _submit(data: dict[str, Any]) -> dict[str, Any]:
     options = data.get("options") or {}
     if chooses(options) and not (options.get("chainStage") or {}).get("stepHours"):
         try:
-            units.check(data.get("model") or {}, options)
+            units.check(options)
         except ValueError as exc:
             raise _bad(exc) from None
     return data
@@ -55,17 +56,19 @@ def _build(ctx: mh.RunContext) -> None:
     n = ctx.network
     try:
         made = units.plan(n, ctx.model or {}, config)
-        if config.whole and bool(ctx.options.get("forceLp")) and (both := [
-            u["name"] for u in made["units"] if u["component"] in ("generators", "links") and bool(n.components[u["component"]].static.at[u["name"], "committable"])
+        if bool(ctx.options.get("forceLp")) and (both := [
+            u["name"] for u in made["units"] if u["unitMw"] and u["component"] in ("generators", "links") and bool(n.components[u["component"]].static.at[u["name"], "committable"])
         ]):
             raise ValueError(f"whole units and a relaxed unit commitment do not go together in PyPSA ({', '.join(both[:4])}). Switch whole units off, or in a chain "
                              "set the unit commitment of LT to off, or solve with integers.")
     except ValueError as exc:
         raise _bad(exc) from None
     units.apply(n, made)
+    if left_out := unused_note(ctx.model or {}, COMPONENTS):
+        ctx.notes.append(f"Retirement: {left_out}.")
     mw = sum(u["before"] for u in made["units"])
     ctx.notes.append(
-        f"Retirement: {len(made['units'])} unit(s) with {mw:,.6g} MW may retire{' in whole units' if config.whole else ''}. They cost their avoidable fixed cost only; "
+        f"Retirement: {len(made['units'])} unit(s) with {mw:,.6g} MW may retire{' in whole units' if all(u['unitMw'] for u in made['units']) else ''}. They cost their avoidable fixed cost only; "
         "their investment is sunk and in no cost of this run." + (f" {len(made['left'])} unit(s) stay as they are; the results say why." if made["left"] else ""))
 
 
@@ -76,8 +79,8 @@ def _read(ctx: mh.RunContext) -> dict[str, Any]:
         ctx.state[PAYLOAD_KEY] = {**given, "from": "LT"}
         return {PAYLOAD_KEY: ctx.state[PAYLOAD_KEY]}
     made = (getattr(ctx.network, "meta", None) or {}).get(units.META_KEY)
-    if not made:
-        return {PAYLOAD_KEY: None}
+    if not made:  # not in ctx.state: the company results read there what the run itself chose
+        return {PAYLOAD_KEY: units.report_age(ctx.network, ctx.model or {})}
     out = ctx.state[PAYLOAD_KEY] = units.report(ctx.network, made, parse(ctx.options.get(OPTION_KEY)))
     t = out["totals"]
     ctx.notes.append(f"Retirement: {t['retiredMw']:,.6g} of {t['beforeMw']:,.6g} MW retire, which saves {t['fixedCostSaved']:,.6g} {ctx.currency} of fixed cost per year. {units.PERIOD_NOTE}")

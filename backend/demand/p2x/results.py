@@ -14,7 +14,7 @@ Algorithm (levelised cost of hydrogen):
     C_x = P_x * (k_hat_x + f_x): installed capacity P_x (MW or MWh, ``p_nom_opt`` / ``e_nom_opt``), k_hat_x = PyPSA's effective
     capital cost per unit over the run window (``n.components[..].capital_cost`` of the network rebuilt from the stored model:
     overnight_cost x annuity(r, L) x n.nyears with the row's own discount_rate; not recomputed here) and f_x = the row's
-    ``fom_cost`` per unit per modelled horizon, which PyPSA adds UNSCALED (``n.statistics.fom``). A chain saved with a folded
+    ``fom_cost`` per unit for the run: per year in the workbook, times the years of the run (``n.statistics.fom``). A chain saved with a folded
     ``capital_cost`` (older sessions) is split into capex and FOM with f / (a + f) instead.
     C_elec: nodal = sum_t w_t p_t lambda_t (lambda = marginal price of the AC bus, EUR/MWh);
     PPA = pi_PPA * E_matched + nodal price on the unmatched energy, where
@@ -35,6 +35,7 @@ from typing import Any
 
 import numpy as np
 
+from backend.app.retirement.age import row_exists_in
 from backend.demand.p2x import rfnbo as rf
 from backend.results.analytics.assets import details as rd
 from . import technologies as tech
@@ -112,7 +113,7 @@ class _Run:
             return 0.0
 
     def effective_fom(self, sheet: str, name: str) -> float:
-        """The row's ``fom_cost`` as PyPSA charges it: per unit of capacity per MODELLED HORIZON, NOT scaled by the window years
+        """The row's ``fom_cost`` as PyPSA charges it: per unit of capacity for the run (per year in the workbook, times the years of the run)
         (``n.statistics.fom`` = ``fom_cost x p_nom_opt``), times the share of the stored window a period slice covers."""
         try:
             return _f(self.network().components[sheet].static["fom_cost"][name]) * self.window_share
@@ -134,12 +135,8 @@ class _Run:
         return _f(self.row(sheet, name).get("e_nom" if sheet == "stores" else "p_nom"))
 
     def active(self, sheet: str, name: str) -> bool:
-        """Pathway: ``build_year <= period < build_year + lifetime`` (always true for a single-period run)."""
-        if self.period is None:
-            return True
-        row = self.row(sheet, name)
-        by, life = int(_f(row.get("build_year"))), _f(row.get("lifetime"), math.inf) or math.inf
-        return by == 0 or by <= self.period < by + life
+        """Whether the component is there in the period, by :mod:`backend.app.retirement.age` (always true for a single-period run)."""
+        return self.period is None or row_exists_in(self.row(sheet, name), self.period)
 
 
 def _series_sheet(reg: dict[str, Any], role: str, port: int) -> str:
@@ -161,7 +158,7 @@ def _fixed_charge(run: _Run, reg: dict[str, Any], role: str) -> dict[str, float]
     """Window capex and FOM of one chain component (see the module docstring).
 
     Capex = capacity x PyPSA's effective capital cost (read from the rebuilt network, never recomputed from the workbook).
-    FOM: ``fom_cost`` x capacity - PyPSA's per-horizon charge (``n.statistics.fom``), not pro-rated by the window years; for a chain
+    FOM: ``fom_cost`` x capacity - PyPSA's charge for the run (``n.statistics.fom``); for a chain
     saved with a folded ``capital_cost`` the charge is split with ``f / (a + f)``.
     """
     comp = reg["components"].get(role)

@@ -156,7 +156,7 @@ def build_asset_swap(
     # sends to PyPSA are PyPSA's own columns, written visibly into the "after" model:
     #   * the replacement's capital_cost = the yearly input x n.nyears (PyPSA's per-horizon basis);
     #   * a target carrier that already exists in the model is inherited as is - its
-    #     overnight_cost / discount_rate / lifetime / fom_cost, or its per-horizon capital_cost.
+    #     overnight_cost / discount_rate / lifetime / fom_cost (per year), or its per-horizon capital_cost.
     # Nothing is annuitised here; the reported annual figures are read back from n.statistics.
     discount_rate = float(scenario.get("discountRate", 0.0) or 0.0)
     nyears = float(sum(nyears_by_period(base_network).values()) / max(1, len(nyears_by_period(base_network))))

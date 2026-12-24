@@ -494,10 +494,11 @@ internal sub-modules are not imported directly from outside `network/`.
 8. **Carbon price.** `apply_carbon_price` adds `price × emission_factor` to each
    emitting generator's marginal cost in both static and `_t` frames. A varying
    schedule is always written to `_t`.
-9. **Cost basis: nothing is converted.** `capital_cost` (PyPSA's periodised cost per modelled horizon),
-   `overnight_cost` (annuitised by PyPSA: `overnight × annuity(discount_rate, lifetime) × n.nyears`) and
-   `fom_cost` (per horizon, unscaled) reach PyPSA exactly as the workbook holds them
-   (`pypsa.costs.periodized_cost`). The builder only checks that an `overnight_cost` row carries its own
+9. **Cost basis: one column is converted.** `capital_cost` (PyPSA's periodised cost per modelled horizon),
+   `overnight_cost` (annuitised by PyPSA: `overnight × annuity(discount_rate, lifetime) × n.nyears`) reach PyPSA
+   exactly as the workbook holds them (`pypsa.costs.periodized_cost`). `fom_cost` is per year in the workbook and
+   per horizon in PyPSA, so `build_network` multiplies it by `n.nyears` (`backend/app/retirement/fixed_cost.py`);
+   a run whose investment periods have different lengths is refused, as PyPSA does for `overnight_cost`. The builder only checks that an `overnight_cost` row carries its own
    `discount_rate` and refuses the run otherwise (Forge → Fill discount rate writes it). See
    [The core is a PyPSA shell](#the-core-is-a-pypsa-shell).
 10. **Time units.** `RAGNAROK_TimeUnits` (and the `rampConfig` default rate) become PyPSA's per-snapshot ramps and
@@ -730,7 +731,7 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
 |---|---|---|
 | `capital_cost` | periodised cost per unit **for the modelled horizon** | passes it through as is: no annuity, no scaling |
 | `overnight_cost` | upfront price; PyPSA computes `overnight × annuity(discount_rate, lifetime) × n.nyears` | passes it through; refuses a row with no `discount_rate` |
-| `fom_cost` | fixed O&M **per horizon**, added unscaled | passes it through |
+| `fom_cost` | fixed O&M **per horizon**, added unscaled | holds it **per year** and multiplies by `n.nyears` |
 
 * `build_network` is the *run* builder (window, load shedding, time-units conversion ...; it records the carbon price for the carbon-pricing module and runs the annual-budgets module, neither converts a PyPSA attribute);
   `build_components` is the pure 1:1 hand-over used by every build that is serialised back to a workbook
@@ -739,8 +740,8 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
   `c.capital_cost` / `c.periodized_cost` / `c.annuity`. The one arithmetic left is `/ n.nyears` where a per-year
   figure is shown, and the field says so (`capex_annual`).
 * A module that needs a conversion does it on its own input and writes the result visibly: the plant and
-  P2X templates write `overnight_cost`, `lifetime`, `discount_rate` and `fom_cost` (= yearly O&M × the
-  workbook's horizon in years, shown in the preview), and leave `capital_cost` blank. Their annuity is
+  P2X templates write `overnight_cost`, `lifetime`, `discount_rate` and `fom_cost` (yearly
+  O&M), and leave `capital_cost` blank. Their annuity is
   `capital_recovery_factor` of `backend/app/discounting`, equal to `pypsa.costs.annuity`.
 * The discount rate is a column. Settings → Discount rate is a Forge action ("Fill discount_rate") that writes
   it into the rows; nothing is filled in at run time.
@@ -768,7 +769,7 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
 * Workbook schema version: the model sheet `RAGNAROK_Schema` (`ragnarok_schema_version`). Schema 1 (implicit)
   held an overnight price in `capital_cost` and annuitised it at run time; it is migrated once, visibly, when
   such a workbook is loaded (`backend/run/engine/network/cost_basis.py`, `docs/backend.md` §5.11). Stored runs carry
-  `options.buildVersion` (4 now: temporal and operations modules; 3 = carbon module + annual budgets); a run before 2 is re-derived through the cost migration, in memory, and a run before 3 has its annual `e_sum` scaled as it was solved (`legacy_e_sum_scale`). Schema 3: annual `e_sum` values move into `RAGNAROK_AnnualBudgets`. Schema 4: ramps / UC times typed per snapshot by the plant templates (and per-hour ramp overrides of an enabled `rampConfig` preset) move into `RAGNAROK_TimeUnits`; a stored run before 4 is re-derived with the stride and sampled weights it was solved with (`run/engine/network/legacy_window.py`).
+  `options.buildVersion` (5 now: `fom_cost` per year; 4 = temporal and operations modules; 3 = carbon module + annual budgets); a run before 2 is re-derived through the cost migration, in memory, and a run before 3 has its annual `e_sum` scaled as it was solved (`legacy_e_sum_scale`). Schema 3: annual `e_sum` values move into `RAGNAROK_AnnualBudgets`. Schema 4: ramps / UC times typed per snapshot by the plant templates (and per-hour ramp overrides of an enabled `rampConfig` preset) move into `RAGNAROK_TimeUnits`; a stored run before 4 is re-derived with the stride and sampled weights it was solved with (`run/engine/network/legacy_window.py`). Schema 5: `fom_cost` is per year; values that a builder had written for the horizon are divided by its years once, typed values are kept and listed for review; a stored run before 5 is re-derived with `fom_cost` as it was solved.
 
 ## 8. Constraints
 

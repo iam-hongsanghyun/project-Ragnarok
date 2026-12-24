@@ -54,6 +54,8 @@ export interface CostBasisMigration {
   changedRows: CostBasisChangedRow[];
   /** Annual `e_sum_*` values moved into the RAGNAROK_AnnualBudgets sheet (schema 2 -> 3). */
   budgets?: { component: string; name: string; attribute: string; annual: number }[];
+  /** `fom_cost` cells written for the horizon and now per year (schema 4 -> 5). */
+  fixedCosts?: { sheet: string; name: string; was: number; perYear: number }[];
   review: { sheet: string; name: string; reason: string }[];
   notes: string[];
 }

@@ -42,6 +42,8 @@ from .validators import validate_model  # re-export for backend.app.main
 from . import time_units
 from backend.app.outages import maintenance_schedule
 from backend.app.outages import samples as outage_samples
+from backend.app.retirement import age, fixed_cost
+from .cost_basis import horizon_years, schema_version
 from .legacy_window import apply_legacy_window
 from .snapshots import (
     WEIGHTING_COLUMNS,
@@ -346,7 +348,7 @@ def build_stored_network(
 
     current, report = model_for_stored_run(model, scenario, options)
     version = build_version_of(model, options)
-    network, notes = build_network(current, scenario, options, legacy=version is None or version < 4)
+    network, notes = build_network(current, scenario, options, legacy=version is None or version < 4, fom_per_run=version is None or version < fixed_cost.SCHEMA_VERSION)
     factor = legacy_e_sum_scale(network, build_version_of(model, options))
     if factor is not None:
         notes.append(f"Stored run from before build version 3: annual energy-sum caps scaled by {factor:.3f}, as it was solved.")
@@ -364,11 +366,13 @@ def build_network(
     options: dict[str, Any] | None = None,
     *,
     legacy: bool = False,
+    fom_per_run: bool = False,
 ) -> tuple[pypsa.Network, list[str]]:
     """Build a solved-ready PyPSA Network from the JSON workbook model.
 
     ``legacy`` is for re-deriving a STORED run from before build version 4 only (see :mod:`.legacy_window`):
-    it windows with the stride / sampled weights that run was solved with. A new run never sets it.
+    it windows with the stride / sampled weights that run was solved with. A new run never sets it. ``fom_per_run`` is the same for a run from before
+    build version 5, whose ``fom_cost`` was money for the whole run.
 
     Args:
         model:      ``{sheet_name: [row_dict, ...]}`` — the GUI workbook.
@@ -384,6 +388,8 @@ def build_network(
     """
     notes: list[str] = []
     options = options or {}
+    if not fom_per_run and (schema_version(model) or fixed_cost.SCHEMA_VERSION) < fixed_cost.SCHEMA_VERSION:
+        model, _, _ = fixed_cost.restate(model, horizon_years(model))  # a workbook that no loader has brought to the present schema
     pathway = parse_pathway_config(options.get("pathwayConfig"))
     sampling = parse_sampling_config(options.get("samplingConfig"))
     stochastic = parse_stochastic_config(options.get("stochasticConfig"))
@@ -464,6 +470,23 @@ def build_network(
     # Rows outside the modelled window are irrelevant, so check only now.
     _raise_on_uncovered_snapshots(network, uncovered_by_sheet)
 
+    if pathway.enabled and len(network.snapshots):
+        first = min(int(p) for p in network.investment_periods)
+        gone = [f"{sheet} {r.get('name')}" for sheet in network.components.keys() for r in model.get(sheet) or [] if isinstance(r, dict) and age.forgotten(r, first)]  # noqa: SIM118 - iterating the store gives components, not names
+        if gone:
+            notes.append(f"{len(gone)} asset(s) state a lifetime and no build_year, which PyPSA reads as the year 0, so they are in no period: "
+                         f"{', '.join(gone[:4])}{'...' if len(gone) > 4 else ''}. Fill build_year if they are there.")
+
+    # ── Fixed cost per year -> PyPSA's cost of the whole run (the length of the run is final here) ──
+    if fom_per_run:
+        model = fixed_cost.from_run(model, network)  # the steps below read a cost per year; the network keeps what the run was solved with
+    else:
+        try:
+            fixed_cost.to_run(network)
+        except ValueError as exc:
+            from fastapi import HTTPException
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     # ── Values that depend on the length of the run (the annual budgets: per-year e_sum / CO2-cap values -> PyPSA horizon totals) ──
     try:
         engine_hooks.run_horizon_steps(
@@ -510,7 +533,7 @@ def build_network(
     notes.extend(carbon_notes(network, carbon_config, currency))
 
     # ── Cost basis ────────────────────────────────────────────────────────────
-    # Nothing is converted here. `capital_cost` is PyPSA's periodised cost per
+    # Nothing is converted here (`fom_cost` was, above: per year in the workbook, per run in PyPSA). `capital_cost` is PyPSA's periodised cost per
     # modelled horizon and `overnight_cost` is annuitised by PyPSA itself
     # (annuity(discount_rate, lifetime) x nyears, plus `fom_cost`; pypsa.costs).
     # A row that carries an overnight_cost therefore has to carry its discount_rate.

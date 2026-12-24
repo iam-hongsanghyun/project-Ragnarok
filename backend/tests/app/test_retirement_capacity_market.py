@@ -142,13 +142,12 @@ def test_a_storage_unit_and_a_link_retire() -> None:
     assert "no power to the electric system" in left["supply"] and "no avoidable fixed cost" in left["old"]
 
 
-def test_a_run_shorter_than_the_model_scales_the_yearly_cost_and_refuses_a_horizon_total() -> None:
+def test_a_run_shorter_than_the_model_scales_the_yearly_cost_in_either_column() -> None:
     whole, short = _run(_model(hours=200)), _run(_model(hours=200), snapshotCount=100)
     assert _kept(whole)["old"] == pytest.approx(50, abs=1e-6) and short["retirement"]["years"] == pytest.approx(Y) and _kept(short)["old"] == pytest.approx(50, abs=1e-6)
-    same = _run(_model(None, fom_cost=5_000.0))
-    assert _kept(same)["old"] == pytest.approx(50, abs=1e-6) and same["retirement"]["rows"][0]["fixedCostPerMwYear"] == pytest.approx(438_000)
-    with pytest.raises(HTTPException, match="retirement_fixed_cost"):
-        _run(_model(None, hours=200, fom_cost=5_000.0), snapshotCount=100)
+    for options in ({}, {"snapshotCount": 100}):  # fom_cost is per year too, so the part of the axis that runs does not matter
+        same = _run(_model(None, hours=200, fom_cost=438_000.0), **options)
+        assert _kept(same)["old"] == pytest.approx(50, abs=1e-6) and same["retirement"]["rows"][0]["fixedCostPerMwYear"] == pytest.approx(438_000)
 
 
 def test_the_floor_and_units_that_may_not_retire() -> None:

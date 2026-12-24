@@ -49,6 +49,9 @@ export function StatementCard({ run, done }: RunCardProps) {
       {!found.closed && <p className="msim-warning">{found.year} is not finished: its yearly costs are not in here yet.</p>}
       {found.note && <p className="msim-warning">{found.note}.</p>}
       {shown && <StatementTable statement={shown} balances={!found.note} />}
+      {(found.retired ?? []).filter((r) => shown?.members.includes(r.actor)).map((r) => (
+        <p className="msim-note" key={r.asset}>{r.asset} ({r.actor}, {money(r.mw)} MW) closed in {found.year} by {r.rule}: a fixed cost of {money(r.fixed_cost_ends)} per year ends.</p>
+      ))}
       <h4>Payments</h4>
       <RunTable run={run} done={done} table="ledger" filters={['payer', 'receiver', 'reason', 'subject']}
         columns={['time', 'payer', 'receiver', 'reason', 'subject', 'amount', 'quantity', 'unit']} />

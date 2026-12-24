@@ -203,7 +203,13 @@ export interface RetirementConfig {
   units: 'selected' | 'all';
   rules: RetirementRule[];
   wholeUnits: boolean;
+  /** What one part of the system has of its own; a value it does not state is the common one above. */
+  parts?: Partial<Record<RetirementPartId, RetirementPartConfig>>;
 }
+
+/** The parts that register with the retirement calculation (backend/app/retirement/parts.py). */
+export type RetirementPartId = 'generation' | 'renewables' | 'storage';
+export type RetirementPartConfig = Partial<Omit<RetirementConfig, 'parts'>>;
 
 /** Capacity market: a requirement with its price, or a stated payment (backend/market/capacity). A blank number is null. */
 export interface CapacityMarketConfig {
@@ -1410,6 +1416,17 @@ export interface ReserveGeneratorEntry {
 }
 
 /** What the run decided to keep and to retire. MW; currency per year. */
+export interface RetirementClosing {
+  component: string; name: string; carrier: string; mw: number;
+  /** Calendar year; null: the run covers more than one. */
+  year: number | null;
+  /** `economics`: chosen by the run. `age`: build_year + lifetime is reached. */
+  rule: 'economics' | 'age' | 'stated';
+  fixedCostPerMwYear: number;
+  /** Currency per year. */
+  fixedCostEnds: number;
+}
+
 export interface RetirementResult {
   rows: {
     component: string; name: string; carrier: string; beforeMw: number; keptMw: number; retiredMw: number; minimumMw: number; unitMw: number | null;
@@ -1422,6 +1439,8 @@ export interface RetirementResult {
   note: string;
   /** `LT`: decided by the LT stage of the chain this run belongs to. */
   from: string | null;
+  /** One entry per closing; a run stored before it was kept has none. */
+  closings?: RetirementClosing[];
 }
 
 /** The capacity market of a run. MW; prices in currency per MW and year. */

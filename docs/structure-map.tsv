@@ -209,7 +209,7 @@ backend/app/market/policy_choice/outlay.py	backend/policy/support/policy_choice/
 backend/app/market/policy_choice/partners.py	backend/policy/support/policy_choice/partners.py	move	
 backend/app/market/policy_choice/step.py	backend/policy/support/policy_choice/step.py	move	
 backend/app/market/project_finance/__init__.py	backend/market/companies/project_finance/__init__.py	move	
-backend/app/market/project_finance/assets.py	backend/market/companies/project_finance/assets.py | backend/app/expansion/building.py | backend/app/retirement/stated.py	split	the state of the assets: decisions, advance, debt limit (begin_within_limits) | start_building (181-243) and the MW left of a project or a line (86-93, 146-148) | retire (154-178): carry out a stated closing
+backend/app/market/project_finance/assets.py	backend/market/companies/project_finance/assets.py | backend/app/expansion/building.py	split	the state of the assets: decisions, advance, debt limit (begin_within_limits) | start_building (181-243) and the MW left of a project or a line (86-93, 146-148) (item 6). Cut with item 7: a stated closing is in backend/app/retirement/stated.py
 backend/app/market/project_finance/cashflow.py	backend/market/companies/project_finance/cashflow.py	move	
 backend/app/market/project_finance/certificate_income.py	backend/market/companies/project_finance/certificate_income.py	move	
 backend/app/market/project_finance/contract_price.py	backend/market/companies/project_finance/contract_price.py	move	

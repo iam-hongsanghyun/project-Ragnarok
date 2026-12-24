@@ -42,8 +42,6 @@ app/project_settings -> app/session
 app/project_settings -> run/engine/engines
 app/project_settings -> run/engine/pypsa_schema_builder
 app/project_settings -> run/scenarios
-app/retirement -> generation/plants
-app/retirement -> run/engine/network
 app/session -> app/journal
 app/session -> app/project_settings
 app/session -> run/engine/network
@@ -218,7 +216,6 @@ structure/stages -> app/market
 structure/stages -> app/model
 structure/stages -> app/outages
 structure/stages -> app/project_settings
-structure/stages -> app/retirement
 structure/stages -> app/session
 structure/stages -> app/studies
 structure/stages -> generation/plants

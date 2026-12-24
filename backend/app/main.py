@@ -311,6 +311,8 @@ from backend.model.time import routes as _temporal_routes  # noqa: E402
 app.include_router(_temporal_routes.router)
 from backend.generation.outages import routes as _planned_outages_routes  # noqa: E402
 app.include_router(_planned_outages_routes.router)
+from .retirement_view import routes as _retirement_routes  # noqa: E402
+app.include_router(_retirement_routes.router)
 from backend.demand.flexible import routes as _demand_response_routes  # noqa: E402
 app.include_router(_demand_response_routes.router)
 from backend.demand.flexible import routes_flex as _flex_demand_routes  # noqa: E402

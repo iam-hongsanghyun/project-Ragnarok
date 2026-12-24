@@ -17,7 +17,6 @@ from typing import Any
 
 from backend.app.discounting import capital_recovery_factor
 
-from backend.run.engine.network.cost_basis import horizon_years
 from backend.demand.p2x import chains as p2x_chains
 from backend.generation.plants import configurations, hydro
 from backend.app.composites import technologies as tech
@@ -308,9 +307,7 @@ def _build_bess(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict[str,
     # This is a module-side data conversion with the shared capital recovery factor, equal to PyPSA's annuity.
     a_i, a_s = capital_recovery_factor(r, P["inverter_lifetime"]), capital_recovery_factor(r, P["storage_lifetime"])
     overnight = P["inverter_capex"] * 1000.0 * a_i / a_s + P["storage_capex"] * 1000.0 * hours
-    # fom_cost is PyPSA's per-HORIZON column: the yearly O&M x the workbook's horizon in years (shown in the preview warning).
-    years = horizon_years(ctx.model)
-    fom = P["inverter_capex"] * 1000.0 * P["inverter_fom"] / 100.0 * years
+    fom = P["inverter_capex"] * 1000.0 * P["inverter_fom"] / 100.0  # per MW and year; a run multiplies it by its own length
 
     ext = bool(spec.get("extendable"))
     cyclic = bool(spec.get("cyclicSoc", True))
@@ -468,12 +465,8 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
     if plant_techs is None:
         plant_techs = {"bess": ["bess"], "generator": [], "p2x": []}[type_id] if type_id in _SIMPLE else [extra["turbine"], "fuels"]
     technologies = {"plants": plant_techs, "p2x": p2x_techs}
-    years = horizon_years(model)
-    if any(r.get("fom_cost") for rows in ctx.sheets.values() for r in rows if isinstance(r, dict)):
-        ctx.warnings.append(f"fom_cost is written per modelled HORIZON, as PyPSA charges it: fixed O&M per year x {years:g} years "
-                            "(the workbook's snapshots). Re-apply the plant after changing the snapshots to refresh it.")
     registry = {
-        "horizonYears": years, "version": SPEC_VERSION, "plantId": pid, "type": type_id, "label": f"{TYPES[type_id]['label']} {pid}", "bus": str(bus),
+        "version": SPEC_VERSION, "plantId": pid, "type": type_id, "label": f"{TYPES[type_id]['label']} {pid}", "bus": str(bus),
         "spec": spec, "extendable": bool(spec.get("extendable")), "discountRate": r, "components": list(ctx.components), **extra,
     }
     ctx.sheets[REGISTRY_SHEET].append(registry_row(registry))

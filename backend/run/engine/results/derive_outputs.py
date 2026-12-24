@@ -32,6 +32,8 @@ from typing import Any
 
 import pandas as pd
 
+from backend.app.retirement import fixed_cost
+
 from ..network import build_stored_network
 from .stat_metrics import name_dynamic_axes
 
@@ -191,7 +193,8 @@ def solved_network_to_bundle(network: Any, filename: str = "") -> dict[str, Any]
     # re-derivation does not treat its capital_cost as a legacy overnight price.
     from ..network.cost_basis import BUILD_VERSION_KEY, CURRENT_SCHEMA_VERSION
 
-    options: dict[str, Any] = {BUILD_VERSION_KEY: CURRENT_SCHEMA_VERSION}
+    # Its fom_cost is for the whole run. Periods of unequal length have no yearly value: that run is read again as one from before schema 5.
+    options: dict[str, Any] = {BUILD_VERSION_KEY: CURRENT_SCHEMA_VERSION if fixed_cost.one_length(network) else fixed_cost.SCHEMA_VERSION - 1}
     if filename:
         options["filename"] = filename
     if isinstance(network.snapshots, pd.MultiIndex) and "period" in network.snapshots.names:
@@ -210,7 +213,7 @@ def solved_network_to_bundle(network: Any, filename: str = "") -> dict[str, Any]
             ],
         }
     return {
-        "model": network_to_model(network),
+        "model": fixed_cost.from_run(network_to_model(network), network),
         "scenario": {},
         "options": options,
         "outputs": build_full_outputs(network),

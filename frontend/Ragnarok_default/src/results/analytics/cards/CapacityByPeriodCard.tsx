@@ -5,12 +5,13 @@
  * section below this chart already focuses on the new investments.
  *
  * Activity rule for a generator g at period P:
- *   active = build_year ≤ P < build_year + lifetime   (build_year ≤ 0 → always active)
+ *   active = build_year ≤ P < build_year + lifetime   (app/retirement/age.ts, as the solve reads it)
  *   capacity = p_nom_opt if p_nom_extendable, else p_nom
  */
 import React, { useMemo } from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { GridRow, RunResults, TimeSeriesRow, WorkbookModel } from 'app/types';
+import { existsIn } from 'app/retirement/age';
 import { carrierColor, hashColor, numberValue, resolvedColor, stringValue } from 'app/utils/helpers';
 import { InteractiveTimeSeriesCard } from './InteractiveTimeSeriesCard';
 
@@ -26,8 +27,9 @@ type GroupMode = 'carrier' | 'generator';
 interface GenSpec {
   name: string;
   carrier: string;
-  buildYear: number;
-  lifetime: number;
+  /** As in the sheet: the age rule reads a blank. */
+  buildYear: unknown;
+  lifetime: unknown;
   pNom: number;
   pNomOpt: number;
   extendable: boolean;
@@ -51,8 +53,8 @@ function parseGenerator(
   return {
     name,
     carrier: stringValue(row.carrier) || 'Other',
-    buildYear: numberValue(row.build_year),
-    lifetime: numberValue(row.lifetime),
+    buildYear: row.build_year,
+    lifetime: row.lifetime,
     pNom: Number.isFinite(pNom) ? pNom : 0,
     pNomOpt: Number.isFinite(pNomOpt) ? pNomOpt : 0,
     extendable,
@@ -61,8 +63,7 @@ function parseGenerator(
 }
 
 function activeCapacity(g: GenSpec, period: number): number {
-  if (g.buildYear > 0 && period < g.buildYear) return 0;
-  if (g.buildYear > 0 && g.lifetime > 0 && period >= g.buildYear + g.lifetime) return 0;
+  if (!existsIn(g.buildYear, g.lifetime, period)) return 0;
   const cap = g.extendable ? g.pNomOpt : g.pNom;
   return cap > 0 ? cap : 0;
 }

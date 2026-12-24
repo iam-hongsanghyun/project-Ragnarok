@@ -702,13 +702,15 @@ comparison existed have no table of plans.
 
 #### Economic retirement
 
-*Settings → Economic retirement*. The run chooses how much of an existing unit is kept, between 0 and today's `p_nom`. It works in a single run and in a chain with LT.
+*Economic retirement*, for generation, renewables and storage. The run chooses how much of an existing unit is kept, between 0 and today's `p_nom`. It works in a single run and in a chain with LT.
 
-1. Give each unit its yearly fixed cost of staying open in the column `retirement_fixed_cost` (currency per MW and year). A unit without it cannot retire.
+1. Give each unit its yearly fixed cost in the column `fom_cost` (currency per MW and year). A unit without it cannot retire. An older project may have `retirement_fixed_cost` instead: it is read where `fom_cost` is blank or 0. Where both state a cost and differ, `fom_cost` is used and a note names the units.
 2. Say which units may retire: all with a stated cost, by rule (sheet, column, values), or one by one with the column `can_retire` (true or false).
 3. Choose any MW or whole units. The size of a unit is `p_nom_mod`, else `outage_unit_mw`.
+4. These values hold for all three parts. In the screen of one part you can state its own mode, units, rules and size of a step; **Common** takes the shared value again. The screen lists the units of the part,
+   their fixed cost, and why a unit may not retire.
 
-The investment of the past is not in the cost. The answer is for the modelled period: it is not a year of closure. The card **Economic retirement** shows MW kept and retired and the fixed cost saved.
+The investment of the past is not in the cost. The answer is for the modelled period: it is not a year of closure. The card **Economic retirement** shows MW kept and retired and the fixed cost saved, and lists every closing: which unit, when, by which rule, and the fixed cost that ends. A run with investment periods has the card too when a unit reaches the end of its lifetime within them. In a market run the closings are in the table **Closed**, in the statement of the year, and in the ledger as `retirement_economics`, `retirement_age` or `retirement_stated`.
 
 #### Capacity market
 
@@ -951,7 +953,7 @@ Ragnarok passes the cost columns to PyPSA unchanged, and they mean what PyPSA sa
 |---|---|
 | `capital_cost` | Cost per MW (MWh, MVA) for the **modelled horizon** (your snapshots), as is. A year of snapshots makes it a yearly cost; three hours makes it a three-hour cost. No annuity, no scaling. |
 | `overnight_cost` | The upfront price. PyPSA turns it into the horizon cost: `overnight × annuity(discount_rate, lifetime) × years in the horizon`. Needs the row's `discount_rate`; a blank `lifetime` is infinite (the annuity is then just the rate). When both columns are filled, `overnight_cost` wins. |
-| `fom_cost` | Fixed O&M per MW for the modelled horizon, added as is. |
+| `fom_cost` | Fixed O&M per MW and **year**. A run multiplies it by the years it stands for: 8,760 hours count as one year. |
 | `discount_rate`, `lifetime` | Read from the row. **Settings → Discount rate → Fill discount_rate** writes the project rate into the rows that have an `overnight_cost`. |
 
 The Capacity Expansion card reads these back from PyPSA's own statistics: CAPEX over the horizon, split into
@@ -962,6 +964,8 @@ by the years in the horizon.
 `capital_cost` and Ragnarok annuitised it when it ran. Opening one moves those numbers once to `overnight_cost`
 (setting `discount_rate`, and a 20-year `lifetime` where it was blank) so the result is unchanged, and shows you the list of rows it
 changed; a piecewise capital curve is flagged for you to review, and a saved scenario that overrides `capital_cost` now overrides `overnight_cost`. Older stored runs are re-read the same way.
+A workbook saved when `fom_cost` was still the cost of the modelled horizon (version 4 or older) is brought to cost per year once: values that a plant or P2X chain had written are divided by the years of
+the snapshots, so their result is unchanged. A value you typed yourself is kept, counts per year from now on, and is listed for you to check when the snapshots do not make one year.
 
 ### 5.4 App group
 
@@ -1704,7 +1708,7 @@ working model as ordinary components and reads the results from the P2X angle; t
 
 **Preview** shows the components that would be added, with sizes, efficiencies and overnight costs. **Apply to model**
 merges them (it is enabled only for the inputs you previewed). Costs use PyPSA's own split: each priced component carries an
-`overnight_cost`, a `fom_cost` (PyPSA's per-horizon column: yearly O&M × the horizon of the workbook's snapshots, shown in the preview), a `lifetime` and a `discount_rate` (from Settings), and PyPSA annualises the overnight cost and scales it by the
+`overnight_cost`, a `fom_cost` (yearly O&M), a `lifetime` and a `discount_rate` (from Settings), and PyPSA annualises the overnight cost and scales it by the
 modelled horizon (`n.nyears`). `capital_cost` stays blank.
 
 The synthesis steps (Haber-Bosch, methanolisation, Fischer-Tropsch), the air separation unit and the CO2 capture are PyPSA 1.4
