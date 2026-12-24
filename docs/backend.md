@@ -2080,6 +2080,11 @@ A kind that also does something else than change values has an `undo`, which run
 - `demand/flexible`: the rows are one entry. Their sizes are shares of the peak of their load: after each change of the demand by the log an entry that nobody has to remove
   (`automatic`) brings them to the new peak, `x' = x * peak_after / peak_before`, and it goes when the demand is back (`kinds.follow`).
 
+Steps that a run asks for, with a kind of their own; the engine functions they use (`make_noncyclic`, `relax_maintenance`) still work on a copy where a solve calls them:
+
+- `model/time`: `spacing_weight` (log of the model, one entry for each of the three weighting columns) and `not_cyclic` (by owner, one entry for each cyclic column that has a true flag).
+- `generation/outages`: `switch_off` on `maintainable`, by owner. The entries of one step in one log belong together (`with`), so taking one out takes out the step there.
+
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/function-log?session_id&function&sheet&column` | The entries that act now, each with its cells: original and present value; and `typed`, the values typed over an original |

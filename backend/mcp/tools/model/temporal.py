@@ -56,7 +56,8 @@ async def set_time_units(rows: list[dict[str, Any]], replace: bool = False, conf
 
 @mcp.tool(annotations=_MUT, description=(
     "Fill objective / stores / generators of the snapshots sheet from the timestamp spacing (each snapshot weighs the gap to the next; irregular spacing and investment "
-    "periods handled). Use it when check_model reports weighting_spacing (a 4-hourly model carries weight 4, or PyPSA books a quarter of the energy). Applied on confirm."))
+    "periods handled). Use it when check_model reports weighting_spacing (a 4-hourly model carries weight 4, or PyPSA books a quarter of the energy). It stands in the log of the model with the original weightings kept: "
+    "a repeat replaces it, remove_log_entry or go_back_in_log brings the originals back. Applied on confirm."))
 async def set_weightings_from_spacing(confirm: bool = False) -> Any:
     if _needs_confirm(cheap=False) and not confirm:
         return _preview("Write the snapshot weightings from the timestamp spacing.", {})
@@ -78,7 +79,8 @@ async def sample_workbook(options: dict[str, Any], confirm: bool = False) -> Any
 
 @mcp.tool(annotations=_MUT, description=(
     "Rolling horizon refuses cyclic storage (each window starts from the previous window's end state). This writes cyclic_state_of_charge / "
-    "cyclic_state_of_charge_per_period / e_cyclic / e_cyclic_per_period = false into the working model and lists what changed. Applied on confirm."))
+    "cyclic_state_of_charge_per_period / e_cyclic / e_cyclic_per_period = false into the working model and lists what changed. It stands in the log of the part that owns the storage "
+    "(get_function_log), with the original flags kept: a repeat replaces it, remove_log_entry or go_back_in_log makes the units cyclic again. Applied on confirm."))
 async def make_noncyclic_for_rolling(confirm: bool = False) -> Any:
     if _needs_confirm(cheap=False) and not confirm:
         return _preview("Set every cyclic storage flag to false.", {})
