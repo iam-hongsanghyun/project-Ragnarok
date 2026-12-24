@@ -24,3 +24,8 @@ def text(value: Any, default: str = "") -> str:
         return default
     string = str(value).strip()
     return string if string else default
+
+
+def is_on(value: Any) -> bool:
+    """Whether a cell of a sheet says yes."""
+    return str(value).strip().lower() in ("true", "1", "1.0", "yes", "y", "t", "on")

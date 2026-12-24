@@ -263,7 +263,7 @@ $$ \min Z \quad \text{s.t.} \quad NL_d + \sum_g \mu_g P_g\, m_{g,d} \le Z, \qqua
 ASCII: `min Z; NL[d] + sum_g mu[g]*P[g]*m[g,d] <= Z; m[g,d] = starts in the last L[g] days; sum_d start[g,d] = n[g]`.
 
 $Z$ (MW) is the highest stress of the year. A start is allowed only if the whole outage fits in the year.
-`place_maintenance` (`backend/app/studies/adequacy/convergence.py:337`) already solves this by a rule: largest unit first, each
+`place_maintenance` (`backend/app/outages/placement_study.py`) already solves this by a rule: largest unit first, each
 into the window with the lowest peak.
 
 *Can today's maintenance feature do it?* Only in part. There are two features, and neither is enough:
@@ -1184,7 +1184,7 @@ block of the Chain tab, MCP `get_maintenance_plan`, `place_maintenance`, `set_ma
 
 | | |
 |---|---|
-| Files | `backend/pypsa/reliability.py` *(new, moved code)*, `backend/app/outages/pasa.py` *(new)*, `backend/app/studies/adequacy/*` (import from there), `backend/structure/stages/chain/hooks.py` (a `replace_solve` hook for the PASA run, as the market simulation uses) |
+| Files | `backend/pypsa/reliability.py` *(new, moved code)*, `backend/app/outages/pasa.py` *(new)*, `backend/analysis/reliability/*` (import from there), `backend/structure/stages/chain/hooks.py` (a `replace_solve` hook for the PASA run, as the market simulation uses) |
 | Work | The rule with per-unit length, number and share on daily steps, and a second pass. The one-bus MILP as a choice. Sheet `RAGNAROK_MaintenanceSchedule` and its use in LT, MT and ST. Today the studies require `network.is_solved`; PASA must accept given capacities |
 | Classes and limits | The classes of §1.8 with the column `maintenance_source`, the sheet `RAGNAROK_MaintenanceRules`, the column `plant`, the MILP as a fallback, and the message that names units and limits |
 | Tests | A model without maintenance input: nothing placed, every series unchanged. A thermal unit with a stated need and two zero weeks: nothing added. Solar nights and a 23 h zero run: not maintenance. Each limit alone, against a case worked by hand. Two units of one plant never out together. A typed outage uses up the crew limit. A case the rule cannot solve and the MILP can. A case that cannot be met names the unit and the limit. Moved code gives the same numbers as before. Two equal units and two low-load weeks: one outage in each. Units with different lengths and shares. Rows typed by the user stay. ST without `committable` units has no integer variable |

@@ -22,6 +22,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.outages import parts as outage_parts
 from backend.paths import PART_FOLDERS, REPO_ROOT
 
 ROOT = REPO_ROOT
@@ -149,7 +150,9 @@ def test_discovery_loads_every_module_without_a_hardcoded_list() -> None:
     assert {name for _, name in mh.hook_modules()} == expected  # discovery finds exactly the hooks files
     registered_modules = {h["module"] for hooks in mh.registered().values() for h in hooks}
     # every directory that ships a hooks.py contributed at least one hook (module ids are the declared names)
-    assert len(registered_modules) >= len(expected) - 3  # bidding, contracts, prices and rules register together, as "market-studies"
+    outages = {name for name in expected if name.endswith(".outages.hooks")}  # these register with backend.app.outages.parts instead
+    assert {f"backend.{part.key}.outages.hooks" for part in outage_parts.registered()} == outages
+    assert len(registered_modules) >= len(expected - outages) - 3  # bidding, contracts, prices and rules register together, as "market-studies"
     assert {"reserves", "stochastic", "market-studies", "company", "adequacy", "constraints"} <= registered_modules
 
 

@@ -77,8 +77,6 @@ $F$ = candidate/solved firm-MW block (MW), constant across members and
 snapshots by construction (that is precisely what "perfectly firm" means).
 """
 from __future__ import annotations
-from backend.app.utils.renewables import is_variable_renewable
-from backend.app.utils.shedding import is_shedding
 
 import logging
 from collections.abc import Callable
@@ -87,10 +85,18 @@ from typing import Any
 import numpy as np
 import pypsa
 
-from backend.run.engine.constants import carrier_color
-from backend.analysis.reliability.adequacy import maintenance_available_pmax, compute_adequacy, extract_storage_fleet, reservoir_inflow, storage_dispatch
-from backend.app.studies.adequacy.outage_mc import sample_outage_masks
+from backend.analysis.reliability.adequacy import (
+    compute_adequacy,
+    extract_storage_fleet,
+    maintenance_available_pmax,
+    reservoir_inflow,
+    storage_dispatch,
+)
 from backend.app.outages.outage_rates import partial_outages, unit_outage_rates
+from backend.app.outages.sampler import sample_outage_masks
+from backend.app.utils.renewables import is_variable_renewable
+from backend.app.utils.shedding import is_shedding
+from backend.run.engine.constants import carrier_color
 
 _log = logging.getLogger("pypsa.solver")
 

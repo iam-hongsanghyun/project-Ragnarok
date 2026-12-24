@@ -41,7 +41,7 @@ Algorithm:
     per-step transition probabilities, dimensionless in [0, 1].
 
 **Partial outages.** A unit may have a third state, partly out, with its own share of time, capacity left and repair time
-(columns in :mod:`backend.app.outages.outage_rates`, chain in :mod:`backend.app.outages.samples`). ``mask`` below is then a number: 1 up, 0 out, and the
+(columns in :mod:`backend.app.outages.outage_rates`, chain in :mod:`backend.app.outages.sampler`). ``mask`` below is then a number: 1 up, 0 out, and the
 share of the capacity that is left when partly out. Without such a unit nothing changes.
 
 **Opt-in physical-risk uplift (damage-ratio-as-availability-loss).** When
@@ -90,8 +90,6 @@ pmax (dimensionless, 0-1) the switchable ``p_max_pu`` availability signal;
 w_t (h) snapshot weight; load_t (MW) system demand.
 """
 from __future__ import annotations
-from backend.app.utils.renewables import is_variable_renewable
-from backend.app.utils.shedding import is_shedding
 
 import logging
 from typing import Any
@@ -100,17 +98,19 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app.outages.samples import OUT, PARTIAL, first_state, next_state, state_chances, step_chances
-from backend.run.engine.constants import carrier_color
 from backend.analysis.reliability.adequacy import (
     compute_adequacy,
-    maintenance_available_pmax,
     extract_storage_fleet,
-    reservoir_inflow,
     generate_renewable_ensemble,
+    maintenance_available_pmax,
+    reservoir_inflow,
     storage_dispatch,
 )
-from backend.app.outages.outage_rates import PartialOutages, partial_outages, unit_outage_rates
+from backend.app.outages.outage_rates import partial_outages, unit_outage_rates
+from backend.app.outages.sampler import sample_outage_masks
+from backend.app.utils.renewables import is_variable_renewable
+from backend.app.utils.shedding import is_shedding
+from backend.run.engine.constants import carrier_color
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -138,80 +138,6 @@ def _snapshot_label(snapshot: Any) -> str:
         return pd.Timestamp(snapshot).isoformat()
     except Exception:
         return str(snapshot)
-
-
-def sample_outage_masks(
-    for_rates: np.ndarray,
-    mttr_hours: np.ndarray,
-    weights: np.ndarray,
-    *,
-    n_members: int,
-    seed: int,
-    partial: PartialOutages | None = None,
-) -> np.ndarray:
-    """Markov up/down chains for a fleet of generators.
-
-    Args:
-        for_rates: (G,) forced-outage rate per generator, in [0, 1).
-        mttr_hours: (G,) mean time to repair per generator, hours (> 0).
-        weights: (T,) snapshot weight (hours) — the per-step Δt of the chain.
-        n_members: Number of Monte-Carlo members M.
-        seed: RNG seed (reproducible; one ``default_rng`` for the whole draw).
-        partial: the partial state of the units; ``None`` = up and out only.
-
-    Returns:
-        Boolean array (M, G, T), True where the unit is UP (available). With ``partial`` the share of the capacity that is
-        available, 0 to 1. The same numbers are drawn either way, so a unit without a partial state has the same outages.
-
-    Algorithm:
-        See module docstring. One shared RNG draws, per member per generator,
-        the t=0 state from the stationary distribution and then a uniform
-        draw per subsequent step compared against p_repair (if down) or
-        p_fail (if up) to decide whether the state flips.
-    """
-    for_rates = np.asarray(for_rates, dtype=float)
-    mttr_hours = np.asarray(mttr_hours, dtype=float)
-    weights = np.asarray(weights, dtype=float)
-    G = for_rates.shape[0]
-    T = weights.shape[0]
-    if G == 0 or T == 0 or n_members <= 0:
-        return np.ones((max(0, n_members), G, T), dtype=bool)
-
-    rng = np.random.default_rng(seed)
-
-    for_rates = np.clip(for_rates, 0.0, 0.999999)
-    mttr_hours = np.where(mttr_hours > 0, mttr_hours, _DEFAULT_MTTR_HOURS)
-
-    if partial is not None:
-        chances = state_chances(for_rates, mttr_hours, partial.rate, partial.repair_hours, weights)
-        left = np.empty((n_members, G, T))
-        state = first_state(rng.random((n_members, G)), for_rates, partial.rate)
-        for t in range(T):
-            if t:
-                state = next_state(state, rng.random((n_members, G)), tuple(c[None, :, t] for c in chances))
-            left[:, :, t] = np.where(state == OUT, 0.0, np.where(state == PARTIAL, partial.capacity, 1.0))
-        return left
-
-    # Per-step transition probabilities, shape (G, T): p_repair from Δt/MTTR,
-    # p_fail scaled so the chain's stationary down-probability equals FOR.
-    p_repair, p_fail = step_chances(for_rates, mttr_hours, weights)
-
-    mask = np.empty((n_members, G, T), dtype=bool)
-    # t = 0: draw from the stationary distribution (up with prob 1 - FOR).
-    u0 = rng.random((n_members, G))
-    up = u0 >= for_rates[None, :]  # (M, G) — True == up
-    mask[:, :, 0] = up
-
-    for t in range(1, T):
-        draw = rng.random((n_members, G))
-        # If currently up: flips down when draw < p_fail[:, t]. If currently
-        # down: flips up (repairs) when draw < p_repair[:, t].
-        flip_down = up & (draw < p_fail[None, :, t])
-        flip_up = (~up) & (draw < p_repair[None, :, t])
-        up = np.where(flip_down, False, np.where(flip_up, True, up))
-        mask[:, :, t] = up
-
-    return mask
 
 
 def _per_member_metrics(

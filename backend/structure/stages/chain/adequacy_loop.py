@@ -64,10 +64,8 @@ from backend.analysis.reliability.adequacy import (
     storage_dispatch,
 )
 from backend.analysis.reliability.elcc import _elcc_for_carrier, smallest_firm_block
-from backend.app.studies.adequacy.outage_mc import (
-    _per_member_metrics,
-    sample_outage_masks,
-)
+from backend.analysis.reliability.outage_mc import _per_member_metrics
+from backend.app.outages.sampler import sample_outage_masks
 from backend.analysis.reliability.region_cuts import EPS_MW, RegionCuts, Shortfall, Ties
 from backend.app.outages import maintenance_schedule as ms
 from backend.structure.stages.chain.paths import Settings

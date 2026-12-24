@@ -7,7 +7,7 @@ Bridges two features that otherwise don't know about each other:
   carries a :class:`~backend.analysis.climate_risk.entities.PhysicalRunOutput`
   with ``perils[].perAsset[].eai`` (expected annual impact, keyed by asset
   id, per peril);
-* the thermal forced-outage Monte Carlo (:mod:`backend.app.studies.adequacy.outage_mc`)
+* the thermal forced-outage Monte Carlo (:mod:`backend.analysis.reliability.outage_mc`)
   — samples generator up/down states from a forced-outage rate (FOR).
 
 This module is the ONLY place that reaches across both. It lives in the app

@@ -299,6 +299,8 @@ TOOL_ORDER: tuple[str, ...] = (
     "set_maintenance_schedule",
     "get_partial_outages",
     "set_partial_outages",
+    "get_outages",
+    "set_outages",
     "get_inflow_scenarios",
     "set_inflow_scenarios",
     "get_water_values",

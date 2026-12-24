@@ -1,0 +1,1404 @@
+{
+ "chain partial": {
+  "units": [
+   {
+    "component": "generators",
+    "name": "gas",
+    "rate": 0.1,
+    "repairHours": 8.0,
+    "units": 1,
+    "partialRate": 0.1,
+    "partialCapacity": 0.6,
+    "partialRepairHours": 6.0
+   },
+   {
+    "component": "generators",
+    "name": "coal",
+    "rate": 0.08,
+    "repairHours": 10.0,
+    "units": 3
+   },
+   {
+    "component": "links",
+    "name": "dc",
+    "rate": 0.03,
+    "repairHours": 10.0,
+    "units": 1
+   }
+  ],
+  "average": [
+   {
+    "sample": 0,
+    "component": "generators",
+    "name": "gas",
+    "start": null,
+    "end": null,
+    "share_out": 0.14
+   },
+   {
+    "sample": 0,
+    "component": "generators",
+    "name": "coal",
+    "start": null,
+    "end": null,
+    "share_out": 0.08
+   },
+   {
+    "sample": 0,
+    "component": "links",
+    "name": "dc",
+    "start": null,
+    "end": null,
+    "share_out": 0.03
+   }
+  ],
+  "events": [
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "gas",
+    "start": "2030-01-03T08:00:00",
+    "end": "2030-01-03T09:00:00",
+    "share_out": 1.0
+   },
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "gas",
+    "start": "2030-01-04T04:00:00",
+    "end": "2030-01-05T02:00:00",
+    "share_out": 1.0
+   },
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "gas",
+    "start": "2030-01-05T22:00:00",
+    "end": "2030-01-06T03:00:00",
+    "share_out": 0.4
+   },
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-02T17:00:00",
+    "end": "2030-01-03T01:00:00",
+    "share_out": 0.3333333333333333
+   },
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-05T03:00:00",
+    "end": "2030-01-05T04:00:00",
+    "share_out": 0.3333333333333333
+   },
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-01T15:00:00",
+    "end": "2030-01-01T17:00:00",
+    "share_out": 0.3333333333333333
+   },
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-05T16:00:00",
+    "end": "2030-01-05T23:00:00",
+    "share_out": 0.3333333333333333
+   },
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-01T09:00:00",
+    "end": "2030-01-02T15:00:00",
+    "share_out": 0.3333333333333333
+   },
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-07T23:00:00",
+    "end": "2030-01-08T00:00:00",
+    "share_out": 0.3333333333333333
+   },
+   {
+    "sample": 1,
+    "component": "links",
+    "name": "dc",
+    "start": "2030-01-05T22:00:00",
+    "end": "2030-01-06T03:00:00",
+    "share_out": 1.0
+   }
+  ],
+  "draws": [
+   {
+    "generators/gas": "(168,) 017eea856328313c87c2e54ef3e3d0d08477fc71a3f3f527bfad33c4c879b931",
+    "generators/coal": "(168,) 0e26b03ec4c85817d2cce7ee6803357c100cb1058b8e5d5ae74b03280e9348dc",
+    "links/dc": "(168,) 8efd05d8a4b34470d14689f6884b8be0a8d713943d4e279c8fb9d308153c2eb4"
+   },
+   {
+    "generators/gas": "(168,) 56801edc5090ca32571dffe6410fe248e9871dfa8bd77f0dafeb72085359a0c9",
+    "generators/coal": "(168,) e471270679c22a2c96c69b24cff845f8e043ce0317cb5664696a14e6c7b36032",
+    "links/dc": "(168,) d457efc0edd106bb2ab6c7b0630f50618de6e1d29c67937e15368e6d5c9df205"
+   },
+   {
+    "generators/gas": "(168,) c127defac1cee2161d7f6660a146d4642cc95ebd7e9bd71da638321fcfdd1a7e",
+    "generators/coal": "(168,) fdd0c33d84ded3fbd3dfe9973982f738baeb8ea78875ee05909d2410a0b98caa",
+    "links/dc": "(168,) d457efc0edd106bb2ab6c7b0630f50618de6e1d29c67937e15368e6d5c9df205"
+   }
+  ],
+  "too large": [
+   {
+    "name": "dc",
+    "mw": 200.0,
+    "percent": 47.61904761904762
+   },
+   {
+    "name": "gas",
+    "mw": 150.0,
+    "percent": 35.714285714285715
+   },
+   {
+    "name": "coal",
+    "mw": 100.0,
+    "percent": 23.80952380952381
+   }
+  ],
+  "lole": [
+   1019.393,
+   94.48178134166662
+  ]
+ },
+ "maintenance partial rule": {
+  "rows": [
+   {
+    "component": "generators",
+    "name": "gas",
+    "start": "2030-01-01",
+    "end": "2030-01-01",
+    "share_out": 1.0,
+    "source": "placed"
+   },
+   {
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-02",
+    "end": "2030-01-02",
+    "share_out": 0.5,
+    "source": "placed"
+   },
+   {
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-03",
+    "end": "2030-01-03",
+    "share_out": 0.5,
+    "source": "placed"
+   }
+  ],
+  "units": [
+   {
+    "component": "generators",
+    "name": "gas",
+    "class": "place",
+    "reason": "states a need",
+    "mw": 150.0,
+    "outages": [
+     {
+      "component": "generators",
+      "name": "gas",
+      "start": "2030-01-01",
+      "end": "2030-01-01",
+      "share_out": 1.0,
+      "source": "placed"
+     }
+    ]
+   },
+   {
+    "component": "generators",
+    "name": "coal",
+    "class": "place",
+    "reason": "states a need",
+    "mw": 150.0,
+    "outages": [
+     {
+      "component": "generators",
+      "name": "coal",
+      "start": "2030-01-02",
+      "end": "2030-01-02",
+      "share_out": 0.5,
+      "source": "placed"
+     },
+     {
+      "component": "generators",
+      "name": "coal",
+      "start": "2030-01-03",
+      "end": "2030-01-03",
+      "share_out": 0.5,
+      "source": "placed"
+     }
+    ]
+   }
+  ],
+  "placed": 3,
+  "method": "rule",
+  "notes": [],
+  "peakBefore": 420.0,
+  "peakAfter": 550.0,
+  "reserve": {
+   "counted": false,
+   "peakMw": 0.0,
+   "note": "PASA did not count the operating reserve (setting pasaReserve is off)."
+  },
+  "firstDay": "2030-01-01",
+  "lastDay": "2030-01-07"
+ },
+ "maintenance partial exact": {
+  "rows": [
+   {
+    "component": "generators",
+    "name": "gas",
+    "start": "2030-01-01",
+    "end": "2030-01-01",
+    "share_out": 1.0,
+    "source": "placed"
+   },
+   {
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-02",
+    "end": "2030-01-02",
+    "share_out": 0.5,
+    "source": "placed"
+   },
+   {
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-03",
+    "end": "2030-01-03",
+    "share_out": 0.5,
+    "source": "placed"
+   }
+  ],
+  "units": [
+   {
+    "component": "generators",
+    "name": "gas",
+    "class": "place",
+    "reason": "states a need",
+    "mw": 150.0,
+    "outages": [
+     {
+      "component": "generators",
+      "name": "gas",
+      "start": "2030-01-01",
+      "end": "2030-01-01",
+      "share_out": 1.0,
+      "source": "placed"
+     }
+    ]
+   },
+   {
+    "component": "generators",
+    "name": "coal",
+    "class": "place",
+    "reason": "states a need",
+    "mw": 150.0,
+    "outages": [
+     {
+      "component": "generators",
+      "name": "coal",
+      "start": "2030-01-02",
+      "end": "2030-01-02",
+      "share_out": 0.5,
+      "source": "placed"
+     },
+     {
+      "component": "generators",
+      "name": "coal",
+      "start": "2030-01-03",
+      "end": "2030-01-03",
+      "share_out": 0.5,
+      "source": "placed"
+     }
+    ]
+   }
+  ],
+  "placed": 3,
+  "method": "exact",
+  "notes": [],
+  "peakBefore": 420.0,
+  "peakAfter": 550.0,
+  "reserve": {
+   "counted": false,
+   "peakMw": 0.0,
+   "note": "PASA did not count the operating reserve (setting pasaReserve is off)."
+  },
+  "firstDay": "2030-01-01",
+  "lastDay": "2030-01-07"
+ },
+ "study draws partial": "(20, 1, 168) 033472388bd358a425241b7a79d28b119b636f96c52dc5d27caf29c91f690c52",
+ "run partial, no outage": {
+  "MWh": {
+   "gas": 4778.8958797065425,
+   "coal": 48927.48181716737,
+   "sun": 4253.622303126084,
+   "b1 load shedding": 0.0,
+   "b2 load shedding": 0.0,
+   "tank load shedding": 0.0
+  },
+  "outageMc": {
+   "enabled": true,
+   "nMembers": 60,
+   "seed": 7,
+   "loleDistribution": {
+    "p50": 625.715,
+    "p90": 1308.787,
+    "p95": 1650.323,
+    "mean": 733.477,
+    "max": 3597.86
+   },
+   "eueDistribution": {
+    "p50": 49228.923,
+    "p90": 186718.209,
+    "p95": 240425.791,
+    "mean": 88376.665,
+    "max": 617445.947
+   },
+   "byCarrierLostLoad": [
+    {
+     "label": "coal",
+     "value": 66792.9,
+     "color": "#3182bd"
+    },
+    {
+     "label": "gas",
+     "value": 21583.8,
+     "color": "#8c564b"
+    }
+   ],
+   "eueHistogram": [
+    {
+     "bin": 0.0,
+     "count": 30
+    },
+    {
+     "bin": 51453.829,
+     "count": 10
+    },
+    {
+     "bin": 102907.658,
+     "count": 9
+    },
+    {
+     "bin": 154361.487,
+     "count": 6
+    },
+    {
+     "bin": 205815.316,
+     "count": 2
+    },
+    {
+     "bin": 257269.145,
+     "count": 1
+    },
+    {
+     "bin": 308722.974,
+     "count": 0
+    },
+    {
+     "bin": 360176.802,
+     "count": 0
+    },
+    {
+     "bin": 411630.631,
+     "count": 1
+    },
+    {
+     "bin": 463084.46,
+     "count": 0
+    },
+    {
+     "bin": 514538.289,
+     "count": 0
+    },
+    {
+     "bin": 565992.118,
+     "count": 1
+    }
+   ],
+   "summary": [
+    {
+     "label": "LOLE (P50)",
+     "value": "625.72 h/yr",
+     "detail": "aggregate (mean-member) LOLE 733.48 h/yr across 60 samples"
+    },
+    {
+     "label": "LOLE (P95)",
+     "value": "1,650.32 h/yr",
+     "detail": "max 3,597.86 h/yr"
+    },
+    {
+     "label": "EUE (P50)",
+     "value": "49,228.9 MWh/yr",
+     "detail": "aggregate EENS 88,376.6 MWh/yr across 60 samples"
+    },
+    {
+     "label": "EUE (P95)",
+     "value": "240,425.8 MWh/yr",
+     "detail": "max 617,445.9 MWh/yr"
+    },
+    {
+     "label": "Thermal units sampled",
+     "value": "2",
+     "detail": "seed 7, 60 Monte-Carlo members"
+    },
+    {
+     "label": "Units with partial outages",
+     "value": "1",
+     "detail": "partly out for a share of the time, with the capacity that is left"
+    }
+   ],
+   "note": null,
+   "upliftApplied": {},
+   "forRateUpliftNote": null
+  },
+  "convergenceSampling": {
+   "enabled": true,
+   "targetMetric": "eue",
+   "tolerance": 1e-09,
+   "achievedMembers": 90,
+   "converged": false,
+   "estimate": 521484.0941,
+   "ciLow": 500007.1301,
+   "ciHigh": 542961.0581,
+   "unit": "MWh/yr",
+   "trace": [
+    {
+     "members": 30,
+     "estimate": 543262.271,
+     "se": 23065.6786
+    },
+    {
+     "members": 60,
+     "estimate": 522927.0108,
+     "se": 13554.2615
+    },
+    {
+     "members": 90,
+     "estimate": 521484.0941,
+     "se": 10957.6347
+    }
+   ],
+   "maintenance": {
+    "enabled": true,
+    "schedule": [
+     {
+      "unit": "coal",
+      "carrier": "coal",
+      "startLabel": "2030-01-01T00:00:00",
+      "weeks": 0.25
+     },
+     {
+      "unit": "gas",
+      "carrier": "gas",
+      "startLabel": "2030-01-02T18:00:00",
+      "weeks": 0.25
+     }
+    ],
+    "summary": [
+     {
+      "label": "Units scheduled",
+      "value": "2",
+      "detail": "0.25 weeks/yr each, staggered"
+     },
+     {
+      "label": "Peak net load (before)",
+      "value": "420.0 MW",
+      "detail": "load minus deterministic renewable/must-run output"
+     },
+     {
+      "label": "Peak net load (after)",
+      "value": "695.0 MW",
+      "detail": "with scheduled planned outages removed from availability"
+     },
+     {
+      "label": "Planning reserve margin (before -> after)",
+      "value": "30.0 -> -245.0 MW",
+      "detail": "thermal nameplate 450.0 MW minus peak net load"
+     }
+    ]
+   },
+   "summary": [
+    {
+     "label": "EUE estimate",
+     "value": "521,484.09 MWh/yr",
+     "detail": "95% CI [500,007.13, 542,961.06] MWh/yr"
+    },
+    {
+     "label": "Members drawn",
+     "value": "90",
+     "detail": "stopped at maxMembers=90 before converging"
+    },
+    {
+     "label": "Thermal units sampled",
+     "value": "2",
+     "detail": "seed 7, batch size 30"
+    }
+   ],
+   "note": "Did not reach the target relative standard error (0.00%) within maxMembers=90; the estimate's CI may still be wide."
+  },
+  "elcc": {
+   "enabled": true,
+   "nMembers": 60,
+   "seed": 7,
+   "byCarrier": [
+    {
+     "carrier": "gas",
+     "nameplateMw": 150.0,
+     "elccMw": 76.96,
+     "elccPct": 51.31,
+     "color": "#8c564b"
+    }
+   ],
+   "baselineLoleHrs": 733.476,
+   "summary": [
+    {
+     "label": "Baseline LOLE",
+     "value": "733.48 h/yr",
+     "detail": "full system, 60 outage-MC members, seed 7"
+    },
+    {
+     "label": "gas ELCC",
+     "value": "77.0 MW (51.3%)",
+     "detail": "nameplate 150.0 MW"
+    }
+   ],
+   "note": null
+  }
+ },
+ "run partial, sample 1": {
+  "MWh": {
+   "gas": 8438.422054321076,
+   "coal": 44991.58044248383,
+   "sun": 4253.622303126084,
+   "b1 load shedding": 364.3039373686013,
+   "b2 load shedding": 70.91109915468783,
+   "tank load shedding": 0.0
+  },
+  "outageMc": {
+   "enabled": true,
+   "nMembers": 60,
+   "seed": 7,
+   "loleDistribution": {
+    "p50": 1538.216,
+    "p90": 2461.145,
+    "p95": 2635.824,
+    "mean": 1669.442,
+    "max": 4692.861
+   },
+   "eueDistribution": {
+    "p50": 112383.175,
+    "p90": 259432.75,
+    "p95": 301919.901,
+    "mean": 135200.468,
+    "max": 683420.302
+   },
+   "byCarrierLostLoad": [
+    {
+     "label": "coal",
+     "value": 70466.4,
+     "color": "#3182bd"
+    },
+    {
+     "label": "gas",
+     "value": 46480.2,
+     "color": "#8c564b"
+    }
+   ],
+   "eueHistogram": [
+    {
+     "bin": 23242.394,
+     "count": 20
+    },
+    {
+     "bin": 78257.22,
+     "count": 16
+    },
+    {
+     "bin": 133272.045,
+     "count": 14
+    },
+    {
+     "bin": 188286.871,
+     "count": 3
+    },
+    {
+     "bin": 243301.697,
+     "count": 4
+    },
+    {
+     "bin": 298316.522,
+     "count": 0
+    },
+    {
+     "bin": 353331.348,
+     "count": 1
+    },
+    {
+     "bin": 408346.174,
+     "count": 1
+    },
+    {
+     "bin": 463360.999,
+     "count": 0
+    },
+    {
+     "bin": 518375.825,
+     "count": 0
+    },
+    {
+     "bin": 573390.65,
+     "count": 0
+    },
+    {
+     "bin": 628405.476,
+     "count": 1
+    }
+   ],
+   "summary": [
+    {
+     "label": "LOLE (P50)",
+     "value": "1,538.22 h/yr",
+     "detail": "aggregate (mean-member) LOLE 1,669.44 h/yr across 60 samples"
+    },
+    {
+     "label": "LOLE (P95)",
+     "value": "2,635.82 h/yr",
+     "detail": "max 4,692.86 h/yr"
+    },
+    {
+     "label": "EUE (P50)",
+     "value": "112,383.2 MWh/yr",
+     "detail": "aggregate EENS 135,200.4 MWh/yr across 60 samples"
+    },
+    {
+     "label": "EUE (P95)",
+     "value": "301,919.9 MWh/yr",
+     "detail": "max 683,420.3 MWh/yr"
+    },
+    {
+     "label": "Thermal units sampled",
+     "value": "2",
+     "detail": "seed 7, 60 Monte-Carlo members"
+    },
+    {
+     "label": "Units with partial outages",
+     "value": "1",
+     "detail": "partly out for a share of the time, with the capacity that is left"
+    }
+   ],
+   "note": null,
+   "upliftApplied": {},
+   "forRateUpliftNote": null
+  },
+  "convergenceSampling": {
+   "enabled": true,
+   "targetMetric": "eue",
+   "tolerance": 1e-09,
+   "achievedMembers": 90,
+   "converged": false,
+   "estimate": 569015.8575,
+   "ciLow": 546107.1829,
+   "ciHigh": 591924.5321,
+   "unit": "MWh/yr",
+   "trace": [
+    {
+     "members": 30,
+     "estimate": 589516.3025,
+     "se": 23864.6796
+    },
+    {
+     "members": 60,
+     "estimate": 569704.8644,
+     "se": 14210.7435
+    },
+    {
+     "members": 90,
+     "estimate": 569015.8575,
+     "se": 11688.0993
+    }
+   ],
+   "maintenance": {
+    "enabled": true,
+    "schedule": [
+     {
+      "unit": "coal",
+      "carrier": "coal",
+      "startLabel": "2030-01-01T00:00:00",
+      "weeks": 0.25
+     },
+     {
+      "unit": "gas",
+      "carrier": "gas",
+      "startLabel": "2030-01-02T18:00:00",
+      "weeks": 0.25
+     }
+    ],
+    "summary": [
+     {
+      "label": "Units scheduled",
+      "value": "2",
+      "detail": "0.25 weeks/yr each, staggered"
+     },
+     {
+      "label": "Peak net load (before)",
+      "value": "420.0 MW",
+      "detail": "load minus deterministic renewable/must-run output"
+     },
+     {
+      "label": "Peak net load (after)",
+      "value": "695.0 MW",
+      "detail": "with scheduled planned outages removed from availability"
+     },
+     {
+      "label": "Planning reserve margin (before -> after)",
+      "value": "30.0 -> -245.0 MW",
+      "detail": "thermal nameplate 450.0 MW minus peak net load"
+     }
+    ]
+   },
+   "summary": [
+    {
+     "label": "EUE estimate",
+     "value": "569,015.86 MWh/yr",
+     "detail": "95% CI [546,107.18, 591,924.53] MWh/yr"
+    },
+    {
+     "label": "Members drawn",
+     "value": "90",
+     "detail": "stopped at maxMembers=90 before converging"
+    },
+    {
+     "label": "Thermal units sampled",
+     "value": "2",
+     "detail": "seed 7, batch size 30"
+    }
+   ],
+   "note": "Did not reach the target relative standard error (0.00%) within maxMembers=90; the estimate's CI may still be wide."
+  },
+  "elcc": {
+   "enabled": true,
+   "nMembers": 60,
+   "seed": 7,
+   "byCarrier": [
+    {
+     "carrier": "gas",
+     "nameplateMw": 150.0,
+     "elccMw": 79.28,
+     "elccPct": 52.85,
+     "color": "#8c564b"
+    }
+   ],
+   "baselineLoleHrs": 1669.44,
+   "summary": [
+    {
+     "label": "Baseline LOLE",
+     "value": "1,669.44 h/yr",
+     "detail": "full system, 60 outage-MC members, seed 7"
+    },
+    {
+     "label": "gas ELCC",
+     "value": "79.3 MW (52.9%)",
+     "detail": "nameplate 150.0 MW"
+    }
+   ],
+   "note": null
+  }
+ },
+ "chain full": {
+  "units": [
+   {
+    "component": "generators",
+    "name": "gas",
+    "rate": 0.1,
+    "repairHours": 8.0,
+    "units": 1
+   },
+   {
+    "component": "generators",
+    "name": "coal",
+    "rate": 0.08,
+    "repairHours": 10.0,
+    "units": 3
+   },
+   {
+    "component": "links",
+    "name": "dc",
+    "rate": 0.03,
+    "repairHours": 10.0,
+    "units": 1
+   }
+  ],
+  "average": [
+   {
+    "sample": 0,
+    "component": "generators",
+    "name": "gas",
+    "start": null,
+    "end": null,
+    "share_out": 0.1
+   },
+   {
+    "sample": 0,
+    "component": "generators",
+    "name": "coal",
+    "start": null,
+    "end": null,
+    "share_out": 0.08
+   },
+   {
+    "sample": 0,
+    "component": "links",
+    "name": "dc",
+    "start": null,
+    "end": null,
+    "share_out": 0.03
+   }
+  ],
+  "events": [
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "gas",
+    "start": "2030-01-03T08:00:00",
+    "end": "2030-01-03T09:00:00",
+    "share_out": 1.0
+   },
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "gas",
+    "start": "2030-01-04T04:00:00",
+    "end": "2030-01-05T02:00:00",
+    "share_out": 1.0
+   },
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-02T17:00:00",
+    "end": "2030-01-03T01:00:00",
+    "share_out": 0.3333333333333333
+   },
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-05T03:00:00",
+    "end": "2030-01-05T04:00:00",
+    "share_out": 0.3333333333333333
+   },
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-01T15:00:00",
+    "end": "2030-01-01T17:00:00",
+    "share_out": 0.3333333333333333
+   },
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-05T16:00:00",
+    "end": "2030-01-05T23:00:00",
+    "share_out": 0.3333333333333333
+   },
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-01T09:00:00",
+    "end": "2030-01-02T15:00:00",
+    "share_out": 0.3333333333333333
+   },
+   {
+    "sample": 1,
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-07T23:00:00",
+    "end": "2030-01-08T00:00:00",
+    "share_out": 0.3333333333333333
+   },
+   {
+    "sample": 1,
+    "component": "links",
+    "name": "dc",
+    "start": "2030-01-05T22:00:00",
+    "end": "2030-01-06T03:00:00",
+    "share_out": 1.0
+   }
+  ],
+  "draws": [
+   {
+    "generators/gas": "(168,) a5e154a119107b1ba4492e6839ddb4331d2e7808cc3c833a87637d0b1048a994",
+    "generators/coal": "(168,) 0e26b03ec4c85817d2cce7ee6803357c100cb1058b8e5d5ae74b03280e9348dc",
+    "links/dc": "(168,) 8efd05d8a4b34470d14689f6884b8be0a8d713943d4e279c8fb9d308153c2eb4"
+   },
+   {
+    "generators/gas": "(168,) cd83499ef12ad3892c3802994977b682deb0651acf3cd6efb31e62d5b722b3bd",
+    "generators/coal": "(168,) e471270679c22a2c96c69b24cff845f8e043ce0317cb5664696a14e6c7b36032",
+    "links/dc": "(168,) d457efc0edd106bb2ab6c7b0630f50618de6e1d29c67937e15368e6d5c9df205"
+   },
+   {
+    "generators/gas": "(168,) e150afb1a13129259299d336accc55241404b8fff323cfc7c1141bf715fc5f2a",
+    "generators/coal": "(168,) fdd0c33d84ded3fbd3dfe9973982f738baeb8ea78875ee05909d2410a0b98caa",
+    "links/dc": "(168,) d457efc0edd106bb2ab6c7b0630f50618de6e1d29c67937e15368e6d5c9df205"
+   }
+  ],
+  "too large": [
+   {
+    "name": "dc",
+    "mw": 200.0,
+    "percent": 47.61904761904762
+   },
+   {
+    "name": "gas",
+    "mw": 150.0,
+    "percent": 35.714285714285715
+   },
+   {
+    "name": "coal",
+    "mw": 100.0,
+    "percent": 23.80952380952381
+   }
+  ],
+  "lole": [
+   938.571,
+   86.46914631998007
+  ]
+ },
+ "maintenance full rule": {
+  "rows": [
+   {
+    "component": "generators",
+    "name": "gas",
+    "start": "2030-01-01",
+    "end": "2030-01-01",
+    "share_out": 1.0,
+    "source": "placed"
+   },
+   {
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-02",
+    "end": "2030-01-02",
+    "share_out": 0.5,
+    "source": "placed"
+   },
+   {
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-03",
+    "end": "2030-01-03",
+    "share_out": 0.5,
+    "source": "placed"
+   }
+  ],
+  "units": [
+   {
+    "component": "generators",
+    "name": "gas",
+    "class": "place",
+    "reason": "states a need",
+    "mw": 150.0,
+    "outages": [
+     {
+      "component": "generators",
+      "name": "gas",
+      "start": "2030-01-01",
+      "end": "2030-01-01",
+      "share_out": 1.0,
+      "source": "placed"
+     }
+    ]
+   },
+   {
+    "component": "generators",
+    "name": "coal",
+    "class": "place",
+    "reason": "states a need",
+    "mw": 150.0,
+    "outages": [
+     {
+      "component": "generators",
+      "name": "coal",
+      "start": "2030-01-02",
+      "end": "2030-01-02",
+      "share_out": 0.5,
+      "source": "placed"
+     },
+     {
+      "component": "generators",
+      "name": "coal",
+      "start": "2030-01-03",
+      "end": "2030-01-03",
+      "share_out": 0.5,
+      "source": "placed"
+     }
+    ]
+   }
+  ],
+  "placed": 3,
+  "method": "rule",
+  "notes": [],
+  "peakBefore": 420.0,
+  "peakAfter": 550.0,
+  "reserve": {
+   "counted": false,
+   "peakMw": 0.0,
+   "note": "PASA did not count the operating reserve (setting pasaReserve is off)."
+  },
+  "firstDay": "2030-01-01",
+  "lastDay": "2030-01-07"
+ },
+ "maintenance full exact": {
+  "rows": [
+   {
+    "component": "generators",
+    "name": "gas",
+    "start": "2030-01-01",
+    "end": "2030-01-01",
+    "share_out": 1.0,
+    "source": "placed"
+   },
+   {
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-02",
+    "end": "2030-01-02",
+    "share_out": 0.5,
+    "source": "placed"
+   },
+   {
+    "component": "generators",
+    "name": "coal",
+    "start": "2030-01-03",
+    "end": "2030-01-03",
+    "share_out": 0.5,
+    "source": "placed"
+   }
+  ],
+  "units": [
+   {
+    "component": "generators",
+    "name": "gas",
+    "class": "place",
+    "reason": "states a need",
+    "mw": 150.0,
+    "outages": [
+     {
+      "component": "generators",
+      "name": "gas",
+      "start": "2030-01-01",
+      "end": "2030-01-01",
+      "share_out": 1.0,
+      "source": "placed"
+     }
+    ]
+   },
+   {
+    "component": "generators",
+    "name": "coal",
+    "class": "place",
+    "reason": "states a need",
+    "mw": 150.0,
+    "outages": [
+     {
+      "component": "generators",
+      "name": "coal",
+      "start": "2030-01-02",
+      "end": "2030-01-02",
+      "share_out": 0.5,
+      "source": "placed"
+     },
+     {
+      "component": "generators",
+      "name": "coal",
+      "start": "2030-01-03",
+      "end": "2030-01-03",
+      "share_out": 0.5,
+      "source": "placed"
+     }
+    ]
+   }
+  ],
+  "placed": 3,
+  "method": "exact",
+  "notes": [],
+  "peakBefore": 420.0,
+  "peakAfter": 550.0,
+  "reserve": {
+   "counted": false,
+   "peakMw": 0.0,
+   "note": "PASA did not count the operating reserve (setting pasaReserve is off)."
+  },
+  "firstDay": "2030-01-01",
+  "lastDay": "2030-01-07"
+ },
+ "study draws full": "(20, 3, 168) b2fc50e8368ade5dac05415079bd11ca358f0ddc84ad1aba628ff722811c1326",
+ "run full, no outage": {
+  "MWh": {
+   "gas": 4778.8958797065425,
+   "coal": 48927.48181716737,
+   "sun": 4253.622303126084,
+   "b1 load shedding": 0.0,
+   "b2 load shedding": 0.0,
+   "tank load shedding": 0.0
+  },
+  "outageMc": {
+   "enabled": true,
+   "nMembers": 60,
+   "seed": 7,
+   "loleDistribution": {
+    "p50": 625.715,
+    "p90": 1428.715,
+    "p95": 1848.466,
+    "mean": 734.346,
+    "max": 3702.146
+   },
+   "eueDistribution": {
+    "p50": 49228.923,
+    "p90": 163761.65,
+    "p95": 244886.112,
+    "mean": 85609.054,
+    "max": 589125.473
+   },
+   "byCarrierLostLoad": [
+    {
+     "label": "coal",
+     "value": 65725.2,
+     "color": "#3182bd"
+    },
+    {
+     "label": "gas",
+     "value": 19883.9,
+     "color": "#8c564b"
+    }
+   ],
+   "eueHistogram": [
+    {
+     "bin": 0.0,
+     "count": 30
+    },
+    {
+     "bin": 49093.789,
+     "count": 9
+    },
+    {
+     "bin": 98187.579,
+     "count": 13
+    },
+    {
+     "bin": 147281.368,
+     "count": 3
+    },
+    {
+     "bin": 196375.158,
+     "count": 2
+    },
+    {
+     "bin": 245468.947,
+     "count": 1
+    },
+    {
+     "bin": 294562.737,
+     "count": 0
+    },
+    {
+     "bin": 343656.526,
+     "count": 0
+    },
+    {
+     "bin": 392750.315,
+     "count": 1
+    },
+    {
+     "bin": 441844.105,
+     "count": 0
+    },
+    {
+     "bin": 490937.894,
+     "count": 0
+    },
+    {
+     "bin": 540031.684,
+     "count": 1
+    }
+   ],
+   "summary": [
+    {
+     "label": "LOLE (P50)",
+     "value": "625.72 h/yr",
+     "detail": "aggregate (mean-member) LOLE 734.35 h/yr across 60 samples"
+    },
+    {
+     "label": "LOLE (P95)",
+     "value": "1,848.47 h/yr",
+     "detail": "max 3,702.15 h/yr"
+    },
+    {
+     "label": "EUE (P50)",
+     "value": "49,228.9 MWh/yr",
+     "detail": "aggregate EENS 85,609.0 MWh/yr across 60 samples"
+    },
+    {
+     "label": "EUE (P95)",
+     "value": "244,886.1 MWh/yr",
+     "detail": "max 589,125.5 MWh/yr"
+    },
+    {
+     "label": "Thermal units sampled",
+     "value": "2",
+     "detail": "seed 7, 60 Monte-Carlo members"
+    }
+   ],
+   "note": null,
+   "upliftApplied": {},
+   "forRateUpliftNote": null
+  },
+  "convergenceSampling": {
+   "enabled": true,
+   "targetMetric": "eue",
+   "tolerance": 1e-09,
+   "achievedMembers": 90,
+   "converged": false,
+   "estimate": 507233.9628,
+   "ciLow": 485354.0415,
+   "ciHigh": 529113.8842,
+   "unit": "MWh/yr",
+   "trace": [
+    {
+     "members": 30,
+     "estimate": 531104.3779,
+     "se": 22802.1802
+    },
+    {
+     "members": 60,
+     "estimate": 508652.8438,
+     "se": 13537.0941
+    },
+    {
+     "members": 90,
+     "estimate": 507233.9628,
+     "se": 11163.2252
+    }
+   ],
+   "maintenance": {
+    "enabled": true,
+    "schedule": [
+     {
+      "unit": "coal",
+      "carrier": "coal",
+      "startLabel": "2030-01-01T00:00:00",
+      "weeks": 0.25
+     },
+     {
+      "unit": "gas",
+      "carrier": "gas",
+      "startLabel": "2030-01-02T18:00:00",
+      "weeks": 0.25
+     }
+    ],
+    "summary": [
+     {
+      "label": "Units scheduled",
+      "value": "2",
+      "detail": "0.25 weeks/yr each, staggered"
+     },
+     {
+      "label": "Peak net load (before)",
+      "value": "420.0 MW",
+      "detail": "load minus deterministic renewable/must-run output"
+     },
+     {
+      "label": "Peak net load (after)",
+      "value": "695.0 MW",
+      "detail": "with scheduled planned outages removed from availability"
+     },
+     {
+      "label": "Planning reserve margin (before -> after)",
+      "value": "30.0 -> -245.0 MW",
+      "detail": "thermal nameplate 450.0 MW minus peak net load"
+     }
+    ]
+   },
+   "summary": [
+    {
+     "label": "EUE estimate",
+     "value": "507,233.96 MWh/yr",
+     "detail": "95% CI [485,354.04, 529,113.88] MWh/yr"
+    },
+    {
+     "label": "Members drawn",
+     "value": "90",
+     "detail": "stopped at maxMembers=90 before converging"
+    },
+    {
+     "label": "Thermal units sampled",
+     "value": "2",
+     "detail": "seed 7, batch size 30"
+    }
+   ],
+   "note": "Did not reach the target relative standard error (0.00%) within maxMembers=90; the estimate's CI may still be wide."
+  },
+  "elcc": {
+   "enabled": true,
+   "nMembers": 60,
+   "seed": 7,
+   "byCarrier": [
+    {
+     "carrier": "gas",
+     "nameplateMw": 150.0,
+     "elccMw": 76.96,
+     "elccPct": 51.31,
+     "color": "#8c564b"
+    }
+   ],
+   "baselineLoleHrs": 734.345,
+   "summary": [
+    {
+     "label": "Baseline LOLE",
+     "value": "734.35 h/yr",
+     "detail": "full system, 60 outage-MC members, seed 7"
+    },
+    {
+     "label": "gas ELCC",
+     "value": "77.0 MW (51.3%)",
+     "detail": "nameplate 150.0 MW"
+    }
+   ],
+   "note": null
+  }
+ },
+ "study placement": {
+  "mask": "(2, 168) d9a7e5878429380d0a6856e8c884b2fb6802ce41288fb577a996fe4d7284e8dc",
+  "schedule": [
+   [
+    "b",
+    125,
+    34
+   ],
+   [
+    "a",
+    12,
+    34
+   ]
+  ]
+ }
+}

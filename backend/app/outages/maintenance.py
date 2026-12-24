@@ -26,14 +26,11 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.outages import maintenance_schedule as ms
-from backend.app.outages import pasa
-from backend.structure.stages.chain.paths import Settings
-from backend.run.engine.network import build_components
+from backend.app.outages import parts, pasa
+from backend.app.utils.coerce import is_on
 from backend.app.utils.electric import electric_buses, electric_share
 from backend.app.utils.renewables import is_variable_renewable
-
-from backend.structure.stages.chain import reserve_share
-from backend.structure.stages.chain.capacities import is_on
+from backend.run.engine.network import build_components
 
 RULES_SHEET = "RAGNAROK_MaintenanceRules"
 RULES = ("group", "crew", "gap", "allowed", "excluded")
@@ -85,7 +82,7 @@ def _longest_zero(values: np.ndarray, hours: np.ndarray) -> float:
 class _System:
     """The workbook on whole days: net load, and the units that maintenance may touch."""
 
-    def __init__(self, model: dict[str, Any], settings: Settings, keep_placed: bool, options: dict[str, Any] | None = None) -> None:
+    def __init__(self, model: dict[str, Any], settings: parts.OutageSettings, keep_placed: bool, options: dict[str, Any] | None = None) -> None:
         try:
             self.schedule = ms.read(model)
         except ValueError as exc:
@@ -110,8 +107,10 @@ class _System:
         wind = [g for g in n.generators.index if is_variable_renewable(str(n.generators.at[g, "carrier"])) and n.generators.at[g, "bus"] in electric]
         if wind:
             net = net - (n.get_switchable_as_dense("Generator", "p_max_pu")[wind] * n.generators.loc[wind, "p_nom"]).sum(axis=1).to_numpy(dtype=float)
-        self.share = reserve_share.of(n, model, options, settings)
-        self.net_load = daily(net if self.share.mw is None else net + self.share.mw)
+        reserve = parts.reader("reserve")
+        #: The operating reserve the placement keeps free, as the chain reads it; ``None`` without a chain.
+        self.share = None if reserve is None else reserve(n, model, options, settings)
+        self.net_load = daily(net if self.share is None or self.share.mw is None else net + self.share.mw)
 
         typed: dict[tuple[str, str], list[ms.Outage]] = {}
         for o in self.kept:
@@ -326,7 +325,7 @@ def needs(model: dict[str, Any]) -> list[str]:
     ]
 
 
-def make(model: dict[str, Any], settings: Settings, *, keep_placed: bool = False, options: dict[str, Any] | None = None) -> dict[str, Any]:
+def make(model: dict[str, Any], settings: parts.OutageSettings, *, keep_placed: bool = False, options: dict[str, Any] | None = None) -> dict[str, Any]:
     """Place the outages. ``rows`` is the whole new schedule sheet; the workbook is not touched.
 
     ``keep_placed``: leave earlier placements as they are and only fill in what is missing (a chain run); otherwise place them anew.
@@ -364,6 +363,6 @@ def make(model: dict[str, Any], settings: Settings, *, keep_placed: bool = False
     return {
         "rows": rows, "units": shown, "placed": sum(map(len, starts)), "method": method, "notes": notes,
         "peakBefore": float(problem.stress.max()), "peakAfter": pasa.peak(problem, starts),
-        "reserve": system.share.about(),
+        "reserve": None if system.share is None else system.share.about(),
         "firstDay": system.days[0].date().isoformat(), "lastDay": system.days[-1].date().isoformat(),
     }

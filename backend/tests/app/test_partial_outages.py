@@ -26,8 +26,8 @@ from backend.app.main import app
 from backend.structure.stages.chain import adequacy_loop, ranking, report
 from backend.app.outages import units as chain_outages
 from backend.results.history import run_store
-from backend.app.studies.adequacy.convergence import run_convergence_sampling
-from backend.app.studies.adequacy.outage_mc import sample_outage_masks
+from backend.analysis.reliability.convergence import run_convergence_sampling
+from backend.app.outages.sampler import sample_outage_masks
 from backend.app.outages.outage_rates import PartialOutages
 from backend.app.outages.partial_outages import check, guard
 from backend.app.outages import samples as outages

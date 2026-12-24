@@ -13,13 +13,12 @@ import pytest
 
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
-from backend.app.studies.adequacy.convergence import (
-    _maintenance_window_length,
+from backend.analysis.reliability.convergence import (
     _running_se,
     build_convergence,
-    place_maintenance,
     run_convergence_sampling,
 )
+from backend.app.outages.placement_study import _maintenance_window_length, place_maintenance
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 

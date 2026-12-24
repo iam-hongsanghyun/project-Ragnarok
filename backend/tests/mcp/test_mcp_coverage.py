@@ -91,6 +91,7 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "p2x": {"inputs": ("build_p2x_chain", "set_rfnbo_config"), "reads": ("preview_p2x_chain", "check_rfnbo", "get_p2x_results")},
     "climate_risk": {"inputs": ("physical_risk_seed", "physical_risk_edit_assets", "physical_risk_set_scenario", "physical_risk_run"), "reads": ("physical_risk_report",)},
     "plants": {"inputs": ("add_plant", "edit_plant", "remove_plant"), "reads": ("list_plants", "get_plant_results")},
+    "outages": {"inputs": ("set_outages", "set_maintenance", "set_maintenance_schedule", "set_partial_outages", "set_chain_settings"), "reads": ("get_outages", "get_maintenance_plan", "get_partial_outages")},
     "reserves": {"inputs": ("submit_solve",), "reads": ("get_study_result",)},
     "scenarios": {"inputs": ("save_scenario", "submit_scenario"), "reads": ("describe_scenario",)},
     "siting": {"inputs": ("upload_siting_potential", "set_siting_plan", "apply_siting_potential", "remove_siting_plants"), "reads": ("list_siting_potentials", "preview_siting_potential")},
@@ -239,8 +240,10 @@ def test_describe_run_options_tool_serves_the_reference() -> None:
 
 # ── 3. modules and studies ─────────────────────────────────────────────────────────────────────────
 def test_every_module_with_hooks_has_tools_for_its_inputs_and_results() -> None:
-    # MODULES is keyed by the name of the folder that holds the hooks.py
-    features = [key.rsplit("/", 1)[-1] for key, _ in mh.hook_modules()]
+    # MODULES is keyed by the name of the folder that holds the hooks.py; one function in several parts (<part>/outages) is one entry
+    keys = [key for key, _ in mh.hook_modules()]
+    assert {key.split("/")[0] for key in keys if key.endswith("/outages")} == {"network", "generation", "renewables", "storage"}
+    features = [key.rsplit("/", 1)[-1] for key in keys if not key.endswith("/outages")] + ["outages"]
     assert len(features) == len(set(features)), f"two modules share a feature folder name: {sorted(features)}"
     packages = set(features)
     assert packages == set(MODULES), f"MODULES out of step with the hooks.py files: missing {sorted(packages - set(MODULES))}, stale {sorted(set(MODULES) - packages)}"

@@ -13,7 +13,7 @@ import pytest
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
 from backend.analysis.reliability.elcc import _elcc_for_carrier, _lole_of, build_elcc
-from backend.app.studies.adequacy.outage_mc import sample_outage_masks
+from backend.app.outages.sampler import sample_outage_masks
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 

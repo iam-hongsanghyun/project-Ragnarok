@@ -13,6 +13,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.utils.coerce import is_on
 from backend.structure.stages.chain.periods import NOMINAL
 from backend.run.engine.results.expansion import build_expansion_results
 from backend.run.engine.results.pathway_periods import is_pathway
@@ -21,10 +22,6 @@ from . import pathway
 
 PAYLOAD_KEY = "chainCapacities"
 _INVESTMENT_ONLY = ("tech_capacity_expansion_limit", "transmission_expansion_cost_limit", "transmission_volume_expansion_limit")
-
-
-def is_on(value: Any) -> bool:
-    return str(value).strip().lower() in ("true", "1", "1.0", "yes", "y", "t", "on")
 
 
 def free(model: dict[str, Any]) -> list[tuple[str, str]]:

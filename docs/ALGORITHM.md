@@ -816,7 +816,7 @@ Limits of this: the buyer knows all prices of the run and does not change them, 
 
 ## Forced outages with a partial state
 
-Code: `backend/app/outages/samples.py` (`state_chances`, `first_state`, `next_state`), `sample_outage_masks` in `backend/app/studies/adequacy/outage_mc.py`.
+Code: `backend/app/outages/sampler.py` (`state_chances`, `first_state`, `next_state`, `walk`; `sample_outage_masks` for the studies), `backend/app/outages/samples.py` (the samples of the chain).
 Data: columns of `generators` and `links`. Tests: `backend/tests/app/test_partial_outages.py`. A unit is up, partly out or out. It goes from up to either state and from
 each back to up, never from one outage state to the other.
 

@@ -11,7 +11,13 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
-from backend.app.outages.outage_rates import PARTIAL_COLUMNS, PARTIAL_RATE_COLUMN, partial_outages, stated, unit_outage_rates
+from backend.app.outages.outage_rates import (
+    PARTIAL_COLUMNS,
+    PARTIAL_RATE_COLUMN,
+    partial_outages,
+    stated,
+    unit_outage_rates,
+)
 from backend.app.outages.samples import COMPONENTS
 from backend.app.utils.renewables import is_variable_renewable
 from backend.app.utils.shedding import is_shedding

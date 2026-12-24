@@ -13,12 +13,12 @@ import pytest
 
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
-from backend.app.studies.adequacy.outage_mc import (
+from backend.analysis.reliability.outage_mc import (
     _distribution,
     _per_member_metrics,
     build_outage_mc,
-    sample_outage_masks,
 )
+from backend.app.outages.sampler import sample_outage_masks
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 
