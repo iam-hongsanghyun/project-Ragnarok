@@ -1954,6 +1954,7 @@ forecasts `demand/forecast/routes.py` and `routes_ev.py`, fragment merge `app/se
 | `GET` | `/api/session/sheet/{name}` | `?offset&limit` | one page `{name, kind, total, offset, limit, columns, rows}` (404 if absent) |
 | `GET` | `/api/session/sheet/{name}/distinct` | `?column` | `{sheet, column, values}` (404 if absent) |
 | `GET` | `/api/session/series/{name}` | `?start&end&columns&maxPoints&agg` | windowed slice (404 if absent / not a series). `columns` is comma-separated. |
+| `POST` | `/api/session/series/{name}/transform` | `{sessionId, op, columns?, mode?, …}` | set, scale, offset, shift, interpolate, clip or grow, computed from the original values through the log ([`app/log/`](#applog-what-is-applied-to-the-model)) |
 | `PATCH` | `/api/session/sheet/{name}` | `SheetPatch` `{ops, sessionId}` | updated `{name, kind, total, columns}` (404 if absent) |
 | `POST` | `/api/session/clear` | `?session_id` | `{"cleared": bool}` |
 
@@ -2069,6 +2070,10 @@ not a set, multiply, add or derive registers its effect with `kinds.register(kin
 - **Switches**: `kinds.register(..., switch=True)`: 1 and 0 are written as `True` and `False`.
 - **Blanks**: `kinds.register(..., blanks=True)`: where the effect gives NaN for a number, the cell becomes blank. Without it the cell keeps its original.
 - **Snapshots** are called by their place (`#1`), so entries and originals stay with them when a forecast changes the dates or takes some away. The answers have the time as `label`.
+
+Transforms of a series (`model/editor/series_transform`) write `multiply` and `set`, as the Forge does, and the kinds `offset`, `grow_in_window`, `shift`, `clip` and
+`interpolate`, in the log of the part that owns the asset. The seasonal line rating (`network/line_rating`) writes `seasonal_rating` on `lines-s_max_pu`: it keeps rating / `s_nom` of
+the moment it was applied, and `compose` multiplies the original limits, so a repeat does not multiply twice. Both take `mode` (`replace`, `add`).
 
 A kind that also does something else than change values has an `undo`, which runs when its entry is taken out. The functions of demand use it (`on_log.py` in each folder):
 

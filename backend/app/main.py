@@ -186,6 +186,7 @@ from backend.settings import routes_project as _project_settings_routes  # noqa:
 from backend.run.scenarios import routes_run_settings as _run_settings_routes  # noqa: E402
 from backend.plugins import routes_frontend_plugins as _frontend_plugins_routes  # noqa: E402
 from .server import routes_backends as _backends_routes  # noqa: E402
+from backend.model.editor.series_transform import routes as _series_transform_routes  # noqa: E402
 from backend.model.time import routes_snapshots as _snapshots_routes  # noqa: E402
 from backend.demand.forecast import routes as _demand_forecast_routes  # noqa: E402
 from backend.demand.ev import routes_demand as _ev_demand_routes  # noqa: E402
@@ -193,6 +194,7 @@ app.include_router(_session_routes.router)
 app.include_router(_project_settings_routes.router)
 app.include_router(_run_settings_routes.router)
 app.include_router(_session_routes.sheets_router)
+app.include_router(_series_transform_routes.router)
 app.include_router(_snapshots_routes.router)
 app.include_router(_ev_demand_routes.router)
 app.include_router(_demand_forecast_routes.router)

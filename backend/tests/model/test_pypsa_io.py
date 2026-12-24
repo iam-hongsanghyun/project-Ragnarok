@@ -117,20 +117,6 @@ def test_netcdf_options_compression_float32_standard_types(tmp_path):
     assert pypsa_io.netcdf_export_kwargs(None) == {}
 
 
-def test_seasonal_rating_matches_native():
-    n = _net()
-    model = pypsa_io.model_from_network(n)
-    out = pypsa_io.seasonal_rating_transform(
-        model, {"l": {"summer": 80, "winter": 100}}, summer_months=[1], compose=False
-    )
-    rows = out["model"]["lines-s_max_pu"]
-    assert len(rows) == 4 and all(r["l"] == pytest.approx(0.8) for r in rows)  # January = "summer"
-    out2 = pypsa_io.seasonal_rating_transform(model, {"l": {"summer": 80, "winter": 100}}, summer_months=[7])
-    assert all(r["l"] == pytest.approx(1.0) for r in out2["model"]["lines-s_max_pu"])
-    with pytest.raises(ValueError):
-        pypsa_io.seasonal_rating_transform(model, {"l": {"summer": -1, "winter": 100}})
-
-
 def test_http_endpoints(_session_dir):
     n = _net()
     xl, _, _ = pypsa_io.export_network_bytes(n, "excel")

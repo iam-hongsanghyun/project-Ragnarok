@@ -48,6 +48,9 @@ export interface ModelViewProps extends FileToolbarProps {
   /** A temporal sheet was written straight to the session from the table pane —
    *  re-read the session meta so the tree's row counts stay truthful. */
   onTsSheetChanged?: (sheet: string) => void;
+  /** Push the browser's working model to the session, and pull it back: a transform of a series writes the log, which has static sheets. */
+  onSessionSync?: () => Promise<void>;
+  onSessionReload?: () => Promise<void>;
   onBulkPaste: (
     sheet: SheetName,
     edits: { rowIndex: number; col: string; val: Primitive }[],
@@ -110,6 +113,8 @@ export function ModelView(props: ModelViewProps) {
             onClearTable={props.onClearTable}
             onImportTsSheet={props.onImportTsSheet}
             onTsSheetChanged={props.onTsSheetChanged}
+            onSessionSync={props.onSessionSync}
+            onSessionReload={props.onSessionReload}
             // Temporal sheets are editable in the Model tab too: a profile
             // seeded or imported here has to be fillable where the user is
             // already editing sheets. The snapshot column stays locked.

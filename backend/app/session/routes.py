@@ -19,7 +19,8 @@ first-class parameter everywhere so a remote, multi-session deployment is a
 config change, not a rewrite.
 
 The project's settings under ``/api/session`` are in ``settings/routes_project.py`` and ``routes_run_settings.py``, the forecasts in
-``demand/forecast/routes.py`` and ``routes_ev.py``, the snapshot retarget in ``model/time/routes.py``.
+``demand/forecast/routes.py`` and ``routes_ev.py``, the snapshot retarget in ``model/time/routes.py``, the transform of a series in
+``model/editor/series_transform/routes.py``.
 One router per place in the list of routes in ``main.py``.
 """
 from __future__ import annotations
@@ -271,48 +272,6 @@ def patch_sheet(name: str, payload: SheetPatch) -> dict:
     result = model_store.patch_sheet(payload.sessionId, name, payload.ops)
     if result is None:
         raise HTTPException(status_code=404, detail=f"Sheet {name!r} not found in session.")
-    return result
-
-
-class SeriesTransform(BaseModel):
-    """Body for ``POST /api/session/series/{name}/transform`` (T1 bulk edit).
-
-    ``op`` ∈ set | scale | offset | shift | interpolate | clip | grow. Params:
-    ``value`` (set), ``factor`` (scale), ``delta`` (offset), ``shift`` +
-    ``wrap`` (shift), ``minValue`` / ``maxValue`` (clip), ``growthPct`` (grow),
-    and optional ``columns`` to restrict to a subset of assets. Operates
-    server-side on the stored series.
-    """
-
-    op: str
-    columns: list[str] | None = None
-    value: float = 0.0
-    factor: float = 1.0
-    delta: float = 0.0
-    shift: int = 0
-    wrap: bool = True
-    minValue: float | None = None
-    maxValue: float | None = None
-    growthPct: float = 0.0
-    sessionId: str = "default"
-
-
-@sheets_router.post("/series/{name}/transform")
-def transform_series(name: str, payload: SeriesTransform) -> dict:
-    """Apply a bulk transform (scale/shift/interpolate/…) to a series sheet."""
-    params = {
-        "columns": payload.columns, "value": payload.value,
-        "factor": payload.factor, "delta": payload.delta,
-        "shift": payload.shift, "wrap": payload.wrap,
-        "minValue": payload.minValue, "maxValue": payload.maxValue,
-        "growthPct": payload.growthPct,
-    }
-    try:
-        result = model_store.transform_series(payload.sessionId, name, payload.op, params)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    if result is None:
-        raise HTTPException(status_code=404, detail=f"Time-series sheet {name!r} not found in session.")
     return result
 
 

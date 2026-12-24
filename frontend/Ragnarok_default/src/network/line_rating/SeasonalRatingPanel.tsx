@@ -4,7 +4,7 @@
  * The user enters a summer and a winter MVA rating per line; the backend writes
  * `lines-s_max_pu` = rating / s_nom per snapshot (summer months use the summer
  * rating, all other months the winter rating) and leaves `s_nom` unchanged. The
- * math runs in PyPSA — this is the thin UI. Needs datetime snapshots.
+ * original limits are kept in the log of the network. Needs datetime snapshots.
  */
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import React, { useMemo, useState } from 'react';
@@ -14,6 +14,8 @@ export interface SeasonalRatingOptions {
   ratings: Record<string, { summer: number; winter: number }>;
   summerMonths: number[];
   compose: boolean;
+  /** Of a rating these lines have already: take its place, or act on top of it. */
+  mode: 'replace' | 'add';
 }
 
 export interface SeasonalRatingResult {
@@ -64,6 +66,7 @@ export function SeasonalRatingPanel({ model, onApplySeasonalRating, onStatus }: 
   const [rows, setRows] = usePersistedState<Record<string, { summer: string; winter: string }>>('ui:forge:seasonal-rating:rows', {});
   const [monthsText, setMonthsText] = usePersistedState('ui:forge:seasonal-rating:months-text', '4-9');
   const [compose, setCompose] = usePersistedState('ui:forge:seasonal-rating:compose', true);
+  const [mode, setMode] = usePersistedState<SeasonalRatingOptions['mode']>('ui:forge:seasonal-rating:mode', 'replace');
   const [busy, setBusy] = useState(false);
 
   const months = useMemo(() => parseMonths(monthsText), [monthsText]);
@@ -86,7 +89,7 @@ export function SeasonalRatingPanel({ model, onApplySeasonalRating, onStatus }: 
     if (!canApply || !onApplySeasonalRating) return;
     setBusy(true);
     try {
-      const r = await onApplySeasonalRating({ ratings, summerMonths: months, compose });
+      const r = await onApplySeasonalRating({ ratings, summerMonths: months, compose, mode });
       onStatus(`Seasonal ratings written to ${r.lines.length} line(s) over ${r.snapshots} snapshots (lines-s_max_pu).`);
     } catch (e) {
       onStatus(e instanceof Error ? e.message : 'Seasonal rating failed.');
@@ -135,6 +138,15 @@ export function SeasonalRatingPanel({ model, onApplySeasonalRating, onStatus }: 
           <option value="compose">Multiply into it (keeps N-1 margins)</option>
           <option value="overwrite">Overwrite</option>
         </select>
+      </div>
+
+      <div className="sg-setting-row">
+        <label className="sg-setting-label">Rating applied already</label>
+        <select className="forge-adjust-select" aria-label="Rating applied already" value={mode} onChange={(e) => setMode(e.target.value as SeasonalRatingOptions['mode'])}>
+          <option value="replace">Replace it</option>
+          <option value="add">Apply on top of it</option>
+        </select>
+        <span className="sg-setting-hint" style={{ margin: 0 }}>The original limits are kept (Network, Log).</span>
       </div>
 
       <div className="forge-captarget-custom">

@@ -61,6 +61,7 @@ backend/
   model/                     only what a run needs
     editor/                  edits to sheets and components
       piecewise/             piecewise cost and efficiency curves
+      series_transform/      scale, offset, shift, clip, grow, set or fill a time series, on the log
     build/                   snap to buses, conversion templates, merge of two networks
     time/                    snapshots, weightings, time units, sampling, temporal clustering
     files/                   files a model comes from and goes to
@@ -352,7 +353,6 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `model/check` | `run/scenarios`, `tools/forge` | which run modes fit together; the cell helpers of Forge |
 | `model/files` | `plugins` | a plugin can read a file format |
 | `model/files` | `results/history`, `run/scenarios` | a file with results becomes a stored run; the template states run settings |
-| `network/line_rating` | `model/files` | its route reads the network with the PyPSA reader |
 | `plugins` | `results/history` | a plugin can read a stored run |
 | `policy/limits` | `results/analytics` | its report reads a stored run |
 | `policy/limits` | `structure/stages` | a limit is carried over from stage to stage |

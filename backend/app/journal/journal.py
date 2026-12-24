@@ -1,7 +1,7 @@
 """Session mutation journal — audit trail + per-step diff + undo (Bifrost).
 
 Every mutation of the working model — from the GUI, the MCP server, or the
-embedded agent — lands here by wrapping the five mutators of the
+embedded agent — lands here by wrapping the mutators of the
 :mod:`backend.app.session.model_store` facade at startup (:func:`wrap_model_store`).
 All writers call the facade by attribute access, so coverage is total without
 touching the ~15 call sites. Each successful mutation:
@@ -20,8 +20,8 @@ Undo strategies (per entry ``kind``):
 * ``patch``            — exact inverse ops computed by forward-replaying the
                           batch against the before-rows (indices shift as ops
                           apply, so a naive per-op inverse would be wrong).
-* ``series-transform`` — gzip snapshot of the touched sheet, restored whole
-                          (display shows per-column aggregates, never 8760 cells).
+* ``series-transform`` — only in journals written before 2026-12-25: gzip snapshot
+                          of the touched sheet, restored whole.
 * ``model-replace``    — full session snapshot (SQLite ``backup()`` /
                           legacy dir copy), restored whole; settings made
                           after the edit stay.
@@ -155,26 +155,6 @@ def _sheet_rows(session_id: str, sheet: str) -> list[dict[str, Any]] | None:
     if page is None:
         return None
     return list(page.get("rows") or [])
-
-
-def _numeric_summary(rows: list[dict[str, Any]], columns: list[str] | None) -> dict[str, dict[str, float]]:
-    """Per-column sum/mean/min/max over numeric values."""
-    if not rows:
-        return {}
-    cols = columns or [c for c in rows[0].keys()]
-    out: dict[str, dict[str, float]] = {}
-    for col in cols:
-        vals = [
-            float(r[col]) for r in rows
-            if isinstance(r.get(col), (int, float)) and not isinstance(r.get(col), bool)
-            and not (isinstance(r[col], float) and math.isnan(r[col]))
-        ]
-        if vals:
-            out[col] = {
-                "sum": sum(vals), "mean": sum(vals) / len(vals),
-                "min": min(vals), "max": max(vals),
-            }
-    return out
 
 
 def _snapshot_sheet(session_id: str, entry_id: int, sheet: str, rows: list[dict[str, Any]]) -> str:
@@ -500,47 +480,6 @@ def _journaled_patch_sheet(session_id: str, sheet: str, ops: list[dict[str, Any]
         return result
 
 
-def _journaled_transform_series(session_id: str, sheet: str, op: str, params: dict[str, Any]):
-    with _lock(session_id):
-        try:
-            before = _sheet_rows(session_id, sheet)
-        except Exception:  # noqa: BLE001
-            before = None
-        result = _orig["transform_series"](session_id, sheet, op, params)
-        if result is None:
-            return None
-        try:
-            entry_id = _next_id(session_id)
-            cols = params.get("columns") or None
-            undo: dict[str, Any] = {"strategy": "none"}
-            summary_before: dict[str, Any] = {}
-            if before is not None:
-                fname = _snapshot_sheet(session_id, entry_id, sheet, before)
-                undo = {"strategy": "sheet-snapshot", "sheet": sheet, "snapshotRef": fname}
-                summary_before = _numeric_summary(before, cols)
-            after_rows = _sheet_rows(session_id, sheet) or []
-            _record(
-                session_id,
-                kind="series-transform",
-                sheets=[{
-                    "name": sheet, "kind": "series",
-                    "rowsBefore": len(before or []), "rowsAfter": result.get("total"),
-                }],
-                summary=f"transform {sheet}: {op}" + (f" on {len(cols)} column(s)" if cols else ""),
-                undo=undo,
-                detail={
-                    "op": op,
-                    "params": {k: v for k, v in params.items() if v is not None},
-                    "columnsBefore": summary_before,
-                    "columnsAfter": _numeric_summary(after_rows, cols),
-                },
-                entry_id=entry_id,
-            )
-        except Exception:  # noqa: BLE001
-            logger.warning("journal record failed (transform %s/%s)", session_id, sheet, exc_info=True)
-        return result
-
-
 def _meta_sheets(meta: dict[str, Any] | None) -> list[dict[str, Any]]:
     return [s for s in (meta or {}).get("sheets", []) if isinstance(s, dict)]
 
@@ -669,7 +608,6 @@ def wrap_model_store() -> None:
         "merge_static_model": model_store.merge_static_model,
         "merge_series_sheets": model_store.merge_series_sheets,
         "patch_sheet": model_store.patch_sheet,
-        "transform_series": model_store.transform_series,
         "clear": model_store.clear,
         "get_meta": model_store.get_meta,
         "get_sheet_page": model_store.get_sheet_page,
@@ -678,7 +616,6 @@ def wrap_model_store() -> None:
     model_store.merge_static_model = _journaled_merge_static_model  # type: ignore[assignment]
     model_store.merge_series_sheets = _journaled_merge_series_sheets  # type: ignore[assignment]
     model_store.patch_sheet = _journaled_patch_sheet  # type: ignore[assignment]
-    model_store.transform_series = _journaled_transform_series  # type: ignore[assignment]
     model_store.clear = _journaled_clear  # type: ignore[assignment]
     logger.info("journal: model_store facade wrapped")
 

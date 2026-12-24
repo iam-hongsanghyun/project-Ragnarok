@@ -205,7 +205,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
-| `apply_seasonal_rating` | `POST /api/transform/seasonal-rating`; `POST /api/session/model` | confirm | Write per-snapshot line limits (lines-s_max_pu) from summer/winter MVA ratings, via PyPSA's Lines.apply_seasonal_rating. ratings = {line: {summer: MVA, winter: MVA}}; s_nom is unchanged … |
+| `apply_seasonal_rating` | `POST /api/transform/seasonal-rating` | confirm | Write per-snapshot line limits (lines-s_max_pu) from summer/winter MVA ratings, by the rule of PyPSA's Lines.apply_seasonal_rating. ratings = {line: {summer: MVA, winter: MVA}}; s_nom is unchanged … |
 | `set_maintenance` | `GET /api/session/sheet/{name}`; `PATCH /api/session/sheet/{name}` | confirm | Configure scheduled maintenance (PyPSA 1.3+) on a Generator, Link or Process |
 | `import_pypsa_native` | `POST /api/import/pypsa-excel`; `POST /api/import/pypsa-csv`; `POST /api/import/matpower`; `POST /api/import/pandapower` | confirm | Import a PyPSA-native or grid-model file INTO the working model through PyPSA's own importers. kind (inferred from the extension when omitted): 'pypsa-excel' (.xlsx, … |
 | `export_pypsa_native` | `POST /api/export/pypsa-excel`; `POST /api/export/pypsa-csv` | — | Export the CURRENT working model as a PyPSA-native Excel workbook (kind='excel', Network.export_to_excel) or a zip of a PyPSA CSV folder (kind='csv', export_to_csv_folder). … |
@@ -428,7 +428,7 @@ Recipes:
 | `add_storage` | W+confirm | Add a battery (BESS), pumped hydro or other storage unit on a bus (basic StorageUnit row |
 | `adjust_carrier_capacity` | W+confirm | Increase or decrease the total installed capacity of a carrier (e.g. all gas, wind or solar generators) to a target (MW), distributed acros… |
 | `adjust_values` | W+confirm | Increase, decrease or set values in bulk, e.g. scale all gas generator capacity or costs by a percentage (Forge bulk adjust): 'adjustments'… |
-| `apply_seasonal_rating` | W+confirm | Write per-snapshot line limits (lines-s_max_pu) from summer/winter MVA ratings, via PyPSA's Lines.apply_seasonal_rating |
+| `apply_seasonal_rating` | W+confirm | Write per-snapshot line limits (lines-s_max_pu) from summer/winter MVA ratings; a repeat replaces the earlier rating |
 | `clean_placeholder_bounds` | W+confirm | Blank every finite placeholder bound of 1e9 or more (1e12 standing for 'no limit') so the row takes PyPSA's inf default (Forge fix |
 | `clear_piecewise_curve` | W+confirm | Remove the piecewise curve of one component, or of several with names (the scalar cost / efficiency applies again) |
 | `clear_sheet` | W+confirm | Remove every row of one sheet of the working model (the sheet stays, empty): a component sheet, a time-series sheet or a RAGNAROK_ sheet |
@@ -572,7 +572,7 @@ Recipes:
 | `sample_workbook` | W+confirm | Representative-day sampling for a fast test run, written into the workbook: the sampled snapshots, their weightings (objective/generators =… |
 | `slice_model` | W+confirm | Keep only part of the model, e.g. the first week of snapshots or a subset of buses |
 | `temporal_cluster` | W+confirm | Reduce the number of snapshots (representative days, resampling, downsampling) to speed up a run, with PyPSA's native temporal clustering a… |
-| `transform_series` | W+confirm | Bulk-transform a time-series sheet (e.g. loads-p_set, generators-p_max_pu) |
+| `transform_series` | W+confirm | Bulk-transform a time-series sheet (e.g. loads-p_set, generators-p_max_pu); a repeat replaces the earlier transform of the same kind |
 
 Recipes:
 
