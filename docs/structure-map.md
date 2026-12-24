@@ -3,7 +3,7 @@
 The plan for the new folder structure agreed on 2026-12-24. **Nothing has moved yet.** Until the moves are done,
 [module-map.md](./module-map.md) describes the code as it is.
 
-[structure-map.tsv](./structure-map.tsv) has one row for each of the 1,938 tracked files under `backend/app`,
+[structure-map.tsv](./structure-map.tsv) has one row for each of the 1,939 tracked files under `backend/app`,
 `backend/pypsa`, `backend/mcp`, `backend/tests` and `frontend/Ragnarok_default/src`.
 
 | Column | Meaning |
@@ -17,9 +17,9 @@ The plan for the new folder structure agreed on 2026-12-24. **Nothing has moved 
 | `backend/app` | 570 | 9 | 6 | 5 | 590 |
 | `backend/pypsa` | 79 | 2 | 1 | 0 | 82 |
 | `backend/mcp` | 49 | 0 | 0 | 34 | 83 |
-| `backend/tests` | 353 | 0 | 0 | 68 | 421 |
+| `backend/tests` | 354 | 0 | 0 | 68 | 422 |
 | `frontend/Ragnarok_default/src` | 756 | 1 | 0 | 5 | 762 |
-| **Total** | **1,807** | **12** | **7** | **112** | **1,938** |
+| **Total** | **1,808** | **12** | **7** | **112** | **1,939** |
 
 The 12 split files become 33 targets. Two targets are never the same, not even when capitals are ignored (Windows).
 `backend/tests/test_structure_map.py` checks both: a file that is added, renamed or removed needs its row in the same commit.

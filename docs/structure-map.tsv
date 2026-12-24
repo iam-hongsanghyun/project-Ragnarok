@@ -1032,6 +1032,7 @@ backend/tests/test_native_constraint_routing.py	backend/tests/policy/test_native
 backend/tests/test_native_costs.py	backend/tests/run/test_native_costs.py	move	
 backend/tests/test_network_build_fixes.py	backend/tests/run/test_network_build_fixes.py	move	
 backend/tests/test_no_contract_baseline.py	backend/tests/market/test_no_contract_baseline.py	move	
+backend/tests/test_no_real_server.py	backend/tests/app/test_no_real_server.py	move	
 backend/tests/test_openelectricity.py	backend/tests/tools/test_openelectricity.py	move	
 backend/tests/test_openmeteo_demand.py	backend/tests/tools/test_openmeteo_demand.py	move	
 backend/tests/test_openmeteo_renewable.py	backend/tests/tools/test_openmeteo_renewable.py	move	
