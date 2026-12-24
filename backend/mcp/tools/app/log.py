@@ -17,8 +17,8 @@ _FUNCTIONS = "function: model, network, generation, renewables, storage, demand 
     description=(
         "What is applied to the model now: the log of bulk operations (multiply, add, set, ...) that act on its values, by the function that owns the rows. " + _FUNCTIONS +
         " Without one: all of them. sheet and column narrow it (a time-series sheet, e.g. loads-p_set, has no column). The values are computed from the kept originals, so each "
-        "entry gives per cell the original and the present value (a series: means), its parameters and time. typed: cells changed since by hand or by another function; that value "
-        "is their new original. Not get_journal, which lists every edit of the session, nor get_server_log."
+        "entry gives per cell the original and the present value (a series: means), its parameters and time. typed: cells whose value was changed since by hand or by a "
+        "function without a log; it counts as their original from then on. The list typed gives these values with the original of before (take_back_typed_value). Not get_journal, which lists every edit of the session, nor get_server_log."
     ),
 )
 async def get_function_log(function: str | None = None, sheet: str | None = None, column: str | None = None) -> Any:
@@ -52,9 +52,23 @@ async def go_back_in_log(function: str, entry_id: int | None = None, confirm: bo
     return await get_client().change_function_log("back", function, entry_id)
 
 
+@mcp.tool(
+    annotations=_MUT,
+    description=(
+        "Take back a value that was typed over an original: the original of before counts again, and the entries of the log made before act on the cell again. The values are the list "
+        "typed of get_function_log, with the sheet, column (blank for a time-series sheet) and name to give here. " + _FUNCTIONS
+    ),
+)
+async def take_back_typed_value(function: str, sheet: str, name: str, column: str = "", confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(f"Take back the typed value of {name} in {' '.join(filter(None, [sheet, column]))}.", {"function": function, "sheet": sheet, "column": column, "name": name})
+    return await get_client().take_back_typed(function, sheet, column, name)
+
+
 # Tool areas (see catalogue.py).
 declare_areas({
     "get_function_log": "build",
     "remove_log_entry": "build",
     "go_back_in_log": "build",
+    "take_back_typed_value": "build",
 })

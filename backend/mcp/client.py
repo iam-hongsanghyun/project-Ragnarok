@@ -443,6 +443,9 @@ class RagnarokClient:
             return await self._post("/api/function-log/remove", body)
         return await self._post("/api/function-log/back", body)
 
+    async def take_back_typed(self, function: str, sheet: str, column: str, name: str) -> Any:
+        return await self._post("/api/function-log/typed/remove", {"sessionId": self.session_id, "function": function, "sheet": sheet, "column": column, "name": name})
+
     # ── plugins (run the installed extension hooks) ────────────────────────────
     async def run_plugin_analyze(
         self, plugin_id: str, config: dict[str, Any] | None = None,

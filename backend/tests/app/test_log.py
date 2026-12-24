@@ -1,4 +1,4 @@
-"""The log of what is applied: values come from the kept originals, on the reference model with one wind unit more."""
+"""The log of what is applied: values come from the kept originals, on the reference model with one wind unit and one battery more."""
 from __future__ import annotations
 
 import copy
@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -16,6 +17,7 @@ from backend.app.session import model_store, session_store
 from backend.tests._base_model import LOAD, SHEETS, SIZE
 
 S = "log"
+BATTERY = 25.0
 
 
 @pytest.fixture()
@@ -23,6 +25,7 @@ def api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     model = copy.deepcopy(SHEETS)
     model["generators"].append({"name": "breeze", "bus": "grid", "carrier": "wind", "p_nom": 30.0})
+    model["storage_units"] = [{"name": "battery", "bus": "grid", "p_nom": BATTERY, "max_hours": 3}]
     client = TestClient(app)
     assert client.post("/api/session/model", json={"model": model, "sessionId": S}).status_code == 200
     yield client
@@ -68,6 +71,51 @@ def test_the_same_kind_again_is_computed_from_the_original(api: TestClient) -> N
     query(api, "multiply", 3, name="coal", mode="add")
     assert sizes()["coal"] == (4 * SIZE["coal"] + 7) * 3
     assert [e["kind"] for e in log(api, "generation")] == ["multiply", "add", "multiply"]
+
+
+# ── going back, through the routes ───────────────────────────────────────────
+
+def battery(session: str = S) -> Any:
+    return model_store.get_sheet_page(session, "storage_units")["rows"][0]["p_nom"]
+
+
+def back(api: TestClient, function: str, entry: int | None = None, session: str = S) -> None:
+    ok(api.post("/api/function-log/back", json={"sessionId": session, "function": function, "entry": entry}))
+
+
+def test_twice_is_one_line_and_a_new_line_is_two(api: TestClient) -> None:
+    query(api, "multiply", 2)
+    query(api, "multiply", 4)
+    assert sizes()["gas"] == 4 * SIZE["gas"] and len(log(api, "generation")) == 1
+    back(api, "generation")
+    query(api, "multiply", 2)
+    query(api, "multiply", 4, mode="add")
+    assert sizes()["gas"] == 8 * SIZE["gas"] and len(log(api, "generation")) == 2
+
+
+@pytest.mark.parametrize("opened_again", [False, True])
+def test_going_back(api: TestClient, opened_again: bool) -> None:
+    """Take one entry out, back to a point, back to the original of one part: in the project, and in the project saved and opened again."""
+    query(api, "multiply", 2)
+    query(api, "add", 10)
+    query(api, "multiply", 3, mode="add")
+    query(api, "multiply", 2, target="storage_units")
+    s = S
+    if opened_again:
+        s = "opened"
+        saved = api.get("/api/project-file", params={"session_id": S})
+        ok(api.post("/api/project-file", params={"session_id": s}, files={"file": ("p.db", io.BytesIO(saved.content))}))
+        for function in ("generation", "storage"):
+            assert log(api, function, s) == log(api, function) != []
+    gas, ids = SIZE["gas"], [e["id"] for e in log(api, "generation", s)]
+    assert sizes(s)["gas"] == (2 * gas + 10) * 3
+    ok(api.post("/api/function-log/remove", json={"sessionId": s, "function": "generation", "entry": ids[0]}))
+    assert sizes(s)["gas"] == (gas + 10) * 3
+    back(api, "generation", ids[1], s)
+    assert sizes(s)["gas"] == gas + 10 and [e["id"] for e in log(api, "generation", s)] == [ids[1]]
+    back(api, "generation", session=s)
+    assert {n: sizes(s)[n] for n in SIZE} == SIZE and log(api, "generation", s) == []
+    assert battery(s) == 2 * BATTERY and len(log(api, "storage", s)) == 1
 
 
 def test_the_two_forge_routes_share_the_log(api: TestClient) -> None:
@@ -124,6 +172,44 @@ def test_a_typed_value_is_the_new_original(api: TestClient) -> None:
     assert sizes()["coal"] == 71 and sizes()["gas"] == 2 * SIZE["gas"] + 1
     ok(api.post("/api/function-log/back", json={"sessionId": S, "function": "generation"}))
     assert sizes() == {**SIZE, "coal": 70, "breeze": 61}
+
+
+def test_a_typed_value_is_seen_and_taken_back(api: TestClient) -> None:
+    query(api, "multiply", 2)
+    type_in("coal", 70)
+    assert log(api, "generation")[0]["earlier"] == {"coal": SIZE["coal"]}
+    query(api, "add", 1, name="coal")
+    ok(api.post("/api/function-log/back", json={"sessionId": S, "function": "generation"}))
+    seen = ok(api.get("/api/function-log", params={"session_id": S, "function": "generation"}))["typed"]
+    assert [(t["name"], t["original"], t["value"]) for t in seen] == [("coal", SIZE["coal"], 70)]
+    cell = {"sessionId": S, "function": "generation", "sheet": "generators", "column": "p_nom", "name": "coal"}
+    assert ok(api.post("/api/function-log/typed/remove", json=cell))["typed"] == [] and sizes()["coal"] == SIZE["coal"]
+    assert api.post("/api/function-log/typed/remove", json=cell).status_code == 404
+
+
+def test_what_was_applied_acts_again_when_a_typed_value_is_taken_back(api: TestClient) -> None:
+    load(api, "multiply", 2)
+    rows = model_store.get_sheet_page(S, "loads-p_set")["rows"]
+    model_store.merge_series_sheets(S, {"loads-p_set": [{**r, "town": 5} for r in rows]})  # the whole series
+    load(api, "add", 1)
+    assert town() == [6] * 4 and log(api, "demand")[0]["typed"] == ["town"]
+    ok(api.post("/api/function-log/typed/remove", json={"sessionId": S, "function": "demand", "sheet": "loads-p_set", "name": "town"}))
+    assert town() == [2 * v + 1 for v in LOAD]
+
+
+def test_the_first_original_outlives_every_entry(api: TestClient) -> None:
+    """Entries added, replaced and taken out in any order: back to the original gives the first values."""
+    first, draw = sizes(), np.random.default_rng(7)
+    for _step in range(12):
+        ids = [e["id"] for e in log(api, "generation")]
+        if ids and draw.random() < 0.4:
+            path = str(draw.choice(["remove", "back"]))
+            ok(api.post(f"/api/function-log/{path}", json={"sessionId": S, "function": "generation", "entry": int(draw.choice(ids))}))
+        else:
+            query(api, str(draw.choice(["multiply", "add", "set"])), float(draw.uniform(0.1, 9)), name=str(draw.choice(["coal", "gas", "oil"])), mode=str(draw.choice(["replace", "add"])))
+    query(api, "multiply", 0, name="coal")
+    ok(api.post("/api/function-log/back", json={"sessionId": S, "function": "generation"}))
+    assert sizes() == first and log(api, "generation") == []
 
 
 def test_a_cell_that_was_absent_is_absent_again(api: TestClient) -> None:

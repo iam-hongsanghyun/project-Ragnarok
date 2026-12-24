@@ -7,9 +7,10 @@ import { PartLog } from './PartLog';
 
 const entry = (id: number, text: string, more = {}) => ({
   id, function: 'generation', kind: 'multiply', sheet: 'generators', column: 'p_nom', text, time: '2030-01-01T00:00:00+00:00', actor: 'user', source: 'Forge',
-  series: false, cells: [{ name: 'gas', original: 10, value: 20 }], typed: [], gone: [], typedHours: {}, ...more,
+  series: false, cells: [{ name: 'gas', original: 10, value: 20 }], typed: [], gone: [], typedHours: {}, earlier: {}, ...more,
 });
-const ENTRIES = [entry(1, 'p_nom of generators x 2', { typed: ['coal'] }), entry(3, 'p_nom of generators +5')];
+const ENTRIES = [entry(1, 'p_nom of generators x 2', { typed: ['coal'], earlier: { coal: 50 } }), entry(3, 'p_nom of generators +5')];
+const TYPED = [{ function: 'generation', sheet: 'generators', column: 'p_nom', name: 'coal', series: false, hours: 1, original: 50, value: 70 }];
 const idle = async () => {};
 
 const fetchBefore = globalThis.fetch;
@@ -22,13 +23,14 @@ describe('the log of a part', () => {
     ['Go back to here', '/back', { function: 'generation', entry: 1 }],
     ['Back to original', '/back', { function: 'generation', entry: null }],
     ['Remove', '/remove', { function: 'generation', entry: 1 }],
+    ['Take back', '/typed/remove', { function: 'generation', sheet: 'generators', column: 'p_nom', name: 'coal' }],
   ])('%s', async (label, path, body) => {
-    const calls = stubFetch((_url, sent) => ({ json: Object.keys(sent).length ? { removed: [], changed: 1, entries: [] } : { entries: ENTRIES } }));
+    const calls = stubFetch((_url, sent) => ({ json: Object.keys(sent).length ? { removed: [], changed: 1, entries: [], typed: [] } : { entries: ENTRIES, typed: TYPED } }));
     const reload = jest.fn(idle);
     const root = await show(<PartLog part="generation" title="Applied to generation" onSessionSync={idle} onSessionReload={reload} />);
     expect(new URL(calls[0].url, 'http://x').searchParams.get('function')).toBe('generation');
     expect(Array.from(root.querySelectorAll('tbody strong')).map((n) => n.textContent)).toEqual(ENTRIES.map((e) => e.text));
-    expect(root.textContent).toContain('new original: coal');
+    expect(root.textContent).toContain('coal (original before: 50)');
     await click(button(root, label));
     await settle();
     expect(calls[1].url).toContain(`/api/function-log${path}`);
@@ -42,7 +44,7 @@ describe('the log of a part', () => {
       target: 'generators', attribute: 'p_nom', temporalPref: false, filters: [], op: 'multiply', amount: '400', unit: 'mw', scope: 'each', split: 'proportional',
       derive: { source_attr: '', coefficient: 1, constant: 0 },
     }));
-    const calls = stubFetch(() => ({ json: { entries: ENTRIES } }));
+    const calls = stubFetch(() => ({ json: { entries: ENTRIES, typed: [] } }));
     const onApply = jest.fn(async () => ({ matched: 1, temporal: false, sheet: 'generators', changed: 1 }));
     const root = await show(<AdjustQueryPanel model={{ generators: [{ name: 'gas' }] } as never} sheetsWithRows={['generators']} onPreview={jest.fn() as never} onApply={onApply} onStatus={idle} />);
     expect(Object.fromEntries(new URL(calls[0].url, 'http://x').searchParams)).toMatchObject({ sheet: 'generators', column: 'p_nom' });

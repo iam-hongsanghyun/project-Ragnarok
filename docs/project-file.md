@@ -111,8 +111,8 @@ PyPSA's default.
 | `RAGNAROK_Abatement` | `equipment`, `carrier` or `generator`, `pollutant`, `removal` (0-1), `variable_cost` (currency per MWh of electricity), `efficiency_loss` (0-1, part of the output) |
 | `RAGNAROK_Log` | The log of what was applied to the model ([backend.md](./backend.md) `app/log`), one row per entry: `id` (number, in order of time), `function` (whose log), `kind` (`set`, `multiply`, `add`, `derive`), `sheet`, `column` (blank for a series sheet), `target` (the rows, in words), `parameters` (JSON), `time` (UTC), `actor`, `source` (the tool) |
 | `RAGNAROK_LogCells` | The cells of each entry: `entry`, `name` (of the row, `#3` = third row where names repeat), `amount`, `dropped` (`typed`: changed afterwards outside the log; `gone`: no such row) |
-| `RAGNAROK_LogOriginals` | `sheet`, `column`, `name`, `original` (blank = the cell was absent). With `at` (row of the series, from 0) and `after` (number of the last entry then): a value typed into a series |
-| `RAGNAROK_LogSeries` | The original series: `snapshot` and one column `<sheet>:<asset>` each |
+| `RAGNAROK_LogOriginals` | `sheet`, `column`, `name`, `original`: the first original, which stays (blank = the cell was absent). With `at` (row of the series, from 0; 0 for a static cell) and `after` (number of the last entry then): a value typed over it |
+| `RAGNAROK_LogSeries` | The first original series: `snapshot` and one column `<sheet>:<asset>` each; `<after>:<sheet>:<asset>` is a series typed over whole after that entry |
 | `RAGNAROK_TimeUnits` | Time units of time-based columns |
 | `RAGNAROK_MarketRules`, `RAGNAROK_MarketParameters` | Not read. The market of the engine mago, gone since 2026-12-23; kept in an old project as sheets Ragnarok does not know |
 | `RAGNAROK_PeriodBudgets` | Energy or CO2 limits over a month, a year or any range (§8) |

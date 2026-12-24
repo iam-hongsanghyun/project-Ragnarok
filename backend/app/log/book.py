@@ -5,8 +5,10 @@ four sheets of the project, so it is saved, exported, imported and undone togeth
 
 ``RAGNAROK_Log``           one row per entry
 ``RAGNAROK_LogCells``      one row per entry and cell: the amount, and why the entry no longer acts on it (``typed``, ``gone``)
-``RAGNAROK_LogOriginals``  the original of each static cell, and the hours of a series that were changed afterwards (``at``: row, ``after``: last entry then)
-``RAGNAROK_LogSeries``     the original series, one column ``<sheet>:<asset>`` each
+``RAGNAROK_LogOriginals``  the first original of each static cell, and what was typed over an original (``at``: row, ``after``: last entry then)
+``RAGNAROK_LogSeries``     the first original series, one column ``<sheet>:<asset>`` each; a series typed over whole is ``<after>:<sheet>:<asset>``
+
+No operation of the log changes or drops a first original. It leaves only with its cell, or with the snapshots it was given for.
 """
 from __future__ import annotations
 
@@ -91,10 +93,18 @@ class Entry:
 
 @dataclass
 class Original:
-    """The first values of a cell, and those typed later: ``(last entry then, row) -> value``."""
+    """The first values of a cell, which never change, and those typed later: ``(last entry then, row) -> value``."""
 
     values: list[Any]
     typed: dict[tuple[int, int], Any] = field(default_factory=dict)
+
+    def before(self, after: int) -> Original:
+        """What was the original before the values typed at ``after`` or later."""
+        return Original(self.values, {k: v for k, v in self.typed.items() if k[0] < after})
+
+    def whole(self, after: int) -> bool:
+        """Whether every value was typed over at ``after`` or later, so nothing of an entry up to then is left."""
+        return bool(self.typed) and len({at for a, at in self.typed if a >= after}) == len(self.values)
 
 
 class Book:
@@ -172,7 +182,9 @@ class Book:
 
     def _play(self, key: Key, entries: Iterable[Entry]) -> list[Any]:
         """The original with the entries applied in order, and what was typed in its place in time."""
-        original = self._originals[key]
+        return self._played(self._originals[key], key, entries)
+
+    def _played(self, original: Original, key: Key, entries: Iterable[Entry]) -> list[Any]:
         raw = list(original.values)
         x = numbers(raw)
         touched = np.zeros(len(raw), dtype=bool)
@@ -195,31 +207,28 @@ class Book:
         return [tidy(new) if use else old for new, use, old in zip(x.tolist(), (touched & ~np.isnan(x)).tolist(), raw)]
 
     def _compute(self, sheet: str, column: str, names: Iterable[str]) -> int:
-        """Compute cells again from their originals; how many have another value than before. An original on which nothing acts is given back."""
+        """Compute cells again from their originals; how many have another value than before."""
         changed = 0
         for name in names:
             key = (sheet, column, name)
             if key not in self._originals:
                 continue
-            acting = self._acting(key)
-            changed += self._write(key, self._play(key, acting))
-            if not acting:
-                self._forget(key)
+            changed += self._write(key, self._play(key, self._acting(key)))
         return changed
 
-    def _keep(self, key: Key, original: Original) -> None:
-        self._originals[key] = original
-        self._dirty.add(SERIES if is_series_sheet_name(key[0]) else ORIGINALS)
+    def _mark(self, key: Key) -> None:
+        """An original was added, dropped or typed over: its sheets have to be written."""
+        self._dirty |= {ORIGINALS, SERIES} if is_series_sheet_name(key[0]) else {ORIGINALS}
 
-    def _forget(self, key: Key) -> None:
-        original = self._originals.pop(key, None)
-        if original is not None:
-            self._dirty |= {SERIES if is_series_sheet_name(key[0]) else ORIGINALS, *([ORIGINALS] if original.typed else [])}
+    def _type(self, key: Key, values: Mapping[int, Any]) -> None:
+        """Values typed over the original of a cell, by row, after the entries so far."""
+        self._originals[key].typed.update({(self._last, at): value for at, value in values.items()})
+        self._mark(key)
 
     # ── what was typed since ────────────────────────────────────────────────
 
     def settle(self, sheet: str, column: str) -> None:
-        """Take over what was changed outside the log: the value found is the new original, and the entries so far no longer act on it."""
+        """Take over what was changed outside the log: the value found counts as the original from here on, and the entries so far no longer act on it."""
         if (sheet, column) in self._settled:
             return
         self._settled.add((sheet, column))
@@ -229,27 +238,31 @@ class Book:
                 self._drop(key, GONE)
                 continue
             if len(now) != len(original.values):
-                self._drop(key, TYPED)
+                self._drop(key, TYPED)  # other snapshots: the original has no place in them
                 continue
-            due = self._play(key, self._acting(key))
+            acting = self._acting(key)
+            due = self._play(key, acting)
             if now == due:
                 continue
             other = {i for i, (a, b) in enumerate(zip(now, due)) if not same(a, b)}
             if not other:
                 continue
+            if not acting and all(map(same, now, original.values)):
+                original.typed.clear()  # the first original was typed back
+                self._mark(key)
+                continue
             first = self._play(key, [])
-            if all(i in other or same(due[i], first[i]) for i in range(len(due))):
-                self._drop(key, TYPED)  # nothing of what was applied is left
-            else:
-                original.typed.update({(self._last, i): now[i] for i in other})
-                self._dirty.add(ORIGINALS)
+            if acting and all(i in other or same(due[i], first[i]) for i in range(len(due))):
+                other = set(range(len(due)))  # nothing of what was applied is left
+            self._type(key, {i: now[i] for i in other})
 
     def _drop(self, key: Key, why: str) -> None:
         for entry in self._acting(key):
             del entry.names[key[2]]
             entry.dropped[key[2]] = why
             self._dirty.add(CELLS)
-        self._forget(key)
+        del self._originals[key]
+        self._mark(key)
 
     # ── what can be done ────────────────────────────────────────────────────
 
@@ -298,14 +311,17 @@ class Book:
         entry = Entry(self._last, function, kind, sheet, column, target, dict(parameters), time, actor, source, names={n: float(a) for n, a in amounts.items()})
         self.entries[entry.id] = entry
         self._dirty |= {LOG, CELLS}
-        for name in amounts:
-            if (sheet, column, name) not in self._originals:
-                self._keep((sheet, column, name), Original(self.value(sheet, column, name) or []))
+        new = [key for name in amounts if (key := (sheet, column, name)) not in self._originals]
+        for key in new:
+            self._originals[key] = Original(self.value(*key) or [])
+            self._mark(key)
         changed = self._compute(sheet, column, amounts)
         if not changed and not replaced:
             del self.entries[entry.id]
             self._last -= 1
             self._compute(sheet, column, amounts)
+            for key in new:
+                del self._originals[key]
             self._dirty = dirty
             return None, 0
         return entry.id, changed
@@ -347,18 +363,31 @@ class Book:
         return ids, self.remove(function, ids)
 
     def restore(self, sheet: str, column: str, values: Mapping[str, Any]) -> None:
-        """Put given values into cells and take every entry off them."""
+        """Put given values into cells and take every entry off them. A value other than the original counts as typed."""
         self.settle(sheet, column)
         for name, value in values.items():
-            for entry in self._acting((sheet, column, name)):
+            key = (sheet, column, name)
+            for entry in self._acting(key):
                 self._take_out(entry, [name])
-            self._forget((sheet, column, name))
-            self._write((sheet, column, name), [value])
+            if key in self._originals and not same(self._play(key, [])[0], value):
+                self._type(key, {0: value})
+            self._write(key, [value])
+
+    def take_back(self, sheet: str, column: str, name: str) -> int:
+        """Take back what was typed last over the original of a cell: the original of before counts again, and the entries of before act on it again."""
+        self.settle(sheet, column)
+        key = (sheet, column, name)
+        original = self._originals.get(key)
+        if original is None or not original.typed:
+            raise KeyError(f"No value was typed over the original of {name!r} in {' '.join(filter(None, [sheet, column]))}.")
+        self._originals[key] = original.before(max(after for after, _at in original.typed))
+        self._mark(key)
+        return self._compute(sheet, column, [name])
 
     # ── reads ───────────────────────────────────────────────────────────────
 
     def original(self, sheet: str, column: str, name: str) -> list[Any] | None:
-        """The original of a cell: its present values where nothing acts on it."""
+        """The original of a cell, with what was typed over it: its present values where nothing acts on it."""
         found = self._originals.get((sheet, column, name))
         return self.value(sheet, column, name) if found is None else self._play((sheet, column, name), [])
 
@@ -366,7 +395,32 @@ class Book:
         """The entries that act on one of these cells."""
         self.settle(sheet, column)
         wanted = set(names)
-        return [i for i, e in sorted(self.entries.items()) if (e.sheet, e.column) == (sheet, column) and wanted & set(e.names)]
+        return [i for i, e in sorted(self.entries.items()) if (e.sheet, e.column) == (sheet, column) and any(not self._over(e, n) for n in wanted & set(e.names))]
+
+    def _over(self, entry: Entry, name: str) -> bool:
+        """Whether the cell was typed over whole after the entry."""
+        return self._originals[(entry.sheet, entry.column, name)].whole(entry.id)
+
+    def typed(self, *, sheet: str | None = None, column: str | None = None) -> list[dict[str, Any]]:
+        """The cells with a typed value in place of an earlier original, each with both: what :meth:`take_back` would take back. ``hours``: the rows of a series."""
+        out = []
+        for pair in dict.fromkeys(k[:2] for k in self._originals if sheet in (None, k[0]) and column in (None, k[1])):
+            self.settle(*pair)
+            for key in [k for k in self._originals if k[:2] == pair and self._originals[k].typed]:
+                original = self._originals[key]
+                last = max(after for after, _at in original.typed)
+                out.append({"sheet": key[0], "column": key[1], "name": key[2], "series": is_series_sheet_name(key[0]), "hours": sum(after == last for after, _at in original.typed),
+                            "original": self._shown(key, self._played(original.before(last), key, [])), "value": self._shown(key, self._play(key, []))})
+        return out
+
+    @staticmethod
+    def _shown(key: Key, values: list[Any] | None) -> Any:
+        """The value of a cell, or the mean of a series."""
+        if not is_series_sheet_name(key[0]):
+            return values[0] if values else None
+        found = numbers(values or [])
+        found = found[~np.isnan(found)]
+        return float(found.mean()) if found.size else None
 
     @staticmethod
     def words(entry: Entry) -> str:
@@ -381,24 +435,23 @@ class Book:
 
     def _view(self, entry: Entry) -> dict[str, Any]:
         self.settle(entry.sheet, entry.column)
-        series, cells, hours = is_series_sheet_name(entry.sheet), [], {}
-
-        def shown(values: list[Any] | None) -> Any:
-            if not series:
-                return values[0] if values else None
-            found = numbers(values or [])
-            found = found[~np.isnan(found)]
-            return float(found.mean()) if found.size else None
-
+        cells, hours, earlier = [], {}, {}
         for name in entry.names:
-            cells.append({"name": name, "original": shown(self.original(entry.sheet, entry.column, name)), "value": shown(self.value(entry.sheet, entry.column, name))})
-            typed = {at for after, at in self._originals[(entry.sheet, entry.column, name)].typed if after >= entry.id}
+            key = (entry.sheet, entry.column, name)
+            original = self._originals[key]
+            typed = {at for after, at in original.typed if after >= entry.id}
+            if typed:
+                earlier[name] = self._shown(key, self._played(original.before(entry.id), key, []))
+            if self._over(entry, name):
+                continue
+            cells.append({"name": name, "original": self._shown(key, self.original(*key)), "value": self._shown(key, self.value(*key))})
             if typed:
                 hours[name] = len(typed)
         return {
             "id": entry.id, "function": entry.function, "kind": entry.kind, "sheet": entry.sheet, "column": entry.column, "target": entry.target,
-            "parameters": entry.parameters, "text": self.words(entry), "time": entry.time, "actor": entry.actor, "source": entry.source, "series": series, "cells": cells,
-            "typed": [n for n, why in entry.dropped.items() if why == TYPED], "gone": [n for n, why in entry.dropped.items() if why == GONE], "typedHours": hours,
+            "parameters": entry.parameters, "text": self.words(entry), "time": entry.time, "actor": entry.actor, "source": entry.source,
+            "series": is_series_sheet_name(entry.sheet), "cells": cells, "earlier": earlier,
+            "typed": [n for n in entry.names if self._over(entry, n)] + [n for n, why in entry.dropped.items() if why == TYPED], "gone": [n for n, why in entry.dropped.items() if why == GONE], "typedHours": hours,
         }
 
     # ── kept in the project ─────────────────────────────────────────────────
@@ -417,13 +470,21 @@ class Book:
             else:
                 entry.names[text(r.get("name"))] = number(r.get("amount"))
         stored = self._read(SERIES) or []
+        whole: list[tuple[int, Key, list[Any]]] = []
         for column in dict.fromkeys(c for r in stored for c in r if ":" in c):
-            sheet, name = column.split(":", 1)
+            head, _, rest = column.partition(":")
+            sheet, name = rest.split(":", 1) if head.isdigit() else (head, rest)
             values = [r.get(column) for r in stored]
             length = len(self.rows(sheet) or [])
             if all(v is None for v in values[length:]):
                 values = values[:length]
-            self._originals[(sheet, "", name)] = Original(values)
+            if head.isdigit():
+                whole.append((int(head), (sheet, "", name), values))
+            else:
+                self._originals[(sheet, "", name)] = Original(values)
+        for after, key, values in whole:
+            if key in self._originals and len(values) == len(self._originals[key].values):
+                self._originals[key].typed.update({(after, at): v for at, v in enumerate(values)})
         for r in self._read(ORIGINALS) or []:
             key = (text(r.get("sheet")), text(r.get("column")), text(r.get("name")))
             if r.get("at") is None or text(r.get("at")) == "":
@@ -453,9 +514,14 @@ class Book:
                     series += [{"snapshot": source[i].get(index) if i < len(source) else None} for i in range(len(series), len(o.values))]
                 for i, value in enumerate(o.values):
                     series[i][f"{sheet}:{name}"] = value
+                times = [after for after, _at in o.typed]
+                for whole in [a for a in dict.fromkeys(times) if times.count(a) == len(o.values)]:
+                    for i in range(len(o.values)):
+                        series[i][f"{whole}:{sheet}:{name}"] = o.typed[(whole, i)]
             else:
                 originals.append({"sheet": sheet, "column": column, "name": name, "original": o.values[0], "at": None, "after": None})
-            originals += [{"sheet": sheet, "column": column, "name": name, "original": v, "at": at, "after": after} for (after, at), v in sorted(o.typed.items(), key=lambda t: t[0])]
+            originals += [{"sheet": sheet, "column": column, "name": name, "original": v, "at": at, "after": after} for (after, at), v in sorted(o.typed.items(), key=lambda t: t[0])
+                          if not is_series_sheet_name(sheet) or f"{after}:{sheet}:{name}" not in series[0]]
         return {LOG: log, CELLS: cells, ORIGINALS: originals, SERIES: series}
 
     def changes(self) -> dict[str, list[Row]]:

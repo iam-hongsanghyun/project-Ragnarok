@@ -21,8 +21,9 @@ Algorithm:
     multiply: 1; add energy: MWh]; E energy of the series [MWh]; k number of values in the series [1]; dt length of a snapshot [h].
 
     replace: the entries of the same kind on the cell are taken out first, then the new one is put at the end. add: the earlier ones stay, so both act.
-    A value that is found changed was typed by hand, or written by a function that keeps no log, after the last entry m. It is the new original of the
-    cell and the entries up to m no longer act on it. Where only some hours of a series were changed, this holds for these hours:
+    The first original o is kept for good: no entry added, replaced or taken out changes or drops it. A value that is found changed was typed by hand, or
+    written by a function that keeps no log, after the last entry m. It counts as the original of the cell from then on and the entries up to m no longer act
+    on it. It stands over o, not in its place, so it can be taken back. Where only some hours of a series were changed, this holds for these hours:
 
     $$ v_t = (f_{e_n} \circ \dots \circ f_{e_{m+1}})(\text{typed}_t) $$
 

@@ -2053,8 +2053,11 @@ has the calculation). The journal answers *who changed what, when*; the log answ
   earlier one, so both act. The new entry has the present time, so it comes after every other entry of these cells.
 - A log belongs to a part: model, network, generation, renewables, storage, demand, policy. A tool that changes rows of several parts, as the Forge,
   makes one entry in each of their logs. Taking an entry out computes its cells again with the entries of all functions that remain.
-- A value that is found changed was typed, or written by a function that keeps no log. It is the new original of that cell, or of that hour of a series; the entries
-  before it no longer act there, and their line says so. Renaming an asset ends its entries (`gone`); the values stay.
+- The first original of a cell is kept for good: no entry added, replaced or taken out changes or drops it, so back to the original always works.
+- A value that is found changed was typed, or written by a function that keeps no log. It counts as the original of that cell, or of that hour of a series, from then on; the
+  entries before it no longer act there, and their line says so with the original of before (`earlier`). The first original stays below it: the list `typed` has every
+  such value, and taking one back brings the original of before and its entries back.
+- An original leaves only with its cell: when the asset is renamed or deleted (`gone`; the values stay), or when the series has another number of snapshots.
 - An operation is one journal entry, so undoing it takes back values and log together. It copies the project, as an import does.
 - Stored in four sheets of the project (`RAGNAROK_Log`, `LogCells`, `LogOriginals`, `LogSeries`, [project-file.md](./project-file.md) section 3), so it is exported and imported.
 
@@ -2063,8 +2066,9 @@ not a set, multiply, add or derive registers its effect in `app/log/kinds.py`. `
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/api/function-log?session_id&function&sheet&column` | The entries that act now, each with its cells: original and present value |
+| `GET` | `/api/function-log?session_id&function&sheet&column` | The entries that act now, each with its cells: original and present value; and `typed`, the values typed over an original |
 | `POST` | `/api/function-log/remove` `{sessionId, function, entry}` | Take one entry out |
+| `POST` | `/api/function-log/typed/remove` `{sessionId, function, sheet, column, name}` | Take back a value typed over an original |
 | `POST` | `/api/function-log/back` `{sessionId, function, entry}` | Take out every later entry of the function; without `entry`, all of them: back to the original |
 
 ### `app/events/events_bus.py` + `app/events/routes.py`

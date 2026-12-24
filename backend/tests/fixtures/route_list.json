@@ -358,6 +358,7 @@
   "POST /api/import/hdf5",
   "GET /api/function-log",
   "POST /api/function-log/remove",
+  "POST /api/function-log/typed/remove",
   "POST /api/function-log/back",
   "MOUNT /"
  ],
@@ -722,6 +723,7 @@
   "list_expansion_room",
   "get_function_log",
   "remove_log_entry",
-  "go_back_in_log"
+  "go_back_in_log",
+  "take_back_typed_value"
  ]
 }

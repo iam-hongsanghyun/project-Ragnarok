@@ -188,7 +188,7 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
     setApplied([]);
     if (seriesSheet) {
       getLog(temporal ? { sheet: seriesSheet } : { sheet: spec.target, column: spec.attribute })
-        .then((entries) => { if (live) setApplied(entries); }, () => { /* no model in the session yet: nothing is applied */ });
+        .then(({ entries }) => { if (live) setApplied(entries); }, () => { /* no model in the session yet: nothing is applied */ });
     }
     return () => { live = false; };
   }, [seriesSheet, temporal, spec.target, spec.attribute, applies, model]);

@@ -3,7 +3,7 @@
  * and the values are computed again from the original with the entries that remain. Each part folder shows this card with its own key.
  */
 import React from 'react';
-import { getLog, goBack, removeEntry, type LogChange, type LogEntry, type LogPart, type LogValue } from './api';
+import { getLog, goBack, removeEntry, takeBack, type LogChange, type LogEntry, type LogOf, type LogPart, type LogValue } from './api';
 import 'app/outages/outages.css';
 
 export interface PartLogProps {
@@ -19,15 +19,16 @@ export const when = (time: string) => (Number.isNaN(Date.parse(time)) ? time : n
 /** What no longer acts, in words. */
 export function notesOf(entry: LogEntry): string[] {
   const hours = Object.entries(entry.typedHours);
+  const before = (name: string) => (name in entry.earlier ? ` (original before: ${shown(entry.earlier[name])})` : '');
   return [
-    ...(entry.typed.length ? [`Changed since by hand or by another function; that value is the new original: ${entry.typed.join(', ')}`] : []),
+    ...(entry.typed.length ? [`Changed since by hand or by another function; that value counts as the original: ${entry.typed.map((name) => name + before(name)).join(', ')}`] : []),
     ...(hours.length ? [`Snapshots changed since, which keep their new value: ${hours.map(([name, n]) => `${name} (${n})`).join(', ')}`] : []),
     ...(entry.gone.length ? [`No longer in the model: ${entry.gone.join(', ')}`] : []),
   ];
 }
 
 export function PartLog({ part, title, onSessionSync, onSessionReload }: PartLogProps & { part: LogPart; title: string }) {
-  const [entries, setEntries] = React.useState<LogEntry[] | null>(null);
+  const [log, setLog] = React.useState<LogOf | null>(null);
   const [problem, setProblem] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const sync = React.useRef(onSessionSync);
@@ -35,9 +36,9 @@ export function PartLog({ part, title, onSessionSync, onSessionReload }: PartLog
 
   React.useEffect(() => {
     let live = true;
-    setEntries(null);
+    setLog(null);
     setProblem(null);
-    sync.current().then(() => getLog({ function: part })).then((next) => { if (live) setEntries(next); }, (e: Error) => { if (live) setProblem(e.message); });
+    sync.current().then(() => getLog({ function: part })).then((next) => { if (live) setLog(next); }, (e: Error) => { if (live) setProblem(e.message); });
     return () => { live = false; };
   }, [part]);
 
@@ -48,19 +49,20 @@ export function PartLog({ part, title, onSessionSync, onSessionReload }: PartLog
       await onSessionSync();
       const done = await send();
       await onSessionReload();
-      setEntries(done.entries);
+      setLog(done);
     } catch (e) { setProblem((e as Error).message); } finally { setBusy(false); }
   };
 
+  const entries = log?.entries;
   return (
     <section className="chain-section" data-part={part}>
       <div className="chain-row">
         <h4>{title}</h4>
         {!!entries?.length && <button type="button" className="ghost-button sm" disabled={busy} onClick={() => void change(() => goBack(part, null))}>Back to original</button>}
       </div>
-      <p className="chain-note">The values of the model are the original values with these entries applied in order. The same kind of operation on the same rows replaces its earlier entry.</p>
+      <p className="chain-note">The first original values are kept. The values of the model are the original values with these entries applied in order. The same kind of operation on the same rows replaces its earlier entry.</p>
       {problem && <p className="chain-error" role="alert">{problem}</p>}
-      {entries?.length === 0 && <p className="chain-note">Nothing is applied: the values are the original ones.</p>}
+      {entries?.length === 0 && <p className="chain-note">Nothing is applied.</p>}
       {!!entries?.length && (
         <table className="chain-table">
           <thead><tr><th>No.</th><th>Applied</th><th>When</th><th>Original, now</th><th /></tr></thead>
@@ -84,6 +86,25 @@ export function PartLog({ part, title, onSessionSync, onSessionReload }: PartLog
             ))}
           </tbody>
         </table>
+      )}
+      {!!log?.typed.length && (
+        <>
+          <h4>Typed over an original</h4>
+          <p className="chain-note">Changed by hand, or by a function that keeps no log. The value counts as the original from then on; the original of before is kept.</p>
+          <table className="chain-table">
+            <thead><tr><th>Value</th><th>Original before</th><th>Typed</th><th /></tr></thead>
+            <tbody>
+              {log.typed.map((cell) => (
+                <tr key={`${cell.sheet} ${cell.column} ${cell.name}`}>
+                  <td>{cell.column || cell.sheet} of {cell.name}{cell.series && <span className="chain-muted">, {cell.hours} snapshots, means</span>}</td>
+                  <td>{shown(cell.original)}</td>
+                  <td>{shown(cell.value)}</td>
+                  <td><button type="button" className="ghost-button sm" disabled={busy} title="The original of before counts again, with the entries of then" aria-label={`Take back ${cell.name}`} onClick={() => void change(() => takeBack(part, cell))}>Take back</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
       )}
     </section>
   );
