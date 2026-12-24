@@ -114,11 +114,11 @@ above it, and opens the one that was open last.
 
 | Part | Functions |
 |---|---|
-| Model | Build (step-by-step wizard on a map, snap to buses, merge a network), Editor (spreadsheets, cost curves), Time (snapshot window, temporal clustering, written samples), Files (open, save, import, export), Check |
-| Network | Reduction (cluster, slice), Line rating (seasonal), Security (power flow, N-1, SCLOPF), Expansion (iterative) |
-| Generation | Plants (composites, ramp limits, co-firing), Outages (relax maintenance), Retirement |
-| Renewables | Siting (sites, screening, profiles), Retirement |
-| Storage | Plants (composites, hydro inflow), Retirement |
+| Model | Build (step-by-step wizard on a map, snap to buses, merge a network), Editor (spreadsheets, cost curves), All composites (plants of every kind), Time (snapshot window, temporal clustering, written samples), Files (open, save, import, export), Check |
+| Network | Reduction (cluster, slice), Line rating (seasonal), Security (power flow, N-1, SCLOPF), Expansion (lines that may grow, iterative solve) |
+| Generation | Plants (composites, ramp limits, co-firing), Outages (relax maintenance), Retirement, Expansion |
+| Renewables | Siting (sites, screening, profiles), Retirement, Expansion |
+| Storage | Plants (composites, hydro inflow), Retirement, Expansion |
 | Demand | Forecast, Flexible (demand response, value of flexibility), EV, Power-to-X |
 | Market | Fuel, Rules, Companies, Reserves, Capacity, Contracts |
 | Policy | Carbon (price, SOx, NOx and dust), Limits (annual budgets), Support, Constraints (standard, advanced, Control Panel) |
@@ -128,7 +128,7 @@ above it, and opens the one that was open last.
 | Analysis | Reliability, Prices, Company, Bidding, Contracts, Climate risk |
 | Tools | Data (import), Forge (bulk changes of numbers), Master model |
 
-Retirement is one setting of the project, shown under each kind of plant. Composites is one view, opened from Generation, Storage or Demand.
+Retirement, Expansion and the composites stand under each part with the assets of that part only. **Model > All composites** shows every composite plant, also one from a file that has no type.
 A project or a link from before the menus followed the parts opens the same page at its new place.
 **Settings** holds the settings of the app itself: API keys, appearance, project defaults, limits and sessions.
 Every function is always in its menu. A tab module you install under **Plugins > External modules** appears in the part it names, otherwise under **Tools**.

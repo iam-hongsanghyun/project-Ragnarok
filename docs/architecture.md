@@ -963,17 +963,13 @@ see plain PyPSA components. RFNBO matching is one more `extra_functionality` fra
 (`backend/demand/p2x/rfnbo.py`, enabled by `options.rfnboConfig`), and the P2X results
 (`backend/demand/p2x/results.py`) are a read of a stored run, like the report perspectives.
 
-**Where plants sit.** The Composites view, opened from Generation / Plants, Storage / Plants and Demand / Power-to-X (`app/composites/CompositesView.tsx`, `PlaceForm.tsx`, `CompositeTable.tsx`) is
+**Where plants sit.** The composite builder: Model / All composites shows every plant; Generation / Plants, Storage / Plants and Demand / Power-to-X show their own kinds (`app/composites/CompositesView.tsx`, `PlaceForm.tsx`, `CompositeTable.tsx`) is
 presentation over `/api/build/plant*` (`backend/app/composites/`; generation, storage and demand register their plant types with it). A plant is a group of ordinary
 components that share a `plant` column plus one `RAGNAROK_PLANTS` registry row; add, edit (re-derive) and delete all return one
 *change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`app/composites/logic/plants.ts`, one undoable edit) and the session
 applies identically, so MCP (`backend/mcp/tools/app/composites.py`) and the UI share the code. The P2X chain in the picker is built by `demand/p2x/chains.py`. The gas + H2
-blend-share limit is one more `extra_functionality` fragment (`backend/generation/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
-the results (`app/composites/results.py`) are a read of a stored run grouped by plant id.
-
-**One calculation, many parts.** Composites, retirement and expansion each have one calculation in `backend/app/<name>/` that knows no part. A part
-registers what is its own (its plant types, or which assets it holds) in a `hooks.py` of its own folder, for example `backend/storage/retirement/hooks.py`, and its screen shows only
-that. `app/retirement_view/` and `app/expansion_view/` list the assets by part for the screens and MCP, so the calculation itself needs no session.
+blend-share limit is one more `extra_functionality` fragment (`backend/app/model/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
+the results (`backend/app/model/plants/results.py`) are a read of a stored run grouped by plant id.
 
 **Module ≠ plugin.** A plugin (§9) is a small extension — a panel, an importer, an
 analytics card — loaded through the plugin host. A module is something big: a whole

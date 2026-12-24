@@ -11,7 +11,7 @@ export const menu: FunctionMenu = {
   hint: 'CCGT, OCGT and other composite plants, ramp limits, gas + H2 co-firing',
   icon: lineIcon(<path d="M3.5 16V9l4 2.5V9l4 2.5V4h3l1 12ZM3 16h14" />),
   items: [
-    compositesItem('Composites'),
+    compositesItem('generation/plants/composites'),
     { id: 'ramp', label: 'Ramp-rate limits', render: (p) => <RampSection {...p} /> },
     { id: 'cofiring', label: 'Gas + H2 co-firing', render: (p) => <CofiringSection {...p} /> },
   ],

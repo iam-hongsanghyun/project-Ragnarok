@@ -6,7 +6,9 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { WorkbookModel } from 'app/types';
 import { fetchPlantTypes, type PlantType } from 'app/composites/api';
+import { CompositesTabs } from './CompositesTabs';
 import { CompositesView } from './CompositesView';
+import { COMPOSITES_TABS } from './menuItem';
 import { GenerationPlantsView } from 'generation/plants/GenerationPlantsView';
 import { StoragePlantsView } from 'storage/plants/StoragePlantsView';
 import { P2XPlantsView } from 'demand/p2x/P2XPlantsView';
@@ -65,6 +67,24 @@ describe('CompositesView', () => {
     await settle();
     expect(plants(mounted.container).sort()).toEqual(['battery_1', 'from_file', 'fuel_1', 'gas_1']);
     expect(fetchPlantTypes).not.toHaveBeenCalled();
+  });
+
+  it('opens on each of its tabs what the menu names, with the rules that belong there', async () => {
+    const shown: Record<string, unknown> = {};
+    for (const tab of COMPOSITES_TABS) {
+      const view = await mount(<CompositesTabs tab={tab} {...host} />);
+      await settle();
+      shown[tab] = [plants(view.container).sort(), Array.from(view.container.querySelectorAll('button')).some((b) => b.textContent === 'Rules')];
+      await view.unmount();
+    }
+    expect(shown).toEqual({
+      Composites: [['battery_1', 'from_file', 'fuel_1', 'gas_1'], true],
+      'generation/plants/composites': [['gas_1'], true],
+      'storage/plants/composites': [['battery_1'], false],
+      'demand/p2x/composites': [['fuel_1'], true],
+    });
+    mounted = await mount(<CompositesTabs tab="generation/plants" {...host} />);
+    expect(mounted.container.innerHTML).toBe('');
   });
 
   it('says why when the server refuses the part', async () => {

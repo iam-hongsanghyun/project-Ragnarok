@@ -20,11 +20,7 @@ import { useImportedFragments } from 'tools/data/useImportedFragments';
 import { MasterModelDialog } from 'tools/master/MasterModelDialog';
 import { useWorkingModelIssues } from 'model/check/useWorkingModelIssues';
 import { CompositeEditModal } from 'app/composites/CompositeEditModal';
-import { isCompositesTab } from 'app/composites/menuItem';
-import { CompositesView } from 'app/composites/CompositesView';
-import { CofiringRules } from 'generation/plants/CofiringRules';
-import { P2XRules } from 'demand/p2x/P2XRules';
-import { P2XRunResults } from 'demand/p2x/P2XRunResults';
+import { CompositesTabs } from 'app/composites/CompositesTabs';
 import { useComposites } from 'app/composites/useComposites';
 import { useProjectFiles } from 'model/files/project_file/useProjectFiles';
 import { useWorkbookFile } from 'model/files/project_file/useWorkbookFile';
@@ -74,10 +70,6 @@ import { useViews } from 'app/shell/useViews';
 import { WelcomeView } from 'app/shell/WelcomeView';
 
 
-
-// The Composites tab shows every composite, so it takes the rules and results of every part.
-const COMPOSITE_RULES = [CofiringRules, P2XRules];
-const COMPOSITE_RUN_RESULTS = [P2XRunResults];
 
 function AppInner() {
   const { showToast } = useToast();
@@ -569,18 +561,15 @@ function AppInner() {
             />
           )}
 
-          {isCompositesTab(tab) && (
-            <CompositesView
-              model={model}
-              discountRate={settings.discountRate}
-              currencySymbol={settings.currencySymbol}
-              onApplyPlantChange={handleApplyPlantChange}
-              focusPlantId={compositeFocus}
-              onFocusHandled={() => setCompositeFocus(null)}
-              rules={COMPOSITE_RULES}
-              runResults={COMPOSITE_RUN_RESULTS}
-            />
-          )}
+          <CompositesTabs
+            tab={tab}
+            model={model}
+            discountRate={settings.discountRate}
+            currencySymbol={settings.currencySymbol}
+            onApplyPlantChange={handleApplyPlantChange}
+            focusPlantId={compositeFocus}
+            onFocusHandled={() => setCompositeFocus(null)}
+          />
 
           {tab === 'ControlPanel' && <ControlPanelView />}
 

@@ -72,7 +72,7 @@ backend/
     composites/           the one composite builder: registry, build, edit, place, templates, results
     retirement/           the one retirement calculation; retirement_view/ lists the units of each part for the screens and the MCP tool
     outages/              the one outage and maintenance calculation: rates, sampler, placement, schedule
-    expansion/            the one calculation of limits on what may be built; expansion_view/ lists the room of each part for the screens and the MCP tool
+    expansion/            the one calculation of limits on what may be built
     finance/              list of the finance formulas and their references
     discounting/          present value, annuity, loan, rate of return
     selectors/  units/    choose rows by a rule; fuel units
@@ -81,6 +81,7 @@ backend/
   model/                  only what a run needs
     editor/piecewise/     piecewise and quadratic cost and efficiency curves
     build/                snap to buses, conversion templates, merge of two networks
+    composites/           Model / All composites: the composite builder without a filter (screen only)
     time/                 snapshots, time units, weightings, samples, temporal clustering
     files/                project_file/ (open, save, template, examples), pypsa_io/ (PyPSA, MATPOWER, pandapower)
     check/                model check, repairs, topology analysis
@@ -202,6 +203,8 @@ Functions without an old view or section of their own, and what they show:
 
 | Function | Shows |
 |---|---|
+| Model / All composites | every composite plant, whichever part it belongs to |
+| Generation, Renewables, Storage / Expansion | the assets that may grow, the room left and the limits (new with item 6); Network / Expansion has the same beside the iterative solve |
 | Model / Files | the file toolbar, which the Editor also keeps |
 | Model / Check | Clean placeholder bounds. The findings stay where they were: Tools / Data and Forge, and Validation in Analytics |
 | Generation / Outages | Relax maintenance, before in the Solver section |
@@ -210,9 +213,8 @@ Functions without an old view or section of their own, and what they show:
 | Run / Queue | the queue, before a tab of History, and the solver settings |
 | Tools / Master model | opens the dialog; the button in the top bar stays |
 
-Still open: the `menu.tsx` of Generation, Renewables and Storage / Expansion is written but not in `registry.ts`, so the menu does not show it. Composites shows
-every type under each part: `App.tsx` draws `CompositesView` without `part`, and the filtered views `GenerationPlantsView`, `StoragePlantsView` and `P2XPlantsView` are used only by a test.
-Outages of lines, storage and renewables come with item 8.
+A function of several parts opens the screen of the part it is under: Plants, Retirement and Expansion show that part's assets only. Model / All composites is the composite builder without
+a filter; a plant from a file has no type and is shown only there. Outages of lines, storage and renewables have no entry yet: their screens come with item 8.
 
 ### Views
 
@@ -221,7 +223,7 @@ Outages of lines, storage and renewables come with item 8.
 | `Data` | Model | Tools / Data |
 | `Build` | Model | Model / Build |
 | `Model` | Model | Model / Editor |
-| `Composites` | Model | Generation / Plants, Storage / Plants, Demand / Power-to-X; the same view under three tab ids, not filtered yet |
+| `Composites` | Model | Model / All composites; Generation / Plants, Storage / Plants and Demand / Power-to-X show their own plant types under tab ids of their own |
 | `Forge` | Model | Tools / Forge keeps Round, Adjust values and Capacity target; the other 15 tools are below |
 | `Market` (Market & Policy) | Setup | ended as a view; the id opens the section that was open, else Market / Fuel |
 | `ControlPanel` | Setup | Policy / Constraints |
@@ -286,7 +288,7 @@ Settings, Market & Policy and Post-analysis were one component cut three ways by
 | `pollutants` | SOx, NOx and dust | Policy | Policy / Carbon |
 | `annualBudgets` | Annual budgets | Policy | Policy / Limits |
 | `constraints` | Standard Constraints | Policy | Policy / Constraints |
-| `constraintsAdvanced` | Advanced Constraints | Policy | Policy / Constraints; its carrier growth table is still in it and goes to the Expansion folders with item 6 |
+| `constraintsAdvanced` | Advanced Constraints | Policy | Policy / Constraints; its carrier growth table is also in the Expansion functions, for the carriers of the part |
 | `fuelContracts` | Fuel contracts | Market | Market / Fuel |
 | `assetSwap` | Asset swap (repowering) | Market | Analysis / Company |
 | `ess` | ESS business case | Market | Analysis / Company |
@@ -332,14 +334,13 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
   - Two request bodies share their class name with another one (`PlanRequest`, `ClusterRequest`), so FastAPI writes the path of their file into the model name in
     `/openapi.json`. That name follows the file; addresses and fields do not change, and nothing in the repository reads the name.
 - [ ] **4. The bulk move.** One script, all `move` and `merge` rows, all import lines, in one commit. Nothing else may be open at the same time. *Beside: nothing.*
-- [x] **5. One composite builder** ([4.1](#41-composite-plants)). The parts register their types. *Beside: 6, 7, 9, 10.*
-- [x] **6. One expansion calculation** ([4.2](#42-expansion-limits)). Left for the menu: a line in `registry.ts` for Generation, Renewables and Storage / Expansion; then the growth table can leave Policy /
-  Constraints and the limits card Structure / Stages.
+- [x] **5. One composite builder** ([4.1](#41-composite-plants)). The parts register their types; what the menu must open is there. *Beside: 6, 7, 9, 10.*
+- [ ] **6. One expansion calculation** ([4.2](#42-expansion-limits)). *Beside: 5, 8, 10. Not 7: both cut `project_finance/assets.py`.*
 - [x] **7. One retirement calculation** ([4.3](#43-retirement)). `fom_cost` is money per year everywhere (the user's word). Generation, Renewables and Storage / Retirement open the three screens.
 - [ ] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). *Beside: 5, 6, 7, 10.*
 - [x] **9. Limits over a period** ([4.5](#45-limits-over-a-period)). *Beside: 5, 8, 10.*
 - [x] **10. The screen: menu from the parts, `SettingsView` cut** ([section 3](#3-the-menu-bar)).
-- [ ] **11. Cut the imports from `app/` into the parts**, server 32 and screen 66 (counted before items 5 to 10) ([below](#imports-that-point-the-wrong-way)); then a test that forbids both. *Last; most disappear with 5 to 8.*
+- [ ] **11. Cut the imports from `app/` into the parts**, server 38 and screen 66 ([below](#imports-that-point-the-wrong-way)); then a test that forbids both. *Last; most disappear with 5 to 8.*
 - [ ] **12. Rewrite the guides**: `module-map.md`, `module.md`, `plugin.md`, `mcp-coverage.md`, the agent files. *Beside: 11.*
 
 ### 4.1 Composite plants
@@ -379,12 +380,9 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 
 - **True differences, to be kept**: flow in a year, stock over all later years and growth per period are three rules. A full market limit makes a project wait; a limit in the solve can
   make the run infeasible. `max_mw` frees the place of a retired plant for a project, but not for a line. Links count by output in the totals and by input in `p_nom_max`.
-- **The one calculation**, `app/expansion/`: `building.py` (`mw_left`, `room`, `used_in`, the queue), `lines.py` (`line_added`), `total_limits.py`, and `rules.py` with the three rules by name:
-  `begins_in_year`, `stands_in_later_years`, `growth_in_period`. The table above names the places of before.
-- **Fixed plus variable MW** was written five times (`constraint_dsl.py` too). It is once in `app/utils/capacity.py`, not in `app/expansion/`: the constraints of a run call it, and through
-  `app/expansion/` they would import the market. What the copies did differently (a blank size, weights, no variable) is an argument.
-- **Each part registers** (`parts.py`, `backend/<part>/expansion/hooks.py`): which assets are its own, the size column, the factor to electric output. `app/expansion_view/` lists the room by
-  part for the screens and `list_expansion_room`.
+- **The one calculation**, `app/expansion/`: `mw_left(project)`, `room(project, year)`, `line_added`, `used_in(year)`, and one expression "fixed plus variable MW" (written four times today:
+  `custom_constraints.py` 161-196, `native_routing.py` 273-274, `siting/hooks.py` 67-72, `capacity_market/market.py` 128-141).
+- **Each part registers**: which assets are its own, the MW column, the factor to electric output.
 - The market simulation already calls the real queue from its solver, so that pair is not a copy.
 
 ### 4.3 Retirement
@@ -482,11 +480,13 @@ Counted on the finished table, as import lines, without `main.py`, tests, script
 | From | Into | Lines | Files |
 |---|---|---:|---:|
 | `run/engine` | another part, or `run/queue` (1) | 0 (was 17) | 0 (was 9) |
-| `app` | a part, `run/scenarios` and `run/queue` included; counted again after items 5, 6, 7 and 9 | 32 (was 39) | 18 |
+| `app` | a part, `run/scenarios` and `run/queue` included | 25 | 14 |
+| `app` | a part, in files that are split first (`plants/catalog.py`, `results.py`, `routes.py`) | 14 | 3 |
 | `app` | `run/engine` | 14 | 9 |
 | screen `app` | a part | 66 | 27 |
 
-Not in the 32 lines: `app/run_store.py`, which only forwards, and `app/studies/adequacy`, which item 8 cuts.
+A split file is counted once, at its first target. So the 14 lines include some that belong to the generation, storage or demand piece and are then correct,
+and imports of the pieces that go to `app/` from a file whose first target is a part (`project_finance/assets.py`, `thermal.py`, `cofiring.py`, `outage_mc.py`, `convergence.py`) are not in the count.
 `run/engine` may import `app` (50 lines today). The other direction (14) makes a circle; most are the PyPSA schema and the cost-basis update of old projects, read inside functions.
 
 **From the engine into a part**
@@ -500,10 +500,7 @@ the piece belongs to the engine and moved there. `tests/test_engine_imports_no_p
 |---|---|---|
 | `app/server/routes.py` | queue, stored runs, plugins (3) | each registers its line of the health report |
 | `app/session/sqlite_store.py`, `app/project_settings/dates.py`, `limits.py` | `run/scenarios/run_settings` (3) | the run settings register their sheet with the store |
-| `app/composites/routes.py` | 1, stored runs | the caller hands over the opened run |
-| `app/expansion/building.py`, `edit.py`, `lines.py`, `parts.py`, `routes.py`, `total_limits.py`, `view.py` | 12, into `policy/support`, `market/companies`, `structure/stages` | the limits are tables of the market simulation. Reading rows and names of a sheet (`rows_of`, `Cells`, `name_of`) is general and can move to `app/exchange`; what is left needs a decision: register it, or keep these files in `market` |
-| `app/expansion_view/listing.py`, `routes.py` | 5, the same places | with `app/expansion` |
-| `app/retirement_view/routes.py` | 1, `run/scenarios/run_settings` | with the store and the settings, above |
+| `app/expansion/edit.py`, `view.py`, `routes.py`, `total_limits.py` | 9, into `policy/support`, `market/companies`, `structure/stages` | with item 6 |
 | `app/finance/formulas.py` | 1, a type | pass the values |
 | `app/outages/maintenance.py`, `units.py` | 6, chain settings and hydro | with item 8: arguments in place of the chain's `Settings` |
 | `app/run_store.py` | 1, stored runs | stays: it exists only to forward an old address |

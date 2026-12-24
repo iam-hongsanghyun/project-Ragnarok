@@ -49,8 +49,14 @@ describe('the 46 old sections', () => {
 });
 
 describe('the old tabs', () => {
+  it('are 18, and two older names', () => {
+    const old = ['Data', 'Build', 'Model', 'Composites', 'Forge', 'Market', 'ControlPanel', 'Chain', 'MarketSim', 'Analytics', 'PostAnalysis', 'Reporting', 'History', 'PhysicalRisk', 'Siting', 'Training', 'Plugins', 'Settings'];
+    expect(old).toHaveLength(18);
+    expect([...old, 'P2X', 'Screening'].filter((t) => !NAVIGABLE_TABS.includes(t) || !isKnownTab(savedPlace(t).tab))).toEqual([]);
+  });
+
   it.each([
-    ['Data', 'tools/data'], ['Build', 'model/build'], ['Model', 'model/editor'], ['Composites', 'generation/plants'], ['Forge', 'tools/forge'],
+    ['Data', 'tools/data'], ['Build', 'model/build'], ['Model', 'model/editor'], ['Composites', 'model/composites'], ['Forge', 'tools/forge'],
     ['Market', 'market/fuel'], ['ControlPanel', 'policy/constraints'], ['Chain', 'structure/stages'], ['MarketSim', 'structure/stages'],
     ['Analytics', 'results/analytics'], ['PostAnalysis', 'analysis/company'], ['Reporting', 'results/reporting'], ['History', 'results/history'],
     ['PhysicalRisk', 'analysis/climate_risk'], ['Siting', 'renewables/siting'], ['Training', 'training'], ['Plugins', 'plugins'], ['Settings', 'settings'],
@@ -95,6 +101,6 @@ it('a menu entry opens the item that was open last, and one of the present tabs 
   keep('ui:menu:generation/plants', 'ramp');
   expect(placeOfFunction('generation/plants')?.tab).toBe('generation/plants');
   keep('ui:menu:generation/plants', 'gone');
-  expect(placeOfFunction('generation/plants')?.tab).toBe('Composites');
+  expect(placeOfFunction('generation/plants')?.tab).toBe('generation/plants/composites');
   for (const f of FUNCTIONS.filter((x) => x.items.length > 0)) expect(savedPlace(placeOfFunction(f.id)!.tab).tab).toBe(placeOfFunction(f.id)!.tab);
 });

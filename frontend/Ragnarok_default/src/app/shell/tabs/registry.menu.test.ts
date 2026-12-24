@@ -47,8 +47,8 @@ describe('the folders and the menu', () => {
     for (const f of FUNCTIONS) for (const i of f.items) places.set(i.id, [...(places.get(i.id) ?? []), f.id]);
     const shared = Object.fromEntries(Array.from(places).filter(([, at]) => at.length > 1));
     expect(shared).toEqual({ retirement: ['generation/retirement', 'renewables/retirement', 'storage/retirement'] });
-    // The composites are one view that opens under three tabs, so that the menu says from which part it was opened.
-    expect(COMPOSITES_TABS.map((t) => functionOfTab(t)?.id)).toEqual(['generation/plants', 'storage/plants', 'demand/p2x']);
+    // The composites of every kind, and those of each part.
+    expect(COMPOSITES_TABS.map((t) => functionOfTab(t)?.id)).toEqual(['model/composites', 'generation/plants', 'storage/plants', 'demand/p2x']);
     // A tab opens one function, and no two functions keep their open item under one key.
     const tabs = FUNCTIONS.flatMap(tabsOf);
     expect(new Set(tabs).size).toBe(tabs.length);

@@ -8,6 +8,7 @@ import { usePersistedState } from 'app/hooks/usePersistedState';
 import { rowsOf, type OnEdit } from 'market/rules/market_rules/ruleEdits';
 import { CarrierGrowthEditor } from 'policy/constraints/sections/Constraints/CarrierGrowthEditor';
 import { MARKET_SETTINGS_KEY, type MarketSettings } from 'structure/stages/market_clock/api';
+import { saving } from 'structure/stages/market_clock/saving';
 import 'structure/stages/market_clock/market-sim.css';
 import { CapacityLimitsCard, LIMITS } from '../CapacityLimitsCard';
 import { getExpansionRoom, type ExpansionPartId, type ExpansionRoom } from '../api';
@@ -40,7 +41,6 @@ export function PartExpansion({ part, title, owns, model, pathwayConfig, onUpdat
   const [settings] = usePersistedState<MarketSettings>(MARKET_SETTINGS_KEY, {});
   const [room, setRoom] = React.useState<ExpansionRoom | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const saving = React.useRef<Promise<unknown>>(Promise.resolve());
   const saved = React.useCallback(() => saving.current, []);
   const edit: OnEdit = (sheet, ops) => { const sent = market.onEdit(sheet, ops); saving.current = Promise.all([saving.current, sent]); return sent; };
   const year = settings.fromYear ?? null;

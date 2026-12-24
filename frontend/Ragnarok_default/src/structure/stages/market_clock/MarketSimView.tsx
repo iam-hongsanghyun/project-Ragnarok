@@ -16,6 +16,7 @@ import type { OnEdit } from 'market/rules/market_rules/ruleEdits';
 import { ChainValues } from './ChainValues';
 import { CheckResult, Remarks } from './RunNotes';
 import { RunList } from './RunList';
+import { saving } from './saving';
 import { RunDays, RunSettings } from './Settings';
 import { StageTiming } from './StageTiming';
 import './market-sim.css';
@@ -34,9 +35,6 @@ export interface MarketSimViewProps {
   /** Opens a function of the menu: where the cards about rules, companies, contracts and policies are. */
   onOpenFunction: (id: MarketHome | 'structure/stages') => void;
 }
-
-/** Edits still on their way: a check or a run reads the session, so it waits for them, also for one made on the page of another part. */
-const saving: { current: Promise<unknown> } = { current: Promise.resolve() };
 
 /** With `home`, only the cards of that function of Market or Policy, on the same project settings and runs. */
 export function MarketSimView({ model, onEdit, pollSeconds, onOpenChain, onOpenFunction, home }: MarketSimViewProps & { home?: MarketHome }) {

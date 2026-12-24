@@ -79,11 +79,11 @@ describe('sections and items', () => {
   });
 
   it('are listed on the page of a function, whole views too, and the open one is marked', async () => {
-    keep('ui:app:tab', 'Composites');
+    keep('ui:app:tab', 'generation/plants/composites');
     await show(<Page />);
     const open = () => document.querySelector('[data-settings-section][aria-current="page"]')?.getAttribute('data-settings-section');
-    expect(Array.from(document.querySelectorAll('[data-settings-section]')).map((b) => b.getAttribute('data-settings-section'))).toEqual(['Composites', 'ramp', 'cofiring']);
-    expect([open(), document.querySelector('output')?.textContent]).toEqual(['Composites', 'Composites']);
+    expect(Array.from(document.querySelectorAll('[data-settings-section]')).map((b) => b.getAttribute('data-settings-section'))).toEqual(['generation/plants/composites', 'ramp', 'cofiring']);
+    expect([open(), document.querySelector('output')?.textContent]).toEqual(['generation/plants/composites', 'generation/plants/composites']);
     await act(async () => views.setTab('Analytics')); // one whole view: no list around it
     expect(document.querySelector('[data-settings-section]')).toBeNull();
     expect(document.querySelector('output')?.textContent).toBe('Analytics');
