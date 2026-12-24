@@ -16,9 +16,9 @@ from numpy.testing import assert_allclose
 from backend.app import main
 from backend.app.session import session_store
 from backend.results.history import run_store
-from backend.app.model.plants import catalog
+from backend.app.composites import catalog
 from backend.app.composites import registry
-from backend.app.model.plants.results import plant_results
+from backend.app.composites.results import plant_results
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.app import composites as plants_tools

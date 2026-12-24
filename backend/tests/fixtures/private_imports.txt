@@ -11,8 +11,6 @@ app/main <- run.queue.queue._load_queue_from_disk
 app/main <- run.queue.queue._queue_pump
 app/main <- run.queue.queue._run_queue
 app/main <- run.queue.queue._watch_orphan
-app/model <- demand.p2x.results._Run
-app/model <- demand.p2x.results._f
 app/server <- run.queue.queue._PUMP_HEARTBEAT
 app/server <- run.queue.queue._run_queue
 demand/flexible <- results.analytics.stored_run.stored_run._bundle

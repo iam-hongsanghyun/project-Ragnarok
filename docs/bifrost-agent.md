@@ -457,7 +457,7 @@ Recipes:
 | `get_plant_results` | R | Results of a stored run grouped by plant id (server-side groupby): per plant the generation, capacity factor, full-load hours, starts (solv… |
 | `list_composite_templates` | R | List the saved composite templates (RAGNAROK_CompositeTemplates): name, plant type and the stored spec of each |
 | `list_conversions` | R | The sector-coupling conversion templates (CCGT, OCGT, CHP, electrolyser, fuel cell, heat pump, resistive heater, gas boiler, methanation) w… |
-| `list_plant_types` | R | List the plant types add_plant accepts (CCGT, OCGT gas turbine, BESS battery, generator, gas + hydrogen co-firing, P2X, hydro cascade) with… |
+| `list_plant_types` | R | List the plant types add_plant accepts (CCGT, OCGT gas turbine, BESS battery, pumped hydro, generator, gas + hydrogen co-firing, P2X, hydro… |
 | `list_plants` | R | List of the power plants in the working model (which plants are in it): one card each with plantId, type (ccgt, ocgt, bess, generator, cofi… |
 | `place_composite` | W+confirm | Place a composite (CCGT, OCGT, BESS, co-firing plant, P2X chain |
 | `remove_plant` | W+confirm | Remove a CCGT / OCGT / BESS battery / co-firing plant or hydro cascade |

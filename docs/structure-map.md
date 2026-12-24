@@ -14,14 +14,14 @@ The plan for the new folder structure agreed on 2026-12-24. **Nothing has moved 
 
 | | move | split | merge | stay | files |
 |---|---:|---:|---:|---:|---:|
-| `backend/app` | 575 | 9 | 6 | 5 | 595 |
+| `backend/app` | 574 | 10 | 6 | 5 | 595 |
 | `backend/pypsa` | 85 | 1 | 1 | 0 | 87 |
 | `backend/mcp` | 49 | 0 | 0 | 34 | 83 |
 | `backend/tests` | 356 | 0 | 0 | 70 | 426 |
-| `frontend/Ragnarok_default/src` | 756 | 1 | 0 | 5 | 762 |
-| **Total** | **1,821** | **11** | **7** | **114** | **1,953** |
+| `frontend/Ragnarok_default/src` | 755 | 2 | 0 | 5 | 762 |
+| **Total** | **1,819** | **13** | **7** | **114** | **1,953** |
 
-The 11 split files become 30 targets. Two targets are never the same, not even when capitals are ignored (Windows).
+The 13 split files become 35 targets. Two targets are never the same, not even when capitals are ignored (Windows).
 `backend/tests/test_structure_map.py` checks both: a file that is added, renamed or removed needs its row in the same commit.
 
 Contents:
@@ -99,7 +99,7 @@ backend/
     siting/               potential, best mix, screening, attach to buses
     outages/  retirement/  expansion/            NEW, as in generation
   storage/
-    plants/               BESS; pumped hydro is NEW (no such plant type exists)
+    plants/               BESS, pumped hydro
     outages/  retirement/  expansion/            NEW, as in generation
   demand/
     forecast/             growth and driver forecast
@@ -331,32 +331,37 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
   - Two request bodies share their class name with another one (`PlanRequest`, `ClusterRequest`), so FastAPI writes the path of their file into the model name in
     `/openapi.json`. That name follows the file; addresses and fields do not change, and nothing in the repository reads the name.
 - [ ] **4. The bulk move.** One script, all `move` and `merge` rows, all import lines, in one commit. Nothing else may be open at the same time. *Beside: nothing.*
-- [ ] **5. One composite builder** ([4.1](#41-composite-plants)). *Beside: 6, 7, 9, 10.*
+- [x] **5. One composite builder** ([4.1](#41-composite-plants)). The parts register their types; what the menu must open is there. *Beside: 6, 7, 9, 10.*
 - [ ] **6. One expansion calculation** ([4.2](#42-expansion-limits)). *Beside: 5, 8, 10. Not 7: both cut `project_finance/assets.py`.*
 - [x] **7. One retirement calculation** ([4.3](#43-retirement)). `fom_cost` is money per year everywhere (the user's word). Generation, Renewables and Storage / Retirement open the three screens.
 - [ ] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). *Beside: 5, 6, 7, 10.*
 - [ ] **9. Limits over a period** ([4.5](#45-limits-over-a-period)). *Beside: 5, 8, 10.*
 - [x] **10. The screen: menu from the parts, `SettingsView` cut** ([section 3](#3-the-menu-bar)).
-- [ ] **11. Cut the imports from `app/` into the parts**, server 39 and screen 66 ([below](#imports-that-point-the-wrong-way)); then a test that forbids both. *Last; most disappear with 5 to 8.*
+- [ ] **11. Cut the imports from `app/` into the parts**, server 38 and screen 66 ([below](#imports-that-point-the-wrong-way)); then a test that forbids both. *Last; most disappear with 5 to 8.*
 - [ ] **12. Rewrite the guides**: `module-map.md`, `module.md`, `plugin.md`, `mcp-coverage.md`, the agent files. *Beside: 11.*
 
 ### 4.1 Composite plants
 
-One builder exists already and is used by all types; it is mixed with what single types know. This is the easiest of the four.
+**Done on 2026-12-24.** The builder is one code in `backend/app/composites/`; it knows no type. Each part registers its types, and the view, the API and MCP show those of one part or all.
 
-| | Where today |
-|---|---|
-| Common | `plants/registry.py` (all); `catalog.py`: `build_plant` 392, `edit_plant` 487, `sync_composites` 600, `place_plants` 633, templates 709-756; `thermal.py`: `num` 49, `opt` 57, `default_ac_bus` 62, `_size` 282, `_cost` 287; `results.py`: `plant_results` 357 and the common part of `_plant`; `routes.py` |
-| Generation | generator, `thermal.py`, `cofiring.py`, `configurations*.py`, `partload.py`, `startcosts.py`, `hydro*.py`; every hook in `plants/hooks.py` |
-| Storage | the BESS only: `catalog.py` 201-213 and 296-345, a branch in `results.py`. **Pumped hydro does not exist** as a plant type; the hydro cascade has no pump. It is new work |
-| Demand | P2X: `catalog.py` 226-239 and 348-386, `p2x/*`, with a second register of its own (`RAGNAROK_P2X`) |
+| Part | Registers (in its `hooks.py`) | Where |
+|---|---|---|
+| Generation | `generator`, `ccgt`, `ocgt`, `cofiring_simple`, `cofiring_network`, `hydro_cascade` | `backend/generation/plants/catalog.py`, results in `results.py` |
+| Storage | `bess`, `pumped_hydro` | `backend/storage/plants/bess.py`, `pumped_hydro.py`, `results.py` |
+| Demand | `p2x` | `backend/demand/p2x/plant_type.py`, `plant_results.py` |
 
-- **The one calculation**, `app/composites/`: name, tag and register rows; build, edit, delete, place, detach; templates; energy and cost of a component.
-- **Each type registers**: its fields, its build function, what to do on an edit, extra series, its results, its note on detach.
-- **To remove first**: knowledge of types inside the common code: `registry.py` 233-236 and 277-279 (hydro), 34, 54, 204, 217 (P2X); `catalog.py` 418-423, 441-452, 504-510, 695-700;
-  `results.py` 221 and 248-353. `technologies.py` reads `p2x/technologies.py` (line 26).
-- **Not the same calculation**: `forge/conversions.py` also builds a gas plant with its fuel bus. It uses the fixed efficiency and price of its template and puts the plain
-  cost on the link; `thermal.py` 345-358 scales cost and size by the efficiency. The same CCGT gets different numbers. Merging them changes what a user gets; it must be decided, not done in passing.
+- **The register** is `app/composites/types.py`. A `PlantType` states its fields, its build function, what to do on an edit, the time series and sheets of its own, its note on detach and its results.
+  A type of the same id twice is an error. Without any part the builder still imports, lists no type, and still shows and deletes the plants of a model.
+- **What the types share**: `fields.py` (fields, bus, size, cost), `registry.py` (name, tag, register rows), `registry_rows.py`, `stored_run.py` (reading a stored run), `results.py` (energy and cost of a component).
+- **`part`** is an optional input of `GET /api/build/plant/types`, `/plants`, `/plant/templates`, `/plant/results/{run}`, `POST /api/build/plant` and `/plant/place`, and of the MCP tools
+  `list_plant_types`, `list_plants`, `list_composite_templates`, `get_plant_results`, `add_plant`, `place_composite`. Without it they answer for every part. An unknown part is refused with the list of parts.
+- **Screen**: `CompositesView` takes `part`. `GenerationPlantsView`, `StoragePlantsView` and `P2XPlantsView` mount it from `generation/plants`, `storage/plants` and `demand/p2x`; the menu (item 10) has to point at them.
+  The tab id `Composites` still opens every type: old projects and the map open any plant there, and a plant from a file has no type, so it is shown only there.
+- **Pumped hydro is new** and has no default value: every number is an input, and one that is missing is refused by name. It is closed-loop (no natural inflow).
+- **One basis, decided by the user on 2026-12-24: MW of electricity.** `backend/model/build/conversions.py` (Build > Links, `add_conversion`) counted a gas plant per MW of fuel. Its CCGT and OCGT now come from
+  this builder with the numbers of its templates; its CHP, for which there is no plant type, stays a plain Link with the same basis. Only new builds follow it; rows in a saved project or template are not rewritten.
+  Its hydrogen fuel cell also makes electricity but still counts per MW of hydrogen: not part of the decision.
+- **Still in the screen's builder**: `app/composites` reads the technology data of P2X through `demand/p2x/api` (`CompositeForm.tsx`, types in `api.ts`); it goes with item 11.
 
 ### 4.2 Expansion limits
 
@@ -491,7 +496,6 @@ the piece belongs to the engine and moved there. `tests/test_engine_imports_no_p
 | `app/session/sqlite_store.py`, `app/project_settings/dates.py`, `limits.py` | `run/scenarios/run_settings` (3) | the run settings register their sheet with the store |
 | `app/expansion/edit.py`, `view.py`, `routes.py`, `total_limits.py` | 9, into `policy/support`, `market/companies`, `structure/stages` | with item 6 |
 | `app/finance/formulas.py` | 1, a type | pass the values |
-| `app/composites/technologies.py` | 1, P2X | with item 5 |
 | `app/outages/maintenance.py`, `units.py` | 6, chain settings and hydro | with item 8: arguments in place of the chain's `Settings` |
 | `app/run_store.py` | 1, stored runs | stays: it exists only to forward an old address |
 

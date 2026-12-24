@@ -53,7 +53,7 @@ def _names(client: TestClient, sheet: str, sid: str = SID) -> set[str]:
 
 def test_types_technologies_and_defaults(client: TestClient) -> None:
     types = client.get("/api/build/plant/types").json()["types"]
-    assert [t["id"] for t in types] == ["generator", "bess", "ccgt", "ocgt", "cofiring_simple", "cofiring_network", "p2x", "hydro_cascade"]
+    assert [t["id"] for t in types] == ["generator", "bess", "pumped_hydro", "ccgt", "ocgt", "cofiring_simple", "cofiring_network", "p2x", "hydro_cascade"]
     ccgt = next(t for t in types if t["id"] == "ccgt")
     keys = {f["key"]: f for f in ccgt["fields"]}
     assert {"bus", "pNom", "extendable", "committable"} <= set(keys) and keys["params"]["advanced"] is True

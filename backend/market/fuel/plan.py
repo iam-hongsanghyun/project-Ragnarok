@@ -65,7 +65,7 @@ from .inputs import (
     stochastic_price_changes,
 )
 
-#: Bus carriers that mean electricity (mirrors ``backend/app/model/plants/thermal._AC``).
+#: Bus carriers that mean electricity (mirrors ``backend/generation/plants/thermal._AC``).
 ELECTRIC_BUS_CARRIERS = frozenset({"", "ac", "dc", "electricity", "elec", "power"})
 GENERATOR, LINK = "Generator", "Link"
 #: Roles of a unit.

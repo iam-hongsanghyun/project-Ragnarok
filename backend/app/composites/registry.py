@@ -26,21 +26,18 @@ from collections import defaultdict
 from typing import Any
 
 from ..session import fragment_merge
+from . import types
+from .types import PlantError
 
 Row = dict[str, Any]
 Model = dict[str, list[Row]]
 
 REGISTRY_SHEET = "RAGNAROK_PLANTS"
-P2X_SHEET = "RAGNAROK_P2X"
 PLANT_COLUMN = "plant"
 BUS_COLUMNS = ("bus", "bus0", "bus1", "bus2", "bus3", "bus4", "bus5")
 _NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
 _NAME_SHEETS = ("buses", "generators", "loads", "links", "processes", "stores", "storage_units", "lines", "transformers")
 _NOT_COMPONENTS = {"snapshots", "network"}
-
-
-class PlantError(ValueError):
-    """A bad plant request (unknown plant, name clash, no registry to edit from)."""
 
 
 def component_sheets(model: Model) -> list[str]:
@@ -51,7 +48,7 @@ def component_sheets(model: Model) -> list[str]:
 def taken_names(model: Model) -> set[str]:
     """Names a new component or plant id must not reuse."""
     out: set[str] = set()
-    for sheet in (*_NAME_SHEETS, REGISTRY_SHEET, P2X_SHEET):
+    for sheet in (*_NAME_SHEETS, REGISTRY_SHEET, *sorted(types.own_sheets())):
         out.update(str(r.get("name")) for r in model.get(sheet) or [] if r.get("name") not in (None, ""))
     return out
 
@@ -80,8 +77,9 @@ def next_plant_id(base: str, model: Model) -> str:
 class Ctx:
     """Collects the rows one plant build creates; every row is stamped with the plant id."""
 
-    def __init__(self, model: Model, plant_id: str) -> None:
+    def __init__(self, model: Model, plant_id: str, series_model: Model | None = None) -> None:
         self.model = model
+        self.series_model = model if series_model is None else series_model      # where a type reads the time series of a plant that is built again
         self.pid = plant_id
         self.taken = taken_names(model)
         self.sheets: dict[str, list[Row]] = defaultdict(list)
@@ -187,11 +185,18 @@ def plant_ids(model: Model) -> list[str]:
     return list(seen)
 
 
-def list_plants(model: Model) -> list[dict[str, Any]]:
-    """One card per plant: type, bus, capacity, components (from the registry when present, else from the column)."""
+def list_plants(model: Model, part: str | None = None) -> list[dict[str, Any]]:
+    """One card per plant: type, bus, capacity, components (from the registry when present, else from the column).
+
+    ``part``: only the plants whose type that part registered. A plant from a file without a registry row has no type, so only the whole list shows it.
+    """
     regs = registry_map(model)
+    not_counted = {REGISTRY_SHEET, *types.own_sheets()}
+    shown = None if part is None else types.of_part(part)
     out = []
     for pid in plant_ids(model):
+        if shown is not None and (regs.get(pid) or {}).get("type") not in shown:
+            continue
         rows = plant_rows(model, pid)
         reg = regs.get(pid)
         comps = (reg or {}).get("components") or [{"sheet": s, "name": n, "role": ""} for s, names in rows.items() for n in names]
@@ -201,7 +206,7 @@ def list_plants(model: Model) -> list[dict[str, Any]]:
             "bus": (reg or {}).get("bus"), "capacityMwEl": (reg or {}).get("capacityMwEl"), "extendable": (reg or {}).get("extendable"),
             "editable": reg is not None, "spec": (reg or {}).get("spec"),
             "components": [{**c, "present": (c["sheet"], c["name"]) in live} for c in comps if c["sheet"] != REGISTRY_SHEET],
-            "rowCount": sum(len(v) for sheet, v in rows.items() if sheet not in (REGISTRY_SHEET, P2X_SHEET)),
+            "rowCount": sum(len(v) for sheet, v in rows.items() if sheet not in not_counted),
         })
     return out
 
@@ -213,8 +218,9 @@ def _refs(model: Model, exclude: dict[str, set[str]]) -> tuple[set[str], set[str
     """``(buses, carriers)`` referenced by rows that are not in ``exclude`` (a bus row's own name does not count)."""
     buses: set[str] = set()
     carriers: set[str] = set()
+    no_component = {REGISTRY_SHEET, "carriers", *types.own_sheets()}
     for sheet in component_sheets(model):
-        if sheet in (REGISTRY_SHEET, P2X_SHEET, "carriers"):
+        if sheet in no_component:
             continue
         skip = exclude.get(sheet, set())
         for r in model[sheet]:
@@ -228,12 +234,6 @@ def _refs(model: Model, exclude: dict[str, set[str]]) -> tuple[set[str], set[str
             if c not in (None, ""):
                 carriers.add(str(c))
     return buses, carriers
-
-
-def hydro_series(registry: dict[str, Any] | None) -> list[str]:
-    """Columns of ``generators-p_set`` that belong to a hydro cascade (from its registry row); empty for every other type."""
-    dams = ((registry or {}).get("hydro") or {}).get("dams") or []
-    return [str(d["inflow"]) for d in dams if d.get("inflowIsSeries")]
 
 
 def delete_change(model: Model, plant_id: str) -> dict[str, Any]:
@@ -274,9 +274,10 @@ def delete_change(model: Model, plant_id: str) -> dict[str, Any]:
             curve_names = sorted({str(r.get("name")) for r in model[sheet] if str(r.get("name")) in cand[comp]})
             if curve_names:
                 remove[sheet] = curve_names
-    stored = hydro_series(registry_map(model).get(plant_id))     # a cascade's inflow columns: named here because a static-only model does not show them
-    if stored:
-        remove["generators-p_set"] = sorted(stored)
+    reg = registry_map(model).get(plant_id) or {}
+    kind = types.find(reg.get("type"))
+    if kind is not None and kind.series_columns is not None:     # time series the plant owns: named here because a static-only model does not show them
+        remove.update({sheet: sorted(columns) for sheet, columns in kind.series_columns(reg).items() if columns})
     release = [{"sheet": s, "name": n} for s in ("buses", "carriers") for n in kept[s]]
     warnings: list[str] = []
     for bus in kept["buses"]:        # a bus that stays because something still draws from it, but nothing feeds it any more

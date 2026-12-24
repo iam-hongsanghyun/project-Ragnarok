@@ -214,7 +214,7 @@ def test_a_link_changed_outside_the_plant_is_refused() -> None:
 
 
 def _results(model: dict[str, Any], res: dict[str, Any]) -> dict[str, Any]:
-    from backend.app.model.plants import results
+    from backend.app.composites import results
 
     from backend.tests._plants_fixtures import bundle
 

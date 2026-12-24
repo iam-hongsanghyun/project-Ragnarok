@@ -311,7 +311,7 @@ backend/app/model/p2x/__init__.py	backend/demand/p2x/__init__.py	move
 backend/app/model/p2x/chains.py	backend/demand/p2x/chains.py	move	
 backend/app/model/p2x/config_store.py	backend/demand/p2x/config_store.py	move	
 backend/app/model/p2x/hooks.py	backend/demand/p2x/hooks.py	move	
-backend/app/model/p2x/results.py	backend/demand/p2x/results.py	move	
+backend/app/model/p2x/results.py	backend/demand/p2x/results.py | backend/app/composites/stored_run.py	split	the P2X results | the stored run as results read it (_Run, _f)
 backend/app/model/p2x/rfnbo.py	backend/demand/p2x/rfnbo.py	move	
 backend/app/model/p2x/routes.py	backend/demand/p2x/routes.py	move	
 backend/app/model/p2x/technologies.json	backend/demand/p2x/technologies.json	move	
@@ -320,7 +320,7 @@ backend/app/model/piecewise/__init__.py	backend/model/editor/piecewise/__init__.
 backend/app/model/piecewise/quadratic.py	backend/model/editor/piecewise/quadratic.py	move	
 backend/app/model/piecewise/routes.py	backend/model/editor/piecewise/routes.py	move	
 backend/app/model/plants/__init__.py	backend/generation/plants/__init__.py	move	
-backend/app/model/plants/catalog.py	backend/app/composites/catalog.py | backend/generation/plants/catalog.py | backend/storage/plants/bess.py | backend/demand/p2x/plant_type.py	split	types registry, build, edit, place, sync, detach, templates | fields and types of generator, CCGT, OCGT, co-firing, hydro cascade; _build_generator | the bess type and _build_bess | the p2x type and _build_p2x
+backend/app/model/plants/catalog.py	backend/app/composites/catalog.py | backend/app/composites/types.py | backend/generation/plants/catalog.py | backend/storage/plants/bess.py | backend/demand/p2x/plant_type.py	split	build, edit, place, sync, detach, templates | the register of plant types | fields and types of generator, CCGT, OCGT, co-firing, hydro cascade; _build_generator | the bess type and _build_bess | the p2x type and _build_p2x
 backend/app/model/plants/cofiring.py	backend/generation/plants/cofiring.py | backend/app/composites/registry_rows.py	split	the blend constraints | refuse_unreadable_rows, registry_plants
 backend/app/model/plants/configurations.py	backend/generation/plants/configurations.py	move	
 backend/app/model/plants/configurations_results.py	backend/generation/plants/configurations_results.py	move	
@@ -331,7 +331,7 @@ backend/app/model/plants/hydro_solve.py	backend/generation/plants/hydro_solve.py
 backend/app/model/plants/partload.py	backend/generation/plants/partload.py	move	
 backend/app/model/plants/registry.py	backend/app/composites/registry.py	move	
 backend/app/model/plants/results.py	backend/app/composites/results.py | backend/generation/plants/results.py | backend/storage/plants/results.py | backend/demand/p2x/plant_results.py	split	_energy, _series, _fixed, _component, the common part of _plant, plant_results | starts, start costs, gas factor, fuel price, cascade, thermal branch | the bess branch of _plant | the p2x branch of _plant
-backend/app/model/plants/routes.py	backend/app/composites/routes.py | backend/generation/plants/options.py	split	all /api/build/plant and /api/build/composite addresses | the co-firing run options (lines 39-61) and _with_inflow_series
+backend/app/model/plants/routes.py	backend/app/composites/routes.py | backend/generation/plants/options.py	split	all /api/build/plant and /api/build/composite addresses | the co-firing run options (lines 39-61)
 backend/app/model/plants/startcosts.py	backend/generation/plants/startcosts.py	move	
 backend/app/model/plants/technologies.json	backend/app/composites/technologies.json	move	
 backend/app/model/plants/technologies.py	backend/app/composites/technologies.py	move	
@@ -1424,8 +1424,8 @@ frontend/Ragnarok_default/src/features/model/plants/CompositeTable.tsx	frontend/
 frontend/Ragnarok_default/src/features/model/plants/CompositesView.tsx	frontend/Ragnarok_default/src/app/composites/CompositesView.tsx	move	
 frontend/Ragnarok_default/src/features/model/plants/ConnectionSchematic.tsx	frontend/Ragnarok_default/src/app/composites/ConnectionSchematic.tsx	move	
 frontend/Ragnarok_default/src/features/model/plants/PlaceForm.tsx	frontend/Ragnarok_default/src/app/composites/PlaceForm.tsx	move	
-frontend/Ragnarok_default/src/features/model/plants/ResultsSection.tsx	frontend/Ragnarok_default/src/app/composites/ResultsSection.tsx	move	
-frontend/Ragnarok_default/src/features/model/plants/RulesPanel.tsx	frontend/Ragnarok_default/src/app/composites/RulesPanel.tsx	move	
+frontend/Ragnarok_default/src/features/model/plants/ResultsSection.tsx	frontend/Ragnarok_default/src/app/composites/ResultsSection.tsx | frontend/Ragnarok_default/src/demand/p2x/P2XRunResults.tsx	split	results by plant | the P2X block under them
+frontend/Ragnarok_default/src/features/model/plants/RulesPanel.tsx	frontend/Ragnarok_default/src/demand/p2x/P2XRules.tsx	move	
 frontend/Ragnarok_default/src/features/model/plants/TableField.test.tsx	frontend/Ragnarok_default/src/app/composites/TableField.test.tsx	move	
 frontend/Ragnarok_default/src/features/model/plants/TableField.tsx	frontend/Ragnarok_default/src/app/composites/TableField.tsx	move	
 frontend/Ragnarok_default/src/features/model/plants/api.ts	frontend/Ragnarok_default/src/app/composites/api.ts	move	

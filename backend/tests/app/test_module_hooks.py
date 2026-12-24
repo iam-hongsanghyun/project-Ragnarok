@@ -150,7 +150,7 @@ def test_discovery_loads_every_module_without_a_hardcoded_list() -> None:
     assert {name for _, name in mh.hook_modules()} == expected  # discovery finds exactly the hooks files
     registered_modules = {h["module"] for hooks in mh.registered().values() for h in hooks}
     # every directory that ships a hooks.py contributed at least one hook (module ids are the declared names)
-    assert len(registered_modules) >= len(expected) - 3  # bidding, contracts, prices and rules register together, as "market-studies"
+    assert len(registered_modules) >= len(expected) - 4  # bidding, contracts, prices and rules register together, as "market-studies"; storage/plants registers a plant type and no hook
     assert {"reserves", "stochastic", "market-studies", "company", "adequacy", "constraints"} <= registered_modules
 
 

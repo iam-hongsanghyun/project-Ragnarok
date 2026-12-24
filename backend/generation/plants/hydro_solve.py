@@ -27,7 +27,7 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.model.plants.cofiring import registry_plants
+from backend.app.composites.registry_rows import registry_plants
 from .hydro import TYPE_ID, flow_factor, units, volume_internal
 
 Model = dict[str, list[dict[str, Any]]]

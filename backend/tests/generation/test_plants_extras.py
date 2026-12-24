@@ -18,7 +18,7 @@ from numpy.testing import assert_allclose
 
 from backend.app.session import fragment_merge
 from backend.app.hook_registry import module_hooks as mh
-from backend.app.model.plants import catalog
+from backend.app.composites import catalog
 from backend.app.composites import registry
 from backend.generation.plants import partload as pl
 from backend.generation.plants import startcosts as sc
@@ -344,7 +344,7 @@ def test_time_units_convert_is_the_single_conversion() -> None:
 
 
 def test_plant_results_report_the_start_tier_and_its_cost() -> None:
-    from backend.app.model.plants import results as pr
+    from backend.app.composites import results as pr
     from backend.run.engine.results import run_pypsa
 
     from backend.tests._plants_fixtures import bundle
@@ -364,7 +364,7 @@ def test_plant_results_report_the_start_tier_and_its_cost() -> None:
 
 
 def test_plant_results_report_the_stand_by_cost_of_the_generator_route() -> None:
-    from backend.app.model.plants import results as pr
+    from backend.app.composites import results as pr
     from backend.run.engine.results import run_pypsa
 
     from backend.tests._plants_fixtures import bundle

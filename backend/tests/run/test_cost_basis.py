@@ -566,7 +566,7 @@ def test_conversion_template_writes_overnight_fom_lifetime_and_rate_with_capital
 
 
 def test_plant_fom_cost_is_written_per_year_whatever_the_snapshots() -> None:
-    from backend.app.model.plants import catalog
+    from backend.app.composites import catalog
 
     snaps = [{"snapshot": f"2030-01-01T{h:02d}:00", "objective": 365.0} for h in range(24)]       # 24 x 365 h = one year
     model = {"buses": [{"name": "b", "carrier": "AC"}], "carriers": [{"name": "AC"}], "snapshots": snaps}

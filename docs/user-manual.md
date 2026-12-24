@@ -361,6 +361,7 @@ will be created ("Creates: 1 links, 1 generators, ...") and lists warnings befor
 |---|---|---|
 | Generator | One generator | carrier, marginal cost; advanced: capital cost, lifetime, efficiency, build year |
 | BESS | One storage unit (inverter + Li-ion storage, cost from technology-data) | capacity, duration (h); advanced: one-way efficiency |
+| Pumped hydro | One storage unit whose pump may be smaller than its turbine; closed loop, no natural inflow. It has no default numbers: the form names each one that is missing | turbine capacity, pump power, hours at full output, pump and turbine efficiency; an overnight cost and a lifetime when the solver sizes it |
 | CCGT / OCGT | A gas-to-electricity Link, the gas bus, a gas supplier and the gas carrier (an existing gas bus and supplier are reused) | capacity (MW electric), *Unit commitment*; advanced: gas price, efficiency, parameter overrides |
 | Gas + H2 co-firing (simple) | One generator on a fixed gas / H2 blend | turbine, H2 share and its basis (vol % or energy %), H2 price |
 | Gas + H2 co-firing (fuel network) | Gas bus and H2 bus feeding a turbine-fuel bus through two feeder Links, and the turbine Link | turbine, H2 bus (an existing one, e.g. a P2X chain's, or a new one with an H2 supplier), maximum / minimum H2 share, basis, hourly or period |
@@ -964,7 +965,7 @@ Ragnarok passes the cost columns to PyPSA unchanged, and they mean what PyPSA sa
 |---|---|
 | `capital_cost` | Cost per MW (MWh, MVA) for the **modelled horizon** (your snapshots), as is. A year of snapshots makes it a yearly cost; three hours makes it a three-hour cost. No annuity, no scaling. |
 | `overnight_cost` | The upfront price. PyPSA turns it into the horizon cost: `overnight × annuity(discount_rate, lifetime) × years in the horizon`. Needs the row's `discount_rate`; a blank `lifetime` is infinite (the annuity is then just the rate). When both columns are filled, `overnight_cost` wins. |
-| `fom_cost` | Fixed O&M per MW for the modelled horizon, added as is. |
+| `fom_cost` | Fixed O&M per MW and **year**. A run multiplies it by its own length in years. |
 | `discount_rate`, `lifetime` | Read from the row. **Settings → Discount rate → Fill discount_rate** writes the project rate into the rows that have an `overnight_cost`. |
 
 The Capacity Expansion card reads these back from PyPSA's own statistics: CAPEX over the horizon, split into
@@ -1717,7 +1718,7 @@ working model as ordinary components and reads the results from the P2X angle; t
 
 **Preview** shows the components that would be added, with sizes, efficiencies and overnight costs. **Apply to model**
 merges them (it is enabled only for the inputs you previewed). Costs use PyPSA's own split: each priced component carries an
-`overnight_cost`, a `fom_cost` (PyPSA's per-horizon column: yearly O&M × the horizon of the workbook's snapshots, shown in the preview), a `lifetime` and a `discount_rate` (from Settings), and PyPSA annualises the overnight cost and scales it by the
+`overnight_cost`, a `fom_cost` (fixed O&M per year), a `lifetime` and a `discount_rate` (from Settings), and PyPSA annualises the overnight cost and scales it by the
 modelled horizon (`n.nyears`). `capital_cost` stays blank.
 
 The synthesis steps (Haber-Bosch, methanolisation, Fischer-Tropsch), the air separation unit and the CO2 capture are PyPSA 1.4

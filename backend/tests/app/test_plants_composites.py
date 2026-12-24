@@ -6,9 +6,9 @@ from typing import Any
 import pytest
 
 from backend.app.session import fragment_merge
-from backend.app.model.plants import catalog
+from backend.app.composites import catalog
 from backend.app.composites import registry
-from backend.app.model.plants.catalog import COMPOSITES_SHEET
+from backend.app.composites.catalog import COMPOSITES_SHEET
 
 from backend.tests._plants_fixtures import grid
 
@@ -150,7 +150,7 @@ def test_template_path_save_an_instance_as_a_template_then_place_from_it() -> No
 def test_p2x_plant_results_report_the_electrolyser_output_and_capacity_factor() -> None:
     """Output is the H2 the electrolyser makes, capacity factor its electricity input over size x hours; same CF as the P2X results."""
     from backend.demand.p2x import results as p2x_results
-    from backend.app.model.plants import results as plant_results
+    from backend.app.composites import results as plant_results
     from backend.run.engine.results import run_pypsa
 
     from backend.tests._p2x_fixtures import SCENARIO

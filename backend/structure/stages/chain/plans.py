@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from backend.policy.carbon.emissions import limits as emission_limits
 from backend.run.engine.emission_charges import pollutants
 from backend.market.fuel import contracts
-from backend.app.model.plants.cofiring import registry_plants
+from backend.app.composites.registry_rows import registry_plants
 from backend.structure.stages.chain import paths, water_cuts
 from backend.run.engine.network.snapshots import parse_snapshot_labels
 
