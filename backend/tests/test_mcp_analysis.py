@@ -12,6 +12,7 @@ import httpx
 
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.tools.model import build as build_tools
 from backend.mcp.tools.model import forge as forge_tools, workbook as workbook_tools
 from backend.mcp.tools.results import results as results_tools
 
@@ -71,9 +72,9 @@ def _install(monkeypatch, autonomy: str = "guided") -> Recorder:
 
 def test_write_tools_preview_without_confirm_then_apply(monkeypatch) -> None:
     rec = _install(monkeypatch)
-    out = asyncio.run(forge_tools.snap_to_buses("generators"))
+    out = asyncio.run(build_tools.snap_to_buses("generators"))
     assert out["status"] == "preview" and "rows" not in out and rec.calls[-1][1]["apply"] is False
-    out = asyncio.run(forge_tools.snap_to_buses("generators", confirm=True))
+    out = asyncio.run(build_tools.snap_to_buses("generators", confirm=True))
     assert out["assigned"] == 1 and rec.calls[-1][1]["apply"] is True
 
     adj = [{"sheet": "generators", "attribute": "p_nom", "action": "multiply", "amount": 50, "filters": []}]
@@ -85,7 +86,7 @@ def test_write_tools_preview_without_confirm_then_apply(monkeypatch) -> None:
     asyncio.run(forge_tools.revert_adjustments(adj, {"k": 1}, confirm=True))
     assert rec.calls[-1][0] == "revert"
 
-    out = asyncio.run(forge_tools.add_conversion("electrolyser"))
+    out = asyncio.run(build_tools.add_conversion("electrolyser"))
     assert out["status"] == "preview" and rec.calls[-1][1]["apply"] is False
     out = asyncio.run(workbook_tools.merge_fragment({"sheets": {}}))
     assert out["status"] == "preview" and "model" not in out
@@ -93,7 +94,7 @@ def test_write_tools_preview_without_confirm_then_apply(monkeypatch) -> None:
 
 def test_auto_autonomy_applies_immediately(monkeypatch) -> None:
     rec = _install(monkeypatch, "auto")
-    asyncio.run(forge_tools.add_conversion("ccgt"))
+    asyncio.run(build_tools.add_conversion("ccgt"))
     assert next(b for n, b in rec.calls if n == "conversion")["discountRate"] == 0.06, "no rate given → the project's"
     assert rec.calls[-1][1]["apply"] is True
 

@@ -20,7 +20,7 @@ from ...server import (
     get_client,
     mcp,
 )
-from ..core.settings import project_setting
+from ..core.run_settings import project_setting
 from ..run.live import fields_of_run, load_into_controls
 
 

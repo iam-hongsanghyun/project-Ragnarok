@@ -12,7 +12,9 @@ from backend.app.core.session import session_store
 from backend.app.main import app
 from backend.mcp import server  # noqa: F401  (registers the tools)
 from backend.mcp.client import Config, RagnarokClient
-from backend.mcp.tools.model import forge as forge_tools, pypsa_io as pypsa_io_tools, workbook as workbook_tools
+from backend.mcp.tools.model import maintenance as maintenance_tools
+from backend.mcp.tools.model import line_rating as line_rating_tools
+from backend.mcp.tools.model import pypsa_io as pypsa_io_tools, workbook as workbook_tools
 from backend.tests.test_pypsa_io import CASE_M
 
 
@@ -37,20 +39,20 @@ def test_import_matpower_then_maintenance_seasonal_export(client: RagnarokClient
         assert out["status"] == "applied" and out["kind"] == "matpower"
         model = await client.load_full_model()
         gen = model["generators"][0]["name"]
-        res = await workbook_tools.set_maintenance(
+        res = await maintenance_tools.set_maintenance(
             "Generator", gen, maintenance_duration=2, maintenance_events=1, maintenance_pu=0.5
         )
         assert res is not None
         row = (await client.load_full_model())["generators"][0]
         assert row["maintainable"] in (True, "true", "True") and float(row["maintenance_pu"]) == 0.5
-        bad = await workbook_tools.set_maintenance("Bus", "x")
+        bad = await maintenance_tools.set_maintenance("Bus", "x")
         assert "error" in bad
         # seasonal rating needs datetime snapshots + a line
         model = await client.load_full_model()
         line = model["lines"][0]["name"]
         model["snapshots"] = [{"snapshot": f"2030-01-01T0{h}:00:00"} for h in range(4)]
         await client.save_model(model)
-        r = await forge_tools.apply_seasonal_rating(
+        r = await line_rating_tools.apply_seasonal_rating(
             {line: {"summer": 50.0, "winter": 100.0}}, summer_months=[1], compose=False
         )
         assert r["status"] == "applied" and r["snapshots"] == 4

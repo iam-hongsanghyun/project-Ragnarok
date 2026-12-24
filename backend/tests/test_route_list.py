@@ -1,8 +1,8 @@
 """The API routes and the MCP tool names stay as they are (module map, step 0.4).
 
 The moves of the module map (``docs/module-map.md``) must change no address. This test compares the app's
-route list (method, address, and the order the app matches them in) and the MCP tool names with the stored
-list in ``fixtures/route_list.json``.
+route list (method, address, and the order the app matches them in) and the MCP tool names in the order the server
+lists them with the stored list in ``fixtures/route_list.json``.
 
 Order matters: the first matching route answers. ``/api/scenarios/dsl`` must come before
 ``/api/scenarios/{scenario_id}``, ``GET /api/backends`` of the session router answers, and the web client
@@ -43,7 +43,8 @@ def route_list() -> list[str]:
 
 
 def mcp_tool_names() -> list[str]:
-    return sorted(t.name for t in mcp._tool_manager.list_tools())
+    """Every MCP tool in the order the server lists them."""
+    return [t.name for t in mcp._tool_manager.list_tools()]
 
 
 def current() -> dict[str, list[str]]:
@@ -69,11 +70,11 @@ def test_the_api_routes_and_their_order_are_unchanged() -> None:
     )
 
 
-def test_the_mcp_tool_names_are_unchanged() -> None:
+def test_the_mcp_tool_names_and_their_order_are_unchanged() -> None:
     stored = _stored()["mcpTools"]
     now = mcp_tool_names()
     assert now == stored, (
-        "the MCP tool names changed. If on purpose, run `python -m backend.tests.test_route_list` and commit "
+        "the MCP tools changed (name or order). If on purpose, run `python -m backend.tests.test_route_list` and commit "
         "fixtures/route_list.json.\n" + _diff(stored, now)
     )
 

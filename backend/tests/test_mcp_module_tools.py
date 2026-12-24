@@ -18,6 +18,7 @@ from backend.app.core.session import model_store
 from backend.app.main import app
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
+from backend.mcp.tools.modules import expansion as expansion_tools
 from backend.mcp.tools.model import model_check as model_check_tools, p2x as p2x_tools, plants as plants_tools
 from backend.mcp.tools.modules import annual_budgets as annual_budgets_tools, fuel_costs as fuel_costs_tools
 from backend.mcp.tools.results import results as results_tools
@@ -245,7 +246,7 @@ def test_ev_fleets_are_read_back_as_entered_and_growth_limits_can_be_cleared(tmp
     from backend.app.main import app
     from backend.mcp import server
     from backend.mcp.client import Config, RagnarokClient
-    from backend.mcp.tools.modules import constraints as constraints_tools, ev_fleet as ev_tools
+    from backend.mcp.tools.modules import ev_fleet as ev_tools
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "auto")
@@ -259,10 +260,10 @@ def test_ev_fleets_are_read_back_as_entered_and_growth_limits_can_be_cleared(tmp
         assert (await ev_tools.get_ev_fleets())["config"] == {"fleets": []}
         await ev_tools.apply_ev_fleets(config=fleets)
         assert (await ev_tools.get_ev_fleets())["config"] == fleets
-        await constraints_tools.set_carrier_growth_limit("gas", max_growth=100)
+        await expansion_tools.set_carrier_growth_limit("gas", max_growth=100)
         assert next(r for r in (await client.get_sheet_page("carriers"))["rows"] if r["name"] == "gas")["max_growth"] == 100
-        await constraints_tools.set_carrier_growth_limit("gas", clear=True)
+        await expansion_tools.set_carrier_growth_limit("gas", clear=True)
         assert next(r for r in (await client.get_sheet_page("carriers"))["rows"] if r["name"] == "gas").get("max_growth") in (None, "")
-        assert "error" in await constraints_tools.set_carrier_growth_limit("none", clear=True)
+        assert "error" in await expansion_tools.set_carrier_growth_limit("none", clear=True)
 
     asyncio.run(go())

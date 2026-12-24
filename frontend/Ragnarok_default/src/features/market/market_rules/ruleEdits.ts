@@ -1,6 +1,6 @@
 /**
  * A choice of a rule as edits of its sheet. Only the cells that change are touched: rows and columns that are not named stay.
- * The MCP tools make the same edits on the server (backend/app/market/market_rules/edit.py).
+ * The MCP tools make the same edits on the server (backend/app/market/market_rules/market_edit.py, rules_edit.py).
  */
 import type { SheetEditOp } from 'features/core/session/api/session';
 import type { Asked, MarketName } from './api';

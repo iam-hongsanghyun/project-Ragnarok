@@ -338,6 +338,7 @@ def test_a_chain_builds_until_the_target_is_met_behind_the_line(store: Path) -> 
 
 
 def test_regions_over_http_and_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.mcp import server
     from backend.mcp.tools.run import chain as chain_tools
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
@@ -355,7 +356,7 @@ def test_regions_over_http_and_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPat
             assert res.status_code == 200, res.text
             return res.json()
 
-    monkeypatch.setattr(chain_tools, "get_client", Direct)
+    monkeypatch.setattr(server, "_client", Direct())
 
     async def go() -> None:
         assert (await chain_tools.get_pasa_regions())["method"] == "off"

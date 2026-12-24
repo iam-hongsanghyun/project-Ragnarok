@@ -3,7 +3,7 @@
 The plan for the new folder structure agreed on 2026-12-24. **Nothing has moved yet.** Until the moves are done,
 [module-map.md](./module-map.md) describes the code as it is.
 
-[structure-map.tsv](./structure-map.tsv) has one row for each of the 1,907 tracked files under `backend/app`,
+[structure-map.tsv](./structure-map.tsv) has one row for each of the 1,953 tracked files under `backend/app`,
 `backend/pypsa`, `backend/mcp`, `backend/tests` and `frontend/Ragnarok_default/src`.
 
 | Column | Meaning |
@@ -14,14 +14,15 @@ The plan for the new folder structure agreed on 2026-12-24. **Nothing has moved 
 
 | | move | split | merge | stay | files |
 |---|---:|---:|---:|---:|---:|
-| `backend/app` | 544 | 20 | 6 | 5 | 575 |
+| `backend/app` | 575 | 9 | 6 | 5 | 595 |
 | `backend/pypsa` | 85 | 1 | 1 | 0 | 87 |
-| `backend/mcp` | 33 | 10 | 0 | 27 | 70 |
-| `backend/tests` | 354 | 0 | 0 | 69 | 423 |
-| `frontend/Ragnarok_default/src` | 742 | 5 | 0 | 5 | 752 |
-| **Total** | **1,758** | **36** | **7** | **106** | **1,907** |
+| `backend/mcp` | 49 | 0 | 0 | 34 | 83 |
+| `backend/tests` | 356 | 0 | 0 | 70 | 426 |
+| `frontend/Ragnarok_default/src` | 756 | 1 | 0 | 5 | 762 |
+| **Total** | **1,821** | **11** | **7** | **114** | **1,953** |
 
-The 36 split files become 93 targets. Two targets are never the same, not even when capitals are ignored (Windows).
+The 11 split files become 30 targets. Two targets are never the same, not even when capitals are ignored (Windows).
+`backend/tests/test_structure_map.py` checks both: a file that is added, renamed or removed needs its row in the same commit.
 
 Contents:
 [1 Rules](#1-rules) ·
@@ -289,6 +290,16 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 - [ ] **3. Cut the mixed files that need no decision**: `forge/helpers.py`, `routes.py`, `routes_transform.py`, `ForgeView.tsx`, `forgeBuild.ts`, `networkOps.ts`;
   `network_ops.py`; `optimise_extras.py` (done with 2); `market_studies/hooks.py`; `constraints/hooks.py`; `procurement/routes.py`; `demand_forecast/routes.py`; `temporal/routes.py`;
   `routes_project.py`; `market_rules/*`; the ten MCP files. The exact cuts are in the table. *Beside: 1 and 2, but `network_ops.py` belongs to one of them only.*
+  Cut on 2026-12-24, each piece beside its old file with a `move` row; open are `network_ops.py`, `optimise_extras.py` and `constraints/hooks.py`. For the move:
+  - `market_studies/hooks.py` imports `hooks_bidding.py`, `hooks_prices.py` and `hooks_contracts.py`, because the registry loads only `hooks.py` of a folder. Drop
+    that import when each is the `hooks.py` of its own folder.
+  - `POST /api/market/rules/plan` is one address for both sheets, so all of it is in `rules_routes.py`; the actors and their types are read in `market_view.py`.
+    So `market/companies` imports `market/rules` and never the other way.
+  - `ForgeView.tsx` still shows the tools for weather profiles, hydro inflow, the snapshot window and demand, which the table does not name.
+  - `tools/run/chain.py` keeps `get_pasa_regions`, which the table does not name either.
+  - What several pieces need is in `core/session/loaded.py`, `core/hook_registry/core_modes.py`, `forge/logic/modelChange.ts` and `lib/utils/postJson.ts`.
+  - Two request bodies share their class name with another one (`PlanRequest`, `ClusterRequest`), so FastAPI writes the path of their file into the model name in
+    `/openapi.json`. That name follows the file; addresses and fields do not change, and nothing in the repository reads the name.
 - [ ] **4. The bulk move.** One script, all `move` and `merge` rows, all import lines, in one commit. Nothing else may be open at the same time. *Beside: nothing.*
 - [ ] **5. One composite builder** ([4.1](#41-composite-plants)). *Beside: 6, 7, 9, 10.*
 - [ ] **6. One expansion calculation** ([4.2](#42-expansion-limits)). *Beside: 5, 8, 10. Not 7: both cut `project_finance/assets.py`.*
@@ -315,7 +326,7 @@ One builder exists already and is used by all types; it is mixed with what singl
 - **Each type registers**: its fields, its build function, what to do on an edit, extra series, its results, its note on detach.
 - **To remove first**: knowledge of types inside the common code: `registry.py` 233-236 and 277-279 (hydro), 34, 54, 204, 217 (P2X); `catalog.py` 418-423, 441-452, 504-510, 695-700;
   `results.py` 221 and 248-353. `technologies.py` reads `p2x/technologies.py` (line 26).
-- **Not the same calculation**: `forge/helpers.py` 256-366 also builds a gas plant with its fuel bus. It uses the fixed efficiency and price of its template and puts the plain
+- **Not the same calculation**: `forge/conversions.py` also builds a gas plant with its fuel bus. It uses the fixed efficiency and price of its template and puts the plain
   cost on the link; `thermal.py` 345-358 scales cost and size by the efficiency. The same CCGT gets different numbers. Merging them changes what a user gets; it must be decided, not done in passing.
 
 ### 4.2 Expansion limits
@@ -405,7 +416,7 @@ Only two places **decide** by cost. All others carry out a stated closing or app
 | Today | Target | Mixed files |
 |---|---|---|
 | `exchange` | `app/exchange/`: the table definitions, `lookups`, `demands`, `sheet_plan`, `market_names` | to `policy/support/`: `certificate_rows`, `obligations`, `policy_bids`, `policy_instruments`, `policy_reach`, `policy_rules`. To `policy/carbon/`: `carbon`. To `market/contracts/`: `contract_terms`, `tariff_rules`, `tariffs`, `refund_rules` |
-| `market_rules` | `market/rules/` and `market/companies/` | `edit`, `view`, `routes` each hold the market sheet and the company sheet: cut in two |
+| `market_rules` | `market/rules/` and `market/companies/` | `market_*` hold the market sheet, `rules_*` the company sheets |
 | `market_contracts`, `market_tariffs` | `market/contracts/` | - |
 | `market_ledger` | `market/companies/` | pays certificates and refunds too, but is one ledger: whole |
 | `project_finance` | `market/companies/` | `total_limits` to `app/expansion/`, `formulas` to `app/finance/`; `assets` cut in three (state, building limit, closing) |

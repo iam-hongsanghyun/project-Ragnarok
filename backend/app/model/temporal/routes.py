@@ -1,4 +1,4 @@
-"""Time units, weightings, sampling and the companion steps of rolling and Force-LP: the visible workbook steps and their
+"""Time units, weightings, sampling and the companion step of rolling: the visible workbook steps and their
 previews.
 
 Core hands PyPSA what the workbook holds. What PyPSA lacks is a module that WRITES visible inputs; these are the
@@ -11,21 +11,19 @@ endpoints of those modules (each one changes the session workbook and says what 
   timestamps (irregular spacing and investment periods handled).
 * ``POST /api/transform/sample`` - test-run sampling written into the workbook (sampled snapshots, weightings, series).
 * ``POST /api/model/make-noncyclic`` - the rolling-horizon step: every cyclic storage flag False.
-* ``POST /api/model/relax-maintenance`` - the Force-LP companion step: ``maintainable`` False (``apply: false`` previews).
 """
 from __future__ import annotations
 
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
 
 from ....pypsa import sampling as sampling_module
 from ....pypsa.network import time_units
-from ....pypsa.network.force_lp import relax_maintenance
 from ....pypsa.rolling import make_noncyclic
 from ....pypsa.utils.weightings import set_weightings_from_spacing
 from ...core.session import model_store
+from ...core.session.loaded import SessionBody, loaded_model
 from ...run.options.reference import RunOption, register_options
 
 router = APIRouter(tags=["operations-modules"])
@@ -46,20 +44,9 @@ register_options([
 ])
 
 
-def _model(session_id: str) -> dict[str, Any]:
-    model = model_store.load_full_model(session_id)
-    if not model:
-        raise HTTPException(status_code=400, detail=f"No model loaded in session {session_id!r}.")
-    return model
-
-
-class SessionBody(BaseModel):
-    sessionId: str = "default"
-
-
 @router.get("/api/time-units")
 def time_units_get(session_id: str = "default") -> dict[str, Any]:
-    model = _model(session_id)
+    model = loaded_model(session_id, name_session=True)
     try:
         rows = time_units.read_rows(model)
     except ValueError as exc:
@@ -77,7 +64,7 @@ class TimeUnitsSet(SessionBody):
 
 @router.post("/api/time-units/set")
 def time_units_set(body: TimeUnitsSet) -> dict[str, Any]:
-    model = _model(body.sessionId)
+    model = loaded_model(body.sessionId, name_session=True)
     try:
         out = time_units.set_rows(model, body.rows) if body.replace else time_units.merge_rows(model, body.rows)
     except ValueError as exc:
@@ -94,7 +81,7 @@ class TimeUnitsPreview(SessionBody):
 
 @router.post("/api/time-units/preview")
 def time_units_preview(body: TimeUnitsPreview) -> dict[str, Any]:
-    model = _model(body.sessionId)
+    model = loaded_model(body.sessionId, name_session=True)
     options = body.options or {}
     try:
         table = time_units.preview(model, body.scenario, options)
@@ -105,7 +92,7 @@ def time_units_preview(body: TimeUnitsPreview) -> dict[str, Any]:
 
 @router.post("/api/model/set-weightings-from-spacing")
 def weightings_from_spacing(body: SessionBody) -> dict[str, Any]:
-    model = _model(body.sessionId)
+    model = loaded_model(body.sessionId, name_session=True)
     try:
         out, report = set_weightings_from_spacing(model)
     except ValueError as exc:
@@ -121,7 +108,7 @@ class SampleBody(SessionBody):
 @router.post("/api/transform/sample")
 def sample_workbook(body: SampleBody) -> dict[str, Any]:
     """Test-run sampling as a visible transform: returns the reduced workbook (the client applies it, like temporal)."""
-    model = _model(body.sessionId)
+    model = loaded_model(body.sessionId, name_session=True)
     try:
         return sampling_module.sample_model(model, body.options)
     except ValueError as exc:
@@ -130,23 +117,9 @@ def sample_workbook(body: SampleBody) -> dict[str, Any]:
 
 @router.post("/api/model/make-noncyclic")
 def make_noncyclic_step(body: SessionBody) -> dict[str, Any]:
-    model = _model(body.sessionId)
+    model = loaded_model(body.sessionId, name_session=True)
     out, changed = make_noncyclic(model)
     sheets = {sheet: out[sheet] for sheet in {c["sheet"] for c in changed}}
     if sheets:
         model_store.merge_static_model(body.sessionId, sheets)
     return {"changed": changed, "sheetsWritten": sorted(sheets)}
-
-
-class RelaxMaintenanceBody(SessionBody):
-    apply: bool = True  # false = preview: report what would change, write nothing
-
-
-@router.post("/api/model/relax-maintenance")
-def relax_maintenance_step(body: RelaxMaintenanceBody) -> dict[str, Any]:
-    model = _model(body.sessionId)
-    out, changed = relax_maintenance(model)
-    sheets = {sheet: out[sheet] for sheet in {c["sheet"] for c in changed}}
-    if sheets and body.apply:
-        model_store.merge_static_model(body.sessionId, sheets)
-    return {"changed": changed, "sheetsWritten": sorted(sheets) if body.apply else [], "applied": body.apply}

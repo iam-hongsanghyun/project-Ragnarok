@@ -217,7 +217,7 @@ def test_the_route_and_the_tool_give_the_same_answer(monkeypatch: pytest.MonkeyP
 
     from backend.app.main import app
     from backend.app.results.stored_run import stored_run
-    from backend.mcp.tools.studies import procurement as tools
+    from backend.mcp.tools.studies import flexibility_value as tools
 
     model = _model(JOB)
     runs = {"still": _run(model, flexDemandFixed=True), "used": _run(model)}

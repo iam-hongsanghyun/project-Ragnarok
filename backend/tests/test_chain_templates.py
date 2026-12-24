@@ -34,6 +34,7 @@ def test_the_standard_chain_is_a_template() -> None:
 
 
 def test_templates_and_problems_over_http_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    from backend.mcp import server
     from backend.mcp.tools.run import chain as chain_tools
 
     model_store.save_model("default", _model(limit=True), filename="case.xlsx", scenario_name="")
@@ -51,7 +52,7 @@ def test_templates_and_problems_over_http_and_mcp(store: Path, monkeypatch: pyte
             assert res.status_code == 200, res.text
             return res.json()
 
-    monkeypatch.setattr(chain_tools, "get_client", Direct)
+    monkeypatch.setattr(server, "_client", Direct())
 
     async def go() -> None:
         await chain_tools.set_chain_definition(template="mt-st/fast", confirm=True)

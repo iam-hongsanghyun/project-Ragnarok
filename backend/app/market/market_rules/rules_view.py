@@ -1,57 +1,18 @@
-"""What can be chosen, what the project states, which row holds for whom, and what is missing."""
+"""The rules of companies: what the connected pack offers, what the project states, which row holds for whom, and what is missing."""
 
 from __future__ import annotations
 
 import re
 from typing import Any
 
-from ..exchange import ExchangeError, Row, Tables, is_blank
-from ..exchange import market_names as names
+from ..exchange import ExchangeError, Row, Tables
 from ..market_clock import pack
 from ..market_clock.answer import KINDS
-from ..market_dispatch.settings import reserve_items
+from .market_view import is_on, text, types
 
-ACTORS, RULES, VALUES, DOCUMENTS = "RAGNAROK_SimActors", "RAGNAROK_SimRules", "RAGNAROK_SimRuleValues", "RAGNAROK_SimRuleDocuments"
+RULES, VALUES, DOCUMENTS = "RAGNAROK_SimRules", "RAGNAROK_SimRuleValues", "RAGNAROK_SimRuleDocuments"
 #: The name of a list in the pack's answer: ``markup/1, markup/2, ...``.
 _LIST = re.compile(r"^(.+)/1, \1/2, \.\.\.$")
-
-
-def text(value: Any) -> str:
-    """A cell as a word; nothing where it is blank."""
-    return "" if is_blank(value) else str(value).strip()
-
-
-def is_on(row: Row) -> bool:
-    """Whether a row of ``RAGNAROK_SimRules`` is switched on: a blank is on."""
-    return is_blank(row.get("active")) or str(row["active"]).strip().lower() in names.YES
-
-
-def listed() -> dict[str, dict[str, Any]]:
-    """The names a user can state: the list without what the reserves module of this version does not take and what no cell can hold."""
-    items = reserve_items()
-    return {n: e for n, e in names.entries().items()
-            if e["kind"] != names.ROWS and (not n.startswith(names.RESERVE) or n[len(names.RESERVE):] in items)}
-
-
-def market(sheets: Tables) -> dict[str, Any]:
-    """The names of ``RAGNAROK_SimMarket`` by group, the rows the project has, and the names without which no run starts and that have no row.
-
-    ``rows``: ``row`` (from 1), ``name``, ``value``, ``unit``, ``from_date``, ``source``, ``of`` (the name of the list it belongs to; ``None`` = no
-    part of the market reads it) and ``wrong`` (why the value does not fit).
-    """
-    known, rows = listed(), []
-    for i, r in enumerate(sheets.get(names.SHEET, []), start=1):
-        name, wrong = text(r.get("name")), None
-        entry = names.find(name)
-        of = entry["name"] if entry and entry["name"] in known else None
-        if of:
-            try:
-                names.cell(name, "" if is_blank(r.get("value")) else r["value"])
-            except ValueError as exc:
-                wrong = str(exc)
-        rows.append({"row": i, "name": name, **{k: r.get(k) for k in ("value", "unit", "from_date", "source")}, "of": of, "wrong": wrong})
-    stated = {r["name"] for r in rows if not is_blank(r["value"])}
-    return {"groups": names.groups(), "names": list(known.values()), "rows": rows, "missing": [n for n in names.needed() if n not in stated]}
 
 
 def offered(sheets: Tables) -> tuple[dict[str, dict[str, Any]], list[Row], str | None]:
@@ -72,11 +33,6 @@ def offered(sheets: Tables) -> tuple[dict[str, dict[str, Any]], list[Row], str |
         else:
             found[a["rule"]]["reads"].append({k: a[k] for k in ("kind", "name", "unit", "table", "about")})
     return found, said["missing"], None
-
-
-def types(sheets: Tables) -> dict[str, str]:
-    """Actor -> type."""
-    return {text(r.get("actor")): text(r.get("type")) for r in sheets.get(ACTORS, []) if text(r.get("actor"))}
 
 
 def rule_row(sheets: Tables, whom: str, stage: str, decision: str) -> tuple[int, Row] | None:

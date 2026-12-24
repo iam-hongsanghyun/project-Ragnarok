@@ -15,7 +15,7 @@ from ...core.session.payloads import RunPayload
 from ...core.settings import limits
 from ...modules.constraints.constraint_checks import consistency_report
 from ...run.queue import submit
-from ..forge import helpers as fh
+from ..forge import repairs
 
 validate_router = APIRouter()
 model_check_router = APIRouter()
@@ -85,7 +85,7 @@ def fill_discount_rate(req: FillDiscountRateRequest) -> dict[str, Any]:
     """
     model = _session_model(req.sessionId)
     try:
-        result = fh.fill_discount_rate(model, req.discountRate, overwrite=req.overwrite)
+        result = repairs.fill_discount_rate(model, req.discountRate, overwrite=req.overwrite)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     result["applied"] = False
@@ -109,7 +109,7 @@ def clean_placeholder_bounds(req: CleanPlaceholderBoundsRequest) -> dict[str, An
     A preview (the cells it would clear) unless ``apply``.
     """
     model = _session_model(req.sessionId)
-    result = fh.clean_placeholder_bounds(model)
+    result = repairs.clean_placeholder_bounds(model)
     result["applied"] = False
     if req.apply and result["sheets"]:
         _write_sheets(req.sessionId, model, result["sheets"])

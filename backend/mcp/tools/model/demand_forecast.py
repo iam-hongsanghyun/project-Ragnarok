@@ -1,4 +1,4 @@
-"""Demand-forecast tools: growth, drivers and EV movement between regions.
+"""Demand-forecast tools: growth and drivers.
 
 Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
 """
@@ -79,42 +79,8 @@ async def driver_forecast(
     return await client.driver_forecast(from_year, to_year, **args)
 
 
-@mcp.tool(
-    annotations=ToolAnnotations(
-        readOnlyHint=False, destructiveHint=True, openWorldHint=False
-    ),
-    description="Reshape per-region demand from an EV fleet's daily movement (home overnight, work daytime). home_shares / work_shares are {load_column: share} maps giving where the fleet sleeps vs works — that inter-region shift is the point of the tool, so pass them to move energy between regions (omit and the reshape only redistributes within each region by time of day). snapshot_weight is hours per snapshot (set it on 3-hourly / typical-day models, else the added GWh is mis-scaled). Applies to the demand series sheet.",
-)
-async def ev_reshape_demand(
-    fleet_size: float,
-    kwh_per_vehicle_day: float = 7.0,
-    home_charging_share: float = 0.7,
-    home_shares: dict[str, float] | None = None,
-    work_shares: dict[str, float] | None = None,
-    snapshot_weight: float | None = None,
-    sheet: str = "loads-p_set",
-    confirm: bool = False,
-) -> Any:
-    client = get_client()
-    args = {
-        "kwhPerVehicleDay": kwh_per_vehicle_day,
-        "homeChargingShare": home_charging_share,
-        "homeShares": home_shares,
-        "workShares": work_shares,
-        "snapshotWeight": snapshot_weight,
-        "sheet": sheet,
-    }
-    if _needs_confirm(cheap=False) and not confirm:
-        return _preview(
-            f"Reshape {sheet!r} for an EV fleet of {fleet_size:g}.",
-            {"fleetSize": fleet_size, **args},
-        )
-    return await client.ev_reshape_demand(fleet_size, **args)
-
-
 # Tool areas (see catalogue.py).
 declare_areas({
     "forecast_demand": "transforms",
     "driver_forecast": "transforms",
-    "ev_reshape_demand": "transforms",
 })

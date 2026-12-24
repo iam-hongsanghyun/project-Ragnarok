@@ -25,7 +25,7 @@ from ..exchange.refund_rules import SHARES, STATE, Worth, at_margin
 from ..exchange.tariff_rules import PRICES, Groups
 from ..market_dispatch.supply import evaluated_costs
 from ..market_ledger.allowances import REASONS as CARBON
-from ..market_rules.view import is_on
+from ..market_rules.market_view import is_on
 
 ALL = "all"
 #: Values everyone may see.
@@ -447,4 +447,3 @@ def check(tables: Tables, step: Row, rows: list[Row]) -> None:
                 raise ExchangeError(f"{what}: only an actor that may build it may see it, not {actor}")
         elif name in (*RESULTS, "cost", "base_demand", "needed_price", "expected_price"):
             raise ExchangeError(f"{what} is about nothing in the tables")
-

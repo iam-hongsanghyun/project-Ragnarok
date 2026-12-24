@@ -114,6 +114,17 @@ def _gated_preview(preview: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _outcome(effect: str, args: dict[str, Any], resp: dict[str, Any]) -> dict[str, Any]:
+    """The preview of a transform that was computed but not written: its counts, without the model."""
+    return {**_preview(effect, args), "result": {k: v for k, v in resp.items() if k != "model" and v is not None}}
+
+
+async def _apply_model(client: RagnarokClient, resp: dict[str, Any]) -> dict[str, Any]:
+    """Write the model a transform returned into the session."""
+    await client.save_model(resp["model"])
+    return {"status": "applied", "before": resp.get("before"), "after": resp.get("after")}
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # File export / import: where a tool writes and reads files (project, model and run
 # export, plugin packages, master).
@@ -149,20 +160,27 @@ def _resolve_in(path: str) -> Path:
 
 # The tools, one file per feature. The files import the shared parts above, so this stays at the end.
 from .tools import catalogue as _tool_catalogue  # noqa: F401
-from .tools.core import extensions, journal, server, session, settings  # noqa: F401
+from .tools.core import extensions, journal, run_settings, server, session, settings  # noqa: F401
 from .tools.model import (  # noqa: F401
+    build,
     demand_forecast,
+    ev_demand,
     forge,
     importers,
+    line_rating,
+    maintenance,
     master,
     model_check,
+    outages,
     p2x,
     piecewise,
     plants,
     project_file,
     pypsa_io,
+    reduction,
     sheets,
     temporal,
+    temporal_cluster,
     workbook,
 )
 from .tools.market import market_baseline, project_finance  # noqa: F401
@@ -174,16 +192,18 @@ from .tools.modules import (  # noqa: F401
     demand_response,
     emissions,
     ev_fleet,
+    expansion,
     fuel_costs,
 )
-from .tools.results import results  # noqa: F401
+from .tools.results import results, studies  # noqa: F401
 from .tools.risk import physical_risk, siting, siting_screening  # noqa: F401
 from .tools.run import chain, live, options, queue, scenarios, store  # noqa: F401
+from .tools.run import outages as chain_outages  # noqa: F401
 from .tools.market import market_dispatch, market_game  # noqa: F401
-from .tools.market import market_clock, market_contracts, market_ledger, market_policies, market_rules, market_tariffs  # noqa: F401
+from .tools.market import company_rules, market_clock, market_contracts, market_ledger, market_policies, market_rules, market_tariffs  # noqa: F401
 from .tools.market import market_capacity_limits  # noqa: F401
 from .tools.market import market_price_outlook  # noqa: F401
-from .tools.studies import company, market_studies, procurement, reporting  # noqa: F401
+from .tools.studies import company, flexibility_value, market_studies, procurement, reporting  # noqa: F401
 
 
 def _put_in_list_order() -> None:

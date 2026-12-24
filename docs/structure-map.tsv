@@ -20,6 +20,7 @@ backend/app/core/extensions/routes_tab_modules.py	backend/plugins/routes_tab_mod
 backend/app/core/extensions/tab_modules.py	backend/plugins/tab_modules.py	move	
 backend/app/core/hook_registry/__init__.py	backend/app/hook_registry/__init__.py	move	
 backend/app/core/hook_registry/engine_hooks.py	backend/app/hook_registry/engine_hooks.py	move	
+backend/app/core/hook_registry/core_modes.py	backend/app/hook_registry/core_modes.py	move	
 backend/app/core/hook_registry/module_hooks.py	backend/app/hook_registry/module_hooks.py	move	
 backend/app/core/journal/__init__.py	backend/app/journal/__init__.py	move	
 backend/app/core/journal/journal.py	backend/app/journal/journal.py	move	
@@ -35,6 +36,7 @@ backend/app/core/server/routes_backends.py	backend/app/server/routes_backends.py
 backend/app/core/server/running_backends.py	backend/app/server/running_backends.py	move	
 backend/app/core/server/startup_status.py	backend/app/server/startup_status.py	move	
 backend/app/core/session/__init__.py	backend/app/session/__init__.py	move	
+backend/app/core/session/loaded.py	backend/app/session/loaded.py	move	
 backend/app/core/session/model_store.py	backend/app/session/model_store.py	move	
 backend/app/core/session/payloads.py	backend/app/session/payloads.py	move	
 backend/app/core/session/routes.py	backend/app/session/routes.py	move	
@@ -51,7 +53,8 @@ backend/app/core/settings/data_root.py	backend/app/project_settings/data_root.py
 backend/app/core/settings/dates.py	backend/app/project_settings/dates.py	move	
 backend/app/core/settings/limits.py	backend/app/project_settings/limits.py	move	
 backend/app/core/settings/routes.py	backend/settings/routes.py	move	
-backend/app/core/settings/routes_project.py	backend/settings/routes_project.py | backend/run/scenarios/routes_run_settings.py	split	app-state of the project (AppStatePayload, get_app_state, put_app_state) | run settings of the project (RunSettingsPayload and the three /run-settings addresses)
+backend/app/core/settings/routes_project.py	backend/settings/routes_project.py	move	
+backend/app/core/settings/routes_run_settings.py	backend/run/scenarios/routes_run_settings.py	move	
 backend/app/core/settings/run_modes.py	backend/run/scenarios/run_modes.py	move	
 backend/app/core/settings/run_settings.py	backend/run/scenarios/run_settings.py	move	
 backend/app/core/settings/secrets_store.py	backend/settings/secrets_store.py	move	
@@ -186,9 +189,12 @@ backend/app/market/market_price_outlook/part.py	backend/structure/stages/market_
 backend/app/market/market_price_outlook/remarks.py	backend/structure/stages/market_price_outlook/remarks.py	move	
 backend/app/market/market_price_outlook/routes.py	backend/structure/stages/market_price_outlook/routes.py	move	
 backend/app/market/market_rules/__init__.py	backend/market/rules/__init__.py	merge	docstring only
-backend/app/market/market_rules/edit.py	backend/market/rules/market_edit.py | backend/market/companies/rules_edit.py	split	market(), the shared parsers | rule(), values()
-backend/app/market/market_rules/routes.py	backend/market/rules/market_routes.py | backend/market/companies/rules_routes.py	split	GET market rules, /plan for the market sheet | /companies, /plan for the company sheet
-backend/app/market/market_rules/view.py	backend/market/rules/market_view.py | backend/market/companies/rules_view.py	split	text, is_on, listed, market() | offered, types, rule_row, value_rows, companies()
+backend/app/market/market_rules/market_edit.py	backend/market/rules/market_edit.py	move	
+backend/app/market/market_rules/market_routes.py	backend/market/rules/market_routes.py	move	
+backend/app/market/market_rules/market_view.py	backend/market/rules/market_view.py	move	
+backend/app/market/market_rules/rules_edit.py	backend/market/companies/rules_edit.py	move	
+backend/app/market/market_rules/rules_routes.py	backend/market/companies/rules_routes.py	move	
+backend/app/market/market_rules/rules_view.py	backend/market/companies/rules_view.py	move	
 backend/app/market/market_tariffs/__init__.py	backend/market/contracts/market_tariffs/__init__.py	move	
 backend/app/market/market_tariffs/routes.py	backend/market/contracts/market_tariffs/routes.py	move	
 backend/app/market/market_tariffs/sheets.json	backend/market/contracts/market_tariffs/sheets.json	move	
@@ -223,17 +229,26 @@ backend/app/model/demand_forecast/__init__.py	backend/demand/forecast/__init__.p
 backend/app/model/demand_forecast/drivers.py	backend/demand/forecast/drivers.py	move	
 backend/app/model/demand_forecast/ev_movement.py	backend/demand/ev/ev_movement.py	move	
 backend/app/model/demand_forecast/growth.py	backend/demand/forecast/growth.py	move	
-backend/app/model/demand_forecast/routes.py	backend/demand/forecast/routes.py | backend/demand/ev/routes_demand.py	split	driver forecast, snapshot forecast, _row_hours | EvDemand and /snapshots/ev-demand
+backend/app/model/demand_forecast/routes.py	backend/demand/forecast/routes.py	move	
+backend/app/model/demand_forecast/routes_ev.py	backend/demand/ev/routes_demand.py	move	
 backend/app/model/forge/__init__.py	backend/tools/forge/__init__.py	move	
 backend/app/model/forge/carrier_capacity.py	backend/tools/forge/carrier_capacity.py	move	
 backend/app/model/forge/clustering/__init__.py	backend/network/reduction/__init__.py	move	
 backend/app/model/forge/clustering/cluster_model.py	backend/network/reduction/cluster_model.py	move	
 backend/app/model/forge/clustering/extras.py	backend/network/reduction/extras.py	move	
-backend/app/model/forge/helpers.py	backend/tools/forge/helpers.py | backend/model/build/snap.py | backend/model/build/conversions.py | backend/model/check/repairs.py	split	adjust, revert, match (lines 446-end) and the cell parsers | haversine_km, anchor_coord, build_targets, snap_sheet, sheet_snappable | conversion templates and build_conversion_fragment | fill_discount_rate, clean_placeholder_bounds
+backend/app/model/forge/conversions.py	backend/model/build/conversions.py	move	
+backend/app/model/forge/helpers.py	backend/tools/forge/helpers.py	move	
+backend/app/model/forge/repairs.py	backend/model/check/repairs.py	move	
 backend/app/model/forge/resolver.py	backend/tools/forge/resolver.py	move	
-backend/app/model/forge/routes.py	backend/tools/forge/routes.py | backend/model/build/routes.py	split	/api/forge/adjust and revert | /api/forge/snap, /api/build/conversions, /api/build/conversion
+backend/app/model/forge/routes.py	backend/tools/forge/routes.py	move	
+backend/app/model/forge/routes_build.py	backend/model/build/routes.py	move	
+backend/app/model/forge/routes_capacity.py	backend/tools/forge/routes_capacity.py	move	
+backend/app/model/forge/routes_line_rating.py	backend/network/line_rating/routes.py	move	
+backend/app/model/forge/routes_merge.py	backend/model/build/routes_merge.py	move	
 backend/app/model/forge/routes_query.py	backend/tools/forge/routes_query.py	move	
-backend/app/model/forge/routes_transform.py	backend/network/line_rating/routes.py | backend/model/time/routes_cluster.py | backend/network/reduction/routes.py | backend/model/build/routes_merge.py | backend/tools/forge/routes_capacity.py	split	/api/transform/seasonal-rating (its calculation is written inside the route) | /api/transform/temporal | /api/transform/slice and /cluster | /api/transform/merge | /scale-carrier-capacity
+backend/app/model/forge/routes_reduction.py	backend/network/reduction/routes.py	move	
+backend/app/model/forge/routes_temporal_cluster.py	backend/model/time/routes_cluster.py	move	
+backend/app/model/forge/snap.py	backend/model/build/snap.py	move	
 backend/app/model/importers/__init__.py	backend/tools/data/__init__.py	move	
 backend/app/model/importers/cache.py	backend/tools/data/cache.py	move	
 backend/app/model/importers/combine.py	backend/tools/data/combine.py	move	
@@ -332,7 +347,8 @@ backend/app/model/pypsa_io/__init__.py	backend/model/files/pypsa_io/__init__.py	
 backend/app/model/pypsa_io/network_files.py	backend/model/files/pypsa_io/network_files.py	move	
 backend/app/model/pypsa_io/routes.py	backend/model/files/pypsa_io/routes.py	move	
 backend/app/model/temporal/__init__.py	backend/model/time/__init__.py	move	
-backend/app/model/temporal/routes.py	backend/model/time/routes.py | backend/generation/outages/routes.py	split	time units, weightings, sample, make-noncyclic | /api/model/relax-maintenance
+backend/app/model/temporal/routes.py	backend/model/time/routes.py	move	
+backend/app/model/temporal/routes_outages.py	backend/generation/outages/routes.py	move	
 backend/app/model/temporal/routes_snapshots.py	backend/model/time/routes_snapshots.py	move	
 backend/app/model/workbook/__init__.py	backend/app/session/__init__.py	merge	docstring only
 backend/app/model/workbook/fragment_merge.py	backend/app/session/fragment_merge.py	move	
@@ -559,7 +575,10 @@ backend/app/studies/market_studies/auction_engine.py	backend/market/rules/auctio
 backend/app/studies/market_studies/auction_inputs.py	backend/market/rules/auction_inputs.py	move	
 backend/app/studies/market_studies/auction_reserves.py	backend/market/rules/auction_reserves.py	move	
 backend/app/studies/market_studies/bid_strategy.py	backend/analysis/bidding/bid_strategy.py	move	
-backend/app/studies/market_studies/hooks.py	backend/market/rules/hooks.py | backend/analysis/bidding/hooks.py | backend/analysis/prices/hooks.py | backend/analysis/contracts/hooks.py	split	market-sim-day-ahead and auction guards, market-sim replace_solve | merchant, bid-strategy, bid-carbon-curve, optimal-bid | price-formation, lmp-decomposition | ppa
+backend/app/studies/market_studies/hooks.py	backend/market/rules/hooks.py	move	
+backend/app/studies/market_studies/hooks_bidding.py	backend/analysis/bidding/hooks.py	move	
+backend/app/studies/market_studies/hooks_contracts.py	backend/analysis/contracts/hooks.py	move	
+backend/app/studies/market_studies/hooks_prices.py	backend/analysis/prices/hooks.py	move	
 backend/app/studies/market_studies/lmp_decomposition.py	backend/analysis/prices/lmp_decomposition.py	move	
 backend/app/studies/market_studies/merchant.py	backend/analysis/bidding/merchant.py	move	
 backend/app/studies/market_studies/optimal_bid.py	backend/analysis/bidding/optimal_bid.py	move	
@@ -571,7 +590,8 @@ backend/app/studies/market_studies/simulation.py	backend/market/rules/simulation
 backend/app/studies/market_studies/strategic.py	backend/analysis/bidding/strategic.py	move	
 backend/app/studies/procurement/__init__.py	backend/analysis/contracts/procurement/__init__.py	move	
 backend/app/studies/procurement/flexibility.py	backend/demand/flexible/flexibility.py	move	
-backend/app/studies/procurement/routes.py	backend/analysis/contracts/procurement/routes.py | backend/demand/flexible/routes_value.py	split	/optimize and its instruments | /flexibility (FlexContract, FlexibilityRequest)
+backend/app/studies/procurement/routes.py	backend/analysis/contracts/procurement/routes.py	move	
+backend/app/studies/procurement/routes_value.py	backend/demand/flexible/routes_value.py	move	
 backend/app/studies/reporting/__init__.py	backend/results/reporting/__init__.py	move	
 backend/app/studies/reporting/routes.py	backend/results/reporting/routes.py	move	
 backend/mcp/__init__.py	backend/mcp/__init__.py	stay	
@@ -587,10 +607,12 @@ backend/mcp/tools/catalogue.py	backend/mcp/tools/catalogue.py	stay
 backend/mcp/tools/core/__init__.py	backend/mcp/tools/app/__init__.py	move	
 backend/mcp/tools/core/extensions.py	backend/mcp/tools/plugins/extensions.py	move	
 backend/mcp/tools/core/journal.py	backend/mcp/tools/app/journal.py	move	
+backend/mcp/tools/core/run_settings.py	backend/mcp/tools/run/run_settings.py	move	
 backend/mcp/tools/core/server.py	backend/mcp/tools/app/server.py	move	
 backend/mcp/tools/core/session.py	backend/mcp/tools/app/session.py	move	
-backend/mcp/tools/core/settings.py	backend/mcp/tools/settings/settings.py | backend/mcp/tools/run/run_settings.py	split	app state, config, import secrets | get_run_settings, set_run_settings
+backend/mcp/tools/core/settings.py	backend/mcp/tools/settings/settings.py	move	
 backend/mcp/tools/market/__init__.py	backend/mcp/tools/market/__init__.py	stay	
+backend/mcp/tools/market/company_rules.py	backend/mcp/tools/market/company_rules.py	stay	
 backend/mcp/tools/market/market_baseline.py	backend/mcp/tools/structure/market_baseline.py	move	
 backend/mcp/tools/market/market_capacity_limits.py	backend/mcp/tools/app/capacity_limits.py	move	
 backend/mcp/tools/market/market_clock.py	backend/mcp/tools/structure/market_clock.py	move	
@@ -600,49 +622,60 @@ backend/mcp/tools/market/market_game.py	backend/mcp/tools/structure/market_game.
 backend/mcp/tools/market/market_ledger.py	backend/mcp/tools/market/market_ledger.py	stay	
 backend/mcp/tools/market/market_policies.py	backend/mcp/tools/policy/market_policies.py	move	
 backend/mcp/tools/market/market_price_outlook.py	backend/mcp/tools/structure/market_price_outlook.py	move	
-backend/mcp/tools/market/market_rules.py	backend/mcp/tools/market/market_rules.py | backend/mcp/tools/market/company_rules.py	split	list_market_rules, set_market_rule | list_company_rules, set_company_rule, set_company_rule_values
+backend/mcp/tools/market/market_rules.py	backend/mcp/tools/market/market_rules.py	stay	
 backend/mcp/tools/market/market_tariffs.py	backend/mcp/tools/market/market_tariffs.py	stay	
 backend/mcp/tools/market/project_finance.py	backend/mcp/tools/market/project_finance.py	stay	
 backend/mcp/tools/model/__init__.py	backend/mcp/tools/model/__init__.py	stay	
-backend/mcp/tools/model/demand_forecast.py	backend/mcp/tools/demand/demand_forecast.py | backend/mcp/tools/demand/ev_demand.py	split	forecast_demand, driver_forecast | ev_reshape_demand
-backend/mcp/tools/model/forge.py	backend/mcp/tools/tools/forge.py | backend/mcp/tools/model/build.py | backend/mcp/tools/network/line_rating.py | backend/mcp/tools/model/temporal_cluster.py | backend/mcp/tools/network/reduction.py	split	forge_query, adjust_values, revert_adjustments, adjust_carrier_capacity | snap_to_buses, list_conversions, add_conversion, merge_models | apply_seasonal_rating | temporal_cluster | slice_model, cluster_network, cluster_network_hac
+backend/mcp/tools/model/build.py	backend/mcp/tools/model/build.py	stay	
+backend/mcp/tools/model/demand_forecast.py	backend/mcp/tools/demand/demand_forecast.py	move	
+backend/mcp/tools/model/ev_demand.py	backend/mcp/tools/demand/ev_demand.py	move	
+backend/mcp/tools/model/forge.py	backend/mcp/tools/tools/forge.py	move	
 backend/mcp/tools/model/importers.py	backend/mcp/tools/tools/importers.py	move	
+backend/mcp/tools/model/line_rating.py	backend/mcp/tools/network/line_rating.py	move	
+backend/mcp/tools/model/maintenance.py	backend/mcp/tools/generation/maintenance.py	move	
 backend/mcp/tools/model/master.py	backend/mcp/tools/tools/master.py	move	
 backend/mcp/tools/model/model_check.py	backend/mcp/tools/model/model_check.py	stay	
+backend/mcp/tools/model/outages.py	backend/mcp/tools/generation/outages.py	move	
 backend/mcp/tools/model/p2x.py	backend/mcp/tools/demand/p2x.py	move	
 backend/mcp/tools/model/piecewise.py	backend/mcp/tools/model/piecewise.py	stay	
 backend/mcp/tools/model/plants.py	backend/mcp/tools/app/composites.py	move	
 backend/mcp/tools/model/project_file.py	backend/mcp/tools/model/project_file.py	stay	
 backend/mcp/tools/model/pypsa_io.py	backend/mcp/tools/model/pypsa_io.py	stay	
+backend/mcp/tools/model/reduction.py	backend/mcp/tools/network/reduction.py	move	
 backend/mcp/tools/model/sheets.py	backend/mcp/tools/model/sheets.py	stay	
-backend/mcp/tools/model/temporal.py	backend/mcp/tools/model/temporal.py | backend/mcp/tools/generation/outages.py	split	time units, weightings, sample, snapshots, make_noncyclic_for_rolling | relax_maintenance
-backend/mcp/tools/model/workbook.py	backend/mcp/tools/model/workbook.py | backend/mcp/tools/generation/maintenance.py	split	component and sheet edits, merge_fragment | set_maintenance
+backend/mcp/tools/model/temporal.py	backend/mcp/tools/model/temporal.py	stay	
+backend/mcp/tools/model/temporal_cluster.py	backend/mcp/tools/model/temporal_cluster.py	stay	
+backend/mcp/tools/model/workbook.py	backend/mcp/tools/model/workbook.py	stay	
 backend/mcp/tools/modules/__init__.py	backend/mcp/tools/policy/__init__.py	move	
 backend/mcp/tools/modules/annual_budgets.py	backend/mcp/tools/policy/annual_budgets.py	move	
 backend/mcp/tools/modules/carbon_pricing.py	backend/mcp/tools/policy/carbon_pricing.py	move	
-backend/mcp/tools/modules/constraints.py	backend/mcp/tools/policy/constraints.py | backend/mcp/tools/generation/expansion.py	split	set_custom_dsl | set_carrier_growth_limit
+backend/mcp/tools/modules/constraints.py	backend/mcp/tools/policy/constraints.py	move	
 backend/mcp/tools/modules/control_panel.py	backend/mcp/tools/policy/control_panel.py	move	
 backend/mcp/tools/modules/demand_response.py	backend/mcp/tools/demand/demand_response.py	move	
 backend/mcp/tools/modules/emissions.py	backend/mcp/tools/policy/emissions.py	move	
 backend/mcp/tools/modules/ev_fleet.py	backend/mcp/tools/demand/ev_fleet.py	move	
+backend/mcp/tools/modules/expansion.py	backend/mcp/tools/generation/expansion.py	move	
 backend/mcp/tools/modules/fuel_costs.py	backend/mcp/tools/market/fuel_costs.py	move	
 backend/mcp/tools/results/__init__.py	backend/mcp/tools/results/__init__.py	stay	
-backend/mcp/tools/results/results.py	backend/mcp/tools/results/results.py | backend/mcp/tools/analysis/studies.py	split	KPIs, statistics, pivot, comparison, series, analytics | describe_studies, get_study_result
+backend/mcp/tools/results/results.py	backend/mcp/tools/results/results.py	stay	
+backend/mcp/tools/results/studies.py	backend/mcp/tools/analysis/studies.py	move	
 backend/mcp/tools/risk/__init__.py	backend/mcp/tools/renewables/__init__.py	move	
 backend/mcp/tools/risk/physical_risk.py	backend/mcp/tools/analysis/physical_risk.py	move	
 backend/mcp/tools/risk/siting.py	backend/mcp/tools/renewables/siting.py	move	
 backend/mcp/tools/risk/siting_screening.py	backend/mcp/tools/renewables/siting_screening.py	move	
 backend/mcp/tools/run/__init__.py	backend/mcp/tools/run/__init__.py	stay	
-backend/mcp/tools/run/chain.py	backend/mcp/tools/structure/chain.py | backend/mcp/tools/app/outages.py	split	plans, definition, runs, inflow scenarios, water values | get_maintenance_plan, place_maintenance, set_maintenance_schedule, get_partial_outages, set_partial_outages
+backend/mcp/tools/run/chain.py	backend/mcp/tools/structure/chain.py	move	
 backend/mcp/tools/run/live.py	backend/mcp/tools/run/live.py	stay	
 backend/mcp/tools/run/options.py	backend/mcp/tools/run/options.py	stay	
+backend/mcp/tools/run/outages.py	backend/mcp/tools/app/outages.py	move	
 backend/mcp/tools/run/queue.py	backend/mcp/tools/run/queue.py	stay	
 backend/mcp/tools/run/scenarios.py	backend/mcp/tools/run/scenarios.py	stay	
 backend/mcp/tools/run/store.py	backend/mcp/tools/results/store.py	move	
 backend/mcp/tools/studies/__init__.py	backend/mcp/tools/analysis/__init__.py	move	
 backend/mcp/tools/studies/company.py	backend/mcp/tools/analysis/company.py	move	
+backend/mcp/tools/studies/flexibility_value.py	backend/mcp/tools/demand/flexibility_value.py	move	
 backend/mcp/tools/studies/market_studies.py	backend/mcp/tools/market/auction.py	move	
-backend/mcp/tools/studies/procurement.py	backend/mcp/tools/analysis/procurement.py | backend/mcp/tools/demand/flexibility_value.py	split	optimize_procurement | value_flexible_demand
+backend/mcp/tools/studies/procurement.py	backend/mcp/tools/analysis/procurement.py	move	
 backend/mcp/tools/studies/reporting.py	backend/mcp/tools/results/reporting.py	move	
 backend/pypsa/__init__.py	backend/run/engine/__init__.py	move	
 backend/pypsa/ac_feasibility.py	backend/network/security/ac_feasibility.py	move	
@@ -737,6 +770,7 @@ backend/tests/_configurations_enumeration.py	backend/tests/_configurations_enume
 backend/tests/_contract_example.py	backend/tests/_contract_example.py	stay	
 backend/tests/_fake_climada.py	backend/tests/_fake_climada.py	stay	
 backend/tests/_import_graph.py	backend/tests/_import_graph.py	stay	
+backend/tests/_layout.py	backend/tests/_layout.py	stay	
 backend/tests/_importer_fixtures.py	backend/tests/_importer_fixtures.py	stay	
 backend/tests/_market_dispatch_case.py	backend/tests/_market_dispatch_case.py	stay	
 backend/tests/_market_example.py	backend/tests/_market_example.py	stay	
@@ -1012,6 +1046,7 @@ backend/tests/test_native_constraint_routing.py	backend/tests/policy/test_native
 backend/tests/test_native_costs.py	backend/tests/run/test_native_costs.py	move	
 backend/tests/test_network_build_fixes.py	backend/tests/run/test_network_build_fixes.py	move	
 backend/tests/test_no_contract_baseline.py	backend/tests/market/test_no_contract_baseline.py	move	
+backend/tests/test_no_real_server.py	backend/tests/app/test_no_real_server.py	move	
 backend/tests/test_openelectricity.py	backend/tests/tools/test_openelectricity.py	move	
 backend/tests/test_openmeteo_demand.py	backend/tests/tools/test_openmeteo_demand.py	move	
 backend/tests/test_openmeteo_renewable.py	backend/tests/tools/test_openmeteo_renewable.py	move	
@@ -1143,6 +1178,7 @@ backend/tests/test_stochastic.py	backend/tests/structure/test_stochastic.py	move
 backend/tests/test_storage_dispatch.py	backend/tests/analysis/test_storage_dispatch.py	move	
 backend/tests/test_store_economics.py	backend/tests/analysis/test_store_economics.py	move	
 backend/tests/test_strategic.py	backend/tests/analysis/test_strategic.py	move	
+backend/tests/test_structure_map.py	backend/tests/app/test_structure_map.py	move	
 backend/tests/test_supply_gap.py	backend/tests/run/test_supply_gap.py	move	
 backend/tests/test_tab_modules.py	backend/tests/plugins/test_tab_modules.py	move	
 backend/tests/test_temporal_segment.py	backend/tests/model/test_temporal_segment.py	move	
@@ -1301,26 +1337,34 @@ frontend/Ragnarok_default/src/features/model/forge/AdjustQueryPanel.tsx	frontend
 frontend/Ragnarok_default/src/features/model/forge/CapacityTargetPanel.tsx	frontend/Ragnarok_default/src/tools/forge/CapacityTargetPanel.tsx	move	
 frontend/Ragnarok_default/src/features/model/forge/ConversionPicker.tsx	frontend/Ragnarok_default/src/model/build/ConversionPicker.tsx	move	
 frontend/Ragnarok_default/src/features/model/forge/CostCurvePanel.tsx	frontend/Ragnarok_default/src/model/editor/piecewise/CostCurvePanel.tsx	move	
-frontend/Ragnarok_default/src/features/model/forge/ForgeView.tsx	frontend/Ragnarok_default/src/tools/forge/ForgeView.tsx | frontend/Ragnarok_default/src/network/reduction/NetworkToolsView.tsx	split	query, adjust, round, carrier capacity | the network tools shown in Forge today: cluster, slice; it also hosts the panels of model/build, model/time and network/line_rating
+frontend/Ragnarok_default/src/features/model/forge/ForgeView.test.tsx	frontend/Ragnarok_default/src/tools/forge/ForgeView.test.tsx	move	
+frontend/Ragnarok_default/src/features/model/forge/ForgeView.tsx	frontend/Ragnarok_default/src/tools/forge/ForgeView.tsx	move	
 frontend/Ragnarok_default/src/features/model/forge/HacOptions.test.tsx	frontend/Ragnarok_default/src/network/reduction/HacOptions.test.tsx	move	
 frontend/Ragnarok_default/src/features/model/forge/HacOptions.tsx	frontend/Ragnarok_default/src/network/reduction/HacOptions.tsx	move	
 frontend/Ragnarok_default/src/features/model/forge/MergeNetworkPanel.tsx	frontend/Ragnarok_default/src/model/build/MergeNetworkPanel.tsx	move	
 frontend/Ragnarok_default/src/features/model/forge/NetworkTools.test.tsx	frontend/Ragnarok_default/src/network/reduction/NetworkTools.test.tsx	move	
+frontend/Ragnarok_default/src/features/model/forge/NetworkToolsView.tsx	frontend/Ragnarok_default/src/network/reduction/NetworkToolsView.tsx	move	
 frontend/Ragnarok_default/src/features/model/forge/SeasonalRatingPanel.test.tsx	frontend/Ragnarok_default/src/network/line_rating/SeasonalRatingPanel.test.tsx	move	
 frontend/Ragnarok_default/src/features/model/forge/SeasonalRatingPanel.tsx	frontend/Ragnarok_default/src/network/line_rating/SeasonalRatingPanel.tsx	move	
 frontend/Ragnarok_default/src/features/model/forge/SliceNetworkPanel.tsx	frontend/Ragnarok_default/src/network/reduction/SliceNetworkPanel.tsx	move	
 frontend/Ragnarok_default/src/features/model/forge/TemporalClusterPanel.tsx	frontend/Ragnarok_default/src/model/time/TemporalClusterPanel.tsx	move	
+frontend/Ragnarok_default/src/features/model/forge/api/adjust.ts	frontend/Ragnarok_default/src/tools/forge/api/adjust.ts	move	
+frontend/Ragnarok_default/src/features/model/forge/api/build.ts	frontend/Ragnarok_default/src/model/build/api/build.ts	move	
 frontend/Ragnarok_default/src/features/model/forge/api/forge.test.ts	frontend/Ragnarok_default/src/tools/forge/api/forge.test.ts	move	
 frontend/Ragnarok_default/src/features/model/forge/api/forge.ts	frontend/Ragnarok_default/src/tools/forge/api/forge.ts	move	
-frontend/Ragnarok_default/src/features/model/forge/api/forgeBuild.ts	frontend/Ragnarok_default/src/tools/forge/api/adjust.ts | frontend/Ragnarok_default/src/model/build/api/build.ts | frontend/Ragnarok_default/src/model/check/repairsApi.ts	split	adjustSheets | snapRows, fetchConversionTemplates, buildConversion | fillDiscountRate, cleanPlaceholderBounds
-frontend/Ragnarok_default/src/features/model/forge/api/networkOps.ts	frontend/Ragnarok_default/src/model/check/networkAnalysisApi.ts | frontend/Ragnarok_default/src/network/reduction/api/slice.ts | frontend/Ragnarok_default/src/model/build/api/merge.ts | frontend/Ragnarok_default/src/model/time/api/sample.ts	split	postNetworkAnalysis, postConsistency, ANALYSIS_PARTS | buildSliceBody, postSlice | postMerge | buildSampleBody, postSample
+frontend/Ragnarok_default/src/features/model/forge/api/merge.ts	frontend/Ragnarok_default/src/model/build/api/merge.ts	move	
+frontend/Ragnarok_default/src/features/model/forge/api/networkAnalysisApi.ts	frontend/Ragnarok_default/src/model/check/networkAnalysisApi.ts	move	
+frontend/Ragnarok_default/src/features/model/forge/api/repairsApi.ts	frontend/Ragnarok_default/src/model/check/repairsApi.ts	move	
+frontend/Ragnarok_default/src/features/model/forge/api/sample.ts	frontend/Ragnarok_default/src/model/time/api/sample.ts	move	
 frontend/Ragnarok_default/src/features/model/forge/api/seasonalRating.ts	frontend/Ragnarok_default/src/network/line_rating/api/seasonalRating.ts	move	
+frontend/Ragnarok_default/src/features/model/forge/api/slice.ts	frontend/Ragnarok_default/src/network/reduction/api/slice.ts	move	
 frontend/Ragnarok_default/src/features/model/forge/api/temporal.ts	frontend/Ragnarok_default/src/model/time/api/temporal.ts	move	
 frontend/Ragnarok_default/src/features/model/forge/logic/adjust.test.ts	frontend/Ragnarok_default/src/tools/forge/logic/adjust.test.ts	move	
 frontend/Ragnarok_default/src/features/model/forge/logic/adjust.ts	frontend/Ragnarok_default/src/tools/forge/logic/adjust.ts	move	
 frontend/Ragnarok_default/src/features/model/forge/logic/costcurve.test.ts	frontend/Ragnarok_default/src/model/editor/piecewise/logic/costcurve.test.ts	move	
 frontend/Ragnarok_default/src/features/model/forge/logic/costcurve.ts	frontend/Ragnarok_default/src/model/editor/piecewise/logic/costcurve.ts	move	
 frontend/Ragnarok_default/src/features/model/forge/logic/forge.test.ts	frontend/Ragnarok_default/src/tools/forge/logic/forge.test.ts	move	
+frontend/Ragnarok_default/src/features/model/forge/logic/modelChange.ts	frontend/Ragnarok_default/src/model/build/logic/modelChange.ts	move	
 frontend/Ragnarok_default/src/features/model/forge/logic/queryEdit.test.ts	frontend/Ragnarok_default/src/tools/forge/logic/queryEdit.test.ts	move	
 frontend/Ragnarok_default/src/features/model/forge/logic/queryEdit.ts	frontend/Ragnarok_default/src/tools/forge/logic/queryEdit.ts	move	
 frontend/Ragnarok_default/src/features/model/forge/logic/snap.ts	frontend/Ragnarok_default/src/model/build/logic/snap.ts	move	
@@ -1369,6 +1413,7 @@ frontend/Ragnarok_default/src/features/model/piecewise/cards/PiecewiseCard.tsx	f
 frontend/Ragnarok_default/src/features/model/piecewise/logic/piecewise.test.ts	frontend/Ragnarok_default/src/model/editor/piecewise/logic/piecewise.test.ts	move	
 frontend/Ragnarok_default/src/features/model/piecewise/logic/piecewise.ts	frontend/Ragnarok_default/src/model/editor/piecewise/logic/piecewise.ts	move	
 frontend/Ragnarok_default/src/features/model/piecewise/logic/piecewiseSchema.ts	frontend/Ragnarok_default/src/model/editor/piecewise/logic/piecewiseSchema.ts	move	
+frontend/Ragnarok_default/src/features/model/plants/CofiringRules.tsx	frontend/Ragnarok_default/src/generation/plants/CofiringRules.tsx	move	
 frontend/Ragnarok_default/src/features/model/plants/CompositeEditModal.test.tsx	frontend/Ragnarok_default/src/app/composites/CompositeEditModal.test.tsx	move	
 frontend/Ragnarok_default/src/features/model/plants/CompositeEditModal.tsx	frontend/Ragnarok_default/src/app/composites/CompositeEditModal.tsx	move	
 frontend/Ragnarok_default/src/features/model/plants/CompositeForm.test.tsx	frontend/Ragnarok_default/src/app/composites/CompositeForm.test.tsx	move	
@@ -1380,7 +1425,7 @@ frontend/Ragnarok_default/src/features/model/plants/CompositesView.tsx	frontend/
 frontend/Ragnarok_default/src/features/model/plants/ConnectionSchematic.tsx	frontend/Ragnarok_default/src/app/composites/ConnectionSchematic.tsx	move	
 frontend/Ragnarok_default/src/features/model/plants/PlaceForm.tsx	frontend/Ragnarok_default/src/app/composites/PlaceForm.tsx	move	
 frontend/Ragnarok_default/src/features/model/plants/ResultsSection.tsx	frontend/Ragnarok_default/src/app/composites/ResultsSection.tsx	move	
-frontend/Ragnarok_default/src/features/model/plants/RulesPanel.tsx	frontend/Ragnarok_default/src/app/composites/RulesPanel.tsx | frontend/Ragnarok_default/src/generation/plants/CofiringRules.tsx	split	the frame, filled by the plant types | the blend-share limits; the RFNBO part is already demand/p2x/RfnboPanel.tsx
+frontend/Ragnarok_default/src/features/model/plants/RulesPanel.tsx	frontend/Ragnarok_default/src/app/composites/RulesPanel.tsx	move	
 frontend/Ragnarok_default/src/features/model/plants/TableField.test.tsx	frontend/Ragnarok_default/src/app/composites/TableField.test.tsx	move	
 frontend/Ragnarok_default/src/features/model/plants/TableField.tsx	frontend/Ragnarok_default/src/app/composites/TableField.tsx	move	
 frontend/Ragnarok_default/src/features/model/plants/api.ts	frontend/Ragnarok_default/src/app/composites/api.ts	move	
@@ -1835,6 +1880,7 @@ frontend/Ragnarok_default/src/lib/utils/formatDuration.test.ts	frontend/Ragnarok
 frontend/Ragnarok_default/src/lib/utils/formatDuration.ts	frontend/Ragnarok_default/src/app/utils/formatDuration.ts	move	
 frontend/Ragnarok_default/src/lib/utils/formatRelTime.ts	frontend/Ragnarok_default/src/app/utils/formatRelTime.ts	move	
 frontend/Ragnarok_default/src/lib/utils/helpers.ts	frontend/Ragnarok_default/src/app/utils/helpers.ts	move	
+frontend/Ragnarok_default/src/lib/utils/postJson.ts	frontend/Ragnarok_default/src/app/utils/postJson.ts	move	
 frontend/Ragnarok_default/src/lib/utils/runProgress.test.ts	frontend/Ragnarok_default/src/app/utils/runProgress.test.ts	move	
 frontend/Ragnarok_default/src/lib/utils/runProgress.ts	frontend/Ragnarok_default/src/app/utils/runProgress.ts	move	
 frontend/Ragnarok_default/src/lib/validation/issue.ts	frontend/Ragnarok_default/src/app/validation/issue.ts	move	

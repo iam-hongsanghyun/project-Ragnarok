@@ -7,6 +7,9 @@
  */
 import type { GridRow, WorkbookModel } from 'lib/types';
 
+/** The rows of a sheet; none when the model has no such sheet. */
+export const rowsOf = (model: WorkbookModel, sheet: string): GridRow[] => model[sheet] ?? [];
+
 export type RoundOp = 'round' | 'ceil' | 'floor';
 
 /** Component counts before/after a clustering reduction. */

@@ -18,7 +18,7 @@ import {
   type CycleBasisMethod,
   type MatrixPayload,
   type NetworkAnalysis,
-} from 'features/model/forge/api/networkOps';
+} from 'features/model/forge/api/networkAnalysisApi';
 
 export interface NetworkAnalysisPanelProps {
   /** Push the working model to the session so the analysis reads what is on screen. */
