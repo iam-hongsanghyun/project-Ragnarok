@@ -12,6 +12,7 @@ arithmetic is dividing a horizon figure by ``n.nyears`` where a per-year figure 
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass, field
 from typing import Any
 
 import pypsa
@@ -57,8 +58,26 @@ def _by_name(frame: Any, comp: str, pathway: bool) -> dict[str, dict[int, float]
     return out
 
 
+@dataclass
+class ExpansionCost:
+    """Cost of all extendable assets (currency), not rounded; the rows of the expansion results hold it in whole units.
+
+    ``capex``: over the horizon, with the objective weight of each investment period; ``fom``: the fixed cost on the same basis;
+    ``capex_by_period``: CAPEX of one investment period without that weight (pathway runs only).
+    """
+
+    capex: float = 0.0
+    fom: float = 0.0
+    capex_by_period: dict[int, float] = field(default_factory=dict)
+
+
 def build_expansion_results(network: pypsa.Network) -> list[dict[str, Any]]:
-    """Return a list of expansion result dicts for all extendable assets.
+    """The rows of :func:`expansion_results_and_cost`."""
+    return expansion_results_and_cost(network)[0]
+
+
+def expansion_results_and_cost(network: pypsa.Network) -> tuple[list[dict[str, Any]], ExpansionCost]:
+    """Return a list of expansion result dicts for all extendable assets, and their cost before rounding.
 
     Each dict contains:
         name          – component name
@@ -94,7 +113,7 @@ def build_expansion_results(network: pypsa.Network) -> list[dict[str, Any]]:
         and ext in getattr(network, lst).columns and bool(getattr(network, lst)[ext].astype(bool).any())
     ]
     if not present:
-        return []
+        return [], ExpansionCost()
     comps = [p[0] for p in present]
     frames = {
         key: asset_statistic(network, key, comps)
@@ -104,6 +123,8 @@ def build_expansion_results(network: pypsa.Network) -> list[dict[str, Any]]:
     period_w = period_objective_weights(network) if pathway else {}
 
     results: list[dict[str, Any]] = []
+    cost = ExpansionCost()
+    horizons: list[float] = []  # CAPEX of each row over the horizon, not rounded
     for comp, lst, nom, opt, ext, bus_col, unit in present:
         static = getattr(network, lst)
         ext_static = static[static[ext].astype(bool)]
@@ -139,26 +160,33 @@ def build_expansion_results(network: pypsa.Network) -> list[dict[str, Any]]:
                 row["nyears"] = round(nyears, 6)
                 row["capex_annual"] = round(horizon / nyears) if nyears else 0
                 row["capex_weighted"] = round(weighted)
+                cost.capex += weighted
             else:
                 horizon = capex.get(0, capital_cost * p_nom_opt) if capex else capital_cost * p_nom_opt
                 nyears = ny.get(0, 1.0)
                 row["capex_horizon"] = round(horizon)
                 row["nyears"] = round(nyears, 6)
                 row["capex_annual"] = round(horizon / nyears) if nyears else 0
-            for key, field in (("expanded_capex", "capex_expanded"), ("installed_capex", "capex_installed")):
+                cost.capex += horizon
+            horizons.append(horizon)
+            for key, field_name in (("expanded_capex", "capex_expanded"), ("installed_capex", "capex_installed")):
                 vals = by[key].get(str(name))
                 if vals:
-                    row[field] = round(next(iter(vals.values())) / (period_w.get(next(iter(vals)), 1.0) or 1.0)
+                    row[field_name] = round(next(iter(vals.values())) / (period_w.get(next(iter(vals)), 1.0) or 1.0)
                                        if pathway else vals.get(0, 0.0))
             overnight = by["overnight_cost"].get(str(name))
             if overnight:
                 row["overnight_total"] = round(next(iter(overnight.values())))
             if fom := sum(v * period_w.get(p, 1.0) for p, v in by["fom"].get(str(name), {}).items()):  # the statistic of a period has no weight, unlike capex
                 row["fom_total"] = round(fom)
+                cost.fom += fom
             results.append(row)
 
     _annotate_pathway(network, results, period_w)
-    return results
+    for row, horizon in zip(results, horizons, strict=True):
+        for p in row.get("active_periods", ()):
+            cost.capex_by_period[p] = cost.capex_by_period.get(p, 0.0) + horizon
+    return results, cost
 
 
 def _annotate_pathway(network: pypsa.Network, results: list[dict[str, Any]], weights: dict[int, float]) -> None:

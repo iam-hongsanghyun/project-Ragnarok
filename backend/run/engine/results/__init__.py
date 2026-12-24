@@ -61,7 +61,7 @@ from .dispatch import (
     unit_dispatch_energy,
     weighted_mean,
 )
-from .cost_breakdown import other_operating_costs
+from .cost_breakdown import MIN_TERM, other_operating_costs
 from .pathway_periods import (
     capacity_by_period,
     is_pathway,
@@ -84,7 +84,7 @@ from ..optimise_options import (
     parse_optimise_options,
 )
 from .commitment import build_commitment, build_maintenance
-from .expansion import build_expansion_results
+from .expansion import expansion_results_and_cost
 from .full_outputs import build_full_outputs
 from .market import (
     build_applied_constraints,
@@ -1089,7 +1089,7 @@ def _build_solved_payload(
     # Expansion CAPEX, read from PyPSA (n.statistics.capex per extendable asset): the objective's
     # capital term over the modelled horizon, the same basis as the fuel/carbon/shedding components
     # above. `capex_annual` is that figure / n.nyears, kept for the per-year display only.
-    expansion_results = build_expansion_results(network)
+    expansion_results, expansion_cost = expansion_results_and_cost(network)
     if pathway_run:
         # Each extendable asset's periodised cost in every period it is active, weighted by that
         # period's objective weighting - the statistic as PyPSA weights it.
@@ -1130,17 +1130,21 @@ def _build_solved_payload(
         )
     # Objective terms the per-generator maths cannot see: StorageUnit / Store /
     # Link marginal cost, quadratic and stand-by cost (from n.statistics.opex).
-    cost_breakdown.extend(
-        other_operating_costs(
-            network,
-            # n.statistics.opex has no carbon term (it is the module's objective term), so it is not 'explained' here
-            generator_explained=fuel_cost + shed_cost,
-            itemised=commitment_by_component,
-        )
+    further_terms = other_operating_costs(
+        network,
+        # n.statistics.opex has no carbon term (it is the module's objective term), so it is not 'explained' here
+        generator_explained=fuel_cost + shed_cost,
+        itemised=commitment_by_component,
     )
     # Objective terms a module added itself (e.g. the plants module's warm / cold start surcharge), evaluated
     # at the solution by that module's post_solve hook; n.statistics cannot see them.
-    cost_breakdown.extend({"label": t["label"], "value": round(t["value"])} for t in ctx.objective_terms if abs(t["value"]) >= 0.5)
+    further_terms += ctx.objective_terms
+    cost_breakdown.extend({"label": t["label"], "value": round(t["value"])} for t in further_terms if abs(t["value"]) >= MIN_TERM)
+    # The same terms before any rounding, those too small for a line included: the difference of two runs is taken from this.
+    total_cost = float(
+        fuel_cost + carbon_cost + shed_cost + commitment_cost  # shed_cost includes reduction_cost
+        + sum(t["value"] for t in further_terms) + expansion_cost.capex + expansion_cost.fom
+    )
     if any(r.get("capex_annual", 0) > 0 for r in expansion_results):
         # PyPSA's periodised capital cost over the modelled horizon (n.statistics.capex), directly
         # comparable with the window-total fuel/carbon/shedding components. A pathway run reports
@@ -1456,6 +1460,8 @@ def _build_solved_payload(
         "metricDefinitions": metric_definitions(currency),
         "runMeta": {
             "averageSystemPrice": float(average_price),
+            # Sum of the costBreakdown terms before each was rounded to a whole unit.
+            "totalCost": total_cost,
             "snapshotCount": snapshot_count,
             "snapshotWeight": snapshot_weight,
             # Sum of PyPSA's snapshot weightings (h): exact for a sampled run, where count x one weight is not.

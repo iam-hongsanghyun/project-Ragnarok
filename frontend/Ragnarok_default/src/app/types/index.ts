@@ -2515,6 +2515,8 @@ export interface RunResults {
   runMeta: {
     /** n.statistics.prices(weighting="load"): load-weighted run-average system price. Absent on older runs. */
     averageSystemPrice?: number;
+    /** Sum of the cost breakdown terms before each was rounded to a whole currency unit. Absent on older runs. */
+    totalCost?: number;
     snapshotCount: number;
     snapshotWeight: number;
     /** Sum of PyPSA's snapshot weightings (h) of the run. */

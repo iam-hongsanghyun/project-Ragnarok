@@ -74,7 +74,7 @@ def hand_off(ctx: Any, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     table of a pathway run stored earlier does not show. ``limits`` / ``energy``: every limit of this year; ``budgets`` / ``custom``:
     :func:`backend.policy.limits.investment_periods.divide`. Each of ``rows`` also gets ``periods``, those in which the asset exists.
     """
-    from backend.run.engine.results.expansion import build_expansion_results
+    from backend.run.engine.results.expansion import expansion_results_and_cost
 
     n, found = ctx.network, periods.of(ctx.options)
     years = {p.period: p.years for p in found}
@@ -82,13 +82,13 @@ def hand_off(ctx: Any, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     absent = {p: {(s, name) for s, name in g} for p, g in gone.items()}
     for r in rows:
         r["periods"] = [p for p in years if (r["component"], r["name"]) not in absent[p]]
-    capex = build_expansion_results(n)
+    capex = expansion_results_and_cost(n)[1].capex_by_period
     fixed = {p: sum(r["value"] * _fixed_cost(n, r) for r in rows if p in r["periods"]) for p in years}
     limits, energy = _limits(n, years), _energy(n, years, absent)
     more = investment_periods.divide(n, ctx.model or {}, ctx.scenario or {}, years, absent, ctx.emissions_factors)
     return [{
         "period": p.period, "weight": p.weight, "years": p.years, "fixedCost": fixed[p.period],
-        "investment": fixed[p.period] + sum(float((r.get("capex_by_period") or {}).get(str(p.period)) or 0.0) for r in capex),
+        "investment": fixed[p.period] + capex.get(p.period, 0.0),
         "gone": gone[p.period], "limits": limits[p.period], "energy": energy[p.period], **more[p.period],
     } for p in found]
 

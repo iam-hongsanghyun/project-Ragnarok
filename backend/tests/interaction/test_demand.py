@@ -97,10 +97,6 @@ def solved(part: Part, label: str, *writes: tuple[str, dict[str, Any]], **option
     return session, solve(part, session, runLabel=label, **options)
 
 
-def bug(reason: str) -> pytest.MarkDecorator:
-    return pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)
-
-
 # ── forecast ─────────────────────────────────────────────────────────────────
 
 GROWTH = 5.0  # % per year
@@ -468,10 +464,12 @@ def test_demand_28(part: Part, still: str) -> None:
     assert part.api("POST", "/api/procurement/flexibility", {"run": still, "includeSeries": False})["cases"] == found["cases"]
 
 
-@bug("demand/flexible/flexibility.py:235 adds up the cost parts, which run/engine/results/__init__.py:1138 has rounded to whole units: 298 for 297.5")
 def test_demand_29(part: Part, still: str, moving: tuple[str, str]) -> None:
     found = tool(part, "base", "value_flexible_demand", run_name=still, compare_run=moving[1])
     assert found["system"]["value"] == near(MOVED * (50 - 10 - 5), atol=1e-3)
+    assert result(part, still)["runMeta"]["totalCost"] == near(base.TOTAL)
+    assert result(part, moving[1])["runMeta"]["totalCost"] == near(base.TOTAL - MOVED * (50 - 10 - 5))
+    assert not any("rounded" in note for note in found["notes"])
 
 
 # ── EV fleets as storage ─────────────────────────────────────────────────────

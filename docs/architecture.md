@@ -558,6 +558,7 @@ multiprocessing queue.
 | `storageSeries` | `build_storage_series` in `dispatch.py` |
 | `carrierMix` | `carrier_supply_mwh` in `dispatch.py`: `n.statistics.supply` into the electricity buses, by carrier (generators, plus conversion Links / Processes). PyPSA applies the snapshot weightings; the per-snapshot `dispatch_by_carrier` series only draw the stack |
 | `costBreakdown` | Fuel and load-shedding cost = `n.statistics.opex` (`generator_operating_cost`, includes `*_piecewise_opt`); carbon cost = the declared carbon term at the solution (`emission_charges.carbon_cost_by_generator`); expansion CAPEX / fom = `n.statistics.capex` / `fom` |
+| `runMeta.totalCost` | Sum of the `costBreakdown` terms before rounding (currency), with the terms too small for a line of their own. The lines are rounded to whole units, so take the difference of two runs from this number (`cost_breakdown.total_cost`, which adds up the lines of a run stored before the key existed). Absent where a payload has no cost breakdown |
 | `runMeta.modeledHours`, `runMeta.snapshotWeights` | `sum` and the list of `snapshot_weightings["generators"]`: PyPSA's own hours per snapshot (a sampled run is not `count x one weight`); the browser multiplies a window sum by each snapshot's own weight |
 | `GET /api/runs/{name}/derived`, per-asset `summary` of `/assets`, `/analysis/load-analysis` | `run/engine/results/run_statistics.py`: `n.statistics.supply` / `opex` / `curtailment` / `withdrawal` / `prices(weighting="load")` per generator, bus and Process on the network rebuilt from the stored outputs, plus the carbon term and `primary_energy` emissions |
 | `nodalBalance` | Per-bus average load and generation |
@@ -586,7 +587,7 @@ export/import round-trips.
 **`summary`** is a six-item list of human-readable KPIs: installed capacity, peak
 demand, reserve position, peak price, system emissions, transmission stress.
 
-**`runMeta`** carries `snapshotCount`, `snapshotWeight`, `modeledHours`,
+**`runMeta`** carries `totalCost`, `snapshotCount`, `snapshotWeight`, `modeledHours`,
 `planningMode`, `investmentPeriods`, and embedded rolling/pathway descriptors.
 
 ### 7.8 Rendering results in the frontend

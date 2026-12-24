@@ -41,6 +41,7 @@ import pypsa
 from backend.demand.flexible import flex, flex_alone
 from backend.demand.flexible.flex_windows import objective_weights
 from backend.run.engine.network import build_stored_network
+from backend.run.engine.results.cost_breakdown import total_cost
 from backend.run.engine.results.derive_outputs import _attach_outputs
 
 _log = logging.getLogger(__name__)
@@ -232,13 +233,21 @@ def system_value(one: dict[str, Any], other: dict[str, Any]) -> dict[str, Any]:
 
     def of(bundle: dict[str, Any]) -> dict[str, float]:
         result = bundle.get("result") or {}
-        parts = [float(c["value"]) for c in result.get("costBreakdown") or [] if isinstance(c.get("value"), (int, float)) and math.isfinite(c["value"])]
-        if not parts:
+        cost, _ = total_cost(result)
+        if cost is None:
             raise ValueError("One of the runs stores no cost breakdown.")
         meta = result.get("runMeta") or {}
-        return {"totalCost": sum(parts), "averagePrice": meta.get("averageSystemPrice"), "hours": meta.get("modeledHours")}
+        return {"totalCost": cost, "averagePrice": meta.get("averageSystemPrice"), "hours": meta.get("modeledHours")}
 
     a, b = of(without), of(with_)
     if a["hours"] != b["hours"]:
         raise ValueError(f"The two runs cover different times ({a['hours']} h and {b['hours']} h).")
     return _tidy({"without": a, "with": b, "value": a["totalCost"] - b["totalCost"]})
+
+
+def system_notes(one: dict[str, Any], other: dict[str, Any]) -> list[str]:
+    """What to know about :func:`system_value` of the two runs."""
+    if all(total_cost(b.get("result") or {})[1] for b in (one, other)):
+        return []
+    return [("The value to the system is not exact: at least one of the two runs was stored without its exact total cost, so its cost lines were added up, "
+             "each rounded to a whole currency unit. Solve that run again for the exact value.")]
