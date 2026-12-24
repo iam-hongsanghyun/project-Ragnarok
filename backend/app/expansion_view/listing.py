@@ -5,20 +5,13 @@ import math
 from collections.abc import Collection
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.expansion import view
-from backend.app.expansion.building import mw_left, mw_used, room
-from backend.app.expansion.lines import line_added, line_of
-from backend.app.expansion.parts import Part, get, part_of, parts
-from backend.app.expansion.total_limits import Totals
+from backend.app.exchange import Row, Tables, is_blank
+from backend.app.exchange.lookups import name_of
+from backend.app.expansion.parts import Part, get, market, part_of, parts
 from backend.app.retirement.fixed_cost import number
 from backend.app.retirement.rule import flag
 from backend.app.utils.electric import electric_names
-from backend.market.companies.project_finance.assets import name_projects
-from backend.market.companies.project_finance.inputs import LINES, PROJECTS, rows_of
-from backend.policy.support.policy_reach import name_of
 from backend.run.engine.network.placeholders import is_placeholder
-from backend.structure.stages.market_clock.state import opening
 
 UNITS = {"p_nom": "MW", "s_nom": "MVA", "e_nom": "MWh"}
 GROWTH_NOTE = "PyPSA reads max_relative_growth only where max_growth is stated too, and both only in a run with several investment periods."
@@ -53,33 +46,6 @@ def candidates(sheets: Tables, wanted: Collection[Part], grid: Collection[str]) 
     return out
 
 
-def _projects(sheets: Tables, year: int | None, grid: Collection[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
-    """``(projects, lines that may be widened, notes)`` of the market simulation at the start of a run."""
-    if not sheets.get(PROJECTS) and not sheets.get(LINES):
-        return [], [], []
-    try:
-        assets = opening(sheets)["tables"]["state_assets"]
-        name_projects(sheets, assets)
-        totals = Totals(sheets) if year is not None else None
-        held = totals.standing(assets) if totals else []
-        projects = []
-        for p in rows_of(sheets, PROJECTS):
-            left = mw_left(p, assets)
-            projects.append({"part": part_of("generators", p.row, grid).id, "project": str(p.row["project"]), "carrier": name_of(p.row.get("carrier")),
-                             "bus": name_of(p.row.get("bus")), "most": p.number_in("max_mw", 0), "used": mw_used(str(p.row["project"]), assets), "left": left,
-                             "room": max(room(p, year, left, totals, held), 0.0) if totals and year is not None else max(left, 0.0)})
-        widened = []
-        for c in rows_of(sheets, LINES):
-            name = str(c.row["line"])
-            sheet, stated = line_of(sheets, name, f"{LINES}, row {c.number}")
-            row = next(r for r in sheets[sheet] if str(r.get("name")) == name)
-            most, added = c.number_in("max_mw", 0), line_added(name, sheet, stated, assets)
-            widened.append({"part": part_of(sheet, row, grid).id, "line": name, "component": sheet, "stated": stated, "most": most, "added": added, "left": most - added})
-        return projects, widened, []
-    except ExchangeError as exc:
-        return [], [], [f"What the projects have left is not known: {exc}"]
-
-
 def _parts_by_carrier(sheets: Tables, grid: Collection[str]) -> dict[str, set[str]]:
     """Carrier -> the parts that have an asset or a project of it."""
     out: dict[str, set[str]] = {}
@@ -87,8 +53,8 @@ def _parts_by_carrier(sheets: Tables, grid: Collection[str]) -> dict[str, set[st
         for row in sheets.get(component) or []:
             if name_of(row.get("name")):
                 out.setdefault(name_of(row.get("carrier")), set()).add(part_of(component, row, grid).id)
-    for row in sheets.get(PROJECTS) or []:
-        out.setdefault(name_of(row.get("carrier")), set()).add(part_of("generators", row, grid).id)
+    for carrier, part in market().carriers(sheets, grid):
+        out.setdefault(carrier, set()).add(part)
     return out
 
 
@@ -111,8 +77,8 @@ def room_by_part(sheets: Tables, part_id: str | None = None, year: int | None = 
     wanted = [get(part_id)] if part_id else parts()
     grid, ids, every = _grid(sheets), {p.id for p in wanted}, [p.id for p in parts()]
     owners = _parts_by_carrier(sheets, grid)
-    projects, widened, notes = _projects(sheets, year, grid)
-    stated = view.limits(sheets, year)
+    projects, widened, notes = market().projects(sheets, year, grid)
+    stated = market().limits(sheets, year)
 
     def concerned(carrier: str) -> list[str]:
         return [p for p in every if p in owners.get(carrier, every)]

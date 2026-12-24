@@ -1,5 +1,4 @@
 import { reloadPage } from 'app/project_settings/logic/reload';
-import type { WorkbookFile } from 'model/files/project_file/useWorkbookFile';
 import { createEmptyWorkbook } from 'app/workbook/workbook';
 import { useDialog } from 'app/components/Dialog';
 import { clearSessionModel } from './api/session';
@@ -8,15 +7,15 @@ import type { ModelLoad } from './useModelLoad';
 
 /** Clear drops the model; Clear cache also wipes every saved preference and reloads. */
 export function useClearModel({
-  modelLoad, workbookFile, setStatus,
+  modelLoad, setFileHandle, setStatus,
 }: {
   modelLoad: ModelLoad;
-  workbookFile: WorkbookFile;
+  /** The file Save writes to: a cleared model has none. */
+  setFileHandle: (handle: null) => void;
   setStatus: (status: string) => void;
 }) {
   const { confirm: confirmDialog } = useDialog();
   const { resetForNewModel } = modelLoad;
-  const { setFileHandle } = workbookFile;
 
   /** Drop the model on both sides; settings, history and plugins stay. */
   const clearModel = async () => {

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from backend.app.exchange import ExchangeError, Tables
-from backend.market.companies.project_finance.inputs import rows_of
+from backend.app.exchange.lookups import rows_of
 from .inputs import PERIODS, Settings, hours_in_year
 
 

@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 
 from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import is_optimised, runs_in
+from backend.app.exchange.lookups import is_optimised, rows_of, runs_in
 from backend.policy.support.policy_bids import paid_of, with_paid
 from backend.policy.support.policy_reach import applicants, chooses
 from backend.policy.support.policy_rules import awards
@@ -41,12 +41,11 @@ from .inputs import (
     contracts_offered_by_policy,
     find,
     one_basis,
-    rows_of,
 )
 from .outlook import History, NoPrice, year_of
 from .project import Finance, compare, describe, work_out
 from .risk import LoanTermsError
-from backend.app.expansion import building, total_limits  # the modules, not their names: they may be half loaded here
+from backend.market.companies.build_limits import building, total_limits  # the modules, not their names: they may be half loaded here
 
 __all__ = ["NoAnswer", "compare", "contracts_offered_by_policy", "describe", "run"]
 _log = logging.getLogger("pypsa.solver")
