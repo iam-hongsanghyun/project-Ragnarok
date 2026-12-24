@@ -716,6 +716,5 @@ def test_demand_42(part: Part) -> None:
     assert kpis(part, run)["dispatchMwh"] == listed[run]  # 1000 + 12 MW * 8 h
 
 
-@bug("model/check/checks.py:87 adds up MW and calls it MWh: the hours of a snapshot (2) are left out; as in demand-42, so are loads with one p_set")
 def test_demand_43(part: Part, grown: tuple[str, str]) -> None:
     assert tool(part, grown[0], "check_model")["backBrief"]["load"]["energyMWh"] == near(1000 * FACTOR, atol=0.01)
