@@ -22,9 +22,14 @@ Pure over the ``loads-p_set`` row shape; unit-tested analytically.
 """
 from __future__ import annotations
 
+import functools
 from typing import Any
 
+import numpy as np
+
 from backend.app.session.timeseries import series_index_col
+
+from ..forecast.drivers import energy_shares
 
 HOURS_PER_DAY = 24.0
 
@@ -80,52 +85,20 @@ def ev_demand_adjustment(
     index_col = series_index_col(list(rows[0].keys()))
     cols = [c for c in rows[0].keys() if c != index_col]
 
-    taking = [c for c in cols if electric is None or c in electric]
-
-    # Default shares ∝ each column's base energy; user shares are normalised.
-    def _norm(shares: dict[str, float] | None) -> dict[str, float]:
-        if shares:
-            picked = {c: max(0.0, float(shares.get(c, 0.0))) for c in cols}
-        else:
-            picked = {c: 0.0 for c in cols}
-            for r in rows:
-                for c in taking:
-                    try:
-                        picked[c] += float(r.get(c) or 0.0)
-                    except (TypeError, ValueError):
-                        pass
-        total = sum(picked.values())
-        if total <= 0:
-            return {c: float(c in taking) / max(1, len(taking)) for c in cols}
-        return {c: v / total for c, v in picked.items()}
-
-    h_share = _norm(home_shares)
-    w_share = _norm(work_shares)
-
+    h_share, w_share = charging_shares(rows, cols, home_shares, work_shares, electric)
     alpha = min(1.0, max(0.0, home_charging_share))
-    window_hours = len(rows) * max(snapshot_weight, 1e-9)
-    window_days = window_hours / HOURS_PER_DAY
-    energy_mwh = fleet_size * kwh_per_vehicle_day * window_days / 1000.0
-
-    hours = [_hour(str(r.get(index_col, ""))) for r in rows]
-    night_w = [overnight_weight(h) for h in hours]
-    day_w = [workday_weight(h) for h in hours]
-    night_norm = sum(w * snapshot_weight for w in night_w) or 1.0
-    day_norm = sum(w * snapshot_weight for w in day_w) or 1.0
+    window_days = len(rows) * max(snapshot_weight, 1e-9) / HOURS_PER_DAY
+    night, day, energy_mwh = charging_mw(tuple(str(r.get(index_col, "")) for r in rows), fleet_size, kwh_per_vehicle_day, alpha, snapshot_weight)
 
     new_rows: list[dict[str, Any]] = []
     for i, r in enumerate(rows):
-        # night_norm/day_norm already carry snapshot_weight (MWh per unit shape
-        # weight), so dividing by them alone yields MW that integrate to energy_mwh.
-        night_mw = energy_mwh * alpha * night_w[i] / night_norm
-        day_mw = energy_mwh * (1.0 - alpha) * day_w[i] / day_norm
         nr: dict[str, Any] = {index_col: r.get(index_col)}
         for c in cols:
             try:
                 base = float(r.get(c) or 0.0)
             except (TypeError, ValueError):
                 base = 0.0
-            nr[c] = round(base + h_share[c] * night_mw + w_share[c] * day_mw, 6)
+            nr[c] = round(base + h_share[c] * float(night[i]) + w_share[c] * float(day[i]), 6)
         new_rows.append(nr)
 
     return new_rows, {
@@ -135,3 +108,35 @@ def ev_demand_adjustment(
         "windowDays": round(window_days, 4),
         "columns": len(cols),
     }
+
+
+def charging_shares(
+    rows: list[dict[str, Any]], cols: list[str], home: dict[str, float] | None, work: dict[str, float] | None, electric: list[str] | None = None,
+) -> tuple[dict[str, float], dict[str, float]]:
+    """The share of each column in the home and in the workplace charging: as given, else by the energy of the ``electric`` columns."""
+    taking = [c for c in cols if electric is None or c in electric]
+
+    def shares(given: dict[str, float] | None) -> dict[str, float]:
+        if not given:
+            return energy_shares(rows, cols, electric)
+        picked = {c: max(0.0, float(given.get(c, 0.0))) for c in cols}
+        total = sum(picked.values())
+        return {c: v / total if total > 0 else float(c in taking) / max(1, len(taking)) for c, v in picked.items()}
+
+    return shares(home), shares(work)
+
+
+@functools.lru_cache(maxsize=8)
+def charging_mw(stamps: tuple[str, ...], fleet_size: float, kwh_per_vehicle_day: float, alpha: float, snapshot_weight: float) -> tuple[np.ndarray, np.ndarray, float]:
+    """Home and workplace charging of the whole fleet at each snapshot (MW), and the energy of both together (MWh)."""
+    window_days = len(stamps) * max(snapshot_weight, 1e-9) / HOURS_PER_DAY
+    energy_mwh = fleet_size * kwh_per_vehicle_day * window_days / 1000.0
+    hours = [_hour(s) for s in stamps]
+    night = np.array([overnight_weight(h) for h in hours])
+    day = np.array([workday_weight(h) for h in hours])
+    # The norms carry snapshot_weight (MWh per unit shape weight), so dividing by them alone yields MW that integrate to the energy.
+    night = energy_mwh * alpha * night / (float(night.sum()) * snapshot_weight or 1.0)
+    day = energy_mwh * (1.0 - alpha) * day / (float(day.sum()) * snapshot_weight or 1.0)
+    night.setflags(write=False)
+    day.setflags(write=False)
+    return night, day, energy_mwh

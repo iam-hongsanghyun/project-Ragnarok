@@ -1,12 +1,13 @@
 """The originals and the entries of one project, and the values computed from them (the calculation is in :mod:`backend.app.log`).
 
 A :class:`Book` works on rows it is given by a reader and changes only its own copy; :meth:`Book.changes` says which sheets have to be written. It is kept in
-four sheets of the project, so it is saved, exported, imported and undone together with the values it explains:
+five sheets of the project, so it is saved, exported, imported and undone together with the values it explains:
 
 ``RAGNAROK_Log``           one row per entry
 ``RAGNAROK_LogCells``      one row per entry and cell: the amount, and why the entry no longer acts on it (``typed``, ``gone``)
 ``RAGNAROK_LogOriginals``  the first original of each static cell, and what was typed over an original (``at``: row, ``after``: last entry then)
 ``RAGNAROK_LogSeries``     the first original series, one column ``<sheet>:<asset>`` each; a series typed over whole is ``<after>:<sheet>:<asset>``
+``RAGNAROK_LogRows``       the snapshots an entry took away (a trend fit keeps one year), with their originals, so that they come back with it
 
 No operation of the log changes or drops a first original. It leaves only with its cell, or with the snapshots it was given for.
 """
@@ -27,8 +28,8 @@ from . import kinds
 Row = dict[str, Any]
 Key = tuple[str, str, str]  # (sheet, column, name); the column of a series sheet is ""
 
-LOG, CELLS, ORIGINALS, SERIES = "RAGNAROK_Log", "RAGNAROK_LogCells", "RAGNAROK_LogOriginals", "RAGNAROK_LogSeries"
-SHEETS = (LOG, CELLS, ORIGINALS, SERIES)
+LOG, CELLS, ORIGINALS, SERIES, ROWS = "RAGNAROK_Log", "RAGNAROK_LogCells", "RAGNAROK_LogOriginals", "RAGNAROK_LogSeries", "RAGNAROK_LogRows"
+SHEETS = (LOG, CELLS, ORIGINALS, SERIES, ROWS)
 MODES = ("replace", "add")
 TYPED, GONE = "typed", "gone"
 
@@ -110,8 +111,13 @@ class Original:
 class Book:
     """The log of a project over the rows ``read(sheet)`` gives (``None``: there is no such sheet)."""
 
-    def __init__(self, read: Callable[[str], list[Row] | None]) -> None:
+    def __init__(self, read: Callable[[str], list[Row] | None], sheets: Iterable[str] = ()) -> None:
+        """``sheets``: the names of all sheets of the project, for :meth:`model`."""
         self._read = read
+        self._sheets = dict.fromkeys(sheets)
+        self._stamps: dict[str, tuple[str, ...]] = {}
+        #: The project has to be written as a whole: its snapshots were changed, or a sheet was taken away.
+        self.whole = False
         self._rows: dict[str, list[Row] | None] = {}
         self._places: dict[str, dict[str, int]] = {}
         self._changed: set[str] = set()
@@ -119,6 +125,8 @@ class Book:
         self.entries: dict[int, Entry] = {}
         self._originals: dict[Key, Original] = {}
         self._last = 0
+        #: Entry -> the rows it took away (:meth:`crop`).
+        self._cropped: dict[int, list[Row]] = {}
         #: The sheets of the log that differ from the stored ones.
         self._dirty: set[str] = set()
         self._load()
@@ -131,6 +139,105 @@ class Book:
             found = self._read(sheet)
             self._rows[sheet] = None if found is None else [r for r in found if isinstance(r, dict)]
         return self._rows[sheet]
+
+    def model(self) -> dict[str, list[Row]]:
+        """Every sheet with rows as they are now, without those of the log."""
+        found = {s: self.rows(s) for s in [*self._sheets, *(s for s in self._rows if s not in self._sheets)] if s not in SHEETS}
+        return {s: rows for s, rows in found.items() if rows is not None}
+
+    def put(self, sheet: str, rows: list[Row] | None, fresh: Iterable[str] = ()) -> None:
+        """Replace a sheet; ``None`` takes it away. The number of snapshots stays (:meth:`crop`).
+
+        ``fresh``: rows, or assets of a series, that are made anew under an old name: no entry and no original of before holds for them.
+        """
+        for pair in dict.fromkeys(k[:2] for k in self._originals if k[0] == sheet):
+            self.settle(*pair)
+        self._rows[sheet] = rows
+        self._places.pop(sheet, None)
+        self._stamps.pop(sheet, None)
+        self._changed.add(sheet)
+        self.whole = self.whole or rows is None
+        if is_series_sheet_name(sheet) and any(k[0] == sheet for k in self._originals):
+            self._dirty.add(SERIES)  # it has the labels
+        gone = set(fresh)
+        for key in [k for k in self._originals if k[0] == sheet]:
+            if key[2] in gone or self.value(*key) is None:
+                self._drop(key, GONE)
+
+    def crop(self, sheet: str, kept: list[int]) -> list[Row]:
+        """Keep only some rows of ``snapshots`` or a series sheet, by place, in the originals too. Returns the others, for :meth:`keep`."""
+        for pair in dict.fromkeys(k[:2] for k in self._originals if k[0] == sheet):
+            self.settle(*pair)
+        rows, keys = self.rows(sheet) or [], [k for k in self._originals if k[0] == sheet and is_series_sheet_name(sheet)]
+        place = {at: i for i, at in enumerate(kept)}
+        out = [{"sheet": sheet, "at": at, "of": len(rows), "row": dict(row), "original": {k[2]: self._originals[k].values[at] for k in keys},
+                "typed": [[after, k[2], v] for k in keys for (after, i), v in self._originals[k].typed.items() if i == at]} for at, row in enumerate(rows) if at not in place]
+        for key in keys:
+            original = self._originals[key]
+            self._originals[key] = Original([original.values[i] for i in kept], {(after, place[at]): v for (after, at), v in original.typed.items() if at in place})
+            self._mark(key)
+        self.put(sheet, [rows[i] for i in kept])
+        self.whole = True
+        return out
+
+    def keep(self, entry_id: int, rows: list[Row]) -> None:
+        """Keep the rows that :meth:`crop` took away with the entry it belongs to."""
+        if rows:
+            self._cropped[entry_id] = rows
+            self._dirty.add(ROWS)
+
+    def insert(self, entry_id: int, label: Callable[[int, str], str]) -> dict[int, int]:
+        """Put the kept rows of an entry back and compute the series again from their whole originals.
+
+        ``label``: ``(place, snapshot of then) -> snapshot of now``. Nothing is done where the project has another number of snapshots since.
+
+        Returns:
+            Present place of a snapshot -> its place after, empty where nothing was put back.
+        """
+        saved = self._cropped.pop(entry_id, [])
+        if not saved:
+            return {}
+        self._dirty.add(ROWS)
+        by_sheet: dict[str, dict[int, Row]] = {}
+        for r in saved:
+            by_sheet.setdefault(r["sheet"], {})[r["at"]] = r
+        by_sheet = {s: found for s, found in by_sheet.items() if self.rows(s)}
+        if any(len(self.rows(s) or []) + len(found) != next(iter(found.values()))["of"] for s, found in by_sheet.items()):
+            return {}
+        if times := by_sheet.get("snapshots"):  # a series written since for the snapshots that were left: blank at the others
+            for sheet, rows in self.model().items():
+                if sheet not in by_sheet and is_series_sheet_name(sheet) and len(rows) == len(self.rows("snapshots") or []):
+                    index = series_index_col(list(rows[0]))
+                    by_sheet[sheet] = {at: {"row": {index: r["row"].get("snapshot")}, "original": {}, "typed": []} for at, r in times.items()}
+        places: dict[int, int] = {}
+        for sheet, found in by_sheet.items():
+            for pair in dict.fromkeys(k[:2] for k in self._originals if k[0] == sheet):
+                self.settle(*pair)
+            rows = self.rows(sheet) or []
+            index = series_index_col(list(rows[0])) if is_series_sheet_name(sheet) else "snapshot"
+            kept = [at for at in range(len(rows) + len(found)) if at not in found]
+            places = dict(enumerate(kept)) if sheet == "snapshots" or not places else places
+            keys = [k for k in self._originals if k[0] == sheet and is_series_sheet_name(sheet)]
+            for key in keys:
+                original, name = self._originals[key], key[2]
+                values = {**{kept[i]: v for i, v in enumerate(original.values)}, **{at: r["original"].get(name, r["row"].get(name)) for at, r in found.items()}}
+                typed = {(after, kept[at]): v for (after, at), v in original.typed.items()}
+                typed |= {(after, at): v for at, r in found.items() for after, n, v in r["typed"] if n == name}
+                self._originals[key] = Original([values[at] for at in range(len(values))], typed)
+                self._mark(key)
+            back = {**{kept[i]: r for i, r in enumerate(rows)}, **{at: {**r["row"], index: label(at, text(r["row"].get(index)))} for at, r in found.items()}}
+            self.put(sheet, [back[at] for at in range(len(back))])
+            self._compute(sheet, "", [k[2] for k in keys])
+        self.whole = True
+        return places
+
+    def stamps(self, sheet: str) -> tuple[str, ...]:
+        """The snapshot labels of a series sheet."""
+        if sheet not in self._stamps:
+            rows = self.rows(sheet) or []
+            index = series_index_col(list(rows[0])) if rows else ""
+            self._stamps[sheet] = tuple(str(r.get(index, "")) for r in rows)
+        return self._stamps[sheet]
 
     def names(self, sheet: str) -> dict[str, int]:
         """The cells a sheet can have: name of a row -> its place (``#3`` where a name is blank or stands twice), or the assets of a series sheet."""
@@ -187,6 +294,7 @@ class Book:
     def _played(self, original: Original, key: Key, entries: Iterable[Entry]) -> list[Any]:
         raw = list(original.values)
         x = numbers(raw)
+        more = {"name": key[2], "stamps": self.stamps(key[0])} if is_series_sheet_name(key[0]) else {}
         touched = np.zeros(len(raw), dtype=bool)
         steps: list[tuple[int, int, Any]] = [(e.id, 0, e) for e in entries]
         typed: dict[int, list[tuple[int, Any]]] = {}
@@ -199,7 +307,7 @@ class Book:
                     raw[at], x[at], touched[at] = value, number(value), False
                 continue
             try:
-                y = kinds.effect(what.kind)(x, what.names[key[2]], what.parameters)
+                y = kinds.effect(what.kind)(x, what.names[key[2]], {**what.parameters, **more})
             except ValueError as exc:
                 raise ValueError(f"Entry {what.id} ({self.words(what)}) cannot be computed for {key[2]!r}: {exc}.") from exc
             touched |= ~((x == y) | (np.isnan(x) & np.isnan(y)))
@@ -281,7 +389,7 @@ class Book:
         return out
 
     def apply(self, function: str, kind: str, sheet: str, column: str, amounts: Mapping[str, float], *, parameters: dict[str, Any], target: str, source: str,
-              time: str, actor: str = "", mode: str = "replace", keep: Iterable[int] = ()) -> tuple[int | None, int]:
+              time: str, actor: str = "", mode: str = "replace", keep: Iterable[int] = (), always: bool = False) -> tuple[int | None, int]:
         """Write an entry and compute its cells.
 
         Args:
@@ -292,6 +400,7 @@ class Book:
             source: the tool that applied it.
             mode: ``replace`` takes out the earlier entries of this kind on these cells; ``add`` leaves them, so both act.
             keep: entries that ``replace`` leaves: the lines given together with this one.
+            always: write the entry even where no value is different, as it did something else.
 
         Returns:
             The number of the entry and how many cells have another value; ``(None, 0)`` where nothing is different, and nothing is written then.
@@ -316,7 +425,7 @@ class Book:
             self._originals[key] = Original(self.value(*key) or [])
             self._mark(key)
         changed = self._compute(sheet, column, amounts)
-        if not changed and not replaced:
+        if not changed and not replaced and not always:
             del self.entries[entry.id]
             self._last -= 1
             self._compute(sheet, column, amounts)
@@ -348,18 +457,87 @@ class Book:
     def remove(self, function: str, ids: Iterable[int]) -> int:
         """Take entries out of the log of a function and compute their cells again with the others; how many have another value."""
         cells: dict[tuple[str, str], dict[str, None]] = {}
-        for entry in [self._of(function, i) for i in ids]:
+        entries = self._together([self._of(function, i) for i in ids])
+        for entry in entries:
+            if kinds.of(entry.kind).automatic:
+                raise ValueError(f"Entry {entry.id} ({self.words(entry)}) follows other values and goes with them.")
+        for entry in entries:
             self.settle(entry.sheet, entry.column)
             cells.setdefault((entry.sheet, entry.column), {}).update(dict.fromkeys(entry.names))
             del self.entries[entry.id]
             self._dirty |= {LOG, CELLS}
-        return sum(self._compute(sheet, column, names) for (sheet, column), names in cells.items())
+        changed = sum(self._compute(sheet, column, names) for (sheet, column), names in cells.items())
+        for entry in sorted(entries, key=lambda e: -e.id):
+            if undo := kinds.of(entry.kind).undo:
+                undo(self, entry)
+        return changed
+
+    def _together(self, entries: list[Entry]) -> list[Entry]:
+        """Entries with those written by the same operation, whose parameter ``with`` names its first entry."""
+        first = {int(e.parameters.get("with", e.id)) for e in entries}
+        return [e for _id, e in sorted(self.entries.items()) if int(e.parameters.get("with", e.id)) in first]
+
+    def discard(self, ids: Iterable[int]) -> None:
+        """Delete entries without going back: the caller has replaced what they did."""
+        for i in ids:
+            if self.entries.pop(i, None) is not None:
+                self._dirty |= {LOG, CELLS}
+
+    def own_rows(self, function: str, kind: str, out: Mapping[str, Any], parameters: dict[str, Any], *, target: str, source: str, time: str, actor: str = "") -> list[int]:
+        """Write the rows that belong to a function, in place of those it wrote before, as one entry without cells. Its kind has an ``undo``.
+
+        Args:
+            out: ``{"model", "sheets": [changed], "rows": {sheet: [row written]}, "series": {sheet: [asset written]}, "removed": {sheet: [name]}}``. An asset
+                or row that is written under a name it had before is a new one. ``loads`` are not the function's own: they only move to another bus.
+
+        Returns:
+            The number of the entry, if there are rows. The parameter ``carrier`` says that the function added its carrier.
+        """
+        before = [e for e in self.entries.values() if e.kind == kind]
+        carrier = bool(out["rows"].get("carriers")) or any(e.parameters.get("carrier") for e in before)
+        written = {s: [text(r.get("name")) for r in rows] for s, rows in out["rows"].items()}
+        for sheet in out["sheets"]:
+            fresh = [*written.get(sheet, []), *out.get("series", {}).get(sheet, []), *out["removed"].get(sheet, [])]
+            self.put(sheet, out["model"].get(sheet), [] if sheet in ("loads", "carriers") else fresh)
+        if not any(out["rows"].values()):
+            self.discard(e.id for e in before)
+            if carrier and before:
+                kinds_undo = kinds.of(kind).undo
+                if kinds_undo:
+                    kinds_undo(self, before[-1])
+            return []
+        if not out["sheets"] and before:
+            return [before[-1].id]
+        self.discard([e.id for e in before])
+        self._last += 1
+        self.entries[self._last] = Entry(self._last, function, kind, next(s for s in written if s != "carriers"), "", target, {**parameters, "carrier": carrier}, time, actor, source)
+        self._dirty.add(LOG)
+        return [self._last]
+
+    def amounts(self, entry_id: int, amounts: Mapping[str, float | None]) -> None:
+        """Set amounts of an entry, for an automatic one; ``None`` takes the cell out, and the entry when none is left."""
+        entry = self.entries[entry_id]
+        entry.names.update({n: float(a) for n, a in amounts.items() if a is not None})
+        self._take_out(entry, [n for n, a in amounts.items() if a is None])
+        self._dirty.add(CELLS)
+        self._compute(entry.sheet, entry.column, amounts)
+
+    def parameter(self, entry_id: int, **values: Any) -> None:
+        """Set parameters of an entry."""
+        self.entries[entry_id].parameters.update(values)
+        self._dirty.add(LOG)
+
+    @property
+    def changed(self) -> frozenset[str]:
+        """The sheets of the model that are other than when the book was opened."""
+        return frozenset(self._changed)
 
     def back_to(self, function: str, entry_id: int | None) -> tuple[list[int], int]:
         """Take out every entry of a function after ``entry_id``, all of them for ``None``; ``(entries, cells with another value)``."""
         if entry_id is not None:
             self._of(function, entry_id)
-        ids = [e.id for e in self.entries.values() if e.function == function and (entry_id is None or e.id > entry_id)]
+        ids = [e.id for e in self.entries.values() if e.function == function and (entry_id is None or e.id > entry_id)
+               and not kinds.of(e.kind).automatic and int(e.parameters.get("with", -1)) != entry_id]
         return ids, self.remove(function, ids)
 
     def restore(self, sheet: str, column: str, values: Mapping[str, Any]) -> None:
@@ -425,6 +603,8 @@ class Book:
     @staticmethod
     def words(entry: Entry) -> str:
         """An entry in one line."""
+        if not entry.names and not entry.dropped:
+            return f"{entry.target}: {kinds.words(entry.kind, entry.parameters)}"
         return f"{entry.sheet if not entry.column else entry.column} of {entry.target} {kinds.words(entry.kind, entry.parameters)}"
 
     def view(self, *, function: str | None = None, sheet: str | None = None, column: str | None = None, ids: Iterable[int] | None = None) -> list[dict[str, Any]]:
@@ -450,6 +630,7 @@ class Book:
         return {
             "id": entry.id, "function": entry.function, "kind": entry.kind, "sheet": entry.sheet, "column": entry.column, "target": entry.target,
             "parameters": entry.parameters, "text": self.words(entry), "time": entry.time, "actor": entry.actor, "source": entry.source,
+            "automatic": entry.kind in kinds.automatic(),
             "series": is_series_sheet_name(entry.sheet), "cells": cells, "earlier": earlier,
             "typed": [n for n in entry.names if self._over(entry, n)] + [n for n, why in entry.dropped.items() if why == TYPED], "gone": [n for n, why in entry.dropped.items() if why == GONE], "typedHours": hours,
         }
@@ -492,6 +673,8 @@ class Book:
             elif key in self._originals and int(r["at"]) < len(self._originals[key].values):
                 self._originals[key].typed[(int(r["after"]), int(r["at"]))] = r.get("original")
         self._last = max([0, *self.entries, *(after for o in self._originals.values() for after, _at in o.typed)])
+        for r in self._read(ROWS) or []:
+            self._cropped.setdefault(int(r["entry"]), []).append({"sheet": text(r.get("sheet")), "at": int(r["at"]), "of": int(r["of"]), **{k: json.loads(r[k]) for k in ("row", "original", "typed")}})
         # An entry without the original it acts on (a sheet deleted by hand) acts on nothing.
         for entry in self.entries.values():
             for name in [n for n in entry.names if (entry.sheet, entry.column, n) not in self._originals]:
@@ -522,9 +705,11 @@ class Book:
                 originals.append({"sheet": sheet, "column": column, "name": name, "original": o.values[0], "at": None, "after": None})
             originals += [{"sheet": sheet, "column": column, "name": name, "original": v, "at": at, "after": after} for (after, at), v in sorted(o.typed.items(), key=lambda t: t[0])
                           if not is_series_sheet_name(sheet) or f"{after}:{sheet}:{name}" not in series[0]]
-        return {LOG: log, CELLS: cells, ORIGINALS: originals, SERIES: series}
+        cropped = [{"entry": i, "sheet": r["sheet"], "at": r["at"], "of": r["of"], **{k: json.dumps(r[k], ensure_ascii=False) for k in ("row", "original", "typed")}}
+                   for i, rows in sorted(self._cropped.items()) for r in rows]
+        return {LOG: log, CELLS: cells, ORIGINALS: originals, SERIES: series, ROWS: cropped}
 
     def changes(self) -> dict[str, list[Row]]:
         """The sheets that are other than when the book was opened, whole."""
         log = self._dump() if self._dirty else {}
-        return {**{s: self.rows(s) or [] for s in sorted(self._changed)}, **{s: rows for s, rows in log.items() if s in self._dirty}}
+        return {**{s: self.rows(s) or [] for s in sorted(self._changed) if self._rows[s] is not None}, **{s: rows for s, rows in log.items() if s in self._dirty}}

@@ -13,12 +13,16 @@ export interface LogEntry {
   sheet: string;
   /** Blank for a time series sheet. */
   column: string;
+  /** What the user entered. */
+  parameters?: Record<string, unknown>;
   /** The operation in one line. */
   text: string;
   time: string;
   actor: string;
   /** The tool that applied it. */
   source: string;
+  /** Follows other values and goes with them; it cannot be removed. */
+  automatic?: boolean;
   series: boolean;
   /** The rows it acts on; of a series: the means. */
   cells: { name: string; original: LogValue; value: LogValue }[];

@@ -12,7 +12,7 @@ import { useToast } from 'app/components/Toast';
 import { forgeQueryApply, forgeQueryPreview } from './api/forge';
 import { postSeasonalRating } from 'network/line_rating/api/seasonalRating';
 import { postTemporalCluster, TemporalOptions, TemporalResult } from 'model/time/api/temporal';
-import type { QueryEditRequest } from './logic/queryEdit';
+import type { LogMode, QueryEditRequest } from './logic/queryEdit';
 import type { ClusterResult } from './logic/transforms';
 
 /** The Forge actions that change the working model on the server and bring the result back. */
@@ -180,7 +180,7 @@ export function useForgeActions({
 
   // Forge → T1(b) multi-year forecast (grow demand + re-date to a future year).
   const handleForecastSnapshots = useCallback(
-    async (opts: { fromYear: number; toYear: number; growthPct: number; method: string }) => {
+    async (opts: { fromYear: number; toYear: number; growthPct: number; method: string; mode: LogMode }) => {
       await putStaticModel(prepareModelForBackend(model));
       const resp = await fetch(`${API_BASE}/api/session/snapshots/forecast`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -190,7 +190,7 @@ export function useForgeActions({
       const data = await resp.json();
       await reloadSessionModel();
       showToast(`Projected to ${opts.toYear} (demand ×${data.growthFactor})`, 'success');
-      return data as { toYear: number; growthFactor: number; grown: string[]; note?: string };
+      return data as { fromYear: number; toYear: number; growthFactor: number; grown: string[]; note?: string };
     },
     [model, prepareModelForBackend, reloadSessionModel, showToast],
   );
@@ -200,7 +200,7 @@ export function useForgeActions({
   const handleDriverForecast = useCallback(
     async (opts: {
       fromYear: number; toYear: number; popGrowthPct: number; gdpGrowthPct: number;
-      gdpElasticity: number; heatAddedGWh: number; evAddedGWh: number;
+      gdpElasticity: number; heatAddedGWh: number; evAddedGWh: number; mode: LogMode;
     }) => {
       await putStaticModel(prepareModelForBackend(model));
       const resp = await fetch(`${API_BASE}/api/session/snapshots/driver-forecast`, {
@@ -211,14 +211,14 @@ export function useForgeActions({
       const data = await resp.json();
       await reloadSessionModel();
       showToast(`Demand evolved to ${opts.toYear} (macro ×${data.macroFactor})`, 'success');
-      return data as { snapshots: number; macroFactor: number; heatAddedMwh: number; evAddedMwh: number };
+      return data as { fromYear: number; toYear: number; snapshots: number; macroFactor: number; heatAddedMwh: number; evAddedMwh: number };
     },
     [model, prepareModelForBackend, reloadSessionModel, showToast, snapshotWeight],
   );
 
   // Forge → M4 EV-fleet demand reshaping (home overnight / work daytime).
   const handleEvDemand = useCallback(
-    async (opts: { fleetSize: number; kwhPerVehicleDay: number; homeChargingShare: number }) => {
+    async (opts: { fleetSize: number; kwhPerVehicleDay: number; homeChargingShare: number; mode: LogMode }) => {
       await putStaticModel(prepareModelForBackend(model));
       const resp = await fetch(`${API_BASE}/api/session/snapshots/ev-demand`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },

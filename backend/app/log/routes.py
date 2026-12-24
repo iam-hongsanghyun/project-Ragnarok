@@ -69,29 +69,25 @@ def _answer(book: Book, function: str, removed: list[int], changed: int) -> dict
 @router.post("/remove")
 def remove(body: RemoveBody) -> dict[str, Any]:
     """Take one entry out of the log of a function; its cells are computed again from the original with the entries that remain."""
-    def run(book: Book) -> dict[str, Any]:
-        return _answer(book, body.function, [body.entry], book.remove(body.function, [body.entry]))
-
-    return _checked(lambda: store.change(body.sessionId, f"{parts.check(body.function)} log: remove entry {body.entry}", run))
+    return _checked(lambda: store.change(body.sessionId, f"{parts.check(body.function)} log: remove entry {body.entry}", lambda book: book.remove(body.function, [body.entry]),
+                                         lambda book, changed: _answer(book, body.function, [body.entry], changed)))
 
 
 @router.post("/typed/remove")
 def take_back(body: TypedBody) -> dict[str, Any]:
     """Take back a value typed over an original: the original of before counts again, and the entries of before act on it again."""
-    def run(book: Book) -> dict[str, Any]:
+    def run(book: Book) -> int:
         if not any(c["name"] == body.name for c in _typed(book, body.function, body.sheet, body.column)):
             raise KeyError(f"The log of {body.function} has no typed value of {body.name!r} in {' '.join(filter(None, [body.sheet, body.column]))}.")
-        return _answer(book, body.function, [], book.take_back(body.sheet, body.column, body.name))
+        return book.take_back(body.sheet, body.column, body.name)
 
-    return _checked(lambda: store.change(body.sessionId, f"{parts.check(body.function)} log: take back the typed value of {body.name}", run))
+    return _checked(lambda: store.change(body.sessionId, f"{parts.check(body.function)} log: take back the typed value of {body.name}", run,
+                                         lambda book, changed: _answer(book, body.function, [], changed)))
 
 
 @router.post("/back")
 def back(body: BackBody) -> dict[str, Any]:
     """Go back to an entry of the log of a function: every later entry of this function is taken out. Without ``entry``: back to the original."""
-    def run(book: Book) -> dict[str, Any]:
-        removed, changed = book.back_to(body.function, body.entry)
-        return _answer(book, body.function, removed, changed)
-
     where = "the original" if body.entry is None else f"entry {body.entry}"
-    return _checked(lambda: store.change(body.sessionId, f"{parts.check(body.function)} log: back to {where}", run))
+    return _checked(lambda: store.change(body.sessionId, f"{parts.check(body.function)} log: back to {where}", lambda book: book.back_to(body.function, body.entry),
+                                         lambda book, done: _answer(book, body.function, *done)))

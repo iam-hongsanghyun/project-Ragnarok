@@ -927,6 +927,7 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_LogCells": ("the cells of each entry of the log, with its amount", ("get_function_log",)),
     "RAGNAROK_LogOriginals": ("the first original values, and what was typed over them", ("get_function_log", "go_back_in_log", "take_back_typed_value")),
     "RAGNAROK_LogSeries": ("the first original time series, one column <sheet>:<asset>", ("get_function_log", "go_back_in_log", "take_back_typed_value")),
+    "RAGNAROK_LogRows": ("the snapshots an entry took away, which come back with it", ("get_function_log", "remove_log_entry", "go_back_in_log")),
     "RAGNAROK_TimeUnits": ("time units of ramp limits and up / down times", ("get_time_units", "set_time_units")),
     "RAGNAROK_Composites": ("plants placed as one unit", ("list_plants", "place_composite", "edit_plant", "remove_plant")),
     "RAGNAROK_CompositeTemplates": ("saved plant templates", ("list_composite_templates", "save_composite_template", "delete_composite_template")),

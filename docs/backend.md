@@ -2059,10 +2059,19 @@ has the calculation). The journal answers *who changed what, when*; the log answ
   such value, and taking one back brings the original of before and its entries back.
 - An original leaves only with its cell: when the asset is renamed or deleted (`gone`; the values stay), or when the series has another number of snapshots.
 - An operation is one journal entry, so undoing it takes back values and log together. It copies the project, as an import does.
-- Stored in four sheets of the project (`RAGNAROK_Log`, `LogCells`, `LogOriginals`, `LogSeries`, [project-file.md](./project-file.md) section 3), so it is exported and imported.
+- Stored in five sheets of the project (`RAGNAROK_Log`, `LogCells`, `LogOriginals`, `LogSeries`, `LogRows`, [project-file.md](./project-file.md) section 3), so it is exported and imported.
 
 To put a function on the log: work out an amount per cell from `Book.before(...)`, then `store.change(session, summary, lambda book: book.apply(...))`. An operation that is
 not a set, multiply, add or derive registers its effect in `app/log/kinds.py`. `backend/tools/forge/on_log.py` is the example.
+
+A kind that also does something else than change values has an `undo`, which runs when its entry is taken out. The functions of demand use it (`on_log.py` in each folder):
+
+- `demand/forecast`: growth and drivers are one kind. A forecast made again starts from the original demand and year, also when `fromYear` is the year the last one reached;
+  `mode: add` goes on from it. The answer has `fromYear`, `toYear`, the factor and `log`. Taking it out moves the snapshots back; a trend fit keeps one year of the history, and the
+  other years are kept in `RAGNAROK_LogRows` and come back (blank in a series written since). Dates stay as they are when somebody set the snapshots to another year after the forecast.
+- `demand/ev`: the charging load is added to the original demand (`mode` as above). The fleets are rows of their own, one entry; removing it takes them out.
+- `demand/flexible`: the rows are one entry. Their sizes are shares of the peak of their load: after each change of the demand by the log an entry that nobody has to remove
+  (`automatic`) brings them to the new peak, `x' = x * peak_after / peak_before`, and it goes when the demand is back (`kinds.follow`).
 
 | Method | Path | Purpose |
 |---|---|---|

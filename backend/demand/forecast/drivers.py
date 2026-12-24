@@ -28,8 +28,11 @@ Pure over list-of-row dicts (the session sheet shape); unit-tested analytically.
 """
 from __future__ import annotations
 
+import functools
 import math
 from typing import Any
+
+import numpy as np
 
 from backend.app.session.timeseries import series_index_col, shift_snapshot_year
 
@@ -106,47 +109,26 @@ def driver_demand_forecast(
         return [], {"macroFactor": 1.0, "heatAddedMwh": 0.0, "evAddedMwh": 0.0}
     index_col = series_index_col(list(rows[0].keys()))
     delta = int(to_year) - int(from_year)
-    g = ((1.0 + pop_growth_pct / 100.0) ** delta) * ((1.0 + gdp_elasticity * gdp_growth_pct / 100.0) ** delta)
-
-    # Per-column share of base energy — bigger loads absorb more electrification.
+    g = macro_factor(delta, pop_growth_pct, gdp_growth_pct, gdp_elasticity)
     cols = [c for c in rows[0].keys() if c != index_col]
-    taking = [c for c in cols if electric is None or c in electric]
-    col_sums = {c: 0.0 for c in cols}
-    for r in rows:
-        for c in taking:
-            try:
-                col_sums[c] += float(r.get(c) or 0.0)
-            except (TypeError, ValueError):
-                pass
-    total = sum(col_sums.values())
-    shares = {c: (col_sums[c] / total if total > 0 else float(c in taking) / max(1, len(taking))) for c in cols}
+    shares = energy_shares(rows, cols, electric)
 
     # Window-scaled added energy + unit-sum shapes over the actual snapshots.
-    window_hours = len(rows) * max(snapshot_weight, 1e-9)
-    window_share = window_hours / HOURS_PER_YEAR
+    window_share = len(rows) * max(snapshot_weight, 1e-9) / HOURS_PER_YEAR
     heat_mwh = heat_added_gwh * 1000.0 * window_share
     ev_mwh = ev_added_gwh * 1000.0 * window_share
-
     stamps = [str(r.get(index_col, "")) for r in rows]
-    mh = [_month_hour(s) for s in stamps]
-    heat_w = [heat_shape_weight(m, h) for m, h in mh]
-    ev_w = [ev_shape_weight(h) for _, h in mh]
-    heat_norm = sum(w * snapshot_weight for w in heat_w) or 1.0
-    ev_norm = sum(w * snapshot_weight for w in ev_w) or 1.0
+    added = added_mw(tuple(stamps), heat_mwh, ev_mwh, snapshot_weight)
 
     new_rows: list[dict[str, Any]] = []
     for i, r in enumerate(rows):
-        # heat_norm/ev_norm already carry snapshot_weight (MWh per unit shape
-        # weight), so dividing by them alone yields MW that integrate to the MWh.
-        heat_mw = heat_mwh * heat_w[i] / heat_norm if heat_mwh > 0 else 0.0
-        ev_mw = ev_mwh * ev_w[i] / ev_norm if ev_mwh > 0 else 0.0
         nr: dict[str, Any] = {index_col: shift_snapshot_year(stamps[i], delta)}
         for c in cols:
             try:
                 base = float(r.get(c) or 0.0)
             except (TypeError, ValueError):
                 base = 0.0
-            nr[c] = round(base * g + shares[c] * (heat_mw + ev_mw), 6)
+            nr[c] = round(base * g + shares[c] * float(added[i]), 6)
         new_rows.append(nr)
 
     return new_rows, {
@@ -156,3 +138,38 @@ def driver_demand_forecast(
         "windowShareOfYear": round(window_share, 6),
         "columns": len(cols),
     }
+
+
+def macro_factor(years: int, pop_growth_pct: float, gdp_growth_pct: float, gdp_elasticity: float) -> float:
+    """Growth of the base profile over ``years`` from population and GDP."""
+    return ((1.0 + pop_growth_pct / 100.0) ** years) * ((1.0 + gdp_elasticity * gdp_growth_pct / 100.0) ** years)
+
+
+def energy_shares(rows: list[dict[str, Any]], cols: list[str], electric: list[str] | None = None) -> dict[str, float]:
+    """Each column's share of the energy of the ``electric`` ones: bigger loads take more of what is added. Without energy they take equal parts."""
+    taking = [c for c in cols if electric is None or c in electric]
+    sums = {c: 0.0 for c in cols}
+    for r in rows:
+        for c in taking:
+            try:
+                sums[c] += float(r.get(c) or 0.0)
+            except (TypeError, ValueError):
+                pass
+    total = sum(sums.values())
+    return {c: (sums[c] / total if total > 0 else float(c in taking) / max(1, len(taking))) for c in cols}
+
+
+@functools.lru_cache(maxsize=8)
+def added_mw(stamps: tuple[str, ...], heat_mwh: float, ev_mwh: float, snapshot_weight: float) -> np.ndarray:
+    """The heat and EV load of all columns together at each snapshot (MW); over the snapshots it is ``heat_mwh + ev_mwh``."""
+    mh = [_month_hour(s) for s in stamps]
+    heat = np.array([heat_shape_weight(m, h) for m, h in mh])
+    ev = np.array([ev_shape_weight(h) for _, h in mh])
+    # The norms carry snapshot_weight (MWh per unit shape weight), so dividing by them alone yields MW that integrate to the MWh.
+    out = np.zeros(len(stamps))
+    if heat_mwh > 0:
+        out += heat_mwh * heat / (float(heat.sum()) * snapshot_weight or 1.0)
+    if ev_mwh > 0:
+        out += ev_mwh * ev / (float(ev.sum()) * snapshot_weight or 1.0)
+    out.setflags(write=False)
+    return out

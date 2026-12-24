@@ -16,7 +16,7 @@ from backend.mcp.server import _needs_confirm, _preview, get_client, mcp
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=False
     ),
-    description="Reshape per-region demand from an EV fleet's daily movement (home overnight, work daytime). home_shares / work_shares are {load_column: share} maps giving where the fleet sleeps vs works — that inter-region shift is the point of the tool, so pass them to move energy between regions (omit and the reshape only redistributes within each region by time of day). snapshot_weight is hours per snapshot (set it on 3-hourly / typical-day models, else the added GWh is mis-scaled). Applies to the demand series sheet.",
+    description="Reshape per-region demand from an EV fleet's daily movement (home overnight, work daytime). home_shares / work_shares are {load_column: share} maps giving where the fleet sleeps vs works — that inter-region shift is the point of the tool, so pass them to move energy between regions (omit and the reshape only redistributes within each region by time of day). snapshot_weight is hours per snapshot (set it on 3-hourly / typical-day models, else the added GWh is mis-scaled). Applies to the demand series sheet. Computed from the original demand: mode 'replace' (default) takes the place of the charging load that is applied already, 'add' adds another fleet. fleet_size 0 takes it out.",
 )
 async def ev_reshape_demand(
     fleet_size: float,
@@ -27,6 +27,7 @@ async def ev_reshape_demand(
     snapshot_weight: float | None = None,
     sheet: str = "loads-p_set",
     confirm: bool = False,
+    mode: str = "replace",
 ) -> Any:
     client = get_client()
     args = {
@@ -36,6 +37,7 @@ async def ev_reshape_demand(
         "workShares": work_shares,
         "snapshotWeight": snapshot_weight,
         "sheet": sheet,
+        "mode": mode,
     }
     if _needs_confirm(cheap=False) and not confirm:
         return _preview(

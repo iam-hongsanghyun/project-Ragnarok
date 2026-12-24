@@ -73,14 +73,14 @@ export function PartLog({ part, title, onSessionSync, onSessionReload }: PartLog
                 <td><strong>{entry.text}</strong>{notesOf(entry).map((note) => <div key={note} className="chain-muted">{note}</div>)}</td>
                 <td>{when(entry.time)}<br /><span className="chain-muted">{entry.source}, {entry.actor}</span></td>
                 <td>
-                  <details>
+                  {!!entry.cells.length && <details>
                     <summary>{entry.cells.length} {entry.series ? 'series, means' : 'values'}</summary>
                     {entry.cells.map((cell) => <div key={cell.name}>{cell.name}: {shown(cell.original)}, now {shown(cell.value)}</div>)}
-                  </details>
+                  </details>}
                 </td>
                 <td className="chain-row-actions">
                   {i < entries.length - 1 && <button type="button" className="ghost-button sm" disabled={busy} title="Take out every later entry of this log" onClick={() => void change(() => goBack(part, entry.id))}>Go back to here</button>}
-                  <button type="button" className="ghost-button sm" disabled={busy} aria-label={`Remove entry ${entry.id}`} onClick={() => void change(() => removeEntry(part, entry.id))}>Remove</button>
+                  {entry.automatic ? <span className="chain-muted">Follows the demand</span> : <button type="button" className="ghost-button sm" disabled={busy} aria-label={`Remove entry ${entry.id}`} onClick={() => void change(() => removeEntry(part, entry.id))}>Remove</button>}
                 </td>
               </tr>
             ))}

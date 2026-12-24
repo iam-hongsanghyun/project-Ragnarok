@@ -9,10 +9,12 @@ day of driving (4 MWh) all taken in hour 3, cyclic battery. It is one StorageUni
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 
+from backend.app.session import model_store, session_store
 from backend.demand import ev
 from backend.demand.ev import fleet as ev_rows
 from backend.demand.ev import routes as ev_api
@@ -195,16 +197,16 @@ def test_run_pypsa_reports_the_fleet_in_a_single_solve_and_a_rolling_run() -> No
         assert any("EV fleets: 1 fleet(s)" in note for note in res["narrative"])
 
 
-def test_apply_endpoint_writes_the_workbook_and_preview_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    saved: dict[str, Any] = {}
-    monkeypatch.setattr(ev_api, "_model", lambda _sid: saved.get("model") or _model())
-    monkeypatch.setattr(ev_api.model_store, "resave_model", lambda sid, model: saved.update(model=model) or {})
-    body = ev_api.EvFleetBody(config={"fleets": [FLEET]})
+def test_apply_endpoint_writes_the_workbook_and_preview_writes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path)
+    model_store.save_model("ev", _model())
+    before = model_store.load_full_model("ev")
+    body = ev_api.EvFleetBody(sessionId="ev", config={"fleets": [FLEET]})
     prev = ev_api.ev_fleet_preview(body)
     assert prev["existing"] == {} and [r["name"] for r in prev["rows"]["storage_units"]] == ["ev_city"]
     assert prev["series"]["storage_units-inflow"] == ["ev_city"]
-    assert saved == {}
+    assert model_store.load_full_model("ev") == before
     out = ev_api.ev_fleet_apply(body)
-    assert "storage_units" in out["sheetsWritten"] and ev.fleet_names(saved["model"]) == ["city"]
+    assert "storage_units" in out["sheetsWritten"] and ev.fleet_names(model_store.load_full_model("ev")) == ["city"]
     again = ev_api.ev_fleet_apply(body)  # the same config again changes nothing
     assert again["sheetsWritten"] == []

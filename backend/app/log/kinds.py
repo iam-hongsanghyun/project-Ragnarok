@@ -1,32 +1,70 @@
-"""What an entry of the log does to the values of a cell. A function with an operation of its own adds it with :func:`register`."""
+"""What an entry of the log does. A function with an operation of its own adds it with :func:`register`, in its ``hooks.py``."""
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-#: ``(values, amount, parameters) -> values``; a blank is NaN. A static cell is an array of one.
+if TYPE_CHECKING:
+    from .book import Book, Entry
+
+#: ``(values, amount, parameters) -> values``; a blank is NaN. A static cell is an array of one. For a series the parameters also have ``name`` (of the asset)
+#: and ``stamps`` (the snapshot labels).
 Effect = Callable[[np.ndarray, float, dict[str, Any]], np.ndarray]
 
-_effects: dict[str, Effect] = {}
-_words: dict[str, Callable[[dict[str, Any]], str]] = {}
+#: Asked before a change with the book; what it returns runs after the change. For values that follow others.
+Follower = Callable[["Book"], Callable[[], None] | None]
 
 
-def register(kind: str, effect: Effect, words: Callable[[dict[str, Any]], str]) -> None:
-    """Add a kind. ``words``: its parameters as a line of the log shows them."""
-    _effects[kind] = effect
-    _words[kind] = words
+@dataclass(frozen=True)
+class Kind:
+    """An operation.
+
+    Attributes:
+        effect: on the values of a cell.
+        words: its parameters as a line of the log shows them.
+        undo: takes back what it did besides values of cells (rows, dates), after its entry was taken out.
+        automatic: the program keeps the entry up to date, so nobody takes it out.
+    """
+
+    effect: Effect
+    words: Callable[[dict[str, Any]], str]
+    undo: Callable[[Book, Entry], None] | None = None
+    automatic: bool = False
+
+
+_kinds: dict[str, Kind] = {}
+followers: list[Follower] = []
+
+
+def register(kind: str, effect: Effect, words: Callable[[dict[str, Any]], str], *, undo: Callable[[Book, Entry], None] | None = None, automatic: bool = False) -> None:
+    """Add an operation (:class:`Kind`)."""
+    _kinds[kind] = Kind(effect, words, undo, automatic)
+
+
+def follow(follower: Follower) -> None:
+    """Add a function that keeps values in step with others: it runs around every change of the log."""
+    followers.append(follower)
+
+
+def of(kind: str) -> Kind:
+    if kind not in _kinds:
+        raise ValueError(f"The log has no operation {kind!r}; it has {', '.join(_kinds)}.")
+    return _kinds[kind]
 
 
 def effect(kind: str) -> Effect:
-    if kind not in _effects:
-        raise ValueError(f"The log has no operation {kind!r}; it has {', '.join(_effects)}.")
-    return _effects[kind]
+    return of(kind).effect
+
+
+def automatic() -> set[str]:
+    return {name for name, kind in _kinds.items() if kind.automatic}
 
 
 def words(kind: str, parameters: dict[str, Any]) -> str:
-    return _words[kind](parameters) if kind in _words else kind
+    return _kinds[kind].words(parameters) if kind in _kinds else kind
 
 
 def _not_below_zero(values: np.ndarray, before: np.ndarray) -> np.ndarray:

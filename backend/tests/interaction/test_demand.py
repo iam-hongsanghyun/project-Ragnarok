@@ -170,9 +170,13 @@ def test_demand_01(part: Part, grown: tuple[str, str]) -> None:
     tool(part, by_tool, "forecast_demand", **TWO_YEARS, method="linear")
     assert loads(part, route) == near([mw * LINEAR for mw in base.LOAD])
     assert rows(part, by_tool, "loads-p_set") == rows(part, route, "loads-p_set")
-    # a second forecast goes on from the first, and the answer names the year it reaches
-    assert tool(part, by_tool, "forecast_demand", **TWO_YEARS)["toYear"] == 2034
+    # a second forecast starts from the original, one on top of it goes on; the answer names the years and the factor
+    again = tool(part, by_tool, "forecast_demand", **TWO_YEARS)
+    assert (again["fromYear"], again["toYear"], again["growthFactor"]) == (2030, 2032, near(FACTOR, atol=1e-4))
+    assert loads(part, by_tool) == near([mw * FACTOR for mw in base.LOAD])
+    assert tool(part, by_tool, "forecast_demand", **TWO_YEARS, mode="add")["toYear"] == 2034
     assert rows(part, by_tool, "snapshots")[0]["snapshot"][:4] == "2034"
+    assert loads(part, by_tool) == near([mw * FACTOR**2 for mw in base.LOAD])
     # edges: blank growth, and all of it gone
     zero = base.copy(part, "base", "zero")
     assert tool(part, zero, "forecast_demand", **ONE_YEAR)["grown"] == []
@@ -335,9 +339,9 @@ def test_demand_15(part: Part) -> None:
     route = base.copy(part, "base", "cars")
     part.api("POST", "/api/session/snapshots/ev-demand", {"sessionId": route, "fleetSize": 30000, "kwhPerVehicleDay": 10, "homeChargingShare": 0.8})
     assert rows(part, route, "loads-p_set") == rows(part, session, "loads-p_set")
-    # edge: no cars
+    # edge: no cars takes the charging out again
     tool(part, route, "ev_reshape_demand", fleet_size=0)
-    assert rows(part, route, "loads-p_set") == rows(part, session, "loads-p_set")
+    assert loads(part, route) == list(base.LOAD)
 
 
 # ── demand response ──────────────────────────────────────────────────────────

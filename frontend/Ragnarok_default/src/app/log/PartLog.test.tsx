@@ -3,6 +3,7 @@ import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { button, click, mount, settle, stubFetch, type Mounted } from 'app/testing/dom';
 import { AdjustQueryPanel } from 'tools/forge/AdjustQueryPanel';
+import { AppliedDemand } from 'tools/forge/AppliedDemand';
 import { PartLog } from './PartLog';
 
 const entry = (id: number, text: string, more = {}) => ({
@@ -51,5 +52,22 @@ describe('the log of a part', () => {
     expect(root.textContent).toContain('p_nom of generators x 2');
     await click(button(root, 'Apply'));
     expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ mode: 'replace', edit: { op: 'multiply', amount: 4 } }));
+  });
+
+  it('has no button for an entry that follows the demand', async () => {
+    stubFetch(() => ({ json: { entries: [entry(2, 'p_nom of links with the peak of their load', { automatic: true })], typed: [] } }));
+    const root = await show(<PartLog part="demand" title="Applied to demand" onSessionSync={idle} onSessionReload={idle} />);
+    expect(root.textContent).toContain('Follows the demand');
+    expect(root.querySelector('[aria-label="Remove entry 2"]')).toBeNull();
+  });
+
+  it('is shown by the forecast, which replaces what is applied or goes on from it', async () => {
+    stubFetch(() => ({ json: { entries: [entry(1, 'loads-p_set of loads forecast 2030 to 2032, x 1.21', { kind: 'forecast' }), entry(2, 'another', { kind: 'ev_load' })], typed: [] } }));
+    const onMode = jest.fn();
+    const root = await show(<AppliedDemand model={{}} kind="forecast" mode="replace" onMode={onMode} />);
+    expect(root.textContent).toContain('forecast 2030 to 2032');
+    expect(root.textContent).not.toContain('another');
+    await click(button(root, 'Apply on top of it'));
+    expect(onMode).toHaveBeenCalledWith('add');
   });
 });
