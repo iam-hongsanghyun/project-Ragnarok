@@ -562,11 +562,10 @@ def test_fuel_30(request: pytest.FixtureRequest, run: str) -> None:
     assert all(s["sellerNet"] == -s["buyerNet"] for s in shapes.values())
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="mcp/tools/analysis/procurement.py optimize_procurement(run_name): the weights of the snapshots are dropped, two hours count as one")
 def test_fuel_31(part: check.Part, run_carbon: dict[str, Any]) -> None:
     """30 MW bought at the price of the run."""
     r = part.tool("base", "optimize_procurement", run_name=run_carbon["run"], load_mw=SWAP_MW, ppa={"enabled": True, "strike": STRIKE, "maxMw": SWAP_MW}, bootstrap=0)
-    assert r["baseline"]["expectedCost"] == close(base.WEIGHT * SWAP_MW * (41 + 3 * 52))  # 11820; found: 5910
+    assert r["baseline"]["expectedCost"] == close(base.WEIGHT * SWAP_MW * (41 + 3 * 52))  # 11820
 
 
 # ── the market simulation ────────────────────────────────────────────────────
