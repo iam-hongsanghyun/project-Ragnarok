@@ -101,7 +101,7 @@ _market = NO_MARKET
 
 
 def register_market(room: MarketRoom) -> None:
-    """The market simulation, from ``backend/market/companies/build_limits/hooks.py``."""
+    """The market simulation, from ``backend/market/market/companies/build_limits/hooks.py``."""
     global _market
     _market = room
 

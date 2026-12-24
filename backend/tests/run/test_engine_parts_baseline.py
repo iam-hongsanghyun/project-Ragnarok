@@ -19,13 +19,13 @@ from backend.app.session.payloads import RunPayload
 from backend.paths import BACKEND_DIR
 from backend.run.engine import day_ahead
 from backend.model.time.temporal_cluster import temporal_cluster
-from backend.network.reduction.slice_model import slice_model
+from backend.component.network.reduction.slice_model import slice_model
 from backend.run.engine.network import cost_basis, validate_model
 from backend.run.engine.results import run_pypsa
 from backend.run.engine.results.derive_outputs import derive_results_from_outputs
 from backend.run.engine.results.from_outputs import derive_imported_result
-from backend.tests.policy.test_co2_only_baseline import CAP, SCENARIO, compare, model
-from backend.tests.market.test_no_contract_baseline import priced
+from backend.tests.market.policy.test_co2_only_baseline import CAP, SCENARIO, compare, model
+from backend.tests.market.market.test_no_contract_baseline import priced
 
 FIXTURE = BACKEND_DIR / "tests" / "fixtures" / "engine_parts_baseline.json"
 HOURS = 24

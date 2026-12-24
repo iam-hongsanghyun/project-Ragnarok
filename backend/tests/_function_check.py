@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.env_file import ENV_FILE, parse_env_text
-from backend.paths import REPO_ROOT
+from backend.paths import REPO_ROOT, without_menu_folder
 
 MAP = REPO_ROOT / "docs/structure-map.md"
 TABLE = REPO_ROOT / "docs/structure-map.tsv"
@@ -89,7 +89,7 @@ class Functions:
         out: dict[str, bool] = {}
         part, below = "", False
         for line in block.splitlines():
-            if found := re.match(r"^  (\w+)/", line):
+            if found := re.match(r"^  (?:\w+/)?(\w+)/", line):
                 if part and not below:
                     out[part] = False
                 part, below = found.group(1), False
@@ -107,7 +107,7 @@ class Functions:
 
     @staticmethod
     def of_target(target: str) -> str:
-        parts = target.removeprefix("backend/").removeprefix("frontend/Ragnarok_default/src/").split("/")
+        parts = without_menu_folder(tuple(target.removeprefix("backend/").removeprefix("frontend/Ragnarok_default/src/").split("/")))
         if parts[0] in ("settings", "plugins", "training", "mcp"):
             return parts[0]
         return "/".join(parts[:2]) if len(parts) > 2 else parts[0]
@@ -242,7 +242,7 @@ _VOLATILE_KEYS = re.compile(
     r"|buildid|build_id|etag|size(bytes)?|bytes|memory\w*|rss\w*|mtime|cores|cpu\w*|commit|branch|heartbeat\w*|solvetime|runtime|cursor|free_?gb)$")
 _ID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{20,}\b|(?<![0-9A-Za-z])(?=[0-9a-f]*\d)[0-9a-f]{8,}\b|\b[a-z]{2}_[0-9a-f]{10}\b")
 _CLOCK = re.compile(r"(?<!\d)20[2-9]\d-?[01]\d-?[0-3]\d[T_ -]?[0-2]\d[:.-]?[0-5]\d([:.-]?[0-5]\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d\b|-[0-9a-f]{4}\b)?")
-_SOURCE = re.compile(r"(?:backend|frontend|features|src|app|pypsa|lib|model|network|generation|renewables|demand|market|policy|structure|run|results|analysis|tools|settings|plugins)(?:[/\\][\w.-]+)+\.(?:py|tsx?|json|css)(?:::?\w+)*|backend(?:\.\w+){2,}")
+_SOURCE = re.compile(r"(?:backend|frontend|features|src|app|pypsa|lib|component|file|model|network|generation|renewables|demand|market|policy|structure|run|results|analysis|tools|settings|plugins)(?:[/\\][\w.-]+)+\.(?:py|tsx?|json|css)(?:::?\w+)*|backend(?:\.\w+){2,}")
 
 
 def settle(value: Any, folder: str, key: str = "") -> Any:

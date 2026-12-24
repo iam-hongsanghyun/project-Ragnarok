@@ -8,7 +8,7 @@ import pytest
 
 from backend.run.engine.network import build_network
 from backend.run.engine.network.serialize import network_to_model
-from backend.analysis.reliability.adequacy import maintenance_available_pmax
+from backend.results.analysis.reliability.adequacy import maintenance_available_pmax
 from backend.run.engine.results.commitment import build_maintenance
 from backend.run.engine.results.full_outputs import build_full_outputs
 

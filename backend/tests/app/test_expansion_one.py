@@ -12,10 +12,10 @@ import pytest
 
 from backend.app.expansion import rules
 from backend.app.utils.capacity import fixed_mw, split_mw, total_mw
-from backend.market.companies.build_limits import building, lines
-from backend.market.companies.build_limits.total_limits import Totals
+from backend.market.market.companies.build_limits import building, lines
+from backend.market.market.companies.build_limits.total_limits import Totals
 from backend.app.exchange.lookups import Cells
-from backend.market.companies.project_finance.inputs import PROJECTS
+from backend.market.market.companies.project_finance.inputs import PROJECTS
 
 
 def _asset(name: str, mw: float, status: str = "running", **more: Any) -> dict[str, Any]:
@@ -132,7 +132,7 @@ def test_fixed_plus_variable_mw() -> None:
 
 
 # ── the modules load in any order ────────────────────────────────────────────
-@pytest.mark.parametrize("first", ["backend.market.companies.build_limits.building", "backend.market.companies.build_limits.lines", "backend.market.companies.build_limits.total_limits", "backend.market.companies.project_finance"])
+@pytest.mark.parametrize("first", ["backend.market.market.companies.build_limits.building", "backend.market.market.companies.build_limits.lines", "backend.market.market.companies.build_limits.total_limits", "backend.market.market.companies.project_finance"])
 def test_each_module_can_be_the_first(first: str) -> None:
     done = subprocess.run([sys.executable, "-c", f"import {first}"], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr

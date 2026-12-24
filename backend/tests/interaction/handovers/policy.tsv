@@ -2,25 +2,25 @@ id	writer	reader	what	where	arrives	adds_up	doors	edges
 policy-01	run/scenarios	run/engine/emission_charges	carbonPrice, carbonPriceSchedule (run settings, scenario, carbon library)	backend/run/engine/network/__init__.py:426	yes	yes	yes	yes
 policy-02	run/scenarios	run/queue	window of a scenario that states a price only	backend/run/scenarios/presets.py:587	yes: BUG	no: one value	no: one door	no: blank is the case
 policy-03	run/engine/emission_charges	results of a run	carbon cost: cost table, derived totals, economics, merit order, prices	backend/run/engine/results/__init__.py:1081	yes	yes	yes	yes
-policy-04	run/engine/emission_charges	analysis/company	carbon and pollutant cost, tonnes of an owner	backend/analysis/company/company_statement.py:119	yes	yes	no: no other door	no: as the price
-policy-05	run/engine/emission_charges	analysis/company	years of a period in tonnes, energy and cost	backend/analysis/company/company_statement.py:184	yes: BUG	no: ratio	no: no other door	no
+policy-04	run/engine/emission_charges	analysis/company	carbon and pollutant cost, tonnes of an owner	backend/results/analysis/company/company_statement.py:119	yes	yes	no: no other door	no: as the price
+policy-05	run/engine/emission_charges	analysis/company	years of a period in tonnes, energy and cost	backend/results/analysis/company/company_statement.py:184	yes: BUG	no: ratio	no: no other door	no
 policy-06	run/scenarios	run/engine/network	weights of the snapshots sheet with repeated periods	backend/run/engine/network/snapshots.py:124	yes: BUG	yes	no: as the price	no
-policy-07	policy/carbon/emissions	run/engine/emission_charges	RAGNAROK_Pollutants price, RAGNAROK_EmissionFactors	backend/policy/carbon/emissions/hooks.py:80	yes	yes	no: the tool calls the route	no: price 0 as carbon
-policy-08	policy/carbon/emissions	policy/limits	yearly limit of a pollutant * H / 8760	backend/policy/carbon/emissions/limits.py:26	yes	yes	no: the tool calls the route	no
-policy-09	policy/limits/annual_budgets	run/engine	annual * H / 8760 -> global_constraints.constant	backend/policy/limits/annual_budgets/hooks.py:34	yes	yes	yes	yes
-policy-10	policy/limits/annual_budgets	run/engine	annual * H / 8760 -> generators.e_sum_max	backend/policy/limits/annual_budgets/hooks.py:34	yes	yes	yes	yes
-policy-11	policy/limits/annual_budgets	policy/limits/period_budgets	use of window 1 carried to window 2	backend/policy/limits/hooks.py:46	yes	yes	no	no
-policy-12	policy/constraints	policy/limits/period_budgets	carrier_max_gen in rolling windows (limits_link)	backend/policy/limits/period_budgets.py:407	yes	yes	no	no
-policy-13	policy/constraints	run/engine	RAGNAROK_CustomDSL -> limit, flat share per window	backend/policy/constraints/hooks.py:95	yes	yes	yes	no
-policy-14	policy/constraints	run/engine	run setting constraints: co2_cap	backend/policy/constraints/hooks.py:94	yes	yes	no	no
-policy-15	policy/limits	run/engine	RAGNAROK_PeriodBudgets, single run and windows	backend/policy/limits/hooks.py:47	yes	yes	no	no
-policy-16	policy/limits	run/engine	RAGNAROK_CarrierOutputCap	backend/policy/limits/hooks.py:43	yes	yes	no	no
-policy-17	policy/support	structure/stages/market_dispatch	RAGNAROK_SimPolicies carbon_price, switched on and off	backend/structure/stages/market_dispatch/supply.py:42	yes	yes	yes	no
-policy-18	policy/support	structure/stages/market_dispatch	carbon_free_benchmark, carbon_paid_share	backend/policy/carbon/carbon.py	yes	yes	no	no
-policy-19	policy/support	structure/stages/market_dispatch	rec_price, rec_weight: no change of an offer	backend/policy/support/policy_reach.py	yes	yes	no	no
-policy-20	policy/support	market/companies/market_ledger	certificates, allowances, contracts paid = received	backend/market/companies/market_ledger/daily.py:36	no: needs a market run (market topic)	no	no	no
-policy-21	policy/support	market/companies/project_finance	subsidies, loans, grants, tax in a project	backend/market/companies/project_finance/inputs.py:14	no: needs projects (market topic)	no	no	no
-policy-22	run/engine/emission_charges	analysis/bidding, analysis/prices, market/rules, market/fuel	price added to the marginal cost of a study	backend/analysis/bidding/merchant.py:257	no: each study is its own mode or model (market, fuel topics)	no	no	no
-policy-23	run/engine/emission_charges	structure/day_ahead, structure/horizon/stochastic	carbon cost of a day-ahead or scenario run	backend/structure/day_ahead/results.py:58	no: no light case	no	no	no
-policy-24	policy/limits, policy/carbon	structure/stages/chain	budgets and price of a chain over periods	backend/structure/stages/chain/pathway.py:280	no: needs a chain (LT-MT-ST)	no	no	no
-policy-25	policy/constraints/control_panel	run/engine	attributes switched off at submit	backend/policy/constraints/control_panel/hooks.py:57	no: the base has no ramp or commitment (plants topic)	no	no	no
+policy-07	policy/carbon/emissions	run/engine/emission_charges	RAGNAROK_Pollutants price, RAGNAROK_EmissionFactors	backend/market/policy/carbon/emissions/hooks.py:80	yes	yes	no: the tool calls the route	no: price 0 as carbon
+policy-08	policy/carbon/emissions	policy/limits	yearly limit of a pollutant * H / 8760	backend/market/policy/carbon/emissions/limits.py:26	yes	yes	no: the tool calls the route	no
+policy-09	policy/limits/annual_budgets	run/engine	annual * H / 8760 -> global_constraints.constant	backend/market/policy/limits/annual_budgets/hooks.py:34	yes	yes	yes	yes
+policy-10	policy/limits/annual_budgets	run/engine	annual * H / 8760 -> generators.e_sum_max	backend/market/policy/limits/annual_budgets/hooks.py:34	yes	yes	yes	yes
+policy-11	policy/limits/annual_budgets	policy/limits/period_budgets	use of window 1 carried to window 2	backend/market/policy/limits/hooks.py:46	yes	yes	no	no
+policy-12	policy/constraints	policy/limits/period_budgets	carrier_max_gen in rolling windows (limits_link)	backend/market/policy/limits/period_budgets.py:407	yes	yes	no	no
+policy-13	policy/constraints	run/engine	RAGNAROK_CustomDSL -> limit, flat share per window	backend/market/policy/constraints/hooks.py:95	yes	yes	yes	no
+policy-14	policy/constraints	run/engine	run setting constraints: co2_cap	backend/market/policy/constraints/hooks.py:94	yes	yes	no	no
+policy-15	policy/limits	run/engine	RAGNAROK_PeriodBudgets, single run and windows	backend/market/policy/limits/hooks.py:47	yes	yes	no	no
+policy-16	policy/limits	run/engine	RAGNAROK_CarrierOutputCap	backend/market/policy/limits/hooks.py:43	yes	yes	no	no
+policy-17	policy/support	structure/stages/market_dispatch	RAGNAROK_SimPolicies carbon_price, switched on and off	backend/market/structure/stages/market_dispatch/supply.py:42	yes	yes	yes	no
+policy-18	policy/support	structure/stages/market_dispatch	carbon_free_benchmark, carbon_paid_share	backend/market/policy/carbon/carbon.py	yes	yes	no	no
+policy-19	policy/support	structure/stages/market_dispatch	rec_price, rec_weight: no change of an offer	backend/market/policy/support/policy_reach.py	yes	yes	no	no
+policy-20	policy/support	market/companies/market_ledger	certificates, allowances, contracts paid = received	backend/market/market/companies/market_ledger/daily.py:36	no: needs a market run (market topic)	no	no	no
+policy-21	policy/support	market/companies/project_finance	subsidies, loans, grants, tax in a project	backend/market/market/companies/project_finance/inputs.py:14	no: needs projects (market topic)	no	no	no
+policy-22	run/engine/emission_charges	analysis/bidding, analysis/prices, market/rules, market/fuel	price added to the marginal cost of a study	backend/results/analysis/bidding/merchant.py:257	no: each study is its own mode or model (market, fuel topics)	no	no	no
+policy-23	run/engine/emission_charges	structure/day_ahead, structure/horizon/stochastic	carbon cost of a day-ahead or scenario run	backend/market/structure/day_ahead/results.py:58	no: no light case	no	no	no
+policy-24	policy/limits, policy/carbon	structure/stages/chain	budgets and price of a chain over periods	backend/market/structure/stages/chain/pathway.py:280	no: needs a chain (LT-MT-ST)	no	no	no
+policy-25	policy/constraints/control_panel	run/engine	attributes switched off at submit	backend/market/policy/constraints/control_panel/hooks.py:57	no: the base has no ramp or commitment (plants topic)	no	no	no

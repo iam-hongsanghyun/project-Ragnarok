@@ -6,8 +6,8 @@ retirement-04	app/exchange	app/retirement_view	generators.build_year, lifetime	a
 retirement-05	app/session	app/retirement_view	project file: fom_cost, build_year, retirementConfig	app/retirement_view/routes.py:26	yes	no: one value only	yes	no: covered by the list rows
 retirement-06	run/engine/network	analysis/company	fom_cost of the run -> generatorEconomics, companyStatement.capexAnnual	run/engine/results/stat_metrics.py:202	yes	yes	no: a run result has one door	no: covered by the list rows
 retirement-07	run/engine/network	run/engine/results	fom_cost of the run -> costBreakdown	run/engine/results/__init__.py:1097	yes	yes	no: a run result has one door	no: covered by the list rows
-retirement-08	run/engine/results	analysis/company	fom without overnight_cost -> companyFinance margin and investment	analysis/company/finance.py:338	yes	no: one value only	no: a run result has one door	no: covered by the list rows
-retirement-09	run/engine/results	analysis/company	fom beside overnight_cost -> companyFinance.npv	analysis/company/finance.py:338	yes	no: one value only	no: a run result has one door	no: covered by the list rows
+retirement-08	run/engine/results	analysis/company	fom without overnight_cost -> companyFinance margin and investment	results/analysis/company/finance.py:338	yes	no: one value only	no: a run result has one door	no: covered by the list rows
+retirement-09	run/engine/results	analysis/company	fom beside overnight_cost -> companyFinance.npv	results/analysis/company/finance.py:338	yes	no: one value only	no: a run result has one door	no: covered by the list rows
 retirement-10	app/retirement	run/engine/results	retirementConfig -> result.retirement	app/retirement/units.py:60	yes	yes	yes	no: covered by the list rows
 retirement-11	app/retirement	run/engine/results	kept MW -> dispatch, costBreakdown, companyStatement	app/retirement/units.py:186	yes	yes	no: a run result has one door	no: covered by the list rows
 retirement-12	app/composites	app/retirement	links.fom_cost of an OCGT -> closing	app/retirement/units.py:60	yes	yes	no: a run result has one door	no: covered by the list rows
@@ -18,7 +18,7 @@ retirement-16	run/engine/network	run/engine/results	fom of a period -> fixedCost
 retirement-17	run/engine/network	run/engine/results	fom of the periods -> fixedCostHorizon	run/engine/results/stat_metrics.py:236	yes	yes	no: a run result has one door	no: covered by the list rows
 retirement-18	app/retirement	structure/stages/chain	LT closings and kept MW -> ST run and chain cost	app/retirement/units.py:200	yes	yes	no: a run result has one door	no: covered by the list rows
 retirement-19	structure/stages/chain	structure/stages/chain	stored LT closings -> ST again	app/retirement/units.py:200	yes	no: one value only	no: a run result has one door	no: covered by the list rows
-retirement-20	structure/stages/chain	app/exchange	LT capacities -> generators.p_nom	structure/stages/chain/routes.py:363	yes	no: one value only	no: same route behind the tool	yes
-retirement-21	structure/stages/chain	structure/stages/chain	LT periods: fixedCost, gone -> each year's run and the report	structure/stages/chain/report.py:139	yes	yes	no: a run result has one door	yes
-retirement-22	structure/stages/market_clock	market/companies	retire_year -> ledger and retirements	market/companies/market_ledger/yearly.py:94	yes	no: one value only	no: a run result has one door	yes
-retirement-23	app/exchange	structure/stages/market_clock	build_year, lifetime -> opening fleet	structure/stages/market_clock/state.py:55	yes	no: one value only	no: a run result has one door	yes
+retirement-20	structure/stages/chain	app/exchange	LT capacities -> generators.p_nom	market/structure/stages/chain/routes.py:363	yes	no: one value only	no: same route behind the tool	yes
+retirement-21	structure/stages/chain	structure/stages/chain	LT periods: fixedCost, gone -> each year's run and the report	market/structure/stages/chain/report.py:139	yes	yes	no: a run result has one door	yes
+retirement-22	structure/stages/market_clock	market/companies	retire_year -> ledger and retirements	market/market/companies/market_ledger/yearly.py:94	yes	no: one value only	no: a run result has one door	yes
+retirement-23	app/exchange	structure/stages/market_clock	build_year, lifetime -> opening fleet	market/structure/stages/market_clock/state.py:55	yes	no: one value only	no: a run result has one door	yes

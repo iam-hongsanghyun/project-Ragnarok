@@ -28,7 +28,7 @@ backend (venv, camelCase API)                worker (conda, snake_case contract)
 The backend **never imports climada** (and the worker never imports the backend).
 The translation between our camelCase entities and the worker's snake_case
 contract (climaterisk `engines/base.py` shapes) lives in
-`backend/analysis/climate_risk/worker.py`.
+`backend/results/analysis/climate_risk/worker.py`.
 
 ## Build the env
 
@@ -61,7 +61,7 @@ changed environment variable needs a backend restart.
 
 ## What a run returns
 
-Every run kind goes through `backend/analysis/climate_risk/engine.py::run_kind`:
+Every run kind goes through `backend/results/analysis/climate_risk/engine.py::run_kind`:
 
 | situation | run `status` | `error` / `detail` |
 |---|---|---|
@@ -154,7 +154,7 @@ The worker resolves hazards catalog-first and falls back to the live Data API.
 
 ## Testing without conda
 
-`backend/tests/analysis/test_physical_risk_worker.py` exercises the full subprocess seam
+`backend/tests/results/analysis/test_physical_risk_worker.py` exercises the full subprocess seam
 with a fake worker (a shim `bin/python` that reads `request.json` and writes a
 fixed `result.json`) — request field translation, result parsing, and the error
 a timeout, a failure or a missing env ends with. It runs in `.venv-pypsa`, no

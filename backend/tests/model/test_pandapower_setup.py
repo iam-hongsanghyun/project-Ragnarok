@@ -26,7 +26,7 @@ from backend.mcp import server  # noqa: F401  (registers the tools)
 from backend.mcp.client import Config, RagnarokClient, RagnarokSettingUp
 from backend.mcp.tools.model import pypsa_io as pypsa_io_tools
 from backend.paths import BACKEND_DIR, REPO_ROOT
-from backend.model.files.pypsa_io import pandapower_env, pypsa_io
+from backend.file.files.pypsa_io import pandapower_env, pypsa_io
 
 FIXTURE = BACKEND_DIR / "tests" / "fixtures" / "pandapower_example_simple.json"
 

@@ -1,4 +1,4 @@
-"""Round-trip tests for the lossless project workbook (backend/model/files/project_file/workbook.py).
+"""Round-trip tests for the lossless project workbook (backend/file/files/project_file/workbook.py).
 
 A run bundle rendered to xlsx and parsed back must preserve the model inputs,
 the solved outputs (static + series), and the result metadata — so an exported
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.model.files.project_file import workbook as pw
+from backend.file.files.project_file import workbook as pw
 
 
 def _sample_bundle() -> dict[str, Any]:
@@ -221,7 +221,7 @@ def test_complete_standalone_xlsx_embeds_the_bundle() -> None:
     without the embedded bundle it was always rebuilt lossily from the sheets.
     A PARTIAL export must NOT embed it, or the deselected parts come back.
     """
-    from backend.results.history import run_store
+    from backend.results.results.history import run_store
 
     bundle = _sample_bundle()
     full = pw.bundle_to_workbook(bundle, include_meta=True, include_model=True,

@@ -1,48 +1,48 @@
 id	writer	reader	what	where	arrives	adds_up	doors	edges
-fuel-01	market/fuel	run/engine	carriers.fuel_cost_thermal -> marginal_cost	backend/market/fuel/inputs.py:102	yes	yes	yes	yes
-fuel-02	market/fuel	run/engine	RAGNAROK_VariableOM.vom -> marginal_cost	backend/market/fuel/inputs.py:191	yes	no: nothing is divided	yes	yes
-fuel-03	market/fuel	run/engine	RAGNAROK_FuelPrices series -> marginal_cost per snapshot	backend/market/fuel/inputs.py:144	yes	yes	yes	yes
-fuel-04	model	market/fuel	generators.efficiency	backend/market/fuel/plan.py:336	yes	no: nothing is divided	no: one door	yes
-fuel-05	model	market/fuel	generators.marginal_cost where no price is stated	backend/market/fuel/plan.py:336	yes	yes	no: one door	yes
-fuel-06	run/scenarios	market/fuel	options.fuelCosts.enabled	backend/market/fuel/inputs.py:228	yes	yes	no: one door	no: on or off
-fuel-07	market/fuel	structure/horizon	RAGNAROK_FuelPriceScenarios	backend/market/fuel/inputs.py:247	yes	yes	yes	no: the edges are those of the price
-fuel-08	structure/horizon	market/fuel	options.stochasticConfig override carriers.fuel_price	backend/market/fuel/inputs.py:277	yes	no: nothing is divided	yes	yes
+fuel-01	market/fuel	run/engine	carriers.fuel_cost_thermal -> marginal_cost	backend/market/market/fuel/inputs.py:102	yes	yes	yes	yes
+fuel-02	market/fuel	run/engine	RAGNAROK_VariableOM.vom -> marginal_cost	backend/market/market/fuel/inputs.py:191	yes	no: nothing is divided	yes	yes
+fuel-03	market/fuel	run/engine	RAGNAROK_FuelPrices series -> marginal_cost per snapshot	backend/market/market/fuel/inputs.py:144	yes	yes	yes	yes
+fuel-04	model	market/fuel	generators.efficiency	backend/market/market/fuel/plan.py:336	yes	no: nothing is divided	no: one door	yes
+fuel-05	model	market/fuel	generators.marginal_cost where no price is stated	backend/market/market/fuel/plan.py:336	yes	yes	no: one door	yes
+fuel-06	run/scenarios	market/fuel	options.fuelCosts.enabled	backend/market/market/fuel/inputs.py:228	yes	yes	no: one door	no: on or off
+fuel-07	market/fuel	structure/horizon	RAGNAROK_FuelPriceScenarios	backend/market/market/fuel/inputs.py:247	yes	yes	yes	no: the edges are those of the price
+fuel-08	structure/horizon	market/fuel	options.stochasticConfig override carriers.fuel_price	backend/market/market/fuel/inputs.py:277	yes	no: nothing is divided	yes	yes
 fuel-09	tools/data	market/fuel	importer fuel_prices -> carriers.fuel_cost_thermal	backend/app/session/fragment_merge.py:249	yes	no: nothing is divided	no: one door	yes
-fuel-10	market/fuel	run/engine	RAGNAROK_FuelContracts -> constraints, costBreakdown	backend/market/fuel/hooks.py:176	yes	yes	yes	yes
-fuel-11	market/fuel	results	RAGNAROK_FuelContracts -> fuelContracts	backend/market/fuel/hooks.py:183	yes	yes	no: one door	yes
+fuel-10	market/fuel	run/engine	RAGNAROK_FuelContracts -> constraints, costBreakdown	backend/market/market/fuel/hooks.py:176	yes	yes	yes	yes
+fuel-11	market/fuel	results	RAGNAROK_FuelContracts -> fuelContracts	backend/market/market/fuel/hooks.py:183	yes	yes	no: one door	yes
 fuel-12	market/fuel	pypsa	RAGNAROK_FuelPrices -> temporal cluster, slice (hook time_axis)	backend/pypsa/network_ops.py:56	yes	no: nothing is divided	no: one door	no: no limit of its own
 fuel-13	market/fuel	pypsa	carriers.fuel_cost_thermal -> temporal cluster, slice	backend/run/engine/network/serialize.py:126	yes	no: nothing is divided	no: one door	no: no limit of its own
 fuel-14	market/fuel	model/time	RAGNAROK_FuelPrices -> snapshots/retarget	backend/model/time/routes_snapshots.py:49	yes	no: nothing is divided	no: one door	no: no limit of its own
 fuel-15	market/fuel	app/session	all fuel sheets -> project file -> session	backend/app/session/timeseries.py:28	yes	no: nothing is divided	yes	no: no limit of its own
-fuel-16	run/engine	market/fuel	generators_t.p, carbon adder -> fuelCosts	backend/market/fuel/report.py:183	yes	yes	no: one door	yes
-fuel-17	market/fuel	market/fuel	marginal cost where no price is stated -> fuelCosts	backend/market/fuel/report.py:132	yes	yes	no: one door	no: no limit of its own
+fuel-16	run/engine	market/fuel	generators_t.p, carbon adder -> fuelCosts	backend/market/market/fuel/report.py:183	yes	yes	no: one door	yes
+fuel-17	market/fuel	market/fuel	marginal cost where no price is stated -> fuelCosts	backend/market/market/fuel/report.py:132	yes	yes	no: one door	no: no limit of its own
 fuel-18	market/fuel	run/engine	marginal cost -> meritOrder	backend/run/engine/results/market.py:169	yes	no: nothing is divided	no: one door	no: no limit of its own
 fuel-19	market/fuel	run/engine	marginal cost -> generatorEconomics	backend/run/engine/results/market.py:713	yes	yes	no: one door	no: no limit of its own
-fuel-20	market/fuel	analysis/prices	marginal cost -> priceFormation	backend/analysis/prices/price_formation.py:70	yes	yes	no: one door	no: no limit of its own
+fuel-20	market/fuel	analysis/prices	marginal cost -> priceFormation	backend/results/analysis/prices/price_formation.py:70	yes	yes	no: one door	no: no limit of its own
 fuel-21	market/fuel	results	stored marginal cost -> derived operating cost	backend/run/engine/results/derive_outputs.py:13	yes	yes	no: one door	no: no limit of its own
-fuel-22	run/engine	results/analytics	costBreakdown -> KPI total cost	backend/results/analytics/kpis/kpis.py:100	yes	yes	yes	no: no limit of its own
-fuel-23	run/engine	results/analytics	costBreakdown -> run comparison	backend/results/analytics/comparison/comparison.py:113	yes	yes	no: one door	no: no limit of its own
-fuel-24	run/engine	results/reporting	costBreakdown -> report, system cost	backend/results/reporting/__init__.py:278	yes	yes	no: one door	no: no limit of its own
-fuel-25	run/engine	analysis/company	price, generators.owner -> companies	backend/analysis/company/hooks.py:103	yes	yes	no: one door	no: no limit of its own
-fuel-26	market/fuel	analysis/company	marginal cost, carbon -> companyStatement	backend/analysis/company/hooks.py:130	yes	yes	no: one door	no: no limit of its own
-fuel-27	market/fuel	analysis/company	marginal cost -> companyFinance.annualMargin	backend/analysis/company/finance.py:360	yes	yes	no: one door	no: no limit of its own
-fuel-28	analysis/company	analysis/company	companies, companyStatement, companyFinance -> compare_companies	backend/analysis/company/comparison.py:15	yes	yes	yes	no: no limit of its own
-fuel-29	run/engine	analysis/contracts	price of the run, options.ppaConfig -> ppa	backend/analysis/contracts/ppa.py:42	yes	yes	no: one door	no: a volume of 0 has no result
-fuel-30	run/engine	analysis/contracts	price of the run -> ppaExplorer	backend/analysis/contracts/ppa_explorer.py:104	yes	yes	no: one door	no: no limit of its own
+fuel-22	run/engine	results/analytics	costBreakdown -> KPI total cost	backend/results/results/analytics/kpis/kpis.py:100	yes	yes	yes	no: no limit of its own
+fuel-23	run/engine	results/analytics	costBreakdown -> run comparison	backend/results/results/analytics/comparison/comparison.py:113	yes	yes	no: one door	no: no limit of its own
+fuel-24	run/engine	results/reporting	costBreakdown -> report, system cost	backend/results/results/reporting/__init__.py:278	yes	yes	no: one door	no: no limit of its own
+fuel-25	run/engine	analysis/company	price, generators.owner -> companies	backend/results/analysis/company/hooks.py:103	yes	yes	no: one door	no: no limit of its own
+fuel-26	market/fuel	analysis/company	marginal cost, carbon -> companyStatement	backend/results/analysis/company/hooks.py:130	yes	yes	no: one door	no: no limit of its own
+fuel-27	market/fuel	analysis/company	marginal cost -> companyFinance.annualMargin	backend/results/analysis/company/finance.py:360	yes	yes	no: one door	no: no limit of its own
+fuel-28	analysis/company	analysis/company	companies, companyStatement, companyFinance -> compare_companies	backend/results/analysis/company/comparison.py:15	yes	yes	yes	no: no limit of its own
+fuel-29	run/engine	analysis/contracts	price of the run, options.ppaConfig -> ppa	backend/results/analysis/contracts/ppa.py:42	yes	yes	no: one door	no: a volume of 0 has no result
+fuel-30	run/engine	analysis/contracts	price of the run -> ppaExplorer	backend/results/analysis/contracts/ppa_explorer.py:104	yes	yes	no: one door	no: no limit of its own
 fuel-31	run/engine	analysis/contracts	systemPriceSeries -> optimize_procurement	backend/mcp/tools/analysis/procurement.py:49	yes	no: nothing is divided	no: one door	no: no limit of its own
-fuel-32	market/fuel	structure/stages	fuel sheets -> market dispatch of a day	backend/structure/stages/market_dispatch/supply.py:107	yes	yes	no: one door	no: no limit of its own
-fuel-33	structure/stages	market/companies	cost of the dispatch -> ledger, fuel	backend/market/companies/market_ledger/daily.py:598	yes	yes	no: one door	no: no limit of its own
-fuel-34	market/contracts	market/companies	RAGNAROK_SimContracts cfd -> ledger	backend/market/companies/market_ledger/daily.py:534	yes	yes	no: one door	no: no limit of its own
-fuel-35	market/contracts	market/companies	RAGNAROK_SimContracts ppa -> ledger	backend/market/companies/market_ledger/daily.py:417	yes	yes	no: one door	no: no limit of its own
-fuel-36	market/contracts	market/companies	RAGNAROK_SimContracts capacity -> ledger	backend/market/companies/market_ledger/daily.py:545	yes	no: nothing is divided	no: one door	no: no limit of its own
-fuel-37	market/companies	market/companies	ledger -> statement of the actors	backend/market/companies/market_ledger/statement.py:12	yes	yes	no: one door	no: no limit of its own
-fuel-38	market/fuel	generation/plants	fuel price on a Link in operating configurations	backend/generation/plants/hooks.py:195	no: plants: the base has no Link	no: plants: the base has no Link	no: plants: the base has no Link	no: plants: the base has no Link
-fuel-39	market/fuel	generation/plants	fuel price in a part-load curve	backend/generation/plants/thermal.py:173	no: plants: written when the plant is built	no: plants: written when the plant is built	no: plants: written when the plant is built	no: plants: written when the plant is built
-fuel-40	market/fuel	structure/stages	RAGNAROK_FuelContracts -> windows of a chain	backend/structure/stages/chain/plans.py:11	no: chain: more than a minute	no: chain: more than a minute	no: chain: more than a minute	no: chain: more than a minute
-fuel-41	market/fuel	structure/stages	RAGNAROK_FuelContracts -> market run	backend/structure/stages/market_dispatch/supply.py:80	no: a day does not hold them, the log says so	no: a day does not hold them, the log says so	no: a day does not hold them, the log says so	no: a day does not hold them, the log says so
-fuel-42	market/fuel	structure/stages	fuel sheets -> outside optimiser of the market	backend/structure/stages/market_baseline/system.py:44	no: needs another program	no: needs another program	no: needs another program	no: needs another program
-fuel-43	market/fuel	analysis/bidding	marginal cost -> bids, merchant	backend/analysis/bidding/bid_strategy.py:44	no: topic of bidding	no: topic of bidding	no: topic of bidding	no: topic of bidding
-fuel-44	market/contracts	market/companies	RAGNAROK_SimContracts tariff, reduction -> ledger	backend/market/companies/market_ledger/daily.py:469	no: needs a consumer and its demand, topic of demand	no: needs a consumer and its demand, topic of demand	no: needs a consumer and its demand, topic of demand	no: needs a consumer and its demand, topic of demand
-fuel-45	market/contracts	market/companies	contract price -> project finance	backend/market/companies/project_finance/inputs.py:44	no: topic of finance	no: topic of finance	no: topic of finance	no: topic of finance
-fuel-46	market/contracts	market/contracts	offers -> matched contracts (LT)	backend/market/contracts/market_contracts/matching.py:192	no: needs a yearly decision	no: needs a yearly decision	no: needs a yearly decision	no: needs a yearly decision
-fuel-47	market/contracts	policy/support	contract opened by a policy	backend/policy/support/policy_bids.py:19	no: topic of policy	no: topic of policy	no: topic of policy	no: topic of policy
+fuel-32	market/fuel	structure/stages	fuel sheets -> market dispatch of a day	backend/market/structure/stages/market_dispatch/supply.py:107	yes	yes	no: one door	no: no limit of its own
+fuel-33	structure/stages	market/companies	cost of the dispatch -> ledger, fuel	backend/market/market/companies/market_ledger/daily.py:598	yes	yes	no: one door	no: no limit of its own
+fuel-34	market/contracts	market/companies	RAGNAROK_SimContracts cfd -> ledger	backend/market/market/companies/market_ledger/daily.py:534	yes	yes	no: one door	no: no limit of its own
+fuel-35	market/contracts	market/companies	RAGNAROK_SimContracts ppa -> ledger	backend/market/market/companies/market_ledger/daily.py:417	yes	yes	no: one door	no: no limit of its own
+fuel-36	market/contracts	market/companies	RAGNAROK_SimContracts capacity -> ledger	backend/market/market/companies/market_ledger/daily.py:545	yes	no: nothing is divided	no: one door	no: no limit of its own
+fuel-37	market/companies	market/companies	ledger -> statement of the actors	backend/market/market/companies/market_ledger/statement.py:12	yes	yes	no: one door	no: no limit of its own
+fuel-38	market/fuel	generation/plants	fuel price on a Link in operating configurations	backend/component/generation/plants/hooks.py:195	no: plants: the base has no Link	no: plants: the base has no Link	no: plants: the base has no Link	no: plants: the base has no Link
+fuel-39	market/fuel	generation/plants	fuel price in a part-load curve	backend/component/generation/plants/thermal.py:173	no: plants: written when the plant is built	no: plants: written when the plant is built	no: plants: written when the plant is built	no: plants: written when the plant is built
+fuel-40	market/fuel	structure/stages	RAGNAROK_FuelContracts -> windows of a chain	backend/market/structure/stages/chain/plans.py:11	no: chain: more than a minute	no: chain: more than a minute	no: chain: more than a minute	no: chain: more than a minute
+fuel-41	market/fuel	structure/stages	RAGNAROK_FuelContracts -> market run	backend/market/structure/stages/market_dispatch/supply.py:80	no: a day does not hold them, the log says so	no: a day does not hold them, the log says so	no: a day does not hold them, the log says so	no: a day does not hold them, the log says so
+fuel-42	market/fuel	structure/stages	fuel sheets -> outside optimiser of the market	backend/market/structure/stages/market_baseline/system.py:44	no: needs another program	no: needs another program	no: needs another program	no: needs another program
+fuel-43	market/fuel	analysis/bidding	marginal cost -> bids, merchant	backend/results/analysis/bidding/bid_strategy.py:44	no: topic of bidding	no: topic of bidding	no: topic of bidding	no: topic of bidding
+fuel-44	market/contracts	market/companies	RAGNAROK_SimContracts tariff, reduction -> ledger	backend/market/market/companies/market_ledger/daily.py:469	no: needs a consumer and its demand, topic of demand	no: needs a consumer and its demand, topic of demand	no: needs a consumer and its demand, topic of demand	no: needs a consumer and its demand, topic of demand
+fuel-45	market/contracts	market/companies	contract price -> project finance	backend/market/market/companies/project_finance/inputs.py:44	no: topic of finance	no: topic of finance	no: topic of finance	no: topic of finance
+fuel-46	market/contracts	market/contracts	offers -> matched contracts (LT)	backend/market/market/contracts/market_contracts/matching.py:192	no: needs a yearly decision	no: needs a yearly decision	no: needs a yearly decision	no: needs a yearly decision
+fuel-47	market/contracts	policy/support	contract opened by a policy	backend/market/policy/support/policy_bids.py:19	no: topic of policy	no: topic of policy	no: topic of policy	no: topic of policy

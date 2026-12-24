@@ -11,9 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from backend.app.exchange.market_names import groups
-from backend.policy.support.policy_instruments import blocks, needed
-from backend.policy.support.policy_instruments import listed as instruments
-from backend.market.rules.market_view import listed
+from backend.market.policy.support.policy_instruments import blocks, needed
+from backend.market.policy.support.policy_instruments import listed as instruments
+from backend.market.market.rules.market_view import listed
 
 DOCS = ROOT / "docs"
 START, END = "<!-- tables:start -->", "<!-- tables:end -->"

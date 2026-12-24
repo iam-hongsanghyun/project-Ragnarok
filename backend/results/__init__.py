@@ -1,1 +1,1 @@
-"""Results group: a stored run read back (the run itself, statistics, assets, KPIs, comparison, analyses). See ``docs/module-map.md``."""
+"""Results menu: stored runs and the studies on them."""

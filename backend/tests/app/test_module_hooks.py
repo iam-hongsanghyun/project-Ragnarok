@@ -22,7 +22,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
-from backend.paths import PART_FOLDERS, REPO_ROOT
+from backend.paths import PART_FOLDERS, REPO_ROOT, without_menu_folder
 from backend.tests import _import_graph as graph
 
 ROOT = REPO_ROOT
@@ -86,10 +86,10 @@ def _imported_modules(path: Path) -> set[str]:
 def _feature_of(dotted: str) -> str | None:
     """The ``<part>/<function>`` a dotted import names. None for a part itself (``from ..app import hook_registry`` also yields the full name,
     which is the one that counts), for the engine and for what is in no part."""
-    parts = dotted.split(".")
-    if len(parts) < 3 or parts[1] not in PART_FOLDERS or parts[1:3] == ["run", "engine"]:
+    parts = without_menu_folder(tuple(dotted.split(".")[1:]))
+    if len(parts) < 2 or parts[0] not in {folder.rsplit("/", 1)[-1] for folder in PART_FOLDERS} or parts[:2] == ("run", "engine"):
         return None
-    return f"{parts[1]}/{parts[2]}"
+    return f"{parts[0]}/{parts[1]}"
 
 
 def _hooks_files() -> list[Path]:
@@ -292,7 +292,7 @@ def test_the_scan_reads_a_list_of_roots_at_any_depth(tmp_path: Path, monkeypatch
     [
         ("backend.app.some_feature", "app/some_feature"),
         ("backend.app.some_feature.part", "app/some_feature"),
-        ("backend.policy.carbon.some_feature.term", "policy/carbon"),
+        ("backend.market.policy.carbon.some_feature.term", "policy/carbon"),
         ("backend.run.queue", "run/queue"),
         ("backend.run.engine.results", None),
         ("backend.paths.REPO_ROOT", None),

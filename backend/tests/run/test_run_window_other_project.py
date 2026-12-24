@@ -14,7 +14,7 @@ from backend.app.session.payloads import RunPayload
 from backend.app.session.timeseries import snapshot_labels
 from backend.run.scenarios import run_settings
 from backend.run.queue import queue as run_queue, routes as queue_routes
-from backend.results.history import run_store
+from backend.results.results.history import run_store
 
 SID = "window"
 

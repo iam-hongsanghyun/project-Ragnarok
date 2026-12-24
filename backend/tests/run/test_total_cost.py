@@ -7,11 +7,11 @@ from typing import Any
 import pytest
 
 from backend.app.hook_registry import module_hooks
-from backend.demand.flexible import flexibility
+from backend.component.demand.flexible import flexibility
 from backend.run.engine.network.cost_basis import BUILD_VERSION_KEY, CURRENT_SCHEMA_VERSION
 from backend.run.engine.results import run_pypsa
 from backend.run.engine.results.derive_outputs import derive_results_from_outputs
-from backend.structure.stages.chain import figures
+from backend.market.structure.stages.chain import figures
 from backend.tests import _base_model as base
 
 COST = {"coal": 10.0007, "gas": 20.0013, "oil": 50.013}  # currency/MWh: the total has a fraction

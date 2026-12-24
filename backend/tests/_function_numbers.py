@@ -379,9 +379,9 @@ def check_files(part: Part) -> None:
                 part.api("POST", "/api/session/master/derive", {"sessionId": target})
             if not holds(found, 219.7):  # some put it in the session and answer in short
                 found = part.api("GET", "/api/session/sheet/generators", params={"session_id": target})
-            one(part, "model/files", f"a number goes out and comes back in {item}", holds(found, 219.7), "" if holds(found, 219.7) else str(found)[:300])
+            one(part, "file/files", f"a number goes out and comes back in {item}", holds(found, 219.7), "" if holds(found, 219.7) else str(found)[:300])
         except Exception as exc:  # noqa: BLE001
-            one(part, "model/files", f"a number goes out and comes back in {item}", False, f"{type(exc).__name__}: {exc}")
+            one(part, "file/files", f"a number goes out and comes back in {item}", False, f"{type(exc).__name__}: {exc}")
     part.guard.take()
 
 
@@ -606,6 +606,6 @@ def function_of(task: str) -> str:
     """The function of a task that broke before it could say so itself."""
     if task.startswith("number "):
         return task.split(" ")[1]
-    of = {"check_journal": "app/journal", "check_discounting": "app/discounting", "check_files": "model/files", "check_master": "tools/master", "check_plugin": "plugins", "check_data": "tools/data",
+    of = {"check_journal": "app/journal", "check_discounting": "app/discounting", "check_files": "file/files", "check_master": "tools/master", "check_plugin": "plugins", "check_data": "tools/data",
           "check_results": "results/analytics"}
     return SETTING_OF.get(task.removeprefix("built "), of.get(task.removeprefix("more "), "app/project_settings"))

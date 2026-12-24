@@ -19,7 +19,7 @@ import pytest
 
 from backend.app.session import session_store
 from backend.app.main import app
-from backend.analysis.climate_risk import store as physical_risk_store
+from backend.results.analysis.climate_risk import store as physical_risk_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.analysis import physical_risk as physical_risk_tools

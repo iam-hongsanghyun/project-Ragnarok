@@ -24,7 +24,8 @@ Contents:
 
 1. Ragnarok is one tool. A folder is one function; the folders below it are its sub-functions.
 2. The top folders, the **parts**, are the parts of a power system in the order a user works. `app/` holds what no part owns.
-3. One function has the same `<part>/<function>` name for its calculation, its screen, its MCP tools and its tests, so one name finds all four.
+3. One function has the same `<part>/<function>` name for its calculation, its screen, its MCP tools and its tests, so one name finds all four. The backend and its
+   tests have the folder of the menu above the part: `component`, `market` or `results`. Unit names, as in the tables below, leave it out.
 4. The folder holds the function's calculation, its `hooks.py`, its `routes.py` (API) and its settings code. Any function may have a `hooks.py`.
 5. A function that applies to several parts (outages, expansion limits, retirement, composite plants) is calculated once, in `app/`; a part holds only what is its own.
 6. When several modules end in one function, each keeps a folder of its own below it (`structure/stages/market_clock/`).
@@ -33,7 +34,8 @@ Contents:
 
 ### Backend
 
-The first level is the part, the second the function, the third the sub-function. A screen folder may use any of these names.
+The first level is the part, the second the function, the third the sub-function. A part that shares a menu with others stands in the folder of that menu
+(`market/policy/`); its name is the last word. A screen folder may use any of these names, without the folder of the menu.
 
 ```
 backend/
@@ -64,44 +66,45 @@ backend/
       series_transform/      scale, offset, shift, clip, grow, set or fill a time series, on the log
     build/                   snap to buses, conversion templates, merge of two networks
     time/                    snapshots, weightings, time units, sampling, temporal clustering
+    check/                   checks before a run, reasons after a failed one, repairs
+    log/                     whose entries stand in the log of this part: what no other part claims
+  file/                      files a model comes from and goes to
     files/                   files a model comes from and goes to
       project_file/          project workbook, project.db, template, examples
       pypsa_io/              netCDF, HDF5, PyPSA Excel and CSV, MATPOWER, pandapower
-    check/                   checks before a run, reasons after a failed one, repairs
-    log/                     whose entries stand in the log of this part: what no other part claims
-  network/                   lines, transformers and buses
+  component/network/         lines, transformers and buses
     reduction/               clustering and slice
     line_rating/             seasonal line rating
     security/                power flow, N-1 study, AC check of a dispatch, phase shifters
     outages/                 which lines and links the outage calculation counts as the network's
     expansion/               its lines, transformers and links; solve in rounds, because a line that grows changes its impedance
     log/                     whose entries stand in the log of this part: lines, transformers, links between electric buses, buses
-  generation/                power plants
+  component/generation/      power plants
     plants/                  the plant types that generate; configurations, part load, start costs, hydro cascade
     outages/                 which plants can fail; the companion step of Force-LP: planned outages of generators
     retirement/              which assets of generation may close
     expansion/               which plants may be expanded, and their room
     log/                     whose entries stand in the log of this part: plants that are not wind or solar, and their carriers
-  renewables/                wind, solar and their sites
+  component/renewables/      wind, solar and their sites
     siting/                  renewable potentials as plants, and the best mix of places
       screening/             statistics of candidate sites and regions
     outages/                 which wind and solar units have maintenance
     retirement/              which wind and solar units may close
     expansion/               which wind and solar plants may be expanded, and their room
     log/                     whose entries stand in the log of this part: wind and solar plants and carriers
-  storage/                   what stores energy
+  component/storage/         what stores energy
     plants/                  the plant types that store: battery, pumped hydro
     outages/                 which storage units, stores and their links the outage calculation counts
     retirement/              which storage units may close
     expansion/               which storage may be expanded, and its room
     log/                     whose entries stand in the log of this part: storage units and stores
-  demand/                    what uses electricity
+  component/demand/          what uses electricity
     forecast/                future demand: growth and drivers
     flexible/                shiftable and price-sensitive load, and its value
     ev/                      electric vehicles as storage, EV movement between regions
     p2x/                     power-to-X chains, hydrogen rules, results
     log/                     whose entries stand in the log of this part: loads
-  market/                    prices, money and the companies
+  market/market/             prices, money and the companies
     fuel/                    fuel prices, fuel contracts and variable O&M
     rules/                   market design and clearing by rule: auction, simulation, the market sheet
     companies/               what each company decides by
@@ -113,7 +116,7 @@ backend/
     contracts/               terms of contracts and tariffs
       market_contracts/      PPAs: price range of each pair of seller and buyer, who signs, and the edits of their sheets
       market_tariffs/        the sheets of grid finance, tariffs that follow cost and refunds, and edits of them
-  policy/                    what the state asks for
+  market/policy/             what the state asks for
     carbon/                  the carbon price of the market simulation
       carbon_pricing/        declares the carbon price of a run as an objective term, and its preview
       emissions/             pollutants other than CO2: yearly limits, results, preview
@@ -125,7 +128,7 @@ backend/
     constraints/             user constraints and the constraint language
       control_panel/         switch PyPSA limits off by rule
     log/                     whose entries stand in the log of this part: global constraints
-  structure/                 how the problem is solved
+  market/structure/          how the problem is solved
     horizon/                 the window and what is uncertain in it
       stochastic/            weighted scenarios inside one solve
     stages/                  linked stages LT, PASA, MT, ST
@@ -148,7 +151,7 @@ backend/
     queue/                   queue, solve worker, payload preparation
       options/               list of run options, guards, solver options
       progress/              live progress, time estimate, parts solved side by side
-  results/                   a stored run read back
+  results/results/           a stored run read back
     history/                 stored runs, their import and export
     analytics/               the result cards
       stored_run/            the run itself: one period, weighted totals; loaded once for all cards
@@ -159,7 +162,7 @@ backend/
       comparison/            runs side by side
       analysis/              load, carriers, transition risk, duration curves, duals, totals
     reporting/               reports by perspective
-  analysis/                  needs a finished run
+  results/analysis/          needs a finished run
     reliability/             LOLE and EUE, ELCC, correlated sampling, region cuts
     prices/                  price formation, LMP decomposition
     company/                 owner views, statement, asset swap, storage business case
@@ -208,6 +211,9 @@ src/
     editor/                  the Model view
       grid/                  the sheet grid
       sld/                   map and single-line diagram
+    files/                   the calculation is in `file/files`; the screen and the MCP tools have not moved yet
+      project_file/          open and save a project
+      pypsa_io/              network files
     composites/              Model / All composites: the composite builder without a filter
   market/
     rules/
@@ -236,7 +242,7 @@ Their files are directly in the folder of the part.
 | Folder | What it holds |
 |---|---|
 | `backend/mcp` | the light MCP program; its tools are in `backend/mcp/tools/<part>/<name>.py` |
-| `backend/tests` | `backend/tests/<part>/test_*.py`, one level only; also `mcp`, and `interaction` for what one part hands to another, with its lists in `handovers`. Helpers and `fixtures` are directly in it |
+| `backend/tests` | `backend/tests/[<menu>/]<part>/test_*.py`, the folder of the part as in `backend/`; also `mcp`, and `interaction` for what one part hands to another, with its lists in `handovers`. Helpers and `fixtures` are directly in it |
 | `backend/pypsa` | only files that forward to `run/engine`: [plugin.md](./plugin.md) tells plugins to import this address |
 | `backend/config` | default settings |
 | `backend/data` | examples and the data of the server |
@@ -252,10 +258,10 @@ Their files are directly in the folder of the part.
 
    | Side | Place | Needed |
    |---|---|---|
-   | Backend | `backend/<part>/<function>/`: calculation, `hooks.py`, `routes.py` | always; an empty `__init__.py` too |
+   | Backend | `backend/[<menu>/]<part>/<function>/`: calculation, `hooks.py`, `routes.py` | always; an empty `__init__.py` too |
    | MCP | `backend/mcp/tools/<part>/<function>.py` | when Claude can use it |
    | Screen | `frontend/Ragnarok_default/src/<part>/<function>/`: `*View.tsx`, `use*.ts`, `menu.tsx`, `sections/`, `cards/`, `api.ts`, `logic/` | when it has a screen |
-   | Tests | `backend/tests/<part>/test_<name>.py`; a screen test is beside the file it tests | always |
+   | Tests | `backend/tests/[<menu>/]<part>/test_<name>.py`; a screen test is beside the file it tests | always |
 
 4. Add its router to the list in `main.py`, and its `menu.tsx` to `src/app/shell/tabs/registry.ts` ([module.md](module.md#9-adding-a-function-to-the-app)). `main.py` defines
    no route, and `App.tsx` makes no server call and has no effect: both only join the functions.
@@ -351,15 +357,15 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `model/build` | `results/history`, `tools/forge` | merges a stored run; the cell helpers of Forge |
 | `model/check` | `demand/flexible`, `policy/constraints`, `policy/limits` | checks of flexible demand, constraints and output limits |
 | `model/check` | `run/scenarios`, `tools/forge` | which run modes fit together; the cell helpers of Forge |
-| `model/files` | `plugins` | a plugin can read a file format |
-| `model/files` | `results/history`, `run/scenarios` | a file with results becomes a stored run; the template states run settings |
+| `file/files` | `plugins` | a plugin can read a file format |
+| `file/files` | `results/history`, `run/scenarios` | a file with results becomes a stored run; the template states run settings |
 | `plugins` | `results/history` | a plugin can read a stored run |
 | `policy/limits` | `results/analytics` | its report reads a stored run |
 | `policy/limits` | `structure/stages` | a limit is carried over from stage to stage |
 | `policy/support` | `market/companies`, `market/contracts` | the finance of a project under each choice of policies, the MW left of it, and its PPA partners |
 | `policy/support` | `structure/stages` | its routes read the settings of a market run |
 | `renewables/siting` | `results/history`, `run/scenarios` | screening takes the price of a stored run as a reference; siting reads the run settings |
-| `results/history` | `model/files` | export of a run |
+| `results/history` | `file/files` | export of a run |
 | `run/queue` | `structure/stages` | the solve worker runs the chain |
 | `run/queue` | `results/history` | a finished run is stored; the time estimate reads past runs |
 | `results/history` | `run/queue` | the files of the queue |
@@ -372,8 +378,8 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `structure/stages` | `policy` | the stages keep budgets, limits on emissions and constraints, and in the market simulation apply policies |
 | `structure/stages` | `results/history`, `run/scenarios` | a stage is a stored run, with the run settings of the project |
 | `tools/data` | `settings` | the stored keys of the importers |
-| `tools/master` | `model/files` | the project workbook of the full model |
-| `demand/p2x`, `generation/plants`, `market/fuel`, `model`, `policy`, `structure` | `run/queue` | they describe their run options, submit runs or use the run guards |
+| `tools/master` | `file/files` | the project workbook of the full model |
+| `demand/p2x`, `file/files`, `generation/plants`, `market/fuel`, `model`, `policy`, `structure` | `run/queue` | they describe their run options, submit runs or use the run guards |
 
 ## 2. Every file and its target
 

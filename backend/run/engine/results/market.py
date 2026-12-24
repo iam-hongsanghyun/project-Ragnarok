@@ -230,7 +230,7 @@ def build_applied_constraints(network: pypsa.Network) -> list[dict[str, Any]]:
     invisible. Each entry: ``{name, source, shadowPrice}``.
 
     A custom / DSL constraint PyPSA's ``GlobalConstraint`` expresses exactly is a native row
-    (:mod:`backend.policy.constraints.native_routing`, same ``cc_`` / ``spec_`` / ``dsl_`` name): it is listed
+    (:mod:`backend.market.policy.constraints.native_routing`, same ``cc_`` / ``spec_`` / ``dsl_`` name): it is listed
     here too, ``native: True``, with ``shadowPrice`` = ``global_constraints.mu``, which equals the linopy dual
     of the same row (same sign and unit), so the entry reads the same either way.
     """

@@ -24,7 +24,7 @@ TABLE_FILE = REPO_ROOT / 'backend' / 'app' / 'hook_registry' / 'table.py'
 LOADS_BY_VARIABLE = {
     'backend/app/hook_registry/module_hooks.py': 'finds every hooks.py by scan',
     'backend/app/hook_registry/table.py': 'the table itself',
-    'backend/structure/stages/market_clock/parts.py': 'the connections of a market run; an environment variable can name a function outside this repository',
+    'backend/market/structure/stages/market_clock/parts.py': 'the connections of a market run; an environment variable can name a function outside this repository',
 }
 
 
@@ -75,11 +75,11 @@ def test_every_name_gives_a_real_object():
 
 
 @pytest.mark.parametrize(('table', 'said'), [
-    ({'fuel': 'backend.market.fuel.routes'}, '<unit>.<what>'),
-    ({'fuel.x': 'backend.market.nothing:x'}, 'no module'),
+    ({'fuel': 'backend.market.market.fuel.routes'}, '<unit>.<what>'),
+    ({'fuel.x': 'backend.market.market.nothing:x'}, 'no module'),
     ({'fuel.x': 'pandas:x'}, 'no module'),
     ({'fuel.x': 'backend.mcp.server:x'}, 'no module'),
-    ({'fuel.a': 'backend.market.fuel.edit', 'fuel.b': 'backend.market.fuel.edit'}, 'several names'),
+    ({'fuel.a': 'backend.market.market.fuel.edit', 'fuel.b': 'backend.market.market.fuel.edit'}, 'several names'),
 ])
 def test_a_wrong_line_is_refused(table, said):
     assert said in '\n'.join(_wrong_lines(table, graph.module_files()))
@@ -91,13 +91,13 @@ def test_an_unknown_name_says_where_the_table_is():
 
 
 def test_the_table_reads_the_place_at_every_call(monkeypatch):
-    from backend.structure.horizon.stochastic import scenarios
+    from backend.market.structure.horizon.stochastic import scenarios
     monkeypatch.setattr(scenarios, 'apply_scenarios', 'replaced')
     assert use('stochastic.apply_scenarios') == 'replaced'
 
 
 def test_a_missing_object_is_an_import_error(monkeypatch):
-    monkeypatch.setitem(TABLE, 'fuel.nothing', 'backend.market.fuel.edit:nothing')
+    monkeypatch.setitem(TABLE, 'fuel.nothing', 'backend.market.market.fuel.edit:nothing')
     with pytest.raises(ImportError, match='nothing'):
         use('fuel.nothing')
 
@@ -156,46 +156,46 @@ def _write(root, files: dict[str, str]) -> None:
 
 def test_the_reader_sees_every_way_past_the_table(tmp_path):
     _write(tmp_path, {
-        'backend/app/main.py': 'from backend.market.fuel import routes\nfrom .session import store\n',
+        'backend/app/main.py': 'from backend.market.market.fuel import routes\nfrom .session import store\n',
         'backend/app/session/store.py': 'from backend.paths import REPO_ROOT\nfrom ...env_file import load_env_file\nfrom backend import paths\n',
-        'backend/run/engine/solve.py': 'import backend.market.fuel.plan\n',
-        'backend/market/fuel/__init__.py': '',
-        'backend/market/fuel/plan.py': 'from . import routes\nimport pandas\n',
-        'backend/market/fuel/routes.py': 'import importlib\ndef f(name):\n    return importlib.import_module(name)\n',
-        'backend/market/rules/a.py': (
+        'backend/run/engine/solve.py': 'import backend.market.market.fuel.plan\n',
+        'backend/market/market/fuel/__init__.py': '',
+        'backend/market/market/fuel/plan.py': 'from . import routes\nimport pandas\n',
+        'backend/market/market/fuel/routes.py': 'import importlib\ndef f(name):\n    return importlib.import_module(name)\n',
+        'backend/market/market/rules/a.py': (
             'from typing import TYPE_CHECKING\nfrom importlib import import_module\nfrom backend.app.hook_registry.table import use\n'
-            'if TYPE_CHECKING:\n    from backend.market.fuel.plan import Plan\n'
-            'def f():\n    from ..fuel import plan\n    import_module("backend.market.fuel.routes")\n    import_module("..fuel.plan", __package__)\n'
+            'if TYPE_CHECKING:\n    from backend.market.market.fuel.plan import Plan\n'
+            'def f():\n    from ..fuel import plan\n    import_module("backend.market.market.fuel.routes")\n    import_module("..fuel.plan", __package__)\n'
             '    __import__("backend.settings.keys")\n    return use("fuel.plan")\n'
-            'PLACES = {"run": "backend.market.fuel.plan:run", "part": "backend.app"}\n'),
+            'PLACES = {"run": "backend.market.market.fuel.plan:run", "part": "backend.app"}\n'),
         'backend/settings/keys.py': 'import_module(f"{__package__}.{x}")\nimport_module(f"other.{x}")\n',
         'backend/settings/more.py': 'from . import keys\nimport_module(f"backend.{x}")\n',
     })
-    read, unread = graph.imports(tmp_path, table={'fuel.plan': 'backend.market.fuel.plan'})
+    read, unread = graph.imports(tmp_path, table={'fuel.plan': 'backend.market.market.fuel.plan'})
     assert {(u.path.removeprefix('backend/'), u.line, u.place.removeprefix('backend.'), u.how) for u in tree.uses(read)} == {
-        ('app/main.py', 1, 'market.fuel.routes', 'import'),
+        ('app/main.py', 1, 'market.market.fuel.routes', 'import'),
         ('app/main.py', 2, 'app.session.store', 'import'),
         ('app/session/store.py', 1, 'paths:REPO_ROOT', 'import'),
         ('app/session/store.py', 2, 'env_file:load_env_file', 'import'),
         ('app/session/store.py', 3, 'paths', 'import'),
-        ('run/engine/solve.py', 1, 'market.fuel.plan', 'import'),
-        ('market/rules/a.py', 5, 'market.fuel.plan:Plan', 'import'),
-        ('market/rules/a.py', 7, 'market.fuel.plan', 'import'),
-        ('market/rules/a.py', 8, 'market.fuel.routes', 'importlib'),
-        ('market/rules/a.py', 9, 'market.fuel.plan', 'importlib'),
-        ('market/rules/a.py', 10, 'settings.keys', 'importlib'),
-        ('market/rules/a.py', 11, 'market.fuel.plan', 'table'),
-        ('market/rules/a.py', 12, 'market.fuel.plan:run', 'text'),
+        ('run/engine/solve.py', 1, 'market.market.fuel.plan', 'import'),
+        ('market/market/rules/a.py', 5, 'market.market.fuel.plan:Plan', 'import'),
+        ('market/market/rules/a.py', 7, 'market.market.fuel.plan', 'import'),
+        ('market/market/rules/a.py', 8, 'market.market.fuel.routes', 'importlib'),
+        ('market/market/rules/a.py', 9, 'market.market.fuel.plan', 'importlib'),
+        ('market/market/rules/a.py', 10, 'settings.keys', 'importlib'),
+        ('market/market/rules/a.py', 11, 'market.market.fuel.plan', 'table'),
+        ('market/market/rules/a.py', 12, 'market.market.fuel.plan:run', 'text'),
         ('settings/more.py', 1, 'settings.keys', 'import'),
     }
-    assert unread == {'backend/market/fuel/routes.py', 'backend/settings/more.py'}
+    assert unread == {'backend/market/market/fuel/routes.py', 'backend/settings/more.py'}
 
 
 def test_a_name_of_the_table_counts_in_the_import_graph_as_its_import_did(tmp_path, monkeypatch):
-    monkeypatch.setitem(graph.TABLE, 'fuel.plan', 'backend.market.fuel.plan')
+    monkeypatch.setitem(graph.TABLE, 'fuel.plan', 'backend.market.market.fuel.plan')
     _write(tmp_path, {
-        'backend/market/fuel/plan.py': '',
-        'backend/market/rules/a.py': 'from backend.app.hook_registry.table import use\nplan = use("fuel.plan")\nplan._own()\n',
+        'backend/market/market/fuel/plan.py': '',
+        'backend/market/market/rules/a.py': 'from backend.app.hook_registry.table import use\nplan = use("fuel.plan")\nplan._own()\n',
     })
     edges, private = graph.read(tmp_path)
     assert set(edges) == {('market/rules', 'market/fuel')}
@@ -204,17 +204,17 @@ def test_a_name_of_the_table_counts_in_the_import_graph_as_its_import_did(tmp_pa
 
 def test_names_follow_the_scheme():
     places = {
-        'backend.structure.horizon.stochastic.scenarios:apply_scenarios': 'stochastic.apply_scenarios',
-        'backend.generation.outages.routes': 'outages_generation.routes',
+        'backend.market.structure.horizon.stochastic.scenarios:apply_scenarios': 'stochastic.apply_scenarios',
+        'backend.component.generation.outages.routes': 'outages_generation.routes',
         'backend.app.outages:PartialOutages': 'outages_app.PartialOutages',
         'backend.app.outages.outage_rates:PartialOutages': 'outages_app.outage_rates_PartialOutages',
-        'backend.market.contracts.tariff_rules:RULES': 'contracts_market.tariff_rules_RULES',
-        'backend.market.contracts.refund_rules:RULES': 'contracts_market.refund_rules_RULES',
-        'backend.market.fuel': 'fuel.package',
+        'backend.market.market.contracts.tariff_rules:RULES': 'contracts_market.tariff_rules_RULES',
+        'backend.market.market.contracts.refund_rules:RULES': 'contracts_market.refund_rules_RULES',
+        'backend.market.market.fuel': 'fuel.package',
         'backend.paths:REPO_ROOT': 'paths.REPO_ROOT',
     }
     assert tree.names_for(places, {}) == places
-    assert tree.names_for(['backend.market.fuel.edit'], {'prices.edit': 'backend.market.fuel.edit'}) == {'backend.market.fuel.edit': 'prices.edit'}
+    assert tree.names_for(['backend.market.market.fuel.edit'], {'prices.edit': 'backend.market.market.fuel.edit'}) == {'backend.market.market.fuel.edit': 'prices.edit'}
 
 
 # ── the script that rewrites ─────────────────────────────────────────────────
@@ -231,9 +231,9 @@ def rewriter():
 
 
 def _rewritten(rewriter, text: str) -> tuple[str, list[str]]:
-    path = 'backend/market/rules/a.py'
+    path = 'backend/market/market/rules/a.py'
     with TemporaryDirectory() as folder:
-        _write(Path(folder), {path: text, 'backend/market/fuel/edit.py': '', 'backend/market/fuel/__init__.py': '', 'backend/app/exchange/__init__.py': ''})
+        _write(Path(folder), {path: text, 'backend/market/market/fuel/edit.py': '', 'backend/market/market/fuel/__init__.py': '', 'backend/app/exchange/__init__.py': ''})
         found = graph.imports(Path(folder))[0]
     counts = rewriter.Counts(Counter(), Counter(), [], Counter())
     return rewriter.new_text(path, text, [u for u in tree.uses(found) if u.how != 'table'], counts), counts.person
@@ -241,11 +241,11 @@ def _rewritten(rewriter, text: str) -> tuple[str, list[str]]:
 
 def test_the_rewritten_form(rewriter, monkeypatch):
     monkeypatch.setattr(rewriter, 'NAMES', {
-        'backend.market.fuel.edit': 'fuel.edit', 'backend.market.fuel.edit:a': 'fuel.a', 'backend.market.fuel.edit:b': 'fuel.b',
+        'backend.market.market.fuel.edit': 'fuel.edit', 'backend.market.market.fuel.edit:a': 'fuel.a', 'backend.market.market.fuel.edit:b': 'fuel.b',
         'backend.app.exchange:Row': 'exchange.Row', 'backend.app.exchange:read': 'exchange.read'})
     text = (
         '"""Doc."""\nimport os\n\nfrom backend.app.exchange import Row, read  # noqa: F401\nfrom ..fuel import edit as fuel_edit  # noqa: E402  (why)\n'
-        'from . import own\n\n\ndef f(row: Row) -> None:\n    from backend.market.fuel.edit import (\n        a,\n        b as c,  # said here\n    )\n\n\ndef g():\n    from backend.market.fuel.edit import a\n')
+        'from . import own\n\n\ndef f(row: Row) -> None:\n    from backend.market.market.fuel.edit import (\n        a,\n        b as c,  # said here\n    )\n\n\ndef g():\n    from backend.market.market.fuel.edit import a\n')
     new, person = _rewritten(rewriter, text)
     assert not person
     assert new == (
@@ -255,8 +255,8 @@ def test_the_rewritten_form(rewriter, monkeypatch):
 
 
 def test_a_file_with_its_own_use_and_a_shared_line(rewriter, monkeypatch):
-    monkeypatch.setattr(rewriter, 'NAMES', {'backend.market.fuel.edit': 'fuel.edit'})
+    monkeypatch.setattr(rewriter, 'NAMES', {'backend.market.market.fuel.edit': 'fuel.edit'})
     new, _ = _rewritten(rewriter, 'def f(use):\n    from ..fuel import edit\n    return edit\n')
     assert new == 'from backend.app.hook_registry.table import use as from_table\ndef f(use):\n    edit = from_table("fuel.edit")\n    return edit\n'
     text = 'import os; from ..fuel import edit\n'
-    assert _rewritten(rewriter, text) == (text, ['backend/market/rules/a.py:1: shares its line with another statement'])
+    assert _rewritten(rewriter, text) == (text, ['backend/market/market/rules/a.py:1: shares its line with another statement'])

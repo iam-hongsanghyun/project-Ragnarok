@@ -9,7 +9,7 @@ Design: block d in section 5.2 of [optimisation-chain.md](optimisation-chain.md)
 - For each period, a single-year model with only the assets of that period is made, and PASA, MT and ST run on it in turn.
 - Splitting limits: a limit attached to a period is divided by `years`. A whole-horizon `<=` limit gives each period what LT used, and the rest is split in proportion to the years. `>=` and `==` are split only in proportion to what LT used.
 - Total = Σ period weight × (investment cost + yearly cost).
-- Code: `backend/structure/stages/chain/periods.py`, `backend/structure/stages/chain/pathway.py`, `runner.py`, `report.py`. Test: `test_chain_periods.py`.
+- Code: `backend/market/structure/stages/chain/periods.py`, `backend/market/structure/stages/chain/pathway.py`, `runner.py`, `report.py`. Test: `test_chain_periods.py`.
 
 ## 2. Upgrade items
 
@@ -32,7 +32,7 @@ If either is on, the periods are solved in turn whatever the parallel setting, a
 U8 works: `pathway.by_years` splits the limits by period in proportion to the years without LT, and capacities are the values written in the model. The test is `test_chain_periods.py`.
 If there are extendable assets, the run is refused with advice to use a chain that has LT.
 
-U3 works: LT and every year keep to the period budgets, the carrier output upper and lower limits and the sum-type custom constraints, and what spans several periods is split by LT use (`policy/limits/investment_periods.py`).
+U3 works: LT and every year keep to the period budgets, the carrier output upper and lower limits and the sum-type custom constraints, and what spans several periods is split by LT use (`market/policy/limits/investment_periods.py`).
 Only ratio-type custom constraints (CO2 intensity, share, utilisation) are refused, by name, when there are two or more periods. The test is `test_chain_periods.py`.
 
 **U1 results (2026-12-17).** The 2-period model S (30 days per period, `pathway_s`) was compared with the hourly solve of the whole. The real gap is 0.019 % with an LT step of 1 hour, 0.316 % with 4 hours and 0.501 % with 6 hours, and does not exceed the reported gap (0.019, 0.967, 1.397 %).

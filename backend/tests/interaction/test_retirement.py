@@ -165,7 +165,7 @@ class Lab:
 
     def market(self, session: str) -> dict[str, list[dict[str, Any]]]:
         """The tables of a market run of 2030 to 2032 in which only LT runs; it is worked on in this process."""
-        from backend.structure.stages.market_clock import jobs, worker
+        from backend.market.structure.stages.market_clock import jobs, worker
 
         self.patch.setattr(jobs, "_launch", lambda _store: None)
         settings = {"fromYear": 2030, "toYear": 2032, "days": "all", "seriesYear": 2030, "seed": 7, "actors": "table",

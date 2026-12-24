@@ -78,7 +78,7 @@ def test_rb5_rolling_rejects_extendable_and_budgets() -> None:
         run_pypsa(ext, {"discountRate": 0.0}, opts)
     assert e1.value.status_code == 400 and "p_nom_extendable" in e1.value.detail
 
-    # A whole-run CO2 cap is no longer refused: it is tracked window by window (policy/limits/period_budgets.py).
+    # A whole-run CO2 cap is no longer refused: it is tracked window by window (market/policy/limits/period_budgets.py).
     capped = run_pypsa(_two_gen_model(cap=1000.0), {"discountRate": 0.0}, opts)
     assert capped["rolling"]["enabled"]
     assert any("applied per window from what is left" in n for n in capped.get("narrative", []))
@@ -270,7 +270,7 @@ def test_rb8_export_network_is_the_authored_model() -> None:
     capital_cost stays the authored overnight value, marginal_cost has no carbon
     adder, no load_shedding_* generators, and a re-export is idempotent."""
     from backend.app.session.payloads import RunPayload
-    from backend.model.files.pypsa_io.network_files import _model_payload_to_network
+    from backend.file.files.pypsa_io.network_files import _model_payload_to_network
 
     model = _two_gen_model()
     model["generators"][0].update({"p_nom_extendable": True, "capital_cost": 1000.0, "lifetime": 20.0})

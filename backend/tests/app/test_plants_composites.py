@@ -149,7 +149,7 @@ def test_template_path_save_an_instance_as_a_template_then_place_from_it() -> No
 
 def test_p2x_plant_results_report_the_electrolyser_output_and_capacity_factor() -> None:
     """Output is the H2 the electrolyser makes, capacity factor its electricity input over size x hours; same CF as the P2X results."""
-    from backend.demand.p2x import results as p2x_results
+    from backend.component.demand.p2x import results as p2x_results
     from backend.app.composites import results as plant_results
     from backend.run.engine.results import run_pypsa
 

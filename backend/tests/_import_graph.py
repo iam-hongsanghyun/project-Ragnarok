@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from backend.app.hook_registry.table import TABLE
-from backend.paths import REPO_ROOT
+from backend.paths import REPO_ROOT, without_menu_folder
 from backend.tests._layout import LAYOUT, Layout
 
 
@@ -196,13 +196,13 @@ def read(root: Path = REPO_ROOT, layout: Layout = LAYOUT) -> tuple[dict[tuple[st
             modules[i.source][i.alias] = i.target
         last = i.name or i.target[-1]
         if last.startswith('_') and not last.startswith('__'):
-            private.add(f'{unit_of(i.source)} <- {".".join((*i.target[1:], *((i.name,) if i.name else ())))}')
+            private.add(f'{unit_of(i.source)} <- {".".join((*without_menu_folder(i.target[1:]), *((i.name,) if i.name else ())))}')
     files = module_files(root, layout)
     for source, aliases in modules.items():
         for node in _runtime_nodes(_tree(files[source], files[source].stat().st_mtime_ns)):
             if (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in aliases
                     and node.attr.startswith('_') and not node.attr.startswith('__')):
-                private.add(f'{unit_of(source)} <- {".".join(aliases[node.value.id][1:])}.{node.attr}')
+                private.add(f'{unit_of(source)} <- {".".join(without_menu_folder(aliases[node.value.id][1:]))}.{node.attr}')
     return dict(edges), private
 
 

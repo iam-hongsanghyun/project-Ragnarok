@@ -345,7 +345,7 @@ AUTO_PENALTY_SHED_SHARE = 0.9
 def _energy_stores(network: Any) -> Any:
     """The stores that hold energy: a hydro cascade's reservoir counts water (thousand m3), so no price per MWh applies to it.
 
-    Its end is the user's own "volume at the end" (:mod:`backend.generation.plants.hydro_solve`).
+    Its end is the user's own "volume at the end" (:mod:`backend.component.generation.plants.hydro_solve`).
     """
     energy_buses = from_table("network_engine.energy_buses")
 
@@ -603,7 +603,7 @@ keep_results_outside_window()
 
 
 # ── a plan of a storage ──────────────────────────────────────────────────────
-# The part of the chain's plans (:mod:`backend.structure.stages.chain.paths`) that a window needs to hold a storage level: the day-ahead stage hands its levels to real time
+# The part of the chain's plans (:mod:`backend.market.structure.stages.chain.paths`) that a window needs to hold a storage level: the day-ahead stage hands its levels to real time
 # the same way.
 
 #: Sheet of the plans a chain made, named in the messages below.
@@ -612,7 +612,7 @@ PLAN_SHEET = "RAGNAROK_ChainPaths"
 STORAGE = "storage_level"
 #: Unit of a plan for a reservoir of a hydro cascade. Its store counts water, so its price is per thousand m3.
 WATER_UNIT = "1000 m3"
-#: Method of a storage plan made with SDDP: the cuts of ``RAGNAROK_WaterCuts`` guide the storage (:mod:`backend.structure.stages.chain.water_cuts`), and the plan only says what was expected.
+#: Method of a storage plan made with SDDP: the cuts of ``RAGNAROK_WaterCuts`` guide the storage (:mod:`backend.market.structure.stages.chain.water_cuts`), and the plan only says what was expected.
 CUTS = "cuts"
 #: ``n.meta`` key: storages that follow a plan, left out of the rolling end-of-run target.
 META_STORAGE = "ragnarok_storage_paths"
@@ -654,7 +654,7 @@ class Path:
 
         Args:
             now: the instant the new plan was made for.
-            rows: rows of :mod:`backend.structure.stages.chain.handoff`, none before ``now``.
+            rows: rows of :mod:`backend.market.structure.stages.chain.handoff`, none before ``now``.
             used: use before ``now``; the rows of a limit count from there.
         """
         at = instant_ns(now)

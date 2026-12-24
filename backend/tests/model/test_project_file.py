@@ -105,7 +105,7 @@ def test_template_opens_and_runs_with_the_settings_it_states(client) -> None:
     rolling 744 h windows, and the hydro plant's January (40 000 MWh) and February (30 000 MWh) budgets hold."""
     import pandas as pd
 
-    from backend.model.files.project_file import workbook as project_workbook
+    from backend.file.files.project_file import workbook as project_workbook
     from backend.run.queue.submit import _resolve_payload_model
     from backend.app.session.payloads import RunPayload
     from backend.run.engine.results import run_pypsa
@@ -165,7 +165,7 @@ def test_run_settings_round_trip_and_validation(client) -> None:
 
 
 def test_rfnbo_settings_live_in_the_project(client, tmp_path, monkeypatch) -> None:
-    from backend.demand.p2x import config_store
+    from backend.component.demand.p2x import config_store
 
     model_store.save_model("p2x", _model())
     norm = config_store.set_rfnbo_config("p2x", {"enabled": True})

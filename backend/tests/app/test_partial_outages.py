@@ -23,19 +23,19 @@ from fastapi.testclient import TestClient
 
 from backend.app.session import model_store
 from backend.app.main import app
-from backend.structure.stages.chain import adequacy_loop, ranking, report
+from backend.market.structure.stages.chain import adequacy_loop, ranking, report
 from backend.app.outages import units as chain_outages
-from backend.results.history import run_store
-from backend.analysis.reliability.convergence import run_convergence_sampling
+from backend.results.results.history import run_store
+from backend.results.analysis.reliability.convergence import run_convergence_sampling
 from backend.app.outages.sampler import sample_outage_masks
 from backend.app.outages.outage_rates import PartialOutages
 from backend.app.outages.partial_outages import check, guard
 from backend.app.outages import samples as outages
-from backend.structure.stages.chain import settings
+from backend.market.structure.stages.chain import settings
 from backend.run.engine.results import run_pypsa
-from backend.tests.structure.test_chain_adequacy import WINDOW, _settings, _two
+from backend.tests.market.structure.test_chain_adequacy import WINDOW, _settings, _two
 from backend.tests.app.test_chain_outages import ON, _system
-from backend.tests.structure.test_chain_run import _work, store  # noqa: F401 - store is a fixture
+from backend.tests.market.structure.test_chain_run import _work, store  # noqa: F401 - store is a fixture
 from backend.tests.app.test_outage_rates import OPTIONS, SCENARIO, _studies
 from backend.tests.app.test_outage_rates import _model as _small
 

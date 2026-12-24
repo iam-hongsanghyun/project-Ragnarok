@@ -13,7 +13,7 @@ from backend.app.session.timeseries import (
     retarget_rows,
     shift_snapshot_year,
 )
-from backend.demand.forecast.growth import growth_factor
+from backend.component.demand.forecast.growth import growth_factor
 
 client = TestClient(app)
 

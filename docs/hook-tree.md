@@ -44,7 +44,7 @@ At the top of a file these lines stand together after the last import, so a lint
 
 ```powershell
 & $py -X utf8 scripts/hook_tree/generate.py --dry-run
-& $py -X utf8 scripts/hook_tree/rewrite.py backend/policy backend/market/rules --dry-run
+& $py -X utf8 scripts/hook_tree/rewrite.py backend/market/policy backend/market/market/rules --dry-run
 ```
 
 `generate.py` writes the lines of the table: one for every place that is taken by name or stands in the list. It keeps the names there are. `rewrite.py` changes the imports of the given folders or files and shrinks the list; `--used app/units` limits it to what is taken from one unit. The table has a line for every import that is left, so a rewrite does not touch it.
@@ -56,7 +56,7 @@ When two branches that ran `rewrite.py` are merged and the list conflicts, keep 
 1. Move the folder.
 2. In the table, change the place in its lines. The names stay.
 3. In the moved files, correct relative imports that leave the folder.
-4. By the move script (`scripts/structure_move/`): the direct imports still in `direct_imports.txt`, and the paths in the tests, in `backend/mcp/` and in the connector folders.
+4. By the move script (`scripts/structure_move/menu_move.py`, which does steps 1 to 5 from one list of folders): the direct imports still in `direct_imports.txt`, and the paths in the tests, in `backend/mcp/` and in the connector folders.
 5. Write the fixture lists with the new paths.
 
 ## Tests
@@ -73,7 +73,7 @@ The list holds 452 lines, and nothing else is left; the counts are from `rewrite
 | module whose classes are in annotations (`mh.RunContext`) | 47 | the same | the move script |
 | base class: pydantic model (9), class (4) | 13 | the same | the move script |
 | in a type alias of the caller: type alias (3), class (2), module (1) | 6 | the same | the move script |
-| places written as text: three in `structure/stages/market_clock/parts.py`, `backend.app.main:app` in `app/server/running_backends.py` | 4 | `parts.py` also takes `module:function` from an environment variable; the second is an address for the server program | the move script. The address also stands in `.claude/launch.json`, `backend/mcp/autostart.py` and in tests |
+| places written as text: three in `market/structure/stages/market_clock/parts.py`, `backend.app.main:app` in `app/server/running_backends.py` | 4 | `parts.py` also takes `module:function` from an environment variable; the second is an address for the server program | the move script. The address also stands in `.claude/launch.json`, `backend/mcp/autostart.py` and in tests |
 | `backend/app/__init__.py` -> `_pandas_compat` | 1 | it runs before the table can be read | nothing: the two files move together |
 
 The repository has no configured type checker and none is installed, so the first four rows follow from the rules of type checkers and were not run through one.

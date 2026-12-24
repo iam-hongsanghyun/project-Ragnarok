@@ -10,7 +10,7 @@ The defaults live in ``technologies.json`` (nothing is hard-coded in Python). Ev
 * ``assumption`` a Ragnarok default with no source file; replace it with plant data.
 
 ``RAGNAROK_PLANTS_TECHNOLOGIES_FILE`` points the app at another file with the same schema. The P2X file
-(``backend/demand/p2x/technologies.json``) is separate and untouched. Templates write PyPSA's own cost split (``overnight_cost``,
+(``backend/component/demand/p2x/technologies.json``) is separate and untouched. Templates write PyPSA's own cost split (``overnight_cost``,
 ``fom_cost``, ``lifetime``); nothing is annuitised or folded here.
 """
 

@@ -160,7 +160,7 @@ def test_result_rows_of_a_study(client: TestClient) -> None:
 
 
 def test_worst_periods_are_all_listed_unless_limited() -> None:
-    from backend.analysis.reliability.adequacy import build_adequacy
+    from backend.results.analysis.reliability.adequacy import build_adequacy
 
     n = pypsa.Network()
     n._objective = 0.0  # counts as solved
@@ -181,7 +181,7 @@ def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> No
         payback_years,
         present_value,
     )
-    from backend.analysis.company.finance import (
+    from backend.results.analysis.company.finance import (
         _DEFAULT_LIFETIME,
         _lifetime,
         project_irr,
@@ -204,8 +204,8 @@ def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> No
 
 
 def test_compare_runs(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.results.analytics.comparison import comparison as run_comparison
-    from backend.results.analytics.stored_run import stored_run
+    from backend.results.results.analytics.comparison import comparison as run_comparison
+    from backend.results.results.analytics.stored_run import stored_run
 
     monkeypatch.setattr(stored_run, "_analytics", lambda name: {"result": {}})
     monkeypatch.setattr(run_comparison, "run_comparison_entry", lambda name, analytics, topics: {"name": name})
@@ -291,7 +291,7 @@ def test_procurement_bootstrap_has_no_cap(client: TestClient) -> None:
 
 
 def test_statistics_times_and_the_header_names_the_session(client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.results.history import run_store
+    from backend.results.results.history import run_store
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
     meta = run_store.store_run(_model(), {"discountRate": 0.07}, {}, _solve({}))
@@ -352,9 +352,9 @@ def test_frontiers_and_columns_have_no_cap(client: TestClient) -> None:
 
 
 def test_climate_risk_run(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    from backend.analysis.climate_risk import routes as router
-    from backend.analysis.climate_risk import worker
-    from backend.analysis.climate_risk.entities import Portfolio, Scenario
+    from backend.results.analysis.climate_risk import routes as router
+    from backend.results.analysis.climate_risk import worker
+    from backend.results.analysis.climate_risk.entities import Portfolio, Scenario
 
     seen: dict[str, Any] = {}
     real = router.store.submit_run

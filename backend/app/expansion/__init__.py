@@ -5,6 +5,6 @@
 * :mod:`.parts`: generation, renewables, storage and network register their own assets here from ``backend/<part>/expansion/hooks.py``, and the market
   simulation what its tables limit;
 * ``backend/app/utils/capacity.py``: fixed plus variable MW inside a solve;
-* ``backend/market/companies/build_limits``: the projects, the limits (``RAGNAROK_SimBuildLimits``) and the queue of what waits;
+* ``backend/market/market/companies/build_limits``: the projects, the limits (``RAGNAROK_SimBuildLimits``) and the queue of what waits;
 * ``backend/app/expansion_view``: the room by part.
 """

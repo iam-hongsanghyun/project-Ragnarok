@@ -15,6 +15,9 @@ app/session -> run/engine/network
 app/session -> run/engine/pypsa_schema
 demand/flexible -> results/analytics
 demand/flexible -> structure/stages
+file/files -> results/history
+file/files -> run/queue
+file/files -> run/scenarios
 generation/plants -> market/fuel
 generation/plants -> run/queue
 generation/plants -> structure/stages
@@ -34,9 +37,6 @@ market/rules -> analysis/bidding
 market/rules -> analysis/contracts
 market/rules -> demand/flexible
 market/rules -> structure/stages
-model/files -> results/history
-model/files -> run/queue
-model/files -> run/scenarios
 policy/carbon -> policy/limits
 policy/carbon -> policy/support
 policy/carbon -> run/queue
@@ -49,7 +49,7 @@ policy/support -> market/companies
 policy/support -> market/contracts
 policy/support -> structure/stages
 results/analytics -> results/history
-results/history -> model/files
+results/history -> file/files
 results/history -> run/queue
 run/engine/adapter -> run/engine/optimise_options
 run/engine/adapter -> run/engine/prepare

@@ -10,20 +10,20 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend.app.exchange import ExchangeError, Row, Tables, run_part
-from backend.structure.stages.market_baseline import decide_year
-from backend.structure.stages.market_baseline.ways import run_whole, run_yearly
-from backend.market.companies.build_limits import edit, routes, view
-from backend.structure.stages.market_clock import seen as clock_seen
-from backend.structure.stages.market_clock.inputs import check_inputs
-from backend.structure.stages.market_optimise import lt, notes
-from backend.market.companies.project_finance import run
-from backend.market.companies.build_limits.total_limits import Totals, faults
+from backend.market.structure.stages.market_baseline import decide_year
+from backend.market.structure.stages.market_baseline.ways import run_whole, run_yearly
+from backend.market.market.companies.build_limits import edit, routes, view
+from backend.market.structure.stages.market_clock import seen as clock_seen
+from backend.market.structure.stages.market_clock.inputs import check_inputs
+from backend.market.structure.stages.market_optimise import lt, notes
+from backend.market.market.companies.project_finance import run
+from backend.market.market.companies.build_limits.total_limits import Totals, faults
 from backend.mcp.tools.app import capacity_limits as tools
 from backend.tests._market_example import sheets as _example
-from backend.tests.structure.test_market_baseline import play, settings, system
-from backend.tests.structure.test_market_baseline import project as line
-from backend.tests.structure.test_market_baseline import step as lt_step
-from backend.tests.market.test_market_project_finance import seen, step, world
+from backend.tests.market.structure.test_market_baseline import play, settings, system
+from backend.tests.market.structure.test_market_baseline import project as line
+from backend.tests.market.structure.test_market_baseline import step as lt_step
+from backend.tests.market.market.test_market_project_finance import seen, step, world
 
 LIMITS = "RAGNAROK_SimBuildLimits"
 

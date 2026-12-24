@@ -8,7 +8,7 @@ Algorithm:
     :math:`f_i`: the fixed cost that ends with it (currency per MW and year, :func:`.fixed_cost.per_year`).
 
 Two methods apply it, and both read a row with the functions of this folder. The run option (:mod:`.units`) lets the run choose the size that stays, charged
-:math:`f_i`. The market simulation (``backend/structure/stages/market_baseline``) closes whole plants year by year, as part of one least-cost plan of the years.
+:math:`f_i`. The market simulation (``backend/market/structure/stages/market_baseline``) closes whole plants year by year, as part of one least-cost plan of the years.
 """
 from __future__ import annotations
 

@@ -79,7 +79,7 @@ SLOW_COLUMN = "day_ahead_slow"
 META_BEFORE_OUTAGES = "ragnarok_before_outages"
 #: ``RunContext.state`` key of the :class:`Outcome`.
 STATE_KEY = "day_ahead"
-#: ``RunContext.state`` key of the :class:`Runner`, made by the hook of ``backend/structure/day_ahead``.
+#: ``RunContext.state`` key of the :class:`Runner`, made by the hook of ``backend/market/structure/day_ahead``.
 STATE_RUNNER = "day_ahead_runner"
 COMMITTABLE = {"generators": "Generator", "links": "Link", "processes": "Process"}
 _log = logging.getLogger("pypsa.solver")
@@ -306,7 +306,7 @@ def slow_units(n: Any, model: dict[str, Any] | None, cfg: Config) -> tuple[dict[
 
 @dataclass
 class Outcome:
-    """What a run leaves for its results (:mod:`backend.structure.day_ahead.results`)."""
+    """What a run leaves for its results (:mod:`backend.market.structure.day_ahead.results`)."""
 
     cfg: Config
     slow: dict[str, list[str]]

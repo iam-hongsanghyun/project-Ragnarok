@@ -153,8 +153,12 @@ def test_derive_equals_fresh_solve_for_pathway_outputs(kind: str) -> None:
     """Re-baselined for P28: multi-period outputs used to raise ("Multi-period ... not supported",
     the browser derived them). Rows keyed on (period, timestep) now rebuild the network, and the
     derived payload equals the solve's - the same identity the single-period cases pin."""
-    from backend.tests.structure.test_pathway_storage import _OPTIONS as PATHWAY_OPTIONS
-    from backend.tests.structure.test_pathway_storage import _model as pathway_model
+    from backend.tests.market.structure.test_pathway_storage import (
+        _OPTIONS as PATHWAY_OPTIONS,
+    )
+    from backend.tests.market.structure.test_pathway_storage import (
+        _model as pathway_model,
+    )
 
     model = pathway_model(kind)
     options = {**PATHWAY_OPTIONS, **OPTIONS}
@@ -190,8 +194,12 @@ def test_store_carrier_label_matches_between_solve_and_rebuild_on_a_non_ac_bus()
 def test_derive_rebuilds_a_bare_pathway_config_from_the_rows_and_the_stored_weights() -> None:
     """Outputs with a ``period`` column and no stored options still derive: the periods come from the rows and
     their weights from the model's RAGNAROK_PathwayPeriods sheet (D19: never an invented 1.0)."""
-    from backend.tests.structure.test_pathway_storage import _OPTIONS as PATHWAY_OPTIONS
-    from backend.tests.structure.test_pathway_storage import _model as pathway_model
+    from backend.tests.market.structure.test_pathway_storage import (
+        _OPTIONS as PATHWAY_OPTIONS,
+    )
+    from backend.tests.market.structure.test_pathway_storage import (
+        _model as pathway_model,
+    )
 
     model = pathway_model("none")
     fresh = run_pypsa(model, {"carbonPrice": 0.0, "discountRate": 0.05}, dict(PATHWAY_OPTIONS))
@@ -213,7 +221,7 @@ def test_derive_rejects_empty_outputs() -> None:
 # ── Import wiring: a bare (reconstructed) workbook arrives with analytics ────
 
 def test_bare_workbook_import_gets_server_derived_analytics() -> None:
-    from backend.model.files.project_file import workbook as pw
+    from backend.file.files.project_file import workbook as pw
 
     model = _dispatch_model()
     fresh = run_pypsa(model, SCENARIO, dict(OPTIONS))
@@ -232,7 +240,7 @@ def test_bare_workbook_import_gets_server_derived_analytics() -> None:
 
 
 def test_fill_derived_analytics_leaves_pathway_bundles_untouched() -> None:
-    from backend.model.files.project_file.workbook import _fill_derived_analytics
+    from backend.file.files.project_file.workbook import _fill_derived_analytics
 
     bundle = {
         "model": _dispatch_model(),
@@ -246,7 +254,7 @@ def test_fill_derived_analytics_leaves_pathway_bundles_untouched() -> None:
 
 
 def test_fill_derived_analytics_respects_existing_summary() -> None:
-    from backend.model.files.project_file.workbook import _fill_derived_analytics
+    from backend.file.files.project_file.workbook import _fill_derived_analytics
 
     sentinel = [{"label": "Existing", "value": "1", "detail": ""}]
     bundle = {"model": {}, "scenario": {}, "options": {},

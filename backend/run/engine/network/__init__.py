@@ -534,7 +534,7 @@ def build_network(
     # The price is NOT written into marginal_cost. The network records the price it was built for
     # (network.meta) and the carbon-pricing module adds `price x emissions` to the objective in
     # `extra_functionality` (backend/run/engine/emission_charges). `*_sum_min/max` pass through as PyPSA's
-    # whole-horizon totals; the annual-budgets module writes them (backend/policy/limits/annual_budgets).
+    # whole-horizon totals; the annual-budgets module writes them (backend/market/policy/limits/annual_budgets).
     carbon_config = carbon_config_from_run(scenario, options)
     set_carbon_plan(network, carbon_config)
     notes.extend(carbon_notes(network, carbon_config, currency))

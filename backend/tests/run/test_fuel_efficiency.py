@@ -18,7 +18,7 @@ import pytest
 from backend.run.engine import emission_charges as cp
 from backend.run.engine.emission_charges import parse_carbon_price_config
 from backend.run.engine.network import build_network
-from backend.policy.constraints.custom_constraints import apply_custom_constraints
+from backend.market.policy.constraints.custom_constraints import apply_custom_constraints
 from backend.run.engine.emission_charges.breakdown import build_emissions_breakdown
 from backend.run.engine.emission_charges.accounting import per_generator_emission_factor
 

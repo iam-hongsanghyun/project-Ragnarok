@@ -7,8 +7,8 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from backend.model.files.project_file import workbook as pw
-from backend.model.files.project_file.result_mappers import (
+from backend.file.files.project_file import workbook as pw
+from backend.file.files.project_file.result_mappers import (
     ResultMapper,
     clear_result_mappers,
     find_result_mapper,

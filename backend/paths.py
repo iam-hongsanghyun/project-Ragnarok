@@ -18,8 +18,16 @@ BACKEND_DIR: Path = Path(__file__).resolve().parent
 #: The repository root: the folder that holds ``backend/``, ``docs/`` and ``frontend/``.
 REPO_ROOT: Path = BACKEND_DIR.parent
 
-#: The folders directly in ``backend/`` that hold features. The scan for hooks looks below each of them, at any depth.
-#: When a part becomes a folder of its own (docs/structure-map.md), its name is added here.
+#: The folders of the parts, below ``backend/``. The scan for hooks looks below each of them, at any depth.
+#: A part that shares a menu with others stands in the folder of that menu: ``market/policy``. Its name is the last word, ``policy``.
 PART_FOLDERS: tuple[str, ...] = (
-    "app", "model", "network", "generation", "renewables", "storage", "demand", "market", "policy", "structure", "run", "results", "analysis", "tools", "settings", "plugins",
+    "app", "model", "file",
+    "component/network", "component/generation", "component/renewables", "component/storage", "component/demand",
+    "market/market", "market/policy", "market/structure",
+    "run", "results/results", "results/analysis", "tools", "settings", "plugins",
 )
+
+
+def without_menu_folder(names: tuple[str, ...]) -> tuple[str, ...]:
+    """Names below ``backend/`` from the part on: ``('market', 'policy', 'limits')`` -> ``('policy', 'limits')``. What has no menu folder stays."""
+    return names[1:] if len(names) > 1 and "/".join(names[:2]) in PART_FOLDERS else names

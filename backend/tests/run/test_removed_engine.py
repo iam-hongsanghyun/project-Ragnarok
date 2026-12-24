@@ -15,7 +15,7 @@ from backend.app.session import model_store, session_store
 from backend.run.scenarios import run_settings
 from backend.app.main import app
 from backend.run.queue import queue as run_queue
-from backend.results.history import run_store
+from backend.results.results.history import run_store
 from backend.run.engine.results import run_pypsa
 
 SID = "old-engine"

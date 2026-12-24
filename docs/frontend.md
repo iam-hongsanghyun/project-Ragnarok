@@ -386,7 +386,7 @@ A scenario batch posts one `POST /api/queue` per scenario, each with its own `ru
 Code: `results/history/useStoredRuns.ts` and `results/history/useOpenRun.ts`.
 
 The server is the single source of truth for run history: every successful solve is stored
-(`backend/results/history/run_store.py`) and listed by `GET /api/runs` as a `BackendRunMeta`. The
+(`backend/results/results/history/run_store.py`) and listed by `GET /api/runs` as a `BackendRunMeta`. The
 browser keeps no history array of its own.
 
 | Handler | Signature | Effect |
@@ -683,7 +683,7 @@ Sub-tab routing:
 
 **Server-side results.** For a stored run, these read the backend instead of
 recomputing from raw series, and show loading and error states (`app/hooks/useAsync.ts`,
-client in `results/analytics/api/resultsDerived.ts`, routes `backend/results/analytics/<name>/routes.py`):
+client in `results/analytics/api/resultsDerived.ts`, routes `backend/results/results/analytics/<name>/routes.py`):
 
 | Surface | Endpoint |
 |---|---|
@@ -1254,7 +1254,7 @@ carrier growth-limit editor (`app/expansion/CarrierGrowthEditor.tsx`), which the
 growth editor edits `max_growth` (MW of new capacity per investment period) and
 `max_relative_growth` (ratio) on the `carriers` sheet; empty means unlimited. Both
 editors show per-row hints (`policy/constraints/logic/globalConstraintHints.ts` and `app/expansion/growthLimitHint.ts`), which mirror
-the server's `validate_model` checks (`backend/policy/constraints/constraint_checks.py`):
+the server's `validate_model` checks (`backend/market/policy/constraints/constraint_checks.py`):
 `investment_period` on a single-period run for `primary_energy` / `operational_limit`
 (a PyPSA 1.4 `ValueError`), a period outside the configured ones, a
 `tech_capacity_expansion_limit` without a carrier, and growth limits that cannot bind
@@ -1365,7 +1365,7 @@ used by `temporalSheetToWorksheet` to fix column order before SheetJS export.
 
 ### 7.2 Result export
 
-The backend writes the result workbook of a stored run (`backend/results/history/export_jobs.py`); the screen only starts
+The backend writes the result workbook of a stored run (`backend/results/results/history/export_jobs.py`); the screen only starts
 the job and saves the file (`results/history/useStoredRuns.ts`).
 
 ### 7.3 csvFolder.ts
@@ -1453,7 +1453,7 @@ charts do not use them: `useMetricOptions` reads `GET /api/runs/{name}/metrics`.
 
 Parses the human-friendly Advanced Constraints code box into structured
 `ConstraintSpec` objects (the wire format sent to the backend). Mirrors the
-backend parser in `backend/policy/constraints/constraint_dsl.py`.
+backend parser in `backend/market/policy/constraints/constraint_dsl.py`.
 
 **Grammar (one constraint per line; `#` comments; blank lines ignored):**
 ```

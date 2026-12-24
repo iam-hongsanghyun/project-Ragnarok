@@ -20,8 +20,8 @@ from typing import Any
 
 import pytest
 
-from backend.model.files.project_file import routes_workbook
-from backend.model.files.pypsa_io import network_files
+from backend.file.files.project_file import routes_workbook
+from backend.file.files.pypsa_io import network_files
 from backend.run.queue import submit
 from backend.app.session import model_store, session_store
 from backend.app.session.payloads import ExportProjectPayload, RunPayload

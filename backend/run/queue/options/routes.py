@@ -41,7 +41,7 @@ class _SessionBody(BaseModel):
 
 _OO = "backend/run/engine/optimise_options.py (parse_optimise_options)"
 _RES = "backend/run/engine/results/__init__.py (run_pypsa)"
-_IT = "backend/network/expansion/iterative_expansion.py (run_iterative_expansion)"
+_IT = "backend/component/network/expansion/iterative_expansion.py (run_iterative_expansion)"
 
 
 def _o(path: str, type_: str, meaning: str, default: Any = None, *, allowed: list[Any] | None = None,
@@ -72,7 +72,7 @@ register_options([
     _o("options.modelKwargs", "object", "linopy.Model kwargs (solver_dir, chunk).", {}),
     _o("options.logToConsole", "boolean", "Forward the solver log to the console.", None),
     _o("options.riskPreference", "object", "CVaR in stochastic mode: {alpha: 0<a<1, omega: 0..1} (n.set_risk_preference). 400 without stochasticConfig.", None, reader=_OO + ", " + _RES),
-    _o("options.iterativeExpansion", "object", "Iterative transmission expansion: {enabled, msqThreshold=0.05, minIterations=1, maxIterations=10, lineUnitSize, lineThreshold, fractionalLastUnitSize, linkUnitSize{}, linkThreshold{}}.", None, reader="backend/network/expansion/iterative_expansion.py (run_iterative_expansion)"),
+    _o("options.iterativeExpansion", "object", "Iterative transmission expansion: {enabled, msqThreshold=0.05, minIterations=1, maxIterations=10, lineUnitSize, lineThreshold, fractionalLastUnitSize, linkUnitSize{}, linkThreshold{}}.", None, reader="backend/component/network/expansion/iterative_expansion.py (run_iterative_expansion)"),
     _o("options.riskPreference.alpha", "number", "CVaR confidence level: the objective weighs the worst (1 - alpha) share of scenario probability. 0 < alpha < 1.", 0.95, unit="probability 0-1", reader=_OO + " (apply_risk_preference)"),
     _o("options.riskPreference.omega", "number", "Weight of the CVaR term against the expected cost: 0 = risk-neutral expected cost, 1 = pure CVaR. 0 <= omega <= 1.", 0.5, unit="weight 0-1", reader=_OO + " (apply_risk_preference)"),
     _o("options.iterativeExpansion.enabled", "boolean", "Re-solve until the extendable lines' s_nom_opt settles (line reactances are rescaled after each LP).", False, reader=_IT),
@@ -86,19 +86,19 @@ register_options([
     _o("options.iterativeExpansion.linkThreshold", "object", "Rounding threshold per link name: {linkName: fraction of a unit 0-1}.", {}, unit="fraction of a unit 0-1", reader=_IT),
     _o("options.twoStage.enabled", "boolean", "Two-stage solve: size capacities on the LP relaxation, fix them, re-solve the dispatch.", False, reader="backend/run/engine/optimise_extras.py (run_two_stage)"),
     _o("options.twoStage", "object", "{enabled}: size capacities on the LP relaxation, fix_optimal_capacities, re-solve dispatch (restores extendable flags).", None, reader="backend/run/engine/optimise_extras.py (run_two_stage)"),
-    _o("options.nonLinearPowerFlowAfterOptimise", "object", "{enabled, distributeSlack, slackWeights, xTol, useSeed, skipPre}: AC power flow on a copy of the solved dispatch; result in payload.acFeasibility.", None, reader="backend/network/security/ac_feasibility.py (run_ac_feasibility)"),
+    _o("options.nonLinearPowerFlowAfterOptimise", "object", "{enabled, distributeSlack, slackWeights, xTol, useSeed, skipPre}: AC power flow on a copy of the solved dispatch; result in payload.acFeasibility.", None, reader="backend/component/network/security/ac_feasibility.py (run_ac_feasibility)"),
     _o("options.securityConstrainedConfig.branchOutages", "string[]", "SCLOPF: secure only these passive branches ('L1', 'Transformer:T1'); empty = all. SCLOPF + pathway is allowed.", [], reader=_OO + " (parse_branch_outages)"),
     _o("options.mgaConfig.minMax", "boolean", "Run the per-carrier min/max pairs (default true).", True, reader="backend/run/engine/results/mga.py (build_mga)"),
     _o("options.mgaConfig.dimensions", "object", "MGA space: {name: {component, attribute?, carriers?}}; default one Generator p_nom dimension per extendable carrier.", None, reader="backend/run/engine/results/mga.py (_mga_dimensions)"),
     _o("options.mgaConfig.directions", "object[] | object", "MGA in a direction: [{weights: {dimension: w}}] or {random: n, seed}. Result in nearOptimal.directions.", None, reader="backend/run/engine/results/mga.py (build_mga_directions)"),
     _o("options.mgaConfig.maxParallel", "number", "Directions solved in parallel (native process pool when > 1).", 1, reader="backend/run/engine/results/mga.py (build_mga_directions)"),
-    _o("options.powerFlowConfig.xTol", "number", "Newton-Raphson tolerance of n.pf().", 1e-6, reader="backend/network/security/power_flow.py (pf_kwargs_from_config)"),
-    _o("options.powerFlowConfig.useSeed", "boolean", "Start each snapshot from the previous solution.", False, reader="backend/network/security/power_flow.py"),
-    _o("options.powerFlowConfig.distributeSlack", "boolean", "Distribute the slack over all generators.", False, reader="backend/network/security/power_flow.py"),
-    _o("options.powerFlowConfig.slackWeights", "string", "Slack distribution weights.", "p_set", allowed=["p_set", "p_nom", "p_nom_opt"], reader="backend/network/security/power_flow.py"),
-    _o("options.powerFlowConfig.skipPre", "boolean", "Skip topology determination (pf and lpf).", False, reader="backend/network/security/power_flow.py"),
-    _o("options.contingencyConfig.snapshot", "string | number", "N-1 snapshot: ISO label or position (default the peak-demand snapshot).", "peak", reader="backend/network/security/contingency.py"),
-    _o("options.contingencyConfig.branchOutages", "string[]", "Test only these branch outages.", [], reader="backend/network/security/contingency.py"),
+    _o("options.powerFlowConfig.xTol", "number", "Newton-Raphson tolerance of n.pf().", 1e-6, reader="backend/component/network/security/power_flow.py (pf_kwargs_from_config)"),
+    _o("options.powerFlowConfig.useSeed", "boolean", "Start each snapshot from the previous solution.", False, reader="backend/component/network/security/power_flow.py"),
+    _o("options.powerFlowConfig.distributeSlack", "boolean", "Distribute the slack over all generators.", False, reader="backend/component/network/security/power_flow.py"),
+    _o("options.powerFlowConfig.slackWeights", "string", "Slack distribution weights.", "p_set", allowed=["p_set", "p_nom", "p_nom_opt"], reader="backend/component/network/security/power_flow.py"),
+    _o("options.powerFlowConfig.skipPre", "boolean", "Skip topology determination (pf and lpf).", False, reader="backend/component/network/security/power_flow.py"),
+    _o("options.contingencyConfig.snapshot", "string | number", "N-1 snapshot: ISO label or position (default the peak-demand snapshot).", "peak", reader="backend/component/network/security/contingency.py"),
+    _o("options.contingencyConfig.branchOutages", "string[]", "Test only these branch outages.", [], reader="backend/component/network/security/contingency.py"),
     _o("options.consistencyCheck", "boolean | object", "On /api/validate: also run n.consistency_check ({strict: [...], checkDtypes}). Separate tool: MCP consistency_check / POST /api/analysis/consistency.", False, reader="backend/run/engine/network/validators.py, constraint_checks.py"),
 ])
 

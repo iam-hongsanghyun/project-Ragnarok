@@ -2,7 +2,7 @@ id	writer	reader	what	where	arrives	adds_up	doors	edges
 run_results-01	run/scenarios	run/engine	options.snapshotStart, snapshotEnd (windowStart, windowEnd)	backend/run/engine/network/__init__.py:426	yes	yes	yes	yes
 run_results-02	run/scenarios	run/queue	options.snapshotStart, snapshotEnd -> snapshots of the queue card	backend/run/queue/queue.py:351	yes	no: one number	yes	yes
 run_results-03	results/history	run/scenarios	snapshotStart, snapshotEnd of a stored run -> window of the project (promote_run, restore_controls)	backend/mcp/tools/results/store.py:61	yes	no: one number	yes	no: the edges are those of the window itself, row 01
-run_results-04	run/scenarios	results/reporting	snapshotStart, snapshotEnd of the run -> window in the subtitle	backend/results/reporting/__init__.py:944	yes	no: a text, not a sum	no: the tool passes the route on, row 60	yes
+run_results-04	run/scenarios	results/reporting	snapshotStart, snapshotEnd of the run -> window in the subtitle	backend/results/results/reporting/__init__.py:944	yes	no: a text, not a sum	no: the tool passes the route on, row 60	yes
 run_results-05	run/scenarios	run/engine	options.rollingConfig	backend/run/engine/network/__init__.py:396	yes	yes	yes	no: a window as long as the run needs a solve of its own
 run_results-06	run/scenarios	run/engine	scenario.carbonPrice of the run controls	backend/run/engine/emission_charges/price.py:95	yes	yes	yes	no: the price at which coal and gas change places needs a solve of its own
 run_results-07	run/scenarios	run/engine	options.enableLoadShedding, loadSheddingCost	backend/run/engine/network/__init__.py:583	yes	yes	yes	yes
@@ -10,8 +10,8 @@ run_results-08	run/scenarios	run/queue	options.solverType, solverThreads -> solv
 run_results-09	run/scenarios	run/engine	options.forceLp	backend/run/engine/network/__init__.py:546	yes	yes	yes	yes
 run_results-10	run/scenarios	run/engine	options.ownerColumn	backend/run/engine/results/__init__.py:397	yes	yes	no: stated with the run only	no: a column has no limit
 run_results-11	run/scenarios	analysis/company	options.currencySymbol -> companyStatement.currency	backend/run/engine/results/__init__.py:403	yes	no: a text, not a sum	yes	no: a symbol has no limit
-run_results-12	run/scenarios	results/reporting	options.currencySymbol -> report currency	backend/results/reporting/__init__.py:929	yes	no: a text, not a sum	yes	no: a symbol has no limit
-run_results-13	run/scenarios	results/analytics	options.currencySymbol -> kpis.currencySymbol	backend/results/analytics/kpis/routes.py:17	yes	no: a text, not a sum	yes	no: a symbol has no limit
+run_results-12	run/scenarios	results/reporting	options.currencySymbol -> report currency	backend/results/results/reporting/__init__.py:929	yes	no: a text, not a sum	yes	no: a symbol has no limit
+run_results-13	run/scenarios	results/analytics	options.currencySymbol -> kpis.currencySymbol	backend/results/results/analytics/kpis/routes.py:17	yes	no: a text, not a sum	yes	no: a symbol has no limit
 run_results-14	run/scenarios	run/engine	options.pathwayConfig.periods: objectiveWeight, yearsWeight	backend/run/engine/pathway.py:37	yes	yes	yes	no: a period of weight 0 needs a solve of its own
 run_results-15	model/build	run/engine	snapshots.objective, stores, generators in investment periods that repeat the snapshots	backend/run/engine/network/snapshots.py:89	yes	yes	no: doors are those of row 14	no: a blank weight needs a solve of its own
 run_results-16	run/scenarios	run/queue	scenario.modelOverrides -> model of the run	backend/run/scenarios/hooks.py:14	yes	yes	yes	no: an override of 0 or blank needs a solve of its own
@@ -19,69 +19,69 @@ run_results-17	run/scenarios	run/engine	carbonPrice of a saved scenario (submit_
 run_results-18	run/scenarios	run/scenarios	windowStart, windowEnd of the project -> a scenario that states no window	backend/run/scenarios/presets.py:588	yes	no: one number	yes	no: blank is the case itself
 run_results-19	run/scenarios	run/scenarios	loadShedding, loadSheddingCost of the project -> a scenario that states none	backend/run/scenarios/presets.py:595	yes	no: one number	yes	no: blank is the case itself
 run_results-20	run/scenarios	run/scenarios	solver settings and currencySymbol of the project -> scenario	backend/run/scenarios/routes.py:167	yes	no: a text, not a sum	yes	no: blank takes the default of the app
-run_results-21	run/scenarios	results/history	label of a scenario run by submit_scenario -> label of the stored run	backend/results/history/run_store.py:134	yes	no: a text, not a sum	no: the route takes the label as it is given	no: a text
-run_results-22	run/scenarios	results/history	runLabel of submit_scenarios -> label of the stored run and the queue card	backend/results/history/run_store.py:137	yes	no: a text, not a sum	yes	no: a text
+run_results-21	run/scenarios	results/history	label of a scenario run by submit_scenario -> label of the stored run	backend/results/results/history/run_store.py:134	yes	no: a text, not a sum	no: the route takes the label as it is given	no: a text
+run_results-22	run/scenarios	results/history	runLabel of submit_scenarios -> label of the stored run and the queue card	backend/results/results/history/run_store.py:137	yes	no: a text, not a sum	yes	no: a text
 run_results-23	run/scenarios	run/scenarios	every setting of the saved scenarios -> compare_scenarios	backend/mcp/tools/run/scenarios.py:311	yes	no: one number	no: only the tool compares	no: 0 and blank are those of rows 06 and 18
 run_results-24	run/scenarios	app/session	RAGNAROK_Scenarios.json -> project file and back	backend/run/scenarios/presets.py:604	yes	no: a text, not a sum	yes	no: a text
-run_results-25	run/scenarios	results/history	a scenario deleted after its run was submitted	backend/results/history/routes.py:39	yes	no: one number	yes	no: it is there or not
+run_results-25	run/scenarios	results/history	a scenario deleted after its run was submitted	backend/results/results/history/routes.py:39	yes	no: one number	yes	no: it is there or not
 run_results-26	app/session	run/queue	the model of the session at submit, edited before the run starts	backend/run/queue/submit.py:110	yes	yes	no: a queue item has one door	no: a model has no limit
 run_results-27	run/queue	run/queue	concurrency -> runs at the same time	backend/run/queue/queue.py:583	yes	no: one number	yes	yes
 run_results-28	run/queue	app/session	model, scenario and options of a queue item -> session (load_queue_item)	backend/run/queue/routes.py:165	yes	no: a text, not a sum	yes	no: a model has no limit
 run_results-29	results/history	run/queue	durationSeconds of stored runs -> estimate of a waiting run	backend/run/queue/progress/estimate.py:150	yes	no: one number	yes	no: a time cannot be set by hand
 run_results-30	run/queue	results/history	runName of a finished job -> list_runs, the same run twice	backend/run/queue/worker.py:108	yes	yes	yes	no: it is there or not
 run_results-31	results/history	app/server	number of stored runs -> checks.runs.count	backend/app/server/routes.py:59	yes	no: one number	no: the tool passes the route on	no: no store without a run here
-run_results-32	run/engine	results/analytics	carrierMix -> kpis.dispatchMwh	backend/results/analytics/kpis/kpis.py:78	yes	yes	yes	no: a stored result has no blank
-run_results-33	run/engine	results/analytics	load -> kpis.loadFactor, with load shed	backend/results/analytics/kpis/kpis.py:135	yes	no: one number	yes	no: a stored result has no blank
-run_results-34	run/engine	results/analytics	runMeta.averageSystemPrice, systemPriceSeries -> kpis.avgPrice, minPrice, maxPrice	backend/results/analytics/kpis/kpis.py:88	yes	yes	yes	no: a stored result has no blank
-run_results-35	run/engine	results/analytics	summary Total cost, costBreakdown -> kpis.totalCost	backend/results/analytics/kpis/kpis.py:98	yes	yes	yes	no: a stored result has no blank
-run_results-36	run/engine	results/analytics	summary System emissions -> kpis.emissions	backend/results/analytics/kpis/kpis.py:96	yes	yes	yes	no: a stored result has no blank
-run_results-37	run/engine	results/analytics	outputs -> n.statistics.supply, energy_balance	backend/results/analytics/statistics/routes.py:39	yes	yes	yes	no: a stored result has no blank
-run_results-38	run/engine	results/analytics	outputs -> n.statistics.opex	backend/results/analytics/statistics/routes.py:39	yes	yes	yes	no: a stored result has no blank
-run_results-39	run/engine	results/analytics	outputs -> n.statistics.revenue	backend/results/analytics/statistics/routes.py:39	yes	yes	yes	no: a stored result has no blank
-run_results-40	run/engine	results/analytics	outputs -> n.statistics.capacity_factor, mean over time	backend/results/analytics/statistics/routes.py:48	yes	no: a share	yes	no: a stored result has no blank
-run_results-41	run/engine	results/analytics	outputs -> n.statistics.capacity_factor, nothing chosen	backend/results/analytics/statistics/routes.py:20	yes	no: a share	yes	no: a stored result has no blank
-run_results-42	run/engine	results/analytics	outputs.series -> run totals: energyMwh	backend/results/analytics/stored_run/stored_run.py:52	yes	yes	yes	no: a stored result has no blank
-run_results-43	run/engine	results/analytics	outputs.series -> run totals: operatingCost	backend/results/analytics/stored_run/stored_run.py:52	yes	yes	yes	no: a stored result has no blank
-run_results-44	run/engine	results/analytics	outputs.series -> run totals: emissionsTco2	backend/results/analytics/stored_run/stored_run.py:52	yes	yes	yes	no: a stored result has no blank
-run_results-45	run/engine	results/analytics	outputs.series -> run totals of a bus: loadMwh, generationMwh, averagePrice	backend/results/analytics/stored_run/stored_run.py:52	yes	yes	yes	no: a stored result has no blank
-run_results-46	run/engine	results/analytics	outputs.series -> asset details: energy, cost, tonnes	backend/results/analytics/assets/routes.py:40	yes	yes	yes	no: a stored result has no blank
-run_results-47	run/engine	results/analytics	outputs.series -> metric options: emissions of the run	backend/results/analytics/assets/routes.py:68	yes	yes	yes	no: a stored result has no blank
-run_results-48	run/engine	results/analytics	outputs.series generators-p -> get_run_series	backend/results/history/run_store.py:1102	yes	yes	yes	no: a stored result has no blank
-run_results-49	run/engine	results/analytics	outputs.series buses-marginal_price -> get_run_series	backend/results/history/run_store.py:1102	yes	yes	yes	no: a stored result has no blank
-run_results-50	run/engine	results/analytics	outputs.series -> derived system_price	backend/results/analytics/stored_run/routes.py:66	yes	yes	yes	no: a stored result has no blank
-run_results-51	run/engine	results/analytics	outputs.series generators-p -> pivot	backend/results/analytics/pivot/routes.py:51	yes	yes	yes	no: a stored result has no blank
-run_results-52	run/engine	results/analytics	generatorEnergy -> analysis carrier-performance	backend/results/analytics/analysis/routes.py:109	yes	yes	yes	no: a stored result has no blank
-run_results-53	run/engine	results/analytics	outputs -> analysis load-analysis	backend/results/analytics/analysis/routes.py:103	yes	yes	yes	no: a stored result has no blank
-run_results-54	run/engine	results/analytics	systemPriceSeries -> analysis duration-curve	backend/results/analytics/analysis/routes.py:75	yes	yes	yes	no: a stored result has no blank
-run_results-55	run/engine	results/analytics	companyStatement -> analysis transition-risk	backend/results/analytics/analysis/routes.py:113	yes	yes	yes	no: a stored result has no blank
-run_results-56	run/engine	results/analytics	carrierMix -> compare_runs generation-mix	backend/results/analytics/comparison/comparison.py:107	yes	yes	yes	no: a stored result has no blank
-run_results-57	run/engine	results/analytics	costBreakdown -> compare_runs cost	backend/results/analytics/comparison/comparison.py:113	yes	yes	yes	no: a stored result has no blank
-run_results-58	run/engine	results/analytics	emissionsBreakdown -> compare_runs emissions	backend/results/analytics/comparison/comparison.py:115	yes	yes	yes	no: a stored result has no blank
-run_results-59	run/engine	results/analytics	outputs -> compare_run_statistics supply, opex, capacity_factor	backend/results/analytics/comparison/routes.py:50	yes	yes	yes	no: a stored result has no blank
-run_results-60	run/engine	results/reporting	carrierMix -> report: energy by carrier	backend/results/reporting/__init__.py:177	yes	yes	yes	no: a stored result has no blank
-run_results-61	run/engine	results/reporting	costBreakdown -> report: system cost	backend/results/reporting/__init__.py:278	yes	yes	yes	no: a stored result has no blank
-run_results-62	run/engine	results/reporting	emissionsBreakdown -> report: emissions by carrier	backend/results/reporting/__init__.py:304	yes	yes	yes	no: a stored result has no blank
-run_results-63	run/engine	results/reporting	systemEmissionsSeries -> report: system emissions over time	backend/results/reporting/__init__.py:339	yes	yes	no: doors are those of row 62	no: a stored result has no blank
+run_results-32	run/engine	results/analytics	carrierMix -> kpis.dispatchMwh	backend/results/results/analytics/kpis/kpis.py:78	yes	yes	yes	no: a stored result has no blank
+run_results-33	run/engine	results/analytics	load -> kpis.loadFactor, with load shed	backend/results/results/analytics/kpis/kpis.py:135	yes	no: one number	yes	no: a stored result has no blank
+run_results-34	run/engine	results/analytics	runMeta.averageSystemPrice, systemPriceSeries -> kpis.avgPrice, minPrice, maxPrice	backend/results/results/analytics/kpis/kpis.py:88	yes	yes	yes	no: a stored result has no blank
+run_results-35	run/engine	results/analytics	summary Total cost, costBreakdown -> kpis.totalCost	backend/results/results/analytics/kpis/kpis.py:98	yes	yes	yes	no: a stored result has no blank
+run_results-36	run/engine	results/analytics	summary System emissions -> kpis.emissions	backend/results/results/analytics/kpis/kpis.py:96	yes	yes	yes	no: a stored result has no blank
+run_results-37	run/engine	results/analytics	outputs -> n.statistics.supply, energy_balance	backend/results/results/analytics/statistics/routes.py:39	yes	yes	yes	no: a stored result has no blank
+run_results-38	run/engine	results/analytics	outputs -> n.statistics.opex	backend/results/results/analytics/statistics/routes.py:39	yes	yes	yes	no: a stored result has no blank
+run_results-39	run/engine	results/analytics	outputs -> n.statistics.revenue	backend/results/results/analytics/statistics/routes.py:39	yes	yes	yes	no: a stored result has no blank
+run_results-40	run/engine	results/analytics	outputs -> n.statistics.capacity_factor, mean over time	backend/results/results/analytics/statistics/routes.py:48	yes	no: a share	yes	no: a stored result has no blank
+run_results-41	run/engine	results/analytics	outputs -> n.statistics.capacity_factor, nothing chosen	backend/results/results/analytics/statistics/routes.py:20	yes	no: a share	yes	no: a stored result has no blank
+run_results-42	run/engine	results/analytics	outputs.series -> run totals: energyMwh	backend/results/results/analytics/stored_run/stored_run.py:52	yes	yes	yes	no: a stored result has no blank
+run_results-43	run/engine	results/analytics	outputs.series -> run totals: operatingCost	backend/results/results/analytics/stored_run/stored_run.py:52	yes	yes	yes	no: a stored result has no blank
+run_results-44	run/engine	results/analytics	outputs.series -> run totals: emissionsTco2	backend/results/results/analytics/stored_run/stored_run.py:52	yes	yes	yes	no: a stored result has no blank
+run_results-45	run/engine	results/analytics	outputs.series -> run totals of a bus: loadMwh, generationMwh, averagePrice	backend/results/results/analytics/stored_run/stored_run.py:52	yes	yes	yes	no: a stored result has no blank
+run_results-46	run/engine	results/analytics	outputs.series -> asset details: energy, cost, tonnes	backend/results/results/analytics/assets/routes.py:40	yes	yes	yes	no: a stored result has no blank
+run_results-47	run/engine	results/analytics	outputs.series -> metric options: emissions of the run	backend/results/results/analytics/assets/routes.py:68	yes	yes	yes	no: a stored result has no blank
+run_results-48	run/engine	results/analytics	outputs.series generators-p -> get_run_series	backend/results/results/history/run_store.py:1102	yes	yes	yes	no: a stored result has no blank
+run_results-49	run/engine	results/analytics	outputs.series buses-marginal_price -> get_run_series	backend/results/results/history/run_store.py:1102	yes	yes	yes	no: a stored result has no blank
+run_results-50	run/engine	results/analytics	outputs.series -> derived system_price	backend/results/results/analytics/stored_run/routes.py:66	yes	yes	yes	no: a stored result has no blank
+run_results-51	run/engine	results/analytics	outputs.series generators-p -> pivot	backend/results/results/analytics/pivot/routes.py:51	yes	yes	yes	no: a stored result has no blank
+run_results-52	run/engine	results/analytics	generatorEnergy -> analysis carrier-performance	backend/results/results/analytics/analysis/routes.py:109	yes	yes	yes	no: a stored result has no blank
+run_results-53	run/engine	results/analytics	outputs -> analysis load-analysis	backend/results/results/analytics/analysis/routes.py:103	yes	yes	yes	no: a stored result has no blank
+run_results-54	run/engine	results/analytics	systemPriceSeries -> analysis duration-curve	backend/results/results/analytics/analysis/routes.py:75	yes	yes	yes	no: a stored result has no blank
+run_results-55	run/engine	results/analytics	companyStatement -> analysis transition-risk	backend/results/results/analytics/analysis/routes.py:113	yes	yes	yes	no: a stored result has no blank
+run_results-56	run/engine	results/analytics	carrierMix -> compare_runs generation-mix	backend/results/results/analytics/comparison/comparison.py:107	yes	yes	yes	no: a stored result has no blank
+run_results-57	run/engine	results/analytics	costBreakdown -> compare_runs cost	backend/results/results/analytics/comparison/comparison.py:113	yes	yes	yes	no: a stored result has no blank
+run_results-58	run/engine	results/analytics	emissionsBreakdown -> compare_runs emissions	backend/results/results/analytics/comparison/comparison.py:115	yes	yes	yes	no: a stored result has no blank
+run_results-59	run/engine	results/analytics	outputs -> compare_run_statistics supply, opex, capacity_factor	backend/results/results/analytics/comparison/routes.py:50	yes	yes	yes	no: a stored result has no blank
+run_results-60	run/engine	results/reporting	carrierMix -> report: energy by carrier	backend/results/results/reporting/__init__.py:177	yes	yes	yes	no: a stored result has no blank
+run_results-61	run/engine	results/reporting	costBreakdown -> report: system cost	backend/results/results/reporting/__init__.py:278	yes	yes	yes	no: a stored result has no blank
+run_results-62	run/engine	results/reporting	emissionsBreakdown -> report: emissions by carrier	backend/results/results/reporting/__init__.py:304	yes	yes	yes	no: a stored result has no blank
+run_results-63	run/engine	results/reporting	systemEmissionsSeries -> report: system emissions over time	backend/results/results/reporting/__init__.py:339	yes	yes	no: doors are those of row 62	no: a stored result has no blank
 run_results-64	run/engine	analysis/studies	priceFormation -> study price-formation	backend/mcp/tools/analysis/studies.py:163	yes	yes	yes	no: a stored result has no blank
 run_results-65	run/engine	analysis/studies	emissionsBreakdown -> study emissions-breakdown	backend/mcp/tools/analysis/studies.py:163	yes	yes	yes	no: a stored result has no blank
 run_results-66	run/engine	analysis/studies	companies -> study company-breakdown	backend/mcp/tools/analysis/studies.py:163	yes	yes	yes	no: a stored result has no blank
-run_results-67	run/engine	analysis/company	companies -> compare_companies, of a year	backend/analysis/company/routes.py:17	yes	yes	yes	no: a stored result has no blank
+run_results-67	run/engine	analysis/company	companies -> compare_companies, of a year	backend/results/analysis/company/routes.py:17	yes	yes	yes	no: a stored result has no blank
 run_results-68	run/engine	analysis/company	generators-p, prices -> companyStatement.netMargin of a year	backend/mcp/tools/analysis/studies.py:163	yes	yes	yes	no: a stored result has no blank
 run_results-69	run/engine	analysis/procurement	systemPriceSeries, snapshot weights -> optimize_procurement	backend/mcp/tools/analysis/procurement.py:47	yes	yes	no: only the tool takes a run	no: a stored result has no blank
-run_results-70	run/engine	results/analytics	outputs of one investment period -> get_period_results	backend/results/analytics/stored_run/routes.py:98	yes	yes	yes	yes
-run_results-71	run/engine	results/analytics	outputs of one investment period -> kpis of the period	backend/results/analytics/kpis/routes.py:21	yes	yes	yes	no: the periods are those of row 70
+run_results-70	run/engine	results/analytics	outputs of one investment period -> get_period_results	backend/results/results/analytics/stored_run/routes.py:98	yes	yes	yes	yes
+run_results-71	run/engine	results/analytics	outputs of one investment period -> kpis of the period	backend/results/results/analytics/kpis/routes.py:21	yes	yes	yes	no: the periods are those of row 70
 run_results-72	run/engine	results/analytics	carrierMix -> get_analytics	backend/run/engine/results/__init__.py:1432	yes	yes	yes	no: a stored result has no blank
 run_results-73	run/engine	results/analytics	costBreakdown -> get_analytics	backend/run/engine/results/__init__.py:1435	yes	yes	yes	no: a stored result has no blank
 run_results-74	run/engine	results/analytics	dispatchByUnit -> get_analytics	backend/run/engine/results/__init__.py:1434	yes	yes	yes	no: a stored result has no blank
 run_results-75	run/engine	results/analytics	load shed: dispatchByUnit -> carrierMix	backend/run/engine/results/__init__.py:1434	no: the unit is that of row 07	yes	no: one stored result	no: a stored result has no blank
 run_results-76	run/engine	results/analytics	runMeta.snapshotCount, modeledHours -> get_analytics	backend/run/engine/results/__init__.py:1452	yes	yes	yes	no: a stored result has no blank
-run_results-77	app/session	results/history	loads-p_set of the solved snapshots -> demand of the run in History	backend/results/history/run_store.py:357	yes	yes	yes	no: a window is the case itself
-run_results-78	app/session	results/history	snapshots.generators -> hours per snapshot of the run in History	backend/results/history/run_store.py:355	yes	no: one number	yes	no: blank is a run that states no weight
-run_results-79	results/history	results/history	stored run -> project package (.zip) -> import_result	backend/results/history/routes.py:283	yes	yes	yes	no: a stored result has no blank
-run_results-80	results/history	results/history	stored run -> workbook (.xlsx) -> import_result	backend/results/history/routes.py:283	yes	yes	yes	no: a stored result has no blank
-run_results-81	results/history	results/analytics	name of a renamed run -> every reader	backend/results/analytics/stored_run/stored_run.py:25	yes	yes	yes	no: a text
-run_results-82	results/history	results/analytics	label of a renamed run -> comparison and report	backend/results/reporting/__init__.py:942	yes	no: a text, not a sum	yes	no: a text
-run_results-83	results/history	app/session	model of a stored run -> session (promote_run)	backend/results/history/routes.py:136	yes	no: a text, not a sum	yes	no: a model has no limit
-run_results-84	results/history	results/analytics	a deleted run -> every reader and the list	backend/results/analytics/stored_run/stored_run.py:25	yes	no: one number	yes	no: it is there or not
-run_results-85	results/history	results/reporting	the newest run -> report of 'latest'	backend/results/reporting/__init__.py:858	yes	no: a text, not a sum	yes	no: a text
-run_results-86	run/engine	results/analytics	outputs of a run with a committable unit -> compare_run_statistics opex of every run	backend/results/analytics/comparison/collection.py:124	yes	yes	yes	no: a stored result has no blank
+run_results-77	app/session	results/history	loads-p_set of the solved snapshots -> demand of the run in History	backend/results/results/history/run_store.py:357	yes	yes	yes	no: a window is the case itself
+run_results-78	app/session	results/history	snapshots.generators -> hours per snapshot of the run in History	backend/results/results/history/run_store.py:355	yes	no: one number	yes	no: blank is a run that states no weight
+run_results-79	results/history	results/history	stored run -> project package (.zip) -> import_result	backend/results/results/history/routes.py:283	yes	yes	yes	no: a stored result has no blank
+run_results-80	results/history	results/history	stored run -> workbook (.xlsx) -> import_result	backend/results/results/history/routes.py:283	yes	yes	yes	no: a stored result has no blank
+run_results-81	results/history	results/analytics	name of a renamed run -> every reader	backend/results/results/analytics/stored_run/stored_run.py:25	yes	yes	yes	no: a text
+run_results-82	results/history	results/analytics	label of a renamed run -> comparison and report	backend/results/results/reporting/__init__.py:942	yes	no: a text, not a sum	yes	no: a text
+run_results-83	results/history	app/session	model of a stored run -> session (promote_run)	backend/results/results/history/routes.py:136	yes	no: a text, not a sum	yes	no: a model has no limit
+run_results-84	results/history	results/analytics	a deleted run -> every reader and the list	backend/results/results/analytics/stored_run/stored_run.py:25	yes	no: one number	yes	no: it is there or not
+run_results-85	results/history	results/reporting	the newest run -> report of 'latest'	backend/results/results/reporting/__init__.py:858	yes	no: a text, not a sum	yes	no: a text
+run_results-86	run/engine	results/analytics	outputs of a run with a committable unit -> compare_run_statistics opex of every run	backend/results/results/analytics/comparison/collection.py:124	yes	yes	yes	no: a stored result has no blank

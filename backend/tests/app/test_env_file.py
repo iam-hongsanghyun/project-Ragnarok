@@ -67,7 +67,7 @@ def test_env_file_and_pandas_option_come_first_whatever_is_imported(tmp_path, pa
 
 
 def test_a_program_in_another_python_environment_does_not_get_the_pandas_option(monkeypatch) -> None:
-    from backend.analysis.climate_risk import worker
+    from backend.results.analysis.climate_risk import worker
 
     monkeypatch.setenv("PANDAS_FUTURE_INFER_STRING", "0")
     for env in (environ_for_other_python(), worker._worker_env()):

@@ -16,17 +16,17 @@ from fastapi import HTTPException
 
 from backend.app.exchange import run_part
 from backend.app.retirement import age, closings, fixed_cost, units
-from backend.demand.p2x.results import _Run
-from backend.market.companies import market_ledger
-from backend.renewables.siting.mix_plan import Mix, _around
-from backend.results.analytics.analysis.analysis import _active_in_period
+from backend.component.demand.p2x.results import _Run
+from backend.market.market.companies import market_ledger
+from backend.component.renewables.siting.mix_plan import Mix, _around
+from backend.results.results.analytics.analysis.analysis import _active_in_period
 from backend.run.engine.network import build_network, build_stored_network
 from backend.run.engine.network import cost_basis as cb
 from backend.run.engine.results.pathway_periods import active_assets
-from backend.structure.stages.market_baseline.costs import avoidable
-from backend.structure.stages.market_baseline.ways import decide_year
+from backend.market.structure.stages.market_baseline.costs import avoidable
+from backend.market.structure.stages.market_baseline.ways import decide_year
 from backend.tests.app.test_retirement_capacity_market import _run
-from backend.tests.structure.test_market_baseline import settings, step, system
+from backend.tests.market.structure.test_market_baseline import settings, step, system
 from backend.tools.master.derive import derive_model
 
 FOM = {"cheap": 40_000.0, "middle": 100_000.0, "dear": 300_000.0}
@@ -100,8 +100,8 @@ def test_investment_periods_need_one_length() -> None:
 
 def test_a_pypsa_file_holds_the_cost_of_its_whole_axis() -> None:
     from backend.app.session.payloads import RunPayload
-    from backend.model.files.pypsa_io.network_files import _model_payload_to_network
-    from backend.model.files.pypsa_io.pypsa_io import model_from_network
+    from backend.file.files.pypsa_io.network_files import _model_payload_to_network
+    from backend.file.files.pypsa_io.pypsa_io import model_from_network
 
     n = _model_payload_to_network(RunPayload(sessionId="none", model=_one(273.75), scenario={}, options={}))
     assert n.generators.at["g", "fom_cost"] == pytest.approx(21.0)
@@ -172,8 +172,8 @@ def test_a_closing_is_an_entry_of_the_ledger(state: dict[str, Any], row: dict[st
 
 
 def test_a_decided_closing_keeps_its_rule_until_its_year() -> None:
-    from backend.market.companies.project_finance.assets import advance
-    from backend.market.companies import project_finance
+    from backend.market.market.companies.project_finance.assets import advance
+    from backend.market.market.companies import project_finance
 
     sheets = _sheets(fom_cost=120_000.0, build_year=1992, lifetime=40)
     state = [{"asset": "old", "component": "generators", "actor": "G", "status": "running", "mw": 100}]

@@ -6,11 +6,11 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from backend.paths import PART_FOLDERS
+from backend.paths import PART_FOLDERS, without_menu_folder
 
 
 class Layout(NamedTuple):
-    """Folders as paths from the repository root. A unit is ``<part>/<function>``: the first two names below ``top``."""
+    """Folders as paths from the repository root. A unit is ``<part>/<function>``, without the folder of the menu."""
 
     top: str  # the folder that holds the parts of the server
     folders: tuple[str, ...]  # the folders below or at ``top`` that are read
@@ -26,18 +26,18 @@ class Layout(NamedTuple):
         return self.folders if inside else (*self.folders, self.engine)
 
     def below_top(self, path: tuple[str, ...]) -> tuple[str, ...] | None:
-        """The names of a file or module below ``top``; ``None`` when it is not server code of a part or of the engine."""
+        """The names of a file or module from its part on: below ``top`` and the folder of the menu; ``None`` when it is not server code of a part or of the engine."""
         if not any(path[:len(folder)] == folder for folder in (tuple(f.split("/")) for f in self.read)):
             return None
         top = tuple(self.top.split("/"))
-        return path[len(top):] if path[:len(top)] == top else path[1:]
+        return without_menu_folder(path[len(top):] if path[:len(top)] == top else path[1:])
 
     def in_engine(self, path: tuple[str, ...]) -> bool:
         engine = tuple(self.engine.split("/"))
         return path[:len(engine)] == engine
 
     def unit_of(self, module: tuple[str, ...]) -> str:
-        """``('backend', 'market', 'fuel', 'plan')`` -> ``market/fuel``; ``('backend', 'run', 'engine', 'rolling')`` -> ``run/engine/rolling``."""
+        """``('backend', 'market', 'market', 'fuel', 'plan')`` -> ``market/fuel``; ``('backend', 'run', 'engine', 'rolling')`` -> ``run/engine/rolling``."""
         if self.in_engine(module):
             return "/".join(module[1:self.engine.count("/") + 2])
         return "/".join((self.below_top(module) or ())[:2]) or "app"

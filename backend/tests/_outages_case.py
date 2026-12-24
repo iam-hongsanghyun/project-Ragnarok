@@ -64,12 +64,12 @@ def _digest(values: Any) -> str:
 
 def figures() -> dict[str, Any]:
     """Every outage figure of the case, as JSON data."""
-    from backend.analysis.reliability import convergence, elcc, outage_mc  # noqa: F401 - the studies the run below asks for
     from backend.app.outages import maintenance, samples, units
     from backend.app.outages.placement_study import place_maintenance
     from backend.app.outages.sampler import sample_outage_masks
+    from backend.market.structure.stages.chain import adequacy_loop, settings
+    from backend.results.analysis.reliability import convergence, elcc, outage_mc  # noqa: F401 - the studies the run below asks for
     from backend.run.engine.results import run_pypsa
-    from backend.structure.stages.chain import adequacy_loop, settings
 
     out: dict[str, Any] = {}
     chosen = settings.to_settings(settings.clean(CHAIN))

@@ -2,32 +2,32 @@ id	writer	reader	what	where	arrives	adds_up	doors	edges
 expansion-01	generation/expansion	run/engine/results	generators.overnight_cost, discount_rate, lifetime, fom_cost -> expansionResults	backend/run/engine/results/expansion.py:102	yes	yes	no: no tool of its own	no: a cost has no limit
 expansion-02	run/engine/results	run/engine/results	generators p_nom_opt -> dispatch and prices	backend/run/engine/results/dispatch.py:440	yes	yes	no: one stored run	no: no limit
 expansion-03	run/engine/results	run/engine/results	expansionResults.capex_horizon, fom_total -> costBreakdown	backend/run/engine/results/__init__.py:1093	yes	yes	no: one stored run	no: no limit
-expansion-04	run/engine/results	results/reporting	expansionResults -> table of capacity changes	backend/results/reporting/__init__.py:228	yes	no: one row	yes	no: no limit
-expansion-05	run/engine/results	results/analytics/comparison	generators p_nom_opt -> capacityMix, generatorCapacityMw	backend/results/analytics/comparison/comparison.py:13	yes	yes	yes	yes
-expansion-06	run/engine/results	results/analytics/analysis	expansionResults.delta_mw -> totalNewBuildMw	backend/results/analytics/analysis/analysis.py:300	yes	yes	yes	no: no limit
-expansion-07	run/engine/results	results/analytics/analysis	generators p_nom_opt -> nameplate of a carrier	backend/results/analytics/analysis/analysis.py:153	yes	yes	yes	yes
-expansion-08	run/engine/results	analysis/company	generators p_nom_opt, capex and fom -> companies, companyStatement	backend/analysis/company/company_statement.py:160	yes	yes	no: one stored run	no: no limit
+expansion-04	run/engine/results	results/reporting	expansionResults -> table of capacity changes	backend/results/results/reporting/__init__.py:228	yes	no: one row	yes	no: no limit
+expansion-05	run/engine/results	results/analytics/comparison	generators p_nom_opt -> capacityMix, generatorCapacityMw	backend/results/results/analytics/comparison/comparison.py:13	yes	yes	yes	yes
+expansion-06	run/engine/results	results/analytics/analysis	expansionResults.delta_mw -> totalNewBuildMw	backend/results/results/analytics/analysis/analysis.py:300	yes	yes	yes	no: no limit
+expansion-07	run/engine/results	results/analytics/analysis	generators p_nom_opt -> nameplate of a carrier	backend/results/results/analytics/analysis/analysis.py:153	yes	yes	yes	yes
+expansion-08	run/engine/results	analysis/company	generators p_nom_opt, capex and fom -> companies, companyStatement	backend/results/analysis/company/company_statement.py:160	yes	yes	no: one stored run	no: no limit
 expansion-09	run/engine/results	run/engine/results	generators p_nom_opt, capex and fom -> generatorEconomics	backend/run/engine/results/__init__.py:1442	yes	yes	no: one stored run	no: no limit
 expansion-10	generation/expansion	app/expansion_view, solver	generators.p_nom, p_nom_min, p_nom_max	backend/app/expansion_view/listing.py:48	yes	yes	yes	yes
 expansion-11	app/discounting	run/engine	fill_discount_rate -> generators.discount_rate	backend/run/engine/results/expansion.py:104	yes	yes	no: one route	no: no limit
-expansion-12	structure/stages/chain	generation/expansion	chainCapacities -> generators.p_nom, p_nom_extendable	backend/structure/stages/chain/capacities.py:68	yes	yes	no: one route	no: no limit
-expansion-13	policy/constraints	app/utils/capacity	scenario carrier_max_cap -> fixed + new MW	backend/policy/constraints/native_routing.py:273	yes	yes	no: scenario only	no: the limit is the case
-expansion-14	policy/constraints	app/utils/capacity	RAGNAROK_CustomDSL cap() -> fixed + new MW	backend/policy/constraints/constraint_dsl.py:281	yes	yes	no: one sheet	no: the limit is the case
-expansion-15	market/capacity	app/utils/capacity	capacityMarketConfig.credits -> fixed + new MW, price, income	backend/market/capacity/market.py:136	yes	yes	no: option of a run	no: the limit is the case
+expansion-12	structure/stages/chain	generation/expansion	chainCapacities -> generators.p_nom, p_nom_extendable	backend/market/structure/stages/chain/capacities.py:68	yes	yes	no: one route	no: no limit
+expansion-13	policy/constraints	app/utils/capacity	scenario carrier_max_cap -> fixed + new MW	backend/market/policy/constraints/native_routing.py:273	yes	yes	no: scenario only	no: the limit is the case
+expansion-14	policy/constraints	app/utils/capacity	RAGNAROK_CustomDSL cap() -> fixed + new MW	backend/market/policy/constraints/constraint_dsl.py:281	yes	yes	no: one sheet	no: the limit is the case
+expansion-15	market/capacity	app/utils/capacity	capacityMarketConfig.credits -> fixed + new MW, price, income	backend/market/market/capacity/market.py:136	yes	yes	no: option of a run	no: the limit is the case
 expansion-16	policy/limits	app/expansion_view	carriers.max_growth, max_relative_growth -> growth of the room	backend/app/expansion_view/listing.py:131	yes	no: no parts	yes	yes
 expansion-17	policy/limits	solver	carriers.max_growth, max_relative_growth -> size of units of a period	pypsa/optimization/global_constraints.py:209	yes	no: no parts	no: one sheet	yes
 expansion-18	policy/limits	solver	carriers.max_growth -> size of a unit that already stands	backend/app/expansion/growth.py:92	yes	no: no parts	no: one sheet	no: the limit is the case
 expansion-19	run/engine/results	run/engine/results	expansionResults.capex_weighted -> costBreakdown of a run with periods	backend/run/engine/results/__init__.py:1091	yes	yes	no: one stored run	no: no limit
 expansion-20	run/engine/results	run/engine/results	fom of a run with periods -> costBreakdown	backend/run/engine/results/__init__.py:1097	yes	yes	no: one stored run	no: no limit
 expansion-21	run/engine/results	run/engine/results	expansionResults.capex_by_period -> pathway.summaries.capexAnnual	backend/run/engine/results/summaries.py:133	yes	yes	no: one stored run	no: no limit
-expansion-22	renewables/siting	app/utils/capacity	RAGNAROK_SitingPotential -> copies of a plant share p_nom_max	backend/renewables/siting/hooks.py:72	yes	yes	no: one sheet	no: the limit is the case
+expansion-22	renewables/siting	app/utils/capacity	RAGNAROK_SitingPotential -> copies of a plant share p_nom_max	backend/component/renewables/siting/hooks.py:72	yes	yes	no: one sheet	no: the limit is the case
 expansion-23	app/expansion	app/expansion_view	RAGNAROK_SimBuildLimits.mw -> limits and room of the projects	backend/app/expansion_view/listing.py:70	yes	yes	yes	yes
-expansion-24	app/expansion	structure/stages/market_optimise	RAGNAROK_SimBuildLimits kind total -> LT	backend/structure/stages/market_baseline/solve.py:323	yes	yes	no: the run reads the sheet	yes
-expansion-25	app/expansion	structure/stages/market_optimise	RAGNAROK_SimBuildLimits kind building -> LT	backend/structure/stages/market_baseline/solve.py:313	yes	no: one row	no: the run reads the sheet	no: the limit is the case
-expansion-26	app/expansion	structure/stages/market_optimise	RAGNAROK_SimBuildLimits kind connection -> LT	backend/structure/stages/market_baseline/solve.py:313	yes	yes	no: the run reads the sheet	no: the limit is the case
+expansion-24	app/expansion	structure/stages/market_optimise	RAGNAROK_SimBuildLimits kind total -> LT	backend/market/structure/stages/market_baseline/solve.py:323	yes	yes	no: the run reads the sheet	yes
+expansion-25	app/expansion	structure/stages/market_optimise	RAGNAROK_SimBuildLimits kind building -> LT	backend/market/structure/stages/market_baseline/solve.py:313	yes	no: one row	no: the run reads the sheet	no: the limit is the case
+expansion-26	app/expansion	structure/stages/market_optimise	RAGNAROK_SimBuildLimits kind connection -> LT	backend/market/structure/stages/market_baseline/solve.py:313	yes	yes	no: the run reads the sheet	no: the limit is the case
 expansion-27	structure/stages/market_clock	app/expansion_view	state_assets of a run -> room of the next	backend/app/expansion_view/listing.py:61	yes	yes	yes	yes
 expansion-28	generation, renewables, storage, network (expansion/hooks.py)	app/expansion_view	parts -> whose candidate, limit and growth	backend/app/expansion_view/listing.py:44	yes	yes	yes	no: no limit
-expansion-29	model/files/project_file	app/expansion_view	project file -> room	backend/app/expansion_view/routes.py:20	yes	no: no parts	yes	no: no limit
+expansion-29	file/files/project_file	app/expansion_view	project file -> room	backend/app/expansion_view/routes.py:20	yes	no: no parts	yes	no: no limit
 expansion-30	network/expansion	app/expansion_view, solver	lines.s_nom, s_nom_max -> room and size	backend/app/expansion_view/listing.py:48	yes	no: one line	yes	yes
 expansion-31	network/expansion	app/expansion_view	RAGNAROK_SimLines.max_mw -> what a line has left	backend/app/expansion_view/listing.py:76	yes	no: one line	yes	no: no limit
 expansion-32	tools/forge	app/expansion_view	scale-carrier-capacity -> generators.p_nom_max	backend/app/expansion_view/listing.py:48	yes	no: one unit	yes	yes

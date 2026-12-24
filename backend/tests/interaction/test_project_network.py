@@ -619,7 +619,7 @@ def test_plants_that_stand_are_taken_off_the_potential(app: App) -> None:
 
 
 def test_hourly_availability_on_two_hour_snapshots(app: App) -> None:
-    """A snapshot takes the value of its own time (``backend/renewables/siting/availability.py``, module text), not the mean of the hours it stands for."""
+    """A snapshot takes the value of its own time (``backend/component/renewables/siting/availability.py``, module text), not the mean of the hours it stands for."""
     s = app.new()
     hours = [f"2030-06-01 {h:02d}:00" for h in range(8)]
     series = table(hours, (0.1, 0.3, 0.35, 0.45, 0.7, 0.5, 0.4, 0.6))

@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.session import session_store
 from backend.app.main import app
-from backend.model.files.pypsa_io import pypsa_io
+from backend.file.files.pypsa_io import pypsa_io
 
 client = TestClient(app)
 

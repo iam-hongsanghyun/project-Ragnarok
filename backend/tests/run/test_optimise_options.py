@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from backend.app.session import session_store
 from backend.app.main import app
 from backend.run.engine.network import build_network
-from backend.policy.constraints.constraint_checks import (
+from backend.market.policy.constraints.constraint_checks import (
     check_global_constraints,
     check_growth_limits,
     consistency_report,
@@ -22,7 +22,7 @@ from backend.policy.constraints.constraint_checks import (
 from backend.model.build.merge_models import merge_models
 from backend.model.check.network_analysis import network_analysis
 from backend.model.time.temporal_cluster import temporal_cluster
-from backend.network.reduction.slice_model import slice_model
+from backend.component.network.reduction.slice_model import slice_model
 from backend.run.engine.network.serialize import network_to_model
 from backend.run.engine.optimise_options import (
     optimise_option_catalogue,
@@ -32,7 +32,7 @@ from backend.run.engine.optimise_options import (
 )
 from backend.run.engine.results import run_pypsa
 from backend.tests.run.test_mga import SCENARIO as MGA_SCENARIO, _model as mga_model
-from backend.tests.network.test_sclopf import _three_bus_model
+from backend.tests.component.network.test_sclopf import _three_bus_model
 
 logging.getLogger("linopy").setLevel(logging.ERROR)
 logging.getLogger("pypsa").setLevel(logging.ERROR)
@@ -316,7 +316,7 @@ def test_temporal_downsample_and_validation() -> None:
 
 # ── P36: HAC clustering through the endpoint function ────────────────────────
 def test_hac_cluster_returns_busmap_and_linemap() -> None:
-    from backend.network.reduction.cluster_model import cluster_model
+    from backend.component.network.reduction.cluster_model import cluster_model
 
     m = _three_bus_model()
     for bus, x in zip(m["buses"], (0.0, 1.0, 10.0), strict=True):

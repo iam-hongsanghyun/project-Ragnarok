@@ -1,6 +1,6 @@
 """Rewrite the direct imports of some folders to names of the table, and shrink the list of the guard. How-to: ``docs/hook-tree.md``.
 
-    python scripts/hook_tree/rewrite.py backend/market/fuel backend/app/main.py [--used app/units] [--dry-run]
+    python scripts/hook_tree/rewrite.py backend/market/market/fuel backend/app/main.py [--used app/units] [--dry-run]
 
 ``from backend.x.y import f as g`` becomes ``g = use("x.f")``: after the imports at the top of the file, elsewhere on the same line. A name that
 the file uses as a type stays a direct import. It prints what it changed, what stays and what needs a person. A second run changes nothing.

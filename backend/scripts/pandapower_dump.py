@@ -2,7 +2,7 @@
 
 Runs ONLY inside the pandapower venv (``.venv-pandapower``), never in the PyPSA
 environment: pandapower pins pandas~=2.3, PyPSA 1.4 needs pandas 3. The parent
-(``backend/model/files/pypsa_io/pypsa_io.py``) rebuilds a duck-typed net from this dump
+(``backend/file/files/pypsa_io/pypsa_io.py``) rebuilds a duck-typed net from this dump
 and hands it to PyPSA's own ``import_from_pandapower_net``.
 """
 from __future__ import annotations

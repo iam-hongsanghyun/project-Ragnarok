@@ -1,0 +1,128 @@
+"""Hooks of the user's own constraints and the constraint language (see :mod:`backend.app.hook_registry.module_hooks`).
+
+One call (:func:`.limits_link.hand_over`) lets the limits over a period take the constraints that are plain energy totals, in a run that follows its limits from
+window to window. The hooks of those limits are in ``market/policy/limits/hooks.py``.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
+from backend.market.policy.constraints import constraint_checks, limits_link
+from backend.market.policy.constraints.constraint_dsl import (
+    apply_constraint_specs,
+    apply_dsl_constraints,
+)
+from backend.market.policy.constraints.custom_constraints import (
+    apply_custom_constraints,
+)
+from backend.market.policy.constraints.native_routing import (
+    dsl_candidates,
+    route_native,
+    routed_keys,
+    spec_candidates,
+    structured_candidates,
+)
+
+MODULE = "constraints"
+
+
+def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None]:
+    handed = limits_link.hand_over(ctx)
+    scenario = handed.scenario
+    custom_constraints: list[dict] = scenario.get("constraints") or []
+    # Advanced constraints arrive as a structured JSON spec from the frontend (constraintSpecs). Older payloads
+    # may still send the raw DSL text; accept both, preferring the JSON spec.
+    constraint_specs: list[dict] = scenario.get("constraintSpecs") or []
+    custom_dsl_text: str = str(scenario.get("customDsl") or "")
+    emissions_factors = ctx.emissions_factors
+    notes = ctx.notes
+    _route_native(ctx, scenario, follows_windows=handed.taken is not None)
+    tracked = handed.taken or frozenset()
+
+    def contribute(n: Any, snapshots: Any) -> None:
+        # `snapshots` is the window being optimised (a rolling-horizon window, or the whole run): budgets and
+        # weights are scoped to it. Constraints the build step wrote as native GlobalConstraint rows are skipped.
+        apply_custom_constraints(
+            n, custom_constraints, emissions_factors, notes, snapshots, skip=frozenset(routed_keys(n, "cc")) | tracked
+        )
+        if constraint_specs:
+            apply_constraint_specs(
+                n, constraint_specs, emissions_factors, notes, snapshots, skip=routed_keys(n, "spec")
+            )
+        elif custom_dsl_text:
+            apply_dsl_constraints(
+                n, custom_dsl_text, emissions_factors, notes, snapshots, skip=routed_keys(n, "dsl")
+            )
+
+    return contribute
+
+
+def _route_native(ctx: mh.RunContext, scenario: dict[str, Any], *, follows_windows: bool) -> None:
+    """Write the constraints PyPSA's GlobalConstraint expresses exactly as native rows (run from ``_prepare``,
+    on the built network and before the solve, so the rows are part of the model PyPSA builds).
+
+    Same precedence as :func:`_prepare`: ``constraintSpecs`` over the DSL text. Rolling, stochastic and pathway
+    runs keep the linopy path (see :mod:`backend.market.policy.constraints.native_routing`).
+    """
+    candidates = structured_candidates(scenario.get("constraints") or [])
+    if scenario.get("constraintSpecs"):
+        candidates += spec_candidates(scenario["constraintSpecs"])
+    elif scenario.get("customDsl"):
+        candidates += dsl_candidates(str(scenario["customDsl"]))
+    if not candidates or ctx.network is None:
+        return
+    route_native(
+        ctx.network,
+        candidates,
+        ctx.notes,
+        rolling_enabled=follows_windows,
+        stochastic_enabled=bool(getattr(ctx.stochastic, "enabled", False)),
+    )
+
+
+def _dsl_fallback(data: dict[str, Any]) -> dict[str, Any]:
+    """DSL precedence: scenario.constraintSpecs > scenario.customDsl > the model's RAGNAROK_CustomDSL sheet.
+
+    Resolved at submit time so the queued snapshot carries the text it will solve with.
+    """
+    run_guards = use("options.guards")
+
+    data["scenario"] = run_guards.apply_model_dsl_fallback(data.get("model"), data.get("scenario"))
+    return data
+
+
+mh.register("constraints", "constraints", _prepare, module=MODULE, order=30)
+mh.register("submit", "constraints-dsl-fallback", _dsl_fallback, module=MODULE, order=20)
+
+
+def _check_limits(ctx: mh.RunContext, errors: list[str], warnings: list[str]) -> None:
+    """P27: PyPSA 1.4's rules for global constraints and growth limits, before the build."""
+    pathway = ctx.pathway
+    found, doubts = constraint_checks.check_global_constraints(
+        ctx.model or {}, pathway_enabled=pathway.enabled, periods=[row.period for row in pathway.periods],
+    )
+    errors.extend(found)
+    warnings.extend(doubts)
+    warnings.extend(constraint_checks.check_growth_limits(ctx.model or {}, pathway_enabled=pathway.enabled))
+
+
+def _check_consistency(ctx: mh.RunContext, errors: list[str], warnings: list[str]) -> None:
+    """P37: PyPSA's ``n.consistency_check`` when asked for (``options.consistencyCheck`` = true, or ``{"strict": ["all"], "checkDtypes": true}``).
+
+    Off by default: validate runs before every solve, and the check builds the network. Skipped when an error is known already."""
+    asked = ctx.options.get("consistencyCheck")
+    if not asked or errors:
+        return
+    settings = asked if isinstance(asked, dict) else {}
+    report = constraint_checks.consistency_report(
+        ctx.model or {}, ctx.scenario, ctx.options, strict=settings.get("strict"), check_dtypes=bool(settings.get("checkDtypes", False)),
+    )
+    errors.extend(f"consistency_check: {m}" for m in report["errors"])
+    warnings.extend(f"consistency_check: {m}" for m in report["warnings"])
+
+
+mh.register("model_check", "global-constraints", _check_limits, module=MODULE, order=10)
+mh.register("model_check", "consistency-check", _check_consistency, module=MODULE, order=20)  # after every check that needs no build

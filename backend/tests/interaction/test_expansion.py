@@ -106,9 +106,9 @@ class App:
 @pytest.fixture(scope="module")
 def app(part: check.Part) -> Iterator[App]:
     """The runs of this file; a market run works in this process."""
+    from backend.market.structure.stages.market_clock import jobs
+    from backend.market.structure.stages.market_clock import worker as market_worker
     from backend.run.queue import worker
-    from backend.structure.stages.market_clock import jobs
-    from backend.structure.stages.market_clock import worker as market_worker
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(worker, "log_to_terminal", lambda: None)

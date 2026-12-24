@@ -20,7 +20,7 @@ from backend.tests import _import_graph as graph
 ROOT = REPO_ROOT
 ENGINE = ROOT / "backend" / "run" / "engine"
 #: The parts, below ``backend/``. The engine stands in one of them, ``run``, so the other functions of that one are named.
-PARTS = (*(p for p in PART_FOLDERS if p not in ("app", "run")), *(f"run.{p.name}" for p in ENGINE.parent.iterdir() if p.is_dir() and p != ENGINE))
+PARTS = (*(p.replace('/', '.') for p in PART_FOLDERS if p not in ("app", "run")), *(f"run.{p.name}" for p in ENGINE.parent.iterdir() if p.is_dir() and p != ENGINE))
 #: ``(file below backend/run/engine, imported module)`` that may stay, each with its reason in a comment.
 ALLOWED: set[tuple[str, str]] = set()
 
@@ -55,7 +55,7 @@ def test_no_file_of_the_engine_imports_a_part() -> None:
 
 
 @pytest.mark.parametrize(("text", "name"), [
-    ("def f():\n    from ...market import fuel\n", "backend.market.fuel"),
+    ("def f():\n    from ...market.market import fuel\n", "backend.market.market.fuel"),
     ("import backend.run.queue\n", "backend.run.queue"),
 ])
 def test_the_guard_sees_an_import_inside_a_function_and_a_relative_one(text: str, name: str) -> None:

@@ -3,9 +3,9 @@
 The builder (this folder) knows no type. A part describes each of its types as a :class:`PlantType` and registers it in the ``hooks.py`` of its folder,
 which :mod:`backend.app.hook_registry.module_hooks` finds and loads. Without a part the builder still works, without its types.
 
-* ``backend/generation/plants``: ``generator``, ``ccgt``, ``ocgt``, ``cofiring_simple``, ``cofiring_network``, ``hydro_cascade``
-* ``backend/storage/plants``: ``bess``, ``pumped_hydro``
-* ``backend/demand/p2x``: ``p2x``
+* ``backend/component/generation/plants``: ``generator``, ``ccgt``, ``ocgt``, ``cofiring_simple``, ``cofiring_network``, ``hydro_cascade``
+* ``backend/component/storage/plants``: ``bess``, ``pumped_hydro``
+* ``backend/component/demand/p2x``: ``p2x``
 """
 from __future__ import annotations
 

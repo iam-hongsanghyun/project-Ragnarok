@@ -52,7 +52,8 @@ Contents:
 
 ## 2. Target tree
 
-The parts are folders beside `app/`, directly in `backend/` and in `src/`. So `backend/app/` **is** the agreed `app/`, and
+The parts are folders beside `app/`, directly in `src/`. In `backend/` a part that shares a menu with others stands in the folder of that menu
+(since 2026-12-25: `component/`, `market/`, `results/`, and `file/` for `files`); its name does not change. So `backend/app/` **is** the agreed `app/`, and
 `backend.app.main:app` keeps its address (see [Not sure 1](#6-not-sure)).
 
 ### Backend
@@ -82,43 +83,44 @@ backend/
     build/                snap to buses, conversion templates, merge of two networks
     composites/           Model / All composites: the composite builder without a filter (screen only)
     time/                 snapshots, time units, weightings, samples, temporal clustering
-    files/                project_file/ (open, save, template, examples), pypsa_io/ (PyPSA, MATPOWER, pandapower)
     check/                model check, repairs, topology analysis
-  network/
+  file/                   files a model comes from and goes to
+    files/                project_file/ (open, save, template, examples), pypsa_io/ (PyPSA, MATPOWER, pandapower)
+  component/network/
     reduction/            clustering, slice
     line_rating/          seasonal line rating
     security/             power flow, phase shifters, N-1, AC feasibility
     outages/              lines, transformers and DC links; a line has nothing to set yet
     expansion/            iterative line expansion; limits on new lines
-  generation/
+  component/generation/
     plants/               generator, CCGT, OCGT, gas+H2 co-firing, hydro cascade, start costs, configurations
     outages/              outages and maintenance of generators
     retirement/           its assets and screen; settings and calculation in app/retirement
     expansion/            NEW: settings, screen and list; calculation in app/expansion
-  renewables/
+  component/renewables/
     siting/               potential, best mix, screening, attach to buses
     outages/  retirement/  expansion/            NEW, as in generation
-  storage/
+  component/storage/
     plants/               BESS, pumped hydro
     outages/  retirement/  expansion/            NEW, as in generation
-  demand/
+  component/demand/
     forecast/             growth and driver forecast
     flexible/             demand response, flexible demand, value of flexibility
     ev/                   EV fleets and EV demand
     p2x/                  power-to-X chains, RFNBO rules, results
-  market/
+  market/market/
     fuel/                 fuel prices, fuel contracts, variable O&M
     rules/                market design and clearing by rule: auction, simulation, market sheet
     companies/            company rules, project_finance/, market_ledger/
     reserves/             reserve products and regions
     capacity/             capacity market
     contracts/            market_contracts/ (PPA), market_tariffs/, their rules
-  policy/
+  market/policy/
     carbon/               carbon_pricing/, emissions/ (pollutant limits and report), carbon price of the market simulation
     limits/               annual_budgets/, period budgets, limits by investment period, output cap and floor
     support/              certificates, instruments, market_policies/ (policy sets), policy_choice/
     constraints/          user constraints and the constraint language; control_panel/
-  structure/              how the problem is solved
+  market/structure/       how the problem is solved
     horizon/              stochastic/ and, on the screen, window, multi-year, rolling
     stages/               chain/ (LT, PASA, MT, ST) and the stages of the market simulation: market_clock/, market_dispatch/,
                           market_pasa/, market_optimise/, market_baseline/, market_price_outlook/, market_game/
@@ -127,11 +129,11 @@ backend/
     scenarios/            scenarios and the run settings they store
     engine/               build, solve, read: all that is left of backend/pypsa, and engines/ (the registry)
     queue/                queue, progress/, options/ (solver options, reference of run options)
-  results/
+  results/results/
     history/              stored runs
     analytics/            stored_run/, statistics/, kpis/, assets/, pivot/, comparison/, analysis/
     reporting/            reports
-  analysis/               needs a finished run
+  results/analysis/       needs a finished run
     reliability/          LOLE and EUE, outage Monte Carlo, ELCC, convergence, correlated sampling
     prices/               price formation, LMP decomposition
     company/              owner views, statement, asset swap, storage business case
@@ -176,7 +178,7 @@ The area register in `mcp/catalogue.py` can then follow the same parts; its orde
 
 ### Tests
 
-`backend/tests/<part>/test_*.py`, one level only, placed by what the test checks. Helpers (`_*.py`), `conftest.py` and `fixtures/` stay in
+`backend/tests/<part>/test_*.py`, with the folder of the menu above the part as in `backend/`, placed by what the test checks. Helpers (`_*.py`), `conftest.py` and `fixtures/` stay in
 `backend/tests/`. File names do not change. Screen tests stay beside the file they test.
 
 ### New files the move needs
@@ -353,9 +355,9 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 
 | Part | Registers (in its `hooks.py`) | Where |
 |---|---|---|
-| Generation | `generator`, `ccgt`, `ocgt`, `cofiring_simple`, `cofiring_network`, `hydro_cascade` | `backend/generation/plants/catalog.py`, results in `results.py` |
-| Storage | `bess`, `pumped_hydro` | `backend/storage/plants/bess.py`, `pumped_hydro.py`, `results.py` |
-| Demand | `p2x` | `backend/demand/p2x/plant_type.py`, `plant_results.py` |
+| Generation | `generator`, `ccgt`, `ocgt`, `cofiring_simple`, `cofiring_network`, `hydro_cascade` | `backend/component/generation/plants/catalog.py`, results in `results.py` |
+| Storage | `bess`, `pumped_hydro` | `backend/component/storage/plants/bess.py`, `pumped_hydro.py`, `results.py` |
+| Demand | `p2x` | `backend/component/demand/p2x/plant_type.py`, `plant_results.py` |
 
 - **The register** is `app/composites/types.py`. A `PlantType` states its fields, its build function, what to do on an edit, the time series and sheets of its own, its note on detach and its results.
   A type of the same id twice is an error. Without any part the builder still imports, lists no type, and still shows and deletes the plants of a model.

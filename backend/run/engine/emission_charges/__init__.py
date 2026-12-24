@@ -7,7 +7,7 @@
 * :mod:`.price`      - the carbon price of a run: a scalar, or a year -> price schedule;
 * :mod:`.term`       - price x emissions as one declared objective term, and the cost read back from it. PyPSA has no native carbon price.
 
-The settings, limits, reports and routes stand in ``carbon_pricing`` and ``emissions`` of ``backend/policy/carbon``.
+The settings, limits, reports and routes stand in ``carbon_pricing`` and ``emissions`` of ``backend/market/policy/carbon``.
 """
 from __future__ import annotations
 

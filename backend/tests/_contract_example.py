@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.market.companies import market_ledger
+from backend.market.market.companies import market_ledger
 from backend.app.exchange import Row, Tables, run_part
 
 CLOCK = ("00:00", "06:00", "12:00", "18:00")

@@ -1,1 +1,1 @@
-"""Market simulation: actors decide (mago), PyPSA dispatches, Ragnarok keeps the clock, the state and the ledger."""
+"""Market menu: prices and companies, policy, and how the problem is solved."""

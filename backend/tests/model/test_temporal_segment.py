@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from backend.app.main import app
 from backend.app.session import session_store
 from backend.model.time.temporal_cluster import temporal_cluster
-from backend.model.files.pypsa_io import pypsa_io
+from backend.file.files.pypsa_io import pypsa_io
 
 pytest.importorskip("tsam")
 client = TestClient(app)

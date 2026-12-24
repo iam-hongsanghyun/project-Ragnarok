@@ -1034,7 +1034,7 @@ def _projected(example_id: str, tmp_path: Path, kind: str) -> dict:
     than reimplementing the maths the assertions are meant to check.
     """
     from backend.app.session import model_store, session_store
-    from backend.demand.forecast import routes as demand_forecast_routes
+    from backend.component.demand.forecast import routes as demand_forecast_routes
 
     session_id = f"m13_{kind}"
     original = session_store.SESSION_DIR
@@ -1512,7 +1512,7 @@ def test_module_16_baseline_pathway_without_policy(tmp_path: Path) -> None:
 
 def test_module_16_period_views_mask_inactive_assets_and_weight_money(tmp_path: Path) -> None:
     """Steps 5-6: the period selector. Energy is summed, money is x the period's objective weight."""
-    from backend.results.analytics.kpis import kpis as kpi_strip
+    from backend.results.results.analytics.kpis import kpis as kpi_strip
     from backend.run.engine.results import run_pypsa
     from backend.run.engine.results.derive_outputs import derive_results_from_outputs
 
@@ -1690,7 +1690,7 @@ def test_module_16_only_ratios_of_objective_weights_matter(tmp_path: Path) -> No
 
 def test_module_16_kpi_strip_strings_the_lessons_quote(tmp_path: Path) -> None:
     """What the KPI strip prints for each run the module has the learner make (whole run and per period)."""
-    from backend.results.analytics.kpis import kpis as kpi_strip
+    from backend.results.results.analytics.kpis import kpis as kpi_strip
     from backend.run.engine.results import run_pypsa
     from backend.run.engine.results.derive_outputs import derive_results_from_outputs
 
@@ -1976,7 +1976,7 @@ def test_module_17_three_answers_to_what_is_a_battery_worth(tmp_path: Path) -> N
 
 def test_module_17_kpi_strip_strings_the_lessons_quote(tmp_path: Path) -> None:
     """What the KPI strip prints for the runs the module has the learner make."""
-    from backend.results.analytics.kpis import kpis as kpi_strip
+    from backend.results.results.analytics.kpis import kpis as kpi_strip
     from backend.run.engine.results import run_pypsa
 
     def strip(example: str = "training_m17", options: dict | None = None, **battery: object) -> dict:
@@ -2141,7 +2141,7 @@ def _m18_run(matching: str = "none", product: str = "H2", example_id: str = "tra
 
 def _m18(matching: str = "none", product: str = "H2", example_id: str = "training_m18") -> tuple[dict, dict, dict]:
     """(model, result, P2X results) - the P2X results only when the model has a chain."""
-    from backend.demand.p2x import results as p2x_results
+    from backend.component.demand.p2x import results as p2x_results
 
     model_s, res_s = _m18_run(matching, product, example_id)
     model, res = json.loads(model_s), json.loads(res_s)
@@ -2162,14 +2162,14 @@ def _series(res: dict, sheet: str, name: str) -> list[float]:
 
 
 def _kpis(model: dict, res: dict) -> dict:
-    from backend.results.analytics.kpis import kpis as kpi_strip
+    from backend.results.results.analytics.kpis import kpis as kpi_strip
 
     return kpi_strip.compute_kpis(res, model["carriers"], set(), "$", list)
 
 
 def test_module_18_technology_data_is_what_the_electrolyser_is_built_from() -> None:
     """Step 2: the P2X tab's Technology parameters, and the Link the chain writes from them."""
-    from backend.demand.p2x import technologies as tech
+    from backend.component.demand.p2x import technologies as tech
 
     cat = tech.catalogue()
     aec = cat["technologies"]["electrolyser_aec"]["parameters"]
@@ -2471,7 +2471,7 @@ def _m19_off_hours_by_day(res: dict) -> list[int]:
 
 def test_module_19_vol_to_energy_share_comes_from_the_lhvs_in_the_data_file() -> None:
     """Steps 2 and 5: 30 vol% H2 is 11.43% of the energy; 30% of the energy is 58.7 vol%."""
-    from backend.generation.plants import cofiring as cf
+    from backend.component.generation.plants import cofiring as cf
     from backend.app.composites import technologies as tech
 
     cat = tech.catalogue()["constants"]
@@ -2648,7 +2648,7 @@ def test_module_19_commitment_min_load_and_times_stated_in_hours() -> None:
 
 def test_module_19_part_load_efficiency_is_a_piecewise_curve_on_the_link() -> None:
     """Step 8: 0.52 at minimum load (plant data, not in the file): no-load fuel 26.5 MW_th, 1.5915 MW_th per MW_el."""
-    from backend.generation.plants import partload as pl
+    from backend.component.generation.plants import partload as pl
 
     curve = pl.heat_rate_curve(200.0, 0.4, 0.58, 0.52)
     assert curve["fuelFullMw"] == pytest.approx(344.8276, abs=1e-4) and curve["fuelMinMw"] == pytest.approx(153.8462, abs=1e-4)
@@ -2748,7 +2748,7 @@ def test_module_19_kpi_strip_strings_the_lessons_quote() -> None:
 def test_module_19_kpi_renewable_share_counts_cofired_output_as_non_renewable() -> None:
     """The cofire turbine is a Link whose carrier (CCGT) has no co2_emissions; its 10,181 MWh is converted
     fuel, so the share is solar / (solar + CCGT + oil) = 3,710 / 15,075, not the 92.1 % it read before."""
-    from backend.results.analytics.kpis import kpis as kpi_strip
+    from backend.results.results.analytics.kpis import kpis as kpi_strip
 
     model, res, _ = _m19("warm")
     converted = kpi_strip._converted_carriers(model)

@@ -808,7 +808,7 @@ def unresolved_carrier_constraints(constraints: list[dict[str, Any]], gen_carrie
 def parse_constraint_dsl(text: str) -> list[dict[str, Any]]:
     """Port of ``parseConstraintDsl``: per-line ``{lineNo, raw, spec | error}``.
 
-    Uses the solver's own parser (``backend.policy.constraints.constraint_dsl``), so the
+    Uses the solver's own parser (``backend.market.policy.constraints.constraint_dsl``), so the
     text the browser would accept is exactly the text the solver accepts.
     """
     DslParseError = use("constraints.DslParseError")

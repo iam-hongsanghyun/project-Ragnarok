@@ -9,7 +9,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.outages import maintenance as mt
-from backend.structure.stages.chain import settings as chain_settings
+from backend.market.structure.stages.chain import settings as chain_settings
 from backend.app.outages import maintenance_schedule as ms
 from backend.app.outages import pasa
 from backend.run.engine.network import build_network

@@ -7,12 +7,12 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from backend.structure.stages.chain import report
-from backend.results.history import run_store
-from backend.structure.stages.chain import settings
-from backend.tests.structure.test_chain_adequacy import LOOP, _units
-from backend.tests.structure.test_chain_paths import _model
-from backend.tests.structure.test_chain_run import STEP4, _chain, _work, store  # noqa: F401
+from backend.market.structure.stages.chain import report
+from backend.results.results.history import run_store
+from backend.market.structure.stages.chain import settings
+from backend.tests.market.structure.test_chain_adequacy import LOOP, _units
+from backend.tests.market.structure.test_chain_paths import _model
+from backend.tests.market.structure.test_chain_run import STEP4, _chain, _work, store  # noqa: F401
 from backend.tests.app.test_retirement_capacity_market import _run
 
 Y = 200 / 8760

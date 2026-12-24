@@ -2,43 +2,43 @@ id	writer	reader	what	where	arrives	adds_up	doors	edges
 demand-01	demand/forecast	run/engine	loads-p_set (growth)	backend/run/engine/network/__init__.py:236	yes	yes	yes	yes
 demand-02	demand/forecast	run/engine	snapshots.snapshot and weights (growth)	backend/run/engine/network/__init__.py:164	yes	no: the energy of the run is added up in demand-01	no: route and tool are checked for the same action in another row	yes
 demand-03	demand/forecast	run/scenarios	snapshots.snapshot -> run window	backend/run/scenarios/run_settings.py:346	yes	yes	no: the window is set by one tool	yes
-demand-04	demand/forecast	results/analytics	loads-p_set -> summary 'Peak demand' -> loadFactor	backend/results/analytics/kpis/kpis.py:107	yes	no: a ratio	no: route and tool are checked for the same action in another row	no: it has no limit of its own
-demand-05	model	demand/forecast	loads.p_set (a load with one value)	backend/demand/forecast/routes.py:152	yes	no: one value	no: route and tool are checked for the same action in another row	no: it has no limit of its own
-demand-06	demand/forecast	demand/flexible	snapshots.snapshot -> RAGNAROK_FlexDemand.end	backend/demand/flexible/flex_network.py:154	yes	no: a date or a limit, no amount to add up	no: route and tool are checked for the same action in another row	no: it has no limit of its own
-demand-07	demand/forecast	demand/flexible	loads-p_set peak -> links.p_nom of drlink_*	backend/demand/flexible/shift.py:46	yes	no: a date or a limit, no amount to add up	no: route and tool are checked for the same action in another row	no: it has no limit of its own
-demand-08	demand/forecast	demand/ev	snapshots.snapshot -> storage_units-inflow	backend/demand/forecast/routes.py:152	yes	yes	no: route and tool are checked for the same action in another row	yes
+demand-04	demand/forecast	results/analytics	loads-p_set -> summary 'Peak demand' -> loadFactor	backend/results/results/analytics/kpis/kpis.py:107	yes	no: a ratio	no: route and tool are checked for the same action in another row	no: it has no limit of its own
+demand-05	model	demand/forecast	loads.p_set (a load with one value)	backend/component/demand/forecast/routes.py:152	yes	no: one value	no: route and tool are checked for the same action in another row	no: it has no limit of its own
+demand-06	demand/forecast	demand/flexible	snapshots.snapshot -> RAGNAROK_FlexDemand.end	backend/component/demand/flexible/flex_network.py:154	yes	no: a date or a limit, no amount to add up	no: route and tool are checked for the same action in another row	no: it has no limit of its own
+demand-07	demand/forecast	demand/flexible	loads-p_set peak -> links.p_nom of drlink_*	backend/component/demand/flexible/shift.py:46	yes	no: a date or a limit, no amount to add up	no: route and tool are checked for the same action in another row	no: it has no limit of its own
+demand-08	demand/forecast	demand/ev	snapshots.snapshot -> storage_units-inflow	backend/component/demand/forecast/routes.py:152	yes	yes	no: route and tool are checked for the same action in another row	yes
 demand-09	demand/forecast	run/engine	loads-p_set peak -> generators.p_nom of load shedding	backend/run/engine/network/load_shedding.py:35	yes	yes	yes	yes
 demand-10	demand/forecast	run/engine	loads-p_set (drivers)	backend/run/engine/network/__init__.py:236	yes	yes	yes	yes
 demand-11	demand/forecast	run/engine	snapshots weights (drivers)	backend/run/engine/network/__init__.py:166	yes	no: the same fault would show twice	no: route and tool are checked for the same action in another row	no: it has no limit of its own
-demand-12	demand/p2x	demand/forecast	loads.p_set of a flat offtake, loads-p_set of a shaped one (growth)	backend/demand/forecast/routes.py:152	yes	no: compares two means	no: route and tool are checked for the same action in another row	no: it has no limit of its own
-demand-13	demand/p2x	demand/forecast	loads-p_set of a shaped offtake (drivers)	backend/demand/forecast/drivers.py:115	yes	yes	no: route and tool are checked for the same action in another row	no: it has no limit of its own
-demand-14	demand/p2x	demand/ev	loads-p_set of a shaped offtake (reshape)	backend/demand/ev/ev_movement.py:79	yes	yes	no: route and tool are checked for the same action in another row	no: it has no limit of its own
+demand-12	demand/p2x	demand/forecast	loads.p_set of a flat offtake, loads-p_set of a shaped one (growth)	backend/component/demand/forecast/routes.py:152	yes	no: compares two means	no: route and tool are checked for the same action in another row	no: it has no limit of its own
+demand-13	demand/p2x	demand/forecast	loads-p_set of a shaped offtake (drivers)	backend/component/demand/forecast/drivers.py:115	yes	yes	no: route and tool are checked for the same action in another row	no: it has no limit of its own
+demand-14	demand/p2x	demand/ev	loads-p_set of a shaped offtake (reshape)	backend/component/demand/ev/ev_movement.py:79	yes	yes	no: route and tool are checked for the same action in another row	no: it has no limit of its own
 demand-15	demand/ev	run/engine	loads-p_set (reshape)	backend/run/engine/network/__init__.py:236	yes	yes	yes	yes
 demand-16	demand/flexible	run/engine	buses, links, stores, loads.bus (dr_* rows)	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
-demand-17	run/queue	demand/flexible	option demandResponseConfig without rows	backend/demand/flexible/hooks.py:38	yes	yes	no: one way to write it	yes
+demand-17	run/queue	demand/flexible	option demandResponseConfig without rows	backend/component/demand/flexible/hooks.py:38	yes	yes	no: one way to write it	yes
 demand-18	demand/flexible	run/engine	generators (load_shedding_elastic_*)	backend/run/engine/network/__init__.py:211	yes	yes	no: route and tool are checked for the same action in another row	yes
-demand-19	demand/flexible	run/engine	RAGNAROK_FlexDemand (serve, reduce) -> build_step and constraints	backend/demand/flexible/hooks.py:110	yes	yes	yes	yes
+demand-19	demand/flexible	run/engine	RAGNAROK_FlexDemand (serve, reduce) -> build_step and constraints	backend/component/demand/flexible/hooks.py:110	yes	yes	yes	yes
 demand-20	demand/flexible	run/engine	objective_terms 'Moving demand in time' -> costBreakdown	backend/run/engine/results/__init__.py:1138	yes	yes	no: route and tool are checked for the same action in another row	no: it has no limit of its own
-demand-21	demand/flexible (demand response)	demand/flexible (resources)	links drlink_* of a load that a shift names	backend/demand/flexible/flex_network.py:424	yes	no: a refusal, nothing to add up	no: route and tool are checked for the same action in another row	no: it has no limit of its own
+demand-21	demand/flexible (demand response)	demand/flexible (resources)	links drlink_* of a load that a shift names	backend/component/demand/flexible/flex_network.py:424	yes	no: a refusal, nothing to add up	no: route and tool are checked for the same action in another row	no: it has no limit of its own
 demand-22	demand/flexible	model/check	RAGNAROK_FlexDemand.load	backend/model/check/checks.py:208	yes	no: a refusal, nothing to add up	no: one way to write it	yes
-demand-23	demand/flexible	market/reserves	RAGNAROK_FlexDemand -> reserveProviders	backend/market/reserves/reserves.py:850	yes	yes	no: one way to write it	yes
-demand-24	run/engine	demand/flexible	option rollingConfig: energy done in the windows before	backend/demand/flexible/hooks.py:98	yes	yes	no: one way to write it	yes
-demand-25	demand/flexible	market/rules	links drlink_* -> auction	backend/market/rules/auction.py:409	yes	yes	no: one way to write it	no: it has no limit of its own
-demand-26	run/queue	demand/flexible	option marketSimConfig -> guard of RAGNAROK_FlexDemand	backend/demand/flexible/hooks.py:74	yes	no: a refusal, nothing to add up	no: one way to write it	no: it has no limit of its own
-demand-27	run/queue	demand/flexible	option flexDemandFixed	backend/demand/flexible/hooks.py:136	yes	yes	no: one way to write it	no: it has no limit of its own
-demand-28	run/engine	demand/flexible (value)	buses-marginal_price of a stored run	backend/demand/flexible/flexibility.py:79	yes	yes	yes	no: it has no limit of its own
-demand-29	run/engine	demand/flexible (value)	costBreakdown of two stored runs	backend/demand/flexible/flexibility.py:235	yes	no: one difference	no: route and tool are checked for the same action in another row	no: it has no limit of its own
+demand-23	demand/flexible	market/reserves	RAGNAROK_FlexDemand -> reserveProviders	backend/market/market/reserves/reserves.py:850	yes	yes	no: one way to write it	yes
+demand-24	run/engine	demand/flexible	option rollingConfig: energy done in the windows before	backend/component/demand/flexible/hooks.py:98	yes	yes	no: one way to write it	yes
+demand-25	demand/flexible	market/rules	links drlink_* -> auction	backend/market/market/rules/auction.py:409	yes	yes	no: one way to write it	no: it has no limit of its own
+demand-26	run/queue	demand/flexible	option marketSimConfig -> guard of RAGNAROK_FlexDemand	backend/component/demand/flexible/hooks.py:74	yes	no: a refusal, nothing to add up	no: one way to write it	no: it has no limit of its own
+demand-27	run/queue	demand/flexible	option flexDemandFixed	backend/component/demand/flexible/hooks.py:136	yes	yes	no: one way to write it	no: it has no limit of its own
+demand-28	run/engine	demand/flexible (value)	buses-marginal_price of a stored run	backend/component/demand/flexible/flexibility.py:79	yes	yes	yes	no: it has no limit of its own
+demand-29	run/engine	demand/flexible (value)	costBreakdown of two stored runs	backend/component/demand/flexible/flexibility.py:235	yes	no: one difference	no: route and tool are checked for the same action in another row	no: it has no limit of its own
 demand-30	demand/ev	run/engine	storage_units and its p_min_pu, p_max_pu, inflow (ev_*)	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
 demand-31	demand/ev	run/engine	storage_units.p_nom -> summary 'Storage capacity'	backend/run/engine/results/__init__.py:961	yes	no: one unit	no: route and tool are checked for the same action in another row	no: it has no limit of its own
 demand-32	demand/ev (apply)	demand/ev (defaults)	app state ui:ev-fleet:config	backend/mcp/tools/demand/ev_fleet.py:32	yes	no: settings	no: one way to write it	yes
 demand-33	demand/p2x	run/engine	links, loads, buses of a chain	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
 demand-34	demand/p2x	run/engine	buses.carrier of the hydrogen bus -> electricity scope of the results	backend/run/engine/results/__init__.py:932	yes	yes	no: route and tool are checked for the same action in another row	no: it has no limit of its own
 demand-35	demand/p2x	app/session	fragment loads-p_set of a shaped offtake	backend/app/session/fragment_merge.py:151	yes	yes	no: route and tool are checked for the same action in another row	yes
-demand-36	demand/p2x (chain)	demand/p2x (results)	RAGNAROK_P2X and the run's prices -> LCOH	backend/demand/p2x/results.py:292	yes	yes	yes	no: it has no limit of its own
-demand-37	demand/p2x	app/composites	p2x_results -> results of plants	backend/demand/p2x/plant_results.py:21	yes	no: added up in demand-36	yes	no: it has no limit of its own
-demand-38	app/composites	demand/p2x	spec of a p2x plant -> chain	backend/demand/p2x/plant_type.py:38	yes	no: rows, compared one by one	yes	no: it has no limit of its own
-demand-39	demand/p2x	run/queue	app state ragnarok:p2x:rfnbo -> option rfnboConfig	backend/demand/p2x/config_store.py:86	yes	no: settings	yes	yes
-demand-40	demand/p2x	run/engine	RAGNAROK_P2X designatedGenerators -> matching constraint	backend/demand/p2x/rfnbo.py:206	yes	yes	no: route and tool are checked for the same action in another row	no: it has no limit of its own
-demand-41	demand/ev, demand/flexible, demand/p2x	model/files	all sheets and the app state -> project file -> run	backend/model/files/project_file/routes.py:84	yes	yes	yes	no: it has no limit of its own
-demand-42	model	results/history	loads and loads-p_set -> totalDemandMwh	backend/results/history/run_store.py:155	yes	yes	no: one way to write it	no: it has no limit of its own
+demand-36	demand/p2x (chain)	demand/p2x (results)	RAGNAROK_P2X and the run's prices -> LCOH	backend/component/demand/p2x/results.py:292	yes	yes	yes	no: it has no limit of its own
+demand-37	demand/p2x	app/composites	p2x_results -> results of plants	backend/component/demand/p2x/plant_results.py:21	yes	no: added up in demand-36	yes	no: it has no limit of its own
+demand-38	app/composites	demand/p2x	spec of a p2x plant -> chain	backend/component/demand/p2x/plant_type.py:38	yes	no: rows, compared one by one	yes	no: it has no limit of its own
+demand-39	demand/p2x	run/queue	app state ragnarok:p2x:rfnbo -> option rfnboConfig	backend/component/demand/p2x/config_store.py:86	yes	no: settings	yes	yes
+demand-40	demand/p2x	run/engine	RAGNAROK_P2X designatedGenerators -> matching constraint	backend/component/demand/p2x/rfnbo.py:206	yes	yes	no: route and tool are checked for the same action in another row	no: it has no limit of its own
+demand-41	demand/ev, demand/flexible, demand/p2x	file/files	all sheets and the app state -> project file -> run	backend/file/files/project_file/routes.py:84	yes	yes	yes	no: it has no limit of its own
+demand-42	model	results/history	loads and loads-p_set -> totalDemandMwh	backend/results/results/history/run_store.py:155	yes	yes	no: one way to write it	no: it has no limit of its own
 demand-43	demand/forecast	model/check	loads-p_set and snapshots weights -> energyMWh	backend/model/check/checks.py:87	yes	yes	no: one way to write it	no: it has no limit of its own

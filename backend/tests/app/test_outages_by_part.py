@@ -23,11 +23,11 @@ from backend.app.outages import (
 )
 from backend.app.outages.outage_rates import PartialOutages
 from backend.app.session import model_store
+from backend.market.structure.stages.chain import adequacy_loop, settings
 from backend.paths import BACKEND_DIR, PART_FOLDERS
-from backend.structure.stages.chain import adequacy_loop, settings
 from backend.tests import _import_graph as graph
 from backend.tests import _outages_case as case
-from backend.tests.structure.test_chain_run import store  # noqa: F401 - a fixture
+from backend.tests.market.structure.test_chain_run import store  # noqa: F401 - a fixture
 
 client = TestClient(app)
 OWN = {
@@ -87,7 +87,7 @@ def test_the_same_seed_gives_the_same_draw_in_the_chain_in_pasa_and_in_a_study()
 
 def test_the_studies_ask_for_the_draw_of_the_chain(monkeypatch: pytest.MonkeyPatch) -> None:
     """Through a run: the names, the units of a row, the clock for a snapshot weight of 3 h, and sample numbers that run on over the batches."""
-    from backend.analysis.reliability import convergence, elcc, outage_mc
+    from backend.results.analysis.reliability import convergence, elcc, outage_mc
     from backend.run.engine.results import run_pypsa
 
     seen: list[np.ndarray] = []
@@ -129,7 +129,7 @@ def test_a_step_is_as_long_as_the_clock_says() -> None:
 
 
 def test_the_one_calculation_imports_no_part() -> None:
-    others = tuple(f"backend.{p}" for p in PART_FOLDERS if p not in ("app", "run"))
+    others = tuple(f"backend.{p.replace('/', '.')}" for p in PART_FOLDERS if p not in ("app", "run"))
     found = []
     for path in sorted((BACKEND_DIR / "app" / "outages").glob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))

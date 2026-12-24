@@ -19,17 +19,17 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from backend.app.session import model_store
-from backend.results.history import run_store
-from backend.structure.stages.chain import figures, report
+from backend.results.results.history import run_store
+from backend.market.structure.stages.chain import figures, report
 from backend.app.outages import units as chain_outages
 from backend.app.main import app
 from backend.app.outages import samples as outages
-from backend.structure.stages.chain import settings
+from backend.market.structure.stages.chain import settings
 from backend.run.engine.results import run_pypsa
 from backend.tests._plants_fixtures import add_plant
-from backend.tests.structure.test_chain_paths import SCENARIO, _cost, _energy, _model
-from backend.tests.structure.test_chain_report import _solve_again
-from backend.tests.structure.test_chain_run import BASE, STEP4, _work, store  # noqa: F401 - store is a fixture
+from backend.tests.market.structure.test_chain_paths import SCENARIO, _cost, _energy, _model
+from backend.tests.market.structure.test_chain_report import _solve_again
+from backend.tests.market.structure.test_chain_run import BASE, STEP4, _work, store  # noqa: F401 - store is a fixture
 
 client = TestClient(app)
 YEAR = pd.date_range("2030-01-01", periods=8760, freq="h")

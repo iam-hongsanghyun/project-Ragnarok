@@ -156,7 +156,7 @@ def test_d20_build_components_snaps_no_placeholder_and_keeps_v_ang_min() -> None
 
 def test_d20_netcdf_export_is_one_to_one() -> None:
     """The export builds with build_components: the costs and the e_sum caps are the workbook's own."""
-    from backend.model.files.pypsa_io.network_files import _model_payload_to_network
+    from backend.file.files.pypsa_io.network_files import _model_payload_to_network
     from backend.app.session.payloads import RunPayload
 
     model = _gen_model(capital_cost=1000.0)
@@ -170,7 +170,7 @@ def test_d20_netcdf_export_is_one_to_one() -> None:
 
 def test_d17_an_imported_extendable_pypsa_network_resolves_to_the_same_objective(tmp_path: Path) -> None:
     """A PyPSA file's capital_cost is already per horizon; the session must not annuitise it a second time."""
-    from backend.model.files.pypsa_io.network_files import _read_network_file
+    from backend.file.files.pypsa_io.network_files import _read_network_file
     from backend.app.main import _network_to_model_json
 
     n = pypsa.Network()
@@ -431,7 +431,7 @@ def test_save_model_stamps_native_models_and_migrates_only_a_declared_old_workbo
 
 
 def test_a_project_workbook_round_trip_keeps_the_schema_stamp() -> None:
-    from backend.model.files.project_file import workbook as project_workbook
+    from backend.file.files.project_file import workbook as project_workbook
 
     model = cb.stamp({"generators": [{"name": "g", "overnight_cost": 1.0, "discount_rate": 0.05}]})
     data = project_workbook.bundle_to_workbook({"model": model, "scenario": {}, "options": {}, "result": {}})
@@ -532,7 +532,7 @@ def test_a_stamped_run_is_not_migrated_and_a_new_run_is_stamped(tmp_path: Path, 
     n, notes = build_stored_network(model, SCENARIO, {"buildVersion": 2})
     assert float(n.generators.at["w", "capital_cost"]) == 3000.0
 
-    from backend.results.history import run_store
+    from backend.results.results.history import run_store
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
     meta = run_store.store_run(_gen_model(), SCENARIO, {}, {"summary": []})
@@ -583,7 +583,7 @@ def test_plant_fom_cost_is_written_per_year_whatever_the_snapshots() -> None:
 
 def test_p2x_and_plant_results_read_pypsas_fom_unscaled() -> None:
     """The rebuilt network holds fom_cost for the run already: it is not scaled a second time."""
-    from backend.demand.p2x.results import _Run
+    from backend.component.demand.p2x.results import _Run
 
     net = pypsa.Network()
     net.set_snapshots(pd.date_range("2030-01-01", periods=24, freq="h"))
@@ -603,7 +603,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     from backend.app import main
     from backend.app.session import session_store
-    from backend.results.history import run_store
+    from backend.results.results.history import run_store
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
@@ -612,7 +612,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 
 def test_import_project_load_migrates_an_old_project_at_its_own_rate(client) -> None:
-    from backend.model.files.project_file import workbook as project_workbook
+    from backend.file.files.project_file import workbook as project_workbook
 
     old_model = _legacy_model()
     old_model["snapshots"] = [{"snapshot": "2030-01-01T00:00:00"}]
@@ -629,7 +629,7 @@ def test_import_project_load_migrates_an_old_project_at_its_own_rate(client) -> 
 
 
 def test_promoting_an_old_stored_run_migrates_it_at_the_runs_discount_rate(client) -> None:
-    from backend.results.history import run_store
+    from backend.results.results.history import run_store
 
     model = {"buses": [{"name": "b"}], "generators": [{"name": "g", "bus": "b", "p_nom_extendable": True, "capital_cost": 42.0}]}
     meta = run_store.store_run(model, {"discountRate": 0.06}, {}, {"summary": []}, origin="xlsx_import")

@@ -1,7 +1,7 @@
 """The settings of a stochastic run (``options.stochasticConfig``): scenarios with a probability and their overrides.
 
 The engine reads them, because they decide the shape of the problem. What it does with the scenarios (the overrides, the results of each) is in
-:mod:`backend.structure.horizon.stochastic`.
+:mod:`backend.market.structure.horizon.stochastic`.
 """
 from __future__ import annotations
 

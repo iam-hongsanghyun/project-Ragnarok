@@ -13,7 +13,7 @@ from typing import Any
 import httpx
 import pytest
 
-from backend.market import fuel as fc
+from backend.market.market import fuel as fc
 from backend.app.session import model_store
 from backend.app.main import app
 from backend.mcp import server
@@ -25,7 +25,7 @@ from backend.mcp.tools.app import composites as plants_tools
 from backend.mcp.tools.policy import annual_budgets as annual_budgets_tools
 from backend.mcp.tools.market import fuel_costs as fuel_costs_tools
 from backend.mcp.tools.results import results as results_tools
-from backend.tests.market.test_fuel_costs import STAMPS, _model
+from backend.tests.market.market.test_fuel_costs import STAMPS, _model
 
 SID = "test-mcp-module-tools"
 
@@ -33,7 +33,7 @@ SID = "test-mcp-module-tools"
 @pytest.fixture()
 def live(monkeypatch: pytest.MonkeyPatch, tmp_path: Any):
     """The MCP client wired to the in-process app, with a model loaded in session SID."""
-    from backend.demand.p2x import config_store
+    from backend.component.demand.p2x import config_store
 
     monkeypatch.setattr(config_store, "data_root", lambda: tmp_path)   # the stored RFNBO settings never touch the real data dir
     monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", "guided")

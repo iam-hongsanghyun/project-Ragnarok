@@ -13,14 +13,14 @@ from numpy.testing import assert_allclose
 
 from backend.app import main
 from backend.app.session import session_store
-from backend.results.history import run_store
+from backend.results.results.history import run_store
 from backend.app.composites import registry
-from backend.results.analytics.stored_run import stored_run
+from backend.results.results.analytics.stored_run import stored_run
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.app import composites as plants_tools
 from backend.run.engine.network import build_components
-from backend.model.files.pypsa_io.pypsa_io import export_network_bytes, network_from_csv_zip
+from backend.file.files.pypsa_io.pypsa_io import export_network_bytes, network_from_csv_zip
 from backend.run.engine.network.serialize import network_to_model
 from backend.run.engine.results import run_pypsa
 

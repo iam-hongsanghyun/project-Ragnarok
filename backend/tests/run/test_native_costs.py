@@ -5,7 +5,7 @@ import pandas as pd
 import pypsa
 import pytest
 
-from backend.model.files.pypsa_io.pypsa_io import model_from_network
+from backend.file.files.pypsa_io.pypsa_io import model_from_network
 from backend.run.engine.network import build_network
 from backend.run.engine.network.serialize import network_to_model
 from backend.run.engine.results.expansion import build_expansion_results

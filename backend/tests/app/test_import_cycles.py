@@ -58,15 +58,15 @@ def test_the_reader_sees_imports_in_functions_and_private_names(tmp_path):
 
 def test_the_reader_follows_the_list_of_folders(tmp_path):
     for path, text in {
-        'backend/app/session/store.py': 'from backend.storage.plants import cost\n',
-        'backend/storage/plants/cost.py': 'from ...run.engine.results.read import value\nfrom ...run.queue import queue\n',
+        'backend/app/session/store.py': 'from backend.component.storage.plants import cost\n',
+        'backend/component/storage/plants/cost.py': 'from ....run.engine.results.read import value\nfrom ....run.queue import queue\n',
         'backend/run/engine/results/read.py': 'from backend.app.session import store\nfrom ..rolling import _step\n',
         'backend/run/engine/rolling.py': 'from backend.mcp import server\n',
         'backend/run/queue/queue.py': 'from backend.elsewhere import x\n',
     }.items():
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / path).write_text(text, encoding='utf-8')
-    parts = LAYOUT._replace(top='backend', folders=('backend/app', 'backend/storage', 'backend/run'), engine='backend/run/engine')
+    parts = LAYOUT._replace(top='backend', folders=('backend/app', 'backend/component/storage', 'backend/run'), engine='backend/run/engine')
     assert parts.read == parts.folders  # the engine is inside a part: read once
     edges, private = graph.read(tmp_path, parts)
     assert set(edges) == {('app/session', 'storage/plants'), ('storage/plants', 'run/engine/results'), ('storage/plants', 'run/queue'),

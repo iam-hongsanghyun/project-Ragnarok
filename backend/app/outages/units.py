@@ -7,7 +7,7 @@
 * ``partial_outage_rate``, ``partial_outage_capacity_pu``, ``partial_outage_repair_hours``: a third state, partly out (:mod:`.outage_rates`). Blank = none.
 * ``outage_unit_mw`` (optional): size of one unit (MW) of a row that stands for several. They fail independently.
 
-The events are drawn in :mod:`backend.app.outages.samples`; :mod:`backend.structure.stages.chain.runner` solves ST once for each sample.
+The events are drawn in :mod:`backend.app.outages.samples`; :mod:`backend.market.structure.stages.chain.runner` solves ST once for each sample.
 """
 from __future__ import annotations
 

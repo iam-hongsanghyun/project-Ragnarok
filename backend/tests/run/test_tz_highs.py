@@ -27,7 +27,7 @@ needs_tz = pytest.mark.skipif(not tz_highs.is_installed(), reason=f"TZ-HiGHS not
 _SOLVE = """
 import json, sys
 from backend.run.engine.results import run_pypsa
-from backend.tests.network.test_sclopf import _three_bus_model
+from backend.tests.component.network.test_sclopf import _three_bus_model
 res = run_pypsa(_three_bus_model(), {"discountRate": 0.05}, json.loads(sys.argv[1]))
 import highspy
 print("RESULT " + json.dumps({

@@ -566,7 +566,7 @@ multiprocessing queue.
 | `meritOrder` | `build_merit_order` in `run/engine/results/market.py` |
 | `co2Shadow` | `build_co2_shadow` in `market.py` |
 | `emissionsBreakdown` | `build_emissions_breakdown` in `backend/run/engine/emission_charges/breakdown.py`, on PyPSA's `primary_energy` accounting (`primary_energy_emissions` in `backend/run/engine/emission_charges/accounting.py`): generators `sum(w * p / efficiency) * co2_emissions` (signed, investment-period `years` weight in a multi-period solve), plus non-cyclic StorageUnits/Stores `co2_emissions * (initial - final stock)`. `totalTco2` equals the left-hand side of a `primary_energy` GlobalConstraint. **Link and Process flows are deliberately not counted**: PyPSA does not count them, and the fuel-supply generator already carries the fuel's emissions, so emissions stay at the fuel generator. Per-owner emissions (`companyBreakdown`, `companyStatement`) allocate the same terms to owners (`unassignedEmissionsTonnes` = untagged remainder), so they sum to the total. |
-| `generatorEconomics` | `build_generator_economics` in `run/engine/results/market.py`: generators, storage units and **Processes** (`processes`: net port value at nodal prices, `marginal_cost * p`, capex of extendable ones). Revenue, supply/withdrawal and capacity factor are `n.statistics.revenue/supply/withdrawal/capacity_factor` per asset and investment period (`run/engine/results/stat_metrics.py`; money x period objective weight; inactive assets 0); `capturePrice` = revenue / supply (`market_value`); variable cost stays on the dense marginal cost (carbon adder, piecewise overlay). Company finance (`analysis/company/finance.py`) takes Process owners through the same `process_assets` rule |
+| `generatorEconomics` | `build_generator_economics` in `run/engine/results/market.py`: generators, storage units and **Processes** (`processes`: net port value at nodal prices, `marginal_cost * p`, capex of extendable ones). Revenue, supply/withdrawal and capacity factor are `n.statistics.revenue/supply/withdrawal/capacity_factor` per asset and investment period (`run/engine/results/stat_metrics.py`; money x period objective weight; inactive assets 0); `capturePrice` = revenue / supply (`market_value`); variable cost stays on the dense marginal cost (carbon adder, piecewise overlay). Company finance (`results/analysis/company/finance.py`) takes Process owners through the same `process_assets` rule |
 | `expansionResults` | `build_expansion_results` in `run/engine/results/expansion.py`: `capex_horizon` = `n.statistics.capex` over the modelled horizon, `capex_annual` = that / `n.nyears` (per year, the only conversion), plus `capex_expanded` / `capex_installed` (new vs sunk), `overnight_total`, `fom_total`, `capital_cost` = `c.capital_cost`; every field is read from PyPSA |
 | `pathway.summaries` | `_pathway_period_summaries` in `run/engine/results/summaries.py` |
 | `outputs` | `build_full_outputs(network)` in `run/engine/results/full_outputs.py` |
@@ -609,7 +609,7 @@ rather than the live editable model.
 ### 7.9 Run history
 
 History is stored on the server. Every successful solve is written to the run store
-(`backend/results/history/run_store.py`, one SQLite file per run) and listed by `GET /api/runs`. The
+(`backend/results/results/history/run_store.py`, one SQLite file per run) and listed by `GET /api/runs`. The
 GUI loads an entry's analytics on demand (`GET /api/runs/{name}/analytics`). It renames
 and deletes entries with `POST /api/runs/{name}/rename` and `DELETE /api/runs/{name}`.
 
@@ -629,7 +629,7 @@ ordinary `.xlsx` that PyPSA can import natively.
 
 **Export Result Workbook**
 
-The backend writes the result workbook of a stored run (`backend/results/history/export_jobs.py`).
+The backend writes the result workbook of a stored run (`backend/results/results/history/export_jobs.py`).
 
 **Export / Import CSV Folder**
 
@@ -656,7 +656,7 @@ Both formats require a backend round-trip because the browser has no native pars
 **Imported results are stored runs**
 
 Every result-bearing import (`POST /api/import/project/load`, `/api/import/result`,
-`/api/import/netcdf`, `/api/import/hdf5`) ends in `_store_bundle_as_run` (`results/history/import_results.py`): the
+`/api/import/netcdf`, `/api/import/hdf5`) ends in `_store_bundle_as_run` (`results/results/history/import_results.py`): the
 bundle's analytics are kept verbatim when it carries them, else derived from its outputs
 (`derive_results_from_outputs`, then `derive_imported_result`, then the raw outputs), and
 the run goes through `run_store.store_run`. Why a stored run and not a stateless "derive
@@ -749,9 +749,9 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
 * **Modules that send PyPSA what it lacks** (the carbon price and yearly budgets are not PyPSA features):
   * `backend/run/engine/emission_charges/`: `price × co2 / η × p` as a declared objective term (`extra_functionality`, run option
     `options.carbonPricing.enabled`); fuel cost is `n.statistics.opex`, carbon cost is the term at the solution.
-  * `backend/policy/limits/annual_budgets/`: yearly `e_sum` / GlobalConstraint budgets (`RAGNAROK_AnnualBudgets`) written as `annual × Σw / 8760`
+  * `backend/market/policy/limits/annual_budgets/`: yearly `e_sum` / GlobalConstraint budgets (`RAGNAROK_AnnualBudgets`) written as `annual × Σw / 8760`
     into the PyPSA column, visibly; Policy → Limits → Annual budgets.
-  * `backend/market/fuel/`: fuel price series (`RAGNAROK_FuelPrices`, `carriers.fuel_cost_thermal`) and VOM (`RAGNAROK_VariableOM`) written at run time as
+  * `backend/market/market/fuel/`: fuel price series (`RAGNAROK_FuelPrices`, `carriers.fuel_cost_thermal`) and VOM (`RAGNAROK_VariableOM`) written at run time as
     `generators_t.marginal_cost` / `links_t.marginal_cost` (`fuel / η + VOM`; a Link with a supplier carries `VOM × η`), run option `options.fuelCosts.enabled`;
     results `fuelCosts` (fuel / VOM / carbon split, ex-post LCOE); the importer and the merge step no longer write `marginal_cost`.
 * **Modules that send PyPSA what it counts in snapshots (steps 4 and 5)** (`docs/backend.md` §5.13). PyPSA weights costs, energy, `e_sum`, storage, maintenance, Link / Process delay,
@@ -790,7 +790,7 @@ The Constraints workspace tab exposes a text-based DSL. Before submission, the f
 compiles the DSL text into a `constraintSpecs` JSON array via `dslToSpecs()` in
 `src/policy/constraints/logic/dsl.ts`. The `constraintSpecs` array is sent inside
 `scenario.constraintSpecs` in the `RunPayload`. The backend applies them via
-`apply_constraint_specs()` in `backend/policy/constraints/constraint_dsl.py` inside
+`apply_constraint_specs()` in `backend/market/policy/constraints/constraint_dsl.py` inside
 `extra_functionality`. Older payloads that still contain raw DSL text in
 `scenario.customDsl` are accepted as a fallback; the backend prefers `constraintSpecs`
 when both are present.
@@ -957,23 +957,23 @@ in it. A function states its entry in the `menu.tsx` of its folder (name, hint, 
 [module.md](./module.md#1-the-menu-bar).
 
 **Where P2X sits.** P2X has no engine of its own. Its chain builder
-(`backend/demand/p2x/chains.py`, served by `demand/p2x/routes.py`) emits an ordinary workbook fragment
+(`backend/component/demand/p2x/chains.py`, served by `component/demand/p2x/routes.py`) emits an ordinary workbook fragment
 (buses, carriers, Links, `Process`es for the synthesis, ASU and CO2-capture steps, Stores, Loads and a `RAGNAROK_P2X` registry row) that goes through
 the same fragment merge as the Build conversions, so the core solve, run store and every analytics view
 see plain PyPSA components. RFNBO matching is one more `extra_functionality` fragment in the solve
-(`backend/demand/p2x/rfnbo.py`, enabled by `options.rfnboConfig`), and the P2X results
-(`backend/demand/p2x/results.py`) are a read of a stored run, like the report perspectives.
+(`backend/component/demand/p2x/rfnbo.py`, enabled by `options.rfnboConfig`), and the P2X results
+(`backend/component/demand/p2x/results.py`) are a read of a stored run, like the report perspectives.
 
 **Where plants sit.** The composite builder: Model / All composites shows every plant; Generation / Plants, Storage / Plants and Demand / Power-to-X show their own kinds (`app/composites/CompositesView.tsx`, `PlaceForm.tsx`, `CompositeTable.tsx`) is
 presentation over `/api/build/plant*` (`backend/app/composites/`; generation, storage and demand register their plant types with it). A plant is a group of ordinary
 components that share a `plant` column plus one `RAGNAROK_PLANTS` registry row; add, edit (re-derive) and delete all return one
 *change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`app/composites/logic/plants.ts`, one undoable edit) and the session
-applies identically, so MCP (`backend/mcp/tools/app/composites.py`) and the UI share the code. The P2X chain in the picker is built by `demand/p2x/chains.py`. The gas + H2
-blend-share limit is one more `extra_functionality` fragment (`backend/generation/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
+applies identically, so MCP (`backend/mcp/tools/app/composites.py`) and the UI share the code. The P2X chain in the picker is built by `component/demand/p2x/chains.py`. The gas + H2
+blend-share limit is one more `extra_functionality` fragment (`backend/component/generation/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
 the results (`app/composites/results.py`) are a read of a stored run grouped by plant id.
 
 **One calculation, many parts.** Composites, retirement, outages and expansion each have one calculation in `backend/app/<name>/` that knows no part. A part
-registers what is its own (its plant types, or which assets it holds) in a `hooks.py` of its own folder, for example `backend/storage/retirement/hooks.py`, and its screen shows only
+registers what is its own (its plant types, or which assets it holds) in a `hooks.py` of its own folder, for example `backend/component/storage/retirement/hooks.py`, and its screen shows only
 that. `app/retirement_view/` and `app/expansion_view/` list the assets by part for the screens and MCP, so the calculation itself needs no session.
 
 **Module ≠ plugin.** A plugin (§9) is a small extension — a panel, an importer, an

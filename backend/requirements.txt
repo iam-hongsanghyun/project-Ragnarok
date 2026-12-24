@@ -28,11 +28,11 @@ tables>=3.10  # PyPSA-native binary export (.h5)
 # keys (BYOK) are all handled in Python.
 httpx>=0.27          # upstream fetches (Overpass, GitHub, World Bank, …)
 shapely>=2.1         # point-in-polygon clipping + region geometry; siting splits areas between buses with it
-geopandas>=1.0       # siting reads GeoJSON, GeoPackage and shapefiles (backend/renewables/siting/potential.py)
+geopandas>=1.0       # siting reads GeoJSON, GeoPackage and shapefiles (backend/component/renewables/siting/potential.py)
 pyogrio>=0.10        # the file reader of geopandas; brings GDAL
-rasterio==1.5.2      # siting reads rasters (GeoTIFF, ASCII grid, NetCDF); everything else works without it. The pin is also in backend/renewables/siting/files.py
+rasterio==1.5.2      # siting reads rasters (GeoTIFF, ASCII grid, NetCDF); everything else works without it. The pin is also in backend/component/renewables/siting/files.py
 pyproj>=3.6          # coordinate systems of those files
-pint>=0.24  # units of the hydro cascade builder (backend/generation/plants/hydro.py)
+pint>=0.24  # units of the hydro cascade builder (backend/component/generation/plants/hydro.py)
 
 # MCP server (backend/mcp/server.py). Was undeclared, so a fresh install resolved
 # to mcp 2.x, where `mcp.server.fastmcp` was renamed to `mcp.server.mcpserver` —

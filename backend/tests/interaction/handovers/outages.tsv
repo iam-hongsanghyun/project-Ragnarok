@@ -1,34 +1,34 @@
 id	writer	reader	what	where	arrives	adds_up	doors	edges
 outages-01	app/outages	app/outages (units)	generators.forced_outage_rate, mean_time_to_repair, outage_unit_mw, partial_* -> unit table of the chain	backend/app/outages/units.py:52	yes	no: no parts	yes	yes
 outages-02	app/outages	app/outages (units)	links.forced_outage_rate; storage keeps its own part	backend/app/outages/units.py:52	yes	no: no parts	no: see 01	yes
-outages-03	app/outages	structure/stages/chain (runner)	rate -> average loss in MT and in outages = average	backend/structure/stages/chain/runner.py:480	yes	yes	no: see 01	yes
-outages-04	app/outages	structure/stages/chain (runner)	rate and seed -> RAGNAROK_OutageSamples of ST	backend/structure/stages/chain/runner.py:548	yes	yes	no: see 01	no: see 01
-outages-05	app/outages	structure/stages/chain (ranking)	rate and seed -> unserved energy that ranks the samples	backend/structure/stages/chain/ranking.py:85	yes	no: no parts	no: see 01	no: see 01
-outages-06	app/outages	structure/stages/chain (adequacy_loop)	rate and loleSeed -> LOLE of PASA	backend/structure/stages/chain/adequacy_loop.py:100	yes	yes	no: see 01	no: see 01
-outages-07	app/outages	analysis/reliability (outage_mc)	rate, unit size, partial -> outageMc	backend/analysis/reliability/outage_mc.py:336	yes	yes	yes	yes
-outages-08	app/outages	analysis/reliability (convergence)	rate, unit size, partial -> convergenceSampling	backend/analysis/reliability/convergence.py:392	yes	no: one figure	yes	yes
-outages-09	app/outages	analysis/reliability (elcc)	rate, unit size, partial -> elcc	backend/analysis/reliability/elcc.py:377	yes	no: one figure	yes	yes
-outages-10	analysis/climate_risk	analysis/reliability (outage_mc)	outageMcConfig.forRateUplift added to the rate	backend/analysis/reliability/outage_mc.py:344	yes	yes	no: set by the server	no: see 07
+outages-03	app/outages	structure/stages/chain (runner)	rate -> average loss in MT and in outages = average	backend/market/structure/stages/chain/runner.py:480	yes	yes	no: see 01	yes
+outages-04	app/outages	structure/stages/chain (runner)	rate and seed -> RAGNAROK_OutageSamples of ST	backend/market/structure/stages/chain/runner.py:548	yes	yes	no: see 01	no: see 01
+outages-05	app/outages	structure/stages/chain (ranking)	rate and seed -> unserved energy that ranks the samples	backend/market/structure/stages/chain/ranking.py:85	yes	no: no parts	no: see 01	no: see 01
+outages-06	app/outages	structure/stages/chain (adequacy_loop)	rate and loleSeed -> LOLE of PASA	backend/market/structure/stages/chain/adequacy_loop.py:100	yes	yes	no: see 01	no: see 01
+outages-07	app/outages	analysis/reliability (outage_mc)	rate, unit size, partial -> outageMc	backend/results/analysis/reliability/outage_mc.py:336	yes	yes	yes	yes
+outages-08	app/outages	analysis/reliability (convergence)	rate, unit size, partial -> convergenceSampling	backend/results/analysis/reliability/convergence.py:392	yes	no: one figure	yes	yes
+outages-09	app/outages	analysis/reliability (elcc)	rate, unit size, partial -> elcc	backend/results/analysis/reliability/elcc.py:377	yes	no: one figure	yes	yes
+outages-10	analysis/climate_risk	analysis/reliability (outage_mc)	outageMcConfig.forRateUplift added to the rate	backend/results/analysis/reliability/outage_mc.py:344	yes	yes	no: set by the server	no: see 07
 outages-11	app/outages	project file	outage columns, dates and chain settings	backend/app/outages/view.py:123	yes	no: no parts	yes	no: see 01
 outages-12	app/outages	run/engine/network	RAGNAROK_MaintenanceSchedule -> p_max_pu of the build	backend/run/engine/network/__init__.py:514	yes	yes	no: one door	yes
 outages-13	app/outages	run/engine (window)	dates in a run that starts later	backend/app/outages/maintenance_schedule.py:152	yes	no: see 12	no: see 12	no: see 12
 outages-14	app/outages	run/engine (pathway)	dates with a period	backend/app/outages/maintenance_schedule.py:160	yes	no: see 12	no: see 12	no: see 12
-outages-15	app/outages	analysis/reliability	dates -> outageMc, convergenceSampling, elcc, correlatedSampling	backend/analysis/reliability/adequacy.py:48	yes	no: see 12	yes	no: see 12
+outages-15	app/outages	analysis/reliability	dates -> outageMc, convergenceSampling, elcc, correlatedSampling	backend/results/analysis/reliability/adequacy.py:48	yes	no: see 12	yes	no: see 12
 outages-16	app/outages	app/outages (placement_study)	dates -> no second outage in the convergence study	backend/app/outages/placement_study.py:77	yes	no: a count of none	no: see 15	no: a count of none
-outages-17	run/engine (solver)	analysis/reliability	generators_t.maintenance -> the three outage studies	backend/analysis/reliability/adequacy.py:69	yes	no: see 15	no: see 15	no: see 15
-outages-18	run/engine (solver)	analysis/reliability (correlated_sampling)	generators_t.maintenance -> correlatedSampling	backend/analysis/reliability/correlated_sampling.py:262	yes	no: see 15	no: see 15	no: see 15
+outages-17	run/engine (solver)	analysis/reliability	generators_t.maintenance -> the three outage studies	backend/results/analysis/reliability/adequacy.py:69	yes	no: see 15	no: see 15	no: see 15
+outages-18	run/engine (solver)	analysis/reliability (correlated_sampling)	generators_t.maintenance -> correlatedSampling	backend/results/analysis/reliability/correlated_sampling.py:262	yes	no: see 15	no: see 15	no: see 15
 outages-19	app/outages	run/engine/network	dates switch maintainable off in the build	backend/app/outages/maintenance_schedule.py:247	yes	no: a switch	no: see 12	no: a switch
 outages-20	generation/outages	app/outages (maintenance)	generators.maintenance_* -> RAGNAROK_MaintenanceSchedule	backend/app/outages/maintenance.py:130	yes	no: one unit	no: see 21	yes
 outages-21	market/reserves	app/outages (maintenance)	reserveConfig with pasaReserve -> peak of the placement	backend/app/outages/maintenance.py:109	yes	yes	no: one route	yes
 outages-22	app/outages	app/outages (maintenance)	dates and RAGNAROK_MaintenanceRules -> days left for other units	backend/app/outages/maintenance.py:264	yes	no: a refusal	no: one route	yes
-outages-23	app/outages	structure/stages/chain (stages)	maintenance_* -> dates of the chain in MT and ST	backend/structure/stages/chain/stages.py:60	yes	no: one unit	no: one door	no: see 20
+outages-23	app/outages	structure/stages/chain (stages)	maintenance_* -> dates of the chain in MT and ST	backend/market/structure/stages/chain/stages.py:60	yes	no: one unit	no: one door	no: see 20
 outages-24	generation/outages	run/engine (rolling)	maintainable -> refused in windows; relax_maintenance	backend/run/engine/rolling.py:326	yes	no: a refusal	no: one door	no: a switch
 outages-25	structure/stages/chain	run/engine/network	RAGNAROK_OutageSamples + outageSample -> p_max_pu of the build	backend/run/engine/network/__init__.py:515	yes	yes	no: written by a chain	yes
-outages-26	structure/stages/chain	analysis/reliability	outageSample -> studies draw from the unit before it	backend/analysis/reliability/adequacy.py:65	yes	no: see 25	no: see 25	no: see 25
+outages-26	structure/stages/chain	analysis/reliability	outageSample -> studies draw from the unit before it	backend/results/analysis/reliability/adequacy.py:65	yes	no: see 25	no: see 25	no: see 25
 outages-27	structure/stages/chain	run/engine (day_ahead)	outageSample + dayAheadConfig.outages -> real time	backend/run/engine/day_ahead.py:241	yes	no: see 25	no: see 25	no: see 25
-outages-28	app/outages	structure/stages/chain (mt_update)	dates and samples -> plans made again	backend/structure/stages/chain/mt_update.py:114	no: base has no plan	no	no	no
-outages-29	app/outages	structure/stages/chain (pasa_network)	dates and rate by region	backend/structure/stages/chain/pasa_network.py:31	no: needs two regions	no	no	no
-outages-30	app/outages	structure/stages/chain (adequacy_loop)	rate -> credit of an extendable unit in LT	backend/structure/stages/chain/adequacy_loop.py:276	no: no extendable unit	no	no	no
+outages-28	app/outages	structure/stages/chain (mt_update)	dates and samples -> plans made again	backend/market/structure/stages/chain/mt_update.py:114	no: base has no plan	no	no	no
+outages-29	app/outages	structure/stages/chain (pasa_network)	dates and rate by region	backend/market/structure/stages/chain/pasa_network.py:31	no: needs two regions	no	no	no
+outages-30	app/outages	structure/stages/chain (adequacy_loop)	rate -> credit of an extendable unit in LT	backend/market/structure/stages/chain/adequacy_loop.py:276	no: no extendable unit	no	no	no
 outages-31	app/outages	app/retirement	outage_unit_mw -> size of a unit that retires	backend/app/retirement/units.py:108	no: topic retirement	no	no	no
-outages-32	app/outages	market/reserves	maintenance_pu -> reserve a unit can hold	backend/market/reserves/products.py:315	no: topic reserves	no	no	no
-outages-33	app/outages	structure/stages/market_*	dates, need and sample in the market simulation	backend/structure/stages/market_dispatch/supply.py:56	no: topic market	no	no	no
+outages-32	app/outages	market/reserves	maintenance_pu -> reserve a unit can hold	backend/market/market/reserves/products.py:315	no: topic reserves	no	no	no
+outages-33	app/outages	structure/stages/market_*	dates, need and sample in the market simulation	backend/market/structure/stages/market_dispatch/supply.py:56	no: topic market	no	no	no

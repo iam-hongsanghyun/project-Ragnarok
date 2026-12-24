@@ -21,7 +21,7 @@ from typing import Iterator, NamedTuple
 
 import pytest
 
-from backend.paths import PART_FOLDERS, REPO_ROOT
+from backend.paths import PART_FOLDERS, REPO_ROOT, without_menu_folder
 from backend.tests import _import_graph as graph
 from backend.tests._layout import LAYOUT
 
@@ -33,6 +33,10 @@ TOOLS = LAYOUT.tools
 SCREEN = LAYOUT.screen
 TESTS = "backend/tests"
 APP_TSX = f"{SCREEN}/App.tsx"
+
+#: Part -> its folder below ``backend/``, with the folder of the menu when it has one.
+FOLDER = {folder.rsplit("/", 1)[-1]: folder for folder in PART_FOLDERS}
+MENU_FOLDERS = {folder.split("/")[0] for folder in PART_FOLDERS if "/" in folder}
 
 #: Folders of a function of the screen that say what kind of code they hold; they are no sub-functions.
 KINDS = ("api", "cards", "sections", "logic", "__fixtures__")
@@ -90,7 +94,7 @@ def _names(cell: str) -> tuple[str, ...]:
 
 
 def _tree(section: str, top: str) -> Tree:
-    """The tree of a section: two spaces for a part, four for a function, six for a sub-function."""
+    """The tree of a section: two spaces for a part, four for a function, six for a sub-function. A part is named without the folder of its menu."""
     block = re.search(rf"```\n{top}/\n(.*?)```", section, re.S)
     assert block, f"{MAP_NAME}: the tree that starts with '{top}/' is gone"
     tree: Tree = {}
@@ -101,7 +105,8 @@ def _tree(section: str, top: str) -> Tree:
             f"{MAP_NAME}: cannot read the tree line {line!r}"
         name = name.strip("/")
         if indent == 2:
-            part, function = name, ""
+            part, function = name.rsplit("/", 1)[-1], ""
+            assert name == (FOLDER.get(part, part) if top == APP else part), f"{MAP_NAME}: '{name}' of {top}/ is not the folder of PART_FOLDERS"
             assert part not in tree, f"{MAP_NAME}: '{part}' stands twice in the tree of {top}/"
             tree[part] = {}
         elif indent == 4:
@@ -157,7 +162,9 @@ def _words(name: str) -> list[str]:
 
 
 def _place(root: str, *names: str) -> str:
-    return f"{root}/{names[0]}/{names[-1]}.py" if root == TOOLS else f"{root}/{'/'.join(names)}/"
+    if root == TOOLS:
+        return f"{root}/{names[0]}/{names[-1]}.py"
+    return f"{root}/{'/'.join((FOLDER.get(names[0], names[0]) if root == APP else names[0], *names[1:]))}/"
 
 
 def _advice(root: str, parts: tuple[str, ...]) -> str:
@@ -189,6 +196,13 @@ def misplaced(path: str) -> str | None:
         return None
     root = next(r for r in (TOOLS, APP, SCREEN) if path.startswith(f"{r}/"))
     parts = tuple(path[len(root) + 1:].split("/"))
+    if root == APP:
+        if len(parts) == 2 and parts[0] in MENU_FOLDERS and parts[1] == "__init__.py":
+            return None
+        inside = without_menu_folder(parts)
+        if inside == parts and parts[0] in FOLDER and FOLDER[parts[0]] != parts[0]:  # the part, without the folder of its menu
+            return f"{path} is not in the module map. Put it in {APP}/{FOLDER[parts[0]]}/, the folder of the part '{parts[0]}'."
+        parts = inside
     part, rest = parts[0], parts[1:]
     if root != SCREEN and parts[-1] == "__init__.py" and len(parts) < 3 and (not rest or part in the_map.parts(SCREEN)):
         return None
@@ -222,25 +236,26 @@ def test_every_file_is_in_the_map(root: str) -> None:
 
 
 def test_the_tests_are_in_the_folder_of_their_part() -> None:
-    known = {*module_map().parts(SCREEN), "mcp", "interaction"}
+    known = {*(FOLDER.get(part, part) for part in module_map().parts(SCREEN)), "mcp", "interaction"}
     data = (f"{TESTS}/fixtures/", f"{TESTS}/interaction/handovers/")
     wrong = []
     for path in (p for p in _all_files() if p.startswith(f"{TESTS}/") and not p.startswith(data)):
         *folders, name = path[len(TESTS) + 1:].split("/")
-        if not (name == "__init__.py" or name == "conftest.py" or name.startswith("_") if not folders else len(folders) == 1 and folders[0] in known):
+        if not (name == "__init__.py" or name == "conftest.py" or name.startswith("_") if not folders
+                else "/".join(folders) in known or name == "__init__.py" and "/".join(folders) in MENU_FOLDERS):
             wrong.append(path)
-    assert not wrong, f"a test is in {TESTS}/<part>/, one level deep; helpers (_*.py) are directly in {TESTS}: {wrong}"
+    assert not wrong, f"a test is in {TESTS}/<part>/, with the folder of the menu above it as in {APP}/; helpers (_*.py) are directly in {TESTS}: {wrong}"
 
 
 def test_the_parts_are_those_the_program_reads() -> None:
-    assert tuple(module_map().server) == PART_FOLDERS, f"the parts of {MAP_NAME} and PART_FOLDERS of backend/paths.py differ, or stand in another order"
+    assert tuple(FOLDER[part] for part in module_map().server) == PART_FOLDERS, f"the parts of {MAP_NAME} and PART_FOLDERS of backend/paths.py differ, or stand in another order"
 
 
 def test_the_map_names_nothing_that_is_gone() -> None:
     the_map = module_map()
-    gone = [f"{APP}/{p}/{f}/" for p, fs in the_map.server.items() for f in fs if not (REPO_ROOT / APP / p / f / "__init__.py").is_file()]
+    gone = [f"{APP}/{FOLDER[p]}/{f}/" for p, fs in the_map.server.items() for f in fs if not (REPO_ROOT / APP / FOLDER[p] / f / "__init__.py").is_file()]
     code = _all_files()
-    folders = [f"{APP}/{p}/{f}/{s}/" for p, fs in the_map.server.items() for f, subs in fs.items() for s in subs]
+    folders = [f"{APP}/{FOLDER[p]}/{f}/{s}/" for p, fs in the_map.server.items() for f, subs in fs.items() for s in subs]
     folders += [f"{SCREEN}/{'/'.join(n)}/" for p, fs in the_map.screen.items() for f, subs in fs.items() for n in ((p, f), *((p, f, s) for s in subs))]
     folders += [f"{APP}/{name}/" for name in the_map.others]
     gone += [folder for folder in folders if not any(path.startswith(folder) for path in code)]
@@ -264,14 +279,14 @@ def test_a_file_in_an_old_folder_waits_for_an_open_item() -> None:
 
 
 @pytest.mark.parametrize(("path", "belongs"), [
-    (f"{APP}/carbon_pricing/term.py", f"{APP}/policy/carbon/carbon_pricing/"),
-    (f"{APP}/app/modules/ev_fleet/fleet.py", f"{APP}/demand/ev/"),
+    (f"{APP}/carbon_pricing/term.py", f"{APP}/market/policy/carbon/carbon_pricing/"),
+    (f"{APP}/app/modules/ev_fleet/fleet.py", f"{APP}/component/demand/ev/"),
     (f"{APP}/app/run_queue.py", f"{APP}/run/queue/"),
-    (f"{APP}/app/model/plants/bess.py", f"{APP}/generation/plants/"),  # beside files that wait: only the listed ones may stay
+    (f"{APP}/app/model/plants/bess.py", f"{APP}/component/generation/plants/"),  # beside files that wait: only the listed ones may stay
     (f"{APP}/pypsa/something.py", f"{APP}/<part>/<function>/"),
     (f"{APP}/model/helpers.py", "The functions of 'model' are: editor"),
     (f"{APP}/something_new.py", f"{APP}/<part>/<function>/"),
-    (f"{APP}/structure/stages/market_auction/clear.py", "'market_auction' is no sub-function of structure/stages (known: chain"),
+    (f"{APP}/market/structure/stages/market_auction/clear.py", "'market_auction' is no sub-function of structure/stages (known: chain"),
     (f"{TOOLS}/tools_siting.py", f"{TOOLS}/renewables/siting.py"),
     (f"{TOOLS}/run/reserves.py", f"{TOOLS}/market/reserves.py"),
     (f"{TOOLS}/market/ledgers.py", "The functions of 'market' are: fuel"),
@@ -287,7 +302,7 @@ def test_a_wrong_place_is_refused_with_the_right_one(path: str, belongs: str) ->
 
 
 @pytest.mark.parametrize("path", [
-    f"{APP}/policy/carbon/carbon_pricing/new.py", f"{APP}/settings/new.py", f"{TOOLS}/market/reserves.py", f"{TOOLS}/settings/settings.py",
+    f"{APP}/market/policy/carbon/carbon_pricing/new.py", f"{APP}/settings/new.py", f"{TOOLS}/market/reserves.py", f"{TOOLS}/settings/settings.py",
     f"{SCREEN}/market/fuel/cards/New.tsx", f"{SCREEN}/app/shell/tabs/new.ts", f"{SCREEN}/training/tour/new.ts",
 ])
 def test_a_right_place_is_accepted(path: str) -> None:
@@ -362,7 +377,7 @@ def test_app_imports_no_part() -> None:
             continue
         if path.startswith(f"{APP}/app/") and path.endswith(".py"):
             names = [n for n in (tuple(name.split(".")) for name in _imports(path)) if n[0] == APP and n[:len(engine)] != engine]
-            wrong |= {f"{path} imports {'.'.join(n)}" for n in names if len(n) > 1 and n[1] != "app" and n[1] in the_map.server}
+            wrong |= {f"{path} imports {'.'.join(n)}" for n in names if (below := without_menu_folder(n[1:])) and below[0] != "app" and below[0] in the_map.server}
         elif path.startswith(f"{SCREEN}/app/") and path.endswith((".ts", ".tsx")):
             wrong |= {f"{path} imports {'/'.join(n)}" for n in _screen_imports(path) if n[0] != "app" and n[0] in the_map.parts(SCREEN)}
     assert not wrong, "app/ holds what several parts share: let the part register, or hand it over as an argument\n" + "\n".join(sorted(wrong))

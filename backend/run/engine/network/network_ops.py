@@ -1,7 +1,7 @@
 """What every operation on a whole network needs: the network from the workbook as it stands, and back to a workbook.
 
 An operation takes the workbook model (as ``build_network`` does) and returns a *reduced workbook model* via ``network_to_model``, so the
-session can swap it in. The operations are in ``model/time/temporal_cluster.py``, ``network/reduction/slice_model.py``,
+session can swap it in. The operations are in ``model/time/temporal_cluster.py``, ``component/network/reduction/slice_model.py``,
 ``model/build/merge_models.py`` and ``model/check/network_analysis.py``.
 """
 from __future__ import annotations

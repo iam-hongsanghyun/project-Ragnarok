@@ -184,7 +184,7 @@ def test_the_builder_imports_and_answers_without_any_part() -> None:
 import sys
 class NoParts:
     def find_spec(self, name, path=None, target=None):
-        if name.split('.')[:2] in (['backend', 'generation'], ['backend', 'storage'], ['backend', 'demand']):
+        if name.split('.')[:3] in (['backend', 'component', 'generation'], ['backend', 'component', 'storage'], ['backend', 'component', 'demand']):
             raise ModuleNotFoundError(name)
 sys.meta_path.insert(0, NoParts())
 import backend.paths

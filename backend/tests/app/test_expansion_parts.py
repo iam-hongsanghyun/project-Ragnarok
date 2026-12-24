@@ -13,8 +13,8 @@ from fastapi.testclient import TestClient
 
 from backend.app.expansion import parts
 from backend.app.expansion_view import listing, routes
-from backend.market.companies.build_limits import view
-from backend.market.companies.build_limits.total_limits import Totals
+from backend.market.market.companies.build_limits import view
+from backend.market.market.companies.build_limits.total_limits import Totals
 
 GRID = {"N", "S"}
 FREE = {"p_nom": 10.0, "p_nom_extendable": True}
@@ -136,7 +136,7 @@ from importlib.machinery import PathFinder
 class NoMarket(PathFinder):
     @classmethod
     def find_spec(cls, name, path=None, target=None):
-        return None if name == "backend.market" else super().find_spec(name, path, target)
+        return None if name == "backend.market.market" else super().find_spec(name, path, target)
 
 sys.meta_path[sys.meta_path.index(PathFinder)] = NoMarket
 from fastapi import FastAPI
@@ -149,13 +149,13 @@ routes.model_store.get_app_state = lambda _session: {"ragnarok:market:settings":
 app = FastAPI()
 app.include_router(routes.router)
 said = TestClient(app).post("/api/expansion/room", json={})
-assert not [m for m in sys.modules if m.startswith("backend.market")]
+assert not [m for m in sys.modules if m.startswith("backend.market.market")]
 print(json.dumps([said.status_code, said.json()]))
 """
 
 
 def test_the_core_answers_without_the_market() -> None:
-    """As if the folder ``backend/market`` were not there: the assets and growth limits are still there, and what the market would say is empty."""
+    """As if the folder ``backend/market/market`` were not there: the assets and growth limits are still there, and what the market would say is empty."""
     done = subprocess.run([sys.executable, "-c", WITHOUT_MARKET], input=json.dumps(_market()), capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     status, out = json.loads(done.stdout.splitlines()[-1])

@@ -82,6 +82,7 @@ from fastapi import HTTPException
 from backend.app.hook_registry.table import use
 
 PART_FOLDERS = use("paths.PART_FOLDERS")
+without_menu_folder = use("paths.without_menu_folder")
 
 _log = logging.getLogger(__name__)
 
@@ -247,22 +248,22 @@ def declared_payload_keys() -> tuple[str, ...]:
 
 def _part_dirs(roots: Iterable[str] | None) -> Iterator[tuple[str, Path]]:
     """``(package, folder)`` of every part, without importing the part. A part that is not there is passed over."""
-    for name in [f"backend.{folder}" for folder in PART_FOLDERS] if roots is None else roots:
+    for name in [f"backend.{folder.replace('/', '.')}" for folder in PART_FOLDERS] if roots is None else roots:
         spec = importlib.util.find_spec(name)
         for folder in (spec.submodule_search_locations or ()) if spec else ():
             yield name, Path(folder)
 
 
 def _module_key(package: str) -> str:
-    """``backend.structure.stages.chain`` -> ``structure/stages/chain``; ``backend.storage.plants`` -> ``storage/plants``."""
-    return package.removeprefix("backend.").removeprefix("app.").replace(".", "/")
+    """``backend.market.structure.stages.chain`` -> ``structure/stages/chain``; ``backend.component.storage.plants`` -> ``storage/plants``."""
+    return "/".join(without_menu_folder(tuple(package.removeprefix("backend.").split(".")))).removeprefix("app/")
 
 
 def hook_modules(roots: Iterable[str] | None = None) -> list[tuple[str, str]]:
     """Every module that ships hooks, as ``(module key, dotted hooks module)``, in key order.
 
     A module is a package at any depth below a root that has a ``hooks`` submodule (a file or a package). Its key is
-    its path below ``backend/``, without ``app/``. Found by directory content without importing anything, so a folder
+    its path below ``backend/``, without ``app/`` and without the folder of the menu. Found by directory content without importing anything, so a folder
     is never imported just to look inside it.
 
     Args:
