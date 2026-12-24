@@ -17,7 +17,8 @@ async def _post(path: str, body: dict[str, Any]) -> Any:
 
 @mcp.tool(annotations=_MUT, description=(
     "Force-LP is PyPSA's linearized unit commitment and cannot relax scheduled maintenance (no native switch), so a Force-LP run with maintainable units is refused. "
-    "This writes maintainable = false on every generator / link / process and lists what changed. Applied on confirm."))
+    "This writes maintainable = false on every generator / link / process and lists what changed. It stands in the logs of the parts that own the units "
+    "(get_function_log), with the original flags kept: a repeat replaces it, remove_log_entry or go_back_in_log makes them maintainable again. Applied on confirm."))
 async def relax_maintenance(confirm: bool = False) -> Any:
     if _needs_confirm(cheap=False) and not confirm:
         found = await _post("/api/model/relax-maintenance", {"apply": False})

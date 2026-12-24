@@ -7,6 +7,8 @@ from backend.app.outages import parts
 from backend.app.utils.renewables import is_variable_renewable
 from backend.generation.plants.hydro import WATER_BUS_UNIT
 
+from . import on_log as _on_log  # noqa: F401 - registers its operation
+
 
 def _owns(assets: parts.Assets, sheet: str, row: dict[str, Any]) -> bool:
     return not is_variable_renewable(str(row.get("carrier") or "")) if sheet == "generators" else assets.gives_power(sheet, row)

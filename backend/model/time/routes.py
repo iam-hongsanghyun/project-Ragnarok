@@ -8,9 +8,9 @@ endpoints of those modules (each one changes the session workbook and says what 
   per hour (``backend/run/engine/network/time_units.py``).
 * ``POST /api/time-units/preview`` - what a run with the given options would write for PyPSA, per snapshot. Read-only.
 * ``POST /api/model/set-weightings-from-spacing`` - fill the snapshots sheet's objective / stores / generators from the
-  timestamps (irregular spacing and investment periods handled).
+  timestamps (irregular spacing and investment periods handled), as entries of the log (:mod:`.on_log`).
 * ``POST /api/transform/sample`` - test-run sampling written into the workbook (sampled snapshots, weightings, series).
-* ``POST /api/model/make-noncyclic`` - the rolling-horizon step: every cyclic storage flag False.
+* ``POST /api/model/make-noncyclic`` - the rolling-horizon step: every cyclic storage flag False, as entries of the log.
 """
 from __future__ import annotations
 
@@ -20,10 +20,11 @@ from fastapi import APIRouter, HTTPException
 
 from backend.run.engine import sampling as sampling_module
 from backend.run.engine.network import time_units
-from backend.run.engine.rolling import make_noncyclic
-from backend.app.utils.weightings import set_weightings_from_spacing
+from backend.app.log import store
 from backend.app.session import model_store
 from backend.app.session.loaded import SessionBody, loaded_model
+
+from . import on_log
 
 router = APIRouter(tags=["operations-modules"])
 
@@ -76,13 +77,11 @@ def time_units_preview(body: TimeUnitsPreview) -> dict[str, Any]:
 
 @router.post("/api/model/set-weightings-from-spacing")
 def weightings_from_spacing(body: SessionBody) -> dict[str, Any]:
-    model = loaded_model(body.sessionId, name_session=True)
+    """Entries in the log of the model; applied again they replace those of before."""
     try:
-        out, report = set_weightings_from_spacing(model)
+        return store.change(body.sessionId, "Weightings from the spacing", on_log.write_weightings)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    model_store.merge_static_model(body.sessionId, {"snapshots": out["snapshots"]})
-    return report
 
 
 class SampleBody(SessionBody):
@@ -101,9 +100,5 @@ def sample_workbook(body: SampleBody) -> dict[str, Any]:
 
 @router.post("/api/model/make-noncyclic")
 def make_noncyclic_step(body: SessionBody) -> dict[str, Any]:
-    model = loaded_model(body.sessionId, name_session=True)
-    out, changed = make_noncyclic(model)
-    sheets = {sheet: out[sheet] for sheet in {c["sheet"] for c in changed}}
-    if sheets:
-        model_store.merge_static_model(body.sessionId, sheets)
-    return {"changed": changed, "sheetsWritten": sorted(sheets)}
+    """Entries in the logs of the parts that own the storage; applied again they replace those of before."""
+    return store.change(body.sessionId, "Storage not cyclic, for rolling", on_log.write_not_cyclic)

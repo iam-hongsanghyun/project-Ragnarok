@@ -83,14 +83,6 @@ def test_set_weightings_handles_pathway_rows_and_irregular_spacing() -> None:
         set_weightings_from_spacing({"snapshots": [{"snapshot": "now"}, {"snapshot": "later"}]})
 
 
-def test_the_action_endpoint_writes_the_snapshots_sheet(monkeypatch: pytest.MonkeyPatch) -> None:
-    written: dict[str, Any] = {}
-    monkeypatch.setattr(temporal_routes, "loaded_model", lambda _sid, **_: _hourly(6, step_h=2.0))
-    monkeypatch.setattr(model_store, "merge_static_model", lambda sid, sheets: written.update(sheets))
-    report = temporal_routes.weightings_from_spacing(temporal_routes.SessionBody())
-    assert report["changed"] == 6 and all(r["generators"] == 2.0 for r in written["snapshots"])
-
-
 # ── resolution is a visible transform ─────────────────────────────────────────────────
 
 def test_resample_writes_snapshots_weightings_and_the_aggregated_series_and_the_run_totals_agree() -> None:
