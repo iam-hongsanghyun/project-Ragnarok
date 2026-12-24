@@ -20,6 +20,8 @@ from typing import Any
 import pandas as pd
 import pypsa
 
+from backend.app.expansion import growth
+
 from .. import emission_charges
 
 _log = logging.getLogger("pypsa.solver")
@@ -37,7 +39,7 @@ def _capacity_by_carrier(network: pypsa.Network) -> dict[str, float]:
 def _priced_copy(network: pypsa.Network) -> pypsa.Network:
     """Scratch copy for an MGA solve, with the carbon price in ``marginal_cost``.
 
-    ``optimize_mga`` builds its own model (no ``extra_functionality`` hook) and bounds the cost with
+    ``optimize_mga`` builds its own model (without the run's constraints, but for the growth limit) and bounds the cost with
     ``n.statistics`` of the copy, so the carbon-pricing module's scratch-copy form is what keeps the price in
     both the budget and the dispatch. The run's own network is untouched.
     """
@@ -148,6 +150,7 @@ def build_mga_directions(
     solve_kwargs: dict[str, Any] = {
         "solver_name": solver_name,
         "solver_options": solver_options,
+        "extra_functionality": growth.limit_new_capacity,
     }
     if io_api:
         solve_kwargs["io_api"] = io_api
@@ -331,6 +334,7 @@ def build_mga(
                     solver_name=solver_name,
                     solver_options=solver_options,
                     io_api=io_api,
+                    extra_functionality=growth.limit_new_capacity,  # the growth limit of the run, not PyPSA's, which the optimum may break
                 )
             except Exception as exc:  # noqa: BLE001 — one direction failing must not sink the table
                 _log.warning("MGA %s/%s failed: %s", carrier, sense, exc)

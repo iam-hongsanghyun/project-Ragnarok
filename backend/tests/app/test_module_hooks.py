@@ -35,6 +35,7 @@ CORE_FILES = (
 CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
     "backend/run/engine/results/__init__.py": {
         "app/hook_registry": "the hook runner: the one door every module goes through",
+        "app/expansion": "the growth limit of a carrier in a run with investment periods counts what is new",
         "app/utils": "helpers for a network that several parts share",
         "app/project_settings": "run settings, not a module: the limits the user set on a run's results",
     },
