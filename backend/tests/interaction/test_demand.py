@@ -170,6 +170,9 @@ def test_demand_01(part: Part, grown: tuple[str, str]) -> None:
     tool(part, by_tool, "forecast_demand", **TWO_YEARS, method="linear")
     assert loads(part, route) == near([mw * LINEAR for mw in base.LOAD])
     assert rows(part, by_tool, "loads-p_set") == rows(part, route, "loads-p_set")
+    # a second forecast goes on from the first, and the answer names the year it reaches
+    assert tool(part, by_tool, "forecast_demand", **TWO_YEARS)["toYear"] == 2034
+    assert rows(part, by_tool, "snapshots")[0]["snapshot"][:4] == "2034"
     # edges: blank growth, and all of it gone
     zero = base.copy(part, "base", "zero")
     assert tool(part, zero, "forecast_demand", **ONE_YEAR)["grown"] == []

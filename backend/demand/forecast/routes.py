@@ -212,4 +212,5 @@ def forecast_snapshots(payload: SnapshotForecast) -> dict:
     move_flexible_demand(model, delta)
     follow_peaks(model, peaks)
     model_store.resave_model(payload.sessionId, model)
-    return {"toYear": to_year, "growthFactor": round(factor, 4), "grown": grown, "method": method, "note": note}
+    reached = timeseries.year_of(model["snapshots"][0]["snapshot"]) if model["snapshots"] else None
+    return {"toYear": reached or to_year, "growthFactor": round(factor, 4), "grown": grown, "method": method, "note": note}
