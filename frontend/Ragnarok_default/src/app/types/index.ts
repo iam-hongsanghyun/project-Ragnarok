@@ -1323,6 +1323,8 @@ export interface CompanyStatementEntry {
   carbonCost: number;
   /** Income in the capacity market; absent in a run without one. */
   capacityIncome?: number;
+  /** Income for holding reserve; absent in a run without a reserve price. */
+  reserveIncome?: number;
   /** Other pollutants and abatement equipment; absent in runs stored before they existed. */
   pollutantCost?: number;
   fuelVomCost: number;

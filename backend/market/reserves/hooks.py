@@ -21,6 +21,7 @@ from .reserves import (
 
 MODULE = "reserves"
 STATE_SOLVED = "reserveSolved"
+PAYLOAD_KEY = "reserve"
 
 
 def refuse_reserve(reserve_cfg: dict[str, Any], stochastic: Any) -> None:
@@ -83,11 +84,12 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     return contribute
 
 
-def _objective_terms(ctx: mh.RunContext) -> dict[str, Any]:
-    """Shortfall penalty and holding cost for the cost breakdown: n.statistics sees neither."""
+def _after_solve(ctx: mh.RunContext) -> dict[str, Any]:
+    """Shortfall penalty and holding cost for the cost breakdown (n.statistics sees neither), and the result block for the company statement."""
     solved = ctx.state.get(STATE_SOLVED)
     if solved is not None:
         ctx.objective_terms += objective_terms(ctx.network, ctx.options.get("reserveConfig") or {}, solved)
+        ctx.state[PAYLOAD_KEY] = extract_reserve_results(ctx.network, ctx.options.get("reserveConfig") or {}, solved, ctx.model)
     return {}
 
 
@@ -97,12 +99,12 @@ def _hint(ctx: mh.RunContext) -> str | None:
 
 def _results(ctx: mh.RunContext) -> dict[str, Any]:
     # None-safe when reserves were not enabled or nothing was solved (the derive-from-outputs path never re-solves).
-    return {"reserve": extract_reserve_results(ctx.network, ctx.options.get("reserveConfig") or {}, ctx.state.get(STATE_SOLVED), ctx.model)}
+    return {PAYLOAD_KEY: ctx.state.get(PAYLOAD_KEY) or extract_reserve_results(ctx.network, ctx.options.get("reserveConfig") or {}, ctx.state.get(STATE_SOLVED), ctx.model)}
 
 
 mh.register("guard", "reserves-regions", _guard_regions, module=MODULE, order=34)
 # Added after the custom constraints so it sees their final dispatch/capacity variables.
 mh.register("constraints", "reserves", _prepare, module=MODULE, order=40)
-mh.register("post_solve", "reserves", _objective_terms, module=MODULE, order=40)
+mh.register("post_solve", "reserves", _after_solve, module=MODULE, order=40)
 mh.register("hint", "reserves", _hint, module=MODULE, order=40)
-mh.register("study", "reserves", _results, module=MODULE, order=900, payload_keys=("reserve",))
+mh.register("study", "reserves", _results, module=MODULE, order=900, payload_keys=(PAYLOAD_KEY,))
