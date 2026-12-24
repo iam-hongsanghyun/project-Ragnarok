@@ -16,9 +16,10 @@ from ...core.journal import journal
 from ...core.session import model_store
 from ...core.settings import limits, run_settings
 from . import entry, potential, store, weather
-from .plan import EXPANSION, Model, Plan, Result, compute, find_series, locate
+from .plan import EXPANSION, Plan, Result, compute, find_series, locate
 from .potential import Places, PotentialError
 from .screening import datasets as ds
+from .sheets import Model
 
 router = APIRouter(prefix="/api/siting", tags=["siting"])
 
@@ -261,24 +262,31 @@ def _sums(rows: list[dict[str, Any]], by: tuple[str, ...]) -> list[dict[str, Any
 
 
 def _on_map(out: Result) -> dict[str, Any]:
-    """Points, and the parts of areas, with the bus that gets them; what no bus gets has none. A raster is drawn as the area each bus takes of it."""
+    """Points, and the parts of areas, with the bus that gets them; what no bus gets has none. A raster is drawn as the area each bus takes of it. ``plantMw`` is what enters the plants."""
+    taken: dict[int, float] = {}
+    by_bus: dict[tuple[int, str], float] = {}
+    for piece in out.pieces:
+        for s, mw in piece.holds:
+            taken[s.key] = taken.get(s.key, 0.0) + mw
+            by_bus[s.key, s.bus] = by_bus.get((s.key, s.bus), 0.0) + mw
     if out.cells:
         got: dict[str, float] = {}
         for part, bus in out.parts:
             got[bus] = got.get(bus, 0.0) + out.places[part.place].mw
+        entered = {bus: sum(mw for (_, b), mw in by_bus.items() if b == bus) for bus in got}
         lost, carrier = sum(x["mw"] for x in out.left), out.places[0].carrier
-        areas = [{"name": "raster", "carrier": carrier, "mw": got.get(bus, 0.0) if bus else lost, "bus": bus or None, "distanceKm": None, "geometry": shape} for bus, shape in out.outlines if bus or lost > 0]
+        areas = [{"name": "raster", "carrier": carrier, "mw": got.get(bus, 0.0) if bus else lost, "plantMw": entered.get(bus, 0.0), "bus": bus or None, "distanceKm": None, "geometry": shape} for bus, shape in out.outlines if bus or lost > 0]
         return {"points": [], "areas": _drawn(areas)}
-    points: dict[int, dict[str, Any]] = {i: {"name": p.name, "carrier": p.carrier, "mw": p.mw, "lat": p.lat, "lon": p.lon, "buses": []} for i, p in enumerate(out.places) if p.shape is None}
+    points: dict[int, dict[str, Any]] = {i: {"name": p.name, "carrier": p.carrier, "mw": p.mw, "plantMw": taken.get(i, 0.0), "lat": p.lat, "lon": p.lon, "buses": []} for i, p in enumerate(out.places) if p.shape is None}
     areas, drawn = [], set()
     for part, bus in out.parts:
         p = out.places[part.place]
         if part.place in points:
             points[part.place]["buses"].append(bus)
             continue
-        areas.append({"name": p.name, "carrier": p.carrier, "mw": p.mw * part.share, "bus": bus, "distanceKm": part.km, "geometry": part.outline})
+        areas.append({"name": p.name, "carrier": p.carrier, "mw": p.mw * part.share, "plantMw": by_bus.get((part.place, bus), 0.0), "bus": bus, "distanceKm": part.km, "geometry": part.outline})
         drawn.add(part.place)
-    areas = [{"name": p.name, "carrier": p.carrier, "mw": p.mw, "bus": None, "distanceKm": None, "geometry": p.shape} for i, p in enumerate(out.places)
+    areas = [{"name": p.name, "carrier": p.carrier, "mw": p.mw, "plantMw": 0.0, "bus": None, "distanceKm": None, "geometry": p.shape} for i, p in enumerate(out.places)
              if p.shape is not None and (i not in drawn or any(x["row"] == p.row for x in out.left))] + areas
     return {"points": list(points.values()), "areas": _drawn(areas)}
 
@@ -321,7 +329,7 @@ def preview(req: ApplyRequest, with_map: Annotated[bool, Query(description="Send
         "totals": {"places": len(out.places), "cells": out.cells, "givenMw": given, "attachedMw": attached, "leftOutMw": sum(x["mw"] for x in out.left), "plants": len(facts), "buses": len({p["bus"] for p in facts}),
                    "busesTakingPart": out.buses, "rows": {k: len(made[k]) for k in ("generators", "projects", "limits")}, "hourlyColumns": len(made["series"])},
         "carriers": list(carriers.values()), "groups": sorted(groups.values(), key=lambda g: (g["bus"], g["carrier"])), "plants": facts, "limits": made["limits"],
-        "leftOut": out.left, "leftOutByReason": _sums(out.left, ("reason", "carrier")), "problems": out.problems, **({"map": _on_map(out)} if with_map else {}),
+        "leftOut": out.left, "leftOutByReason": _sums(out.left, ("reason", "carrier")), "problems": out.problems, "mix": out.mix.facts if out.mix else None, **({"map": _on_map(out)} if with_map else {}),
     })
 
 

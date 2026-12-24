@@ -26,16 +26,15 @@ from typing import Any
 
 import numpy as np
 
-from .plan import EXISTING, EXPANSION, MARKET, Model, Plan, Result, Terms, labels_and_weights, number, text
+from .plan import EXISTING, EXPANSION, MARKET, Plan, Result, Terms
 from .potential import PotentialError
+from .sheets import LABELS, Model, labels_and_weights, number, text
 
 #: One row for each plant, project and limit that Siting added.
 RECORD = "RAGNAROK_SitingPotential"
 GENERATORS, SERIES = "generators", "generators-p_max_pu"
 PROJECTS, LIMITS = "RAGNAROK_SimProjects", "RAGNAROK_SimBuildLimits"
 SOURCE = "Siting potential"
-#: Names a column with the snapshots can have (as :mod:`backend.pypsa.network.components` reads them).
-LABELS = ("snapshot", "datetime", "name", "index", "timestep")
 
 
 def rows(model: Model) -> list[dict[str, Any]]:

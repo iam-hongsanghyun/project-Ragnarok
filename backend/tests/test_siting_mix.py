@@ -1,6 +1,8 @@
 """The best mix of places within a stated total, against known optima and an independent solver."""
 from __future__ import annotations
 
+import itertools
+
 import numpy as np
 import pytest
 from scipy.optimize import LinearConstraint, linprog, minimize
@@ -79,7 +81,7 @@ def test_the_two_weights_move_between_the_ends():
     """min -a (G - 30) / 10 + b F / ... : from all in the first place to all in the second."""
     one = case([[0.8, 0.0], [0.0, 0.6]], [10, 60], [50, 50], 50, mix.SQUARES)
     share = [mix.best(one, 1, b).mw[1] for b in (0, 0.2, 1, 5, 1e6)] + [mix.best(one, 0, 1).mw[1]]
-    assert share[0] == 0 and all(x <= y + 1e-6 for x, y in zip(share, share[1:])) and share[-2] == pytest.approx(share[-1], rel=1e-3)
+    assert share[0] == 0 and all(x <= y + 1e-6 for x, y in itertools.pairwise(share)) and share[-2] == pytest.approx(share[-1], rel=1e-3)
     # by hand for weights 1 and 1: x MW in the second place
     x = np.linspace(0, 50, 500_001)
     g, f = 0.8 * (50 - x) + 0.6 * x, (10 - 0.8 * (50 - x)) ** 2 + (60 - 0.6 * x) ** 2
@@ -96,7 +98,7 @@ def test_totals_hold_in_each_group_and_equal_places_are_taken_in_order():
 
 def independent(c: mix.Case, a: float, b: float) -> float:
     """The least -a G + b F, from another solver and a plain form of the problem."""
-    n, (t, s), g = len(c.mw), c.rest.shape, len(c.total)
+    (t, s), g = c.rest.shape, len(c.total)
     eq = (c.group[None, :] == np.arange(g)[:, None]).astype(float)
     bounds = [(0, m) for m in c.mw]
     if c.shape == mix.SQUARES:

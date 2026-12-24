@@ -14,11 +14,14 @@ from scipy import sparse
 from . import availability as av
 from . import raster as rasters
 from .cut import Piece, Slice, cut, order
+from .mix_plan import Mix, Mixed, choose
 from .potential import Mapping, Place, Places, PotentialError, Source, places_of
 from .share import NEAREST, Bus, BusChoice, Left, Part, Sharing, choose_buses, share
+from .sheets import Model, labels_and_weights, mean_load, standing_in
 
 EXPANSION, EXISTING, MARKET = "expansion", "existing", "market"
-Model = dict[str, list[dict[str, Any]]]
+#: Why MW beyond a stated total are left out.
+NOT_CHOSEN = "not in the best mix within the stated total"
 
 
 class Cut(BaseModel):
@@ -108,6 +111,7 @@ class Plan(BaseModel):
     availability: Availability = Availability()
     weather: Weather = Weather()
     standing: Standing = Standing()
+    mix: Mix = Mix()
     entry: Entry = Entry()
 
 
@@ -141,6 +145,8 @@ class Result:
     mean: dict[int, float] = field(default_factory=dict)
     #: (bus, carrier) -> MW that stand in the model.
     standing: dict[tuple[str, str], float] = field(default_factory=dict)
+    #: The best mix within the stated totals, where one was worked out.
+    mix: Mixed | None = None
     buses: int = 0
     how: dict[str, int] = field(default_factory=dict)
     #: A raster: cells with capacity, and the area of each bus for the map.
@@ -170,58 +176,6 @@ class Result:
         share_of = sparse.csr_matrix((weights, (cols, rows)), shape=(len(self.pieces), self.hourly.shape[1]))
         hourly[:, moving] = (share_of @ self.hourly.T).T[:, moving] + flat[moving]
         return hourly
-
-
-def number(v: Any) -> float:
-    """A cell as a number; blank or text = 0."""
-    try:
-        x = float(v)
-    except (TypeError, ValueError):
-        return 0.0
-    return x if math.isfinite(x) else 0.0
-
-
-def text(v: Any) -> str:
-    """A cell as text; blank = empty."""
-    return "" if v is None or v != v else str(v).strip()
-
-
-def labels_and_weights(model: Model) -> tuple[list[Any], np.ndarray]:
-    """The snapshots of the model in order, with their weights (h)."""
-    rows = [r for r in model.get("snapshots") or [] if text(r.get("snapshot"))]
-    w = [r.get("generators") if text(r.get("generators")) else r.get("objective") if text(r.get("objective")) else 1.0 for r in rows]
-    return [r["snapshot"] for r in rows], np.array([number(x) for x in w], float)
-
-
-def mean_load(model: Model) -> dict[str, float]:
-    """Bus -> mean load (MW) of its loads, with the weights of the snapshots."""
-    out: dict[str, float] = defaultdict(float)
-    rows = model.get("loads-p_set") or []
-    frame = pd.DataFrame(rows).apply(pd.to_numeric, errors="coerce") if rows else pd.DataFrame()
-    weights = labels_and_weights(model)[1]
-    w = weights if len(weights) == len(frame) and weights.sum() > 0 else np.ones(len(frame))
-    for r in model.get("loads") or []:
-        name = text(r.get("name"))
-        value = float(np.average(frame[name].fillna(0.0), weights=w)) if name in frame.columns and len(frame) else number(r.get("p_set"))
-        out[text(r.get("bus"))] += value
-    return dict(out)
-
-
-def standing_in(model: Model) -> tuple[dict[tuple[str, str], float], dict[tuple[str, str], int]]:
-    """``(MW, number of extendable plants)`` by bus and carrier: generators and storage units, and links by the electricity they give."""
-    mw: dict[tuple[str, str], float] = defaultdict(float)
-    grow: dict[tuple[str, str], int] = defaultdict(int)
-    for sheet, bus, gives in (("generators", "bus", False), ("storage_units", "bus", False), ("links", "bus1", True)):
-        for r in model.get(sheet) or []:
-            if text(r.get("active")).lower() in ("false", "0", "0.0"):
-                continue
-            at = (text(r.get(bus)), text(r.get("carrier")))
-            size = number(r.get("p_nom")) * ((number(r.get("efficiency")) if text(r.get("efficiency")) else 1.0) if gives else 1.0)
-            if size > 0:
-                mw[at] += size
-            if text(r.get("p_nom_extendable")).lower() in ("true", "1", "1.0"):
-                grow[at] += 1
-    return dict(mw), dict(grow)
 
 
 def find_series(places: list[Place], series: Series, plan: Plan, notes: list[str]) -> tuple[dict[int, str], dict[int, str]]:
@@ -335,6 +289,11 @@ def _take_off(slices: list[Slice], out: Result, plan: Plan) -> list[Slice]:
             if s.mw - cutoff > 1e-9 * s.mw:
                 kept.append(replace(s, mw=s.mw - cutoff))
     return kept
+
+
+def way_takes_a_mix(plan: Plan) -> bool:
+    """Expansion leaves the choice to the run."""
+    return plan.entry.way != EXPANSION
 
 
 def _asked(out: Result, plan: Plan, rate: float | None) -> None:
@@ -475,6 +434,16 @@ def compute(found: Places, series: Series, model: Model, plan: Plan, *, discount
         slices = _take_off(slices, out, plan)
     if plan.cut.byClass and not plan.mapping.klass and plan.raster.second != "class":
         out.missing.append("The column with the class, for plants by class.")
+    if plan.mix.on and way_takes_a_mix(plan):
+        given, out.mix = slices, choose(slices, out.hourly, out.column, model, plan.mix, plan.cut.bestClass, out.notes, out.missing)
+        if out.mix:
+            slices = [replace(s, mw=mw) for s, mw in zip(given, out.mix.mw) if mw > 0]
+            for s, mw in zip(given, out.mix.mw):
+                out.left_out(s.key, s.mw - mw, NOT_CHOSEN)
+        elif slices:
+            out.notes.append("No mix is worked out yet: the plants shown are those of the whole potential.")
+    elif plan.mix.on:
+        out.notes.append("The mix within a stated total is not used for expansion: there the run itself chooses the MW of each plant, with its costs and the grid. A total for a carrier is a constraint of the run.")
     out.pieces = cut(slices, plan.cut.sizeMw, plan.cut.byClass, plan.cut.bestClass)
     _asked(out, plan, discount_rate)
     _say(out, plan, grow, periods or [])

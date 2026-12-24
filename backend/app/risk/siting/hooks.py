@@ -27,7 +27,7 @@ from fastapi import HTTPException
 from backend.app.core.hook_registry import module_hooks as mh
 
 from .entry import GENERATORS, rows
-from .plan import text
+from .sheets import text
 
 MODULE = "siting"
 

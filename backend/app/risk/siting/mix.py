@@ -31,7 +31,7 @@ import numpy as np
 
 SQUARES, PEAK, ABOVE = "squares", "peak", "above_zero"
 #: Share of its size with which generation decides between solutions that are equally good for the residual load.
-TIE = 1e-5
+TIE = 1e-6
 #: Gap (share of the objective) at which a solution counts as the best one, and below which a range counts as zero.
 EXACT, ZERO = 1e-8, 1e-7
 #: Places and hours that join the working set in one round. They change the time, not the result.

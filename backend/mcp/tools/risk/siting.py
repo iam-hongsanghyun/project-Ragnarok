@@ -21,6 +21,11 @@ _PLAN_HELP = (
     "availability {utcOffset, missing: leave_out | flat, flat: {carrier: 0-1}}; "
     "weather {source: open-meteo | pvgis | nasa-power, dateFrom, dateTo, kinds: {carrier: solar | wind}, performanceRatio, gridPoints}; "
     "standing {mode: none | column | model, take: best | share} = what is taken off for plants that stand; "
+    "mix {on: true = only a stated total enters, and the best places are chosen for it (for existing and market; an expansion run chooses itself), by: all | region = the totals hold for all buses or for each region, "
+    "regionColumn: column of the sheet buses, totalMw: {carrier: MW} | regionMw: {region: {carrier: MW}}, generationWeight and residualWeight = how much a high generation and a small residual load count (one alone "
+    "works; each term is measured by its own range, so the weights are comparable), shape: squares | peak | above_zero = what counts of the residual load, scope: system | region, standingCarriers: [carriers of the "
+    "plants in the model taken off the load first; [] = none], generationHours and residualHours = 12 months x 24 hours of weights, null = 1; for the peak a weight scales the MW of the hour}. It sees neither the "
+    "grid nor costs. The answer's `mix` has generation and residual load of the mix and of each term alone, and the residual load before and after; "
     "entry {way: expansion | existing | market, years: [..], connectionCostPerMwKm, discountRate, terms: {carrier: {overnightCost (currency/MW), lifetime (years), fixedCost (currency/MW/year), "
     "marginalCost (currency/MWh), leadYears, finance, owner, buildingYears, debtEnergy, co2, priority}}}."
 )
