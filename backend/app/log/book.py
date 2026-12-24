@@ -278,7 +278,9 @@ class Book:
                     by_sheet[sheet] = {at: {"row": {index: r["row"].get("snapshot")}, "original": {}, "typed": [], "given": [], "cells": []} for at, r in times.items()}
         places: dict[int, int] = {}
         for sheet, found in by_sheet.items():
-            for pair in dict.fromkeys(k[:2] for k in self._originals if k[0] == sheet):
+            # also the columns whose logged rows are all away: they have no original now, and settled after the rows are back they would count as typed over
+            away = [(sheet, e.column) for e in self.entries.values() if e.sheet == sheet] + [(sheet, c) for r in found.values() for c in r["original"]]
+            for pair in dict.fromkeys([k[:2] for k in self._originals if k[0] == sheet] + away):
                 self.settle(*pair)
             rows = self.rows(sheet) or []
             index = series_index_col(list(rows[0])) if is_series_sheet_name(sheet) else "snapshot"

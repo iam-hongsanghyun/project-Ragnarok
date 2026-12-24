@@ -55,8 +55,6 @@ def _insert(book: Book, entry_id: int) -> dict[int, int]:
     """:meth:`Book.insert` for the rows of one sheet only: the other series keep the rows they have, also where they are as many as the snapshots."""
     before = {s: len(rows) for s, rows in book.model().items() if is_series_sheet_name(s) and s not in FILL} | {s: len(book.rows(s) or []) for s in FILL}
     lengths = len(book.rows(SNAPSHOTS) or [])
-    for column in {e.column for e in book.entries.values() if e.sheet == SNAPSHOTS}:
-        book.settle(SNAPSHOTS, column)  # insert settles only columns with an original now; here all of them may be away, and would count as typed over
     places = book.insert(entry_id, lambda _at, label: label)
     if len(book.rows(SNAPSHOTS) or []) != lengths:
         for sheet, count in before.items():
