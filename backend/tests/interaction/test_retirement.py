@@ -412,7 +412,6 @@ def test_retirement_14(lab: Lab, year: int, there: dict[str, tuple[float, float]
     assert {n: v / hours for n, v in energy(lab.pathway, year).items()} == pytest.approx({n: v / base.WEIGHT for n, v in mwh(there).items()})
 
 
-@pytest.mark.xfail(strict=True, reason="with repeat_all_snapshots the weights of the snapshots sheet are lost and every snapshot counts 1 h (network/snapshots.py: imported_weightings)")
 def test_retirement_15(lab: Lab) -> None:
     # A period has the hours of the snapshots.
     close(lab.pathway["result"]["retirement"]["years"], base.YEARS)

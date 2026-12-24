@@ -75,7 +75,8 @@ def build_expansion_results(network: pypsa.Network) -> list[dict[str, Any]]:
         capex_expanded / capex_installed – ``expanded_capex`` / ``installed_capex`` over the horizon:
                         the new-build part and the part already sunk (existing ``p_nom``)
         overnight_total – ``n.statistics.overnight_cost`` (currency, not periodised)
-        fom_total     – ``n.statistics.fom`` over the horizon (``fom_cost`` as PyPSA charged it)
+        fom_total     – ``n.statistics.fom`` over the horizon (``fom_cost`` as PyPSA charged it); with investment periods the
+                        sum over them, each times its objective weight
         nyears        – the horizon in years the horizon figures refer to
 
     Multi-investment (pathway) runs add, per row:
@@ -152,10 +153,8 @@ def build_expansion_results(network: pypsa.Network) -> list[dict[str, Any]]:
             overnight = by["overnight_cost"].get(str(name))
             if overnight:
                 row["overnight_total"] = round(next(iter(overnight.values())))
-            if not pathway:
-                fom = by["fom"].get(str(name), {}).get(0)
-                if fom:
-                    row["fom_total"] = round(fom)
+            if fom := sum(v * period_w.get(p, 1.0) for p, v in by["fom"].get(str(name), {}).items()):  # the statistic of a period has no weight, unlike capex
+                row["fom_total"] = round(fom)
             results.append(row)
 
     _annotate_pathway(network, results, period_w)

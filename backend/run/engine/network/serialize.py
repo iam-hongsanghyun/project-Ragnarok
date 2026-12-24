@@ -16,6 +16,7 @@ import pypsa
 from .components import _is_extra_port_attr
 from .piecewise import network_piecewise_rows
 from ..pypsa_schema import (
+    component_schema,
     component_sheets,
     input_static_attributes,
     input_temporal_attributes,
@@ -170,6 +171,40 @@ def network_to_model(network: pypsa.Network) -> dict[str, list[dict[str, Any]]]:
     # this a netCDF/HDF5 import silently turns every curve into a scalar cost.
     model.update(network_piecewise_rows(network))
     return model
+
+
+def carry_own_columns(
+    reduced: dict[str, list[dict[str, Any]]],
+    source: dict[str, list[dict[str, Any]]],
+    members: dict[str, dict[str, list[str]]] | None = None,
+) -> None:
+    """Puts back, in place, the columns of a component that PyPSA has no attribute for (``owner``, ``forced_outage_rate``, ``fuel_cost_thermal``, ...).
+
+    The network does not hold them, so :func:`network_to_model` cannot give them. A component keeps what it had under its name.
+
+    Args:
+        reduced: The workbook model made from the changed network.
+        source: The workbook model before the change.
+        members: ``{sheet: {name now: [names before]}}`` for sheets whose components were merged. A merged component keeps a value that all its
+            members state alike; a component that is not named here keeps nothing.
+    """
+    for sheet in component_sheets():
+        rows, before = reduced.get(sheet), source.get(sheet)
+        if sheet in _SKIP_SHEETS or not rows or not before:
+            continue
+        known = {str(a.get("attribute")) for a in (component_schema(sheet) or {}).get("attributes", [])}
+        own = {str(c) for row in before for c in row} - known - {"name"}
+        own = {c for c in own if not _is_extra_port_attr(sheet, c)}
+        if not own:
+            continue
+        by_name = {str(row.get("name")): row for row in before}
+        for row in rows:
+            name = str(row["name"])
+            parts = [by_name.get(n, {}) for n in (members[sheet].get(name, []) if members and sheet in members else [name])]
+            for column in sorted(own - set(row)):
+                values = [part.get(column) for part in parts]
+                if values and values[0] not in (None, "") and all(v == values[0] for v in values):
+                    row[column] = values[0]
 
 
 def preserved_config_sheets(

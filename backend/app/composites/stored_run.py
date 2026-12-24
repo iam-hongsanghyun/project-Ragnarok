@@ -71,13 +71,19 @@ class StoredRun:
         self.snapshots: list[str] = [str(r.get("snapshot")) for r in rows]
         self.n = len(self.snapshots)
         self.w = np.full(self.n, self.row_hours, dtype=float)
+        total_hours = total_rows * self.row_hours
+        weights = self.meta.get("snapshotWeights") or []
+        if len(weights) == len(probe):          # each snapshot has its own length; an older run has only the sum
+            stamped = {"w": [{"period": r.get("period"), "hours": to_float(h)} for r, h in zip(probe, weights, strict=True)]}
+            self.w = np.array([r["hours"] for r in filter_series_by_period(stamped, period)["w"]], dtype=float)
+            total_hours = sum(to_float(h) for h in weights)
         self.years = float(self.w.sum()) / HOURS_PER_YEAR
         self.rows = {s: {str(r.get("name")): r for r in model_rows if r.get("name") not in (None, "")}
                      for s, model_rows in self.model.items() if isinstance(model_rows, list)}
         disc = self.scenario.get("discountRate")
         self.discount: float | None = to_float(disc) if disc not in (None, "") else None
         self._network: Any = None
-        self.window_share = (self.n * self.row_hours) / (total_rows * self.row_hours) if total_rows else 1.0   # period slice / stored window
+        self.window_share = float(self.w.sum()) / total_hours if total_hours > 0 else 1.0   # period slice / stored window
 
     def network(self) -> Any:
         """The network rebuilt from the stored model, scenario and options (no solve): PyPSA's own effective costs live on it."""

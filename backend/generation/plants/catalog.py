@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from backend.app.composites.fields import SIZING, common_fields, field, num, opt
+from backend.app.composites.fields import SIZING, bound, common_fields, field, num, opt
 from backend.app.composites.registry import Ctx, merge_spec
 from backend.app.composites.types import PlantError, PlantType, Spec
 
@@ -143,8 +143,8 @@ def _build_generator(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict
         row["efficiency"] = opt(spec["efficiency"])
     if ext:
         row.update({"p_nom_extendable": True, "p_nom": 0.0, "overnight_cost": num(spec.get("capitalCost")), "discount_rate": r})
-        if opt(spec.get("pNomMax")):
-            row["p_nom_max"] = opt(spec["pNomMax"])
+        if bound(spec.get("pNomMax")) is not None:
+            row["p_nom_max"] = bound(spec["pNomMax"])
     else:
         row["p_nom"] = num(spec.get("pNom"))
     if opt(spec.get("lifetime")):
@@ -191,6 +191,13 @@ def _detach_configured(registry: dict[str, Any]) -> str | None:
         return None
     return ("As a plain row the plant loses its configurations and transitions: it runs with the capacity and efficiency of the whole plant, and "
             "without a start-up cost or ramp.")
+
+
+def _detach_network(registry: dict[str, Any]) -> str | None:
+    blend = registry.get("blend") or {}
+    lost = [] if blend.get("minShare") is None and blend.get("maxShare") is None else [
+        "As plain rows the plant loses its H2 blend limits: they are read from the plant, so the solver may choose any blend."]
+    return " ".join([*lost, *filter(None, [_detach_configured(registry)])]) or None
 
 
 def _merge_cascade(stored: Spec, patch: Spec) -> Spec:
@@ -262,7 +269,7 @@ COFIRING_NETWORK = PlantType(
     build=_with_turbine(build_cofiring_network),
     prepare=_prepare_configured,
     merge=_merge_configured,
-    detach_note=_detach_configured,
+    detach_note=_detach_network,
     supply_roles=SUPPLY_ROLES,
     read=results.read_thermal,
 )

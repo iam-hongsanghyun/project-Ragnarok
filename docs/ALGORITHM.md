@@ -467,7 +467,8 @@ $$ \pi_{z,t} = \frac{\lambda_{z,t}}{w_t\,\omega_{y(t)}}, \qquad \pi^{held}_{z,t}
 
 ASCII: `price[z] = lambda[z]/(w*omega);  held price[z] = (lambda[z] + mu[z])/(w*omega)`
 
-$\pi_z$ is the cost of one more MW of requirement in $z$. $\pi^{held}_z$ is what one more MW held there is worth, and what its units are paid, also in the day-ahead settlement. They
+$\pi_z$ is the cost of one more MW of requirement in $z$. $\pi^{held}_z$ is what one more MW held there is worth, and what its units are paid, also in the day-ahead settlement and in the
+company statement (line `reserveIncome`, part of the gross margin). They
 differ only where a region lends everything it holds. A region without a requirement reports $\pi^{held}$. In the limit of enough sharing all prices are equal.
 
 **Not modelled: the lines.** Sharing does not ask for free line capacity between the regions. How a call spreads over a meshed network depends on where the units are and on what failed,

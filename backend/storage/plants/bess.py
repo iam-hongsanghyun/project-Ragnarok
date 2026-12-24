@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from backend.app.composites import technologies as tech
-from backend.app.composites.fields import common_fields, field, num, opt
+from backend.app.composites.fields import bound, common_fields, field, num, opt
 from backend.app.composites.registry import Ctx
 from backend.app.composites.types import PlantError, PlantType
 from backend.app.discounting import capital_recovery_factor
@@ -17,9 +17,11 @@ from . import results
 
 def _build_bess(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict[str, Any]:
     over = dict(spec.get("params") or {})
-    if opt(spec.get("efficiency")):
+    if spec.get("efficiency") not in (None, ""):
         over["bess.efficiency_one_way"] = spec["efficiency"]
-    if opt(spec.get("maxHours")):
+    if spec.get("maxHours") not in (None, ""):
+        if opt(spec["maxHours"]) is None:
+            raise PlantError("The duration (maxHours) must be above 0 h; blank takes the data-file default.")
         over["bess.max_hours"] = spec["maxHours"]
     P = tech.resolve_parameters(over)["bess"]
     if not 0.0 < P["efficiency_one_way"] <= 1.0:
@@ -28,7 +30,9 @@ def _build_bess(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict[str,
     # One lifetime per row: the storage lifetime. The inverter (shorter life) is expressed as the overnight cost that has the same annual
     # charge over that lifetime, K_inv a(r, L_inv) / a(r, L_st), at the plant's discount rate (the only place a rate enters a template).
     # This is a module-side data conversion with the shared capital recovery factor, equal to PyPSA's annuity.
-    a_i, a_s = capital_recovery_factor(r, P["inverter_lifetime"]), capital_recovery_factor(r, P["storage_lifetime"])
+    # A stated lifetime is that of the whole battery, inverter included, so nothing is restated then.
+    life = opt(spec.get("lifetime"))
+    a_i, a_s = (1.0, 1.0) if life else (capital_recovery_factor(r, P["inverter_lifetime"]), capital_recovery_factor(r, P["storage_lifetime"]))
     overnight = P["inverter_capex"] * 1000.0 * a_i / a_s + P["storage_capex"] * 1000.0 * hours
     fom = P["inverter_capex"] * 1000.0 * P["inverter_fom"] / 100.0  # per MW and year; a run multiplies it by its own length
 
@@ -47,8 +51,8 @@ def _build_bess(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict[str,
     }
     if ext:
         row.update({"p_nom_extendable": True, "p_nom": 0.0})
-        if opt(spec.get("pNomMax")):
-            row["p_nom_max"] = opt(spec["pNomMax"])
+        if bound(spec.get("pNomMax")) is not None:
+            row["p_nom_max"] = bound(spec["pNomMax"])
     else:
         row["p_nom"] = num(spec.get("pNom"))
     if loss > 0:

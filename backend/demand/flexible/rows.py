@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pandas as pd
 import pypsa
 
 from .flex_network import ELASTIC_CARRIER, LOAD_BUS, LOAD_LINK, LOAD_STORE, UNSERVED
@@ -111,6 +112,50 @@ def remove_rows(model: Model) -> tuple[Model, dict[str, list[str]]]:
         drop = set(names)
         out[sheet] = [r for r in out.get(sheet) or [] if str(r.get("name")) not in drop]
     return out, removed
+
+
+def load_peaks(model: Model) -> dict[str, float]:
+    """The largest demand (MW) of each load: its column of ``loads-p_set``, else its one ``p_set``."""
+    series = model.get("loads-p_set") or []
+    out: dict[str, float] = {}
+    for row in model.get("loads") or []:
+        name = str(row.get("name"))
+        values = pd.to_numeric(pd.Series([r.get(name) for r in series], dtype=object), errors="coerce").abs()
+        peak = float(values.max()) if values.notna().any() else 0.0
+        static = pd.to_numeric(row.get("p_set"), errors="coerce")
+        out[name] = peak if peak > 0 else (abs(float(static)) if pd.notna(static) else 0.0)
+    return out
+
+
+def follow_peaks(model: Model, before: dict[str, float]) -> None:
+    r"""The module's sizes are shares of the peak of their load: after a change of the demand they keep their share.
+
+    Algorithm:
+        $$ x' = x \, \hat d' / \hat d $$
+        ASCII: x' = x * peak_after / peak_before
+
+        x: ``p_nom`` of ``drlink_<load>`` and of the elastic blocks (MW), ``e_nom`` of ``drstore_<load>`` (MWh); peak: largest demand of the load (MW).
+
+    Args:
+        model: the workbook with the new demand; changed in place.
+        before: :func:`load_peaks` of the workbook before the change.
+    """
+    if not workbook_rows(model):
+        return
+    for load, peak in load_peaks(model).items():
+        old = before.get(load, 0.0)
+        if old <= 0 or peak == old:
+            continue
+        for sheet, column, belongs in (
+            ("links", "p_nom", lambda n, at=LINK_PREFIX + load: n == at),
+            ("stores", "e_nom", lambda n, at=STORE_PREFIX + load: n == at),
+            ("generators", "p_nom", lambda n, at=f"{ELASTIC_PREFIX}{load}_": n.startswith(at) and n[len(at):].isdigit()),
+        ):
+            if model.get(sheet):
+                model[sheet] = [
+                    {**r, column: _num(r[column]) * peak / old} if belongs(str(r.get("name"))) and r.get(column) not in (None, "") else r
+                    for r in model[sheet]
+                ]
 
 
 def _num(value: Any) -> float:

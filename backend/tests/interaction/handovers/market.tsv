@@ -1,0 +1,23 @@
+id	writer	reader	what	where	test
+market-01	market/reserves	run/engine	reserveConfig.requirementMw: reserve constraint, cost of missing reserve	market/reserves/hooks.py:69	test_reserve_moves_dispatch_from_the_dearest_provider, test_reserve_short
+market-02	market/reserves	results	result.reserve (price, MW, payment, shortfall)	market/reserves/hooks.py:100	test_reserve_moves_dispatch_from_the_dearest_provider, test_reserve_short
+market-03	market/reserves	analysis/company	result.reserve payment per unit	analysis/company/hooks.py (_reserve)	test_company_statement_has_the_reserve_income
+market-04	market/reserves	structure/day_ahead	state reserveSolved: reserve held and paid ahead	structure/day_ahead/hooks.py:28	test_all_three_in_one_run
+market-05	market/reserves	market/rules	reserveConfig products in the auction	market/rules/auction_reserves.py:38	test_auction_and_optimisation_hold_the_same_reserve
+market-06	market/reserves	market/capacity	MW that run while the reserve is held (one problem)	market/capacity/market.py:144	test_reserve_keeps_the_capacity_that_the_market_asks_for, test_reserve_and_capacity_market_that_do_not_touch
+market-07	market/reserves	structure/stages/market_dispatch	RAGNAROK_SimMarket reserve.*	structure/stages/market_dispatch/settings.py:119	test_day_with_a_reserve_rule, test_reserve_of_nothing_is_refused
+market-08	market/capacity	app/retirement	capacityMarketConfig: need or payment on the sizes kept	market/capacity/market.py:144,154	test_capacity_market_clears_at_the_missing_money, test_fixed_payment_and_the_price_of_energy
+market-09	loads	market/capacity	loads-p_set: peak for the requirement	market/capacity/market.py:83	test_capacity_market_short_of_the_peak
+market-10	market/capacity	analysis/company	state capacityMarket: income per unit	analysis/company/hooks.py:88,113	test_capacity_payment_reaches_the_companies_once
+market-11	app/retirement	analysis/company	state retirement: fixed cost kept	analysis/company/hooks.py:113	test_capacity_payment_reaches_the_companies_once
+market-12	generators.owner	analysis/company	owner of revenue, cost and emissions	analysis/company/hooks.py:103	test_companies_of_the_base_run_add_up
+market-13	analysis/company	analysis/company (comparison)	companies, companyFinance, companyStatement	analysis/company/comparison.py:15	test_company_comparison_joins_the_three_company_results
+market-14	structure/day_ahead	results	RAGNAROK_ForecastLoad: schedule and two settlements	run/engine/day_ahead.py:196	test_forecast_error_is_settled_at_the_real_time_price
+market-15	market/rules	results	marketSimConfig: prices, units, owners	market/rules/simulation.py:522	test_market_simulation_pays_what_the_load_pays, test_pay_as_bid_pays_the_cost
+market-16	market/rules	structure/stages/market_dispatch	RAGNAROK_SimMarket price_cap, offer_above_cap	structure/stages/market_dispatch/supply.py:294	test_offer_at_the_cap, test_offer_above_the_cap, test_market_rule_through_tool_and_project_file
+market-17	run/scenarios	market/reserves, market/capacity, structure/day_ahead	run settings of the project, by tool and project file	run/scenarios/run_settings.py:109	test_settings_reach_the_run_through_the_project_file
+market-18	structure/stages LT, PASA, MT	structure/stages ST	state of the run: fleet, outages, paths	structure/stages/market_clock/runner.py	test_stages_leave_the_base_day_as_it_is
+market-19	structure/stages ST	market/companies/market_ledger	dispatch and price of the day	market/companies/market_ledger/daily.py:578	test_stages_leave_the_base_day_as_it_is
+market-20	market/rules	analysis/bidding	marketSimulation of each offer level	analysis/bidding/strategic.py:114	not tested
+market-21	market/contracts	market/companies/market_ledger	RAGNAROK_SimContracts	market/companies/market_ledger/daily.py:488	not tested: the base has no contract
+market-22	run/engine (investment periods)	analysis/company	years of a period: tonnes beside energy and cost	analysis/company/company_statement.py:188	test_company_tonnes_with_investment_periods

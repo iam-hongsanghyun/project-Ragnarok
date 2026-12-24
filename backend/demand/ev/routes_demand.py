@@ -5,7 +5,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.app.session import model_store
-from ..forecast.routes import row_hours
+from backend.demand.flexible.rows import follow_peaks, load_peaks
+from ..forecast.routes import electric_columns, row_hours
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 
@@ -48,7 +49,10 @@ def ev_demand_snapshots(payload: EvDemand) -> dict:
         home_shares=payload.homeShares,
         work_shares=payload.workShares,
         snapshot_weight=row_hours(model, payload.snapshotWeight),
+        electric=electric_columns(model, rows),
     )
+    peaks = load_peaks(model)
     model[payload.sheet] = new_rows
+    follow_peaks(model, peaks)
     model_store.resave_model(payload.sessionId, model)
     return {"rows": len(new_rows), **meta}

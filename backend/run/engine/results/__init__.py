@@ -36,7 +36,7 @@ from .. import emission_charges
 from backend.app.hook_registry import engine_hooks, module_hooks
 from backend.app.project_settings import limits as run_limits
 from ..emission_charges import carrier_emission_factors, emission_totals_by_carrier
-from .stat_metrics import FIXED_COST_LINE, fixed_cost_of, fixed_cost_table, generator_operating_cost
+from .stat_metrics import generator_operating_cost
 from backend.app.utils.series import weighted_sum
 from ..network.ramp import extract_ramp_results
 from ..network.time_units import step_hours
@@ -1094,12 +1094,7 @@ def _build_solved_payload(
 
     # PyPSA-native `fom_cost` (per MW, added to the objective unscaled) — an
     # objective term nothing above sees; surface it on its own line.
-    if pathway_run:
-        # Of the same sized assets, over the periods with their objective weight.
-        fixed = fixed_cost_table(network)
-        total_fom = sum(fixed_cost_of(fixed, r["component"], r["name"])["fom_horizon"] for r in expansion_results)
-    else:
-        total_fom = float(sum(r.get("fom_total", 0.0) for r in expansion_results))
+    total_fom = float(sum(r.get("fom_total", 0.0) for r in expansion_results))
 
     # Market analysis — merit order + CO₂ shadow price (pure post-processing)
     merit_order = build_merit_order(network)
@@ -1155,7 +1150,7 @@ def _build_solved_payload(
         })
 
     if total_fom > 0:
-        cost_breakdown.append({"label": FIXED_COST_LINE, "value": round(total_fom)})
+        cost_breakdown.append({"label": "Fixed O&M (fom_cost)", "value": round(total_fom)})
 
     # Per-bus LMP (nodal marginal prices) — one value series per snapshot.
     # Vectorised: the naive per-(snapshot, bus) `mp.at[...]` scalar lookup is

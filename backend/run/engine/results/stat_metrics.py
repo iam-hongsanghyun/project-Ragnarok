@@ -184,9 +184,6 @@ COMPONENT_LISTS = {
     "Link": "links", "Process": "processes", "Line": "lines", "Transformer": "transformers",
 }
 
-#: Label of the fixed cost of the sized assets in ``costBreakdown``.
-FIXED_COST_LINE = "Fixed O&M (fom_cost)"
-
 _FIXED_COLUMNS = ["capex_horizon", "fom_horizon", "capex_sunk", "capex_expanded", "annual", "fom_annual"]
 
 

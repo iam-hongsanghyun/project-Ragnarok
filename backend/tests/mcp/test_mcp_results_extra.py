@@ -172,6 +172,18 @@ def test_procurement_reads_prices_and_load_shape_from_a_run(monkeypatch) -> None
     asyncio.run(optimise(load_mw=100.0, run_name="r", load_shape_from_run=True, growth_pct=10.0))
     assert run.sent["prices"] == [10.0, 20.0, 30.0]
     assert [round(v, 6) for v in run.sent["loadMw"]] == [55.0, 110.0, 165.0]
+    hourly, weighted = run.get_analytics, {"snapshotWeights": [2.0, 1.0, 1.0]}
+
+    async def by_weight(name: str) -> Any:
+        found = await hourly(name)
+        return found | {"result": found["result"] | {"runMeta": weighted}}
+
+    monkeypatch.setattr(run, "get_analytics", by_weight)
+    asyncio.run(optimise(load_mw=70.0, run_name="r", load_shape_from_run=True))
+    assert run.sent["prices"] == [10.0, 10.0, 20.0, 30.0]
+    assert [round(v, 6) for v in run.sent["loadMw"]] == [40.0, 40.0, 80.0, 120.0]
+    weighted["snapshotWeights"] = [0.5, 0.5, 0.5]
+    assert "whole hours" in asyncio.run(optimise(load_mw=70.0, run_name="r"))["error"]
     asyncio.run(optimise([5.0, 6.0], 100.0))
     assert run.sent["prices"] == [5.0, 6.0] and run.sent["loadMw"] == 100.0
     assert "error" in asyncio.run(optimise(load_mw=1.0))

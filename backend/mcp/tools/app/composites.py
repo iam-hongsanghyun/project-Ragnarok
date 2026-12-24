@@ -170,7 +170,10 @@ _KEEP_COMPOSITE = ("applied", "plantId", "plantIds", "instances", "template", "r
 
 
 def _trim_composite(res: dict[str, Any]) -> dict[str, Any]:
-    return {k: res.get(k) for k in _KEEP_COMPOSITE if k in res}
+    out = {k: res.get(k) for k in _KEEP_COMPOSITE if k in res}
+    if "warnings" not in out and (found := (res.get("change") or {}).get("warnings")):      # a detach has them in its change
+        out["warnings"] = found
+    return out
 
 
 @mcp.tool(
@@ -204,7 +207,7 @@ async def detach_composite(plant_id: str, confirm: bool = False) -> Any:
     if _needs_confirm(cheap=False) and not confirm:
         prev = await _post("/api/build/plant/detach", {"plantId": plant_id, "apply": False})
         change = prev.get("change") or {}
-        return _preview(f"Detach composite {plant_id!r} into plain rows.", {"plantId": plant_id, "released": len(change.get("release") or []), "removed": {s: len(n) for s, n in (change.get("remove") or {}).items()}})
+        return _preview(f"Detach composite {plant_id!r} into plain rows.", {"plantId": plant_id, "released": len(change.get("release") or []), "removed": {s: len(n) for s, n in (change.get("remove") or {}).items()}, "warnings": change.get("warnings") or []})
     return _trim_composite(await _post("/api/build/plant/detach", {"plantId": plant_id, "apply": True}))
 
 
