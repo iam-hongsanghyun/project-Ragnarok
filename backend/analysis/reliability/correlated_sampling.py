@@ -121,7 +121,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.analysis.reliability.adequacy import compute_adequacy
+from backend.analysis.reliability.adequacy import compute_adequacy, maintenance_available_pmax
 from backend.analysis.reliability.outage_mc import _distribution, _eue_histogram
 
 _log = logging.getLogger("pypsa.solver")
@@ -259,7 +259,7 @@ def build_correlated_sampling(
     load = network.get_switchable_as_dense("Load", "p_set").sum(axis=1).reindex(snapshots).fillna(0.0).to_numpy()
 
     gens = network.generators
-    pmax = network.get_switchable_as_dense("Generator", "p_max_pu")
+    pmax = maintenance_available_pmax(network)  # with the maintenance that the solve placed
     cap_col = "p_nom_opt" if "p_nom_opt" in gens.columns else "p_nom"
 
     firm = np.zeros(T)
