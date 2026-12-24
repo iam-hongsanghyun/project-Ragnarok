@@ -70,6 +70,7 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
+from backend.structure.stages.chain import periods
 from backend.structure.stages.chain import settings as chain_settings
 from backend.run.engine.emission_charges import pollutants
 from backend.run.engine.emission_charges.accounting import (
@@ -79,6 +80,9 @@ from backend.run.engine.emission_charges.accounting import (
 from backend.structure.stages.chain import paths as chain_paths
 from backend.run.engine.network.snapshots import parse_snapshot_labels
 from backend.run.engine.rolling import Share, missed, share_of
+from backend.app.utils.shedding import shedding_names
+
+from .shares import use_on, window_share
 
 SHEET = "RAGNAROK_PeriodBudgets"
 CONSTRAINT_PREFIX = "period_budget_"
@@ -393,6 +397,50 @@ def carry_whole_run_limits(n: Any, notes: list[str], rolling: bool = True) -> li
     return budgets
 
 
+def tracks_limits(ctx: mh.RunContext) -> bool:
+    """Whole-run limits become period budgets: in a rolling run, and in the MT run that plans for one, so that both know a
+    limit by the same name. An LT run over investment periods keeps PyPSA's own limits, which know the periods."""
+    options = ctx.options or {}
+    return bool(getattr(ctx.rolling, "enabled", False)) or (bool(options.get("chainStage")) and not periods.of(options))
+
+
+def track_energy_totals(ctx: mh.RunContext, constraints: list[dict]) -> frozenset[int] | None:
+    """Rolling horizon: the custom constraints that are plain energy totals (``carrier_max_gen``, ``carrier_min_gen``,
+    ``max_load_shed``) become period budgets, so what a window leaves unused carries over, as it does for the same limit
+    typed as a budget.
+
+    Returns their positions in ``constraints``, which the user's constraints then leave out; ``None`` when this run does not follow limits over windows."""
+    n = ctx.network
+    if n is None or not tracks_limits(ctx):
+        return None
+    if refused_modes(ctx):
+        return frozenset()
+    tracked: dict[int, Budget] = {}
+    for i, c in enumerate(constraints):
+        metric = c.get("metric")
+        if not c.get("enabled", False) or metric not in ("carrier_max_gen", "carrier_min_gen", "max_load_shed"):
+            continue
+        gens = n.generators
+        names = shedding_names(gens) if metric == "max_load_shed" else gens.index[gens["carrier"] == c.get("carrier", "")].tolist()
+        try:
+            value = float(c.get("value", 0))
+        except (TypeError, ValueError):
+            continue  # apply_custom_constraints reports it
+        if not names:
+            continue  # likewise
+        label, sense = str(c.get("label") or metric), ">=" if metric == "carrier_min_gen" else "<="
+        tracked[i] = Budget(
+            name=label, measure="energy", generators=names, sense=sense, value=value, source="constraints",
+            label=f"{label} ({sense} {value:g} MWh over the whole run)",
+        )
+    if tracked:
+        n.meta[META_KEY] = [*(n.meta.get(META_KEY) or []), *(to_meta(b) for b in tracked.values())]
+        if getattr(ctx.rolling, "enabled", False):
+            ctx.notes.append("Rolling horizon: constraint " + "; ".join(b.label for b in tracked.values())
+                             + " tracked over the windows; what a window leaves unused carries over.")
+    return frozenset(tracked)
+
+
 # ── the constraint ──────────────────────────────────────────────────────────────
 
 
@@ -474,11 +522,7 @@ def used_before(n: Any, budget: Budget, window: _Window, factors: pd.Series, in_
 
 def _used_in(n: Any, budget: Budget, window: _Window, factors: pd.Series, rows: np.ndarray) -> float:
     """What the results on ``rows`` (bool, one per snapshot of the run) use of the budget (MWh or tCO2)."""
-    if not rows.any() or not len(factors):
-        return 0.0
-    src = n.storage_units_t.p_dispatch if budget.component == "StorageUnit" else n.generators_t.p
-    power = src.reindex(columns=factors.index).fillna(0.0).loc[n.snapshots[rows]]
-    return float((power.mul(window.weights[rows], axis=0) * factors).to_numpy().sum())
+    return use_on(n.storage_units_t.p_dispatch if budget.component == "StorageUnit" else n.generators_t.p, factors, window.weights, rows)
 
 
 def used_so_far(n: Any, budget: Budget, rows: int) -> float:
@@ -500,9 +544,9 @@ def window_rhs(n: Any, budget: Budget, window: _Window, factors: pd.Series) -> t
     h_window = float(w[window.inside & full_mask].sum())
     if h_window <= 0:
         return None
-    h_left, h_share = (float((w * full_mask)[rows].sum()) for rows in (slice(share.first, None), share.rows))
+    part = window_share(w * full_mask, share.rows, slice(share.first, None))  # not None: the window has hours of the period
     used = used_before(n, budget, window, factors, full_mask, share.first)
-    rhs = (budget.value - used) * (h_share / h_left if h_left > 0 else 1.0) - _used_in(n, budget, window, factors, full_mask & share.known)
+    rhs = (budget.value - used) * part - _used_in(n, budget, window, factors, full_mask & share.known)
     if budget.sense == "<=":
         rhs = max(rhs, 0.0)
     return rhs, h_window

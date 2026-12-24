@@ -320,7 +320,7 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 - [ ] **3. Cut the mixed files that need no decision**: `forge/helpers.py`, `routes.py`, `routes_transform.py`, `ForgeView.tsx`, `forgeBuild.ts`, `networkOps.ts`;
   `network_ops.py`; `optimise_extras.py` (done with 2); `market_studies/hooks.py`; `constraints/hooks.py`; `procurement/routes.py`; `demand_forecast/routes.py`; `temporal/routes.py`;
   `routes_project.py`; `market_rules/*`; the ten MCP files. The exact cuts are in the table. *Beside: 1 and 2, but `network_ops.py` belongs to one of them only.*
-  Cut on 2026-12-24, each piece beside its old file with a `move` row; open are `network_ops.py`, `optimise_extras.py` and `constraints/hooks.py`. For the move:
+  Cut on 2026-12-24, each piece beside its old file with a `move` row; open are `network_ops.py` and `optimise_extras.py`; `constraints/hooks.py` was cut with 9. For the move:
   - `market_studies/hooks.py` imports `hooks_bidding.py`, `hooks_prices.py` and `hooks_contracts.py`, because the registry loads only `hooks.py` of a folder. Drop
     that import when each is the `hooks.py` of its own folder.
   - `POST /api/market/rules/plan` is one address for both sheets, so all of it is in `rules_routes.py`; the actors and their types are read in `market_view.py`.
@@ -335,7 +335,7 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 - [ ] **6. One expansion calculation** ([4.2](#42-expansion-limits)). *Beside: 5, 8, 10. Not 7: both cut `project_finance/assets.py`.*
 - [x] **7. One retirement calculation** ([4.3](#43-retirement)). `fom_cost` is money per year everywhere (the user's word). Generation, Renewables and Storage / Retirement open the three screens.
 - [ ] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). *Beside: 5, 6, 7, 10.*
-- [ ] **9. Limits over a period** ([4.5](#45-limits-over-a-period)). *Beside: 5, 8, 10.*
+- [x] **9. Limits over a period** ([4.5](#45-limits-over-a-period)). *Beside: 5, 8, 10.*
 - [x] **10. The screen: menu from the parts, `SettingsView` cut** ([section 3](#3-the-menu-bar)).
 - [ ] **11. Cut the imports from `app/` into the parts**, server 38 and screen 66 ([below](#imports-that-point-the-wrong-way)); then a test that forbids both. *Last; most disappear with 5 to 8.*
 - [ ] **12. Rewrite the guides**: `module-map.md`, `module.md`, `plugin.md`, `mcp-coverage.md`, the agent files. *Beside: 11.*
@@ -426,21 +426,24 @@ Done. The calculation is once, in `backend/app/retirement/`; the parts register 
 
 ### 4.5 Limits over a period
 
-`constraints/period_budgets.py` is the base. `investment_periods.py`, `emissions/limits.py` and the market dispatch build on it.
+**Done.** `policy/limits/period_budgets.py` is the base. `investment_periods.py`, `policy/carbon/emissions/limits.py` and the market dispatch build on it.
 
-| File | Target | Its own rule |
-|---|---|---|
-| `constraints/period_budgets.py`, `investment_periods.py` | `policy/limits/` | energy, emissions or dispatch over a period; unused amounts carry over between windows |
-| `constraints/carrier_output_cap.py` | `policy/limits/` | MW in **each snapshot**, not over a period; takes one helper from the base |
-| `modules/annual_budgets` | `policy/limits/annual_budgets/` | yearly amount times hours / 8760, written into PyPSA columns; an older hook (240-274) gives each window its share **without** carry-over |
-| `emissions/limits.py` | `policy/carbon/emissions/` | makes budgets for pollutants; no constraint of its own |
-| `fuel_costs/contracts.py`, `contract_solve.py` | `market/fuel/` | not a budget: own variables and a price for fuel not taken |
-| `market_dispatch/limits.py` | `structure/stages/market_dispatch/` | the base rule with day weights and use kept outside the network |
+| File | Its own rule |
+|---|---|
+| `policy/limits/period_budgets.py`, `investment_periods.py` | energy, emissions or dispatch over a period; unused amounts carry over between windows |
+| `policy/limits/carrier_output_cap.py` | MW in **each snapshot**, not over a period; takes `refused_modes` from the base |
+| `policy/limits/annual_budgets/` | yearly amount times hours / 8760, written into PyPSA columns |
+| `policy/carbon/emissions/limits.py` | makes budgets for pollutants; no constraint of its own |
+| `market/fuel/contracts.py`, `contract_solve.py` | not a budget: own variables and a price for fuel not taken |
+| `structure/stages/market_dispatch/limits.py` | the base rule with day weights and use kept outside the network |
 
-- **Can be one**: `annual_to_run(value, hours)` (four copies), `window_share(...)` (three copies), "used so far" (three copies), `refused_modes` (two copies).
-- **Not the same**: with and without carry-over give different answers in a rolling run. Check whether the older hook is still reached before removing it.
-- **The bridge** in `constraints/hooks.py` 56-94 turns user energy totals into budgets in rolling runs. It uses both halves of the file, so the two new `hooks.py` need one stated call between them. It covers only the standard constraints
-  (`carrier_max_gen`, `carrier_min_gen`, `max_load_shed`); whether the same limit typed in the constraint language carries over was not checked.
+- **Once, in `policy/limits/shares.py`**: `annual_to_run`, `window_share`, `use_on` (used so far). `refused_modes` is in `period_budgets.py`.
+- **Not united**: a share with carry-over (`window_share`) and a flat share without it, which holds for lines of the constraint language
+  (`ModelContext.window_fraction`). The older hook of the annual budgets (`annual_budgets.extra_functionality`) has it too. It is still called in
+  every solve but adds nothing: it needs a rolling step and a budget that is not `tracked`, and every rolling run marks all of them.
+- **One call between the two `hooks.py`**: `policy/constraints/limits_link.py`. The limits register there, because they read the constraint language and an import back
+  would be a cycle. It hands over `carrier_max_gen`, `carrier_min_gen` and `max_load_shed`.
+- **The same limit in the constraint language does not carry over.** Known since step a1 of [optimisation-chain.md](./optimisation-chain.md), and kept.
 
 ### 4.6 The market group, folder by folder
 

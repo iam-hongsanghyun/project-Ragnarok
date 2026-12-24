@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from backend.app.hook_registry import module_hooks as mh
-from backend.app.modules.constraints import hooks as chooks
+from backend.policy.constraints import hooks as chooks
 from backend.policy.constraints import native_routing
 from backend.run.engine.emission_charges.accounting import carrier_emission_factors
 from backend.run.engine.network import build_network

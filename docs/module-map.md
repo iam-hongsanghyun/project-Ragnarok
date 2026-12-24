@@ -320,9 +320,6 @@ this list is gone, and when the item is ticked while the file is still here. For
 | `backend/app/model/plants/results.py` | `app/composites` | 5 |
 | `backend/app/model/plants/routes.py` | `app/composites` | 5 |
 | `backend/app/model/plants/thermal.py` | `generation/plants` | 5 |
-| `backend/app/modules/__init__.py` | `policy/constraints` | 3 |
-| `backend/app/modules/constraints/__init__.py` | `policy/constraints` | 3 |
-| `backend/app/modules/constraints/hooks.py` | `policy/constraints` | 3 |
 | `backend/app/studies/__init__.py` | `analysis/reliability` | 8 |
 | `backend/app/studies/adequacy/__init__.py` | `analysis/reliability` | 8 |
 | `backend/app/studies/adequacy/convergence.py` | `analysis/reliability` | 8 |

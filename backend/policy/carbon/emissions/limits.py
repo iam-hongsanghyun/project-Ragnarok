@@ -23,9 +23,8 @@ import pandas as pd
 
 from backend.policy.limits import period_budgets
 from backend.policy.limits.period_budgets import Budget
+from backend.policy.limits.shares import annual_to_run, use_on
 from backend.run.engine.emission_charges import pollutants
-
-from backend.policy.limits.annual_budgets import HOURS_PER_YEAR
 
 SOURCE = pollutants.SHEET
 
@@ -68,7 +67,7 @@ def budgets(network: Any) -> list[Budget]:
                 continue
             inside = np.ones(len(hours), dtype=bool) if year is None else years == year
             dated = year is not None and not pathway
-            name, value = budget_name(p["name"], year), limit * float(hours[inside].sum()) / HOURS_PER_YEAR
+            name, value = budget_name(p["name"], year), annual_to_run(limit, float(hours[inside].sum()))
             out.append(Budget(
                 name=name, measure="emissions", generators=emitting, sense="<=", value=value, source=SOURCE, pollutant=p["name"],
                 start=pd.Timestamp(year=year, month=1, day=1) if dated else None, end=pd.Timestamp(year=year + 1, month=1, day=1) if dated else None,
@@ -132,9 +131,7 @@ def used(network: Any, budget: Budget) -> float:
     else:
         inside = period_budgets.in_period(period_budgets._times(network.snapshots), budget)
         weights = network.snapshot_weightings["generators"].to_numpy(dtype=float) * inside
-    factors = period_budgets.budget_factors(network, budget)
-    power = network.generators_t.p.reindex(index=network.snapshots, columns=factors.index).fillna(0.0)
-    return float((power * factors).sum(axis=1).to_numpy() @ weights)
+    return use_on(network.generators_t.p.reindex(index=network.snapshots), period_budgets.budget_factors(network, budget), weights, weights != 0)
 
 
 def rows(network: Any, state: dict[str, Any], prices: LimitPrices | None, pollutant: str | None) -> list[dict[str, Any]]:
