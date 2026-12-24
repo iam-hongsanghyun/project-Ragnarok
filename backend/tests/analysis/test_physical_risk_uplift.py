@@ -1,7 +1,7 @@
 """Opt-in physical-risk -> forced-outage-rate uplift coupling.
 
 Two layers, tested independently (see backend/analysis/climate_risk/uplift.py and
-backend/app/studies/adequacy/outage_mc.py's "Opt-in physical-risk uplift" section):
+backend/analysis/reliability/outage_mc.py's "Opt-in physical-risk uplift" section):
 
 1. The app-layer injection function ``compute_for_rate_uplift`` /
    ``apply_physical_risk_uplift`` — given a physical-risk store + session id,
@@ -33,7 +33,7 @@ from backend.analysis.climate_risk.uplift import (
 )
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
-from backend.app.studies.adequacy.outage_mc import build_outage_mc
+from backend.analysis.reliability.outage_mc import build_outage_mc
 from backend.tests import _fake_climada
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
@@ -424,13 +424,13 @@ def test_uplift_clips_total_for_at_max() -> None:
     for_rates = np.array([0.5])
     mttr = np.array([24.0])
     weights = np.ones(2000)
-    from backend.app.studies.adequacy.outage_mc import sample_outage_masks
+    from backend.app.outages.sampler import sample_outage_masks
 
     # Directly exercise the clip semantics documented in build_outage_mc:
     # base 0.5 + uplift 0.9 -> clipped to 0.95 before being handed to the sampler.
     clipped_for = np.clip(for_rates + 0.9, 0.0, 0.95)
     assert clipped_for[0] == pytest.approx(0.95)
-    mask = sample_outage_masks(clipped_for, mttr, weights, n_members=50, seed=3)
+    mask = sample_outage_masks(["g0"], clipped_for, mttr, weights, n_members=50, seed=3)
     empirical_for = 1.0 - mask.mean()
     assert empirical_for == pytest.approx(0.95, abs=0.02)
 

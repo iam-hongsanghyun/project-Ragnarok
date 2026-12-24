@@ -634,6 +634,10 @@ the Force-LP check: `p_max_pu` and `p_min_pu` times the share left in each snaps
 units of the sheet. `backend/app/outages/maintenance.py` makes the dates (`POST /api/chain/maintenance/place`, `apply: false` previews;
 `GET` / `POST /api/chain/maintenance` for the two sheets) with the rule and the MILP of `backend/app/outages/pasa.py`.
 
+**Parts.** `backend/{network,generation,renewables,storage}/outages/hooks.py` say which assets are their own and which of them can fail
+(`backend/app/outages/parts.py`); the calculation imports no part. `GET` / `POST /api/outages` shows and sets the outage and maintenance columns of one part
+(`backend/app/outages/view.py`); the `/api/chain/maintenance` and `/api/chain/partial-outages` addresses take an optional `part`.
+
 **Partial outages.** `backend/app/outages/partial_outages.py` checks the columns `partial_outage_*` before every run and serves `GET` / `POST
 /api/chain/partial-outages`; `outage_rates.py` reads them for every sampler.
 
@@ -1003,7 +1007,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `hooks.py` 
 | `structure/stages/market_optimise/` | LT, PASA, MT and ST of a market run solved for least cost in the place of the simulated ones; calls `structure/stages/chain` and `market_baseline` ([ALGORITHM.md](ALGORITHM.md#optimised-stages-in-a-run-of-the-market)) | none; `lt`, `pasa`, `mt`, `st`, `settle` |
 | `structure/stages/market_game/` | the offers of a day as a game: each set of markups is dispatched and settled, Mago searches; one SQLite file per game (`<data>/market_games`), a process per game ([ALGORITHM.md](ALGORITHM.md#the-offers-of-a-day-as-a-game-market-simulation)) | `/api/market/games` |
 | `analysis/company/` | company breakdown, statement, finance, asset swap, ESS business case | study hooks |
-| `analysis/reliability/` (with `app/studies/adequacy/`) | adequacy / LOLE, outage Monte Carlo, ELCC, correlated sampling, convergence sampling | study hooks; never raise into the solve |
+| `analysis/reliability/` | adequacy / LOLE, outage Monte Carlo, ELCC, correlated sampling, convergence sampling | study hooks; never raise into the solve |
 | `model/check/` | `checks.py` (`/api/model-check`), `diagnostics.py` (infeasibility) | `diagnose` hook |
 | `analysis/contracts/procurement/` | the CVaR procurement LP behind `/api/procurement/optimize`; `flexibility.py`: the value of flexible demand for its buyer and the system (`/api/procurement/flexibility`), on `demand/flexible/flex_alone.py` | the LP is stand-alone; the value reads stored runs |
 | `demand/forecast/` | demand growth and snapshot retargeting (`growth.py`) | `timeseries` re-exports |

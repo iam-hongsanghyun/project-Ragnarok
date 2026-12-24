@@ -1,9 +1,7 @@
 analysis/company <- results.analytics.stored_run.stored_run._analytics
 analysis/company <- results.analytics.stored_run.stored_run._period_result
 analysis/contracts <- analysis.bidding.bid_strategy._owner_generators
-analysis/prices <- app.studies.adequacy.outage_mc._snapshot_label
-analysis/reliability <- app.studies.adequacy.outage_mc._distribution
-analysis/reliability <- app.studies.adequacy.outage_mc._eue_histogram
+analysis/prices <- analysis.reliability.outage_mc._snapshot_label
 analysis/reliability <- run.engine.results.dispatch._snapshot_label
 app/main <- app.server.client_dist._FRONTEND_DIST
 app/main <- results.history.export_jobs._export_sweeper
@@ -42,8 +40,8 @@ run/scenarios <- run.engine.network.snapshots._apply_pathway_config
 run/scenarios <- run.engine.network.snapshots._snapshots_index
 structure/day_ahead <- market.reserves.reserves._number
 structure/stages <- analysis.reliability.elcc._elcc_for_carrier
+structure/stages <- analysis.reliability.outage_mc._per_member_metrics
 structure/stages <- app.outages.maintenance._number
-structure/stages <- app.studies.adequacy.outage_mc._per_member_metrics
 structure/stages <- run.engine.network._as_bool
 structure/stages <- run.engine.rolling._energy_stores
 structure/stages <- run.queue.queue._enqueue_payload

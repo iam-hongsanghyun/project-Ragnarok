@@ -93,6 +93,7 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "p2x": {"inputs": ("build_p2x_chain", "set_rfnbo_config"), "reads": ("preview_p2x_chain", "check_rfnbo", "get_p2x_results")},
     "climate_risk": {"inputs": ("physical_risk_seed", "physical_risk_edit_assets", "physical_risk_set_scenario", "physical_risk_run"), "reads": ("physical_risk_report",)},
     "plants": {"inputs": ("add_plant", "edit_plant", "remove_plant"), "reads": ("list_plants", "get_plant_results")},
+    "outages": {"inputs": ("set_outages", "set_maintenance", "set_maintenance_schedule", "set_partial_outages", "set_chain_settings"), "reads": ("get_outages", "get_maintenance_plan", "get_partial_outages")},
     "reserves": {"inputs": ("submit_solve",), "reads": ("get_study_result",)},
     "scenarios": {"inputs": ("save_scenario", "submit_scenario"), "reads": ("describe_scenario",)},
     "siting": {"inputs": ("upload_siting_potential", "set_siting_plan", "apply_siting_potential", "remove_siting_plants"), "reads": ("list_siting_potentials", "preview_siting_potential")},
@@ -243,7 +244,8 @@ def test_describe_run_options_tool_serves_the_reference() -> None:
 def test_every_module_with_hooks_has_tools_for_its_inputs_and_results() -> None:
     # MODULES is keyed by the name of the folder that holds the hooks.py. A function that several parts have (rule 4 of docs/structure-map.md) has one
     # calculation in app/<name>; the folders by which the parts register with it count as that one, also where the calculation has no hooks.py of its own (expansion).
-    keys = [key for key, _ in mh.hook_modules()]
+    # generation/plants and storage/plants both register plant types with app/composites and share their tools: "plants" once.
+    keys = [key for key, _ in mh.hook_modules() if key != "storage/plants"]
     keys += sorted({name for key in keys if (name := key.rsplit("/", 1)[-1]) not in keys and (BACKEND_DIR / "app" / name / "parts.py").is_file()})
     features = [key.rsplit("/", 1)[-1] for key in keys if "/" not in key or key.rsplit("/", 1)[-1] not in keys]  # below app/ the key has no part
     # The plant types of generation and of storage register with the one builder, app/composites: its tools serve both, so both folders count once.

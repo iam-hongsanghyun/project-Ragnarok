@@ -26,8 +26,8 @@ from backend.app.main import app
 from backend.structure.stages.chain import adequacy_loop, ranking, report
 from backend.app.outages import units as chain_outages
 from backend.results.history import run_store
-from backend.app.studies.adequacy.convergence import run_convergence_sampling
-from backend.app.studies.adequacy.outage_mc import sample_outage_masks
+from backend.analysis.reliability.convergence import run_convergence_sampling
+from backend.app.outages.sampler import sample_outage_masks
 from backend.app.outages.outage_rates import PartialOutages
 from backend.app.outages.partial_outages import check, guard
 from backend.app.outages import samples as outages
@@ -43,6 +43,11 @@ client = TestClient(app)
 Unit = outages.Unit
 PARTIAL = {"partial_outage_rate": 0.2, "partial_outage_capacity_pu": 0.5}
 LOLE, EUE = 8760 * 0.14, 8760 * 7.2
+
+
+def _names(rates: np.ndarray) -> list[str]:
+    """A name for each unit: its random stream comes from it."""
+    return [f"g{i}" for i in range(len(rates))]
 
 
 def _pair(**columns: Any) -> dict[str, Any]:
@@ -85,10 +90,10 @@ def test_shares_and_lengths_of_drawn_events() -> None:
 def test_the_sampler_of_pasa_and_of_the_studies_has_the_same_shares() -> None:
     partial = PartialOutages(np.array([0.2, 0.0]), np.array([0.7, 1.0]), np.array([20.0, 1.0]))
     rates, repair, hours = np.array([0.1, 0.3]), np.array([40.0, 10.0]), np.ones(500)
-    left = sample_outage_masks(rates, repair, hours, n_members=2000, seed=3, partial=partial)
+    left = sample_outage_masks(_names(rates), rates, repair, hours, n_members=2000, seed=3, partial=partial)
     assert [float((left[:, 0] == v).mean()) for v in (1.0, 0.7, 0.0)] == pytest.approx([0.7, 0.2, 0.1], abs=0.01)
     # A unit without a partial state has the outages it had before, next to one that has it.
-    assert np.array_equal(left[:, 1] == 1.0, sample_outage_masks(rates, repair, hours, n_members=2000, seed=3)[:, 1])
+    assert np.array_equal(left[:, 1] == 1.0, sample_outage_masks(_names(rates), rates, repair, hours, n_members=2000, seed=3)[:, 1])
 
 
 def test_another_unit_with_a_partial_state_changes_nothing() -> None:
@@ -113,23 +118,24 @@ def test_the_events_are_the_shares_that_pasa_ranks() -> None:
 
 @pytest.mark.parametrize("off", [{}, {"partial_outage_rate": 0}, {"partial_outage_rate": "", "partial_outage_capacity_pu": None}, {**PARTIAL, "partial_outage_rate": 0.0}])
 def test_without_a_partial_rate_every_number_is_the_one_of_before(off: dict[str, Any]) -> None:
-    """Numbers taken from the code before partial outages existed (commit 3908ef21)."""
+    """Numbers taken from the code before partial outages existed (commit 3908ef21), and for PASA again when it came to draw as the chain does (2026-12-24)."""
     model = _two()
     model["generators"][0] |= off
     system = adequacy_loop.System(model, WINDOW, _settings())
-    np.testing.assert_allclose([*system.lole(), _eue(system)], [2459.939, 16.038144656698073, 108849.13200000001], rtol=1e-12)
+    np.testing.assert_allclose([*system.lole(), _eue(system)], [2458.691, 15.868157490942934, 109143.46800000001], rtol=1e-12)
     unserved, *_ = ranking.measure(model, WINDOW, _settings(), 4)
     np.testing.assert_allclose(unserved, [118785.6, 90403.2, 110200.8, 94432.8], rtol=1e-12)
 
 
 def test_events_and_studies_without_partial_outages_are_the_ones_of_before() -> None:
+    """The events from before partial outages existed; the studies from when they came to draw as the chain does (2026-12-24)."""
     times = pd.date_range("2030-01-01", periods=2000, freq="h")
     rows = outages.draw([Unit("generators", "a", 0.2, 10.0, 3), Unit("links", "a", 0.1, 30.0)], times, seed=5, sample=7)
     assert len(rows) == 126 and hashlib.sha256(json.dumps(rows).encode()).hexdigest()[:16] == "ce0c891355683bf5"
     res = _studies(_small(forced_outage_rate={"a": 0.4, "b": 0.2}))
-    assert res["outageMc"]["loleDistribution"] == {"p50": 365.0, "p90": 1825.0, "p95": 2555.0, "mean": 703.355, "max": 6205.0}
-    assert res["outageMc"]["eueDistribution"]["mean"] == 56268.4 and res["outageMc"]["byCarrierLostLoad"][0]["value"] == 56268.4
-    assert (res["elcc"]["baselineLoleHrs"], res["elcc"]["byCarrier"][0]["elccMw"], res["convergenceSampling"]["estimate"]) == (703.355, 80.0, 690.1237)
+    assert res["outageMc"]["loleDistribution"] == {"p50": 365.0, "p90": 1825.0, "p95": 2555.0, "mean": 703.264, "max": 6570.0}
+    assert res["outageMc"]["eueDistribution"]["mean"] == 56261.1 and res["outageMc"]["byCarrierLostLoad"][0]["value"] == 56261.1
+    assert (res["elcc"]["baselineLoleHrs"], res["elcc"]["byCarrier"][0]["elccMw"], res["convergenceSampling"]["estimate"]) == (703.264, 80.0, 703.2637)
 
 
 # ── LOLE and EUE ─────────────────────────────────────────────────────────────
@@ -176,7 +182,7 @@ def test_planned_and_partial_outages_together() -> None:
     """100 MW, half of the time partly out (50 MW), in maintenance for the first half of the window. Load 80 MW: short 0.5 + 0.5 * 0.5 of the time."""
     hours, planned = np.ones(100), np.arange(100)[None, :] >= 50
     partial = PartialOutages(np.array([0.5]), np.array([0.5]), np.array([5.0]))
-    found = run_convergence_sampling(np.array([0.0]), np.array([5.0]), hours, np.full(100, 80.0), np.array([100.0]), np.ones((100, 1)), np.zeros(100),
+    found = run_convergence_sampling(["a"], np.array([0.0]), np.array([5.0]), hours, np.full(100, 80.0), np.array([100.0]), np.ones((100, 1)), np.zeros(100),
                                      target_metric="lole", tolerance=1e-9, batch_size=1000, max_members=2000, seed=1, modeled_hours=100.0, planned_mask=planned,
                                      partial=partial)
     assert found["estimate"] == pytest.approx(8760 * 0.75, rel=0.02)

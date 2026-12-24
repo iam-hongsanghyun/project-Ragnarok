@@ -9,12 +9,11 @@ analysis/company -> results/analytics
 analysis/company -> run/engine/network
 analysis/company -> run/engine/results
 analysis/contracts -> analysis/bidding
+analysis/prices -> analysis/reliability
 analysis/prices -> app/project_settings
-analysis/prices -> app/studies
 analysis/prices -> run/engine/results
 analysis/reliability -> app/outages
 analysis/reliability -> app/project_settings
-analysis/reliability -> app/studies
 analysis/reliability -> run/engine/results
 app/composites -> app/session
 app/composites -> results/history
@@ -25,9 +24,7 @@ app/expansion -> policy/support
 app/expansion -> structure/stages
 app/journal -> app/project_settings
 app/journal -> app/session
-app/outages -> generation/plants
 app/outages -> run/engine/network
-app/outages -> structure/stages
 app/project_settings -> app/session
 app/project_settings -> run/engine/engines
 app/project_settings -> run/engine/pypsa_schema_builder
@@ -37,8 +34,6 @@ app/session -> app/project_settings
 app/session -> run/engine/network
 app/session -> run/engine/pypsa_schema
 app/session -> run/scenarios
-app/studies -> analysis/reliability
-app/studies -> app/outages
 demand/flexible -> app/session
 demand/flexible -> market/reserves
 demand/flexible -> results/analytics
@@ -198,7 +193,6 @@ structure/stages -> app/expansion
 structure/stages -> app/outages
 structure/stages -> app/project_settings
 structure/stages -> app/session
-structure/stages -> app/studies
 structure/stages -> generation/plants
 structure/stages -> market/capacity
 structure/stages -> market/companies

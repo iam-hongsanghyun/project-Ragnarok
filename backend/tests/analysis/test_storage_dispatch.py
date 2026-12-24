@@ -22,7 +22,7 @@ from backend.analysis.reliability.adequacy import (
     storage_dispatch,
 )
 from backend.analysis.reliability.elcc import build_elcc
-from backend.app.studies.adequacy.outage_mc import build_outage_mc
+from backend.analysis.reliability.outage_mc import build_outage_mc
 from backend.app.utils.electric import electricity_buses
 
 logging.disable(logging.CRITICAL)

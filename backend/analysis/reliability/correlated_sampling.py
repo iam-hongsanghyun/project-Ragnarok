@@ -122,7 +122,7 @@ import pandas as pd
 import pypsa
 
 from backend.analysis.reliability.adequacy import compute_adequacy
-from backend.app.studies.adequacy.outage_mc import _distribution, _eue_histogram
+from backend.analysis.reliability.outage_mc import _distribution, _eue_histogram
 
 _log = logging.getLogger("pypsa.solver")
 

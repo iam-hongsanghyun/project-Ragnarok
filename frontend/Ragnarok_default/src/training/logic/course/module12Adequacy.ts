@@ -17,17 +17,17 @@
  * ``backend/tests/training/test_training_checkpoints.py`` at the panel's own defaults —
  * 200 Monte-Carlo samples, seed 42, forced outage rate 5%, MTTR 48 h:
  *
- *   brownfield year   LOLE P50 46.50 h/yr · P95 160.55 · mean 64.06 · EUE P50 1,045.7 MWh/yr
- *   after expansion   LOLE P50  1.00 h/yr · P95  19.10 · mean  4.73 · EUE P50     4.7 MWh/yr
- *   ELCC (expanded)   wind 75.37 of 150.15 MW = 50.2% · hydro 52.3% · solar 4.92 of 24.12 = 20.4%
- *                     battery 2.21 of 20 = 11.0% (energy-limited)
- *   convergence       EUE 1,554.30 MWh/yr, CI [1,457.16, 1,651.44], NOT converged in 1,000
+ *   brownfield year   LOLE P50 45.50 h/yr · P95 157.3 · mean 58.15 · EUE P50 1,165.4 MWh/yr
+ *   after expansion   LOLE P50  0.50 h/yr · P95  15.00 · mean  3.60 · EUE P50     0.2 MWh/yr
+ *   ELCC (expanded)   wind 79.25 of 150.15 MW = 52.8% · hydro 53.2% · solar 4.20 of 24.12 = 17.4%
+ *                     battery 2.18 of 20 = 10.9% (energy-limited)
+ *   convergence       EUE 1,641.97 MWh/yr, CI [1,537.67, 1,746.26], NOT converged in 1,000
  *                     at the 2% tolerance this module uses
  *
  * The yardstick throughout is LOLE ≈ 2.4 h/yr, the "one day in ten years"
- * standard. The brownfield system misses it by about twenty-seven times on the
- * mean; the expanded one improves thirteen-fold without ever being asked to and
- * still misses it, about twice over on the mean and far more at P95 — a more
+ * standard. The brownfield system misses it by about twenty-four times on the
+ * mean; the expanded one improves sixteen-fold without ever being asked to and
+ * still misses it, by about half on the mean and far more at P95 — a more
  * useful lesson than either "cost-optimal is adequate" or "cost-optimal is not".
  *
  * All three reliability studies (outage Monte Carlo, ELCC, convergence) dispatch
@@ -217,8 +217,8 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       'The same year, the same dispatch, the same 30 million. The only thing added is the possibility '
       + 'that plant breaks — and the system that shed nothing at all now expects to fall short.',
 
-      'The headline figures on the brownfield year are a P50 LOLE of 46.5 hours a year and a P95 of '
-      + '160.55, with expected unserved energy of 1,045.7 MWh at P50 and 5,608.3 at P95. Read that as: in a '
+      'The headline figures on the brownfield year are a P50 LOLE of 45.5 hours a year and a P95 of '
+      + '157.3, with expected unserved energy of 1,165.4 MWh at P50 and 5,794.2 at P95. Read that as: in a '
       + 'typical year this system fails to serve its load for about two days in total, and in a bad year '
       + 'for the better part of a week.',
 
@@ -231,7 +231,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       + 'network, so the extra time is seconds rather than another solve.',
 
       'Open the result and find the outage Monte Carlo card. Read the four summary figures: LOLE P50 '
-      + '46.5 h/yr, LOLE P95 160.55 h/yr, EUE P50 1,045.7 MWh/yr, EUE P95 5,608.3 MWh/yr, over four thermal '
+      + '45.5 h/yr, LOLE P95 157.3 h/yr, EUE P50 1,165.4 MWh/yr, EUE P95 5,794.2 MWh/yr, over four thermal '
       + 'units sampled.',
 
       'Then compare against the run you did in step 1. Same cost. Same prices. Same everything the '
@@ -255,12 +255,12 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
         'The optimisation is unchanged — about a minute for the year. The sampling is a post-process '
         + 'over 200 members and adds seconds, not minutes.',
       ],
-      expect: 'The same objective as step 1, plus a card reporting LOLE P50 46.5 h/yr and P95 160.55.',
+      expect: 'The same objective as step 1, plus a card reporting LOLE P50 45.5 h/yr and P95 157.3.',
     },
     verify: [
       'The objective is identical to the step-1 run',
-      'The card reports LOLE P50 46.5 h/yr and LOLE P95 160.55 h/yr',
-      'EUE reads 1,045.7 MWh/yr at P50 and 5,608.3 at P95',
+      'The card reports LOLE P50 45.5 h/yr and LOLE P95 157.3 h/yr',
+      'EUE reads 1,165.4 MWh/yr at P50 and 5,794.2 at P95',
       'Four thermal units were sampled',
     ],
     pitfalls: [
@@ -278,15 +278,15 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
     where: 'Analytics → Result → outage Monte Carlo card',
     concept: [
       'Look at the whole set rather than the headline: across the 200 members the LOLE runs from a P50 '
-      + 'of 46.5 hours to a P90 of 135.0, a P95 of 160.55 and a worst member of 289.0, with a mean of '
-      + '64.06. Those describe the same system.',
+      + 'of 45.5 hours to a P90 of 119.3, a P95 of 157.3 and a worst member of 243.0, with a mean of '
+      + '58.15. Those describe the same system.',
 
       'The spread is not noise to be averaged away. It is the answer. Half of all years are better than '
-      + 'forty-six and a half hours and one in twenty is worse than one hundred and sixty, and a system planner cares far more '
+      + 'forty-five and a half hours and one in twenty is worse than one hundred and fifty-seven, and a system planner cares far more '
       + 'about the second number than the first — the whole point of a reliability standard is to bound '
       + 'the bad case, not the typical one.',
 
-      'Note also that the mean, 64.06, sits above the P50 of 46.5. That is the signature of a skewed '
+      'Note also that the mean, 58.15, sits above the P50 of 45.5. That is the signature of a skewed '
       + 'distribution with a long right tail: most years are fine and a few are dreadful, and the mean '
       + 'is dragged up by the disasters. Quoting the mean of a skewed reliability metric describes no '
       + 'year that will ever happen.',
@@ -296,10 +296,10 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       + 'temptation to collapse it back into one number is exactly as strong.',
     ],
     explain: [
-      'Read all five statistics off the card and write them down: P50 46.5, P90 135.0, P95 160.55, mean '
-      + '64.06, max 289.0 hours per year.',
+      'Read all five statistics off the card and write them down: P50 45.5, P90 119.3, P95 157.3, mean '
+      + '58.15, max 243.0 hours per year.',
 
-      'Then do the same for EUE — P50 1,045.7, P95 5,608.3 MWh/yr — and notice that the EUE spread is much '
+      'Then do the same for EUE — P50 1,165.4, P95 5,794.2 MWh/yr — and notice that the EUE spread is much '
       + 'wider proportionally than the LOLE spread. Bad years are not just more frequent in their '
       + 'shortfalls; the shortfalls are deeper. That is what happens when two large units are out '
       + 'together instead of one.',
@@ -332,8 +332,8 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       + 'a convention rather than a physical constant, and different jurisdictions set it differently, '
       + 'but it is the yardstick almost every capacity market and adequacy assessment is built on.',
 
-      'Against it, this system is not close. A P50 of 46.5 hours a year is nearly twenty times the '
-      + 'standard; the mean of 64.06 is nearly twenty-seven times it; the P95 of 160.55 is sixty-seven times. '
+      'Against it, this system is not close. A P50 of 45.5 hours a year is nearly twenty times the '
+      + 'standard; the mean of 58.15 is about twenty-four times it; the P95 of 157.3 is sixty-six times. '
       + 'Whatever else module 7\'s starting system was, it was not adequate.',
 
       'The deeper point is what produced that gap. Nobody chose it. The fleet in this workbook is what '
@@ -343,7 +343,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
     ],
     explain: [
       'Do the comparison explicitly. Divide each of your five LOLE statistics by 2.4 and write the '
-      + 'ratios down: 19 at P50, 56 at P90, 67 at P95, 27 on the mean, 120 at worst.',
+      + 'ratios down: 19 at P50, 50 at P90, 66 at P95, 24 on the mean, 101 at worst.',
 
       'Then ask what would fix it, and notice you cannot answer from this study. It tells you the '
       + 'system falls short; it does not tell you what to build. That is a capacity-expansion question '
@@ -378,9 +378,9 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       + 'uprated the line, and saved about twelve million a year. Reliability was not in the objective, '
       + 'not in a constraint, and not mentioned anywhere in the run.',
 
-      'Run the same Monte Carlo on the result and the LOLE reads P50 1.00 hours a year, P95 19.1, mean '
-      + '4.73 — against 46.5, 160.55 and 64.06 before. Expected unserved energy falls from 1,045.7 MWh at '
-      + 'P50 to 4.7. The system went from twenty-seven times the standard to about twice it on the mean.',
+      'Run the same Monte Carlo on the result and the LOLE reads P50 0.50 hours a year, P95 15.0, mean '
+      + '3.60 — against 45.5, 157.3 and 58.15 before. Expected unserved energy falls from 1,165.4 MWh at '
+      + 'P50 to 0.2. The system went from twenty-four times the standard to one and a half times it on the mean.',
 
       'Two conclusions, and the second matters more. The first is that capacity built for economic '
       + 'reasons often improves adequacy, because both respond to the same thing — not enough firm '
@@ -388,19 +388,19 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       + 'would. Change the capital costs and the same optimiser would happily build a portfolio that '
       + 'saves as much money and fixes nothing.',
 
-      'And it is not clean even here. The mean of 4.73 is still about twice 2.4, and the P95 of 19.1 is '
-      + 'eight times it — one year in twenty is far outside the standard. A study that reported only the '
+      'And it is not clean even here. The mean of 3.60 is still half as much again as 2.4, and the P95 of 15.0 is '
+      + 'six times it — one year in twenty is far outside the standard. A study that reported only the '
       + 'improvement would have called this done.',
     ],
     explain: [
       'Load the complete model from this module\'s start selector — module 7\'s expanded system — and '
       + 'run it with the Monte Carlo still on and the same four settings.',
 
-      'Read the card: LOLE P50 1.00, P90 16.0, P95 19.1, mean 4.73, max 63.0 h/yr. EUE P50 4.7, P95 366.5 '
+      'Read the card: LOLE P50 0.50, P90 9.1, P95 15.0, mean 3.60, max 40.0 h/yr. EUE P50 0.2, P95 274.8 '
       + 'MWh/yr.',
 
-      'Put the two sets side by side and work out the ratios: LOLE mean down thirteen-fold, EUE at '
-      + 'P95 down fifteen-fold. That is a very large reliability improvement from an investment '
+      'Put the two sets side by side and work out the ratios: LOLE mean down sixteen-fold, EUE at '
+      + 'P95 down twenty-one-fold. That is a very large reliability improvement from an investment '
       + 'decision that never mentioned reliability.',
 
       'Then state the caveat as carefully as the finding. The improvement is real and it is a '
@@ -413,16 +413,16 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       detail: [
         'The expansion year is a bigger solve — allow a minute or two — and the sampling is seconds.',
       ],
-      expect: 'LOLE P50 1.00 h/yr and P95 19.1, against 46.5 and 160.55 on the system it was built from.',
+      expect: 'LOLE P50 0.50 h/yr and P95 15.0, against 45.5 and 157.3 on the system it was built from.',
     },
     verify: [
-      'The expanded system reports LOLE P50 1.00 h/yr and P95 19.1 h/yr',
-      'EUE reads 4.7 MWh/yr at P50 and 366.5 at P95',
+      'The expanded system reports LOLE P50 0.50 h/yr and P95 15.0 h/yr',
+      'EUE reads 0.2 MWh/yr at P50 and 274.8 at P95',
       'You can say by how much the mean LOLE improved, and that nothing asked it to',
       'You can say by how much the mean and the P95 still breach the 2.4 h/yr standard',
     ],
     pitfalls: [
-      'Concluding that least-cost expansion delivers adequacy. It improved adequacy thirteen-fold here, on '
+      'Concluding that least-cost expansion delivers adequacy. It improved adequacy sixteen-fold here, on '
       + 'these costs, and still missed the standard. The general claim is false, and the way to be sure '
       + 'is to constrain it rather than to check afterwards.',
     ],
@@ -444,9 +444,9 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       + 'Operationally the tool removes the asset, finds the block of firm capacity that restores the '
       + 'original LOLE, and reports that block.',
 
-      'On the expanded system, 150.15 MW of wind has an ELCC of 75.37 MW — a capacity credit of 50%. '
-      + 'Solar does much worse: 24.12 MW nameplate for 4.92 MW of firm equivalent, 20%, because this '
-      + 'system\'s tight hours are winter evenings when solar output is nearly zero. The hydro carries 52% '
+      'On the expanded system, 150.15 MW of wind has an ELCC of 79.25 MW — a capacity credit of 53%. '
+      + 'Solar does much worse: 24.12 MW nameplate for 4.20 MW of firm equivalent, 17%, because this '
+      + 'system\'s tight hours are winter evenings when solar output is nearly zero. The hydro carries 53% '
       + 'and the battery only 11%, because it runs out of energy.',
 
       'Those percentages are how capacity markets accredit resources, and they explain a great deal '
@@ -457,14 +457,14 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       'Turn the Monte Carlo off and turn on Analysis → Reliability → ELCC / capacity credit, with the same '
       + 'member count, seed, FOR and MTTR. Leave the carrier list empty to get every carrier.',
 
-      'Run it on the expanded system and read the card: wind 75.37 MW of 150.15 (50.2%), hydro 23.52 of '
-      + '45 (52.3%), the battery 2.21 of 20 (11.0%), solar 4.92 of 24.12 (20.4%).',
+      'Run it on the expanded system and read the card: wind 79.25 MW of 150.15 (52.8%), hydro 23.92 of '
+      + '45 (53.2%), the battery 2.18 of 20 (10.9%), solar 4.20 of 24.12 (17.4%).',
 
-      'Check the baseline LOLE the card reports — 4.73 h/yr, exactly the mean the Monte Carlo gave you '
+      'Check the baseline LOLE the card reports — 3.60 h/yr, exactly the mean the Monte Carlo gave you '
       + 'in the previous step. That agreement is not automatic and it is worth confirming: the two '
       + 'studies have to be measuring the same system for their numbers to be comparable.',
 
-      'Then reason about solar\'s 20%. It is not a statement about solar. It is a statement about when '
+      'Then reason about solar\'s 17%. It is not a statement about solar. It is a statement about when '
       + 'THIS system is short — and a system whose tight hours were summer afternoons would credit '
       + 'solar far higher and wind lower. Capacity credit is a property of the pairing, not of the '
       + 'technology.',
@@ -499,12 +499,12 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
     run: {
       label: 'Run → Run model (ELCC on, Monte Carlo off)',
       detail: ['The bisection runs several LOLE evaluations per carrier — still seconds on this model.'],
-      expect: 'Wind at about 50% of nameplate, solar about 20%, the battery about 11%, and a baseline LOLE of 4.73 h/yr.',
+      expect: 'Wind at about 53% of nameplate, solar about 17%, the battery about 11%, and a baseline LOLE of 3.60 h/yr.',
     },
     verify: [
-      'Wind reports an ELCC near 75 MW of 150.15 nameplate — about 50%',
-      'Solar reports about 4.9 MW of 24.12 — about 20%',
-      'The card\'s baseline LOLE matches the Monte Carlo\'s mean of 4.73 h/yr',
+      'Wind reports an ELCC near 79 MW of 150.15 nameplate — about 53%',
+      'Solar reports about 4.2 MW of 24.12 — about 17%',
+      'The card\'s baseline LOLE matches the Monte Carlo\'s mean of 3.60 h/yr',
       'You can explain why solar scores low here without saying anything against solar',
     ],
     pitfalls: [
@@ -529,12 +529,12 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       + 'tolerance — or when it runs out of budget.',
 
       'On the brownfield year, targeting EUE at a 2% tolerance in batches of 50, it does not converge. '
-      + 'It draws the full 1,000 members and reports an estimate of 1,554.30 MWh/yr with a 95% confidence '
-      + 'interval of 1,457.16 to 1,651.44 — an interval of about ±6%, three times the tolerance asked for.',
+      + 'It draws the full 1,000 members and reports an estimate of 1,641.97 MWh/yr with a 95% confidence '
+      + 'interval of 1,537.67 to 1,746.26 — an interval of about ±6%, three times the tolerance asked for.',
 
       'That is the honest state of a heavy-tailed estimate, and it is why reliability studies quote member '
       + 'counts in the thousands. Unserved energy is dominated by a few deep shortfalls — the worst '
-      + 'member in step 3 was 13,087 MWh against a median of 1,046 — so the variance comes from a handful '
+      + 'member in step 3 was 9,507 MWh against a median of 1,165 — so the variance comes from a handful '
       + 'of bad draws however many members you add.',
     ],
     explain: [
@@ -543,9 +543,9 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       + '1,000, and the same seed and outage '
       + 'parameters.',
 
-      'Run it, then read the trace rather than the headline: 50 members gives 1,461.39 with a standard '
-      + 'error of 207.08; 100 gives 1,441.58 ± 142.22; 150 gives 1,408.91 ± 117.24; by 450 it is '
-      + '1,437.61 ± 65.45. The estimate stays within about 8% of its final value from very early on. The standard error '
+      'Run it, then read the trace rather than the headline: 50 members gives 1,661.81 with a standard '
+      + 'error of 269.57; 100 gives 1,720.95 ± 188.46; 150 gives 1,818.50 ± 157.09; by 450 it is '
+      + '1,670.03 ± 83.66. The estimate stays within about 11% of its final value from very early on. The standard error '
       + 'is what refuses to come down, and it falls like the square root of the member count — four '
       + 'times the members for half the error.',
 
@@ -553,9 +553,9 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       + 'not converge is far more useful than one that quietly reports a number, and it is telling you '
       + 'to raise the budget or accept a wider interval.',
 
-      'Then reconcile this against step 3. The Monte Carlo\'s 200-member EUE mean was 1,929.3 MWh/yr and '
-      + 'this says 1,554.30 with an interval that does not contain it. Both are the same system with the '
-      + 'same parameters, drawn differently. That gap IS the sampling error, made visible — and it is '
+      'Then reconcile this against step 3. The Monte Carlo\'s 200-member EUE mean was 1,737.0 MWh/yr, and '
+      + 'the trace reads the same at 200 members: with the same seed the first 200 sampled years are the same '
+      + 'years. Another 800 of them bring it down to 1,641.97. That gap IS the sampling error, made visible — and it is '
       + 'the reason the previous steps quoted P50 and P95 rather than the mean.',
     ],
     spotlights: [
@@ -598,12 +598,12 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
     run: {
       label: 'Run → Run model (convergence sampling on)',
       detail: ['Up to 1,000 members drawn in batches of 50. Tens of seconds on this model.'],
-      expect: 'An EUE estimate near 1,554 MWh/yr with a 95% CI of about [1,457, 1,651], reported as NOT '
+      expect: 'An EUE estimate near 1,642 MWh/yr with a 95% CI of about [1,538, 1,746], reported as NOT '
         + 'converged at the 2% tolerance.',
     },
     verify: [
       'The study reports it stopped at 1,000 members without converging',
-      'The estimate is about 1,554 MWh/yr with a CI of roughly 1,457 to 1,651',
+      'The estimate is about 1,642 MWh/yr with a CI of roughly 1,538 to 1,746',
       'The trace shows the estimate settling long before the standard error does',
       'You can say how many more members would halve the confidence interval',
     ],
@@ -620,13 +620,13 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
     tab: 'Analytics',
     where: 'Analytics → Result, reading critically',
     concept: [
-      'Start with the battery in the ELCC table: 2.21 MW of firm equivalent from 20 MW of nameplate, '
+      'Start with the battery in the ELCC table: 2.18 MW of firm equivalent from 20 MW of nameplate, '
       + '11%. A 20 MW battery with an hour of storage cannot cover a four-hour evening shortfall, and '
       + 'no capacity market would accredit it as though it could. The study does not either: it '
       + 'dispatches storage within its power rating, its energy capacity and its round-trip '
       + 'efficiency, and recharges it only from surplus, so a battery empties during a long shortfall '
       + 'and is credited for what it actually delivers. The pumped hydro, which is also energy-limited, '
-      + 'sits at 52% for the same reason.',
+      + 'sits at 53% for the same reason.',
 
       'That treatment is still a simplification, and worth reading rather than inferring. The storage '
       + 'rule has no foresight — it will not pre-charge from thermal plant ahead of a shortfall — and '
@@ -648,7 +648,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
     ],
     explain: [
       'Go back to the ELCC table and identify which entries depend on how long the resource can keep '
-      + 'going. The battery at 11% and the pumped hydro at 52% are energy-limited, so their credit '
+      + 'going. The battery at 11% and the pumped hydro at 53% are energy-limited, so their credit '
       + 'falls as the shortfalls get longer. The wind and solar figures are profile-limited instead: '
       + 'they depend on when the output arrives, not on how much energy is stored.',
 
@@ -683,7 +683,7 @@ export const MODULE_12_ADEQUACY: TutorialStep[] = [
       'Every objective value in this course was a point estimate of a random variable, and until this '
       + 'module none of them said so. 12,000 in module 1 was exact because the model was a toy. '
       + '18,079,255 in module 7 was exact to the solver and had no more claim to being the cost of that '
-      + 'system than 46.5 hours has to being its LOLE.',
+      + 'system than 45.5 hours has to being its LOLE.',
 
       'What changes is not that the earlier answers were wrong. It is what a complete answer looks like. '
       + 'A cost, a reliability metric with its distribution, the standard being compared against, the '

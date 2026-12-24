@@ -12,40 +12,28 @@ r"""Forced outages drawn as events, and the runs that obey them: the sheet ``RAG
 A run obeys the rows of one sample, named by its option ``outageSample``; without that option the sheet does nothing.
 
 Algorithm:
-    Per step, with the chain of :mod:`backend.app.studies.adequacy.outage_mc`:
-
-    $$ p^{rep} = \min(1, w_t/\tau), \qquad p^{fail} = p^{rep}\,\frac{f}{1-f} $$
-    ASCII: p_rep = min(1, dt/MTTR); p_fail = p_rep * f/(1-f); both scaled down together when p_fail > 1.
-
-    A unit with a partial state is up, partly out or out. It goes from up to either state and from each back to up, never from one to the other:
-
-    $$ p^{rep}_o = \min(1, w_t/\tau_o),\quad p^{rep}_q = \min(1, w_t/\tau_q),\quad
-       p^{fail}_o = p^{rep}_o\frac{f}{1-f-q},\quad p^{fail}_q = p^{rep}_q\frac{q}{1-f-q} $$
-    ASCII: p_fail_o = p_rep_o * f/(1-f-q); p_fail_q = p_rep_q * q/(1-f-q); all four scaled down together when p_fail_o + p_fail_q > 1.
-
-    The long-run shares of time are then ``f`` out, ``q`` partly out and ``1-f-q`` up. With ``q = 0`` this is the chain above, on the same
-    random numbers. The part of the unit that is out is 1 when it is out and :math:`1-a` when it is partly out.
+    The steps of a unit: :mod:`.sampler`. The part of the unit that is out is 1 when it is out and :math:`1-a` when it is partly out.
 
     The run multiplies ``p_max_pu`` and ``p_min_pu`` by what is left:
 
     $$ \bar p_{g,t} \leftarrow \bar p_{g,t}\,(1 - o_{g,t}) $$
     ASCII: p_max_pu[g,t] *= 1 - out[g,t]; p_min_pu the same.
 
-    :math:`w_t`: length of step ``t`` (h), :math:`\tau`: mean time to repair (h), :math:`f`: forced outage rate (share of time),
-    :math:`o_{g,t}`: share of the row that is out (per unit), :math:`q`: partial outage rate (share of time), :math:`a`: capacity that is left
-    in the partial state (per unit), :math:`\tau_o, \tau_q`: mean length of a full and of a partial outage (h).
+    :math:`o_{g,t}`: share of the row that is out (per unit), :math:`a`: capacity that is left in the partial state (per unit).
 
     ``ramp_limit_down`` is blank in every step in which :math:`o` rises. With the limit, the solver would lower the unit before the
     trip, as if it were known. PyPSA links the first step of a rolling window to the last output before it, so this holds there too.
     The limit on the way up stays: after a repair the unit climbs at its normal rate. Only the first step after the repair may reach the
     minimum output of the unit, also when that is more than the limit (:func:`backend.app.outages.maintenance_schedule.reachable_ramps`).
 
-**Random numbers.** Each unit has its own stream per sample, from the seed, the sample number and the unit's name. One sample can be
-drawn again alone, and another unit in the model does not change the outages of the rest.
+**Random numbers.** Those of :func:`.sampler.states`, as in the LOLE of PASA and in the reliability studies: sample 3 of a seed is the same everywhere.
+
+**Outages only once.** The run keeps the ``p_max_pu`` from before its forced outages (:func:`before_outages`). The outage studies draw on that, so the forced
+outage rate acts once and the sample the run obeys does not change what they draw. Planned outages stay in it. The level at which a cyclic storage unit
+starts is still that of the solved run.
 """
 from __future__ import annotations
 
-import hashlib
 import itertools
 from dataclasses import dataclass
 from typing import Any
@@ -55,6 +43,14 @@ import pandas as pd
 import pypsa
 
 from backend.app.outages import maintenance_schedule as ms
+from backend.app.outages.outage_rates import PartialOutages
+from backend.app.outages.sampler import (
+    OUT,
+    PARTIAL,
+    UP,
+    state_chances,
+    states,
+)
 
 SHEET = "RAGNAROK_OutageSamples"
 #: Run option: the sample whose rows the run obeys.
@@ -62,9 +58,9 @@ OPTION_KEY = "outageSample"
 COMPONENTS = ("generators", "links")
 #: Sample number of the rows that hold the average loss.
 AVERAGE = 0
-#: States of a unit.
-UP, OUT, PARTIAL = 0, 1, 2
 _EPS = 1e-9
+#: Attribute of a network: ``{(component, name): (p_max_pu before the forced outages of the run, p_max_pu with them)}``. It is not in ``n.meta``, which is saved with the run.
+_BEFORE = "ragnarok_before_forced_outages"
 
 
 @dataclass(frozen=True)
@@ -102,80 +98,17 @@ class Unit:
         return self.rate + self.partial_rate * (1.0 - self.partial_capacity)
 
 
-def step_chances(rates: np.ndarray, repair_hours: np.ndarray, hours: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Chance per step of being repaired and of failing, both ``(units, steps)``.
-
-    Args:
-        rates: ``(G,)`` forced outage rates, 0 <= rate < 1.
-        repair_hours: ``(G,)`` mean time to repair (h), above 0.
-        hours: ``(T,)`` length of each step (h).
-    """
-    none = np.zeros(len(rates))
-    return state_chances(rates, repair_hours, none, none + 1.0, hours)[:2]
-
-
-def state_chances(
-    rates: np.ndarray, repair_hours: np.ndarray, partial_rates: np.ndarray, partial_repair_hours: np.ndarray, hours: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Chance per step of leaving and of entering each state of a unit: ``(repair, fail, partial repair, partial fail)``, each ``(units, steps)``.
-
-    Args:
-        rates: ``(G,)`` share of time out.
-        repair_hours: ``(G,)`` mean length of a full outage (h), above 0.
-        partial_rates: ``(G,)`` share of time partly out; ``rates + partial_rates < 1``.
-        partial_repair_hours: ``(G,)`` mean length of a partial outage (h), above 0.
-        hours: ``(T,)`` length of each step (h).
-    """
-    up = 1.0 - rates - partial_rates
-    repair, partial_repair = (np.clip(hours[None, :] / h[:, None], 0.0, 1.0) for h in (repair_hours, partial_repair_hours))
-    fail, partial_fail = repair * (rates / up)[:, None], partial_repair * (partial_rates / up)[:, None]
-    # Scaling all keeps fail/repair, and with it the long-run share of time in each state. Clipping fail alone would understate it.
-    over = np.maximum(1.0, fail + partial_fail)
-    return repair / over, fail / over, partial_repair / over, partial_fail / over
-
-
-def first_state(draw: np.ndarray, rates: np.ndarray, partial_rates: np.ndarray) -> np.ndarray:
-    """The state at the start, from uniform numbers ``draw``: each state as often as its long-run share of time."""
-    return np.where(draw < rates, OUT, np.where(draw < rates + partial_rates, PARTIAL, UP))
-
-
-def next_state(state: np.ndarray, draw: np.ndarray, chances: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]) -> np.ndarray:
-    """One step of every unit. ``chances``: :func:`state_chances` of this step."""
-    repair, fail, partial_repair, partial_fail = chances
-    failing = np.where(draw < fail, OUT, np.where(draw < fail + partial_fail, PARTIAL, UP))
-    return np.where(state == UP, failing, np.where(draw < np.where(state == OUT, repair, partial_repair), UP, state))
-
-
-def _stream(seed: int, sample: int, component: str, name: str) -> np.random.Generator:
-    words = np.frombuffer(hashlib.sha256(f"{component}/{name}".encode()).digest(), dtype=np.uint32)
-    return np.random.default_rng([seed, sample, *(int(w) for w in words)])
-
-
 def _states(units: list[Unit], times: pd.DatetimeIndex, seed: int, sample: int) -> tuple[list[Unit], np.ndarray]:
     """``(owner, out)``: for each single unit its row of the model, and ``(units, steps)`` the share of it that is out."""
     failing = [u for u in units if u.fails]
     if not failing or not len(times):
         return [], np.zeros((0, len(times)), dtype=bool)
-    start, end = ms.spans(times)
-    hours = np.asarray((end - start) / pd.Timedelta(hours=1), dtype=float)
-    owner = [u for u in failing for _ in range(u.count)]
-    chance = np.vstack([_stream(seed, sample, u.component, u.name).random((u.count, len(times))) for u in failing])
-    rates, repair_hours = np.array([u.rate for u in owner]), np.array([u.repair_hours for u in owner])
-    if any(u.partial_rate > 0 for u in failing):
-        partial = np.array([u.partial_rate for u in owner])
-        chances = state_chances(rates, repair_hours, partial, np.array([u.partial_repair_hours for u in owner]), hours)
-        state = np.empty(chance.shape, dtype=np.int8)
-        state[:, 0] = first_state(chance[:, 0], rates, partial)
-        for t in range(1, len(times)):
-            state[:, t] = next_state(state[:, t - 1], chance[:, t], tuple(c[:, t] for c in chances))
-        lost = np.array([1.0 - u.partial_capacity for u in owner])
-        return owner, np.where(state == OUT, 1.0, np.where(state == PARTIAL, lost[:, None], 0.0))
-    repair, fail = step_chances(rates, repair_hours, hours)
-    out = np.empty(chance.shape, dtype=bool)
-    out[:, 0] = chance[:, 0] < rates  # in the long-run state from the start
-    for t in range(1, len(times)):
-        out[:, t] = np.where(out[:, t - 1], chance[:, t] >= repair[:, t], chance[:, t] < fail[:, t])
-    return owner, out
+    counts, rates, repair_hours, rate, left, length = (
+        np.array([getattr(u, name) for u in failing]) for name in ("count", "rate", "repair_hours", "partial_rate", "partial_capacity", "partial_repair_hours"))
+    partial = PartialOutages(rate, left, length) if (rate > 0).any() else None
+    drawn = states([(u.component, u.name) for u in failing], counts, rates, repair_hours, ms.step_hours(times), seed=seed, samples=(sample,), partial=partial)
+    state, owner = np.stack([step[0] for step in drawn], axis=1), [u for u in failing for _ in range(u.count)]
+    return owner, state if partial is None else np.where(state == OUT, 1.0, np.where(state == PARTIAL, np.repeat(1.0 - left, counts)[:, None], 0.0))
 
 
 def shares_out(units: list[Unit], times: pd.DatetimeIndex, *, seed: int, sample: int) -> dict[tuple[str, str], np.ndarray]:
@@ -289,10 +222,23 @@ def read(model: dict[str, Any], sample: int) -> dict[tuple[str, str], list[ms.Ou
     return units
 
 
+def _availability(network: pypsa.Network, component: str, name: str) -> np.ndarray:
+    return network.get_switchable_as_dense(network.components[component].name, "p_max_pu")[name].to_numpy(dtype=float, copy=True)
+
+
+def before_outages(network: pypsa.Network, component: str) -> dict[str, np.ndarray]:
+    """``p_max_pu`` (T,) of the units of ``component`` that carry forced outages in this run, as it was before them. Empty for a run without outages.
+
+    A unit whose availability was replaced after the outages were written, for instance by a stochastic scenario, carries none any more and is left out.
+    """
+    kept = getattr(network, _BEFORE, {})
+    return {name: whole for (c, name), (whole, left) in kept.items() if c == component and np.array_equal(left, _availability(network, component, name))}
+
+
 def apply_to_network(network: pypsa.Network, model: dict[str, Any], sample: int, notes: list[str]) -> None:
     """Take the units of one sample out during its events. ``sample``: 0 = the average loss."""
     units = read(model, sample)
-    times = network.snapshots
+    times, before = network.snapshots, {}
     if any(o.start is not None for outages in units.values() for o in outages) and not isinstance(times, pd.DatetimeIndex):
         raise ValueError(f"{SHEET}: the snapshots must be dates and times.")
     missing = []
@@ -304,7 +250,9 @@ def apply_to_network(network: pypsa.Network, model: dict[str, Any], sample: int,
         always = sum(o.share for o in outages if o.start is None)
         dated = [o for o in outages if o.start is not None]
         out = np.clip(always + (ms.out_share(dated, times) if dated else np.zeros(len(times))), 0.0, 1.0)
+        whole = _availability(network, component, name)
         ms.derate(network, component, name, out)
+        before[component, name] = (whole, _availability(network, component, name))
         trips = np.concatenate(([out[0] > always + _EPS], np.diff(out) > _EPS))
         if sample == AVERAGE or not trips.any() or "ramp_limit_down" not in static.columns:
             continue
@@ -313,6 +261,7 @@ def apply_to_network(network: pypsa.Network, model: dict[str, Any], sample: int,
         if not np.isnan(limit).all():
             limit[trips] = np.nan
             series[name] = pd.Series(limit, index=times)
+    setattr(network, _BEFORE, before)
     if sample == AVERAGE:
         notes.append(f"Forced outages: {len(units) - len(missing)} unit(s) are reduced by their average outage loss in this run.")
     else:

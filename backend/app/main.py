@@ -310,6 +310,8 @@ from backend.market.fuel import routes as _fuel_costs_router  # noqa: E402
 app.include_router(_fuel_costs_router.router)
 from backend.model.time import routes as _temporal_routes  # noqa: E402
 app.include_router(_temporal_routes.router)
+from .server import routes_outages as _outages_routes  # noqa: E402  (outages and maintenance by part of the system)
+app.include_router(_outages_routes.router)
 from backend.generation.outages import routes as _planned_outages_routes  # noqa: E402
 app.include_router(_planned_outages_routes.router)
 from .retirement_view import routes as _retirement_routes  # noqa: E402

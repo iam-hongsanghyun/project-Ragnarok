@@ -38,11 +38,11 @@ from backend.app.retirement import config as retirement
 from backend.run.queue import queue as run_queue, submit
 from backend.results.history import run_store
 from . import adequacy_loop, capacities, inflow_scenarios
-from backend.app.outages import maintenance, units as outages
+from backend.app.outages import maintenance, units as outages, view as outage_view
 from . import pasa_network, plans, report, runner, stages, templates
 from . import definition as chain_definition
 from backend.structure.stages.chain import settings as chain_settings
-from backend.app.outages import partial_outages
+from backend.app.outages import partial_outages, parts
 from backend.run.queue.options.reference import RunOption, register_options
 
 router = APIRouter(tags=["chain"])
@@ -116,9 +116,11 @@ class AgainBody(_Body):
 
 
 class PlaceBody(_Body):
-    """``settings`` go over the project's for this call."""
+    """``settings`` go over the project's for this call. ``part``: show only the units of this part (network, generation, renewables, storage); the
+    placement is always of all units together, so with a part nothing can be written."""
 
     settings: dict[str, Any] = {}
+    part: str | None = None
     apply: bool = True
 
 
@@ -129,15 +131,17 @@ class RegionsBody(_Body):
 
 
 class MaintenanceBody(_Body):
-    """``null`` leaves a sheet as it is; ``[]`` empties it."""
+    """``null`` leaves a sheet as it is; ``[]`` empties it. ``part``: ``schedule`` is that of this part, and the dates of the others stay."""
 
+    part: str | None = None
     schedule: list[dict[str, Any]] | None = None
     rules: list[dict[str, Any]] | None = None
 
 
 class PartialOutagesBody(_Body):
-    """``rows``: all partial outages of the project; a unit that is not named has none."""
+    """``rows``: all partial outages of the project, or of ``part``; a unit that is not named has none."""
 
+    part: str | None = None
     rows: list[dict[str, Any]]
     apply: bool = True
 
@@ -372,16 +376,27 @@ def chain_capacities_apply(body: CapacitiesBody) -> dict[str, Any]:
     return {"run": body.run, "capacities": rows, "applied": body.apply}
 
 
+def _of_part(model: dict[str, Any], part: str | None, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    try:
+        return outage_view.of_part(model, part, rows)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Outages: {exc}") from None
+
+
 @router.get("/api/chain/maintenance")
-def chain_maintenance(session_id: str = "default") -> dict[str, Any]:
-    """The two sheets as they are, and the units that still wait for dates."""
-    return _maintenance(_model(session_id))
+def chain_maintenance(session_id: str = "default", part: str | None = None) -> dict[str, Any]:
+    """The two sheets as they are, and the units that still wait for dates. ``part``: only the units of this part; the limits count every unit and stay whole."""
+    return _maintenance(_model(session_id), part)
 
 
-def _maintenance(model: dict[str, Any]) -> dict[str, Any]:
+def _maintenance(model: dict[str, Any], part: str | None = None) -> dict[str, Any]:
+    waiting = maintenance.needs(model)
+    if part is not None:
+        waiting = [f"{r['component']} {r['name']}" for r in _of_part(model, part, [dict(zip(("component", "name"), w.split(" ", 1))) for w in waiting])]
     return {
-        "schedule": model.get(maintenance_schedule.SHEET) or [], "rules": model.get(maintenance.RULES_SHEET) or [],
-        "waiting": maintenance.needs(model), "ruleKinds": list(maintenance.RULES), "components": list(maintenance_schedule.COMPONENTS),
+        "schedule": _of_part(model, part, model.get(maintenance_schedule.SHEET) or []), "rules": model.get(maintenance.RULES_SHEET) or [],
+        "waiting": waiting, "ruleKinds": list(maintenance.RULES),
+        "components": [c for c in maintenance_schedule.COMPONENTS if part is None or c in parts.get(part).sheets],
     }
 
 
@@ -390,47 +405,51 @@ def chain_maintenance_set(body: MaintenanceBody) -> dict[str, Any]:
     model, sheets = _model(body.sessionId), {}
     try:
         if body.schedule is not None:
-            rows = maintenance_schedule.read({maintenance_schedule.SHEET: body.schedule})
+            wanted = outage_view.with_part(model, body.part, model.get(maintenance_schedule.SHEET) or [], body.schedule)
+            rows = maintenance_schedule.read({maintenance_schedule.SHEET: wanted})
             names = {(s, str(r.get("name"))) for s in maintenance_schedule.COMPONENTS for r in model.get(s) or []}
             gone = [f"{o.component} {o.name}" for o in rows if (o.component, o.name) not in names]
             if gone:
                 raise ValueError(f"the model has no {', '.join(gone)}.")
             sheets[maintenance_schedule.SHEET] = [o.row() for o in rows]
+        if body.rules is not None and body.part is not None:
+            raise ValueError("the limits count the units of every part. Send them without a part.")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Maintenance: {exc}") from None
     if body.rules is not None:
         sheets[maintenance.RULES_SHEET] = maintenance.rule_rows({maintenance.RULES_SHEET: body.rules})
     if sheets:
         model_store.merge_static_model(body.sessionId, sheets)
-    return _maintenance({**model, **sheets})
+    return _maintenance({**model, **sheets}, body.part)
 
 
-def _partial_outages(model: dict[str, Any], rates: list[float]) -> dict[str, Any]:
+def _partial_outages(model: dict[str, Any], rates: list[float], part: str | None = None) -> dict[str, Any]:
     problem = None
     try:
         partial_outages.check(model, rates)
     except ValueError as exc:
         problem = str(exc)
-    return {"rows": partial_outages.described(model), "problem": problem}
+    return {"rows": _of_part(model, part, partial_outages.described(model)), "problem": problem}
 
 
 @router.get("/api/chain/partial-outages")
-def chain_partial_outages(session_id: str = "default") -> dict[str, Any]:
-    """The units that can be partly out, and what a run would refuse."""
-    return _partial_outages(_model(session_id), [chain_settings.to_settings(_settings(session_id)).default_outage_rate])
+def chain_partial_outages(session_id: str = "default", part: str | None = None) -> dict[str, Any]:
+    """The units that can be partly out (of ``part``), and what a run would refuse."""
+    return _partial_outages(_model(session_id), [chain_settings.to_settings(_settings(session_id)).default_outage_rate], part)
 
 
 @router.post("/api/chain/partial-outages")
 def chain_partial_outages_set(body: PartialOutagesBody) -> dict[str, Any]:
-    """Make ``rows`` the partial outages of the project. They are columns of the sheets ``generators`` and ``links``."""
+    """Make ``rows`` the partial outages of the project, or of one part. They are columns of the sheets ``generators`` and ``links``."""
     model = _model(body.sessionId)
     try:
-        sheets = partial_outages.write(model, body.rows)
+        sheets = partial_outages.write(model, outage_view.with_part(model, body.part, partial_outages.described(model), body.rows))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Partial outages: {exc}") from None
     if sheets and body.apply:
         model_store.merge_static_model(body.sessionId, sheets)
-    return {**_partial_outages({**model, **sheets}, [chain_settings.to_settings(_settings(body.sessionId)).default_outage_rate]), "applied": body.apply}
+    rates = [chain_settings.to_settings(_settings(body.sessionId)).default_outage_rate]
+    return {**_partial_outages({**model, **sheets}, rates, body.part), "applied": body.apply}
 
 
 def _inflow(session_id: str, model: dict[str, Any]) -> dict[str, Any]:
@@ -474,7 +493,12 @@ def chain_water_values(run: str | None = None, storage: str | None = None, point
 def chain_maintenance_place(body: PlaceBody) -> dict[str, Any]:
     settings = chain_settings.to_settings(_settings(body.sessionId) | chain_settings.clean(body.settings))
     _, options = run_settings.payload_defaults(model_store.get_app_state(body.sessionId))
-    plan = maintenance.make(_model(body.sessionId), settings, options=options)
+    if body.part is not None and body.apply:
+        raise HTTPException(status_code=400, detail="Maintenance: the dates of all parts are placed together. Apply without a part.")
+    model = _model(body.sessionId)
+    plan = maintenance.make(model, settings, options=options)
+    if body.part is not None:
+        return {**plan, **{k: _of_part(model, body.part, plan[k]) for k in ("rows", "units")}, "applied": False}
     if body.apply:
         model_store.merge_static_model(body.sessionId, {maintenance_schedule.SHEET: plan["rows"]})
     return {**plan, "applied": body.apply}

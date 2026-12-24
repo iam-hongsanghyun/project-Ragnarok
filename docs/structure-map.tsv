@@ -552,11 +552,11 @@ backend/app/sqlite_store.py	backend/app/sqlite_store.py	stay
 backend/app/studies/__init__.py	backend/app/__init__.py	merge	the group is gone; docstring only, nothing to carry over
 backend/app/studies/adequacy/__init__.py	backend/analysis/reliability/__init__.py	move	
 backend/app/studies/adequacy/adequacy.py	backend/analysis/reliability/adequacy.py	move	
-backend/app/studies/adequacy/convergence.py	backend/analysis/reliability/convergence.py | backend/app/outages/placement_study.py	split	batches, confidence interval, report | place_maintenance (340-412)
+backend/app/studies/adequacy/convergence.py	backend/analysis/reliability/convergence.py | backend/app/outages/placement_study.py	split	batches, confidence interval, report | place_maintenance; cut with item 8
 backend/app/studies/adequacy/correlated_sampling.py	backend/analysis/reliability/correlated_sampling.py	move	
 backend/app/studies/adequacy/elcc.py	backend/analysis/reliability/elcc.py	move	
 backend/app/studies/adequacy/hooks.py	backend/analysis/reliability/hooks.py	move	
-backend/app/studies/adequacy/outage_mc.py	backend/analysis/reliability/outage_mc.py | backend/app/outages/sampler.py	split	LOLE and EUE of the drawn members, report | sample_outage_masks and the chance per step
+backend/app/studies/adequacy/outage_mc.py	backend/analysis/reliability/outage_mc.py | backend/app/outages/sampler.py	split	LOLE and EUE of the drawn members, report | sample_outage_masks and the chance per step; cut with item 8
 backend/app/studies/adequacy/outage_rates.py	backend/app/outages/outage_rates.py	move	
 backend/app/studies/adequacy/partial_outages.py	backend/app/outages/partial_outages.py	move	
 backend/app/studies/adequacy/region_cuts.py	backend/analysis/reliability/region_cuts.py	move	

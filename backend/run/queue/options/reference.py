@@ -140,11 +140,11 @@ _BLOCK_INFO: dict[str, tuple[str, str]] = {
     "capacityMarketConfig": ("Capacity market in the solve that chooses capacity. clearing: the credited capacity of all units, existing and new, meets a requirement; its dual is the "
                              "price (currency per MW and year). fixed: a stated payment instead of a requirement, a transfer that is in no line of the cost breakdown. Result block "
                              "capacityMarket: price, requirement, credited MW and income per unit, what consumers pay.", "backend/market/capacity/market.py"),
-    "outageMcConfig": ("Thermal forced-outage Monte Carlo: distribution of LOLE / EUE over synthetic years.", "backend/app/studies/adequacy/outage_mc.py"),
+    "outageMcConfig": ("Thermal forced-outage Monte Carlo: distribution of LOLE / EUE over synthetic years.", "backend/analysis/reliability/outage_mc.py"),
     "correlatedSamplingConfig": ("Correlated multi-driver Monte Carlo: one weather stress factor moves demand up and renewables/inflow down together.", "backend/analysis/reliability/correlated_sampling.py"),
     "rampConfig": ("Default ramp rate (fraction of p_nom per hour) for generators without their own, written into RAGNAROK_TimeUnits terms and converted for the run's weights; PyPSA's native ramp constraint enforces it (also under rolling horizon and stochastic).", "backend/run/engine/network/time_units.py (ramp_config_rows)"),
     "elccConfig": ("Effective load-carrying capability (capacity credit) of wind/solar/storage via outage-inclusive LOLE.", "backend/analysis/reliability/elcc.py"),
-    "convergenceConfig": ("Convergence-controlled outage sampling: draw batches until the target metric's standard error is below tolerance; optional maintenance placement.", "backend/app/studies/adequacy/convergence.py"),
+    "convergenceConfig": ("Convergence-controlled outage sampling: draw batches until the target metric's standard error is below tolerance; optional maintenance placement.", "backend/analysis/reliability/convergence.py"),
     "lmpDecompositionConfig": ("Split each bus's LMP into energy + congestion and report congestion rent. Post-process, does not change the solve.", "backend/analysis/prices/lmp_decomposition.py"),
     "powerFlowConfig": ("Power-flow study mode: solve network physics (lpf / pf) instead of an LP.", "backend/network/security/power_flow.py"),
     "marketSimConfig": ("Market clearing instead of a cost optimisation: a merit-order stack on one zone, or an auction with blocks, zones, reserve and settlement. It takes the place of the solve, so it cannot be combined with dayAheadConfig.", "backend/run/engine/results/market.py, strategic.py"),
@@ -330,7 +330,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
     "outageMcConfig": {
         "enabled": (_B, None, "Run the outage Monte Carlo."),
         "nMembers": (_I, "samples", "Synthetic years drawn."),
-        "seed": (_I, None, "RNG seed (reproducible)."),
+        "seed": (_I, None, "RNG seed (reproducible). Sample k of a seed has the same outages as in the chain (outageSeed, loleSeed) and in the other outage studies."),
         "forcedOutageRate": (_N, "fraction", "Outage rate of generators with a blank forced_outage_rate cell (generators sheet column, share of time, 0 <= rate < 1; 0 = never fails)."),
         "mttrHours": (_N, "hours", "Mean time to repair of generators with a blank mean_time_to_repair cell (generators sheet column, hours)."),
         "includeRenewableEnsemble": (_B, None, "Also sample renewable profiles."),

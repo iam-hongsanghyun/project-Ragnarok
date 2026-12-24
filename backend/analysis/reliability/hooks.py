@@ -4,10 +4,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from backend.app.project_settings import limits
 from backend.app.hook_registry import module_hooks as mh
-
 from backend.app.outages.partial_outages import guard as _guard_partial_outages
+from backend.app.project_settings import limits
 
 _log = logging.getLogger(__name__)
 MODULE = "adequacy"
@@ -44,7 +43,7 @@ def _optional_mc(config_key: str, payload_key: str, builder_name: str, module_na
             return {payload_key: None}
         import importlib
 
-        builder = getattr(importlib.import_module({"convergence": "backend.app.studies.adequacy.convergence", "outage_mc": "backend.app.studies.adequacy.outage_mc"}.get(module_name, f"{__package__}.{module_name}")), builder_name)
+        builder = getattr(importlib.import_module(f"{__package__}.{module_name}"), builder_name)
         try:
             return {payload_key: builder(ctx.network, ctx.options, **({"model": ctx.model} if unit_rates else {}))}
         except Exception as exc:  # noqa: BLE001 - never sink the run over an MC extra

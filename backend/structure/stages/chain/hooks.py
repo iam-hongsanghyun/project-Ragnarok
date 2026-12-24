@@ -14,12 +14,14 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.structure.stages.chain import paths, water_cuts
+from backend.app.outages import parts as outage_parts
 from backend.run.engine.rolling import operating_cost_range
 
 from . import (  # noqa: F401 - register the hooks of the LT and MT runs and of the chain in one run
     adequacy_loop,
     mt_update,
     pathway,
+    reserve_share,
     runner,
     stages,
 )
@@ -105,6 +107,10 @@ def _report(ctx: mh.RunContext) -> dict[str, Any]:
     ctx.notes.append(mt_update.note(done))
     return {paths.FOLLOW_KEY: found, mt_update.UPDATES_KEY: done}
 
+
+# The one outage calculation (backend/app/outages) imports no part: it reads the reserve of PASA and the settings of the chain through these.
+outage_parts.register_reader("reserve", reserve_share.of)
+outage_parts.register_reader("settings", lambda state: chain_settings.table(chain_settings.stored(state)))
 
 # The project's chain settings are written into the run's options, so a stored run shows the numbers it was solved with.
 mh.register("submit", "chain-settings", chain_settings.freeze, module=MODULE, order=55)

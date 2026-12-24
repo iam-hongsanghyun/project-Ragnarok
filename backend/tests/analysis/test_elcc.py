@@ -13,9 +13,14 @@ import pytest
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
 from backend.analysis.reliability.elcc import _elcc_for_carrier, _lole_of, build_elcc
-from backend.app.studies.adequacy.outage_mc import sample_outage_masks
+from backend.app.outages.sampler import sample_outage_masks
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
+
+
+def _names(rates: np.ndarray) -> list[str]:
+    """A name for each unit: its random stream comes from it."""
+    return [f"g{i}" for i in range(len(rates))]
 
 
 def _hourly_snapshots(n_snaps: int, start_day: int = 1) -> list[str]:
@@ -100,7 +105,7 @@ def test_elcc_perfectly_firm_resource_recovers_full_nameplate() -> None:
 
     for_rates = np.full(2, 0.08)
     mttr = np.full(2, 24.0)
-    mask = sample_outage_masks(for_rates, mttr, weights, n_members=400, seed=5)
+    mask = sample_outage_masks(_names(for_rates), for_rates, mttr, weights, n_members=400, seed=5)
     other = 40.0 * mask.sum(axis=1)  # (M, T) — 2 x 40 MW thermal units under outage
 
     nameplate = 50.0
@@ -144,7 +149,7 @@ def test_elcc_monotonic_bigger_reliable_resource_bigger_elcc_mw() -> None:
 
     for_rates = np.full(2, 0.1)
     mttr = np.full(2, 24.0)
-    mask = sample_outage_masks(for_rates, mttr, weights, n_members=400, seed=8)
+    mask = sample_outage_masks(_names(for_rates), for_rates, mttr, weights, n_members=400, seed=8)
     other = 45.0 * mask.sum(axis=1)
 
     small_nameplate, big_nameplate = 20.0, 60.0

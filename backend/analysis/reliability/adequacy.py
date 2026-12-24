@@ -27,6 +27,7 @@ the convergence sampler. The "1 day in 10 years" yardstick is LOLE ≈ 2.4 h/yr.
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
 
@@ -35,6 +36,7 @@ import pandas as pd
 import pypsa
 from scipy.signal import lfilter
 
+from backend.app.outages.samples import before_outages
 from backend.app.project_settings import limits
 from backend.run.engine.results.dispatch import _snapshot_label
 from backend.app.utils.electric import electricity_buses, store_link_pairs
@@ -43,7 +45,7 @@ from backend.app.utils.shedding import is_shedding
 _log = logging.getLogger("pypsa.solver")
 
 
-def maintenance_available_pmax(network: pypsa.Network) -> pd.DataFrame:
+def maintenance_available_pmax(network: pypsa.Network, *, draws: Collection[str] = ()) -> pd.DataFrame:
     """Generator ``p_max_pu`` with scheduled-maintenance outages applied.
 
     A ``maintainable`` generator that the solve scheduled into maintenance
@@ -55,8 +57,14 @@ def maintenance_available_pmax(network: pypsa.Network) -> pd.DataFrame:
     Without a maintenance schedule the plain ``p_max_pu`` is returned, so
     adequacy, the outage Monte Carlo, ELCC and the convergence sampler all see
     planned outages exactly as the solve placed them.
+
+    ``draws``: generators whose forced outages the caller draws itself. When the run already obeys an outage sample or the mean loss, theirs is the
+    ``p_max_pu`` from before those forced outages, so that the outage rate acts once. The planned outages stay.
     """
     pmax = network.get_switchable_as_dense("Generator", "p_max_pu")
+    before = {name: values for name, values in before_outages(network, "generators").items() if name in draws and name in pmax.columns}
+    if before:
+        pmax = pmax.assign(**before)
     maint = getattr(network.generators_t, "maintenance", None)
     gens = network.generators
     if maint is None or getattr(maint, "empty", True) or "maintenance_pu" not in gens.columns:

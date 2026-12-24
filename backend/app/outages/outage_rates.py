@@ -32,6 +32,10 @@ PARTIAL_REPAIR_COLUMN = "partial_outage_repair_hours"
 PARTIAL_COLUMNS = (PARTIAL_RATE_COLUMN, PARTIAL_CAPACITY_COLUMN, PARTIAL_REPAIR_COLUMN)
 
 
+#: Size of one unit (MW) of a row that stands for several.
+SIZE_COLUMN = "outage_unit_mw"
+
+
 @dataclass(frozen=True)
 class PartialOutages:
     """The partial state of units, each ``(G,)``.
@@ -96,6 +100,26 @@ def unit_outage_rates(
     for name, v in repair[repair.notna() & ~((repair > 0) & np.isfinite(repair))].items():
         raise ValueError(f"{sheet} {name}: {REPAIR_COLUMN} = {v:g} must be hours > 0.")
     return rate.fillna(default_rate).to_numpy(dtype=float, copy=True), repair.fillna(default_repair_hours).to_numpy(dtype=float, copy=True)
+
+
+def unit_counts(network: pypsa.Network | None, model: dict[str, Any] | None, names: list[str], capacity: np.ndarray, *, sheet: str = "generators") -> np.ndarray:
+    """``(G,)`` units in each row that fail one by one: its capacity over ``outage_unit_mw``, rounded, at least 1. Blank = 1.
+
+    Args:
+        network: the (solved) network; ``None`` reads the model only.
+        model: the run's workbook rows; ``None`` reads the network only.
+        names: names of the rows.
+        capacity: ``(G,)`` MW of each row; NaN = 1 unit.
+        sheet: where the rows are, ``generators`` or ``links``.
+
+    Raises:
+        ValueError: a size that is not above 0, naming the unit.
+    """
+    sizes = stated(model, sheet, SIZE_COLUMN, names, network)
+    for name, size in sizes.items():
+        if size <= 0:
+            raise ValueError(f"{sheet} {name}: {SIZE_COLUMN} = {size:g} must be above 0 MW.")
+    return np.array([1 if np.isnan(c) else max(1, round(c)) for c in np.asarray(capacity, dtype=float) / sizes.to_numpy(dtype=float)], dtype=int)
 
 
 def partial_outages(

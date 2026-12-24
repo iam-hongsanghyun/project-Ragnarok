@@ -14,8 +14,8 @@ all down at once, and folds the resulting planned-outage mask into the same
 availability ensemble the convergence sampler draws.
 
 **A) Convergence-controlled sampling.** Rather than fix M up front, draw
-``batchSize`` new members at a time (advancing the seed deterministically per
-batch so the whole run is reproducible from one top-level ``seed``),
+``batchSize`` new members at a time (each batch takes the next sample numbers of
+the one ``seed``, so the batch size does not change the members),
 accumulate the per-member metric (EUE or LOLE, from the same
 ``_per_member_metrics`` kernel ``outage_mc.py`` uses), and recompute the
 running sample mean and its standard error after every batch:
@@ -58,63 +58,41 @@ Algorithm:
     the mean; tolerance = target relative SE (dimensionless); $\\varepsilon$ =
     a small absolute floor (1e-6) below which the metric is treated as zero.
 
-**B) Maintenance placement (PASA-style heuristic).** Net load is the load the
-dispatchable/thermal fleet must cover after subtracting the deterministic,
-solved must-run/renewable output:
-        $$ \\text{netLoad}_t = \\text{load}_t - \\sum_{g \\in \\text{renewables}} p_{nom,g}\\cdot pmax_{g,t} $$
-        ASCII: net_load[t] = load[t] - sum_{g in renewables} p_nom[g] * p_max_pu[g,t]
-
-    Each eligible unit requires ``maintenanceWeeks`` of planned outage per
-    year, converted to a *contiguous run of snapshots* whose cumulative
-    snapshot weight (hours) first reaches the requirement:
-        $$ \\text{durationHours} = \\text{maintenanceWeeks} \\times 168,\\qquad
-           n_{\\text{snap}} = \\min\\{k : \\textstyle\\sum_{i=0}^{k-1} w_{t_0+i} \\ge \\text{durationHours}\\} $$
-        ASCII: duration_hours = maintenance_weeks * 168; find smallest window (in snapshots)
-        whose cumulative weight covers duration_hours.
-
-    For each unit (processed in a stable order — largest capacity first, a
-    conventional PASA tie-break since taking the biggest unit off the
-    margin first is the most consequential placement decision), the
-    algorithm scans every feasible contiguous start position and picks the
-    window minimising the *peak effective stress* — net load, plus the MW of
-    every *already scheduled* unit's planned outage in that window, plus this
-    unit's own capacity if it too were removed there. A window already
-    crowded with other units' outages therefore looks worse (higher stress)
-    than an empty window even when the raw net load there is mildly lower —
-    exactly what pushes later units away from windows earlier units already
-    claimed and produces the stagger:
-        $$ t^\\*_u = \\operatorname*{arg\\,min}_{t_0} \\; \\max_{t \\in [t_0, t_0+n_{\\text{snap}})}
-           \\Big(\\text{netLoad}_t + \\sum_{u' \\text{ scheduled}} p_{nom,u'}\\cdot\\mathbb{1}[t \\in \\text{window}_{u'}] + p_{nom,u}\\Big) $$
-        ASCII: pick start minimizing the peak of (net_load + sum of already-committed
-        outaged MW + this unit's own MW) over the candidate window; ties broken by
-        earliest start.
-
-    The resulting boolean planned-outage mask (unit x snapshot, True = unit
-    forced to zero availability for maintenance) is combined
-    *multiplicatively* with the Markov forced-outage mask before the
-    convergence sampler runs — i.e. a unit can be down for either reason, and
-    the two never partially cancel (stacking is logical AND on "up").
-
-Symbols: $p_{nom,g}$ (MW) rated capacity; $pmax_{g,t}$ (dimensionless, 0-1)
-solved availability signal; $w_t$ (h) snapshot weight; 168 = hours/week.
+**B) Maintenance placement.** :func:`backend.app.outages.placement_study.place_maintenance`: one contiguous outage of ``maintenanceWeeks`` for each
+eligible unit, in the window with the lowest peak of net load plus what is already out. Its mask is multiplied with the forced-outage mask, so a unit can be
+down for either reason.
 """
 from __future__ import annotations
-from backend.app.utils.renewables import is_variable_renewable
-from backend.app.utils.shedding import is_shedding
 
 import logging
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
 import pypsa
 
-from backend.analysis.reliability.adequacy import maintenance_available_pmax, StorageFleet, extract_storage_fleet, reservoir_inflow, storage_dispatch
-from backend.app.studies.adequacy.outage_mc import _per_member_metrics, _snapshot_label, sample_outage_masks
-from backend.app.outages.outage_rates import PartialOutages, partial_outages, unit_outage_rates
+from backend.analysis.reliability.adequacy import (
+    StorageFleet,
+    extract_storage_fleet,
+    maintenance_available_pmax,
+    reservoir_inflow,
+    storage_dispatch,
+)
+from backend.analysis.reliability.outage_mc import _per_member_metrics, _snapshot_label
+from backend.app.outages import maintenance_schedule
+from backend.app.outages.outage_rates import (
+    PartialOutages,
+    partial_outages,
+    unit_counts,
+    unit_outage_rates,
+)
+from backend.app.outages.placement_study import place_maintenance
+from backend.app.outages.sampler import sample_outage_masks
+from backend.app.utils.renewables import is_variable_renewable
+from backend.app.utils.shedding import is_shedding
 
 _log = logging.getLogger("pypsa.solver")
 
-_EPS = 1e-9
 _ZERO_ESTIMATE_FLOOR = 1e-6
 # Minimum accumulated members before ANY convergence stop branch may fire.
 # Guards against two premature-convergence traps: (a) a single lucky batch that
@@ -135,7 +113,6 @@ _DEFAULT_MTTR_HOURS = 48.0
 
 _DEFAULT_MAINTENANCE_ENABLED = False
 _DEFAULT_MAINTENANCE_WEEKS = 3.0
-_HOURS_PER_WEEK = 168.0
 
 # Default carriers eligible for planned maintenance when maintenanceCarriers
 # is not supplied: anything NOT a variable renewable (mirrors outage_mc's /
@@ -162,6 +139,7 @@ def _running_se(values: np.ndarray) -> tuple[float, float]:
 
 
 def run_convergence_sampling(
+    names: Sequence[str],
     for_rates: np.ndarray,
     mttr_hours: np.ndarray,
     weights: np.ndarray,
@@ -179,10 +157,13 @@ def run_convergence_sampling(
     planned_mask: np.ndarray | None = None,
     partial: PartialOutages | None = None,
     storage_fleet: StorageFleet | None = None,
+    hours: np.ndarray | None = None,
+    counts: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Draw the Markov forced-outage sampler in batches until SE stabilises.
 
     Args:
+        names: (G,) names of the thermal generators; each has a random stream of its own.
         for_rates: (G,) forced-outage rate per thermal generator, in [0, 1).
         mttr_hours: (G,) mean time to repair per thermal generator, hours.
         weights: (T,) snapshot weight (h).
@@ -196,9 +177,9 @@ def run_convergence_sampling(
         tolerance: Target relative standard error (dimensionless, e.g. 0.05).
         batch_size: Members drawn per batch.
         max_members: Hard cap on accumulated members.
-        seed: Top-level RNG seed; batch ``k`` (0-indexed) draws with
-            ``seed + k`` so the whole run is reproducible from one seed while
-            each batch is an independent draw.
+        seed: The seed of the whole run. The batches go on through its sample
+            numbers, so the first M members are those of the outage Monte Carlo
+            and of the chain with this seed, whatever the batch size.
         modeled_hours: Total modelled window length (h), for annualising.
         planned_mask: Optional (G, T) boolean planned-maintenance mask (True
             = unit forced to zero availability that snapshot). Combined via
@@ -208,6 +189,9 @@ def run_convergence_sampling(
         partial: The partial state of the units; ``None`` = up and out only.
         storage_fleet: Optional storage resources; each batch's shortfall is
             served by the shared SOC-limited ``adequacy.storage_dispatch``.
+        hours: Optional (T,) length of each step by the clock (h); ``None`` =
+            ``weights``.
+        counts: Optional (G,) units in each row that fail one by one.
 
     Returns:
         Dict with ``achievedMembers``, ``converged``, ``estimate``, ``ciLow``,
@@ -235,7 +219,6 @@ def run_convergence_sampling(
     accumulated = np.empty(0, dtype=float)
     achieved_members = 0
     converged = False
-    batch_index = 0
 
     if G == 0 or T == 0 or batch_size <= 0 or max_members <= 0:
         return {
@@ -256,12 +239,12 @@ def run_convergence_sampling(
     while achieved_members < max_members:
         remaining = max_members - achieved_members
         this_batch = min(batch_size, remaining)
-        batch_seed = seed + batch_index
         mask = sample_outage_masks(
-            for_rates, mttr_hours, weights, n_members=this_batch, seed=batch_seed, partial=partial
+            names, for_rates, mttr_hours, weights if hours is None else hours, n_members=this_batch, seed=seed, partial=partial, counts=counts,
+            first=achieved_members + 1,
         )  # (m, G, T)
         if planned_mask is not None and planned_mask.size:
-            mask = mask & planned_mask[None, :, :] if partial is None else mask * planned_mask[None, :, :]
+            mask = mask * planned_mask[None, :, :]
 
         available = np.einsum("g,tg,mgt->mt", thermal_cap, thermal_pmax, mask)
         available = available + renewable_floor[None, :]
@@ -275,7 +258,6 @@ def run_convergence_sampling(
 
         accumulated = np.concatenate([accumulated, batch_values])
         achieved_members = accumulated.size
-        batch_index += 1
 
         mean, se = _running_se(accumulated)
         trace.append(
@@ -311,107 +293,6 @@ def run_convergence_sampling(
         "unit": unit,
         "trace": trace,
     }
-
-
-def _maintenance_window_length(
-    weights: np.ndarray,
-    maintenance_weeks: float,
-) -> int:
-    """Smallest snapshot-count window whose cumulative weight covers the requirement.
-
-    Args:
-        weights: (T,) snapshot weight (h).
-        maintenance_weeks: Planned-outage duration, weeks.
-
-    Returns:
-        Window length in snapshots, clamped to ``[1, T]``.
-    """
-    T = weights.shape[0]
-    if T == 0:
-        return 0
-    duration_hours = max(0.0, maintenance_weeks) * _HOURS_PER_WEEK
-    if duration_hours <= 0:
-        return 1
-    cumulative = np.cumsum(weights)
-    idx = int(np.searchsorted(cumulative, duration_hours, side="left"))
-    return int(np.clip(idx + 1, 1, T))
-
-
-def place_maintenance(
-    unit_names: list[str],
-    unit_caps: np.ndarray,
-    net_load: np.ndarray,
-    weights: np.ndarray,
-    *,
-    maintenance_weeks: float,
-) -> tuple[np.ndarray, list[tuple[str, int, int]]]:
-    """Schedule each unit's planned outage into the lowest-impact window.
-
-    Args:
-        unit_names: (G,) eligible unit names, any stable order (re-sorted
-            internally by descending capacity).
-        unit_caps: (G,) rated capacity (MW), aligned with ``unit_names``.
-        net_load: (T,) load minus deterministic renewable/must-run output
-            (MW); may go negative (renewables exceeding load) — the
-            algorithm only uses relative comparisons, so sign is fine.
-        weights: (T,) snapshot weight (h).
-        maintenance_weeks: Planned-outage duration per unit, weeks/yr.
-
-    Returns:
-        ``(mask, schedule)``: ``mask`` is a boolean (G, T) array (True =
-        available; False = on planned outage), aligned with the ORIGINAL
-        ``unit_names`` order; ``schedule`` is a list of
-        ``(unit_name, start_index, window_length)`` in placement order
-        (largest unit first).
-
-    Algorithm:
-        See module docstring, section B. Greedy, largest-unit-first
-        placement against a running "committed outaged MW" accumulator so
-        later units see (and avoid) windows already crowded by earlier
-        placements.
-    """
-    G = len(unit_names)
-    T = net_load.shape[0]
-    mask = np.ones((G, T), dtype=bool)
-    schedule: list[tuple[str, int, int]] = []
-    if G == 0 or T == 0:
-        return mask, schedule
-
-    window_len = _maintenance_window_length(weights, maintenance_weeks)
-    window_len = min(window_len, T)
-    n_starts = T - window_len + 1
-    if n_starts <= 0:
-        return mask, schedule
-
-    committed_outage_mw = np.zeros(T)  # running sum of already-placed units' MW, per snapshot
-    order = sorted(range(G), key=lambda i: -unit_caps[i])
-
-    for i in order:
-        name = unit_names[i]
-        cap = unit_caps[i]
-        # Effective stress if this unit is ALSO taken out at a given snapshot:
-        # the net load the rest of the fleet must cover, plus whatever other
-        # units are ALREADY committed to be out there (their MW is no longer
-        # available either). Higher committed_outage_mw at a snapshot makes it
-        # a WORSE (not better) place to add this unit's outage too — this is
-        # what pushes later units away from windows already used.
-        stress = net_load + committed_outage_mw  # (T,)
-
-        best_start = 0
-        best_peak = np.inf
-        for start in range(n_starts):
-            end = start + window_len
-            # Peak stress in the window if this unit is ALSO removed here.
-            peak = float((stress[start:end] + cap).max())
-            if peak < best_peak - _EPS:
-                best_peak = peak
-                best_start = start
-        end = best_start + window_len
-        mask[i, best_start:end] = False
-        committed_outage_mw[best_start:end] += cap
-        schedule.append((name, best_start, window_len))
-
-    return mask, schedule
 
 
 def build_convergence(
@@ -514,7 +395,7 @@ def build_convergence(
     load = network.get_switchable_as_dense("Load", "p_set").sum(axis=1).reindex(snapshots).fillna(0.0).to_numpy()
     modeled_hours = float(weights.sum())
 
-    thermal_pmax = pmax.reindex(columns=thermal_names).to_numpy()  # (T, G)
+    thermal_pmax = maintenance_available_pmax(network, draws=thermal_names)[thermal_names].to_numpy()  # (T, G)
 
     # ── Optional maintenance placement ──────────────────────────────────────
     maintenance_payload: dict[str, Any] | None = None
@@ -617,10 +498,11 @@ def build_convergence(
     storage_fleet = extract_storage_fleet(network)
 
     result = run_convergence_sampling(
-        for_rates, mttr_hours, weights, load, thermal_cap, thermal_pmax, renewable_floor,
+        thermal_names, for_rates, mttr_hours, weights, load, thermal_cap, thermal_pmax, renewable_floor,
         target_metric=target_metric, tolerance=tolerance, batch_size=batch_size,
         max_members=max_members, seed=seed, modeled_hours=modeled_hours,
         planned_mask=planned_mask, storage_fleet=storage_fleet, partial=partial,
+        hours=maintenance_schedule.step_hours(snapshots, weights), counts=unit_counts(network, model, thermal_names, thermal_cap),
     )
 
     summary = [
