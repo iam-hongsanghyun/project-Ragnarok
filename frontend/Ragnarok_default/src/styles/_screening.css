@@ -308,7 +308,7 @@
   border: 1px solid var(--border);
 }
 
-.siting-hours-table button {
+.siting-hour {
   display: block;
   width: 100%;
   height: 17px;
@@ -321,8 +321,8 @@
   cursor: pointer;
 }
 
-.siting-hours-table button:focus-visible,
-.siting-hours-table button:hover {
+.siting-hour:focus-visible,
+.siting-hour:hover {
   outline: 2px solid var(--brand);
   outline-offset: -2px;
 }

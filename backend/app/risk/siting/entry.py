@@ -28,7 +28,7 @@ import numpy as np
 
 from .plan import EXISTING, EXPANSION, MARKET, Plan, Result, Terms
 from .potential import PotentialError
-from .sheets import LABELS, Model, labels_and_weights, number, text
+from .sheets import LABELS, Model, labels_and_weights, moment, number, text
 
 #: One row for each plant, project and limit that Siting added.
 RECORD = "RAGNAROK_SitingPotential"
@@ -167,16 +167,13 @@ def _with_columns(model: Model, series: dict[str, list[float]]) -> list[dict[str
     periods = any(text(r.get("period")) for r in snapshots)
     label = next((c for c in LABELS if any(c in r for r in rows_before[:1])), "snapshot")
 
-    def when(r: dict[str, Any], column: str) -> str:
-        return text(r.get(column)).replace("T", " ")
-
     def period(r: dict[str, Any]) -> str:
         return text(r.get("period")).removesuffix(".0") if periods else ""
 
-    old = {(period(r), when(r, label)): r for r in rows_before}
+    old = {(period(r), moment(r.get(label))): r for r in rows_before}
     used, out = set(), []
     for i, s in enumerate(snapshots):
-        at = next((k for k in ((period(s), when(s, "snapshot")), ("", when(s, "snapshot"))) if k in old), None)
+        at = next((k for k in ((period(s), moment(s["snapshot"])), ("", moment(s["snapshot"]))) if k in old), None)
         used.add(at)
         before = {k: v for k, v in old.get(at, {}).items() if k not in (label, "period")}
         out.append({"snapshot": s["snapshot"], **({"period": s["period"]} if periods else {}), **before, **{n: values[i] for n, values in series.items()}})

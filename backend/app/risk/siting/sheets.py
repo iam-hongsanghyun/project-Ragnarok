@@ -75,6 +75,15 @@ def period_of(row: dict[str, Any]) -> str:
     return text(row.get("period")).removesuffix(".0")
 
 
+def moment(label: Any) -> str:
+    """A time label as ``YYYY-MM-DD HH:MM:SS``, so that ``2030-01-01T13:00:00`` and ``2030-01-01 13:00`` are one time. Any other label stays as it is."""
+    plain = text(label).replace("T", " ")
+    if plain[4:5] != "-":
+        return plain
+    plain = plain.removesuffix(".000")
+    return plain + {10: " 00:00:00", 16: ":00"}.get(len(plain), "")
+
+
 def by_snapshot(model: Model, sheet: str, names: list[str]) -> pd.DataFrame:
     """Columns of a sheet of series on the snapshots of the model, in their order; NaN where the sheet has nothing, and no column where it has none.
 
@@ -85,8 +94,8 @@ def by_snapshot(model: Model, sheet: str, names: list[str]) -> pd.DataFrame:
     there = [n for n in dict.fromkeys(names) if n in known]
     values = pd.DataFrame({n: pd.to_numeric(pd.Series([r.get(n) for r in found], dtype=object), errors="coerce") for n in there}, dtype=float)
     label = next((c for c in LABELS if any(c in r for r in found[:1])), "snapshot")
-    at = {(period_of(r), text(r.get(label)).replace("T", " ")): i for i, r in enumerate(found)}
-    row = [at.get((period_of(s), when), at.get(("", when), -1)) for s in snapshots for when in [text(s["snapshot"]).replace("T", " ")]]
+    at = {(period_of(r), moment(r.get(label))): i for i, r in enumerate(found)}
+    row = [at.get((period_of(s), when), at.get(("", when), -1)) for s in snapshots for when in [moment(s["snapshot"])]]
     if max(row, default=-1) < 0 and len(found) == len(snapshots):
         row = list(range(len(found)))
     return values.reindex(row).reset_index(drop=True)

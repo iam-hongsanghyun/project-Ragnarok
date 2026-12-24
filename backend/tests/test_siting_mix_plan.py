@@ -233,3 +233,18 @@ def test_an_agent_states_the_mix(mcp_on: Any) -> None:  # noqa: F811
     assert not less["canApply"] and "10 MW more" in " ".join(less["missing"])
     off = asyncio.run(tools.set_siting_plan(p["id"], {"mix": None}))
     assert off["totals"]["attachedMw"] == 120 and off["mix"] is None
+
+
+def test_time_labels_of_another_form_are_the_same_times() -> None:
+    # The screen writes the time axis as 2030-04-01T12:00:00 and leaves the series as they were.
+    at = [f"{t:%Y-%m-%d %H:%M}" for t in HOURS]
+    base = model(snapshots=[{"snapshot": t.isoformat()} for t in HOURS],
+                 generators=[{"name": "old", "bus": "A", "carrier": "solar", "p_nom": 50}],
+                 **{"generators-p_max_pu": [{"snapshot": t, "old": x} for t, x in zip(at, (0.8, 0.0))]})
+    base["loads-p_set"] = [{"snapshot": t, "la": x} for t, x in zip(at, (100, 90))]
+    mix = RESIDUAL | {"standingCarriers": ["solar"]}
+    out = run(mix, base)
+    assert out.mix.facts["residual"][0]["before"]["peakMw"] == pytest.approx(90)
+    plan = Plan.model_validate({"sharing": {"method": "nearest"}, "entry": {"way": "existing"}})
+    merged = entry.add(base, entry.build(out, plan, base, discount_rate=None, potential="p", name="p"))[0]
+    assert [r["old"] for r in merged["generators-p_max_pu"]] == [0.8, 0.0]  # no second row for a time, and nothing lost

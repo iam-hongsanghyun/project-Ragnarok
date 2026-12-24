@@ -32,20 +32,20 @@ export function HourWeights({ label, table, onTable }: { label: string; table: H
           <table className="siting-hours-table" aria-label={`Weights of ${label} by month and hour`}>
             <thead>
               <tr>
-                <th><button type="button" title="Give it to every month and hour" onClick={() => give()}>All</button></th>
-                {MONTHS.map((m, i) => <th key={NAMES[i]}><button type="button" title={`Give it to ${NAMES[i]}`} aria-label={NAMES[i]} onClick={() => give(i)}>{m}</button></th>)}
+                <th><button type="button" className="siting-hour" title="Give it to every month and hour" onClick={() => give()}>All</button></th>
+                {MONTHS.map((m, i) => <th key={NAMES[i]}><button type="button" className="siting-hour" title={`Give it to ${NAMES[i]}`} aria-label={NAMES[i]} onClick={() => give(i)}>{m}</button></th>)}
               </tr>
             </thead>
             <tbody>
               {Array.from({ length: 24 }, (_, hour) => (
                 <tr key={hour}>
-                  <th><button type="button" title={`Give it to ${hour}:00 in every month`} aria-label={`Hour ${hour}`} onClick={() => give(undefined, hour)}>{hour}</button></th>
+                  <th><button type="button" className="siting-hour" title={`Give it to ${hour}:00 in every month`} aria-label={`Hour ${hour}`} onClick={() => give(undefined, hour)}>{hour}</button></th>
                   {table.map((row, month) => {
                     const at = row[hour];
                     return (
                       <td key={month}>
                         <button
-                          type="button" aria-label={`${NAMES[month]} ${hour}:00`} title={`${NAMES[month]} ${hour}:00: ${at ?? 1}`}
+                          type="button" className="siting-hour" aria-label={`${NAMES[month]} ${hour}:00`} title={`${NAMES[month]} ${hour}:00: ${at ?? 1}`}
                           style={{ background: `color-mix(in srgb, var(--brand) ${Math.round(((at ?? 1) / most) * 70)}%, transparent)` }}
                           onPointerDown={(e) => { e.currentTarget.releasePointerCapture?.(e.pointerId); }} onPointerEnter={(e) => drag(e, month, hour)} onPointerLeave={(e) => drag(e, month, hour)} onClick={() => give(month, hour)}
                         >{at ?? ''}</button>

@@ -341,7 +341,7 @@ def _say(out: Result, plan: Plan, grow: dict[tuple[str, str], int], periods: lis
         if others := sorted(f"{b} {c}" for (b, c), n in grow.items() if n and (b, c) in at):
             out.notes.append(f"Other plants that the run can enlarge stand at {', '.join(others[:6])}{' ...' if len(others) > 6 else ''}. This potential does not limit them.")
     if way != MARKET and plan.standing.mode == "none" and (stands := {k: v for k, v in out.standing.items() if k in at}):
-        out.notes.append(f"{sum(stands.values()):,.6g} MW of the same carriers stand at these buses and are not taken off, as chosen.")
+        out.notes.append(f"{sum(stands.values()):,.6g} MW of the same carriers stand at these buses and are not taken off the potential, as chosen.")
 
 
 def _buses(model: Model, plan: Plan) -> tuple[list[Bus], list[str]]:
