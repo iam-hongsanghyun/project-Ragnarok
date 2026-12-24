@@ -14,7 +14,7 @@ from fastapi import HTTPException
 from backend.app.market.exchange import ExchangeError, Row, Tables, is_blank
 from backend.app.market.market_dispatch.supply import PLANTS, sheets_of
 from backend.app.market.market_dispatch.window import Window
-from backend.app.run.chain import settings as chain_settings
+from backend.pypsa.chain import settings as chain_settings
 from backend.pypsa.network import _as_bool
 
 COMPONENTS = (*PLANTS, "links", "lines", "transformers", "processes")

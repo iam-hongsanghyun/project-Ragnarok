@@ -29,10 +29,10 @@ from typing import Any
 
 import pypsa
 
-from backend.app.modules import carbon_pricing
+from backend.pypsa import emission_charges
 from pypsa.costs import annuity as _pypsa_annuity
 
-from backend.app.modules.emissions.accounting import primary_energy_emissions
+from backend.pypsa.emission_charges.accounting import primary_energy_emissions
 from backend.pypsa.results.market import HOURS_PER_YEAR
 from backend.pypsa.results.stat_metrics import fixed_cost_of, fixed_cost_table, nyears_by_period, overnight_capex_table
 
@@ -254,7 +254,7 @@ def build_asset_swap(
             solver_options=solver_options or {},
             io_api=io_api,
             include_objective_constant=False,
-            extra_functionality=carbon_pricing.extra_functionality,
+            extra_functionality=emission_charges.extra_functionality,
         )
     except Exception as exc:  # noqa: BLE001 — never sink the run over the what-if
         _log.warning("asset-swap re-solve failed (→%s): %s", add_carrier, exc)

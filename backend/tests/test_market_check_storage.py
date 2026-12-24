@@ -12,7 +12,7 @@ from backend.app.market.market_clock.inputs import check_inputs
 from backend.app.market.market_clock.parts import Parts
 from backend.app.market.market_clock.runner import Simulation
 from backend.app.market.market_optimise.sheets import chain_values
-from backend.app.run.chain import settings as chain_settings
+from backend.pypsa.chain import settings as chain_settings
 from backend.tests._market_example import actors, dispatch, sheets
 
 SETTINGS = {"fromYear": 2030, "toYear": 2030, "days": "all", "seed": 7, "actors": "table"}

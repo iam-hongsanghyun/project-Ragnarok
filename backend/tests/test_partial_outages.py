@@ -23,14 +23,14 @@ from fastapi.testclient import TestClient
 
 from backend.app.core.session import model_store
 from backend.app.main import app
-from backend.app.run.chain import adequacy_loop, ranking, report, settings
+from backend.app.run.chain import adequacy_loop, ranking, report
 from backend.app.run.chain import outages as chain_outages
 from backend.app.run.store import run_store
 from backend.app.studies.adequacy.convergence import run_convergence_sampling
 from backend.app.studies.adequacy.outage_mc import sample_outage_masks
 from backend.app.studies.adequacy.outage_rates import PartialOutages
 from backend.app.studies.adequacy.partial_outages import check, guard
-from backend.pypsa.chain import outages
+from backend.pypsa.chain import outages, settings
 from backend.pypsa.results import run_pypsa
 from backend.tests.test_chain_adequacy import WINDOW, _settings, _two
 from backend.tests.test_chain_outages import ON, _system

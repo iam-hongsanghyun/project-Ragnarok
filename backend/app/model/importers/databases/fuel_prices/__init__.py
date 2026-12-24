@@ -28,6 +28,8 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
+from backend.app.core.units.fuel import native_unit, to_thermal
+
 from ...context import ImportContext
 from ...protocol import (
     ConvertOptions,
@@ -41,54 +43,8 @@ from ...protocol import (
     WorkbookFragment,
 )
 
-MMBTU_PER_MWH = 3.412142
-# MWh(thermal) per physical unit of each fuel.
-_MWH_TH_PER_UNIT = {
-    "coal": 6.978,     # tonne, hard coal 25.12 GJ/t
-    "oil": 1.699,      # barrel, 6.117 GJ/bbl
-    "biomass": 4.900,  # tonne, wood pellets 17.6 GJ/t
-}
-
-# (filter id, carrier name, raw unit, converter → currency/MWh thermal)
-_FUELS: list[tuple[str, str, str, Any]] = [
-    ("gas_price", "gas", "$/MMBtu", lambda p: p * MMBTU_PER_MWH),
-    ("coal_price", "coal", "$/tonne", lambda p: p / _MWH_TH_PER_UNIT["coal"]),
-    ("oil_price", "oil", "$/bbl", lambda p: p / _MWH_TH_PER_UNIT["oil"]),
-    ("biomass_price", "biomass", "$/tonne", lambda p: p / _MWH_TH_PER_UNIT["biomass"]),
-    ("uranium_cost", "nuclear", "$/MWh_th", lambda p: p),
-]
-
-
-def native_unit(carrier: str) -> str | None:
-    """The physical unit a carrier's price is quoted in (``MMBtu``, ``tonne``, ``bbl``, ``MWh_th``), ``None`` when the
-    importer has no conversion for it. Currency is not part of it (``$/MMBtu`` and ``EUR/MMBtu`` are both ``MMBtu``)."""
-    for _fid, name, raw_unit, _conv in _FUELS:
-        if name == carrier:
-            return raw_unit.split("/", 1)[1]
-    return None
-
-
-def to_thermal(carrier: str, value: float, unit: str) -> float:
-    """``value`` (currency per ``unit``) as currency/MWh_thermal with the importer's own conversion factors.
-
-    ``unit`` is ``MWh_th`` (no conversion) or the carrier's :func:`native_unit`. Raises ``ValueError`` with the valid
-    choices otherwise.
-
-    Algorithm:
-        $$ p_{th} = p_{native} \\cdot k_c \\quad\\text{or}\\quad p_{th} = p_{native} / e_c $$
-
-        ASCII: ``p_th = p_native * k`` for gas (k = 3.412142 MMBtu/MWh), ``p_th = p_native / e`` for coal / oil / biomass
-        (e = 6.978 MWh/tonne, 1.699 MWh/bbl, 4.900 MWh/tonne). ``p`` in currency per unit, ``p_th`` in currency/MWh_thermal.
-    """
-    if unit == "MWh_th":
-        return float(value)
-    for _fid, name, raw_unit, conv in _FUELS:
-        if name == carrier and raw_unit.split("/", 1)[1] == unit:
-            return float(conv(float(value)))
-    native = native_unit(carrier)
-    options = f"MWh_th or {native}" if native and native != "MWh_th" else "MWh_th"
-    known = ", ".join(f"{n} ({r.split('/', 1)[1]})" for _f, n, r, _c in _FUELS)
-    raise ValueError(f"unit {unit!r} is not valid for carrier {carrier!r}; valid: {options}. Carriers with a native unit: {known}.")
+#: filter id -> carrier. Units and conversions: :mod:`backend.app.core.units.fuel`.
+_CARRIER_OF = {"gas_price": "gas", "coal_price": "coal", "oil_price": "oil", "biomass_price": "biomass", "uranium_cost": "nuclear"}
 
 
 def convert_fuel_prices(filters: dict[str, Any]) -> list[dict[str, Any]]:
@@ -97,21 +53,22 @@ def convert_fuel_prices(filters: dict[str, Any]) -> list[dict[str, Any]]:
     A fuel is included only when its price is a positive number.
     """
     rows: list[dict[str, Any]] = []
-    for fid, carrier, unit, conv in _FUELS:
+    for fid, carrier in _CARRIER_OF.items():
         try:
             raw = float(filters.get(fid))
         except (TypeError, ValueError):
             continue
         if raw <= 0:
             continue
+        unit = native_unit(carrier)
         rows.append({
             "name": carrier,
             # NOT a PyPSA carriers attribute: an input of the fuel-costs module, which turns it
             # into each unit's ``marginal_cost = fuel_cost_thermal / efficiency + VOM`` at run time.
-            "fuel_cost_thermal": round(float(conv(raw)), 4),
+            "fuel_cost_thermal": round(to_thermal(carrier, raw, unit), 4),
             "fuel_cost_basis": "thermal (currency/MWh_th)",
             "raw_price": raw,
-            "raw_unit": unit,
+            "raw_unit": f"$/{unit}",
             "source": "Fuel price snapshot",
         })
     return rows

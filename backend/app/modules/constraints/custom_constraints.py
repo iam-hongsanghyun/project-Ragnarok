@@ -7,7 +7,7 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
-from backend.app.modules.emissions.accounting import per_generator_emission_factor
+from backend.pypsa.emission_charges.accounting import per_generator_emission_factor
 from backend.pypsa.rolling import add_limit, share_of
 from backend.pypsa.utils.shedding import shedding_names
 

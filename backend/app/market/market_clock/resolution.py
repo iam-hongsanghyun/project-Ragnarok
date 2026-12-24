@@ -10,7 +10,7 @@ Algorithm:
 
 The energy of a block stays, and what is highest in it does not: :math:`\bar x_B \le \max_{t \in B} x_t`, so a peak shorter than a block is lower and lasts longer.
 It is the mean that the optimisation chain takes (:mod:`backend.app.run.chain.stages`), weighted by the hours where they differ. As there, a block with a blank
-hour stays blank, and ramp limits and minimum times that are stated per snapshot are converted by :func:`~backend.app.run.chain.stages.loosen`.
+hour stays blank, and ramp limits and minimum times that are stated per snapshot are converted by :func:`~backend.pypsa.network.time_units.loosen`.
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ def coarser(sheets: Tables, hours: float | None) -> Tables:
     """The sheets with every series on steps of ``hours``. A block has the label of its first row. ``None``: the sheets as they are."""
     if hours is None:
         return sheets
-    from backend.app.run.chain.stages import loosen
+    from backend.pypsa.network.time_units import loosen
 
     rows = sheets["snapshots"]
     labels = [str(r["snapshot"]) for r in rows]

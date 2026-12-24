@@ -65,6 +65,7 @@ from backend.app.run.progress import solve_progress
 from backend.pypsa import day_ahead_config, maintenance_schedule
 from backend.pypsa.chain import outages as samples
 from backend.pypsa.chain import paths, water_cuts
+from backend.pypsa.network.snapshots import run_times
 
 from . import outages, stages
 
@@ -180,7 +181,7 @@ class _Updates:
         if ctx.solve_other is None:
             raise ValueError("this run cannot solve another one")
         first = int(ctx.options.get("snapshotStart") or 0) + start
-        if outages.run_times(ctx.model or {}, {"snapshotStart": first, "snapshotEnd": first + 1})[0] != n.snapshots[start]:
+        if run_times(ctx.model or {}, {"snapshotStart": first, "snapshotEnd": first + 1})[0] != n.snapshots[start]:
             raise ValueError("the snapshots of the run are not those of the model")
         budgets = (ctx.state.get(period_budgets.STATE_BUDGETS) or {}).values()
         state = {

@@ -25,7 +25,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.app.modules import carbon_pricing
+from backend.pypsa import emission_charges
 from backend.app.modules.reserves import products
 from backend.app.modules.reserves.products import OTHERS, PLANTS
 from backend.app.modules.reserves.reserves import _number, parts_of, shortfall_price
@@ -55,7 +55,7 @@ def _planned(n: Any, out: Outcome) -> Iterator[None]:
 
 def _cost(n: Any) -> tuple[float, float]:
     """``(operating cost without load shedding, load shedding)``: energy, start-ups, stand-by and carbon (currency)."""
-    total = sum(statistics_opex_by_component(n).values()) + float(carbon_pricing.carbon_cost_by_generator(n).sum())
+    total = sum(statistics_opex_by_component(n).values()) + float(emission_charges.carbon_cost_by_generator(n).sum())
     shed = backstop_names(n.generators)
     weight = n.snapshot_weightings["objective"]
     price = n.get_switchable_as_dense("Generator", "marginal_cost").reindex(columns=shed)

@@ -32,7 +32,7 @@ import pandas as pd
 import xarray as xr
 from fastapi import HTTPException
 
-from backend.app.run.chain import settings as chain_settings
+from backend.pypsa.chain import settings as chain_settings
 from backend.pypsa.chain import handoff
 from backend.pypsa.chain import paths as chain_paths
 from backend.pypsa.day_ahead import STATE_COSTS, STATE_KEEP
@@ -279,9 +279,9 @@ class ContractRun:
         return float(self.n.investment_period_weightings["objective"][t.year]) if isinstance(self.n.snapshots, pd.MultiIndex) else 1.0
 
     def _weights(self) -> np.ndarray:
-        from .. import carbon_pricing
+        from backend.pypsa import emission_charges
 
-        return carbon_pricing.objective_weights(self.n, self.n.snapshots, multi_invest=isinstance(self.n.snapshots, pd.MultiIndex)).to_numpy()
+        return emission_charges.objective_weights(self.n, self.n.snapshots, multi_invest=isinstance(self.n.snapshots, pd.MultiIndex)).to_numpy()
 
     def _solved_rows(self) -> int:
         committed = (self.n.meta or {}).get("ragnarok_rolling_committed") if isinstance(self.n.meta, dict) else None

@@ -25,12 +25,12 @@ from fastapi.testclient import TestClient
 
 from backend.app.core.session import model_store
 from backend.app.main import app
-from backend.app.run.chain import inflow_scenarios, mt_update, plans, report, settings
+from backend.app.run.chain import inflow_scenarios, mt_update, plans, report
 from backend.app.run.store import run_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.run import chain as chain_tools
-from backend.pypsa.chain import paths, sddp, sddp_model, water_cuts
+from backend.pypsa.chain import paths, sddp, sddp_model, settings, water_cuts
 from backend.pypsa.results import run_pypsa
 from backend.tests.test_chain_cascade_values import RUN, _river
 from backend.tests.test_chain_paths import SCENARIO, STAMPS, _energy, _model, _run

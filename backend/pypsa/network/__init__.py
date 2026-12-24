@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from ...app.modules.carbon_pricing import build_notes as carbon_notes, config_from_run as carbon_config_from_run, set_plan as set_carbon_plan
+from ..emission_charges import build_notes as carbon_notes, config_from_run as carbon_config_from_run, set_plan as set_carbon_plan
 from ...app.modules import annual_budgets
 from ..pathway import parse_pathway_config
 from ..rolling import parse_rolling_config, resolve_rolling
@@ -501,7 +501,7 @@ def build_network(
     # ── Carbon price: declared, not converted ────────────────────────────────
     # The price is NOT written into marginal_cost. The network records the price it was built for
     # (network.meta) and the carbon-pricing module adds `price x emissions` to the objective in
-    # `extra_functionality` (backend/app/modules/carbon_pricing). `*_sum_min/max` pass through as PyPSA's
+    # `extra_functionality` (backend/pypsa/emission_charges). `*_sum_min/max` pass through as PyPSA's
     # whole-horizon totals; the annual-budgets module writes them (backend/app/modules/annual_budgets).
     carbon_config = carbon_config_from_run(scenario, options)
     set_carbon_plan(network, carbon_config)

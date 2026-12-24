@@ -14,8 +14,8 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
-from backend.app.modules.carbon_pricing import CarbonPriceConfig, adder_frame
-from backend.app.run.chain.maintenance import electric_buses
+from backend.pypsa.emission_charges import CarbonPriceConfig, adder_frame
+from backend.pypsa.utils.electric import electric_buses
 from backend.pypsa.network import build_network
 from backend.pypsa.utils.shedding import SUFFIX
 

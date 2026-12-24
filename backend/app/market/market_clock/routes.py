@@ -13,7 +13,7 @@ from ...core.events import events_bus
 from ...core.session import model_store
 from ...core.session.session_store import default_page_size
 from ...core.settings import app_state
-from ...run.chain import settings as chain_settings
+from backend.pypsa.chain import settings as chain_settings
 from ..exchange import Tables
 from . import jobs
 from . import settings as run_settings

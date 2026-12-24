@@ -1,14 +1,12 @@
-"""Demand module: growth and retargeting of a demand series onto another horizon.
+"""Demand module: growth of a demand series to another year.
 
 PyPSA takes the loads as authored. This module is what turns "this year's profile" into "the profile for the
 study year" *before* the model is sent to PyPSA, and writes the result into the workbook as visible rows:
 
-* :func:`retarget_rows` - reindex a wide series onto new snapshots (tile / pad / truncate);
-* :func:`shift_snapshot_year` - move a snapshot's year (29 Feb falls back to 28 Feb);
 * :func:`growth_factor` - compound or linear growth over a number of years;
 * :func:`estimate_growth_factor` - a trend fitted on the series' own annual totals (log-linear OLS, ARIMA, Prophet).
 
-The session endpoints (``/api/session/...``) call these; ``app.timeseries`` re-exports them for older imports.
+The session endpoints (``/api/session/...``) call these. Moving rows onto new snapshots: :mod:`backend.app.core.session.timeseries`.
 """
 from __future__ import annotations
 
@@ -16,54 +14,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-
-
-def retarget_rows(
-    rows: list[dict[str, Any]],
-    index_col: str,
-    new_snapshots: list[str],
-    fill: str = "tile",
-) -> list[dict[str, Any]]:
-    """Reindex wide series ``rows`` onto ``new_snapshots`` positionally (T1).
-
-    Each new snapshot takes the source row at the same position; when the new
-    window is longer, ``tile`` cycles the source (reuse a base year to fill future
-    years) and ``pad`` repeats the last row. Shorter windows truncate. The value
-    columns carry over; the index column is set to the new snapshot.
-    """
-    out: list[dict[str, Any]] = []
-    n_src = len(rows)
-    for i, snap in enumerate(new_snapshots):
-        row: dict[str, Any] = {}
-        if n_src:
-            if i < n_src:
-                src = rows[i]
-            elif fill == "pad":
-                src = rows[-1]
-            else:  # tile
-                src = rows[i % n_src]
-            row = {k: v for k, v in src.items() if k != index_col}
-        row[index_col] = snap
-        out.append(row)
-    return out
-
-
-
-
-def shift_snapshot_year(s: str, delta: int) -> str:
-    """Shift a snapshot's year by ``delta``, preserving month/day/hour.
-
-    Feb 29 in a source year that lands on a non-leap target falls back to Feb 28.
-    Unparseable values pass through unchanged.
-    """
-    try:
-        ts = pd.Timestamp(s)
-    except Exception:  # noqa: BLE001
-        return s
-    try:
-        return ts.replace(year=ts.year + delta).strftime("%Y-%m-%d %H:%M")
-    except ValueError:  # e.g. 29 Feb → 28 Feb
-        return ts.replace(year=ts.year + delta, day=28).strftime("%Y-%m-%d %H:%M")
 
 
 def growth_factor(growth_pct: float, delta_years: int, method: str = "cagr") -> float:
@@ -172,5 +122,3 @@ def estimate_growth_factor(
     else:
         raise ValueError(f"unknown forecast method: {method!r}")
     return max(factor, 0.0), note
-
-

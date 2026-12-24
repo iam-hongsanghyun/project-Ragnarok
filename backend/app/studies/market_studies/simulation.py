@@ -49,7 +49,7 @@ import numpy as np
 import pandas as pd
 
 import pypsa
-from backend.app.modules import carbon_pricing
+from backend.pypsa import emission_charges
 from backend.app.modules.reserves import products
 from backend.pypsa.constants import carrier_color
 from backend.pypsa.results.dispatch import _snapshot_label
@@ -307,7 +307,7 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
     # True cost per snapshot (T, G): the marginal_cost series over the static value, plus the
     # carbon-pricing module's adder of that snapshot. It is also the default bid.
     cost = _as_series(network, network.generators_t, "marginal_cost", names, gens["marginal_cost"])
-    mc = carbon_pricing.add_adder(network, cost).to_numpy(dtype=float)
+    mc = emission_charges.add_adder(network, cost).to_numpy(dtype=float)
     bids = mc.copy()
     for i, n in enumerate(names):
         if n in markups:

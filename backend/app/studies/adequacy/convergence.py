@@ -99,6 +99,7 @@ Symbols: $p_{nom,g}$ (MW) rated capacity; $pmax_{g,t}$ (dimensionless, 0-1)
 solved availability signal; $w_t$ (h) snapshot weight; 168 = hours/week.
 """
 from __future__ import annotations
+from backend.pypsa.utils.renewables import is_variable_renewable
 from backend.pypsa.utils.shedding import is_shedding
 
 import logging
@@ -108,7 +109,7 @@ import numpy as np
 import pypsa
 
 from backend.app.studies.adequacy.adequacy import maintenance_available_pmax, StorageFleet, extract_storage_fleet, reservoir_inflow, storage_dispatch
-from backend.app.studies.adequacy.outage_mc import _is_variable_renewable, _per_member_metrics, _snapshot_label, sample_outage_masks
+from backend.app.studies.adequacy.outage_mc import _per_member_metrics, _snapshot_label, sample_outage_masks
 from backend.app.studies.adequacy.outage_rates import PartialOutages, partial_outages, unit_outage_rates
 
 _log = logging.getLogger("pypsa.solver")
@@ -493,7 +494,7 @@ def build_convergence(
         cap = float(gens.at[g, cap_col]) if cap_col in gens.columns else 0.0
         if cap <= 0:
             continue
-        if _is_variable_renewable(carrier):
+        if is_variable_renewable(carrier):
             renewable_floor += cap * pmax[g].to_numpy()
             continue
         thermal_names.append(name)

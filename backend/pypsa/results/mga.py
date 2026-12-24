@@ -20,7 +20,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from ...app.modules import carbon_pricing
+from .. import emission_charges
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -42,7 +42,7 @@ def _priced_copy(network: pypsa.Network) -> pypsa.Network:
     both the budget and the dispatch. The run's own network is untouched.
     """
     work = network.copy()
-    carbon_pricing.write_marginal_cost_adder(work)
+    emission_charges.write_marginal_cost_adder(work)
     return work
 
 

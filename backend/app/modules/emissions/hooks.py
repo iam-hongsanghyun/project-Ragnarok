@@ -8,9 +8,9 @@ from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.modules.constraints import period_budgets
+from backend.pypsa.emission_charges import build_emissions_breakdown, pollutants
 
-from . import limits, pollutants, report
-from .breakdown import build_emissions_breakdown
+from . import limits, report
 
 MODULE = "emissions"
 STATE_PRICES = "pollutantLimitPrices"

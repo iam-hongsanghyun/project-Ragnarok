@@ -12,9 +12,9 @@ from fastapi.testclient import TestClient
 
 from backend.app.core.settings import app_state, run_settings
 from backend.app.core.session import model_store, session_store
-from backend.app.run.chain import plans, settings
+from backend.app.run.chain import plans
 from backend.app.main import app
-from backend.pypsa.chain import paths
+from backend.pypsa.chain import paths, settings
 from backend.tests.test_chain_paths import (
     END,
     MID,

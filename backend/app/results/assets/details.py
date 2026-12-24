@@ -19,7 +19,7 @@ import math
 import re
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Callable
-from ...modules.emissions import pollutants, thermal_basis_factor
+from backend.pypsa.emission_charges import pollutants, thermal_basis_factor
 
 Row = dict[str, Any]
 Model = dict[str, list[Row]]
@@ -294,7 +294,7 @@ def generator_efficiency(row: Row) -> float:
 
 def generator_emission_factor(row: Row, carrier_static: dict[str, Row]) -> float:
     """Thermal-basis factor, tCO2 per MWh electrical: the emissions module's one factor function
-    (:func:`backend.app.modules.emissions.thermal_basis_factor`) on the stored row's carrier and efficiency."""
+    (:func:`backend.pypsa.emission_charges.thermal_basis_factor`) on the stored row's carrier and efficiency."""
     carrier = string_value(row.get("carrier")) or "Other"
     return thermal_basis_factor(number_value((carrier_static.get(carrier) or {}).get("co2_emissions")), number_value(row.get("efficiency")))
 

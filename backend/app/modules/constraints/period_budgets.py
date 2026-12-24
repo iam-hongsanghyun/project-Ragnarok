@@ -70,9 +70,9 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
-from backend.app.run.chain import settings as chain_settings
-from backend.app.modules.emissions import pollutants
-from backend.app.modules.emissions.accounting import (
+from backend.pypsa.chain import settings as chain_settings
+from backend.pypsa.emission_charges import pollutants
+from backend.pypsa.emission_charges.accounting import (
     carrier_emission_factors,
     thermal_basis_factor,
 )

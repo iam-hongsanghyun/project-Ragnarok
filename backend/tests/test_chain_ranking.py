@@ -14,8 +14,9 @@ from fastapi import HTTPException
 
 from backend.app.run.store import run_store
 from backend.app.run.chain import outages as chain_outages
-from backend.app.run.chain import ranking, report, settings
-from backend.pypsa.chain import outages
+from backend.app.run.chain import ranking, report
+from backend.pypsa.chain import outages, settings
+from backend.pypsa.network.snapshots import run_times
 from backend.tests.test_chain_outages import ON, _system
 from backend.tests.test_chain_report import _solve_again
 from backend.tests.test_chain_run import _work, store  # noqa: F401 - store is a fixture
@@ -105,7 +106,7 @@ def test_a_chain_solves_the_samples_that_were_ranked(store: Path) -> None:  # no
     # The events in the run are those of the ranked numbers, and ranking them again gives the same places.
     stored = run_store.get_run(name)
     used, numbers = settings.of_run(stored["options"]), [s["sample"] for s in drawn["samples"]]
-    units, times = chain_outages.units(stored["model"], used), chain_outages.run_times(stored["model"], stored["options"])
+    units, times = chain_outages.units(stored["model"], used), run_times(stored["model"], stored["options"])
     key = lambda r: (r["sample"], r["component"], r["name"], r["start"], r["end"])
     assert sorted(map(key, stored["model"][outages.SHEET])) == sorted(key(r) for k in numbers for r in outages.draw(units, times, seed=5, sample=k))
     assert [p["sample"] for p in ranking.choose(stored["model"], stored["options"], used)[0]] == numbers

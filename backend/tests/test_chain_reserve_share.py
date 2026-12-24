@@ -15,10 +15,10 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.app.run.chain import adequacy_loop, maintenance, ranking, report, settings
+from backend.app.run.chain import adequacy_loop, maintenance, ranking, report
 from backend.app.run.store import run_store
 from backend.app.studies.adequacy.adequacy import StorageFleet, StorageReserve, storage_dispatch
-from backend.pypsa.chain import outages
+from backend.pypsa.chain import outages, settings
 from backend.tests.test_chain_adequacy import LOOP, _units
 from backend.tests.test_chain_invest import START
 from backend.tests.test_chain_maintenance import WEEK, _dates, _weeks

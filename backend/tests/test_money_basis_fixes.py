@@ -126,7 +126,7 @@ def test_irr_bracket_expands_beyond_initial_hi() -> None:
 def test_statement_flow_lines_annualized_capex_untouched() -> None:
     n, model = _half_year_market(with_capex=True)
     # the carbon-pricing module's input: the carrier's co2_emissions and the price the network was built for
-    from backend.app.modules import carbon_pricing as cp
+    from backend.pypsa import emission_charges as cp
     n.carriers.loc["gas", "co2_emissions"] = 0.4
     cp.set_plan(n, cp.parse_carbon_price_config(5.0, None))
     res = build_company_statement(

@@ -7,8 +7,9 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from backend.app.run.chain import report, settings
+from backend.app.run.chain import report
 from backend.app.run.store import run_store
+from backend.pypsa.chain import settings
 from backend.tests.test_chain_adequacy import LOOP, _units
 from backend.tests.test_chain_paths import _model
 from backend.tests.test_chain_run import STEP4, _chain, _work, store  # noqa: F401

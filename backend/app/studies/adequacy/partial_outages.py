@@ -11,9 +11,9 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
-from backend.app.studies.adequacy.outage_mc import _is_variable_renewable
 from backend.app.studies.adequacy.outage_rates import PARTIAL_COLUMNS, PARTIAL_RATE_COLUMN, partial_outages, stated, unit_outage_rates
 from backend.pypsa.chain.outages import COMPONENTS
+from backend.pypsa.utils.renewables import is_variable_renewable
 from backend.pypsa.utils.shedding import is_shedding
 
 #: Run options that sample outages with a rate of their own for units that state none.
@@ -53,8 +53,8 @@ def check(model: dict[str, Any], default_rates: Iterable[float] = ()) -> None:
         rate = stated(model, sheet, PARTIAL_RATE_COLUMN, names)
         for row in model[sheet]:
             name, carrier = str(row.get("name") or ""), str(row.get("carrier") or "")
-            if sheet == "generators" and name in names and rate[name] > 0 and (_is_variable_renewable(carrier) or is_shedding(name, carrier)):
-                raise ValueError(f"generators {name}: {PARTIAL_RATE_COLUMN} is stated, but {'wind and solar have' if _is_variable_renewable(carrier) else 'load shedding has'} "
+            if sheet == "generators" and name in names and rate[name] > 0 and (is_variable_renewable(carrier) or is_shedding(name, carrier)):
+                raise ValueError(f"generators {name}: {PARTIAL_RATE_COLUMN} is stated, but {'wind and solar have' if is_variable_renewable(carrier) else 'load shedding has'} "
                                  "no forced outages here. Clear it, and put a lower availability into p_max_pu.")
         for default in {0.0, *(default_rates if sheet == "generators" else ())}:
             rates, repairs = unit_outage_rates(None, model, names, default_rate=default, default_repair_hours=1.0, sheet=sheet)

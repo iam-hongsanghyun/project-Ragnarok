@@ -167,6 +167,7 @@ class SnapshotForecast(BaseModel):
 def forecast_snapshots(payload: SnapshotForecast) -> dict:
     """Project the session's series to ``toYear`` with demand growth (T1(b))."""
     from ...core.session import timeseries
+    from . import growth
 
     model = model_store.load_full_model(payload.sessionId)
     if not model:
@@ -174,21 +175,21 @@ def forecast_snapshots(payload: SnapshotForecast) -> dict:
     from_year, to_year = int(payload.fromYear), int(payload.toYear)
     delta = to_year - from_year
     grow = set(payload.growSheets or ["loads-p_set"])
-    method = payload.method if payload.method in ("cagr", "linear", *timeseries.STAT_METHODS) else "cagr"
+    method = payload.method if payload.method in ("cagr", "linear", *growth.STAT_METHODS) else "cagr"
 
     note = ""
-    fit_window = method in timeseries.STAT_METHODS
+    fit_window = method in growth.STAT_METHODS
     if fit_window:
         grow_present = {s: model[s] for s in grow if model.get(s)}
         if not grow_present:
             raise HTTPException(status_code=400,
                                 detail=f"No demand series to fit ({', '.join(sorted(grow))} not in the model).")
         try:
-            factor, note = timeseries.estimate_growth_factor(grow_present, from_year, to_year, method)
+            factor, note = growth.estimate_growth_factor(grow_present, from_year, to_year, method)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     else:
-        factor = timeseries.growth_factor(payload.growthPct, delta, method)
+        factor = growth.growth_factor(payload.growthPct, delta, method)
 
     grown: list[str] = []
     for sheet, rows in list(model.items()):

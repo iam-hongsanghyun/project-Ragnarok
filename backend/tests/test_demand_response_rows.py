@@ -4,7 +4,7 @@ Demand response: the apply step writes the ``dr_*`` components into the model sh
 (no ``demandResponseConfig``) must solve to exactly the numbers of the legacy build-time rewiring, which stays the
 back-compat path for a workbook that has the config but no rows.
 
-Carbon pricing: the per-generator factors are :func:`backend.app.modules.emissions.carrier_emission_factors`, the same map a
+Carbon pricing: the per-generator factors are :func:`backend.pypsa.emission_charges.carrier_emission_factors`, the same map a
 run puts on ``RunContext.emissions_factors``; the module keeps no carrier read of its own.
 """
 from __future__ import annotations
@@ -16,11 +16,11 @@ import pandas as pd
 import pypsa
 import pytest
 
-from backend.app.modules import carbon_pricing as cp
+from backend.pypsa import emission_charges as cp
 from backend.app.modules import demand_response as dr
 from backend.app.core.hook_registry import module_hooks as mh
-from backend.app.modules.carbon_pricing import term as cp_term
-from backend.app.modules.emissions import carrier_emission_factors
+from backend.pypsa.emission_charges import term as cp_term
+from backend.pypsa.emission_charges import carrier_emission_factors
 from backend.app.core.session import model_store
 from backend.app.modules.demand_response import routes as demand_response_routes
 from backend.pypsa.network import build_network

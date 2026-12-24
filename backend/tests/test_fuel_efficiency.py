@@ -15,12 +15,12 @@ import pandas as pd
 import pypsa
 import pytest
 
-from backend.app.modules import carbon_pricing as cp
-from backend.app.modules.carbon_pricing import parse_carbon_price_config
+from backend.pypsa import emission_charges as cp
+from backend.pypsa.emission_charges import parse_carbon_price_config
 from backend.pypsa.network import build_network
 from backend.app.modules.constraints.custom_constraints import apply_custom_constraints
-from backend.app.modules.emissions.breakdown import build_emissions_breakdown
-from backend.app.modules.emissions.accounting import per_generator_emission_factor
+from backend.pypsa.emission_charges.breakdown import build_emissions_breakdown
+from backend.pypsa.emission_charges.accounting import per_generator_emission_factor
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 OPTIONS_4H = {"snapshotStart": 0, "snapshotCount": 4, "snapshotWeight": 1.0}

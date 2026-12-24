@@ -23,9 +23,9 @@ import pandas as pd
 
 from backend.app.modules.constraints import period_budgets
 from backend.app.modules.constraints.period_budgets import Budget
+from backend.pypsa.emission_charges import pollutants
 
 from ..annual_budgets import HOURS_PER_YEAR
-from . import pollutants
 
 SOURCE = pollutants.SHEET
 

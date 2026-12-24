@@ -16,10 +16,10 @@ import pandas as pd
 import pytest
 
 from backend.app.run.store import run_store
-from backend.app.run.chain import definition, report, settings
+from backend.app.run.chain import definition, report
 from backend.app.modules.reserves import reserves
 from backend.pypsa import maintenance_schedule
-from backend.pypsa.chain import outages
+from backend.pypsa.chain import outages, settings
 from backend.tests.test_chain_invest import _capacity, _lt, _sized, _total
 from backend.tests.test_chain_paths import STAMPS, _cost, _model
 from backend.tests.test_chain_periods import TWO, _built, _years

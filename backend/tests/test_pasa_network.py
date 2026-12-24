@@ -17,10 +17,11 @@ from scipy.optimize import linprog
 
 from backend.app.core.session import model_store, session_store
 from backend.app.main import app
-from backend.app.run.chain import adequacy_loop, ranking, report, settings
+from backend.app.run.chain import adequacy_loop, ranking, report
 from backend.app.run.store import run_store
 from backend.app.studies.adequacy.adequacy import StorageFleet, StorageReserve, storage_dispatch
 from backend.app.studies.adequacy.region_cuts import RegionCuts, Ties
+from backend.pypsa.chain import settings
 from backend.tests.test_chain_adequacy import LOOP, _units
 from backend.tests.test_chain_invest import START
 from backend.tests.test_chain_run import _work, store  # noqa: F401 - store is a fixture

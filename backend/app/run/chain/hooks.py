@@ -23,7 +23,7 @@ from . import (  # noqa: F401 - register the hooks of the LT and MT runs and of 
     runner,
     stages,
 )
-from . import settings as chain_settings
+from backend.pypsa.chain import settings as chain_settings
 
 MODULE = "chain"
 

@@ -590,32 +590,6 @@ def _dispatch(comp: Any, name: str) -> pd.Series | None:
 # ── Reporting helpers (cost breakdown, merit order, economics) ────────────────
 
 
-def overlay_piecewise_marginal_cost(network: pypsa.Network, mc_dense: pd.DataFrame) -> pd.DataFrame:
-    """Replace the scalar cost of curve-priced generators by their realised average.
-
-    ``get_switchable_as_dense("Generator", "marginal_cost")`` returns the scalar
-    cost, which PyPSA ignores for a generator that has a curve (so reporting built
-    on it prices that generator at 0). The solved ``marginal_cost_piecewise_opt``
-    is the per-snapshot average cost per MWh, so ``opt * p * w`` reproduces the
-    LP's operating cost for the generator exactly.
-
-    Returns:
-        A copy of ``mc_dense`` with those columns overwritten (unchanged when no
-        generator has a curve or the network is unsolved).
-    """
-    gens = network.components["generators"]
-    if not gens.has_piecewise("marginal_cost"):
-        return mc_dense
-    opt = gens.dynamic.get("marginal_cost_piecewise_opt")
-    if opt is None or opt.empty:
-        return mc_dense
-    out = mc_dense.copy()
-    for name in gens.piecewise["marginal_cost"].columns.unique("name"):
-        if name in opt.columns and name in out.columns:
-            out[name] = opt[name].reindex(out.index).astype(float).fillna(0.0)
-    return out
-
-
 def representative_marginal_costs(network: pypsa.Network) -> dict[str, float]:
     """One number per curve-priced generator for a supply stack: ``name -> currency/MWh``.
 

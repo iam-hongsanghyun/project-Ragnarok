@@ -12,11 +12,11 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.modules import annual_budgets
-from backend.app.modules import carbon_pricing
-from backend.app.modules.emissions import pollutants
+from backend.pypsa import emission_charges
+from backend.pypsa.emission_charges import pollutants
 from backend.app.modules.fuel_costs import contracts
 from backend.app.modules.constraints import investment_periods, period_budgets
-from backend.app.modules.emissions.accounting import carrier_emission_factors
+from backend.pypsa.emission_charges.accounting import carrier_emission_factors
 from backend.app.core.session.timeseries import is_series_sheet_name
 from backend.pypsa import maintenance_schedule as ms
 from backend.pypsa.chain import paths, periods, water_cuts
@@ -26,7 +26,7 @@ from backend.pypsa.rolling import _energy_stores
 from backend.pypsa.utils.coerce import number
 
 from . import plans
-from . import settings as chain_settings
+from backend.pypsa.chain import settings as chain_settings
 
 #: Global constraints on what is used over the time they cover. PyPSA multiplies the use by the period's years.
 _USE = ("primary_energy", "operational_limit")
@@ -277,8 +277,8 @@ def single_year(model: dict[str, Any], options: dict[str, Any], given: dict[str,
     out = {**options, "pathwayConfig": {"enabled": False}, "snapshotStart": 0, "snapshotEnd": count, "snapshotCount": count}
     if (custom := given.get("custom")) and (custom["notes"] or custom["scenario"] is not None):
         out[investment_periods.OPTION_KEY] = custom
-    price = carbon_pricing.config_from_run({}, options)
+    price = emission_charges.config_from_run({}, options)
     if price.is_scheduled:
         at = pd.MultiIndex.from_tuples([(year, 0)], names=["period", "timestep"])
-        out["carbonPriceSchedule"] = [{"year": year, "price": float(carbon_pricing.price_series(price, at).iloc[0])}]
+        out["carbonPriceSchedule"] = [{"year": year, "price": float(emission_charges.price_series(price, at).iloc[0])}]
     return one, out

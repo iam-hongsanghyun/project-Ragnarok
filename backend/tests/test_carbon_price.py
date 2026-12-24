@@ -8,8 +8,8 @@ import pandas as pd
 import pypsa
 import pytest
 
-from backend.app.modules import carbon_pricing as cp
-from backend.app.modules.carbon_pricing import parse_carbon_price_config
+from backend.pypsa import emission_charges as cp
+from backend.pypsa.emission_charges import parse_carbon_price_config
 from backend.pypsa.results import run_pypsa
 
 

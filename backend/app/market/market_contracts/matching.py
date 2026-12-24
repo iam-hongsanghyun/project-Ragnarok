@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 
-from backend.app.modules.emissions import thermal_basis_factor
+from backend.pypsa.emission_charges import thermal_basis_factor
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange.demands import is_open

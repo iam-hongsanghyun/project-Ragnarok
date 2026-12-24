@@ -29,9 +29,10 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.modules.control_panel import matching_names
+from backend.app.core.selectors.rows import matching_names
 from backend.pypsa.network.cost_basis import horizon_years
 from backend.pypsa.network.piecewise import has_piecewise, piecewise_catalog
+from backend.pypsa.utils.electric import electric_buses, electric_share
 from backend.pypsa.utils.shedding import is_shedding
 
 from .config import COMPONENTS, COST_COLUMN, FLAG_COLUMN, OPTION_KEY, Config, parse
@@ -94,7 +95,6 @@ def plan(n: Any, model: dict[str, Any], config: Config) -> dict[str, Any]:
         ValueError: a cell or a rule that cannot be used, or no unit that may retire.
     """
     from backend.app.model.plants.configurations_solve import resolve_plans
-    from backend.app.run.chain.maintenance import electric_buses, electric_share
 
     electric = electric_buses(n)
     years = float(n.nyears)

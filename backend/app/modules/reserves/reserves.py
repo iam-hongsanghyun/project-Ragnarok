@@ -138,18 +138,15 @@ import numpy as np
 import pandas as pd
 import pypsa
 
+from backend.app.core.selectors.generators import group_members, model_frames, parse_group
 from backend.pypsa.constants import carrier_color
 from backend.pypsa.rolling import META_RESERVE
+from backend.pypsa.utils.renewables import is_variable_renewable
 from backend.pypsa.utils.shedding import shedding_names
 
 from . import regions
 
 _log = logging.getLogger("pypsa.solver")
-
-# Carrier-name substrings treated as variable (non-dispatchable) renewables —
-# excluded from the reserve pool when providers == "thermal". Matched
-# case-insensitively against the generator's carrier label.
-_VARIABLE_RENEWABLE_MARKERS = ("solar", "pv", "wind")
 
 _EPS = 1e-6
 
@@ -173,11 +170,6 @@ def _snapshot_label(snapshot: Any) -> str:
         return str(snapshot)
 
 
-def _is_variable_renewable(carrier: str) -> bool:
-    key = str(carrier).strip().lower()
-    return any(marker in key for marker in _VARIABLE_RENEWABLE_MARKERS)
-
-
 def _eligible_generators(
     n: pypsa.Network,
     supply_gens: list[str],
@@ -190,7 +182,7 @@ def _eligible_generators(
     eligible = [g for g in supply_gens if g not in shed_set]
     if providers == "thermal":
         carriers = n.generators["carrier"] if "carrier" in n.generators.columns else pd.Series(dtype=str)
-        eligible = [g for g in eligible if not _is_variable_renewable(carriers.get(g, ""))]
+        eligible = [g for g in eligible if not is_variable_renewable(carriers.get(g, ""))]
     return eligible
 
 
@@ -239,7 +231,7 @@ def forecast_error(n: pypsa.Network, reserve_cfg: dict[str, Any], snapshots: Any
         return None
     shed, carriers = set(shedding_names(n.generators)), n.generators["carrier"].astype(str)
     share = {g: shares["windError" if "wind" in carriers[g].lower() else "solarError"]
-             for g in n.generators.index if g not in shed and _is_variable_renewable(carriers[g]) and (area is None or area.has("generators", g))}
+             for g in n.generators.index if g not in shed and is_variable_renewable(carriers[g]) and (area is None or area.has("generators", g))}
     names = [g for g, v in share.items() if v > 0]
     available = n.get_switchable_as_dense("Generator", "p_max_pu").reindex(index=snapshots, columns=names) * _activity(n, "generators", snapshots, names)
     return available * pd.Series(share, dtype=float)[names]
@@ -325,8 +317,6 @@ def validate_reserve_config(reserve_cfg: dict[str, Any]) -> None:
         raise ValueError(f"reserveConfig.reserveDurationHours must be > 0, got {cfg.get('reserveDurationHours')!r}.")
     selector = str(cfg.get("providerSelector") or "").strip()
     if selector:
-        from backend.app.modules.constraints.carrier_output_cap import parse_group
-
         try:
             parsed = parse_group(selector)
         except Exception as exc:  # noqa: BLE001 - parse_group raises an HTTPException; the message is what matters
@@ -384,7 +374,6 @@ def requirement_series(
 
 def _select_providers(n: pypsa.Network, eligible: list[str], selector: str, model: dict[str, Any] | None) -> list[str]:
     """``eligible`` restricted to the generators ``selector`` names (generators sheet columns, else the bus's)."""
-    from backend.app.modules.constraints.carrier_output_cap import group_members, model_frames
 
     gens, buses = model_frames(model, n)
     named = set(group_members(selector, gens, buses))
@@ -442,7 +431,6 @@ def _sheet_column(n: pypsa.Network, model: dict[str, Any] | None, column: str, n
     """A generators-sheet column PyPSA does not keep (``reserve_min_load_pu`` ...), as floats by generator (NaN: blank).
 
     A cell that is not blank and not a number is a ``ValueError``: read as blank, it would drop a limit without a word."""
-    from backend.app.modules.constraints.carrier_output_cap import model_frames
 
     gens, _ = model_frames(model, n)
     if column not in gens:

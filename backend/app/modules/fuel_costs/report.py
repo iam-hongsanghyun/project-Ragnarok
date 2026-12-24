@@ -33,7 +33,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from .. import carbon_pricing
+from backend.pypsa import emission_charges
 from .plan import (
     GENERATOR,
     LINK,
@@ -177,7 +177,7 @@ def _fixed_costs(network: pypsa.Network, scenario: str | None = None) -> pd.Data
 def _weights(network: pypsa.Network) -> pd.Series:
     snaps = network.snapshots
     pathway = isinstance(snaps, pd.MultiIndex) and "period" in (snaps.names or [])
-    return carbon_pricing.objective_weights(network, snaps, multi_invest=pathway)
+    return emission_charges.objective_weights(network, snaps, multi_invest=pathway)
 
 
 def unit_row(
@@ -241,10 +241,10 @@ def unit_rows(network: pypsa.Network, plan: FuelPlan, *, solved: bool, scenario:
 
     ``scenario`` reads one scenario of a stochastic network: its dispatch, its carbon adder (the carbon-pricing module's
     ``adder_frame`` keeps the ``(scenario, name)`` columns) and its slice of the fixed costs; ``plan`` is that scenario's plan."""
-    adder = carbon_pricing.adder_frame(network)
+    adder = emission_charges.adder_frame(network)
     if scenario is not None and isinstance(adder.columns, pd.MultiIndex) and len(adder.columns):
         adder = adder.xs(scenario, level="scenario", axis=1)
-    charges = carbon_pricing.pollutant_charge_frame(network)
+    charges = emission_charges.pollutant_charge_frame(network)
     if scenario is not None and isinstance(charges.columns, pd.MultiIndex) and len(charges.columns):
         charges = charges.xs(scenario, level="scenario", axis=1)
     weights = _weights(network)
@@ -254,7 +254,7 @@ def unit_rows(network: pypsa.Network, plan: FuelPlan, *, solved: bool, scenario:
 
 def preview(network: pypsa.Network, plan: FuelPlan) -> dict[str, Any]:
     """The pre-run summary: per unit the marginal-cost series the run would send, with the fuel / VOM / carbon split."""
-    cfg = carbon_pricing.plan_of(network)
+    cfg = emission_charges.plan_of(network)
     return {
         "active": bool([u for u in plan.units if u.changed]),
         "carbonPriceActive": bool(cfg is not None and cfg.is_active),
@@ -269,7 +269,7 @@ def preview(network: pypsa.Network, plan: FuelPlan) -> dict[str, Any]:
 def results(network: pypsa.Network, plan: FuelPlan, currency: str, units: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """The study payload ``fuelCosts``: per-unit breakdown, dispatch-weighted components and ex-post LCOE.
     ``units`` are rows already read (the representative scenario of a stochastic run, read before the collapse)."""
-    cfg = carbon_pricing.plan_of(network)
+    cfg = emission_charges.plan_of(network)
     return {
         "enabled": True,
         "currency": currency,

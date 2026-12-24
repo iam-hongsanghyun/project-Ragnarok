@@ -6,7 +6,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.app.modules.emissions.accounting import primary_energy_emissions
+from ..emission_charges.accounting import primary_energy_emissions
 from ..constants import carrier_color
 from ..utils.series import safe_series
 from .pathway_periods import is_pathway, periods as pathway_periods, snapshot_active_mask
@@ -769,7 +769,7 @@ def metric_definitions(currency: str = "$") -> dict[str, dict[str, str]]:
         "emissionsBreakdown": {
             "unit": "tCO2e",
             "definition": (
-                "PyPSA primary_energy accounting (see backend/app/modules/emissions/accounting.py): generators sum(w*p/efficiency)*co2_emissions "
+                "PyPSA primary_energy accounting (see backend/pypsa/emission_charges/accounting.py): generators sum(w*p/efficiency)*co2_emissions "
                 "(signed; investment-period years weighted in a multi-period solve) plus non-cyclic StorageUnit/Store "
                 "co2_emissions*(initial - final stock). Link/Process flows are not counted (emissions stay at the "
                 "fuel generator). Equals the primary_energy constraint LHS; per-owner emissions "

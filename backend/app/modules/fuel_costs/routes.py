@@ -23,12 +23,12 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from ....pypsa.network import build_components
-from .. import carbon_pricing
+from backend.pypsa import emission_charges
 from ...core.settings import limits
 from ...core.session import model_store
 from ...core.session.rule_rows import merge_rows
 from .. import fuel_costs
-from ..emissions import pollutants
+from backend.pypsa.emission_charges import pollutants
 from . import contracts as fuel_contracts
 from . import edit as fuel_edit
 from ...run.options.reference import RunOption, register_options
@@ -58,7 +58,7 @@ class FuelCostsPreview(BaseModel):
 
 def _emission_rules(net: Any, model: dict[str, Any], body: FuelCostsPreview) -> None:
     """The carbon price and the pollutant rules, as the build of a run applies them."""
-    carbon_pricing.set_plan(net, carbon_pricing.parse_carbon_price_config(body.carbonPrice, body.carbonPriceSchedule))
+    emission_charges.set_plan(net, emission_charges.parse_carbon_price_config(body.carbonPrice, body.carbonPriceSchedule))
     try:
         pollutants.apply_to_network(net, model)
     except ValueError as exc:

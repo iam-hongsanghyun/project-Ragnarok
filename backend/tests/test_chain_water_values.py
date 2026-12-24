@@ -26,9 +26,9 @@ from fastapi.testclient import TestClient
 
 from backend.app.core.session import model_store
 from backend.app.main import app
-from backend.app.run.chain import inflow_scenarios, mt_update, report, settings
+from backend.app.run.chain import inflow_scenarios, mt_update, report
 from backend.app.run.store import run_store
-from backend.pypsa.chain import paths
+from backend.pypsa.chain import paths, settings
 from backend.pypsa.chain.water_values import Solved, expected, over_time, table
 from backend.pypsa.results import run_pypsa
 from backend.tests.test_chain_paths import END, SCENARIO, STAMPS, _energy, _model, _run

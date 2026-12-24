@@ -35,7 +35,7 @@ from backend.app.market.market_dispatch.problem import Problem, Values
 from backend.app.market.market_dispatch.supply import Supply, build, prepare
 from backend.app.market.market_dispatch.units import fleet, output
 from backend.app.market.market_dispatch.window import Window, of_step
-from backend.app.run.chain import settings as chain_settings
+from backend.pypsa.chain import settings as chain_settings
 from backend.pypsa.rolling import carry_state, fixed_windows, month_windows
 
 from . import notes, policy

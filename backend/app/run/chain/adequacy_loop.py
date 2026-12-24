@@ -62,11 +62,9 @@ from backend.app.studies.adequacy.adequacy import (
     extract_storage_fleet,
     reservoir_inflow,
     storage_dispatch,
-    store_link_pairs,
 )
 from backend.app.studies.adequacy.elcc import _elcc_for_carrier, smallest_firm_block
 from backend.app.studies.adequacy.outage_mc import (
-    _is_variable_renewable,
     _per_member_metrics,
     sample_outage_masks,
 )
@@ -74,6 +72,9 @@ from backend.app.studies.adequacy.region_cuts import EPS_MW, RegionCuts, Shortfa
 from backend.pypsa import maintenance_schedule as ms
 from backend.pypsa.chain.paths import Settings
 from backend.pypsa.network import build_components
+from backend.pypsa.network.snapshots import run_times
+from backend.pypsa.utils.electric import electric_buses, electric_share, store_link_pairs
+from backend.pypsa.utils.renewables import is_variable_renewable
 from backend.pypsa.utils.shedding import is_shedding
 
 from . import maintenance, outages, pasa_network, reserve_share
@@ -106,12 +107,12 @@ class System:
     ) -> None:
         self.failing = {(u.component, u.name): u for u in outages.units(model, settings)}
         n, _ = build_components(model)
-        n.set_snapshots(outages.run_times(model, options))
+        n.set_snapshots(run_times(model, options))
         for sheet, attr in NOMINAL.items():
             static = n.components[sheet].static
             if len(static):  # not solved: what is installed is what there is
                 static[f"{attr}_opt"] = static[attr]
-        electric = maintenance.electric_buses(n)
+        electric = electric_buses(n)
         # A store next to a fuel supply is a fuel tank: the link behind it is a power plant, not storage.
         # A reservoir is not: its inflow is given, so the turbine runs only on the water there is.
         _, water = reservoir_inflow(n)
@@ -129,7 +130,7 @@ class System:
                 continue
             limit = n.get_switchable_as_dense(n.components[component].name, "p_max_pu")
             for name, row in static.iterrows():
-                share = maintenance.electric_share(n, component, name, electric)
+                share = electric_share(n, component, name, electric)
                 skip = (component == "links" and name in of_stores) or (component == "generators" and is_shedding(name, row.get("carrier")))
                 if share > 0 and bool(row.get("active", True)) and not skip:
                     shares[component, str(name)] = share
@@ -183,7 +184,7 @@ class System:
         """The electric bus a generator, link or storage gives its power to."""
         if component in ("storage_units", "stores"):
             return str(self.network.components[component].static.at[name, "bus"])
-        return self._bus(component, name, maintenance.electric_buses(self.network))
+        return self._bus(component, name, electric_buses(self.network))
 
     def planned(self) -> Shortfall:
         """The shortfall by region when nothing fails: one sample, with planned outages, storage and reserve. Needs regions; :attr:`regions` tells how many cuts it takes."""
@@ -351,7 +352,7 @@ class System:
             credit = 0.0
             if (sheet, name) in self.per_mw:
                 power = self.per_mw[sheet, name]
-                if sheet == "generators" and _is_variable_renewable(str(n.generators.at[name, "carrier"])):
+                if sheet == "generators" and is_variable_renewable(str(n.generators.at[name, "carrier"])):
                     with_block = self._with_storage(self.generation + block * power, self.fleet)
                     credit = self._firm(block, self._lole(with_block), max_iters=steps) / block
                 else:
@@ -388,7 +389,7 @@ class System:
             credit, tie = 0.0, joins.get((sheet, name))
             if (sheet, name) in self.per_mw:
                 power, region = self.per_mw[sheet, name], self._region[sheet, name]
-                if sheet == "generators" and _is_variable_renewable(str(n.generators.at[name, "carrier"])):
+                if sheet == "generators" and is_variable_renewable(str(n.generators.at[name, "carrier"])):
                     more = self._by_region.copy()
                     more[:, region] += block * power
                     credit = worth(power=more)

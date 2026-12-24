@@ -77,6 +77,7 @@ $F$ = candidate/solved firm-MW block (MW), constant across members and
 snapshots by construction (that is precisely what "perfectly firm" means).
 """
 from __future__ import annotations
+from backend.pypsa.utils.renewables import is_variable_renewable
 from backend.pypsa.utils.shedding import is_shedding
 
 import logging
@@ -88,7 +89,7 @@ import pypsa
 
 from backend.pypsa.constants import carrier_color
 from backend.app.studies.adequacy.adequacy import maintenance_available_pmax, compute_adequacy, extract_storage_fleet, reservoir_inflow, storage_dispatch
-from backend.app.studies.adequacy.outage_mc import _is_variable_renewable, sample_outage_masks
+from backend.app.studies.adequacy.outage_mc import sample_outage_masks
 from backend.app.studies.adequacy.outage_rates import partial_outages, unit_outage_rates
 
 _log = logging.getLogger("pypsa.solver")
@@ -310,7 +311,7 @@ def build_elcc(
         cap = float(gens.at[g, cap_col]) if cap_col in gens.columns else 0.0
         if cap <= 0:
             continue
-        if _is_variable_renewable(carrier):
+        if is_variable_renewable(carrier):
             renewable_names.append(name)
             renewable_caps.append(cap)
             renewable_base_cf.append(pmax[g].to_numpy())

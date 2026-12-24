@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 import pypsa
-from backend.app.modules import carbon_pricing
+from backend.pypsa import emission_charges
 from backend.app.modules.demand_response.rows import LINK_PREFIX
 from backend.pypsa.results.dispatch import _snapshot_label
 
@@ -431,7 +431,7 @@ def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str,
     clearing_weights = np.where(weights > 0, weights, 1.0)  # an hour that counts for nothing is still cleared
 
     # Units: true cost, default offer (cost, or the fixed bid / markup of the settings), what is available.
-    cost = carbon_pricing.add_adder(network, _as_series(network, network.generators_t, "marginal_cost", names, gens["marginal_cost"])).to_numpy(dtype=float)
+    cost = emission_charges.add_adder(network, _as_series(network, network.generators_t, "marginal_cost", names, gens["marginal_cost"])).to_numpy(dtype=float)
     default = cost.copy()
     for i, n in enumerate(names):
         if n in (config.get("markups") or {}):

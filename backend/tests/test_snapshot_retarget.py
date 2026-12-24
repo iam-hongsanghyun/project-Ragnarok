@@ -10,10 +10,10 @@ from backend.app.core.session import session_store
 from backend.app.main import app
 from backend.app.core.session.timeseries import (
     generate_snapshots,
-    growth_factor,
     retarget_rows,
     shift_snapshot_year,
 )
+from backend.app.model.demand_forecast.growth import growth_factor
 
 client = TestClient(app)
 

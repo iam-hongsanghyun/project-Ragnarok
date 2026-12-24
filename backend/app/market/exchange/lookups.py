@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from backend.pypsa.utils.electric import ELECTRIC_CARRIERS
+
 from . import ExchangeError, Row, Tables, is_blank
 from .market_names import entry
 
@@ -15,8 +17,6 @@ from .market_names import entry
 PLANT_SHEETS = ("generators", "storage_units", "stores")
 #: Component sheets an asset can come from.
 ASSET_SHEETS = (*PLANT_SHEETS, "links", "lines", "transformers")
-#: Carriers of the buses that are places of the power market; blank counts as one.
-ELECTRIC = ("ac", "dc", "", "electricity")
 
 
 def blank_error(table: str, row: int, column: str, why: str = "") -> ExchangeError:
@@ -186,7 +186,7 @@ class Plants:
         if is_blank(bus):
             raise blank_error(table, row, column)
         if sheet == "stores":  # it sells where its way out delivers; its own bus is no place of the market
-            electric = {str(b.get("name")) for b in self._tables.get("buses", []) if str(b.get("carrier") or "").strip().lower() in ELECTRIC}
+            electric = {str(b.get("name")) for b in self._tables.get("buses", []) if str(b.get("carrier") or "").strip().lower() in ELECTRIC_CARRIERS}
             bus = next((r["bus1"] for r in self._tables.get("links", []) if str(r.get("bus0")) == str(bus) and str(r.get("bus1")) in electric), bus)
         return Plant(name, state["actor"], sheet, table, row, str(bus), values, state["status"],
                      number("state_assets", index, state, "mw"))

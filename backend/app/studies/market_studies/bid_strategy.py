@@ -19,7 +19,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.app.modules import carbon_pricing
+from backend.pypsa import emission_charges
 from backend.pypsa.results.market import freeze_expansion
 
 _log = logging.getLogger("pypsa.solver")
@@ -41,7 +41,7 @@ def _true_marginal_cost(network: pypsa.Network, gens: list[str]) -> pd.DataFrame
     present, else the static column) plus the carbon-pricing module's adder —
     the cost the system was dispatched against.
     """
-    return carbon_pricing.effective_marginal_cost(network)[gens]
+    return emission_charges.effective_marginal_cost(network)[gens]
 
 
 def _apply_offer(
@@ -139,7 +139,7 @@ def build_bid_strategy(
         freeze_expansion(work)
         # The offers below REWRITE marginal_cost (true cost incl. carbon x markup), and the other
         # owners must still pay the carbon price: the module's scratch-copy form.
-        carbon_pricing.write_marginal_cost_adder(work)
+        emission_charges.write_marginal_cost_adder(work)
         _apply_offer(work, gens, mc_true, markup_type, markup)
         result = work.optimize(
             solver_name="highs",

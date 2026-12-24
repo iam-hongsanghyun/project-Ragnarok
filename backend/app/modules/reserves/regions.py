@@ -45,6 +45,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
+from backend.pypsa.utils.electric import electric_names
 from backend.pypsa.utils.shedding import shedding_names
 
 COLUMN, ROWS, SHARING = "regionColumn", "regions", "regionSharing"
@@ -57,8 +58,6 @@ TRADED = "reserve_held_for_others"
 LENT_ROW = "reserve_lent_is_held"
 _PAIR = "reserve_pair"
 _SHEET_OF = {"Generator": "generators", "StorageUnit": "storage_units", "Link": "links"}
-#: Carriers of electric buses; the same as those of PASA.
-_ELECTRIC = ("ac", "dc", "", "electricity")
 _EPS = 1e-6
 
 
@@ -205,7 +204,7 @@ def check_model(cfg: dict[str, Any], model: dict[str, Any]) -> None:
     cells = _cells(model, column)
     _check_names(cfg, [r for r in cells.values() if r])
     carriers = {str(r["name"]): "" if _blank(r.get("carrier")) else str(r["carrier"]).strip().lower() for r in _sheet(model, "buses")}
-    electric = {b for b, c in carriers.items() if c in _ELECTRIC} or set(carriers)
+    electric = electric_names(carriers)
     used = {str(r.get("bus")) for sheet in ("loads", "generators", "storage_units") for r in _sheet(model, sheet)}
     if lost := [b for b, region in cells.items() if region is None and b in electric and b in used]:
         raise ValueError(f"{len(lost)} electric bus(es) with loads or units have no value in the column {column!r}, so their load would count in no "

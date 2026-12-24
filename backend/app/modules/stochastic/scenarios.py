@@ -33,7 +33,7 @@ import pypsa
 from fastapi import HTTPException
 from pypsa.constants import RE_INVARIANT_ATTRS
 
-from backend.app.modules import carbon_pricing
+from backend.pypsa import emission_charges
 from backend.pypsa.utils.coerce import number
 from backend.pypsa.utils.shedding import is_shedding
 
@@ -302,7 +302,7 @@ def per_scenario_summaries(
 
     opex = asset_statistic(network, "opex", ["Generator", "StorageUnit", "Store", "Link", "Line", "Transformer"])
     supply = asset_statistic(network, "supply", ["Generator"])
-    carbon = carbon_pricing.carbon_cost_by_generator(network, per_scenario=True)
+    carbon = emission_charges.carbon_cost_by_generator(network, per_scenario=True)
 
     def per_scenario(frame: pd.DataFrame) -> pd.Series:
         if frame.empty or "scenario" not in frame.index.names:
@@ -312,7 +312,7 @@ def per_scenario_summaries(
     cost_by_scenario = per_scenario(opex)
     if len(carbon) and isinstance(carbon.index, pd.MultiIndex):
         cost_by_scenario = cost_by_scenario.add(carbon.groupby(level="scenario").sum(), fill_value=0.0)
-    charges = carbon_pricing.pollutant_cost_by_generator(network, per_scenario=True)
+    charges = emission_charges.pollutant_cost_by_generator(network, per_scenario=True)
     if len(charges) and isinstance(charges.index, pd.MultiIndex):
         cost_by_scenario = cost_by_scenario.add(charges.groupby(level="scenario").sum(), fill_value=0.0)
 

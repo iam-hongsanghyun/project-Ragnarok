@@ -176,3 +176,11 @@ def _normalize_dynamic_snapshot_index_names(network: pypsa.Network) -> None:
         dynamic = network.c[component].dynamic
         for attr in dynamic:
             dynamic[attr].index.name = "snapshot"
+
+
+def run_times(model: dict[str, Any], options: dict[str, Any]) -> pd.DatetimeIndex:
+    """The snapshots of the run window, as dates."""
+    labels = [str(r.get("snapshot")) for r in model.get("snapshots") or []]
+    first = int(options.get("snapshotStart") or 0)
+    last = int(options.get("snapshotEnd") or (first + int(options["snapshotCount"]) if options.get("snapshotCount") else len(labels)))
+    return pd.DatetimeIndex(parse_snapshot_labels(labels))[first:last]

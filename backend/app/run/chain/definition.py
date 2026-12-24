@@ -31,8 +31,8 @@ from fastapi import HTTPException
 from backend.pypsa.chain.paths import LIMIT, METHODS, STORAGE
 from backend.pypsa.rolling import WINDOW_SNAPSHOTS
 
-from . import settings as chain_settings
-from .settings import BY_KEY, SPECS, Spec
+from backend.pypsa.chain import settings as chain_settings
+from backend.pypsa.chain.settings import BY_KEY, SPECS, Spec
 
 STATE_KEY = "ragnarok:chain:definition"
 VERSION = 1

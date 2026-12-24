@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from backend.app.core.hook_registry import module_hooks as mh
 from backend.app.modules.reserves.hooks import STATE_SOLVED
-from backend.app.run.chain import settings as chain_settings
+from backend.pypsa.chain import settings as chain_settings
 from backend.app.run.progress import solve_progress
 from backend.pypsa import day_ahead
 from backend.pypsa.chain import outages

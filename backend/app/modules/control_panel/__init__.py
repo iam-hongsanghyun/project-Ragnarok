@@ -29,12 +29,12 @@ No I/O here: :func:`apply_rules` maps a model dict to a new model dict and a sum
 from __future__ import annotations
 
 import json
-import math
 from dataclasses import dataclass, field
 from typing import Any
 
 from ....pypsa import pypsa_schema
 from ....pypsa.network import time_units
+from ...core.selectors.rows import RowRule, cell_text, matching_names
 
 #: The app-state key the browser writes (a ``ragnarok:`` key, so it travels with the project).
 STATE_KEY = "ragnarok:control-panel:rules"
@@ -54,15 +54,12 @@ GROUPS: dict[str, tuple[str, ...]] = {
 }
 
 
-@dataclass
-class Rule:
+@dataclass(kw_only=True)
+class Rule(RowRule):
     """One switch rule, validated (see the module docstring for the fields)."""
 
     id: str
-    component: str
     attributes: tuple[str, ...]
-    column: str
-    values: tuple[str, ...]
     on: bool = True
     label: str = ""
 
@@ -86,20 +83,6 @@ class RuleEffect:
         return {"id": self.id, "label": self.label, "component": self.component, "attributes": self.attributes,
                 "column": self.column, "values": self.values, "matched": len(self.names), "names": self.names,
                 "cells": self.cells, "seriesColumns": self.series_columns, "timeUnitRows": self.time_unit_rows}
-
-
-def _text(value: Any) -> str:
-    """A cell as the text a filter compares: blank for None / NaN, ``1`` for ``1.0``."""
-    if value is None:
-        return ""
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, float):
-        if math.isnan(value):
-            return ""
-        if value.is_integer():
-            return str(int(value))
-    return str(value).strip()
 
 
 def input_attributes(component: str) -> set[str]:
@@ -176,25 +159,12 @@ def parse_rules(raw: Any) -> list[Rule]:
         if not column:
             problems.append(f"{where}: no filter column")
             continue
-        values = tuple(dict.fromkeys(_text(v) for v in (item.get("values") or [])))
+        values = tuple(dict.fromkeys(cell_text(v) for v in (item.get("values") or [])))
         rules.append(Rule(id=rid, component=component, attributes=attrs, column=column, values=values,
                           on=bool(item.get("on", True)), label=str(item.get("label") or "")))
     if problems:
         raise ValueError("; ".join(problems))
     return rules
-
-
-def matching_names(model: dict[str, Any], rule: Rule) -> list[str]:
-    """Names of the component rows the rule's filter selects, in sheet order."""
-    wanted = set(rule.values)
-    out: list[str] = []
-    for row in model.get(rule.component) or []:
-        if not isinstance(row, dict):
-            continue
-        name = _text(row.get("name"))
-        if name and (not wanted or _text(row.get(rule.column)) in wanted):
-            out.append(name)
-    return out
 
 
 def apply_rules(model: dict[str, Any], rules: list[Rule]) -> tuple[dict[str, Any], list[RuleEffect]]:
@@ -224,12 +194,12 @@ def apply_rules(model: dict[str, Any], rules: list[Rule]) -> tuple[dict[str, Any
         chosen = set(names)
         static_rows: list[Any] = []
         for row in out.get(rule.component) or []:
-            if isinstance(row, dict) and _text(row.get("name")) in chosen:
+            if isinstance(row, dict) and cell_text(row.get("name")) in chosen:
                 row = dict(row)
                 for attr in rule.attributes:
                     if attr in row:
                         new = off_value(rule.component, attr)
-                        if _text(row[attr]) != _text(new):
+                        if cell_text(row[attr]) != cell_text(new):
                             effect.cells += 1
                         row[attr] = new
             static_rows.append(row)
@@ -247,8 +217,8 @@ def apply_rules(model: dict[str, Any], rules: list[Rule]) -> tuple[dict[str, Any
         if tu_rows:
             attrs = set(rule.attributes)
             kept = [r for r in tu_rows if not (
-                isinstance(r, dict) and _text(r.get("component")) == rule.component
-                and _text(r.get("name")) in chosen and _text(r.get("attribute")) in attrs)]
+                isinstance(r, dict) and cell_text(r.get("component")) == rule.component
+                and cell_text(r.get("name")) in chosen and cell_text(r.get("attribute")) in attrs)]
             effect.time_unit_rows += len(tu_rows) - len(kept)
             out[time_units.SHEET] = kept
     return out, effects
@@ -266,7 +236,7 @@ def column_values(model: dict[str, Any], component: str, column: str) -> list[di
     counts: dict[str, int] = {}
     for row in model.get(component) or []:
         if isinstance(row, dict):
-            key = _text(row.get(column))
+            key = cell_text(row.get(column))
             counts[key] = counts.get(key, 0) + 1
     return [{"value": v, "count": n} for v, n in sorted(counts.items(), key=lambda kv: (kv[0] == "", kv[0]))]
 

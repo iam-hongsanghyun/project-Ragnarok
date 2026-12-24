@@ -51,7 +51,7 @@ from . import (
     templates,
 )
 from . import definition as chain_definition
-from . import settings as chain_settings
+from backend.pypsa.chain import settings as chain_settings
 from ...studies.adequacy import partial_outages
 from ..options.reference import RunOption, register_options
 

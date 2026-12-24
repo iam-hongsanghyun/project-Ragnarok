@@ -6,11 +6,12 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.modules import carbon_pricing
+from backend.pypsa import emission_charges
+from backend.pypsa.emission_charges import pollutants
+from backend.pypsa.emission_charges.accounting import accounting_weights, primary_energy_emissions
 from backend.pypsa.utils.shedding import shedding_names
 
-from . import limits, pollutants
-from .accounting import accounting_weights, primary_energy_emissions
+from . import limits
 
 CO2 = "CO2"
 DEFINITION = (
@@ -80,10 +81,10 @@ def build(network: Any, factors: dict[str, float], state: dict[str, Any], prices
         return None
     gens = network.generators
     shed = set(shedding_names(gens))
-    costs = carbon_pricing.pollutant_costs(network)
+    costs = emission_charges.pollutant_costs(network)
     nothing = pd.Series(dtype=float)
     pe = primary_energy_emissions(network, factors)
-    entries = [_entry(network, CO2, pe.generators.drop(index=[g for g in pe.generators.index if g in shed]), carbon_pricing.carbon_cost_by_generator(network),
+    entries = [_entry(network, CO2, pe.generators.drop(index=[g for g in pe.generators.index if g in shed]), emission_charges.carbon_cost_by_generator(network),
                       nothing, limits=_co2_limits(network, state, prices, factors), notCounted=None)]
     entries[0]["tonnes"] = pe.total  # storage and stores included, as in the CO2 constraint
     for p in plan["pollutants"]:
@@ -99,7 +100,7 @@ def build(network: Any, factors: dict[str, float], state: dict[str, Any], prices
     equipment = []
     for e in plan["abatement"]:
         used = float(energy.reindex(e["generators"]).fillna(0.0).sum())
-        cost = carbon_pricing.equipment_cost(network, e)
+        cost = emission_charges.equipment_cost(network, e)
         equipment.append({**e, "energyMwh": used, "cost": cost})
     return {"definition": DEFINITION, "pollutants": entries, "abatement": equipment}
 
@@ -107,8 +108,8 @@ def build(network: Any, factors: dict[str, float], state: dict[str, Any], prices
 def objective_terms(network: Any) -> list[dict[str, Any]]:
     """The lines of the cost breakdown: one per priced pollutant, and one for the equipment."""
     return [
-        {"label": "Abatement variable cost" if name == carbon_pricing.ABATEMENT else f"{name} cost", "value": float(cost.sum())}
-        for name, cost in carbon_pricing.pollutant_costs(network).items()
+        {"label": "Abatement variable cost" if name == emission_charges.ABATEMENT else f"{name} cost", "value": float(cost.sum())}
+        for name, cost in emission_charges.pollutant_costs(network).items()
     ]
 
 

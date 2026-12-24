@@ -30,11 +30,11 @@ from ..rolling import (
     WindowFailure,
 )
 from ..sampling import sample_block_indices
-from ...app.modules import carbon_pricing
+from .. import emission_charges
 from ...app.core.hook_registry import module_hooks
 from ...app.run.progress import solve_progress
 from ...app.core.settings import limits as run_limits
-from ...app.modules.emissions import carrier_emission_factors, emission_totals_by_carrier
+from ..emission_charges import carrier_emission_factors, emission_totals_by_carrier
 from .stat_metrics import generator_operating_cost
 from ..utils.series import weighted_sum
 from ..network.ramp import extract_ramp_results
@@ -418,7 +418,7 @@ def run_pypsa(
     # sent here), so there is no plugin hook in this pipeline.
     _t_build = time.perf_counter()
     network, notes = build_network(model, scenario, options)
-    if carbon_pricing.is_charged(network):
+    if emission_charges.is_charged(network):
         # The charge on emissions is added to the objective AFTER PyPSA built it. CVaR's tail constraints are built from
         # PyPSA's own operating-cost terms and cannot see it, so the two cannot be combined; MGA / strategic bidding
         # re-solve a scratch copy that carries the price in marginal_cost, which a piecewise curve would ignore.
@@ -1029,7 +1029,7 @@ def _build_solved_payload(
 
     # Carriers used only by the injected load-shedding backstop are not real
     # generation: exclude them from energy mix and emission totals so shed
-    # (unserved) load is never counted as supply or as emissions. modules/emissions/breakdown.py
+    # (unserved) load is never counted as supply or as emissions. pypsa/emission_charges/breakdown.py
     # makes the same exclusion by the ``load_shedding_`` name prefix.
     shed_carriers = set(
         network.generators.loc[
@@ -1108,11 +1108,11 @@ def _build_solved_payload(
 
     # Cost breakdown. Fuel (and every other marginal) cost is PyPSA's own `n.statistics.opex`; the
     # carbon cost is the carbon-pricing module's declared objective term evaluated at the solution
-    # (`carbon_pricing.carbon_cost_by_generator`). Nothing is backed out of a marginal cost: the
+    # (`emission_charges.carbon_cost_by_generator`). Nothing is backed out of a marginal cost: the
     # carbon price was never written into it. Investment-period objective weights apply to both
     # (the basis the optimiser minimised).
-    carbon_cfg = carbon_pricing.plan_of(network) or carbon_pricing.config_from_run(scenario, options)
-    carbon_price_series = carbon_pricing.price_series(carbon_cfg, network.snapshots)
+    carbon_cfg = emission_charges.plan_of(network) or emission_charges.config_from_run(scenario, options)
+    carbon_price_series = emission_charges.price_series(carbon_cfg, network.snapshots)
     marginal_cost_by_gen = generator_operating_cost(network, weighted=True)
     _shed_set = set(shedding_names(network.generators))
     shed_names = [g for g in marginal_cost_by_gen.index if g in _shed_set]
@@ -1120,7 +1120,7 @@ def _build_solved_payload(
     fuel_cost = float(marginal_cost_by_gen.sum()) - shed_cost
     backstop = set(backstop_names(network.generators))
     reduction_cost = float(marginal_cost_by_gen.reindex([g for g in shed_names if g not in backstop]).sum())
-    carbon_by_gen = carbon_pricing.carbon_cost_by_generator(network, carbon_cfg)
+    carbon_by_gen = emission_charges.carbon_cost_by_generator(network, carbon_cfg)
     carbon_cost = float(carbon_by_gen.sum())
 
     # Expansion CAPEX, read from PyPSA (n.statistics.capex per extendable asset): the objective's

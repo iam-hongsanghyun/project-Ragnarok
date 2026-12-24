@@ -36,6 +36,7 @@ from fastapi import HTTPException
 
 from backend.pypsa.chain import outages as samples
 from backend.pypsa.chain.paths import Settings
+from backend.pypsa.network.snapshots import run_times
 
 from . import outages
 from .adequacy_loop import System
@@ -81,7 +82,7 @@ def measure(model: dict[str, Any], options: dict[str, Any], settings: Settings, 
     """The test on samples 1 to ``number``: ``(unserved energy in MWh per year, smallest reserve margin in MW)``, both ``(number,)``, and
     whether the operating reserve was kept free (:meth:`.reserve_share.Share.about`); the margin is then what is left above it. Last, what
     the regions of PASA are (:meth:`.System.network_about`)."""
-    units, times, seed = outages.units(model, settings), outages.run_times(model, options), int(settings.outage_seed)
+    units, times, seed = outages.units(model, settings), run_times(model, options), int(settings.outage_seed)
     system = System(model, options, settings, drawn=(samples.shares_out(units, times, seed=seed, sample=k) for k in range(1, number + 1)))
     short = system.load[None, :] - system.available
     short[short < _EPS_MW] = 0.0

@@ -46,7 +46,7 @@ from backend.app.modules.annual_budgets import META_KEY as ANNUAL
 from backend.app.modules.annual_budgets import SHEET as ANNUAL_SHEET
 from backend.app.modules.constraints import period_budgets as budgets
 from backend.app.modules.emissions import limits as emission_limits
-from backend.app.modules.emissions import pollutants
+from backend.pypsa.emission_charges import pollutants
 from backend.pypsa.chain import paths
 
 from .settings import number

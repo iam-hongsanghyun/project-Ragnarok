@@ -7,10 +7,8 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app.model.importers.databases.fuel_prices import (
-    MMBTU_PER_MWH,
-    convert_fuel_prices,
-)
+from backend.app.core.units.fuel import MMBTU_PER_MWH
+from backend.app.model.importers.databases.fuel_prices import convert_fuel_prices
 from backend.app.model.importers.registry import registered_databases
 
 

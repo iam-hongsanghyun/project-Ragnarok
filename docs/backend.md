@@ -426,7 +426,7 @@ Processing order:
 7. Apply time-series sheets (`<list_name>-<attr>`), aligning each to `network.snapshots`.
 8. Slice the snapshot window (`snapshotStart`, `snapshotCount`); the workbook's weightings are kept as they are. **No stride:** `snapshotWeight` above 1 is refused (resolution is the Forge temporal transform, §5.13). With `samplingConfig.enabled` the **test-run sampling module** (`backend/pypsa/sampling.py`, `apply_test_run_sampling`) writes the sampled snapshots and weightings and the run notes say so; `POST /api/transform/sample` writes the same result into the workbook. Pathway mode ignores the window (and sampling, with a note).
 9. **Annual-budgets module** (§5.12): write `annual × Σw/8760` into the `e_sum_*` / GlobalConstraint `constant` of the rows in `RAGNAROK_AnnualBudgets`. Every other `e_sum` / `constant` passes through as PyPSA's total.
-10. **Carbon price: recorded, not converted.** The price is stored in `network.meta` (`carbon_pricing.set_plan`); `marginal_cost` is untouched. The carbon-pricing module adds the term to the objective in `extra_functionality` (§7.5).
+10. **Carbon price: recorded, not converted.** The price is stored in `network.meta` (`emission_charges.set_plan`); `marginal_cost` is untouched. The carbon-pricing module adds the term to the objective in `extra_functionality` (§7.5).
 11. **Cost basis: no conversion.** `capital_cost`, `overnight_cost` and `fom_cost` pass to PyPSA unchanged (see §5.11); the builder only refuses an `overnight_cost` row that has no `discount_rate`. Then copy the `plant` annotation column (`serialize.ANNOTATION_COLUMNS`) onto the network frames so a PyPSA export keeps which components form a plant.
 12. **Time-units module** (§5.13): convert `RAGNAROK_TimeUnits` (and the `rampConfig` default rate) to PyPSA's per-snapshot ramps and UC times with the weights now final.
 12b. `forceLp`: nothing is cleared; a note says PyPSA relaxes the binaries (`linearized_unit_commitment`, set in `optimise_options`). A `maintainable` unit refuses the run with the visible workbook step that relaxes it.
@@ -970,7 +970,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 | `modules/ev_fleet/` | EV fleets at a fixed bus as energy storage, one-way smart charging or vehicle-to-grid: one `StorageUnit` `ev_<f>` (carrier `EV`) per fleet, like a BESS (chargers = `p_nom`, battery / chargers = `max_hours`, `p_min_pu` = -plugged-in share, `p_max_pu` = V2G share x plugged-in share, driving = negative `inflow`, degradation cost = `marginal_cost`); the `evFleets` block | `fleet.py` writes the row and the `storage_units-p_max_pu` / `-p_min_pu` / `-inflow` columns into the workbook (`/api/ev-fleet/apply`, MCP `apply_ev_fleets`); defaults in `defaults.json`, all flagged assumptions; the run only reads them back (`results.py`) |
 | `model/p2x/rfnbo.py`, `model/plants/cofiring.py`, `model/plants/startcosts.py` | RFNBO matching, co-firing blend share, hot / warm / cold start-cost tiers | `constraints` hooks of the p2x and plants modules |
 | `modules/fuel_costs/` | fuel price series and VOM as time-varying marginal cost (`inputs.py`, `plan.py`), the fuel / VOM / carbon breakdown and ex-post LCOE (`report.py`); the `fuelCosts` block | `options.fuelCosts.enabled`; §5.15 |
-| `modules/emissions/` | `thermal_basis_factor` (carrier `co2_emissions` / efficiency: the one factor function), `carrier_emission_factors`, `primary_energy_emissions`, `emissionsBreakdown` | `results/assets/details.py`, `results/analysis/analysis.py` and `run_statistics` call these |
+| `backend/pypsa/emission_charges/` | `thermal_basis_factor` (carrier `co2_emissions` / efficiency: the one factor function), `carrier_emission_factors`, `primary_energy_emissions`, `emissionsBreakdown` | `results/assets/details.py`, `results/analysis/analysis.py` and `run_statistics` call these |
 | `studies/market_studies/` | market simulation (merit-order stack; auction with blocks, zones, reserve and settlement: `auction*.py`, `routes.py`, equations in [ALGORITHM.md](ALGORITHM.md#auction-clearing)), strategic bidding, merchant, bid strategy, optimal bid, PPA + explorer, price formation, LMP decomposition | study and `replace_solve` hooks |
 | `market/market_clock/`, `market/market_ledger/` | market simulation with companies that decide: LT, PASA, MT and ST, each off, simulated or optimised (`optimised.py`, and its checks in `optimised_check.py`), in the order and at the intervals the user sets, checks of the answers, one SQLite file per run (`<data>/market_runs`), a process per run; the runs of several policy sets go one after the other (`in_turn.py`); settlement and statements ([ALGORITHM.md](ALGORITHM.md#market-clock)). What a tonne of CO2 costs whom (floor, paid share, free allowances) is one function for all parts, `market/exchange/carbon.py` ([ALGORITHM.md](ALGORITHM.md#carbon-price-with-a-floor-and-free-allowances-market-simulation)) | none; own runs under `/api/market` |
 | `market/market_rules/` | choosing the rules: the names the market's rules may have (`market/exchange/market_names.json`, the one list every part reads its names, choices and limits from), the rules of the connected pack with what each asks, which row holds for whom, and a choice as edits of its sheet; writes nothing | `/api/market/rules` |
@@ -1039,7 +1039,7 @@ also an efficiency override that leaves a scenario with none, naming the scenari
 unit is listed with its old -> new mean marginal cost.
 
 **Results** (`study` hook `fuel-costs`, key `fuelCosts`; `POST /api/fuel-costs/preview` and MCP `get_fuel_costs` give the same rows before a run). Per unit: the time-mean and dispatch-weighted
-fuel / VOM / carbon (`carbon_pricing.adder_frame`; a Link pays its upstream supplier's adder / eta) / other (the workbook's cost on unpriced snapshots) per MWh_el and their total, and the ex-post LCOE
+fuel / VOM / carbon (`emission_charges.adder_frame`; a Link pays its upstream supplier's adder / eta) / other (the workbook's cost on unpriced snapshots) per MWh_el and their total, and the ex-post LCOE
 
 $$ \mathrm{LCOE}_u = \frac{K_u + F_u + \sum_t w_t\,q_{u,t}\,(c^{fuel} + v_u + c^{CO_2} + c^{other})}{\sum_t w_t\,q_{u,t}} $$
 
@@ -1062,7 +1062,7 @@ alone. The deterministic path is unchanged. Scenario fuel prices, applied in thi
 An `efficiency` override is honoured. A `marginal_cost` override whose scope reaches a unit the module prices (generators or links, by name, carrier or all rows) is **refused with HTTP 400** naming the scenario and unit (guard and build): the
 module writes that cost itself, so the override would scale the VOM too or be overwritten silently; the supported equivalents are the fuel-price rows above. Overrides of units the module does not touch (a wind farm) are unaffected.
 
-*Results.* `post_solve` hook `fuel-costs-capture` (order 5, before `stochastic-collapse` at 10) reads every scenario while the network still has them (dispatch, carbon via `carbon_pricing.adder_frame` per scenario, PyPSA's fixed-cost
+*Results.* `post_solve` hook `fuel-costs-capture` (order 5, before `stochastic-collapse` at 10) reads every scenario while the network still has them (dispatch, carbon via `emission_charges.adder_frame` per scenario, PyPSA's fixed-cost
 table per scenario); the study then returns `fuelCosts.units` (the representative = highest-probability scenario, named in `fuelCosts.representativeScenario`), `fuelCosts.scenarios` (`[{name, weight, units}]`) and `fuelCosts.expected`
 (each per-scenario figure averaged with the scenario probabilities; a scenario in which a unit did not run contributes nothing to its LCOE and the other weights are renormalised). The preview takes `stochasticConfig` and adds
 `scenarios` (each scenario's own marginal-cost series and breakdown).
@@ -1381,9 +1381,9 @@ The `securityConstrained` key in the result dict reports `enabled: true` and
 
 ### 7.5 Carbon price
 
-**Module:** `backend/app/modules/carbon_pricing/` (`config.py`, `term.py`). PyPSA has no native carbon price (its CO2 instrument is the
+**Code:** `backend/pypsa/emission_charges/` (`price.py`, `term.py`); the hook and the preview are the module `backend/app/modules/carbon_pricing/`. PyPSA has no native carbon price (its CO2 instrument is the
 `primary_energy` GlobalConstraint), so the module sends one: the price is **one extra term of the objective**, added by
-`extra_functionality` (`carbon_pricing.extra_functionality`, called first inside `run_pypsa`'s closure and by every study that
+`extra_functionality` (`emission_charges.extra_functionality`, called first inside `run_pypsa`'s closure and by every study that
 solves a copy). `marginal_cost` stays what the workbook states, so `n.statistics.opex` is the fuel cost.
 
 $$ \min \; \ldots + \sum_t w_t\,\omega_{p(t)}\,\pi_t \sum_g \frac{e_{c(g)}}{\eta_{g,t}}\,p_{g,t} $$
@@ -1408,12 +1408,12 @@ carry no emissions: the fuel generator does, at η = 1 (as `primary_energy`). Th
   price with a piecewise `marginal_cost` curve combined with MGA / bidding. A varying schedule with a piecewise curve now works (the term does not depend on the curve).
 * MCP: `get_carbon_price` (read-only), `set_carbon_price` (writes the scenario preset). Route `POST /api/carbon-price/preview`.
 
-* Other pollutants (`modules/emissions/pollutants.py`, `limits.py`, `report.py`) use the same term: `charge_frame` = carbon + priced pollutants + abatement cost.
+* Other pollutants (`backend/pypsa/emission_charges/pollutants.py`; `limits.py` and `report.py` in `modules/emissions/`) use the same term: `charge_frame` = carbon + priced pollutants + abatement cost.
   Their yearly limits are period budgets. The build step runs first (order 5), because it lowers the efficiency that CO2 and the fuel costs read. Result block
   `pollutants`; routes `GET /api/pollutants`, `POST /api/pollutants/preview`, `POST /api/pollutants/set`; MCP `get_pollutants`, `set_pollutants`. Equations:
   [ALGORITHM.md](ALGORITHM.md#pollutants-sox-nox-dust).
 
-Anyone solving `build_network`'s output with a bare `n.optimize()` gets no carbon term: pass `extra_functionality=carbon_pricing.extra_functionality`.
+Anyone solving `build_network`'s output with a bare `n.optimize()` gets no carbon term: pass `extra_functionality=emission_charges.extra_functionality`.
 
 ---
 
