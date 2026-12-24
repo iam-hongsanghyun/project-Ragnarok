@@ -146,7 +146,8 @@ def edit_plant(model: dict[str, list[dict[str, Any]]], plant_id: str, patch: dic
     spec = (types.get(reg["type"]).merge or merge_spec)(reg["spec"], dict(patch or {}))
     own = frozenset(str(b.get("carrier") or "").strip().lower() for b in model.get("buses") or [] if str(b.get("name")) in change["remove"].get("buses", []))
     built = build_plant(reg["type"], spec, base, plant_id=plant_id, series_model=model, own_ports=own)
-    return {**change, "fragment": built["fragment"], "plantId": plant_id, "type": reg["type"], "registry": built["registry"],
+    fragment = _combine([change["fragment"], built["fragment"]]) if change["fragment"] else built["fragment"]
+    return {**change, "fragment": fragment, "plantId": plant_id, "type": reg["type"], "registry": built["registry"],
             "summary": built["summary"], "warnings": built["warnings"], "spec": built["spec"], "technologies": built["technologies"]}
 
 

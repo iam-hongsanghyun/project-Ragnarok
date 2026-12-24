@@ -1259,7 +1259,6 @@ def test_plants_86(desk: Desk) -> None:
     assert desk.model(opened) == want
 
 
-@known("app/composites/registry.py:281 a shared bus or carrier loses its owner when the first plant goes, so no later removal takes it: it stays without a component")
 def test_plants_87(desk: Desk) -> None:
     """The later plant uses the gas bus of the first. Removed last or first, nothing of the two may stay."""
     want, change = desk.model(desk.source), {"cc": None, "oc": None}
@@ -1273,8 +1272,7 @@ def test_plants_87(desk: Desk) -> None:
     desk.post(opened, "plant/delete", plantId="cc", apply=True)
     assert desk.model(opened) == desk.model(early)
     desk.part.tool_with(early, "remove_plant", plant_id="oc")
-    with bug():
-        assert desk.model(early) == want
+    assert desk.model(early) == want
 
 
 @known("app/composites/registry.py:125 the CO2 factor that a plant fills into a carrier of the user stays when the plant goes")
