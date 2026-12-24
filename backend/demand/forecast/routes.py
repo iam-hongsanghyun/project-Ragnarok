@@ -4,10 +4,9 @@ Both write through the log of demand (:mod:`.on_log`): a forecast made again is 
 """
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import BaseModel
 
 from backend.app.log import store
@@ -75,15 +74,7 @@ def driver_forecast_snapshots(payload: DriverForecast) -> dict:
             step_hours=row_hours({"snapshots": book.rows("snapshots") or []}, payload.snapshotWeight), electric=lambda rows: electric_columns(book.model(), rows),
         )
 
-    return changed(payload.sessionId, f"Forecast of the demand of {payload.toYear} by drivers", run)
-
-
-def changed(session_id: str, summary: str, run: Callable[[Book], dict[str, Any]]) -> dict[str, Any]:
-    """Run a demand function on the log. Its answer has the entries it wrote as ``log``."""
-    try:
-        return store.change(session_id, summary, run, lambda book, found: {**{k: v for k, v in found.items() if k != "ids"}, "log": book.view(ids=found["ids"])})
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return store.changed(payload.sessionId, f"Forecast of the demand of {payload.toYear} by drivers", run)
 
 
 class SnapshotForecast(BaseModel):
@@ -110,5 +101,5 @@ class SnapshotForecast(BaseModel):
 def forecast_snapshots(payload: SnapshotForecast) -> dict:
     """Project the session's series to ``toYear`` with demand growth (T1(b)). The answer has the year it started from and the factor."""
     method = payload.method if payload.method in ("cagr", "linear", *growth.STAT_METHODS) else "cagr"
-    return changed(payload.sessionId, f"Forecast of the demand of {payload.toYear}", lambda book: on_log.grow(
+    return store.changed(payload.sessionId, f"Forecast of the demand of {payload.toYear}", lambda book: on_log.grow(
         book, from_year=int(payload.fromYear), to_year=int(payload.toYear), growth_pct=payload.growthPct, method=method, sheets=payload.growSheets or ["loads-p_set"], mode=payload.mode))

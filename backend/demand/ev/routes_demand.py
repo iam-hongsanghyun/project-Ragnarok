@@ -6,9 +6,10 @@ from typing import Any, Literal
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from backend.app.log import store
 from backend.app.log.book import Book
 
-from ..forecast.routes import changed, electric_columns, row_hours
+from ..forecast.routes import electric_columns, row_hours
 from . import on_log
 
 router = APIRouter(prefix="/api/session", tags=["session"])
@@ -46,4 +47,4 @@ def ev_demand_snapshots(payload: EvDemand) -> dict:
             step_hours=row_hours({"snapshots": book.rows("snapshots") or []}, payload.snapshotWeight), electric=lambda rows: electric_columns(book.model(), rows),
         )
 
-    return changed(payload.sessionId, "Charging load of EVs in the demand", run)
+    return store.changed(payload.sessionId, "Charging load of EVs in the demand", run)

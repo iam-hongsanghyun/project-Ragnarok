@@ -11,10 +11,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from backend.app.log import store
 from backend.app.session import model_store
 
 from .. import flexible as demand_response
-from ..forecast.routes import changed
 from . import on_log
 
 router = APIRouter(tags=["operations-modules"])
@@ -57,5 +57,5 @@ def demand_response_preview(body: DemandResponseBody) -> dict[str, Any]:
 def demand_response_apply(body: DemandResponseBody) -> dict[str, Any]:
     """Write the module's rows into the session workbook (previous ``dr_*`` rows replaced)."""
     options = {"pathwayConfig": body.pathwayConfig} if body.pathwayConfig else None
-    out = changed(body.sessionId, "Demand response", lambda book: on_log.write(book, body.config, options))
+    out = store.changed(body.sessionId, "Demand response", lambda book: on_log.write(book, body.config, options))
     return {"rows": out["rows"], "removed": out["removed"], "sheetsWritten": sorted(out["sheets"]), "notes": out["notes"], "log": out["log"]}

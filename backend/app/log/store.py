@@ -5,7 +5,7 @@ A change is one entry of the journal (:mod:`backend.app.journal`), so ``undo_jou
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, TypeVar
 
 from fastapi import HTTPException
@@ -78,6 +78,14 @@ def change(session_id: str, summary: str, fn: Callable[[Book], T], answer: Calla
     return result[0]
 
 
+def changed(session_id: str, summary: str, run: Callable[[Book], dict[str, Any]]) -> dict[str, Any]:
+    """Run a function of a part on the log, for a route: a value the log refuses is a 400. Its answer has the entries it wrote as ``log``."""
+    try:
+        return change(session_id, summary, run, lambda book, found: {**{k: v for k, v in found.items() if k != "ids"}, "log": book.view(ids=found["ids"])})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 def now() -> dict[str, str]:
     """When and by whom an entry is made."""
-    return {"time": datetime.now(timezone.utc).isoformat(timespec="seconds"), "actor": actor_context.current().actor}
+    return {"time": datetime.now(UTC).isoformat(timespec="seconds"), "actor": actor_context.current().actor}
