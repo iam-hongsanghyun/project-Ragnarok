@@ -25,7 +25,7 @@ run_results-23	run/scenarios	run/scenarios	every setting of the saved scenarios 
 run_results-24	run/scenarios	app/session	RAGNAROK_Scenarios.json -> project file and back	backend/run/scenarios/presets.py:604	yes	no: a text, not a sum	yes	no: a text
 run_results-25	run/scenarios	results/history	a scenario deleted after its run was submitted	backend/results/history/routes.py:39	yes	no: one number	yes	no: it is there or not
 run_results-26	app/session	run/queue	the model of the session at submit, edited before the run starts	backend/run/queue/submit.py:110	yes	yes	no: a queue item has one door	no: a model has no limit
-run_results-27	run/queue	run/queue	concurrency -> runs at the same time	backend/run/queue/queue.py:560	yes	no: one number	yes	yes
+run_results-27	run/queue	run/queue	concurrency -> runs at the same time	backend/run/queue/queue.py:583	yes	no: one number	yes	yes
 run_results-28	run/queue	app/session	model, scenario and options of a queue item -> session (load_queue_item)	backend/run/queue/routes.py:165	yes	no: a text, not a sum	yes	no: a model has no limit
 run_results-29	results/history	run/queue	durationSeconds of stored runs -> estimate of a waiting run	backend/run/queue/progress/estimate.py:150	yes	no: one number	yes	no: a time cannot be set by hand
 run_results-30	run/queue	results/history	runName of a finished job -> list_runs, the same run twice	backend/run/queue/worker.py:108	yes	yes	yes	no: it is there or not
@@ -84,3 +84,4 @@ run_results-82	results/history	results/analytics	label of a renamed run -> compa
 run_results-83	results/history	app/session	model of a stored run -> session (promote_run)	backend/results/history/routes.py:136	yes	no: a text, not a sum	yes	no: a model has no limit
 run_results-84	results/history	results/analytics	a deleted run -> every reader and the list	backend/results/analytics/stored_run/stored_run.py:25	yes	no: one number	yes	no: it is there or not
 run_results-85	results/history	results/reporting	the newest run -> report of 'latest'	backend/results/reporting/__init__.py:858	yes	no: a text, not a sum	yes	no: a text
+run_results-86	run/engine	results/analytics	outputs of a run with a committable unit -> compare_run_statistics opex of every run	backend/results/analytics/comparison/collection.py:124	yes	yes	yes	no: a stored result has no blank

@@ -1,0 +1,18 @@
+action	warns	visible	on_repeat
+set_run_settings	no	get_run_settings	sets the same state
+save_scenario	no	list_scenarios	sets the same state
+set_active_scenario	no	list_scenarios.activeScenarioId, get_run_settings	sets the same state
+delete_scenario	yes: the second call is refused, 404 unknown scenario	list_scenarios	sets the same state
+submit_solve	no	get_queue	adds a second one
+submit_scenario	no	get_queue	adds a second one
+submit_scenarios	no	get_queue	adds a second one
+rerun_queue_item	no	get_queue.jobs.status	sets the same state
+set_queue_concurrency	no	get_queue.concurrency	sets the same state
+load_queue_item	no	nowhere: the journal names the file, not the queue item	sets the same state
+cancel_solve	no	get_queue.jobs.status	sets the same state
+delete_queue_item	yes: the second reply says deleted = false	get_queue	sets the same state
+rename_run	yes: the second call is refused, 404 stored run not found	list_runs	sets the same state
+promote_run	no	nowhere: the journal names the file, not the run	sets the same state
+export_run	no	the file at the path of the reply	sets the same state
+import_result	no	list_runs.origin, contentHash	sets the same state
+delete_run	yes: the second reply says deleted = false	list_runs	sets the same state
