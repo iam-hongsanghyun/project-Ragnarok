@@ -20,7 +20,7 @@
  *   no policy                       total cost 589,565,227; builds nothing in 2030;
  *                                   emissions 11,893 / 9,673 / 591 kt per period
  *   coal_old kept to 2045           2040 emissions 13,372 kt; cap plan unchanged
- *   carbon price 20 / 60 / 120      emissions 5,709 / 1,235 / 0 kt; total cost 872,790,016
+ *   carbon price 20 / 60 / 120      emissions 5,709 / 1,235 kt / 0 t; total cost 872,790,016
  *   cap 10 / 4 / 0.3 Mt a period    total cost 626,611,134; shadow price 12.0533
  *   years weight left at 1          the caps are 10x too loose and never bind: 589,565,227
  *   annual tonnes, years = 10       caps 10x too tight: 907,496,654 (+45%)
@@ -711,7 +711,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
       + 'confirms the schedule will price those generators. Then run.',
 
       'Read the three periods. 2030: Emissions 5,709 ktCO2e, renewable share 52%. 2040: 1,235 kt, 91%. '
-      + '2050: 0 kt, 100%. The run total reads 872,790,016 and Emissions 6,944 kt.',
+      + '2050: 0 t, 100%. The run total reads 872,790,016 and Emissions 6,944 kt.',
 
       'Now remove the schedule — delete the three points — so the next steps start from no price. A '
       + 'cap and a price at once is a different experiment from the one step 9 sets up.',
@@ -728,7 +728,7 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
         selector: '[data-card="kpi-strip"]',
         title: 'The price shows in the emissions',
         tab: 'Analytics',
-        note: 'Per period: 5,709, 1,235 and 0 ktCO2e, down from 11,893, 9,673 and 591. The 2050 figure is '
+        note: 'Per period: 5,709 and 1,235 ktCO2e and 0 tCO2e, down from 11,893, 9,673 and 591. The 2050 figure is '
           + 'zero: at 120 per tonne no gas runs. Cost is not comparable with the no-policy run because it '
           + 'now contains the carbon payments.',
       },
@@ -763,11 +763,11 @@ export const MODULE_16_PATHWAY: TutorialStep[] = [
     run: {
       label: 'Run dialog → Run model',
       detail: ['One pathway solve. The schedule is read at build time, so no validation is needed beyond Apply to model.'],
-      expect: 'Emissions 5,709 / 1,235 / 0 kt by period; run total 872,790,016 (it includes carbon payments).',
+      expect: 'Emissions 5,709 / 1,235 kt / 0 t by period; run total 872,790,016 (it includes carbon payments).',
     },
     verify: [
       'The schedule has three points: 2030 at 20, 2040 at 60, 2050 at 120, and the scalar box is greyed out',
-      'The period views show Emissions of 5,709, 1,235 and 0 ktCO2e',
+      'The period views show Emissions of 5,709 and 1,235 ktCO2e and 0 tCO2e',
       'wind_2030 and solar_2030 are now built (about 129 and 133 MW)',
       'You can say why this run\'s Total cost cannot be compared with the no-policy run\'s',
       'You have deleted the schedule again before the next step',

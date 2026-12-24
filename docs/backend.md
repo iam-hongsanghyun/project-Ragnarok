@@ -1100,7 +1100,7 @@ Tests: `test_fuel_costs.py` (analytical SMP of a switching marginal unit, carbon
 
 | Key | Type | Description |
 |---|---|---|
-| `summary` | `list[dict]` | Six KPI cards: installed capacity, peak demand, reserve position, peak price, system emissions (ktCO2e), transmission stress (average line loading %). |
+| `summary` | `list[dict]` | Six KPI cards: installed capacity, peak demand, reserve position, peak price, system emissions (tCO2e below 1 kt, else ktCO2e), transmission stress (average line loading %). |
 | `dispatchSeries` | `list[dict]` | Per-snapshot carrier-aggregated dispatch (MW). Each row: `{label, timestamp, period, values: {carrier: MW}, total: MW}`. Values below 1e-6 MW are omitted. |
 | `generatorDispatchSeries` | `list[dict]` | Same shape but `values` is keyed by generator name. |
 | `systemPriceSeries` | `list[dict]` | Per-snapshot average nodal marginal price (currency/MWh). Each row: `{label, timestamp, period, value}`. |

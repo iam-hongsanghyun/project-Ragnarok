@@ -749,11 +749,9 @@ def test_run_results_35(lab: Lab) -> None:
     doors(lab, "get_kpis", "/api/runs/{run}/kpis", run="carbon")
 
 
-@pytest.mark.xfail(strict=True, reason="the summary rounds the tonnes to whole kilotonnes: 677 t read as 1 kt, 309 t as 0 kt")
 def test_run_results_36(lab: Lab) -> None:
     for run in ("base", "first two"):
-        kilotonnes = money(lab.read("get_kpis", run)["kpis"]["emissions"].split()[0])
-        assert 1000 * kilotonnes == pytest.approx(tonnes_of(RUNS[run]), rel=0.01)
+        assert lab.read("get_kpis", run)["kpis"]["emissions"] == f"{tonnes_of(RUNS[run]):.0f} tCO2e"  # below 1 kt
     doors(lab, "get_kpis", "/api/runs/{run}/kpis")
 
 
