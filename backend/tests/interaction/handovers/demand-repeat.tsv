@@ -1,0 +1,11 @@
+action	warns	visible	on_repeat
+forecast_demand	no	get_journal: that the call was made, not its values	compounds the value
+driver_forecast	no	get_journal: that the call was made, not its values	compounds the value
+ev_reshape_demand	no	get_journal: that the call was made, not its values	adds a second one
+apply_demand_response	yes: 'existing' of get_demand_response, 'removed' of the answer	get_demand_response	sets the same state
+set_flex_demand	no	list_flex_demand	sets the same state
+remove_flex_demand	yes: the second call is refused, 'No flexible demand resource is called'	list_flex_demand	sets the same state
+apply_ev_fleets	yes: 'existing' of get_ev_fleets, 'removed' of the answer	get_ev_fleets	sets the same state
+build_p2x_chain	yes: preview and call are refused, 'already exists'	sheet RAGNAROK_P2X	sets the same state
+add_plant	yes: the second call is refused, 'already used'	list_plants	sets the same state
+set_rfnbo_config	no	get_rfnbo_config	sets the same state
