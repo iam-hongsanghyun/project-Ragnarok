@@ -297,7 +297,7 @@ def result_totals(result: dict[str, Any], system_peak_load_mw: float | None = No
     out["expansion"] = {
         "newBuildCount": sum(1 for a in exp if _num(a.get("delta_mw")) > 0),
         "totalCapexAnnual": sum(_num(a.get("capex_annual")) for a in exp),
-        "totalNewBuildMw": sum(max(0.0, _num(a.get("delta_mw"))) for a in exp),
+        "totalNewBuildMw": sum(max(0.0, _num(a.get("delta_mw"))) for a in exp if (a.get("unit") or "MW") == "MW"),  # stores are in MWh, lines in MVA
     } if exp else None
     sited = [a for a in exp if string_value(a.get("name")).startswith("siting_")]
     built_by_bus: dict[str, float] = {}

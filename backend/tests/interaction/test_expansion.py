@@ -321,13 +321,12 @@ def test_expansion_05(app: App) -> None:
     assert {r["name"]: r["optimisedMw"] for r in items[1]["expansion"]} == {"wind": 0, "full": 12, "least": 40, "dropped": 0}
 
 
-@pytest.mark.xfail(strict=True, reason="analysis.py:300 adds the MWh of stores and the MVA of lines to the MW of plants, and the card says MW")
 def test_expansion_06(app: App) -> None:
     """Size -> MW of new build. The run with the coast has no new plant: 15 MVA of a line and 60 MWh of a tank are no MW of a plant."""
     found = analysis(app, free_run(app), "totals")["expansion"]
     close((found["totalNewBuildMw"], found["newBuildCount"]), (FREE, 1), rtol=0, atol=0.051)
     close(found["totalCapexAnnual"], FREE * OVERNIGHT * annuity(RATE, LIFE), rtol=1e-6)
-    assert analysis(app, coast(app), "totals")["expansion"]["totalNewBuildMw"] in (0, 15)
+    assert analysis(app, coast(app), "totals")["expansion"]["totalNewBuildMw"] == 0
 
 
 @pytest.mark.xfail(strict=True, reason="analysis.py:153 takes the size before the run where the run chose 0")
