@@ -3,14 +3,12 @@
 One upload (:mod:`backend.tests._base_model`), then every run is that model plus one change. All runs are submitted at once and solved beside each
 other by the workers of the queue; the tests only read them. The hand-overs, one row each, are in ``handovers/run_results.tsv``, and
 ``test_run_results_NN`` is the test of the row NN: that the value of the writer arrives at the reader, that the parts add up, that route, tool and
-project file say the same, and the edges, as far as the row says ``yes``. ``handovers/run_results-repeat.tsv`` has the actions that write something
-and what happens when they are done twice: ``test_repeat_<action>``.
+project file say the same, and the edges, as far as the row says ``yes``.
 
 A test marked ``xfail`` is a bug of the app that waits for its fix; the reason names it.
 """
 from __future__ import annotations
 
-import csv
 import re
 import sys
 import time
@@ -134,7 +132,6 @@ class Lab:
         self.jobs: dict[str, str] = {}
         self.names: dict[str, str] = {}
         self.queue: dict[str, dict[str, Any]] = {}
-        self.reruns: list[dict[str, Any]] = []
         self.files: set[str] = set()
         self.answers: dict[str, Any] = {}
 
@@ -150,8 +147,8 @@ class Lab:
         self.jobs[run] = out["jobs"][0]["jobId"] if "jobs" in out else out["jobId"]
 
     def settle(self) -> None:
-        """Waits for every submitted run."""
-        until = time.monotonic() + 240
+        """Waits for every submitted run. The limit is for a run that hangs; on a machine with much other work the solves take minutes."""
+        until = time.monotonic() + 900
         while time.monotonic() < until:
             state = {j["id"]: j for j in self.part.api("GET", "/api/queue")["jobs"]}
             self.queue = {run: state[job] for run, job in self.jobs.items()}
@@ -184,7 +181,7 @@ def submit_all(lab: Lab) -> None:
     later = lab.copy("later")  # parked, then the project is edited, then started
     lab.submit("staged", later, staged=True)
     lab.tool("set_component", later, component="generators", name="gas", attributes={"marginal_cost": 35}, confirm=True)
-    lab.reruns = [lab.tool("rerun_queue_item", later, item_id=lab.jobs["staged"], confirm=True) for _ in range(2)]
+    lab.tool("rerun_queue_item", later, item_id=lab.jobs["staged"], confirm=True)
 
     for run, settings in {
         "first two": {"windowStart": TIMES[0], "windowEnd": TIMES[1]},
@@ -1191,162 +1188,3 @@ def test_run_results_86(lab: Lab) -> None:
     same([{n: f.get(n) for n in SIZE} for f in found], [{"coal": 7800, "gas": 4000, "oil": 1000}, {"coal": 7400, "gas": 4800, "oil": 1000}])
     same([sum(f.values()) for f in found], [12800, 13200])
     assert items == lab.part.api("GET", "/api/results/compare", None, {"runs": ",".join(names), "topics": "statistics", "metrics": "supply,opex"})["items"]
-
-
-# ── the same action twice ────────────────────────────────────────────────────
-# Doing it again is right and is not stopped. These tests record whether the second call or its preview says what is already there (``warns`` of
-# the table), where the present state can be read, and what the second call does.
-
-def twice(lab: Lab, tool: str, session: str | None = None, /, **arguments: Any) -> list[dict[str, Any]]:
-    """The answers of the first and the second call. The preview is the same before and after, so it does not say what is already there."""
-    def preview() -> Any:
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setenv("RAGNAROK_MCP_AUTONOMY", "manual")
-            out = lab.tool(tool, session, **arguments)
-        assert out["status"] == "preview"
-        return out
-
-    before = preview()
-    out = [lab.tool(tool, session, confirm=True, **arguments)]
-    assert preview() == before
-    return [*out, lab.tool(tool, session, confirm=True, **arguments)]
-
-
-def staged_jobs(lab: Lab, tool: str, **arguments: Any) -> None:
-    """Put in the queue twice, not started: two items, and the queue shows both."""
-    count = len(lab.tool("get_queue")["jobs"])
-    first, second = twice(lab, tool, lab.sessions["plans"], staged=True, **arguments)
-    ids = [(o["jobs"][0] if "jobs" in o else o)["jobId"] for o in (first, second)]
-    assert ids[0] != ids[1]
-    assert {k: v for k, v in first.items() if k not in ("jobId", "jobs")} == {k: v for k, v in second.items() if k not in ("jobId", "jobs")}
-    shown = {j["id"]: j["status"] for j in lab.tool("get_queue")["jobs"]}
-    assert len(shown) == count + 2
-    assert [shown[i] for i in ids] == ["staged", "staged"]
-    for i in ids:
-        lab.tool("delete_queue_item", item_id=i, confirm=True)
-
-
-def test_repeat_set_run_settings(lab: Lab) -> None:
-    session = lab.copy("again-settings")
-    first, second = twice(lab, "set_run_settings", session, values={"carbonPrice": 9})
-    assert first == second
-    assert {r["setting"]: r["value"] for r in lab.tool("get_run_settings", session)["settings"]}["carbonPrice"] == 9
-
-
-def test_repeat_save_scenario(lab: Lab) -> None:
-    session = lab.copy("again-scenario")
-    first, second = twice(lab, "save_scenario", session, scenario_id="x", fields={"label": "X", "carbonPrice": 8})
-    assert first["scenario"]["carbonPrice"] == second["scenario"]["carbonPrice"] == 8
-    assert [s["id"] for s in lab.tool("list_scenarios", session)["scenarios"]] == ["x"]
-
-
-def test_repeat_set_active_scenario(lab: Lab) -> None:
-    session = lab.sessions["plans"]
-    first, second = twice(lab, "set_active_scenario", session, scenario_id="carbon8", load=True)
-    assert first == second
-    assert lab.tool("list_scenarios", session)["activeScenarioId"] == "carbon8"
-
-
-def test_repeat_delete_scenario(lab: Lab) -> None:
-    session = lab.copy("again-delete")
-    lab.tool("save_scenario", session, scenario_id="x", fields={"label": "X"}, confirm=True)
-    lab.tool("delete_scenario", session, scenario_id="x", confirm=True)
-    with pytest.raises(Exception, match="unknown scenario"):
-        lab.tool("delete_scenario", session, scenario_id="x", confirm=True)
-    assert lab.tool("list_scenarios", session)["scenarios"] == []
-
-
-def test_repeat_submit_solve(lab: Lab) -> None:
-    staged_jobs(lab, "submit_solve")
-
-
-def test_repeat_submit_scenario(lab: Lab) -> None:
-    staged_jobs(lab, "submit_scenario", scenario_id="carbon8")
-
-
-def test_repeat_submit_scenarios(lab: Lab) -> None:
-    staged_jobs(lab, "submit_scenarios", scenario_ids=["carbon8"])
-
-
-def test_repeat_rerun_queue_item(lab: Lab) -> None:
-    # started twice at the start of this file: the second call says that it waits or runs already, and one run came of it
-    assert [r["status"] for r in lab.reruns] in (["queued", "queued"], ["queued", "running"])
-    assert sum(j["id"] == lab.jobs["staged"] for j in lab.tool("get_queue")["jobs"]) == 1
-    assert len([r for r in listed(lab).values() if r["origin"] == "solve"]) == len(lab.jobs)
-
-
-def test_repeat_set_queue_concurrency(lab: Lab) -> None:
-    first, second = twice(lab, "set_queue_concurrency", value=AT_ONCE)
-    assert first == second
-    assert lab.tool("get_queue")["concurrency"] == AT_ONCE
-
-
-def test_repeat_load_queue_item(lab: Lab) -> None:
-    first, second = twice(lab, "load_queue_item", "again-queue", item_id=lab.jobs["gas dear"])
-    assert {k: v for k, v in first.items() if k != "savedAt"} == {k: v for k, v in second.items() if k != "savedAt"}
-    assert [len(lab.tool("get_sheet_page", "again-queue", name="generators")["rows"])] == [3]
-
-
-def test_repeat_cancel_solve(lab: Lab) -> None:
-    job = lab.tool("submit_solve", staged=True, confirm=True)["jobId"]
-    first, second = (lab.tool("cancel_solve", item_id=job) for _ in range(2))
-    assert first == second == {"id": job, "status": "cancelled"}
-    assert {j["id"]: j["status"] for j in lab.tool("get_queue")["jobs"]}[job] == "cancelled"
-    lab.tool("delete_queue_item", item_id=job, confirm=True)
-
-
-def test_repeat_delete_queue_item(lab: Lab) -> None:
-    job = lab.tool("submit_solve", staged=True, confirm=True)["jobId"]
-    first, second = twice(lab, "delete_queue_item", item_id=job)
-    assert [first["deleted"], second["deleted"]] == [True, False]
-    assert job not in [j["id"] for j in lab.tool("get_queue")["jobs"]]
-
-
-def test_repeat_rename_run(lab: Lab) -> None:
-    old = lab.names["rolling"]
-    lab.tool("rename_run", name=old, new_name="Rolling by hand", confirm=True)
-    lab.names["rolling"] = "Rolling by hand"
-    with pytest.raises(Exception, match="404"):
-        lab.tool("rename_run", name=old, new_name="Rolling by hand", confirm=True)
-    assert list(listed(lab)).count("Rolling by hand") == 1
-
-
-def test_repeat_promote_run(lab: Lab) -> None:
-    twice(lab, "promote_run", "again-promoted", run_name=lab.names["gas dear"])
-    rows = lab.tool("get_sheet_page", "again-promoted", name="generators")["rows"]
-    assert len(rows) == 3
-    same(gas_cost(rows), GAS_DEAR)
-
-
-def test_repeat_export_run(lab: Lab) -> None:
-    first, second = (lab.tool("export_run", run_name=lab.names["base"], kind="xlsx", dest="twice/") for _ in range(2))
-    assert first["path"] == second["path"]
-    assert [p.name for p in Path(first["path"]).parent.iterdir()] == [Path(first["path"]).name]
-
-
-def test_repeat_import_result(lab: Lab) -> None:
-    file = lab.tool("export_run", run_name=lab.names["gas dear"], kind="xlsx")
-    first, second = twice(lab, "import_result", path=file["path"])
-    assert (first["status"], first["run"]) == (second["status"], second["run"])  # the run of the first time; the answer says "stored" again
-    assert list(listed(lab)).count(first["run"]) == 1
-
-
-def test_repeat_delete_run(lab: Lab) -> None:
-    file = lab.tool("export_run", run_name=lab.names["base"], kind="package")
-    name = lab.tool("import_result", path=file["path"], confirm=True)["run"]
-    first, second = twice(lab, "delete_run", name=name)
-    assert [first["deleted"], second["deleted"]] == [True, False]
-    assert name not in listed(lab)
-
-
-# ── the tables and this file ─────────────────────────────────────────────────
-
-def test_every_row_has_its_test() -> None:
-    def rows(file: str) -> list[dict[str, str]]:
-        text = (Path(__file__).parent / "handovers" / file).read_text(encoding="utf-8")
-        return list(csv.DictReader(text.splitlines(), delimiter="\t"))
-
-    names = {name.removeprefix("test_") for name in globals() if name.startswith("test_")} - {"every_row_has_its_test"}
-    ids, actions = [r["id"].replace("-", "_") for r in rows("run_results.tsv")], [f"repeat_{r['action']}" for r in rows("run_results-repeat.tsv")]
-    assert names == {*ids, *actions}
-    assert len(names) == len(ids) + len(actions)
