@@ -1,16 +1,16 @@
 """The shared repository and backend folders (module map, step 0.1).
 
-Code under ``backend/app`` must not find these by counting parent folders:
+Code of the server must not find these by counting parent folders:
 a file moved one folder deeper would get a wrong folder and no error.
 """
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
-from backend.paths import BACKEND_DIR, REPO_ROOT
+from backend.paths import BACKEND_DIR, PART_FOLDERS, REPO_ROOT
 
-_APP_DIR = BACKEND_DIR / "app"
+#: Started by path or in an environment without the package ``backend``, so they cannot import ``backend.paths``. They do not move.
+_STANDALONE = ("scripts", "physical_risk_worker")
 
 
 def test_backend_dir_is_the_backend_package() -> None:
@@ -26,11 +26,12 @@ def test_repo_root_holds_backend_and_docs() -> None:
     assert (REPO_ROOT / "frontend").is_dir()
 
 
-def test_app_code_does_not_count_parent_folders() -> None:
-    pattern = re.compile(r"__file__\)\.resolve\(\)\.parents\[|__file__\)\.parents\[")
+def test_server_code_does_not_count_parent_folders() -> None:
+    pattern = re.compile(r"__file__\)?.*\.parent(s\[|\.parent)")
     offenders = [
         f"{path.relative_to(REPO_ROOT)}:{n}"
-        for path in sorted(_APP_DIR.rglob("*.py"))
+        for path in sorted(BACKEND_DIR.rglob("*.py"))
+        if path.relative_to(BACKEND_DIR).parts[0] not in _STANDALONE and path not in (BACKEND_DIR / "paths.py", BACKEND_DIR / "tests" / "conftest.py")
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
         if pattern.search(line)
     ]
@@ -38,6 +39,10 @@ def test_app_code_does_not_count_parent_folders() -> None:
 
 
 def test_paths_module_needs_only_the_standard_library() -> None:
-    source = Path(__file__).resolve().parents[1].joinpath("paths.py").read_text(encoding="utf-8")
+    source = BACKEND_DIR.joinpath("paths.py").read_text(encoding="utf-8")
     imports = re.findall(r"^\s*(?:from|import)\s+([\w.]+)", source, re.M)
     assert set(imports) <= {"__future__", "pathlib"}
+
+
+def test_every_part_folder_is_a_package() -> None:
+    assert [name for name in PART_FOLDERS if not (BACKEND_DIR / name / "__init__.py").is_file()] == []

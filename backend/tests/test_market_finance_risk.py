@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import sys
 from dataclasses import replace
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -33,6 +32,7 @@ from backend.app.market.project_finance.risk import (
     settle,
     shortfall_chance,
 )
+from backend.paths import REPO_ROOT
 from backend.tests.test_market_project_finance import (
     POLICIES,
     decide,
@@ -41,7 +41,7 @@ from backend.tests.test_market_project_finance import (
     world,
 )
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO_ROOT
 Z10 = 1.2815515655446004  # the normal distribution is at 10 % this far below its mean
 RISK = {"loan_terms": "from_risk", "volatility": "from_market", "price_cv": 0.2, "output_cv": 0.08, "price_output_correlation": -0.3, "default_calibration": 0.2,
         "loss_given_default": 0.4, "lender_margin": 0.01, "dscr_rule": "from_shortfall", "accepted_shortfall": 0.05, "payer_discount_rate": 0.03, "source": "test"}

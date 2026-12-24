@@ -11,7 +11,6 @@ import asyncio
 import json
 import math
 import re
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -21,10 +20,12 @@ from backend.mcp import catalogue, server
 from backend.mcp.catalogue import AREAS, TOOL_AREA, render_catalogue, render_doc_block, tools_by_area
 from backend.mcp.server import mcp
 from backend.mcp.tools import catalogue as catalogue_tools
+from backend.paths import BACKEND_DIR, REPO_ROOT
+from backend.tests._layout import LAYOUT
 
-_ROOT = Path(__file__).resolve().parents[2]
+_ROOT = REPO_ROOT
 _CASES = json.loads(
-    (Path(__file__).parent / "fixtures" / "mcp_routing_cases.json").read_text(
+    (BACKEND_DIR / "tests" / "fixtures" / "mcp_routing_cases.json").read_text(
         encoding="utf-8"
     )
 )
@@ -308,8 +309,8 @@ def test_every_ragnarok_sheet_names_the_tools_for_it() -> None:
     """A new ``RAGNAROK_`` sheet in the backend or in docs/project-file.md needs a line in ``catalogue.SHEETS`` or a reason here."""
     from backend.mcp.catalogue import SHEETS, render_sheets
 
-    root = Path(__file__).resolve().parents[2]
-    files = [f for folder in ("app", "pypsa") for f in (root / "backend" / folder).rglob("*.py")]
+    root = REPO_ROOT
+    files = [f for folder in LAYOUT.read for f in (root / folder).rglob("*.py")]
     text = "\n".join(f.read_text(encoding="utf-8") for f in [*files, root / "docs" / "project-file.md"])
     used = set(re.findall(r"RAGNAROK_(?:[A-Z][A-Za-z]*[a-z][A-Za-z]*|PLANTS|P2X)\b", text))
     assert len(used) > 40

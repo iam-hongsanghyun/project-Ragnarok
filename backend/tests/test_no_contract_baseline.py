@@ -7,17 +7,17 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 import pytest
 
 from backend.app.core.hook_registry import module_hooks
+from backend.paths import BACKEND_DIR
 from backend.pypsa.chain import paths
 from backend.pypsa.results import run_pypsa
 from backend.tests.test_co2_only_baseline import SCENARIO, _run, compare, kept, model
 
-FIXTURE = Path(__file__).parent / "fixtures" / "no_contract_baseline.json"
+FIXTURE = BACKEND_DIR / "tests" / "fixtures" / "no_contract_baseline.json"
 ROLLING = {"rollingConfig": {"enabled": True, "horizonHours": 24, "overlapHours": 0}}
 
 

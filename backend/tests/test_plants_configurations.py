@@ -16,8 +16,8 @@ from backend.app.model.plants import configurations as cc
 from backend.app.model.plants import configurations_solve as cs
 from backend.pypsa.network import build_network
 
-from ._configurations_enumeration import OFF, Case, best
-from ._plants_fixtures import SCENARIO, add_plant, grid, stamps
+from backend.tests._configurations_enumeration import OFF, Case, best
+from backend.tests._plants_fixtures import SCENARIO, add_plant, grid, stamps
 
 QUIET = {"ccgt.min_up_time": 0, "ccgt.min_down_time": 0, "ccgt.vom": 0}
 SMALL = {"min": 20.0, "max": 60.0, "eta": 0.36}

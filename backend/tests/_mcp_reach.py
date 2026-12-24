@@ -22,7 +22,9 @@ import ast
 import re
 from pathlib import Path
 
-MCP_DIR = Path(__file__).resolve().parents[1] / "mcp"
+from backend.paths import BACKEND_DIR
+
+MCP_DIR = BACKEND_DIR / "mcp"
 
 Op = tuple[str, str]  # (METHOD, openapi path)
 

@@ -7,7 +7,6 @@ jest test proves the TypeScript equals it, so the two cannot drift apart silentl
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -17,8 +16,9 @@ from backend.app import main
 from backend.app.run.queue import submit
 from backend.app.core.session import model_store
 from backend.app.run.scenarios import presets as sp
+from backend.paths import BACKEND_DIR
 
-FIXTURE = Path(__file__).parent / "fixtures" / "scenario_parity.json"
+FIXTURE = BACKEND_DIR / "tests" / "fixtures" / "scenario_parity.json"
 CASES = json.loads(FIXTURE.read_text(encoding="utf-8"))["cases"]
 
 

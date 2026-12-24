@@ -20,7 +20,7 @@ from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.model import p2x as p2x_tools
 from backend.pypsa.results import run_pypsa
 
-from ._p2x_fixtures import H2_SPEC, SCENARIO, night_gas_network, with_chain
+from backend.tests._p2x_fixtures import H2_SPEC, SCENARIO, night_gas_network, with_chain
 
 
 @pytest.fixture()

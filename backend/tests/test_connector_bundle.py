@@ -14,7 +14,9 @@ from pathlib import Path
 
 import pytest
 
-_REPO = Path(__file__).resolve().parents[2]
+from backend.paths import REPO_ROOT
+
+_REPO = REPO_ROOT
 _MANIFEST = _REPO / "connector" / "manifest.json"
 _LAUNCHER = _REPO / "connector" / "server" / "index.js"
 _GENERATOR = _REPO / "scripts" / "connector_manifest.py"

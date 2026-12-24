@@ -23,7 +23,7 @@ from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.model import plants as plants_tools
 from backend.pypsa.results import run_pypsa
 
-from ._plants_fixtures import SCENARIO, add_plant, bundle, grid, series
+from backend.tests._plants_fixtures import SCENARIO, add_plant, bundle, grid, series
 
 RTOL, ATOL = 1e-6, 1e-5
 

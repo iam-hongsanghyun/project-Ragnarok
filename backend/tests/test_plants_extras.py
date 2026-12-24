@@ -25,7 +25,7 @@ from backend.app.model.plants import technologies as tech
 from backend.pypsa.network import build_network
 from backend.pypsa.network import time_units as tu
 
-from ._plants_fixtures import SCENARIO, add_plant, grid, stamps
+from backend.tests._plants_fixtures import SCENARIO, add_plant, grid, stamps
 
 RTOL = 1e-9
 P = tech.parameter_defaults()
@@ -346,7 +346,7 @@ def test_plant_results_report_the_start_tier_and_its_cost() -> None:
     from backend.app.model.plants import results as pr
     from backend.pypsa.results import run_pypsa
 
-    from ._plants_fixtures import bundle
+    from backend.tests._plants_fixtures import bundle
 
     for n_off, tier, per_mw in ((1, "hot", 60.0), (3, "warm", 120.0), (5, "cold", 200.0)):
         m, _ = _plant(_off_for(n_off), TIERS)
@@ -366,7 +366,7 @@ def test_plant_results_report_the_stand_by_cost_of_the_generator_route() -> None
     from backend.app.model.plants import results as pr
     from backend.pypsa.results import run_pypsa
 
-    from ._plants_fixtures import bundle
+    from backend.tests._plants_fixtures import bundle
 
     spec = {"h2Share": 0.0, "h2ShareUnit": "energy", "minLoadEfficiency": 0.52}
     m, _ = _plant([40.0, 40.0, 40.0], spec, "cofiring_simple")

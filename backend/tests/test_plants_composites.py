@@ -9,7 +9,7 @@ from backend.app.model.workbook import fragment_merge
 from backend.app.model.plants import catalog, registry
 from backend.app.model.plants.catalog import COMPOSITES_SHEET
 
-from ._plants_fixtures import grid
+from backend.tests._plants_fixtures import grid
 
 Model = dict[str, list[dict[str, Any]]]
 CHILD_SHEETS = ("generators", "links", "stores", "storage_units", "processes")
@@ -152,8 +152,8 @@ def test_p2x_plant_results_report_the_electrolyser_output_and_capacity_factor() 
     from backend.app.model.plants import results as plant_results
     from backend.pypsa.results import run_pypsa
 
-    from ._p2x_fixtures import SCENARIO
-    from ._plants_fixtures import stamps
+    from backend.tests._p2x_fixtures import SCENARIO
+    from backend.tests._plants_fixtures import stamps
 
     snaps = stamps(24)
     base: Model = {"buses": [{"name": "grid", "carrier": "AC"}], "carriers": [{"name": "AC"}, {"name": "gas", "co2_emissions": 0.2}],

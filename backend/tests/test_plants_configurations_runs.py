@@ -13,10 +13,10 @@ from backend.app.model.plants import configurations_solve as cs
 from backend.pypsa import day_ahead
 from backend.pypsa.results import run_pypsa
 
-from ._configurations_enumeration import OFF, Case, best
-from ._plants_fixtures import SCENARIO, series, stamps
-from .test_plants_configurations import ALL_FREE, LARGE, SMALL, solve
-from .test_plants_configurations import model_of as plain_model_of
+from backend.tests._configurations_enumeration import OFF, Case, best
+from backend.tests._plants_fixtures import SCENARIO, series, stamps
+from backend.tests.test_plants_configurations import ALL_FREE, LARGE, SMALL, solve
+from backend.tests.test_plants_configurations import model_of as plain_model_of
 
 LOAD = [50.0, 50.0, 180.0, 180.0, 50.0, 50.0, 180.0, 180.0]
 GAS, BACKSTOP = 25.0, 100.0
@@ -216,7 +216,7 @@ def test_a_link_changed_outside_the_plant_is_refused() -> None:
 def _results(model: dict[str, Any], res: dict[str, Any]) -> dict[str, Any]:
     from backend.app.model.plants import results
 
-    from ._plants_fixtures import bundle
+    from backend.tests._plants_fixtures import bundle
 
     return results.plant_results(bundle(model, res), plant_id="ccgt")["plants"][0]
 

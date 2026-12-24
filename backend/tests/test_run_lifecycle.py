@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
-from backend.app import main
+from backend.paths import BACKEND_DIR
 from backend.app.run.queue import queue as run_queue, routes as queue_routes, submit
 from backend.app.core.session.payloads import RunPayload
 
@@ -87,8 +87,7 @@ def test_rerun_forgets_the_previous_attempts_history_run(tmp_path: Path, monkeyp
 def test_examples_dir_is_the_checkouts_bundled_data_not_the_data_root() -> None:
     from backend.app.model.project_file import routes_examples as examples
 
-    repo_backend = Path(main.__file__).resolve().parents[1]
-    assert examples.EXAMPLES_DIR == repo_backend / "data" / "examples"
+    assert examples.EXAMPLES_DIR == BACKEND_DIR / "data" / "examples"
     assert examples.EXAMPLES_DIR.is_dir()
     assert any((d / "project.db").exists() for d in examples.EXAMPLES_DIR.iterdir() if d.is_dir())
 

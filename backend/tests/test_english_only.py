@@ -8,11 +8,12 @@ import re
 import subprocess
 import zipfile
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+from backend.paths import REPO_ROOT
+
+ROOT = REPO_ROOT
 KOREAN = re.compile("[\uac00-\ud7a3\u3131-\u318e]")
 EXEMPT = {"docs/user-manual.md"}
 

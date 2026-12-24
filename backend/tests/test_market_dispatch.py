@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 
 from backend.app.market.exchange import ExchangeError, run_part
 from backend.app.market.market_dispatch import run, solve_day
+from backend.paths import REPO_ROOT
 from backend.tests._market_dispatch_case import by, case, smp, step_of
 
-EXAMPLE = json.loads((Path(__file__).parents[2] / "docs/market-exchange/two_regions.json").read_text(encoding="utf-8"))
+EXAMPLE = json.loads((REPO_ROOT / "docs/market-exchange/two_regions.json").read_text(encoding="utf-8"))
 
 
 def example(rule: str) -> dict:

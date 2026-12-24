@@ -19,6 +19,7 @@ from fastapi import HTTPException, UploadFile
 from backend.app.core.session import model_store, session_store
 from backend.app.core.extensions import plugins
 from backend.app.core.extensions import routes_plugins as plugins_router
+from backend.paths import REPO_ROOT
 
 GOOD = "def transform(model, config):\n    return {'buses': [{'name': 'b'}]}\n"
 
@@ -363,7 +364,7 @@ def test_run_action_named_hook_contract(_plugins_dir) -> None:
 def test_install_example_dashboard_importer(_plugins_dir) -> None:
     # Install the example backend plugin and confirm it loads + its engine is
     # reachable (no model workbook → CLEAN domain error, not an ImportError).
-    zip_path = Path(__file__).resolve().parents[2] / "example_plugins" / "zips" / "dashboard-importer.zip"
+    zip_path = REPO_ROOT / "example_plugins" / "zips" / "dashboard-importer.zip"
     if not zip_path.exists():
         pytest.skip("example dashboard-importer.zip not built")
 
@@ -413,7 +414,7 @@ def test_dashboard_lib_loads_under_plugin_alias_not_bare_name(_plugins_dir) -> N
     assert redist_mod.region_mod.__name__ == f"{engine._LIB_ALIAS}.region"
 
 
-_EXAMPLES = Path(__file__).resolve().parents[2] / "example_plugins"
+_EXAMPLES = REPO_ROOT / "example_plugins"
 
 
 def _install_example(zip_name: str) -> dict:

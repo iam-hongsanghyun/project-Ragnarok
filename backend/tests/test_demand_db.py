@@ -22,8 +22,9 @@ import pytest
 from backend.app.model.importers.demand_store import catalogue, parsers, refresh, store
 from backend.app.model.importers.databases import demand_db as importer
 from backend.app.model.importers.protocol import ConvertOptions
+from backend.paths import BACKEND_DIR
 
-FIX = Path(__file__).parent / "fixtures" / "demand_db"
+FIX = BACKEND_DIR / "tests" / "fixtures" / "demand_db"
 OPSD_URL = "https://example.test/opsd.csv"
 
 

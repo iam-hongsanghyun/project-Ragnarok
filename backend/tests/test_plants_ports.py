@@ -9,7 +9,7 @@ import pytest
 from backend.app.model.plants import catalog
 from backend.app.model.plants.registry import PlantError
 
-from ._plants_fixtures import grid
+from backend.tests._plants_fixtures import grid
 
 Model = dict[str, list[dict[str, Any]]]
 

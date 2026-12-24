@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
@@ -12,8 +11,9 @@ from backend.app.core.settings import run_settings as rs
 from backend.app.run.options import reference as ref
 from backend.app.run.scenarios import presets as sp
 from backend.mcp.tools.results import results as results_tools
+from backend.paths import REPO_ROOT
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = REPO_ROOT
 SRC = ROOT / "frontend" / "Ragnarok_default" / "src"
 needs_frontend = pytest.mark.skipif(not SRC.is_dir(), reason="frontend sources not in this checkout")
 
@@ -163,11 +163,10 @@ def test_a_wrong_row_or_block_is_refused_with_the_valid_input(values: dict, reas
 
 def test_the_defaults_an_agent_reads_are_those_of_the_app() -> None:
     """get_run_settings states a default per setting; it must be the one the screen starts with."""
-    from pathlib import Path
 
     from backend.app.core.settings import run_settings
 
-    root = Path(__file__).resolve().parents[2]
+    root = REPO_ROOT
     app = json.loads((root / "frontend/Ragnarok_default/src/config/app_config.json").read_text(encoding="utf-8"))["settings"]["defaults"]
     pairs = {"loadShedding": "enableLoadShedding", "loadSheddingCost": "loadSheddingCost", "objectiveAutoScale": "objectiveAutoScale", "discountRate": "discountRate"}
     assert {s: run_settings.BY_KEY[s].default for s in pairs} == {s: app[a] for s, a in pairs.items()}

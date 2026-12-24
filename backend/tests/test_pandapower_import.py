@@ -1,16 +1,16 @@
 """P42: pandapower import through the isolated .venv-pandapower subprocess."""
 from __future__ import annotations
 
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
+from backend.paths import BACKEND_DIR
 from backend.pypsa.network import pypsa_io
 
 client = TestClient(app)
-FIXTURE = Path(__file__).parent / "fixtures" / "pandapower_example_simple.json"  # pandapower.networks.example_simple()
+FIXTURE = BACKEND_DIR / "tests" / "fixtures" / "pandapower_example_simple.json"  # pandapower.networks.example_simple()
 
 needs_env = pytest.mark.skipif(
     pypsa_io.pandapower_python() is None,

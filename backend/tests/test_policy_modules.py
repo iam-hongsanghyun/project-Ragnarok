@@ -14,13 +14,14 @@ import pandas as pd
 import pytest
 
 from backend.app.modules import annual_budgets as ab
+from backend.paths import BACKEND_DIR
 from backend.pypsa import emission_charges as cp
 from backend.app.model.model_check.checks import check_model
 from backend.pypsa.network import build_network, build_stored_network
 from backend.pypsa.network import cost_basis as cb
 from backend.pypsa.results import run_pypsa
 
-FIX = Path(__file__).parent / "fixtures" / "legacy_carbon" / "old_objectives.json"
+FIX = BACKEND_DIR / "tests" / "fixtures" / "legacy_carbon" / "old_objectives.json"
 OLD = json.loads(FIX.read_text())["cases"]
 
 

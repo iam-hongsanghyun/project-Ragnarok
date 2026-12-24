@@ -8,7 +8,7 @@ import pytest
 from backend.app.model.plants import catalog
 from backend.app.model.plants.registry import registry_map
 
-from ._plants_fixtures import add_plant, grid
+from backend.tests._plants_fixtures import add_plant, grid
 
 GT = {"name": "1 GT", "minMw": 20, "maxMw": 60, "efficiency": 0.36}
 CC = {"name": "1 GT + ST", "minMw": 80, "maxMw": 200, "heatRateGjPerMwh": 6.5, "minLoadHeatRateGjPerMwh": 7.2}

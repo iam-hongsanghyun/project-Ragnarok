@@ -1,7 +1,7 @@
 """The import graph between backend units, read from the source text (nothing is imported or run).
 
-A unit is ``backend/app/<area>/<module>`` or ``backend/pypsa/<part>``; a file standing directly in one of those folders is a unit
-of its own. Imports inside functions count; imports for type checking only do not, since they never run.
+A unit is ``<group>/<feature>`` or one part of the engine, as :mod:`backend.tests._layout` says; a file standing directly in a group
+or in the engine is a unit of its own. Imports inside functions count; imports for type checking only do not, since they never run.
 """
 from __future__ import annotations
 
@@ -9,19 +9,13 @@ import ast
 from collections import defaultdict
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from backend.paths import REPO_ROOT
+from backend.tests._layout import LAYOUT, Layout
 
 
 def _parts(path: Path, root: Path) -> tuple[str, ...]:
     parts = path.relative_to(root).with_suffix('').parts
     return parts[:-1] if parts[-1] == '__init__' else parts
-
-
-def unit_of(module: tuple[str, ...]) -> str:
-    """``('backend', 'app', 'run', 'chain', 'stages')`` -> ``run/chain``; ``('backend', 'pypsa', 'rolling')`` -> ``pypsa/rolling``."""
-    if module[1] == 'pypsa':
-        return '/'.join(module[1:3])
-    return '/'.join(module[2:4]) or 'app'
 
 
 def _runtime_nodes(tree: ast.AST):
@@ -36,9 +30,10 @@ def _runtime_nodes(tree: ast.AST):
             todo.extend(ast.iter_child_nodes(node))
 
 
-def read(root: Path = ROOT) -> tuple[dict[tuple[str, str], set[str]], set[str]]:
+def read(root: Path = REPO_ROOT, layout: Layout = LAYOUT) -> tuple[dict[tuple[str, str], set[str]], set[str]]:
     """Read the imports: ``{(importing unit, imported unit): places}`` and the private names one unit takes from another."""
-    files = {_parts(p, root): p for top in ('app', 'pypsa') for p in (root / 'backend' / top).rglob('*.py')}
+    files = {_parts(p, root): p for folder in layout.read for p in (root / folder).rglob('*.py')}
+    unit_of = layout.unit_of
     edges: dict[tuple[str, str], set[str]] = defaultdict(set)
     private: set[str] = set()
     for module, path in files.items():
@@ -47,7 +42,7 @@ def read(root: Path = ROOT) -> tuple[dict[tuple[str, str], set[str]], set[str]]:
         nodes = list(_runtime_nodes(ast.parse(path.read_text(encoding='utf-8'))))
 
         def note(target: tuple[str, ...], line: int) -> bool:
-            if target[:2] not in {('backend', 'app'), ('backend', 'pypsa')} or unit_of(target) == source:
+            if layout.below_top(target) is None or unit_of(target) == source:
                 return False
             edges[(source, unit_of(target))].add(f'{"/".join(module)}:{line}')
             return True

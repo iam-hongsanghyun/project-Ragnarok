@@ -18,7 +18,7 @@ from backend.app.model.plants import technologies as tech
 from backend.app.model.plants import cofiring as cf
 from backend.pypsa.results import run_pypsa
 
-from ._plants_fixtures import SCENARIO, add_plant, bundle, grid, series, with_h2_window
+from backend.tests._plants_fixtures import SCENARIO, add_plant, bundle, grid, series, with_h2_window
 
 RTOL = 1e-9
 ATOL = 1e-7

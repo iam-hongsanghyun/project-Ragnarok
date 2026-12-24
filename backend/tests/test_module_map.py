@@ -1,9 +1,10 @@
 """Every file sits where ``docs/module-map.md`` says (stage M5).
 
 The map is the one source: the groups, the features, the files that are allowed to stand outside a feature and the imports
-between groups are read from its section 1. To add a feature, add it there first; this file needs no edit.
+between groups are read from its section 1. To add a feature, add it there first; this file needs no edit. The folders that hold the
+groups are read from :data:`backend.tests._layout.LAYOUT`.
 
-Checked, for ``backend/app``, ``backend/mcp/tools`` and ``frontend/Ragnarok_default/src/features``:
+Checked, for the server, the MCP tools and the screen:
 
 * each file on disk is in ``<group>/<feature>`` of the map, so a feature has the same name on the three sides;
 * the map names nothing that is gone (features, exceptions, allowed imports);
@@ -15,17 +16,20 @@ from __future__ import annotations
 import ast
 import re
 from functools import lru_cache
-from pathlib import Path
 from typing import Iterator, NamedTuple
 
 import pytest
 
 from backend.paths import REPO_ROOT
+from backend.tests._layout import LAYOUT
 
 MAP_NAME = "docs/module-map.md"
-APP = "backend/app"
-TOOLS = "backend/mcp/tools"
-SCREEN = "frontend/Ragnarok_default/src/features"
+MAIN = "backend/app/main.py"
+APP = LAYOUT.top
+TOOLS = LAYOUT.tools
+SCREEN = LAYOUT.screen
+#: The folders that are read for each of the three; the groups are named from APP, TOOLS and SCREEN on.
+FOLDERS = {APP: LAYOUT.folders, TOOLS: (TOOLS,), SCREEN: LAYOUT.screen_folders}
 APP_TSX = "frontend/Ragnarok_default/src/App.tsx"
 
 #: Methods of a FastAPI app or router that add an address.
@@ -38,7 +42,7 @@ ROUTE_CALLS = {
 class ModuleMap(NamedTuple):
     """Section 1 of the map, as data."""
 
-    top_files: frozenset[str]  # files allowed directly in backend/app
+    top_files: frozenset[str]  # files allowed directly in APP
     features: dict[str, tuple[str, ...]]  # group -> its features
     screen_groups: dict[str, tuple[str, ...]]  # screen group without feature folders -> its inner folders
     exceptions: dict[str, str]  # path from the repository root -> the feature (or group) it belongs to
@@ -66,7 +70,7 @@ def _names(cell: str) -> tuple[str, ...]:
 @lru_cache(maxsize=1)
 def module_map() -> ModuleMap:
     text = (REPO_ROOT / MAP_NAME).read_text(encoding="utf-8")
-    tree = re.search(r"```\nbackend/app/\n(.*?)```", _section(text, "Backend"), re.S)
+    tree = re.search(rf"```\n{APP}/\n(.*?)```", _section(text, "Backend"), re.S)
     assert tree, f"{MAP_NAME}: the tree under '### Backend' is gone"
     top_files: set[str] = set()
     features: dict[str, list[str]] = {}
@@ -90,9 +94,9 @@ def module_map() -> ModuleMap:
     )
 
 
-def _files(root: str) -> Iterator[str]:
-    """Files on disk under ``root`` as paths from the repository root, new and not yet committed ones included."""
-    for path in sorted((REPO_ROOT / root).rglob("*")):
+def _files(*folders: str) -> Iterator[str]:
+    """Files on disk in the folders as paths from the repository root, new and not yet committed ones included."""
+    for path in sorted(p for folder in folders for p in (REPO_ROOT / folder).rglob("*")):
         if path.is_file() and "__pycache__" not in path.parts and path.name != ".DS_Store":
             yield path.relative_to(REPO_ROOT).as_posix()
 
@@ -155,7 +159,7 @@ def misplaced(path: str) -> str | None:
 
 @pytest.mark.parametrize("root", [APP, TOOLS, SCREEN])
 def test_every_file_is_in_the_map(root: str) -> None:
-    files = list(_files(root))
+    files = list(_files(*FOLDERS[root]))
     assert files, f"{root} is empty: the guard would check nothing"
     wrong = [message for message in map(misplaced, files) if message]
     assert not wrong, "\n" + "\n".join(wrong)
@@ -209,16 +213,18 @@ def _imports(path: str) -> Iterator[str]:
 
 def test_one_group_imports_another_only_by_a_row_of_the_map() -> None:
     allowed, used, wrong = module_map().imports, set(), set()
-    for path in _files(APP):
-        parts = path.split("/")[2:]
-        if not path.endswith(".py") or len(parts) < 3:
+    for path in _files(*FOLDERS[APP]):
+        names = tuple(path.split("/"))
+        parts = LAYOUT.below_top(names) or ()
+        if not path.endswith(".py") or len(parts) < 3 or LAYOUT.in_engine(names):
             continue
         for name in _imports(path):
-            target = name.split(".")
-            if target[:2] != ["backend", "app"] or len(target) < 4 or target[2] in (parts[0], "core"):
+            module = tuple(name.split("."))
+            target = LAYOUT.below_top(module) or ()
+            if LAYOUT.in_engine(module) or len(target) < 2 or target[0] in (parts[0], LAYOUT.shared):
                 continue
-            source, goal = "/".join(parts[:2]), "/".join(target[2:4])
-            rows = {(a, b) for a, b in allowed if a in (source, parts[0]) and b in (goal, target[2])}
+            source, goal = "/".join(parts[:2]), "/".join(target[:2])
+            rows = {(a, b) for a, b in allowed if a in (source, parts[0]) and b in (goal, target[0])}
             used |= rows
             if not rows:
                 wrong.add(f"{path} imports {goal}: move the shared code, or add the row {source} -> {goal} with its reason")
@@ -226,9 +232,9 @@ def test_one_group_imports_another_only_by_a_row_of_the_map() -> None:
     assert not set(allowed) - used, f"{MAP_NAME}, 'Imports between groups': nothing uses {sorted(set(allowed) - used)}"
 
 
-def test_mcp_never_imports_the_backend_app() -> None:
+def test_mcp_never_imports_the_server() -> None:
     wrong = [f"{path} imports {name}" for path in _files("backend/mcp") if path.endswith(".py")
-             for name in _imports(path) if f"{name}.".startswith("backend.app.")]
+             for name in _imports(path) if LAYOUT.below_top(tuple(name.split("."))) is not None]
     assert not wrong, f"the MCP server is installed without the backend and talks to it over HTTP: {wrong}"
 
 
@@ -251,8 +257,8 @@ def _route_definitions(source: str) -> list[str]:
 
 
 def test_main_defines_no_route() -> None:
-    found = _route_definitions((REPO_ROOT / APP / "main.py").read_text(encoding="utf-8"))
-    assert not found, f"{APP}/main.py only lists routers. Put the route in {APP}/<group>/<feature>/routes.py: {found}"
+    found = _route_definitions((REPO_ROOT / MAIN).read_text(encoding="utf-8"))
+    assert not found, f"{MAIN} only lists routers. Put the route in {APP}/<group>/<feature>/routes.py: {found}"
     assert _route_definitions("@app.get('/api/x')\ndef x(): ...\n") and _route_definitions("router = APIRouter()")
 
 

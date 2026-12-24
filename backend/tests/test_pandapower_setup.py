@@ -7,7 +7,9 @@ The real build code path (build_now, the lock file, the stamp, the log) still ru
 from __future__ import annotations
 
 import os
+import shlex
 import subprocess
+import sys
 import threading
 import time
 import asyncio
@@ -23,9 +25,10 @@ from backend.app.main import app
 from backend.mcp import server  # noqa: F401  (registers the tools)
 from backend.mcp.client import Config, RagnarokClient, RagnarokSettingUp
 from backend.mcp.tools.model import pypsa_io as pypsa_io_tools
+from backend.paths import BACKEND_DIR, REPO_ROOT
 from backend.pypsa.network import pandapower_env, pypsa_io
 
-FIXTURE = Path(__file__).parent / "fixtures" / "pandapower_example_simple.json"
+FIXTURE = BACKEND_DIR / "tests" / "fixtures" / "pandapower_example_simple.json"
 
 
 class FakeTools:
@@ -386,3 +389,13 @@ class _null_log:
 
     def flush(self) -> None:
         return None
+
+
+def test_the_setup_script_runs_the_file_without_the_pypsa_stack() -> None:
+    """The script starts the file by path with any Python: neither the engine package nor what it needs may be imported."""
+    lines = (BACKEND_DIR / "scripts" / "setup_pandapower_env.sh").read_text(encoding="utf-8").replace("\\\n", " ").splitlines()
+    words = shlex.split(next(line for line in lines if line.startswith("exec ")).replace("$ROOT", REPO_ROOT.as_posix()))
+    assert words[:3] == ["exec", "$PY", "-c"]
+    env = os.environ | {"RAGNAROK_PANDAPOWER_PYTHON": "not-there"}  # nothing is built
+    out = subprocess.run([sys.executable, "-S", *words[2:]], env=env, capture_output=True, text=True, check=False)  # -S: no installed package
+    assert out.returncode == 0 and "nothing to build" in out.stdout, out.stderr

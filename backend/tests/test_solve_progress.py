@@ -12,9 +12,10 @@ from pathlib import Path
 import pytest
 
 from backend.app.run.progress import solve_progress
+from backend.paths import BACKEND_DIR
 from backend.pypsa.results import run_pypsa
 
-LOGS = Path(__file__).parent / "fixtures" / "highs_logs"
+LOGS = BACKEND_DIR / "tests" / "fixtures" / "highs_logs"
 
 
 def _log(name: str) -> str:

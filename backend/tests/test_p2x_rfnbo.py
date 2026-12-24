@@ -18,7 +18,7 @@ from backend.app.run.options.reference import documented_paths
 from backend.app.model.p2x import rfnbo as rf
 from backend.pypsa.results import run_pypsa
 
-from ._p2x_fixtures import H2_SPEC, SCENARIO, night_gas_network, series, with_chain
+from backend.tests._p2x_fixtures import H2_SPEC, SCENARIO, night_gas_network, series, with_chain
 
 HOURLY = {"rfnboConfig": {"enabled": True, "temporal": "hourly"}}
 MONTHLY = {"rfnboConfig": {"enabled": True, "temporal": "monthly"}}

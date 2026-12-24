@@ -11,7 +11,7 @@ from backend.app.model.p2x import rfnbo as rf
 from backend.pypsa.network.cost_basis import horizon_years
 from backend.pypsa.results import run_pypsa
 
-from ._p2x_fixtures import H2_SPEC, SCENARIO, night_gas_network, series, with_chain
+from backend.tests._p2x_fixtures import H2_SPEC, SCENARIO, night_gas_network, series, with_chain
 
 ALL = {"chainId": "x", "products": ["H2", "NH3", "MeOH", "eFuel"],
        "storage": {"type": "tank", "compressor": True},

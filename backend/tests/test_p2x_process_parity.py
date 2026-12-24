@@ -23,7 +23,7 @@ from backend.app.model.p2x import chains
 from backend.app.model.p2x import results as pr
 from backend.pypsa.results import run_pypsa
 
-from ._p2x_fixtures import SCENARIO, night_gas_network, with_chain
+from backend.tests._p2x_fixtures import SCENARIO, night_gas_network, with_chain
 
 RTOL = 1e-9
 ATOL = 1e-7

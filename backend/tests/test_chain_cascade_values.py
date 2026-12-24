@@ -17,8 +17,8 @@ from backend.pypsa.chain import paths
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
 
-from ._plants_fixtures import SCENARIO, add_plant, grid, series
-from .test_chain_stages import _mt, _plan
+from backend.tests._plants_fixtures import SCENARIO, add_plant, grid, series
+from backend.tests.test_chain_stages import _mt, _plan
 
 RUN = {"snapshotCount": 48, "enableLoadShedding": False}
 CASCADE = {"stepHours": 1, "cascadePlans": "on"}

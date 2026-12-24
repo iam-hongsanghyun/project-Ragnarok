@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -24,9 +23,10 @@ from backend.app.core.upstream.http import AsyncClientWrapper, UpstreamNotFound
 from backend.app.model.importers.protocol import ConvertOptions
 from backend.app.model.importers.registry import available_sources, get_database
 from backend.app.model.importers.starter_packs import load_recipe
+from backend.paths import BACKEND_DIR
 from backend.pypsa.network import build_network, validate_model
 
-FIXTURES = Path(__file__).parent / "fixtures"
+FIXTURES = BACKEND_DIR / "tests" / "fixtures"
 RAW = "https://raw.githubusercontent.com/agm-center/"
 REGION = SimpleNamespace(country_iso="KOR", country_name="South Korea")
 ONE_DAY = {"profile_start": "2024-01-01", "profile_days": 1}

@@ -3,15 +3,15 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any
 
 import pypsa
 import pytest
 
 from backend.app.market.exchange import check, definitions
+from backend.paths import REPO_ROOT
 
-DOCS = Path(__file__).resolve().parents[2] / "docs"
+DOCS = REPO_ROOT / "docs"
 TABLES = definitions()
 EXAMPLE = json.loads((DOCS / "market-exchange/two_regions.json").read_text(encoding="utf-8"))
 SHEETS, ANSWERS = EXAMPLE["sheets"], EXAMPLE["answers"]

@@ -9,7 +9,7 @@ from backend.app.model.p2x import results as pr
 from backend.pypsa.results import run_pypsa
 from pypsa.costs import annuity as annuity_factor
 
-from ._p2x_fixtures import H2_SPEC, SCENARIO, night_gas_network, stamps, with_chain
+from backend.tests._p2x_fixtures import H2_SPEC, SCENARIO, night_gas_network, stamps, with_chain
 
 R = 0.05
 

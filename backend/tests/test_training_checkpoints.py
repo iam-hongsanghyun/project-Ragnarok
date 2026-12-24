@@ -28,10 +28,11 @@ from pathlib import Path
 import pytest
 
 from backend.app.core.session import sqlite_store
+from backend.paths import BACKEND_DIR
 from backend.pypsa import emission_charges
 from backend.pypsa.network import build_network
 
-EXAMPLES = Path(__file__).resolve().parent.parent / "data" / "examples"
+EXAMPLES = BACKEND_DIR / "data" / "examples"
 SCENARIO = {"carbonPrice": 0.0, "discountRate": 0.0}
 OPTIONS = {"enableLoadShedding": False, "currencySymbol": "$"}
 

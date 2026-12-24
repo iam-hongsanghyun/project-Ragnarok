@@ -12,7 +12,7 @@ from backend.app.model.plants import technologies as tech
 from backend.pypsa.network import build_network
 from backend.pypsa.results import run_pypsa
 
-from ._plants_fixtures import SCENARIO, add_plant, bundle, grid, series
+from backend.tests._plants_fixtures import SCENARIO, add_plant, bundle, grid, series
 
 P = tech.parameter_defaults()
 

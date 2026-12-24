@@ -13,14 +13,15 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import sys
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
 import pytest
 
-_PLUGIN = Path(__file__).resolve().parents[2] / "example_plugins" / "dashboard-importer"
+from backend.paths import REPO_ROOT
+
+_PLUGIN = REPO_ROOT / "example_plugins" / "dashboard-importer"
 _LIB = _PLUGIN / "dashboard_lib"
 _PKG = "dashboard_lib_adjust_test"  # unique alias — don't collide with other tests
 

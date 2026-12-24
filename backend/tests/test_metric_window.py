@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,8 +12,9 @@ from fastapi.testclient import TestClient
 
 from backend.app.run.store import run_store
 from backend.app.results.assets.time_window import window_metric_rows
+from backend.paths import BACKEND_DIR
 
-FIXTURES = Path(__file__).parent / "fixtures"
+FIXTURES = BACKEND_DIR / "tests" / "fixtures"
 WINDOWS = json.loads((FIXTURES / "metric_window_parity.json").read_text(encoding="utf-8"))
 RUN = json.loads((FIXTURES / "pivot_parity.json").read_text(encoding="utf-8"))
 

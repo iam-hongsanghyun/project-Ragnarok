@@ -11,16 +11,16 @@ from __future__ import annotations
 
 import json
 import math
-from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
 
 from backend.app.modules import demand_response as dr
+from backend.paths import BACKEND_DIR
 from backend.pypsa.network import build_network
 
-STORED = Path(__file__).resolve().parent / "fixtures" / "demand_response_baseline.json"
+STORED = BACKEND_DIR / "tests" / "fixtures" / "demand_response_baseline.json"
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 SHIFT = {"enabled": True, "shiftFraction": 0.3, "maxShiftHours": 3.0}
 ELASTIC = {"elasticEnabled": True, "elasticFraction": 0.4, "wtpMax": 200.0}

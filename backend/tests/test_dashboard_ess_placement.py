@@ -11,13 +11,14 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import sys
-from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import pytest
 
-_PLUGIN = Path(__file__).resolve().parents[2] / "example_plugins" / "dashboard-importer"
+from backend.paths import REPO_ROOT
+
+_PLUGIN = REPO_ROOT / "example_plugins" / "dashboard-importer"
 _LIB = _PLUGIN / "dashboard_lib"
 _PKG = "dashboard_lib_ess_placement_test"  # unique alias — no cross-test collisions
 

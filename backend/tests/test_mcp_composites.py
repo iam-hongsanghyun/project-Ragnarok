@@ -16,7 +16,7 @@ from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.model import plants as plants_tools
 
-from ._plants_fixtures import grid
+from backend.tests._plants_fixtures import grid
 
 SID = "composites-mcp"
 NEW_TOOLS = {

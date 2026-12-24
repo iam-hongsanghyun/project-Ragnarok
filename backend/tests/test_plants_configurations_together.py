@@ -10,10 +10,10 @@ from numpy.testing import assert_allclose
 from backend.app.run.chain import definition
 from backend.app.run.store import run_store
 
-from ._plants_fixtures import add_plant, grid, series, stamps
-from .test_chain_run import _work, store  # noqa: F401  (store is a fixture)
-from .test_plants_configurations import solve, spec_of
-from .test_plants_configurations_runs import GAS, case_of, model_of, on, paid, run
+from backend.tests._plants_fixtures import add_plant, grid, series, stamps
+from backend.tests.test_chain_run import _work, store  # noqa: F401  (store is a fixture)
+from backend.tests.test_plants_configurations import solve, spec_of
+from backend.tests.test_plants_configurations_runs import GAS, case_of, model_of, on, paid, run
 
 
 def test_maintenance_takes_the_best_hours_as_if_they_were_stated() -> None:

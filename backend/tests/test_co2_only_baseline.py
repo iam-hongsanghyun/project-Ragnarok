@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -15,10 +14,11 @@ import pandas as pd
 import pytest
 
 from backend.app.core.hook_registry import module_hooks
+from backend.paths import BACKEND_DIR
 from backend.pypsa.chain import paths
 from backend.pypsa.results import run_pypsa
 
-FIXTURE = Path(__file__).parent / "fixtures" / "co2_only_baseline.json"
+FIXTURE = BACKEND_DIR / "tests" / "fixtures" / "co2_only_baseline.json"
 RTOL, ATOL = 1e-7, 1e-6
 KEPT = (
     "costBreakdown", "emissionsBreakdown", "co2Shadow", "appliedConstraints", "generatorEconomics", "meritOrder", "annualBudgets", "summary",

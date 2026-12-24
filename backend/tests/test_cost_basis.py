@@ -25,10 +25,11 @@ from fastapi import HTTPException
 from pypsa.costs import annuity
 
 from backend.app.core.session import sqlite_store
+from backend.paths import BACKEND_DIR
 from backend.pypsa.network import build_components, build_network, build_stored_network
 from backend.pypsa.network import cost_basis as cb
 
-HERE = Path(__file__).resolve().parent
+HERE = BACKEND_DIR / "tests"
 LEGACY = HERE / "fixtures" / "legacy_cost_basis"
 EXAMPLES = HERE.parent / "data" / "examples"
 OPTIONS = {"enableLoadShedding": False, "currencySymbol": "$"}

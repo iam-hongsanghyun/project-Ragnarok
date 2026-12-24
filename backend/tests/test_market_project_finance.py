@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import copy
 import json
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -22,8 +21,9 @@ from backend.app.market.project_finance.cashflow import (
     yearly_cost,
 )
 from backend.app.market.project_finance.inputs import Case, contracts_of, rows_of
+from backend.paths import REPO_ROOT
 
-EXAMPLE = json.loads((Path(__file__).resolve().parents[2] / "docs/market-exchange/two_regions.json").read_text(encoding="utf-8"))
+EXAMPLE = json.loads((REPO_ROOT / "docs/market-exchange/two_regions.json").read_text(encoding="utf-8"))
 
 
 def annuity(rate: float, years: int) -> float:

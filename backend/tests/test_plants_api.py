@@ -24,7 +24,7 @@ from backend.pypsa.network.pypsa_io import export_network_bytes, network_from_cs
 from backend.pypsa.network.serialize import network_to_model
 from backend.pypsa.results import run_pypsa
 
-from ._plants_fixtures import SCENARIO, add_plant, grid, with_h2_window
+from backend.tests._plants_fixtures import SCENARIO, add_plant, grid, with_h2_window
 
 SID = "plants-t"
 

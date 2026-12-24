@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
-BACKEND = Path(__file__).resolve().parents[1]
+from backend.paths import REPO_ROOT
+from backend.tests._layout import LAYOUT
 
 
 def test_no_read_text_without_an_encoding() -> None:
     """``read_text()`` alone uses the machine's code page: the Data tab failed to open on Windows."""
-    bad = [f"{p.relative_to(BACKEND)}:{i}"
-           for part in ("app", "mcp", "pypsa") for p in (BACKEND / part).rglob("*.py")
+    bad = [f"{p.relative_to(REPO_ROOT)}:{i}"
+           for part in (*LAYOUT.read, "backend/mcp") for p in (REPO_ROOT / part).rglob("*.py")
            for i, line in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if re.search(r"\.read_text\(\)", line)]
     assert not bad, bad

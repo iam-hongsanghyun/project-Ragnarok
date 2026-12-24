@@ -5,13 +5,13 @@ is refused, and a case that is gone must be deleted from its list. Never add a l
 """
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
+from backend.paths import BACKEND_DIR
 from backend.tests import _import_graph as graph
+from backend.tests._layout import LAYOUT
 
-FIXTURES = Path(__file__).parent / 'fixtures'
+FIXTURES = BACKEND_DIR / 'tests' / 'fixtures'
 
 
 def _listed(name: str) -> set[str]:
@@ -49,7 +49,27 @@ def test_the_reader_sees_imports_in_functions_and_private_names(tmp_path):
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / path).write_text(text, encoding='utf-8')
     (tmp_path / 'backend/app/a/two/__init__.py').write_text('', encoding='utf-8')
-    edges, private = graph.read(tmp_path)
+    today = LAYOUT._replace(top='backend/app', folders=('backend/app',), engine='backend/pypsa')
+    edges, private = graph.read(tmp_path, today)
     assert graph.cycles(edges) == [{'a/one', 'a/two'}]
     assert graph.cycle_edges(edges) == {'a/one -> a/two', 'a/two -> a/one'}
     assert private == {'a/one <- app.a.two.code._hidden', 'a/two <- app.b.three.code._own'}
+
+
+def test_the_reader_follows_the_list_of_folders(tmp_path):
+    for path, text in {
+        'backend/app/session/store.py': 'from backend.storage.plants import cost\n',
+        'backend/storage/plants/cost.py': 'from ...run.engine.results.read import value\nfrom ...run.queue import queue\n',
+        'backend/run/engine/results/read.py': 'from backend.app.session import store\nfrom ..rolling import _step\n',
+        'backend/run/engine/rolling.py': 'from backend.mcp import server\n',
+        'backend/run/queue/queue.py': 'from backend.elsewhere import x\n',
+    }.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text, encoding='utf-8')
+    parts = LAYOUT._replace(top='backend', folders=('backend/app', 'backend/storage', 'backend/run'), engine='backend/run/engine')
+    assert parts.read == parts.folders  # the engine is inside a part: read once
+    edges, private = graph.read(tmp_path, parts)
+    assert set(edges) == {('app/session', 'storage/plants'), ('storage/plants', 'run/engine/results'), ('storage/plants', 'run/queue'),
+                          ('run/engine/results', 'app/session'), ('run/engine/results', 'run/engine/rolling')}
+    assert graph.cycles(edges) == [{'app/session', 'storage/plants', 'run/engine/results'}]
+    assert private == {'run/engine/results <- run.engine.rolling._step'}

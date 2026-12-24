@@ -38,6 +38,7 @@ from backend.app.market.market_clock.settings import (
 from backend.app.market.market_clock.store import RunStore
 from backend.app.market.market_game.day import from_opening
 from backend.app.market.market_ledger.routes import read_statement
+from backend.paths import BACKEND_DIR
 from backend.tests._market_example import actors, dispatch, sheets
 
 ANY = [c for n in range(1, 5) for c in combinations(STAGES, n)]
@@ -89,7 +90,7 @@ def _own_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize("rule", ["uniform", "zonal"])
 def test_a_project_without_the_setting_runs_as_before_there_were_switches(rule: str) -> None:
     """The fixture was written by the code before the stages could be switched."""
-    want = json.loads((Path(__file__).parent / "fixtures/market_all_stages.json").read_text(encoding="utf-8"))[rule]
+    want = json.loads((BACKEND_DIR / "tests" / "fixtures/market_all_stages.json").read_text(encoding="utf-8"))[rule]
     for more in ({}, {"stages": _ways(STAGES)}, {"stages": {"ST": "simulate"}}):
         settings = clean({**BASE, "days": "all", "seed": 7, "actors": "table", **more})
         sim, got = Simulation(sheets(rule), settings, Parts(actors, dispatch, market_ledger.run), f"stand_{rule}"), []

@@ -25,8 +25,9 @@ from fastapi.routing import iter_route_contexts
 
 from backend.app.main import app
 from backend.mcp.server import mcp
+from backend.paths import BACKEND_DIR
 
-STORED = Path(__file__).resolve().parent / "fixtures" / "route_list.json"
+STORED = BACKEND_DIR / "tests" / "fixtures" / "route_list.json"
 
 
 def route_list() -> list[str]:

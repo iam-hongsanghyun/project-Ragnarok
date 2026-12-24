@@ -10,15 +10,15 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 
 import pytest
 
 from backend.app.run.options import reference as ref
 from backend.app import main as _app  # noqa: F401 - importing the app imports every router, which registers its options
 from backend.app.run.scenarios import presets as sp
+from backend.paths import REPO_ROOT
 
-SRC = Path(__file__).resolve().parents[2] / "frontend" / "Ragnarok_default" / "src"
+SRC = REPO_ROOT / "frontend" / "Ragnarok_default" / "src"
 
 pytestmark = pytest.mark.skipif(not SRC.is_dir(), reason="frontend sources not in this checkout")
 
