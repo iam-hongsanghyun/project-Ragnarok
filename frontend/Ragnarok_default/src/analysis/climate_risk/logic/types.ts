@@ -9,8 +9,6 @@
 
 import type { FreqCurve } from 'app/charts/options';
 
-export type { FreqCurve } from 'app/charts/options';
-
 export type AssetKind = 'generator' | 'storage';
 
 export interface Asset {

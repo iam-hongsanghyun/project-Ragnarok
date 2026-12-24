@@ -11,7 +11,7 @@
  */
 import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
-import type { WorkbookFragment } from 'tools/data/api/databases';
+import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 
 const BASE = `${API_BASE}/api/screening`;
 

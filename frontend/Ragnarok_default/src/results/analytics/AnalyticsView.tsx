@@ -24,7 +24,7 @@ import {
   TimeSeriesSeries,
   WorkbookModel,
 } from 'app/types';
-import { ModelIssue } from 'model/check/useModelIssues';
+import { ModelIssue } from 'app/validation/issue';
 import { ValidationPane } from 'model/check/ValidationPane';
 import { AnalyticsPane, EmptyAnalytics } from './dashboard/AnalyticsPane';
 import { ComparisonPane } from './comparison/ComparisonPane';

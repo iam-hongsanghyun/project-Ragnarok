@@ -6,11 +6,9 @@
  */
 import { API_BASE } from 'app/constants';
 import type { WorkbookModel } from 'app/types';
-import type { WorkbookFragment } from 'tools/data/api/databases';
+import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { TechCatalogue, WaterfallStep } from 'app/composites/api';
-
-export type { TechCatalogue, TechEntry, TechParam, WaterfallStep } from 'app/composites/api';
 
 export type P2XProduct = 'H2' | 'NH3' | 'MeOH' | 'eFuel';
 export const P2X_PRODUCTS: readonly P2XProduct[] = ['H2', 'NH3', 'MeOH', 'eFuel'];

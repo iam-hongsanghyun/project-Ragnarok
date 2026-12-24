@@ -1,8 +1,6 @@
 import { isSeriesSheet } from 'app/session/api/session';
 import { WorkbookModel } from 'app/types';
 
-export { stripSeriesSheets } from 'app/workbook/sheets';
-
 /**
  * Fill a browser model's MISSING time-series sheets from the session's copy.
  *

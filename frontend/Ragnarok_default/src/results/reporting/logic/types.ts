@@ -86,5 +86,3 @@ export interface ReportDocumentPayload {
   caveats: string[];
   provenance: ReportProvenance;
 }
-
-export type { ReportRunOption } from 'app/session/api/runs';

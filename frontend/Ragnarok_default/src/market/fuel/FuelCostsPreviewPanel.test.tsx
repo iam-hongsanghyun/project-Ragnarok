@@ -3,7 +3,8 @@
  */
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { previewFuelCosts, type FuelCostsPreview } from 'market/fuel/api';
+import { previewFuelCosts } from 'market/fuel/api';
+import type { FuelCostsPreview } from 'app/types';
 import { FuelCostsPreviewPanel } from './FuelCostsPreviewPanel';
 import { button, click, mount, type Mounted } from 'app/testing/dom';
 

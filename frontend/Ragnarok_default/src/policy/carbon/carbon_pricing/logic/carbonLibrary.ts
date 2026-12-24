@@ -12,8 +12,6 @@ import {
 } from 'app/types';
 import { CARBON_LIBRARY_SHEET } from 'app/workbook/sheetNames';
 
-export { CARBON_LIBRARY_SHEET } from 'app/workbook/sheetNames';
-
 export function createCarbonProfileId(): string {
   return `carbon-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }

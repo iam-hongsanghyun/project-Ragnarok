@@ -35,9 +35,9 @@ import type {
   ValuePoint,
   WorkbookModel,
 } from 'app/types';
-import type { DateFormat, SolveAcceptance, SolverType } from 'settings/useSettings';
+import type { DateFormat, SolveAcceptance, SolverType } from 'app/project_settings/logic/types';
 import type { BatchMode } from 'run/scenarios/ScenarioDiffTable';
-import type { AdvancedSolveOptions } from 'run/queue/options/logic/advancedSolve';
+import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 import type { Limits } from 'app/project_settings/logic/limits';
 import type { ForgeViewProps } from 'tools/forge/ForgeView';
 import type { MarketSimViewProps } from 'structure/stages/market_clock/MarketSimView';

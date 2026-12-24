@@ -6,8 +6,6 @@ import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { FuelCostsPreview } from 'app/types';
 
-export type { FuelCostParts, FuelCostScenario, FuelCostsPreview, FuelCostsResult, FuelCostUnit } from 'app/types';
-
 export async function previewFuelCosts(
   carbonPrice: number,
   carbonPriceSchedule: { year: number; price: number }[],

@@ -15,9 +15,6 @@ import {
 } from 'app/constants/pypsa_standard_types';
 import { VALIDATION_CONFIG } from 'app/constants';
 
-export type { ModelIssue } from 'app/validation/issue';
-
-
 type Row = Record<string, Primitive>;
 
 const TS_INDEX_KEYS = new Set(['snapshot', 'name', 'datetime', 'timestamp', 'time', 'timestep', 'index', 'period', '']);

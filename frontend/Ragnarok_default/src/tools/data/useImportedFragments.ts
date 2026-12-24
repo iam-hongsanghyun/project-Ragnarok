@@ -1,11 +1,11 @@
 import { useCallback } from 'react';
 import { getSessionMeta, getSheetPage, isSeriesSheet, patchSheet } from 'app/session/api/session';
 import type { WorkingModel } from 'app/session/useWorkingModel';
-import { mergeWorkbookFragmentRemote } from 'model/editor/logic/mergeFragment';
-import { stripSeriesSheets } from 'model/editor/logic/sheets';
+import { mergeWorkbookFragmentRemote } from 'app/workbook/mergeFragment';
+import { stripSeriesSheets } from 'app/workbook/sheets';
 import { GridRow, WorkbookModel, WorkspaceTab } from 'app/types';
 import { useToast } from 'app/components/Toast';
-import type { WorkbookFragment } from './api/databases';
+import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import { buildStarterPack } from './api/starterPacks';
 
 /** Merges imported data into the working model and the session. */

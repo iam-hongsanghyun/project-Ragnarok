@@ -4,23 +4,10 @@ import { applyConfigBundle } from 'app/constants/pypsa_schema';
 import { exportModelAsCsvFolderBytes, importCsvFolderZip } from 'model/editor/logic/csvFolder';
 import { buildProjectWorkbook, buildWorkbook, createEmptyWorkbook, parseProjectWorkbook, parseSheets } from 'app/workbook/workbook';
 import {
-  Breakpoint,
-  baseAttribute,
-  checkCurve,
-  costAt,
-  curveFromRows,
-  curveShape,
-  defaultCurve,
-  longToNativeTable,
-  nativeTableToLong,
-  parsePiecewiseSheetName,
-  piecewiseSheetName,
-  portAttributes,
-  priceAt,
-  replaceCurve,
-  replaceCurves,
-  rowsFromCurve,
+  Breakpoint, baseAttribute, checkCurve, costAt, curveFromRows, curveShape, defaultCurve, longToNativeTable, nativeTableToLong,
+  piecewiseSheetName, portAttributes, priceAt, replaceCurve, replaceCurves, rowsFromCurve,
 } from './piecewise';
+import { parsePiecewiseSheetName } from 'app/workbook/sheetNames';
 import { piecewiseCapableSheets, piecewiseSpecFor, xAttributeOfSheet } from './piecewiseSchema';
 
 // The checked-in schema fixture predates PyPSA 1.3: add the curve table the backend now publishes

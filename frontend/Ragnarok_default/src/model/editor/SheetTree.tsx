@@ -19,7 +19,7 @@
 import { usePersistedSet } from 'app/hooks/usePersistedSet';
 import React, { useMemo, useState } from 'react';
 import { GridRow, SheetName, TableSel, WorkbookModel } from 'app/types';
-import { ModelIssue } from 'model/check/useModelIssues';
+import { ModelIssue } from 'app/validation/issue';
 import { TABLE_GROUPS } from 'app/constants';
 import { temporalLeaves } from './sheetTreeLeaves';
 

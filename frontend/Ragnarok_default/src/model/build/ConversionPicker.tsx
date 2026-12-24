@@ -10,7 +10,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import type { WorkbookModel } from 'app/types';
-import type { WorkbookFragment } from 'tools/data/api/databases';
+import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import {
   buildConversion,
   fetchConversionTemplates,

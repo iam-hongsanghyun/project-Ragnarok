@@ -10,16 +10,10 @@ import { usePersistedState } from 'app/hooks/usePersistedState';
 import React from 'react';
 import { TopTab, ViewPaneHeader, ViewPanel } from 'app/components/primitives';
 import type { TopTabItem } from 'app/components/primitives';
-import {
-  fetchReport,
-  fetchReportPerspectives,
-  fetchReportRuns,
-} from 'results/reporting/api';
-import type {
-  ReportDocumentPayload,
-  ReportPerspective,
-  ReportRunOption,
-} from 'results/reporting/logic/types';
+import { fetchReport, fetchReportPerspectives } from 'results/reporting/api';
+import { fetchReportRuns } from 'app/session/api/runs';
+import type { ReportDocumentPayload, ReportPerspective } from 'results/reporting/logic/types';
+import type { ReportRunOption } from 'app/session/api/runs';
 import { ReportDocument } from './ReportDocument';
 
 type ReportLayout = 'document' | 'slides';

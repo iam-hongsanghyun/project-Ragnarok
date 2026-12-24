@@ -31,5 +31,3 @@ export const OPERATIONS: Array<{ id: Operation; label: string; group: OpGroup }>
   { id: 'evDemand', label: 'EV fleet demand', group: 'Temporal' },
 ];
 export const OP_GROUPS: OpGroup[] = ['Numeric', 'Economics', 'Geospatial', 'Topology', 'Temporal'];
-
-export { MOVED_TOOLS } from 'app/shell/tabs/movedTools';

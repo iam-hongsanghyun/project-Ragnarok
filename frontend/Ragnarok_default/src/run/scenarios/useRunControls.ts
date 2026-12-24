@@ -40,31 +40,13 @@ import {
 import { useToast } from 'app/components/Toast';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import {
-  buildScenarioPreset,
-  defaultAssetSwapConfig,
-  defaultBidStrategyConfig,
-  defaultContingencyConfig,
-  defaultConvergenceConfig,
-  defaultCorrelatedSamplingConfig,
-  defaultDemandResponseConfig,
-  defaultElccConfig,
-  defaultEssConfig,
-  defaultFinanceConfig,
-  defaultLmpDecompositionConfig,
-  defaultMerchantConfig,
-  defaultMgaConfig,
-  defaultOutageMcConfig,
-  defaultPowerFlowConfig,
-  defaultPpaConfig,
-  defaultRampConfig,
-  defaultCapacityMarketConfig,
-  defaultDayAheadConfig,
-  defaultRetirementConfig,
-  defaultReserveConfig,
-  defaultSclopfConfig,
-  defaultStochasticConfig,
+  buildScenarioPreset, defaultAssetSwapConfig, defaultBidStrategyConfig, defaultContingencyConfig, defaultConvergenceConfig,
+  defaultCorrelatedSamplingConfig, defaultDemandResponseConfig, defaultElccConfig, defaultEssConfig, defaultFinanceConfig,
+  defaultLmpDecompositionConfig, defaultMerchantConfig, defaultMgaConfig, defaultOutageMcConfig, defaultPowerFlowConfig, defaultPpaConfig,
+  defaultRampConfig, defaultCapacityMarketConfig, defaultDayAheadConfig, defaultReserveConfig, defaultSclopfConfig, defaultStochasticConfig,
   defaultMarketSimConfig,
 } from './logic/scenarios';
+import { defaultRetirementConfig } from 'app/retirement/logic/config';
 
 /** The live settings of the next run: read as a scenario, and set from one. */
 export function useRunControls({ settings, updateSettings }: { settings: AppSettings; updateSettings: (patch: Partial<AppSettings>) => void }) {
