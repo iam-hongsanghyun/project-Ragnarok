@@ -13,10 +13,11 @@ from collections.abc import Callable, Collection, Iterable
 from typing import Any
 
 from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.expansion import total_limits  # the module, not its names: it may be half loaded here
-from backend.market.companies.project_finance.inputs import PROJECTS, Cells, in_years, rows_of
+from backend.app.exchange.lookups import Cells, rows_of
+from backend.market.companies.build_limits import total_limits  # the module, not its names: it may be half loaded here
+from backend.market.companies.project_finance.inputs import PROJECTS, in_years
 
-from .rules import begins_in_year
+from backend.app.expansion.rules import begins_in_year
 
 #: How ``note`` of a plant begins whose decision ended because no total leaves room for it.
 NEVER = "never began"

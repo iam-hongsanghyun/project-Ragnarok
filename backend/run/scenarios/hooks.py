@@ -1,10 +1,12 @@
-"""Scenario-overrides module hooks (see :mod:`backend.app.hook_registry.module_hooks`)."""
+"""The cell changes of a scenario, and the run settings for the core (see :mod:`backend.app.hook_registry.module_hooks`)."""
 from __future__ import annotations
 
 from typing import Any
 
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.project_settings import run_settings as core_run_settings
 
+from . import run_settings
 from .overrides import apply_model_overrides
 
 
@@ -18,3 +20,4 @@ def _apply(data: dict[str, Any]) -> dict[str, Any]:
 
 
 mh.register("submit", "scenario-overrides", _apply, module="scenario-overrides", order=10)
+core_run_settings.register(run_settings)

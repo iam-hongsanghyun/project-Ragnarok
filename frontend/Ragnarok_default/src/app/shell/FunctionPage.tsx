@@ -7,7 +7,7 @@
 import React, { useEffect } from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { LeftRail } from 'app/components/primitives';
-import { SettingProblemsNote } from 'settings/SettingProblems';
+import { SettingProblemsNote } from 'app/project_settings/SettingProblems';
 import { ResizablePanels } from './ResizablePanels';
 import { functionLabel, functionOfTab, placeOf, storageKeyOf } from './tabs/registry';
 import type { SectionProps } from './tabs/sectionProps';

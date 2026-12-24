@@ -21,6 +21,9 @@ from typing import Any
 #: Sheet name of the app state when it travels inside a model or a workbook.
 SHEET = "RAGNAROK_AppState"
 
+#: Key of the Settings object (discount rate, currency, solver, limits, ...).
+SETTINGS_KEY = "project_ragnarok_settings"
+
 #: Key of the live run controls (run window, carbon price, constraints, ...).
 CONTROLS_KEY = "ragnarok:session:controls"
 

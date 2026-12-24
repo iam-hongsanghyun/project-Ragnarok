@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from backend.app import main
 from backend.app.session import model_store, session_store
 from backend.app.session.payloads import RunPayload
+from backend.app.session.timeseries import snapshot_labels
 from backend.run.scenarios import run_settings
 from backend.run.queue import queue as run_queue, routes as queue_routes
 from backend.results.history import run_store
@@ -34,7 +35,7 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     http = TestClient(main.app)
     put(http, model(30), "first.xlsx")
     state = run_settings.apply({}, {"windowStart": "2030-01-01T01:00:00", "windowEnd": "2030-01-01T02:00:00", "carbonPrice": 7},
-                               labels=run_settings.snapshot_labels(model(30)), step_hours=1, filename="first.xlsx")
+                               labels=snapshot_labels(model(30)), step_hours=1, filename="first.xlsx")
     model_store.set_app_state(SID, state)
     assert window() == (1, 3)
     return http

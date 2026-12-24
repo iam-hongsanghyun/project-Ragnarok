@@ -1,6 +1,5 @@
 import * as XLSX from 'xlsx';
 import { PYPSA_SCHEMA_META, SHEETS, TS_SHEETS } from 'app/constants';
-import { isPiecewiseSheet } from 'model/editor/piecewise/logic/piecewise';
 import {
   isInputTemporalSheet,
   normalizeSheetName,
@@ -11,10 +10,7 @@ import type { AppSettings, DateFormat } from 'app/project_settings/logic/types';
 import { CustomConstraint, GridRow, Primitive, ProjectImportProvenance, ProjectRunState, RunResults, WorkbookModel } from '../types';
 import { inferDateOrder, normalizeDateWithOrder } from 'app/utils/helpers';
 import { parseCsvText } from './csvText';
-import { PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET } from 'structure/horizon/logic/pathway';
-import { ROLLING_CONFIG_SHEET } from 'structure/horizon/logic/rolling';
-import { SCENARIO_SHEET } from 'run/scenarios/logic/scenarios';
-import { CARBON_LIBRARY_SHEET } from 'policy/carbon/carbon_pricing/logic/carbonLibrary';
+import { CARBON_LIBRARY_SHEET, isPiecewiseSheet, PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET, ROLLING_CONFIG_SHEET, SCENARIO_SHEET } from './sheetNames';
 
 export const RESULT_META_SHEET = 'RAGNAROK_ResultMeta';
 export const PLUGIN_ANALYTICS_SHEET = 'RAGNAROK_PluginAnalytics';

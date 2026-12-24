@@ -1,49 +1,28 @@
 import { useCallback, useRef } from 'react';
 import { adoptProjectAppState, disarmAppStateCapture, withoutAppStateSheet } from 'app/project_settings/logic/appState';
 import { formatCostBasisMigration } from 'app/project_settings/logic/costBasisMigration';
-import { refreshSettingProblems } from 'settings/logic/settingProblems';
+import { refreshSettingProblems } from 'app/project_settings/logic/settingProblems';
 import type { AppSettings } from 'app/project_settings/logic/types';
-import { stripSeriesSheets } from 'model/editor/logic/sheets';
-import { readCustomDslFromModel } from 'policy/constraints/logic/custom';
-import type { ShownRun } from 'results/analytics/useShownRun';
-import { getDefaultSelectedPeriod, readPathwayConfigFromModel } from 'structure/horizon/logic/pathway';
-import { normalizeRollingConfig, readRollingConfigFromModel } from 'structure/horizon/logic/rolling';
-import { normalizeSamplingConfig, readSamplingConfigFromModel } from 'structure/horizon/logic/sampling';
-import { readCarbonLibraryFromModel } from 'policy/carbon/carbon_pricing/logic/carbonLibrary';
-import { scenarioFilename } from 'run/scenarios/logic/scenarioFilename';
-import { buildScenarioPreset, readScenarioCatalogFromModel } from 'run/scenarios/logic/scenarios';
-import type { RunControls } from 'run/scenarios/useRunControls';
-import type { Scenarios } from 'run/scenarios/useScenarios';
-import { RUN_WINDOW } from 'app/constants';
-import { ScenarioCatalog, WorkbookModel } from 'app/types';
-import { snapshotMaxFromWorkbook } from 'app/utils/helpers';
+import { WorkbookModel } from 'app/types';
+import { stripSeriesSheets } from 'app/workbook/sheets';
 import { needsCostBasisMigration, normalizeInputDatesToIso } from 'app/workbook/workbook';
 import { useDialog } from 'app/components/Dialog';
 import { acknowledgeCostBasisMigration, getSessionFullModel, getSessionMeta, isSeriesSheet, putSessionModel } from './api/session';
 import type { CostBasisMigration } from './api/session';
+import type { ModelRestore } from './modelRestore';
 import type { WorkingModel } from './useWorkingModel';
 
 /** Replacing the working model: a new one, the one the session holds, or its static sheets after a change on the server. */
 export function useModelLoad({
-  workingModel, runControls, scenarios, shownRun, settings,
+  workingModel, restore, settings,
 }: {
   workingModel: WorkingModel;
-  runControls: RunControls;
-  scenarios: Scenarios;
-  shownRun: ShownRun;
+  restore: ModelRestore;
   settings: AppSettings;
 }) {
   const { alert: alertDialog } = useDialog();
   const { setModel, clearHistory, trackModelPush, userLoadedRef, setSessionSeriesCounts, refreshSeriesCounts } = workingModel;
-  const {
-    maxSnapshots, setMaxSnapshots, setSnapshotStart, snapshotEnd, setSnapshotEnd, snapshotWeight, constraints, carbonPrice, forceLp,
-    setPathwayConfig, setRollingConfig, setSamplingConfig, setCustomDsl, stochasticConfig, sclopfConfig, dayAheadConfig, retirementConfig, capacityMarketConfig, reserveConfig, outageMcConfig,
-    correlatedSamplingConfig, rampConfig, elccConfig, convergenceConfig, lmpDecompositionConfig, powerFlowConfig, marketSimConfig, contingencyConfig,
-    mgaConfig, merchantConfig, ownerColumn, financeConfig, bidStrategyConfig, assetSwapConfig, essConfig, ppaConfig, demandResponseConfig,
-    carbonPriceSchedule, setCarbonLibrary, applyScenarioConfigs,
-  } = runControls;
-  const { setScenarioCatalog, loadedScenarioLabelRef, setFilename, projectNameRef } = scenarios;
-  const { setResults, setResultsModel, setAnalyticsFocus, setChartSections, setHydratedRunSeries, setValidateResult } = shownRun;
+  const { openModel, refreshModel, projectNameRef } = restore;
 
   // ── Cost-basis migration notice ─────────────────────────────────────────
   // An OLD Ragnarok workbook (overnight price in `capital_cost`) is migrated ONCE by the server when it
@@ -91,29 +70,16 @@ export function useModelLoad({
     // no-op, so callers that pre-normalise with a project-specific dateFormat
     // (e.g. handleImportProject) stay correct.
     normalizeInputDatesToIso(nextModel, settings.dateFormat);
-    // Resolve the model's OWN active scenario up front — it both names the working
-    // file and is mirrored into the session meta so the topbar and the backend
-    // record agree. Use the imported scenario (null when the model carried none),
-    // NOT the synthetic "Base case" fallback, so a scenario-less model → "untitled".
-    const nextScenarioCatalog = readScenarioCatalogFromModel(nextModel);
-    const activeImportedScenario = nextScenarioCatalog.scenarios.find(
-      (scenario) => scenario.id === nextScenarioCatalog.activeScenarioId,
-    ) ?? null;
-    // The working-model name is ALWAYS `{scenario||untitled}_{ISO-T}.xlsx`. A fresh
-    // load (import/build/demo/open) mints the name now; a RESTORE (boot, stored
-    // run — `pushToSession:false`) keeps the name it was saved under, so the stamp
-    // reflects when the model was created, not when it reloaded.
+    // Its name and settings are read by the parts they belong to; they take effect in `apply` below.
     const isRestore = opts?.pushToSession === false;
-    const builtFilename = isRestore && name && name.trim()
-      ? name
-      : scenarioFilename(activeImportedScenario?.label);
+    const incoming = openModel(nextModel, { name, restored: isRestore, keepRunModes: opts?.keepRunModes === true });
     // Push the FULL (normalised) model to the backend session — the source of
     // truth. Done once per load (not per edit). Skipped when restoring FROM the
     // session on boot (it's already there).
-    if (opts?.pushToSession !== false) {
+    if (!isRestore) {
       void trackModelPush(putSessionModel(nextModel, {
-        filename: builtFilename,
-        scenarioName: activeImportedScenario?.label ?? '',
+        filename: incoming.filename,
+        scenarioName: incoming.scenarioName,
         // A workbook with Ragnarok's own sheets but no schema stamp is an OLD Ragnarok file: the server
         // migrates it once. A plain PyPSA workbook is already on PyPSA's cost semantics.
         origin: needsCostBasisMigration(nextModel) ? 'legacy' : undefined,
@@ -130,15 +96,7 @@ export function useModelLoad({
     } else {
       void adoptProjectAppState();
     }
-    const snapshotMax = snapshotMaxFromWorkbook(nextModel.snapshots);
-    const nextPathway = readPathwayConfigFromModel(nextModel);
-    const nextRolling = readRollingConfigFromModel(nextModel);
-    const nextSampling = readSamplingConfigFromModel(nextModel);
-    setCustomDsl(readCustomDslFromModel(nextModel));
-    setCarbonLibrary(readCarbonLibraryFromModel(nextModel));
-    setMaxSnapshots(snapshotMax);
-    setSnapshotEnd(snapshotMax);
-    setSnapshotStart(RUN_WINDOW.initialSnapshotStart);
+    incoming.apply();
     // React holds only the small static sheets; the heavy time-series stay in
     // the backend session and are paged into the grid on demand. Record the
     // incoming model's series-sheet row counts so the Model tree still lists
@@ -151,99 +109,6 @@ export function useModelLoad({
     }
     setSessionSeriesCounts(incomingSeriesCounts);
     setModel(stripSeriesSheets(withoutAppStateSheet(nextModel)));
-    setResults(null);
-    setResultsModel(null);
-    setHydratedRunSeries(null);
-    // Run history is session-scoped: it survives model swaps (new/demo/workbook/
-    // project open) so prior runs stay available for comparison, and is only
-    // emptied when the user clicks "Clear all" or reloads/closes Ragnarok (the
-    // list lives in in-memory React state and is never persisted). Each entry
-    // carries its own topology + results snapshot, so it stays self-contained
-    // even after the live model is replaced. Do NOT clear it here.
-    // A restore/rehydrate (pushToSession:false) keeps the state it just restored;
-    // a fresh load of a different model starts from a clean view.
-    if (opts?.pushToSession !== false) {
-      setChartSections([]);
-      setAnalyticsFocus({ type: 'system' });
-    }
-    setValidateResult(null);
-    const fallbackPathway = {
-      ...nextPathway,
-      selectedPeriod: getDefaultSelectedPeriod(nextPathway),
-    };
-    const fallbackRolling = normalizeRollingConfig(nextRolling);
-    const fallbackSampling = normalizeSamplingConfig(nextSampling);
-    const keepModes = opts?.keepRunModes === true;
-    const fallbackBase = buildScenarioPreset({
-      id: 'scenario-base',
-      label: 'Base case',
-      snapshotStart: RUN_WINDOW.initialSnapshotStart,
-      snapshotEnd: snapshotMax,
-      snapshotWeight,
-      carbonPrice,
-      carbonPriceSchedule,
-      discountRate: settings.discountRate,
-      forceLp,
-      enableLoadShedding: settings.enableLoadShedding,
-      loadSheddingCost: settings.loadSheddingCost,
-      pathwayConfig: fallbackPathway,
-      rollingConfig: fallbackRolling,
-      samplingConfig: fallbackSampling,
-      constraints,
-      // A scenario-less load resets the mode configs to their defaults (omitted
-      // here); an in-place refresh of the SAME model keeps the live ones.
-      ...(keepModes ? {
-        stochasticConfig,
-        securityConstrainedConfig: sclopfConfig,
-        reserveConfig,
-        dayAheadConfig,
-        retirementConfig,
-        capacityMarketConfig,
-        outageMcConfig,
-        correlatedSamplingConfig,
-        rampConfig,
-        elccConfig,
-        convergenceConfig,
-        lmpDecompositionConfig,
-        powerFlowConfig,
-        marketSimConfig,
-        contingencyConfig,
-        mgaConfig,
-        merchantConfig,
-        bidStrategyConfig,
-        assetSwapConfig,
-        essConfig,
-        ppaConfig,
-        demandResponseConfig,
-        ownerColumn,
-        financeConfig,
-      } : {}),
-    });
-    const fallbackScenarioCatalog: ScenarioCatalog = {
-      activeScenarioId: fallbackBase.id,
-      scenarios: [fallbackBase],
-    };
-    const catalogToApply = nextScenarioCatalog.scenarios.length > 0
-      ? nextScenarioCatalog
-      : fallbackScenarioCatalog;
-    const activeScenarioToApply = activeImportedScenario
-      ?? catalogToApply.scenarios.find((scenario) => scenario.id === catalogToApply.activeScenarioId)
-      ?? null;
-
-    if (activeScenarioToApply && !keepModes) {
-      // Every run-mode config of the model's active scenario becomes live state
-      // (not just window / carbon / pathway) so a loaded model never inherits the
-      // previous model's stochastic / SCLOPF / reserve / ESS / ... settings.
-      applyScenarioConfigs(activeScenarioToApply, snapshotMax);
-    } else {
-      setPathwayConfig(fallbackPathway);
-      setRollingConfig(fallbackRolling);
-      setSamplingConfig(fallbackSampling);
-    }
-    loadedScenarioLabelRef.current = activeScenarioToApply?.label?.trim() ?? null;
-    setScenarioCatalog(catalogToApply);
-    setFilename(builtFilename);
-    projectNameRef.current = builtFilename;
     if (isRestore) {
       // A project file or an example is opened under the name of the file; the session may hold it under its own.
       void (async () => {
@@ -252,13 +117,8 @@ export function useModelLoad({
       })();
     }
   }, [
-    clearHistory, userLoadedRef, settings.dateFormat, settings.discountRate, settings.enableLoadShedding, settings.loadSheddingCost, setCustomDsl,
-    setCarbonLibrary, setMaxSnapshots, setSnapshotEnd, setSnapshotStart, setSessionSeriesCounts, setModel, setResults, setResultsModel,
-    setHydratedRunSeries, setValidateResult, snapshotWeight, carbonPrice, carbonPriceSchedule, forceLp, constraints, stochasticConfig, sclopfConfig,
-    dayAheadConfig, retirementConfig, capacityMarketConfig, reserveConfig, outageMcConfig, correlatedSamplingConfig, rampConfig, elccConfig, convergenceConfig, lmpDecompositionConfig, powerFlowConfig,
-    marketSimConfig, contingencyConfig, mgaConfig, merchantConfig, bidStrategyConfig, assetSwapConfig, essConfig, ppaConfig, demandResponseConfig,
-    ownerColumn, financeConfig, loadedScenarioLabelRef, setScenarioCatalog, setFilename, projectNameRef, trackModelPush, presentCostBasisMigration, setChartSections,
-    setAnalyticsFocus, applyScenarioConfigs, setPathwayConfig, setRollingConfig, setSamplingConfig,
+    clearHistory, userLoadedRef, settings.dateFormat, settings.discountRate, openModel, setSessionSeriesCounts, setModel, projectNameRef,
+    trackModelPush, presentCostBasisMigration,
   ]);
 
   // Reload the editor after a server-side session mutation (retarget/forecast):
@@ -279,34 +139,19 @@ export function useModelLoad({
   // Refresh the browser's static mirror after someone ELSE edited the session (an
   // agent over MCP, or the server for a section that saves its rows itself): swap in the new static sheets but KEEP everything the edit
   // did not touch - results, run window, run-mode configs, scenarios - instead of
-  // treating it as a new model load. The run window follows the axis only when it
-  // covered the whole old axis.
-  const windowRef = useRef({ max: maxSnapshots, end: snapshotEnd });
-  windowRef.current = { max: maxSnapshots, end: snapshotEnd };
+  // treating it as a new model load.
   const refreshStaticFromSession = useCallback(async () => {
     const saved = await getSessionFullModel({ staticOnly: true }).catch(() => null);
     if (!saved) return;
     normalizeInputDatesToIso(saved, settings.dateFormat);
-    const nextMax = snapshotMaxFromWorkbook(saved.snapshots);
-    const { max: prevMax, end: prevEnd } = windowRef.current;
-    setMaxSnapshots(nextMax);
-    setSnapshotEnd(prevEnd >= prevMax ? nextMax : Math.min(prevEnd, nextMax));
-    setSnapshotStart((start) => Math.min(start, Math.max(0, nextMax - 1)));
     setModel(stripSeriesSheets(saved));
     clearHistory();
     userLoadedRef.current = true;
-    const nextCatalog = readScenarioCatalogFromModel(saved);
-    if (nextCatalog.scenarios.length > 0) {
-      loadedScenarioLabelRef.current = nextCatalog.scenarios.find((s) => s.id === nextCatalog.activeScenarioId)?.label?.trim() ?? null;
-      setScenarioCatalog(nextCatalog);
-    }
-    setCustomDsl(readCustomDslFromModel(saved));
-    setCarbonLibrary(readCarbonLibraryFromModel(saved));
+    refreshModel(saved);
     void refreshSettingProblems();
     await refreshSeriesCounts();
   }, [
-    settings.dateFormat, setMaxSnapshots, setSnapshotEnd, setSnapshotStart, setModel, clearHistory, userLoadedRef, setCustomDsl, setCarbonLibrary,
-    refreshSeriesCounts, loadedScenarioLabelRef, setScenarioCatalog,
+    settings.dateFormat, setModel, clearHistory, userLoadedRef, refreshModel, refreshSeriesCounts,
   ]);
   refreshFromSessionRef.current = refreshStaticFromSession;
 

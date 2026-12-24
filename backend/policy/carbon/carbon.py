@@ -33,10 +33,10 @@ from typing import Any
 import numpy as np
 
 from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables
-from backend.app.exchange.lookups import market_value, types
+from backend.app.exchange.lookups import market_value, name_of, types
 from backend.app.exchange.market_names import choices
 from ..support.policy_instruments import SHEET, acting, blocks, cell, entries, unit_of
-from ..support.policy_reach import Fit, Reach, Subject, leaves_out, name_of
+from ..support.policy_reach import Fit, Reach, Subject, leaves_out
 from ..support.policy_rules import MANDATORY
 
 BLOCK = PRICE = "carbon_price"

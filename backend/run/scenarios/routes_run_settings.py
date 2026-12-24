@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from backend.app.session import model_store
+from backend.app.session.timeseries import snapshot_labels, step_hours_of
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 
@@ -27,14 +28,14 @@ class RunSettingsPayload(BaseModel):
 
 
 def _run_settings_context(session_id: str) -> tuple[dict[str, str], dict[str, Any], float, str]:
-    from . import run_modes, run_settings
+    from . import run_modes
 
     state = model_store.get_app_state(session_id)
     if state is None:
         raise HTTPException(status_code=409, detail="No project is loaded in this session; load or build a model first.")
     static = run_modes.session_model(session_id)
     meta = model_store.get_meta(session_id) or {}
-    return state, static, run_settings.step_hours_of(static), str(meta.get("filename") or "")
+    return state, static, step_hours_of(static), str(meta.get("filename") or "")
 
 
 @router.get("/run-settings")
@@ -44,7 +45,7 @@ def get_run_settings(session_id: str = Query("default", alias="session_id")) -> 
     from . import run_modes, run_settings
 
     state, static, _step, _name = _run_settings_context(session_id)
-    return {"settings": run_settings.table(state, run_settings.snapshot_labels(static)), "sheet": run_settings.SHEET,
+    return {"settings": run_settings.table(state, snapshot_labels(static)), "sheet": run_settings.SHEET,
             "problems": run_modes.problems(*run_settings.payload_defaults(state), static)}
 
 
@@ -64,7 +65,7 @@ def put_run_settings(payload: RunSettingsPayload) -> dict:
     from . import run_settings
 
     state, static, step, name = _run_settings_context(payload.sessionId)
-    labels = run_settings.snapshot_labels(static)
+    labels = snapshot_labels(static)
     new_state = run_settings.apply(state, payload.values, labels=labels, step_hours=step, filename=name or None, model=static,
                                    reset=payload.reset)
     model_store.set_app_state(payload.sessionId, new_state)

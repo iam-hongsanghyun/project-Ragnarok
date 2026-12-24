@@ -3,65 +3,11 @@
  * verbatim as top-level run options. Every key is optional: an empty object leaves
  * the solve call unchanged. Backend parser: backend/run/engine/optimise_options.py.
  */
-export type PiecewiseMethod = 'auto' | 'lp' | 'incremental' | 'sos2';
+import type { RiskPreferenceOptions, IterativeExpansionOptions, CofiringLimits, CofiringOptions, AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 
-export interface PiecewiseOption {
-  component: string;
-  attribute: string;
-  method: PiecewiseMethod;
-  /** Limit the override to these component names. */
-  name?: string[];
-  /** Constraint sense; omitted = PyPSA default (>= for costs, = for efficiency/rate). */
-  sign?: '>=' | '<=' | '=';
-}
-
-/** CVaR weights in stochastic mode (`options.riskPreference`): alpha and omega are both fractions in (0,1) / [0,1]. */
-export interface RiskPreferenceOptions {
-  alpha: number;
-  omega: number;
-}
-
-/** Discrete link module size for iterative expansion; one row of `linkUnitSize` / `linkThreshold`. */
-export interface LinkUnitOption {
-  link: string;
-  /** MW per unit. */
-  unitSize: number;
-  /** Fraction of one unit (0-1) above which a fractional unit rounds up; blank = PyPSA default. */
-  threshold?: number;
-}
-
-/** Iterative transmission expansion (`options.iterativeExpansion`). Units: see the run-options reference. */
-export interface IterativeExpansionOptions {
-  enabled: boolean;
-  msqThreshold: number;
-  minIterations: number;
-  maxIterations: number;
-  /** MVA per discrete line unit; undefined = continuous expansion. */
-  lineUnitSize?: number;
-  /** Fraction of a unit (0-1). */
-  lineThreshold?: number;
-  fractionalLastUnitSize: boolean;
-  links: LinkUnitOption[];
-}
-
-export type CofiringUnit = 'energy' | 'vol';
-export type CofiringScope = 'hourly' | 'period';
-
-/** One blend-share limit block; shares are fractions (0.3 = 30 %), null = no limit on that side. */
-export interface CofiringLimits {
-  minShare: number | null;
-  maxShare: number | null;
-  unit: CofiringUnit;
-  scope: CofiringScope;
-}
-
-/** Gas + H2 co-firing blend-share limits (`options.cofiringConfig`). Undefined in settings = the plants' stored limits apply. */
-export interface CofiringOptions extends CofiringLimits {
-  enabled: boolean;
-  /** Plant ids to constrain; empty = every fuel-network co-firing plant. */
-  plants: string[];
-  perPlant: Record<string, CofiringLimits>;
-}
+export type {
+  PiecewiseMethod, PiecewiseOption, RiskPreferenceOptions, LinkUnitOption, IterativeExpansionOptions, CofiringUnit, CofiringScope, CofiringLimits, CofiringOptions, CrossoverMode, AdvancedSolveOptions,
+} from 'app/project_settings/logic/advancedSolve';
 
 export const DEFAULT_RISK_PREFERENCE: RiskPreferenceOptions = { alpha: 0.95, omega: 0.5 };
 
@@ -72,33 +18,6 @@ export const DEFAULT_ITERATIVE_EXPANSION: IterativeExpansionOptions = {
 export const DEFAULT_COFIRING: CofiringOptions = {
   enabled: true, plants: [], minShare: null, maxShare: null, unit: 'energy', scope: 'hourly', perPlant: {},
 };
-
-/** HiGHS crossover after an interior-point solve (`run_crossover`: auto = `choose`). */
-export type CrossoverMode = 'on' | 'off' | 'auto';
-
-export interface AdvancedSolveOptions {
-  solverName?: string;
-  /** Undefined = on. */
-  crossover?: CrossoverMode;
-  /** Limits of fixed capacity go to HiGHS as variable bounds (less solver memory); undefined = off. */
-  fixedLimitsAsBounds?: boolean;
-  transmissionLosses?: boolean;
-  linearizedUnitCommitment?: boolean;
-  committableBigM?: number;
-  cycleBasisMethod?: 'bfs-refined' | 'paton';
-  computeInfeasibilities?: boolean;
-  /** The LOLE / EENS readout every run makes; undefined = on. */
-  adequacyReadout?: boolean;
-  /** Flexible demand uses none of its flexibility: the system to compare with. */
-  flexDemandFixed?: boolean;
-  piecewiseOptions?: PiecewiseOption[];
-  /** CVaR in stochastic mode; undefined = risk-neutral. */
-  riskPreference?: RiskPreferenceOptions;
-  /** Size capacities on the LP relaxation, fix them, re-solve the dispatch. */
-  twoStage?: boolean;
-  iterativeExpansion?: IterativeExpansionOptions;
-  cofiringConfig?: CofiringOptions;
-}
 
 function iterativeToOptions(it: IterativeExpansionOptions): Record<string, unknown> {
   const out: Record<string, unknown> = {

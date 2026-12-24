@@ -1,6 +1,7 @@
 import { GridRow, Primitive, RollingHorizonConfig, WorkbookModel } from 'app/types';
+import { ROLLING_CONFIG_SHEET } from 'app/workbook/sheetNames';
 
-export const ROLLING_CONFIG_SHEET = 'RAGNAROK_Rolling';
+export { ROLLING_CONFIG_SHEET } from 'app/workbook/sheetNames';
 
 function primitiveBoolean(value: Primitive, fallback: boolean): boolean {
   if (typeof value === 'boolean') return value;

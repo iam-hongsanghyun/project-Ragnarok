@@ -6,10 +6,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import Field
 
+from backend.app.project_settings import run_settings
 from backend.app.retirement.config import OPTION_KEY, parse
 from backend.app.session import model_store
 from backend.app.session.loaded import SessionBody, loaded_model
-from backend.run.scenarios import run_settings
 
 from . import listing
 
@@ -27,7 +27,7 @@ def units(body: UnitsRequest) -> dict[str, Any]:
     """Per part its settings, MW and MW that may retire; per unit its fixed cost per year, its age and why it may not retire."""
     raw = body.retirementConfig
     if raw is None:
-        raw = run_settings.payload_defaults(model_store.get_app_state(body.sessionId))[1].get(OPTION_KEY)
+        raw = run_settings.reader().payload_defaults(model_store.get_app_state(body.sessionId))[1].get(OPTION_KEY)
     try:
         return listing.units(loaded_model(body.sessionId, static_only=True), parse(raw), body.part, body.year)
     except ValueError as exc:

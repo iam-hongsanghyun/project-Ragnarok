@@ -14,7 +14,7 @@ Algorithm:
 
 What counts: what runs or is mothballed, what is being built, and what is decided and waits. Each counts from the first year it can be online. So a plant that retires
 by then leaves its place to the new one. A storage counts with the MW of its output (``p_nom``), a link that makes power with its electric output (``p_nom`` x
-``efficiency``): each part states it for its own assets (:mod:`.parts`). Lines, and links that make no power on an electric bus, are no plants.
+``efficiency``): each part states it for its own assets (:mod:`backend.app.expansion.parts`). Lines, and links that make no power on an electric bus, are no plants.
 """
 
 from __future__ import annotations
@@ -26,12 +26,12 @@ from typing import Any
 
 from backend.app.utils.electric import electric_names
 
-from ..exchange import ExchangeError, Row, Tables, is_blank
-from ..exchange.lookups import PLANT_SHEETS
-from . import parts
-from .rules import NEAR, stands_in_later_years
-from backend.policy.support.policy_reach import Reach, name_of, names_in
-from backend.market.companies.project_finance.inputs import LIMITS, PROJECTS, Cells, rows_of
+from backend.app.exchange import ExchangeError, Row, Tables, is_blank
+from backend.app.exchange.lookups import PLANT_SHEETS, Cells, name_of, names_in, rows_of
+from backend.app.expansion import parts
+from backend.app.expansion.rules import NEAR, stands_in_later_years
+from backend.policy.support.policy_reach import Reach
+from backend.market.companies.project_finance.inputs import LIMITS, PROJECTS
 
 TOTAL, YEARLY = "total", ("building", "connection")
 KINDS = (*YEARLY, TOTAL)
