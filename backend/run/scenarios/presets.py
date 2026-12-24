@@ -568,8 +568,11 @@ def _normalize_catalog(catalog: dict[str, Any]) -> dict[str, Any]:
     return {"activeScenarioId": active if active_exists else scenarios[0]["id"], "scenarios": out}
 
 
-def _scenario_from_row(row: dict[str, Any]) -> dict[str, Any]:
-    """One ``RAGNAROK_Scenarios`` row -> preset. Raises on what the browser's try/catch swallows."""
+def _scenario_from_row(row: dict[str, Any], snapshot_count: int) -> dict[str, Any]:
+    """One ``RAGNAROK_Scenarios`` row -> preset. Raises on what the browser's try/catch swallows.
+
+    A row without the end of its window runs to the last of the ``snapshot_count`` snapshots of the model.
+    """
     sid = primitive_string(row.get("id")).strip()
     raw_json = row.get("json")
     payload = json.loads(raw_json) if isinstance(raw_json, str) and raw_json.strip() else {}
@@ -585,7 +588,7 @@ def _scenario_from_row(row: dict[str, Any]) -> dict[str, Any]:
             "label": primitive_string(row.get("label"), _or(payload.get("label"), "Scenario")),
             "notes": primitive_string(row.get("notes"), _or(payload.get("notes"), "")),
             "snapshotStart": primitive_number(payload.get("snapshotStart"), 0),
-            "snapshotEnd": primitive_number(payload.get("snapshotEnd"), 24),
+            "snapshotEnd": primitive_number(payload.get("snapshotEnd"), snapshot_count),
             "snapshotWeight": primitive_number(payload.get("snapshotWeight"), 1),
             "carbonPrice": primitive_number(payload.get("carbonPrice"), 0),
             "carbonPriceSchedule": payload["carbonPriceSchedule"] if isinstance(payload.get("carbonPriceSchedule"), list) else [],
@@ -611,6 +614,7 @@ def read_scenario_catalog(model: dict[str, list[dict[str, Any]]]) -> dict[str, A
     rows = model.get(SCENARIO_SHEET) or []
     scenarios: list[dict[str, Any]] = []
     unreadable: list[dict[str, str]] = []
+    snapshot_count = len(model.get("snapshots") or []) or 24  # 24: sheets read without their model
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -619,7 +623,7 @@ def read_scenario_catalog(model: dict[str, list[dict[str, Any]]]) -> dict[str, A
             unreadable.append({"id": str(row.get("id")), "reason": "row has no string id"})
             continue
         try:
-            scenarios.append(_scenario_from_row(row))
+            scenarios.append(_scenario_from_row(row, snapshot_count))
         except Exception as exc:  # noqa: BLE001 — mirrors the browser's catch -> null
             unreadable.append({"id": sid, "reason": f"{type(exc).__name__}: {exc}"})
     active_id = None

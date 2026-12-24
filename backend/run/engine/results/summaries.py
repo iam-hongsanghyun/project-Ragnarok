@@ -86,7 +86,7 @@ def _pathway_period_summaries(
 
     Beyond the dispatch / emission / price / peak-load figures, each period
     reports ``installedCapacityMw`` and ``storageCapacityMw`` (assets active in
-    that period only) and ``capexAnnual`` (annuity of the extendable assets
+    that period only) and ``capexAnnual`` (capital cost per year of the extendable assets
     active in it, before the investment-period weighting). ``averagePrice`` is
     the snapshot-weighted mean.
     """
@@ -130,7 +130,7 @@ def _pathway_period_summaries(
             "installedCapacityMw": (generator_capacity_by_period or {}).get(int(period)),
             "storageCapacityMw": (storage_capacity_by_period or {}).get(int(period)),
             "capexAnnual": (
-                float(sum(r.get("capex_by_period", {}).get(str(int(period)), 0.0) for r in expansion_results))
+                float(sum(r.get("capex_annual", 0.0) for r in expansion_results if int(period) in r.get("active_periods", ())))
                 if expansion_results is not None
                 else None
             ),

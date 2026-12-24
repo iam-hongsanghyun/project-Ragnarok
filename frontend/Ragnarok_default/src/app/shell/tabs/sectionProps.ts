@@ -157,6 +157,8 @@ export interface SectionProps {
   priceSeries?: ValuePoint[] | null;
   /** Last run's total dispatch (≈ load) per snapshot — for a load-shaped procurement profile. */
   loadShape?: number[] | null;
+  /** Hours that each snapshot of the last run stands for. */
+  snapshotHours?: number[] | null;
 
   // Constraints
   constraints: CustomConstraint[];

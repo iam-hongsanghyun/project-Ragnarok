@@ -56,7 +56,7 @@ def list_types(part: str | None = None) -> list[dict[str, Any]]:
 
 
 def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, list[dict[str, Any]]], *, plant_id: str | None = None,
-                series_model: dict[str, list[dict[str, Any]]] | None = None, part: str | None = None) -> dict[str, Any]:
+                series_model: dict[str, list[dict[str, Any]]] | None = None, part: str | None = None, own_ports: frozenset[str] = frozenset()) -> dict[str, Any]:
     """Build a plant of ``type_id`` from the flat ``spec_in`` (only the keys to change) against ``model``.
 
     Args:
@@ -66,6 +66,7 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
         plant_id: force the id (an edit re-derives under the same id); default ``spec.plantId`` or a free id of the type.
         series_model: where a hydro cascade reads its stored inflow series (an edit: the model before the old rows left); default ``model``.
         part: refuse a type that this part did not register.
+        own_ports: bus carriers (lower case) for which a blank port gets a bus of its own instead of the first one of the model.
 
     Returns:
         ``{plantId, type, label, fragment, registry, summary, warnings, spec, technologies}`` (``technologies`` = the technology-data keys the build read: ``plants`` and ``p2x``); ``fragment`` merges through
@@ -92,7 +93,9 @@ def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, l
         raise PlantError(f"discountRate must be a fraction in [0, 1) (0.05 = 5 %), got {r!r}.")
     if "pNom" in keys and not spec.get("extendable") and num(spec.get("pNom")) <= 0:
         raise PlantError("A fixed plant needs pNom > 0 (MW), or tick 'Let the solver size it'.")
-    ctx = Ctx(model, pid, series_model)
+    if spec.get("lifetime") not in (None, "") and opt(spec["lifetime"]) is None:
+        raise PlantError("The lifetime must be above 0 years; blank keeps the lifetime of each part.")
+    ctx = Ctx(model, pid, series_model, own_ports)
     if note:
         ctx.warnings.append(note)
     if unknown:
@@ -141,8 +144,10 @@ def edit_plant(model: dict[str, list[dict[str, Any]]], plant_id: str, patch: dic
     change = delete_change(model, plant_id)
     base = apply_change(model, change)
     spec = (types.get(reg["type"]).merge or merge_spec)(reg["spec"], dict(patch or {}))
-    built = build_plant(reg["type"], spec, base, plant_id=plant_id, series_model=model)
-    return {**change, "fragment": built["fragment"], "plantId": plant_id, "type": reg["type"], "registry": built["registry"],
+    own = frozenset(str(b.get("carrier") or "").strip().lower() for b in model.get("buses") or [] if str(b.get("name")) in change["remove"].get("buses", []))
+    built = build_plant(reg["type"], spec, base, plant_id=plant_id, series_model=model, own_ports=own)
+    fragment = _combine([change["fragment"], built["fragment"]]) if change["fragment"] else built["fragment"]
+    return {**change, "fragment": fragment, "plantId": plant_id, "type": reg["type"], "registry": built["registry"],
             "summary": built["summary"], "warnings": built["warnings"], "spec": built["spec"], "technologies": built["technologies"]}
 
 
@@ -288,6 +293,7 @@ def place_plants(type_id: str, spec_in: dict[str, Any] | None, buses: list[str],
     kind = types.find(type_id)
     ports = [f["key"] for f in (kind.fields if kind else []) if f.get("port") and f["key"] != "bus" and f["kind"] == "bus"]
     working, frags, instances, warnings, ids = model, [], [], [], []
+    own = frozenset() if share_ports else frozenset(str(b.get("carrier") or "").strip().lower() for b in model.get("buses") or [])
     for bus in buses:
         pid = f"{base}_{re.sub(r'[^A-Za-z0-9_]', '_', str(bus))}"
         if pid in ids:
@@ -296,7 +302,7 @@ def place_plants(type_id: str, spec_in: dict[str, Any] | None, buses: list[str],
         if not share_ports:
             for k in ports:
                 spec.pop(k, None)
-        built = build_plant(type_id, spec, working if share_ports else model)
+        built = build_plant(type_id, spec, working if share_ports else model, own_ports=own)
         frags.append(built["fragment"])
         ids.append(pid)
         instances.append({"plantId": pid, "bus": bus, "rowCounts": {s: len(r) for s, r in built["fragment"]["sheets"].items() if not s.startswith("RAGNAROK")}})

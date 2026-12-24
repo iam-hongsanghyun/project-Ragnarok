@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.composites.fields import common_fields, field, num, opt
+from backend.app.composites.fields import bound, common_fields, field, num, opt
 from backend.app.composites.registry import Ctx
 from backend.app.composites.types import PlantError, PlantType
 
@@ -58,8 +58,8 @@ def _build_pumped_hydro(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> d
         row["marginal_cost"] = num(spec["variableCost"])
     if ext:
         row.update({"p_nom_extendable": True, "p_nom": 0.0})
-        if opt(spec.get("pNomMax")):
-            row["p_nom_max"] = opt(spec["pNomMax"])
+        if bound(spec.get("pNomMax")) is not None:
+            row["p_nom_max"] = bound(spec["pNomMax"])
     else:
         row["p_nom"] = num(spec.get("pNom"))
     ctx.add("storage_units", row, "pumped hydro")

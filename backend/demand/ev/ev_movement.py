@@ -58,6 +58,7 @@ def ev_demand_adjustment(
     home_shares: dict[str, float] | None = None,
     work_shares: dict[str, float] | None = None,
     snapshot_weight: float = 1.0,
+    electric: list[str] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Add the EV fleet's charging load onto the demand series, region-aware.
 
@@ -67,8 +68,9 @@ def ev_demand_adjustment(
         kwh_per_vehicle_day: Average charging energy per vehicle per day (kWh).
         home_charging_share: α — share of energy charged at home (0–1).
         home_shares / work_shares: Region (column) shares of homes / workplaces;
-            each normalised over the demand columns. Default: ∝ base energy.
+            each normalised over the demand columns. Default: ∝ base energy of the ``electric`` ones.
         snapshot_weight: Hours represented per row.
+        electric: Columns that take the energy when no shares are given; ``None`` = all.
 
     Returns:
         ``(new_rows, meta)`` with the added energy split reported.
@@ -78,6 +80,8 @@ def ev_demand_adjustment(
     index_col = series_index_col(list(rows[0].keys()))
     cols = [c for c in rows[0].keys() if c != index_col]
 
+    taking = [c for c in cols if electric is None or c in electric]
+
     # Default shares ∝ each column's base energy; user shares are normalised.
     def _norm(shares: dict[str, float] | None) -> dict[str, float]:
         if shares:
@@ -85,14 +89,14 @@ def ev_demand_adjustment(
         else:
             picked = {c: 0.0 for c in cols}
             for r in rows:
-                for c in cols:
+                for c in taking:
                     try:
                         picked[c] += float(r.get(c) or 0.0)
                     except (TypeError, ValueError):
                         pass
         total = sum(picked.values())
         if total <= 0:
-            return {c: 1.0 / max(1, len(cols)) for c in cols}
+            return {c: float(c in taking) / max(1, len(taking)) for c in cols}
         return {c: v / total for c, v in picked.items()}
 
     h_share = _norm(home_shares)

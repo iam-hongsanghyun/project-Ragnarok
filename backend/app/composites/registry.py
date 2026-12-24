@@ -10,7 +10,7 @@ session (MCP, API) apply the same thing::
 
     {"remove":  {sheet: [name, ...]},        # rows to delete (for a `<list>-<attr>` series sheet: the columns of those components)
      "release": [{"sheet", "name"}, ...],    # shared rows that stay: their ``plant`` column is cleared
-     "fragment": {"sheets": {...}} | None,   # rows to merge afterwards (fragment_merge)
+     "fragment": {"sheets": {...}} | None,   # rows to merge afterwards (fragment_merge); after a deletion: who owns a shared row now
      "kept":    {"buses": [...], "carriers": [...]}}
 
 Deleting never removes a bus or carrier that a remaining row still references (a gas bus two plants share, the
@@ -77,8 +77,9 @@ def next_plant_id(base: str, model: Model) -> str:
 class Ctx:
     """Collects the rows one plant build creates; every row is stamped with the plant id."""
 
-    def __init__(self, model: Model, plant_id: str, series_model: Model | None = None) -> None:
+    def __init__(self, model: Model, plant_id: str, series_model: Model | None = None, own_ports: frozenset[str] = frozenset()) -> None:
         self.model = model
+        self.own_ports = own_ports      # lower-case bus carriers for which a blank port means a bus of its own, also when the model has one
         self.series_model = model if series_model is None else series_model      # where a type reads the time series of a plant that is built again
         self.pid = plant_id
         self.taken = taken_names(model)
@@ -236,8 +237,30 @@ def _refs(model: Model, exclude: dict[str, set[str]]) -> tuple[set[str], set[str
     return buses, carriers
 
 
+def _heirs(model: Model, exclude: dict[str, set[str]], kept: dict[str, list[str]]) -> dict[str, list[Row]]:
+    """The kept buses and carriers that another plant uses, tagged with the first such plant, so that they leave with the last one."""
+    owner: dict[tuple[str, str], str] = {}
+    no_component = {REGISTRY_SHEET, "carriers", "buses", *types.own_sheets()}
+    for sheet in component_sheets(model):
+        if sheet in no_component:
+            continue
+        for r in model[sheet]:
+            pid = str(r.get(PLANT_COLUMN) or "").strip()
+            if not pid or str(r.get("name")) in exclude.get(sheet, set()):
+                continue
+            for key in [("buses", str(r.get(c))) for c in BUS_COLUMNS if r.get(c) not in (None, "")] + [("carriers", str(r.get("carrier")))]:
+                owner.setdefault(key, pid)
+    for b in model.get("buses") or []:          # a bus holds its carrier: the plant that has the one keeps the other
+        if str(b.get("name")) not in exclude.get("buses", set()):
+            pid = owner.get(("buses", str(b.get("name")))) if str(b.get("name")) in kept["buses"] else str(b.get(PLANT_COLUMN) or "").strip()
+            if pid:
+                owner.setdefault(("carriers", str(b.get("carrier"))), pid)
+    rows = {s: [{"name": n, PLANT_COLUMN: owner[(s, n)]} for n in kept[s] if (s, n) in owner] for s in ("buses", "carriers")}
+    return {s: r for s, r in rows.items() if r}
+
+
 def delete_change(model: Model, plant_id: str) -> dict[str, Any]:
-    """The change set that deletes plant ``plant_id`` and nothing else (shared buses / carriers are released).
+    """The change set that deletes plant ``plant_id`` and nothing else (shared buses / carriers are released, or go to another plant that uses them).
 
     Raises:
         PlantError: no row carries this plant id.
@@ -279,6 +302,7 @@ def delete_change(model: Model, plant_id: str) -> dict[str, Any]:
     if kind is not None and kind.series_columns is not None:     # time series the plant owns: named here because a static-only model does not show them
         remove.update({sheet: sorted(columns) for sheet, columns in kind.series_columns(reg).items() if columns})
     release = [{"sheet": s, "name": n} for s in ("buses", "carriers") for n in kept[s]]
+    heirs = _heirs(model, cand, kept)
     warnings: list[str] = []
     for bus in kept["buses"]:        # a bus that stays because something still draws from it, but nothing feeds it any more
         fed = any(str(g.get("bus")) == bus and str(g.get("name")) not in cand.get("generators", set()) for g in model.get("generators") or []) or any(
@@ -286,7 +310,7 @@ def delete_change(model: Model, plant_id: str) -> dict[str, Any]:
             for sheet in ("links", "processes") for r in model.get(sheet) or [] for col in ("bus1", "bus2", "bus3"))
         if not fed:
             warnings.append(f"Bus {bus!r} is kept (other components use it) but nothing feeds it after this deletion.")
-    return {"plantId": plant_id, "remove": remove, "release": release, "fragment": None, "kept": kept, "warnings": warnings}
+    return {"plantId": plant_id, "remove": remove, "release": release, "fragment": {"sheets": heirs} if heirs else None, "kept": kept, "warnings": warnings}
 
 
 def apply_change(model: Model, change: dict[str, Any]) -> Model:
