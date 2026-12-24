@@ -18,10 +18,6 @@ analysis/reliability -> run/engine/results
 app/composites -> app/session
 app/composites -> results/history
 app/composites -> run/engine/network
-app/expansion -> app/session
-app/expansion -> market/companies
-app/expansion -> policy/support
-app/expansion -> structure/stages
 app/journal -> app/project_settings
 app/journal -> app/session
 app/outages -> run/engine/network
@@ -51,7 +47,6 @@ generation/plants -> run/engine/rolling
 generation/plants -> run/queue
 generation/plants -> structure/stages
 market/capacity -> run/engine/network
-market/companies -> app/expansion
 market/companies -> app/session
 market/companies -> market/contracts
 market/companies -> market/rules
@@ -117,7 +112,6 @@ policy/limits -> run/engine/results
 policy/limits -> run/engine/rolling
 policy/limits -> run/queue
 policy/limits -> structure/stages
-policy/support -> app/expansion
 policy/support -> app/session
 policy/support -> market/companies
 policy/support -> market/contracts
@@ -189,7 +183,6 @@ run/scenarios -> run/queue
 structure/horizon -> run/engine/results
 structure/stages -> analysis/reliability
 structure/stages -> app/composites
-structure/stages -> app/expansion
 structure/stages -> app/outages
 structure/stages -> app/project_settings
 structure/stages -> app/session

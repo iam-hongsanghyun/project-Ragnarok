@@ -20,18 +20,17 @@ from backend.run.engine.network import build_network
 from backend.app.utils.shedding import SUFFIX
 
 from backend.app.exchange import ExchangeError, Row, Tables, definitions, is_blank
+from backend.app.exchange.lookups import Cells, rows_of
 from backend.policy.carbon.carbon import Carbon, on_fuel
 from backend.policy.support.policy_instruments import acting, unit_of
 from backend.policy.support.policy_reach import Reach, Subject
-from backend.app.expansion.lines import is_expansion, line_of
+from backend.market.companies.build_limits.lines import is_expansion, line_of
 from backend.market.companies.project_finance.inputs import (
     ACTORS,
     LINES,
     POLICIES,
     PROJECTS,
-    Cells,
     in_years,
-    rows_of,
 )
 from .assets import PLANTS, Fleet
 from .demand import loads

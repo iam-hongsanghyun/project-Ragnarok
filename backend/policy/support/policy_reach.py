@@ -24,10 +24,9 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Any
 
 from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import PLANT_SHEETS, deciding, number, types
+from backend.app.exchange.lookups import PLANT_SHEETS, deciding, name_of, names_in, number, types
 from .policy_bids import Paid, paid_of
 from .policy_instruments import SHEET, acting, blocks, cell, entries
 from .policy_rules import MANDATORY, PolicyRules, awards, rules_of
@@ -38,19 +37,6 @@ PLACES = ("plant", "project", "actor", "type", "carrier", "all")
 REGION_COLUMNS = ("pasa_region_column", "reserve.regionColumn")
 MARKET, PROJECTS = "RAGNAROK_SimMarket", "RAGNAROK_SimProjects"
 OPENING_ASSETS = "RAGNAROK_Sim_state_assets"
-
-
-def name_of(value: Any) -> str:
-    """A cell as a name; nothing where it is blank. A whole number has no decimals, so 1 and 1.0 are the same region."""
-    if is_blank(value):
-        return ""
-    return str(int(value)) if isinstance(value, float) and value.is_integer() else str(value).strip()
-
-
-def names_in(value: Any) -> tuple[str, ...]:
-    """The names in a cell (commas between them) or a list, each once."""
-    cells = value if isinstance(value, (list, tuple)) else name_of(value).split(",")
-    return tuple(dict.fromkeys(n for c in cells if (n := name_of(c))))
 
 
 def chooses(tables: Tables, policy: object) -> bool:

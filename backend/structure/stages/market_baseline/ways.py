@@ -13,7 +13,8 @@ import json
 from collections.abc import Callable
 
 from backend.app.exchange import ExchangeError, Row, Tables, definitions, is_blank
-from backend.market.companies.project_finance.inputs import PROJECTS, rows_of
+from backend.app.exchange.lookups import rows_of
+from backend.market.companies.project_finance.inputs import PROJECTS
 from .assets import opening
 from .costs import lines
 from .demand import hourly_decisions, monthly_decisions, yearly_decisions

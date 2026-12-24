@@ -22,6 +22,7 @@ from backend.app.exchange import (
     Tables,
     run_part,
 )
+from backend.app.exchange.lookups import rows_of
 from backend.policy.support.policy_reach import Certificates, Reach, Subject
 from backend.policy.support.policy_rules import blocks_in, rules_of
 from backend.structure.stages.market_clock.inputs import check_inputs
@@ -40,7 +41,7 @@ from backend.policy.support.policy_choice import (
 )
 from backend.policy.support.policy_choice.allocate import Request, Wish, allocate
 from backend.market.companies.project_finance import compare, run
-from backend.market.companies.project_finance.inputs import Case, rows_of
+from backend.market.companies.project_finance.inputs import Case
 from backend.market.companies.project_finance.outlook import History
 from backend.tests._market_example import actors, dispatch, sheets
 from backend.tests.policy.test_market_policies import choose
