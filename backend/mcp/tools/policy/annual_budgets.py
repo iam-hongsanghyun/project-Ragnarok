@@ -47,7 +47,8 @@ async def set_annual_budget(component: str, name: str, attribute: str, annual: f
 
 @mcp.tool(annotations=_MUT, description=(
     "Write the module's horizon values (annual x sum(w)/8760) into the e_sum / constant cells of the working model, so the workbook shows what PyPSA gets. "
-    "Without confirm=true it returns the preview. Re-apply after the snapshots or the horizon change."))
+    "Without confirm=true it returns the preview. Re-apply after the snapshots or the horizon change: a repeat replaces "
+    "what was applied before. The original values are kept: get_function_log (generation, policy, ...), remove_log_entry, go_back_in_log."))
 async def apply_annual_budgets(pathway_config: dict[str, Any] | None = None, confirm: bool = False) -> Any:
     if _needs_confirm(cheap=False) and not confirm:
         prev = await _post("/api/annual-budgets/preview", {"pathwayConfig": pathway_config})

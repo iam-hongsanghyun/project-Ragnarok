@@ -1136,7 +1136,8 @@ The plan of the step was:
 
 Built as: stage kind `invest` in `definition.py`; `stages.py` prepares LT as it does MT, with its own step and commitment (`ltStepHours`,
 `ltCommitment`); `backend/structure/stages/chain/capacities.py` reads, fixes and applies the capacities and drops investment-only limits; `report.py` adds the
-investment and the distance $100 (I_{LT} + C_{ST} - C_{LT}) / \lvert C_{LT} \rvert$; MCP `apply_chain_capacities`. Tests: `test_chain_invest.py`. Notes:
+investment and the distance $100 (I_{LT} + C_{ST} - C_{LT}) / \lvert C_{LT} \rvert$; MCP `apply_chain_capacities`. Applied, they stand in the log of the part
+that owns each asset (`on_log.py`), so the capacities of before can be brought back. Tests: `test_chain_invest.py`, `test_chain_capacities_log.py`. Notes:
 
 - LT runs only when an asset is extendable, so the standard chain holds it.
 - LT ignores maintenance that has no dates: PASA places it on LT's capacities. LT can then be short of capacity. The results say so.

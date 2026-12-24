@@ -887,8 +887,8 @@ one it covers all periods, each weighted by its years. Caps typed as totals (mod
 window by window (each window gets what is left; see *Period budgets* below) - a generator `e_sum` and a GlobalConstraint budget alike.
 
 Where it runs: `build_network` after windowing (it needs the final weightings), so it is recomputed whenever the window changes; the table is in the run notes, in
-`annualBudgets` of the results and `network.meta`; `POST /api/annual-budgets/apply` writes the values into the workbook rows for the workbook's own horizon (re-apply after
-changing snapshots). The same step warns when the timestamp spacing disagrees with the weightings (`app/utils/weightings.py`; `model_check` code `weighting_spacing`): it only
+`annualBudgets` of the results and `network.meta`; `POST /api/annual-budgets/apply` writes the values into the workbook rows for the workbook's own horizon, through the log
+(kind `annual_budget`; re-apply after changing snapshots, which replaces what was applied). The same step warns when the timestamp spacing disagrees with the weightings (`app/utils/weightings.py`; `model_check` code `weighting_spacing`): it only
 warns, and the notes say which weighting was used. Run option `options.annualBudgets.enabled`. MCP: `get_annual_budgets` (read-only), `set_annual_budget`, `apply_annual_budgets`
 (gated). Routes `/api/annual-budgets[/preview|/set|/apply]`.
 
@@ -2070,6 +2070,9 @@ not a set, multiply, add or derive registers its effect with `kinds.register(kin
 - **Switches**: `kinds.register(..., switch=True)`: 1 and 0 are written as `True` and `False`.
 - **Blanks**: `kinds.register(..., blanks=True)`: where the effect gives NaN for a number, the cell becomes blank. Without it the cell keeps its original.
 - **Snapshots** are called by their place (`#1`), so entries and originals stay with them when a forecast changes the dates or takes some away. The answers have the time as `label`.
+
+- `structure/stages/chain`: the capacities LT chose are `lt_capacity`, and `lt_extendable` (`with`) for the assets that were extendable; removing either brings both back.
+- `policy/limits/annual_budgets`: `annual_budget`, one entry per column; a budget taken out of the sheet stays in the cell until its entry is removed.
 
 A kind that also does something else than change values has an `undo`, which runs when its entry is taken out. The functions of demand use it (`on_log.py` in each folder):
 

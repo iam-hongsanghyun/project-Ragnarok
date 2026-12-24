@@ -215,7 +215,8 @@ async def rerun_chain_st(
 
 @mcp.tool(annotations=_EDIT, description=(
     "Write the capacities LT chose in a chain run into the project, as fixed values (p_nom / e_nom / s_nom, not extendable any more). run: an ST run from "
-    "list_chain_runs. names: only these assets. The preview lists each asset with its value before and after."))
+    "list_chain_runs. names: only these assets. The preview lists each asset with its value before and after. "
+    "A repeat, also with another run, replaces what was applied before to the same assets. The original capacities, and which assets were extendable, are kept: get_function_log, remove_log_entry, go_back_in_log."))
 async def apply_chain_capacities(run: str, names: list[str] | None = None, confirm: bool = False) -> Any:
     body = {"run": run, "names": names}
     if _needs_confirm(cheap=False) and not confirm:

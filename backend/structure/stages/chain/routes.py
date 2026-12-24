@@ -17,7 +17,7 @@
 * ``GET  /api/chain/water-values`` - the value of water of each scenario and the mean, from an MT run or the MT run of an ST run; with SDDP also its convergence,
   levels and the future cost as a function of the level.
 * ``GET  /api/chain/maintenance``  - the schedule and the limits; ``POST`` replaces either.
-* ``POST /api/chain/capacities/apply`` - the capacities LT chose in a chain, into the project (``apply: false`` previews).
+* ``POST /api/chain/capacities/apply`` - the capacities LT chose in a chain, into the project, through the log (``apply: false`` previews).
 * ``POST /api/chain/settings``     - store module settings in the project; ``null`` returns one to its starting value.
 """
 from __future__ import annotations
@@ -32,12 +32,13 @@ from backend.app.outages import maintenance_schedule
 from backend.app.outages import samples as outage_samples
 from . import paths, periods, water_cuts
 from backend.app.events import events_bus
+from backend.app.log import store
 from backend.app.session import model_store
 from backend.run.scenarios import run_settings
 from backend.app.retirement import config as retirement
 from backend.run.queue import queue as run_queue, submit
 from backend.results.history import run_store
-from . import adequacy_loop, capacities, inflow_scenarios
+from . import adequacy_loop, capacities, inflow_scenarios, on_log
 from backend.app.outages import maintenance, units as outages, view as outage_view
 from . import pasa_network, plans, report, runner, stages, templates
 from . import definition as chain_definition
@@ -362,7 +363,7 @@ def chain_run_st_again(body: AgainBody) -> dict[str, Any]:
 
 @router.post("/api/chain/capacities/apply")
 def chain_capacities_apply(body: CapacitiesBody) -> dict[str, Any]:
-    """Write chosen capacities into the workbook, as fixed values."""
+    """Write chosen capacities into the workbook, as fixed values. They go through the log: the originals are kept, and applying again replaces what was applied."""
     bundle = run_store.get_run_analytics(body.run)
     if bundle is None:
         raise HTTPException(status_code=404, detail=f"No run named {body.run!r}.")
@@ -370,9 +371,10 @@ def chain_capacities_apply(body: CapacitiesBody) -> dict[str, Any]:
     rows = [r for r in (chosen or {}).get("rows") or [] if body.names is None or r["name"] in body.names]
     if not rows:
         raise HTTPException(status_code=400, detail=f"Run {body.run!r} holds no capacities chosen by LT{' under these names' if body.names else ''}.")
-    model = capacities.fix(_model(body.sessionId), rows)
     if body.apply:
-        model_store.merge_static_model(body.sessionId, {s: model[s] for s in {r["component"] for r in rows}})
+        store.change(body.sessionId, f"Capacities chosen by LT in {body.run}", lambda book: on_log.write(book, body.run, rows))
+    else:
+        capacities.fix(_model(body.sessionId), rows)  # says what is missing
     return {"run": body.run, "capacities": rows, "applied": body.apply}
 
 
