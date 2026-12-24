@@ -156,6 +156,13 @@ def test_the_ways_of_entry(way: str) -> None:
         assert sorted(r[key] for r in rows) == [10, 20, 50]
 
 
+def test_a_series_with_holes_does_not_reach_the_others() -> None:
+    places = [*PLACES, Place(3, "holes", "solar", 30, 37, 127)]
+    stated = Plan.model_validate({"sharing": {"method": "nearest"}, "availability": {"utcOffset": 0, "missing": "leave_out"}, "entry": {"way": "existing"}, "mix": {"on": True} | RESIDUAL})
+    out = compute(Places(places, []), Series(own=SERIES.assign(holes=np.nan)), model(), stated)
+    assert by_place(out)["holes"] == 0 and np.isfinite(out.mix.facts["residual"][0]["after"]["peakMw"]) and sum(by_place(out).values()) == pytest.approx(60)
+
+
 def test_what_stands_is_taken_off_before_the_mix() -> None:
     """20 of the 60 MW at noon stand, so 40 are left there and the rest comes from the evening place."""
     base = model(generators=[{"name": "old", "bus": "A", "carrier": "solar", "p_nom": 20}])

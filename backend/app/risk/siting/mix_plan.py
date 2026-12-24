@@ -223,7 +223,8 @@ def choose(slices: list[Slice], hourly: np.ndarray | None, column: dict[int, int
 
     row = sorted(range(len(slices)), key=lambda i: order(best_class)(slices[i]))
     steps = max(len(labels), 1)
-    moves = hourly if hourly is not None and labels else np.zeros((steps, 0))
+    # A series with holes belongs to a place that takes no part; its blanks must not reach the sums.
+    moves = np.nan_to_num(hourly) if hourly is not None and labels else np.zeros((steps, 0))
     is_flat = [s.key not in column or not labels for s in slices]
     flat = sorted({s.availability for s, x in zip(slices, is_flat) if x})
     series = np.hstack([moves, np.tile(np.array(flat, float), (steps, 1))])
