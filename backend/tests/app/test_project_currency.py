@@ -2,15 +2,15 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
 
 from backend.app.project_settings import currency
 from backend.app.project_settings.app_state import SETTINGS_KEY
+from backend.paths import REPO_ROOT
 
-SCREEN = Path(__file__).resolve().parents[3] / "frontend" / "Ragnarok_default" / "src" / "app" / "config"
+SCREEN = REPO_ROOT / "frontend" / "Ragnarok_default" / "src" / "app" / "config"
 
 
 @pytest.mark.parametrize(("code", "symbol", "want"), [

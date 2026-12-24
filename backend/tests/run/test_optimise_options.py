@@ -19,7 +19,10 @@ from backend.policy.constraints.constraint_checks import (
     check_growth_limits,
     consistency_report,
 )
-from backend.pypsa import network_ops
+from backend.model.build.merge_models import merge_models
+from backend.model.check.network_analysis import network_analysis
+from backend.model.time.temporal_cluster import temporal_cluster
+from backend.network.reduction.slice_model import slice_model
 from backend.run.engine.network.serialize import network_to_model
 from backend.run.engine.optimise_options import (
     optimise_option_catalogue,
@@ -292,7 +295,7 @@ def test_pf_options_distribute_slack_matches_native() -> None:
 
 # ── P35: temporal clustering ─────────────────────────────────────────────────
 def test_temporal_resample_conserves_weighted_hours_and_energy() -> None:
-    out = network_ops.temporal_cluster(mga_model(), method="resample", offset="2h", scenario=MGA_SCENARIO)
+    out = temporal_cluster(mga_model(), method="resample", offset="2h", scenario=MGA_SCENARIO)
     assert out["before"]["weightedHours"] == pytest.approx(out["after"]["weightedHours"])
     assert out["after"]["snapshots"] == 2
     orig, _ = build_network(mga_model(), MGA_SCENARIO, {"snapshotWeight": 1})
@@ -304,11 +307,11 @@ def test_temporal_resample_conserves_weighted_hours_and_energy() -> None:
 
 
 def test_temporal_downsample_and_validation() -> None:
-    out = network_ops.temporal_cluster(mga_model(), method="downsample", stride=2, scenario=MGA_SCENARIO)
+    out = temporal_cluster(mga_model(), method="downsample", stride=2, scenario=MGA_SCENARIO)
     assert out["after"]["snapshots"] == 2 and out["after"]["weightedHours"] == pytest.approx(4.0)
     for kw in ({"method": "resample"}, {"method": "downsample", "stride": 1}, {"method": "bogus"}):
         with pytest.raises(HTTPException):
-            network_ops.temporal_cluster(mga_model(), scenario=MGA_SCENARIO, **kw)
+            temporal_cluster(mga_model(), scenario=MGA_SCENARIO, **kw)
 
 
 # ── P36: HAC clustering through the endpoint function ────────────────────────
@@ -328,7 +331,7 @@ def test_hac_cluster_returns_busmap_and_linemap() -> None:
 
 # ── P38: PTDF / BODF analytic check ──────────────────────────────────────────
 def test_ptdf_bodf_of_symmetric_triangle_are_analytic() -> None:
-    out = network_ops.network_analysis(_three_bus_model(), scenario=SC)
+    out = network_analysis(_three_bus_model(), scenario=SC)
     sub = out["subNetworks"][0]
     assert sub["slackBus"] == "A"
     ptdf = np.array(sub["ptdf"]["data"])  # rows L1(A-B) L2(B-C) L3(A-C); columns A,B,C
@@ -349,17 +352,17 @@ def test_contingency_snapshot_and_subset() -> None:
 
 # ── P39: slice + merge ───────────────────────────────────────────────────────
 def test_slice_window_and_buses() -> None:
-    s = network_ops.slice_model(_three_bus_model(), scenario=SC, start=0, end=1)
+    s = slice_model(_three_bus_model(), scenario=SC, start=0, end=1)
     assert s["after"]["snapshots"] == 1
-    b = network_ops.slice_model(_three_bus_model(), scenario=SC, buses=["A", "B"])
+    b = slice_model(_three_bus_model(), scenario=SC, buses=["A", "B"])
     assert b["after"]["buses"] == 2 and [r["name"] for r in b["model"]["lines"]] == ["L1"]
     with pytest.raises(HTTPException):
-        network_ops.slice_model(_three_bus_model(), scenario=SC, start=5, end=6)
+        slice_model(_three_bus_model(), scenario=SC, start=5, end=6)
 
 
 def test_slice_label_outside_the_snapshots_is_a_400_not_a_500() -> None:
     with pytest.raises(HTTPException) as exc:
-        network_ops.slice_model(_three_bus_model(), scenario=SC, start="1999-01-01", end="1999-02-01")
+        slice_model(_three_bus_model(), scenario=SC, start="1999-01-01", end="1999-02-01")
     assert exc.value.status_code == 400
 
 
@@ -367,10 +370,10 @@ def test_merge_two_disjoint_models_and_name_clash() -> None:
     a = _three_bus_model()
     b = {"buses": [{"name": "Z"}], "snapshots": a["snapshots"], "carriers": [{"name": "oil", "co2_emissions": 0.3}],
          "generators": [{"name": "gZ", "bus": "Z", "carrier": "oil", "p_nom": 10.0}]}
-    out = network_ops.merge_models(a, b, scenario=SC)
+    out = merge_models(a, b, scenario=SC)
     assert out["after"]["buses"] == 4
     with pytest.raises(HTTPException):
-        network_ops.merge_models(a, a, scenario=SC)
+        merge_models(a, a, scenario=SC)
 
 
 # ── P31: statistics query on output-injected network == live statistics ──────

@@ -100,7 +100,7 @@
         "nMembers": 200,
         "seed": 42
        },
-       "enableLoadShedding": false,
+       "enableLoadShedding": null,
        "essConfig": {
         "bus": "",
         "capitalCostPerMW": 30000,
@@ -124,7 +124,7 @@
         "referenceBus": "",
         "referenceMode": "load-weighted"
        },
-       "loadSheddingCost": 1000,
+       "loadSheddingCost": null,
        "marketSimConfig": {
         "auction": {
          "blockLoss": "mark",
@@ -253,7 +253,7 @@
        "securityConstrainedConfig": {
         "enabled": false
        },
-       "snapshotEnd": 24,
+       "snapshotEnd": null,
        "snapshotStart": 0,
        "snapshotWeight": 1,
        "stochasticConfig": {
@@ -646,7 +646,7 @@
         "nMembers": 200,
         "seed": 42
        },
-       "enableLoadShedding": false,
+       "enableLoadShedding": null,
        "essConfig": {
         "bus": "",
         "capitalCostPerMW": 30000,
@@ -670,7 +670,7 @@
         "referenceBus": "",
         "referenceMode": "load-weighted"
        },
-       "loadSheddingCost": 1000,
+       "loadSheddingCost": null,
        "marketSimConfig": {
         "auction": {
          "blockLoss": "mark",
@@ -1118,7 +1118,7 @@
         "nMembers": 200,
         "seed": 42
        },
-       "enableLoadShedding": false,
+       "enableLoadShedding": true,
        "essConfig": {
         "bus": "",
         "capitalCostPerMW": 30000,
@@ -1141,7 +1141,7 @@
         "referenceBus": "",
         "referenceMode": "load-weighted"
        },
-       "loadSheddingCost": 1000,
+       "loadSheddingCost": 300,
        "marketSimConfig": {
         "auction": {
          "blockLoss": "mark",
@@ -1270,8 +1270,8 @@
        "securityConstrainedConfig": {
         "enabled": false
        },
-       "snapshotCount": 24,
-       "snapshotEnd": 24,
+       "snapshotCount": null,
+       "snapshotEnd": null,
        "snapshotStart": 0,
        "snapshotWeight": 1,
        "solveAcceptance": "strict",
@@ -1456,7 +1456,7 @@
         "nMembers": 200,
         "seed": 42
        },
-       "enableLoadShedding": false,
+       "enableLoadShedding": true,
        "essConfig": {
         "bus": "",
         "capitalCostPerMW": 30000,
@@ -1479,7 +1479,7 @@
         "referenceBus": "",
         "referenceMode": "load-weighted"
        },
-       "loadSheddingCost": 1000,
+       "loadSheddingCost": 300,
        "marketSimConfig": {
         "auction": {
          "blockLoss": "mark",
@@ -2233,7 +2233,9 @@
    "name": "main",
    "uiOptions": {
     "dateFormat": "dmy",
+    "enableLoadShedding": true,
     "filename": "case.xlsx",
+    "loadSheddingCost": 300,
     "objectiveAutoScale": true,
     "solveAcceptance": "strict",
     "solverThreads": 2,

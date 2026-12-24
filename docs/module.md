@@ -36,11 +36,11 @@ order a user works, and in it one entry for each **function** folder of the part
 
 | Part | Functions, in the order of the menu |
 |---|---|
-| Model | Build, Editor, Time, Files, Check |
-| Network | Reduction, Line rating, Security, Expansion |
+| Model | Build, Editor, All composites, Time, Files, Check |
+| Network | Reduction, Line rating, Security, Outages, Expansion |
 | Generation | Plants, Outages, Retirement, Expansion |
-| Renewables | Siting, Retirement |
-| Storage | Plants, Retirement |
+| Renewables | Siting, Outages, Retirement, Expansion |
+| Storage | Plants, Outages, Retirement, Expansion |
 | Demand | Forecast, Flexible demand, EV, Power-to-X |
 | Market | Fuel, Rules, Companies, Reserves, Capacity, Contracts |
 | Policy | Carbon, Limits, Support, Constraints |
@@ -67,6 +67,8 @@ A function states its entry itself, in the `menu.tsx` of its folder: name, hint,
 | `registry.ts` | the list of the menus, and the look-ups: which function a tab or an item belongs to |
 | `types.ts` | what a `menu.tsx` states |
 | `savedPlace.ts` | where an old tab or section opens today; the only file that knows them |
+| `movedTools.ts` | the tools that were in Forge and the function each is at now |
+| `sectionProps.ts` | what `App.tsx` hands to the sections; types only |
 | `viewsOnOffer.tsx` | the bar as it is shown, with the external modules |
 | `external/` | external modules: list, host |
 
@@ -290,6 +292,9 @@ Its folder and name: [module-map.md](./module-map.md#where-does-a-new-feature-go
    `RESERVED_IDS` in `backend/plugins/tab_modules.py`, so that no external module takes it.
 
 `registry.menu.test.ts` fails when a folder has no entry or an entry has no folder. A new part also needs its line in `parts.ts`.
+
+Shared code in `app/` never imports the function: the function registers with it (server) or hands over what it needs as props and arguments (screen).
+`registry.ts` and `sectionProps.ts` are the two files of the screen that name functions.
 
 ## 10. Limits and roadmap
 

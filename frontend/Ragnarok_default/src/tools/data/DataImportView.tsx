@@ -20,15 +20,8 @@
  * `mergeWorkbookFragment`.
  */
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import {
-  CountryMeta,
-  Source,
-  WorkbookFragment,
-  GeoJSONFeatureCollection,
-  fetchCountryBoundaries,
-  listCountries,
-  listSources,
-} from 'tools/data/api/databases';
+import { CountryMeta, Source, GeoJSONFeatureCollection, fetchCountryBoundaries, listCountries, listSources } from 'tools/data/api/databases';
+import { WorkbookFragment } from 'app/workbook/mergeFragment';
 import { ResizablePanels } from 'app/shell/ResizablePanels';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { CategoryDatabaseList } from './CategoryDatabaseList';

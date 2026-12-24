@@ -1,5 +1,7 @@
 """The one small model that the checks of the app go on from: one bus, one load, three generators, four snapshots of two hours.
 
+The page of the model is ``docs/reference-model.md``.
+
 A case is this model plus one change, made on a copy of the stored session (:func:`copy`); its expected value is an answer below plus a difference that can be
 stated by hand. The numbers are chosen so that a factor cannot hide: no 1 and no 0 where something is multiplied, different things have different numbers, a
 snapshot stands for two hours and the run for 8 / 8760 of a year.
@@ -23,6 +25,7 @@ from __future__ import annotations
 import shutil
 import sqlite3
 from contextlib import closing
+from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -85,6 +88,8 @@ def load_once(part: Part, session: str = "base") -> str:
 def copy(part: Part, source: str, label: str) -> str:
     """A new session with the stored project of ``source`` and its journal. Nothing is loaded or uploaded again."""
     target = part.new_session(label)
+    while (part.folder / "data" / "session" / target).is_dir():  # a part that goes on from the folder of another one counts from the start
+        target = part.new_session(label)
     for folder in (part.folder / "data" / "session", part.folder / "journal"):
         if (folder / source).is_dir():
             shutil.copytree(folder / source, folder / target)
@@ -97,3 +102,15 @@ def name_it(project: Path, session: str) -> None:
     """The stored project names its session: the copy gets its own name."""
     with closing(sqlite3.connect(project)) as db, db:
         db.execute("UPDATE _project SET v = ? WHERE k = 'sessionId'", (f'"{session}"',))
+
+
+def changed(sheet: str, name: str, /, **values: Any) -> dict[str, list[dict[str, Any]]]:
+    """The sheets of the base with one thing changed: the row ``name`` of ``sheet`` with ``values``, added when there is none. The base stays as it is."""
+    out = deepcopy(SHEETS)
+    rows = out.setdefault(sheet, [])
+    row = next((r for r in rows if r.get("name") == name), None)
+    if row is None:
+        rows.append({"name": name, **values})
+    else:
+        row.update(values)
+    return out

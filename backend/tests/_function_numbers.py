@@ -19,6 +19,7 @@ from contextlib import closing
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from backend.tests import _base_model as base
 from backend.tests import _function_inputs as inputs
 
 if TYPE_CHECKING:
@@ -26,8 +27,10 @@ if TYPE_CHECKING:
 
 NUMBER = re.compile(r"(?<![\w.])[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\w])")
 TIME = re.compile(r"\d{4}-\d\d-\d\d(?:[T ][\d:.+]*)?")
-#: The run of the tests that build the model: six hours, and the costs as they are stated.
-BUILT = {"windowStart": "2030-06-01 00:00:00", "windowEnd": "2030-06-01 05:00:00", "objectiveAutoScale": False}
+#: The run of the tests that build the model: the costs as they are stated.
+BUILT = {"objectiveAutoScale": False}
+#: A cost of the problem is for the energy of a snapshot, a step between two snapshots takes as long as one: both have its hours.
+W = base.WEIGHT
 
 
 @dataclass(frozen=True)
@@ -58,12 +61,12 @@ def sheet(name: str) -> dict[str, dict[str, Any]]:
 
 
 def an_extendable_unit(part: Part, session: str) -> None:
-    part.tool_with(session, "set_component", component="Generator", name="gas_north", attributes={"p_nom_extendable": True, "lifetime": 20})
+    part.tool_with(session, "set_component", component="Generator", name="gas", attributes={"p_nom_extendable": True, "lifetime": 20})
 
 
 def a_cable(part: Part, session: str) -> None:
     """A link between two electric buses, which belongs to the network."""
-    part.tool_with(session, "add_component", component="Link", name="cable", attributes={"bus0": "north", "bus1": "south", "p_nom": 100, "efficiency": 1, "carrier": "AC"})
+    part.tool_with(session, "add_component", component="Link", name="cable", attributes={"bus0": "grid", "bus1": "coast", "p_nom": 100, "efficiency": 1, "carrier": "AC"})
 
 
 def may_retire(component: str, name: str) -> Callable[[Part, str], Any]:
@@ -79,8 +82,7 @@ def an_annuity(rate: float, years: int) -> float:
     return rate / (1 - (1 + rate) ** -years)
 
 
-#: The gas of the example has 0.18 t/MWh at an efficiency of 1; its units cost 95, 70 and 55 per MWh.
-GAS = ("gas_north", 95.0, 200.0)
+GAS = ("gas", base.COST["gas"], base.SIZE["gas"])
 #: A day in the window of :data:`BUILT` on which a share of a unit is out; what is left of it comes into the built model.
 OUT = {"start": "2030-06-01", "end": "2030-06-01", "share_out": 0.373}
 
@@ -110,80 +112,80 @@ def a_retirement(part_of_system: str, component: str, name: str, column: str) ->
     """The yearly cost that a unit saves when it closes, with retirement on for its part only."""
     of = {"part": part_of_system}
     return Number(f"{part_of_system}/retirement", "fixed cost of a unit that may retire", "set_component", {"component": component, "name": name, "attributes": {"retirement_fixed_cost": 12345.0}}, 12345.0,
-                  {"list_retirement_units": of, "POST /api/retirement/units": of, **sheet(column)}, built=(12345.0 * 6 / 8760,), before=may_retire(component, name),
+                  {"list_retirement_units": of, "POST /api/retirement/units": of, **sheet(column)}, built=(12345.0 * base.YEARS,), before=may_retire(component, name),
                   settings={"retirementConfig": {"parts": {part_of_system: {"enabled": True, "units": "all"}}}})
 
 
-FLEET = {"name": "cars", "bus": "north", "vehicles": 1013, "batteryKWh": 40, "chargerKW": 10, "dailyKWh": 4, "chargeEfficiency": 1.0}
+FLEET = {"name": "cars", "bus": "grid", "vehicles": 1013, "batteryKWh": 40, "chargerKW": 10, "dailyKWh": 4, "chargeEfficiency": 1.0}
 
 NUMBERS: tuple[Number, ...] = (
-    Number("app/session", "capacity of a unit", "set_component", {"component": "Generator", "name": "gas_north", "attributes": {"p_nom": 211.5}}, 211.5, sheet("generators"), built=(211.5,)),
-    Number("app/composites", "power of a battery plant", "add_plant", {"type": "bess", "spec": {"plantId": "b", "bus": "north", "pNom": 23.7, "maxHours": 2}}, 23.7,
+    Number("app/session", "capacity of a unit", "set_component", {"component": "Generator", "name": "gas", "attributes": {"p_nom": 211.5}}, 211.5, sheet("generators"), built=(211.5,)),
+    Number("app/composites", "power of a battery plant", "add_plant", {"type": "bess", "spec": {"plantId": "b", "bus": "grid", "pNom": 23.7, "maxHours": 2}}, 23.7,
            {"list_plants": {}, "GET /api/build/plants": {}, **sheet("storage_units")}, built=(23.7,)),
     Number("app/expansion", "limit of new capacity", "set_capacity_limit", {"mw": 57.3}, 57.3, {"get_capacity_limits": {}, "POST /api/market/capacity-limits": {}}, session=inputs.market),
-    Number("app/discounting", "cost of a unit spread over its years", "set_component", {"component": "Generator", "name": "gas_north", "attributes": {"overnight_cost": 123457.0, "discount_rate": 0.0731}},
+    Number("app/discounting", "cost of a unit spread over its years", "set_component", {"component": "Generator", "name": "gas", "attributes": {"overnight_cost": 123457.0, "discount_rate": 0.0731}},
            123457.0, sheet("generators"), before=an_extendable_unit),
-    Number("model/editor", "point of a cost curve", "set_piecewise_curve", {"component": "Generator", "name": "gas_north", "attribute": "marginal_cost", "breakpoints": [[0, 41.3], [1, 63.7]]}, 63.7,
-           {"get_piecewise_curve": {"component": "Generator", "name": "gas_north", "attribute": "marginal_cost"}, **sheet("generators-marginal_cost-pw")}),
-    Number("model/build", "capacity of a conversion", "add_conversion", {"template_id": "electrolyser", "anchor_bus": "north", "p_nom": 31.7}, 31.7, sheet("links"), built=(31.7,)),
-    Number("model/time", "ramp limit stated per minute", "set_time_units", {"rows": [{"component": "generators", "name": "gas_north", "attribute": "ramp_limit_up", "value": 0.0051, "unit": "per_minute"}]}, 0.0051,
-           {"get_time_units": {}, "GET /api/time-units": {}, "preview_time_units": {}}, built=(0.0051 * 60 * GAS[2],)),
+    Number("model/editor", "point of a cost curve", "set_piecewise_curve", {"component": "Generator", "name": "gas", "attribute": "marginal_cost", "breakpoints": [[0, 41.3], [1, 63.7]]}, 63.7,
+           {"get_piecewise_curve": {"component": "Generator", "name": "gas", "attribute": "marginal_cost"}, **sheet("generators-marginal_cost-pw")}),
+    Number("model/build", "capacity of a conversion", "add_conversion", {"template_id": "electrolyser", "anchor_bus": "grid", "p_nom": 31.7}, 31.7, sheet("links"), built=(31.7,)),
+    Number("model/time", "ramp limit stated per minute", "set_time_units", {"rows": [{"component": "generators", "name": "gas", "attribute": "ramp_limit_up", "value": 0.0051, "unit": "per_minute"}]}, 0.0051,
+           {"get_time_units": {}, "GET /api/time-units": {}, "preview_time_units": {}}, built=(0.0051 * 60 * W * GAS[2],)),
     Number("model/check", "discount rate filled in", "fill_discount_rate", {"discount_rate": 0.0713, "overwrite": True}, 0.0713, sheet("generators"),
-           before=lambda part, session: part.tool_with(session, "set_component", component="Generator", name="gas_north", attributes={"overnight_cost": 123457.0, "lifetime": 20})),
-    Number("network/line_rating", "summer rating of a line", "apply_seasonal_rating", {"ratings": {"north-central": {"summer": 0.873 * 250, "winter": 250}}}, 0.873, {"GET /api/session/series/lines-s_max_pu": {}, "get_series_window": {"name": "lines-s_max_pu"}},
-           built=(0.873 * 250,)),
-    Number("network/reduction", "number of areas", "cluster_network", {"n_clusters": 2}, 2, stored=None),
-    Number("network/expansion", "cost of a line that may grow", "set_component", {"component": "Line", "name": "north-central", "attributes": {"s_nom_extendable": True, "capital_cost": 1234.5}}, 1234.5, sheet("lines"),
+           before=lambda part, session: part.tool_with(session, "set_component", component="Generator", name="gas", attributes={"overnight_cost": 123457.0, "lifetime": 20})),
+    Number("network/line_rating", "summer rating of a line", "apply_seasonal_rating", {"ratings": {"tie": {"summer": 0.873 * 25, "winter": 25}}}, 0.873, {"GET /api/session/series/lines-s_max_pu": {}, "get_series_window": {"name": "lines-s_max_pu"}},
+           built=(0.873 * 25,)),
+    Number("network/reduction", "number of areas", "cluster_network", {"n_clusters": 1}, 1, stored=None),
+    Number("network/expansion", "cost of a line that may grow", "set_component", {"component": "Line", "name": "tie", "attributes": {"s_nom_extendable": True, "capital_cost": 1234.5}}, 1234.5, sheet("lines"),
            built=(1234.5,)),
     Number("generation/plants", "smallest output of a unit that starts and stops", "set_component",
-           {"component": "Generator", "name": "gas_north", "attributes": {"committable": True, "p_min_pu": 0.317, "start_up_cost": 4321.5}}, 0.317, sheet("generators"), built=(0.317 * GAS[2], 4321.5)),
-    Number("generation/outages", "hours of maintenance", "set_maintenance", {"component": "Generator", "name": "gas_north", "maintainable": True, "maintenance_duration": 3, "maintenance_events": 1, "maintenance_pu": 0.731}, 0.731,
+           {"component": "Generator", "name": "gas", "attributes": {"committable": True, "p_min_pu": 0.317, "start_up_cost": 4321.5}}, 0.317, sheet("generators"), built=(0.317 * GAS[2], 4321.5)),
+    Number("generation/outages", "hours of maintenance", "set_maintenance", {"component": "Generator", "name": "gas", "maintainable": True, "maintenance_duration": 3, "maintenance_events": 1, "maintenance_pu": 0.731}, 0.731,
            sheet("generators")),
     Number("app/outages", "share of time in a third state", "set_partial_outages",
-           {"rows": [{"component": "generators", "name": "gas_north", "partial_outage_rate": 0.0137, "partial_outage_capacity_pu": 0.517}]}, 0.0137, {"get_partial_outages": {}, "GET /api/chain/partial-outages": {}}),
-    Number("generation/retirement", "fixed cost of a unit that may retire", "set_component", {"component": "Generator", "name": "gas_north", "attributes": {"retirement_fixed_cost": 12345.0}}, 12345.0, sheet("generators"),
-           built=(12345.0 * 6 / 8760,), before=may_retire("Generator", "gas_north"),
-           settings={"retirementConfig": {"enabled": True, "rules": [{"component": "generators", "column": "name", "values": ["gas_north"]}]}}),
-    a_retirement("renewables", "Generator", "wind_north", "generators"),
-    a_retirement("storage", "StorageUnit", "battery_south", "storage_units"),
-    Number("app/retirement_view", "yearly fixed cost of a unit in the list of units", "set_component", {"component": "Generator", "name": "gas_north", "attributes": {"retirement_fixed_cost": 12345.0}}, 12345.0,
+           {"rows": [{"component": "generators", "name": "gas", "partial_outage_rate": 0.0137, "partial_outage_capacity_pu": 0.517}]}, 0.0137, {"get_partial_outages": {}, "GET /api/chain/partial-outages": {}}),
+    Number("generation/retirement", "fixed cost of a unit that may retire", "set_component", {"component": "Generator", "name": "gas", "attributes": {"retirement_fixed_cost": 12345.0}}, 12345.0, sheet("generators"),
+           built=(12345.0 * base.YEARS,), before=may_retire("Generator", "gas"),
+           settings={"retirementConfig": {"enabled": True, "rules": [{"component": "generators", "column": "name", "values": ["gas"]}]}}),
+    a_retirement("renewables", "Generator", "park", "generators"),
+    a_retirement("storage", "StorageUnit", "cell", "storage_units"),
+    Number("app/retirement_view", "yearly fixed cost of a unit in the list of units", "set_component", {"component": "Generator", "name": "gas", "attributes": {"retirement_fixed_cost": 12345.0}}, 12345.0,
            {"list_retirement_units": {}, "POST /api/retirement/units": {}}),
-    an_expansion("generation", "Generator", "gas_north", 987.5),
-    an_expansion("renewables", "Generator", "wind_north", 876.5),
-    an_expansion("storage", "StorageUnit", "battery_south", 654.5),
-    Number("app/expansion_view", "room between the size now and the greatest one", "set_component", {"component": "Generator", "name": "gas_north", "attributes": {"p_nom_extendable": True, "p_nom_max": 987.5}},
+    an_expansion("generation", "Generator", "gas", 987.5),
+    an_expansion("renewables", "Generator", "park", 876.5),
+    an_expansion("storage", "StorageUnit", "cell", 654.5),
+    Number("app/expansion_view", "room between the size now and the greatest one", "set_component", {"component": "Generator", "name": "gas", "attributes": {"p_nom_extendable": True, "p_nom_max": 987.5}},
            987.5 - GAS[2], {"list_expansion_room": {}, "POST /api/expansion/room": {}}, stored=987.5),
-    *an_outage("generation", "generators", "gas_north", GAS[2]),
-    *an_outage("renewables", "generators", "wind_north", 500 * 0.35),  # its size and availability in the first hour
+    *an_outage("generation", "generators", "gas", GAS[2]),
+    *an_outage("renewables", "generators", "park", 30 * 0.35),  # its size and availability in the first hour
     *an_outage("network", "links", "cable", 100, before=a_cable),
     *an_outage("storage", "links", "charge", 50, session=inputs.a_store),
-    Number("storage/plants", "hours of a battery", "set_component", {"component": "StorageUnit", "name": "battery_south", "attributes": {"max_hours": 5.7}}, 5.7, sheet("storage_units"), built=(5.7 * 120,)),
+    Number("storage/plants", "hours of a battery", "set_component", {"component": "StorageUnit", "name": "cell", "attributes": {"max_hours": 5.7}}, 5.7, sheet("storage_units"), built=(5.7 * 12,)),
     Number("renewables/siting", "potential at the places", "apply_siting_potential", {"potential_id": a_working_plan}, 121.7, sheet("generators"), stored=None, built=(121.7 * 0.4,)),
     Number("demand/forecast", "growth of the demand", "forecast_demand", {"from_year": 2030, "to_year": 2031, "growth_pct": 3.7, "method": "cagr"}, 1.037, stored=None),
     Number("demand/flexible", "power of a demand that moves in time", "set_flex_demand", {**inputs.SHIFT, "p_max_mw": 431.7, "energy_mwh": 21.3}, 431.7, {"list_flex_demand": {}, "GET /api/flex-demand": {}}, built=(431.7, 21.3)),
     Number("demand/ev", "vehicles of a fleet", "apply_ev_fleets", {"config": {"fleets": [FLEET]}}, 10.13, sheet("storage_units"), built=(40.52,)),
-    Number("demand/p2x", "power of an electrolyser", "build_p2x_chain", {"spec": {"anchorBus": "north", "electrolyser": {"tech": "aec", "extendable": False, "applyAvailability": False, "pNom": 41.3}}}, 41.3, sheet("links"), built=(41.3,)),
+    Number("demand/p2x", "power of an electrolyser", "build_p2x_chain", {"spec": {"anchorBus": "grid", "electrolyser": {"tech": "aec", "extendable": False, "applyAvailability": False, "pNom": 41.3}}}, 41.3, sheet("links"), built=(41.3,)),
     Number("demand/p2x", "share of green hydrogen settings", "set_rfnbo_config", {"config": {"enabled": True, "temporal": "monthly", "additionalityMonths": 1379}}, 1379, {"get_rfnbo_config": {}, "GET /api/p2x/rfnbo/config": {}}),
-    Number("market/fuel", "price of a fuel", "set_fuel_price", {"carrier": "gas", "price": 21.7}, 21.7, {"get_fuel_inputs": {}, "GET /api/fuel-costs/inputs": {}}, built=(21.7,)),
-    Number("market/fuel", "variable cost of a unit", "set_vom", {"component": "Generator", "name": "gas_north", "vom": 3.3}, 3.3, {"get_fuel_inputs": {}, "GET /api/fuel-costs/inputs": {}}, built=(3.3,)),
+    Number("market/fuel", "price of a fuel", "set_fuel_price", {"carrier": "gas", "price": 21.7}, 21.7, {"get_fuel_inputs": {}, "GET /api/fuel-costs/inputs": {}}, built=(W * 21.7 / base.EFFICIENCY["gas"],)),
+    Number("market/fuel", "variable cost of a unit", "set_vom", {"component": "Generator", "name": "gas", "vom": 3.3}, 3.3, {"get_fuel_inputs": {}, "GET /api/fuel-costs/inputs": {}}, built=(W * 3.3,)),
     Number("market/fuel", "price of a fuel contract", "set_fuel_contracts", {"contracts": [{"name": "pipe", "carrier": "gas", "price": 9.7}]}, 9.7, {"get_fuel_contracts": {}, "GET /api/fuel-costs/contracts": {}}),
-    Number("market/rules", "price of an offer", "set_auction_inputs", {"offers": [{"generator": "gas_north", "price": 55.7, "quantity": 101}]}, 55.7, {"get_auction_inputs": {}, "GET /api/market/auction-inputs": {}}),
+    Number("market/rules", "price of an offer", "set_auction_inputs", {"offers": [{"generator": "gas", "price": 55.7, "quantity": 101}]}, 55.7, {"get_auction_inputs": {}, "GET /api/market/auction-inputs": {}}),
     Number("market/companies", "saving that moves a demand", "set_company_rule_values", {"applies_to": "Compute", "decision": "demand", "values": {"least_saving": 3.71}}, 3.71, {"list_company_rules": {}, "POST /api/market/rules/companies": {}},
            session=inputs.market),
-    Number("market/contracts", "price of a contract", "set_market_contract", {"sheet": "contracts", "values": {"contract": "deal", "kind": "ppa", "seller": "GenA", "buyer": "Compute", "price": 71.3}}, 71.3,
+    Number("market/contracts", "price of a contract", "set_market_contract", {"sheet": "contracts", "values": {"contract": "deal", "kind": "ppa", "seller": "North", "buyer": "Compute", "price": 71.3}}, 71.3,
            {"list_market_contracts": {}, "POST /api/market/contracts": {}}, session=inputs.market),
-    Number("market/contracts", "limit of the debt of a grid company", "set_market_tariff", {"sheet": "debt_limits", "values": {"actor": "Kepco", "debt_limit": 813.5}}, 813.5, {"list_market_tariffs": {}, "POST /api/market/tariffs": {}},
+    Number("market/contracts", "limit of the debt of a grid company", "set_market_tariff", {"sheet": "debt_limits", "values": {"actor": "Wires", "debt_limit": 813.5}}, 813.5, {"list_market_tariffs": {}, "POST /api/market/tariffs": {}},
            session=inputs.market),
     Number("policy/carbon", "price of a pollutant", "set_pollutants", {"pollutants": [{"name": "NOx", "price": 1370}], "factors": [{"pollutant": "NOx", "carrier": "gas", "factor": 1.7, "unit": "kg/MWh_electric"}]}, 1370,
-           {"get_pollutants": {}, "GET /api/pollutants": {}}, built=(GAS[1] + 1.7 / 1000 * 1370,)),
+           {"get_pollutants": {}, "GET /api/pollutants": {}}, built=(W * (GAS[1] + 1.7 / 1000 * 1370),)),
     Number("policy/carbon", "carbon price of a scenario", "set_carbon_price", {"scenario_id": "high", "price": 41.7}, 41.7, {"describe_scenario": {"scenario_id": "high"}, "GET /api/scenarios/high": {}}, before=inputs.a_scenario),
-    Number("policy/limits", "energy of a unit in a year", "set_annual_budget", {"component": "generators", "name": "gas_north", "attribute": "e_sum_max", "annual": 87600 * 1.37}, 87600 * 1.37,
-           {"get_annual_budgets": {}, "GET /api/annual-budgets": {}}, built=(87600 * 1.37 * 6 / 8760,)),
-    Number("policy/support", "carbon price of a policy", "set_policy_values", {"policy": "p", "applies_to": "wind_n", "values": {"carbon_price": 12.7}}, 12.7, {"list_policy_sets": {"policy": "p"}, "POST /api/market/policies": {"policy": "p"}},
+    Number("policy/limits", "energy of a unit in a year", "set_annual_budget", {"component": "generators", "name": "gas", "attribute": "e_sum_max", "annual": 87600 * 1.37}, 87600 * 1.37,
+           {"get_annual_budgets": {}, "GET /api/annual-budgets": {}}, built=(87600 * 1.37 * base.YEARS,)),
+    Number("policy/support", "carbon price of a policy", "set_policy_values", {"policy": "p", "applies_to": "wind_grid", "values": {"carbon_price": 12.7}}, 12.7, {"list_policy_sets": {"policy": "p"}, "POST /api/market/policies": {"policy": "p"}},
            session=inputs.market),
     Number("policy/constraints", "limit written as a line of text", "set_custom_dsl", {"text": "gen(gas) <= 1371.5"}, 1371.5, {"list_scenarios": {}, "GET /api/scenarios/dsl": {}}, built=(1371.5,)),
     Number("structure/stages", "band of a plan", "set_chain_settings", {"values": {"band": 0.213}}, 0.213, {"get_chain_paths": {}, "GET /api/chain/paths": {}}),
-    Number("structure/stages", "point of a plan", "set_chain_path", {"kind": "yearly_limits", "name": inputs.a_limit, "rows": [{"time": "2030-06-01 00:00", "value": 0, "price": 0}, {"time": "2030-06-01 23:00", "value": 51377, "price": 7}]}, 51377,
+    Number("structure/stages", "point of a plan", "set_chain_path", {"kind": "yearly_limits", "name": inputs.a_limit, "rows": [{"time": "2030-06-01 00:00", "value": 0, "price": 0}, {"time": "2030-06-01 06:00", "value": 51377, "price": 7}]}, 51377,
            {"get_chain_paths": {"include_rows": True}, "GET /api/chain/paths": {"rows": True}}),
     Number("structure/stages", "seed of a market run", "set_market_settings", {"settings": {**inputs.MARKET_SETTINGS, "seed": 913}}, 913, {"get_market_settings": {}, "GET /api/market/settings": {}}, session=inputs.market),
     Number("run/scenarios", "carbon price of a saved scenario", "save_scenario", {"scenario_id": "low", "fields": {"label": "Low", "carbonPrice": 17.3}}, 17.3, {"describe_scenario": {"scenario_id": "low"}, "GET /api/scenarios/low": {}}),
@@ -328,7 +330,7 @@ def one(part: Part, function: str, item: str, right: bool, detail: str = "") -> 
 def check_journal(part: Part) -> None:
     session = inputs.grid(part)
     first = part.tool_with(session, "get_sheet_page", name="generators")
-    part.tool_with(session, "set_component", component="Generator", name="gas_north", attributes={"p_nom": 217.3})
+    part.tool_with(session, "set_component", component="Generator", name="gas", attributes={"p_nom": 217.3})
     entry = part.api("GET", "/api/session/journal", params={"session_id": session})["entries"][0]
     one(part, "app/journal", "the change is written down with its number", holds(part.tool_with(session, "get_journal_diff", entry_id=entry["id"]), 217.3))
     part.tool_with(session, "undo_journal_entry", entry_id=entry["id"])
@@ -340,16 +342,16 @@ def check_discounting(part: Part) -> None:
     part.api("PUT", "/api/session/run-settings", {"sessionId": session, "values": BUILT})
     an_extendable_unit(part, session)
     plain = built_model(part, session)
-    part.tool_with(session, "set_component", component="Generator", name="gas_north", attributes={"overnight_cost": 1234567.0, "discount_rate": 0.0731, "lifetime": 20})
+    part.tool_with(session, "set_component", component="Generator", name="gas", attributes={"overnight_cost": 1234567.0, "discount_rate": 0.0731, "lifetime": 20})
     want = 1234567.0 * an_annuity(0.0731, 20)
     new = built_model(part, session) - plain
-    share = [x / want for x in new if math.isclose(x, want, rel_tol=1e-5) or math.isclose(x, want * 6 / 8760, rel_tol=1e-5)]
-    one(part, "app/discounting", "a cost of today is a yearly cost in the built model", bool(share), f"yearly cost {want:.6g}" if share else f"neither {want:.6g} nor its share of 6 hours is among {sorted(new)[:20]}")
+    share = [x / want for x in new if math.isclose(x, want, rel_tol=1e-5) or math.isclose(x, want * base.YEARS, rel_tol=1e-5)]
+    one(part, "app/discounting", "a cost of today is a yearly cost in the built model", bool(share), f"yearly cost {want:.6g}" if share else f"neither {want:.6g} nor its share of 8 hours is among {sorted(new)[:20]}")
 
 
 def check_files(part: Part) -> None:
     session = inputs.grid(part)
-    part.tool_with(session, "set_component", component="Generator", name="gas_north", attributes={"p_nom": 219.7})
+    part.tool_with(session, "set_component", component="Generator", name="gas", attributes={"p_nom": 219.7})
     body = {"sessionId": session, "scenario": {}, "options": {}}
     for item, out, back, name, asks in (
         ("the project file", "GET /api/project-file", "/api/project-file", "p.db", {}), ("the project package", "/api/export/project", "/api/import/project/load", "p.zip", {}),
@@ -376,7 +378,7 @@ def check_master(part: Part) -> None:
     inputs.a_master(part, session)
     part.tool_with(session, "derive_from_master", mode="replace")
     rows = part.api("GET", "/api/session/sheet/generators", params={"session_id": session})["rows"]
-    one(part, "tools/master", "the working model has the numbers of the large one", next(r for r in rows if r["name"] == "gas_north")["p_nom"] == GAS[2], f"{len(rows)} generators")
+    one(part, "tools/master", "the working model has the numbers of the large one", next(r for r in rows if r["name"] == "gas")["p_nom"] == GAS[2], f"{len(rows)} generators")
 
 
 def check_plugin(part: Part) -> None:
@@ -405,7 +407,7 @@ def check_results(part: Part) -> None:
     totals = part.tool_with(session, "get_run_totals", run_name=inputs.RUN)["items"]
     energy = sum(v["energyMwh"] for v in totals.values())
     one(part, "results/analytics", "the energy of the units is the energy of the totals", math.isclose(energy, kpis["dispatchMwh"], rel_tol=1e-3), f"{energy:.6g} and {kpis['dispatchMwh']:.6g} MWh")
-    one(part, "results/analytics", "the hours of the window are the hours of the result", kpis["snapshotCount"] == 6, str(kpis["snapshotCount"]))
+    one(part, "results/analytics", "the hours of the window are the hours of the result", kpis["snapshotCount"] == 4, str(kpis["snapshotCount"]))
     report = part.tool_with(session, "get_report", run_name=inputs.RUN, perspective="policy-maker")
     one(part, "results/reporting", "a report shows the highest price of the run", any(math.isclose(x, kpis["maxPrice"], rel_tol=1e-2) for x in numbers_in(report)), f"{kpis['maxPrice']:.6g}")
     for study, function in (("outage-mc", "analysis/reliability"), ("lmp-decomposition", "analysis/prices"), ("reserves", "market/reserves")):
@@ -436,24 +438,24 @@ SETTING_OF: dict[str, str] = {name: function for function, names in {
 
 #: Values of the settings that are more than one number. All others get one that is not their default.
 SETTING_VALUES: dict[str, Any] = {
-    "windowStart": "2030-06-01 01:00:00", "windowEnd": "2030-06-01 07:00:00", "currencyCode": "KRW", "currencySymbol": "W", "solverName": "highs", "ownerColumn": "company", "backend": "pypsa",
+    "windowStart": "2030-06-01 02:00:00", "windowEnd": "2030-06-01 04:00:00", "currencyCode": "KRW", "currencySymbol": "W", "solverName": "highs", "ownerColumn": "company", "backend": "pypsa",
     "riskPreference": {"alpha": 0.913, "omega": 0.37}, "iterativeExpansion": {"enabled": True, "maxIterations": 7}, "cofiringConfig": {"enabled": True, "maxShare": 0.317},
     "piecewiseOptions": [{"component": "Generator", "attribute": "marginal_cost", "method": "lp"}],
     "pathwayConfig": {"enabled": True, "planningMode": "pathway", "snapshotMappingMode": "repeat_all_snapshots", "periods": [{"period": 2030, "objectiveWeight": 1, "yearsWeight": 7}]},
     "stochasticConfig": {"enabled": True, "scenarios": [{"name": "a", "weight": 0.37}, {"name": "b", "weight": 0.63}]},
-    "retirementConfig": {"enabled": True, "units": "all"}, "capacityMarketConfig": {"enabled": True, "requirement": "mw", "requirementMw": 137.5, "credits": [{"carrier": "gas", "credit": 0.917}]},
-    "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.7}, "samplingConfig": {"enabled": True, "blockSize": 2, "blockCount": 2, "gapSnapshots": 1},
+    "retirementConfig": {"enabled": True, "units": "all"}, "capacityMarketConfig": {"enabled": True, "requirement": "mw", "requirementMw": 37.5, "credits": [{"carrier": "coal", "credit": 0.917}, {"carrier": "gas", "credit": 0.813}]},
+    "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.7}, "samplingConfig": {"enabled": True, "blockSize": 1, "blockCount": 2, "gapSnapshots": 1},
     "constraints": [{"enabled": True, "metric": "carrier_max_gen", "carrier": "gas", "value": 1375.5, "label": "check"}], "carbonPriceSchedule": [{"year": 2030, "price": 37.7}],
 }
 
-#: Settings that change the problem: their value and what it brings into the example grid.
+#: Settings that change the problem: their value and what it brings into the grid.
 SETTING_BUILT: dict[str, tuple[Any, tuple[float, ...]]] = {
-    "carbonPrice": (37, tuple(c + 37 * 0.18 for c in (95, 70, 55))), "carbonPriceSchedule": ([{"year": 2030, "price": 37}], (95 + 37 * 0.18,)),
-    "loadSheddingCost": (4321, (4321,)), "rampConfig": ({"enabled": True, "rampLimitUp": 0.137, "rampLimitDown": 0.5, "appliesTo": "all"}, (0.137 * GAS[2],)),
-    "reserveConfig": ({"enabled": True, "requirementType": "fixed", "requirementMw": 43.7}, (43.7,)), "demandResponseConfig": ({"enabled": True, "loads": ["load_north"], "shiftFraction": 0.137, "maxShiftHours": 3}, (0.137 * 219.541,)),
-    "transmissionLosses": (True, (0.00526316 / 10,)), "securityConstrainedConfig": ({"enabled": True}, (2000, 250)),
+    "carbonPrice": (37, tuple(W * (base.COST[g] + 37 * base.CO2[g] / base.EFFICIENCY[g]) for g in base.COST)), "carbonPriceSchedule": ([{"year": 2030, "price": 37}], (W * (20 + 37 * 0.2 / 0.5),)),
+    "loadSheddingCost": (4321, (W * 4321,)), "rampConfig": ({"enabled": True, "rampLimitUp": 0.137, "rampLimitDown": 0.5, "appliesTo": "all"}, (0.137 * GAS[2],)),
+    "reserveConfig": ({"enabled": True, "requirementType": "fixed", "requirementMw": 43.7}, (43.7,)), "demandResponseConfig": ({"enabled": True, "loads": ["town"], "shiftFraction": 0.137, "maxShiftHours": 3}, ((1 + 0.137) * 170, 0.137 * 170 * 3)),
+    "transmissionLosses": (True, (0.00526316 / 10,)), "securityConstrainedConfig": ({"enabled": True}, (25, 35)),
     "constraints": ([{"enabled": True, "metric": "carrier_max_gen", "carrier": "gas", "value": 1375.5}], (1375.5,)),
-    "capacityMarketConfig": (SETTING_VALUES["capacityMarketConfig"], (0.917 * 850 - 137.5,)), "samplingConfig": (SETTING_VALUES["samplingConfig"], (1.5,)),
+    "capacityMarketConfig": (SETTING_VALUES["capacityMarketConfig"], (0.917 * 100 - 37.5, 0.813)), "samplingConfig": (SETTING_VALUES["samplingConfig"], (W * 4 / 2 * base.COST["gas"], W * 4 / 2 * base.COST["oil"])),
 }
 
 
@@ -498,7 +500,7 @@ RUN_NAME = {
     "rollingTerminalSoc": "terminalSoc", "rollingTerminalSocPenalty": "terminalSocPenalty", "rollingWindowMode": "window", "rollingLookaheadDays": "lookaheadDays",
 }
 #: The value there, where it is another one: a time is the number of its snapshot, rolling is a switch of its own block.
-RUN_VALUE: dict[str, Any] = {"windowStart": 1, "windowEnd": 8, "twoStage": {"enabled": True}}
+RUN_VALUE: dict[str, Any] = {"windowStart": 1, "windowEnd": 3, "twoStage": {"enabled": True}}
 
 
 def named(value: Any, name: str) -> Iterable[Any]:

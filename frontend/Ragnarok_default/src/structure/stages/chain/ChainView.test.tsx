@@ -3,6 +3,7 @@
  */
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import * as outages from 'app/outages/api';
 import * as api from 'structure/stages/chain/api';
 import { APP_STATE_LIVE_EVENT } from 'app/project_settings/logic/appState';
 import { ChainView } from './ChainView';
@@ -11,7 +12,6 @@ import { WaterResult } from './WaterValues';
 import type { QueueJob } from 'app/types';
 import { button, click, mount, setValue, type Mounted } from 'app/testing/dom';
 
-// The chain's client forwards these, so it hands out the same mocks.
 jest.mock('app/outages/api', () => {
   const { jest: j } = require('@jest/globals');
   return { getMaintenance: j.fn(), planMaintenance: j.fn(), placeMaintenance: j.fn(), setMaintenance: j.fn(), getPartialOutages: j.fn(), setPartialOutages: j.fn() };
@@ -24,6 +24,7 @@ jest.mock('structure/stages/chain/api', () => {
     getChainTables: j.fn(), checkChain: j.fn(), chainOfTemplate: j.fn(), getInflowScenarios: j.fn(), setInflowScenarios: j.fn(), getWaterValues: j.fn(), getWaterPoints: j.fn(), getPasaRegions: j.fn(), applyCapacities: j.fn() };
 });
 const mocked = jest.mocked(api);
+const mockedOutages = jest.mocked(outages);
 jest.mock('app/charts/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
 
 const plan: api.ChainPath = {
@@ -67,7 +68,7 @@ const tables: api.ChainTables = {
   ],
 };
 
-const sheets = (patch: Partial<api.MaintenanceInfo> = {}): api.MaintenanceInfo => ({
+const sheets = (patch: Partial<outages.MaintenanceInfo> = {}): outages.MaintenanceInfo => ({
   schedule: [], rules: [], waiting: [], ruleKinds: ['group', 'crew', 'gap', 'allowed', 'excluded'], components: ['generators', 'links', 'processes'], ...patch,
 });
 
@@ -105,8 +106,8 @@ beforeEach(() => {
   mocked.buildChainPaths.mockResolvedValue({ id: 'j1', position: 1 });
   mocked.applyMadePlan.mockResolvedValue({ paths: [], warning: null });
   mocked.getChainRuns.mockResolvedValue({ runs: [] });
-  mocked.getMaintenance.mockResolvedValue(sheets());
-  mocked.getPartialOutages.mockResolvedValue({ rows: [], problem: null });
+  mockedOutages.getMaintenance.mockResolvedValue(sheets());
+  mockedOutages.getPartialOutages.mockResolvedValue({ rows: [], problem: null });
   mocked.getInflowScenarios.mockResolvedValue(inflow());
   mocked.getChainTables.mockResolvedValue(tables);
   mocked.checkChain.mockImplementation(async (definition) => ({ definition, template: null, problems: [] }));
@@ -590,43 +591,43 @@ describe('results of a chain', () => {
 
 describe('maintenance', () => {
   const row = { component: 'generators', name: 'A', start: '2030-04-01', end: '2030-04-07', share_out: 1, source: 'placed' };
-  const placed: api.MaintenancePlan = {
+  const placed: outages.MaintenancePlan = {
     rows: [row], placed: 1, method: 'rule', notes: ['a limit is broken'], reserve: { counted: false, peakMw: 0, note: 'The reserve was not counted.' }, peakBefore: 500, peakAfter: 620, applied: false,
     units: [{ component: 'generators', name: 'A', class: 'place', reason: 'states a need', mw: 100, outages: [row] }],
   };
 
   it('shows where outages would go and writes them only with Apply', async () => {
-    mocked.getMaintenance.mockResolvedValue(sheets({ waiting: ['generators A'] }));
-    mocked.planMaintenance.mockResolvedValue(placed);
-    mocked.placeMaintenance.mockResolvedValue({ ...placed, applied: true });
+    mockedOutages.getMaintenance.mockResolvedValue(sheets({ waiting: ['generators A'] }));
+    mockedOutages.planMaintenance.mockResolvedValue(placed);
+    mockedOutages.placeMaintenance.mockResolvedValue({ ...placed, applied: true });
     const root = await show();
     expect(root.textContent).toContain('1 unit(s) need maintenance and have no dates: generators A.');
     await click(button(root, 'Place maintenance'));
     for (const text of ['2030-04-01 to 2030-04-07', '500 MW before, 620 MW after', 'a limit is broken', 'The reserve was not counted.']) expect(root.textContent).toContain(text);
-    expect(mocked.placeMaintenance).not.toHaveBeenCalled();
+    expect(mockedOutages.placeMaintenance).not.toHaveBeenCalled();
     calls.length = 0;
     await click(button(root, 'Apply dates'));
-    expect(mocked.placeMaintenance).toHaveBeenCalledWith({});
+    expect(mockedOutages.placeMaintenance).toHaveBeenCalledWith({});
     expect(calls).toEqual(['sync', 'refresh']);
     expect(button(root, 'Apply dates')).toBeFalsy();
   });
 
   it('says what does not fit, and saves own dates and limits', async () => {
-    mocked.getMaintenance.mockResolvedValue(sheets({ schedule: [row] }));
-    mocked.planMaintenance.mockRejectedValueOnce(new Error('cannot be placed for U3 (21 days)'));
-    mocked.setMaintenance.mockResolvedValue(sheets());
+    mockedOutages.getMaintenance.mockResolvedValue(sheets({ schedule: [row] }));
+    mockedOutages.planMaintenance.mockRejectedValueOnce(new Error('cannot be placed for U3 (21 days)'));
+    mockedOutages.setMaintenance.mockResolvedValue(sheets());
     const root = await show();
     await click(button(root, 'Place maintenance'));
     expect(root.textContent).toContain('cannot be placed for U3 (21 days)');
     expect(button(root, 'Save schedule')).toBeFalsy();
     await setValue(field(root, 'Schedule 1: Source'), '');
     await click(button(root, 'Save schedule'));
-    expect(mocked.setMaintenance).toHaveBeenLastCalledWith({ schedule: [{ ...row, source: null }] });
+    expect(mockedOutages.setMaintenance).toHaveBeenLastCalledWith({ schedule: [{ ...row, source: null }] });
     await click(Array.from(root.querySelectorAll('button')).filter((b) => b.textContent === 'Add row')[1]);
     await setValue(root.querySelector<HTMLSelectElement>('[aria-label="Limits 1: Limit"]'), 'crew');
     await setValue(field(root, 'Limits 1: Most units'), '2');
     await click(button(root, 'Save limits'));
-    expect(mocked.setMaintenance).toHaveBeenLastCalledWith({ rules: [{ rule: 'crew', max_units: '2' }] });
+    expect(mockedOutages.setMaintenance).toHaveBeenLastCalledWith({ rules: [{ rule: 'crew', max_units: '2' }] });
   });
 
   it('LT and PASA are switches of the chain', async () => {
@@ -645,14 +646,14 @@ describe('maintenance', () => {
 describe('partial outages', () => {
   it('shows the rows and what a run would refuse, and saves the whole list', async () => {
     const row = { component: 'generators', name: 'A', partial_outage_rate: 0.1, partial_outage_capacity_pu: null, partial_outage_repair_hours: null };
-    mocked.getPartialOutages.mockResolvedValue({ rows: [row], problem: 'generators A: needs partial_outage_capacity_pu' });
-    mocked.setPartialOutages.mockResolvedValue({ rows: [], problem: null });
+    mockedOutages.getPartialOutages.mockResolvedValue({ rows: [row], problem: 'generators A: needs partial_outage_capacity_pu' });
+    mockedOutages.setPartialOutages.mockResolvedValue({ rows: [], problem: null });
     const root = await show();
     expect(root.textContent).toContain('A run would stop. generators A: needs partial_outage_capacity_pu');
     calls.length = 0;
     await setValue(field(root, 'Partial outages 1: Capacity left'), '0.6');
     await click(button(root, 'Save partial outages'));
-    expect(mocked.setPartialOutages).toHaveBeenCalledWith([{ ...row, partial_outage_capacity_pu: '0.6' }]);
+    expect(mockedOutages.setPartialOutages).toHaveBeenCalledWith([{ ...row, partial_outage_capacity_pu: '0.6' }]);
     expect(calls).toEqual(['sync', 'refresh']);
   });
 });

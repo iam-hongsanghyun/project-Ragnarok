@@ -860,7 +860,7 @@ agent, a PyPSA file) is stamped as current and not converted.
 as the original solve did. No legacy code path is kept; the stored run is never rewritten.
 
 **`build_components`** is the 1:1 builder (network sheet, snapshots, components, time series, nothing else) used by every build that is
-serialised back to a workbook: Forge transforms (`backend/network/line_rating/routes.py`, `routes_temporal_cluster.py`, `routes_reduction.py`, `routes_merge.py`, `routes_capacity.py`, `backend/pypsa/network_ops.py`) and the netcdf / h5 export. **Forge → Fill
+serialised back to a workbook: Forge transforms (`backend/network/line_rating/routes.py`, `backend/network/reduction/`, `backend/tools/forge/routes_capacity.py`, and through `backend/run/engine/network/network_ops.py` `backend/model/time/temporal_cluster.py` and `backend/model/build/merge_models.py`) and the netcdf / h5 export. **Forge → Fill
 discount rate** (`POST /api/forge/fill-discount-rate`) writes the Settings rate into `discount_rate` for rows with an `overnight_cost`.
 Modules write PyPSA columns (conversion templates, plants, P2X: `overnight_cost`, `lifetime`, `discount_rate`, `fom_cost` = yearly O&M; Siting writes the `overnight_cost`, `lifetime` and `discount_rate` the user states and refuses expansion plants without them).
 
@@ -914,7 +914,7 @@ PyPSA lacks is a module that writes visible inputs.
 
 | Module | Code | What it writes | Visible as |
 |---|---|---|---|
-| Resolution | `network_ops.temporal_cluster`, `POST /api/transform/temporal` | reduced snapshots, weightings (block-sum), block-mean series (`resample`) or point samples (`downsample`) | the workbook; the Run dialog's Resolution buttons call it |
+| Resolution | `temporal_cluster` (`backend/model/time/temporal_cluster.py`), `POST /api/transform/temporal` | reduced snapshots, weightings (block-sum), block-mean series (`resample`) or point samples (`downsample`) | the workbook; the Run dialog's Resolution buttons call it |
 | Weightings from the spacing | `app/utils/weightings.py` `set_weightings_from_spacing`, `POST /api/model/set-weightings-from-spacing` | `objective` / `stores` / `generators` of the snapshots sheet = the forward gap to the next stamp (irregular spacing and pathway periods handled) | offered from the `weighting_spacing` warning of `model_check` (`finding.action`), the snapshot builder, Settings → Window, MCP |
 | Test-run sampling | `sampling.py` `apply_test_run_sampling`, `sample_model`, `POST /api/transform/sample` | sampled snapshots; `objective` / `generators` = `w_t · Σ_window w / Σ_kept w`, `stores` = `w_t`; `start_up_cost` / `shut_down_cost` × the same factor (`samplingConfig.scaleStartUpCosts`, default on: PyPSA charges them per event, unweighted) | run notes; the transform writes the workbook |
 | Time units | `run/engine/network/time_units.py`, sheet `RAGNAROK_TimeUnits` (`component, name, attribute, value, unit`) | PyPSA's per-snapshot `ramp_limit_*` and `min_up_time` / `min_down_time` / `up_time_before` / `down_time_before` at **solve** time | run notes; `POST /api/time-units/preview`; MCP `get_time_units` / `preview_time_units` / `set_time_units`; the Build **Time units** drawer (`GET /api/time-units` also returns the vocabulary: `components`, `attributes`, `units`) |
@@ -1100,7 +1100,7 @@ Tests: `test_fuel_costs.py` (analytical SMP of a switching marginal unit, carbon
 
 | Key | Type | Description |
 |---|---|---|
-| `summary` | `list[dict]` | Six KPI cards: installed capacity, peak demand, reserve position, peak price, system emissions (ktCO2e), transmission stress (average line loading %). |
+| `summary` | `list[dict]` | Six KPI cards: installed capacity, peak demand, reserve position, peak price, system emissions (tCO2e below 1 kt, else ktCO2e), transmission stress (average line loading %). |
 | `dispatchSeries` | `list[dict]` | Per-snapshot carrier-aggregated dispatch (MW). Each row: `{label, timestamp, period, values: {carrier: MW}, total: MW}`. Values below 1e-6 MW are omitted. |
 | `generatorDispatchSeries` | `list[dict]` | Same shape but `values` is keyed by generator name. |
 | `systemPriceSeries` | `list[dict]` | Per-snapshot average nodal marginal price (currency/MWh). Each row: `{label, timestamp, period, value}`. |

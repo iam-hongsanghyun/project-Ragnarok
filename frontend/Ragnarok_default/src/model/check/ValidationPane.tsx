@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ModelIssue } from './useModelIssues';
+import { ModelIssue } from 'app/validation/issue';
 import { NetworkAnalysisPanel } from './NetworkAnalysisPanel';
 
 interface ValidationResult {

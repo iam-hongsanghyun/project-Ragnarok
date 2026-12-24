@@ -591,7 +591,8 @@ _SCENARIO_OPTION_KEYS = (
     "assetSwapConfig", "essConfig", "ppaConfig", "demandResponseConfig", "ownerColumn", "financeConfig",
     "carbonPriceSchedule",
 )
-_SETTINGS_OPTION_KEYS = ("backend", "solverType", "solverThreads", "solveAcceptance", "objectiveAutoScale", "dateFormat")
+_SETTINGS_OPTION_KEYS = ("backend", "solverType", "solverThreads", "solveAcceptance", "objectiveAutoScale",
+                         "dateFormat", "enableLoadShedding", "loadSheddingCost")
 
 
 def advanced_options(adv: Any) -> dict[str, Any]:
@@ -643,7 +644,7 @@ def advanced_options(adv: Any) -> dict[str, Any]:
 
 
 def settings_options(state: dict[str, str] | None) -> dict[str, Any]:
-    """The run options that come from Settings rather than from a scenario (solver, acceptance, Advanced, currency, limits)."""
+    """The run options that come from Settings rather than from a scenario (solver, acceptance, Advanced, currency, load shedding, limits)."""
     settings = _json(state or {}, SETTINGS_KEY)
     return {**{k: settings[k] for k in _SETTINGS_OPTION_KEYS if settings.get(k) is not None},
             project_currency.OPTION_KEY: project_currency.of_state(state).symbol,
@@ -682,10 +683,6 @@ def payload_defaults(state: dict[str, str] | None) -> tuple[dict[str, Any], dict
               "carbonPriceSchedule", "dryRun"):
         if k in controls:
             options[k] = controls[k]
-    if "enableLoadShedding" in settings:
-        options["enableLoadShedding"] = settings["enableLoadShedding"]
-    if "loadSheddingCost" in settings:
-        options["loadSheddingCost"] = settings["loadSheddingCost"]
     options.update(settings_options(state))
     if isinstance(options.get("snapshotStart"), int) and isinstance(options.get("snapshotEnd"), int):
         options["snapshotCount"] = options["snapshotEnd"] - options["snapshotStart"]

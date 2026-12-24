@@ -18,8 +18,8 @@ import {
   TsSheetName,
   WorkbookModel,
 } from 'app/types';
-import { ModelIssue } from 'model/check/useModelIssues';
-import { DateFormat } from 'settings/useSettings';
+import { ModelIssue } from 'app/validation/issue';
+import { DateFormat } from 'app/project_settings/logic/types';
 import { FileToolbar, FileToolbarProps } from 'model/files/project_file/FileToolbar';
 import type { PlantChange } from 'app/composites/logic/plants';
 import { CompositeSyncBar } from 'app/composites/CompositeSyncBar';

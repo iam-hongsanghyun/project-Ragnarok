@@ -92,6 +92,7 @@ interface PlantTypeName { id: string; label: string }
 export interface PlantChange {
   remove: Record<string, string[]>;
   release: Array<{ sheet: string; name: string; plant?: string }>;
+  clear?: Array<{ sheet: string; name: string; column: string }>;
   fragment: { sheets: Record<string, Array<Record<string, unknown>>>; snapshots?: string[] } | null;
   kept: { buses: string[]; carriers: string[] };
 }
@@ -152,8 +153,8 @@ export function plantCards(model: WorkbookModel): PlantCard[] {
   });
 }
 
-/** The model with a change set's `remove` and `release` applied (rows gone, columns gone from a time-series sheet, shared rows lose their plant id). The fragment is merged by the caller. */
-export function applyPlantChange(model: WorkbookModel, change: Pick<PlantChange, 'remove' | 'release'>): WorkbookModel {
+/** The model with a change set's `remove`, `release` and `clear` applied (rows gone, columns gone from a time-series sheet, shared rows lose their plant id). The fragment is merged by the caller. */
+export function applyPlantChange(model: WorkbookModel, change: Pick<PlantChange, 'remove' | 'release' | 'clear'>): WorkbookModel {
   const out: WorkbookModel = { ...model };
   for (const [sheet, names] of Object.entries(change.remove ?? {})) {
     if (!out[sheet]) continue;
@@ -172,6 +173,10 @@ export function applyPlantChange(model: WorkbookModel, change: Pick<PlantChange,
       const { [PLANT_COLUMN]: _drop, ...rest } = r;
       return rel.plant ? { ...rest, [PLANT_COLUMN]: rel.plant } : rest;   // another plant uses the row: it leaves with that one
     });
+  }
+  for (const cell of change.clear ?? []) {                          // a value the plant had filled in a row of the user
+    if (!out[cell.sheet]) continue;
+    out[cell.sheet] = out[cell.sheet].map((r) => (stringValue(r.name) === cell.name ? { ...r, [cell.column]: null } : r));
   }
   return out;
 }

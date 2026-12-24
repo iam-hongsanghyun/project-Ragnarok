@@ -2,7 +2,8 @@
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { ForgeView } from './ForgeView';
-import { MOVED_TOOLS, type Operation } from './operations';
+import { type Operation } from './operations';
+import { MOVED_TOOLS } from 'app/shell/tabs/movedTools';
 import { button, click, mount, type Mounted } from 'app/testing/dom';
 
 let mounted: Mounted | null = null;

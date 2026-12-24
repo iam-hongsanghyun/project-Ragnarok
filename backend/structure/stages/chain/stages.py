@@ -39,7 +39,8 @@ from backend.policy.limits import (
 )
 from backend.app.session.timeseries import MODULE_SERIES_SHEETS
 from backend.run.queue.progress import solve_progress
-from backend.pypsa import network_ops
+from backend.model.time.temporal_cluster import temporal_cluster
+from backend.network.reduction.slice_model import slice_model
 from backend.structure.stages.chain import handoff, periods, sddp, sddp_model, water_cuts, water_values
 from backend.structure.stages.chain.paths import SHEET, STATE_PLAN_MAKERS, STORAGE, Settings, storage_unit
 from backend.run.engine.network import time_units
@@ -289,7 +290,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     if last - first < 2:
         raise _bad("the run window needs at least two snapshots.")
     if first > 0 or last < len(times):
-        model = _own_columns(network_ops.slice_model(model, start=first, end=last)["model"], model)
+        model = _own_columns(slice_model(model, start=first, end=last)["model"], model)
     run = times[first:last]
     step = pathway.step_hours(model, options) if years else float(pd.Series(run[1:] - run[:-1]).median() / pd.Timedelta(hours=1))
     end = run[-1] + (run[-1] - run[-2])
@@ -309,8 +310,8 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     if step_hours > step + _EPS:
         fine = model
         model = time_units.loosen(model, step_hours / step)
-        model = network_ops.temporal_cluster(model, method="resample", offset=f"{round(step_hours * 60)}min",
-                                             options={"pathwayConfig": options["pathwayConfig"]} if years else None)["model"]
+        model = temporal_cluster(model, method="resample", offset=f"{round(step_hours * 60)}min",
+                                 options={"pathwayConfig": options["pathwayConfig"]} if years else None)["model"]
         model = _own_columns(_block_means(model, run, fine), fine)
         step = step_hours
     inflow = None

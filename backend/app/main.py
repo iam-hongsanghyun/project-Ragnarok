@@ -308,6 +308,7 @@ from backend.policy.carbon.emissions import routes as _pollutants_routes  # noqa
 app.include_router(_pollutants_routes.router)
 from backend.market.fuel import routes as _fuel_costs_router  # noqa: E402
 app.include_router(_fuel_costs_router.router)
+from backend.run.queue.options import stepping as _stepping_options  # noqa: E402, F401  (registers options.rollingConfig and samplingConfig)
 from backend.model.time import routes as _temporal_routes  # noqa: E402
 app.include_router(_temporal_routes.router)
 from .server import routes_outages as _outages_routes  # noqa: E402  (outages and maintenance by part of the system)

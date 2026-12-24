@@ -152,7 +152,7 @@ export interface ConfigurationsResult {
 export interface PlantResult {
   plantId: string; type: string | null; label: string; bus?: string | null;
   capacityMwEl?: number; generationMwh?: number; capacityFactor?: number; fullLoadHours?: number; electricityInMwh?: number;
-  operatingCost: number; fixedCost: number; fuelCost: number; commitmentCost?: number; totalCost: number; standByCost?: number;
+  operatingCost: number; fixedCost: number; fuelCost: number; commitmentCost?: number; totalCost: number; totalCostNote?: string; standByCost?: number;
   starts?: number; startCosts?: PlantStartCostResult;
   storage?: { chargeMwh: number; dischargeMwh: number; energyCapacityMwh: number; equivalentCycles: number };
   fuel?: { gasMwhTh: number; h2MwhTh: number; totalMwhTh: number; h2EnergyShare: number; h2VolShare: number };

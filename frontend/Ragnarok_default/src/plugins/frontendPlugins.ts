@@ -18,7 +18,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { unzipSync, strFromU8 } from 'fflate';
 import type { InstalledPlugin } from 'plugins/logic/types';
-import { INSTALLED_KEY, isTrusted, trustPlugin } from 'plugins/logic/trust';
+import { isTrusted, trustPlugin } from 'plugins/logic/trust';
+import { INSTALLED_KEY } from 'app/project_settings/logic/pluginKeys';
 import { APP_STATE_LIVE_EVENT, appStateValue, STORAGE_ERROR_EVENT } from 'app/project_settings/logic/appState';
 
 export type { InstalledPlugin } from 'plugins/logic/types';

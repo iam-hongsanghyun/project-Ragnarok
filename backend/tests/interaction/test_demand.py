@@ -9,49 +9,12 @@ from __future__ import annotations
 
 import json
 import queue
-import sys
-from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
 import pytest
 
 from backend.tests import _base_model as base
-from backend.tests import _function_check as check
 from backend.tests._function_check import Part
-
-#: Constants that hold a folder below the data folder, worked out when the app was imported.
-FOLDERS = {"SESSION_DIR": "session", "RUNS_DIR": "runs", "_QUEUE_DIR": "queue", "_EXPORTS_DIR": "exports"}
-
-
-@pytest.fixture(scope="module")
-def part(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Part]:
-    """The app with a data folder of this file and the base model put in once.
-
-    ``Part`` is made for a process of its own; what it changes for the whole process (sockets, files) stays out here.
-    """
-    folder = tmp_path_factory.mktemp("demand")
-    with pytest.MonkeyPatch.context() as patch:
-        for name, value in check.own(folder).items():
-            if name.startswith("RAGNAROK_"):
-                patch.setenv(name, value)
-        patch.setenv("RAGNAROK_MCP_AUTONOMY", "auto")
-        patch.setattr(check.Guard, "install", lambda *_: None)
-        patch.setattr(check, "keep_apart", lambda *_: None)
-        from backend.app.main import app
-
-        app.middleware_stack = None  # an app that has answered before takes no middleware
-        found = Part("demand", folder)
-        for name, module in list(sys.modules.items()):
-            if name.startswith("backend."):
-                for constant, below in FOLDERS.items():
-                    if isinstance(getattr(module, constant, None), Path):
-                        patch.setattr(module, constant, folder / "data" / below)
-        base.load_once(found)
-        yield found
-        app.user_middleware.pop(0)
-        app.middleware_stack = None
-        print("\ndemand:", dict(found.counts))
 
 
 def tool(part: Part, session: str, tool_name: str, /, **arguments: Any) -> Any:
@@ -709,7 +672,6 @@ def test_demand_41(part: Part, chain: str) -> None:
     assert result(part, run)["demandResponse"]["totalShiftedMWh"] == near(MOVED)
 
 
-@bug("results/history/run_store.py:155 leaves out every load with one p_set as soon as one load has a series: 1000 for 1096 MWh")
 def test_demand_42(part: Part) -> None:
     _, run = solved(part, "port", ("add_load", {"name": "port", "bus": "grid", "p_set": 12}))
     listed = {row["name"]: row["totalDemandMwh"] for row in tool(part, "base", "list_runs")["runs"]}

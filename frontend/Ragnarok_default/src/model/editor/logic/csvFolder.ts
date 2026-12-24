@@ -19,7 +19,8 @@ import { unzipSync, zipSync, strToU8, strFromU8 } from 'fflate';
 import { GridRow, Primitive, WorkbookModel } from 'app/types';
 import { SHEETS, TS_SHEETS, PYPSA_COMPONENTS, PYPSA_COMPONENT_BY_SHEET } from 'app/constants/pypsa_schema';
 import { parseCsvText } from 'app/workbook/csvText';
-import { isPiecewiseSheet, longToNativeTable, nativeTableToLong, parsePiecewiseSheetName } from 'model/editor/piecewise/logic/piecewise';
+import { longToNativeTable, nativeTableToLong } from 'model/editor/piecewise/logic/piecewise';
+import { isPiecewiseSheet, parsePiecewiseSheetName } from 'app/workbook/sheetNames';
 import { xAttributeOfSheet } from 'model/editor/piecewise/logic/piecewiseSchema';
 
 const ALL_KNOWN_NAMES = new Set<string>([

@@ -20,8 +20,8 @@ import {
   WorkbookModel,
 } from 'app/types';
 import { TablesPane } from '../editor/grid/TablesPane';
-import { ModelIssue } from 'model/check/useModelIssues';
-import { DateFormat } from 'settings/useSettings';
+import { ModelIssue } from 'app/validation/issue';
+import { DateFormat } from 'app/project_settings/logic/types';
 import { stringValue } from 'app/utils/helpers';
 import { parseCsvToGridRows } from 'app/workbook/workbook';
 import { TABLE_GROUPS } from 'app/constants';
@@ -32,7 +32,7 @@ import { BuildAttributeForm } from './BuildAttributeForm';
 import { ConversionPicker } from 'model/build/ConversionPicker';
 import { SnapshotBuilder } from '../time/SnapshotBuilder';
 import { TimeUnitsPanel } from 'model/time/TimeUnitsPanel';
-import type { WorkbookFragment } from 'tools/data/api/databases';
+import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import { ResizablePanels } from 'app/shell/ResizablePanels';
 import { ViewPaneHeader } from 'app/components/primitives';
 import { useDialog } from 'app/components/Dialog';

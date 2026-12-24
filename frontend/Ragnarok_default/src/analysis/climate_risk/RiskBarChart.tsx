@@ -12,8 +12,6 @@ import { buildRiskBarOption, RiskBarDatum } from 'app/charts/options';
 import { readChartTheme } from 'app/charts/theme';
 import { useEChart } from 'app/charts/echarts/useEChart';
 
-export type { RiskBarDatum };
-
 interface Props {
   data: RiskBarDatum[];
   formatValue: (v: number) => string;

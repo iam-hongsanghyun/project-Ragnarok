@@ -35,7 +35,7 @@ describe('PathwayOverviewCard', () => {
     expect(rows[2][0]).toBe('Whole run');
     expect(rows[2][1]).toBe('20');                                  // the horizon: the periods' years added up
     expect(rows[2][5]).toBe('$300');
-    expect(mockKpis).toHaveBeenCalledWith('r', '$', 2030);
+    expect(mockKpis).toHaveBeenCalledWith('r', 2030);
   });
 
   it('explains itself without a stored run, without periods, and on error', async () => {

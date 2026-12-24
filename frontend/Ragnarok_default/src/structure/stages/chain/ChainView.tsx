@@ -23,10 +23,14 @@ import React from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { ViewPaneHeader, ViewPanel } from 'app/components/primitives';
 import {
-  applyCapacities, applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths, getChainRuns, getChainTables, getMadePlan,
-  placeMaintenance, planLinks, setInflowScenarios, setMaintenance, setPartialOutages, pointsToText, previewChain, rerunChainSt, runChain, setChainPath, STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition,
-  type AdequacyFigures, type ChainAdequacy, type ChainFigures, type ChainOutages, type OutagePick, type ChosenCapacities, type ChainPeriods, type ChainRunRow, type ChainPreview, type ChainTables, type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type PlanUpdate, type SettingValue,
+  applyCapacities, applyMadePlan, buildChainPaths, CHAIN_DEFINITION_KEY, CHAIN_SETTINGS_KEY, compareChainRun, deleteChainPath, getChainPaths,
+  getChainRuns, getChainTables, getMadePlan, planLinks, setInflowScenarios, pointsToText, previewChain, rerunChainSt, runChain, setChainPath,
+  STANDARD_CHAIN, textToPoints, type ChainComparison, type ChainDefinition, type AdequacyFigures, type ChainAdequacy, type ChainFigures,
+  type ChainOutages, type OutagePick, type ChosenCapacities, type ChainPeriods, type ChainRunRow, type ChainPreview, type ChainTables,
+  type ChainPath, type ChainPathsInfo, type ChainSetting, type ChainSettings, type MadePlan, type PathEdit, type PathKind, type PlanUpdate,
+  type SettingValue,
 } from 'structure/stages/chain/api';
+import { placeMaintenance, setMaintenance, setPartialOutages } from 'app/outages/api';
 import type { QueueJob } from 'app/types';
 import { progressLabel } from 'app/utils/runProgress';
 import { addStage, withoutStages, withSetting } from './composition';

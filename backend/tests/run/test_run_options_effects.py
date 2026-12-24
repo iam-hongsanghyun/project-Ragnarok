@@ -66,7 +66,7 @@ def test_resolution_is_a_visible_transform_not_a_run_option() -> None:
     """Core never strides: ``snapshotWeight`` 2 is refused; the resample transform writes the weights and the run uses them."""
     from fastapi import HTTPException
 
-    from backend.pypsa.network_ops import temporal_cluster
+    from backend.model.time.temporal_cluster import temporal_cluster
 
     with pytest.raises(HTTPException):
         build_network(_model(6), SCENARIO, {"snapshotStart": 0, "snapshotCount": 6, "snapshotWeight": 2})

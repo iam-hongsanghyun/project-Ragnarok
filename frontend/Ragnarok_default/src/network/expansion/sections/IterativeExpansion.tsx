@@ -7,12 +7,8 @@
  */
 import React from 'react';
 import type { WorkbookModel } from 'app/types';
-import {
-  DEFAULT_ITERATIVE_EXPANSION,
-  type AdvancedSolveOptions,
-  type IterativeExpansionOptions,
-  type LinkUnitOption,
-} from 'run/queue/options/logic/advancedSolve';
+import { DEFAULT_ITERATIVE_EXPANSION } from 'run/queue/options/logic/advancedSolve';
+import type { AdvancedSolveOptions, IterativeExpansionOptions, LinkUnitOption } from 'app/project_settings/logic/advancedSolve';
 import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from 'settings/sections/OptionRow';
 
 export interface IterativeExpansionSectionProps {

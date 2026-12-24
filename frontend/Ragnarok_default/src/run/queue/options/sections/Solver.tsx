@@ -2,10 +2,10 @@
  * Solver section — HiGHS thread and algorithm settings.
  */
 import React from 'react';
-import { SolveAcceptance, SolverType } from 'settings/useSettings';
+import { SolveAcceptance, SolverType } from 'app/project_settings/logic/types';
 import { SETTINGS_CONFIG } from 'app/constants';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import type { AdvancedSolveOptions, CrossoverMode } from 'run/queue/options/logic/advancedSolve';
+import type { AdvancedSolveOptions, CrossoverMode } from 'app/project_settings/logic/advancedSolve';
 import { SolverAdvanced } from './SolverAdvanced';
 
 const CROSSOVER_MODES: Array<{ value: CrossoverMode; label: string }> = [

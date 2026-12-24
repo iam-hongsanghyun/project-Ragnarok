@@ -1,8 +1,6 @@
 import { GridRow, PathwayConfig, PathwayPeriodConfig, Primitive, WorkbookModel } from 'app/types';
 import { PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET } from 'app/workbook/sheetNames';
 
-export { PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET } from 'app/workbook/sheetNames';
-
 export function defaultPathwayConfig(): PathwayConfig {
   return {
     planningMode: 'single_period',

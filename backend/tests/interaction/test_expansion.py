@@ -25,9 +25,7 @@ from __future__ import annotations
 
 import json
 import queue
-import sys
 from collections.abc import Callable, Iterator
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -60,10 +58,10 @@ def running_cost(mw: float) -> float:
 
 
 class App:
-    """The app with a data folder of its own, and the runs of this file."""
+    """The app and the runs of this file."""
 
     def __init__(self, part: check.Part, worker: Any) -> None:
-        self.part, self.worker, self.base = part, worker, base.load_once(part)
+        self.part, self.worker, self.base = part, worker, "base"
         self.runs: dict[str, Any] = {}
 
     def add(self, session: str, sheet: str, *rows: dict[str, Any]) -> None:
@@ -106,31 +104,16 @@ class App:
 
 
 @pytest.fixture(scope="module")
-def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
-    """The one upload. The stops of the function check stay off, because they hold for the whole process: other test files may share it."""
-    from backend.app.main import app as served
+def app(part: check.Part) -> Iterator[App]:
+    """The runs of this file; a market run works in this process."""
+    from backend.run.queue import worker
+    from backend.structure.stages.market_clock import jobs
+    from backend.structure.stages.market_clock import worker as market_worker
 
-    folder: Path = tmp_path_factory.mktemp("expansion")
     with pytest.MonkeyPatch.context() as patch:
-        for name, value in check.own(folder).items():
-            patch.setenv(name, value)
-        from backend.run.queue import worker
-        from backend.structure.stages.market_clock import jobs
-        from backend.structure.stages.market_clock import worker as market_worker
-
-        for module in [m for n, m in sys.modules.items() if n.startswith("backend.")]:
-            for constant, below in (("SESSION_DIR", "session"), ("RUNS_DIR", "runs"), ("_QUEUE_DIR", "queue")):
-                if isinstance(getattr(module, constant, None), Path):
-                    patch.setattr(module, constant, folder / "data" / below)
-        patch.setattr(check.Guard, "install", lambda *_: None)
-        patch.setattr(check, "keep_apart", lambda _: None)
         patch.setattr(worker, "log_to_terminal", lambda: None)
         patch.setattr(jobs, "_launch", lambda store: market_worker.work(store.run))
-        patch.setattr(served, "user_middleware", list(served.user_middleware))
-        patch.setattr(served, "middleware_stack", None)
-        made = App(check.Part("expansion", folder), worker)
-        yield made
-        print("\n" + ", ".join(f"{n} {what}" for what, n in sorted(made.part.counts.items()) if n))
+        yield App(part, worker)
 
 
 def sized(result: dict[str, Any], name: str = "wind") -> dict[str, Any]:

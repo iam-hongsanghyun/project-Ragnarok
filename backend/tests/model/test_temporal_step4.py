@@ -15,7 +15,7 @@ from backend.app.session import model_store
 from backend.model.time import routes as temporal_routes
 from backend.model.check.checks import check_model
 from backend.run.engine.network import build_network
-from backend.pypsa.network_ops import temporal_cluster
+from backend.model.time.temporal_cluster import temporal_cluster
 from backend.app.utils.weightings import set_weightings_from_spacing, spacing_weights
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
@@ -85,7 +85,7 @@ def test_set_weightings_handles_pathway_rows_and_irregular_spacing() -> None:
 
 def test_the_action_endpoint_writes_the_snapshots_sheet(monkeypatch: pytest.MonkeyPatch) -> None:
     written: dict[str, Any] = {}
-    monkeypatch.setattr(temporal_routes, "_model", lambda _sid: _hourly(6, step_h=2.0))
+    monkeypatch.setattr(temporal_routes, "loaded_model", lambda _sid, **_: _hourly(6, step_h=2.0))
     monkeypatch.setattr(model_store, "merge_static_model", lambda sid, sheets: written.update(sheets))
     report = temporal_routes.weightings_from_spacing(temporal_routes.SessionBody())
     assert report["changed"] == 6 and all(r["generators"] == 2.0 for r in written["snapshots"])
@@ -130,7 +130,7 @@ def test_the_core_has_no_stride_left() -> None:
 # ── sampling transform (visible) ─────────────────────────────────────────────────────
 
 def test_sample_endpoint_returns_the_workbook_with_the_written_weights(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(temporal_routes, "_model", lambda _sid: _hourly(48))
+    monkeypatch.setattr(temporal_routes, "loaded_model", lambda _sid, **_: _hourly(48))
     out = temporal_routes.sample_workbook(temporal_routes.SampleBody(options={"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 6, "blockCount": 2}}))
     assert len(out["model"]["snapshots"]) == 12 and out["factor"] == pytest.approx(4.0)
     with pytest.raises(Exception, match="enabled"):
@@ -141,7 +141,7 @@ def test_time_units_endpoints_round_trip_and_preview(monkeypatch: pytest.MonkeyP
     store: dict[str, Any] = {}
     base = _hourly(6, step_h=0.25, weights=0.25)
     base["generators"][0].update(committable=True, p_min_pu=0.3)
-    monkeypatch.setattr(temporal_routes, "_model", lambda _sid: {**base, **store})
+    monkeypatch.setattr(temporal_routes, "loaded_model", lambda _sid, **_: {**base, **store})
     monkeypatch.setattr(model_store, "merge_static_model", lambda sid, sheets: store.update(sheets))
     rows = [{"component": "generators", "name": "G", "attribute": "min_up_time", "value": 4, "unit": "hours"},
             {"component": "generators", "name": "G", "attribute": "ramp_limit_up", "value": 0.02, "unit": "per_minute"}]

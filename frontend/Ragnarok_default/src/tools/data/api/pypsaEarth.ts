@@ -8,7 +8,7 @@
  */
 import { API_BASE } from 'app/constants/config';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
-import type { WorkbookFragment } from 'tools/data/api/databases';
+import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 
 export interface PypsaEarthAvailability {
   available: boolean;

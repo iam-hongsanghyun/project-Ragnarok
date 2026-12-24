@@ -130,6 +130,7 @@ export function useTimeAxisActions({
           scenarios: current.scenarios.map((scenario) => (
             scenario.id === current.activeScenarioId
               && scenario.snapshotStart === 0
+              && scenario.snapshotEnd !== null
               && scenario.snapshotEnd >= Math.max(1, model.snapshots.length)
               ? { ...scenario, snapshotEnd: labels.length }
               : scenario

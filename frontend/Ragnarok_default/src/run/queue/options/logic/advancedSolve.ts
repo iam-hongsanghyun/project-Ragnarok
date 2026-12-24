@@ -5,10 +5,6 @@
  */
 import type { RiskPreferenceOptions, IterativeExpansionOptions, CofiringLimits, CofiringOptions, AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 
-export type {
-  PiecewiseMethod, PiecewiseOption, RiskPreferenceOptions, LinkUnitOption, IterativeExpansionOptions, CofiringUnit, CofiringScope, CofiringLimits, CofiringOptions, CrossoverMode, AdvancedSolveOptions,
-} from 'app/project_settings/logic/advancedSolve';
-
 export const DEFAULT_RISK_PREFERENCE: RiskPreferenceOptions = { alpha: 0.95, omega: 0.5 };
 
 export const DEFAULT_ITERATIVE_EXPANSION: IterativeExpansionOptions = {

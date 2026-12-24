@@ -6,7 +6,7 @@ import { modelForPlants } from 'app/composites/api';
 import { API_BASE } from 'app/constants';
 import type { GridRow, WorkbookModel } from 'app/types';
 import { postJson, readJson } from 'app/utils/postJson';
-import type { WorkbookFragment } from 'tools/data/api/databases';
+import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import type { SnapResult } from 'model/build/logic/snap';
 
 export type SnapResponse = SnapResult;

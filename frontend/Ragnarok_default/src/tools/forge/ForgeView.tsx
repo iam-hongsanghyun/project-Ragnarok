@@ -24,7 +24,8 @@ import { CapacityTargetPanel, type ScaleCarrierCapacityResult } from './Capacity
 import { PlaceholderBoundsPanel } from 'model/check/PlaceholderBoundsPanel';
 import { ModelCheckPanel } from 'model/check/ModelCheckPanel';
 import { NetworkToolsView, type NetworkToolProps } from 'network/reduction/NetworkToolsView';
-import { isNetworkTool, MOVED_TOOLS, OP_GROUPS, OPERATIONS, type Operation } from './operations';
+import { isNetworkTool, OP_GROUPS, OPERATIONS, type Operation } from './operations';
+import { MOVED_TOOLS } from 'app/shell/tabs/movedTools';
 import { AdjustQueryPanel } from './AdjustQueryPanel';
 import type { QueryApplyResult, QueryEditRequest, QueryPreview } from 'tools/forge/logic/queryEdit';
 

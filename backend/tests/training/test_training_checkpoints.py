@@ -445,7 +445,7 @@ def test_module_6_a_day_lets_pumped_hydro_earn(tmp_path: Path) -> None:
 
 def _m6_coarsened(tmp_path: Path, method: str, hours: int) -> float:
     """Module 6 at ``hours`` through the VISIBLE temporal transform (what Run -> Resolution calls), solved from the written workbook."""
-    from backend.pypsa.network_ops import temporal_cluster
+    from backend.model.time.temporal_cluster import temporal_cluster
 
     model = _model_from_example("training_m6", tmp_path)
     kw = {"offset": f"{hours}h"} if method == "resample" else {"stride": hours}
@@ -1711,7 +1711,7 @@ def test_module_16_kpi_strip_strings_the_lessons_quote(tmp_path: Path) -> None:
     assert [life[p]["emissions"] for p in _M16_PERIODS] == ["11,893 ktCO2e", "13,372 ktCO2e", "2,562 ktCO2e"]
     price = strip(_m16_model(tmp_path), _m16_options(price={2030: 20.0, 2040: 60.0, 2050: 120.0}))
     assert price["whole"]["totalCost"] == "$872,790,016"
-    assert [price[p]["emissions"] for p in _M16_PERIODS] == ["5,709 ktCO2e", "1,235 ktCO2e", "0 ktCO2e"]
+    assert [price[p]["emissions"] for p in _M16_PERIODS] == ["5,709 ktCO2e", "1,235 ktCO2e", "0 tCO2e"]
     cap = strip(_m16_model(tmp_path, "training_m16"), _m16_options())
     assert cap["whole"]["totalCost"] == "$626,611,134"
     assert [cap[p]["emissions"] for p in _M16_PERIODS] == ["10,000 ktCO2e", "4,000 ktCO2e", "300 ktCO2e"]

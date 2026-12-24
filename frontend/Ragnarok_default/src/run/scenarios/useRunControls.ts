@@ -40,31 +40,13 @@ import {
 import { useToast } from 'app/components/Toast';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import {
-  buildScenarioPreset,
-  defaultAssetSwapConfig,
-  defaultBidStrategyConfig,
-  defaultContingencyConfig,
-  defaultConvergenceConfig,
-  defaultCorrelatedSamplingConfig,
-  defaultDemandResponseConfig,
-  defaultElccConfig,
-  defaultEssConfig,
-  defaultFinanceConfig,
-  defaultLmpDecompositionConfig,
-  defaultMerchantConfig,
-  defaultMgaConfig,
-  defaultOutageMcConfig,
-  defaultPowerFlowConfig,
-  defaultPpaConfig,
-  defaultRampConfig,
-  defaultCapacityMarketConfig,
-  defaultDayAheadConfig,
-  defaultRetirementConfig,
-  defaultReserveConfig,
-  defaultSclopfConfig,
-  defaultStochasticConfig,
+  buildScenarioPreset, defaultAssetSwapConfig, defaultBidStrategyConfig, defaultContingencyConfig, defaultConvergenceConfig,
+  defaultCorrelatedSamplingConfig, defaultDemandResponseConfig, defaultElccConfig, defaultEssConfig, defaultFinanceConfig,
+  defaultLmpDecompositionConfig, defaultMerchantConfig, defaultMgaConfig, defaultOutageMcConfig, defaultPowerFlowConfig, defaultPpaConfig,
+  defaultRampConfig, defaultCapacityMarketConfig, defaultDayAheadConfig, defaultReserveConfig, defaultSclopfConfig, defaultStochasticConfig,
   defaultMarketSimConfig,
 } from './logic/scenarios';
+import { defaultRetirementConfig } from 'app/retirement/logic/config';
 
 /** The live settings of the next run: read as a scenario, and set from one. */
 export function useRunControls({ settings, updateSettings }: { settings: AppSettings; updateSettings: (patch: Partial<AppSettings>) => void }) {
@@ -206,17 +188,13 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
   // scenario becomes live state: used when the user picks a scenario AND when a
   // model is loaded (so a loaded model's active scenario takes effect, instead of
   // the previous model's settings leaking into it). Presets saved before a mode
-  // existed normalise to disabled. `maxSnapshots` clamps the window when given.
-  const applyScenarioConfigs = useCallback((scenario: ScenarioPreset, maxSnapshotsHint?: number) => {
-    if (maxSnapshotsHint !== undefined) {
-      const nextEnd = Math.max(1, Math.min(maxSnapshotsHint, scenario.snapshotEnd));
-      const nextStart = Math.max(0, Math.min(scenario.snapshotStart, nextEnd - 1));
-      setSnapshotStart(nextStart);
-      setSnapshotEnd(nextEnd);
-    } else {
-      setSnapshotStart(scenario.snapshotStart);
-      setSnapshotEnd(scenario.snapshotEnd);
-    }
+  // existed normalise to disabled. The window is held inside
+  // `modelSnapshots`; a scenario without an end runs to the last of them.
+  const applyScenarioConfigs = useCallback((scenario: ScenarioPreset, modelSnapshots: number) => {
+    const nextEnd = Math.max(1, Math.min(modelSnapshots, scenario.snapshotEnd ?? modelSnapshots));
+    const nextStart = Math.max(0, Math.min(scenario.snapshotStart, nextEnd - 1));
+    setSnapshotStart(nextStart);
+    setSnapshotEnd(nextEnd);
     // A run-time stride no longer exists (core cleanup step 4): the resolution is the workbook's. Say so instead of ignoring it.
     setSnapshotWeight(1);
     const strideMessage = strideNotice(scenario.snapshotWeight);
@@ -227,8 +205,9 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
     setConstraints(scenario.constraints.map((row) => ({ ...row })));
     updateSettings({
       discountRate: scenario.discountRate,
-      enableLoadShedding: scenario.enableLoadShedding,
-      loadSheddingCost: scenario.loadSheddingCost,
+      // A scenario that does not state them leaves the settings of the project.
+      ...(scenario.enableLoadShedding != null ? { enableLoadShedding: scenario.enableLoadShedding } : {}),
+      ...(scenario.loadSheddingCost != null ? { loadSheddingCost: scenario.loadSheddingCost } : {}),
     });
     setPathwayConfig({
       ...scenario.pathwayConfig,

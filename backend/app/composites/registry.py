@@ -10,6 +10,7 @@ session (MCP, API) apply the same thing::
 
     {"remove":  {sheet: [name, ...]},        # rows to delete (for a `<list>-<attr>` series sheet: the columns of those components)
      "release": [{"sheet", "name"}, ...],    # shared rows that stay: their ``plant`` column is cleared, or set to ``plant`` when the entry names another plant that uses the row
+     "clear":   [{"sheet", "name", "column"}, ...],   # only when there are any: cells of the user's rows that the plant had filled, blank again
      "fragment": {"sheets": {...}} | None,   # rows to merge afterwards (fragment_merge)
      "kept":    {"buses": [...], "carriers": [...]}}
 
@@ -89,6 +90,8 @@ class Ctx:
         self.warnings: list[str] = []
         self.existing_carriers = {str(c.get("name")): c for c in model.get("carriers") or []}
         self.buses = {str(b.get("name")): b for b in model.get("buses") or []}
+        self._written = [f for reg in registry_map(model).values() for f in reg.get("filled") or []]      # what the plants of the model wrote into carriers that are not theirs
+        self.filled: list[dict[str, Any]] = []      # the same for this plant, for its registry row: it leaves with the last plant that lists it
         self._new_names: set[str] = set()
         self.extra_fragment: dict[str, Any] = {}      # non-sheet keys of the fragment (snapshots)
 
@@ -122,8 +125,12 @@ class Ctx:
             return
         for key, val in attrs.items():
             cur = have.get(key)
+            mine = {"sheet": "carriers", "name": name, "column": key, "value": cur}
+            if mine in self._written:           # another plant wrote it, and this one relies on it too
+                self.filled.append(mine)
             if cur in (None, ""):
                 self.sheets["carriers"].append({"name": name, key: val})
+                self.filled.append({"sheet": "carriers", "name": name, "column": key, "value": val})
             elif isinstance(val, (int, float)) and isinstance(cur, (int, float)) and abs(float(cur) - float(val)) > 1e-9:
                 self.warnings.append(f"Carrier {name!r} already has {key} = {cur}; kept (the plant would use {val}).")
 
@@ -258,6 +265,15 @@ def _heirs(model: Model, exclude: dict[str, set[str]], kept: dict[str, list[str]
     return owner
 
 
+def _filled_alone(model: Model, plant_id: str) -> list[dict[str, Any]]:
+    """The cells that plant ``plant_id`` filled in rows of the user, that still hold its value and that no other plant relies on."""
+    regs = registry_map(model)
+    others = [f for pid, reg in regs.items() if pid != plant_id for f in reg.get("filled") or []]
+    held = {(s, str(r.get("name"))): r for s in ("carriers",) for r in model.get(s) or []}
+    return [{k: f[k] for k in ("sheet", "name", "column")} for f in (regs.get(plant_id) or {}).get("filled") or []
+            if f not in others and (held.get((f["sheet"], f["name"])) or {}).get(f["column"]) == f["value"]]
+
+
 def delete_change(model: Model, plant_id: str) -> dict[str, Any]:
     """The change set that deletes plant ``plant_id`` and nothing else (shared buses / carriers are released, or go to another plant that uses them).
 
@@ -309,7 +325,7 @@ def delete_change(model: Model, plant_id: str) -> dict[str, Any]:
             for sheet in ("links", "processes") for r in model.get(sheet) or [] for col in ("bus1", "bus2", "bus3"))
         if not fed:
             warnings.append(f"Bus {bus!r} is kept (other components use it) but nothing feeds it after this deletion.")
-    return {"plantId": plant_id, "remove": remove, "release": release, "fragment": None, "kept": kept, "warnings": warnings}
+    return {"plantId": plant_id, "remove": remove, "release": release, **({"clear": cells} if (cells := _filled_alone(model, plant_id)) else {}), "fragment": None, "kept": kept, "warnings": warnings}
 
 
 def apply_change(model: Model, change: dict[str, Any]) -> Model:
@@ -332,6 +348,10 @@ def apply_change(model: Model, change: dict[str, Any]) -> Model:
                 r.pop(PLANT_COLUMN, None)
                 if rel.get(PLANT_COLUMN):
                     r[PLANT_COLUMN] = rel[PLANT_COLUMN]
+    for cell in change.get("clear") or []:
+        for r in out.get(cell["sheet"], []):
+            if str(r.get("name")) == cell["name"]:
+                r[cell["column"]] = None
     frag = change.get("fragment")
     if frag and frag.get("sheets"):
         out = fragment_merge.merge_fragment(out, frag)
