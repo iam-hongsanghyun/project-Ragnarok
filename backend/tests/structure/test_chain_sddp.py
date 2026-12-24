@@ -9,7 +9,14 @@ import numpy as np
 import pytest
 import scipy.sparse as sp
 
-from backend.structure.stages.chain.sddp import Lp, Options, Sddp, SddpError, chain_steps, tree
+from backend.structure.stages.chain.sddp import (
+    Lp,
+    Options,
+    Sddp,
+    SddpError,
+    chain_steps,
+    tree,
+)
 
 TIGHT = Options(samples=6, iterations=60, stable=3, tolerance=1e-7, simulations=2000, penalty=20.0)
 LOAD = [100.0, 160.0, 120.0, 180.0]
@@ -105,6 +112,22 @@ def test_one_certain_inflow_is_the_deterministic_problem() -> None:
     found = problem.solve()
     assert found.bounds[-1] == pytest.approx(whole.fun, rel=1e-7) and found.simulated.mean == pytest.approx(whole.fun, rel=1e-7)
     assert len(found.simulated.cost) == 1
+
+
+def test_it_solves_after_another_highs_solve_in_the_thread() -> None:
+    """HiGHS keeps its number of threads per thread of the process; the auction leaves the default behind."""
+    import highspy
+
+    before = highspy.Highs()
+    before.setOptionValue("output_flag", False)
+    highspy.Highs.resetGlobalScheduler(True)
+    before.setOptionValue("threads", 2)
+    before.addVar(0, 1)
+    before.run()
+    try:
+        test_one_certain_inflow_is_the_deterministic_problem()
+    finally:
+        highspy.Highs.resetGlobalScheduler(True)
 
 
 @pytest.mark.parametrize("stay", [0.0, 0.6])

@@ -316,7 +316,7 @@ class Sddp:
             model.a_matrix_.start_, model.a_matrix_.index_, model.a_matrix_.value_ = matrix.indptr, matrix.indices, matrix.data
             h = highspy.Highs()
             h.setOptionValue("output_flag", False)
-            h.setOptionValue("threads", 1)
+            # No "threads": HiGHS refuses a number that differs from that of an earlier solve in this thread (the auction leaves one), and the simplex runs in one anyway.
             h.passModel(model)
             self.models.append((h, s))
         # What differs between the outcomes, and which of them are the same problem.
@@ -384,13 +384,14 @@ class Sddp:
                 s.pool = pool
         for index, value in enumerate(state):
             h.changeRowBounds(s.rows + index, float(value), float(value))
-        h.run()
+        ran = h.run()
         self.solves += 1
         if h.getModelStatus() != highspy.HighsModelStatus.kOptimal:  # once more, without what is left of the solve before
             h.clearSolver()
-            h.run()
+            ran = h.run()
             if h.getModelStatus() != highspy.HighsModelStatus.kOptimal:
-                raise SddpError(f"stage {k + 1} of {self.stages} has no solution with outcome {j + 1} ({h.modelStatusToString(h.getModelStatus())}).")
+                raise SddpError(f"stage {k + 1} of {self.stages} has no solution with outcome {j + 1}: "
+                                f"model status {h.modelStatusToString(h.getModelStatus())}, run() returned {ran.name}.")
         found = h.getSolution()
         dual = np.asarray(found.row_dual)
         return h.getInfo().objective_function_value, dual[s.rows:s.rows + s.nin], np.asarray(found.col_value), dual[:s.rows]
