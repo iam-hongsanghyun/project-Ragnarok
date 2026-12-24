@@ -476,7 +476,6 @@ def test_expansion_20(app: App) -> None:
     close(costs(run).get("Fixed O&M", 0), paid, rtol=0, atol=0.51)
 
 
-@pytest.mark.xfail(strict=True, reason="summaries.py:132 states the capital cost of the 8 h of the run as capexAnnual")
 def test_expansion_21(app: App) -> None:
     """Capital cost by period -> the summary of a period, per year: 300000 * annuity of each MW that stands."""
     run = two_periods(app)
