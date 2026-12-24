@@ -396,5 +396,7 @@ def seasonal_rating_transform(
 
 
 def model_from_network(network: pypsa.Network) -> dict[str, list[dict[str, Any]]]:
-    """Workbook-model JSON of an imported network (shared by all import endpoints)."""
-    return network_to_model(network)
+    """Workbook-model JSON of an imported network (shared by all import endpoints), its ``fom_cost`` per year."""
+    from backend.app.retirement import fixed_cost
+
+    return fixed_cost.from_run(network_to_model(network), network)

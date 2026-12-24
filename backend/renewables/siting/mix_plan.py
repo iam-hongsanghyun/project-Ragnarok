@@ -7,7 +7,6 @@ whose life has not ended. The carriers of the potential that have no stated tota
 from __future__ import annotations
 
 import hashlib
-import math
 from collections import OrderedDict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -15,6 +14,8 @@ from typing import Annotated, Any, Literal
 
 import numpy as np
 from pydantic import BaseModel, Field, field_validator
+
+from backend.app.retirement.age import row_exists_in
 
 from . import availability as av
 from . import mix
@@ -157,8 +158,7 @@ def _around(model: Model, plan: Mix, buses: set[str], scopes: dict[str, int], no
         flat = number(r.get("p_max_pu")) if text(r.get("p_max_pu")) else 1.0
         a = moving[name].fillna(flat).to_numpy() if name in moving else np.full(len(labels), flat)
         if many:
-            built, life = number(r.get("build_year")), number(r.get("lifetime")) or math.inf
-            a = a * ((years >= built) & (years < built + life))
+            a = a * np.isin(years, [y for y in np.unique(years) if row_exists_in(r, y)])
         stands[:, scopes[text(r.get("bus"))]] += number(r.get("p_nom")) * a
         mw += number(r.get("p_nom"))
     said = ", ".join(plan.standingCarriers) if plan.standingCarriers else ""

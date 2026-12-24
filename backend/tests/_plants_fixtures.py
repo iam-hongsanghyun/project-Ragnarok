@@ -47,4 +47,4 @@ def series(res: dict[str, Any], sheet: str, name: str) -> list[float]:
 
 
 def bundle(model: Model, res: dict[str, Any], options: dict[str, Any] | None = None) -> dict[str, Any]:
-    return {"model": model, "result": res, "options": options or {}, "scenario": SCENARIO}
+    return {"model": model, "result": res, "options": {"buildVersion": 5, **(options or {})}, "scenario": SCENARIO}  # the server stamps it on every stored run

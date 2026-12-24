@@ -34,7 +34,6 @@ from typing import Any
 
 from backend.app.model.plants import cofiring as cf
 
-from backend.run.engine.network.cost_basis import horizon_years
 from backend.generation.plants import configurations as cc
 from backend.generation.plants import partload as pl
 from backend.generation.plants import startcosts as sc
@@ -284,15 +283,13 @@ def _size(spec: dict[str, Any]) -> tuple[bool, float, float | None]:
     return ext, num(spec.get("pNom")), opt(spec.get("pNomMax"))
 
 
-def _cost(P: dict[str, float], r: float, per_mw: float, years: float) -> dict[str, float]:
+def _cost(P: dict[str, float], r: float, per_mw: float) -> dict[str, float]:
     """PyPSA's own cost split for ``per_mw`` overnight EUR per MW: ``overnight_cost``, ``fom_cost`` and ``discount_rate`` ``r`` (the
     scenario / Settings rate the caller passes; PyPSA refuses an ``overnight_cost`` row without one). ``capital_cost`` stays blank;
     ``lifetime`` is set on the row.
 
-    ``fom_cost`` is PyPSA's column: per MW per MODELLED HORIZON, added to the objective unscaled. The module's input is per year, so it
-    writes ``fom_cost = per_mw x fom% x years`` with ``years`` = the workbook's horizon (:func:`backend.app.cost_basis.horizon_years`); the build
-    shows both numbers. Change the snapshots and re-apply the plant to refresh it."""
-    return {"overnight_cost": round(per_mw, 6), "fom_cost": round(per_mw * P["fom"] / 100.0 * years, 6), "discount_rate": r}
+    ``fom_cost`` is per MW and year in the workbook; a run multiplies it by its own length (:mod:`backend.app.retirement.fixed_cost`)."""
+    return {"overnight_cost": round(per_mw, 6), "fom_cost": round(per_mw * P["fom"] / 100.0, 6), "discount_rate": r}
 
 
 def _derated(spec: dict[str, Any], P: dict[str, float], share: float, warnings: list[str]) -> tuple[float, float, dict[str, Any]]:
@@ -345,7 +342,7 @@ def build_gas_turbine(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: str, r:
     ctx.carrier(carrier)
     link: dict[str, Any] = {
         "name": ctx.nm(), "bus0": gas_bus, "bus1": ac_bus, "carrier": carrier, "efficiency": round(eta, 8),
-        **_cost(P, r, P["capex"] * 1000.0 * eta, horizon_years(ctx.model)), "marginal_cost": round(P["vom"] * eta, 6), "lifetime": P["lifetime"],
+        **_cost(P, r, P["capex"] * 1000.0 * eta), "marginal_cost": round(P["vom"] * eta, 6), "lifetime": P["lifetime"],
     }
     if ext:
         link.update({"p_nom_extendable": True, "p_nom": 0.0})
@@ -397,7 +394,7 @@ def build_cofiring_simple(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: str
     mc = ((1.0 - s) * price_gas + s * price_h2) / eta + P["vom"]
     gen: dict[str, Any] = {
         "name": ctx.nm(), "bus": ac_bus, "carrier": carrier, "efficiency": round(eta, 8), "marginal_cost": round(mc, 6),
-        **_cost(P, r, P["capex"] * 1000.0, horizon_years(ctx.model)), "lifetime": P["lifetime"],
+        **_cost(P, r, P["capex"] * 1000.0), "lifetime": P["lifetime"],
     }
     if ext:
         gen.update({"p_nom_extendable": True, "p_nom": 0.0})
@@ -462,7 +459,7 @@ def build_cofiring_network(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: st
     ctx.carrier(carrier)
     link: dict[str, Any] = {
         "name": ctx.nm(), "bus0": fuel_bus, "bus1": ac_bus, "carrier": carrier, "efficiency": round(eta, 8),
-        **_cost(P, r, P["capex"] * 1000.0 * eta, horizon_years(ctx.model)), "marginal_cost": round(P["vom"] * eta, 6), "lifetime": P["lifetime"],
+        **_cost(P, r, P["capex"] * 1000.0 * eta), "marginal_cost": round(P["vom"] * eta, 6), "lifetime": P["lifetime"],
     }
     if ext:
         link.update({"p_nom_extendable": True, "p_nom": 0.0})

@@ -82,7 +82,7 @@ PyPSA's default.
 
 | Sheet | Holds |
 |---|---|
-| `RAGNAROK_Schema` | `{"ragnarok_schema_version": 4}`. **Without it, Ragnarok treats the model as an old file and rewrites its cost columns on first open.** The builders in §7 add it. |
+| `RAGNAROK_Schema` | `{"ragnarok_schema_version": 5}`. **Without it, Ragnarok treats the model as an old file and rewrites its cost columns on first open.** The builders in §7 add it. |
 | `RAGNAROK_Scenarios` | One row per saved scenario: `id`, `label`, `active`, `notes`, `json` (its run options) |
 | `RAGNAROK_Pathway`, `RAGNAROK_PathwayPeriods`, `RAGNAROK_Rolling` | Multi-period and rolling-horizon set-up |
 | `RAGNAROK_CustomDSL` | Custom constraints |
@@ -323,7 +323,7 @@ together with `forced_outage_rate`), `partial_outage_capacity_pu` (share of the 
 `mean_time_to_repair`). On `generators` (not wind or solar) and `links`; anything that cannot be used stops the run.
 
 **Columns for retirement and the capacity market** (optional, on `generators`, `storage_units`, `links`, `processes`): `retirement_fixed_cost` (currency per MW and year that ends when the unit
-retires), `can_retire` (true = may retire, false = never, blank = as `retirementConfig` says), `capacity_credit` (0 to 1, before the credit of the carrier in `capacityMarketConfig`).
+retires; blank = `fom_cost`, which is per MW and year too), `can_retire` (true = may retire, false = never, blank = as `retirementConfig` says), `capacity_credit` (0 to 1, before the credit of the carrier in `capacityMarketConfig`).
 
 **`RAGNAROK_ChainPaths`**: a plan for a rolling run, one row per point in time. A rolling window cannot see the rest of
 the year; the plan tells it how much of a limit to use, or how much energy to keep. A single solve does not use it.

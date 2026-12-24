@@ -218,9 +218,8 @@ export const MODULE_18_P2X: TutorialStep[] = [
       'The schematic under the form draws grid to the electrolyser to the new hydrogen bus, with the offtake and the '
       + 'store on it. Advanced holds the discount rate, which already reads 0.05, from Settings.',
 
-      'The preview line reads Creates: 1 buses, 3 carriers, 1 links, 1 stores, 1 loads. The warning under it says '
-      + 'fom_cost is written per modelled horizon (fixed O&M a year x 0.0191781 years for 168 hours): re-apply the plant '
-      + 'if you change the snapshots. Press Add P2X chain.',
+      'The preview line reads Creates: 1 buses, 3 carriers, 1 links, 1 stores, 1 loads. fom_cost, the fixed '
+      + 'O&M, is money per MW and year; a run multiplies it by its own length (0.0191781 years for 168 hours). Press Add P2X chain.',
 
       'The In this model table below now has p2x. Expand it: p2x_bus_h2, the carriers, p2x_electrolyser (links), '
       + 'p2x_h2_store (stores) and p2x_load_H2 (loads). Open the Links step and find p2x_electrolyser: bus0 grid, '

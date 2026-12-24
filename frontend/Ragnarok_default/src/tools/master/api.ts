@@ -28,6 +28,8 @@ export interface DeriveReport {
   mode: 'deactivate' | 'remove';
   /** Per-sheet count of components deactivated (or removed). */
   excluded: Record<string, number>;
+  /** Per sheet the excluded components that state a lifetime but no build_year: PyPSA reads that as the year 0. */
+  noBuildYear?: Record<string, string[]>;
   components: Record<string, number>;
 }
 

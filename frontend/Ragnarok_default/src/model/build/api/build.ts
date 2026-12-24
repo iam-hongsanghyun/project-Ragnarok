@@ -49,7 +49,7 @@ export interface ConversionOptions { anchorBus?: string; name?: string; pNom: nu
 export interface ConversionBuild { fragment: WorkbookFragment; anchorBus: string }
 
 /** The fragment adding one conversion technology to `model` (only buses, carriers,
- *  generators, links and the snapshots - which give the horizon `fom_cost` is written for - are read,
+ *  generators, links and the snapshots are read,
  *  so only those sheets are sent). */
 export async function buildConversion(
   templateId: string,

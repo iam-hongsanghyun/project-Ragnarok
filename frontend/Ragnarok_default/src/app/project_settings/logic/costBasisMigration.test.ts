@@ -38,6 +38,18 @@ describe('formatCostBasisMigration budgets', () => {
   });
 });
 
+describe('formatCostBasisMigration fixed costs', () => {
+  it('names the values that are now per year and those to look at, and nothing about capital_cost', () => {
+    const text = formatCostBasisMigration({
+      ...report, fromVersion: 4, toVersion: 5, changedRows: [], notes: [],
+      fixedCosts: [{ sheet: 'links', name: 'ccgt', was: 59, perYear: 21538.5 }], review: [{ sheet: 'generators', name: 'typed', reason: 'typed by hand' }],
+    });
+    expect(text).toContain('links / ccgt: 21,539 per year (was 59)');
+    expect(text).toContain('generators / typed: typed by hand');
+    expect(text).not.toContain('capital_cost');
+  });
+});
+
 describe('needsCostBasisMigration', () => {
   it('is false for a stamped workbook and for a plain PyPSA workbook', () => {
     expect(needsCostBasisMigration(createEmptyWorkbook())).toBe(false);

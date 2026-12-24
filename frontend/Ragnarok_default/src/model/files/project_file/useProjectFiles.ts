@@ -265,10 +265,12 @@ export function useProjectFiles({
     if (!savedModel) throw new Error('Derived model could not be read back from the session.');
     resetForNewModel(savedModel, filename, { pushToSession: false });
     await refreshSeriesCounts();
+    const undated = Object.values(report.noBuildYear ?? {}).flat();
     const excluded = Object.values(report.excluded ?? {}).reduce((a, b) => a + b, 0);
     const summary = `Derived working model — ${report.snapshots} snapshots`
       + (report.years?.length ? ` (years ${report.years.join(', ')})` : '')
-      + (excluded > 0 ? `, ${excluded} components set inactive` : '');
+      + (excluded > 0 ? `, ${excluded} components set inactive` : '')
+      + (undated.length ? ` (${undated.length} of them have a lifetime but no build_year: ${undated.slice(0, 4).join(', ')}${undated.length > 4 ? ', ...' : ''})` : '');
     setStatus(summary);
     showToast(summary, 'success');
     setTab('Model');

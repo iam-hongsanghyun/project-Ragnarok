@@ -203,7 +203,13 @@ export interface RetirementConfig {
   units: 'selected' | 'all';
   rules: RetirementRule[];
   wholeUnits: boolean;
+  /** What one part of the system has of its own; a value it does not state is the common one above. */
+  parts?: Partial<Record<RetirementPartId, RetirementPartConfig>>;
 }
+
+/** The parts that register with the retirement calculation (backend/app/retirement/parts.py). */
+export type RetirementPartId = 'generation' | 'renewables' | 'storage';
+export type RetirementPartConfig = Partial<Omit<RetirementConfig, 'parts'>>;
 
 /** Capacity market: a requirement with its price, or a stated payment (backend/market/capacity). A blank number is null. */
 export interface CapacityMarketConfig {

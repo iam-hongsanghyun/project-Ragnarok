@@ -38,6 +38,7 @@ from backend.run.engine.stochastic_config import (  # noqa: F401 - the reader of
     is_scenario_invariant,
     parse_stochastic_config,
 )
+from backend.app.retirement import fixed_cost
 from backend.app.utils.shedding import is_shedding
 
 
@@ -125,7 +126,8 @@ def _apply_advanced_override(
     static = comp.static
     if override.attribute in static.columns:
         if override.operation == "set":
-            comp.static.loc[targets, override.attribute] = override.value
+            per_year = override.attribute == fixed_cost.FOM_COLUMN  # typed per year, as in the workbook; the network holds it for the run
+            comp.static.loc[targets, override.attribute] = override.value * fixed_cost.run_years(network) if per_year else override.value
         else:  # multiply
             comp.static.loc[targets, override.attribute] = (
                 comp.static.loc[targets, override.attribute] * override.value

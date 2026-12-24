@@ -30,7 +30,7 @@ def _hand_case():
 
 
 def _bundle(model, result, options=None):
-    return {"model": model, "result": result, "options": options or {}, "scenario": {"discountRate": R}}
+    return {"model": model, "result": result, "options": {"buildVersion": 5, **(options or {})}, "scenario": {"discountRate": R}}  # the server stamps it on every stored run
 
 
 def test_lcoh_matches_the_hand_calculation() -> None:
@@ -132,6 +132,9 @@ def test_derivative_products_cost_identities() -> None:
 
 def test_period_slice_and_missing_chain() -> None:
     model = _hand_case()
+    for sheet in ("generators", "links", "stores"):  # a period holds what is built by then; a blank build_year with a lifetime is gone
+        for row in model.get(sheet, []):
+            row["build_year"] = 2030
     res = run_pypsa(model, SCENARIO, {})
     series = {k: [{**r, "period": 2030 if i < 12 else 2040} for i, r in enumerate(rows)] for k, rows in res["outputs"]["series"].items()}
     res["outputs"] = {**res["outputs"], "series": series}

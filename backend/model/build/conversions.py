@@ -90,8 +90,7 @@ def build_conversion_fragment(
 
     Reuses existing carrier buses / fuel supplies / carriers and emits only
     genuinely-new rows. An extendable conversion carries PyPSA's own cost columns: ``overnight_cost``
-    (the template's price), ``fom_cost`` (per modelled horizon: ``fomPct`` % of it per year x the
-    workbook's horizon in years), ``lifetime`` and ``discount_rate``, with ``capital_cost`` left
+    (the template's price), ``fom_cost`` (per year: ``fomPct`` % of it), ``lifetime`` and ``discount_rate``, with ``capital_cost`` left
     blank - PyPSA annuitises it. Raises ``ValueError`` if the anchor bus is unknown, or an extendable
     conversion is asked for without a ``discount_rate`` (PyPSA refuses an overnight_cost without one).
     """
@@ -170,13 +169,9 @@ def build_conversion_fragment(
                 "An extendable conversion needs a discount rate: its overnight_cost is annuitised by PyPSA "
                 "with the row's own discount_rate. Set Settings -> Discount rate (or pass discount_rate)."
             )
-        from backend.run.engine.network.cost_basis import horizon_years
-
         link["p_nom_extendable"] = True
         link["overnight_cost"] = template["capitalCost"]
-        link["fom_cost"] = round(
-            float(template["capitalCost"]) * float(template.get("fomPct") or 0.0) / 100.0 * horizon_years(model), 6
-        )
+        link["fom_cost"] = round(float(template["capitalCost"]) * float(template.get("fomPct") or 0.0) / 100.0, 6)
         link["discount_rate"] = float(discount_rate)
     else:
         link["p_nom"] = p_nom

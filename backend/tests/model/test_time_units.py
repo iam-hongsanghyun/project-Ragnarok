@@ -260,12 +260,12 @@ def test_migration_reads_per_hour_overrides_of_an_enabled_ramp_preset() -> None:
     assert moved[0]["why"].startswith("was a rate per hour")
 
 
-def test_cost_basis_migration_chain_reaches_schema_4_and_is_idempotent() -> None:
+def test_cost_basis_migration_chain_reaches_the_present_schema_and_is_idempotent() -> None:
     from backend.run.engine.network import cost_basis as cb
 
     m = _model(4, 0.25, committable=True, plant="ccgt-1", min_up_time=16, up_time_before=16)
     out, report = cb.migrate_cost_basis(m)
-    assert cb.schema_version(out) == cb.CURRENT_SCHEMA_VERSION == 4
+    assert cb.schema_version(out) == cb.CURRENT_SCHEMA_VERSION == 5
     assert report.time_units and report.noteworthy
     again, report2 = cb.migrate_cost_basis(out)
     assert not report2.migrated and again[tu.SHEET] == out[tu.SHEET]
@@ -279,10 +279,10 @@ def test_a_stamped_older_workbook_migrates_even_when_the_loader_says_pypsa_nativ
     m = _model(4, 0.25, committable=True, plant="ccgt-1", min_up_time=16, ramp_limit_up=0.3)
     cb.stamp(m, 3)
     out, report = cb.migrate_cost_basis(m, pypsa_native=True)
-    assert report.time_units and cb.schema_version(out) == 4
+    assert report.time_units and cb.schema_version(out) == 5
     unstamped = _model(4, 0.25, committable=True, plant="ccgt-1", min_up_time=16, ramp_limit_up=0.3)
     out2, report2 = cb.migrate_cost_basis(unstamped, pypsa_native=True)
-    assert not report2.time_units and cb.schema_version(out2) == 4
+    assert not report2.time_units and cb.schema_version(out2) == 5
     assert next(r for r in out2["generators"] if r["name"] == "g1")["min_up_time"] == 16  # PyPSA-native values untouched
 
 

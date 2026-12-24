@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from backend.app.exchange import ExchangeError, Row, Tables, check, is_blank
+from backend.app.retirement.age import closed_in
 from backend.app.market.project_finance.assets import ASSETS, finish_lines, is_expansion, start_building
 from backend.market.companies.project_finance.debt import is_held
 from backend.market.companies.project_finance.inputs import PROJECTS, Cells, in_years, rows_of
@@ -58,7 +59,7 @@ class Fleet:
 
 def in_service(asset: Row, year: int) -> bool:
     """Whether a plant runs in ``year``."""
-    if not is_blank(asset.get("retire_year")) and int(asset["retire_year"]) <= year:
+    if closed_in(asset.get("retire_year"), year):
         return False
     if asset["status"] in ("waiting", "building"):
         return not is_blank(asset.get("online_year")) and int(asset["online_year"]) <= year

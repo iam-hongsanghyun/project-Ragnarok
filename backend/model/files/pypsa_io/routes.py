@@ -23,7 +23,6 @@ from fastapi import APIRouter, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
 
 from . import pandapower_env, pypsa_io
-from backend.run.engine.network.serialize import network_to_model as _network_to_model_json
 from backend.app.session.payloads import RunPayload
 from backend.run.queue.options.reference import RunOption, register_options
 from backend.results.history.import_results import _content_hash
@@ -82,7 +81,7 @@ async def _import_network(file: UploadFile, kind: str) -> dict[str, Any]:
 
     def _load() -> tuple[dict[str, Any], dict[str, Any] | None]:
         network = _read_network_file(raw, filename)
-        model = _network_to_model_json(network)
+        model = pypsa_io.model_from_network(network)
         # A network written after a solve carries its solution: store it as a run so
         # the results are served by the run routes (see `_store_bundle_as_run`).
         # One without a solution is an input-only case and stores nothing.

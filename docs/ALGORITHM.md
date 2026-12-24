@@ -1332,7 +1332,7 @@ They work where capacity is chosen: a single run, and the LT stage of a chain. B
 | $\bar P_i$ | capacity of unit $i$ today, `p_nom` | MW |
 | $\underline P_i$ | least capacity that is kept, `p_nom_min`, else 0 | MW |
 | $P_i$ | capacity that is kept (old unit) or built (new unit); the variable | MW |
-| $F_i$ | avoidable fixed cost, `retirement_fixed_cost` | currency per MW and year |
+| $F_i$ | avoidable fixed cost, `retirement_fixed_cost`, else `fom_cost` | currency per MW and year |
 | $y$ | length of the run, $\sum_t w_t / 8760$ (PyPSA's `nyears`) | years |
 | $\kappa_i$ | capacity credit, 0 to 1 | - |
 | $\eta_i$ | electric output per MW of `p_nom`: 1 for a generator, `efficiency` for a link that feeds the electric system | - |
@@ -1352,9 +1352,13 @@ P_min[i] <= P[i] <= P_today[i];   cost += y * sum(F[i] * P[i]);   retired[i] = P
 ```
 
 - `capital_cost` or `overnight_cost` of the row is sunk: it is paid whether the unit stays or not. It is in no cost of the run and is reported as `sunkCostPerYear`.
-- $F_i$ is never made up. A unit without `retirement_fixed_cost` may use `fom_cost`, which PyPSA counts per modelled horizon ($F_i$ = `fom_cost` / $y$); this is accepted only when the
-  run covers the whole time axis of the workbook, else the run stops and asks for the column. A unit without any cost cannot retire and is listed with the reason. When none has a cost, the run stops.
+- $F_i$ is never made up. A unit without `retirement_fixed_cost` uses `fom_cost`, which is per year too: `build_network` multiplies it by $y$ for PyPSA, whatever part of the
+  time axis runs. The market simulation closes on the same cost, and its ledger books the same cost (`app/retirement/fixed_cost.py`). A unit without any cost cannot retire and is listed with the reason. When none has a cost, the run stops.
 - Whole units (`wholeUnits`): $P_i = n_i U_i$ with $n_i$ an integer and $U_i$ from `p_nom_mod`, else `outage_unit_mw`, else $\bar P_i$. $\bar P_i$ and $\underline P_i$ must be multiples of $U_i$.
+- Generation, renewables and storage register their assets (`backend/<part>/retirement/hooks.py`); each may state its own `enabled`, `units`, `rules` and `wholeUnits` in
+  `retirementConfig.parts`, else the common value holds.
+- Age, one rule for every reader (`app/retirement/age.py`), as PyPSA reads it: asset $i$ is there in year $Y$ when $b_i \le Y < b_i + L_i$ (`build <= Y < build + life`), with $b_i$ = `build_year` (blank =
+  0) and $L_i$ = `lifetime` in years (blank = no end).
 - The answer is the best capacity for the modelled period. It is not a year of closure: that needs a size per year, so investment periods are refused.
 
 A MW stays when what it earns above its running cost covers its fixed cost. With $\mu_{i,t} \ge 0$ the value of one more MW in row $t$:

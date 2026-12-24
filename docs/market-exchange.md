@@ -360,7 +360,7 @@ The two ways that put an optimisation in the place of the actors' decisions (`ma
 | `mip_gap` | Difference from the optimum allowed for decisions that are 0 or 1, such as retirement (0-1). 0 if not stated |
 | `curtailed_carriers` | Carriers whose curtailment is counted, separated by commas. Not counted if not stated |
 
-Where `RAGNAROK_SimMarket` has `shortage_value` (currency/MWh), demand can be left unserved at that value; without it all demand must be met. The money saved by a retirement is `retirement_fixed_cost` of the generator table, or `fom_cost` where that is not there. A generator with `can_retire` false is not retired.
+Where `RAGNAROK_SimMarket` has `shortage_value` (currency/MWh), demand can be left unserved at that value; without it all demand must be met. The money saved by a retirement is `retirement_fixed_cost` of the generator table, or `fom_cost` where that is not there; the ledger books the same cost. A generator with `can_retire` false is not retired.
 
 ## 3. Tables
 

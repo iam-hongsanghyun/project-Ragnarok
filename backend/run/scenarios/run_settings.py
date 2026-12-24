@@ -113,7 +113,8 @@ SPECS: tuple[Spec, ...] = (
          "windErrorPct, solarErrorPct, intervalHours, lookaheadHours, slowMinUpHours, reserveHeldPct, ...}. Needs rolling. " + _MODE_TEXT),
     Spec("retirementConfig", "object", "", run_modes.default("retirementConfig"),
          "Economic retirement in a run that chooses capacity (single run, or LT of the chain): today's units become sizes between 0 and p_nom, charged only their avoidable "
-         "fixed cost: {enabled, units: selected|all, rules: [{component, column, values}], wholeUnits}. " + _MODE_TEXT),
+         "fixed cost: {enabled, units: selected|all, rules: [{component, column, values}], wholeUnits, parts: {generation|renewables|storage: the same fields where one part has "
+         "a value of its own}}. " + _MODE_TEXT),
     Spec("capacityMarketConfig", "object", "", run_modes.default("capacityMarketConfig"),
          "Capacity market in the same solve: a requirement on credited capacity with its price (mode clearing), or a stated payment per credited MW and year (mode fixed): "
          "{enabled, mode, requirement: peak|mw|target, marginPct, requirementMw, shortfallPrice, payment, credits: [{carrier, credit}]}. " + _MODE_TEXT),

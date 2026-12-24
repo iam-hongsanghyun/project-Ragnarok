@@ -427,7 +427,7 @@ Processing order:
 8. Slice the snapshot window (`snapshotStart`, `snapshotCount`); the workbook's weightings are kept as they are. **No stride:** `snapshotWeight` above 1 is refused (resolution is the Forge temporal transform, §5.13). With `samplingConfig.enabled` the **test-run sampling module** (`backend/run/engine/sampling.py`, `apply_test_run_sampling`) writes the sampled snapshots and weightings and the run notes say so; `POST /api/transform/sample` writes the same result into the workbook. Pathway mode ignores the window (and sampling, with a note).
 9. **Annual-budgets module** (§5.12): write `annual × Σw/8760` into the `e_sum_*` / GlobalConstraint `constant` of the rows in `RAGNAROK_AnnualBudgets`. Every other `e_sum` / `constant` passes through as PyPSA's total.
 10. **Carbon price: recorded, not converted.** The price is stored in `network.meta` (`emission_charges.set_plan`); `marginal_cost` is untouched. The carbon-pricing module adds the term to the objective in `extra_functionality` (§7.5).
-11. **Cost basis: no conversion.** `capital_cost`, `overnight_cost` and `fom_cost` pass to PyPSA unchanged (see §5.11); the builder only refuses an `overnight_cost` row that has no `discount_rate`. Then copy the `plant` annotation column (`serialize.ANNOTATION_COLUMNS`) onto the network frames so a PyPSA export keeps which components form a plant.
+11. **Cost basis.** `capital_cost` and `overnight_cost` pass to PyPSA unchanged; `fom_cost` is per year and is multiplied by the years of the run (see §5.11); the builder only refuses an `overnight_cost` row that has no `discount_rate`. Then copy the `plant` annotation column (`serialize.ANNOTATION_COLUMNS`) onto the network frames so a PyPSA export keeps which components form a plant.
 12. **Time-units module** (§5.13): convert `RAGNAROK_TimeUnits` (and the `rampConfig` default rate) to PyPSA's per-snapshot ramps and UC times with the weights now final.
 12b. `forceLp`: nothing is cleared; a note says PyPSA relaxes the binaries (`linearized_unit_commitment`, set in `optimise_options`). A `maintainable` unit refuses the run with the visible workbook step that relaxes it.
 13. Emit a warning note for any carrier with `co2_emissions > 5` (likely entered as kg/MWh instead of tCO2/MWh).
@@ -673,7 +673,7 @@ LCOH / LCOA / LCOM (`tests/demand/test_p2x_process_parity.py`). A Process carrie
 (`tests/run/test_process_capex_annuitisation.py`). The registry (`RAGNAROK_P2X`, version 2) records `componentType` and each component's
 `sheet`; the results read series from `processes-pN` or `links-pN` by that field, so a chain stored with Links (version 1)
 reads unchanged. Costs follow PyPSA's own split: each priced component carries `overnight_cost` (EUR per MW or MWh), `fom_cost` (EUR per MW
-or MWh **per modelled horizon**: yearly fixed O&M × the workbook's horizon in years, `cost_basis.horizon_years`, written visibly and refreshed by re-applying the chain), `lifetime` and `discount_rate` (the chain's rate; the UI sets it from Settings); `capital_cost` is blank. PyPSA annualises `overnight_cost` with the row's rate and lifetime and scales it by `n.nyears`. The registry row
+or MWh and year), `lifetime` and `discount_rate` (the chain's rate; the UI sets it from Settings); `capital_cost` is blank. PyPSA annualises `overnight_cost` with the row's rate and lifetime and scales it by `n.nyears`. The registry row
 (`RAGNAROK_P2X`) lets the results find the components. Stack replacement is a marginal cost per MWh_el (stack cost / stack life in hours).
 Chains saved before this change carry a folded `capital_cost` and are still read (the split into capex and FOM uses `f / (a + f)`).
 
@@ -697,8 +697,7 @@ its share of the N2 or CO2 supply and the product tank.
 
 The fixed charge is read from PyPSA, not recomputed: the results rebuild the network from the stored model, scenario and options (no solve) and take
 `n.components[..].capital_cost` (overnight x annuity at the row's rate x `n.nyears`; FOM is not in it) times the installed capacity, plus
-`fom_cost` x capacity: PyPSA charges `fom_cost` per modelled horizon, **unscaled**, so the results report exactly that (the earlier pro-rating by window years
-is gone). A period slice takes its share of the stored window.
+`fom_cost` of the rebuilt network x capacity: the workbook holds it per year and `build_network` has multiplied it by the years of the run. A period slice takes its share of the stored window.
 
 ### 5.10 `plants` — Build plant picker, co-firing, results by plant
 
@@ -819,7 +818,7 @@ the flag existed); the P2X results panel offers a period picker only for a pathw
 `capital_cost` is PyPSA's periodised cost per modelled horizon, `overnight_cost` is annuitised by PyPSA
 (`overnight × annuity(discount_rate, lifetime) × n.nyears`, plus `fom_cost`; `pypsa/costs.py`). Ragnarok passes both
 through. Schema 1 (every workbook before 2026-10-28) held an OVERNIGHT price in `capital_cost` and annuitised it itself
-(× `hours / 8760` for a single period); schema 2 is the PyPSA basis. The version is the one-row model sheet
+(× `hours / 8760` for a single period); schema 2 is the PyPSA basis; schema 5 holds `fom_cost` per year. The version is the one-row model sheet
 `RAGNAROK_Schema` (`ragnarok_schema_version`), so it travels with the session store, a project xlsx / zip and a
 transform's output.
 
@@ -850,7 +849,7 @@ as the original solve did. No legacy code path is kept; the stored run is never 
 **`build_components`** is the 1:1 builder (network sheet, snapshots, components, time series, nothing else) used by every build that is
 serialised back to a workbook: Forge transforms (`backend/network/line_rating/routes.py`, `routes_temporal_cluster.py`, `routes_reduction.py`, `routes_merge.py`, `routes_capacity.py`, `backend/pypsa/network_ops.py`) and the netcdf / h5 export. **Forge → Fill
 discount rate** (`POST /api/forge/fill-discount-rate`) writes the Settings rate into `discount_rate` for rows with an `overnight_cost`.
-Modules write PyPSA columns (conversion templates, plants, P2X: `overnight_cost`, `lifetime`, `discount_rate`, `fom_cost` = yearly O&M × `horizon_years`; Siting writes the `overnight_cost`, `lifetime` and `discount_rate` the user states and refuses expansion plants without them).
+Modules write PyPSA columns (conversion templates, plants, P2X: `overnight_cost`, `lifetime`, `discount_rate`, `fom_cost` = yearly O&M; Siting writes the `overnight_cost`, `lifetime` and `discount_rate` the user states and refuses expansion plants without them).
 
 
 ### 5.12 `annual_budgets` — yearly energy and emission budgets as PyPSA horizon totals
@@ -970,7 +969,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `backend/ap
 |---|---|---|
 | `run/chain/` | follows a plan for yearly limits and storage levels in a rolling run (`RAGNAROK_ChainPaths`); run notes on how far the run left it | `guard`, `constraints` and `post_solve` hooks; the rule is in `backend/structure/stages/chain/` ([optimisation-chain.md](./optimisation-chain.md)) |
 | `run/day_ahead/` | day-ahead plan on a forecast, then real time; makes the runner of `backend/run/engine/day_ahead.py` and the `dayAhead` block (cost of both stages, forecast error, redispatch, settlement) | `constraints` hook (after the reserves) and `post_solve` hook; [ALGORITHM.md](./ALGORITHM.md#day-ahead-and-real-time) |
-| `modules/retirement/` | existing units that may lose capacity which no longer pays its yearly fixed cost; the `retirement` block | `submit`, `guard`, `build_step` and `post_solve` hooks; the workbook is not changed; [ALGORITHM.md](./ALGORITHM.md#economic-retirement-and-the-capacity-market) |
+| `app/retirement/` | existing units that may lose capacity which no longer pays its yearly fixed cost; the `retirement` block. The one place for the age rule (`age.py`), the fixed cost per year (`fixed_cost.py`), who may close (`rule.py`) and a stated closing (`stated.py`); the parts register their assets (`parts.py`, `backend/<part>/retirement/hooks.py`); `POST /api/retirement/units` lists the units by part (`app/retirement_view/`) | `submit`, `guard`, `build_step` and `post_solve` hooks; the workbook is not changed; [ALGORITHM.md](./ALGORITHM.md#economic-retirement-and-the-capacity-market) |
 | `modules/capacity_market/` | requirement on all credited capacity and its price, or a payment per credited MW; the `capacityMarket` block | `submit`, `guard`, `constraints`, `post_solve` and `hint` hooks; the payment is a transfer and not in the cost breakdown; [ALGORITHM.md](./ALGORITHM.md#economic-retirement-and-the-capacity-market) |
 | `modules/reserves/` | spinning-reserve variable, headroom and requirement constraints (a fraction of load, the largest unit with the capacity the run chooses, a fixed MW); the spinning rule (`spinning`, `minStableLoad`: only a generating unit holds reserve, `r <= (1 - m) / m x p`, a committable unit on its status); a provider selector (`column=value`); per-unit columns `reserve_min_load_pu`, `reserve_max_pu`; storage units from standstill, also those the run sizes (`includeStorageUnits`); missing reserve at a penalty (`shortfallPrice`; blank = the requirement must hold); the `reserve` block; reserve by unit and hour in the output series `generators-r`, `storage_units-r`. `products.py`: further products, up and down, that share the headroom, ramp and stored energy of the units (`products`, series `-r2`, `-r3`, ...; the block then has `products`), the response time (`responseMinutes`); flexible demand as a holder (`includeFlexDemand`; `demand/flexible/flex_reserve.py` registers it under `STATE_PROVIDERS`, series `generators-r_flex`, `links-r_flex`); wind and solar forecast errors in a requirement (`windError`, `solarError`). `regions.py`: a requirement and a price per region (`regionColumn`, `regions`, `regionSharing`; the block then has `regions` and `sharing`), checked against the buses by a `guard` hook. Equations: [ALGORITHM.md](./ALGORITHM.md#operating-reserve) | `options.reserveConfig` |
 | `modules/constraints/` | custom constraints, the DSL, `constraintSpecs`, `constraint_checks` | kinds PyPSA's `GlobalConstraint` expresses exactly are written as native rows (`native_routing.py`, §8.5); the rest are declared linopy constraints |

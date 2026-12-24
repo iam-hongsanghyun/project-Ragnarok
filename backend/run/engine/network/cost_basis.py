@@ -5,7 +5,8 @@ PyPSA says they mean (``pypsa.costs.periodized_cost``):
 
 * ``capital_cost``   - periodised cost per MW (MWh, MVA) for the MODELLED HORIZON, as is;
 * ``overnight_cost`` - annuitised by PyPSA: ``overnight x annuity(discount_rate, lifetime) x nyears``;
-* ``fom_cost``       - added per horizon, unscaled.
+* ``fom_cost``       - money per MW and YEAR since schema 5 (the one column that is not as PyPSA has it): the build of a run multiplies it by the years
+  of the run (:mod:`backend.app.retirement.fixed_cost`), and PyPSA adds the product once.
 
 Before schema 2 a workbook ``capital_cost`` was an OVERNIGHT price that the builder
 annuitised (and, single-period, pro-rated by ``hours / 8760``) at run time. Such a workbook
@@ -37,18 +38,21 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from backend.app.project_settings.config import load_system_defaults
+from backend.app.retirement import fixed_cost
 
 SCHEMA_SHEET = "RAGNAROK_Schema"
 SCHEMA_KEY = "ragnarok_schema_version"
 #: 1 = implicit legacy (Ragnarok annuitised ``capital_cost`` at run time); 2 = PyPSA cost semantics.
-CURRENT_SCHEMA_VERSION = 4
+CURRENT_SCHEMA_VERSION = 5
 #: 2 = PyPSA cost semantics (step 1); 3 adds the carbon-pricing module (no carbon adder in marginal_cost) and the
 #: annual-budgets module (``e_sum_*`` / GlobalConstraint ``constant`` are PyPSA horizon totals, never scaled);
 #: 4 adds the temporal and operations modules: no run-time stride (resolution is a visible transform), test-run sampling
 #: as a module, ramps and unit-commitment times stated in time units (``RAGNAROK_TimeUnits``, converted at solve time
-#: with the actual weights), PyPSA's own ramp constraint, load shedding by PyPSA, rolling terminal SOC off by default.
+#: with the actual weights), PyPSA's own ramp constraint, load shedding by PyPSA, rolling terminal SOC off by default;
+#: 5 = ``fom_cost`` is money per year (:func:`backend.app.retirement.fixed_cost.restate`).
 COST_SCHEMA_VERSION = 2
 BUDGET_SCHEMA_VERSION = 3
+TIME_UNITS_SCHEMA_VERSION = 4
 LEGACY_SCHEMA_VERSION = 1
 
 #: sheet -> its extendable flag. Only these were annuitised by the old builder.
@@ -120,13 +124,15 @@ class MigrationReport:
     budgets: list[dict[str, Any]] = field(default_factory=list)
     #: ramps / UC times typed per snapshot moved into the RAGNAROK_TimeUnits sheet (schema 3 -> 4)
     time_units: list[dict[str, Any]] = field(default_factory=list)
+    #: ``fom_cost`` that Ragnarok wrote for the whole time axis, now per year (schema 4 -> 5)
+    fixed_costs: list[dict[str, Any]] = field(default_factory=list)
     review: list[dict[str, Any]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
     @property
     def noteworthy(self) -> bool:
         """Something was converted or flagged: worth a notice and a journal entry."""
-        return bool(self.changed_rows or self.review or self.budgets or self.time_units)
+        return bool(self.changed_rows or self.review or self.budgets or self.time_units or self.fixed_costs)
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -138,6 +144,7 @@ class MigrationReport:
             "changedRows": self.changed_rows,
             "budgets": self.budgets,
             "timeUnits": self.time_units,
+            "fixedCosts": self.fixed_costs,
             "review": self.review,
             "notes": self.notes,
         }
@@ -338,10 +345,10 @@ def migrate_cost_basis(
 ) -> tuple[dict[str, Any], MigrationReport]:
     """Return ``(model, report)`` with ``model`` on the current schema; the input is not mutated.
 
-    Three steps, each skipped when the stamp already covers it: schema 1 -> 2 (costs, below), 2 -> 3 (annual
-    ``e_sum`` values move to the annual-budgets sheet) and 3 -> 4 (ramps and UC times typed per snapshot become
-    ``RAGNAROK_TimeUnits`` rows, :func:`.time_units.migrate_to_time_units`). ``budgets=False`` / ``time_units=False``
-    stop short of that step (a stored run).
+    Four steps, each skipped when the stamp already covers it: schema 1 -> 2 (costs, below), 2 -> 3 (annual
+    ``e_sum`` values move to the annual-budgets sheet), 3 -> 4 (ramps and UC times typed per snapshot become
+    ``RAGNAROK_TimeUnits`` rows, :func:`.time_units.migrate_to_time_units`) and 4 -> 5 (``fom_cost`` per year). ``budgets=False`` /
+    ``time_units=False`` stop short of that step and of those after it (a stored run).
 
     Already stamped, or ``pypsa_native`` (a netcdf / h5 / PyPSA Excel / CSV / MATPOWER import,
     already PyPSA-semantic): only (re)stamped, nothing converted.
@@ -386,7 +393,7 @@ def migrate_cost_basis(
         out, upgraded = engine_hooks.upgrade_workbook(out, report)
         if not upgraded:  # no part does this step: leave the workbook before it, or its values would be read with the new meaning
             target, time_units = COST_SCHEMA_VERSION, False
-    if time_units and (current is None or current < CURRENT_SCHEMA_VERSION):
+    if time_units and (current is None or current < TIME_UNITS_SCHEMA_VERSION):
         from .time_units import migrate_to_time_units
 
         out, moved_units = migrate_to_time_units(out)
@@ -395,6 +402,14 @@ def migrate_cost_basis(
             report.notes.append(
                 f"{len(moved_units)} ramp / unit-commitment value(s) were stated per snapshot and moved into the RAGNAROK_TimeUnits "
                 "sheet in hours / per hour; the time-units module converts them with the snapshot weights of each run."
+            )
+    if target == CURRENT_SCHEMA_VERSION:
+        out, report.fixed_costs, look = fixed_cost.restate(out, horizon_years(out))
+        report.review.extend(look)
+        if report.fixed_costs:
+            report.notes.append(
+                f"{len(report.fixed_costs)} fixed cost(s) (fom_cost) of composites and P2X chains were written for the whole time axis and are per year now; "
+                "a run multiplies them by its own length, so it costs the same as before."
             )
     report.migrated = True
     stamp(out, target)
@@ -448,7 +463,7 @@ def model_for_stored_run(
         raw_rate = (scenario or {}).get("discountRate")
         rate = _number(raw_rate)
         migrated, report = migrate_cost_basis(model, discount_rate=rate, budgets=False, time_units=False)
-    if version is None or version < CURRENT_SCHEMA_VERSION:
+    if version is None or version < TIME_UNITS_SCHEMA_VERSION:
         # Build version 4 (time units): ramps / UC times typed per snapshot become rows, so the rebuilt network
         # carries what the stored run was solved with. Stride and sampled weights are re-applied by
         # ``legacy_window`` (``build_stored_network``), the ramp-rate module's per-hour overrides by this migration.
@@ -499,10 +514,7 @@ def horizon_years(model: dict[str, Any]) -> float:
 
     The weights are the ones authored on the ``snapshots`` sheet (``objective`` column) or 1 h per
     snapshot. This is the ``n.nyears`` PyPSA derives for the full time axis, i.e. the factor that
-    turns a per-year figure into the per-horizon one ``fom_cost`` and ``capital_cost`` are in. A module
-    that writes ``fom_cost`` multiplies its per-year input by it and shows the product. Run-time
-    windowing (``snapshotCount`` / ``snapshotWeight``) changes the horizon of THAT run, not of the
-    workbook: when it differs, refresh the module's rows (plant edit / re-apply).
+    turns a per-year figure into the per-horizon one ``capital_cost`` is in. A run may cover a part of it.
 
     Returns:
         Years; 1.0 when the workbook has no snapshots yet.

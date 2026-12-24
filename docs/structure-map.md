@@ -70,7 +70,7 @@ backend/
     hook_registry/        how a part plugs into a run
     exchange/             the tables that market, policy and stages hand to each other, and their look-ups
     composites/           the one composite builder: registry, build, edit, place, templates, results
-    retirement/           the one retirement calculation
+    retirement/           the one retirement calculation; retirement_view/ lists the units of each part for the screens and the MCP tool
     outages/              the one outage and maintenance calculation: rates, sampler, placement, schedule
     expansion/            the one calculation of limits on what may be built
     finance/              list of the finance formulas and their references
@@ -93,7 +93,7 @@ backend/
   generation/
     plants/               generator, CCGT, OCGT, gas+H2 co-firing, hydro cascade, start costs, configurations
     outages/              outages and maintenance of generators
-    retirement/           NEW: settings, screen and list; calculation in app/retirement
+    retirement/           its assets and screen; settings and calculation in app/retirement
     expansion/            NEW: settings, screen and list; calculation in app/expansion
   renewables/
     siting/               potential, best mix, screening, attach to buses
@@ -303,7 +303,8 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 - [ ] **4. The bulk move.** One script, all `move` and `merge` rows, all import lines, in one commit. Nothing else may be open at the same time. *Beside: nothing.*
 - [ ] **5. One composite builder** ([4.1](#41-composite-plants)). *Beside: 6, 7, 9, 10.*
 - [ ] **6. One expansion calculation** ([4.2](#42-expansion-limits)). *Beside: 5, 8, 10. Not 7: both cut `project_finance/assets.py`.*
-- [ ] **7. One retirement calculation** ([4.3](#43-retirement)). Needs an answer about `fom_cost` first. *Beside: 5, 8, 10.*
+- [x] **7. One retirement calculation** ([4.3](#43-retirement)). `fom_cost` is money per year everywhere (the user's word). Left for item 10, the menu: point Generation, Renewables and Storage / Retirement to
+  the three new screens.
 - [ ] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). *Beside: 5, 6, 7, 10.*
 - [ ] **9. Limits over a period** ([4.5](#45-limits-over-a-period)). *Beside: 5, 8, 10.*
 - [ ] **10. The screen: menu from the parts, `SettingsView` cut** ([section 3](#3-the-menu-bar)). Files: `SettingsView.tsx`, `shell/tabs/*`, `postAnalysisManifest.tsx`, the tours in
@@ -350,26 +351,23 @@ One builder exists already and is used by all types; it is mixed with what singl
 
 ### 4.3 Retirement
 
-Only two places **decide** by cost. All others carry out a stated closing or apply an age.
+Done. The calculation is once, in `backend/app/retirement/`; the parts register with it.
 
-| | A. `modules/retirement/units.py` (run option) | B. `market_baseline/solve.py` (market simulation, LT) |
+| File | What it holds | Who calls it |
 |---|---|---|
-| Decision | size between `p_nom_min` and `p_nom`, or whole units (`plan` 82, `apply` 184) | whole plant, 0 or 1 in each year (`_retirable` 101, `_retire` 398) |
-| Time | one size for the whole run, no year | year of closing, with notice, no return |
-| Who may close | only named units, unless `units` is `all` | every running plant, unless `can_retire` is off |
-| Assets | generators, storage units, links, processes | generators, storage units, links; no plant built from a project |
-| Cost | `retirement_fixed_cost`, else `fom_cost` **divided by the years of the run** (156) | `retirement_fixed_cost`, else `fom_cost` **as it is, per year** (`costs.py` 106-121) |
-| Blank cost | unit is left out, with the reason | the run stops |
+| `age.py` | is an asset there in a year: `build_year <= year < build_year + lifetime`, a blank `build_year` = 0, as PyPSA reads it; has a stated closing come | build of the network (a note), making a model from the master, run analysis, P2X results, the best mix, market baseline, project finance |
+| `fixed_cost.py` | fixed cost per MW and year: `retirement_fixed_cost`, else `fom_cost`; the step to PyPSA's cost per run and back; the change of older workbooks | build of the network, stored results, PyPSA files, stochastic scenarios, run option, market baseline, ledger |
+| `rule.py` | reads `can_retire`; says the closing rule | run option, market baseline |
+| `stated.py` | carries out a stated closing | project finance |
+| `units.py`, `hooks.py` | the run option: size between `p_nom_min` and `p_nom`, or whole units | a run, the chain |
+| `parts.py`; `app/retirement_view/` | what each part owns; its units with the reason when one may not retire | the three screens, `list_retirement_units` |
 
-- **They are not the same.** `fom_cost` means money for the whole run in A and money per year in B, in the ledger (`exchange/lookups.py` 206-212) and in the comparison. The two agree only when the workbook covers one year.
-  One of the two readings must change, and with it results. **The user must decide this.**
-- In the market simulation the closing is decided on `retirement_fixed_cost`, but the ledger books `fom_cost` (`market_ledger/yearly.py` 64-72). When both are filled and differ, the money booked is not the money
-  the decision was based on.
-- **The one calculation**, `app/retirement/`: `avoidable_cost(row, years)`; one reader of `can_retire`; `may_retire(row)` with a reason; `exists_in(build_year, lifetime, year)`; `closed_in(retire_year, year)`; one check of
-  a stated closing. The two solver methods (size in A, 0/1 by year in B) stay two methods behind one call.
-- **Each part registers**: its assets, the output and minimum output of a type, for storage also charging and level.
-- The age rule is written six times (`pathway_periods.py` 56, `master/derive.py` 122, `results/analysis/analysis.py` 111, `p2x/results.py` 136, `siting/mix_plan.py` 160, `CapacityByPeriodCard.tsx` 65), and they do not agree on a
-  blank `build_year`: `derive.py`, `p2x/results.py` and the card say "always there"; `analysis.py` and `mix_plan.py` say "gone" once the life is over, counted from year 0.
+- **`fom_cost` is money per MW and year** in every sheet (workbook schema 5). PyPSA charges it once per run, so `build_network` multiplies it by the years of the run. A stored run of before is read as it was solved.
+- **Two ways to decide stay**, on the same cost: the run option finds one size for the whole run; the market simulation (`market_baseline/solve.py`) closes a whole plant in a year, with notice and no return. They
+  differ on a blank cost: the run option leaves the unit out with the reason, the market simulation stops.
+- **Parts**: generation has every generator but wind and solar, links and processes; renewables has wind and solar generators; storage has storage units. The keys of `retirementConfig` hold for all three;
+  `retirementConfig.parts.<part>` states what one has of its own.
+- `pathway_periods.py` asks PyPSA itself which assets are there. The screen has the same rule in `src/app/retirement/age.ts`.
 - Lines have an age and nothing else: `network/` has no retirement folder, which fits.
 
 ### 4.4 Outages and maintenance
@@ -466,7 +464,6 @@ the piece belongs to the engine and moved there. `tests/test_engine_imports_no_p
 | `app/expansion/edit.py`, `view.py`, `routes.py`, `total_limits.py` | 9, into `policy/support`, `market/companies`, `structure/stages` | with item 6 |
 | `app/finance/formulas.py` | 1, a type | pass the values |
 | `app/composites/technologies.py` | 1, P2X | with item 5 |
-| `app/retirement/units.py` | 1, plant configurations | with item 7: the type registers it |
 | `app/outages/maintenance.py`, `units.py` | 6, chain settings and hydro | with item 8: arguments in place of the chain's `Settings` |
 | `app/run_store.py` | 1, stored runs | stays: it exists only to forward an old address |
 
@@ -569,7 +566,7 @@ The pick is what the table says.
 | 16 | **Attaching hydro inflow and weather profiles** (`importers/routes_profiles.py`) | `tools/data/`; `renewables/siting/` | `tools/data/`: it fetches external data |
 | 17 | **Shared parts of the market sheets on the screen** (`Cell.tsx`, `ruleEdits.ts`) | `market/rules/`; `app/components/` | `market/rules/` for now; contracts and limits use them |
 
-Of these, **1, 2 and 3** need the user's word; so do the meaning of `fom_cost` ([4.3](#43-retirement)) and the change of the studies' random numbers ([4.4](#44-outages-and-maintenance)). The rest can be changed later without harm.
+Of these, **1, 2 and 3** need the user's word; so does the change of the studies' random numbers ([4.4](#44-outages-and-maintenance)). The rest can be changed later without harm.
 
 ## 7. What was not read
 

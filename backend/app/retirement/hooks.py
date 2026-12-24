@@ -23,7 +23,7 @@ def _submit(data: dict[str, Any]) -> dict[str, Any]:
     options = data.get("options") or {}
     if chooses(options) and not (options.get("chainStage") or {}).get("stepHours"):
         try:
-            units.check(data.get("model") or {}, options)
+            units.check(options)
         except ValueError as exc:
             raise _bad(exc) from None
     return data
@@ -55,8 +55,8 @@ def _build(ctx: mh.RunContext) -> None:
     n = ctx.network
     try:
         made = units.plan(n, ctx.model or {}, config)
-        if config.whole and bool(ctx.options.get("forceLp")) and (both := [
-            u["name"] for u in made["units"] if u["component"] in ("generators", "links") and bool(n.components[u["component"]].static.at[u["name"], "committable"])
+        if bool(ctx.options.get("forceLp")) and (both := [
+            u["name"] for u in made["units"] if u["unitMw"] and u["component"] in ("generators", "links") and bool(n.components[u["component"]].static.at[u["name"], "committable"])
         ]):
             raise ValueError(f"whole units and a relaxed unit commitment do not go together in PyPSA ({', '.join(both[:4])}). Switch whole units off, or in a chain "
                              "set the unit commitment of LT to off, or solve with integers.")
@@ -65,7 +65,7 @@ def _build(ctx: mh.RunContext) -> None:
     units.apply(n, made)
     mw = sum(u["before"] for u in made["units"])
     ctx.notes.append(
-        f"Retirement: {len(made['units'])} unit(s) with {mw:,.6g} MW may retire{' in whole units' if config.whole else ''}. They cost their avoidable fixed cost only; "
+        f"Retirement: {len(made['units'])} unit(s) with {mw:,.6g} MW may retire{' in whole units' if all(u['unitMw'] for u in made['units']) else ''}. They cost their avoidable fixed cost only; "
         "their investment is sunk and in no cost of this run." + (f" {len(made['left'])} unit(s) stay as they are; the results say why." if made["left"] else ""))
 
 
