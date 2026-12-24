@@ -99,6 +99,28 @@ def test_forecasts_on_top_of_each_other(api: TestClient) -> None:
     assert model() == before
 
 
+def test_a_load_with_one_number_grows_with_the_others(api: TestClient) -> None:
+    """Its line belongs to the same forecast: replaced and taken out with it. A load with both has its series counted, not the number."""
+    sheets = copy.deepcopy(SHEETS)
+    sheets["loads"] = [{**sheets["loads"][0], "p_set": 5}, {"name": "port", "bus": "grid", "p_set": 12}, {"name": "empty", "bus": "grid"}]
+    put(api, sheets)
+    before = model()
+
+    def numbers() -> list[Any]:
+        return [r.get("p_set") for r in model()["loads"]]
+
+    assert forecast(api, 2030, 2032, 10)["grown"] == ["loads-p_set", "loads"]
+    assert numbers() == [5, near(12 * 1.1**2), None] and town() == near([mw * 1.1**2 for mw in LOAD])
+    macro = drivers(api)
+    assert numbers() == [5, near(12 * macro["macroFactor"]), None] and len(lines(api)) == 2
+    assert sum(town()) * 2 == near(sum(LOAD) * 2 * macro["macroFactor"] + macro["evAddedMwh"])  # what is added has a shape: it goes to the series
+    post(api, "function-log/remove", function="demand", entry=lines(api)[-1]["id"])
+    assert model() == before and lines(api) == []
+    put(api, {**{k: v for k, v in sheets.items() if k != "loads-p_set"}})
+    forecast(api, 2030, 2031, 10)
+    assert numbers()[:2] == near([5.5, 13.2])  # no series at all
+
+
 def history(step: str) -> dict[str, Any]:
     times = [f"{year}-02-{day} 12:00" for year in (2026, 2027, 2028) for day in ("28", "29") if day == "28" or year == 2028]
     sheets = copy.deepcopy(SHEETS)

@@ -177,7 +177,6 @@ def test_demand_04(part: Part, grown: tuple[str, str]) -> None:
     assert kpis(part, grown[1])["loadFactor"] == near(1000 / 8 / 170)  # the mean and the peak both grow by FACTOR
 
 
-@bug("demand/forecast/routes.py:152 scales series sheets only: a load with one p_set in the loads sheet keeps it, and the answer does not say so")
 def test_demand_05(part: Part) -> None:
     session = base.copy(part, "base", "static")
     tool(part, session, "add_load", name="port", bus="grid", p_set=12)
@@ -264,7 +263,6 @@ def test_demand_11(part: Part, driven: tuple[str, str]) -> None:
     assert kpis(part, driven[1])["snapshotWeightHours"] == base.WEIGHT
 
 
-@bug("demand/forecast/routes.py:152: 8 MW of hydrogen grow when they are a shape in loads-p_set and stay 8 MW when they are one p_set in loads")
 def test_demand_12(part: Part, chain: str, shaped: str) -> None:
     flat, series_of = base.copy(part, chain, "flat"), base.copy(part, shaped, "shaped")
     for session in (flat, series_of):

@@ -833,7 +833,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
           <section className="forge-section">
             <header className="forge-section-header">
               <h3>Driver-based demand forecast</h3>
-              <p>Evolve the demand <em>shape</em>, not just its level: population and GDP scale the base profile, while electrified heat (winter-peaking, morning/evening) and EV charging (overnight + midday work) add load with their own hourly patterns. A decade out the peak can move to a winter evening — which uniform growth can't produce.</p>
+              <p>Evolve the demand <em>shape</em>, not just its level: population and GDP scale the base profile, while electrified heat (winter-peaking, morning/evening) and EV charging (overnight + midday work) add load with their own hourly patterns. A decade out the peak can move to a winter evening — which uniform growth can't produce. A load with one number instead of a series grows with population and GDP only.</p>
             </header>
             <div className="sg-setting-row">
               <label className="sg-setting-label">From year → to year</label>
@@ -873,7 +873,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
           <section className="forge-section">
             <header className="forge-section-header">
               <h3>Forecast to future year</h3>
-              <p>Project demand to a future year. <strong>CAGR / Linear</strong> grow the current window by a rate you set. <strong>Regression / ARIMA / Prophet</strong> instead fit the trend from your series' own annual history (needs ≥3 years) and project the base-year window forward. Availability profiles (p_max_pu) are re-dated but not grown.</p>
+              <p>Project demand to a future year. <strong>CAGR / Linear</strong> grow the current window by a rate you set. <strong>Regression / ARIMA / Prophet</strong> instead fit the trend from your series' own annual history (needs ≥3 years) and project the base-year window forward. A load with one number instead of a series grows by the same factor. Availability profiles (p_max_pu) are re-dated but not grown.</p>
             </header>
             <div className="sg-setting-row">
               <label className="sg-setting-label">From year → to year</label>

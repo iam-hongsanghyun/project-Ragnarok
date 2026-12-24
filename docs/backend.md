@@ -2066,7 +2066,7 @@ not a set, multiply, add or derive registers its effect in `app/log/kinds.py`. `
 
 A kind that also does something else than change values has an `undo`, which runs when its entry is taken out. The functions of demand use it (`on_log.py` in each folder):
 
-- `demand/forecast`: growth and drivers are one kind. A forecast made again starts from the original demand and year, also when `fromYear` is the year the last one reached;
+- `demand/forecast`: growth and drivers are one kind. A load without a series, with one `p_set` in `loads`, grows too: a second entry of the same forecast (`with`); heat and EV load has a shape and goes to the loads with a series. A forecast made again starts from the original demand and year, also when `fromYear` is the year the last one reached;
   `mode: add` goes on from it. The answer has `fromYear`, `toYear`, the factor and `log`. Taking it out moves the snapshots back; a trend fit keeps one year of the history, and the
   other years are kept in `RAGNAROK_LogRows` and come back (blank in a series written since). Dates stay as they are when somebody set the snapshots to another year after the forecast.
 - `demand/ev`: the charging load is added to the original demand (`mode` as above). The fleets are rows of their own, one entry; removing it takes them out.

@@ -16,7 +16,7 @@ from backend.mcp.server import _needs_confirm, _preview, get_client, mcp
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=False
     ),
-    description="Forecast demand growth to a future year (load projection). method: cagr|linear (apply growth_pct) or regression|arima|prophet (fit trend, needs ≥3y history). grow_sheets defaults to demand. Computed from the original demand: mode 'replace' (default) takes the place of the forecast that is applied already, also one of the other forecast tool, 'add' goes on from it. The answer names the year it started from, the factor and the log entry; remove_log_entry or go_back_in_log takes it back.",
+    description="Forecast demand growth to a future year (load projection). method: cagr|linear (apply growth_pct) or regression|arima|prophet (fit trend, needs ≥3y history). grow_sheets defaults to demand; a load without a series, with one number in the loads sheet, grows by the same factor. Computed from the original demand: mode 'replace' (default) takes the place of the forecast that is applied already, also one of the other forecast tool, 'add' goes on from it. The answer names the year it started from, the factor and the log entry; remove_log_entry or go_back_in_log takes it back.",
 )
 async def forecast_demand(
     from_year: int,
@@ -49,7 +49,7 @@ async def forecast_demand(
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=False
     ),
-    description="Driver-based demand forecast — evolves the hourly SHAPE, not just the level, from population/GDP growth + electrified heat/EV additions. grow_sheets lists the demand series sheets to evolve (default ['loads-p_set'] only — pass more for a multi-sheet demand model). snapshot_weight is hours per snapshot; set it on 3-hourly / typical-day models or the added heat/EV GWh is mis-scaled. Computed from the original demand: mode 'replace' (default) takes the place of the forecast that is applied already, also one of the other forecast tool, 'add' goes on from it. The answer names the year it started from, the factor and the log entry; remove_log_entry or go_back_in_log takes it back.",
+    description="Driver-based demand forecast — evolves the hourly SHAPE, not just the level, from population/GDP growth + electrified heat/EV additions. grow_sheets lists the demand series sheets to evolve (default ['loads-p_set'] only — pass more for a multi-sheet demand model). snapshot_weight is hours per snapshot; set it on 3-hourly / typical-day models or the added heat/EV GWh is mis-scaled. A load without a series, with one number in the loads sheet, grows with population and GDP; heat and EV load goes to the loads with a series. Computed from the original demand: mode 'replace' (default) takes the place of the forecast that is applied already, also one of the other forecast tool, 'add' goes on from it. The answer names the year it started from, the factor and the log entry; remove_log_entry or go_back_in_log takes it back.",
 )
 async def driver_forecast(
     from_year: int,

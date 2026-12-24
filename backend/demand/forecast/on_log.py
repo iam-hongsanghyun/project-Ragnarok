@@ -1,6 +1,7 @@
 """Forecasts on the log of demand (:mod:`backend.app.log`): a forecast is computed from the original demand and the original year.
 
-One forecast is one entry per demand sheet. The first has what it did to the snapshots: they were moved by ``years``, and a trend fit keeps only the first
+One forecast is one entry per demand sheet, and one more for the loads without a series, whose demand is one number in the ``loads`` sheet: it grows by the
+same factor. What the drivers add has a shape in time, so it goes to the loads with a series. The first entry has what it did to the snapshots: they were moved by ``years``, and a trend fit keeps only the first
 year of the history. Taking the entry out moves them back and puts the other years in again (:meth:`Book.insert`).
 
 Algorithm:
@@ -16,7 +17,7 @@ from typing import Any
 import numpy as np
 
 from backend.app.log import kinds, store
-from backend.app.log.book import Book, Entry, Row, tidy
+from backend.app.log.book import Book, Entry, Row, number, tidy
 from backend.app.session import model_store, timeseries
 
 from ..flexible import flex
@@ -29,6 +30,8 @@ DRIVERS = "drivers"
 def _effect(values: np.ndarray, amount: float, p: dict[str, Any]) -> np.ndarray:
     if p["method"] != DRIVERS:
         return values * amount
+    if "stamps" not in p:  # a load with one number: it takes no part of what is added
+        return np.round(values * p["factor"], 6)
     return np.round(np.nan_to_num(values, nan=0.0) * p["factor"] + amount * drivers.added_mw(p["stamps"], p["heat_mwh"], p["ev_mwh"], p["step_hours"]), 6)
 
 
@@ -139,8 +142,8 @@ def _keep_year(book: Book, year: int) -> tuple[list[Row], dict[str, Any]]:
     return out, known
 
 
-def _write(book: Book, sheets: dict[str, dict[str, float]], parameters: dict[str, Any], cropped: list[Row]) -> list[int]:
-    """Move the snapshots and write the entries: ``sheets`` has the amount of each load."""
+def _write(book: Book, cells: dict[tuple[str, str], dict[str, float]], parameters: dict[str, Any], cropped: list[Row]) -> list[int]:
+    """Move the snapshots and write the entries: ``cells`` has the amount of each load by sheet and column."""
     years, base = parameters["to"] - parameters["from"], _year(book)
     moved = sum(e.parameters["years"] for e in active(book))
     head = {**parameters, "years": years, "moved": moved, "base": None if base is None else base - moved}
@@ -148,8 +151,8 @@ def _write(book: Book, sheets: dict[str, dict[str, float]], parameters: dict[str
         head["leap"] = leap
     _move(book, years, {})
     ids: list[int] = []
-    for sheet, amounts in sheets.items():
-        entry, _changed = book.apply(FUNCTION, KIND, sheet, "", amounts, parameters=head if not ids else {**parameters, "with": ids[0]}, target="loads", source=SOURCE,
+    for (sheet, column), amounts in cells.items():
+        entry, _changed = book.apply(FUNCTION, KIND, sheet, column, amounts, parameters=head if not ids else {**parameters, "with": ids[0]}, target="loads", source=SOURCE,
                                      mode="add", always=True, **store.now())
         ids += [] if entry is None else [entry]
     book.keep(ids[0], cropped)
@@ -158,6 +161,18 @@ def _write(book: Book, sheets: dict[str, dict[str, float]], parameters: dict[str
 
 def _loads(book: Book, sheet: str) -> list[str]:
     return [n for n in book.names(sheet) if n != "period"]
+
+
+def _steady(book: Book, sheets: list[str], amount: float) -> dict[tuple[str, str], dict[str, float]]:
+    """The loads without a column in the demand series ``sheets`` that have one number instead: ``(sheet, column) -> {load: amount}``."""
+    out: dict[tuple[str, str], dict[str, float]] = {}
+    for sheet in sheets:
+        component, _, column = sheet.partition("-")
+        rows, series = book.rows(component) or [], book.names(sheet)
+        found = {n: amount for n, i in book.names(component).items() if str(rows[i].get("name")) not in series and np.isfinite(number(rows[i].get(column)))}
+        if column and found:
+            out[component, column] = found
+    return out
 
 
 def grow(book: Book, *, from_year: int, to_year: int, growth_pct: float, method: str, sheets: list[str], mode: str) -> dict[str, Any]:
@@ -175,32 +190,35 @@ def grow(book: Book, *, from_year: int, to_year: int, growth_pct: float, method:
     else:
         factor = growth.growth_factor(growth_pct, to_year - from_year, method)
     parameters["factor"] = tidy(factor)
-    grown = {s: dict.fromkeys(_loads(book, s), factor) for s in present}
-    ids = _write(book, grown or {"loads-p_set": {}}, parameters, cropped)
-    return {"fromYear": from_year, "toYear": _year(book) or to_year, "growthFactor": round(factor, 4), "grown": [s for s in grown if factor != 1.0], "method": method, "note": note, "ids": ids}
+    grown = {**{(s, ""): dict.fromkeys(_loads(book, s), factor) for s in present}, **_steady(book, sheets, factor)}
+    ids = _write(book, grown or {("loads-p_set", ""): {}}, parameters, cropped)
+    return {"fromYear": from_year, "toYear": _year(book) or to_year, "growthFactor": round(factor, 4), "grown": [s for s, _column in grown if factor != 1.0], "method": method, "note": note, "ids": ids}
 
 
 def drive(book: Book, *, from_year: int, to_year: int, plan: dict[str, Any], sheets: list[str], mode: str, step_hours: float, electric: Any) -> dict[str, Any]:
     """The demand of another year by its drivers. ``plan``: the drivers as :func:`.drivers.driver_demand_forecast` takes them; ``electric``: ``rows -> columns``."""
     from_year = start(book, from_year, mode)
     present = {s: rows for s in sheets if (rows := book.rows(s)) and timeseries.is_series_sheet_name(s)}
-    if not present:
+    steady = _steady(book, sheets, 0.0)
+    if not present and (not steady or plan["heat_added_gwh"] or plan["ev_added_gwh"]):
         raise ValueError(f"No demand series to forecast ({', '.join(sorted(sheets))} not in the model).")
-    amounts: dict[str, dict[str, float]] = {}
-    meta: dict[str, Any] = {}
+    amounts: dict[tuple[str, str], dict[str, float]] = {}
+    macro = drivers.macro_factor(to_year - from_year, plan["pop_growth_pct"], plan["gdp_growth_pct"], plan["gdp_elasticity"])
+    steps = len(book.rows("snapshots") or [])
+    meta: dict[str, Any] = {"macroFactor": macro, "heatAddedMwh": 0.0, "evAddedMwh": 0.0, "windowShareOfYear": steps * step_hours / drivers.HOURS_PER_YEAR, "columns": 0}
     for sheet, rows in present.items():
         loads = _loads(book, sheet)
         window = len(rows) * step_hours / drivers.HOURS_PER_YEAR
-        amounts[sheet] = drivers.energy_shares(rows, loads, electric(rows))
+        amounts[sheet, ""] = drivers.energy_shares(rows, loads, electric(rows))
         meta = {
-            "macroFactor": drivers.macro_factor(to_year - from_year, plan["pop_growth_pct"], plan["gdp_growth_pct"], plan["gdp_elasticity"]),
+            "macroFactor": macro,
             "heatAddedMwh": plan["heat_added_gwh"] * 1000.0 * window, "evAddedMwh": plan["ev_added_gwh"] * 1000.0 * window, "windowShareOfYear": window, "columns": len(loads),
         }
     parameters = {"from": from_year, "to": to_year, "method": DRIVERS, **plan, "factor": meta["macroFactor"], "heat_mwh": meta["heatAddedMwh"], "ev_mwh": meta["evAddedMwh"],
                   "step_hours": step_hours}
-    if not book.rows("snapshots"):
+    if present and not book.rows("snapshots"):
         book.put("snapshots", [{"snapshot": s} for s in book.stamps(next(iter(present)))])
-    ids = _write(book, amounts, parameters, [])
+    ids = _write(book, {**amounts, **steady}, parameters, [])
     digits = {"macroFactor": 6, "heatAddedMwh": 3, "evAddedMwh": 3, "windowShareOfYear": 6}
-    return {"snapshots": len(book.rows(next(iter(present))) or []), **{k: round(v, digits[k]) if k in digits else v for k, v in meta.items()},
+    return {"snapshots": len(book.rows(next(iter(present), "snapshots")) or []), "grown": [*present, *(s for s, _column in steady)], **{k: round(v, digits[k]) if k in digits else v for k, v in meta.items()},
             "fromYear": from_year, "toYear": _year(book) or to_year, "ids": ids}
