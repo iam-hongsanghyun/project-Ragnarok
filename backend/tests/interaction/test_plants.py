@@ -1093,7 +1093,6 @@ def test_plants_69(desk: Desk) -> None:
     assert desk.doors("pumped_hydro", SIZED_PUMP, "storage_units")[0]["p_nom_extendable"] is True
 
 
-@known(f"{OPT}: a duration of 0 becomes the 4 h of the data file")
 def test_plants_70(desk: Desk) -> None:
     run = battery(desk)
     assert max(mw(run, "storage_units-state_of_charge", "bat")) == near(18)  # exactly full
@@ -1101,8 +1100,7 @@ def test_plants_70(desk: Desk) -> None:
     assert desk.doors("bess", BESS, "storage_units")[0]["max_hours"] == 0.75
     assert desk.look("bess", BESS, maxHours=None)["storage_units"][0]["max_hours"] == parameter(desk, "bess", "max_hours")
     zero = desk.look("bess", BESS, maxHours=0)
-    with bug():
-        assert zero == {} or zero["storage_units"][0]["max_hours"] == 0
+    assert zero == {} or zero["storage_units"][0]["max_hours"] == 0
 
 
 def test_plants_71(desk: Desk) -> None:

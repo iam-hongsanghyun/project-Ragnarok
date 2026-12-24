@@ -17,9 +17,11 @@ from . import results
 
 def _build_bess(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict[str, Any]:
     over = dict(spec.get("params") or {})
-    if opt(spec.get("efficiency")):
+    if spec.get("efficiency") not in (None, ""):
         over["bess.efficiency_one_way"] = spec["efficiency"]
-    if opt(spec.get("maxHours")):
+    if spec.get("maxHours") not in (None, ""):
+        if opt(spec["maxHours"]) is None:
+            raise PlantError("The duration (maxHours) must be above 0 h; blank takes the data-file default.")
         over["bess.max_hours"] = spec["maxHours"]
     P = tech.resolve_parameters(over)["bess"]
     if not 0.0 < P["efficiency_one_way"] <= 1.0:
