@@ -32,7 +32,7 @@ an architecture overview (see `architecture.md`).
 4. [Views](#4-views)
    - 4.1 [BuildView](#41-buildview)
    - 4.2 [ModelView](#42-modelview)
-   - 4.3 [SettingsView](#43-settingsview)
+   - 4.3 [Sections](#43-sections)
    - 4.4 [AnalyticsView](#44-analyticsview)
    - 4.5 [PluginsView](#45-pluginsview)
 5. [Features](#5-features)
@@ -77,18 +77,19 @@ frontend/Ragnarok_default/src/
   app/shell/                 App frame.
     TopBar.tsx               The top bar: menus, queue, tutorial, file menu, status, Run.
     useViews.ts              The open view and the views on offer. useLeaveGuard.ts asks before the page is left.
-    MenuBar.tsx              The view switches in the top bar: area menus, single views, file menu.
+    MenuBar.tsx              The view switches in the top bar: part menus, single views, file menu.
     PopupMenu.tsx            The menu overlay they share.
     pointedView.ts           Lets a tour step point at a view inside a closed menu.
     ResizablePanels.tsx      Draggable split container, sizes persisted.
     WelcomeView.tsx          Start screen.
-    tabs/                    areas.ts (the areas and their rules), coreViews.tsx, registry.ts (list of module tabs),
-                             viewsOnOffer.tsx, types.ts, external/ (installed tab modules).
+    FunctionPage.tsx         The page of a function: its items and the open one.
+    tabs/                    parts.ts (order of the parts), registry.ts (list of the menu.tsx files), savedPlace.ts (old tabs),
+                             viewsOnOffer.tsx, types.ts, sectionProps.ts, external/ (installed tab modules).
   <part>/<function>/         One function: its screen, API client and pure logic.
                              The names are the same as in the backend: see module-map.md.
     *View.tsx, *Panel.tsx    Screens and panels.
-    manifest.tsx             Entry in the tab registry, for a function with a module tab.
-    sections/                Its sections in Settings.
+    menu.tsx                 Its entry in the menu bar: name, hint, icon and items.
+    sections/                Its sections, drawn on its page.
     cards/                   Its cards in Analytics.
     api.ts or api/           HTTP client (a folder when there are several files).
     use*.ts                  Its state and handlers, called by App.tsx when several views share them (see Section 2).
@@ -428,7 +429,7 @@ touch the Ragnarok backend. What a plug-in does to the model (build it on the ba
 
 - Loaded into state by `resetForNewModel` via `readCustomDslFromModel`.
 - Persisted to the model before backend exports via `writeCustomDslToModel`.
-- Passed to `SettingsView` (Constraints section) and `PluginsView` as a
+- Passed to the Constraints section (`SectionProps`) and `PluginsView` as a
   prop so plugins can append new constraint lines via `onCustomDslChange`.
 - Converted to `constraintSpecs` (a `ConstraintSpec[]`) by calling
   `dslToSpecs(customDsl)` at run time, just before the `POST /api/queue` call.
@@ -614,35 +615,16 @@ at least one temporal sheet has data. Supports a text filter and collapsible
 groups. Issue badge counts are memoized from `ModelIssue[]`. Groups are
 defined by `TABLE_GROUPS` from `constants/index.ts`.
 
-### 4.3 SettingsView
+### 4.3 Sections
 
-**File:** `features/core/settings/SettingsView.tsx`
+A section is an item of a function that is drawn on the page of the function (`app/shell/FunctionPage.tsx`, [3.1](#31-the-top-bar-menus)).
+Its file is in the `sections/` folder of the function, its entry in the `menu.tsx`, and its props are `SectionProps`
+(`app/shell/tabs/sectionProps.ts`). Which section is where: the `menu.tsx` files, and the table in
+[structure-map.md](./structure-map.md#sections-of-the-old-settings).
 
-Left section-nav + active section editor. The view owns one piece of local
-state: `section: SectionId`, persisted to `localStorage` via `usePersistedState`.
-Section navigation and the main content area are wrapped in `ResizablePanels`
-with initial sizes `[20, 80]`.
-
-**Section groups and IDs (as defined in the source):**
-
-| Group | Section ID | Label |
-|---|---|---|
-| Setup | `scenarios` | Scenarios |
-| Setup | `window` | Simulation window |
-| Setup | `planning` | Multi-year planning |
-| Setup | `rolling` | Rolling horizon |
-| Setup | `dayAhead` | Day-ahead and real time (`structure/day_ahead/sections/DayAhead.tsx`) |
-| Setup | `retirement` | Economic retirement, the common values (`app/retirement/sections/Retirement.tsx`). One part with its units: `generation/retirement/GenerationRetirement.tsx`, `renewables/retirement/RenewablesRetirement.tsx`, `storage/retirement/StorageRetirement.tsx`, over `app/retirement/sections/PartRetirement.tsx` |
-| Setup | `capacityMarket` | Capacity market (`market/capacity/sections/CapacityMarket.tsx`) |
-| Policy | `carbon` | Carbon price |
-| Policy | `constraints` | Standard Constraints |
-| Policy | `constraintsAdvanced` | Advanced Constraints |
-| Solve | `stochastic` | Stochastic |
-| Solve | `sclopf` | Security-constrained (SCLOPF) |
-| Solve | `solver` | Solver |
-| App | `appearance` | Appearance |
-| App | `projectDefaults` | Project defaults |
-| App | `limits` | Limits |
+`retirement` is shown by three parts: `app/retirement/sections/Retirement.tsx` holds the values common to all. One part with its units:
+`generation/retirement/GenerationRetirement.tsx`, `renewables/retirement/RenewablesRetirement.tsx`, `storage/retirement/StorageRetirement.tsx`, over
+`app/retirement/sections/PartRetirement.tsx`; these three are not in the menu yet.
 
 **Section files, each in the `sections/` folder of its function (`<part>/<function>/sections/`):**
 
@@ -661,7 +643,7 @@ with initial sizes `[20, 80]`.
 | `ProjectDefaults.tsx` | `projectDefaults` |
 | `Limits.tsx` | `limits`; one box per entry of `LIMIT_FIELDS` (`app/project_settings/logic/limits.ts`), blank = no limit. The keys and labels match `backend/app/project_settings/limits.py`. `headOf(rows, key, what)` cuts a chart's series and gives the sentence that says so; `SESSION_HEADER` (`app/session/api/session.ts`) names the session on a request without one |
 
-`SettingsView` never calls `setModel` directly. All mutations go through the
+A section never calls `setModel` directly. All mutations go through the
 callbacks from `App.tsx` (`useRunControls`, `useSettings`).
 
 ### 4.4 AnalyticsView
@@ -1263,7 +1245,7 @@ with the project like every project setting (`app/project_settings/logic`,
 **File:** `policy/constraints/GlobalConstraintsSection.tsx`
 
 Renders a table for adding and editing `CustomConstraint` rows (metric, carrier,
-value, unit, enabled toggle). Used by `SettingsView` for the Standard
+value, unit, enabled toggle). Used by Policy / Constraints for the Standard
 Constraints section.
 
 The same section also holds the native `global_constraints` sheet editor
@@ -1515,8 +1497,8 @@ sheet `RAGNAROK_CustomDSL` holding the raw multiline text.
 reloads, and is saved with the project (`app/project_settings/logic`). Uses `initial` on the first run and whenever stored JSON fails to
 parse. Silently ignores quota errors.
 
-Used by `useViews` for `tab` (key `'ui:workspace-tab'`) and by `SettingsView`
-for the active section (key `'ui:settings-section'`).
+Used by `useViews` for `tab` (key `'ui:workspace-tab'`) and by `FunctionPage`
+for the open item of a function (key `'ui:menu:<part>/<function>'`; Settings keeps `'ui:settings-section'`).
 
 ### 7.11 pathway.ts
 

@@ -2493,10 +2493,8 @@ by the next deploy. `RAGNAROK_TAB_MODULES_DIR` overrides the location.
 
 Rules the store enforces (all surfaced as HTTP 400):
 
-- ids must match `^[A-Za-z][A-Za-z0-9_-]*$` and must not collide with a core tab
-  (`Welcome`, `Build`, `Model`, `Market`, `Settings`, `Analytics`, `History`,
-  `Plugins`) or a built-in module (`Data`, `Forge`, `PhysicalRisk`, `Siting`,
-  `PostAnalysis`, `Training`);
+- ids must match `^[A-Za-z][A-Za-z0-9_-]*$` and must not collide with a
+  tab of the app (`RESERVED_IDS` in `plugins/tab_modules.py`);
 - the manifest's `entry` file must exist in the package;
 - zip entries with absolute or `..` paths are refused (zip-slip), and the
   unpacked size is guarded (`RAGNAROK_MAX_MODULE_UNZIPPED_MB`, zip bombs; the archive itself: `limitUploadMb`);

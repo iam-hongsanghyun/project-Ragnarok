@@ -46,7 +46,8 @@ backend/
     hook_registry/           how a part plugs into a run
     exchange/                the tables that market, policy and stages hand to each other, and their look-ups
     composites/              registry and technology data of the composite plants
-    retirement/              existing units that no longer pay their yearly fixed cost
+    retirement/              the one retirement calculation: who may close, age, fixed cost per year, stated closings; each part registers its assets
+    retirement_view/         the units of each part and why one may not retire, for the screens and the MCP tool
     outages/                 outage rates, samples, placement and schedule of maintenance
     expansion/               limits on new capacity: room used and left, and edits
     finance/                 list of the finance formulas and their references
@@ -72,9 +73,13 @@ backend/
   generation/                power plants
     plants/                  configurations, part load, start costs, hydro cascade
     outages/                 the companion step of Force-LP: planned outages of generators
+    retirement/              which assets of generation may close
   renewables/                wind, solar and their sites
     siting/                  renewable potentials as plants, and the best mix of places
       screening/             statistics of candidate sites and regions
+    retirement/              which wind and solar units may close
+  storage/                   what stores energy
+    retirement/              which storage units may close
   demand/                    what uses electricity
     forecast/                future demand: growth and drivers
     flexible/                shiftable and price-sensitive load, and its value
@@ -156,8 +161,8 @@ backend/
   plugins/                   plugins and installed tab modules
 ```
 
-`storage` and the folders `outages`, `retirement` and `expansion` of more parts are agreed ([structure-map.md](./structure-map.md), section 2) but
-do not exist yet. The change that makes one adds its line here, and a new part also in `PART_FOLDERS` of `backend/paths.py`.
+The folders `outages` and `expansion` of more parts are agreed ([structure-map.md](./structure-map.md), section 2) but do not exist yet. The change that
+makes one adds its line here. The parts of this tree are `PART_FOLDERS` of `backend/paths.py`, in the same order.
 
 ### Screen
 
@@ -167,7 +172,7 @@ do not exist yet. The change that makes one adds its line here, and a new part a
 src/
   app/                       code that many functions use
     shell/                   app frame: menu bar, panels, welcome screen
-      tabs/                  the list of views
+      tabs/                  the menu bar: order of the parts, list of the functions, old tabs, external modules
     components/              UI parts
       primitives/            the smallest of them: buttons, fields, cards
     hooks/                   React hooks
@@ -186,6 +191,8 @@ src/
     editor/                  the Model view
       grid/                  the sheet grid
       sld/                   map and single-line diagram
+  storage/
+    plants/                  batteries as composite plants, inflow of reservoirs; no server code yet
   market/
     rules/
       market_rules/          the cards that edit the rules of the market and of the companies
@@ -231,10 +238,10 @@ Their files are directly in the folder of the part.
    |---|---|---|
    | Backend | `backend/<part>/<function>/`: calculation, `hooks.py`, `routes.py` | always; an empty `__init__.py` too |
    | MCP | `backend/mcp/tools/<part>/<function>.py` | when Claude can use it |
-   | Screen | `frontend/Ragnarok_default/src/<part>/<function>/`: `*View.tsx`, `use*.ts`, `manifest.tsx`, `sections/`, `cards/`, `api.ts`, `logic/` | when it has a screen |
+   | Screen | `frontend/Ragnarok_default/src/<part>/<function>/`: `*View.tsx`, `use*.ts`, `menu.tsx`, `sections/`, `cards/`, `api.ts`, `logic/` | when it has a screen |
    | Tests | `backend/tests/<part>/test_<name>.py`; a screen test is beside the file it tests | always |
 
-4. Add its router to the list in `main.py`, and its tab to `src/app/shell/tabs/registry.ts` ([module.md](module.md) §9). `main.py` defines
+4. Add its router to the list in `main.py`, and its `menu.tsx` to `src/app/shell/tabs/registry.ts` ([module.md](module.md#9-adding-a-function-to-the-app)). `main.py` defines
    no route, and `App.tsx` makes no server call and has no effect: both only join the functions.
 5. If it imports a function of another part, add a row to [Imports between parts](#imports-between-parts) with the reason. `app` and `run/engine` can be
    imported from everywhere.
@@ -262,7 +269,6 @@ Their files are directly in the folder of the part.
 | `frontend/Ragnarok_default/src/index.css` | `app` | the order of the style files |
 | `frontend/Ragnarok_default/src/setupTests.ts` | `app` | start of the screen tests, fixed by the build tool |
 | `frontend/Ragnarok_default/src/app/README.md` | `app` | the rule for pure code |
-| `frontend/Ragnarok_default/src/analysis/postAnalysisManifest.tsx` | `analysis` | the Post-analysis view shows sections of the whole part |
 
 ### MCP tool files with another name
 
@@ -306,7 +312,7 @@ this list is gone, and when the item is ticked while the file is still here. For
 |---|---|---|
 | `backend/app/market/__init__.py` | `market/companies` | 6 |
 | `backend/app/market/project_finance/__init__.py` | `market/companies` | 6 |
-| `backend/app/market/project_finance/assets.py` | `market/companies` | 6, 7 |
+| `backend/app/market/project_finance/assets.py` | `market/companies` | 6 |
 | `backend/app/model/__init__.py` | `app/composites` | 5 |
 | `backend/app/model/plants/__init__.py` | `app/composites` | 5 |
 | `backend/app/model/plants/catalog.py` | `app/composites` | 5 |
@@ -322,7 +328,6 @@ this list is gone, and when the item is ticked while the file is still here. For
 | `backend/app/studies/adequacy/convergence.py` | `analysis/reliability` | 8 |
 | `backend/app/studies/adequacy/outage_mc.py` | `analysis/reliability` | 8 |
 | `backend/pypsa/network_ops.py` | `run/engine` | 3 |
-| `frontend/Ragnarok_default/src/features/core/settings/SettingsView.tsx` | `settings` | 10 |
 
 ### Imports between parts
 
@@ -339,7 +344,7 @@ A part may import another one only by a row of this table; a row that nothing us
 | `app/finance` | `market/companies` | a type of the project inputs. Item 11 |
 | `app/outages` | `generation/plants`, `structure/stages` | the water bus of a cascade; the settings of the chain. Item 8 |
 | `app/project_settings` | `run/scenarios` | dates and limits read the run settings. Item 11 |
-| `app/retirement` | `generation/plants` | a plant with operating configurations keeps its size. Item 7 |
+| `app/retirement_view` | `run/scenarios` | its route reads the retirement settings of the project, which are run settings. Item 11 |
 | `app/server` | `plugins`, `results/history`, `run/queue` | status: what is loaded, stored and running. Item 11 |
 | `app/session` | `run/scenarios` | the project store writes the sheet of the run settings. Item 11 |
 | `analysis/bidding` | `market/rules` | strategic bidding clears the market by its rule |
