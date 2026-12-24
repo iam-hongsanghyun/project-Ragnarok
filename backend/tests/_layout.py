@@ -50,6 +50,4 @@ LAYOUT = Layout(
     shared="app",
     tools="backend/mcp/tools",
     screen="frontend/Ragnarok_default/src",
-    screen_folders=tuple(f"frontend/Ragnarok_default/src/{name}" for name in (
-        "app", "model", "network", "generation", "renewables", "storage", "demand", "market", "policy", "structure", "run", "results", "analysis", "tools", "settings", "plugins", "training")),
 )
