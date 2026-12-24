@@ -26,6 +26,15 @@ def row_hours(model: dict, requested: float) -> float:
     return requested if requested and requested > 0 else 1.0
 
 
+def electric_columns(model: dict[str, Any], rows: list[dict[str, Any]]) -> list[str]:
+    """The columns of a demand series that are electricity: not a load on a bus of another carrier (hydrogen, heat)."""
+    from backend.app.utils.electric import electric_names
+
+    electric = electric_names({str(b.get("name")): str(b.get("carrier") or "") for b in model.get("buses") or []})
+    other = {str(r.get("name")) for r in model.get("loads") or [] if r.get("bus") not in (None, "") and str(r.get("bus")) not in electric}
+    return [c for c in (rows[0] if rows else {}) if c not in other]
+
+
 def move_flexible_demand(model: dict[str, Any], delta: int) -> None:
     """``start`` and ``end`` of the flexible demand resources move ``delta`` years, with the snapshots they name."""
     from backend.app.session import timeseries
@@ -94,6 +103,7 @@ def driver_forecast_snapshots(payload: DriverForecast) -> dict:
                 heat_added_gwh=payload.heatAddedGWh,
                 ev_added_gwh=payload.evAddedGWh,
                 snapshot_weight=row_hours(model, payload.snapshotWeight),
+                electric=electric_columns(model, rows),
             )
         else:
             # Non-demand series (availability, prices) are re-dated, never grown.

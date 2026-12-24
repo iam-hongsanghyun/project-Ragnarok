@@ -303,7 +303,6 @@ def test_demand_12(part: Part, chain: str, shaped: str) -> None:
     assert rows(part, flat, "loads")[1]["p_set"] == near(sum(loads(part, series_of, H2)) / 4, atol=1e-5)
 
 
-@bug("demand/forecast/drivers.py:115 shares heat and cars over every column of loads-p_set: 9 of the 150 MWh are put on the hydrogen bus")
 def test_demand_13(part: Part, shaped: str) -> None:
     session = base.copy(part, shaped, "drivers")
     tool(part, session, "driver_forecast", **DRIVERS)
