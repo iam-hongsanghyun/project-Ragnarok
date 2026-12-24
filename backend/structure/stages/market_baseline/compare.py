@@ -26,7 +26,7 @@ from backend.app.discounting import discount_factors
 
 from backend.app.exchange import ExchangeError, Row, Tables, is_blank
 from ..market_clock.settings import STAGES
-from backend.app.market.project_finance.assets import is_expansion, line_of
+from backend.app.expansion.lines import is_expansion, line_of
 from backend.market.companies.project_finance.inputs import LINES, PROJECTS, Cells, rows_of
 from .assets import PLANTS, opening
 from .costs import Cost, fixed_cost, line_cost, lines, project_cost

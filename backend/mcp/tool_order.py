@@ -362,4 +362,5 @@ TOOL_ORDER: tuple[str, ...] = (
     "set_capacity_limit",
     "get_price_outlook",
     "list_retirement_units",
+    "list_expansion_room",
 )

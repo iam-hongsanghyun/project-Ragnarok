@@ -172,7 +172,7 @@ def test_a_closing_is_an_entry_of_the_ledger(state: dict[str, Any], row: dict[st
 
 
 def test_a_decided_closing_keeps_its_rule_until_its_year() -> None:
-    from backend.app.market.project_finance.assets import advance
+    from backend.market.companies.project_finance.assets import advance
     from backend.market.companies import project_finance
 
     sheets = _sheets(fom_cost=120_000.0, build_year=1992, lifetime=40)

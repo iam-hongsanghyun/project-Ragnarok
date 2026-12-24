@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
 from backend.app.exchange.lookups import Plants, number, runs_in, step_year
-from backend.app.market.project_finance.assets import NEVER
+from backend.app.expansion.building import NEVER
 from backend.app.retirement import closings
 from . import stand_in
 from .allowances import Allowances

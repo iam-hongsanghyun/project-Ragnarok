@@ -53,7 +53,7 @@ from ..market_dispatch.supply import unheld
 from backend.market.companies.market_ledger import stand_in as books
 from backend.market.companies.market_ledger.contracts import in_force
 from ..market_optimise import settle
-from backend.app.market.project_finance.assets import name_projects
+from backend.market.companies.project_finance.assets import name_projects
 from backend.market.companies.project_finance.debt import is_held
 from backend.market.companies.project_finance.outlook import start_years
 from . import answer, apply, optimised, seen

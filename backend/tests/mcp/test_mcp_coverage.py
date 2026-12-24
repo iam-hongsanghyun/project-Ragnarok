@@ -27,6 +27,7 @@ import pytest
 from backend.app.hook_registry import module_hooks as mh
 from backend.run.queue.options import reference as ref
 from backend.app.main import app
+from backend.paths import BACKEND_DIR
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.server import mcp
@@ -85,7 +86,7 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "emissions": {"inputs": ("set_pollutants", "submit_solve"), "reads": ("get_pollutants", "get_study_result", "get_kpis")},
     "ev": {"inputs": ("apply_ev_fleets",), "reads": ("get_ev_fleets", "get_study_result")},
     "fuel": {"inputs": ("set_fuel_price", "set_vom", "set_fuel_price_scenario", "set_fuel_contracts"), "reads": ("get_fuel_inputs", "get_fuel_costs", "get_fuel_contracts", "get_study_result")},
-    "expansion": {"inputs": ("set_run_settings", "submit_solve"), "reads": ("get_run_settings", "describe_optimise_options", "get_analytics")},
+    "expansion": {"inputs": ("set_run_settings", "submit_solve"), "reads": ("list_expansion_room", "get_run_settings", "describe_optimise_options", "get_analytics")},
     **dict.fromkeys(("bidding", "contracts", "prices", "rules"), {"inputs": ("submit_solve", "set_auction_inputs"), "reads": ("get_auction_inputs", "get_study_result", "describe_studies", "optimize_procurement")}),
     "check": {"inputs": ("fill_discount_rate", "clean_placeholder_bounds"), "reads": ("check_model", "validate_model")},
     "security": {"inputs": ("set_run_settings", "submit_solve"), "reads": ("get_run_settings", "describe_optimise_options", "get_study_result")},
@@ -241,8 +242,9 @@ def test_describe_run_options_tool_serves_the_reference() -> None:
 # ── 3. modules and studies ─────────────────────────────────────────────────────────────────────────
 def test_every_module_with_hooks_has_tools_for_its_inputs_and_results() -> None:
     # MODULES is keyed by the name of the folder that holds the hooks.py. A function that several parts have (rule 4 of docs/structure-map.md) has one
-    # calculation in app/<name>; the folders by which the parts register with it count as that one.
+    # calculation in app/<name>; the folders by which the parts register with it count as that one, also where the calculation has no hooks.py of its own (expansion).
     keys = [key for key, _ in mh.hook_modules()]
+    keys += sorted({name for key in keys if (name := key.rsplit("/", 1)[-1]) not in keys and (BACKEND_DIR / "app" / name / "parts.py").is_file()})
     features = [key.rsplit("/", 1)[-1] for key in keys if "/" not in key or key.rsplit("/", 1)[-1] not in keys]  # below app/ the key has no part
     assert len(features) == len(set(features)), f"two modules share a feature folder name: {sorted(features)}"
     packages = set(features)

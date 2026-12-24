@@ -16,6 +16,7 @@ from typing import Any
 from backend.app.exchange import ExchangeError, Row, Tables, is_blank
 from backend.app.exchange.lookups import days_in
 from backend.app.exchange.market_names import choices
+from backend.app.expansion import building  # the module, not its names: it may be half loaded here
 from .inputs import (
     GRID,
     HOURS,
@@ -242,14 +243,14 @@ def start_years(tables: Tables, year: int, assets: list[Row], known: Collection[
     """The start-up years whose prices decisions in ``year`` rest on, each with the projects that sell in them.
 
     A project that is complete and has nothing waiting to begin needs no price, nor does one whose price is stated. ``assets`` is ``state_assets``
-    with the project of each row named (:func:`~backend.app.market.project_finance.assets.name_projects`). ``known``, where it is given, holds the years that were simulated, and a project
+    with the project of each row named (:func:`~backend.market.companies.project_finance.assets.name_projects`). ``known``, where it is given, holds the years that were simulated, and a project
     is left out when each year its method looks back at is one of them or has a stated price.
     """
     out: dict[int, list[str]] = {}
     for p in rows_of(tables, PROJECTS):
         name = str(p.row["project"])
         mine = [a for a in assets if a.get("project") == name and a["status"] != "retired"]
-        if p.number_in("max_mw", 0) <= sum(float(a["mw"]) for a in mine) and not any(a["status"] == "waiting" for a in mine):
+        if building.mw_left(p, assets) <= 0 and not any(a["status"] == "waiting" for a in mine):
             continue
         for actor, kind in actors_of(tables, p):
             case = Case(tables, p, actor, kind, year)

@@ -16,10 +16,9 @@ from backend.app.exchange.lookups import is_optimised, runs_in
 from backend.policy.support.policy_bids import paid_of, with_paid
 from backend.policy.support.policy_reach import applicants, chooses
 from backend.policy.support.policy_rules import awards
-from backend.app.market.project_finance.assets import (
+from .assets import (
     ASSETS,
     LOANS,
-    NEVER,
     PAYMENTS,
     advance,
     begin_within_limits,
@@ -29,7 +28,6 @@ from backend.app.market.project_finance.assets import (
     finish_lines,
     name_projects,
     retire,
-    waiting_in_order,
 )
 from .cashflow import NoAnswer
 from .grid import STATE, Grid
@@ -48,7 +46,7 @@ from .inputs import (
 from .outlook import History, NoPrice, year_of
 from .project import Finance, compare, describe, work_out
 from .risk import LoanTermsError
-from backend.app.expansion import total_limits  # the module, not its names: it may be half loaded here
+from backend.app.expansion import building, total_limits  # the modules, not their names: they may be half loaded here
 
 __all__ = ["NoAnswer", "compare", "contracts_offered_by_policy", "describe", "run"]
 _log = logging.getLogger("pypsa.solver")
@@ -118,15 +116,15 @@ def run(tables: Tables, step: Row) -> Tables:
 
     seen: list[Row] = []
     numbers: list[Row] = []
-    building: dict[str, float] = {}
+    begun_mw: dict[str, float] = {}
     for a in assets:
         if a["status"] in ("waiting", "building") and a["component"] not in GRID:
             carrier = history.place(a)[1]
-            building[carrier] = building.get(carrier, 0.0) + float(a["mw"])
-    seen += [{"actor": "all", "name": "under_construction", "item": c, "time": year, "value": mw, "unit": "MW"} for c, mw in building.items()]
+            begun_mw[carrier] = begun_mw.get(carrier, 0.0) + float(a["mw"])
+    seen += [{"actor": "all", "name": "under_construction", "item": c, "time": year, "value": mw, "unit": "MW"} for c, mw in begun_mw.items()]
 
     totals = total_limits.Totals(now)
-    held = totals.queue(assets, waiting_in_order(assets, year), year)[0] if totals else []
+    held = totals.queue(assets, building.waiting_in_order(assets, year), year)[0] if totals else []
     if totals:
         seen += _limits_seen(totals, assets, held, year)
 
@@ -136,11 +134,11 @@ def run(tables: Tables, step: Row) -> Tables:
     chosen = chooses(now, policy) or bool(applicants(now))
     for p in projects:
         name = str(p.row["project"])
-        left = p.number_in("max_mw", 0) - sum(float(a["mw"]) for a in assets if a.get("project") == name and a["status"] != "retired")
+        left = building.mw_left(p, assets)
         if left <= 0:
             continue
         if totals:
-            left = min(left, totals.room(totals.of_project(p), year + p.whole("lead_years"), held))
+            left = building.room(p, year, left, totals, held)
             if left <= 0:  # it may be decided again when there is room
                 seen += [{"actor": actor, "name": "buildable_mw", "item": name, "time": year, "value": 0, "unit": "MW"} for actor, _ in actors_of(now, p)]
                 continue
@@ -185,7 +183,7 @@ def _limits_seen(totals: total_limits.Totals, assets: list[Row], held: list[tota
     """What is left of each total, to all; and to its owner the MW of a decision that ended this year or last because there is no room. ``note`` of its row says why."""
     out = [{"actor": "all", "name": "room_mw", "item": item, "time": year, "value": mw, "unit": "MW"} for item, mw in totals.left(held, year).items()]
     for a in assets:
-        if str(a.get("note") or "").startswith(NEVER) and int(a["retire_year"]) >= year - 1:
+        if str(a.get("note") or "").startswith(building.NEVER) and int(a["retire_year"]) >= year - 1:
             out.append({"actor": a["actor"], "name": "not_begun_mw", "item": a["asset"], "time": a["retire_year"], "value": float(a["mw"]), "unit": "MW"})
     for text in totals.exceeded(held, year):
         _log.warning("project finance: %s", text)

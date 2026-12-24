@@ -19,13 +19,18 @@ const mw = (v: number | null) => (v === null ? '-' : v.toLocaleString('en-US', {
 const isYear = (typed: string) => (typed === '' || /^\d{4}$/.test(typed) ? null : `${typed} is not a year`);
 const isMw = (typed: string) => isNumber()(typed) ?? (Number(typed) < 0 ? 'State 0 or more' : null);
 
-interface Props { model: Sheets; onEdit: OnEdit; settings: MarketSettings; saved: () => Promise<unknown> }
+interface Props {
+  model: Sheets; onEdit: OnEdit; settings: MarketSettings; saved: () => Promise<unknown>;
+  /** What one part shows: places of its rows in the sheet, from 1, and its carriers. Not stated: everything. */
+  only?: { rows: readonly number[]; carriers: readonly string[] };
+}
 
-export function CapacityLimitsCard({ model, onEdit, settings, saved }: Props) {
+export function CapacityLimitsCard({ model, onEdit, settings, saved, only }: Props) {
   const [shown, setShown] = usePersistedState<{ year: string }>('ui:market:capacity-limits', { year: '' });
   const [found, setFound] = React.useState<CapacityLimits | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const year = /^\d{4}$/.test(shown.year) ? Number(shown.year) : settings.fromYear ?? null;
+  const mine = found && only ? { ...found, rows: found.rows.filter((r) => only.rows.includes(r.row)), carriers: found.carriers.filter((c) => only.carriers.includes(c)) } : found;
   const rows = READS.map((sheet) => rowsOf(model, sheet));
 
   React.useEffect(() => {
@@ -45,8 +50,8 @@ export function CapacityLimitsCard({ model, onEdit, settings, saved }: Props) {
         <input type="number" placeholder={String(settings.fromYear ?? '')} value={shown.year} onChange={(e) => setShown({ year: e.target.value })} />
       </label>
       {error && <p className="msim-error" role="alert">{error}</p>}
-      {found && found.rows.length > 0 && <Rows found={found} onEdit={onEdit} />}
-      {found && <NewLimit found={found} onEdit={onEdit} saved={saved} />}
+      {mine && mine.rows.length > 0 && <Rows found={mine} onEdit={onEdit} />}
+      {mine && <NewLimit found={mine} onEdit={onEdit} saved={saved} />}
       {found && found.notes.length > 0 && <ul className="msim-list">{found.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
     </>
   );

@@ -23,7 +23,7 @@ from backend.app.exchange import ExchangeError, Row, Tables, definitions, is_bla
 from backend.policy.carbon.carbon import Carbon, on_fuel
 from backend.policy.support.policy_instruments import acting, unit_of
 from backend.policy.support.policy_reach import Reach, Subject
-from backend.app.market.project_finance.assets import is_expansion, line_of
+from backend.app.expansion.lines import is_expansion, line_of
 from backend.market.companies.project_finance.inputs import (
     ACTORS,
     LINES,
@@ -138,7 +138,7 @@ def _plants(tables: Tables, series: Tables, fleet: Fleet, years: list[int],
     if lost := [n for n, a in named.items() if a["component"] == "generators" and a["status"] != "retired" and n not in have and str(a.get("project")) not in projects]:
         raise ExchangeError(f"state_assets: {lost[0]} is neither in generators nor in {PROJECTS}")
     if open_ones:
-        more += [_project_row(CANDIDATE + name, max(p.number_in("max_mw", 0) - fleet.built(name), 0.0), p, model) for name, p in projects.items()]
+        more += [_project_row(CANDIDATE + name, fleet.left(p), p, model) for name, p in projects.items()]
     model["generators"] = [*(model.get("generators") or []), *more]
     for spec in rows_of(tables, LINES) if open_ones else []:
         sheet, _ = line_of(tables, str(spec.row["line"]), f"{LINES}, row {spec.number}")

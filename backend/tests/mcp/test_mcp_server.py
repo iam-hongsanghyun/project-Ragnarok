@@ -270,7 +270,7 @@ def _install(monkeypatch, autonomy: str = "guided") -> FakeClient:
 def test_tool_catalog_and_annotations() -> None:
     tools = asyncio.run(mcp.list_tools())
     by_name = {t.name: t for t in tools}
-    assert len(tools) == 355, f"expected 355 tools, got {len(tools)}"
+    assert len(tools) == 356, f"expected 356 tools, got {len(tools)}"
     # check_model: reads the model back so "is this what I asked for?" can be
     # answered against the model rather than against the agent's account of it.
     assert "check_model" in by_name
@@ -388,6 +388,7 @@ def test_tool_catalog_and_annotations() -> None:
         "siting_region_series", "siting_region_structure",
         "check_market_game", "get_market_game", "list_market_rules", "list_company_rules", "list_policy_sets", "get_capacity_limits", "list_market_contracts", "list_market_tariffs", "find_ppa_partners", "list_policy_options", "get_policy_results",
         "list_retirement_units",
+        "list_expansion_room",
         "check_market_inputs", "get_market_settings", "list_market_runs", "get_market_run", "get_market_table", "get_market_state", "get_market_statement", "get_market_ledger",
         "get_carbon_price", "get_pollutants", "get_fuel_costs", "get_fuel_contracts", "get_auction_inputs", "get_annual_budgets",
         "get_time_units", "preview_time_units", "get_demand_response", "list_flex_demand", "preview_flex_demand", "get_partial_outages", "get_pasa_regions", "get_inflow_scenarios", "get_water_values", "get_ev_fleets",

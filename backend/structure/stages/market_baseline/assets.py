@@ -6,10 +6,12 @@ from dataclasses import dataclass, field
 
 from backend.app.exchange import ExchangeError, Row, Tables, check, is_blank
 from backend.app.retirement.age import closed_in
-from backend.app.market.project_finance.assets import ASSETS, finish_lines, is_expansion, start_building
+from backend.app.expansion.building import counts, mw_left, start_building, used_in
+from backend.app.expansion.lines import is_expansion
+from backend.market.companies.project_finance.assets import ASSETS, finish_lines
 from backend.market.companies.project_finance.debt import is_held
 from backend.market.companies.project_finance.inputs import PROJECTS, Cells, in_years, rows_of
-from backend.app.expansion.total_limits import YEARLY, yearly_rows
+from backend.app.expansion.total_limits import yearly_rows
 
 #: Component sheets whose rows are plants, with the column of their size.
 PLANTS = {"generators": "p_nom", "storage_units": "p_nom", "links": "p_nom"}
@@ -52,9 +54,9 @@ class Fleet:
         more = sum(float(a["mw"]) for a in self.rows if is_expansion(a) and str(a["project"]) == name and a["component"] == component and int(a["online_year"]) <= year)
         return (base or 0.0) + more
 
-    def built(self, project: str) -> float:
-        """MW of a project that stand, are being built or wait."""
-        return sum(float(a["mw"]) for a in self.rows if a.get("project") == project and a["status"] != "retired" and not is_expansion(a))
+    def left(self, project: Cells) -> float:
+        """MW of a project that can still be built, beside what stands, is being built or waits."""
+        return max(mw_left(project, [a for a in self.rows if not is_expansion(a)]), 0.0)
 
 
 def in_service(asset: Row, year: int) -> bool:
@@ -64,12 +66,6 @@ def in_service(asset: Row, year: int) -> bool:
     if asset["status"] in ("waiting", "building"):
         return not is_blank(asset.get("online_year")) and int(asset["online_year"]) <= year
     return asset["status"] == "running"
-
-
-def counts(limit: Cells, project: Cells) -> bool:
-    """Whether a yearly limit counts a project."""
-    column = "carrier" if limit.text("kind", YEARLY) == "building" else "bus"
-    return str(limit.row["applies_to"]) in ("all", str(project.row[column]))
 
 
 def fleet(tables: Tables, year: int, last: int) -> Fleet:
@@ -88,10 +84,9 @@ def fleet(tables: Tables, year: int, last: int) -> Fleet:
         # What the finance part held back this year for the debt limit of its owner (``note``) does not begin in it.
         start_building(tables, [a for a in rows if y > year or not is_held(a)], y)
         for k in (k for k, x in enumerate(limits) if in_years(x, y)):
-            own = [(a, projects[str(a["project"])]) for a in rows if str(a.get("project")) in projects and not is_expansion(a) and counts(limits[k], projects[str(a["project"])])]
-            if any(a["status"] == "waiting" for a, _ in own):
+            plants = [a for a in rows if str(a.get("project")) in projects and not is_expansion(a)]
+            if any(a["status"] == "waiting" and counts(limits[k], projects[str(a["project"])]) for a in plants):
                 room[k, y] = 0.0  # whoever is behind in the queue waits too
                 continue
-            begun = sum(float(a["mw"]) for a, p in own if not is_blank(a.get("online_year")) and int(a["online_year"]) - p.whole("lead_years") == y)
-            room[k, y] = max(limits[k].number_in("mw", 0) - begun, 0.0)
+            room[k, y] = max(limits[k].number_in("mw", 0) - used_in(limits[k], plants, projects, y), 0.0)
     return Fleet(rows, room, limits)
