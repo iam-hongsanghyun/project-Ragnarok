@@ -300,7 +300,7 @@ def build_gas_turbine(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: str, r:
     }
     if ext:
         link.update({"p_nom_extendable": True, "p_nom": 0.0})
-        if p_max:
+        if p_max is not None:
             link["p_nom_max"] = round(p_max / eta, 6)
     else:
         link["p_nom"] = round(p_el / eta, 6)
@@ -352,7 +352,7 @@ def build_cofiring_simple(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: str
     }
     if ext:
         gen.update({"p_nom_extendable": True, "p_nom": 0.0})
-        if p_max:
+        if p_max is not None:
             gen["p_nom_max"] = round(p_max * cap_factor, 6)
     else:
         gen["p_nom"] = round(p_el * cap_factor, 6)
@@ -417,7 +417,7 @@ def build_cofiring_network(kind: str, spec: dict[str, Any], ctx: Ctx, ac_bus: st
     }
     if ext:
         link.update({"p_nom_extendable": True, "p_nom": 0.0})
-        if p_max:
+        if p_max is not None:
             link["p_nom_max"] = round(p_max * cap_factor / eta, 6)
     else:
         link["p_nom"] = round(p_el * cap_factor / eta, 6)
