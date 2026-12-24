@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 
 from backend.app.utils.shedding import shed_carrier
+from backend.run.engine.results.cost_breakdown import total_cost
 
 #: Shed energy below this share of the energy supplied is solver noise.
 NOISE = 1e-6
@@ -32,7 +33,7 @@ def of_result(result: dict[str, Any]) -> dict[str, Any]:
             supply["shed"] += energy if row.get("carrier") == shed_carrier() else 0.0
     costs = {str(c.get("label")): float(c.get("value") or 0.0) for c in result.get("costBreakdown") or []}
     return {
-        "cost": sum(costs.values()), "sheddingCost": costs.get("Load shedding", 0.0),
+        "cost": total_cost(result)[0] or 0.0, "sheddingCost": costs.get("Load shedding", 0.0),
         "shedMwh": supply["shed"] if supply["shed"] > NOISE * supply["all"] else 0.0,
         "emissionsTco2": (result.get("emissionsBreakdown") or {}).get("totalTco2"),
         "averagePrice": (result.get("runMeta") or {}).get("averageSystemPrice"),

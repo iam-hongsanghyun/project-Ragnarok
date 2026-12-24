@@ -35,6 +35,7 @@ from fastapi import HTTPException
 from backend.app.utils import currency as run_currency
 from backend.market.reserves import infeasible_hint as reserve_hint
 from backend.results.history import run_store
+from backend.run.engine.results.cost_breakdown import total_cost
 from backend.structure.stages.chain import paths, periods, water_cuts, water_values
 
 from . import definition as chain_definition
@@ -139,7 +140,7 @@ def _periods(run: str, bundle: dict[str, Any], chain: dict[str, Any]) -> dict[st
     if lt_bundle:
         lt_result = lt_bundle.get("result") or {}
         lt_cost = figures.of_result(lt_result)["cost"]
-        if not any(str(c.get("label")).startswith("Fixed O&M") for c in lt_result.get("costBreakdown") or []):  # a run stored before its cost table had the fixed cost per MW
+        if not total_cost(lt_result)[1] and not any(str(c.get("label")).startswith("Fixed O&M") for c in lt_result.get("costBreakdown") or []):  # a run stored before its cost table had the fixed cost per MW
             lt_cost += sum(p["weight"] * p["fixedCost"] for p in chain["periods"])
     return {
         "period": chain["period"]["period"], "rows": rows, "total": total, "ltCost": lt_cost, "limitsNote": None if chain.get("capacities") else pathway.BY_YEARS,

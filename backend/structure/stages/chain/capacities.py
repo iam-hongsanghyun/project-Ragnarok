@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.utils.coerce import is_on
 from backend.structure.stages.chain.periods import NOMINAL
-from backend.run.engine.results.expansion import build_expansion_results
+from backend.run.engine.results.expansion import expansion_results_and_cost
 from backend.run.engine.results.pathway_periods import is_pathway
 
 from . import pathway
@@ -53,7 +53,11 @@ def read(ctx: mh.RunContext) -> dict[str, Any]:
                 "unit": {"p_nom": "MW", "e_nom": "MWh", "s_nom": "MVA"}[attr],
             })
     given = pathway.hand_off(ctx, rows) if is_pathway(n) else []
-    cost = sum(g["weight"] * g["investment"] for g in given) if given else sum(float(r.get("capex_horizon") or 0.0) + float(r.get("fom_total") or 0.0) for r in build_expansion_results(n))
+    if given:
+        cost = sum(g["weight"] * g["investment"] for g in given)
+    else:
+        sized = expansion_results_and_cost(n)[1]
+        cost = sized.capex + sized.fom
     ctx.notes.append(f"LT: capacities chosen for {len(rows)} asset(s). They are stored with the run.")
     return {PAYLOAD_KEY: {"rows": rows, "investment": cost, **({"periods": given} if given else {})}}
 

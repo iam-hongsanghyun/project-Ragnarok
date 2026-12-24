@@ -11,6 +11,7 @@ totals from there and reports only what the linear maths did not explain.
 from __future__ import annotations
 
 import logging
+import math
 import re
 from typing import Any
 
@@ -19,8 +20,8 @@ import pypsa
 
 _log = logging.getLogger("pypsa.solver")
 
-# Below this a residual is solver noise / rounding, not a cost term.
-_MIN_TERM = 0.5
+# Below this a term has no line of its own in the breakdown; the total has it.
+MIN_TERM = 0.5
 
 
 def _friendly(component: str) -> str:
@@ -49,6 +50,21 @@ def statistics_opex_by_component(network: pypsa.Network) -> dict[str, float]:
     return {str(c): float(v) for c, v in opex.groupby(level="component").sum().items()}
 
 
+def total_cost(result: dict[str, Any]) -> tuple[float | None, bool]:
+    """Total cost of a run result (currency), and whether it was summed before the lines were rounded.
+
+    ``runMeta.totalCost`` where the run stores it; else, for a run stored before that key, the sum of the ``costBreakdown`` lines, each
+    rounded to a whole unit. ``None``: the run has no cost breakdown.
+    """
+    lines = [float(c["value"]) for c in result.get("costBreakdown") or [] if isinstance(c.get("value"), (int, float)) and math.isfinite(c["value"])]
+    if not lines:
+        return None, False
+    stored = (result.get("runMeta") or {}).get("totalCost")
+    if isinstance(stored, (int, float)) and not isinstance(stored, bool) and math.isfinite(stored):
+        return float(stored), True
+    return sum(lines), False
+
+
 def other_operating_costs(
     network: pypsa.Network,
     *,
@@ -68,7 +84,8 @@ def other_operating_costs(
 
     Returns:
         ``[{"label", "value"}]`` rows: the generator remainder (quadratic and
-        stand-by cost) and one row per other component with operating cost.
+        stand-by cost) and one row per other component, not rounded; the caller
+        shows those of at least ``MIN_TERM``.
     """
     by_component = statistics_opex_by_component(network)
     for component, value in (itemised or {}).items():
@@ -76,9 +93,7 @@ def other_operating_costs(
             by_component[component] -= value
     rows: list[dict[str, Any]] = []
     remainder = by_component.pop("Generator", 0.0) - generator_explained
-    if abs(remainder) >= _MIN_TERM:
-        rows.append({"label": "Quadratic / stand-by cost", "value": round(remainder)})
+    rows.append({"label": "Quadratic / stand-by cost", "value": remainder})
     for component, value in sorted(by_component.items()):
-        if abs(value) >= _MIN_TERM:
-            rows.append({"label": f"{_friendly(component)} operating cost", "value": round(value)})
+        rows.append({"label": f"{_friendly(component)} operating cost", "value": value})
     return rows

@@ -1109,7 +1109,7 @@ Tests: `test_fuel_costs.py` (analytical SMP of a switching marginal unit, carbon
 | `storageSeries` | `list[dict]` | Per-snapshot aggregated storage: `{label, timestamp, period, charge: MW, discharge: MW, state: MWh}`. |
 | `nodalPriceSeries` | `list[dict]` | Per-snapshot per-bus marginal prices: `{label, timestamp, values: {bus: currency/MWh}}`. |
 | `carrierMix` | `list[dict]` | Energy by carrier: `{label, value: MWh, color}`, sorted descending. |
-| `costBreakdown` | `list[dict]` | Fuel cost, carbon cost, load-shedding cost, and (when expansion occurred) capital cost in currency. |
+| `costBreakdown` | `list[dict]` | Fuel cost, carbon cost, load-shedding cost, and (when expansion occurred) capital cost in currency, each rounded to a whole unit. The total before rounding is `runMeta.totalCost`. |
 | `nodalBalance` | `list[dict]` | Average generation and load per bus (MW), sorted by load descending. |
 | `lineLoading` | `list[dict]` | Peak loading percentage for lines, links, and transformers: `{label, value: %}`. |
 | `expansionResults` | `list[dict]` | Extendable asset expansion details. See [Section 6.4](#64-expansionpy). |
@@ -1119,7 +1119,7 @@ Tests: `test_fuel_costs.py` (analytical SMP of a switching marginal unit, carbon
 | `fuelCosts` | `dict \| null` | The fuel-costs module's per-unit fuel / VOM / carbon breakdown and ex-post LCOE (`null` without inputs). See [Section 5.15](#515-fuel_costs--fuel-price-series-as-time-varying-marginal-cost). |
 | `emissionsBreakdown` | `dict` | Per-generator and per-carrier emission totals. See [Section 6.3](#63-emissionspy). |
 | `narrative` | `list[str]` | Human-readable notes accumulated throughout build and extraction. |
-| `runMeta` | `dict` | `snapshotCount`, `snapshotWeight`, `modeledHours`, `storeWeight`, `planningMode`, `investmentPeriods`; nested `rolling` dict when rolling is enabled. |
+| `runMeta` | `dict` | `totalCost` (unrounded sum of the `costBreakdown` terms), `snapshotCount`, `snapshotWeight`, `modeledHours`, `storeWeight`, `planningMode`, `investmentPeriods`; nested `rolling` dict when rolling is enabled. |
 | `pathway` | `dict \| None` | `enabled`, `periods`, `selectedPeriod`, `snapshotMappingMode`, `summaries`. Present only when pathway is enabled. |
 | `rolling` | `dict \| None` | `enabled`, `horizonSnapshots`, `overlapSnapshots`, `stepSnapshots`, `windowCount`, `windows`. Present only when rolling is enabled. |
 | `stochastic` | `dict \| None` | `enabled`, `representativeScenario`, `scenarios`. Present only when stochastic is enabled. |

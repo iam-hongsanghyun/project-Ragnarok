@@ -37,11 +37,14 @@ def flexibility_value(req: FlexibilityRequest) -> dict[str, Any]:
     bundle = stored_run._bundle(req.run)
     c = req.contract
     try:
-        system = flexibility.system_value(bundle, stored_run._bundle(req.compareRun)) if req.compareRun else None
+        other = stored_run._bundle(req.compareRun) if req.compareRun else None
+        system = flexibility.system_value(bundle, other) if other else None
         out = flexibility.value_of_flexibility(bundle, loads=req.loads, contract=flexibility.Contract(
             strike=c.strike, mw=c.mw, generator=c.generator, excess_share=c.excessShare, unmatched_price=c.unmatchedPrice))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    if other:
+        out["notes"] += flexibility.system_notes(bundle, other)
     if not req.includeSeries:
         out.pop("series")
     return {"run": req.run, "currency": run_currency.of_run(bundle.get("options")), "system": system, **out}
