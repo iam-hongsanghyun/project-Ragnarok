@@ -17,7 +17,6 @@ import queue
 import threading
 import time
 from collections.abc import Callable, Iterator
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -116,7 +115,7 @@ class Desk:
     """The app with the base model in it, and the sessions and runs made from it."""
 
     def __init__(self, part: fc.Part) -> None:
-        self.part, self.source = part, base.load_once(part)
+        self.part, self.source = part, "base"
         self._runs: dict[str, dict[str, Any]] = {}
         self._built: dict[str, str] = {}
         self._doors: dict[str, Any] = {}
@@ -216,45 +215,14 @@ class Desk:
         return self._runs[name]
 
 
-def _rebase(patch: pytest.MonkeyPatch, folder: Path) -> None:
-    """Every folder that a module of the app read at its import moves below ``folder``, for a run of several test files in one process."""
-    import sys
-
-    from backend.app.project_settings import data_root
-
-    old = Path(getattr(data_root, "data_root", data_root)())
-    new = folder / "data"
-    patch.setenv("RAGNAROK_DATA_DIR", str(new))
-    for name, module in list(sys.modules.items()):
-        if name.startswith("backend.") and "tests" not in name:
-            for key, value in list(vars(module).items()):
-                if isinstance(value, Path) and key.isupper() and value.is_relative_to(old) and not value.is_relative_to(new):
-                    patch.setattr(module, key, new / value.relative_to(old))
-
-
 @pytest.fixture(scope="module")
-def desk(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Desk]:
+def desk(part: fc.Part) -> Iterator[Desk]:
     from fastapi.testclient import TestClient
 
-    folder = tmp_path_factory.mktemp("plants")
-    with pytest.MonkeyPatch.context() as patch:
-        for key, value in (fc.own(folder) | {"RAGNAROK_MCP_AUTONOMY": "auto"}).items():
-            if key != "RAGNAROK_DATA_DIR":
-                patch.setenv(key, value)
-        from backend.app.main import app
-
-        _rebase(patch, folder)
-        # The check stops connections for the whole process; here conftest already refuses the ports of a real server, and other test files share the process.
-        patch.setattr(fc.Guard, "install", lambda *_: None)
-        patch.setattr(fc, "keep_apart", lambda *_: None)
-        patch.setattr(app, "middleware_stack", None)
-        patch.setattr(app, "user_middleware", list(app.user_middleware))
+    with pytest.MonkeyPatch.context() as patch, TestClient(part.app) as client:
         patch.setattr(multiprocessing, "get_context", lambda *_: _Here)
-        part = fc.Part("plants", folder)
-        with TestClient(app) as client:
-            part.client = client
-            yield Desk(part)
-        print("\ncounts:", dict(part.counts))
+        patch.setattr(part, "client", client)
+        yield Desk(part)
 
 
 def filled(row: dict[str, Any]) -> dict[str, Any]:

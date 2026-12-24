@@ -19,10 +19,7 @@ so the order turns from coal, gas, oil into gas, oil, coal and no cost of the sh
 from __future__ import annotations
 
 import queue
-import sys
 import time
-from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -35,10 +32,7 @@ PRICE = {"coal": 14.0, "gas": 9.0, "oil": 6.0}  # currency per MWh of fuel
 VOM = {"coal": 2.0, "gas": 3.0, "oil": 5.0}  # currency per MWh of electricity
 MC = {u: PRICE[u] / base.EFFICIENCY[u] + VOM[u] for u in PRICE}  # 37, 21, 29
 OFFERS = {u: (base.SIZE[u], MC[u]) for u in MC}
-#: Folders the app names once, when it is imported: another test may have imported it before, with another data folder.
-FOLDERS = {"SESSION_DIR": "session", "RUNS_DIR": "runs", "_QUEUE_DIR": "queue", "_EXPORTS_DIR": "exports"}
 PER_YEAR = 8760 / base.HOURS  # what the company statement makes of an amount of the run
-
 STRIKE, SWAP_MW = 32.0, 30.0
 PPA = {"ppaConfig": {"enabled": True, "owner": "South", "volumeType": "flat", "flatMW": SWAP_MW, "strikePrice": STRIKE}}
 DEAR = {"enabled": True, "scenarios": [{"name": "cheap", "weight": 0.25}, {"name": "dear", "weight": 0.75}]}
@@ -56,34 +50,6 @@ def money(value: Any) -> Any:
 
 
 # ── the app, the sessions and the runs ───────────────────────────────────────
-
-@pytest.fixture(scope="module")
-def part(tmp_path_factory: pytest.TempPathFactory) -> Iterator[check.Part]:
-    """The app with a data folder of its own. What ``Part`` changes for a process of its own is left out or put back: other tests run in this one."""
-    from backend.app.main import app
-
-    folder: Path = tmp_path_factory.mktemp("fuel")
-    before = list(app.user_middleware), app.middleware_stack
-    with pytest.MonkeyPatch.context() as patch:
-        for name, value in check.own(folder).items():
-            if name.startswith("RAGNAROK_"):
-                patch.setenv(name, value)
-        patch.setenv("RAGNAROK_MCP_AUTONOMY", "auto")
-        for name, module in list(sys.modules.items()):
-            for constant, below in FOLDERS.items():
-                if name.startswith("backend.") and isinstance(getattr(module, constant, None), Path):
-                    patch.setattr(module, constant, folder / "data" / below)
-        patch.setattr(check.Guard, "install", lambda *_: None)
-        patch.setattr(check, "keep_apart", lambda *_: None)
-        app.middleware_stack = None
-        try:
-            one = check.Part("fuel", folder)
-            base.load_once(one)
-            yield one
-            print("\n", dict(one.counts))
-        finally:
-            app.user_middleware[:], app.middleware_stack = before
-
 
 def solve(part: check.Part, session: str, options: dict[str, Any] | None = None, **scenario: Any) -> dict[str, Any]:
     """One run through the queue's own worker function, in this process. ``["run"]`` is its name."""

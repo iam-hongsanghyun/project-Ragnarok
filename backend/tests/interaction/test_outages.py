@@ -16,7 +16,6 @@ import json
 import logging
 import queue
 from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -34,11 +33,10 @@ CLOSE = {"rtol": 1e-6, "atol": 1e-4}
 
 
 class Outages:
-    """The app in this process: one upload, copies of it, and runs solved by the queue's own worker function."""
+    """The app in this process: copies of the base, and runs solved by the queue's own worker function."""
 
-    def __init__(self, folder: Path) -> None:
-        self.part = check.Part("ix-outages", folder)
-        base.load_once(self.part)
+    def __init__(self, part: check.Part) -> None:
+        self.part = part
         self.solves = 0
 
     def copy(self, label: str, source: str = "base") -> str:
@@ -144,37 +142,17 @@ def check_short(run: Run, hours: float, mwh: float, year: float = YEAR) -> None:
 
 
 @pytest.fixture(scope="module")
-def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Outages]:
-    from backend.app.main import app as server
-    from backend.app.session import session_store
-    from backend.results.history import run_store
-    from backend.run.queue import files, worker
+def app(part: check.Part) -> Iterator[Outages]:
+    from backend.run.queue import worker
     from backend.run.queue.progress import solve_progress
 
-    class NoGuard:
-        """The check guards a whole process; a test process goes on after this file."""
-
-        def install(self, folder: Path) -> None:
-            pass
-
-    folder = tmp_path_factory.mktemp("outages")
     level = logging.root.manager.disable
     with pytest.MonkeyPatch.context() as patch:
-        for name, value in {"RAGNAROK_DATA_DIR": folder / "data", "RAGNAROK_JOURNAL_DIR": folder / "journal", "RAGNAROK_REGISTRY_DIR": folder / "registry"}.items():
-            patch.setenv(name, str(value))
-        patch.setattr(session_store, "SESSION_DIR", folder / "data" / "session")
-        patch.setattr(run_store, "RUNS_DIR", folder / "data" / "runs")
-        patch.setattr(files, "_QUEUE_DIR", folder / "data" / "queue")
         patch.setattr(worker, "log_to_terminal", lambda: None)
-        patch.setattr(check, "Guard", NoGuard)
-        patch.setattr(check, "keep_apart", lambda _folder: None)
-        patch.setattr(server, "add_middleware", lambda *_a, **_k: None)  # refused once another file has started the app
         logging.disable(logging.INFO)
-        made = Outages(folder)
-        yield made
+        yield Outages(part)
         solve_progress.activate(None)
         logging.disable(level)
-        print(f"\n1 upload, {made.part.counts['copies of a stored model']} copies, {made.solves} runs")
 
 
 # ── settings of the units -> who can fail ────────────────────────────────────

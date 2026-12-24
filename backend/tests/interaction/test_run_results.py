@@ -10,7 +10,6 @@ A test marked ``xfail`` is a bug of the app that waits for its fix; the reason n
 from __future__ import annotations
 
 import re
-import sys
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -43,8 +42,7 @@ SHED, SHED_COST = "grid load shedding", 300.0  # the unit that stands for load t
 AT_ONCE = 4  # runs beside each other
 PERIODS = {2030: (3.0, 5.0), 2035: (2.0, 7.0)}  # investment period: (weight of its money, its years)
 FACTOR = {name: TONNES[name] / ENERGY[name] for name in ENERGY}  # t per MWh of electricity
-#: Folders of the working data of the app: their addresses are fixed when a module is imported.
-WORKING = ("runs", "exports", "queue", "session")
+
 
 
 # ── the answers by hand ──────────────────────────────────────────────────────
@@ -123,11 +121,12 @@ def same(found: Any, hand: Any) -> None:
 # ── the server and the runs ──────────────────────────────────────────────────
 
 class Lab:
-    """The app with its data in a folder of its own, the sessions and the stored runs of this file."""
+    """The app, the sessions and the stored runs of this file."""
 
     def __init__(self, part: check.Part) -> None:
         self.part = part
-        self.session = base.load_once(part)
+        self.session = "base"
+        self.before = {r["name"] for r in part.api("GET", "/api/runs")["runs"]}  # runs of the files before this one
         self.sessions: dict[str, str] = {}
         self.jobs: dict[str, str] = {}
         self.names: dict[str, str] = {}
@@ -222,43 +221,15 @@ def submit_all(lab: Lab) -> None:
 
 
 @pytest.fixture(scope="module")
-def lab(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Lab]:
-    """The app of this process on a data folder of its own; everything changed for it is put back afterwards.
-
-    :class:`check.Part` is made without its guard, which would stay in the process for the tests of other files.
-    """
+def lab(part: check.Part) -> Iterator[Lab]:
     from fastapi.testclient import TestClient
 
-    from backend.app.main import app
-    from backend.app.project_settings.data_root import data_root
-
-    folder = tmp_path_factory.mktemp("run-results")
-    patch = pytest.MonkeyPatch()
-    root = data_root().resolve()
-    for name, module in list(sys.modules.items()):
-        if name.split(".")[0] == "backend":
-            for key, value in list(vars(module).items()):
-                if isinstance(value, Path) and value.name in WORKING and value.resolve().parent == root:
-                    patch.setattr(module, key, folder / "data" / value.name)
-                elif isinstance(value, Path) and key in ("SECRETS_PATH", "ENV_FILE"):
-                    patch.setattr(module, key, value)  # ``keep_apart`` changes it; this puts it back
-    for name, value in (check.own(folder) | {"RAGNAROK_MCP_AUTONOMY": "auto"}).items():
-        patch.setenv(name, value)
-    patch.setattr(check.Guard, "install", lambda *_: None)
-    middleware = list(app.user_middleware)
-    app.middleware_stack = None  # an app that has answered before takes no middleware until it is built anew
-    try:
-        part = check.Part("run-results", folder)
-        with TestClient(app) as client:
-            part.client = client
-            made = Lab(part)
-            submit_all(made)
-            made.settle()
-            yield made
-    finally:
-        app.user_middleware[:] = middleware
-        app.middleware_stack = None
-        patch.undo()
+    with pytest.MonkeyPatch.context() as patch, TestClient(part.app) as client:
+        patch.setattr(part, "client", client)
+        made = Lab(part)
+        submit_all(made)
+        made.settle()
+        yield made
 
 
 # ── the readers ──────────────────────────────────────────────────────────────
@@ -713,7 +684,7 @@ def test_run_results_30(lab: Lab) -> None:
     runs = listed(lab)
     assert set(lab.names.values()) <= set(runs)
     # adds up: each job has made one run, also the same run asked for twice
-    solved = [r for r in runs.values() if r["origin"] == "solve"]
+    solved = [r for name, r in runs.items() if r["origin"] == "solve" and name not in lab.before]
     assert len(solved) == len(lab.jobs) == len(set(lab.names.values()))
     assert lab.names["base"] != lab.names["again"]
 
