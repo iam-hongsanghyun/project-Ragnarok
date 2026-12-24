@@ -1262,8 +1262,8 @@ What differs from §2.2 and the table below, or was left open there:
 - With the loop, LT's cost is a lower bound for the system with the same firm capacity and maintenance dates, not for the one without a target.
 - The ranking of ST's outage samples (§1.9) was built after this step; see the notes of c2.
 - Measured on S with free gas, wind and battery and 100 MW of oil (with 600 MW LOLE is 0 and the loop has nothing to do). Target 3 h/yr, 1,000
-  samples: LOLE 97.9 h/yr in the first pass, 2.85 in the second, and the loop ends. From a new seed the final build has 3.33 h/yr with a standard
-  error of 0.36, so it is at the target within its error.
+  samples: LOLE 100.8 h/yr in the first pass, 3.30 in the second, 2.71 in the third, and the loop ends. From a new seed the final build has 2.59 h/yr
+  with a standard error of 0.27, so the two draws agree. (Until 2026-12-24 another outage sampler gave 97.9 and 2.85 in two passes.)
 - The loop with several investment years came with U4; see the notes of step d. Not done: run time with many extendable wind, solar or storage
   assets (one search each, after the first pass).
 

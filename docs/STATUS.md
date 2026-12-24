@@ -192,7 +192,7 @@ Compared with the answer of solving the whole in one go (`backend/tests/structur
 | b LT | 1 hour 0.015 %, 4 hours 0.06 %, 6 hours 0.54 % |
 | c1 maintenance placing | `rule` 0.04 %, `exact` 0.29 % |
 | c2 10 forced outage samples | `hard` 6.8 %, `target` 29.4 % (4,583 MWh shed on average) |
-| c3 loop | LOLE 97.9 → 2.85 h/yr, 3.33 ± 0.36 with a new seed (target 3) |
+| c3 loop | LOLE 100.8 → 3.30 → 2.71 h/yr, 2.59 ± 0.27 with a new seed (target 3; one outage sampler since 2026-12-24) |
 
 To decide:
 - With the default `target` band of 0.25, a tight CO2 cap makes it use all the CO2 early and shed load at the end. With 0.5 the result is the same as `hard`.
