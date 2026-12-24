@@ -330,7 +330,6 @@ def test_retirement_07(lab: Lab) -> None:
     close(cost_table(lab.plain), base.TOTAL + sum(RUN_COST[n] * base.SIZE[n] for n in base.SIZE), rtol=0, atol=2)  # 14120
 
 
-@pytest.mark.xfail(strict=True, reason="company finance turns a fixed cost into an investment where no overnight cost is stated (company/finance.py: _add)")
 def test_retirement_08(lab: Lab) -> None:
     # A fixed cost is no investment of a company.
     north = company(lab.plain, "companyFinance", "North")
@@ -338,7 +337,6 @@ def test_retirement_08(lab: Lab) -> None:
     close([north["overnightCapex"], north["annualMargin"]], [0.0, earned * PER_YEAR - yearly("coal")], rtol=1e-9, atol=0.01)
 
 
-@pytest.mark.xfail(strict=True, reason="company finance leaves the fixed cost out where an overnight cost is stated (company/finance.py: _add)")
 def test_retirement_09(lab: Lab) -> None:
     # The value of a company pays the fixed cost beside the investment.
     session = base.copy(lab.part, lab.fixed, "overnight")

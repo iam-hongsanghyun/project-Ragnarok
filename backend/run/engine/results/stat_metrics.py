@@ -184,7 +184,10 @@ COMPONENT_LISTS = {
     "Link": "links", "Process": "processes", "Line": "lines", "Transformer": "transformers",
 }
 
-_FIXED_COLUMNS = ["capex_horizon", "fom_horizon", "capex_sunk", "capex_expanded", "annual"]
+#: Label of the fixed cost of the sized assets in ``costBreakdown``.
+FIXED_COST_LINE = "Fixed O&M (fom_cost)"
+
+_FIXED_COLUMNS = ["capex_horizon", "fom_horizon", "capex_sunk", "capex_expanded", "annual", "fom_annual"]
 
 
 def nyears_by_period(network: pypsa.Network) -> dict[int, float]:
@@ -209,7 +212,7 @@ def fixed_cost_table(
     * ``capex_sunk`` / ``capex_expanded`` - the ``installed_capex`` / ``expanded_capex`` parts of
       ``capex_horizon`` (already-built ``p_nom`` vs. new build);
     * ``annual`` - ``(capex + fom) / n.nyears`` PER YEAR, the one conversion made here, for display
-      (a pathway run: one active period, without the period weight).
+      (a pathway run: one active period, without the period weight); ``fom_annual`` - the fom part of it.
 
     In a pathway run ``n.statistics.capex`` holds the period weight and ``n.statistics.fom`` does not (it is
     capacity x ``fom_cost``), while the objective weights both: fom gets the weight here, once.
@@ -245,7 +248,10 @@ def fixed_cost_table(
             value = float(vals.iloc[0])
             if pathway and key != "fom":
                 value = value / (weights.get(col, 1.0) or 1.0)
-            out.at[idx, "annual"] += value / (ny.get(col, 1.0) or 1.0)
+            value /= ny.get(col, 1.0) or 1.0
+            out.at[idx, "annual"] += value
+            if key == "fom":
+                out.at[idx, "fom_annual"] = value
     return out
 
 

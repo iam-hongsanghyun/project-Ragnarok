@@ -20,15 +20,16 @@ true annual→present basis and is not rescaled.
 
 Algorithm:
     $$M = \\left(\\text{revenue}_H - \\text{opex}_H\\right) \\cdot
-      \\frac{8760}{H}, \\quad
+      \\frac{8760}{H} - F, \\quad
       \\mathrm{NPV} = \\sum_{t=0}^{T} \\frac{CF_t}{(1+r)^t}, \\quad
       CF_0 = -C,\\; CF_{1..L} = M$$
-    ASCII: M = (revenue_H - opex_H) * 8760/H ; NPV = sum_t CF_t / (1+r)^t ;
+    ASCII: M = (revenue_H - opex_H) * 8760/H - F ; NPV = sum_t CF_t / (1+r)^t ;
     CF_0 = -C ; CF_t = M.
 
     Symbols: r = discount rate [-], L = asset lifetime [yr], C = overnight
     capex [currency], H = modelled window [h], revenue_H / opex_H = window
-    totals [currency], M = annual operating margin [currency/yr], a =
+    totals [currency], F = fixed cost of keeping the asset, ``fom_cost`` times its
+    capacity [currency/yr], M = annual operating margin [currency/yr], a =
     annualised capital cost [currency/yr], IRR = rate solving NPV(IRR)=0 [-].
 """
 from __future__ import annotations
@@ -87,7 +88,7 @@ class StorageAsset:
     ``revenue`` and ``op_cost`` are window totals (currency, weighted by the
     snapshot weights); ``capex_annual`` is the fixed charge PER YEAR that ``n.statistics`` reports
     (``(capex + fom) / n.nyears``, currency/yr; installed and expanded capacity alike) and
-    ``overnight`` the ``n.statistics.overnight_cost`` of the asset (currency; NaN when PyPSA cannot
+    ``fom_annual`` the ``fom_cost`` part of it; ``overnight`` the ``n.statistics.overnight_cost`` of the asset (currency; NaN when PyPSA cannot
     resolve it). ``capex_sunk`` / ``capex_expanded`` split the horizon capex into what was already
     built and what the solve added.
     """
@@ -107,6 +108,7 @@ class StorageAsset:
     overnight: float = float("nan")
     capex_sunk: float = 0.0
     capex_expanded: float = 0.0
+    fom_annual: float = 0.0
 
 
 _STATIC_FRAME = {"StorageUnit": "storage_units", "Store": "stores", "Link": "links"}
@@ -184,7 +186,7 @@ def storage_assets(
             capacity_mw=power, energy_mwh=power * hours,
             capex_annual=fc["annual"],
             overnight=float(overnight_all.get(("StorageUnit", str(s)), float("nan"))),
-            capex_sunk=fc["capex_sunk"], capex_expanded=fc["capex_expanded"],
+            capex_sunk=fc["capex_sunk"], capex_expanded=fc["capex_expanded"], fom_annual=fc["fom_annual"],
             lifetime=_lifetime(su, s),
             revenue=float(((pd_ - pc) * pi * weights).sum()),
             op_cost=float(((mc * pd_ + mcs * soc + spill_cost * spill) * weights).sum()),
@@ -208,7 +210,7 @@ def storage_assets(
             p_store = _flow(network.stores_t.p, s, T)
             op = float(((mc * p_store + mcs * e_flow) * weights).sum())
             fc = fixed_cost_of(fixed, "Store", str(s))
-            capex = fc["annual"]
+            capex, fom = fc["annual"], fc["fom_annual"]
             sunk, expanded = fc["capex_sunk"], fc["capex_expanded"]
             over = float(overnight_all.get(("Store", str(s)), float("nan")))
             revenue = discharged = charged = capacity = 0.0
@@ -224,6 +226,7 @@ def storage_assets(
                     lfc = fixed_cost_of(fixed, "Link", str(ln))
                     l_size = float(links.at[ln, "p_nom_opt"]) if "p_nom_opt" in links.columns else float(links.at[ln, "p_nom"])
                     capex += lfc["annual"] * pair.share
+                    fom += lfc["fom_annual"] * pair.share
                     sunk += lfc["capex_sunk"] * pair.share
                     expanded += lfc["capex_expanded"] * pair.share
                     l_over = float(overnight_all.get(("Link", str(ln)), float("nan")))
@@ -257,7 +260,7 @@ def storage_assets(
                 capacity_mw=capacity, energy_mwh=e_nom * e_max,
                 capex_annual=capex, lifetime=_lifetime(st, s),
                 revenue=revenue, op_cost=op, discharged_mwh=discharged, charged_mwh=charged,
-                overnight=over, capex_sunk=sunk, capex_expanded=expanded,
+                overnight=over, capex_sunk=sunk, capex_expanded=expanded, fom_annual=fom,
             ))
     return out
 
@@ -295,7 +298,7 @@ def build_company_finance(
         when no owner-tagged asset has both capex and revenue to finance.
         Each company's ``annualMargin`` (and hence the cashflow, NPV, IRR,
         payback and DSCR) is the modelled-window margin annualised by
-        ``× 8760 / H`` (H = Σ snapshot weights, the represented hours).
+        ``× 8760 / H`` (H = Σ snapshot weights, the represented hours), less the yearly fixed cost (``fom_cost``).
     """
     if not getattr(network, "is_solved", False):
         return None
@@ -338,14 +341,16 @@ def build_company_finance(
     gen_fixed = fixed_cost_table(network, ["Generator", "Process"])
     overnight_gp = overnight_capex_table(network, ["Generator", "Process"])
 
-    def _add(company: str, annual_capex: float, margin: float, life: float, overnight: float = float("nan"), *, key: tuple[str, str]) -> None:
-        """``key``: ``(sheet, name)`` of the asset.
+    def _add(company: str, annual_capex: float, margin: float, life: float, overnight: float = float("nan"), *, fom: float = 0.0, key: tuple[str, str]) -> None:
+        """``key``: ``(sheet, name)`` of the asset. ``annual_capex``: its fixed charge per year; ``fom``: the ``fom_cost`` part of it, which is no
+        investment: it is paid every year out of the margin.
 
         Overnight capex is PyPSA's ``n.statistics.overnight_cost``. Where PyPSA cannot resolve it
-        (a capital_cost row with no discount_rate / lifetime) it is the per-year charge over the
+        (a capital_cost row with no discount_rate / lifetime) it is the rest of the per-year charge over the
         capital recovery factor of ``r`` and ``life`` - the only place a conversion is made, and the one that
         needs the PROJECT discount rate."""
-        margin += income.pop(key, 0.0)
+        margin += income.pop(key, 0.0) - fom
+        annual_capex -= fom
         if key in (avoidable or ()):
             margin, overnight = margin - annual_capex, 0.0
         if overnight == overnight:
@@ -373,9 +378,9 @@ def build_company_finance(
         revenue = float((p * pi * weights).sum())
         mc = mc_dense[g].to_numpy(dtype=float)
         opex = float((mc * p * weights).sum())
-        a = fixed_cost_of(gen_fixed, "Generator", str(g))["annual"]
-        _add(company, a, (revenue - opex) * annualize, _lifetime(network.generators, g),
-             float(overnight_gp.get(("Generator", str(g)), float("nan"))), key=("generators", str(g)))
+        fc = fixed_cost_of(gen_fixed, "Generator", str(g))
+        _add(company, fc["annual"], (revenue - opex) * annualize, _lifetime(network.generators, g),
+             float(overnight_gp.get(("Generator", str(g)), float("nan"))), fom=fc["fom_annual"], key=("generators", str(g)))
 
     # Storage (StorageUnit and Store + Link) through the one shared rule.
     def _price(bus: str) -> np.ndarray | None:
@@ -386,7 +391,7 @@ def build_company_finance(
     ):
         company = (sto_owner if a.sheet == "storage_units" else store_owner).get(a.name)
         if company:
-            _add(company, a.capex_annual, (a.revenue - a.op_cost) * annualize, a.lifetime, a.overnight, key=(a.sheet, a.name))
+            _add(company, a.capex_annual, (a.revenue - a.op_cost) * annualize, a.lifetime, a.overnight, fom=a.fom_annual, key=(a.sheet, a.name))
 
     # Processes (P29): net port value at the nodal prices less marginal cost; capex from
     # n.statistics — the same rule as generator economics.
@@ -396,7 +401,7 @@ def build_company_finance(
                 process_owner[pa.name], pa.capex_annual,
                 (pa.revenue - pa.variable_cost) * annualize,
                 _lifetime(network.processes, pa.name),
-                float(overnight_gp.get(("Process", pa.name), float("nan"))), key=("processes", pa.name),
+                float(overnight_gp.get(("Process", pa.name), float("nan"))), fom=fixed_cost_of(gen_fixed, "Process", pa.name)["fom_annual"], key=("processes", pa.name),
             )
 
     # Units with capacity income whose energy these results do not count (links).
