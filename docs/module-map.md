@@ -341,7 +341,7 @@ A part may import another one only by a row of this table; a row that nothing us
 | `demand/flexible` | `market/reserves` | flexible demand holds reserve |
 | `demand/flexible` | `results/analytics` | its value at the prices of a stored run |
 | `demand/flexible` | `structure/stages` | the use of an earlier stage in a rolling run |
-| `demand/p2x` | `results/analytics`, `results/history` | result tables of a stored run |
+| `demand/p2x` | `results/history` | result tables of a stored run |
 | `generation/plants` | `market/fuel`, `market/reserves` | a plant with operating configurations holds reserve, and its O&M is told apart from a fuel price on its Link |
 | `generation/plants` | `structure/stages` | the level of a dam follows the plan of an earlier stage |
 | `generation/plants` | `run/queue` | it describes its co-firing run options |
