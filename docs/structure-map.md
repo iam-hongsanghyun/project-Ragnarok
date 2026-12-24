@@ -210,8 +210,8 @@ Functions without an old view or section of their own, and what they show:
 | Run / Queue | the queue, before a tab of History, and the solver settings |
 | Tools / Master model | opens the dialog; the button in the top bar stays |
 
-Still open, for the sessions of items 5 to 8: Composites and Retirement show every asset under each part, because neither can filter yet. A filtered screen
-replaces the item in the `menu.tsx` of the part. Outages of lines, storage and renewables, and expansion of plants, have no screen, so they have no folder and no entry.
+Still open, for the sessions of items 5 to 8: Composites shows every asset under each part, because it cannot filter yet. A filtered screen
+replaces the item in the `menu.tsx` of the part, as in Retirement, where each part opens its own screen. Outages of lines, storage and renewables, and expansion of plants, have no screen, so they have no folder and no entry.
 
 ### Views
 
@@ -260,7 +260,7 @@ Settings, Market & Policy and Post-analysis were one component cut three ways by
 | `planning` | Multi-year planning | Setup | Structure / Horizon |
 | `rolling` | Rolling horizon | Setup | Structure / Horizon |
 | `dayAhead` | Day-ahead and real time | Setup | Structure / Day-ahead |
-| `retirement` | Economic retirement | Setup | Generation, Renewables, Storage / Retirement |
+| `retirement` | Economic retirement | Setup | Generation, Renewables, Storage / Retirement: each its own units, the common values at the foot of each |
 | `capacityMarket` | Capacity market | Setup | Market / Capacity |
 | `demandResponse` | Demand response | Setup | Demand / Flexible |
 | `evFleets` | EV fleets | Setup | Demand / EV |
@@ -333,8 +333,7 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 - [ ] **4. The bulk move.** One script, all `move` and `merge` rows, all import lines, in one commit. Nothing else may be open at the same time. *Beside: nothing.*
 - [ ] **5. One composite builder** ([4.1](#41-composite-plants)). *Beside: 6, 7, 9, 10.*
 - [ ] **6. One expansion calculation** ([4.2](#42-expansion-limits)). *Beside: 5, 8, 10. Not 7: both cut `project_finance/assets.py`.*
-- [x] **7. One retirement calculation** ([4.3](#43-retirement)). `fom_cost` is money per year everywhere (the user's word). Left for item 10, the menu: point Generation, Renewables and Storage / Retirement to
-  the three new screens.
+- [x] **7. One retirement calculation** ([4.3](#43-retirement)). `fom_cost` is money per year everywhere (the user's word). Generation, Renewables and Storage / Retirement open the three screens.
 - [ ] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). *Beside: 5, 6, 7, 10.*
 - [ ] **9. Limits over a period** ([4.5](#45-limits-over-a-period)). *Beside: 5, 8, 10.*
 - [x] **10. The screen: menu from the parts, `SettingsView` cut** ([section 3](#3-the-menu-bar)).

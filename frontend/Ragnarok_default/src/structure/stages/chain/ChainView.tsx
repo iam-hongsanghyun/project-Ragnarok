@@ -406,7 +406,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
             : preview.st.windowHours != null ? `${preview.st.windowHours} h windows, ${preview.st.overlapHours ?? 0} h look-ahead` : 'windows of the rolling run settings'}.{' '}
           The workbook has {preview.canPlan.yearly_limits} yearly limit(s) and {preview.canPlan.storage_level} storage(s) that could get a plan.
           {!!preview.free?.length && preview.lt && ` LT chooses the capacity of ${preview.free.length} asset(s) on ${preview.lt.ltStepHours} h steps.`}
-          {preview.retirement && ' LT also chooses how much of the units that may retire is kept (Settings, Economic retirement).'}
+          {preview.retirement && ' LT also chooses how much of the units that may retire is kept (Retirement, under Generation, Renewables and Storage).'}
           {!!preview.waiting?.length && ` PASA gives dates to ${preview.waiting.length} unit(s).`}
           {preview.outages && preview.outages.mode !== 'off' && ` ${preview.outages.units.length} unit(s) can fail${preview.outages.units.some((u) => u.partialRate) ? `, ${preview.outages.units.filter((u) => u.partialRate).length} of them also in part` : ''}.`}
           {preview.adequacy?.adequacyLoop === 'on' && ` LT is solved at most ${preview.adequacy.maxRounds} more time(s) to reach a LOLE of ${preview.adequacy.loleTarget} h per year.`}
