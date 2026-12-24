@@ -291,7 +291,7 @@ there too, as the screen's scenario batch does.
 `backend/app/project_settings/currency.py` is the only reader: no route, MCP tool or function takes a currency or has a default of
 its own. The code decides: a symbol that belongs to another currency gives way to the one of the code, a symbol of the user's own
 stays. A project that states none shows USD and `$`. A run is given the symbol when it is submitted and keeps it as a record of what
-it was solved with. The list of currencies is `backend/data/config/currencies.json`, equal to the screen's
+it was solved with; that record is read by `backend/app/utils/currency.py`, the part the engine may import. The list of currencies is `backend/data/config/currencies.json`, equal to the screen's
 `app/config/currencies.json` (a test holds them equal).
 
 **`RAGNAROK_PeriodBudgets`**: one row per limit.

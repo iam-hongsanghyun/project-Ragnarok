@@ -34,7 +34,7 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.project_settings import currency as project_currency
+from backend.app.utils import currency as run_currency
 from backend.app.composites.stored_run import StoredRun
 from backend.app.composites.stored_run import to_float as _f
 from backend.demand.p2x import rfnbo as rf
@@ -336,7 +336,7 @@ def p2x_results(bundle: dict[str, Any], *, period: int | None = None, electricit
     }
     stored_cfg = {k: v for k, v in (run.options.get("rfnboConfig") or {}).items()}
     return {
-        "chainId": reg["chainId"], "chains": [c["chainId"] for c in chains], "period": period, "currency": project_currency.of_run(run.options),
+        "chainId": reg["chainId"], "chains": [c["chainId"] for c in chains], "period": period, "currency": run_currency.of_run(run.options),
         "electricityCost": costs["lcoh"]["electricityMode"], "electricityCostRequested": electricity_cost,
         "windowYears": run.years, "snapshots": run.n, "hoursPerRow": run.row_hours,
         "lcoh": costs["lcoh"], "electrolyser": costs["electrolyser"], "products": costs["products"], "ppa": costs["ppa"],

@@ -32,7 +32,7 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.project_settings import currency as project_currency
+from backend.app.utils import currency as run_currency
 from backend.market.reserves import infeasible_hint as reserve_hint
 from backend.results.history import run_store
 from backend.structure.stages.chain import paths, periods, water_cuts, water_values
@@ -234,7 +234,7 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
     stage = ((mt_bundle or {}).get("options") or {}).get(stages.OPTION_KEY) or {}
     return {
         "run": run, "chain": chain.get("id") or chain.get("mtRun"), "about": chain.get("about") or "", "definition": chain["definition"],
-        "currency": project_currency.of_run(options), "st": st,
+        "currency": run_currency.of_run(options), "st": st,
         "mt": None if mt is None else {"run": mt_name, **mt, "stepHours": stage.get("stepHours"), "commitment": stage.get("commitment")},
         "gapPercent": gap, "plans": follow, "lt": sized, "periods": years, "maintenance": chain.get("maintenance"), "adequacy": chain.get("adequacy"), "outages": drawn,
         "updates": (bundle.get("result") or {}).get(mt_update.UPDATES_KEY), "water": values, "warnings": warnings, "canRerun": mt is not None,
@@ -269,7 +269,7 @@ def water(run: str, *, points: bool = False, storage: str | None = None) -> dict
             raise HTTPException(status_code=404, detail=f"Run {run!r} has no value of water for {storage!r}.")
         if found.get("sddp"):
             found["sddp"]["storages"] = [s for s in found["sddp"]["storages"] if s["name"] == storage]
-    return {"run": run, "currency": project_currency.of_run(bundle.get("options")), **found}
+    return {"run": run, "currency": run_currency.of_run(bundle.get("options")), **found}
 
 
 def _water(mt_bundle: dict[str, Any] | None, *, points: bool = False) -> dict[str, Any] | None:

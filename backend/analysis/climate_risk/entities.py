@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, Field, model_validator
 
-from backend.app.project_settings import currency as project_currency
+from backend.app.utils import currency as run_currency
 
 
 def _new_id() -> str:
@@ -213,7 +213,7 @@ class Portfolio(BaseModel):
         if isinstance(data, dict) and not data.get("currency"):
             named = [a["currency"] for a in data.get("assets") or [] if isinstance(a, dict) and a.get("currency")]
             if named or "sessionId" in data:
-                return {**data, "currency": named[0] if named else project_currency.DEFAULT.code}
+                return {**data, "currency": named[0] if named else run_currency.DEFAULT.code}
         return data
 
 

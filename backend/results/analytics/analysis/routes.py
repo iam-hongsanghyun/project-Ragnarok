@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
-from backend.app.project_settings import currency as project_currency
+from backend.app.utils import currency as run_currency
 from backend.results.history import run_store
 from ..assets import details as rd
 from ..stored_run import stored_run
@@ -97,7 +97,7 @@ def get_run_analysis(
         meta = stored.get("runMeta") or {}
         stats = stored_run.run_stats(name, period)
         details = rd.derive_asset_details(
-            bundle.get("model") or {}, stored.get("outputs"), project_currency.of_run(bundle.get("options")), stats, meta.get("sampling"),
+            bundle.get("model") or {}, stored.get("outputs"), run_currency.of_run(bundle.get("options")), stats, meta.get("sampling"),
             kinds=["buses"], period=period,
         )["buses"]
         body = card_analysis.load_analysis(

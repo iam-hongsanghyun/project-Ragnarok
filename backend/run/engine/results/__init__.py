@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.project_settings import currency as project_currency
+from backend.app.utils import currency as run_currency
 from ..constants import carrier_color
 from .. import day_ahead
 from ..network import build_network
@@ -462,7 +462,7 @@ def run_pypsa(
     extra_functionality = module_hooks.compose_constraints(ctx)
 
     # Currency symbol for formatted output strings
-    currency = project_currency.of_run(options)
+    currency = run_currency.of_run(options)
 
     # Read solver performance options from run payload. HiGHS is always the
     # solver (solver_name="highs"); solverType picks the method within HiGHS and

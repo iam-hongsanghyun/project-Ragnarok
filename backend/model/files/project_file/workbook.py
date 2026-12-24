@@ -42,7 +42,7 @@ import pandas as pd
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from backend.app.project_settings import currency as project_currency
+from backend.app.utils import currency as run_currency
 from backend.run.engine import pypsa_schema as ps
 from backend.run.engine.network.cost_basis import SCHEMA_SHEET
 from backend.run.engine.optimise_options import solver_label
@@ -309,7 +309,7 @@ def _summary_rows(bundle: dict[str, Any]) -> list[dict[str, Any]]:
 
     section("Settings")
     cp = scenario.get("carbonPrice")
-    cur = project_currency.of_run(options)
+    cur = run_currency.of_run(options)
     add("Carbon price", f"{cp} {cur}/t" if cp not in (None, "") else None)
     dr = scenario.get("discountRate")
     add("Discount rate", f"{dr * 100:.1f}%" if isinstance(dr, (int, float)) else None)

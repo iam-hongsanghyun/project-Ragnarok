@@ -99,7 +99,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app.project_settings import currency as project_currency
+from backend.app.utils import currency as run_currency
 from backend.app.project_settings import limits
 from backend.analysis.reliability.outage_mc import _snapshot_label
 
@@ -321,7 +321,7 @@ def build_lmp_decomposition(
         or fewer than 2 buses.
     """
     cfg = (options or {}).get("lmpDecompositionConfig") or {}
-    currency = project_currency.of_run(options)
+    currency = run_currency.of_run(options)
     unit = f"{currency}/MWh"
 
     lmp_raw = network.buses_t.marginal_price

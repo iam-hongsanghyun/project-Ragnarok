@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from backend.app.project_settings import currency
 from backend.app.project_settings.app_state import SETTINGS_KEY
+from backend.app.utils.currency import DEFAULT, Currency, symbols
 from backend.paths import REPO_ROOT
 
 SCREEN = REPO_ROOT / "frontend" / "Ragnarok_default" / "src" / "app" / "config"
@@ -27,13 +28,13 @@ def test_a_project_has_one_currency(code: str | None, symbol: str | None, want: 
 
 def test_the_server_and_the_screen_know_the_same_currencies() -> None:
     rows = json.loads((SCREEN / "currencies.json").read_text(encoding="utf-8"))
-    assert currency.symbols() == {r["code"]: r["symbol"] for r in rows}
+    assert symbols() == {r["code"]: r["symbol"] for r in rows}
     defaults = json.loads((SCREEN / "app_config.json").read_text(encoding="utf-8"))["settings"]["defaults"]
-    assert (currency.DEFAULT.code, currency.DEFAULT.symbol) == (defaults["currencyCode"], defaults["currencySymbol"])
+    assert (DEFAULT.code, DEFAULT.symbol) == (defaults["currencyCode"], defaults["currencySymbol"])
 
 
 def test_a_run_takes_the_project_and_refuses_another() -> None:
-    euro = currency.Currency("EUR", "€")
+    euro = Currency("EUR", "€")
     assert currency.into_options({"forceLp": True}, euro) == {"forceLp": True, "currencySymbol": "€"}
     with pytest.raises(HTTPException) as stop:
         currency.into_options({"currencySymbol": "$"}, euro)

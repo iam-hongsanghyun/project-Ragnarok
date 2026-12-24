@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app.project_settings import currency as project_currency
+from backend.app.utils import currency as run_currency
 from ..emission_charges import build_notes as carbon_notes, config_from_run as carbon_config_from_run, set_plan as set_carbon_plan
 from ..pathway import parse_pathway_config
 from ..rolling import parse_rolling_config, resolve_rolling
@@ -414,7 +414,7 @@ def build_network(
                 "be written as a 500 % discount rate."
             ),
         )
-    currency = project_currency.of_run(options)
+    currency = run_currency.of_run(options)
 
     network, uncovered_by_sheet, authored_weights = _load_model(
         model, pathway, notes, stochastic_enabled=stochastic.enabled

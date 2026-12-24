@@ -24,7 +24,7 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.project_settings import currency as project_currency
+from backend.app.utils import currency as run_currency
 from .. import emission_charges
 from backend.app.hook_registry import engine_hooks, module_hooks
 from ..constants import carrier_color
@@ -178,7 +178,7 @@ def derive_imported_result(
     network, _build_notes = build_stored_network(model, dict(scenario or {}), options or {})
     _inject_outputs(network, outputs or {})
 
-    currency = project_currency.of_run(options)
+    currency = run_currency.of_run(options)
     snapshot_count = len(network.snapshots)
     snapshot_weight = (
         float(network.snapshot_weightings["objective"].iloc[0]) if snapshot_count else 1.0

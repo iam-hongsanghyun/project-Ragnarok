@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
-from backend.app.project_settings import currency as project_currency
+from backend.app.utils import currency as run_currency
 from ..stored_run import stored_run
 from . import details as rd, metric_options, time_window
 
@@ -49,7 +49,7 @@ def get_run_assets(
         period = None
     stats = stored_run.run_stats(name, period)
     details = rd.derive_asset_details(
-        bundle.get("model") or {}, outputs, project_currency.of_run(bundle.get("options")), stats, meta.get("sampling"),
+        bundle.get("model") or {}, outputs, run_currency.of_run(bundle.get("options")), stats, meta.get("sampling"),
         kinds=[kind] if kind else None, names=wanted, period=period,
     )
     with_series = series or wanted is not None
@@ -93,7 +93,7 @@ def get_run_metrics(
         raise HTTPException(status_code=400, detail=f"Unknown groupBy {group_by!r}. Options: {list(metric_options.GROUP_BYS)}.")
     asset_keys = _csv(keys)
     bundle = stored_run._bundle(name)
-    currency = project_currency.of_run(bundle.get("options"))
+    currency = run_currency.of_run(bundle.get("options"))
     model = bundle.get("model") or {}
     result = bundle.get("result") or {}
     meta = result.get("runMeta") or {}

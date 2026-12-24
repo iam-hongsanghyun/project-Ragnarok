@@ -3,7 +3,7 @@
 A project has exactly one currency. It is stated in Settings, as ``currencyCode`` and ``currencySymbol`` of the Settings
 object (``project_ragnarok_settings``, :mod:`.app_state`), and every amount of the project is in it. Nothing converts, and
 nothing takes a currency of its own: a route asks :func:`of_project` or :func:`of_request`; a run is given the symbol of its
-project when it is submitted (:func:`into_options`), and everything that reads the run or its options asks :func:`of_run`.
+project when it is submitted (:func:`into_options`), and everything that reads the run or its options asks :func:`backend.app.utils.currency.of_run`.
 
 A run stays stored with the symbol it was solved with. It is a record: when the project's currency is changed afterwards,
 the numbers of the run are still the ones it was solved with.
@@ -11,36 +11,12 @@ the numbers of the run are still the ones it was solved with.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
-from functools import lru_cache
 from typing import Any
 
 from fastapi import HTTPException
 
-from backend.paths import BACKEND_DIR
-
+from ..utils.currency import DEFAULT, OPTION_KEY, Currency, symbols
 from .app_state import SETTINGS_KEY
-
-#: Run option that carries the symbol.
-OPTION_KEY = "currencySymbol"
-
-
-@dataclass(frozen=True)
-class Currency:
-    code: str  # ISO 4217
-    symbol: str  # shown with amounts
-
-
-@lru_cache(maxsize=1)
-def symbols() -> dict[str, str]:
-    """``{code: symbol}`` of the currencies Settings offers; the same list as the screen's ``app/config/currencies.json``."""
-    rows = json.loads((BACKEND_DIR / "data" / "config" / "currencies.json").read_text(encoding="utf-8"))
-    return {r["code"]: r["symbol"] for r in rows}
-
-
-#: The default of the setting (``run_settings`` ``currencyCode``, ``currencySymbol``): what a project that states no currency is in.
-#: The only place of the server that names one; the screen's default (``app_config.json``) is held equal by a test.
-DEFAULT = Currency("USD", symbols()["USD"])
 
 
 def _codes_of(symbol: str) -> list[str]:
@@ -90,11 +66,6 @@ def of_request() -> Currency:
     from ..events import actor_context
 
     return of_project(actor_context.current().session_id or "default")
-
-
-def of_run(options: dict[str, Any] | None) -> str:
-    """The symbol a run was solved with, from its options."""
-    return str((options or {}).get(OPTION_KEY) or DEFAULT.symbol)
 
 
 def into_options(options: dict[str, Any] | None, project: Currency) -> dict[str, Any]:

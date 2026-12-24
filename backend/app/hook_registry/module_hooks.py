@@ -137,7 +137,7 @@ class RunContext:
     @property
     def currency(self) -> str:
         """The symbol of the project's currency, as the run was given it."""
-        from backend.app.project_settings import currency
+        from backend.app.utils import currency
 
         return currency.of_run(self.options)
 

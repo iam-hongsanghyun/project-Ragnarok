@@ -18,7 +18,7 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.project_settings import currency as project_currency
+from backend.app.utils import currency as run_currency
 from . import types
 from .registry import plant_ids, plant_rows, registry_map
 from .stored_run import StoredRun, StoredRunError, to_float
@@ -209,6 +209,6 @@ def plant_results(bundle: dict[str, Any], *, plant_id: str | None = None, period
         "emissionsAvoidedT": float(sum(p["emissions"]["avoidedT"] for p in fuel_plants)),
         "starts": int(sum(p.get("starts", 0) for p in plants)),
     })
-    return {"currency": project_currency.of_run(run.options), "windowYears": run.years, "hoursPerRow": run.row_hours,
+    return {"currency": run_currency.of_run(run.options), "windowYears": run.years, "hoursPerRow": run.row_hours,
             "period": period, "plants": plants, "totals": totals,
             "basis": "Costs in the model currency; fixed charge = capacity x PyPSA's effective capital cost (rebuilt network: PyPSA's periodised cost per horizon) + fom_cost x capacity (per year in the workbook, times the years of the run); extendable components only."}

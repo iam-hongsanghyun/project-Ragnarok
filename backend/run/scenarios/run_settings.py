@@ -20,6 +20,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.project_settings import currency as project_currency
+from backend.app.utils import currency as run_currency
 from backend.app.project_settings import app_state
 from backend.run.scenarios import run_modes
 from backend.app.project_settings.limits import LIMITS
@@ -98,8 +99,8 @@ SPECS: tuple[Spec, ...] = (
     Spec("piecewiseOptions", "object", "", None,
          "Formulation per piecewise curve: [{component, attribute, method: auto|lp|incremental|sos2, name, sign}]. [] = PyPSA's choice."),
     Spec("queuePollSeconds", "number", "s", None, "How often the Queue screen refreshes while a run is active."),
-    Spec("currencyCode", "text", "ISO 4217", project_currency.DEFAULT.code, "Currency of every cost in the model; the project has one. Its symbol follows."),
-    Spec("currencySymbol", "text", "", project_currency.DEFAULT.symbol, "Symbol shown with costs. The symbol of another currency changes currencyCode with it."),
+    Spec("currencyCode", "text", "ISO 4217", run_currency.DEFAULT.code, "Currency of every cost in the model; the project has one. Its symbol follows."),
+    Spec("currencySymbol", "text", "", run_currency.DEFAULT.symbol, "Symbol shown with costs. The symbol of another currency changes currencyCode with it."),
     Spec("dateFormat", "choice", "", "auto", "How dates in imported sheets are read.", ("auto", "dmy", "mdy", "ymd")),
     Spec("pathwayConfig", "object", "", run_modes.default("pathwayConfig"),
          "Multi-period pathway: {enabled, periods: [{period (year), objectiveWeight, yearsWeight}], snapshotMappingMode: "
@@ -647,7 +648,7 @@ def settings_options(state: dict[str, str] | None) -> dict[str, Any]:
     """The run options that come from Settings rather than from a scenario (solver, acceptance, Advanced, currency, load shedding, limits)."""
     settings = _json(state or {}, SETTINGS_KEY)
     return {**{k: settings[k] for k in _SETTINGS_OPTION_KEYS if settings.get(k) is not None},
-            project_currency.OPTION_KEY: project_currency.of_state(state).symbol,
+            run_currency.OPTION_KEY: project_currency.of_state(state).symbol,
             **({"limits": settings["limits"]} if settings.get("limits") else {}),
             **advanced_options(settings.get("advancedSolve"))}
 

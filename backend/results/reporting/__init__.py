@@ -26,7 +26,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
-from backend.app.project_settings import currency as project_currency
+from backend.app.utils import currency as run_currency
 from ..history import run_store
 
 
@@ -930,7 +930,7 @@ def build_report(run_name: str, perspective: str) -> dict[str, Any] | None:
         "options": options,
         "scenario": analytics.get("scenario") or {},
         "meta": analytics,
-        "currency": project_currency.of_run(options),
+        "currency": run_currency.of_run(options),
     }
     sections = []
     for sid, key_question in spec["sections"]:
