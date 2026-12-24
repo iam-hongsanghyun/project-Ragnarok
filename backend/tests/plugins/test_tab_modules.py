@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from backend.paths import REPO_ROOT
 from backend.plugins import tab_modules
 
 MANIFEST = {"id": "hello-tab", "label": "Hello", "hint": "hi", "description": "demo", "order": 130}
@@ -88,7 +89,7 @@ def test_install_from_a_server_directory() -> None:
 # ── validation ──────────────────────────────────────────────────────────────────
 
 def test_every_builtin_tab_of_the_screen_is_reserved() -> None:
-    src = Path(__file__).resolve().parents[3] / "frontend" / "Ragnarok_default" / "src"
+    src = REPO_ROOT / "frontend" / "Ragnarok_default" / "src"
     known = re.search(r"type KnownWorkspaceTab = ([^;]+);", (src / "app" / "types" / "index.ts").read_text(encoding="utf-8"))
     assert known
     tabs = set(re.findall(r"'([^']+)'", known[1]))
