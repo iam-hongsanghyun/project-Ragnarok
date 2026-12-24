@@ -75,6 +75,9 @@ def _start_costs(run: StoredRun, sheet: str, name: str) -> dict[str, Any] | None
 
 
 def _gas_ef(run: StoredRun, reg: dict[str, Any]) -> float:
+    """CO2 per MWh_th of the gas a plant burns: that of the model's gas carrier, but a fixed blend runs on a carrier of its own, with its own gas."""
+    if reg.get("type") == "cofiring_simple":
+        return to_float((reg.get("blend") or {}).get("gasCo2"))
     row = run.rows.get("carriers", {}).get("gas") or {}
     ef = row.get("co2_emissions")
     if ef not in (None, ""):

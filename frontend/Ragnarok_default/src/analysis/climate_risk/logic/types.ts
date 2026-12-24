@@ -7,6 +7,10 @@
  * them camelCase-as-written, not snake_case) — do not rename on this side.
  */
 
+import type { FreqCurve } from 'app/charts/options';
+
+export type { FreqCurve } from 'app/charts/options';
+
 export type AssetKind = 'generator' | 'storage';
 
 export interface Asset {
@@ -31,11 +35,6 @@ export type RunStatus = 'queued' | 'running' | 'done' | 'error';
 export interface AssetImpact {
   assetId: string;
   eai: number;
-}
-
-export interface FreqCurve {
-  returnPeriods: number[];
-  losses: number[];
 }
 
 export interface PhysicalRunResult {

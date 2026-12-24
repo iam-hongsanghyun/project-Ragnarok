@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import deciding, number, step_year
+from backend.app.exchange.lookups import deciding, names_in, number, rows_of, step_year
 from ..policy_bids import (
     Paid,
     bid_for,
@@ -25,7 +25,7 @@ from ..policy_bids import (
     with_paid,
 )
 from ..policy_instruments import SHEET, acting, blocks
-from ..policy_reach import Reach, applicants, chooses, names_in
+from ..policy_reach import Reach, applicants, chooses
 from ..policy_rules import (
     AWARDS,
     BIDS,
@@ -42,7 +42,7 @@ from ..policy_rules import (
     name_combination,
 )
 from backend.market.contracts.market_contracts.ranges import OFFERS
-from backend.app.expansion.building import NEVER, by_cell_or_name, mw_left, room, waiting_in_order
+from backend.market.companies.build_limits.building import NEVER, by_cell_or_name, mw_left, room, waiting_in_order
 from backend.market.companies.project_finance.assets import ASSETS, DECISIONS
 from backend.market.companies.project_finance.inputs import (
     PROJECTS,
@@ -51,10 +51,9 @@ from backend.market.companies.project_finance.inputs import (
     find,
     lever,
     policy_rows,
-    rows_of,
 )
 from backend.market.companies.project_finance.outlook import History
-from backend.app.expansion.total_limits import Totals
+from backend.market.companies.build_limits.total_limits import Totals
 from .allocate import Limit, Request, Tried, Wish, allocate
 from .options import (
     Option,

@@ -96,6 +96,8 @@ def imported_weightings(
     columns (hours each snapshot represents). A 3-hourly network exported with
     weight 3 must keep it, or every energy and cost total is a third of the
     truth. Rows are matched to ``snapshots`` by label (first occurrence wins);
+    in a pathway by period and label, and by label alone where the sheet has no
+    row of that period (the snapshots are repeated for each period);
     blank/non-numeric cells and unmatched snapshots count as 1 h. Returns
     ``None`` when the sheet carries no weighting column at all.
     """
@@ -126,10 +128,16 @@ def imported_weightings(
             int(number(r.get("period"), 0)) for r in rows
             if any(r.get(k) not in (None, "") for k in ("snapshot", "name", "datetime", "timestep", "index"))
         ]
+        by_label = frame[~frame.index.duplicated(keep="first")]
         frame.index = pd.MultiIndex.from_arrays([periods, keys], names=["period", "timestep"])
+        frame = frame[~frame.index.duplicated(keep="first")]
+        out = frame.reindex(snapshots).astype(float)
+        # repeat_all_snapshots: the sheet has one row for the snapshot of every period.
+        repeated = ~snapshots.isin(frame.index)
+        out.loc[repeated] = by_label.reindex(snapshots.get_level_values(1)[repeated]).to_numpy(dtype=float)
+        return out.fillna(1.0)
     frame = frame[~frame.index.duplicated(keep="first")]
-    out = frame.reindex(snapshots).astype(float)
-    return out.fillna(1.0)
+    return frame.reindex(snapshots).astype(float).fillna(1.0)
 
 
 def _apply_pathway_config(

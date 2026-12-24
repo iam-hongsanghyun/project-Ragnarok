@@ -38,8 +38,11 @@ import {
 import { defaultPathwayConfig } from 'structure/horizon/logic/pathway';
 import { defaultRollingConfig, normalizeRollingConfig } from 'structure/horizon/logic/rolling';
 import { cloneSamplingConfig, defaultSamplingConfig } from 'structure/horizon/logic/sampling';
+import { SCENARIO_SHEET } from 'app/workbook/sheetNames';
+import { defaultRetirementConfig } from 'app/retirement/logic/config';
 
-export const SCENARIO_SHEET = 'RAGNAROK_Scenarios';
+export { defaultRetirementConfig } from 'app/retirement/logic/config';
+export { SCENARIO_SHEET } from 'app/workbook/sheetNames';
 
 function primitiveBoolean(value: Primitive, fallback: boolean): boolean {
   if (typeof value === 'boolean') return value;
@@ -90,10 +93,6 @@ export function defaultSclopfConfig(): SecurityConstrainedConfig {
 
 export function defaultReserveConfig(): ReserveConfig {
   return { enabled: false, requirementType: 'fraction', fraction: 0.1, providers: 'all', reserveCost: 0 };
-}
-
-export function defaultRetirementConfig(): RetirementConfig {
-  return { enabled: false, units: 'selected', rules: [], wholeUnits: false };
 }
 
 /** The numbers are blank: a run asks for them, because none of them has a usual value. */
@@ -514,6 +513,8 @@ function normalizeScenarioCatalog(catalog: ScenarioCatalog): ScenarioCatalog {
 
 export function readScenarioCatalogFromModel(model: WorkbookModel): ScenarioCatalog {
   const rows = model[SCENARIO_SHEET] ?? [];
+  // A scenario without the end of its window runs to the last snapshot of the model (24: sheets read without their model).
+  const snapshotCount = model.snapshots?.length || 24;
   const scenarios = rows.map((row): ScenarioPreset | null => {
     const id = primitiveString(row.id as Primitive).trim();
     if (!id) return null;
@@ -526,7 +527,7 @@ export function readScenarioCatalogFromModel(model: WorkbookModel): ScenarioCata
         label: primitiveString(row.label as Primitive, payload.label ?? 'Scenario'),
         notes: primitiveString(row.notes as Primitive, payload.notes ?? ''),
         snapshotStart: primitiveNumber(payload.snapshotStart as Primitive, 0),
-        snapshotEnd: primitiveNumber(payload.snapshotEnd as Primitive, 24),
+        snapshotEnd: primitiveNumber(payload.snapshotEnd as Primitive, snapshotCount),
         snapshotWeight: primitiveNumber(payload.snapshotWeight as Primitive, 1),
         carbonPrice: primitiveNumber(payload.carbonPrice as Primitive, 0),
         carbonPriceSchedule: Array.isArray(payload.carbonPriceSchedule) ? payload.carbonPriceSchedule : [],

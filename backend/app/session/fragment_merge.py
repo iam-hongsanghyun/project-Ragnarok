@@ -23,13 +23,15 @@ Merge rules:
 Unlike the TS original, a renamed component is also renamed in the temporal
 columns of the same fragment, so its profile follows it.
 
-Pure functions, stdlib only.
+Pure functions.
 """
 
 from __future__ import annotations
 
 import bisect
 from typing import Any
+
+from .timeseries import is_series_sheet_name
 
 Rows = list[dict[str, Any]]
 Model = dict[str, Rows]
@@ -47,6 +49,8 @@ KEYED_SHEETS: dict[str, tuple[str, str, str]] = {
 #: PyPSA piecewise-curve sheets (``<list>-<attr>-pw``, long form): several rows (breakpoints) share one component ``name``, so they are
 #: never renamed by the name-dedupe; a fragment's curve REPLACES the rows of the same name and follows a renamed component.
 PW_SUFFIX = "-pw"
+#: The component sheet that the columns of a time series without a dash in its name stand for: they follow a renamed component too.
+_COLUMNS_OF = {"RAGNAROK_ForecastLoad": "loads", "RAGNAROK_ForecastAvailability": "generators"}
 _BUS_REFS = ("bus", "bus0", "bus1", "bus2", "bus3", "bus4")
 
 
@@ -55,7 +59,7 @@ def _filled(v: Any) -> bool:
 
 
 def _is_temporal(sheet: str, rows: Rows) -> bool:
-    return "-" in sheet and any("snapshot" in r for r in rows)
+    return is_series_sheet_name(sheet) and any("snapshot" in r for r in rows)
 
 
 def _pad_mode(sheet: str) -> str:
@@ -261,7 +265,7 @@ def merge_fragment(model: Model, fragment: dict[str, Any]) -> Model:
         ]
 
     for sheet in temporal:
-        sheets[sheet] = _rename_columns(sheets[sheet], sheet.partition("-")[0], rename)
+        sheets[sheet] = _rename_columns(sheets[sheet], _COLUMNS_OF.get(sheet) or sheet.partition("-")[0], rename)
 
     if snapshots:
         existing_rows = list(out.get(SNAPSHOTS_SHEET) or [])

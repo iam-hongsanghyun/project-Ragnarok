@@ -1,5 +1,4 @@
 
-import type { FuelCostsResult } from 'market/fuel/api';
 // ── Sheet name types ──────────────────────────────────────────────────────────
 
 export type SheetName = string;
@@ -1324,6 +1323,8 @@ export interface CompanyStatementEntry {
   carbonCost: number;
   /** Income in the capacity market; absent in a run without one. */
   capacityIncome?: number;
+  /** Income for holding reserve; absent in a run without a reserve price. */
+  reserveIncome?: number;
   /** Other pollutants and abatement equipment; absent in runs stored before they existed. */
   pollutantCost?: number;
   fuelVomCost: number;
@@ -2231,7 +2232,7 @@ export interface ExpansionAsset {
   capex_installed?: number;
   /** n.statistics.overnight_cost (currency, not periodised). */
   overnight_total?: number;
-  /** n.statistics.fom (currency per modelled horizon; single-period runs only). */
+  /** n.statistics.fom (currency per modelled horizon; pathway runs: over the periods, objective-weighted). */
   fom_total?: number;
   unit?: string;   // 'MW' (default), 'MWh' (Store), 'MVA' (Line)
   /** Pathway runs: investment periods in which the asset exists, annual CAPEX
@@ -3094,4 +3095,62 @@ export interface ModuleHostInventory {
     invalid: number;
     incompatible: number;
   };
+}
+
+// ── Fuel costs ────────────────────────────────────────────────────────────────
+
+export interface FuelCostParts { fuel: number | null; vom: number | null; carbon: number | null; other: number | null; total: number | null }
+
+/** One Generator / Link of the module's plan (`POST /api/fuel-costs/preview`, and `result.fuelCosts.units`). */
+export interface FuelCostUnit {
+  component: 'Generator' | 'Link';
+  name: string;
+  carrier: string;
+  /** generator | supplier | link-supplied | link-direct | vom-only */
+  role: string;
+  fuelCarrier: string | null;
+  suppliers: string[];
+  /** applied | unpriced | skipped */
+  status: string;
+  reason: string;
+  efficiencyMean: number | null;
+  vom: number | null;
+  vomSource: string;
+  snapshots: number;
+  pricedSnapshots: number;
+  unpricedSnapshots: number;
+  marginalCost: { oldMean: number | null; newMean: number | null; newMin: number | null; newMax: number | null; basis: string };
+  /** MWh_el, or MWh_th for a fuel supplier. */
+  basis: string;
+  timeMean: FuelCostParts;
+  dispatchWeighted?: FuelCostParts;
+  generationMwh?: number | null;
+  lcoe?: (FuelCostParts & { value: number | null; capex: number | null; fom: number | null }) | null;
+}
+
+/** One scenario of a stochastic preview: its own units (fuel price, efficiency and overrides of that scenario). */
+export interface FuelCostScenario { name: string; weight: number; units: FuelCostUnit[]; notes?: string[] }
+
+export interface FuelCostsPreview {
+  active: boolean;
+  carbonPriceActive: boolean;
+  units: FuelCostUnit[];
+  priceSources: Record<string, string>;
+  notes: string[];
+  basis: string;
+  inputs?: { priceSheet: string; vomSheet: string; flatColumn: string };
+  smp: { source: string; note: string };
+  /** Present when the request carried an enabled stochastic config. */
+  scenarios?: FuelCostScenario[] | null;
+}
+
+/** `result.fuelCosts` of a run: the preview rows plus dispatch-weighted components, generation and LCOE. */
+export interface FuelCostsResult extends Omit<FuelCostsPreview, 'active' | 'basis' | 'inputs' | 'scenarios'> {
+  enabled: boolean;
+  /** Stochastic run: `units` are this scenario's; `scenarios` / `expected` carry every scenario and the probability-weighted mean. */
+  representativeScenario?: string;
+  scenarios?: FuelCostScenario[];
+  expected?: { units: FuelCostUnit[]; basis: string };
+  currency: string;
+  weighting: string;
 }

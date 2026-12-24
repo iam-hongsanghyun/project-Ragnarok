@@ -4,62 +4,9 @@
  */
 import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
+import type { FuelCostsPreview } from 'app/types';
 
-export interface FuelCostParts { fuel: number | null; vom: number | null; carbon: number | null; other: number | null; total: number | null }
-
-/** One Generator / Link of the module's plan (`POST /api/fuel-costs/preview`, and `result.fuelCosts.units`). */
-export interface FuelCostUnit {
-  component: 'Generator' | 'Link';
-  name: string;
-  carrier: string;
-  /** generator | supplier | link-supplied | link-direct | vom-only */
-  role: string;
-  fuelCarrier: string | null;
-  suppliers: string[];
-  /** applied | unpriced | skipped */
-  status: string;
-  reason: string;
-  efficiencyMean: number | null;
-  vom: number | null;
-  vomSource: string;
-  snapshots: number;
-  pricedSnapshots: number;
-  unpricedSnapshots: number;
-  marginalCost: { oldMean: number | null; newMean: number | null; newMin: number | null; newMax: number | null; basis: string };
-  /** MWh_el, or MWh_th for a fuel supplier. */
-  basis: string;
-  timeMean: FuelCostParts;
-  dispatchWeighted?: FuelCostParts;
-  generationMwh?: number | null;
-  lcoe?: (FuelCostParts & { value: number | null; capex: number | null; fom: number | null }) | null;
-}
-
-/** One scenario of a stochastic preview: its own units (fuel price, efficiency and overrides of that scenario). */
-export interface FuelCostScenario { name: string; weight: number; units: FuelCostUnit[]; notes?: string[] }
-
-export interface FuelCostsPreview {
-  active: boolean;
-  carbonPriceActive: boolean;
-  units: FuelCostUnit[];
-  priceSources: Record<string, string>;
-  notes: string[];
-  basis: string;
-  inputs?: { priceSheet: string; vomSheet: string; flatColumn: string };
-  smp: { source: string; note: string };
-  /** Present when the request carried an enabled stochastic config. */
-  scenarios?: FuelCostScenario[] | null;
-}
-
-/** `result.fuelCosts` of a run: the preview rows plus dispatch-weighted components, generation and LCOE. */
-export interface FuelCostsResult extends Omit<FuelCostsPreview, 'active' | 'basis' | 'inputs' | 'scenarios'> {
-  enabled: boolean;
-  /** Stochastic run: `units` are this scenario's; `scenarios` / `expected` carry every scenario and the probability-weighted mean. */
-  representativeScenario?: string;
-  scenarios?: FuelCostScenario[];
-  expected?: { units: FuelCostUnit[]; basis: string };
-  currency: string;
-  weighting: string;
-}
+export type { FuelCostParts, FuelCostScenario, FuelCostsPreview, FuelCostsResult, FuelCostUnit } from 'app/types';
 
 export async function previewFuelCosts(
   carbonPrice: number,

@@ -19,9 +19,16 @@ def _reference_week(mean: float, volatility_pct: float) -> list[float]:
     ]
 
 
+def _hours(meta: dict[str, Any], count: int) -> list[int] | None:
+    """Hours that each snapshot of a run stands for (``runMeta.snapshotWeights``); ``None`` where they are not whole hours."""
+    weights = meta.get("snapshotWeights") or [meta.get("snapshotWeight", 1.0)] * count
+    whole = [round(w) for w in weights]
+    return whole if all(abs(w - h) < 1e-6 for w, h in zip(weights, whole)) else None
+
+
 @mcp.tool(
     annotations=_RO,
-    description="Optimise a power-procurement hedging mix: CVaR-constrained least-cost blend of PPA / forward / retail instruments over a price series, plus the cost-vs-risk efficient frontier. Stateless — supply prices (hourly currency/MWh) and load_mw (flat MW or hourly series), or run_name to use a stored run's own system price series, or, when there is no run yet, reference_price={mean: 60, volatility_pct: 30}: an assumed week with a daily peak (not market data; say so); then load_shape_from_run=true gives the load the hourly shape of the run's total dispatch with load_mw as its mean. growth_pct scales the load (5 = +5 %). Instruments: ppa={'enabled':true,'strike':60,'maxMw':100, 'profile': optional hourly 0-1 list, else baseload}, forward={'enabled':true,'price':62,'maxMw':100}, retail={'enabled':true,'price':68}. stress=[{'label':'Price x2','multiplier':2}] adds price-stress scenarios. alpha is the CVaR tail level in [0.5,1). Set cvar_budget to solve the actual CVaR-CONSTRAINED optimum (least expected cost subject to tail risk ≤ budget); omit it and you get the portfolio of least expected cost plus the frontier. bootstrap/block_hours control the block-bootstrap scenario generator (sample count, default 200, and block length, default 24).",
+    description="Optimise a power-procurement hedging mix: CVaR-constrained least-cost blend of PPA / forward / retail instruments over a price series, plus the cost-vs-risk efficient frontier. Stateless — supply prices (hourly currency/MWh) and load_mw (flat MW or hourly series), or run_name to use a stored run's own system price series (a snapshot of 2 h counts as two hours, so an hourly load_mw needs one value per hour of the run), or, when there is no run yet, reference_price={mean: 60, volatility_pct: 30}: an assumed week with a daily peak (not market data; say so); then load_shape_from_run=true gives the load the hourly shape of the run's total dispatch with load_mw as its mean. growth_pct scales the load (5 = +5 %). Instruments: ppa={'enabled':true,'strike':60,'maxMw':100, 'profile': optional hourly 0-1 list, else baseload}, forward={'enabled':true,'price':62,'maxMw':100}, retail={'enabled':true,'price':68}. stress=[{'label':'Price x2','multiplier':2}] adds price-stress scenarios. alpha is the CVaR tail level in [0.5,1). Set cvar_budget to solve the actual CVaR-CONSTRAINED optimum (least expected cost subject to tail risk ≤ budget); omit it and you get the portfolio of least expected cost plus the frontier. bootstrap/block_hours control the block-bootstrap scenario generator (sample count, default 200, and block length, default 24).",
 )
 async def optimize_procurement(
     prices: list[float] | None = None,
@@ -45,12 +52,22 @@ async def optimize_procurement(
         return {"error": "give load_mw: the contract volume, a flat MW or an hourly series."}
     if run_name:
         result = (await get_client().get_analytics(run_name)).get("result") or {}
+        meta = result.get("runMeta") or {}
+        not_whole = f"the snapshots of run {run_name!r} do not stand for whole hours: give prices and load_mw as hourly series."
         if prices is None:
-            prices = [p["value"] for p in result.get("systemPriceSeries") or [] if p.get("value") is not None]
+            series = result.get("systemPriceSeries") or []
+            hours = _hours(meta, len(series))
+            if hours is None:
+                return {"error": not_whole}
+            prices = [p["value"] for p, h in zip(series, hours) if p.get("value") is not None for _ in range(h)]
         if load_shape_from_run:
             if isinstance(load_mw, list):
                 return {"error": "load_shape_from_run needs load_mw as one number (the mean MW)."}
-            total = [p.get("total") or 0.0 for p in result.get("dispatchSeries") or []]
+            dispatch = result.get("dispatchSeries") or []
+            hours = _hours(meta, len(dispatch))
+            if hours is None:
+                return {"error": not_whole}
+            total = [p.get("total") or 0.0 for p, h in zip(dispatch, hours) for _ in range(h)]
             total = [v for v in total if v > 0]
             if not total:
                 return {"error": f"run {run_name!r} has no dispatch series to take the load shape from."}

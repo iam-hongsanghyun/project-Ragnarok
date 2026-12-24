@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 
 from backend.app.exchange import ExchangeError, Row, Tables, check, is_blank
+from backend.app.retirement.closings import AGE, RULE_COLUMN
 from ..market_baseline import ways
 from ..market_baseline.demand import yearly_decisions
 from ..market_baseline.inputs import settings_of
@@ -67,7 +68,7 @@ def lt(tables: Tables, step: Row, way: str) -> Tables:
 def _once(tables: Tables, decided: list[Row]) -> tuple[list[Row], list[str]]:
     """Without what an earlier LT step of the same year has decided: finance takes one decision per project, owner and year."""
     before = {(str(a["project"]), int(a["decided_year"])) for a in tables.get("state_assets") or [] if not is_blank(a.get("project")) and not is_blank(a.get("decided_year"))}
-    closing = {str(a["asset"]) for a in tables.get("state_assets") or [] if not is_blank(a.get("retire_year"))}
+    closing = {str(a["asset"]) for a in tables.get("state_assets") or [] if not is_blank(a.get("retire_year")) and a.get(RULE_COLUMN) != AGE}
     kept, again = [], []
     for r in decided:
         done = str(r["subject"]) in closing if r["kind"] == "retire" else (str(r["subject"]), int(r["time"])) in before

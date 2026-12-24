@@ -25,7 +25,7 @@ from backend.app.project_settings.limits import LIMITS
 from backend.run.scenarios import presets
 
 SHEET = "RAGNAROK_RunSettings"
-SETTINGS_KEY = "project_ragnarok_settings"
+SETTINGS_KEY = app_state.SETTINGS_KEY
 CONTROLS_KEY = app_state.CONTROLS_KEY
 
 
@@ -455,6 +455,8 @@ def apply(
         elif k == "ownerColumn":  # only the live scenario holds it
             scenario = scenario if scenario is not None else _live_scenario(settings, controls)
             touched_controls = True
+        elif k == "rollingWindowMode" and v == BY_KEY[k].default and _ROLLING_FIELDS[k] not in rolling:
+            continue  # the default is read as the default when nothing is stored: a workbook always states it
         elif k in _ROLLING_FIELDS:
             rolling[_ROLLING_FIELDS[k]] = v
             touched_controls = True
@@ -465,8 +467,12 @@ def apply(
             scenario[_SCENARIO_FIELDS[k]] = v
     if rolling:
         step = step_hours if step_hours > 0 else 1.0
-        horizon_h = float(rolling.get("horizonHours") or rolling.get("horizonSnapshots", 168) * step)
-        overlap_h = float(rolling.get("overlapHours") if rolling.get("overlapHours") is not None else rolling.get("overlapSnapshots", 24) * step)
+        horizon_h, overlap_h = rolling.get("horizonHours"), rolling.get("overlapHours")
+        if not horizon_h:  # an old project states snapshots; without them the default, which is in hours
+            horizon_h = rolling["horizonSnapshots"] * step if rolling.get("horizonSnapshots") else BY_KEY["rollingWindowHours"].default
+        if overlap_h is None:
+            overlap_h = rolling["overlapSnapshots"] * step if rolling.get("overlapSnapshots") is not None else BY_KEY["rollingOverlapHours"].default
+        horizon_h, overlap_h = float(horizon_h), float(overlap_h)
         if overlap_h >= horizon_h:
             raise HTTPException(status_code=400, detail="Run setting rollingOverlapHours must be shorter than rollingWindowHours.")
         rolling.setdefault("enabled", False)
@@ -571,39 +577,6 @@ def window_for_model(
     if isinstance(controls.get("scenario"), dict):
         controls["scenario"] = {k: v for k, v in controls["scenario"].items() if k not in window}
     return {**state, CONTROLS_KEY: json.dumps(controls)}
-
-
-def snapshot_labels(model: dict[str, Any]) -> list[str]:
-    rows = model.get("snapshots") if isinstance(model.get("snapshots"), list) else []
-    return [str(r.get("snapshot") or r.get("name") or r.get("datetime") or "") for r in rows if isinstance(r, dict)]
-
-
-def step_hours_of(model: dict[str, Any]) -> float:
-    """Hours one snapshot stands for: the ``generators`` (else ``objective``) weighting of the first snapshot, else the
-    spacing of the first two labels, else 1."""
-    rows = model.get("snapshots") if isinstance(model.get("snapshots"), list) else []
-    if rows and isinstance(rows[0], dict):
-        for col in ("generators", "objective"):
-            try:
-                v = float(rows[0].get(col))
-                if math.isfinite(v) and v > 0:
-                    return v
-            except (TypeError, ValueError):
-                pass
-    labels = snapshot_labels(model)
-    if len(labels) >= 2:
-        try:
-            import pandas as pd
-
-            from backend.run.engine.network.snapshots import parse_snapshot_labels
-
-            t = parse_snapshot_labels(labels[:2])
-            hours = (pd.Timestamp(t[1]) - pd.Timestamp(t[0])).total_seconds() / 3600.0
-            if hours > 0:
-                return hours
-        except (ValueError, TypeError):
-            pass
-    return 1.0
 
 
 # Run-option keys the live scenario carries under the same name (frontend buildRunPayload).

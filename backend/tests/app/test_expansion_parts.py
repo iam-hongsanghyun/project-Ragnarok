@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import subprocess
+import sys
 from typing import Any
 
 import pytest
@@ -9,8 +12,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend.app.expansion import parts
-from backend.app.expansion.total_limits import Totals
 from backend.app.expansion_view import listing, routes
+from backend.market.companies.build_limits import view
+from backend.market.companies.build_limits.total_limits import Totals
 
 GRID = {"N", "S"}
 FREE = {"p_nom": 10.0, "p_nom_extendable": True}
@@ -110,7 +114,7 @@ def test_every_limit_and_carrier_has_a_part_that_shows_it() -> None:
     model["generators"].append({"name": "dam", "bus": "N", "carrier": "hydro", "p_nom": 1.0, "owner": "A"})
     model["RAGNAROK_SimBuildLimits"] += [{"kind": kind, "applies_to": whom, "mw": 1.0} for kind, whom in (("total", "DC"), ("building", "nowhere"), ("total", None), ("total", "hydro"))]
     seen = {p: listing.room_by_part(model, p, 2030) for p in OWN}
-    stated = listing.view.limits(model, 2030)
+    stated = view.limits(model, 2030)
     assert {r["row"] for out in seen.values() for r in out["limits"]} == {r["row"] for r in stated["rows"]}
     assert {c for out in seen.values() for c in out["limitCarriers"]} == set(stated["carriers"])
     assert {r["row"] for out in seen.values() for r in out["growth"]} == set(range(len(model["carriers"])))
@@ -123,6 +127,43 @@ def test_what_is_left_of_a_project_and_a_line() -> None:
     assert {r["project"]: (r["used"], r["left"], r["room"]) for r in out["projects"]} == {"gas new": (20.0, 80.0, 80.0), "pv": (0, 100.0, 100.0)}
     assert [(r["added"], r["left"]) for r in out["lines"]] == [(0.0, 40.0)]
     assert any("max_relative_growth only where max_growth" in n for n in out["notes"])
+
+
+WITHOUT_MARKET = """
+import json, sys
+from importlib.machinery import PathFinder
+
+class NoMarket(PathFinder):
+    @classmethod
+    def find_spec(cls, name, path=None, target=None):
+        return None if name == "backend.market" else super().find_spec(name, path, target)
+
+sys.meta_path[sys.meta_path.index(PathFinder)] = NoMarket
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from backend.app.expansion_view import routes
+
+sheets = json.load(sys.stdin)
+routes.model_store.load_full_model = lambda _session, static_only: sheets
+routes.model_store.get_app_state = lambda _session: {"ragnarok:market:settings": json.dumps({"fromYear": 2030})}
+app = FastAPI()
+app.include_router(routes.router)
+said = TestClient(app).post("/api/expansion/room", json={})
+assert not [m for m in sys.modules if m.startswith("backend.market")]
+print(json.dumps([said.status_code, said.json()]))
+"""
+
+
+def test_the_core_answers_without_the_market() -> None:
+    """As if the folder ``backend/market`` were not there: the assets and growth limits are still there, and what the market would say is empty."""
+    done = subprocess.run([sys.executable, "-c", WITHOUT_MARKET], input=json.dumps(_market()), capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    status, out = json.loads(done.stdout.splitlines()[-1])
+    assert status == 200
+    assert (out["year"], out["projects"], out["lines"], out["limits"], out["limitCarriers"]) == (None, [], [], [], [])
+    whole = listing.room_by_part(_market())
+    assert out["candidates"] == whole["candidates"] != []
+    assert [r["carrier"] for r in out["growth"]] == [r["carrier"] for r in whole["growth"]] and out["parts"] == whole["parts"]
 
 
 def test_the_route_and_the_tool(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -86,6 +86,15 @@ def _series_rows(series: pd.Series | pd.DataFrame, run_of_level: str) -> dict[st
     return out
 
 
+def _evaluates(metric: str, networks: dict[str, pypsa.Network]) -> bool:
+    """Whether the collection gives this metric for every run.
+
+    On a collection with a committable unit PyPSA's ``opex`` looks the unit up without its network, takes the KeyError for
+    a component without data and leaves the whole component out of every run, without a message.
+    """
+    return metric != "opex" or not any(len(comp.committables) for net in networks.values() for comp in net.components if len(comp.static))
+
+
 def collection_statistics(
     bundles: dict[str, dict[str, Any]],
     metrics: list[str] | None = None,
@@ -119,7 +128,7 @@ def collection_statistics(
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # upstream Pandas4Warning noise in grouping.py
         for metric in chosen:
-            if collection is not None:
+            if collection is not None and _evaluates(metric, networks):
                 try:
                     result = getattr(collection.statistics, metric)(groupby=groupby, drop_zero=False, round=_ROUND)
                 except Exception:  # noqa: BLE001 - upstream raises on an all-empty metric; evaluate per network
@@ -130,7 +139,7 @@ def collection_statistics(
                     for run in per_run:
                         per_run[run].setdefault(metric, [])
                     continue
-                mode = "per-network"
+            mode = "per-network"
             for name, net in networks.items():
                 try:
                     single = getattr(net.statistics, metric)(groupby=groupby, drop_zero=False, round=_ROUND)

@@ -467,7 +467,8 @@ $$ \pi_{z,t} = \frac{\lambda_{z,t}}{w_t\,\omega_{y(t)}}, \qquad \pi^{held}_{z,t}
 
 ASCII: `price[z] = lambda[z]/(w*omega);  held price[z] = (lambda[z] + mu[z])/(w*omega)`
 
-$\pi_z$ is the cost of one more MW of requirement in $z$. $\pi^{held}_z$ is what one more MW held there is worth, and what its units are paid, also in the day-ahead settlement. They
+$\pi_z$ is the cost of one more MW of requirement in $z$. $\pi^{held}_z$ is what one more MW held there is worth, and what its units are paid, also in the day-ahead settlement and in the
+company statement (line `reserveIncome`, part of the gross margin). They
 differ only where a region lends everything it holds. A region without a requirement reports $\pi^{held}$. In the limit of enough sharing all prices are equal.
 
 **Not modelled: the lines.** Sharing does not ask for free line capacity between the regions. How a call spreads over a meshed network depends on where the units are and on what failed,
@@ -1752,7 +1753,7 @@ Grid financing, tariffs and refunds are not project finance and are not here.
 **Building.** A decided plant waits until the yearly limits of its carrier and its bus let it begin, first decided first; nobody behind a waiting plant in the same queue goes first. It comes online `lead_years` after it begins. Its loan is made
 at that moment, sized at the expected prices, with every payment to the end; later rates and policies do not change it.
 
-**Greatest total at a place** (`project_finance/total_limits.py`, rows of `RAGNAROK_SimBuildLimits` with `kind` `total`). A row $k$ names a carrier or `all`, a bus, regions or neither, a capacity and years. A plant of project $p$ that comes
+**Greatest total at a place** (`backend/market/companies/build_limits/total_limits.py`, rows of `RAGNAROK_SimBuildLimits` with `kind` `total`). A row $k$ names a carrier or `all`, a bus, regions or neither, a capacity and years. A plant of project $p$ that comes
 online in $Y$ may begin only when its whole capacity fits in every year in which it would stand:
 
 $$C_{k,y} = \sum_{i \in k:\ on_i \le y < off_i} P_i, \qquad R(p, Y) = \min_{k \ni p}\ \min_{y \ge Y,\ y \in k} \left( \bar C_k - C_{k,y} \right), \qquad P_p \le R(p, Y)$$

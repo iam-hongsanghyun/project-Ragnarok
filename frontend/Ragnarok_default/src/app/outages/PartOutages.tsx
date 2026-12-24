@@ -5,7 +5,7 @@
 import React from 'react';
 import { RowsEditor } from './Maintenance';
 import { getOutages, setOutages, setPartSchedule, type Cell, type OutageAsset, type OutagePart, type PartKey } from './api';
-import 'structure/stages/chain/chain.css';
+import './outages.css';
 
 export interface PartOutagesProps {
   /** Push the browser's working model to the session (the server reads the session). */

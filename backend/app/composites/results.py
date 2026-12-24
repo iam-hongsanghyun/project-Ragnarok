@@ -171,7 +171,7 @@ def plant_results(bundle: dict[str, Any], *, plant_id: str | None = None, period
     """Results of every plant of a stored run (or one), grouped by the ``plant`` id.
 
     Args:
-        bundle: ``run_store.get_run(name)`` (model, result with outputs, options, scenario).
+        bundle: ``open_run(name)`` (model, result with outputs, options, scenario).
         plant_id: only this plant.
         period: investment period of a pathway run (series sliced to it).
         include_series: per-hour series (H2 share, flows) for co-firing plants.

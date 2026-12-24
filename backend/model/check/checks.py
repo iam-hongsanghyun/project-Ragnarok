@@ -85,18 +85,20 @@ def back_brief(model: dict[str, Any]) -> dict[str, Any]:
     generators = _rows(model, "generators")
 
     loads_ts = _rows(model, "loads-p_set")
-    load_names = [str(r.get("name", "")) for r in _rows(model, "loads")]
-    peak = 0.0
-    energy = 0.0
+    in_series = {column for row in loads_ts for column in row}
+    load_names = [n for r in _rows(model, "loads") if (n := str(r.get("name", ""))) in in_series]
+    # A load without a column has its one p_set in every snapshot.
+    static = sum(v for r in _rows(model, "loads") if str(r.get("name", "")) not in in_series and (v := _num(r.get("p_set"))) is not None)
+    hours = {
+        _norm_snapshot(str(r.get("snapshot", ""))): next((w for c in ("generators", "objective") if (w := _num(r.get(c))) is not None), 1.0)
+        for r in _rows(model, "snapshots")
+    }
+    peak = static
+    energy = static * sum(hours[s] for s in snaps)
     for row in loads_ts:
         total = sum(v for v in (_num(row.get(n)) for n in load_names) if v is not None)
-        peak = max(peak, total)
-        energy += total
-    if not loads_ts:
-        # Static p_set only: every snapshot carries the same value.
-        static = sum(v for v in (_num(r.get("p_set")) for r in _rows(model, "loads")) if v is not None)
-        peak = static
-        energy = static * len(snaps)
+        peak = max(peak, total + static)
+        energy += total * hours.get(_norm_snapshot(str(row.get("snapshot", ""))), 1.0)
 
     return {
         "counts": {

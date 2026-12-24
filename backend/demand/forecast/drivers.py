@@ -84,6 +84,7 @@ def driver_demand_forecast(
     heat_added_gwh: float = 0.0,
     ev_added_gwh: float = 0.0,
     snapshot_weight: float = 1.0,
+    electric: list[str] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Forecast a demand sheet to ``to_year`` from drivers.
 
@@ -95,6 +96,7 @@ def driver_demand_forecast(
         heat_added_gwh / ev_added_gwh: ANNUAL electrified heat / EV charging
             energy added by the target year (GWh/yr), window-scaled.
         snapshot_weight: Hours represented per row (aligns annual → window).
+        electric: Columns that take the heat and EV energy; ``None`` = all.
 
     Returns:
         ``(new_rows, meta)`` — snapshots re-dated to the target year, values
@@ -108,15 +110,16 @@ def driver_demand_forecast(
 
     # Per-column share of base energy — bigger loads absorb more electrification.
     cols = [c for c in rows[0].keys() if c != index_col]
+    taking = [c for c in cols if electric is None or c in electric]
     col_sums = {c: 0.0 for c in cols}
     for r in rows:
-        for c in cols:
+        for c in taking:
             try:
                 col_sums[c] += float(r.get(c) or 0.0)
             except (TypeError, ValueError):
                 pass
     total = sum(col_sums.values())
-    shares = {c: (col_sums[c] / total if total > 0 else 1.0 / max(1, len(cols))) for c in cols}
+    shares = {c: (col_sums[c] / total if total > 0 else float(c in taking) / max(1, len(taking))) for c in cols}
 
     # Window-scaled added energy + unit-sum shapes over the actual snapshots.
     window_hours = len(rows) * max(snapshot_weight, 1e-9)

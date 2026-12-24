@@ -16,7 +16,7 @@ Algorithm:
     b, e: MW of project p or line l decided in year v; z: whether plant g still stands (0/1; a plant closes as a whole); q, f, u: output, flow, load not served (MW);
     lead l: years from decision to operation; A: yearly cost (currency/MW/yr); F: avoidable fixed cost (currency/MW/yr); P, S: MW that stand anyway; Bmax: MW left of the
     project; M: MW that may still begin in v; Pi: MW of the stated plan not yet built; Cmax: greatest total of limit k (MW) and C: MW it counts already
-    (:mod:`backend.app.expansion.total_limits`); nu, notice: years a closing is told ahead, so a plant takes the place of one whose closing is known when it is decided; a: available share; c: running cost with the carbon price of the policy
+    (:mod:`backend.market.companies.build_limits.total_limits`); nu, notice: years a closing is told ahead, so a plant takes the place of one whose closing is known when it is decided; a: available share; c: running cost with the carbon price of the policy
     (currency/MWh); V: value of load not served (currency/MWh); w: hours a row stands for (h); beta: worth of a year, (1 + r)^-(y - first) over the whole period and 1 for one year.
 """
 
@@ -36,10 +36,13 @@ from backend.app.discounting import discount_factors
 from backend.app.utils.shedding import SUFFIX
 
 from backend.app.exchange import ExchangeError, Tables, is_blank
-from backend.app.expansion.building import counts, waiting_in_order
-from backend.app.expansion.lines import is_expansion, line_of
-from backend.market.companies.project_finance.inputs import LINES, PROJECTS, Cells, rows_of
-from backend.app.expansion.total_limits import Held, Totals
+from backend.app.exchange.lookups import Cells, rows_of
+from backend.app.retirement.age import closed_in
+from backend.app.retirement.closings import AGE, RULE_COLUMN
+from backend.market.companies.build_limits.building import counts, waiting_in_order
+from backend.market.companies.build_limits.lines import is_expansion, line_of
+from backend.market.companies.project_finance.inputs import LINES, PROJECTS
+from backend.market.companies.build_limits.total_limits import Held, Totals
 from .assets import PLANTS, Fleet, fleet
 from .costs import Cost, avoidable, line_cost, lines, project_costs
 from .inputs import PLAN, SETTINGS, Settings, settings_of
@@ -99,13 +102,15 @@ class _Open:
     line_price: dict[tuple[str, int], float]  # (line, year of the decision) -> currency/MW/yr
 
 
-def _retirable(tables: Tables, settings: Settings, f: Fleet, n: Any, task_is_lines: bool) -> tuple[dict[str, tuple[str, float, float]], int]:
-    """Plants that may close. One that was built from a project does not close before its life ends, and a link between two places is no plant."""
+def _retirable(tables: Tables, settings: Settings, f: Fleet, n: Any, task_is_lines: bool, last: int) -> tuple[dict[str, tuple[str, float, float]], int]:
+    """Plants that may close. One that was built from a project does not close before its life ends, one whose life ends in the years looked at closes then, and
+    a link between two places is no plant."""
     if task_is_lines or settings.word("retirement") == "none":
         return {}, 0
     notice, out, grid = settings.whole("retire_years", 0, "retirement is whole"), {}, electric(n)
     for a in f.rows:
-        if a["status"] != "running" or not is_blank(a.get("project")) or not is_blank(a.get("retire_year")) or a["component"] not in PLANTS or float(a["mw"]) <= 0:
+        set_to_close = not is_blank(a.get("retire_year")) and (a.get(RULE_COLUMN) != AGE or closed_in(a["retire_year"], last))
+        if a["status"] != "running" or not is_blank(a.get("project")) or set_to_close or a["component"] not in PLANTS or float(a["mw"]) <= 0:
             continue
         if a["component"] == "links" and n.links.at[str(a["asset"]), "bus0"] in grid:
             continue
@@ -170,7 +175,7 @@ class _Model:
         # What is decided for a year is decided on what is known when deciding; the whole-period way knows all that will ever be known.
         see = (lambda y: y) if len(years) > 1 or task.all_fixed else (lambda y: task.first)
         self.parts = [build_year(task.tables, o.settings, o.fleet, years, y, see(y), task.policy, known, task.every_hour) for y in years]
-        o.retirable, o.notice = _retirable(task.tables, o.settings, o.fleet, self.parts[0].n, task.only_lines)
+        o.retirable, o.notice = _retirable(task.tables, o.settings, o.fleet, self.parts[0].n, task.only_lines, years[-1])
         self.of = np.concatenate([np.full(len(p.at), i) for i, p in enumerate(self.parts)])  # solved row -> number of its year
         self.weight = np.concatenate([p.hours.weight for p in self.parts])
         self.beta = discount_factors(task.discount_rate, [y - years[0] for y in years])

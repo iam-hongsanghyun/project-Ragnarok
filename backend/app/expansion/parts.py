@@ -1,7 +1,8 @@
 """The parts of the program that have assets which can be expanded, and which of them owns a row.
 
-The calculation stands once, in this folder. Generation, renewables, storage and the network each register here from their ``expansion/hooks.py``: the sheets
+The rules stand once, in this folder. Generation, renewables, storage and the network each register here from their ``expansion/hooks.py``: the sheets
 they read with the column of the size, which rows are theirs, and what a MW of an asset is on the electric buses. A row belongs to one part.
+The market simulation registers its projects and limits here too (:class:`MarketRoom`). This folder imports no part.
 """
 from __future__ import annotations
 
@@ -9,8 +10,9 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from backend.app.exchange import Tables
+from backend.app.exchange.lookups import name_of
 from backend.app.hook_registry import module_hooks
-from backend.policy.support.policy_reach import name_of
 
 
 @dataclass(frozen=True)
@@ -70,3 +72,39 @@ def between_electric(row: Mapping[str, Any], grid: Collection[str]) -> bool:
 def makes_electricity(row: Mapping[str, Any], grid: Collection[str]) -> bool:
     """Whether a link gives power to an electric bus from one that is not."""
     return name_of(row.get("bus1")) in grid and name_of(row.get("bus0")) not in grid
+
+
+# ── what the market simulation gives ─────────────────────────────────────────
+
+@dataclass(frozen=True)
+class MarketRoom:
+    """What the market simulation says about the room of the parts, read from its own tables.
+
+    Attributes:
+        first_year: ``app state -> year | None``: the first year of the stored run settings.
+        projects: ``(sheets, year, electric buses) -> (projects, lines that may be widened, notes)``, each row with its ``part``.
+        carriers: ``(sheets, electric buses) -> [(carrier, part)]`` of the projects.
+        limits: ``(sheets, year) -> {rows, notes, carriers, ...}``: the limits on new capacity and the carriers a new one can name.
+    """
+
+    first_year: Callable[[dict[str, Any]], int | None]
+    projects: Callable[[Tables, int | None, Collection[str]], tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]]
+    carriers: Callable[[Tables, Collection[str]], list[tuple[str, str]]]
+    limits: Callable[[Tables, int | None], dict[str, Any]]
+
+
+#: Without the market simulation: no first year, no project and no limit.
+NO_MARKET = MarketRoom(lambda _state: None, lambda _sheets, _year, _grid: ([], [], []), lambda _sheets, _grid: [], lambda _sheets, _year: {"rows": [], "notes": [], "carriers": []})
+_market = NO_MARKET
+
+
+def register_market(room: MarketRoom) -> None:
+    """The market simulation, from ``backend/market/companies/build_limits/hooks.py``."""
+    global _market
+    _market = room
+
+
+def market() -> MarketRoom:
+    """What the market simulation registered; :data:`NO_MARKET` where it is absent."""
+    module_hooks.load_modules()
+    return _market

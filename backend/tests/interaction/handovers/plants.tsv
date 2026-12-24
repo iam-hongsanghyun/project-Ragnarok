@@ -1,0 +1,102 @@
+id	writer	reader	what	where	arrives	adds_up	doors	edges
+plants-01	generation/plants	run/engine	links.p_nom, generators.p_nom (MW of output / efficiency)	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-02	generation/plants	run/engine	links.p_nom_extendable (the solver sizes the plant)	backend/run/engine/network/__init__.py:211	yes	no: one value, nothing to add up	yes	no: a word or a mark, not a quantity
+plants-03	generation/plants	run/engine	links.efficiency	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-04	generation/plants	run/engine	links.marginal_cost (variable O&M x efficiency)	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-05	generation/plants	run/engine	generators.marginal_cost of the gas and H2 suppliers	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-06	generation/plants	run/engine	generators.marginal_cost of a fixed blend	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-07	generation/plants	run/engine	links.overnight_cost	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-08	generation/plants	run/engine	links.fom_cost	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-09	generation/plants	run/engine	links.lifetime (technology parameter)	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-10	generation/plants	run/engine	links.discount_rate	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-11	generation/plants	run/engine	links.p_nom_max	backend/run/engine/network/__init__.py:211	yes	no: one value, nothing to add up	yes	yes
+plants-12	generation/plants	run/engine	carriers.co2_emissions of a fixed blend	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-13	generation/plants	run/engine	links.bus1 (the electricity bus)	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-14	generation/plants	run/engine	links.committable	backend/run/engine/network/__init__.py:211	yes	no: one value, nothing to add up	yes	no: a word or a mark, not a quantity
+plants-15	generation/plants	run/engine	links.p_min_pu (minimum load)	backend/run/engine/network/__init__.py:211	yes	no: one value, nothing to add up	yes	yes
+plants-16	generation/plants	run/engine	links.start_up_cost	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-17	generation/plants	run/engine	links.shut_down_cost	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-18	generation/plants	run/engine	generators.stand_by_cost (part load of a fixed blend)	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-19	generation/plants	run/engine	links-efficiency-pw (part load of a turbine)	backend/run/engine/network/__init__.py:217	yes	yes	yes	yes
+plants-20	generation/plants	run/engine	RAGNAROK_TimeUnits.value: min_up_time, min_down_time	backend/run/engine/network/time_units.py:103	yes	no: one value, nothing to add up	yes	yes
+plants-21	generation/plants	run/engine	RAGNAROK_TimeUnits.value: ramp_limit_up, ramp_limit_down	backend/run/engine/network/time_units.py:103	yes	no: one value, nothing to add up	yes	yes
+plants-22	generation/plants	run/engine	RAGNAROK_TimeUnits.value: ramp_limit_start_up, ramp_limit_shut_down	backend/run/engine/network/time_units.py:103	yes	no: one value, nothing to add up	yes	yes
+plants-23	generation/plants	run/engine	generators.p_set (constant inflow of a dam)	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-24	generation/plants	run/engine	generators-p_set (inflow series of a dam)	backend/run/engine/network/__init__.py:232	yes	yes	yes	yes
+plants-25	generation/plants	run/engine	stores.e_nom (reservoir)	backend/run/engine/network/__init__.py:211	yes	no: one value, nothing to add up	yes	yes
+plants-26	generation/plants	run/engine	stores.e_initial (volume at the start)	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-27	generation/plants	run/engine	stores.e_cyclic (end level = start level)	backend/run/engine/network/__init__.py:211	yes	no: one value, nothing to add up	yes	no: a word or a mark, not a quantity
+plants-28	generation/plants	run/engine	links.delay (travel time)	backend/run/engine/network/__init__.py:211	yes	no: one value, nothing to add up	yes	yes
+plants-29	generation/plants	run/engine	links.p_nom of the spillway (spill limit)	backend/run/engine/network/__init__.py:211	yes	no: one value, nothing to add up	yes	yes
+plants-30	generation/plants	run/engine	links.p_nom of the river (maximum release)	backend/run/engine/network/__init__.py:211	yes	no: one value, nothing to add up	yes	yes
+plants-31	generation/plants	run/engine	links.p_min_pu of the river (minimum release)	backend/run/engine/network/__init__.py:211	yes	no: one value, nothing to add up	yes	yes
+plants-32	generation/plants	run/engine	links.efficiency2 (used water goes on)	backend/run/engine/network/__init__.py:211	yes	yes	yes	no: a constant of the builder
+plants-33	generation/plants	run/engine	generators.sign (water leaves the system)	backend/run/engine/network/__init__.py:211	yes	yes	yes	no: a constant of the builder
+plants-34	generation/plants	generation/plants	RAGNAROK_PLANTS.json: blend.minShare	backend/generation/plants/cofiring.py:138	yes	yes	yes	yes
+plants-35	generation/plants	generation/plants	RAGNAROK_PLANTS.json: blend.maxShare	backend/generation/plants/cofiring.py:138	yes	yes	yes	yes
+plants-36	generation/plants	generation/plants	RAGNAROK_PLANTS.json: blend.scope	backend/generation/plants/cofiring.py:138	yes	no: one value, nothing to add up	yes	no: a word or a mark, not a quantity
+plants-37	generation/plants	generation/plants	RAGNAROK_PLANTS.json: hydro.dams.releaseBeforeM3s, read by the solve	backend/generation/plants/hydro_solve.py:56	yes	no: one value, nothing to add up	yes	yes
+plants-38	generation/plants	generation/plants	RAGNAROK_PLANTS.json: hydro.dams.endVolumeM3	backend/generation/plants/hydro_solve.py:60	yes	yes	yes	yes
+plants-39	generation/plants	generation/plants	RAGNAROK_PLANTS.json: configurations, read by the solve	backend/generation/plants/configurations_solve.py:98	yes	yes	yes	yes
+plants-40	generation/plants	generation/plants	RAGNAROK_StartCosts.value, read by the solve	backend/generation/plants/hooks.py:50	yes	yes	yes	yes
+plants-41	generation/plants	app/composites	RAGNAROK_PLANTS.json: efficiency (MW of output in the results)	backend/app/composites/results.py:142	yes	no: one value, nothing to add up	no: a stored run is not opened from a project file	no: the edges are those of links.efficiency
+plants-42	generation/plants	generation/plants	RAGNAROK_PLANTS.json: blend.energyShare (fuel of a fixed blend)	backend/generation/plants/results.py:192	yes	yes	no: a stored run is not opened from a project file	yes
+plants-43	generation/plants	generation/plants	RAGNAROK_PLANTS.json: blend.gasCo2 (CO2 of a fixed blend)	backend/generation/plants/results.py:77	yes	yes	no: a stored run is not opened from a project file	no: the edges are those of the carrier
+plants-44	generation/plants	generation/plants	RAGNAROK_PLANTS.json: gasBus, h2Bus (whose price the fuel has)	backend/generation/plants/results.py:203	yes	yes	no: a stored run is not opened from a project file	no: a word or a mark, not a quantity
+plants-45	generation/plants	generation/plants	RAGNAROK_PLANTS.json: feeders (gas and H2 burnt)	backend/generation/plants/results.py:188	yes	yes	no: a stored run is not opened from a project file	no: a word or a mark, not a quantity
+plants-46	generation/plants	generation/plants	RAGNAROK_PLANTS.json: hydro.dams.releaseBeforeM3s, travelTimeH, read by the results	backend/generation/plants/results.py:128	yes	yes	no: a stored run is not opened from a project file	no: the edges are those of the solve
+plants-47	generation/plants	generation/plants	RAGNAROK_StartCosts.value, read by the results	backend/generation/plants/results.py:55	yes	yes	no: a stored run is not opened from a project file	no: the edges are those of the solve
+plants-48	generation/plants	generation/plants	RAGNAROK_PLANTS.json: configurations, read by the results	backend/generation/plants/configurations_results.py:50	yes	yes	no: a stored run is not opened from a project file	no: the edges are those of the solve
+plants-49	generation/plants	app/composites	links.start_up_cost (total cost of a plant)	backend/app/composites/results.py:166	yes	yes	no: a stored run is not opened from a project file	no: the edges are those of the run
+plants-50	model (the user)	generation/plants	carriers.co2_emissions of gas	backend/generation/plants/results.py:78	yes	yes	no: a stored run is not opened from a project file	yes
+plants-51	app/composites	generation/plants	buses.carrier, generators.bus: the gas bus and supplier that are there	backend/generation/plants/thermal.py:276	yes	yes	yes	no: a word or a mark, not a quantity
+plants-52	model (the user)	generation/plants	snapshots.generators, snapshots.stores (bound of a spill without a limit)	backend/generation/plants/hydro.py:348	yes	yes	yes	no: a snapshot has a length
+plants-53	generation/plants	generation/plants	generators-p_set, read back by an edit	backend/generation/plants/hydro.py:286	yes	no: one value, nothing to add up	yes	yes
+plants-54	app/project_settings	mcp/tools	run setting discountRate	backend/mcp/tools/app/composites.py:50	yes	no: one value, nothing to add up	no: the route takes the rate as part of the entry	yes
+plants-55	run/engine	app/composites	series links-p1, generators-p (generation)	backend/app/composites/results.py:149	yes	yes	no: a stored run is not opened from a project file	no: the value is solved, not entered
+plants-56	run/engine	app/composites	runMeta.modeledHours (length of a snapshot)	backend/app/composites/stored_run.py:54	yes	yes	no: a stored run is not opened from a project file	no: a snapshot has a length
+plants-57	run/engine	app/composites	series buses-marginal_price of the electricity bus (revenue)	backend/app/composites/results.py:144	yes	yes	no: a stored run is not opened from a project file	no: the value is solved, not entered
+plants-58	run/engine	app/composites	static p_nom_opt (capacity)	backend/app/composites/stored_run.py:104	yes	no: one value, nothing to add up	no: a stored run is not opened from a project file	no: the value is solved, not entered
+plants-59	run/engine	app/composites	capital_cost of the network (capital charge)	backend/app/composites/stored_run.py:82	yes	yes	no: a stored run is not opened from a project file	no: the value is solved, not entered
+plants-60	run/engine	app/composites	fom_cost of the network (fixed O&M)	backend/app/composites/stored_run.py:90	yes	yes	no: a stored run is not opened from a project file	no: the value is solved, not entered
+plants-61	run/engine	generation/plants	series links-p0 (fuel)	backend/generation/plants/results.py:195	yes	yes	no: a stored run is not opened from a project file	no: the value is solved, not entered
+plants-62	run/engine	generation/plants	series buses-marginal_price of the fuel bus (fuel cost)	backend/generation/plants/results.py:88	yes	yes	no: a stored run is not opened from a project file	no: the value is solved, not entered
+plants-63	run/engine	generation/plants	series links-start_up (starts)	backend/generation/plants/results.py:38	yes	no: one value, nothing to add up	no: a stored run is not opened from a project file	no: the value is solved, not entered
+plants-64	run/engine	generation/plants	series links-p0, links-p1, generators-p, stores-e, stores-p of a cascade	backend/generation/plants/results.py:104	yes	yes	no: a stored run is not opened from a project file	no: the value is solved, not entered
+plants-65	run/engine	app/composites	series generators-status (cost of standing by)	backend/app/composites/results.py:73	yes	yes	no: a stored run is not opened from a project file	no: the value is solved, not entered
+plants-66	run/engine	storage/plants	series storage_units-p_store, storage_units-p_dispatch	backend/storage/plants/results.py:14	yes	yes	no: a stored run is not opened from a project file	no: the value is solved, not entered
+plants-67	storage/plants	storage/plants	storage_units.max_hours (stored energy when full)	backend/storage/plants/results.py:15	yes	no: one value, nothing to add up	no: a stored run is not opened from a project file	no: the edges are those of the solve
+plants-68	storage/plants	run/engine	storage_units.p_nom	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-69	storage/plants	run/engine	storage_units.p_nom_extendable (the solver sizes the plant)	backend/run/engine/network/__init__.py:211	yes	no: one value, nothing to add up	yes	no: a word or a mark, not a quantity
+plants-70	storage/plants	run/engine	storage_units.max_hours	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-71	storage/plants	run/engine	storage_units.efficiency_store	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-72	storage/plants	run/engine	storage_units.efficiency_dispatch	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-73	storage/plants	run/engine	storage_units.p_min_pu (pump)	backend/run/engine/network/__init__.py:211	yes	no: one value, nothing to add up	yes	yes
+plants-74	storage/plants	run/engine	storage_units.marginal_cost	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-75	storage/plants	run/engine	storage_units.overnight_cost	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-76	storage/plants	run/engine	storage_units.fom_cost	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-77	storage/plants	run/engine	storage_units.discount_rate	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-78	storage/plants	run/engine	storage_units.p_nom_max	backend/run/engine/network/__init__.py:211	yes	no: one value, nothing to add up	yes	yes
+plants-79	storage/plants	run/engine	storage_units.cyclic_state_of_charge	backend/run/engine/network/__init__.py:211	yes	no: one value, nothing to add up	yes	no: a word or a mark, not a quantity
+plants-80	storage/plants	run/engine	storage_units.state_of_charge_initial	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-81	storage/plants	run/engine	storage_units.standing_loss	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-82	app/composites	run/engine	lifetime of every row of a plant (entered)	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-83	app/composites	run/engine	build_year of every row of a plant	backend/run/engine/network/__init__.py:211	yes	yes	yes	yes
+plants-84	app/composites	run/engine	plant (owner of a row, kept in a PyPSA file)	backend/run/engine/network/__init__.py:133	yes	no: one value, nothing to add up	no: the PyPSA file is one route	no: a word or a mark, not a quantity
+plants-85	app/composites	model/check	RAGNAROK_PLANTS.json: components.role (a fuel supplier may grow for free)	backend/model/check/checks.py:225	yes	no: one value, nothing to add up	yes	no: a word or a mark, not a quantity
+plants-86	app/composites	app/composites	plant (which rows leave with a plant)	backend/app/composites/registry.py:245	yes	no: one value, nothing to add up	yes	no: a word or a mark, not a quantity
+plants-87	app/composites	app/composites	buses, carriers kept for another plant	backend/app/composites/registry.py:281	yes	no: one value, nothing to add up	yes	no: a word or a mark, not a quantity
+plants-88	generation/plants	app/composites	carriers.co2_emissions filled in by a plant	backend/app/composites/registry.py:125	yes	no: one value, nothing to add up	no: the state after a removal is one session	yes
+plants-89	generation/plants	app/composites	RAGNAROK_TimeUnits.component, name (leave with the plant)	backend/app/composites/registry.py:267	yes	no: one value, nothing to add up	yes	no: a word or a mark, not a quantity
+plants-90	generation/plants	app/composites	RAGNAROK_PLANTS.json: hydro.dams.inflow (its series leaves with the plant)	backend/app/composites/registry.py:280	yes	no: one value, nothing to add up	yes	no: a word or a mark, not a quantity
+plants-91	app/composites	app/composites	RAGNAROK_PLANTS.json: spec, read by an edit	backend/app/composites/catalog.py:143	yes	no: one value, nothing to add up	yes	yes
+plants-92	app/composites	app/composites	RAGNAROK_Composites cells, read by a sync	backend/app/composites/catalog.py:213	yes	no: one value, nothing to add up	yes	yes
+plants-93	app/composites	app/composites	RAGNAROK_PLANTS.json: spec, read by a copy onto another bus	backend/app/composites/catalog.py:392	yes	no: one value, nothing to add up	yes	no: a word or a mark, not a quantity
+plants-94	app/composites	app/composites	RAGNAROK_CompositeTemplates.spec	backend/app/composites/catalog.py:397	yes	no: one value, nothing to add up	yes	no: a word or a mark, not a quantity
+plants-95	app/composites	app/composites	RAGNAROK_PLANTS.json: type (the part a plant belongs to)	backend/app/composites/results.py:196	yes	yes	yes	no: a word or a mark, not a quantity
+plants-96	generation/plants	app/composites	RAGNAROK_PLANTS.json: what is lost on a detach	backend/app/composites/catalog.py:318	yes	no: one value, nothing to add up	no: the route only; the tool is the next row	no: a word or a mark, not a quantity
+plants-97	app/composites	mcp/tools	answer of a detach: warnings	backend/mcp/tools/app/composites.py:169	yes	no: one value, nothing to add up	no: the tool is the reader	no: a word or a mark, not a quantity
+plants-98	model/build	app/composites	the entry of a CCGT / OCGT conversion	backend/app/composites/catalog.py:77	yes	no: one value, nothing to add up	yes	yes
+plants-99	model/build	run/engine	links.p_nom, links.overnight_cost of a fuel cell	backend/run/engine/network/__init__.py:211	yes	no: one value, nothing to add up	yes	yes
+plants-100	app/composites	generation/plants	technologies.json: value of a blank turbine field	backend/generation/plants/thermal.py:214	yes	no: one value, nothing to add up	no: a file of the app, not of the project	no: blank is the case
+plants-101	app/composites	storage/plants	technologies.json: value of a blank battery field	backend/storage/plants/bess.py:24	yes	no: one value, nothing to add up	no: a file of the app, not of the project	no: blank is the case

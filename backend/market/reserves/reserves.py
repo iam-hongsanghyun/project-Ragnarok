@@ -1101,7 +1101,7 @@ def _by_region(n: pypsa.Network, cfg: dict[str, Any], found: regions.Plan, solve
     def merged(key: str, name: str, *amounts: str) -> list[dict[str, Any]]:
         out: dict[tuple[str, ...], dict[str, Any]] = {}
         for row in (row for b in blocks for row in b[key]):
-            have = out.setdefault((row[name], str(row.get("carrier", ""))), {**row, **dict.fromkeys(amounts, 0.0)})
+            have = out.setdefault((row[name], str(row.get("carrier", "")), str(row.get("component"))), {**row, **dict.fromkeys(amounts, 0.0)})
             for a in amounts:
                 have[a] += row[a]
         return sorted(out.values(), key=lambda row: row[amounts[0]], reverse=True)
@@ -1316,6 +1316,7 @@ def _extract(
                 revenue = float((provided[g].to_numpy() * np.nan_to_num(paid_values) * weights.to_numpy()).sum())
             by_generator.append(
                 {
+                    "component": "generators",
                     "name": g,
                     "carrier": str(carriers.get(g, "")),
                     "meanReserveMw": mean_r,
@@ -1332,6 +1333,7 @@ def _extract(
                 revenue = float((provided_storage[s_name].to_numpy() * np.nan_to_num(paid_values) * weights.to_numpy()).sum())
             by_generator.append(
                 {
+                    "component": "storage_units",
                     "name": s_name,
                     "carrier": str(storage_carriers.get(s_name, "")),
                     "meanReserveMw": mean_r,
@@ -1340,7 +1342,7 @@ def _extract(
             )
         weights = n.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0).to_numpy()
         by_generator += [
-            {"name": str(name), "carrier": label_of[name], "meanReserveMw": float(flex[name].mean()),
+            {"component": "links" if name in plants else None, "name": str(name), "carrier": label_of[name], "meanReserveMw": float(flex[name].mean()),
              "meanReservePriceRevenue": 0.0 if paid_values is None else float((flex[name].to_numpy() * np.nan_to_num(paid_values) * weights).sum())}
             for name in flex.columns if float(flex[name].mean()) > 0.0
         ]

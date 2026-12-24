@@ -20,7 +20,7 @@ from pypsa.clustering.spatial import DEFAULT_BUS_STRATEGIES as _DEFAULT_BUS_STRA
 from pypsa.clustering.spatial import DEFAULT_LINE_STRATEGIES as _DEFAULT_LINE_STRATEGIES
 
 from backend.run.engine.network import build_components
-from backend.run.engine.network.serialize import network_to_model, preserved_config_sheets
+from backend.run.engine.network.serialize import carry_own_columns, network_to_model, preserved_config_sheets
 from .extras import (
     _NUMERIC_STRATEGIES,
     _ONEPORT_ATTRS,
@@ -362,6 +362,13 @@ def cluster_model(
         reduced.setdefault(sheet, rows)
     _restore_shapes(reduced, model, busmap)
     _restore_workbook_only_columns(reduced, model)
+    merged: dict[str, dict[str, list[str]]] = {"buses": {}, "lines": {}}
+    for sheet, joined in (("buses", busmap), ("lines", linemap)):
+        for old, new in joined.items() if joined is not None else ():
+            merged[sheet].setdefault(str(new), []).append(str(old))
+    # Units joined by carrier are new units: nothing says what their owner or outage rate is. A joined link has a new name already.
+    merged |= {network.components[component].list_name: {} for component in oneport_agg}
+    carry_own_columns(reduced, model, merged)
 
     return {
         "model": reduced,

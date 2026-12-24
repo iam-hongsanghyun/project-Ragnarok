@@ -105,3 +105,10 @@ test('buildScenarioPreset clones configs (no shared references)', () => {
   expect(preset.stochasticConfig.scenarios[0]).not.toBe(input.stochasticConfig.scenarios[0]);
   expect(preset.securityConstrainedConfig).not.toBe(input.securityConstrainedConfig);
 });
+
+test('a scenario without a stated window runs the whole model', () => {
+  const snapshots = Array.from({ length: 30 }, (_, i) => ({ snapshot: `t${i}` }));
+  const rows = [{ id: 'taxed', label: 'Taxed', json: JSON.stringify({ carbonPrice: 20, snapshotStart: null, snapshotEnd: null }) }];
+  const [taxed] = readScenarioCatalogFromModel({ snapshots, [SCENARIO_SHEET]: rows } as unknown as WorkbookModel).scenarios;
+  expect([taxed.snapshotStart, taxed.snapshotEnd]).toEqual([0, 30]);
+});
