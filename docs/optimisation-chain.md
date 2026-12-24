@@ -1052,7 +1052,7 @@ state is at its starting value.
 
 | | |
 |---|---|
-| Files | `backend/structure/stages/chain/paths.py` (the rule), `backend/structure/stages/chain/handoff.py` (a plan from a solved network), `backend/structure/stages/chain/hooks.py` (storage plans, run notes), `policy/limits/period_budgets.py` (a budget with a plan follows it), `app/modules/constraints/hooks.py` (plain energy caps become budgets) |
+| Files | `backend/structure/stages/chain/paths.py` (the rule), `backend/structure/stages/chain/handoff.py` (a plan from a solved network), `backend/structure/stages/chain/hooks.py` (storage plans, run notes), `policy/limits/period_budgets.py` (a budget with a plan follows it), `policy/limits/hooks.py` (plain energy caps become budgets) |
 | Work | Sheet `RAGNAROK_ChainPaths`: `kind`, `name`, `time`, `value`, `unit`, `price`, and optional `method` and `band`, which are one per name. Linear in between. `stages.py` moves to step a2, where the first stage is needed |
 | Tests | `test_chain_paths.py`: models A and B exact for all three methods, a price where `price` drifts and `target` holds, a straight path gives today's result, model S on its own full-solve plan |
 | MCP | The sheet through `edit_sheet`; its columns in `describe_project_file` (`docs/project-file.md` §8) |
@@ -1063,7 +1063,7 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 
 | | |
 |---|---|
-| Files | `backend/structure/stages/chain/stages.py`, `backend/structure/stages/chain/handoff.py`, `app/modules/constraints/hooks.py` (an MT run knows its limits by the names a rolling run uses), `structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/structure/stages/chain/` |
+| Files | `backend/structure/stages/chain/stages.py`, `backend/structure/stages/chain/handoff.py`, `policy/limits/hooks.py` (an MT run knows its limits by the names a rolling run uses), `structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/structure/stages/chain/` |
 | Work | An ordinary run with `options.chainStage`: coarse blocks (`stepHours`), commitment off or relaxed, capacities fixed. It stores its plans; *Apply* writes them to `RAGNAROK_ChainPaths` |
 | Points | One per day. A plan that turns in the middle of a day is therefore rounded off |
 | Ramps | $\rho' = \min(1, k\rho)$ for blocks $k$ times as long. ASCII: `ramp = min(1, k*ramp)`. Looser than the truth, so no possible plan is lost |

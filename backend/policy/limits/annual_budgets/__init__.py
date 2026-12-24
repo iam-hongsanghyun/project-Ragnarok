@@ -39,10 +39,10 @@ import pypsa
 
 from backend.run.engine.rolling import add_limit, share_of
 from backend.app.utils.weightings import spacing_mismatch
+from backend.policy.limits.shares import annual_to_run
 
 SHEET = "RAGNAROK_AnnualBudgets"
 META_KEY = "ragnarok_annual_budgets"
-HOURS_PER_YEAR = 8760.0
 
 #: sheet -> (PyPSA frame, columns that can carry an annual budget)
 TARGETS: dict[str, tuple[str, tuple[str, ...]]] = {
@@ -122,7 +122,7 @@ def horizon_value(network: pypsa.Network, annual: float, *, years_weighted: bool
         if years_weighted:
             y = network.investment_period_weightings["years"].reindex(level).fillna(1.0).to_numpy()
             w = w * y
-    years = float(w.sum()) / HOURS_PER_YEAR
+    years = annual_to_run(1.0, float(w.sum()))
     return annual * years, years
 
 
