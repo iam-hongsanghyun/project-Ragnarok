@@ -17,9 +17,10 @@ from backend.structure.stages.chain import paths, water_cuts
 from backend.app.outages import parts as outage_parts
 from backend.run.engine.rolling import operating_cost_range
 
-from . import (  # noqa: F401 - register the hooks of the LT and MT runs and of the chain in one run
+from . import (  # noqa: F401 - register the hooks of the LT and MT runs and of the chain in one run, and the operations on the log
     adequacy_loop,
     mt_update,
+    on_log,
     pathway,
     reserve_share,
     runner,

@@ -68,10 +68,15 @@ def fix(model: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
             {**r, attr: chosen.pop((sheet, str(r.get("name")))), f"{attr}_extendable": False} if (sheet, str(r.get("name"))) in chosen else r
             for r in model.get(sheet) or []
         ]
-    if chosen:
-        missing = [f"{s} {name}" for s, name in chosen]
-        raise HTTPException(status_code=400, detail=f"Capacities: the model has no {', '.join(missing[:4])}{' ...' if len(missing) > 4 else ''}.")
+    refuse_missing(list(chosen))
     return out
+
+
+def refuse_missing(gone: list[tuple[str, str]]) -> None:
+    """A 400 that names the ``(sheet, name)`` the model does not have, if there are any."""
+    if gone:
+        missing = [f"{s} {name}" for s, name in gone]
+        raise HTTPException(status_code=400, detail=f"Capacities: the model has no {', '.join(missing[:4])}{' ...' if len(missing) > 4 else ''}.")
 
 
 def drop_investment_limits(model: dict[str, Any]) -> dict[str, Any]:

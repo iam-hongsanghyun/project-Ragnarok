@@ -3,7 +3,7 @@
 * ``GET  /api/annual-budgets`` - the RAGNAROK_AnnualBudgets rows of the session.
 * ``POST /api/annual-budgets/preview`` - the horizon values the module would write for the workbook's own horizon.
 * ``POST /api/annual-budgets/set`` - add / replace one row (annual value).
-* ``POST /api/annual-budgets/apply`` - write the horizon values into the component rows (visible in the workbook).
+* ``POST /api/annual-budgets/apply`` - write the horizon values into the component rows (visible in the workbook), through the log.
 """
 from __future__ import annotations
 
@@ -13,9 +13,11 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.run.engine.network import build_components
+from backend.app.log import store
 from backend.app.session import model_store
 from backend.run.queue.options.reference import RunOption, register_options
 from .. import annual_budgets
+from . import on_log
 
 router = APIRouter(tags=["policy-modules"])
 
@@ -91,10 +93,8 @@ def budgets_set(body: BudgetSet) -> dict[str, Any]:
 
 @router.post("/api/annual-budgets/apply")
 def budgets_apply(body: BudgetPreview) -> dict[str, Any]:
-    model = _model(body.sessionId)
-    table, notes = _table(model, body.pathwayConfig)
-    out = annual_budgets.apply_to_workbook(model, table)
-    changed = {t["component"]: out[t["component"]] for t in table}
-    if changed:
-        model_store.merge_static_model(body.sessionId, changed)
-    return {"table": table, "notes": notes, "sheetsWritten": sorted(changed)}
+    """Through the log: the values of before are kept, and applying again replaces what was applied."""
+    table, notes = _table(_model(body.sessionId), body.pathwayConfig)
+    if table:
+        store.change(body.sessionId, "Annual budgets", lambda book: on_log.write(book, table))
+    return {"table": table, "notes": notes, "sheetsWritten": sorted({t["component"] for t in table})}

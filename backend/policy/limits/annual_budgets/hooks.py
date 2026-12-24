@@ -6,6 +6,7 @@ from typing import Any
 from backend.app.hook_registry import module_hooks as mh
 
 from . import apply_to_network, extra_functionality, migrate_e_sum
+from . import on_log as _on_log  # noqa: F401 - registers its operation
 
 MODULE = "annual-budgets"
 

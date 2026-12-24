@@ -371,7 +371,7 @@ A chain that is still being put together is stored too; a run refuses it and nam
 The MT and ST runs of a chain share an id (`options.chainStage.chain`, `options.chainRun.id`, and `chain` in the run's History
 entry). The ST run also keeps the name of its MT run (`mtRun`), the rolling settings before the definition (`rolling`) and the
 plans of this sheet that gave way to MT's (`replaced`). *Run ST again* (MCP `rerun_chain_st`) starts from these. Capacities chosen by LT are in `options.chainRun.capacities` and in `result.chainCapacities` of the LT run;
-*Apply capacities* (MCP `apply_chain_capacities`) writes them into the component sheets. How far a rolling
+*Apply capacities* (MCP `apply_chain_capacities`) writes them into the component sheets, through the log (`RAGNAROK_Log`). How far a rolling
 run left each plan is in `result.chainFollow`, and when its plans were made again in `result.chainUpdates`.
 
 The limit's own total stays hard with every method. The run notes say how far the run left each plan.

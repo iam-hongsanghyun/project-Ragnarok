@@ -198,19 +198,6 @@ def apply_to_network(
     return table
 
 
-def apply_to_workbook(model: dict[str, Any], table: list[dict[str, Any]]) -> dict[str, Any]:
-    """A copy of ``model`` with the table's values written into the component rows (the Apply action)."""
-    out = dict(model)
-    for sheet in {t["component"] for t in table}:
-        rows = [dict(r) if isinstance(r, dict) else r for r in (out.get(sheet) or [])]
-        out[sheet] = rows
-        for t in (x for x in table if x["component"] == sheet):
-            for row in rows:
-                if isinstance(row, dict) and str(row.get("name", "")).strip() == t["name"]:
-                    row[t["attribute"]] = t["value"]
-    return out
-
-
 def migrate_e_sum(model: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Schema 2 -> 3: ``e_sum_*`` values of generator rows had ANNUAL semantics; move them to the sheet.
 

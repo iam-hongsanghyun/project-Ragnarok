@@ -355,15 +355,6 @@ def test_old_stored_run_keeps_its_scaled_e_sum_and_a_new_one_does_not() -> None:
     assert float(new.generators.at["oil", "e_sum_max"]) == 8000.0
 
 
-def test_horizon_values_are_in_the_results_and_the_workbook_apply_writes_them() -> None:
-    m = _budget_model(24, 8760.0)
-    net, _ = build_network(m, {}, {})
-    table = net.meta[ab.META_KEY]
-    out = ab.apply_to_workbook(m, table)
-    assert next(r for r in out["generators"] if r["name"] == "oil")["e_sum_max"] == pytest.approx(24.0)
-    assert "e_sum_max" not in m["generators"][1]
-
-
 # ── rolling horizon: PyPSA applies e_sum / constants to EACH window ──────────────
 
 def test_rolling_horizon_whole_horizon_energy_stays_within_the_budget() -> None:
