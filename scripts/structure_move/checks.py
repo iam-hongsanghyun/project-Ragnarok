@@ -5,6 +5,7 @@
     checks.py alone [I N]               import every server module as the first one (part I of N)
     checks.py old                       search for imports of an old address
     checks.py left REPORT               search every text file for an old path that the report of the move does not name
+    checks.py tests I N WEIGHTS.json OUT_DIR   run part I of N of the backend tests, shared out by their seconds
     checks.py fixtures                  write the two lists of the import graph test again (changes backend/tests/fixtures)
 """
 from __future__ import annotations
@@ -105,6 +106,25 @@ def left(report: str) -> int:
     return bad
 
 
+def tests(part: str, of: str, weights: str, out: str) -> int:
+    """Run part I of N of the backend tests. The seconds of each file before the move share them out; the slowest files come first."""
+    from plan import read_table
+    new = {row.present: row.targets[0] for row in read_table((ROOT / "docs/structure-map.tsv").read_text(encoding="utf-8"))}
+    known = {new.get(name, name): seconds for name, seconds in json.loads(Path(weights).read_text(encoding="utf-8")).items()}
+    files = sorted((p for p in _python() if p.startswith("backend/tests/") and Path(p).name.startswith("test_")), key=lambda p: (-known.get(p, 5.0), p))
+    bins: list[tuple[float, list[str]]] = [(0.0, []) for _ in range(int(of))]
+    for name in files:
+        at = min(range(len(bins)), key=lambda i: bins[i][0])
+        bins[at] = (bins[at][0] + known.get(name, 5.0), [*bins[at][1], name])
+    seconds, mine = bins[int(part) - 1]
+    print(f"part {part} of {of}: {len(mine)} of {len(files)} files, about {seconds / 60:.0f} min on a free machine", flush=True)
+    place = Path(out).resolve()
+    place.mkdir(parents=True, exist_ok=True)
+    return subprocess.run([sys.executable, "-X", "utf8", "-m", "pytest", "-q", "-rfE", "-p", "no:cacheprovider", f"--basetemp={place / f'tmp{part}'}",
+                           "-o", "junit_family=xunit1", f"--junitxml={place / f'part{part}.xml'}", *sorted(mine)], cwd=ROOT, check=False,
+                          env={**os.environ, "RAGNAROK_DATA_DIR": str(place / f"data{part}")}).returncode
+
+
 def fixtures() -> int:
     """Write the two lists of the import graph test again: a unit is ``<part>/<function>`` after the move."""
     from backend.tests import _import_graph as graph
@@ -155,4 +175,4 @@ def _python() -> list[str]:
 if __name__ == "__main__":
     os.environ.setdefault("RAGNAROK_DATA_DIR", tempfile.mkdtemp(prefix="structure-move-"))
     what, *rest = sys.argv[1:]
-    sys.exit(min(1, {"lists": lists, "same": same, "alone": lambda *a: alone(*map(int, a)), "old": old, "fixtures": fixtures, "left": left}[what](*rest)))
+    sys.exit(min(1, {"lists": lists, "same": same, "alone": lambda *a: alone(*map(int, a)), "old": old, "fixtures": fixtures, "left": left, "tests": tests}[what](*rest)))

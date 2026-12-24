@@ -101,6 +101,13 @@ def prepare(root: Path, table: Path, leave_split: bool = False, whole_split: boo
     return plan, changed, result, windows
 
 
+def _init_text(plan: Plan, path: str) -> str:
+    """Empty, but beside a split file that stays: there the package it belonged to must still be loaded before it, as Python did in the old folder."""
+    if path not in plan.first:
+        return ""
+    return f'"""A file that is still to be cut stays here. The package it belonged to is loaded before it, as in the old folder."""\nimport {plan.first[path]}  # noqa: F401\n'
+
+
 def apply(root: Path, plan: Plan, changed: dict[str, str], windows: set[str]) -> list[str]:
     """Move, write, tidy up. Returns the old folders that could not be removed.
 
@@ -119,7 +126,7 @@ def apply(root: Path, plan: Plan, changed: dict[str, str], windows: set[str]) ->
         if (root / new).exists():
             raise FileExistsError(f"{new} is there already and is not tracked")
         (root / aside.get(old, old)).rename(root / new)
-    extra = {p: "" for p in plan.init_files} | forwarding_files(plan)
+    extra = {p: _init_text(plan, p) for p in plan.init_files} | forwarding_files(plan)
     for path, source in [*((plan.files[old], new) for old, new in changed.items()), *extra.items()]:
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_bytes(source.encode("utf-8"))

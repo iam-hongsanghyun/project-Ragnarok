@@ -95,6 +95,7 @@ OF_A_PART = (
 ''', ""),
     (_ENGINE, r'''("def f():\n    from ..app.modules import fuel_costs\n", "backend.app.modules.fuel_costs")''',
      r'''("def f():\n    from ...market import fuel\n", "backend.market.fuel")'''),
+    (_ENGINE, 'in _imports(ENGINE / "network_ops.py", text)', 'in _imports(ENGINE / "rolling.py", text)'),
     # no test counts parent folders
     (_BASELINE, "from backend.app.core.session.payloads import RunPayload\n", "from backend.app.session.payloads import RunPayload\nfrom backend.paths import BACKEND_DIR\n"),
     (_BASELINE, 'Path(__file__).parent / "fixtures" / "engine_parts_baseline.json"', 'BACKEND_DIR / "tests" / "fixtures" / "engine_parts_baseline.json"'),

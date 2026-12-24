@@ -91,6 +91,7 @@ class Plan:
     bound: dict[str, set[str]] = field(default_factory=dict)  # package -> names its __init__ binds
     folders: dict[str, str | None] = field(default_factory=dict)  # old folder -> new folder; None: it goes to several places
     init_files: tuple[str, ...] = ()
+    first: dict[str, str] = field(default_factory=dict)  # __init__.py of a folder a split file stays in -> the package that ran before it
 
     def new(self, path: str) -> str | None:
         """New place of a file; that of the file it joins when it is merged; ``None`` when it is not tracked."""
@@ -169,6 +170,7 @@ def make(rows: list[Row], tracked: list[str], sources: dict[str, str], leave_spl
     need = {f"{d}/__init__.py" for new in have if new.endswith(".py") and new.startswith(("backend/",))
             and not new.startswith(("backend/scripts/",)) for d in _parents(new)}
     plan.init_files = tuple(sorted(need - have))
+    plan.first = {p: module_of(files[p]) or "" for p in plan.init_files if files.get(p, p) != p and not _only_docstring(sources.get(p, ""))}
     return plan
 
 
@@ -191,7 +193,7 @@ def _map_folders(plan: Plan) -> None:
             inside[folder].append(old)
     for folder, olds in inside.items():
         init = f"{folder}/__init__.py"
-        if any(plan.files.get(f) == f for f in olds if posixpath.dirname(f) == folder) and folder in (*ROOTS, "backend"):
+        if any(plan.files.get(f) == f for f in olds if posixpath.dirname(f) == folder and f not in plan.left) and folder in (*ROOTS, "backend"):
             plan.folders[folder] = folder  # a root that goes on
         elif init in plan.files or init in plan.merged:
             plan.folders[folder] = None if plan.merged.get(init) == GONE_INTO else posixpath.dirname(plan.new(init) or "")

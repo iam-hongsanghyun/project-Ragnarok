@@ -238,6 +238,18 @@ def test_split_rows_go_whole_to_the_first_target_with_the_other_flag() -> None:
     assert whole([same]) == [Row(same.present, same.targets[:1], "stay")]
 
 
+def test_a_split_file_that_stays_does_not_keep_the_engine_folder() -> None:
+    tree = TREE | {"backend/pypsa/network_ops.py": ""}
+    rows = [*table(), Row("backend/pypsa/network_ops.py", ("backend/run/engine/a.py", "backend/model/b.py"), "split")]
+    plan = make(rows, list(tree), {}, leave_split=True)
+    said = rewrite(plan, "backend/tests/test_chain.py", 'E = ROOT / "backend" / "pypsa"\nN = "backend/pypsa/network_ops.py"\n', Result())
+    assert said == 'E = ROOT / "backend" / "run" / "engine"\nN = "backend/pypsa/network_ops.py"\n'
+
+
+def test_the_package_of_a_split_file_that_stays_is_still_loaded_first() -> None:
+    assert PLAN.first == {f"{CHAIN}/__init__.py": "backend.structure.chain"}
+
+
 def test_the_tests_that_search_the_market_search_all_its_new_folders() -> None:
     said = new("backend/tests/test_market_rules.py", 'MARKET = REPO_ROOT / "backend/app/market"\nfor path in MARKET.rglob("*.py"): ...\n')
     assert '"structure/stages")]\nfor path in (p for folder in MARKET for p in folder.rglob("*.py")): ...' in said
