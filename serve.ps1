@@ -10,7 +10,7 @@
 #
 # Output goes to the console AND to logs\serve.log (next to this script).
 # pandapower needs nothing here: the backend builds its own environment in the
-# background on the first pandapower import (backend\pypsa\network\pandapower_env.py).
+# background on the first pandapower import (backend\model\files\pypsa_io\pandapower_env.py).
 param([ValidateSet('local','server')][string]$Mode = 'server')
 
 # Native commands (pip, python, npm) write progress to stderr. Under 'Stop' that

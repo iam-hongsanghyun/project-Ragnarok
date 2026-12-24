@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ...catalogue import declare_areas
-from ...server import _MUT, _RO, _gated_preview, _needs_confirm, get_client, mcp
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.server import _MUT, _RO, _gated_preview, _needs_confirm, get_client, mcp
 
 
 def _forge_gate(preview: dict[str, Any], effect: str, confirm: bool) -> dict[str, Any] | None:

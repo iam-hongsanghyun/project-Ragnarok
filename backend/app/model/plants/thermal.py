@@ -22,8 +22,8 @@ Algorithm (turbine Link, fuel network):
     ASCII: p_nom_th = P_el/eta; overnight_cost_th = capex_el*eta; fom_cost_th = fom%*capex_el*eta; marginal_cost_th = vom_el*eta.
 
 Opt-in extras of a committable fixed-size unit (:func:`uc_extras`, all blank = off, no existing number changes): part-load efficiency
-(:mod:`.partload`: piecewise ``efficiency`` curve on a Link, ``stand_by_cost`` + incremental ``marginal_cost`` on a Generator), hot / warm / cold
-start costs (:mod:`.startcosts`: native ``start_up_cost`` = hot cost, increments by the plants ``constraints`` hook) and start-up / shut-down time
+(:mod:`backend.generation.plants.partload`: piecewise ``efficiency`` curve on a Link, ``stand_by_cost`` + incremental ``marginal_cost`` on a Generator), hot / warm / cold
+start costs (:mod:`backend.generation.plants.startcosts`: native ``start_up_cost`` = hot cost, increments by the plants ``constraints`` hook) and start-up / shut-down time
 (native ``ramp_limit_start_up`` / ``_shut_down`` through ``RAGNAROK_TimeUnits``).
 """
 
@@ -34,12 +34,12 @@ from typing import Any
 
 from backend.app.model.plants import cofiring as cf
 
-from ....pypsa.network.cost_basis import horizon_years
-from . import configurations as cc
-from . import partload as pl
-from . import startcosts as sc
-from . import technologies as tech
-from .registry import Ctx, PlantError
+from backend.run.engine.network.cost_basis import horizon_years
+from backend.generation.plants import configurations as cc
+from backend.generation.plants import partload as pl
+from backend.generation.plants import startcosts as sc
+from backend.app.composites import technologies as tech
+from backend.app.composites.registry import Ctx, PlantError
 
 _AC = {"", "ac", "dc", "electricity", "elec", "power"}
 TURBINES = {"ccgt": "CCGT", "ocgt": "OCGT"}
@@ -112,7 +112,7 @@ def add_time_units(ctx: Ctx, sheet: str, name: str, P: dict[str, float], committ
     ``p_min_pu``); PyPSA bounds the output of the start (shut-down) snapshot with it, so it only bites when the step is longer than
     the minutes stated; at a shorter step the bound equals the minimum load and the module's run note says so.
 
-    ``found``: the plant's configurations (:mod:`.configurations`). Their ramps are rows of their own on the electric output, so none is written here, and a
+    ``found``: the plant's configurations (:mod:`backend.generation.plants.configurations`). Their ramps are rows of their own on the electric output, so none is written here, and a
     plant that is off before the run starts as off.
     """
     if not committable or extendable:
@@ -170,12 +170,12 @@ def uc_extras(ctx: Ctx, spec: dict[str, Any], sheet: str, row: dict[str, Any], P
               eta_rated: float, *, fuel_price: float | None = None) -> dict[str, Any]:
     """Opt-in refinements of a committable unit, applied to ``row`` in place; returns what to show in the preview and registry.
 
-    * ``minLoadEfficiency``: part-load efficiency (:mod:`.partload`): a Link gets PyPSA's piecewise ``efficiency`` curve (sheet
+    * ``minLoadEfficiency``: part-load efficiency (:mod:`backend.generation.plants.partload`): a Link gets PyPSA's piecewise ``efficiency`` curve (sheet
       ``links-efficiency-pw``) and ``p_min_pu`` = fuel at minimum load per unit of ``p_nom``; a Generator gets ``stand_by_cost`` and an
       incremental ``marginal_cost`` from the fuel price ``fuel_price`` of its blend.
     * ``startCostHot`` / ``startCostWarm`` / ``startCostCold`` (+ ``startWarmAfterHours`` / ``startColdAfterHours``): per-start costs in EUR/MW_el;
       the native ``start_up_cost`` becomes the hot cost, the warm / cold increments are the plants module's constraint hook
-      (:mod:`.startcosts`, sheet ``RAGNAROK_StartCosts``).
+      (:mod:`backend.generation.plants.startcosts`, sheet ``RAGNAROK_StartCosts``).
 
     Nothing is written for a unit that is not committable with a fixed size (the keys are ignored with a warning), and nothing changes
     unless a key is set.
@@ -255,7 +255,7 @@ def _configured(spec: dict[str, Any], P: dict[str, float], ctx: Ctx) -> tuple[di
     """``(configurations, parameters, spec, shutdown cost)`` of a plant; the first is ``None`` and the rest as given when it states none.
 
     One configuration without rows of its own becomes the plain plant. Otherwise the Link carries the rated point of the whole plant, and its start-up cost
-    is 0 because the start transitions have theirs (:mod:`.configurations_solve`).
+    is 0 because the start transitions have theirs (:mod:`backend.generation.plants.configurations_solve`).
     """
     found = cc.resolve(spec, P, ctx.warnings)
     if found is None:
@@ -290,7 +290,7 @@ def _cost(P: dict[str, float], r: float, per_mw: float, years: float) -> dict[st
     ``lifetime`` is set on the row.
 
     ``fom_cost`` is PyPSA's column: per MW per MODELLED HORIZON, added to the objective unscaled. The module's input is per year, so it
-    writes ``fom_cost = per_mw x fom% x years`` with ``years`` = the workbook's horizon (:func:`...cost_basis.horizon_years`); the build
+    writes ``fom_cost = per_mw x fom% x years`` with ``years`` = the workbook's horizon (:func:`backend.app.cost_basis.horizon_years`); the build
     shows both numbers. Change the snapshots and re-apply the plant to refresh it."""
     return {"overnight_cost": round(per_mw, 6), "fom_cost": round(per_mw * P["fom"] / 100.0 * years, 6), "discount_rate": r}
 

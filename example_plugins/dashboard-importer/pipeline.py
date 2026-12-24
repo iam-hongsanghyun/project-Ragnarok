@@ -4,7 +4,7 @@ ragnarok-dashboard-importer — build engine (vendored by plugin.py)
 The Ragnarok backend runs NO plugin code during the solve, so everything this
 plugin wants to affect at solve time must travel **as data** in the model it
 returns. Entry points (dispatched by plugin.py; host contract in
-backend/app/core/extensions/plugins.py):
+backend/plugins/plugins.py):
 
 * **transform(model, scenario, options)** — builds a complete PyPSA network
   from the GUI settings (+ optional uploaded dashboard / model workbooks),

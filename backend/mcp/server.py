@@ -7,8 +7,8 @@ tools that the API returns *without persisting* are applied back into the
 session here, so their effect shows up live in the Ragnarok web UI when it is on the same session.
 
 This file holds what the tools share: the server object, the client, the annotations,
-the confirm guard and the file paths. The tools are in ``tools/<group>/<feature>.py``,
-with the names of ``backend/app/<group>/<feature>``.
+the confirm guard and the file paths. The tools are in ``tools/<part>/<function>.py``,
+with the names of ``backend/<part>/<function>``.
 
 Everything is a thin wrapper over the REST API via :class:`RagnarokClient`; nothing
 here imports ``backend.app``.
@@ -160,50 +160,54 @@ def _resolve_in(path: str) -> Path:
 
 # The tools, one file per feature. The files import the shared parts above, so this stays at the end.
 from .tools import catalogue as _tool_catalogue  # noqa: F401
-from .tools.core import extensions, journal, run_settings, server, session, settings  # noqa: F401
-from .tools.model import (  # noqa: F401
-    build,
-    demand_forecast,
-    ev_demand,
-    forge,
-    importers,
-    line_rating,
-    maintenance,
-    master,
-    model_check,
-    outages,
-    p2x,
-    piecewise,
-    plants,
-    project_file,
-    pypsa_io,
-    reduction,
-    sheets,
-    temporal,
-    temporal_cluster,
-    workbook,
-)
-from .tools.market import market_baseline, project_finance  # noqa: F401
-from .tools.modules import (  # noqa: F401
-    annual_budgets,
-    carbon_pricing,
-    constraints,
-    control_panel,
-    demand_response,
-    emissions,
-    ev_fleet,
-    expansion,
-    fuel_costs,
-)
-from .tools.results import results, studies  # noqa: F401
-from .tools.risk import physical_risk, siting, siting_screening  # noqa: F401
-from .tools.run import chain, live, options, queue, scenarios, store  # noqa: F401
-from .tools.run import outages as chain_outages  # noqa: F401
-from .tools.market import market_dispatch, market_game  # noqa: F401
-from .tools.market import company_rules, market_clock, market_contracts, market_ledger, market_policies, market_rules, market_tariffs  # noqa: F401
-from .tools.market import market_capacity_limits  # noqa: F401
-from .tools.market import market_price_outlook  # noqa: F401
-from .tools.studies import company, flexibility_value, market_studies, procurement, reporting  # noqa: F401
+from .tools.plugins import extensions  # noqa: F401
+from .tools.app import journal  # noqa: F401
+from .tools.run import run_settings  # noqa: F401
+from .tools.app import server, session  # noqa: F401
+from .tools.settings import settings  # noqa: F401
+from .tools.model import build  # noqa: F401
+from .tools.demand import demand_forecast, ev_demand  # noqa: F401
+from .tools.tools import forge, importers  # noqa: F401
+from .tools.network import line_rating  # noqa: F401
+from .tools.generation import maintenance  # noqa: F401
+from .tools.tools import master  # noqa: F401
+from .tools.model import model_check  # noqa: F401
+from .tools.generation import outages  # noqa: F401
+from .tools.demand import p2x  # noqa: F401
+from .tools.model import piecewise  # noqa: F401
+from .tools.app import composites as plants  # noqa: F401
+from .tools.model import project_file, pypsa_io  # noqa: F401
+from .tools.network import reduction  # noqa: F401
+from .tools.model import sheets, temporal, temporal_cluster, workbook  # noqa: F401
+from .tools.structure import market_baseline  # noqa: F401
+from .tools.market import project_finance  # noqa: F401
+from .tools.policy import annual_budgets, carbon_pricing, constraints, control_panel  # noqa: F401
+from .tools.demand import demand_response  # noqa: F401
+from .tools.policy import emissions  # noqa: F401
+from .tools.demand import ev_fleet  # noqa: F401
+from .tools.generation import expansion  # noqa: F401
+from .tools.market import fuel_costs  # noqa: F401
+from .tools.results import results  # noqa: F401
+from .tools.analysis import studies  # noqa: F401
+from .tools.analysis import physical_risk  # noqa: F401
+from .tools.renewables import siting, siting_screening  # noqa: F401
+from .tools.structure import chain  # noqa: F401
+from .tools.run import live, options, queue, scenarios  # noqa: F401
+from .tools.results import store  # noqa: F401
+from .tools.app import outages as chain_outages  # noqa: F401
+from .tools.structure import market_dispatch, market_game  # noqa: F401
+from .tools.market import company_rules  # noqa: F401
+from .tools.structure import market_clock  # noqa: F401
+from .tools.market import market_contracts, market_ledger  # noqa: F401
+from .tools.policy import market_policies  # noqa: F401
+from .tools.market import market_rules, market_tariffs  # noqa: F401
+from .tools.app import capacity_limits as market_capacity_limits  # noqa: F401
+from .tools.structure import market_price_outlook  # noqa: F401
+from .tools.analysis import company  # noqa: F401
+from .tools.demand import flexibility_value  # noqa: F401
+from .tools.market import auction as market_studies  # noqa: F401
+from .tools.analysis import procurement  # noqa: F401
+from .tools.results import reporting  # noqa: F401
 
 
 def _put_in_list_order() -> None:

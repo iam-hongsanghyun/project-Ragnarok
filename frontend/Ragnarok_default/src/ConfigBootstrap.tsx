@@ -24,18 +24,18 @@ import {
   fetchStartupStatus,
   loadConfigBundle,
   type StartupStatus,
-} from 'features/core/settings/api/config';
+} from 'app/project_settings/api/config';
 import {
   applyConfigBundle,
   type PypsaSchemaFile,
   type NetworkImportPolicyFile,
-} from 'lib/constants/pypsa_schema';
+} from 'app/constants/pypsa_schema';
 import {
   applyStandardTypesBundle,
   type StandardTypesCatalogue,
-} from 'lib/constants/pypsa_standard_types';
-import { applySimulationDefaults } from 'lib/constants/config';
-import { RagnarokLogo } from 'shell/RagnarokLogo';
+} from 'app/constants/pypsa_standard_types';
+import { applySimulationDefaults } from 'app/constants/config';
+import { RagnarokLogo } from 'app/shell/RagnarokLogo';
 
 type Phase = 'connecting' | 'warming' | 'fetching_config' | 'ready' | 'error';
 

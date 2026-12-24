@@ -4,7 +4,7 @@
 # Output: the launcher transcript is logs\run.log; the backend's own output is
 # logs\backend.log (stdout) and logs\backend.err.log (stderr).
 # pandapower needs nothing here: the backend builds its own environment in the
-# background on the first pandapower import (backend\pypsa\network\pandapower_env.py).
+# background on the first pandapower import (backend\model\files\pypsa_io\pandapower_env.py).
 #
 # You can also right-click this file and choose "Run with PowerShell".
 

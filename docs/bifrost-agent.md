@@ -100,7 +100,7 @@ Each drops unset fields and passes any other PyPSA attribute via `extra`. They'r
 | `get_analytics(run)` | `GET /api/runs/{name}/analytics` (summary, carrier mix, cost, emissions, adequacy…) |
 | `get_derived(run, metric)` | `GET /api/runs/{name}/derived/{metric}` |
 | `run_plugin_analysis(id, config, runs)` | `POST /api/plugins/{id}/analyze` (X6 multi-run comparison) |
-| (no separate tool) | `GET /api/queue` | the infeasibility diagnosis (`backend/app/model/model_check/diagnostics.py`) is written into a failed run's error text; the agent reads it from `get_queue` and repairs the model for **self-repair** |
+| (no separate tool) | `GET /api/queue` | the infeasibility diagnosis (`backend/model/check/diagnostics.py`) is written into a failed run's error text; the agent reads it from `get_queue` and repairs the model for **self-repair** |
 
 ### 2.6 The rest of the GUI's reach
 Everything else a person can do from the web UI. Read tools run freely; writes
@@ -126,14 +126,14 @@ gate like their peers (`confirm=true`).
 | `pypsa_earth_status` / `_configure` / `_build` / `_build_status` / `_stop` / `_apply(job, replace)` | `/api/pypsa-earth/*` |
 
 Fragments from `import_dataset` and `pypsa_earth_apply(replace=false)`
-merge through `POST /api/session/merge-fragment` (`backend/app/model/workbook/fragment_merge.py`,
+merge through `POST /api/session/merge-fragment` (`backend/app/session/fragment_merge.py`,
 the same implementation the GUI uses): rows are appended with name dedupe (never a whole-sheet
 replace), carriers and snapshots are unioned, temporal sheets are widened.
 `submit_solve` reports the run **its own** queue job stored (the queue item's
 `runName`), not the newest run in History.
 
 Not wrapped, on purpose: eleven operations an agent cannot use (the SSE stream, the async export jobs, the country GeoJSON, the whole-run bundle,
-purging the journal, UI-only acknowledgements). They are listed with their reasons in `EXCLUDED` of `backend/tests/test_mcp_coverage.py`, which
+purging the journal, UI-only acknowledgements). They are listed with their reasons in `EXCLUDED` of `backend/tests/mcp/test_mcp_coverage.py`, which
 fails when any other `/api` operation is not reached by a tool (static resolution of every client call, plus a recording run of the tools whose path
 takes a format argument), when a run option is missing from `describe_run_options`, when a backend module with `hooks.py` has no entry in its
 `MODULES` table, or when a study hook's payload key is not readable through `get_study_result`.
@@ -143,13 +143,13 @@ takes a format argument), when a run option is missing from `describe_run_option
 ### 2.7 MCP-only modelling and scenario tools
 
 The MCP server has 354 tools (§2.1–§2.6 group most of them, not all). They are in
-`backend/mcp/tools/<group>/<feature>.py`, with the group and feature names of `backend/app` ([module-map.md](module-map.md) §3.2). The file names in the headings below are relative to `backend/mcp/tools/`. The table below covers the 38 added before 2026-10-28; `compare_run_statistics` (`results/results.py`, read-only, `GET /api/results/compare?topics=statistics`) compares runs through `pypsa.NetworkCollection` statistics, and `get_metric_options` (same module, read-only, `GET /api/runs/{name}/metrics`), `get_period_results` (same module, read-only, `GET /api/runs/{name}/period/{period}`) and `get_run_analysis` (same module, read-only, `GET /api/runs/{name}/analysis/{topic}`) are listed in the last table below. The GUI reaches the same backend routes through its own
+`backend/mcp/tools/<part>/<function>.py`, with the names of the folders in `backend/` ([module-map.md](module-map.md) §1, which lists the files with another name). The file names in the headings below are relative to `backend/mcp/tools/`. The table below covers the 38 added before 2026-10-28; `compare_run_statistics` (`results/results.py`, read-only, `GET /api/results/compare?topics=statistics`) compares runs through `pypsa.NetworkCollection` statistics, and `get_metric_options` (same module, read-only, `GET /api/runs/{name}/metrics`), `get_period_results` (same module, read-only, `GET /api/runs/{name}/period/{period}`) and `get_run_analysis` (same module, read-only, `GET /api/runs/{name}/analysis/{topic}`) are listed in the last table below. The GUI reaches the same backend routes through its own
 controls (Forge, the Solver section, the Scenarios panel). This table is a snapshot from 2026-10-28, read from the
 code: the tool name and module from the `@mcp.tool` decorator, the endpoints from the `RagnarokClient` method each
 tool calls, the gate from the `confirm` argument, and the purpose from the first sentence of the description. The
 MCP `list_tools` call returns the full descriptions, and `describe_run_options` documents every run-option key.
 
-**Scenario authoring and run specs (`run/scenarios.py`, `modules/constraints.py`)**
+**Scenario authoring and run specs (`run/scenarios.py`, `policy/constraints.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -171,7 +171,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `get_period_results` | `GET /api/runs/{name}/period/{period}` | — | The result payload of ONE investment period of a pathway run, from that period's slice of `n.statistics` (inactive assets masked, money x the period's objective weight, energy summed); compact sections by default, `fields` for others. Returns `{run, period, result}`. `get_kpis`, `compare_companies`, `get_asset_details` and `get_metric_options` take the same `period` |
 | `get_run_analysis` | `GET /api/runs/{name}/analysis/{topic}` | — | The Analytics-card metrics the browser no longer computes (P28), by `topic`: `load-analysis` (system peak / energy, load factor, coincidence, per-bus shares), `carrier-performance` (nameplate / generated MW, energy, shares, `n.statistics` capacity factor and curtailment, totals), `transition-risk` (company net margin while the carbon price rises; `base_year`, `years`, `base_price`, `escalation_pct`, `stranded_threshold`, `demand_growth_pct`, `fuel_growth_pct`), `duration-curve` (`source` price or load, ranked descending) and `totals` (sums over result rows). `period` picks a pathway investment period. Mean nodal price per bus is `get_asset_details(kind='buses')` field `averageSmp` |
 
-**Analysis and Forge edits (`results/results.py`, `studies/company.py`, `model/forge.py`, `model/workbook.py`)**
+**Analysis and Forge edits (`results/results.py`, `analysis/company.py`, `tools/forge.py`, `model/workbook.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -186,7 +186,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `add_conversion` | `POST /api/build/conversion` | confirm | Build: add one conversion technology to the working model - the Link plus any missing carrier bus, carriers and (for gas-fed templates) a fuel-supply generator, reusing existing ones. … |
 | `merge_fragment` | `POST /api/session/merge-fragment` | confirm | Merge a WorkbookFragment (from import_dataset or PyPSA-Earth) into the working model with the GUI's 'Add to workbook' rules: rows are appended with name dedupe (never a … |
 
-**Optimisation options, network analysis and transforms (`run/options.py`, `model/forge.py`, `model/model_check.py`, `modules/constraints.py`, `results/results.py`)**
+**Optimisation options, network analysis and transforms (`run/options.py`, `tools/forge.py`, `model/model_check.py`, `policy/constraints.py`, `results/results.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -201,7 +201,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `cluster_network_hac` | `POST /api/transform/cluster`; `POST /api/session/model` | confirm | Hierarchical agglomerative (HAC) spatial clustering to n_clusters buses on numeric bus columns (features, default ['x','y']), linkage ward\|complete\|average\|single, affinity … |
 | `set_carrier_growth_limit` | `POST /api/forge/query/apply` | confirm | Set a carrier's PyPSA growth limits on the carriers sheet: max_growth (MW of NEW capacity per investment period) and/or max_relative_growth (ratio) |
 
-**Component coverage and PyPSA-native I/O (`model/pypsa_io.py`, `model/forge.py`, `model/workbook.py`)**
+**Component coverage and PyPSA-native I/O (`model/pypsa_io.py`, `tools/forge.py`, `model/workbook.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -221,7 +221,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `clear_piecewise_curve` | `GET /api/piecewise/catalog`; `PATCH /api/session/sheet/{name}` | confirm | Remove the piecewise curve of one component (the scalar cost / efficiency applies again). attribute omitted = every curve of that component |
 | `check_piecewise_options` | `POST /api/piecewise/options/check` | — | Validate and normalise the piecewise run option |
 
-**Self-hosted demand database (`model/importers.py`, D2)**
+**Self-hosted demand database (`tools/importers.py`, D2)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -229,7 +229,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `get_demand_db_slice` | `GET /api/demand-db/slice` | — | One series for `year_from..year_to` (by `series` or `country`): full-window stats (hours, TWh, peak/mean MW) plus up to `max_values` hourly values |
 | `import_demand_db` | `POST /api/import/run` (`demand_db`); `POST /api/session/merge-fragment` | confirm | Put a series into the working model as a national bus, a Load and an hourly `loads-p_set` with snapshots; reads the local snapshot only, no network or key |
 
-**Screening, a part of Siting (`risk/siting_screening.py`, tool names keep the `siting_` prefix)** — read-only unless marked confirm; routes under `/api/screening/*`, see [backend.md](backend.md) §14.2. The statistic tools take `level='region'` (regions aggregated from a site dataset, or a region dataset) with `weighting`, `site_weights`, `by_technology`, `technology`.
+**Screening, a part of Siting (`renewables/siting_screening.py`, tool names keep the `siting_` prefix)** — read-only unless marked confirm; routes under `/api/screening/*`, see [backend.md](backend.md) §14.2. The statistic tools take `level='region'` (regions aggregated from a site dataset, or a region dataset) with `weighting`, `site_weights`, `by_technology`, `technology`.
 
 | Tool | Gate | What it does |
 |---|---|---|
@@ -240,7 +240,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `siting_region_series`, `siting_region_structure` | — | Region series in use (members, weights, centroid); within- vs between-region correlation and site-vs-region table |
 | `promote_siting_sites` | confirm | Hand selected sites with their series to Siting as a potential |
 
-**P2X and plants (`model/p2x.py`, `model/plants.py`)**
+**P2X and plants (`demand/p2x.py`, `app/composites.py`)**
 
 | Tool | Gate | What it does |
 |---|---|---|
@@ -249,7 +249,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `list_plant_types`, `get_plant_results` | — | Plant types and defaults; per-plant generation, CF, starts, H2 share and CO2 avoided |
 | `add_plant`, `edit_plant`, `remove_plant` | confirm | Add, re-derive or remove a whole plant (Generator, BESS, CCGT/OCGT, co-firing, P2X chain) |
 
-**Fuel costs, annual budgets and the other policy modules (`modules/fuel_costs.py`, `modules/annual_budgets.py`, `modules/carbon_pricing.py`)** — inputs are the model's own sheets; see [backend.md](backend.md) for the formulation.
+**Fuel costs, annual budgets and the other policy modules (`market/fuel_costs.py`, `policy/annual_budgets.py`, `policy/carbon_pricing.py`)** — inputs are the model's own sheets; see [backend.md](backend.md) for the formulation.
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -263,7 +263,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 | `set_auction_inputs` | `POST /api/market/auction-inputs/set` | cheap | Hourly offer steps, block offers, limits between zones and reserve offers of the auction |
 | `get_annual_budgets(run_name)` | `GET /api/annual-budgets`; `GET /api/runs/{name}/annual-budgets` | — | The budget rows and horizon values; with `run_name`, what a stored run applied against what it achieved |
 
-**Studies and coverage gaps (`results/results.py`, `model/plants.py`, `model/p2x.py`, `model/model_check.py`)**
+**Studies and coverage gaps (`results/results.py`, `app/composites.py`, `demand/p2x.py`, `model/model_check.py`)**
 
 | Tool | Endpoint(s) | Gate | What it does |
 |---|---|---|---|
@@ -286,7 +286,7 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 
 ### 2.8 Tool catalogue by area (generated)
 
-Every tool carries one area tag, declared next to the tool with `declare_areas({...})` and collected in `backend/mcp/catalogue.py` (the single source of truth). That registry feeds three things: the routing map in the server instructions, the read-only `tool_catalogue(area)` tool (tools of one area, one line each, plus recipes), and the block below. A test fails when a tool has no area or when this block is stale; regenerate it with `.venv-pypsa/bin/python scripts/gen_mcp_catalogue_doc.py`. The offline routing eval (`backend/tests/test_mcp_catalogue.py`, cases in `backend/tests/fixtures/mcp_routing_cases.json`) checks that a keyword search over names, descriptions and areas finds the right tool for common requests in English and Korean.
+Every tool carries one area tag, declared next to the tool with `declare_areas({...})` and collected in `backend/mcp/catalogue.py` (the single source of truth). That registry feeds three things: the routing map in the server instructions, the read-only `tool_catalogue(area)` tool (tools of one area, one line each, plus recipes), and the block below. A test fails when a tool has no area or when this block is stale; regenerate it with `.venv-pypsa/bin/python scripts/gen_mcp_catalogue_doc.py`. The offline routing eval (`backend/tests/mcp/test_mcp_catalogue.py`, cases in `backend/tests/fixtures/mcp_routing_cases.json`) checks that a keyword search over names, descriptions and areas finds the right tool for common requests in English and Korean.
 
 <!-- tool-catalogue:start (generated by scripts/gen_mcp_catalogue_doc.py; do not edit by hand) -->
 
@@ -1185,7 +1185,7 @@ Live, without a reload: the model and data (`session.version` from the journal),
 the project's settings (`session.appState`) and everything else an agent can
 change — tab modules, plugins, runs and the queue — through `server.changed`,
 which the backend publishes after every successful write
-(`backend/app/core/events/change_events.py`). A change in a session the tab is not showing
+(`backend/app/events/change_events.py`). A change in a session the tab is not showing
 raises a notice naming it.
 
 Connecting writes the tab's view settings (open section, panel sizes) into that

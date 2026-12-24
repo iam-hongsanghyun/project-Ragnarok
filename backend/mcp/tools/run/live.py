@@ -14,8 +14,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from ...catalogue import declare_areas
-from ...server import _RO, get_client, mcp
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.server import _RO, get_client, mcp
 
 CONTROLS_KEY = "ragnarok:session:controls"
 SETTINGS_KEY = "project_ragnarok_settings"
@@ -29,7 +29,7 @@ FIELDS = (*_TOP, *_IN_SETTINGS, "ownerColumn", "stochasticConfig", "securityCons
           "correlatedSamplingConfig", "rampConfig", "elccConfig", "convergenceConfig", "lmpDecompositionConfig", "powerFlowConfig",
           "marketSimConfig", "contingencyConfig", "mgaConfig", "merchantConfig", "bidStrategyConfig", "assetSwapConfig", "essConfig",
           "ppaConfig", "demandResponseConfig", "financeConfig")
-#: The blocks the screen reads even when a run does not name them (the defaults of backend/app/run/scenarios/presets.py).
+#: The blocks the screen reads even when a run does not name them (the defaults of backend/run/scenarios/presets.py).
 NO_PATHWAY = {"planningMode": "single_period", "enabled": False, "snapshotMappingMode": "explicit_period_column", "periods": [], "selectedPeriod": None}
 NO_ROLLING = {"enabled": False, "horizonSnapshots": 168, "overlapSnapshots": 24, "stepSnapshots": 144}
 

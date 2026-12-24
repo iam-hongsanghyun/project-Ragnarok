@@ -1,4 +1,4 @@
-"""Write the table of formulas and references in docs/ALGORITHM.md from backend/app/market/project_finance/formulas.py."""
+"""Write the table of formulas and references in docs/ALGORITHM.md from backend/app/finance/formulas.py."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from backend.app.market.project_finance.formulas import registry
+from backend.app.finance.formulas import registry
 
 DOC = ROOT / "docs" / "ALGORITHM.md"
 START, END = "<!-- finance-formulas:start -->", "<!-- finance-formulas:end -->"

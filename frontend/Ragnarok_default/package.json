@@ -65,11 +65,11 @@
                     "features/*/*/*",
                     "features/training/*",
                     "features/results/*",
-                    "!features/training/logic",
+                    "!training/logic",
                     "!features/training/logic/*",
-                    "!features/results/logic",
+                    "!results/analytics/logic",
                     "!features/results/logic/*",
-                    "!features/results/api",
+                    "!results/analytics/api",
                     "!features/results/api/*",
                     "!features/*/*/logic",
                     "!features/*/*/api",
@@ -134,7 +134,7 @@
                     "!app/workbook/**",
                     "app/shell/**"
                   ],
-                  "message": "src/lib/ and every logic/ folder are the pure-logic layer and must not import UI / React code. Move the type to lib/ or logic/ instead. (Type-only Leaflet imports are allowed for geometry type names.)"
+                  "message": "src/app/ and every logic/ folder are the pure-logic layer and must not import UI / React code. Move the type to lib/ or logic/ instead. (Type-only Leaflet imports are allowed for geometry type names.)"
                 }
               ]
             }

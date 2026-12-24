@@ -1,6 +1,6 @@
 /**
  * Jest setup — primes the live-binding constants under
- * `lib/constants/` with the captured fixtures BEFORE any test file's
+ * `app/constants/` with the captured fixtures BEFORE any test file's
  * module body runs.
  *
  * Production-time code path:
@@ -10,13 +10,13 @@
  *
  * In Jest there is no backend, so the same setters are called here with
  * checked-in fixture data instead. See
- * `lib/constants/__fixtures__/README.md` for how to refresh.
+ * `app/constants/__fixtures__/README.md` for how to refresh.
  */
-import schemaFixture from 'lib/constants/__fixtures__/pypsa_schema.fixture.json';
-import standardTypesFixture from 'lib/constants/__fixtures__/pypsa_standard_types.fixture.json';
+import schemaFixture from 'app/constants/__fixtures__/pypsa_schema.fixture.json';
+import standardTypesFixture from 'app/constants/__fixtures__/pypsa_standard_types.fixture.json';
 
-import { applyConfigBundle } from 'lib/constants/pypsa_schema';
-import { applyStandardTypesBundle } from 'lib/constants/pypsa_standard_types';
+import { applyConfigBundle } from 'app/constants/pypsa_schema';
+import { applyStandardTypesBundle } from 'app/constants/pypsa_standard_types';
 
 applyConfigBundle(
   // The fixture shape matches the PypsaSchemaFile contract; we cast

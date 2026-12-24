@@ -6,9 +6,9 @@
  * folder of the feature it belongs to (`features/<group>/<feature>/sections/`).
  */
 import React from 'react';
-import { usePersistedState } from 'shared/hooks/usePersistedState';
-import { ResizablePanels } from 'shell/ResizablePanels';
-import { LeftRail } from 'shared/components/primitives';
+import { usePersistedState } from 'app/hooks/usePersistedState';
+import { ResizablePanels } from 'app/shell/ResizablePanels';
+import { LeftRail } from 'app/components/primitives';
 import {
   AppliedConstraint,
   CarbonPriceScheduleEntry,
@@ -44,61 +44,61 @@ import {
   StochasticConfig,
   ValuePoint,
   WorkbookModel,
-} from 'lib/types';
-import { DateFormat, SolveAcceptance, SolverType } from './useSettings';
-import { SettingProblemsNote } from './SettingProblems';
+} from 'app/types';
+import { DateFormat, SolveAcceptance, SolverType } from 'settings/useSettings';
+import { SettingProblemsNote } from 'settings/SettingProblems';
 
-import { snapshotTimestamps } from 'features/run/options/logic/snapshotWindow';
-import { ScenariosSection } from 'features/run/scenarios/sections/Scenarios';
-import type { BatchMode } from 'features/run/scenarios/ScenarioDiffTable';
-import { WindowSection } from 'features/run/options/sections/Window';
-import { workbookResolution } from 'features/run/options/logic/resolution';
-import { CarbonSection } from 'features/modules/carbon_pricing/sections/Carbon';
-import { AnnualBudgetsSection } from 'features/modules/annual_budgets/sections/AnnualBudgets';
-import { PlanningSection } from 'features/run/options/sections/Planning';
-import { DayAheadSection } from 'features/run/day_ahead/sections/DayAhead';
-import { RollingSection } from 'features/run/options/sections/Rolling';
-import { StochasticSection } from 'features/modules/stochastic/sections/Stochastic';
-import { SclopfSection } from 'features/run/options/sections/Sclopf';
-import { CapacityMarketSection } from 'features/modules/capacity_market/sections/CapacityMarket';
-import { ReserveSection } from 'features/modules/reserves/sections/Reserve';
-import { RetirementSection } from 'features/modules/retirement/sections/Retirement';
-import { OutageMcSection } from 'features/studies/adequacy/sections/OutageMc';
-import { CorrelatedSamplingSection } from 'features/studies/adequacy/sections/CorrelatedSampling';
-import { RampSection } from 'features/run/options/sections/Ramp';
-import { ElccSection } from 'features/studies/adequacy/sections/Elcc';
-import { ConvergenceSection } from 'features/studies/adequacy/sections/Convergence';
-import { LmpDecompositionSection } from 'features/studies/market_studies/sections/LmpDecomposition';
-import { PowerFlowSection } from 'features/run/options/sections/PowerFlow';
-import { MarketSimulationSection } from 'features/studies/market_studies/sections/MarketSimulation';
-import { ContingencySection } from 'features/run/options/sections/Contingency';
-import { MgaSection } from 'features/run/options/sections/Mga';
-import { MerchantSection } from 'features/studies/market_studies/sections/Merchant';
-import { BiddingSection } from 'features/studies/market_studies/sections/Bidding';
-import { AssetSwapSection } from 'features/studies/company/sections/AssetSwap';
-import { EssSection } from 'features/studies/company/sections/Ess';
-import { PpaSection } from 'features/studies/market_studies/sections/Ppa';
-import { DemandResponseSection } from 'features/modules/demand_response/sections/DemandResponse';
-import { PollutantsSection } from 'features/modules/emissions/sections/Pollutants';
-import { FuelContractsSection } from 'features/modules/fuel_costs/sections/FuelContracts';
-import { EvFleetsSection } from 'features/modules/ev_fleet/sections/EvFleets';
-import { DecisionsSection } from 'features/studies/company/sections/Decisions';
-import { FlexibilityValue } from 'features/studies/procurement/sections/FlexibilityValue';
-import { ProcurementSection } from 'features/studies/procurement/sections/Procurement';
-import { CompanySection } from 'features/studies/company/sections/Company';
-import { StandardConstraintsSection, AdvancedConstraintsSection } from 'features/modules/constraints/sections/Constraints';
-import { AppearanceSection } from 'features/core/settings/sections/Appearance';
-import { ProjectDefaultsSection } from 'features/core/settings/sections/ProjectDefaults';
-import { SolverSection } from 'features/run/options/sections/Solver';
-import type { AdvancedSolveOptions } from 'features/core/settings/logic/advancedSolve';
-import type { Limits } from 'features/core/settings/logic/limits';
-import { LimitsSection } from 'features/core/settings/sections/Limits';
-import { ApiKeysSection } from 'features/core/settings/sections/ApiKeys';
-import { ModulesSection } from 'features/core/extensions/sections/Modules';
-import { SessionsSection } from 'features/core/session/sections/Sessions';
-import { RiskTwoStageSection } from 'features/run/options/sections/RiskTwoStage';
-import { IterativeExpansionSection } from 'features/run/options/sections/IterativeExpansion';
-import { CofiringSection } from 'features/model/plants/sections/Cofiring';
+import { snapshotTimestamps } from 'structure/horizon/logic/snapshotWindow';
+import { ScenariosSection } from 'run/scenarios/sections/Scenarios';
+import type { BatchMode } from 'run/scenarios/ScenarioDiffTable';
+import { WindowSection } from 'structure/horizon/sections/Window';
+import { workbookResolution } from 'model/time/logic/resolution';
+import { CarbonSection } from 'policy/carbon/carbon_pricing/sections/Carbon';
+import { AnnualBudgetsSection } from 'policy/limits/annual_budgets/sections/AnnualBudgets';
+import { PlanningSection } from 'structure/horizon/sections/Planning';
+import { DayAheadSection } from 'structure/day_ahead/sections/DayAhead';
+import { RollingSection } from 'structure/horizon/sections/Rolling';
+import { StochasticSection } from 'structure/horizon/stochastic/sections/Stochastic';
+import { SclopfSection } from 'network/security/sections/Sclopf';
+import { CapacityMarketSection } from 'market/capacity/sections/CapacityMarket';
+import { ReserveSection } from 'market/reserves/sections/Reserve';
+import { RetirementSection } from 'app/retirement/sections/Retirement';
+import { OutageMcSection } from 'analysis/reliability/sections/OutageMc';
+import { CorrelatedSamplingSection } from 'analysis/reliability/sections/CorrelatedSampling';
+import { RampSection } from 'generation/plants/sections/Ramp';
+import { ElccSection } from 'analysis/reliability/sections/Elcc';
+import { ConvergenceSection } from 'analysis/reliability/sections/Convergence';
+import { LmpDecompositionSection } from 'analysis/prices/sections/LmpDecomposition';
+import { PowerFlowSection } from 'network/security/sections/PowerFlow';
+import { MarketSimulationSection } from 'market/rules/sections/MarketSimulation';
+import { ContingencySection } from 'network/security/sections/Contingency';
+import { MgaSection } from 'structure/horizon/sections/Mga';
+import { MerchantSection } from 'analysis/bidding/sections/Merchant';
+import { BiddingSection } from 'analysis/bidding/sections/Bidding';
+import { AssetSwapSection } from 'analysis/company/sections/AssetSwap';
+import { EssSection } from 'analysis/company/sections/Ess';
+import { PpaSection } from 'analysis/contracts/sections/Ppa';
+import { DemandResponseSection } from 'demand/flexible/sections/DemandResponse';
+import { PollutantsSection } from 'policy/carbon/emissions/sections/Pollutants';
+import { FuelContractsSection } from 'market/fuel/sections/FuelContracts';
+import { EvFleetsSection } from 'demand/ev/sections/EvFleets';
+import { DecisionsSection } from 'analysis/company/sections/Decisions';
+import { FlexibilityValue } from 'demand/flexible/sections/FlexibilityValue';
+import { ProcurementSection } from 'analysis/contracts/procurement/sections/Procurement';
+import { CompanySection } from 'analysis/company/sections/Company';
+import { StandardConstraintsSection, AdvancedConstraintsSection } from 'policy/constraints/sections/Constraints';
+import { AppearanceSection } from 'settings/sections/Appearance';
+import { ProjectDefaultsSection } from 'settings/sections/ProjectDefaults';
+import { SolverSection } from 'run/queue/options/sections/Solver';
+import type { AdvancedSolveOptions } from 'run/queue/options/logic/advancedSolve';
+import type { Limits } from 'app/project_settings/logic/limits';
+import { LimitsSection } from 'settings/sections/Limits';
+import { ApiKeysSection } from 'settings/sections/ApiKeys';
+import { ModulesSection } from 'plugins/sections/Modules';
+import { SessionsSection } from 'app/session/sections/Sessions';
+import { RiskTwoStageSection } from 'structure/horizon/sections/RiskTwoStage';
+import { IterativeExpansionSection } from 'network/expansion/sections/IterativeExpansion';
+import { CofiringSection } from 'generation/plants/sections/Cofiring';
 
 type SectionId =
   | 'scenarios'
@@ -380,8 +380,8 @@ export interface SettingsViewProps {
   onCarrierColorChange: (rowIndex: number, color: string) => void;
   onCarrierReorder: (fromIndex: number, toIndex: number) => void;
   /** External tab-modules (installed from a directory/.zip) — see
-   *  src/shell/tabs/external. */
-  externalModules: import('shell/tabs/external/useExternalModules').ExternalModulesApi;
+   *  src/app/shell/tabs/external. */
+  externalModules: import('app/shell/tabs/external/useExternalModules').ExternalModulesApi;
 }
 
 export function SettingsView(props: SettingsViewProps) {

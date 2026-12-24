@@ -2,7 +2,7 @@
 
 Examples that ``make_examples.py`` authors are written on the new basis directly. Examples with no
 authoring function here (the training checkpoints, e.g. ``training_m7``) are migrated with this script: it
-reads the OLD db through the real loader (which runs :func:`backend.pypsa.network.cost_basis.migrate_cost_basis`
+reads the OLD db through the real loader (which runs :func:`backend.run.engine.network.cost_basis.migrate_cost_basis`
 and prints what it changed) and rewrites the example's ``project.db`` with its ``example`` metadata kept.
 
     .venv-pypsa/bin/python -m backend.scripts.migrate_example_cost_basis <example_id> <old_examples_dir>
@@ -17,7 +17,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from backend.app.core.session import model_store, session_store, sqlite_store
+from backend.app.session import model_store, session_store, sqlite_store
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "data" / "examples"
 AUTHOR_SESSION = "__example_author__"

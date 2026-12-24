@@ -1,0 +1,158 @@
+"""Forge tools: query and edit, bulk adjust, capacity of a carrier.
+
+Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here imports ``backend.app``.
+
+The maths lives in ``backend/tools/forge/helpers.py``, so the UI and these tools return the same numbers.
+
+* ``forge_query``             - WRITE/GATE: select rows by a query and edit them.
+* ``adjust_carrier_capacity`` - WRITE/GATE: scale the capacity of a carrier.
+* ``adjust_values``           - WRITE/GATE: bulk multiply / add / set one attribute; returns a baseline for revert.
+* ``revert_adjustments``      - WRITE/GATE: restore the originals from that baseline.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from mcp.types import ToolAnnotations
+
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.server import _MUT, _autonomy, _gated_preview, _needs_confirm, _outcome, get_client, mcp
+
+
+_ADJUSTMENT_DOC = (
+    "'adjustments' is a list of {sheet, attribute, action: multiply|add|set, amount, filters: [{column, value}]} "
+    "(filters are ANDed equality matches; multiply amount is a percent, 100 = unchanged)."
+)
+
+
+@mcp.tool(
+    annotations=_MUT,
+    description=(
+        "Increase, decrease or set values in bulk, e.g. scale all gas generator capacity or costs by a percentage (Forge bulk adjust): " + _ADJUSTMENT_DOC + " Later adjustments see earlier ones. multiply/add skip rows "
+        "whose attribute is not numeric; set always writes. Returns {changed, perAdjustment, baseline}; keep "
+        "'baseline' to undo with revert_adjustments (it holds the ORIGINAL values, first touch wins). Without "
+        "confirm=true returns the dry-run counts only."
+    ),
+)
+async def adjust_values(
+    adjustments: list[dict[str, Any]], baseline: dict[str, Any] | None = None, confirm: bool = False,
+) -> Any:
+    gated = _needs_confirm(cheap=False) and not confirm
+    res = await get_client().forge_adjust(
+        {"adjustments": adjustments, "baseline": baseline or {}, "apply": not gated}
+    )
+    res["sheets"] = {name: len(rows) for name, rows in (res.get("sheets") or {}).items()}  # counts, not rows
+    return _gated_preview(res) if gated else res
+
+
+@mcp.tool(
+    annotations=_MUT,
+    description=(
+        "Undo adjust_values: restore the cells targeted by 'adjustments' to their ORIGINAL value from 'baseline' "
+        "(a cell that was absent originally is removed). " + _ADJUSTMENT_DOC + " Idempotent. Without confirm=true "
+        "returns the dry-run count."
+    ),
+)
+async def revert_adjustments(
+    adjustments: list[dict[str, Any]], baseline: dict[str, Any], confirm: bool = False,
+) -> Any:
+    gated = _needs_confirm(cheap=False) and not confirm
+    res = await get_client().forge_adjust(
+        {"adjustments": adjustments, "baseline": baseline, "apply": not gated}, revert=True
+    )
+    res["sheets"] = {name: len(rows) for name, rows in (res.get("sheets") or {}).items()}
+    return _gated_preview(res) if gated else res
+
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=True, openWorldHint=False
+    ),
+    description=(
+        "Increase or decrease the total installed capacity of a carrier (e.g. all gas, wind or solar generators) to a target (MW), distributed across that "
+        "carrier's generators. method: 'proportional' (keep current ratios) | 'equal' | "
+        "'custom' (per-generator MW in `shares`, must sum to target_mw). mode: 'cap' "
+        "writes p_nom_max and marks units extendable — built capacity is bounded AT the "
+        "target; 'fix' writes p_nom and marks units non-extendable — installed capacity "
+        "EQUALS the target. Without confirm=true it returns the change per generator; nothing is written."
+    ),
+)
+async def adjust_carrier_capacity(
+    carrier: str,
+    target_mw: float,
+    method: str = "proportional",
+    mode: str = "cap",
+    shares: dict[str, float] | None = None,
+    confirm: bool = False,
+) -> Any:
+    client = get_client()
+    args: dict[str, Any] = {
+        "carrier": carrier,
+        "targetMw": target_mw,
+        "method": method,
+        "mode": mode,
+        "shares": shares,
+    }
+    resp = await client.scale_carrier_capacity(**args)
+    if _needs_confirm(cheap=False) and not confirm:
+        return _outcome(f"Set {carrier!r} capacity to {target_mw:g} MW ({method}, mode={mode}).", args, resp)
+    await client.save_model(resp["model"])  # transform returns a full model → replace
+    return {
+        "status": "applied",
+        "carrier": carrier,
+        "targetMw": target_mw,
+        "method": resp.get("method"),
+        "mode": resp.get("mode"),
+        "before": resp.get("before"),
+        "after": resp.get("after"),
+        "perUnit": resp.get("perUnit"),
+        "notes": resp.get("notes"),
+    }
+
+
+@mcp.tool(
+    annotations=_MUT,
+    description=(
+        "Bulk conditional edit — Ragnarok's Forge Query & Edit. Select a component "
+        "'target' sheet (e.g. 'generators') and an 'attribute' column; narrow rows "
+        "with ANDed 'filters' (each {column, op in eq|ne|contains|in|gt|lt|ge|le, "
+        "value, or values = a list for 'in', optional join {component, ref_column} for a one-hop link: "
+        "{column: 'country', op: 'eq', value: 'DE', join: {component: 'buses', ref_column: 'bus'}} keeps the generators "
+        "whose bus is in DE); then 'edit' {op, amount}: set (to amount) | add (amount) | multiply (amount is the factor: 1.2 = +20%) | "
+        "derive (static only: coefficient * source_attr + constant, defaults 1 and 0). For op 'add' on a time series also "
+        "unit: 'mw' (amount at every snapshot, default) | 'mwh' (energy over the whole window), scope: 'each' (every series gets the "
+        "amount, default) | 'total' (the amount is the change of the group), split of a total: 'proportional' (to energy, default) | 'equal'. "
+        "temporal=true edits the '{target}-{attribute}' time-series sheet instead. "
+        "This is the ONLY way to do 'raise marginal_cost 20% on every coal generator' "
+        "in one call. Without confirm=true it returns a real preview (match count + "
+        "before/after sample + warnings); a non-empty 'warnings' means apply would fail. "
+        "confirm=true applies it."
+    ),
+)
+async def forge_query(
+    target: str,
+    attribute: str,
+    edit: dict[str, Any],
+    filters: list[dict[str, Any]] | None = None,
+    temporal: bool = False,
+    confirm: bool = False,
+) -> Any:
+    client = get_client()
+    req = {"target": target, "attribute": attribute, "edit": edit,
+           "filters": filters or [], "temporal": temporal}
+    # The forge /preview endpoint IS the human-readable confirmation (real match
+    # count + sample), so a gated call returns that instead of the generic stub.
+    if _needs_confirm(cheap=False) and not confirm:
+        preview = await client.forge_query(apply=False, req=req)
+        return {"status": "preview", "autonomy": _autonomy(),
+                "confirmHint": "Re-invoke with confirm=true to apply.", **preview}
+    return await client.forge_query(apply=True, req=req)
+
+
+# Tool areas (see catalogue.py).
+declare_areas({
+    "adjust_values": "build",
+    "revert_adjustments": "build",
+    "adjust_carrier_capacity": "build",
+    "forge_query": "build",
+})

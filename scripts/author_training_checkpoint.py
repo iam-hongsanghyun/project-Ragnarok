@@ -12,8 +12,8 @@ knowledge written down, so module 3 does not have to do it a third time.
 
     python3 scripts/author_training_checkpoint.py training_m2
 
-The format, as the app requires it (see ``backend/app/core/session/sqlite_store.py`` and
-``model/project_file/routes_examples.py``):
+The format, as the app requires it (see ``backend/app/session/sqlite_store.py`` and
+``model/files/project_file/routes_examples.py``):
 
   * one ``sheet_<n>`` table per sheet, each row a JSON object in column ``d``
   * ``_kv['tables']``  — sheet name → table name
@@ -621,7 +621,7 @@ TRAINING_M7: dict = {
 # the direct line_13 and one third the long way round, because the indirect path
 # has twice the reactance. Cap line_13 at 50 MW and the answer becomes 8,100 with
 # nodal prices of 20 / 50 / 80 — a price at bus_3 above every generator in the
-# model. Both figures are pinned in ``backend/tests/test_training_checkpoints.py``.
+# model. Both figures are pinned in ``backend/tests/training/test_training_checkpoints.py``.
 #
 # Impedances are per-km-realistic for a 380 kV overhead circuit (r ≈ 0.03 Ω/km,
 # x ≈ 0.3 Ω/km over 100 km) rather than the token 0.1 the earlier modules carry:
@@ -695,7 +695,7 @@ TRAINING_M10: dict = {
 #   committable cleared               7,200 · what the plant would do if physics let it
 #   Force LP                          7,200 · the relaxation, and the only run that prices
 #
-# Pinned in ``backend/tests/test_training_checkpoints.py``.
+# Pinned in ``backend/tests/training/test_training_checkpoints.py``.
 _M11_SNAPS = [f"2030-01-01T{h:02d}:00:00" for h in range(6)]
 _M11_DEMAND = [90.0, 90.0, 50.0, 50.0, 90.0, 90.0]
 _M11_WIND = [0.0, 0.0, 1.0, 1.0, 0.0, 0.0]

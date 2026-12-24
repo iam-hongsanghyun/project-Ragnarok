@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from backend.pypsa import tz_highs
+from backend.run.engine import tz_highs
 
 REQUIREMENTS = Path(__file__).resolve().parents[1] / "requirements-tz-highs.txt"
 

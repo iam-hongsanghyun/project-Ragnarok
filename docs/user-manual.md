@@ -1948,7 +1948,7 @@ every module offers a three-way start: from nothing, from the model the module b
 with. Nothing loads on its own; loading replaces the session model. Progress is stored per course in the browser.
 
 **Numbers are checked.** Every figure a lesson states was produced by solving that module's own bundled example through
-the app's build path, and `backend/tests/test_training_checkpoints.py` re-solves each one (`test_module_N_*`). If a
+the app's build path, and `backend/tests/training/test_training_checkpoints.py` re-solves each one (`test_module_N_*`). If a
 solver or model change moves a number, the test fails before the lesson lies.
 
 | Module | Level | Starts from |
@@ -2062,7 +2062,7 @@ The part-load efficiency and the warm-start cost are not in the data file; the m
 
 ### Adding a module (authors)
 
-One file per module under `frontend/Ragnarok_default/src/features/training/logic/course/`, one entry in `COURSE_MODULES` in
+One file per module under `frontend/Ragnarok_default/src/training/logic/course/`, one entry in `COURSE_MODULES` in
 `course/index.ts` (catalog card and steps together; order is teaching order and the `N · ` prefix of the section must match),
 the module's example(s) in `make_examples.py`, and `test_module_N_*` tests that solve each stated number.
 `catalog.test.ts` checks the section join, the numbering, and that every example id a module names exists.

@@ -1,0 +1,90 @@
+"""Hooks of economic retirement (see :mod:`backend.app.hook_registry.module_hooks`)."""
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import HTTPException
+
+from backend.app.hook_registry import module_hooks as mh
+
+from . import units
+from .config import OPTION_KEY, chooses, is_on, parse, settled
+
+MODULE = "retirement"
+PAYLOAD_KEY = "retirement"
+
+
+def _bad(text: object) -> HTTPException:
+    return HTTPException(status_code=400, detail=f"Retirement: {text}")
+
+
+def _submit(data: dict[str, Any]) -> dict[str, Any]:
+    """Refuse at once what the model and the options already rule out. A chain checks this in its own hook, where its stages are known."""
+    options = data.get("options") or {}
+    if chooses(options) and not (options.get("chainStage") or {}).get("stepHours"):
+        try:
+            units.check(data.get("model") or {}, options)
+        except ValueError as exc:
+            raise _bad(exc) from None
+    return data
+
+
+def _guard(ctx: mh.RunContext) -> None:
+    """Combinations that no run of a project can honour, chain or not."""
+    if not is_on(ctx.options) or settled(ctx.options) is not None:
+        return
+    try:
+        parse(ctx.options.get(OPTION_KEY))
+    except ValueError as exc:
+        raise _bad(exc) from None
+    if modes := units.refuse_modes(ctx.options):
+        raise _bad(f"it cannot be combined with {', '.join(modes)}.")
+    if ctx.options.get("backend") not in (None, "", "pypsa"):
+        raise _bad("it needs the PyPSA backend.")
+
+
+def _build(ctx: mh.RunContext) -> None:
+    """Make today's units sizes (:func:`.units.apply`); in the ST run of a chain, only charge what LT kept."""
+    given = settled(ctx.options)
+    if given is not None:
+        units.charge(ctx.network, [{"component": r["component"], "name": r["name"], "fixedCostPerYear": r["fixedCostPerMwYear"]} for r in given["rows"]])
+        return
+    if not chooses(ctx.options):
+        return
+    config = parse(ctx.options.get(OPTION_KEY))
+    n = ctx.network
+    try:
+        made = units.plan(n, ctx.model or {}, config)
+        if config.whole and bool(ctx.options.get("forceLp")) and (both := [
+            u["name"] for u in made["units"] if u["component"] in ("generators", "links") and bool(n.components[u["component"]].static.at[u["name"], "committable"])
+        ]):
+            raise ValueError(f"whole units and a relaxed unit commitment do not go together in PyPSA ({', '.join(both[:4])}). Switch whole units off, or in a chain "
+                             "set the unit commitment of LT to off, or solve with integers.")
+    except ValueError as exc:
+        raise _bad(exc) from None
+    units.apply(n, made)
+    mw = sum(u["before"] for u in made["units"])
+    ctx.notes.append(
+        f"Retirement: {len(made['units'])} unit(s) with {mw:,.6g} MW may retire{' in whole units' if config.whole else ''}. They cost their avoidable fixed cost only; "
+        "their investment is sunk and in no cost of this run." + (f" {len(made['left'])} unit(s) stay as they are; the results say why." if made["left"] else ""))
+
+
+def _read(ctx: mh.RunContext) -> dict[str, Any]:
+    """The capacity kept and retired. A result read again from its outputs has it too: the plan stays with the network. The company results read ``ctx.state``."""
+    given = settled(ctx.options)
+    if given is not None:
+        ctx.state[PAYLOAD_KEY] = {**given, "from": "LT"}
+        return {PAYLOAD_KEY: ctx.state[PAYLOAD_KEY]}
+    made = (getattr(ctx.network, "meta", None) or {}).get(units.META_KEY)
+    if not made:
+        return {PAYLOAD_KEY: None}
+    out = ctx.state[PAYLOAD_KEY] = units.report(ctx.network, made, parse(ctx.options.get(OPTION_KEY)))
+    t = out["totals"]
+    ctx.notes.append(f"Retirement: {t['retiredMw']:,.6g} of {t['beforeMw']:,.6g} MW retire, which saves {t['fixedCostSaved']:,.6g} {ctx.currency} of fixed cost per year. {units.PERIOD_NOTE}")
+    return {PAYLOAD_KEY: out}
+
+
+mh.register("submit", "retirement", _submit, module=MODULE, order=94)
+mh.register("guard", "retirement", _guard, module=MODULE, order=60)
+mh.register("build_step", "retirement", _build, module=MODULE, order=3)  # first: the other build steps see which sizes are open
+mh.register("post_solve", "retirement", _read, module=MODULE, order=30, payload_keys=(PAYLOAD_KEY,))

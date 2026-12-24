@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from ...catalogue import declare_areas
-from ...server import _EDIT, _RO, _needs_confirm, _preview, get_client, mcp
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.server import _EDIT, _RO, _needs_confirm, _preview, get_client, mcp
 
 Sheet = Literal["contracts", "tariffs", "offers", "obligations", "certificates"]
 

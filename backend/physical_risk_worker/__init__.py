@@ -8,7 +8,7 @@ The Ragnarok backend invokes this package as a subprocess:
     <env>/bin/python -m physical_risk_worker.run_job <run_dir>
 
 It reads ``<run_dir>/request.json`` (snake_case shapes from climaterisk
-``engines/base.py`` — see ``backend/app/risk/physical_risk/worker.py`` for the
+``engines/base.py`` — see ``backend/analysis/climate_risk/worker.py`` for the
 Ragnarok-side translation), runs CLIMADA, and writes ``<run_dir>/result.json``.
 It must NOT import the Ragnarok backend package (different environment, older
 numpy/pandas) — the JSON contract is the only coupling.

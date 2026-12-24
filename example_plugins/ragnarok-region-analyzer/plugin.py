@@ -9,7 +9,7 @@ the server-side run store (``backend.app.run_store``): granular SQL reads of
 just the three series it needs, no 100+ MB bundle reassembly, nothing shipped
 to the browser.
 
-Hooks (see ``backend/app/core/extensions/plugins.py`` for the contract):
+Hooks (see ``backend/plugins/plugins.py`` for the contract):
 
 * ``analyze(result, config)`` — aggregates the chosen stored run (blank =
   most recent) to regional output and returns chart specs + tables. The

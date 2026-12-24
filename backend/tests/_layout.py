@@ -1,11 +1,6 @@
 """Where the units of the program are: the one list the import graph and the module-map test read.
 
-When the parts become folders directly in ``backend/`` (docs/structure-map.md, section 4, item 4), only :data:`LAYOUT` changes, to::
-
-    Layout(top="backend", folders=<unchanged>, engine="backend/run/engine", shared="app", tools=<unchanged>,
-           screen="frontend/Ragnarok_default/src", screen_folders=<the part folders of the screen>)
-
-and ``backend.paths.PART_FOLDERS`` gets the names of the parts.
+The names of the parts are ``backend.paths.PART_FOLDERS``. What each folder is for: docs/module-map.md, section 1.
 """
 from __future__ import annotations
 
@@ -15,15 +10,14 @@ from backend.paths import PART_FOLDERS
 
 
 class Layout(NamedTuple):
-    """Folders as paths from the repository root. A unit is ``<group>/<feature>``: the first two names below ``top``."""
+    """Folders as paths from the repository root. A unit is ``<part>/<function>``: the first two names below ``top``."""
 
-    top: str  # the folder that holds the groups of the server
+    top: str  # the folder that holds the parts of the server
     folders: tuple[str, ...]  # the folders below or at ``top`` that are read
     engine: str  # build, solve and read: each file or folder directly in it is a unit of its own
-    shared: str  # the group every other may import
-    tools: str  # the MCP tools: <group>/<feature>.py
-    screen: str  # the folder that holds the groups of the screen
-    screen_folders: tuple[str, ...]  # the folders below or at ``screen`` that are read
+    shared: str  # the part every other may import
+    tools: str  # the MCP tools: <part>/<function>.py
+    screen: str  # the folder that holds the parts of the screen
 
     @property
     def read(self) -> tuple[str, ...]:
@@ -43,18 +37,17 @@ class Layout(NamedTuple):
         return path[:len(engine)] == engine
 
     def unit_of(self, module: tuple[str, ...]) -> str:
-        """``('backend', 'app', 'run', 'chain', 'stages')`` -> ``run/chain``; ``('backend', 'pypsa', 'rolling')`` -> ``pypsa/rolling``."""
+        """``('backend', 'market', 'fuel', 'plan')`` -> ``market/fuel``; ``('backend', 'run', 'engine', 'rolling')`` -> ``run/engine/rolling``."""
         if self.in_engine(module):
             return "/".join(module[1:self.engine.count("/") + 2])
         return "/".join((self.below_top(module) or ())[:2]) or "app"
 
 
 LAYOUT = Layout(
-    top="backend/app",
+    top="backend",
     folders=tuple(f"backend/{name}" for name in PART_FOLDERS),
-    engine="backend/pypsa",
-    shared="core",
+    engine="backend/run/engine",
+    shared="app",
     tools="backend/mcp/tools",
-    screen="frontend/Ragnarok_default/src/features",
-    screen_folders=("frontend/Ragnarok_default/src/features",),
+    screen="frontend/Ragnarok_default/src",
 )

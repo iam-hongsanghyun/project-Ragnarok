@@ -12,18 +12,19 @@ You receive a concrete implementation brief from the leader. Your job is to writ
 **Frontend:** React 18 + TypeScript, Vite, Leaflet (map), Recharts-free (custom SVG charts)
 **Backend:** FastAPI + PyPSA (GitHub dev branch) + HiGHS solver via linopy
 
-**Repository split:** the backend host (`backend/app/`) is engine-agnostic; the PyPSA engine lives in `backend/pypsa/`. The frontend is its own npm package at `frontend/Ragnarok_default/` — **all `src/...` paths below are relative to that package**, and `npx tsc --noEmit` / `npm` commands run from inside it.
+**Repository split:** the backend host (`backend/app/`) is engine-agnostic; the PyPSA engine lives in `backend/run/engine/`. The frontend is its own npm package at `frontend/Ragnarok_default/` — **all `src/...` paths below are relative to that package**, and `npx tsc --noEmit` / `npm` commands run from inside it.
 
 **Key file locations:**
-- Backend network build: `backend/pypsa/network/*.py`
-- Backend results: `backend/pypsa/results/*.py`
-- Backend constraints: `backend/app/modules/constraints/custom_constraints.py`
-- Frontend types: `src/lib/types/index.ts`
-- Frontend run dialog: `src/features/run/queue/RunDialog.tsx`
-- Frontend results dashboard: `src/features/results/dashboard/AnalyticsDashboard.tsx`
-- Frontend constants/defaults: `src/lib/constants/index.ts`
+- Backend network build: `backend/run/engine/network/*.py`
+- Backend results: `backend/run/engine/results/*.py`
+- Where every file goes: `docs/module-map.md`; one function has the same `<part>/<function>` folder in `backend/`, `backend/mcp/tools/`, `backend/tests/` and `src/`
+- Backend constraints: `backend/policy/constraints/custom_constraints.py`
+- Frontend types: `src/app/types/index.ts`
+- Frontend run dialog: `src/run/queue/RunDialog.tsx`
+- Frontend results dashboard: `src/results/analytics/dashboard/AnalyticsDashboard.tsx`
+- Frontend constants/defaults: `src/app/constants/index.ts`
 - App state and run payload: `src/App.tsx`
-- PyPSA component attributes: read from the installed PyPSA by `backend/pypsa/pypsa_schema_builder.py`
+- PyPSA component attributes: read from the installed PyPSA by `backend/run/engine/pypsa_schema_builder.py`
 
 ## Mandatory rules — violation = reviewer rejection
 
@@ -47,8 +48,8 @@ You receive a concrete implementation brief from the leader. Your job is to writ
 ## Three-file pattern for new PyPSA attributes
 
 When adding optional attributes to an existing component:
-1. PyPSA's own attributes need no entry: `backend/pypsa/pypsa_schema_builder.py` reads them from the installed PyPSA
-2. `backend/pypsa/network/<component>.py` — read the attribute from the workbook row and pass to `network.add()`
+1. PyPSA's own attributes need no entry: `backend/run/engine/pypsa_schema_builder.py` reads them from the installed PyPSA
+2. `backend/run/engine/network/<component>.py` — read the attribute from the workbook row and pass to `network.add()`
 3. Frontend grid editor picks it up automatically from the schema of `GET /api/config` — no frontend code change needed
 
 ## Data flow: run options
@@ -65,7 +66,7 @@ RunDialog (frontend)
 To add a new run option:
 1. Add state + prop in `RunDialog.tsx` and `App.tsx`
 2. Include in `runOptions.options` in `App.tsx handleRunModel`
-3. Read from `options.get("myOption", default)` in `backend/pypsa/network/__init__.py`
+3. Read from `options.get("myOption", default)` in `backend/run/engine/network/__init__.py`
 
 ## Output
 

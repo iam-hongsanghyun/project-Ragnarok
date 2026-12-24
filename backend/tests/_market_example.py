@@ -9,9 +9,9 @@ import copy
 import json
 from typing import Any
 
-from backend.app.market.exchange import Row, Tables
-from backend.app.market.exchange.demands import decided_demand
-from backend.app.market.exchange.lookups import Plants, market_value, window
+from backend.app.exchange import Row, Tables
+from backend.app.exchange.demands import decided_demand
+from backend.app.exchange.lookups import Plants, market_value, window
 from backend.paths import REPO_ROOT
 
 EXAMPLE = json.loads((REPO_ROOT / "docs/market-exchange/two_regions.json").read_text(encoding="utf-8"))

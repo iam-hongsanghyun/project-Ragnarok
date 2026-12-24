@@ -62,7 +62,7 @@ Claude's edits appear live in the browser. The cost is that Claude can overwrite
 what is open there. Users who want isolation set a different session name.
 
 **`RAGNAROK_DATA_DIR` is not set.** Setting it moves the working data, and the
-bundled examples then disappear (`backend/app/model/project_file/routes_examples.py` resolves the
+bundled examples then disappear (`backend/model/files/project_file/routes_examples.py` resolves the
 examples relative to the data dir). The connector leaves it unset.
 
 **Autonomy and remote.** `autonomy` maps to `RAGNAROK_MCP_AUTONOMY`. A non-empty
@@ -96,8 +96,8 @@ Shown as the tool result (one sentence, what to do, the log path):
 
 ## Tests
 
-`backend/tests/test_mcp_autostart.py` (decisions, spawn, stop, refusal) and
-`backend/tests/test_connector_bundle.py` (manifest ↔ launcher ↔ registry agreement).
+`backend/tests/mcp/test_mcp_autostart.py` (decisions, spawn, stop, refusal) and
+`backend/tests/app/test_connector_bundle.py` (manifest ↔ launcher ↔ registry agreement).
 The end-to-end check is a smoke test: launch `server/index.js` as Claude Desktop does
 (empty environment, `cwd=/`, `mcp_config` substituted), then send `initialize`,
 `tools/list` and `tools/call get_world_state`.

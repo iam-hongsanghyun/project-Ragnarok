@@ -46,7 +46,7 @@ Ragnarok otherwise builds from a workbook.
 1. Frontend submits a **build request** (country/region + a small config subset:
    horizon, renewable carriers, clustering) — a new long-running endpoint, *not*
    `/api/import/run`. Reuse the existing background-progress pattern
-   (`backend/app/core/server/startup_status.py` — phase/detail/ready snapshots polled by the
+   (`backend/app/server/startup_status.py` — phase/detail/ready snapshots polled by the
    frontend) for status.
 2. Backend runs the PyPSA-Earth Snakemake workflow for that config in its own
    environment (cutouts cached on disk and reused across requests).
@@ -82,7 +82,7 @@ by the existing importer sources.
 
 ## First cut (built, 2026-07)
 
-`backend/app/model/importers/routes_pypsa_earth.py` implements the **async job seam** and the
+`backend/tools/data/routes_pypsa_earth.py` implements the **async job seam** and the
 **network→workbook ingest** — the two architectural pieces — with the heavy
 workflow gated behind an external environment:
 
@@ -95,10 +95,10 @@ workflow gated behind an external environment:
   to this doc; **configured →** it shells out to `snakemake … results/networks/
   elec_s_{clusters}.nc` and ingests the result via
   `ingest_network()` → `serialize.network_to_model` (proven on a real `.nc` in
-  `tests/test_pypsa_earth.py`).
+  `tests/tools/test_pypsa_earth.py`).
 
-**Frontend surface — DONE.** `frontend/.../features/model/importers/PypsaEarthPanel.tsx`
-(+ `features/model/importers/api/pypsaEarth.ts`) is a left-rail "PyPSA-Earth — whole-country build"
+**Frontend surface — DONE.** `frontend/.../tools/data/PypsaEarthPanel.tsx`
+(+ `tools/data/api/pypsaEarth.ts`) is a left-rail "PyPSA-Earth — whole-country build"
 entry whose panel (right rail) is availability-gated: when configured it submits
 a build for the selected country, polls status, and applies the result via the
 importer `applyFragment` path; when not, it offers a "use this directory" field

@@ -11,7 +11,7 @@ Ragnarok is a local React + FastAPI application built on [PyPSA](https://pypsa.o
   - a full results workbook (Export Result)
   - PyPSA-native formats: CSV folder, netCDF, HDF5 (in the GUI); Excel and CSV folder through PyPSA itself, and MATPOWER import, through the API and MCP
 
-The component schema is read at backend startup from the installed PyPSA package by [backend/pypsa/pypsa_schema_builder.py](backend/pypsa/pypsa_schema_builder.py) and served to the frontend by `GET /api/config`. Nothing is fetched from GitHub at build time, and no schema JSON is checked in. The PyPSA version is pinned in [backend/requirements.txt](backend/requirements.txt). The authoritative PyPSA references for this README are:
+The component schema is read at backend startup from the installed PyPSA package by [backend/run/engine/pypsa_schema_builder.py](backend/run/engine/pypsa_schema_builder.py) and served to the frontend by `GET /api/config`. Nothing is fetched from GitHub at build time, and no schema JSON is checked in. The PyPSA version is pinned in [backend/requirements.txt](backend/requirements.txt). The authoritative PyPSA references for this README are:
 
 - [PyPSA Components](https://docs.pypsa.org/latest/user-guide/components/)
 - [PyPSA Import and Export](https://docs.pypsa.org/latest/user-guide/import-export/)
@@ -28,7 +28,7 @@ All documentation lives in [docs/](./docs/) (start at the [docs index](./docs/RE
 | [docs/user-manual.md](./docs/user-manual.md) | Using the app: install, launch, every view and feature, import/export, capabilities |
 | [docs/architecture.md](./docs/architecture.md) | Tech stack, repo layout, topology, data flow, process logic, design |
 | [docs/backend.md](./docs/backend.md) | Backend details: HTTP API, solve pipeline, network build, results, modes, constraints, piecewise curves |
-| [docs/frontend.md](./docs/frontend.md) | Frontend details: App state, views, features, plugin host, `src/lib` layout |
+| [docs/frontend.md](./docs/frontend.md) | Frontend details: App state, views, features, plugin host, `src/app` layout |
 | [docs/bifrost-agent.md](./docs/bifrost-agent.md) | MCP server (Bifrost): tool catalog, scenario authoring tools, client setup |
 | [docs/mcp-coverage.md](./docs/mcp-coverage.md) | What the MCP tools reach: every feature with its screen, routes and tools, and what stays with the person |
 | [docs/plugin.md](./docs/plugin.md) | Building a plugin (frontend JS or backend Python): manifest, GUI schema, hooks, own server, examples |
@@ -39,7 +39,7 @@ All documentation lives in [docs/](./docs/) (start at the [docs index](./docs/RE
 
 Reference that is generated at run time, not copied into these docs:
 
-- `GET /api/run-options` (MCP `describe_run_options`): every run-option key, its type, default, unit and reader. Source: [backend/app/run/options/reference.py](backend/app/run/options/reference.py).
+- `GET /api/run-options` (MCP `describe_run_options`): every run-option key, its type, default, unit and reader. Source: [backend/run/queue/options/reference.py](backend/run/queue/options/reference.py).
 - `GET /api/config`: the component schema, standard line and transformer types, and capabilities the frontend boots from.
 
 ## Scope
@@ -66,15 +66,15 @@ The repository is split into a pluggable **frontend** and a pluggable **backend*
 
 - `frontend/Ragnarok_default/` — the default React/TypeScript UI (its own npm package: `package.json`, `public/`, `src/`, `scripts/`). A second frontend would live as a sibling, e.g. `frontend/<name>/`.
 - `backend/app/` — the engine-agnostic FastAPI host (run lifecycle, request/response models, config, module host, and the `Backend` protocol + registry).
-- `backend/pypsa/` — the reference optimisation engine (PyPSA network builder, solve, result extraction). A second backend would live as a sibling, e.g. `backend/<engine>/`.
+- `backend/run/engine/` — the reference optimisation engine (PyPSA network builder, solve, result extraction). A second backend would live as a sibling, e.g. `backend/<engine>/`.
 
 Frontend (paths below are relative to `frontend/Ragnarok_default/`):
 
-- [src/App.tsx](frontend/Ragnarok_default/src/App.tsx): app shell; calls the hooks of the features (`src/features/<group>/<feature>/use*.ts`) and wires them to the views. The run flow (`POST /api/queue`) is in `features/run/queue`, open / save / import / export in `features/model/project_file`, run history in `features/run/store`
-- [src/lib/constants/pypsa_schema.ts](frontend/Ragnarok_default/src/lib/constants/pypsa_schema.ts): PyPSA schema adapter; filled from `GET /api/config` at boot
-- [src/lib/workbook/workbook.ts](frontend/Ragnarok_default/src/lib/workbook/workbook.ts): workbook parse/save/project round-trip
-- [src/features/results/api/resultsDerived.ts](frontend/Ragnarok_default/src/features/results/api/resultsDerived.ts): clients of the server result routes (period views, KPIs, companies, per-asset details); the browser derives no metric
-- [src/lib/utils/helpers.ts](frontend/Ragnarok_default/src/lib/utils/helpers.ts): `normalizeDateToIso` (input date parser), `isoDate`/`isoTime` (canonical display helpers), `formatTimestamp`
+- [src/App.tsx](frontend/Ragnarok_default/src/App.tsx): app shell; calls the hooks of the functions (`src/<part>/<function>/use*.ts`) and wires them to the views. The run flow (`POST /api/queue`) is in `run/queue`, open / save / import / export in `model/files/project_file`, run history in `results/history`
+- [src/app/constants/pypsa_schema.ts](frontend/Ragnarok_default/src/app/constants/pypsa_schema.ts): PyPSA schema adapter; filled from `GET /api/config` at boot
+- [src/app/workbook/workbook.ts](frontend/Ragnarok_default/src/app/workbook/workbook.ts): workbook parse/save/project round-trip
+- [src/results/analytics/api/resultsDerived.ts](frontend/Ragnarok_default/src/results/analytics/api/resultsDerived.ts): clients of the server result routes (period views, KPIs, companies, per-asset details); the browser derives no metric
+- [src/app/utils/helpers.ts](frontend/Ragnarok_default/src/app/utils/helpers.ts): `normalizeDateToIso` (input date parser), `isoDate`/`isoTime` (canonical display helpers), `formatTimestamp`
 
 ### Date handling
 
@@ -87,13 +87,13 @@ Time-series chart x-axis labels adapt to the visible span: `HH:MM` (≤ 24 h), `
 Backend:
 
 - [backend/app/main.py](backend/app/main.py): FastAPI app and run queue (`POST /api/queue`)
-- [backend/pypsa/pypsa_schema_builder.py](backend/pypsa/pypsa_schema_builder.py): builds the component schema and standard types from the installed PyPSA
-- [backend/app/run/options/reference.py](backend/app/run/options/reference.py): documents every run-option key (`GET /api/run-options`)
-- [backend/app/core/engines/](backend/app/core/engines): pluggable backend seam — `Backend` protocol, registry, and the PyPSA reference adapter (run selected by `options.backend`)
-- [backend/pypsa/network/__init__.py](backend/pypsa/network/__init__.py): schema-driven network builder
-- [backend/pypsa/results/__init__.py](backend/pypsa/results/__init__.py): solve + analytics result assembly
-- [backend/pypsa/results/full_outputs.py](backend/pypsa/results/full_outputs.py): schema-driven solved output extraction
-- [backend/pypsa/pypsa_schema.py](backend/pypsa/pypsa_schema.py): backend schema helpers
+- [backend/run/engine/pypsa_schema_builder.py](backend/run/engine/pypsa_schema_builder.py): builds the component schema and standard types from the installed PyPSA
+- [backend/run/queue/options/reference.py](backend/run/queue/options/reference.py): documents every run-option key (`GET /api/run-options`)
+- [backend/run/engine/engines/](backend/run/engine/engines): pluggable backend seam — `Backend` protocol, registry, and the PyPSA reference adapter (run selected by `options.backend`)
+- [backend/run/engine/network/__init__.py](backend/run/engine/network/__init__.py): schema-driven network builder
+- [backend/run/engine/results/__init__.py](backend/run/engine/results/__init__.py): solve + analytics result assembly
+- [backend/run/engine/results/full_outputs.py](backend/run/engine/results/full_outputs.py): schema-driven solved output extraction
+- [backend/run/engine/pypsa_schema.py](backend/run/engine/pypsa_schema.py): backend schema helpers
 - [backend/mcp/](backend/mcp): MCP server (354 tools) for AI agents; see [docs/bifrost-agent.md](docs/bifrost-agent.md)
 
 ## Current User Flows
@@ -180,7 +180,7 @@ optimization envelope is broader than the workflow Ragnarok currently exposes.
 |---|---|---|
 | Excel workbook import (`Network.import_from_excel`) | `Partial` | The GUI parses Excel workbooks into its own in-memory model. The backend also imports through PyPSA itself (`POST /api/import/pypsa-excel`, MCP `import_pypsa_native`). |
 | Excel workbook export (`Network.export_to_excel`) | `Partial` | `Save` exports inputs only. `Export Project` exports input + solved outputs plus Ragnarok metadata sheets, but not the backend-solved network artifact itself. The backend also exports through PyPSA (`POST /api/export/pypsa-excel`). |
-| Component schema from the installed PyPSA | `Full` | Read at backend startup by [backend/pypsa/pypsa_schema_builder.py](backend/pypsa/pypsa_schema_builder.py) and served by `GET /api/config`. No checked-in copy. |
+| Component schema from the installed PyPSA | `Full` | Read at backend startup by [backend/run/engine/pypsa_schema_builder.py](backend/run/engine/pypsa_schema_builder.py) and served by `GET /api/config`. No checked-in copy. |
 | Piecewise-linear cost and efficiency curves (PyPSA 1.3+) | `Full` | `<list>-<attr>-pw` sheets, Forge → Marginal cost curve → Piecewise breakpoints, `options.piecewiseOptions` for the formulation (LP, incremental, SOS2). See [docs/backend.md](docs/backend.md) §5.7. |
 | Temporal clustering (`n.cluster.temporal`) | `Full` | Forge → Temporal clustering (resample, downsample, segment) and MCP `temporal_cluster`. |
 | Spatial clustering (k-means, modularity, HAC) | `Full` | Forge → Reduce / cluster network, plus MCP `cluster_network_hac` for hierarchical clustering. |
@@ -188,9 +188,9 @@ optimization envelope is broader than the workflow Ragnarok currently exposes.
 | MATPOWER import (`import_from_pypower_ppc`) | `Full` | `POST /api/import/matpower`, MCP `import_pypsa_native`. |
 | pandapower import (`import_from_pandapower_net`) | `Partial` | `POST /api/import/pandapower` answers 501 until pandapower is installed. Installing it would downgrade numpy and pandas. |
 | Generic input table editing for documented components/attributes | `Full` | Input tables are schema-driven rather than hardcoded. |
-| Generic backend ingestion of documented input attributes | `Full` | Backend uses schema-derived input static/time-series attributes in [backend/pypsa/network/__init__.py](backend/pypsa/network/__init__.py). |
-| Generic solved-output extraction for documented PyPSA outputs | `Full` | Backend extracts schema-marked outputs in [backend/pypsa/results/full_outputs.py](backend/pypsa/results/full_outputs.py). |
-| Input-only save/load round-trip | `Full` | Known PyPSA input sheets round-trip through [src/lib/workbook/workbook.ts](frontend/Ragnarok_default/src/lib/workbook/workbook.ts). |
+| Generic backend ingestion of documented input attributes | `Full` | Backend uses schema-derived input static/time-series attributes in [backend/run/engine/network/__init__.py](backend/run/engine/network/__init__.py). |
+| Generic solved-output extraction for documented PyPSA outputs | `Full` | Backend extracts schema-marked outputs in [backend/run/engine/results/full_outputs.py](backend/run/engine/results/full_outputs.py). |
+| Input-only save/load round-trip | `Full` | Known PyPSA input sheets round-trip through [src/app/workbook/workbook.ts](frontend/Ragnarok_default/src/app/workbook/workbook.ts). |
 | Full project workbook round-trip | `Partial` | Solved outputs and Ragnarok metadata now round-trip settings (including date format), constraints, run window, provenance, scenarios, pathway, rolling, and plugin analytics. Prior run-history entries are not preserved (only the current run is reconstructed on import). Remaining gap is the backend-solved network artifact. |
 | Restore analytics from imported solved workbook | `Full` | Frontend reconstructs analytics locally from `(model, outputs)` and restores plugin analytics / solve metadata from workbook metadata sheets. |
 | Result workbook export for reporting | `Full` | `Export Result` keeps a dedicated reporting workbook. |
@@ -210,10 +210,10 @@ optimization envelope is broader than the workflow Ragnarok currently exposes.
 | Plugin analytics round-trip through project import/export | `Full` | Stored in `RAGNAROK_PluginAnalytics` and restored on import without plugin re-execution. |
 | Project settings / constraints / run-state metadata round-trip | `Full` | Stored in dedicated Ragnarok metadata sheets and restored on project import. |
 | CO2 shadow price restoration from imported project | `Full` | Stored in `RAGNAROK_ResultMeta` and restored on import. |
-| Backend retention of solved runs | `Full` | Every successful solve is persisted server-side automatically (`backend/app/run/store/run_store.py`, one SQLite file per run) and served back through History/"View result" without re-solving. The solved `pypsa.Network` object itself is not retained — results and full outputs are. |
+| Backend retention of solved runs | `Full` | Every successful solve is persisted server-side automatically (`backend/results/history/run_store.py`, one SQLite file per run) and served back through History/"View result" without re-solving. The solved `pypsa.Network` object itself is not retained — results and full outputs are. |
 | CSV-folder / netCDF / HDF5 workflows | `Full` | CSV folder import/export (PyPSA-native layout, zipped, frontend-side, and through PyPSA on the backend: `/api/import/pypsa-csv`, `/api/export/pypsa-csv`); netCDF and HDF5 import/export via backend converters (`/api/export/netcdf`, `/api/import/hdf5`, …). |
 | Power-flow study (`lpf` / `pf`) | `Partial` | Settings → Power flow runs PyPSA's `lpf()` or `pf()` instead of an LP. There is no separate power-flow workflow; see Roadmap below. |
-| Pluggable / non-PyPSA optimization backend | `Partial` | A backend abstraction layer is in place (`backend/app/core/engines/`): one `run(model, scenario, options)` adapter per backend, selected by `options.backend` (default `pypsa`), with `GET /api/backends` reporting capabilities. PyPSA is the only adapter today; the seam is ready for additional backends. |
+| Pluggable / non-PyPSA optimization backend | `Partial` | A backend abstraction layer is in place (`backend/run/engine/engines/`): one `run(model, scenario, options)` adapter per backend, selected by `options.backend` (default `pypsa`), with `GET /api/backends` reporting capabilities. PyPSA is the only adapter today; the seam is ready for additional backends. |
 
 ## Support Matrix: PyPSA Components
 
@@ -271,7 +271,7 @@ Ragnarok does not maintain a separate backend skip policy for schema-defined she
 
 The project is steering toward five groups of work. Detailed entries (with IDs `B1`–`B3`, `F1`–`F2`, `R1`–`R2`, `D1`, `I1`–`I3`) and a cross-group execution order live in [docs/TODO.md](./docs/TODO.md).
 
-1. **Backend adapters** *(next).* New adapters under the existing `Backend` protocol (`backend/app/core/engines/`, selected by `options.backend`, reported by `GET /api/backends`; PyPSA cost-min is the only adapter today): a **profit-focused** merchant / asset-owner optimisation adapter (`B1`), a non-optimisation **simulation** adapter that steps the system through the horizon under fixed dispatch rules / bids / prices (`B2`), and a **power-flow-only** study mode (`B3`).
+1. **Backend adapters** *(next).* New adapters under the existing `Backend` protocol (`backend/run/engine/engines/`, selected by `options.backend`, reported by `GET /api/backends`; PyPSA cost-min is the only adapter today): a **profit-focused** merchant / asset-owner optimisation adapter (`B1`), a non-optimisation **simulation** adapter that steps the system through the horizon under fixed dispatch rules / bids / prices (`B2`), and a **power-flow-only** study mode (`B3`).
 
 2. **Financial model.** A **company / owner dimension** added to components and analytics (`F1`), and a **company-level financial model** (`F2`) — per-owner cashflow, revenue, opex, capex, debt service, IRR / NPV / DSCR / payback over the modelled horizon, driven by the dispatch and capacity-expansion results from the profit-focused adapter.
 
@@ -355,7 +355,7 @@ npx tsc --noEmit
 Key backend checks:
 
 ```bash
-python3 -m py_compile backend/app/main.py backend/pypsa/network/__init__.py backend/pypsa/results/__init__.py
+python3 -m py_compile backend/app/main.py backend/run/engine/network/__init__.py backend/run/engine/results/__init__.py
 ```
 
 Regenerate the support matrix (reads the backend schema from `.venv-pypsa`, or `$RAGNAROK_PYTHON`):
@@ -365,7 +365,7 @@ cd frontend/Ragnarok_default
 npm run generate:support-matrix
 ```
 
-The component schema has no build step. It is read from the installed PyPSA at backend startup. After a PyPSA upgrade, refresh the Jest fixtures with the command in [`frontend/Ragnarok_default/src/lib/constants/__fixtures__/README.md`](frontend/Ragnarok_default/src/lib/constants/__fixtures__/README.md).
+The component schema has no build step. It is read from the installed PyPSA at backend startup. After a PyPSA upgrade, refresh the Jest fixtures with the command in [`frontend/Ragnarok_default/src/app/constants/__fixtures__/README.md`](frontend/Ragnarok_default/src/app/constants/__fixtures__/README.md).
 
 ## Repository Notes
 

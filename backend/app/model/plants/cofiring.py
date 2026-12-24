@@ -34,7 +34,7 @@ from typing import Any
 
 import numpy as np
 
-from backend.pypsa.rolling import add_limit, share_of
+from backend.run.engine.rolling import add_limit, share_of
 
 REGISTRY_SHEET = "RAGNAROK_PLANTS"
 SCOPES = ("hourly", "period")

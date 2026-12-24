@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from ...catalogue import declare_areas
-from ...server import (
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.server import (
     _EXPORT_ANN,
     _MUT,
     _RO,
@@ -20,7 +20,7 @@ from ...server import (
     get_client,
     mcp,
 )
-from ..core.run_settings import project_setting
+from ..run.run_settings import project_setting
 from ..run.live import fields_of_run, load_into_controls
 
 

@@ -3,7 +3,7 @@
 # (<repo>/.venv-pandapower) and is driven through backend/scripts/pandapower_dump.py.
 #
 # Nobody installs this by hand: the first pandapower import builds the venv in the
-# background (backend/pypsa/network/pandapower_env.py). Editing this file makes the
+# background (backend/model/files/pypsa_io/pandapower_env.py). Editing this file makes the
 # next import rebuild the venv, the same way editing backend/requirements.txt does
 # for the main venv.
 pandapower>=3.5,<4

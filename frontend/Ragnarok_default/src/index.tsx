@@ -3,8 +3,8 @@ import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App';
 import { ConfigBootstrap } from './ConfigBootstrap';
-import { trustPluginsInstalledHere } from 'features/core/extensions/logic/trust';
-import { restoreAtBoot } from 'features/core/settings/logic/appState';
+import { trustPluginsInstalledHere } from 'plugins/logic/trust';
+import { restoreAtBoot } from 'app/project_settings/logic/appState';
 
 /**
  * Wipe stale, build-coupled state when the bundle ID changes.
@@ -95,7 +95,7 @@ if (NativeResizeObserver) {
 }
 
 // The project's settings become the browser's BEFORE the first render, so every component mounts with the
-// project's values (features/core/settings/logic). A slow or absent backend does not hold the app: it boots after the timeout
+// project's values (app/project_settings/logic). A slow or absent backend does not hold the app: it boots after the timeout
 // on the browser's own values.
 const BOOT_RESTORE_TIMEOUT_MS = 4000;
 trustPluginsInstalledHere();

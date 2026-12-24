@@ -12,9 +12,9 @@ from typing import Any
 
 import pytest
 
-from backend.app.risk.physical_risk import worker
-from backend.app.risk.physical_risk.entities import Portfolio, Run, Scenario
-from backend.app.risk.physical_risk.store import PhysicalRiskStore
+from backend.analysis.climate_risk import worker
+from backend.analysis.climate_risk.entities import Portfolio, Run, Scenario
+from backend.analysis.climate_risk.store import PhysicalRiskStore
 
 FACTOR = {"tropical_cyclone": 0.0120, "river_flood": 0.0085, "wildfire": 0.0060}
 

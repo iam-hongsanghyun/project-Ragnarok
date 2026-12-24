@@ -43,11 +43,11 @@ M module tidy-up → R finishing reserve (2.2) → F flexibility → G upgrades 
 
 The preparation steps (0.1–0.4) were done on 2026-12-22: path base `backend/paths.py`, finding hooks in the group folders, 31 old files deleted, a test that watches the API and MCP names.
 
-M1–M5 done (2026-12-22): backend, API, MCP tools and screens are arranged in the same groups (`core`, `model`, `modules`, `run`, `studies`, `results`, `risk`, and `training` in the screens). The left rail was replaced by a drop-down menu bar at the top. Watching test `test_module_map.py`. The web app was rebuilt.
+M1–M5 done (2026-12-22): backend, API, MCP tools and screens are arranged in the same groups (`core`, `model`, `modules`, `run`, `studies`, `results`, `risk`, and `training` in the screens). The left rail was replaced by a drop-down menu bar at the top. Watching test `test_module_map.py`. On 2026-12-24 every file moved again, to folders by part of the power system: [structure-map.md](structure-map.md), and [module-map.md](module-map.md) for where each file is now. The web app was rebuilt.
 
 M2–M4 only one session at a time.
 
-Two old paths stay after the move: `backend/app/run_store.py` (example plugins) and `backend/app/sqlite_store.py` (`ragnarok_writer.py` of the `oep` repository uses `build_file`). `oep` calls it without PyPSA, putting in fake modules for `backend.pypsa.pypsa_schema` and `backend.pypsa.network.cost_basis`, so check in 2.10 that it still loads in this way.
+Two old paths stay after the move: `backend/app/run_store.py` (example plugins) and `backend/app/sqlite_store.py` (`ragnarok_writer.py` of the `oep` repository uses `build_file`). `oep` calls it without PyPSA, putting in fake modules for `backend.run.engine.pypsa_schema` and `backend.run.engine.network.cost_basis`, so check in 2.10 that it still loads in this way.
 
 **F flexibility framework** (built inside the demand module).
 
@@ -183,7 +183,7 @@ Seen in this run (not defects):
 
 ## 6. Findings from the check on model S
 
-Compared with the answer of solving the whole in one go (`backend/tests/test_chain_model_s.py`, about 6 minutes).
+Compared with the answer of solving the whole in one go (`backend/tests/structure/test_chain_model_s.py`, about 6 minutes).
 
 | Stage | Result |
 |---|---|

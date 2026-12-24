@@ -242,7 +242,7 @@ _VOLATILE_KEYS = re.compile(
     r"|buildid|build_id|etag|size(bytes)?|bytes|memory\w*|rss\w*|mtime|cores|cpu\w*|commit|branch|heartbeat\w*|solvetime|runtime|cursor|free_?gb)$")
 _ID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{20,}\b|(?<![0-9A-Za-z])(?=[0-9a-f]*\d)[0-9a-f]{8,}\b|\b[a-z]{2}_[0-9a-f]{10}\b")
 _CLOCK = re.compile(r"(?<!\d)20[2-9]\d-?[01]\d-?[0-3]\d[T_ -]?[0-2]\d[:.-]?[0-5]\d([:.-]?[0-5]\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d\b|-[0-9a-f]{4}\b)?")
-_SOURCE = re.compile(r"(?:backend|frontend|features|src|app|pypsa|lib)(?:[/\\][\w.-]+)+\.(?:py|tsx?|json|css)(?:::?\w+)*|backend(?:\.\w+){2,}")
+_SOURCE = re.compile(r"(?:backend|frontend|features|src|app|pypsa|lib|model|network|generation|renewables|demand|market|policy|structure|run|results|analysis|tools|settings|plugins)(?:[/\\][\w.-]+)+\.(?:py|tsx?|json|css)(?:::?\w+)*|backend(?:\.\w+){2,}")
 
 
 def settle(value: Any, folder: str, key: str = "") -> Any:
@@ -469,7 +469,7 @@ def tool_functions(part: Part) -> dict[str, tuple[str, list[str]]]:
 
 def hook_list(part: Part) -> list[tuple[str, Any, str]]:
     """``(kind, hook, function)`` of every registered hook."""
-    from backend.app.core.hook_registry import module_hooks
+    from backend.app.hook_registry import module_hooks
     from backend.tests._function_inputs import HOOKS_OF_A_SPLIT_FILE
 
     return [(kind, h, HOOKS_OF_A_SPLIT_FILE.get(h.hook_id) or part.functions.of_code(h.fn))
@@ -477,7 +477,7 @@ def hook_list(part: Part) -> list[tuple[str, Any, str]]:
 
 
 def check_registries(part: Part) -> None:
-    from backend.app.core.hook_registry import module_hooks
+    from backend.app.hook_registry import module_hooks
     from backend.tests import _function_screen as screen
 
     for name, route in part.routes().items():

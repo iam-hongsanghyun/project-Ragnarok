@@ -41,12 +41,12 @@ Algorithm:
     per-step transition probabilities, dimensionless in [0, 1].
 
 **Partial outages.** A unit may have a third state, partly out, with its own share of time, capacity left and repair time
-(columns in :mod:`.outage_rates`, chain in :mod:`backend.pypsa.chain.outages`). ``mask`` below is then a number: 1 up, 0 out, and the
+(columns in :mod:`backend.app.outages.outage_rates`, chain in :mod:`backend.app.outages.samples`). ``mask`` below is then a number: 1 up, 0 out, and the
 share of the capacity that is left when partly out. Without such a unit nothing changes.
 
 **Opt-in physical-risk uplift (damage-ratio-as-availability-loss).** When
 ``options["outageMcConfig"]["forRateUplift"]`` is present (injected by the
-app-layer coupling in ``backend/app/risk/physical_risk/uplift.py`` from a Physical
+app-layer coupling in ``backend/analysis/climate_risk/uplift.py`` from a Physical
 Risk portfolio's climate-damage run — see that module for the eai/value
 derivation), each matching thermal generator's resolved FOR is raised by its
 uplift fraction before sampling, clipped so the total never reaches certain
@@ -90,8 +90,8 @@ pmax (dimensionless, 0-1) the switchable ``p_max_pu`` availability signal;
 w_t (h) snapshot weight; load_t (MW) system demand.
 """
 from __future__ import annotations
-from backend.pypsa.utils.renewables import is_variable_renewable
-from backend.pypsa.utils.shedding import is_shedding
+from backend.app.utils.renewables import is_variable_renewable
+from backend.app.utils.shedding import is_shedding
 
 import logging
 from typing import Any
@@ -100,9 +100,9 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.pypsa.chain.outages import OUT, PARTIAL, first_state, next_state, state_chances, step_chances
-from backend.pypsa.constants import carrier_color
-from backend.app.studies.adequacy.adequacy import (
+from backend.app.outages.samples import OUT, PARTIAL, first_state, next_state, state_chances, step_chances
+from backend.run.engine.constants import carrier_color
+from backend.analysis.reliability.adequacy import (
     compute_adequacy,
     maintenance_available_pmax,
     extract_storage_fleet,
@@ -110,7 +110,7 @@ from backend.app.studies.adequacy.adequacy import (
     generate_renewable_ensemble,
     storage_dispatch,
 )
-from backend.app.studies.adequacy.outage_rates import PartialOutages, partial_outages, unit_outage_rates
+from backend.app.outages.outage_rates import PartialOutages, partial_outages, unit_outage_rates
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -125,7 +125,7 @@ _N_HISTOGRAM_BINS = 12
 # Ceiling on the *total* (base + physical-risk uplift) forced-outage rate —
 # a generator is never modelled as permanently unavailable, however large the
 # upstream damage-ratio uplift (itself already capped at 0.5 — see
-# backend/app/risk/physical_risk/uplift.py).
+# backend/analysis/climate_risk/uplift.py).
 _MAX_TOTAL_FOR = 0.95
 
 
@@ -329,7 +329,7 @@ def build_outage_mc(
     Args:
         network: solved ``pypsa.Network``.
         options: run options; reads the ``outageMcConfig`` block.
-        model: the run's workbook rows, for the per-unit outage columns (:mod:`.outage_rates`).
+        model: the run's workbook rows, for the per-unit outage columns (:mod:`backend.app.outages.outage_rates`).
 
     Returns:
         The ``"outageMc"`` payload dict (see module docstring for the

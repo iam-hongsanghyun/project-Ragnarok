@@ -39,7 +39,7 @@ _SESSION_HEADER = "X-Ragnarok-Session"
 # ``build_network`` requires ``scenario.discountRate`` and the GUI fills it from
 # Settings. Format-conversion exports have no Settings to read, so they fall back
 # to the default of the run settings
-# (``backend/app/core/settings/run_settings.py``, ``discountRate``).
+# (``backend/run/scenarios/run_settings.py``, ``discountRate``).
 DEFAULT_DISCOUNT_RATE = 0.05
 
 
@@ -1517,7 +1517,7 @@ class RagnarokClient:
     # ── END optimise block ──────────────────────────────────────────────────────
 
     # ── BEGIN demand-db block (D2): self-hosted hourly demand snapshot ───────────
-    # Used by backend/mcp/tools/model/importers.py.
+    # Used by backend/mcp/tools/tools/importers.py.
     async def demand_db_coverage(self) -> Any:
         """``GET /api/demand-db/coverage`` - series, years, licences, definitions."""
         return await self._get("/api/demand-db/coverage")
@@ -1533,7 +1533,7 @@ class RagnarokClient:
     # ── END demand-db block ─────────────────────────────────────────────────────
 
     # ── BEGIN siting-screening block ────────────────────────────────────────────
-    # Used by backend/mcp/tools/risk/siting_screening.py. Datasets are per session.
+    # Used by backend/mcp/tools/renewables/siting_screening.py. Datasets are per session.
     _SCREEN = "/api/screening"
 
     async def screening_upload(

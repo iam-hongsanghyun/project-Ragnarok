@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from ...catalogue import declare_areas
-from ...server import _EDIT, _RO, _needs_confirm, _preview, get_client, mcp
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.server import _EDIT, _RO, _needs_confirm, _preview, get_client, mcp
 
 Sheet = Literal["lines", "line_plan", "grid_finance", "grid_assets", "debt_limits", "tariff_rules", "tariff_groups", "refunds"]
 

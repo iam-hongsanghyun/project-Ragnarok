@@ -20,4 +20,6 @@ REPO_ROOT: Path = BACKEND_DIR.parent
 
 #: The folders directly in ``backend/`` that hold features. The scan for hooks looks below each of them, at any depth.
 #: When a part becomes a folder of its own (docs/structure-map.md), its name is added here.
-PART_FOLDERS: tuple[str, ...] = ("app",)
+PART_FOLDERS: tuple[str, ...] = (
+    "app", "model", "network", "generation", "renewables", "demand", "market", "policy", "structure", "run", "results", "analysis", "tools", "settings", "plugins",
+)

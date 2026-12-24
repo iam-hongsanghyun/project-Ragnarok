@@ -19,11 +19,11 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
-from backend.app.core.hook_registry import engine_hooks
-from backend.app.core.settings import limits
+from backend.app.hook_registry import engine_hooks
+from backend.app.project_settings import limits
 
-from .network import build_components
-from .network.serialize import network_to_model, preserved_config_sheets
+from backend.run.engine.network import build_components
+from backend.run.engine.network.serialize import network_to_model, preserved_config_sheets
 
 TEMPORAL_METHODS = ("resample", "downsample", "segment")
 ANALYSIS_PARTS = ("subnetworks", "ptdf", "bodf", "cycles", "adjacency", "incidence")

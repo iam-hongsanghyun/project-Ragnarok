@@ -18,9 +18,9 @@ import re
 from datetime import datetime
 from typing import Any
 
-from ...catalogue import declare_areas
-from ...server import _MUT, _needs_confirm, _preview, _resolve_in, get_client, mcp
-from ..core.session import read_sheet
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.server import _MUT, _needs_confirm, _preview, _resolve_in, get_client, mcp
+from ..app.session import read_sheet
 
 #: Columns that say which row it is: the time axis of a series, the name of a component. They cannot be renamed or deleted.
 _SERIES_KEYS = ("snapshot", "name", "datetime", "timestep", "index", "period")
