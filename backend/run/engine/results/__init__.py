@@ -51,7 +51,7 @@ from .dispatch import (
     build_storage_series,
     build_storage_soc_series,
     electricity_bus_scope,
-    _is_electricity,
+    is_electricity,
     carrier_supply_mwh,
     electricity_dispatch_by_carrier,
     electricity_dispatch_by_unit,
@@ -1264,7 +1264,7 @@ def _build_solved_payload(
     # is left out of the average and the >80 % count. A link is transmission
     # when both ends sit on buses of the same carrier.
     _bus_carrier = (
-        network.buses["carrier"].map(lambda c: "electricity" if _is_electricity(c) else str(c))
+        network.buses["carrier"].map(lambda c: "electricity" if is_electricity(c) else str(c))
         if "carrier" in network.buses.columns
         else None
     )
