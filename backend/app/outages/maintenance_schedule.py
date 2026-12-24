@@ -48,6 +48,7 @@ COMPONENTS = ("generators", "links", "processes")
 #: ``source`` of a row the placement wrote.
 PLACED, SERIES, NONE = "placed", "series", "none"
 _DAY = pd.Timedelta(days=1)
+_HOUR = pd.Timedelta(hours=1)  # of a time that stands alone
 
 
 @dataclass(frozen=True)
@@ -130,7 +131,7 @@ def covers(model: dict[str, Any], component: str, name: str) -> bool:
     )
 
 
-def spans(times: pd.DatetimeIndex, single: pd.Timedelta = pd.Timedelta(hours=1)) -> tuple[pd.DatetimeIndex, pd.DatetimeIndex]:
+def spans(times: pd.DatetimeIndex, single: pd.Timedelta = _HOUR) -> tuple[pd.DatetimeIndex, pd.DatetimeIndex]:
     """Start and end of the time each snapshot stands for: until the next one, at most the usual step (so a gap is not covered). ``single``: the length
     of a time that stands alone."""
     if len(times) < 2:
@@ -150,7 +151,7 @@ def step_hours(index: pd.Index, weights: np.ndarray | None = None) -> np.ndarray
     return np.asarray((end - start) / pd.Timedelta(hours=1), dtype=float)
 
 
-def out_share(outages: list[Outage], times: pd.DatetimeIndex, years: np.ndarray | None = None, single: pd.Timedelta = pd.Timedelta(hours=1)) -> np.ndarray:
+def out_share(outages: list[Outage], times: pd.DatetimeIndex, years: np.ndarray | None = None, single: pd.Timedelta = _HOUR) -> np.ndarray:
     """Share of one unit that is out in each snapshot (0 to 1). ``years``: the investment period of each snapshot, if there are any. ``single``: as in :func:`spans`."""
     start, end = spans(times, single)
     share = np.zeros(len(times))
