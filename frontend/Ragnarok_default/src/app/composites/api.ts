@@ -8,7 +8,6 @@ import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { GridRow, WorkbookModel } from 'app/types';
 import type { PlantChange, PlantDerivedValues } from 'app/composites/logic/plants';
-import type { TechEntry, TechParam } from 'demand/p2x/api';
 
 export type PlantFieldKind = 'number' | 'bool' | 'select' | 'text' | 'bus' | 'carrier' | 'json' | 'generators' | 'table' | 'row' | 'series';
 /** What a connection port is: the role of the bus, or `generators` (a list of existing generators). */
@@ -178,6 +177,24 @@ export async function fetchPlantResults(run: string, plant?: string, period?: nu
   return readJson<PlantResults>(await fetch(`${API_BASE}/api/build/plant/results/${encodeURIComponent(run)}?${q.toString()}`));
 }
 
+/** One value of a technology data file, with its source. */
+export interface TechParam {
+  value: number;
+  default: number;
+  unit: string;
+  source: { document: string; locator: string; year: number };
+  costYear: number | null;
+  currency: string | null;
+  verified: 'file' | 'derived' | 'literature-recalled' | 'assumption';
+  note?: string;
+}
+export interface TechEntry { label: string; notes?: string; parameters: Record<string, TechParam> }
+/** A technology data file. */
+export interface TechCatalogue {
+  basis: { currency: string; costYear: number; technologyYear: number };
+  sources: Record<string, unknown>;
+  technologies: Record<string, TechEntry>;
+}
 /** `GET /api/build/plant/technologies`: the plant technology data file (value, unit, source, verified flag per parameter). */
 export interface PlantTechnologies {
   basis: { currency: string; costYear: number; technologyYear: number };
@@ -187,6 +204,17 @@ export interface PlantTechnologies {
 export async function fetchPlantTechnologies(): Promise<PlantTechnologies> {
   return readJson<PlantTechnologies>(await fetch(`${API_BASE}/api/build/plant/technologies`));
 }
+
+let p2xTechnologies: (() => Promise<TechCatalogue>) | null = null;
+/** The Power-to-X part says how its technology data is read (`demand/p2x/menu.tsx`); the form of a P2X plant shows it wherever it opens. */
+export function registerP2XTechnologies(read: () => Promise<TechCatalogue>): void { p2xTechnologies = read; }
+export async function fetchP2XTechnologies(): Promise<TechCatalogue> {
+  if (!p2xTechnologies) throw new Error('no part registered the Power-to-X technology data');
+  return p2xTechnologies();
+}
+
+/** One step of a cost waterfall. */
+export interface WaterfallStep { label: string; value: number; cumulative: number }
 
 /** `POST /api/build/composite/sync`: the change that re-expands composites whose RAGNAROK_Composites row was edited (null = none). */
 export interface CompositeSync { plantIds: string[]; patches: Record<string, Record<string, unknown>>; added: string[]; change: PlantChange | null; warnings: string[]; rowCounts?: Record<string, number> }

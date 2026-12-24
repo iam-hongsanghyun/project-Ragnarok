@@ -25,7 +25,7 @@ from backend.app.project_settings.limits import LIMITS
 from backend.run.scenarios import presets
 
 SHEET = "RAGNAROK_RunSettings"
-SETTINGS_KEY = "project_ragnarok_settings"
+SETTINGS_KEY = app_state.SETTINGS_KEY
 CONTROLS_KEY = app_state.CONTROLS_KEY
 
 
@@ -571,39 +571,6 @@ def window_for_model(
     if isinstance(controls.get("scenario"), dict):
         controls["scenario"] = {k: v for k, v in controls["scenario"].items() if k not in window}
     return {**state, CONTROLS_KEY: json.dumps(controls)}
-
-
-def snapshot_labels(model: dict[str, Any]) -> list[str]:
-    rows = model.get("snapshots") if isinstance(model.get("snapshots"), list) else []
-    return [str(r.get("snapshot") or r.get("name") or r.get("datetime") or "") for r in rows if isinstance(r, dict)]
-
-
-def step_hours_of(model: dict[str, Any]) -> float:
-    """Hours one snapshot stands for: the ``generators`` (else ``objective``) weighting of the first snapshot, else the
-    spacing of the first two labels, else 1."""
-    rows = model.get("snapshots") if isinstance(model.get("snapshots"), list) else []
-    if rows and isinstance(rows[0], dict):
-        for col in ("generators", "objective"):
-            try:
-                v = float(rows[0].get(col))
-                if math.isfinite(v) and v > 0:
-                    return v
-            except (TypeError, ValueError):
-                pass
-    labels = snapshot_labels(model)
-    if len(labels) >= 2:
-        try:
-            import pandas as pd
-
-            from backend.run.engine.network.snapshots import parse_snapshot_labels
-
-            t = parse_snapshot_labels(labels[:2])
-            hours = (pd.Timestamp(t[1]) - pd.Timestamp(t[0])).total_seconds() / 3600.0
-            if hours > 0:
-                return hours
-        except (ValueError, TypeError):
-            pass
-    return 1.0
 
 
 # Run-option keys the live scenario carries under the same name (frontend buildRunPayload).

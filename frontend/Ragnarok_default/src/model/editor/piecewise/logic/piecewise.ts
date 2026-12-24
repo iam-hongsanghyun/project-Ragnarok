@@ -22,8 +22,9 @@
  * Pure and unit-tested; `CostCurvePanel` is the thin UI around it.
  */
 import type { GridRow } from 'app/types';
+import { PW_SUFFIX } from 'app/workbook/sheetNames';
 
-export const PW_SUFFIX = '-pw';
+export { isPiecewiseSheet, parsePiecewiseSheetName, PW_SUFFIX } from 'app/workbook/sheetNames';
 
 /** What PyPSA allows for one curve (`pypsa/data/piecewise.csv`, via the schema bundle). */
 export interface PiecewiseSpec {
@@ -58,17 +59,6 @@ export interface CurveCheck {
 /** `generators` + `marginal_cost` -> `generators-marginal_cost-pw`. */
 export const piecewiseSheetName = (listSheet: string, attribute: string): string =>
   `${listSheet}-${attribute}${PW_SUFFIX}`;
-
-/** `generators-marginal_cost-pw` -> { listSheet, attribute }; null when it is not a curve sheet. */
-export function parsePiecewiseSheetName(sheet: string): { listSheet: string; attribute: string } | null {
-  if (!sheet.endsWith(PW_SUFFIX)) return null;
-  const body = sheet.slice(0, -PW_SUFFIX.length);
-  const dash = body.indexOf('-');
-  if (dash <= 0 || dash === body.length - 1) return null;
-  return { listSheet: body.slice(0, dash), attribute: body.slice(dash + 1) };
-}
-
-export const isPiecewiseSheet = (sheet: string): boolean => parsePiecewiseSheetName(sheet) !== null;
 
 /** Base attribute with its port number dropped (`efficiency2` -> `efficiency`, `rate0` -> `rate`). */
 export function baseAttribute(attribute: string): string {

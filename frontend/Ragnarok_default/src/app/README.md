@@ -56,6 +56,6 @@ Only pure code that several features use. Code of one feature goes to
 |---|---|
 | `<part>/<function>/` | screen, API client and logic of one function; the names are in `docs/module-map.md` |
 | `training/`, `plugins/`, `settings/` | parts that are one function |
-| `app/shell/` | app frame: menus of the top bar, resizable panels, welcome screen, tab registry |
+| `app/shell/` | app frame: menus of the top bar, resizable panels, tab registry |
 | `app/components/`, `app/hooks/`, `app/map/` | UI parts used by many features |
 | `App.tsx`, `index.tsx`, `*.css` | entry + global styles |

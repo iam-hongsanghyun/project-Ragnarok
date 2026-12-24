@@ -23,7 +23,6 @@
  */
 import type { EChartsCoreOption } from 'echarts/core';
 import { ChartMode, MeritOrderEntry, MixItem, TimeSeriesRow, TimeSeriesSeries } from 'app/types';
-import type { FreqCurve } from 'analysis/climate_risk/logic/types';
 import { numberValue } from 'app/utils/helpers';
 import type { ChartTheme } from './theme';
 
@@ -826,6 +825,12 @@ export function buildScatterOption(input: ScatterOptionInput): EChartsCoreOption
 }
 
 // ── Physical-risk charts (ported from hand-rolled SVG) ───────────────────────
+
+/** Loss by return period (years). */
+export interface FreqCurve {
+  returnPeriods: number[];
+  losses: number[];
+}
 
 export interface FreqCurveOptionInput {
   curve: FreqCurve;

@@ -6,15 +6,15 @@ from collections.abc import Collection
 from dataclasses import replace
 
 from backend.app.exchange import ExchangeError, Tables, is_blank
+from backend.app.exchange.lookups import Cells, names_in, rows_of
 from ..policy_instruments import acting
-from ..policy_reach import Reach, names_in
+from ..policy_reach import Reach
 from ..policy_rules import PRIORITY, RULES
 from backend.market.contracts.market_contracts import offered_to, seller_share
 from backend.market.companies.project_finance.inputs import (
     HOURS,
     PROJECTS,
     Case,
-    Cells,
     Held,
     Need,
     actors_of,
@@ -25,7 +25,6 @@ from backend.market.companies.project_finance.inputs import (
     finance_row,
     loan_needs,
     policy_rows,
-    rows_of,
 )
 from backend.market.companies.project_finance.outlook import History
 from .options import allowed
