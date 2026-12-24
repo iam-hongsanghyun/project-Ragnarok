@@ -178,7 +178,7 @@ The parts of this tree are `PART_FOLDERS` of `backend/paths.py`, in the same ord
 ```
 src/
   app/                       code that many functions use
-    shell/                   app frame: menu bar, panels, welcome screen
+    shell/                   app frame: menu bar, panels
       tabs/                  the menu bar: order of the parts, list of the functions, old tabs, external modules
     components/              UI parts
       primitives/            the smallest of them: buttons, fields, cards

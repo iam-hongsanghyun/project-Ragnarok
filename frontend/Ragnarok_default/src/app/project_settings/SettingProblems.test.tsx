@@ -4,7 +4,7 @@ import { act } from 'react';
 import { SESSION_MODEL_SAVED_EVENT } from 'app/session/api/session';
 import { mount, type Mounted } from 'app/testing/dom';
 import { SettingProblemsBanner, SettingProblemsNote } from './SettingProblems';
-import { APP_STATE_SAVED_EVENT } from '../app/project_settings/logic/appState';
+import { APP_STATE_SAVED_EVENT } from './logic/appState';
 import { useSettingProblemsSync } from './useSettingProblems';
 
 let answer: { setting: string; reason: string }[] = [];
