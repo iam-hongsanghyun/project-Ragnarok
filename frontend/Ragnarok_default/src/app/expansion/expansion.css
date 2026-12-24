@@ -1,0 +1,2 @@
+/* Expansion of a part. Tokens only (see app/styles/_tokens.css). */
+.expansion-notes { margin: 0; padding-left: 18px; font-size: var(--fs-sm); line-height: 1.45; }

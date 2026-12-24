@@ -7,8 +7,8 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from ..session import model_store
-from ..exchange import Tables
+from backend.app.session import model_store
+from backend.app.exchange import Tables
 from backend.structure.stages.market_clock import settings as run_settings
 from . import edit, view
 

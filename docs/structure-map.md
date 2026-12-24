@@ -383,10 +383,10 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 
 - **True differences, to be kept**: flow in a year, stock over all later years and growth per period are three rules. A full market limit makes a project wait; a limit in the solve can
   make the run infeasible. `max_mw` frees the place of a retired plant for a project, but not for a line. Links count by output in the totals and by input in `p_nom_max`.
-- **The one calculation**, `app/expansion/`: `building.py` (`mw_left`, `room`, `used_in`, the queue), `lines.py` (`line_added`), `total_limits.py`, and `rules.py` with the three rules by name:
+- **The one calculation**: in `market/companies/build_limits/`, `building.py` (`mw_left`, `room`, `used_in`, the queue), `lines.py` (`line_added`) and `total_limits.py`; in `app/expansion/`, `rules.py` with the three rules by name:
   `begins_in_year`, `stands_in_later_years`, `growth_in_period`. The table above names the places of before.
-- **Fixed plus variable MW** was written five times (`constraint_dsl.py` too). It is once in `app/utils/capacity.py`, not in `app/expansion/`: the constraints of a run call it, and through
-  `app/expansion/` they would import the market. What the copies did differently (a blank size, weights, no variable) is an argument.
+- **Fixed plus variable MW** was written five times (`constraint_dsl.py` too). It is once in `app/utils/capacity.py`, not in `app/expansion/`: the constraints of a run call it, and they do
+  not need the rest of `app/expansion/`. What the copies did differently (a blank size, weights, no variable) is an argument.
 - **Each part registers** (`parts.py`, `backend/<part>/expansion/hooks.py`): which assets are its own, the size column, the factor to electric output. `app/expansion_view/` lists the room by
   part for the screens and `list_expansion_room`.
 - The market simulation already calls the real queue from its solver, so that pair is not a copy.
@@ -557,7 +557,7 @@ Worklist of item 11, counted on 2026-12-24 after items 4 to 10, as import lines,
 | of these, `stripSeriesSheets` | `model/editor/logic/sheets` | moves to `app/workbook/sheets.ts` (new file, made by this group) |
 | `shell/TopBar.tsx` (4), `shell/useLeaveGuard.ts` (1) | queue, training | `TopBar` takes the two tutorial buttons as elements and the queue as the few values it shows; the guard takes `hasJobs` |
 | `shell/WelcomeView.tsx` (2) | examples, starter packs | moves to `model/files`: it opens projects |
-| `shell/tabs/savedPlace.ts` (1) | `tools/forge/operations` | the table of old tool ids (`MOVED_TOOLS`) moves into `savedPlace.ts`; Forge reads it there |
+| `shell/tabs/savedPlace.ts` (1) | `tools/forge/operations` | the table of old tool ids (`MOVED_TOOLS`) moves to `shell/tabs/movedTools.ts`; Forge reads it there. Not into `savedPlace.ts`: that needs `registry.ts`, which loads the menus that Forge fills, a circle |
 | `project_settings/logic/appState.ts` (1), `types.ts` (1) | `plugins`, `run/queue/options` | the two storage keys and the type `AdvancedSolveOptions`, with the types in it, move to `app/project_settings/logic` |
 
 The remaining 4 lines are those of `composites/CompositesTabs.tsx`: the file moves to `model/composites`, because it only chooses among the views of the parts; `App.tsx` changes one import.
@@ -575,7 +575,7 @@ The remaining 4 lines are those of `composites/CompositesTabs.tsx`: the file mov
 | `retirement/sections/PartRetirement.tsx`, `Retirement.tsx` (2) | `defaultRetirementConfig` | moves to `app/retirement` |
 | `charts/options.ts`, `types/index.ts` (2) | `FreqCurve`, `FuelCostsResult` | the types move to `app/charts` and `app/types`; the part forwards them |
 
-**D. Expansion and finance (server and screen).** Proposal for `app/expansion`: **move the market-table code to `market`, do not register it.** Central decides.
+**D. Expansion and finance (server and screen).** Proposal for `app/expansion`: **move the market-table code to `market`, do not register it.** Central decided so on 2026-12-24; done.
 
 | Server file | Lines | Cut |
 |---|---:|---|
@@ -595,7 +595,7 @@ Reasons:
 | Screen file | Lines | Cut |
 |---|---:|---|
 | `expansion/CapacityLimitsCard.tsx` | 3 | moves to `market/companies/build_limits` |
-| `expansion/sections/PartExpansion.tsx` | 5 | takes the growth table, the limits card and the saved market settings as props; the four screens in `<part>/expansion` hand them over. `saving.ts` moves to `app/utils`; the styles it uses from `market-sim.css` to a file of its own |
+| `expansion/sections/PartExpansion.tsx`, `CarrierGrowthEditor.tsx` | 5 | takes the limits card and the first year of the market settings as props; the four screens in `<part>/expansion` hand them over (`build_limits/useMarketLimits.tsx`). `saving.ts` moves to `app/utils`, `growthLimitHint` to `app/expansion`; the styles it uses from `market-sim.css` to a file of its own |
 
 **Order.** A, B, C and D at the same time, then the closing step. D is the largest. A and B touch what every project load runs through: open an old project, a new one and one from an agent before the merge.
 

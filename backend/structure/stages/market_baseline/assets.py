@@ -5,13 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from backend.app.exchange import ExchangeError, Row, Tables, check, is_blank
+from backend.app.exchange.lookups import Cells, rows_of
 from backend.app.retirement.age import closed_in
-from backend.app.expansion.building import counts, mw_left, start_building, used_in
-from backend.app.expansion.lines import is_expansion
+from backend.market.companies.build_limits.building import counts, mw_left, start_building, used_in
+from backend.market.companies.build_limits.lines import is_expansion
 from backend.market.companies.project_finance.assets import ASSETS, finish_lines
 from backend.market.companies.project_finance.debt import is_held
-from backend.market.companies.project_finance.inputs import PROJECTS, Cells, in_years, rows_of
-from backend.app.expansion.total_limits import yearly_rows
+from backend.market.companies.project_finance.inputs import PROJECTS, in_years
+from backend.market.companies.build_limits.total_limits import yearly_rows
 
 #: Component sheets whose rows are plants, with the column of their size.
 PLANTS = {"generators": "p_nom", "storage_units": "p_nom", "links": "p_nom"}

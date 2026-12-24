@@ -24,6 +24,7 @@ def _model_with_session_series(
     if session_id and app_state_sheet_missing(out):
         try:
             from backend.app.project_settings import app_state
+            from backend.app.session.timeseries import snapshot_labels
 
             from ..scenarios import run_settings
 
@@ -32,7 +33,7 @@ def _model_with_session_series(
                 out[app_state.SHEET] = app_state.to_rows(state)
             if state is not None:
                 # The settings a person edits in the workbook (applied on top of the app state when it is opened again).
-                out[run_settings.SHEET] = run_settings.sheet_rows(state, run_settings.snapshot_labels(out))
+                out[run_settings.SHEET] = run_settings.sheet_rows(state, snapshot_labels(out))
         except Exception:  # noqa: BLE001 — an export must not fail over the settings
             logging.getLogger("pypsa_gui.exports").exception("Could not read the app state of session %s", session_id)
     return out

@@ -6,10 +6,10 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.app.exchange import ExchangeError, Row, Tables, is_blank
+from backend.app.exchange.lookups import name_of
 from .. import policy_instruments as listed
 from backend.app.exchange.market_names import NO, YES
 from ..policy_bids import bid_for, unit_asked, with_bids
-from ..policy_reach import name_of
 from ..policy_rules import (
     ALLOCATIONS,
     COUNTS,

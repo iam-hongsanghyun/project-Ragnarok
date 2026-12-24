@@ -72,7 +72,7 @@ describe('the folders and the menu', () => {
     const cards = named(/\bCard: ([A-Z]\w+)(?= \})/g, market).map((name) => `${source(name, market)}#${name}`);
     expect(sections.length).toBeGreaterThan(0);
     expect(cards.length).toBeGreaterThan(0);
-    const tables = ['app/expansion/CarrierGrowthEditor#CarrierGrowthEditor', 'app/expansion/CapacityLimitsCard#CapacityLimitsCard'];
+    const tables = ['app/expansion/CarrierGrowthEditor#CarrierGrowthEditor', 'market/companies/build_limits/CapacityLimitsCard#CapacityLimitsCard'];
     const twice = [...sections, ...cards, ...tables].map((what) => [what, Array.from(new Set(drawn.filter((d) => d.what === what).map((d) => d.at)))] as const).filter(([, at]) => at.length !== 1);
     expect(twice).toEqual([]);
   });
