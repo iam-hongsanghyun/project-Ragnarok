@@ -1,0 +1,521 @@
+# Structure map: one tool, folders in the order of use
+
+The plan for the new folder structure agreed on 2026-12-24. **Nothing has moved yet.** Until the moves are done,
+[module-map.md](./module-map.md) describes the code as it is.
+
+[structure-map.tsv](./structure-map.tsv) has one row for each of the 1,894 tracked files under `backend/app`,
+`backend/pypsa`, `backend/mcp`, `backend/tests` and `frontend/Ragnarok_default/src`.
+
+| Column | Meaning |
+|---|---|
+| `present`, `target` | path from the repository root. A `split` row lists its targets with ` \| ` between them |
+| `action` | `move`: whole file to one place. `split`: more than one function, cut first. `merge`: joins the file named in `target`. `stay`: does not move |
+| `what goes where` | for `split`, one text for each target in the same order |
+
+| | move | split | merge | stay | files |
+|---|---:|---:|---:|---:|---:|
+| `backend/app` | 539 | 20 | 6 | 5 | 570 |
+| `backend/pypsa` | 79 | 2 | 1 | 0 | 82 |
+| `backend/mcp` | 33 | 10 | 0 | 27 | 70 |
+| `backend/tests` | 352 | 0 | 0 | 68 | 420 |
+| `frontend/Ragnarok_default/src` | 742 | 5 | 0 | 5 | 752 |
+| **Total** | **1,745** | **37** | **7** | **105** | **1,894** |
+
+The 37 split files become 96 targets. Two targets are never the same, not even when capitals are ignored (Windows).
+
+Contents:
+[1 Rules](#1-rules) ·
+[2 Target tree](#2-target-tree) ·
+[3 The menu bar](#3-the-menu-bar) ·
+[4 Work that is more than a move](#4-work-that-is-more-than-a-move) ·
+[5 What makes the move risky](#5-what-makes-the-move-risky) ·
+[6 Not sure](#6-not-sure) ·
+[7 What was not read](#7-what-was-not-read)
+
+## 1. Rules
+
+1. Ragnarok is one tool. A folder is one function; the folders below it are its sub-functions.
+2. The top level follows the parts of a power system in the order a user works. The menu bar and the folders are the same tree.
+3. The same `<part>/<function>` name is used for the calculation, the screen, the MCP tools and the tests.
+4. A function that applies to several parts (retirement, outages, expansion limits, composite plants) has a folder in each part, with
+   that part's settings, screen and list, showing only that part's assets. The calculation exists **once**, in `app/`; the parts
+   register with it.
+5. `app/` and `run/engine/` import no part. A part may import `app/`, `run/engine/` and, where it needs a result, another part.
+   `main.py` (list of routes) and the list of screens are the only places that name every part.
+6. There is no top-level `shared/`. Code that several parts use is in `app/` under the name of what it does.
+7. When several of today's modules end in one sub-function, each keeps its own folder below it (`structure/stages/market_clock/`).
+   When only one does, its files are directly in the sub-function (`market/fuel/`).
+8. `run/engine/` keeps everything the build-solve-read loop itself calls. The part holds the settings, hooks and screen of it.
+   Example: the rolling loop is in the engine, the screen section "Rolling horizon" in `structure/horizon/`.
+9. A move never changes: API addresses, MCP tool names, saved-project keys, sheet names, setting names, hook ids, tab ids.
+10. No on/off switch for a built-in part, no special case for one company, English only.
+
+## 2. Target tree
+
+The parts are folders beside `app/`, directly in `backend/` and in `src/`. So `backend/app/` **is** the agreed `app/`, and
+`backend.app.main:app` keeps its address (see [Not sure 1](#6-not-sure)).
+
+### Backend
+
+```
+backend/
+  app/                    not in the menu
+    main.py, __init__.py, _pandas_compat.py      start of the program; stay where they are
+    run_store.py, sqlite_store.py                old addresses that plugins and outside scripts import; stay
+    session/              the working model, project store, merge of a built fragment
+    project_settings/     app state, config, data folder, dates, limits: what the session store and every part read
+    journal/  events/     history of edits; live messages to open screens
+    server/               health, start-up, log, other running servers
+    hook_registry/        how a part plugs into a run
+    exchange/             the tables that market, policy and stages hand to each other, and their look-ups
+    composites/           the one composite builder: registry, build, edit, place, templates, results
+    retirement/           the one retirement calculation
+    outages/              the one outage and maintenance calculation: rates, sampler, placement, schedule
+    expansion/            the one calculation of limits on what may be built
+    finance/              list of the finance formulas and their references
+    discounting/          present value, annuity, loan, rate of return
+    selectors/  units/    choose rows by a rule; fuel units
+    upstream/             requests to public services
+    utils/                small readers of a network: electric buses, renewables, load shedding, weightings
+  model/                  only what a run needs
+    editor/piecewise/     piecewise and quadratic cost and efficiency curves
+    build/                snap to buses, conversion templates, merge of two networks
+    time/                 snapshots, time units, weightings, samples, temporal clustering
+    files/                project_file/ (open, save, template, examples), pypsa_io/ (PyPSA, MATPOWER, pandapower)
+    check/                model check, repairs, topology analysis
+  network/
+    reduction/            clustering, slice
+    line_rating/          seasonal line rating
+    security/             power flow, phase shifters, N-1, AC feasibility
+    outages/              outages of lines: NEW, nothing exists today
+    expansion/            iterative line expansion; limits on new lines
+  generation/
+    plants/               generator, CCGT, OCGT, gas+H2 co-firing, hydro cascade, start costs, configurations
+    outages/              outages and maintenance of generators
+    retirement/           NEW: settings, screen and list; calculation in app/retirement
+    expansion/            NEW: settings, screen and list; calculation in app/expansion
+  renewables/
+    siting/               potential, best mix, screening, attach to buses
+    outages/  retirement/  expansion/            NEW, as in generation
+  storage/
+    plants/               BESS; pumped hydro is NEW (no such plant type exists)
+    outages/  retirement/  expansion/            NEW, as in generation
+  demand/
+    forecast/             growth and driver forecast
+    flexible/             demand response, flexible demand, value of flexibility
+    ev/                   EV fleets and EV demand
+    p2x/                  power-to-X chains, RFNBO rules, results
+  market/
+    fuel/                 fuel prices, fuel contracts, variable O&M
+    rules/                market design and clearing by rule: auction, simulation, market sheet
+    companies/            company rules, project_finance/, market_ledger/
+    reserves/             reserve products and regions
+    capacity/             capacity market
+    contracts/            market_contracts/ (PPA), market_tariffs/, their rules
+  policy/
+    carbon/               carbon_pricing/, emissions/ (pollutant limits and report), carbon price of the market simulation
+    limits/               annual_budgets/, period budgets, limits by investment period, output cap and floor
+    support/              certificates, instruments, market_policies/ (policy sets), policy_choice/
+    constraints/          user constraints and the constraint language; control_panel/
+  structure/              how the problem is solved
+    horizon/              stochastic/ and, on the screen, window, multi-year, rolling
+    stages/               chain/ (LT, PASA, MT, ST) and the stages of the market simulation: market_clock/, market_dispatch/,
+                          market_pasa/, market_optimise/, market_baseline/, market_price_outlook/, market_game/
+    day_ahead/            day-ahead and real time
+  run/
+    scenarios/            scenarios and the run settings they store
+    engine/               build, solve, read: all that is left of backend/pypsa, and engines/ (the registry)
+    queue/                queue, progress/, options/ (solver options, reference of run options)
+  results/
+    history/              stored runs
+    analytics/            stored_run/, statistics/, kpis/, assets/, pivot/, comparison/, analysis/
+    reporting/            reports
+  analysis/               needs a finished run
+    reliability/          LOLE and EUE, outage Monte Carlo, ELCC, convergence, correlated sampling
+    prices/               price formation, LMP decomposition
+    company/              owner views, statement, asset swap, storage business case
+    bidding/              merchant, bid strategy, optimal bid, strategic bidding
+    contracts/            PPA value, procurement/
+    climate_risk/         physical climate risk
+  tools/
+    data/                 importers, demand database, starter packs
+    forge/                query and bulk edit, scale carrier capacity
+    master/               master model
+  settings/               addresses of the app settings, stored keys (secrets)
+  plugins/                plugins and installed tab modules
+  training/               no server code
+  mcp/                    the light MCP program; stays
+  tests/                  see below
+  config/ data/ scripts/ physical_risk_worker/ paths.py env_file.py     not part of this map; stay
+```
+
+### Screen
+
+`frontend/Ragnarok_default/src/` has the same parts, without a `features/` folder above them. `index.tsx`, `setupTests.ts` (both fixed by
+the build tool), `index.css`, `App.tsx` and `ConfigBootstrap.tsx` stay. The differences from the server tree:
+
+| Folder | What it holds |
+|---|---|
+| `app/shell/` | menu bar, tabs, list of views (today `shell/`) |
+| `app/components/`, `hooks/`, `charts/`, `map/`, `testing/` | today `shared/` and the chart and map parts of `lib/` |
+| `app/constants/`, `types/`, `utils/`, `validation/`, `workbook/`, `config/`, `styles/` | the rest of `lib/`, `config/`, `styles/` |
+| `app/composites/`, `retirement/`, `outages/`, `expansion/` | the shared cards; each part shows them with its own assets |
+| `model/editor/` | the Model view: sheet tree, grid, map, single-line diagram, cost curves |
+| `model/build/` | the Build view |
+| `results/analytics/` | dashboard, cards, comparison |
+| `training/` | tutorials and tours |
+
+Style files of one part move to that part; the tokens and two mixed files stay together in `app/styles/`.
+
+### MCP tools
+
+The program files (`server.py`, `client.py`, `catalogue.py`, ...) stay. Tool files are `backend/mcp/tools/<part>/<name>.py`. Tool names do not change.
+Parts with tools: `app model network generation renewables demand market policy structure run results analysis tools settings plugins`.
+The area register in `mcp/catalogue.py` can then follow the same parts; its order (`tool_order.py`) must be kept.
+
+### Tests
+
+`backend/tests/<part>/test_*.py`, one level only, placed by what the test checks. Helpers (`_*.py`), `conftest.py` and `fixtures/` stay in
+`backend/tests/`. File names do not change. Screen tests stay beside the file they test.
+
+### New files the move needs
+
+55 folders have no `__init__.py` coming with a moved file and need a new one (39 without the tests). They are not rows of the table.
+
+## 3. The menu bar
+
+One entry for each part, in this order: **Model, Network, Generation, Renewables, Storage, Demand, Market, Policy, Structure, Run, Results,
+Analysis**; then **Tools**; at the right **Training, Plugins, Settings**. The entries below a part are its sub-functions.
+
+Source of the entries: each view and each section states `part` and `function` itself, next to its component, as views already do
+(`shell/tabs/coreViews.tsx`, the `manifest.tsx` files). `shell/tabs/areas.ts` holds the order of the parts and nothing else. A test compares the
+stated parts with the folders, so the menu and the folders cannot differ.
+
+External modules name one of the areas `model`, `setup`, `results`, `risk` in `tabmodule.json`. These words must still work:
+`setup` goes to Structure, `risk` to Analysis, any other word to Tools (today: More).
+
+### Views
+
+| Tab id (stays) | Today | New place |
+|---|---|---|
+| `Data` | Model | Tools / Data |
+| `Build` | Model | Model / Build |
+| `Model` | Model | Model / Editor |
+| `Composites` | Model | opened from Generation / Plants, Storage / Plants, Demand / P2X, each showing its own types |
+| `Forge` | Model | Tools / Forge; its network tools go to Network / Reduction and Line rating, Model / Time, Model / Build |
+| `Market` (Market & Policy) | Setup | ends as a view; the id opens Market |
+| `ControlPanel` | Setup | Policy / Constraints |
+| `Chain` | Setup | Structure / Stages |
+| `MarketSim` (Actor market) | Setup | Structure / Stages; its rule, contract, ledger and policy cards are shown by Market and Policy |
+| `Analytics` | Results | Results / Analytics |
+| `PostAnalysis` | Results | ends as a view; the id opens Analysis |
+| `Reporting` | Results | Results / Reporting |
+| `History` | Results | Results / History |
+| `PhysicalRisk` | Risk & Siting | Analysis / Climate risk |
+| `Siting` | Risk & Siting | Renewables / Siting |
+| `Training`, `Plugins`, `Settings` | right of the bar | the same |
+
+### Sections of `SettingsView.tsx`
+
+Settings, Market & Policy and Post-analysis are one component, `features/core/settings/SettingsView.tsx`, cut three ways by groups
+(lines 156-222). All 46 sections and their new places:
+
+| Section id | Label | Today | New place |
+|---|---|---|---|
+| `scenarios` | Scenarios | Setup | Run / Scenarios |
+| `window` | Simulation window | Setup | Structure / Horizon |
+| `planning` | Multi-year planning | Setup | Structure / Horizon |
+| `rolling` | Rolling horizon | Setup | Structure / Horizon |
+| `dayAhead` | Day-ahead and real time | Setup | Structure / Day-ahead |
+| `retirement` | Economic retirement | Setup | Generation, Renewables, Storage / Retirement |
+| `capacityMarket` | Capacity market | Setup | Market / Capacity |
+| `demandResponse` | Demand response | Setup | Demand / Flexible |
+| `evFleets` | EV fleets | Setup | Demand / EV |
+| `stochastic` | Stochastic | Solve | Structure / Horizon |
+| `sclopf` | Security-constrained (SCLOPF) | Solve | Network / Security |
+| `riskTwoStage` | Risk (CVaR) and two-stage | Solve | Structure / Horizon |
+| `iterativeExpansion` | Iterative expansion | Solve | Network / Expansion |
+| `cofiring` | Gas + H2 co-firing | Solve | Generation / Plants |
+| `reserve` | Operating reserve | Solve | Market / Reserves |
+| `outageMc` | Outage Monte Carlo | Solve | Analysis / Reliability |
+| `correlatedSampling` | Correlated sampling | Solve | Analysis / Reliability |
+| `ramp` | Ramp-rate limits | Solve | Generation / Plants |
+| `elcc` | ELCC / capacity credit | Solve | Analysis / Reliability |
+| `convergence` | Convergence sampling | Solve | Analysis / Reliability |
+| `lmpDecomposition` | LMP decomposition | Solve | Analysis / Prices |
+| `powerflow` | Power flow | Solve | Network / Security |
+| `marketsim` | Market simulation | Solve | Market / Rules |
+| `contingency` | N-1 contingency | Solve | Network / Security |
+| `mga` | Near-optimal (MGA) | Solve | Structure / Horizon ([Not sure 3](#6-not-sure)) |
+| `solver` | Solver | Solve | Run / Queue |
+| `carbon` | Carbon price | Policy | Policy / Carbon |
+| `pollutants` | SOx, NOx and dust | Policy | Policy / Carbon |
+| `annualBudgets` | Annual budgets | Policy | Policy / Limits |
+| `constraints` | Standard Constraints | Policy | Policy / Constraints |
+| `constraintsAdvanced` | Advanced Constraints | Policy | Policy / Constraints; its carrier growth table goes to the Expansion folders |
+| `fuelContracts` | Fuel contracts | Market | Market / Fuel |
+| `assetSwap` | Asset swap (repowering) | Market | Analysis / Company |
+| `ess` | ESS business case | Market | Analysis / Company |
+| `decisions` | Decisions (use cases) | Analysis | Analysis / Company |
+| `procurement` | Procurement strategy | Analysis | Analysis / Contracts; the flexibility value in it to Demand / Flexible |
+| `company` | Company / ownership | Analysis | Analysis / Company |
+| `merchant` | Merchant (price-taker) | Analysis | Analysis / Bidding |
+| `bidding` | Bid strategy (market power) | Analysis | Analysis / Bidding |
+| `ppa` | PPA contract | Analysis | Analysis / Contracts |
+| `apiKeys` | API keys | Data | Settings |
+| `appearance` | Appearance | App | Settings |
+| `projectDefaults` | Project defaults | App | Settings |
+| `limits` | Limits | App | Settings |
+| `modules` | External modules | App | Plugins |
+| `sessions` | Sessions | App | Settings |
+
+Analysis holds sections that are stated **before** a run although their part "needs a finished run" (`outageMc`, `elcc`,
+`convergence`, `merchant`, `assetSwap`, `ess`, `lmpDecomposition`, ...). They ask for a study to be run together with the next solve. The section must
+say so, or users will look for a result there first.
+
+What must keep working: the stored keys `ui:settings-section`, `ui:market-section`, `ui:analysis-section`; the attribute `data-settings-section`,
+which the tours and the list of setting problems use; and a jump to any section from any view (`navigate`, used by Decisions).
+
+## 4. Work that is more than a move
+
+In the recommended order. "Beside" says which items can run at the same time in other sessions. Lines are those of today's files.
+Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after it. The agreed tree says where a file ends; until 5 to 8 are done, some imports in `app/` still point into a part.
+
+- [ ] **1. Make the program ready for new roots.** Files: `core/hook_registry/module_hooks.py` (`hook_modules` 216-240 looks only below `backend/app`, at
+  one or two levels; it must look below every part and at any depth), `pypsa/pypsa_schema.py:34`, `pypsa/network/pypsa_io.py:222`,
+  `pypsa/network/pandapower_env.py:63` (count parent folders; use `backend/paths.py`), `tests/_import_graph.py`, `tests/test_module_map.py`. Every part package must
+  start `backend.app` first, because it loads `.env` and sets the pandas option. *Beside: 2, 3.*
+- [ ] **2. Cut the imports from the engine into the parts** (17, [list below](#imports-that-point-the-wrong-way)). The parts register a hook or a reader; the engine asks
+  the registry. *Beside: 1, 3.*
+- [ ] **3. Cut the mixed files that need no decision**: `forge/helpers.py`, `routes.py`, `routes_transform.py`, `ForgeView.tsx`, `forgeBuild.ts`, `networkOps.ts`;
+  `network_ops.py`; `optimise_extras.py`; `market_studies/hooks.py`; `constraints/hooks.py`; `procurement/routes.py`; `demand_forecast/routes.py`; `temporal/routes.py`;
+  `routes_project.py`; `market_rules/*`; the ten MCP files. The exact cuts are in the table. *Beside: 1 and 2, but `network_ops.py` belongs to one of them only.*
+- [ ] **4. The bulk move.** One script, all `move` and `merge` rows, all import lines, in one commit. Nothing else may be open at the same time. *Beside: nothing.*
+- [ ] **5. One composite builder** ([4.1](#41-composite-plants)). *Beside: 6, 7, 9, 10.*
+- [ ] **6. One expansion calculation** ([4.2](#42-expansion-limits)). *Beside: 5, 8, 10. Not 7: both cut `project_finance/assets.py`.*
+- [ ] **7. One retirement calculation** ([4.3](#43-retirement)). Needs an answer about `fom_cost` first. *Beside: 5, 8, 10.*
+- [ ] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). *Beside: 5, 6, 7, 10.*
+- [ ] **9. Limits over a period** ([4.5](#45-limits-over-a-period)). *Beside: 5, 8, 10.*
+- [ ] **10. The screen: menu from the parts, `SettingsView` cut** ([section 3](#3-the-menu-bar)). Files: `SettingsView.tsx`, `shell/tabs/*`, `postAnalysisManifest.tsx`, the tours in
+  `training/tour/steps.ts`. *Beside: server work of 5 to 9, not their screens.*
+- [ ] **11. Cut the imports from `app/` into the parts**, server 39 and screen 66 ([below](#imports-that-point-the-wrong-way)); then a test that forbids both. *Last; most disappear with 5 to 8.*
+- [ ] **12. Rewrite the guides**: `module-map.md`, `module.md`, `plugin.md`, `mcp-coverage.md`, the agent files. *Beside: 11.*
+
+### 4.1 Composite plants
+
+One builder exists already and is used by all types; it is mixed with what single types know. This is the easiest of the four.
+
+| | Where today |
+|---|---|
+| Common | `plants/registry.py` (all); `catalog.py`: `build_plant` 392, `edit_plant` 487, `sync_composites` 600, `place_plants` 633, templates 709-756; `thermal.py`: `num` 49, `opt` 57, `default_ac_bus` 62, `_size` 282, `_cost` 287; `results.py`: `plant_results` 357 and the common part of `_plant`; `routes.py` |
+| Generation | generator, `thermal.py`, `cofiring.py`, `configurations*.py`, `partload.py`, `startcosts.py`, `hydro*.py`; every hook in `plants/hooks.py` |
+| Storage | the BESS only: `catalog.py` 201-213 and 296-345, a branch in `results.py`. **Pumped hydro does not exist** as a plant type; the hydro cascade has no pump. It is new work |
+| Demand | P2X: `catalog.py` 226-239 and 348-386, `p2x/*`, with a second register of its own (`RAGNAROK_P2X`) |
+
+- **The one calculation**, `app/composites/`: name, tag and register rows; build, edit, delete, place, detach; templates; energy and cost of a component.
+- **Each type registers**: its fields, its build function, what to do on an edit, extra series, its results, its note on detach.
+- **To remove first**: knowledge of types inside the common code: `registry.py` 233-236 and 277-279 (hydro), 34, 54, 204, 217 (P2X); `catalog.py` 418-423, 441-452, 504-510, 695-700;
+  `results.py` 221 and 248-353. `technologies.py` reads `p2x/technologies.py` (line 26).
+- **Not the same calculation**: `forge/helpers.py` 256-366 also builds a gas plant with its fuel bus. It uses the fixed efficiency and price of its template and puts the plain
+  cost on the link; `thermal.py` 345-358 scales cost and size by the efficiency. The same CCGT gets different numbers. Merging them changes what a user gets; it must be decided, not done in passing.
+
+### 4.2 Expansion limits
+
+| Rule | Where | What it counts |
+|---|---|---|
+| Begun in one year | `project_finance/assets.py` 181-243; as constraints in `market_baseline/solve.py` 309-348 | MW that **begin** in a year; what is over waits |
+| Total | `project_finance/total_limits.py` 159-260 | MW that **stand** in this and every later year; links by their electric output |
+| Left of a project | `assets.py` 146-148; `policy_choice/step.py` 94-96; `market_clock/answer.py` 245-263; `project_finance/__init__.py` 139 | `max_mw` less what is not retired |
+| Left of a line | `assets.py` 90-93; `market_baseline/line_answer.py` 76-77 | MW **added on top of** the sheet |
+| Carrier cap, floor, share | `constraints/custom_constraints.py` 349-394; the same rule written for PyPSA in `native_routing.py` 252-280 | total MW of generators, fixed ones included |
+| Growth | columns of `carriers`, applied by PyPSA; checks in `constraint_checks.py` 42-126 | new MW per investment period |
+| Site | `risk/siting/hooks.py` 57-72 | copies of one plant in one period against its potential |
+
+- **True differences, to be kept**: flow in a year, stock over all later years and growth per period are three rules. A full market limit makes a project wait; a limit in the solve can
+  make the run infeasible. `max_mw` frees the place of a retired plant for a project, but not for a line. Links count by output in the totals and by input in `p_nom_max`.
+- **The one calculation**, `app/expansion/`: `mw_left(project)`, `room(project, year)`, `line_added`, `used_in(year)`, and one expression "fixed plus variable MW" (written four times today:
+  `custom_constraints.py` 161-196, `native_routing.py` 273-274, `siting/hooks.py` 67-72, `capacity_market/market.py` 128-141).
+- **Each part registers**: which assets are its own, the MW column, the factor to electric output.
+- The market simulation already calls the real queue from its solver, so that pair is not a copy.
+
+### 4.3 Retirement
+
+Only two places **decide** by cost. All others carry out a stated closing or apply an age.
+
+| | A. `modules/retirement/units.py` (run option) | B. `market_baseline/solve.py` (market simulation, LT) |
+|---|---|---|
+| Decision | size between `p_nom_min` and `p_nom`, or whole units (`plan` 82, `apply` 184) | whole plant, 0 or 1 in each year (`_retirable` 101, `_retire` 398) |
+| Time | one size for the whole run, no year | year of closing, with notice, no return |
+| Who may close | only named units, unless `units` is `all` | every running plant, unless `can_retire` is off |
+| Assets | generators, storage units, links, processes | generators, storage units, links; no plant built from a project |
+| Cost | `retirement_fixed_cost`, else `fom_cost` **divided by the years of the run** (156) | `retirement_fixed_cost`, else `fom_cost` **as it is, per year** (`costs.py` 106-121) |
+| Blank cost | unit is left out, with the reason | the run stops |
+
+- **They are not the same.** `fom_cost` means money for the whole run in A and money per year in B, in the ledger (`exchange/lookups.py` 206-212) and in the comparison. The two agree only when the workbook covers one year.
+  One of the two readings must change, and with it results. **The user must decide this.**
+- In the market simulation the closing is decided on `retirement_fixed_cost`, but the ledger books `fom_cost` (`market_ledger/yearly.py` 64-72). When both are filled and differ, the money booked is not the money
+  the decision was based on.
+- **The one calculation**, `app/retirement/`: `avoidable_cost(row, years)`; one reader of `can_retire`; `may_retire(row)` with a reason; `exists_in(build_year, lifetime, year)`; `closed_in(retire_year, year)`; one check of
+  a stated closing. The two solver methods (size in A, 0/1 by year in B) stay two methods behind one call.
+- **Each part registers**: its assets, the output and minimum output of a type, for storage also charging and level.
+- The age rule is written six times (`pathway_periods.py` 56, `master/derive.py` 122, `results/analysis/analysis.py` 111, `p2x/results.py` 136, `siting/mix_plan.py` 160, `CapacityByPeriodCard.tsx` 65), and they do not agree on a
+  blank `build_year`: `derive.py`, `p2x/results.py` and the card say "always there"; `analysis.py` and `mix_plan.py` say "gone" once the life is over, counted from year 0.
+- Lines have an age and nothing else: `network/` has no retirement folder, which fits.
+
+### 4.4 Outages and maintenance
+
+| Calculation | Where | Differs in |
+|---|---|---|
+| Random outages for ST | `pypsa/chain/outages.py` `_states` 154, `draw` 196 | own random stream for each unit; step from the clock; several units in one row |
+| Random outages for the studies | `studies/adequacy/outage_mc.py` `sample_outage_masks` 143 | one random stream for the fleet; step from the snapshot **weight**; generators and storage, no links |
+| Mean loss | `pypsa/chain/outages.py` `average_rows` 220, `expected_shares` 241 | no random numbers |
+| Placement for the chain | `pypsa/chain/pasa.py` 137 (rule), 199 (optimised), through `run/chain/maintenance.py` | whole days; limits, gaps, several events, reserve, dates already set |
+| Placement for the study | `adequacy/convergence.py` `place_maintenance` 340-412 | snapshots; one length for all; one event; ignores dates already set |
+| Applying a schedule | `pypsa/maintenance_schedule.py` 143-217 | used by all; one already |
+| PyPSA's own maintenance | columns `maintainable`, `maintenance_*` | binaries in the solve; stays PyPSA's |
+
+- **The chances per step are one function already** (`step_chances`, `state_chances`). Two samplers use them. One sampler is possible, but the studies' numbers change, because the random numbers are drawn in another order.
+  This needs a new captured baseline and the user's yes.
+- **Different on purpose**: outages in the ST samples and in LOLE use other streams (`ranking.py` says so).
+- **Possible fault, read but not run**: the studies read the solved `p_max_pu`. In an ST run with outages switched on, forced outages are already in it, and the study draws them again. In the same way
+  `place_maintenance` can give a unit its maintenance twice. A small case should settle this before the merge.
+- **The one calculation**, `app/outages/`: `samples.py`, `sampler.py`, `pasa.py`, `maintenance.py`, `maintenance_schedule.py`, `outage_rates.py`, `partial_outages.py`, `units.py`.
+- **Each part registers**: what can fail, its unit size, and which limit an outage lowers. Reliability measures (LOLE, EUE, ELCC) stay in `analysis/reliability`.
+- **Empty today**: storage units and lines have no random outage and no schedule. The four `outages/` folders of the tree start with content for generation only; random outages leave out wind and solar, so renewables start with the maintenance schedule only; storage and network are new functions.
+
+### 4.5 Limits over a period
+
+`constraints/period_budgets.py` is the base. `investment_periods.py`, `emissions/limits.py` and the market dispatch build on it.
+
+| File | Target | Its own rule |
+|---|---|---|
+| `constraints/period_budgets.py`, `investment_periods.py` | `policy/limits/` | energy, emissions or dispatch over a period; unused amounts carry over between windows |
+| `constraints/carrier_output_cap.py` | `policy/limits/` | MW in **each snapshot**, not over a period; takes one helper from the base |
+| `modules/annual_budgets` | `policy/limits/annual_budgets/` | yearly amount times hours / 8760, written into PyPSA columns; an older hook (240-274) gives each window its share **without** carry-over |
+| `emissions/limits.py` | `policy/carbon/emissions/` | makes budgets for pollutants; no constraint of its own |
+| `fuel_costs/contracts.py`, `contract_solve.py` | `market/fuel/` | not a budget: own variables and a price for fuel not taken |
+| `market_dispatch/limits.py` | `structure/stages/market_dispatch/` | the base rule with day weights and use kept outside the network |
+
+- **Can be one**: `annual_to_run(value, hours)` (four copies), `window_share(...)` (three copies), "used so far" (three copies), `refused_modes` (two copies).
+- **Not the same**: with and without carry-over give different answers in a rolling run. Check whether the older hook is still reached before removing it.
+- **The bridge** in `constraints/hooks.py` 56-94 turns user energy totals into budgets in rolling runs. It uses both halves of the file, so the two new `hooks.py` need one stated call between them. It covers only the standard constraints
+  (`carrier_max_gen`, `carrier_min_gen`, `max_load_shed`); whether the same limit typed in the constraint language carries over was not checked.
+
+### 4.6 The market group, folder by folder
+
+| Today | Target | Mixed files |
+|---|---|---|
+| `exchange` | `app/exchange/`: the table definitions, `lookups`, `demands`, `sheet_plan`, `market_names` | to `policy/support/`: `certificate_rows`, `obligations`, `policy_bids`, `policy_instruments`, `policy_reach`, `policy_rules`. To `policy/carbon/`: `carbon`. To `market/contracts/`: `contract_terms`, `tariff_rules`, `tariffs`, `refund_rules` |
+| `market_rules` | `market/rules/` and `market/companies/` | `edit`, `view`, `routes` each hold the market sheet and the company sheet: cut in two |
+| `market_contracts`, `market_tariffs` | `market/contracts/` | - |
+| `market_ledger` | `market/companies/` | pays certificates and refunds too, but is one ledger: whole |
+| `project_finance` | `market/companies/` | `total_limits` to `app/expansion/`, `formulas` to `app/finance/`; `assets` cut in three (state, building limit, closing) |
+| `market_policies`, `policy_choice` | `policy/support/` | - |
+| `market_capacity_limits` | `app/expansion/` | - |
+| `market_clock` | `structure/stages/` | `pack.py` asks the external actors and stays with the clock |
+| `market_dispatch` | `structure/stages/` | `price.py`, `rules.py`, `settings.py` apply market rules ([Not sure 6](#6-not-sure)) |
+| `market_pasa`, `market_optimise`, `market_price_outlook`, `market_game` | `structure/stages/` | - |
+| `market_baseline` | `structure/stages/` | `line_answer.py` decides on lines ([Not sure 7](#6-not-sure)) |
+
+### 4.7 Other mixed units
+
+| Unit | Result |
+|---|---|
+| `studies/market_studies` | auction and simulation (clearing by rule) to `market/rules/`; merchant, bid strategy, optimal bid, strategic to `analysis/bidding/`; PPA to `analysis/contracts/`; price formation, LMP to `analysis/prices/`; `hooks.py` cut in four |
+| `model/forge` | query, adjust and scale to `tools/forge/`; clustering and slice to `network/reduction/`; seasonal rating to `network/line_rating/`; snap, conversions, merge to `model/build/`; temporal clustering to `model/time/`; repairs to `model/check/` |
+| `core/settings` | used by the store and by every part: `app/project_settings/`. Run settings (`run_settings.py`, `run_modes.py`): `run/scenarios/`. Addresses and secrets: `settings/`. `routes_project.py` holds both and is cut |
+| `pypsa/results` | read-out stays in `run/engine/results/`; power flow, phase shifters, N-1 to `network/security/`; MGA stays, because it solves the model again |
+
+### Imports that point the wrong way
+
+Counted on the finished table, as import lines, without `main.py`, tests, scripts and imports for type checking only.
+
+| From | Into | Lines | Files |
+|---|---|---:|---:|
+| `run/engine` | another part, or `run/queue` (1) | 17 | 9 |
+| `app` | a part, `run/scenarios` and `run/queue` included | 25 | 14 |
+| `app` | a part, in files that are split first (`plants/catalog.py`, `results.py`, `routes.py`) | 14 | 3 |
+| `app` | `run/engine` | 14 | 9 |
+| screen `app` | a part | 66 | 27 |
+
+A split file is counted once, at its first target. So the 14 lines include some that belong to the generation, storage or demand piece and are then correct,
+and imports of the pieces that go to `app/` from a file whose first target is a part (`project_finance/assets.py`, `thermal.py`, `cofiring.py`, `outage_mc.py`, `convergence.py`) are not in the count.
+`run/engine` may import `app` (50 lines today). The other direction (14) makes a circle; most are the PyPSA schema and the cost-basis update of old projects, read inside functions.
+
+**From the engine into a part**
+
+| Line today | Target of the import | How to cut |
+|---|---|---|
+| `pypsa/network/__init__.py:29`, `network/cost_basis.py:384` | `policy/limits/annual_budgets` | the part registers a build step |
+| `pypsa/network/__init__.py:35`, `run_modes.py:13`, `results/derive_outputs.py:279` | `structure/horizon/stochastic` | the reader of the stochastic settings belongs to the engine |
+| `pypsa/network/validators.py:453` | `policy/constraints/constraint_checks` | the part registers a check |
+| `pypsa/network_ops.py:50`, `:51` | `market/fuel`, `policy/limits/carrier_output_cap` | hook |
+| `pypsa/day_ahead.py:99` | `policy/limits/carrier_output_cap` | hook |
+| `pypsa/day_ahead.py:52`, `results/__init__.py:73` | `structure/stages/chain/paths` | a constant and the state before a window: move them to the engine |
+| `pypsa/results/__init__.py:85`, `:97`, `:98` | `network/security` | the part registers what follows a solve |
+| `pypsa/results/from_outputs.py:28`, `:29` | `policy/carbon/emissions/report`, `market/fuel/contracts` | the parts register a reader of stored results |
+| `pypsa/results/__init__.py:35` | `run/queue/progress` | pass the reporting function in |
+
+**From `app` into a part (server)**
+
+| File after the move | Imports | How to cut |
+|---|---|---|
+| `app/server/routes.py` | queue, stored runs, plugins (3) | each registers its line of the health report |
+| `app/session/sqlite_store.py`, `app/project_settings/dates.py`, `limits.py` | `run/scenarios/run_settings` (3) | the run settings register their sheet with the store |
+| `app/expansion/edit.py`, `view.py`, `routes.py`, `total_limits.py` | 9, into `policy/support`, `market/companies`, `structure/stages` | with item 6 |
+| `app/finance/formulas.py` | 1, a type | pass the values |
+| `app/composites/technologies.py` | 1, P2X | with item 5 |
+| `app/retirement/units.py` | 1, plant configurations | with item 7: the type registers it |
+| `app/outages/maintenance.py`, `units.py` | 6, chain settings and hydro | with item 8: arguments in place of the chain's `Settings` |
+| `app/run_store.py` | 1, stored runs | stays: it exists only to forward an old address |
+
+**From `app` into a part (screen)**: `app/session` 19 (loading a project sets the state of every part: each part should register its own restore), `app/shell` 17 (10 of them the list of tabs, which is allowed),
+`app/composites` 15, `app/workbook` 5, `app/expansion` 3, five others 7.
+
+## 5. What makes the move risky
+
+- **Paths that are text, not imports.** `backend.app.main:app` in `run.ps1`, `serve.ps1`, `run.command`, `serve.command`, `mcp/autostart.py`, `running_backends.py`, the connector and `launch.json` stays right with the chosen root.
+  Modules started as programs do not: the workers of `market_clock` and `market_game`, `in_turn`, `run/chain/one_period`, `demand_store/refresh`. Nor do 24 lines in tests that name a module as text.
+- **`market_clock/parts.py`** lets an environment variable name a function as `module:function`. The external pack may also import market modules. Its repository was not read; check it before the bulk move.
+- **`backend.pypsa` is a published address**: `docs/plugin.md` tells plugin authors to import `backend.pypsa.network`, and scripts use it. Keep forwarding files there: `backend/pypsa/__init__.py`, `network`, `network.serialize`, `results`. They are new files, not rows.
+- **Data files** beside their module (20 JSON files) are in the table and move with it.
+- **`--reload-dir`** in `.claude/launch.json` names `backend/app` only; it must name `backend`.
+- **MCP** must never import `backend.app`, nor a part: a light install has only `requirements-mcp.txt`.
+- **Tests**: 42 files use `__file__` and 18 use relative imports; one level deeper breaks both. Six tests read files of the screen by path.
+- **Screen**: `package.json` states test coverage and lint rules by path (`src/lib/**`, `src/features/**/logic/**`): without a change the rule "logic imports no React" silently covers nothing. `App.tsx` and the folder `app/` differ only in capitals and ending;
+  never import the bare folder `app`. The order of the style files in `index.css` must not change.
+- **Saved text in projects** does not hold folder names, so no project needs a change. The hook registry shows the folder name in its error messages only.
+
+## 6. Not sure
+
+The pick is what the table says.
+
+| # | What | Candidates | Pick and reason |
+|---|---|---|---|
+| 1 | **Where the parts are** | (a) `backend/<part>/`, `src/<part>/`; (b) `backend/app/<part>/`, `src/features/<part>/` | (a). With (b) the agreed `app/` would be `backend/app/app/`. (a) costs a new start rule for `.env` and pandas (item 1) |
+| 2 | **`control_panel`**: rules that ignore values such as ramp limits or minimum up time | `policy/constraints/`; `structure/horizon/` | `policy/constraints/`: it is about which constraints hold. But it is no policy |
+| 3 | **MGA** (near-optimal alternatives) | `structure/horizon/`; `analysis/` | screen in `structure/horizon/`, calculation in the engine. The tree has no good place: it is a way of solving, not a horizon |
+| 4 | **The Actor market tab** | whole in Structure / Stages; cut over Market, Policy, Structure | files are cut by function, the tab stays whole until item 10 |
+| 5 | **The loops of rolling, multi-year, sampling and day-ahead** (`pypsa/rolling.py`, `pathway.py`, `sampling.py`, `day_ahead*.py`) | `run/engine/`; `structure/` | engine: it calls them, and may not import a part |
+| 6 | **`market_dispatch/price.py`, `rules.py`, `settings.py`** | `structure/stages/`; `market/rules/` | stages: they read the fleet of one solved day. The price rule itself is market design |
+| 7 | **`market_baseline/line_answer.py`** (which lines are built) | `structure/stages/`; `network/expansion/` | stages: it is the LT step of the market simulation |
+| 8 | **Ramp-rate limits** (`Ramp.tsx`, `pypsa/network/ramp.py`) | `generation/plants/`; `model/time/` | section in `generation/plants/`, calculation in the engine |
+| 9 | **`emission_charges`** | `run/engine/`; `policy/carbon/` | engine: every run uses it, also without a policy |
+| 10 | **`exchange` as a folder of `app/`** | `app/exchange/`; `structure/stages/` | `app/`: market, policy and stages all read it. `market_names` is market design, but the common look-ups need it |
+| 11 | **Merge of two networks** (`merge_models`) | `model/build/`; `network/reduction/` | `model/build/`: it adds, it does not reduce |
+| 12 | **Run settings** (`run_settings.py`, `run_modes.py`) | `run/scenarios/`; `app/project_settings/` | `run/scenarios/`: a scenario is a stored copy of them. The store must then stop importing them |
+| 13 | **Merge of a fragment** into the model (`workbook/fragment_merge.py`) | `app/session/`; `model/editor/` | `app/session/`: the builders of three parts use it |
+| 14 | **`fuel_costs` holds variable O&M** too | whole in `market/fuel/`; VOM to `generation/plants/` | whole: one plan of the marginal cost |
+| 15 | **Asset swap, ESS business case, merchant**: they solve again | `analysis/`; `storage/`, `generation/` | `analysis/`, as agreed |
+| 16 | **Attaching hydro inflow and weather profiles** (`importers/routes_profiles.py`) | `tools/data/`; `renewables/siting/` | `tools/data/`: it fetches external data |
+| 17 | **Shared parts of the market sheets on the screen** (`Cell.tsx`, `ruleEdits.ts`) | `market/rules/`; `app/components/` | `market/rules/` for now; contracts and limits use them |
+
+Of these, **1, 2 and 3** need the user's word; so do the meaning of `fom_cost` ([4.3](#43-retirement)) and the change of the studies' random numbers ([4.4](#44-outages-and-maintenance)). The rest can be changed later without harm.
+
+## 7. What was not read
+
+- Nothing was run: no test, no solve, no server. Statements on results come from reading.
+- Many files were placed by their description, public names and who imports them, not read line by line: most screen components, `lib/types/index.ts`, `index.css`, the importers.
+- Tests were placed by what they import and by their first lines; 119 of them by hand. A test in a neighbouring part does no harm.
+- In section 4 the main places were read again; line numbers of smaller copies come from one reading.
+- Not read: the external packs `mago` and `mago-ragnarok`, the source of PyPSA, `backend/scripts` and `backend/physical_risk_worker` beyond their imports.
