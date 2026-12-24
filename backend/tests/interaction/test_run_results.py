@@ -1096,7 +1096,6 @@ def test_run_results_77(lab: Lab) -> None:
     same(runs[lab.names["first two"]]["totalDemandMwh"], sum(by_carrier(lab, "first two").values()))
 
 
-@pytest.mark.xfail(strict=True, reason="History shows the run option snapshotWeight, always 1, as hours per snapshot: '1h res', the snapshots have 2 h")
 def test_run_results_78(lab: Lab) -> None:
     assert listed(lab)[lab.names["carbon"]]["resolutionHours"] == WEIGHT
 

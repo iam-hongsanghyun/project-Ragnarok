@@ -352,7 +352,7 @@ def build_run_meta(name: str, bundle: dict[str, Any], size_bytes: int = 0) -> di
         # snapshot year, the effective resolution (hours/snapshot), rolling
         # batch count, total annual demand, and any non-standard settings.
         "scenarioYear": _scenario_year(model, options.get("snapshotStart") or 0),
-        "resolutionHours": (options.get("chainStage") or {}).get("stepHours") or options.get("snapshotWeight"),
+        "resolutionHours": (options.get("chainStage") or {}).get("stepHours") or (run_meta or {}).get("snapshotWeight") or options.get("snapshotWeight"),
         "windowCount": rolling_meta.get("windowCount") if rolling_meta else None,
         "totalDemandMwh": _total_demand_mwh(model),
         "tags": _nonstandard_tags(scenario, options, result),
