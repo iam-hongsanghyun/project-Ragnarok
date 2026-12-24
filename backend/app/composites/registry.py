@@ -77,8 +77,9 @@ def next_plant_id(base: str, model: Model) -> str:
 class Ctx:
     """Collects the rows one plant build creates; every row is stamped with the plant id."""
 
-    def __init__(self, model: Model, plant_id: str, series_model: Model | None = None) -> None:
+    def __init__(self, model: Model, plant_id: str, series_model: Model | None = None, own_ports: frozenset[str] = frozenset()) -> None:
         self.model = model
+        self.own_ports = own_ports      # lower-case bus carriers for which a blank port means a bus of its own, also when the model has one
         self.series_model = model if series_model is None else series_model      # where a type reads the time series of a plant that is built again
         self.pid = plant_id
         self.taken = taken_names(model)

@@ -75,12 +75,14 @@ def default_ac_bus(model: dict[str, list[dict[str, Any]]]) -> str | None:
 
 
 def find_bus(ctx: Ctx, explicit: Any, carriers: tuple[str, ...]) -> str | None:
-    """An explicit bus (must exist) or the first existing bus whose carrier is one of ``carriers`` (case-insensitive)."""
+    """An explicit bus (must exist) or the first existing bus whose carrier is one of ``carriers`` (case-insensitive); ``None`` for a port the plant has of its own."""
     if explicit:
         if str(explicit) not in ctx.buses:
             raise PlantError(f"Bus {explicit!r} not found in the model.")
         return str(explicit)
     want = {c.lower() for c in carriers}
+    if want & ctx.own_ports:
+        return None
     for b in ctx.model.get("buses") or []:
         if str(b.get("carrier") or "").strip().lower() in want:
             return str(b.get("name"))

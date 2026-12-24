@@ -1344,7 +1344,6 @@ def two_buses(desk: Desk, source: str = "") -> str:
     return session
 
 
-@known("app/composites/catalog.py:298 share_ports=false only drops the ports of the spec; the build then takes the first gas bus of the model, that of the copied plant")
 def test_plants_93(desk: Desk) -> None:
     """``share_ports=false`` "gives every instance its own fuel / H2 / product buses"."""
     session = two_buses(desk, desk.built("ccgt", CCGT))
@@ -1354,8 +1353,9 @@ def test_plants_93(desk: Desk) -> None:
     row = desk.row(session, "links", "u_east")
     assert row == filled(route) == filled(opened)
     assert (row["bus1"], row["p_nom"], row["efficiency"]) == ("east", 37.5, 0.4)
-    with bug():
-        assert row["bus0"] != "cc_bus_gas"
+    assert row["bus0"] == "u_east_bus_gas"
+    desk.part.tool_with(session, "edit_plant", plant_id="u_east", spec={"pNom": 30})
+    assert desk.row(session, "links", "u_east")["bus0"] == "u_east_bus_gas"  # an edit keeps it
 
 
 def test_plants_94(desk: Desk) -> None:
