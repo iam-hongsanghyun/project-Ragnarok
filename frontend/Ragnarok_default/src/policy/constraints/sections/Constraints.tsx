@@ -1,21 +1,23 @@
 /**
  * Constraints sections, split into two Settings nav entries:
  *  - Standard Constraints: the custom-solver table + native PyPSA
- *    `global_constraints` table.
+ *    `global_constraints` table. The growth limits of the carriers are in Expansion; here is the way to them.
  *  - Advanced Constraints: the free-text constraint code box, the read-only
  *    applied-constraints list, and the constraints the model carries as sheets
  *    (hourly group floors / caps, period budgets).
  */
 import React from 'react';
+import { EXPANSION_PLACES } from 'app/expansion/places';
 import { AppliedConstraint, CustomConstraint, GridRow, PathwayConfig, Primitive, WorkbookModel } from 'app/types';
 import { generatorCarriers } from 'policy/constraints/logic/custom';
 import { GlobalConstraintsSection as CustomConstraintsEditor } from 'policy/constraints/GlobalConstraintsSection';
-import { CarrierGrowthEditor } from './Constraints/CarrierGrowthEditor';
 import { GlobalConstraintsTableEditor } from './Constraints/GlobalConstraintsTableEditor';
 import { CustomDslSection } from 'policy/constraints/CustomDslSection';
 import { SheetConstraintsSection } from 'policy/constraints/SheetConstraintsSection';
 
 export interface ConstraintsSectionProps {
+  /** Open an item of the menu. */
+  onNavigate: (section: string) => void;
   model: WorkbookModel;
   pathwayConfig: PathwayConfig;
   constraints: CustomConstraint[];
@@ -23,7 +25,7 @@ export interface ConstraintsSectionProps {
   customDsl: string;
   onCustomDslChange: (text: string) => void;
   appliedConstraints?: AppliedConstraint[];
-  onUpdateRow: (sheet: 'global_constraints' | 'carriers', rowIndex: number, key: string, value: Primitive) => void;
+  onUpdateRow: (sheet: 'global_constraints', rowIndex: number, key: string, value: Primitive) => void;
   onAddRow: (sheet: 'global_constraints') => void;
   onDeleteRow: (sheet: 'global_constraints', rowIndex: number) => void;
 }
@@ -93,17 +95,11 @@ export function StandardConstraintsSection(props: ConstraintsSectionProps) {
       <section className="constraints-workspace-section">
         <header className="constraints-workspace-section-header">
           <h3>Carrier growth limits</h3>
-          <p>
-            <code>max_growth</code> caps new capacity (MW) per investment period and{' '}
-            <code>max_relative_growth</code> caps it as a ratio of the previous period; both are columns of the{' '}
-            <code>carriers</code> sheet. Leave empty for unlimited. They only bind on multi-period (pathway) runs.
-          </p>
+          <p>New capacity per investment period is limited with the part its carrier belongs to.</p>
         </header>
-        <CarrierGrowthEditor
-          carriers={props.model.carriers ?? []}
-          pathwayEnabled={props.pathwayConfig.enabled}
-          onSet={(rowIndex, key, value) => props.onUpdateRow('carriers', rowIndex, key, value)}
-        />
+        <div className="sg-btn-row">
+          {EXPANSION_PLACES.map((p) => <button key={p.item} type="button" className="tb-btn" onClick={() => props.onNavigate(p.item)}>{p.label}</button>)}
+        </div>
       </section>
     </>
   );

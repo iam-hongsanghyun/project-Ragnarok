@@ -36,7 +36,10 @@ export interface ExpansionRoom {
   year: number | null; parts: { id: ExpansionPartId; label: string; carriers: string }[];
   candidates: ExpansionCandidate[]; projects: ExpansionProject[]; lines: ExpansionLine[];
   /** `row`: place in the sheet, from 1 for a limit and from 0 for a carrier. */
-  limits: { row: number }[]; growth: { row: number; carrier: string }[]; notes: string[];
+  limits: { row: number }[];
+  /** Carriers a new limit can name. */
+  limitCarriers: string[];
+  growth: { row: number; carrier: string }[]; notes: string[];
 }
 
 const LIMITS_PATH = '/api/market/capacity-limits';

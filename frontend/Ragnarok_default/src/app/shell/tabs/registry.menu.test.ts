@@ -3,6 +3,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import fs from 'fs';
 import path from 'path';
 import { COMPOSITES_TABS } from 'app/composites/menuItem';
+import { EXPANSION_PLACES } from 'app/expansion/places';
 import { HOME_LABEL } from 'structure/stages/market_clock/cards';
 import { MOVED_TOOLS, OPERATIONS } from 'tools/forge/operations';
 import { TUTORIALS } from 'training/logic/catalog';
@@ -17,6 +18,7 @@ jest.mock('app/charts/echarts/useEChart', () => ({ useEChart: () => ({ current: 
 
 const SRC = path.resolve(process.cwd(), 'src');
 const folders = (dir: string) => fs.readdirSync(path.join(SRC, dir), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+const below = (dir: string): string[] => fs.readdirSync(path.join(SRC, dir), { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? below(`${dir}${d.name}/`) : [`${dir}${d.name}`]));
 const ids = (views: ViewEntry[]) => views.map((v) => v.id);
 
 describe('the folders and the menu', () => {
@@ -55,9 +57,30 @@ describe('the folders and the menu', () => {
     expect(new Set(FUNCTIONS.map(storageKeyOf)).size).toBe(FUNCTIONS.length);
   });
 
+  it('draws a section, a card of the actor market and a table that edits the project in one place only', () => {
+    const files = below('').filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f));
+    const code = new Map(files.map((f) => [f, fs.readFileSync(path.join(SRC, f), 'utf8')]));
+    const named = (of: RegExp, file: string) => Array.from((code.get(file) ?? '').matchAll(of)).map((m) => m[1]);
+    /** The file a component comes from in `file`; its own one when it is defined there. Two components may have one name. */
+    const source = (name: string, file: string) => {
+      const from = new RegExp(`import (?:type )?\\{[^}]*\\b${name}\\b[^}]*\\} from '([^']+)'`).exec(code.get(file)!)?.[1];
+      return !from ? file.replace(/\.tsx?$/, '') : from.startsWith('.') ? path.posix.join(path.posix.dirname(file), from) : from;
+    };
+    const drawn = files.flatMap((f) => named(/(?:<|\bCard: )([A-Z]\w+)\b/g, f).map((name) => ({ at: f, what: `${source(name, f)}#${name}` })));
+    const sections = files.filter((f) => f.endsWith('/menu.tsx')).flatMap((f) => named(/<([A-Z]\w+) \{\.\.\.p\}/g, f).map((name) => `${source(name, f)}#${name}`));
+    const market = 'structure/stages/market_clock/cards.ts';
+    const cards = named(/\bCard: ([A-Z]\w+)(?= \})/g, market).map((name) => `${source(name, market)}#${name}`);
+    expect(sections.length).toBeGreaterThan(0);
+    expect(cards.length).toBeGreaterThan(0);
+    const tables = ['app/expansion/CarrierGrowthEditor#CarrierGrowthEditor', 'app/expansion/CapacityLimitsCard#CapacityLimitsCard'];
+    const twice = [...sections, ...cards, ...tables].map((what) => [what, Array.from(new Set(drawn.filter((d) => d.what === what).map((d) => d.at)))] as const).filter(([, at]) => at.length !== 1);
+    expect(twice).toEqual([]);
+  });
+
   it('keeps the tools of the Forge and the cards of the actor market at the function their list names', () => {
     for (const [tool, fn] of Object.entries(MOVED_TOOLS)) expect([tool, placeOf(`forge:${tool}`)?.fn.id]).toEqual([tool, fn]);
     expect(OPERATIONS.map((o) => o.id).filter((id) => !(id in MOVED_TOOLS))).toEqual(['round', 'adjust', 'capacityTarget']);
+    for (const { fn, item, label } of EXPANSION_PLACES) expect([functionLabel(FUNCTIONS.find((f) => f.id === fn)!), placeOf(item)?.fn.id]).toEqual([label, fn]);
     for (const [id, label] of Object.entries(HOME_LABEL)) expect(functionLabel(FUNCTIONS.find((f) => f.id === id)!)).toBe(label);
   });
 });

@@ -204,7 +204,7 @@ Functions without an old view or section of their own, and what they show:
 | Function | Shows |
 |---|---|
 | Model / All composites | every composite plant, whichever part it belongs to |
-| Generation, Renewables, Storage / Expansion | the assets that may grow, the room left and the limits (new with item 6); Network / Expansion has the same beside the iterative solve |
+| Generation, Renewables, Storage / Expansion | the assets that may grow, the room left, the growth limits of the carriers (before in Standard Constraints) and the limits on new capacity (before on the LT tab of Stages); Network / Expansion has the same beside the iterative solve |
 | Model / Files | the file toolbar, which the Editor also keeps |
 | Model / Check | Clean placeholder bounds. The findings stay where they were: Tools / Data and Forge, and Validation in Analytics |
 | Network, Generation, Renewables, Storage / Outages | outages and maintenance of the assets of the part (new with item 8); Generation has Relax maintenance too, before in the Solver section |
@@ -287,8 +287,8 @@ Settings, Market & Policy and Post-analysis were one component cut three ways by
 | `carbon` | Carbon price | Policy | Policy / Carbon |
 | `pollutants` | SOx, NOx and dust | Policy | Policy / Carbon |
 | `annualBudgets` | Annual budgets | Policy | Policy / Limits |
-| `constraints` | Standard Constraints | Policy | Policy / Constraints |
-| `constraintsAdvanced` | Advanced Constraints | Policy | Policy / Constraints; its carrier growth table is also in the Expansion functions, for the carriers of the part |
+| `constraints` | Standard Constraints | Policy | Policy / Constraints; its carrier growth table moved to the Expansion of each part, with buttons that lead there |
+| `constraintsAdvanced` | Advanced Constraints | Policy | Policy / Constraints |
 | `fuelContracts` | Fuel contracts | Market | Market / Fuel |
 | `assetSwap` | Asset swap (repowering) | Market | Analysis / Company |
 | `ess` | ESS business case | Market | Analysis / Company |

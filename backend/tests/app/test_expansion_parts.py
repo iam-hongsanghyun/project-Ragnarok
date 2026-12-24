@@ -104,6 +104,20 @@ def test_projects_limits_and_growth_by_part(part: str, want: dict[str, Any]) -> 
     assert _names(out) == want, out["notes"]
 
 
+def test_every_limit_and_carrier_has_a_part_that_shows_it() -> None:
+    """The parts together show all rows and all carriers a limit can name: one only the network has (DC), one missing in ``carriers`` (hydro), a wrong name and a blank one."""
+    model = _market()
+    model["generators"].append({"name": "dam", "bus": "N", "carrier": "hydro", "p_nom": 1.0, "owner": "A"})
+    model["RAGNAROK_SimBuildLimits"] += [{"kind": kind, "applies_to": whom, "mw": 1.0} for kind, whom in (("total", "DC"), ("building", "nowhere"), ("total", None), ("total", "hydro"))]
+    seen = {p: listing.room_by_part(model, p, 2030) for p in OWN}
+    stated = listing.view.limits(model, 2030)
+    assert {r["row"] for out in seen.values() for r in out["limits"]} == {r["row"] for r in stated["rows"]}
+    assert {c for out in seen.values() for c in out["limitCarriers"]} == set(stated["carriers"])
+    assert {r["row"] for out in seen.values() for r in out["growth"]} == set(range(len(model["carriers"])))
+    assert not seen["network"]["limits"] and not seen["network"]["limitCarriers"]  # its screen has no limits on plants
+    assert "hydro" in seen["generation"]["limitCarriers"] and "hydro" not in seen["storage"]["limitCarriers"]
+
+
 def test_what_is_left_of_a_project_and_a_line() -> None:
     out = listing.room_by_part(_market(), year=2030)
     assert {r["project"]: (r["used"], r["left"], r["room"]) for r in out["projects"]} == {"gas new": (20.0, 80.0, 80.0), "pv": (0, 100.0, 100.0)}

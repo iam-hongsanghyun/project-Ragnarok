@@ -21,7 +21,7 @@ const CASES: [string, FunctionMenu, string, string][] = [
 ];
 
 it.each(CASES)('%s asks for its own room', async (part, menu, id, title) => {
-  const calls = stubFetch(() => ({ json: { year: null, parts: [], notes: [], lines: [], candidates: [], projects: [], limits: [], growth: [], rows: [], carriers: [], buses: [], regions: [], region_hint: null } }));
+  const calls = stubFetch(() => ({ json: { year: null, parts: [], notes: [], lines: [], candidates: [], projects: [], limits: [], limitCarriers: [], growth: [], rows: [], carriers: [], buses: [], regions: [], region_hint: null } }));
   const item = menu.items.find((i: MenuItem) => i.id === id)!;
   if (isView(item)) throw new Error('a section is expected');
   const props = { model: {}, pathwayConfig: { enabled: false }, onUpdateRow: jest.fn(), market: { model: {}, onEdit: async () => undefined } } as unknown as SectionProps;

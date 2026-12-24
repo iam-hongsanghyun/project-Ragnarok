@@ -1619,8 +1619,8 @@ The cards of the market screen (Actor market) and the MCP tools do the same thin
 | Switch an instrument, or all instruments used together, on or off | Policies | `switch_policy_instrument` |
 | Change the target, region, years or names left out, or put the same value on another target too | Policies | `move_policy_instrument` |
 | Copy, rename or delete a set | Policies | `change_policy_set` |
-| Capacity limits with the room used and left in each year, and rows that are wrong | Limits on new capacity | `get_capacity_limits` |
-| State or remove a total limit or a yearly building limit of a bus, region or carrier | Limits on new capacity | `set_capacity_limit` |
+| Capacity limits with the room used and left in each year, and rows that are wrong | Limits on new capacity (Expansion of Generation, Renewables or Storage) | `get_capacity_limits` |
+| State or remove a total limit or a yearly building limit of a bus, region or carrier | Limits on new capacity (same place) | `set_capacity_limit` |
 | How a policy applies (mandatory, automatic, chosen), how it is allocated when there is too much, the most policies | Policies | `set_policy_rules` |
 | Order of the automatic policies | Policies | `order_policies` |
 | Whether two policies may go together | Policies | `set_policy_pair` |

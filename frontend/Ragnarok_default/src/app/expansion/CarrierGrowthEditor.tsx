@@ -1,5 +1,5 @@
 /**
- * Carrier growth limits (P27): one row per carrier with `max_growth` (MW of NEW
+ * Carrier growth limits (P27), shown by the Expansion of each part: one row per carrier with `max_growth` (MW of NEW
  * capacity per investment period) and `max_relative_growth` (ratio of the
  * previous period's installed capacity). Both are plain columns of the carriers
  * sheet, so edits go through the same row-update path as the grid; an empty cell
