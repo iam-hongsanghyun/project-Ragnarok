@@ -998,14 +998,12 @@ def test_plants_55(desk: Desk) -> None:
     assert sum(made.values()) + run["energy"]["coal"] + run["energy"]["gas"] == near(1000)
 
 
-@known("app/composites/stored_run.py:54 gives every snapshot the mean length (modeledHours / rows), not its own weight")
 def test_plants_56(desk: Desk) -> None:
     run = long_noon(desk)
     want = 2 * 15 + 4 * 15 + 2 * 10
     assert run["energy"]["CCGT"] == near(want)
     assert sum(run["energy"].values()) == near(2 * (90 + 130 + 110) + 4 * 170)
-    with bug():
-        assert run["plants"]["cc"]["generationMwh"] == near(want)
+    assert run["plants"]["cc"]["generationMwh"] == near(want)
 
 
 def test_plants_57(desk: Desk) -> None:
