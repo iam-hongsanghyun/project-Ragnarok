@@ -13,9 +13,10 @@ import numpy as np
 import pypsa
 import pytest
 
+from backend.app.core.discounting import capital_recovery_factor
 from backend.app.studies.company.company import build_company_breakdown
 from backend.app.studies.company.company_statement import build_company_statement
-from backend.app.studies.company.finance import _crf, build_company_finance
+from backend.app.studies.company.finance import build_company_finance
 from backend.app.studies.market_studies.merchant import build_merchant
 
 logging.disable(logging.CRITICAL)
@@ -96,7 +97,7 @@ def test_finance_and_statement_charge_storage_capex_by_one_rule() -> None:
         )
         assert stmt is not None
         statement_capex = stmt["companies"][0]["capexAnnual"]
-        finance_capex = fin["companies"][0]["overnightCapex"] * _crf(0.05, 25.0) if fin else 0.0
+        finance_capex = fin["companies"][0]["overnightCapex"] * capital_recovery_factor(0.05, 25.0) if fin else 0.0
         size = float(n.storage_units.at["st", "p_nom_opt"])
         assert size > 0 and (extendable or size == 25.0)
         expected = 3.0 * size / float(n.nyears)

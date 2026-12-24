@@ -30,7 +30,7 @@ from typing import Any
 import pypsa
 
 from backend.app.modules import carbon_pricing
-from pypsa.costs import annuity as _pypsa_annuity
+from backend.app.core.discounting import capital_recovery_factor
 
 from backend.app.modules.emissions.accounting import primary_energy_emissions
 from backend.pypsa.results.market import HOURS_PER_YEAR
@@ -300,9 +300,9 @@ def build_asset_swap(
         overnight_capex = float(sum(resolved))
     else:
         # PyPSA cannot back out an overnight cost from a per-horizon capital_cost without a
-        # discount_rate / lifetime: use PyPSA's annuity at the run's rate over the default life.
+        # discount_rate / lifetime: use the capital recovery factor at the run's rate over the default life.
         overnight_capex = (
-            annualised_capex / float(_pypsa_annuity(discount_rate, _DEFAULT_LIFETIME)) if annualised_capex > 0 else 0.0
+            annualised_capex / capital_recovery_factor(discount_rate, _DEFAULT_LIFETIME) if annualised_capex > 0 else 0.0
         )
     # ``statistics.opex()`` integrates over the modelled window of H represented
     # hours, so the saving is a window total; a payback in YEARS needs the

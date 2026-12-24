@@ -13,9 +13,9 @@ import pypsa
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.core.settings import limits, run_settings
 from backend.app.core.session import model_store, session_store
 from backend.app.core.session.payloads import RunPayload
+from backend.app.core.settings import limits, run_settings
 from backend.pypsa.results import run_pypsa
 
 SID = "default"
@@ -174,13 +174,15 @@ def test_worst_periods_are_all_listed_unless_limited() -> None:
 
 
 def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> None:
+    from backend.app.core.discounting import (
+        capital_recovery_factor,
+        payback_years,
+        present_value,
+    )
     from backend.app.studies.company.finance import (
         _DEFAULT_LIFETIME,
-        _crf,
-        _irr,
         _lifetime,
-        _npv,
-        _payback,
+        project_irr,
     )
 
     n = pypsa.Network()
@@ -190,10 +192,10 @@ def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> No
     assert _lifetime(n.generators, "inf") == _DEFAULT_LIFETIME and _lifetime(pd.DataFrame(index=["x"]), "x") == _DEFAULT_LIFETIME
     assert _lifetime(n.generators, "long") == 10_000.0
     flows = [-1000.0] + [150.0] * 10_000  # a perpetuity: NPV = a / r - C, IRR = a / C
-    np.testing.assert_allclose(_npv(0.1, flows), 500.0, rtol=1e-9)
-    np.testing.assert_allclose(_irr(flows), 0.15, rtol=1e-6)
-    np.testing.assert_allclose(_crf(0.1, 10_000.0), 0.1, rtol=1e-9)
-    assert _payback(flows, discount_rate=0.1) is not None
+    np.testing.assert_allclose(present_value(0.1, flows), 500.0, rtol=1e-9)
+    np.testing.assert_allclose(project_irr(flows), 0.15, rtol=1e-6)
+    np.testing.assert_allclose(capital_recovery_factor(0.1, 10_000.0), 0.1, rtol=1e-9)
+    assert payback_years(flows, 0.1) is not None
 
 
 # ── requests ─────────────────────────────────────────────────────────────────
@@ -348,9 +350,9 @@ def test_frontiers_and_columns_have_no_cap(client: TestClient) -> None:
 
 
 def test_climate_risk_run(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.app.risk.physical_risk import routes as router
     from backend.app.risk.physical_risk import worker
     from backend.app.risk.physical_risk.entities import Portfolio, Scenario
-    from backend.app.risk.physical_risk import routes as router
 
     seen: dict[str, Any] = {}
     real = router.store.submit_run

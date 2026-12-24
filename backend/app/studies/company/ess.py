@@ -46,9 +46,10 @@ from typing import Any
 import pandas as pd
 import pypsa
 
+from backend.app.core.discounting import capital_recovery_factor, present_value
 from backend.app.core.settings import limits
 from backend.app.studies.adequacy.adequacy import electricity_buses
-from backend.app.studies.company.finance import _crf, _irr, _npv, _payback
+from backend.app.studies.company.finance import project_irr, rounded_payback
 from backend.pypsa.results.market import HOURS_PER_YEAR
 
 _log = logging.getLogger("pypsa.solver")
@@ -234,12 +235,12 @@ def build_ess_business_case(
         avg_charge = float((pc * price_values * w).sum()) / charged if charged > _EPS else None
         avg_discharge = float((pd_ * price_values * w).sum()) / discharged if discharged > _EPS else None
         annualised_capex = capital_cost_per_mw * size + energy_capex_rate * energy_mwh
-        overnight = annualised_capex / _crf(r, life) if annualised_capex > 0 else 0.0
+        overnight = annualised_capex / capital_recovery_factor(r, life) if annualised_capex > 0 else 0.0
         annual_revenue = revenue * annualize
         margin = annual_revenue - fixed_om * size
         cashflows = [-overnight] + [margin] * int(round(life))
-        npv = _npv(r, cashflows)
-        irr = _irr(cashflows)
+        npv = present_value(r, cashflows)
+        irr = project_irr(cashflows)
         sizes.append({
             # energyMWh / arbitrageRevenue / throughputMWh are WINDOW totals
             # (H represented hours), not annual figures.
@@ -252,7 +253,7 @@ def build_ess_business_case(
             "annualisedCapex": round(annualised_capex, 2),
             "npv": round(npv, 2),
             "irr": round(irr, 5) if irr is not None else None,
-            "paybackYears": _payback(cashflows),
+            "paybackYears": rounded_payback(cashflows),
             "energyCapacityMWh": round(energy_mwh, 2),
             "chargedMWh": round(charged, 1),
             "throughputMWh": round(discharged, 1),

@@ -8,7 +8,8 @@ year 0 and its level operating margin over its lifetime, then discounts.
 The optimiser reports an *annualised* capital cost (the app convention, shared
 with F0). We reconstruct the overnight capex from it via the inverse capital
 recovery factor — ``C = a · (1 − (1+r)^−L) / r`` — so the year-0 outflow is
-explicit and standard IRR / payback fall out of the cashflow.
+explicit and standard IRR / payback fall out of the cashflow. The formulas of discounting, IRR,
+payback and the capital recovery factor are in ``backend/app/core/discounting``.
 
 Basis: dispatch and prices cover only the modelled window of
 ``H = Σ_t w_t`` represented hours (the build path scales snapshot weightings
@@ -43,7 +44,7 @@ from backend.app.modules import carbon_pricing
 from backend.app.core.settings import limits
 
 from backend.app.studies.adequacy.adequacy import electricity_buses, store_link_pairs
-from pypsa.costs import annuity as _pypsa_annuity
+from backend.app.core.discounting import capital_recovery_factor, internal_rate_of_return, payback_years, present_value
 
 from backend.pypsa.results.market import HOURS_PER_YEAR, process_assets
 from backend.pypsa.results.stat_metrics import fixed_cost_of, fixed_cost_table, overnight_capex_table
@@ -54,70 +55,18 @@ _log = logging.getLogger("pypsa.solver")
 _DEFAULT_LIFETIME = 25.0
 
 
-def _crf(rate: float, life: float) -> float:
-    """Capital recovery factor — PyPSA's own ``annuity(rate, life)`` (debt service, fallback overnight)."""
-    if life <= 0:
-        return 1.0
-    try:
-        return float(_pypsa_annuity(float(rate), float(life)))
-    except OverflowError:  # (1 + r)^life beyond a float: the perpetuity limit, annuity -> r
-        return float(rate)
+def project_irr(cashflows: list[float]) -> float | None:
+    """Rate of return of yearly flows, looked for from -90 % up to 1e9 (a tiny capex beside a full-year margin earns far above 1000 %).
+
+    It stops once the present value is within 1e-6 currency of 0, so it is rough for a project of less than about 1 currency.
+    """
+    return internal_rate_of_return(cashflows, lowest=-0.9, highest=10.0, highest_tried=1e9, tolerance=1e-6)
 
 
-def _npv(rate: float, cashflows: list[float]) -> float:
-    """Net present value of a year-indexed cashflow list (index 0 = today)."""
-    if rate <= -1.0:
-        return float("inf")
-    # Horner form: a lifetime of thousands of years ("never retires") would overflow (1 + rate) ** t.
-    d, total = 1.0 / (1.0 + rate), 0.0
-    for cf in reversed(cashflows):
-        total = cf + total * d
-    return total
-
-
-def _irr(cashflows: list[float]) -> float | None:
-    """Internal rate of return via bisection; ``None`` if no sign change."""
-    # A financeable project needs at least one outflow and one inflow.
-    if not any(cf < 0 for cf in cashflows) or not any(cf > 0 for cf in cashflows):
-        return None
-    lo, hi = -0.9, 10.0
-    f_lo, f_hi = _npv(lo, cashflows), _npv(hi, cashflows)
-    # Very profitable projects (tiny capex vs an annualised margin) can carry
-    # an IRR beyond the initial bracket — expand it geometrically first.
-    while f_lo * f_hi > 0 and hi < 1e9:
-        hi *= 10.0
-        f_hi = _npv(hi, cashflows)
-    if f_lo * f_hi > 0:
-        return None  # no root bracketed in the search range
-    for _ in range(100):
-        mid = 0.5 * (lo + hi)
-        f_mid = _npv(mid, cashflows)
-        if abs(f_mid) < 1e-6:
-            return mid
-        if f_lo * f_mid < 0:
-            hi, f_hi = mid, f_mid
-        else:
-            lo, f_lo = mid, f_mid
-    return 0.5 * (lo + hi)
-
-
-def _payback(cashflows: list[float], *, discount_rate: float | None = None) -> float | None:
-    """First crossing year where cumulative (optionally discounted) CF ≥ 0."""
-    cum = 0.0
-    prev_cum = 0.0
-    d = 1.0 if discount_rate is None else 1.0 / (1.0 + discount_rate)
-    factor = 1.0
-    for t, cf in enumerate(cashflows):
-        flow = cf * factor
-        factor *= d
-        cum += flow
-        if cum >= 0 and t > 0:
-            # Linear interpolation within the crossing year for a smoother figure.
-            span = cum - prev_cum
-            frac = (-prev_cum / span) if span > 1e-12 else 0.0
-            return round(t - 1 + max(0.0, min(1.0, frac)), 2)
-        prev_cum = cum
-    return None  # never pays back within the horizon
+def rounded_payback(cashflows: list[float], discount_rate: float = 0.0) -> float | None:
+    """Payback in years with 2 decimals, simple or discounted; ``None`` if it is not paid back."""
+    years = payback_years(cashflows, discount_rate)
+    return None if years is None else round(years, 2)
 
 
 def _lifetime(df, name: str) -> float:
@@ -394,7 +343,7 @@ def build_company_finance(
 
         Overnight capex is PyPSA's ``n.statistics.overnight_cost``. Where PyPSA cannot resolve it
         (a capital_cost row with no discount_rate / lifetime) it is the per-year charge over the
-        finance annuity ``annuity(r, life)`` - the only place a conversion is made, and the one that
+        capital recovery factor of ``r`` and ``life`` - the only place a conversion is made, and the one that
         needs the PROJECT discount rate."""
         margin += income.pop(key, 0.0)
         if key in (avoidable or ()):
@@ -402,7 +351,7 @@ def build_company_finance(
         if overnight == overnight:
             c = overnight
         else:
-            c = annual_capex / _crf(r, life) if annual_capex > 0 else 0.0
+            c = annual_capex / capital_recovery_factor(r, life) if annual_capex > 0 else 0.0
         assets.setdefault(company, []).append((c, margin, life))
 
     # Dense marginal cost: a time-varying series (workbook `generators-
@@ -476,8 +425,8 @@ def build_company_finance(
                 if t <= horizon:
                     cashflows[t] += m
 
-        npv = _npv(r, cashflows)
-        irr = _irr(cashflows)
+        npv = present_value(r, cashflows)
+        irr = project_irr(cashflows)
         entry: dict[str, Any] = {
             "company": company,
             "overnightCapex": round(capex_total, 2),
@@ -485,13 +434,13 @@ def build_company_finance(
             "horizonYears": horizon,
             "npv": round(npv, 2),
             "irr": round(irr, 5) if irr is not None else None,
-            "paybackYears": _payback(cashflows),
-            "discountedPaybackYears": _payback(cashflows, discount_rate=r),
+            "paybackYears": rounded_payback(cashflows),
+            "discountedPaybackYears": rounded_payback(cashflows, r),
             "dscr": None,
         }
         if use_debt and capex_total > 0:
             debt_amount = gearing * capex_total
-            service = debt_amount * _crf(interest, tenor)
+            service = debt_amount * capital_recovery_factor(interest, tenor)
             entry["dscr"] = round(margin_total / service, 3) if service > 1e-9 else None
         companies.append(entry)
 
