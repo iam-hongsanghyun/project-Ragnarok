@@ -329,7 +329,6 @@ def test_expansion_06(app: App) -> None:
     assert analysis(app, coast(app), "totals")["expansion"]["totalNewBuildMw"] == 0
 
 
-@pytest.mark.xfail(strict=True, reason="analysis.py:153 takes the size before the run where the run chose 0")
 def test_expansion_07(app: App) -> None:
     """Size -> the table of carriers. A unit of 12 MW that the run dropped has 0, as in the comparison."""
     for run, wind, most in ((free_run(app), FREE, 200 + FREE), (bounds(app), 52, 200 + 52)):
