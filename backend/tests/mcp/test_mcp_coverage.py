@@ -71,6 +71,7 @@ PARAMETERISED: dict[Op, str] = {
 #: backend module package -> tools that write its inputs, and tools that read its preview / results.
 MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "reliability": {"inputs": ("submit_solve",), "reads": ("get_study_result", "describe_studies", "describe_analytics")},
+    "openmeteo_renewable": {"inputs": ("attach_renewable_profiles", "attach_hydro_inflow"), "reads": ("get_function_log",)},
     "annual_budgets": {"inputs": ("set_annual_budget", "apply_annual_budgets"), "reads": ("get_annual_budgets",)},
     "carbon_pricing": {"inputs": ("set_carbon_price", "set_carbon_schedule", "delete_carbon_schedule", "save_scenario"), "reads": ("get_carbon_price",)},
     "build_limits": {"inputs": ("set_capacity_limit",), "reads": ("get_capacity_limits", "list_expansion_room")},
