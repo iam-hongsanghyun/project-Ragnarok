@@ -23,7 +23,7 @@ from ..run.run_settings import project_setting
     description=(
         "The sector-coupling conversion templates (CCGT, OCGT, CHP, electrolyser, fuel cell, heat pump, resistive "
         "heater, gas boiler, methanation) with efficiency, capital cost and fuel assumptions, plus the default "
-        "anchor bus of the working model. capacityBasis says what a MW is counted by, for the size and the capital cost: electricity (CCGT, OCGT, CHP) or input (the others). Use with add_conversion."
+        "anchor bus of the working model. capacityBasis says what a MW is counted by, for the size and the capital cost: electricity (CCGT, OCGT, CHP, fuel cell) or input (the others). Use with add_conversion."
     ),
 )
 async def list_conversions() -> Any:

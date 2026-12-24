@@ -122,6 +122,13 @@ def test_a_name_that_is_no_plant_id_is_refused_with_the_reason() -> None:
         _frag("ccgt", name="my plant")
 
 
+def test_fuel_cell_is_counted_by_its_electricity() -> None:
+    link = _frag("fuel_cell", p_nom=80)["links"][0]
+    assert link["p_nom"] * link["efficiency"] == pytest.approx(80)  # PyPSA counts a Link at its input: p_nom = P / eta
+    sized = _frag("fuel_cell", extendable=True, discount_rate=0.05)["links"][0]
+    assert sized["overnight_cost"] / sized["efficiency"] == pytest.approx(conversions.get_template("fuel_cell")["capitalCost"])
+
+
 def test_chp_has_heat_coproduct() -> None:
     s = _frag("chp")
     link = s["links"][0]

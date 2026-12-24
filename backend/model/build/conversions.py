@@ -1,6 +1,6 @@
 """Conversion technologies: the templates (the screen asks for them) and the fragment that adds one to a model. Pure, no I/O.
 
-A gas plant that makes electricity is sized and priced per MW of ELECTRICITY (``capacityBasis``). CCGT and OCGT (``plantType``) are built by the one
+A template that makes electricity (gas plants, the hydrogen fuel cell) is sized and priced per MW of ELECTRICITY (``capacityBasis``). CCGT and OCGT (``plantType``) are built by the one
 composite builder (:mod:`backend.app.composites`) from the template's numbers, so they are plants like those of the Composites view. The others are plain
 rows, sized and priced per MW of what goes into them. Rows that stand in a model are never rewritten.
 """
@@ -48,7 +48,7 @@ CONVERSION_TEMPLATES: list[dict[str, Any]] = [
     _tpl("electrolyser", "Electrolyser (electricity → hydrogen)", "Uses power to split water into hydrogen.",
          "electrolysis", _power(), _carrier("hydrogen"), 0.70, 90000, 20),
     _tpl("fuel_cell", "Hydrogen fuel cell (hydrogen → electricity)", "Converts stored hydrogen back into power.",
-         "fuel cell", _carrier("hydrogen"), _power(), 0.50, 90000, 20),
+         "fuel cell", _carrier("hydrogen"), _power(), 0.50, 90000, 20, capacityBasis="electricity"),
     _tpl("heat_pump", "Heat pump (electricity → heat)", "Electric heat pump with a coefficient of performance above 1.",
          "heat pump", _power(), _carrier("heat"), 3.0, 60000, 20),
     _tpl("resistive_heater", "Resistive heater (electricity → heat)", "Direct electric heating (power-to-heat).",
