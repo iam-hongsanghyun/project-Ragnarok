@@ -26,13 +26,12 @@ import pandas as pd
 import pypsa
 
 from ..emission_charges import build_notes as carbon_notes, config_from_run as carbon_config_from_run, set_plan as set_carbon_plan
-from ...app.modules import annual_budgets
 from ..pathway import parse_pathway_config
 from ..rolling import parse_rolling_config, resolve_rolling
 from ..run_modes import refuse_stochastic_constraints
 from ..sampling import apply_test_run_sampling, parse_sampling_config
-from ...app.core.hook_registry import module_hooks
-from ...app.modules.stochastic import parse_stochastic_config
+from ..stochastic_config import parse_stochastic_config
+from ...app.core.hook_registry import engine_hooks, module_hooks
 from ..pypsa_schema import (
     input_static_attributes,
     input_temporal_attributes,
@@ -465,14 +464,17 @@ def build_network(
     # Rows outside the modelled window are irrelevant, so check only now.
     _raise_on_uncovered_snapshots(network, uncovered_by_sheet)
 
-    # ── Annual budgets (module): per-year e_sum / CO2-cap values -> PyPSA horizon totals ──
-    # Only rows of RAGNAROK_AnnualBudgets are touched; every other e_sum / constant passes through.
+    # ── Values that depend on the length of the run (the annual budgets: per-year e_sum / CO2-cap values -> PyPSA horizon totals) ──
     try:
-        annual_budget_table = annual_budgets.apply_to_network(network, model, notes, check_spacing=not sampling.enabled, rolling=rolling.enabled, enabled=not (isinstance(options.get("annualBudgets"), dict) and options["annualBudgets"].get("enabled") is False))
+        engine_hooks.run_horizon_steps(
+            module_hooks.RunContext(
+                model=model, scenario=scenario, options=options, notes=notes, network=network, currency=currency,
+                stochastic=stochastic, rolling=rolling, pathway=pathway, sampling=sampling,
+            )
+        )
     except ValueError as exc:
         from fastapi import HTTPException
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    del annual_budget_table
 
     # ── Time units (module): ramps and UC times in hours -> PyPSA per-snapshot values ──
     # The weights are final here (window / sampling done), so the conversion uses what the solve will use.

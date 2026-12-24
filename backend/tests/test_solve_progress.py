@@ -217,7 +217,7 @@ def test_real_solve_reports_and_gives_the_same_result(tmp_path: Path, monkeypatc
     plain = run_pypsa(_model(), {}, options)
     seen = _recorded(monkeypatch)
     solve_progress.activate(tmp_path)
-    reported = run_pypsa(_model(), {}, options)
+    reported = run_pypsa(_model(), {}, options, progress=solve_progress)
     assert reported["summary"] == plain["summary"]
     assert [s["stage"] for s in seen] == ["building", "solving", "results"]
     assert solve_progress.parse_solver_log(
@@ -231,7 +231,7 @@ def test_real_rolling_solve_counts_its_windows(tmp_path: Path, monkeypatch) -> N
     run_pypsa(_model(), {}, {
         "snapshotStart": 0, "snapshotEnd": 48, "snapshotWeight": 1,
         "rollingConfig": {"enabled": True, "horizonHours": 12, "overlapHours": 0},
-    })
+    }, progress=solve_progress)
     solving = [s for s in seen if s["stage"] == "solving"]
     assert [s["solveIndex"] for s in solving] == [1, 2, 3, 4]
     assert {s["solveCount"] for s in solving} == {4}
@@ -240,5 +240,21 @@ def test_real_rolling_solve_counts_its_windows(tmp_path: Path, monkeypatch) -> N
 
 def test_unwritable_folder_does_not_fail_the_solve(tmp_path: Path) -> None:
     solve_progress.activate(tmp_path / "missing" / "folder")
-    result = run_pypsa(_model(), {}, {"snapshotStart": 0, "snapshotEnd": 48, "snapshotWeight": 1})
+    result = run_pypsa(_model(), {}, {"snapshotStart": 0, "snapshotEnd": 48, "snapshotWeight": 1}, progress=solve_progress)
     assert result["summary"]
+
+
+def test_a_backend_is_told_to_report_only_when_it_can(tmp_path: Path, monkeypatch) -> None:
+    from backend.pypsa.adapter import PypsaBackend
+
+    def other(model: dict, scenario: dict, options: dict | None = None) -> dict:
+        return {"other": True}
+
+    assert solve_progress.reporting(other) is other
+    seen = _recorded(monkeypatch)
+    solve_progress.activate(tmp_path)
+    solve_progress.reporting(PypsaBackend().run)(_model(), {}, {"snapshotStart": 0, "snapshotEnd": 48, "snapshotWeight": 1})
+    assert [s["stage"] for s in seen] == ["building", "solving", "results"]
+    seen.clear()
+    PypsaBackend().run(_model(), {}, {"snapshotStart": 0, "snapshotEnd": 48, "snapshotWeight": 1})
+    assert not seen

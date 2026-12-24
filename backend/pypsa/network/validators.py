@@ -449,27 +449,12 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
         pathway.enabled, notes, warnings, errors,
     )
 
-    # P27: PyPSA 1.4 global-constraint / growth-limit rules, before the build.
-    from backend.app.modules.constraints.constraint_checks import check_global_constraints, check_growth_limits, consistency_report
+    # The parts' own checks: PyPSA's rules for global constraints and growth limits, and its consistency check when asked for.
+    from ...app.core.hook_registry import engine_hooks, module_hooks
 
-    glc_errors, glc_warnings = check_global_constraints(
-        model, pathway_enabled=pathway.enabled, periods=[row.period for row in pathway.periods],
+    engine_hooks.check_model(
+        module_hooks.RunContext(model=model, scenario=payload.scenario or {}, options=options, pathway=pathway), errors, warnings,
     )
-    errors.extend(glc_errors)
-    warnings.extend(glc_warnings)
-    warnings.extend(check_growth_limits(model, pathway_enabled=pathway.enabled))
-    # P37: opt-in PyPSA n.consistency_check (builds the network; options.consistencyCheck
-    # = true, or {"strict": ["all"], "checkDtypes": true}). Off by default - validate runs
-    # before every solve and a build there would double the setup cost.
-    _cc = options.get("consistencyCheck")
-    if _cc and not errors:
-        _cc_cfg = _cc if isinstance(_cc, dict) else {}
-        _report = consistency_report(
-            model, payload.scenario or {}, options,
-            strict=_cc_cfg.get("strict"), check_dtypes=bool(_cc_cfg.get("checkDtypes", False)),
-        )
-        errors.extend(f"consistency_check: {m}" for m in _report["errors"])
-        warnings.extend(f"consistency_check: {m}" for m in _report["warnings"])
 
     network_summary = {
         sheet: len(workbook_rows(model, sheet))

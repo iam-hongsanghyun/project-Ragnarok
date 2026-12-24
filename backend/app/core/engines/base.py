@@ -61,6 +61,9 @@ class Backend(Protocol):
                 tuning, currency). The backend reads only the
                 keys it understands.
 
+        A backend may take one more argument, ``progress`` (:class:`backend.pypsa.progress.Progress`): the queue passes it to a
+        ``run`` that has it, and shows what it is told. A backend without it runs the same and shows no progress.
+
         Returns:
             Ragnarok's result dict, including the schema-driven
             ``outputs.{static,series}`` cache the frontend derives everything

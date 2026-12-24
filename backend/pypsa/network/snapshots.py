@@ -7,26 +7,7 @@ import pypsa
 
 from ..pathway import PathwayConfig
 from ..utils.coerce import number
-
-
-def parse_snapshot_labels(labels: Any) -> pd.DatetimeIndex:
-    """Parse snapshot labels to a **naive** ``DatetimeIndex`` (wall-clock time).
-
-    A timezone designator (``Z``, ``+09:00``) is dropped keeping the wall-clock
-    reading, so a time-series sheet stamped ``2025-01-01T00:00:00Z`` lines up
-    with a snapshots sheet stamped ``2025-01-01 00:00`` instead of silently
-    failing to match (every value would reindex to NaN and the bound vanish).
-    Raises ``ValueError``/``TypeError`` when the labels are not datetimes — the
-    caller falls back to string labels.
-    """
-    try:
-        idx = pd.DatetimeIndex(pd.to_datetime(labels))
-    except (ValueError, TypeError):
-        # Mixed offsets: normalise each stamp to its own wall-clock reading.
-        idx = pd.DatetimeIndex([pd.Timestamp(str(v)).tz_localize(None) for v in labels])
-    if idx.tz is not None:
-        idx = idx.tz_localize(None)
-    return idx
+from ..utils.snapshot_tables import parse_snapshot_labels
 
 
 def _snapshots_index(

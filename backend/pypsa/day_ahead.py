@@ -49,9 +49,25 @@ import numpy as np
 import pandas as pd
 
 from . import maintenance_schedule
-from .chain import outages, paths
+from .chain import outages
 from .day_ahead_config import DEFAULTS, OPTION_KEY, Config, parse  # noqa: F401 - the settings belong to this module
-from .rolling import META_FORECAST_FROM, META_GIVE_WAY, META_RESERVE, META_SHARE, WindowFailure, carry_state, operating_cost_range
+from .rolling import (
+    META_FORECAST_FROM,
+    META_GIVE_WAY,
+    META_RESERVE,
+    META_SHARE,
+    META_STORAGE,
+    PRICE_CAP_SHARE,
+    STORAGE,
+    Path,
+    WindowFailure,
+    apply_storage_path,
+    carry_state,
+    end_instants,
+    operating_cost_range,
+    storage_component,
+)
+from .utils.snapshot_tables import read_snapshot_table
 
 LOAD_SHEET = "RAGNAROK_ForecastLoad"
 AVAILABILITY_SHEET = "RAGNAROK_ForecastAvailability"
@@ -96,9 +112,7 @@ def errors(kind: str, names: list[str], hours: np.ndarray, cfg: Config) -> np.nd
 
 def _sheet(model: dict[str, Any] | None, sheet: str, snapshots: pd.Index, known: pd.Index, what: str) -> pd.DataFrame:
     """A forecast the user wrote: snapshot by name, on the rows of the run. Every row of a column that is used needs a value."""
-    from ..app.modules.constraints.carrier_output_cap import read_caps
-
-    frame = read_caps(model, sheet)
+    frame = read_snapshot_table(model, sheet, "cap")
     if frame.empty:
         return pd.DataFrame(index=snapshots)
     frame = frame.loc[:, frame.notna().any()]
@@ -341,11 +355,11 @@ def solve_for_prices(n: Any, kwargs: dict[str, Any]) -> bool:
     return True
 
 
-def _storage_targets(n: Any, start: int, end: int, cfg: Config, cap_share: float) -> list[tuple[paths.Path, str, float]]:
+def _storage_targets(n: Any, start: int, end: int, cfg: Config, cap_share: float) -> list[tuple[Path, str, float]]:
     """The day-ahead storage levels with the worth of a stored MWh, for a real-time solve that stops before ``end``."""
     _, voll = operating_cost_range(n)
-    planned = set(n.meta.get(paths.META_STORAGE) or [])  # these follow the plan of a chain
-    ends = paths.end_instants(n.snapshots)[start:end].as_unit("ns").asi8
+    planned = set(n.meta.get(META_STORAGE) or [])  # these follow the plan of a chain
+    ends = end_instants(n.snapshots)[start:end].as_unit("ns").asi8
     lowest = n.get_switchable_as_dense("Store", "e_min_pu").min() * n.stores["e_nom"]  # below 0 for a buffer that counts from the demand
     out = []
     for component, level in (("storage_units", "state_of_charge"), ("stores", "e")):
@@ -354,11 +368,11 @@ def _storage_targets(n: Any, start: int, end: int, cfg: Config, cap_share: float
             if name in planned or name not in dynamic[level]:
                 continue
             worth = np.maximum(dynamic["mu_energy_balance"][name].to_numpy(dtype=float)[start:end], 0.0) if name in dynamic["mu_energy_balance"] else np.zeros(end - start)
-            path = paths.Path(
-                kind=paths.STORAGE, name=name, method="target", band=cfg.storage_band, times=ends,
+            path = Path(
+                kind=STORAGE, name=name, method="target", band=cfg.storage_band, times=ends,
                 values=np.maximum(dynamic[level][name].to_numpy(dtype=float)[start:end], min(0.0, float(lowest.get(name, 0.0)))), prices=np.append(worth[1:], 0.0),
             )
-            sheet, eta = paths.storage_component(n, path)
+            sheet, eta = storage_component(n, path)
             out.append((path, sheet, math.inf if voll is None else cap_share * eta * voll))
     return out
 
@@ -374,7 +388,7 @@ class Runner:
 
     def __init__(
         self, n: Any, model: dict[str, Any] | None, cfg: Config, *, outage_sample: int | None = None, reserve: Any = None,
-        price_cap_share: float = paths.Settings.price_cap_share, on_solves: Callable[[int], None] | None = None,
+        price_cap_share: float = PRICE_CAP_SHARE, on_solves: Callable[[int], None] | None = None,
         inputs: list[Versions] | None = None, keep: list[Callable[[int, int], None]] | None = None,
     ) -> None:
         """
@@ -431,7 +445,7 @@ class Runner:
             table.write(slice(known, end), forecast=True)
         if self.surprises:
             times = self.n.snapshots
-            self.surprises.write(slice(start, end), times[known] if known < len(times) else paths.end_instants(times)[-1])
+            self.surprises.write(slice(start, end), times[known] if known < len(times) else end_instants(times)[-1])
 
     def _solve(self, start: int, end: int, extra: Callable[[Any, Any], None], kwargs: dict[str, Any], price: bool) -> tuple[str, str]:
         n = self.n
@@ -519,7 +533,7 @@ class Runner:
                     self._bind(net, bound, now, min(commit_end, end))
                 if end < solve_end:
                     for path, component, cap in targets:
-                        paths.apply_storage_path(net, path, snapshots, component, cap)
+                        apply_storage_path(net, path, snapshots, component, cap)
 
             self.out.solves += 1
             status, condition = self._solve(now, end, extra, kwargs, self.cfg.pricing)

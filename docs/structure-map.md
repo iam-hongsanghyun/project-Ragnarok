@@ -3,7 +3,7 @@
 The plan for the new folder structure agreed on 2026-12-24. **Nothing has moved yet.** Until the moves are done,
 [module-map.md](./module-map.md) describes the code as it is.
 
-[structure-map.tsv](./structure-map.tsv) has one row for each of the 1,894 tracked files under `backend/app`,
+[structure-map.tsv](./structure-map.tsv) has one row for each of the 1,907 tracked files under `backend/app`,
 `backend/pypsa`, `backend/mcp`, `backend/tests` and `frontend/Ragnarok_default/src`.
 
 | Column | Meaning |
@@ -14,14 +14,14 @@ The plan for the new folder structure agreed on 2026-12-24. **Nothing has moved 
 
 | | move | split | merge | stay | files |
 |---|---:|---:|---:|---:|---:|
-| `backend/app` | 539 | 20 | 6 | 5 | 570 |
-| `backend/pypsa` | 79 | 2 | 1 | 0 | 82 |
+| `backend/app` | 544 | 20 | 6 | 5 | 575 |
+| `backend/pypsa` | 85 | 1 | 1 | 0 | 87 |
 | `backend/mcp` | 33 | 10 | 0 | 27 | 70 |
-| `backend/tests` | 352 | 0 | 0 | 68 | 420 |
+| `backend/tests` | 354 | 0 | 0 | 69 | 423 |
 | `frontend/Ragnarok_default/src` | 742 | 5 | 0 | 5 | 752 |
-| **Total** | **1,745** | **37** | **7** | **105** | **1,894** |
+| **Total** | **1,758** | **36** | **7** | **106** | **1,907** |
 
-The 37 split files become 96 targets. Two targets are never the same, not even when capitals are ignored (Windows).
+The 36 split files become 93 targets. Two targets are never the same, not even when capitals are ignored (Windows).
 
 Contents:
 [1 Rules](#1-rules) ·
@@ -284,10 +284,10 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 - [x] **1. Make the program ready for new roots.** The scan for hooks (`module_hooks.py`) reads the folders of `PART_FOLDERS` in `backend/paths.py` at any depth. No server file counts parent folders.
   `backend/__init__.py` loads `.env` and sets the pandas option, so a part needs no line for it. The import graph and `test_module_map.py` read `LAYOUT` in `tests/_layout.py`.
   What the move script rewrites is in [section 5](#text-the-move-script-must-rewrite). *Beside: 2, 3.*
-- [ ] **2. Cut the imports from the engine into the parts** (17, [list below](#imports-that-point-the-wrong-way)). The parts register a hook or a reader; the engine asks
+- [x] **2. Cut the imports from the engine into the parts** (17, [list below](#imports-that-point-the-wrong-way)). The parts register a hook or a reader; the engine asks
   the registry. *Beside: 1, 3.*
 - [ ] **3. Cut the mixed files that need no decision**: `forge/helpers.py`, `routes.py`, `routes_transform.py`, `ForgeView.tsx`, `forgeBuild.ts`, `networkOps.ts`;
-  `network_ops.py`; `optimise_extras.py`; `market_studies/hooks.py`; `constraints/hooks.py`; `procurement/routes.py`; `demand_forecast/routes.py`; `temporal/routes.py`;
+  `network_ops.py`; `optimise_extras.py` (done with 2); `market_studies/hooks.py`; `constraints/hooks.py`; `procurement/routes.py`; `demand_forecast/routes.py`; `temporal/routes.py`;
   `routes_project.py`; `market_rules/*`; the ten MCP files. The exact cuts are in the table. *Beside: 1 and 2, but `network_ops.py` belongs to one of them only.*
 - [ ] **4. The bulk move.** One script, all `move` and `merge` rows, all import lines, in one commit. Nothing else may be open at the same time. *Beside: nothing.*
 - [ ] **5. One composite builder** ([4.1](#41-composite-plants)). *Beside: 6, 7, 9, 10.*
@@ -431,7 +431,7 @@ Counted on the finished table, as import lines, without `main.py`, tests, script
 
 | From | Into | Lines | Files |
 |---|---|---:|---:|
-| `run/engine` | another part, or `run/queue` (1) | 17 | 9 |
+| `run/engine` | another part, or `run/queue` (1) | 0 (was 17) | 0 (was 9) |
 | `app` | a part, `run/scenarios` and `run/queue` included | 25 | 14 |
 | `app` | a part, in files that are split first (`plants/catalog.py`, `results.py`, `routes.py`) | 14 | 3 |
 | `app` | `run/engine` | 14 | 9 |
@@ -443,17 +443,8 @@ and imports of the pieces that go to `app/` from a file whose first target is a 
 
 **From the engine into a part**
 
-| Line today | Target of the import | How to cut |
-|---|---|---|
-| `pypsa/network/__init__.py:29`, `network/cost_basis.py:384` | `policy/limits/annual_budgets` | the part registers a build step |
-| `pypsa/network/__init__.py:35`, `run_modes.py:13`, `results/derive_outputs.py:279` | `structure/horizon/stochastic` | the reader of the stochastic settings belongs to the engine |
-| `pypsa/network/validators.py:453` | `policy/constraints/constraint_checks` | the part registers a check |
-| `pypsa/network_ops.py:50`, `:51` | `market/fuel`, `policy/limits/carrier_output_cap` | hook |
-| `pypsa/day_ahead.py:99` | `policy/limits/carrier_output_cap` | hook |
-| `pypsa/day_ahead.py:52`, `results/__init__.py:73` | `structure/stages/chain/paths` | a constant and the state before a window: move them to the engine |
-| `pypsa/results/__init__.py:85`, `:97`, `:98` | `network/security` | the part registers what follows a solve |
-| `pypsa/results/from_outputs.py:28`, `:29` | `policy/carbon/emissions/report`, `market/fuel/contracts` | the parts register a reader of stored results |
-| `pypsa/results/__init__.py:35` | `run/queue/progress` | pass the reporting function in |
+None is left (17 on 2b77d27a, and two calls into the pieces of `optimise_extras.py`). A part registers a hook of a kind in `core/hook_registry/engine_hooks.py`, or
+the piece belongs to the engine and moved there. `tests/test_engine_imports_no_part.py` keeps it so.
 
 **From `app` into a part (server)**
 

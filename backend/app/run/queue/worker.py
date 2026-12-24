@@ -83,13 +83,14 @@ def _solve_worker(
         backend = get_backend(options.get("backend"))
         # Queue runs report their phase into the job folder; a backend that announces nothing shows no progress.
         solve_progress.activate(outcome_path.parent if outcome_path is not None else None)
+        run = solve_progress.reporting(backend.run)
         started_at = datetime.now(timezone.utc).isoformat()
         if options.get("chainRun"):  # MT, then ST on its plans: two solves, one queue item
             from ..chain import runner as chain_runner
 
-            payload.model, options, result, started_at = chain_runner.solve(backend.run, payload.model or {}, payload.scenario or {}, options)
+            payload.model, options, result, started_at = chain_runner.solve(run, payload.model or {}, payload.scenario or {}, options)
         else:
-            result = backend.run(payload.model, payload.scenario, options)
+            result = run(payload.model, payload.scenario, options)
         finished_at = datetime.now(timezone.utc).isoformat()
         timing = {
             "started_at": started_at,

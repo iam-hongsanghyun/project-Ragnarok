@@ -175,7 +175,7 @@ def _check_pathway(block: dict[str, Any], model: dict[str, Any] | None) -> None:
 
 def _check_stochastic(block: dict[str, Any]) -> None:
     """Refuse what the run's parser would leave out without a word."""
-    from backend.app.modules.stochastic import parse_stochastic_config
+    from backend.pypsa.stochastic_config import parse_stochastic_config
 
     parsed = parse_stochastic_config(block)
     stated = block.get("scenarios") or []
