@@ -98,8 +98,6 @@ SPECS: tuple[Spec, ...] = (
     Spec("queuePollSeconds", "number", "s", None, "How often the Queue screen refreshes while a run is active."),
     Spec("currencyCode", "text", "ISO 4217", "USD", "Currency of every cost in the model."),
     Spec("currencySymbol", "text", "", "$", "Symbol shown with costs."),
-    Spec("enabledModules", "text", "comma list", None,
-         "Module tabs shown (e.g. Data,Forge,Siting). Blank = every module except MarketSim, which is off until it is named."),
     Spec("dateFormat", "choice", "", "auto", "How dates in imported sheets are read.", ("auto", "dmy", "mdy", "ymd")),
     Spec("pathwayConfig", "object", "", run_modes.default("pathwayConfig"),
          "Multi-period pathway: {enabled, periods: [{period (year), objectiveWeight, yearsWeight}], snapshotMappingMode: "
@@ -161,6 +159,8 @@ SPECS: tuple[Spec, ...] = (
     *(Spec(key, "number", unit, None, f"{meaning} Blank = no limit; set 0 to clear it.") for key, (_, unit, meaning) in LIMITS.items()),
 )
 BY_KEY = {s.key: s for s in SPECS}
+#: A setting that is gone: a workbook that still has its row opens, and setting it says why there is nothing to set.
+_REMOVED = {"enabledModules": "enabledModules is no longer a setting: all modules are always on."}
 
 # Settings-object fields (the rest are run controls).
 _SETTINGS_FIELDS = {
@@ -168,7 +168,7 @@ _SETTINGS_FIELDS = {
     "discountRate": "discountRate", "loadShedding": "enableLoadShedding", "loadSheddingCost": "loadSheddingCost",
     "solverType": "solverType", "solverThreads": "solverThreads", "solveAcceptance": "solveAcceptance",
     "objectiveAutoScale": "objectiveAutoScale", "currencyCode": "currencyCode", "currencySymbol": "currencySymbol",
-    "enabledModules": "enabledModules", "dateFormat": "dateFormat", "queuePollSeconds": "queuePollSeconds",
+    "dateFormat": "dateFormat", "queuePollSeconds": "queuePollSeconds",
 }
 # Settings -> Solver -> Advanced (the Settings object's ``advancedSolve``), with the keys each object setting accepts.
 ADVANCED_FIELDS = (
@@ -243,7 +243,7 @@ def coerce(key: str, value: Any) -> Any:
     """``value`` as the setting's type. Raises ``HTTPException(400)`` naming the valid input."""
     spec = BY_KEY.get(key)
     if spec is None:
-        raise HTTPException(status_code=400, detail=f"Unknown run setting {key!r}. Known: {', '.join(BY_KEY)}.")
+        raise HTTPException(status_code=400, detail=_REMOVED.get(key) or f"Unknown run setting {key!r}. Known: {', '.join(BY_KEY)}.")
     if _blank(value):
         return None
     if key in run_modes.MODE_KEYS:
@@ -360,7 +360,7 @@ def _reset(names: list[str], labels: list[str]) -> tuple[dict[str, Any], set[str
     """``(values, blanks)`` that put these settings back: the stated default, the whole window, else nothing stored."""
     unknown = [n for n in names if n not in BY_KEY]
     if unknown:
-        raise HTTPException(status_code=400, detail=f"Unknown run setting(s) in reset: {', '.join(unknown)}. Known: {', '.join(BY_KEY)}.")
+        raise HTTPException(status_code=400, detail=_REMOVED.get(unknown[0]) or f"Unknown run setting(s) in reset: {', '.join(unknown)}. Known: {', '.join(BY_KEY)}.")
     values: dict[str, Any] = {}
     blanks: set[str] = set()
     for name in names:
@@ -527,13 +527,13 @@ def sheet_rows(state: dict[str, str] | None, labels: list[str] | None = None) ->
 
 
 def from_rows(rows: list[Any]) -> dict[str, Any]:
-    """The sheet's ``setting -> value`` pairs (unit / description columns are ignored)."""
+    """The sheet's ``setting -> value`` pairs (unit / description columns and settings that are gone are ignored)."""
     out: dict[str, Any] = {}
     for row in rows:
         if not isinstance(row, dict):
             continue
         key = str(row.get("setting") or "").strip()
-        if key:
+        if key and key not in _REMOVED:
             out[key] = row.get("value")
     return out
 

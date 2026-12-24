@@ -130,11 +130,14 @@ def test_reset_puts_settings_back_to_their_default() -> None:
     table = {r["setting"]: r for r in run(settings_tools.get_run_settings())["settings"]}
     assert table["loadSheddingCost"]["value"] == table["loadSheddingCost"]["default"]
     assert table["windowEnd"]["value"] == SNAPS[-1] and table["limitResultRows"]["value"] is None
-    run(settings_tools.set_run_settings({"enabledModules": "Data", "queuePollSeconds": 9}, confirm=True))
-    out = run(settings_tools.set_run_settings({"queuePollSeconds": 4}, reset=["enabledModules", "queuePollSeconds"], confirm=True))
-    assert out["settings"] and _value("enabledModules") is None and _value("queuePollSeconds") == 4
+    run(settings_tools.set_run_settings({"dateFormat": "dmy", "queuePollSeconds": 9}, confirm=True))
+    out = run(settings_tools.set_run_settings({"queuePollSeconds": 4}, reset=["dateFormat", "queuePollSeconds"], confirm=True))
+    assert out["settings"] and _value("dateFormat") == "auto" and _value("queuePollSeconds") == 4
     with pytest.raises(RagnarokAPIError, match="nope"):
         run(settings_tools.set_run_settings(reset=["nope"], confirm=True))
+    for call in ({"values": {"enabledModules": "Data"}}, {"reset": ["enabledModules"]}):
+        with pytest.raises(RagnarokAPIError, match="all modules are always on"):
+            run(settings_tools.set_run_settings(**call, confirm=True))
 
 
 def test_get_app_state_can_be_narrowed(client: RagnarokClient) -> None:

@@ -7,11 +7,6 @@ export const forgeModule: TabModuleDefinition = {
   id: 'Forge',
   label: 'Forge',
   hint: 'Shape & transform data',
-  description:
-    'Model-level transforms: topology reduction (clustering), carrier capacity '
-    + 'targets, snapshot retargeting, demand forecasts, renewable/hydro profile '
-    + 'attachment, and query & edit. Each tool rewrites the working model '
-    + 'through the core session.',
   // Sliders (bulk shaping / transforms of the data).
   icon: lineIcon(<>
     <path d="M4 6h7M15 6h1M4 14h1M9 14h7" />

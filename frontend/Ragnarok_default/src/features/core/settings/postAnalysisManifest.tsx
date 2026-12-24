@@ -7,10 +7,6 @@ export const postAnalysisModule: TabModuleDefinition = {
   id: 'PostAnalysis',
   label: 'Post-analysis',
   hint: 'Decisions from results (no re-solve)',
-  description:
-    'Tools that read a finished run without re-solving: decision use-cases, '
-    + 'procurement strategy, company/ownership, merchant and bid-strategy '
-    + 'analysis, PPA contracts.',
   // A lightbulb (decisions drawn from the results).
   icon: lineIcon(<>
     <path d="M10 3a5 5 0 0 0-3 9v2h6v-2a5 5 0 0 0-3-9Z" />

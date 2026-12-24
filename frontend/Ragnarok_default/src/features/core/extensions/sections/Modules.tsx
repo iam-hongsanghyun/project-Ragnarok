@@ -1,41 +1,23 @@
 /**
- * Modules section — compose the workspace: which module tabs are on the bar.
+ * External modules section: third-party tabs added from a directory or .zip
+ * (a `tabmodule.json` manifest + a CommonJS entry exporting mount(el, ctx)).
  *
- * Two halves:
- *  • BUILT-IN modules (src/shell/tabs/registry) — compiled in, toggled here.
- *  • EXTERNAL modules — third-party tabs added from a directory or .zip
- *    (a `tabmodule.json` manifest + a CommonJS entry exporting mount(el, ctx)).
- *
- * Core tabs — Build, Model, Market & Policy, Settings, Analytics, History,
- * Plugins — are the modelling loop itself and are not listed; they can never
- * be switched off. This is NOT the plugin manager: plugins are the SMALL
- * extension system with its own tab; a module is a whole tab.
+ * Built-in modules are always shown and have nothing to set here. This is NOT
+ * the plugin manager: plugins are the SMALL extension system with its own tab;
+ * a module is a whole tab.
  */
 import React, { useRef, useState } from 'react';
-import { TAB_MODULES, parseEnabledModules, serializeEnabledModules } from 'shell/tabs/registry';
-import type { TabModuleId } from 'shell/tabs/types';
 import type { ExternalModulesApi } from 'shell/tabs/external/useExternalModules';
 import { MANIFEST_NAME } from 'shell/tabs/external/api';
 
 export interface ModulesSectionProps {
-  /** The csv persisted in AppSettings.enabledModules. */
-  enabledModules: string;
-  onEnabledModulesChange: (csv: string) => void;
   externalModules: ExternalModulesApi;
 }
 
-export function ModulesSection({ enabledModules, onEnabledModulesChange, externalModules }: ModulesSectionProps) {
-  const enabled = parseEnabledModules(enabledModules);
+export function ModulesSection({ externalModules }: ModulesSectionProps) {
   const dirInputRef = useRef<HTMLInputElement | null>(null);
   const zipInputRef = useRef<HTMLInputElement | null>(null);
   const [installError, setInstallError] = useState<string | null>(null);
-
-  const toggle = (id: TabModuleId) => {
-    const next = new Set(enabled);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    onEnabledModulesChange(serializeEnabledModules(next));
-  };
 
   const [busy, setBusy] = useState(false);
 
@@ -64,37 +46,6 @@ export function ModulesSection({ enabledModules, onEnabledModulesChange, externa
   return (
     <section className="constraints-workspace-section">
       <header className="constraints-workspace-section-header">
-        <h3>Modules</h3>
-        <p>
-          Compose this workspace: each module is a whole Ragnarok tab that can be switched
-          off when a project doesn&apos;t need it. The core tabs — Build, Model, Market &amp;
-          Policy, Settings, Analytics, History, Plugins — are the modelling loop itself and
-          are always on. Turning a module off only hides its tab; nothing is uninstalled,
-          and the model, settings and results are untouched.
-          (Third-party <b>plugins</b> are the small extension system — manage those on the
-          Plugins tab. A <b>module</b> is bigger: a whole tab, first- or third-party.)
-        </p>
-      </header>
-
-      <div className="settings-modules-list">
-        {TAB_MODULES.map((m) => (
-          <label key={m.id} className="settings-modules-item">
-            <input
-              type="checkbox"
-              checked={enabled.has(m.id)}
-              onChange={() => toggle(m.id)}
-              aria-label={`Enable the ${m.label} tab`}
-            />
-            <span className="settings-modules-icon" aria-hidden>{m.icon}</span>
-            <span className="settings-modules-text">
-              <span className="settings-modules-name">{m.label}</span>
-              <span className="settings-modules-desc">{m.description}</span>
-            </span>
-          </label>
-        ))}
-      </div>
-
-      <header className="constraints-workspace-section-header" style={{ marginTop: 24 }}>
         <h3>External modules</h3>
         <p>
           Add a module from outside the app: pick its directory (or a .zip of it). The
@@ -104,6 +55,7 @@ export function ModulesSection({ enabledModules, onEnabledModulesChange, externa
           model, submit runs, read analytics. Re-adding the same id updates it in place.
           Installed modules are stored on the <b>server</b> (<code>backend/data/modules/</code>),
           so they survive a &quot;Clear cache&quot;, an app update and a different browser.
+          Small extensions (<b>plugins</b>) are managed on the Plugins tab.
         </p>
       </header>
 

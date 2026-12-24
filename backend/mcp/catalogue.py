@@ -837,11 +837,11 @@ AREAS: dict[str, Area] = {
         Area(
             "session",
             "Session, journal, server",
-            "Undo and journal of edits, revert, clear the session, the project's app settings (modules, run controls, "
+            "Undo and journal of edits, revert, clear the session, the project's app settings (run controls, "
             "plugin settings), server health and log, reload the schema, and tool_catalogue (this routing).",
             ("tool_catalogue", "get_journal", "undo_journal_entry", "get_server_info"),
             "undo journal revert history session clear server log health version catalogue routing settings app state "
-            "enabled modules preferences currency solver threads status enable",
+            "preferences currency solver threads status enable",
             (
                 (
                     "undo a bad edit",

@@ -7023,7 +7023,7 @@ th:hover .col-delete-btn {
   background: var(--surface);
 }
 
-/* Settings → Modules — the workspace composer (module tabs on/off). */
+/* Settings → External modules. */
 .settings-modules-list {
   display: flex;
   flex-direction: column;
@@ -7041,11 +7041,6 @@ th:hover .col-delete-btn {
 }
 .settings-modules-item:hover { background: rgba(15, 118, 110, 0.04); }
 .settings-modules-item input[type="checkbox"] { margin-top: 3px; }
-.settings-modules-icon {
-  color: var(--muted);
-  display: inline-flex;
-  margin-top: 1px;
-}
 .settings-modules-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
 .settings-modules-name { font-weight: 600; font-size: 0.85rem; }
 .settings-modules-id { font-weight: 400; color: var(--muted); font-family: var(--font-mono); font-size: 0.75rem; }

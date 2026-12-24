@@ -217,7 +217,7 @@ const SECTIONS: Section[] = [
   { id: 'appearance',      label: 'Appearance',       group: 'App' },
   { id: 'projectDefaults', label: 'Project defaults', group: 'App' },
   { id: 'limits',          label: 'Limits',           group: 'App' },
-  { id: 'modules',         label: 'Modules',          group: 'App' },
+  { id: 'modules',         label: 'External modules', group: 'App' },
   { id: 'sessions',        label: 'Sessions',         group: 'App' },
 ];
 
@@ -379,10 +379,6 @@ export interface SettingsViewProps {
   onQueuePollSecondsChange: (v: number) => void;
   onCarrierColorChange: (rowIndex: number, color: string) => void;
   onCarrierReorder: (fromIndex: number, toIndex: number) => void;
-  /** Settings → Modules: which module tabs are shown (csv of
-   *  TabModuleIds — see src/shell/tabs/registry). Core tabs are not listed. */
-  enabledModules: string;
-  onEnabledModulesChange: (csv: string) => void;
   /** External tab-modules (installed from a directory/.zip) — see
    *  src/shell/tabs/external. */
   externalModules: import('shell/tabs/external/useExternalModules').ExternalModulesApi;
@@ -500,7 +496,7 @@ export function SettingsView(props: SettingsViewProps) {
         {section === 'projectDefaults' && <ProjectDefaultsSection {...props} />}
         {section === 'apiKeys'        && <ApiKeysSection />}
         {section === 'limits'         && <LimitsSection {...props} />}
-        {section === 'modules'        && <ModulesSection {...props} />}
+        {section === 'modules'        && <ModulesSection externalModules={props.externalModules} />}
         {section === 'sessions'       && <SessionsSection />}
         {section === 'solver'         && <SolverSection {...props} />}
       </main>

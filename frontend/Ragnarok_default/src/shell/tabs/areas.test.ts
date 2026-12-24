@@ -2,14 +2,14 @@
 import { describe, expect, it } from '@jest/globals';
 import { TUTORIALS } from 'features/training/logic/catalog';
 import { areaOfManifest, groupViews, type ViewEntry } from './areas';
-import { TAB_MODULES, parseEnabledModules } from './registry';
+import { TAB_MODULES } from './registry';
 import { viewsOnOffer } from './viewsOnOffer';
 import type { ExternalTabModule } from './external/types';
 
 const ext = (id: string, area?: string, enabled = true): ExternalTabModule => ({
   manifest: { id, label: id, area }, files: {}, enabled, installedAt: '',
 });
-const groups = (csv?: string, external: ExternalTabModule[] = []) => groupViews(viewsOnOffer(parseEnabledModules(csv), external));
+const groups = (external: ExternalTabModule[] = []) => groupViews(viewsOnOffer(external));
 const ids = (views: ViewEntry[]) => views.map((v) => v.id);
 const layout = (g: ReturnType<typeof groups>) => Object.fromEntries(g.areas.map((a) => [a.id, ids(a.views)]));
 
@@ -17,7 +17,7 @@ describe('grouping', () => {
   it('puts every view in its area, in order', () => {
     expect(layout(groups())).toEqual({
       model: ['Data', 'Build', 'Model', 'Composites', 'Forge'],
-      setup: ['Market', 'ControlPanel', 'Chain'],
+      setup: ['Market', 'ControlPanel', 'Chain', 'MarketSim'],
       results: ['Analytics', 'PostAnalysis', 'Reporting', 'History'],
       risk: ['PhysicalRisk', 'Siting'],
     });
@@ -25,34 +25,24 @@ describe('grouping', () => {
   });
 
   it('shows every registered module exactly once, with an icon and a hint', () => {
-    const g = groups(TAB_MODULES.map((m) => m.id).join(','));
+    const g = groups();
     const views = [...g.areas.flatMap((a) => a.views), ...g.single];
     expect(new Set(ids(views)).size).toBe(views.length);
     for (const m of TAB_MODULES) expect(ids(views)).toContain(m.id);
     for (const v of views) { expect(v.icon).toBeTruthy(); expect(v.hint).toBeTruthy(); }
   });
-
-  it('shows the actor market in Setup once it is turned on', () => {
-    expect(layout(groups('Chain,MarketSim')).setup).toEqual(['Market', 'Chain', 'MarketSim']);
-  });
-
-  it('hides an area whose views are all switched off, and leaves the core views', () => {
-    const g = groups('');
-    expect(layout(g)).toEqual({ model: ['Build', 'Model'], setup: ['Market'], results: ['Analytics', 'History'] });
-    expect(ids(g.single)).toEqual(['Plugins', 'Settings']);
-  });
 });
 
 describe('external modules', () => {
   it('go to the area they name, after its own views', () => {
-    expect(layout(groups(undefined, [ext('mine', 'results')])).results).toEqual(['Analytics', 'PostAnalysis', 'Reporting', 'History', 'mine']);
+    expect(layout(groups([ext('mine', 'results')])).results).toEqual(['Analytics', 'PostAnalysis', 'Reporting', 'History', 'mine']);
     expect(areaOfManifest(' Risk ')).toBe('risk');
   });
 
   it('go to More without a known area, and More exists only then', () => {
     expect(layout(groups()).more).toBeUndefined();
-    expect(layout(groups(undefined, [ext('off', undefined, false)])).more).toBeUndefined();
-    expect(layout(groups(undefined, [ext('a'), ext('b', 'bar'), ext('c', 'nowhere')])).more).toEqual(['a', 'b', 'c']);
+    expect(layout(groups([ext('off', undefined, false)])).more).toBeUndefined();
+    expect(layout(groups([ext('a'), ext('b', 'bar'), ext('c', 'nowhere')])).more).toEqual(['a', 'b', 'c']);
   });
 });
 

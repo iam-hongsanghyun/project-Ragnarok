@@ -23,9 +23,6 @@ export interface SettingsDefaultsConfig {
   loadSheddingCost: number;
   discountRate: number;
   queuePollSeconds: number;
-  /** Comma-separated TabModuleIds (see src/shell/tabs/registry). */
-  enabledModules: string;
-  seenModules?: string;
 }
 
 export const APP_CONFIG: AppConfig = appConfigJson;
@@ -98,4 +95,3 @@ export const VALIDATION_CONFIG = APP_CONFIG.validation;
 export const CARBON_CHART_CONFIG = APP_CONFIG.carbonChart;
 export const SETTINGS_CONFIG = APP_CONFIG.settings;
 export const SETTINGS_DEFAULTS: SettingsDefaultsConfig = APP_CONFIG.settings.defaults as SettingsDefaultsConfig;
-export const MODULES_CONFIG = APP_CONFIG.modules;

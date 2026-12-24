@@ -114,12 +114,11 @@ click elsewhere or Escape closes it. The view you are in stands beside the name 
 | Area | Views |
 |---|---|
 | Model | Data (import), Build (step-by-step wizard on a map), Model (spreadsheet editor), Composites (plants and conversion chains), Forge (bulk changes) |
-| Setup | Market & Policy (carbon price, constraints), Control Panel (switch constraints off), Chain (plans for rolling runs) |
+| Setup | Market & Policy (carbon price, constraints), Control Panel (switch constraints off), Chain (plans for rolling runs), Actor market (companies decide by year, month and day) |
 | Results | Analytics (dashboard, validation, comparison), Post-analysis (decisions), Reporting (printable reports), History (queue and stored runs) |
 | Risk & Siting | Physical Risk, Siting |
 
-A tab switched off under Settings > Modules leaves its menu, and an area without views is not shown. A tab module you
-installed appears in the area it names, otherwise under **More**.
+Every view is always in its menu. A tab module you install under **Settings > External modules** appears in the area it names, otherwise under **More**.
 
 Analytics, and the Results area with it, shows a badge with the number of validation errors and warnings after a
 validation. Plugins shows the number of installed plugins.
@@ -144,7 +143,7 @@ browsers), the picker falls back to a standard file dialog. In that case,
 
 ### Importing a project
 
-A project carries every app setting with it — enabled modules, each module's
+A project carries every app setting with it — each module's
 options, run controls, plugin settings — and opening it restores them exactly
 (the page reloads once to apply them). **Save Project File** writes the project
 as one `.db` file; an exported project workbook (`.xlsx`) carries inputs, solved
@@ -256,7 +255,7 @@ All file operations are in the file toolbar at the top of the Model view.
 | Save As | Open a save dialog and choose a new name and location. |
 | Import Project | Open a project file (`.db`: the model and every app setting) or a previously exported project workbook (`.xlsx` / `.zip`: inputs + results + settings). |
 | Export Project | Save a `.xlsx` containing inputs, solved outputs, and run metadata. |
-| Save Project File | Save the project as one `.db` file: the model plus every app setting — enabled modules, each module's options, run controls, plugin settings ([project-file.md](./project-file.md)). |
+| Save Project File | Save the project as one `.db` file: the model plus every app setting — each module's options, run controls, plugin settings ([project-file.md](./project-file.md)). |
 | Export Result | Save a results-only `.xlsx` (disabled until a run completes). |
 | More formats... | Expand additional import/export options (see [Exporting your work](#9-exporting-your-work)). |
 
@@ -1682,7 +1681,7 @@ manually in that directory. Restart `run.command` after making changes.
 
 ## 13. P2X module — power-to-X chains, RFNBO matching, LCOH
 
-P2X is an optional module (Settings → Modules → P2X, on by default). It builds power-to-X use cases into the
+P2X builds power-to-X use cases into the
 working model as ordinary components and reads the results from the P2X angle; there is no separate solver. Open the
 **P2X** tab. It has three sections.
 
@@ -1758,7 +1757,7 @@ or not matching was on in the solve), the additionality and geographic checks an
 
 ## 14. Siting
 
-One module (switched on under Settings > Modules) with two parts at the top of its screen: **Potential to plants** (a renewable
+One module with two parts at the top of its screen: **Potential to plants** (a renewable
 potential from your file becomes plants in the model) and **Screening** (a statistical pre-screen of solar and wind
 sites, and of the regions they sit in, on the history you already hold).
 Screening only analyses. **Open in Siting** hands the sites you tick to the first part, which adds plants.
@@ -1937,7 +1936,7 @@ After a run the table *Built in the shown run* shows what was built of these pla
 
 ## 15. Training — the power-market modelling course
 
-The **Training** tab (in the top bar; enable it under Settings > Modules) holds one course,
+The **Training** tab (in the top bar) holds one course,
 *Power market modelling with Ragnarok*: nineteen modules from an empty sheet to a policy-tested investment case. It
 teaches the modelling idea and the Ragnarok control together, on the real app, and never edits your model for you.
 

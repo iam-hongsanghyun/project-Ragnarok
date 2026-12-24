@@ -58,7 +58,7 @@ class Backend(Protocol):
             scenario: Constraints, carbon price, discount rate, etc.
             options: Run metadata describing *what to do* (planning mode,
                 rolling horizon, stochastic, security-constrained, solver
-                tuning, currency, enabled modules). The backend reads only the
+                tuning, currency). The backend reads only the
                 keys it understands.
 
         Returns:

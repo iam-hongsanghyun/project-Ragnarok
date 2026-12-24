@@ -965,7 +965,7 @@ can never be switched off:
 
 **Modules** are built-in tools that *consume* the core through its APIs — remove one
 and the loop still works end-to-end. Each has a manifest under
-`src/features/<group>/<feature>/manifest.tsx` (id, label, hint, description, icon, area, order),
+`src/features/<group>/<feature>/manifest.tsx` (id, label, hint, icon, area, order),
 aggregated by `src/shell/tabs/registry.ts`:
 
 | Module tab | id |
@@ -994,19 +994,13 @@ applies identically, so MCP (`backend/mcp/tools/model/plants.py`) and the UI sha
 blend-share limit is one more `extra_functionality` fragment (`backend/app/model/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
 the results (`model/plants/results.py`) are a read of a stored run grouped by plant id.
 
-Users compose the workspace in **Settings → Modules**: toggling a module adds/removes
-its tab from the top bar. The set persists in `AppSettings.enabledModules` as a
-comma-separated id string (a primitive, so it round-trips through the project export's
-`RAGNAROK_Settings` sheet — a shared file reopens with the same tabs). An absent value
-means "all modules" (pre-modules behaviour); the shell bounces any programmatic
-navigation to a disabled tab back to Welcome.
+Every built-in module is always in the menu bar. `enabledModules` and `seenModules` of older projects are ignored.
 
 **Module ≠ plugin.** A plugin (§9) is a small extension — a panel, an importer, an
 analytics card — loaded through the plugin host. A module is something big: a whole
 tab. Modules can be first-party (compiled in, the table above) or third-party
-(an external directory added by the user and loaded at runtime); both kinds register
-through the same tab-module registry and are managed from Settings → Modules. The two
-vocabularies stay disjoint on purpose.
+(an external directory added by the user and loaded at runtime); the external
+ones are managed in Settings → External modules. The two vocabularies stay disjoint on purpose.
 
 External modules are added by the user from a directory or `.zip`: a
 `tabmodule.json` manifest plus a CommonJS entry exporting `mount(el, ctx)`, where

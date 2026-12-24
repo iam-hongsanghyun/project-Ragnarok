@@ -7,10 +7,6 @@ export const dataModule: TabModuleDefinition = {
   id: 'Data',
   label: 'Data',
   hint: 'Import external data',
-  description:
-    'Import from public data sources (ENTSO-E, EIA, Open-Meteo, PyPSA-Earth, …) '
-    + 'and assemble country starter packs. The core Open/Import Project file '
-    + 'actions stay available without it.',
   // A database cylinder (external data import).
   icon: lineIcon(<>
     <ellipse cx="10" cy="5" rx="6" ry="2.4" />

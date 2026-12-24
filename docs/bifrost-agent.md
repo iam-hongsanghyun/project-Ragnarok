@@ -384,7 +384,7 @@ Recipes:
 | `clear_master` | W+confirm | Remove the stored master model (the working model is untouched) |
 | `describe_project_file` | R | How to make a Ragnarok project file (project.db)  |
 | `export_model` | W | Export the CURRENT working model to a file: format ∈ netcdf \| hdf5 \| project |
-| `export_project_file` | W | Save the CURRENT working project as one project file (.db): the model plus every app setting (enabled modules, each module's options, run c… |
+| `export_project_file` | W | Save the CURRENT working project as one project file (.db): the model plus every app setting (each module's options, run controls, plugin s… |
 | `export_pypsa_native` | W | Export the CURRENT working model as a PyPSA-native Excel workbook (kind='excel', Network.export_to_excel) or a zip of a PyPSA CSV folder (k… |
 | `export_run` | W | Export a STORED run to a file on disk |
 | `export_workbook` | W | Save / export the CURRENT working model to an Excel workbook (.xlsx), input-only  |
@@ -876,7 +876,7 @@ Recipes:
 - install a plugin and use it: install_plugin -> install_plugin(confirm=true) -> get_plugin -> run_plugin_action(confirm=true)
 - install a third-party tab module: install_tab_module -> install_tab_module(confirm=true) -> set_tab_module_enabled -> list_tab_modules
 
-**`session`** - Session, journal, server. Undo and journal of edits, revert, clear the session, the project's app settings (modules, run controls, plugin settings), server health and log, reload the schema, and tool_catalogue (this routing).
+**`session`** - Session, journal, server. Undo and journal of edits, revert, clear the session, the project's app settings (run controls, plugin settings), server health and log, reload the schema, and tool_catalogue (this routing).
 
 | Tool | Mode | What it does |
 |---|---|---|

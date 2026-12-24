@@ -148,7 +148,7 @@ async def build_project_file(
 
 @mcp.tool(
     annotations=_EXPORT_ANN,
-    description="Save the CURRENT working project as one project file (.db): the model plus every app setting (enabled modules, each module's options, run controls, plugin settings), the file the GUI saves and opens. 'dest' overrides the path. Does not change the project.",
+    description="Save the CURRENT working project as one project file (.db): the model plus every app setting (each module's options, run controls, plugin settings), the file the GUI saves and opens. 'dest' overrides the path. Does not change the project.",
 )
 async def export_project_file(dest: str | None = None) -> Any:
     data, suggested = await get_client().export_project_file()

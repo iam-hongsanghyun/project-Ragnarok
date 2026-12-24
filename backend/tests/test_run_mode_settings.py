@@ -209,18 +209,25 @@ def test_a_fault_of_the_model_does_not_stop_a_mode() -> None:
     rs.apply({}, {"stochasticConfig": STOCHASTIC}, model=broken)
 
 
+def test_the_module_switches_of_an_older_project_are_ignored() -> None:
+    old = {rs.SETTINGS_KEY: json.dumps({"enabledModules": "Data", "seenModules": "Data,P2X", "currencyCode": "KRW"})}
+    _, values = rs.split_from_model({rs.SHEET: [{"setting": "enabledModules", "value": "Data"}, {"setting": "carbonPrice", "value": 9}]})
+    state = rs.read(rs.apply(old, values))
+    assert state["currencyCode"] == "KRW" and state["carbonPrice"] == 9 and "enabledModules" not in state
+
+
 def test_reset_puts_every_setting_back() -> None:
     labels = ["a", "b", "c"]
     fresh = rs.apply({}, {}, labels=labels, reset=list(rs.BY_KEY))
     values = {"windowStart": "b", "windowEnd": "b", "carbonPrice": 9, "rolling": True, "rollingWindowHours": 5, "rollingOverlapHours": 1,
-              "enabledModules": "Data", "queuePollSeconds": 7, "limitResultRows": 5, "crossover": "off", "adequacyReadout": False,
+              "queuePollSeconds": 7, "limitResultRows": 5, "crossover": "off", "adequacyReadout": False,
               "riskPreference": {"alpha": 0.9}, "discountRate": 0.2, "reserveConfig": {"enabled": True, "fraction": 0.5}}
     changed = rs.apply(fresh, values, labels=labels)
     assert all(rs.read(changed, labels)[k] != rs.read(fresh, labels)[k] for k in values)
     back = rs.apply(changed, {}, labels=labels, reset=list(rs.BY_KEY))
     assert rs.read(back, labels) == rs.read(fresh, labels)
     assert rs.read(back, labels)["windowStart"] == "a" and rs.read(back, labels)["windowEnd"] == "c"
-    assert rs.read(back)["enabledModules"] is None and "enabledModules" not in json.loads(back[rs.SETTINGS_KEY])
+    assert rs.read(back)["queuePollSeconds"] is None and "queuePollSeconds" not in json.loads(back[rs.SETTINGS_KEY])
     assert json.loads(back[rs.CONTROLS_KEY])["scenario"]["discountRate"] == 0.05  # the screen applies the live scenario first
     # a stated value wins, null still means "leave"
     kept = rs.apply(changed, {"carbonPrice": 3, "discountRate": None}, reset=["carbonPrice"])
