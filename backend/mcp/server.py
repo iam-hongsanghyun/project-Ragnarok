@@ -7,8 +7,8 @@ tools that the API returns *without persisting* are applied back into the
 session here, so their effect shows up live in the Ragnarok web UI when it is on the same session.
 
 This file holds what the tools share: the server object, the client, the annotations,
-the confirm guard and the file paths. The tools are in ``tools/<group>/<feature>.py``,
-with the names of ``backend/app/<group>/<feature>``.
+the confirm guard and the file paths. The tools are in ``tools/<part>/<function>.py``,
+with the names of ``backend/<part>/<function>``.
 
 Everything is a thin wrapper over the REST API via :class:`RagnarokClient`; nothing
 here imports ``backend.app``.

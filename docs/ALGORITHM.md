@@ -80,7 +80,7 @@ Stochastic runs are refused with an end volume or a release before the start.
 ## Operating configurations of a combined-cycle plant
 
 Code: `backend/generation/plants/configurations.py` (what may be stated), `configurations_solve.py` (the rows), `configurations_results.py`. Fields `configurations`, `transitions`,
-`startConfiguration`, `availabilityBasis`, `configurationReserve` of the plant types `ccgt` and `cofiring_network`. Tests: `backend/tests/test_plants_configurations*.py`.
+`startConfiguration`, `availabilityBasis`, `configurationReserve` of the plant types `ccgt` and `cofiring_network`. Tests: `backend/tests/generation/test_plants_configurations*.py`.
 
 A plant can run as one gas turbine alone, one with the steam turbine, two with it, and so on. Each way is a configuration $k$ with its own range, fuel line, variable O&M, minimum
 times and ramp. The plant is in one of them, off, or on the way from one to another. There is no limit on their number, and no value is supplied: a blank that the plant needs is filled
@@ -1582,12 +1582,12 @@ Real flows need a real rate and nominal flows a nominal one. What each user of t
 
 | Used by | Time 0 | Investment at | Yearly flows at | Range of the IRR | Tax in the WACC |
 |---|---|---|---|---|---|
-| Company finance, battery business case (`studies/company`) | the investment | 0 | 1, 2, ... | -90 % to 1000 %, raised tenfold at a time to $10^9$ | - |
+| Company finance, battery business case (`analysis/company`) | the investment | 0 | 1, 2, ... | -90 % to 1000 %, raised tenfold at a time to $10^9$ | - |
 | Physical risk (`analysis/climate_risk/finance.py`) | the investment | 0 | 1, 2, ... | -95 % to 100 % | none |
 | Carbon cost (`analysis/climate_risk/transition.py`) | first year of the price path | - | 0, 1, 2, ... | - | - |
-| Candidate project (`market/project_finance`) | start-up day | middle of each building year | 1, 2, ... | -50 % to 100 %, doubled up to $2^{19}$; own search | the tax rate, in `wacc_first_year` only |
+| Candidate project (`market/companies/project_finance`) | start-up day | middle of each building year | 1, 2, ... | -50 % to 100 %, doubled up to $2^{19}$; own search | the tax rate, in `wacc_first_year` only |
 | Grid (`market/companies/project_finance/grid.py`) | first day of operation | end of each building year | 1, 2, ... | - | - |
-| Optimisation baselines (`market/market_baseline`) | first solved year | - | 0, 1, 2, ... | - | - |
+| Optimisation baselines (`structure/stages/market_baseline`) | first solved year | - | 0, 1, 2, ... | - | - |
 
 The WACC of a candidate project is found by Brent's method in `cashflow.py`: where the flows have several rates, it can return another of them than the bisection. Company finance and physical risk end the search for the IRR once the present value is within $10^{-6}$ currency of 0. The cost-benefit figures of physical risk are discounted by CLIMADA in its own environment, not here.
 
@@ -2022,7 +2022,7 @@ Under `zonal` the price of a bus is the dual of its balance, with the on/off dec
 **What it does not do.** A day holds a limit over a month or a year (budgets, global constraints, pollutants) only by a plan of [MT](#optimised-stages-in-a-run-of-the-market), and no fuel contracts; a remark names what was left out, in the check before a run and once in the run itself. The check also refuses cyclic storage and says when `loads` and `RAGNAROK_SimDemands` are both served. Cost curves, cyclic
 storage and start costs by hours of rest stop with the reason. Storage does not set the uniform price.
 
-**Checked by hand** (`backend/tests/test_market_dispatch*.py`). 130 MW by cost: 100 at 10 and 30 at 30, price 30; with offers of 40, 35 and 60 the second goes first, the price is 40 and the
+**Checked by hand** (`backend/tests/structure/test_market_dispatch*.py`). 130 MW by cost: 100 at 10 and 30 at 30, price 30; with offers of 40, 35 and 60 the second goes first, the price is 40 and the
 third is priced out; paid as offered the hour costs $30 \cdot 40 + 100 \cdot 35 = 4{,}700$ in place of 5,200. The two-region example gives its dispatch and prices under both rules. One unit must be on in a region: gas gives its minimum of 30 MW
 for 4 h at 80 in place of coal at 40, so the rule costs $4 \cdot 30 \cdot (80-40) = 4{,}800$ and the price stays 40. A unit of 60 MW for 4 h with a start of 1,200 and 300/h at 20/MWh sets 20, 25 or 30.
 Days solved in turn equal `optimize_windows` with the same window, with unit commitment, ramps, storage and wind, hour by hour within $2 \cdot 10^{-5}$ MW.
@@ -2224,7 +2224,7 @@ what was sold as what was made: no `constrained_on` or `constrained_off`. `payme
 
 A contract for difference, a tariff, a certificate and a capacity payment move money between actors and not cost, so they cannot change a least-cost plan. The ledger settles them all the same. PASA has no cost.
 
-**Checked by hand** (`backend/tests/test_market_optimise_*.py`). Coal at 10 and gas at 50 serve 50 MW for four days, and coal may give 2,400 of the 4,800 MWh: the plan ends at 2,400 with the price 40, and four days, simulated under
+**Checked by hand** (`backend/tests/structure/test_market_optimise_*.py`). Coal at 10 and gas at 50 serve 50 MW for four days, and coal may give 2,400 of the 4,800 MWh: the plan ends at 2,400 with the price 40, and four days, simulated under
 either price rule or optimised, use 2,400. Over a new year with 1,200 MWh a year, two days use 1,200 on each side. A lake of 960 MWh is kept for the dear days. Three simulated days with cost offers and an
 optimised ST with windows of a day give the same dispatch and cost, with a unit that has starts and minimum times. Loads of 100 and 50 MW at 10 and 40 give one price of 20.
 
@@ -2595,7 +2595,7 @@ Benchmarks and amounts are for plants, not for the supply of a fuel: there they 
 ## PPAs and the RPS (market simulation)
 
 Code: `market/contracts/contract_terms.py`, `market/companies/market_ledger/periods.py` and `certificates.py`, `market/companies/project_finance/coverage.py`, `contract_price.py` and
-`certificate_income.py`, `market/market_contracts/`. Tests by hand: `test_market_contract_terms.py`, `test_market_contract_finance.py`, `test_market_contract_matching.py`, `test_market_obligations.py`.
+`certificate_income.py`, `market/contracts/market_contracts/`. Tests by hand: `test_market_contract_terms.py`, `test_market_contract_finance.py`, `test_market_contract_matching.py`, `test_market_obligations.py`.
 
 **A settlement period of a ppa.** Sums over the simulated hours of an hour, month or year, each with the days it stands for:
 

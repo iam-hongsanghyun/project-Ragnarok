@@ -1,7 +1,7 @@
 """Module hook registry: how a backend module plugs into a run without the core knowing it.
 
 The core ``run_pypsa`` is *build -> optimize -> store*. Anything PyPSA lacks (operating reserves, custom
-constraints, market studies, adequacy Monte Carlo, ...) lives in a module package ``backend/app/<group>/<module>/``
+constraints, market studies, adequacy Monte Carlo, ...) lives in a module package ``backend/<part>/<function>/``
 that processes user data and hands it to PyPSA as a declared constraint or reads the solved network back as a
 study. A module declares what it contributes by registering hooks from its ``hooks.py``; the core discovers
 those files (:func:`load_modules`, a scan at any depth below the folders of ``backend.paths.PART_FOLDERS`` for
@@ -234,7 +234,7 @@ def _part_dirs(roots: Iterable[str] | None) -> Iterator[tuple[str, Path]]:
 
 
 def _module_key(package: str) -> str:
-    """``backend.structure.stages.chain`` -> ``run/chain``; ``backend.storage.plants`` -> ``storage/plants``."""
+    """``backend.structure.stages.chain`` -> ``structure/stages/chain``; ``backend.storage.plants`` -> ``storage/plants``."""
     return package.removeprefix("backend.").removeprefix("app.").replace(".", "/")
 
 

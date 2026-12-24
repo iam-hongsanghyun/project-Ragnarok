@@ -72,9 +72,9 @@ an architecture overview (see `architecture.md`).
 
 ```
 frontend/Ragnarok_default/src/
-  App.tsx                    Root component: calls the hooks of the features and wires them to the views.
+  App.tsx                    Root component: calls the hooks of the functions and wires them to the views.
   index.tsx                  React entry point.
-  shell/                     App frame.
+  app/shell/                 App frame.
     TopBar.tsx               The top bar: menus, queue, tutorial, file menu, status, Run.
     useViews.ts              The open view and the views on offer. useLeaveGuard.ts asks before the page is left.
     MenuBar.tsx              The view switches in the top bar: area menus, single views, file menu.
@@ -84,35 +84,37 @@ frontend/Ragnarok_default/src/
     WelcomeView.tsx          Start screen.
     tabs/                    areas.ts (the areas and their rules), coreViews.tsx, registry.ts (list of module tabs),
                              viewsOnOffer.tsx, types.ts, external/ (installed tab modules).
-  features/<group>/<feature>/   One feature: its screen, API client and pure logic.
-                             Groups and names are the same as in the backend: see module-map.md.
+  <part>/<function>/         One function: its screen, API client and pure logic.
+                             The names are the same as in the backend: see module-map.md.
     *View.tsx, *Panel.tsx    Screens and panels.
-    manifest.tsx             Entry in the tab registry, for a feature with a module tab.
+    manifest.tsx             Entry in the tab registry, for a function with a module tab.
     sections/                Its sections in Settings.
     cards/                   Its cards in Analytics.
     api.ts or api/           HTTP client (a folder when there are several files).
     use*.ts                  Its state and handlers, called by App.tsx when several views share them (see Section 2).
     logic/                   Pure code: no React, no UI imports (lint rule in package.json).
-  features/core/             session, journal, events, settings, server, extensions.
-  training/         The course, the walkthroughs and the guided tour (one feature, no subgroup).
-  features/model/            workbook (build, grid, sld), forge, plants, p2x, importers, pypsa_io, project_file,
-                             master, model_check, temporal, piecewise.
-  features/modules/          carbon_pricing, annual_budgets, fuel_costs, emissions, constraints, reserves,
-                             demand_response, ev_fleet, stochastic, control_panel.
-  features/run/              queue, options (also pathway, rolling, sampling, resolution, window), scenarios, chain, store.
-  features/studies/          reporting, adequacy, market_studies, company, procurement.
-  results/analytics/          The results screen: dashboard/ (grid and presets), cards/, comparison/, logic/, api/.
-  features/risk/             physical_risk, siting (with screening).
-  lib/                       Pure code used by many features.
+  model/                     editor (grid, sld, piecewise), build, time, files (project_file, pypsa_io), check.
+  network/                   reduction, line_rating, security, expansion.
+  generation/ renewables/ demand/   plants, outages; siting (with screening); flexible, ev, p2x.
+  market/                    fuel, rules, companies, reserves, capacity, contracts.
+  policy/                    carbon, limits, support, constraints.
+  structure/                 horizon (window, pathway, rolling, sampling, stochastic), stages (chain, market simulation), day_ahead.
+  run/                       scenarios, queue (with options).
+  results/                   history, reporting, analytics: dashboard/ (grid and presets), cards/, comparison/, logic/, api/.
+  analysis/                  reliability, prices, company, bidding, contracts, climate_risk.
+  tools/                     data (importers), forge, master.
+  training/ plugins/ settings/   Parts that are one function: the course and the guided tour, the plugin host, the app settings.
+  app/                       What many functions use.
+    session/ journal/ events/ server/ project_settings/   The state of the program.
+    composites/ retirement/ outages/ expansion/           Screens of what applies to several parts.
     types/index.ts           All shared TypeScript types and interfaces.
     utils/                   Utility modules (see Section 7).
     constants/               Schema adapters, config (API_BASE, RUN_WINDOW, RUN_POLLING), sheets.
     workbook/                Workbook, CSV-folder and project parse / save.
-  shared/
     map/                     FitToBounds, MapLegend, NoZoomAnimation.
     components/Toast.tsx     Toast notification context + hook.
     hooks/                   Shared React hooks.
-  config/                    Frontend-only JSON (app_config.json, currencies.json).
+    config/                  Frontend-only JSON (app_config.json, currencies.json).
 ```
 
 ---
@@ -120,7 +122,7 @@ frontend/Ragnarok_default/src/
 ## 2. App.tsx — Root Component
 
 `App.tsx` exports `App`: it wraps `AppInner` in the error boundary and the toast and dialog
-providers. The state and the handlers of a feature are in a hook in that feature's folder.
+providers. The state and the handlers of a function are in a hook in its folder.
 `AppInner` calls these hooks in the order below, gives each one the results of the earlier
 hooks it needs, and passes the values to the views as props.
 
@@ -637,7 +639,7 @@ with initial sizes `[20, 80]`.
 | App | `projectDefaults` | Project defaults |
 | App | `limits` | Limits |
 
-**Section files, each in the `sections/` folder of its feature (`features/<group>/<feature>/sections/`):**
+**Section files, each in the `sections/` folder of its function (`<part>/<function>/sections/`):**
 
 | File | Section ID |
 |---|---|
@@ -694,7 +696,7 @@ Sub-tab routing:
 
 **Server-side results.** For a stored run, these read the backend instead of
 recomputing from raw series, and show loading and error states (`app/hooks/useAsync.ts`,
-client in `results/analytics/api/resultsDerived.ts`, routes `backend/results/<feature>/routes.py`):
+client in `results/analytics/api/resultsDerived.ts`, routes `backend/results/analytics/<name>/routes.py`):
 
 | Surface | Endpoint |
 |---|---|
@@ -758,7 +760,7 @@ In Screening, **Open in Siting** opens `HandOverDialog` for the MW of each site,
 
 ### 5.1 Build Authoring
 
-**Files:** `features/model/workbook/build/`
+**Files:** `model/build/`
 
 #### `BuildNetworkMap`
 
@@ -1234,7 +1236,7 @@ model update:
 
 Loads `AppSettings` from `localStorage` on mount and provides a stable
 `updateSettings` callback. Settings are persisted on every update, and travel
-with the project like every project setting (`features/core/settings/logic`,
+with the project like every project setting (`app/project_settings/logic`,
 [project-file.md](./project-file.md) §4).
 
 **`AppSettings` fields:**
@@ -1505,7 +1507,7 @@ sheet `RAGNAROK_CustomDSL` holding the raw multiline text.
 #### `usePersistedState<T>(key, initial) -> [T, (v: T) => void]`
 
 `useState` backed by `localStorage`. Survives view remounts and full page
-reloads, and is saved with the project (`features/core/settings/logic`). Uses `initial` on the first run and whenever stored JSON fails to
+reloads, and is saved with the project (`app/project_settings/logic`). Uses `initial` on the first run and whenever stored JSON fails to
 parse. Silently ignores quota errors.
 
 Used by `useViews` for `tab` (key `'ui:workspace-tab'`) and by `SettingsView`

@@ -9,7 +9,7 @@
  *   line rating, time axis) are shown by `NetworkToolsView`.
  *
  * The view is presentation + orchestration only; the numeric and spatial
- * logic lives in `features/model/forge/logic/` so it is unit-tested independently.
+ * logic lives in `tools/forge/logic/` so it is unit-tested independently.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { GridRow, WorkbookModel } from 'app/types';

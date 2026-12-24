@@ -1,5 +1,5 @@
 """Parity tests for backend/tools/forge (snap.py, conversions.py, helpers.py) against the fixtures of the TS
-suites (forge.test.ts and adjust.test.ts in features/model/forge/logic, and the former conversions suite),
+suites (forge.test.ts and adjust.test.ts in tools/forge/logic of the screen, and the former conversions suite),
 plus the /api/forge/*, /api/build/* and /api/session/merge-fragment endpoints."""
 
 from __future__ import annotations

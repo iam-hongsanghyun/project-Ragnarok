@@ -1,6 +1,8 @@
 # Optimisation chain: LT, PASA, MT, ST
 
 Status: **approved. Steps 0 (repairs) and a1 (path rule, its *Chain* tab, settings and MCP tools) are built; the rest is not.** First written 2026-12-16 against PyPSA 1.4.0.
+Three files of this design were built under another name: `backend/pypsa/chain/stages.py` is `backend/structure/stages/chain/stages.py`, `backend/app/run/chain/coordinator.py` is
+`runner.py` beside it, and the code meant for `backend/pypsa/reliability.py` is in `backend/analysis/reliability/` and `backend/app/outages/`.
 Names marked *(new)* do not exist. Every other function, file and option named here exists today.
 
 The user confirmed the recommendations in §7, with one change of direction: **the chain is not one fixed pipeline. It is
@@ -1050,7 +1052,7 @@ state is at its starting value.
 
 | | |
 |---|---|
-| Files | `backend/structure/stages/chain/paths.py` (the rule), `backend/structure/stages/chain/handoff.py` (a plan from a solved network), `backend/structure/stages/chain/hooks.py` (storage plans, run notes), `policy/limits/period_budgets.py` (a budget with a plan follows it), `modules/constraints/hooks.py` (plain energy caps become budgets) |
+| Files | `backend/structure/stages/chain/paths.py` (the rule), `backend/structure/stages/chain/handoff.py` (a plan from a solved network), `backend/structure/stages/chain/hooks.py` (storage plans, run notes), `policy/limits/period_budgets.py` (a budget with a plan follows it), `app/modules/constraints/hooks.py` (plain energy caps become budgets) |
 | Work | Sheet `RAGNAROK_ChainPaths`: `kind`, `name`, `time`, `value`, `unit`, `price`, and optional `method` and `band`, which are one per name. Linear in between. `stages.py` moves to step a2, where the first stage is needed |
 | Tests | `test_chain_paths.py`: models A and B exact for all three methods, a price where `price` drifts and `target` holds, a straight path gives today's result, model S on its own full-solve plan |
 | MCP | The sheet through `edit_sheet`; its columns in `describe_project_file` (`docs/project-file.md` §8) |
@@ -1061,7 +1063,7 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 
 | | |
 |---|---|
-| Files | `backend/structure/stages/chain/stages.py`, `backend/structure/stages/chain/handoff.py`, `modules/constraints/hooks.py` (an MT run knows its limits by the names a rolling run uses), `structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/features/run/chain/` |
+| Files | `backend/structure/stages/chain/stages.py`, `backend/structure/stages/chain/handoff.py`, `app/modules/constraints/hooks.py` (an MT run knows its limits by the names a rolling run uses), `structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/structure/stages/chain/` |
 | Work | An ordinary run with `options.chainStage`: coarse blocks (`stepHours`), commitment off or relaxed, capacities fixed. It stores its plans; *Apply* writes them to `RAGNAROK_ChainPaths` |
 | Points | One per day. A plan that turns in the middle of a day is therefore rounded off |
 | Ramps | $\rho' = \min(1, k\rho)$ for blocks $k$ times as long. ASCII: `ramp = min(1, k*ramp)`. Looser than the truth, so no possible plan is lost |
@@ -1073,7 +1075,7 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 
 | | |
 |---|---|
-| Files | `backend/structure/stages/chain/definition.py` (schema and check), `backend/structure/stages/chain/runner.py` (MT, then ST), `backend/run/queue/worker.py` (one branch in `_solve_worker`), `backend/run/queue/progress/solve_progress.py` (`part`), `structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/features/run/chain/` |
+| Files | `backend/structure/stages/chain/definition.py` (schema and check), `backend/structure/stages/chain/runner.py` (MT, then ST), `backend/run/queue/worker.py` (one branch in `_solve_worker`), `backend/run/queue/progress/solve_progress.py` (`part`), `structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/structure/stages/chain/` |
 | Work | One queue item with `options.chainRun`, and both solves in its one worker process. So cancel, restart and rerun work as for any run, and no status `waiting` is needed yet. Several ST runs side by side (step c2) will need separate items |
 | Definition | `_app_state` key `ragnarok:chain:definition`: one `dispatch` and one `rolling` stage, links for `yearly_limits` and `storage_level`. ST settings are `window` (`hours`, `month`), `windowHours`, `overlapHours`, `lookaheadDays`, the fields of the run's own rolling settings; blank = those settings. MT settings stay in `ragnarok:chain:settings`. No number is stated twice |
 | Plans | In the ST run's copy of the model. The project's sheet does not change |
@@ -1084,7 +1086,7 @@ Step a2 is done in three parts: a2-1 makes the plans, a2-2 adds the definition a
 
 | | |
 |---|---|
-| Files | `backend/structure/stages/chain/report.py`, `runner.py` (`st_only`), `structure/stages/chain/hooks.py` (`chainFollow`), `backend/results/history/run_store.py` (`chain` in the History entry), `structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/features/run/chain/` |
+| Files | `backend/structure/stages/chain/report.py`, `runner.py` (`st_only`), `structure/stages/chain/hooks.py` (`chainFollow`), `backend/results/history/run_store.py` (`chain` in the History entry), `structure/stages/chain/routes.py`, `backend/mcp/tools/structure/chain.py`, `src/structure/stages/chain/` |
 | Report | Made from the two stored runs when it is read, so a changed threshold acts at once: cost, shed load, emissions, price, the gap $100 (C_{ST} - C_{MT}) / \lvert C_{MT} \rvert$, and per plan the largest distance on each side. ASCII: `gap = 100*(C_ST - C_MT)/abs(C_MT)`. It is an estimate, never called a bound (§2.3) |
 | Warnings | Shed load that MT did not have; gap above `gapWarnPct`; distance above `planWarnPct`, as a share of the plan's largest value. Both are in `ragnarok:chain:settings` and start at 2 % |
 | ST again | Stored model and options of the ST run, plans of its MT run, new methods, bands and windows. The plans of the project's sheet that MT's replaced come back first, so a method set in one rerun does not stay for the next |
@@ -1126,7 +1128,7 @@ The plan of the step was:
 
 | | |
 |---|---|
-| Files | `src/features/run/chain/` *(new)*, `app/shell/tabs/registry.ts`, `app/shell/tabs/types.ts`, `app/config/app_config.json`, `App.tsx`, `structure/stages/chain/api.ts` *(new)*, `docs/module.md` |
+| Files | `src/structure/stages/chain/` *(new)*, `app/shell/tabs/registry.ts`, `app/shell/tabs/types.ts`, `app/config/app_config.json`, `App.tsx`, `structure/stages/chain/api.ts` *(new)*, `docs/module.md` |
 | Work | §3.5. The kinds and methods come from `GET /api/chain`, so later steps appear in the tab without new screens |
 | Tests | Template to structure and back without change. Errors shown at the right card. A change through MCP shows up in an open tab |
 | Check | In the browser: build MT to ST from a template, change `target` to `hard`, run, read the gap |
@@ -1184,7 +1186,7 @@ block of the Chain tab, MCP `get_maintenance_plan`, `place_maintenance`, `set_ma
 
 | | |
 |---|---|
-| Files | `backend/pypsa/reliability.py` *(new, moved code)*, `backend/app/outages/pasa.py` *(new)*, `backend/app/studies/adequacy/*` (import from there), `backend/structure/stages/chain/hooks.py` (a `replace_solve` hook for the PASA run, as the market simulation uses) |
+| Files | `backend/pypsa/reliability.py` *(new, moved code)*, `backend/app/outages/pasa.py` *(new)*, `backend/analysis/reliability/*` (import from there), `backend/structure/stages/chain/hooks.py` (a `replace_solve` hook for the PASA run, as the market simulation uses) |
 | Work | The rule with per-unit length, number and share on daily steps, and a second pass. The one-bus MILP as a choice. Sheet `RAGNAROK_MaintenanceSchedule` and its use in LT, MT and ST. Today the studies require `network.is_solved`; PASA must accept given capacities |
 | Classes and limits | The classes of §1.8 with the column `maintenance_source`, the sheet `RAGNAROK_MaintenanceRules`, the column `plant`, the MILP as a fallback, and the message that names units and limits |
 | Tests | A model without maintenance input: nothing placed, every series unchanged. A thermal unit with a stated need and two zero weeks: nothing added. Solar nights and a 23 h zero run: not maintenance. Each limit alone, against a case worked by hand. Two units of one plant never out together. A typed outage uses up the crew limit. A case the rule cannot solve and the MILP can. A case that cannot be met names the unit and the limit. Moved code gives the same numbers as before. Two equal units and two low-load weeks: one outage in each. Units with different lengths and shares. Rows typed by the user stay. ST without `committable` units has no integer variable |

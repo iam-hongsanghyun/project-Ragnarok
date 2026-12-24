@@ -16,7 +16,7 @@ cd frontend/Ragnarok_default && npx tsc --noEmit
 ### 2. Python syntax
 Run for every `.py` file that was changed:
 ```bash
-python3 -m py_compile backend/pypsa/network/*.py backend/pypsa/results/*.py
+python3 -m py_compile backend/run/engine/network/*.py backend/run/engine/results/*.py
 ```
 - Pass: exits 0
 - Fail: print exact error

@@ -1,7 +1,7 @@
 /* ════════════════════════════════════════════════════════════════════
    index.css — Ragnarok app stylesheet.
 
-   Modularised CSS lives in `src/styles/`. Currently extracted:
+   Modularised CSS lives in `src/app/styles/` and in the folder of its function. Shared or first extracted:
      _tokens.css        — design tokens (:root) + base resets + body
      _validation.css    — Analytics → Validation pane
      _plugin-tables.css — plugin result cards / subtables / metric cards

@@ -6,7 +6,7 @@ Pure functions (no I/O) so the UI and MCP read the same numbers:
   (generator / bus / storage / store / branch / process / shunt detail series).
 
 The KPI strip, the run comparison and the card analyses read their rows and numbers with the helpers here
-(``results/kpis``, ``results/comparison``, ``results/analysis``).
+(``kpis``, ``comparison`` and ``analysis`` beside this folder).
 
 Colours follow ``app/utils/helpers.ts`` (:func:`carrier_color`, :func:`resolved_color`): a
 generator / process ``color`` is its own hex colour, else its carrier's colour from the

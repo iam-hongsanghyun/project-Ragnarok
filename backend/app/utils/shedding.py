@@ -15,7 +15,7 @@ import pandas as pd
 SHED_CARRIER = "LoadShedding"
 #: Names written by builds before 4 (one generator per bus) and by the price-elastic demand blocks.
 LEGACY_PREFIX = "load_shedding_"
-#: Demand that gives up energy at a stated price: price-elastic blocks and flexible demand (``modules/demand_response``).
+#: Demand that gives up energy at a stated price: price-elastic blocks and flexible demand (``demand/flexible``).
 REDUCTION_PREFIX = "load_shedding_elastic_"
 #: Suffix PyPSA's ``add_load_shedding`` gives the generators ("<bus> load shedding").
 SUFFIX = " load shedding"
