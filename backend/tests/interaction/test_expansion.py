@@ -438,7 +438,6 @@ def test_expansion_17(app: App) -> None:
     close([sized(two_periods(app), n)["p_nom_opt_mw"] for n in ("wind", "wind 2040", "tidal", "offshore 2030")], (20, 30, 0, 25), rtol=0, atol=1e-6)
 
 
-@pytest.mark.xfail(strict=True, reason="PyPSA counts the whole size of a unit in the first period, so max_growth cuts what already stands")
 def test_expansion_18(app: App) -> None:
     """Growth limit -> a unit of which 12 MW stand since 2020: 8 may be new, so 20."""
     close(sized(two_periods(app), "solar")["p_nom_opt_mw"], 12 + 8, rtol=0, atol=1e-6)

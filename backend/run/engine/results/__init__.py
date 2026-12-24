@@ -34,6 +34,7 @@ from ..rolling import (
 from ..progress import SILENT, STAGE_BUILDING, STAGE_RESULTS, Progress
 from ..sampling import sample_block_indices
 from .. import emission_charges
+from backend.app.expansion import growth
 from backend.app.hook_registry import engine_hooks, module_hooks
 from backend.app.project_settings import limits as run_limits
 from ..emission_charges import carrier_emission_factors, emission_totals_by_carrier
@@ -460,6 +461,9 @@ def run_pypsa(
     # resolves its plan here (a bad plan is a 400 before the solve) and the composed ``extra_functionality`` is
     # the one hook PyPSA calls, once per optimised window. See backend/app/hook_registry/module_hooks.py (kind "constraints").
     extra_functionality = module_hooks.compose_constraints(ctx)
+    if pathway.enabled:  # the growth limit of a carrier counts what is new, not what stands
+        extra_functionality = growth.then(extra_functionality)
+        notes.extend(growth.notes(network))
 
     # Currency symbol for formatted output strings
     currency = run_currency.of_run(options)

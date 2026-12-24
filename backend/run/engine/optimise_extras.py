@@ -14,6 +14,8 @@ from typing import Any
 import pandas as pd
 import pypsa
 
+from backend.app.expansion import growth
+
 from .optimise_options import OptimiseOptions
 
 # PyPSA nominal-capacity attribute per extendable component (``nominal_attrs``).
@@ -114,6 +116,7 @@ def export_lp_file(
     )
     from . import emission_charges
 
+    growth.limit_new_capacity(network)
     emission_charges.extra_functionality(network, network.snapshots)  # the module's objective term is part of the problem
     return write_lp_file(m, path)
 

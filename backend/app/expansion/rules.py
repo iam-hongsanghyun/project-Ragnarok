@@ -11,14 +11,14 @@ Algorithm:
     $$ P \le R(Y) + \varepsilon\,\bar C, \qquad R(Y) = \min_{y \ge Y} \Big( \bar C - \sum_{i:\ on_i \le y < off_i} P_i \Big) $$
     ASCII: P <= R(Y) + eps * C;  R(Y) = min over y >= Y of (C - sum of P[i] with on[i] <= y < off[i])
 
-    **Growth per investment period** (``max_growth``, ``max_relative_growth`` of ``carriers``). PyPSA applies it (``define_growth_limit``) to what a run may size:
+    **Growth per investment period** (``max_growth``, ``max_relative_growth`` of ``carriers``). A solve holds what it may size to it (:mod:`.growth`):
 
     $$ N_{c,p} \le \bar G_c + \max(r_c, 0)\,N_{c,p-1}, \qquad N_{c,0} \le \bar G_c $$
     ASCII: N[c,p] <= G[c] + max(r[c], 0) * N[c,p-1];  N[c,0] <= G[c]
 
     :math:`P`: capacity that asks to be built (MW); :math:`P_i`: capacity of asset i (MW); :math:`begin_i`, :math:`on_i`, :math:`off_i`: the year it begins to be built, comes online and
     retires; :math:`\bar B_y`: limit on one year (MW); :math:`\bar C`: limit on the total (MW); :math:`Y`: the year the new capacity comes online; :math:`N_{c,p}`: new capacity
-    of carrier c whose first period is p (MW); :math:`\bar G_c`: ``max_growth`` (MW per period); :math:`r_c`: ``max_relative_growth`` (MW per MW of the period before);
+    of carrier c in its first period p (MW), without what stood before the first period of the run; :math:`\bar G_c`: ``max_growth`` (MW per period); :math:`r_c`: ``max_relative_growth`` (MW per MW of the period before);
     :math:`\varepsilon`: 1e-9, for the rounding of a sum.
 """
 from __future__ import annotations
@@ -39,7 +39,7 @@ def stands_in_later_years(mw: float, left: float, most: float) -> bool:
 
 
 def growth_in_period(max_growth: float | None, max_relative_growth: float | None, before: float = 0.0) -> float:
-    """MW of a carrier that may be new in an investment period after ``before`` MW were new in the one before. Infinite without ``max_growth``: PyPSA then reads no ratio either."""
+    """MW of a carrier that may be new in an investment period after ``before`` MW were new in the one before. Infinite without ``max_growth``: a solve then reads no ratio either."""
     if max_growth is None or math.isinf(max_growth):
         return math.inf
     return max_growth + max(max_relative_growth or 0.0, 0.0) * before

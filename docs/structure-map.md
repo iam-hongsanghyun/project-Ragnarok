@@ -385,7 +385,7 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 - **True differences, to be kept**: flow in a year, stock over all later years and growth per period are three rules. A full market limit makes a project wait; a limit in the solve can
   make the run infeasible. `max_mw` frees the place of a retired plant for a project, but not for a line. Links count by output in the totals and by input in `p_nom_max`.
 - **The one calculation**: in `market/companies/build_limits/`, `building.py` (`mw_left`, `room`, `used_in`, the queue), `lines.py` (`line_added`) and `total_limits.py`; in `app/expansion/`, `rules.py` with the three rules by name:
-  `begins_in_year`, `stands_in_later_years`, `growth_in_period`. The table above names the places of before.
+  `begins_in_year`, `stands_in_later_years`, `growth_in_period`; `growth.py` holds a solve to the third. The table above names the places of before.
 - **Fixed plus variable MW** was written five times (`constraint_dsl.py` too). It is once in `app/utils/capacity.py`, not in `app/expansion/`: the constraints of a run call it, and they do
   not need the rest of `app/expansion/`. What the copies did differently (a blank size, weights, no variable) is an argument.
 - **Each part registers** (`parts.py`, `backend/<part>/expansion/hooks.py`): which assets are its own, the size column, the factor to electric output. `app/expansion_view/` lists the room by
