@@ -23,8 +23,6 @@ from __future__ import annotations
 import json
 import queue
 import sqlite3
-import sys
-from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -44,7 +42,7 @@ from backend.tests._base_model import (
     dispatch,
     units,
 )
-from backend.tests._function_check import Guard, Part, own
+from backend.tests._function_check import Part
 
 RTOL, ATOL = 1e-6, 1e-4
 Rows = list[dict[str, Any]]
@@ -103,40 +101,8 @@ class Run:
 
 
 @pytest.fixture(scope="module")
-def app(tmp_path_factory: pytest.TempPathFactory) -> Iterator[App]:
-    folder = tmp_path_factory.mktemp("project-network")
-    with pytest.MonkeyPatch.context() as patch:
-        yield start(folder, patch)
-
-
-def start(folder: Path, patch: pytest.MonkeyPatch) -> App:
-    """The app with its data below ``folder``, also when another test of this process has started it before; the base is put in once."""
-    from backend.app.project_settings.data_root import data_root
-
-    before = data_root()
-    for name, value in (own(folder) | {"RAGNAROK_MCP_AUTONOMY": "auto"}).items():
-        patch.setenv(name, value)
-    from backend.app.main import app as served
-    from backend.mcp import server
-
-    (folder / "files").mkdir(parents=True, exist_ok=True)
-    patch.setattr(server, "_FILE_DIR", folder / "files")
-    for module in [m for name, m in list(sys.modules.items()) if name.startswith("backend.")]:  # folders that a module worked out when it was loaded
-        for name, value in list(vars(module).items()):
-            if name.isupper() and isinstance(value, Path) and name != "EXAMPLES_DIR" and value.is_relative_to(before):
-                patch.setattr(module, name, folder / "data" / value.relative_to(before))
-    patch.setattr(Guard, "install", lambda self, folder: None)  # it changes the whole process; conftest keeps real servers away
-    patch.setattr(served, "middleware_stack", None)
-    patch.setattr(served, "user_middleware", list(served.user_middleware))
-    made = App(Part("project-network", folder))
-    base.load_once(made.part)
-    return made
-
-
-@pytest.fixture(autouse=True)
-def _one_journal(app: App, monkeypatch: pytest.MonkeyPatch, _isolated_journal: None) -> None:
-    """The journal stays beside the sessions of this file: a copy of a session takes its journal along."""
-    monkeypatch.setenv("RAGNAROK_JOURNAL_DIR", str(app.part.folder / "journal"))
+def app(part: Part) -> App:
+    return App(part)
 
 
 # ── small readers ────────────────────────────────────────────────────────────
