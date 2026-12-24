@@ -6,10 +6,12 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.composites import types
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 
 from .plant_type import P2X
+
+types = use("composites.types")
 
 MODULE = "p2x"
 

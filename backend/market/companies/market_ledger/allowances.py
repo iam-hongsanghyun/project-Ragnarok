@@ -16,12 +16,21 @@ Algorithm:
 
 from __future__ import annotations
 
-from backend.app.exchange import Row, Tables, is_blank
-from backend.policy.carbon.carbon import Carbon, Terms, fuel_terms, subject_of
-from backend.app.exchange.lookups import hours_in_year, name_of, number, step_year
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
+from backend.policy.carbon.carbon import Terms
 from backend.policy.support.policy_reach import Subject
 from .book import Book
 from .contracts import Covered
+
+is_blank = use("exchange.is_blank")
+Carbon = use("carbon.Carbon")
+fuel_terms = use("carbon.fuel_terms")
+subject_of = use("carbon.subject_of")
+hours_in_year = use("exchange.hours_in_year")
+name_of = use("exchange.name_of")
+number = use("exchange.number")
+step_year = use("exchange.step_year")
 
 #: Reasons of the ledger. A plant pays ``carbon`` for allowances and ``carbon_floor``, the charge on top up to the floor. What it paid and had free after all comes back
 #: under the same reason from the same receiver, with a quantity below 0, so what a receiver got less what it paid under a reason is its income. ``carbon_surplus``: allowances the plant sold.

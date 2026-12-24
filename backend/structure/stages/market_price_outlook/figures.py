@@ -17,10 +17,13 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.exchange import Row, Tables, is_blank
-from backend.app.exchange.lookups import snapshot_hours
-from backend.market.companies.project_finance.outlook import History
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from .ahead import OutlookFound
+
+is_blank = use("exchange.is_blank")
+snapshot_hours = use("exchange.snapshot_hours")
+History = use("project_finance.History")
 
 #: MW and currency/MWh below which two numbers are the same.
 _EPS = 1e-4

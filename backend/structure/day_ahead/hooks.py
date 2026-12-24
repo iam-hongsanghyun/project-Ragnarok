@@ -5,14 +5,16 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
-from backend.market.reserves.hooks import STATE_SOLVED
-from backend.structure.stages.chain import settings as chain_settings
-from backend.run.queue.progress import solve_progress
-from backend.run.engine import day_ahead
-from backend.app.outages import samples as outages
 
 from . import results
+
+STATE_SOLVED = use("reserves.STATE_SOLVED")
+chain_settings = use("chain.settings")
+solve_progress = use("progress.solve_progress")
+day_ahead = use("engine.day_ahead")
+outages = use("outages_app.samples")
 
 MODULE = "day_ahead"
 KEY = "dayAhead"

@@ -18,11 +18,14 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.run.engine import pypsa_schema
+from backend.app.hook_registry.table import use
 from .. import control_panel as cp
-from backend.app.events import events_bus
-from backend.app.session import model_store
-from backend.run.queue.options.reference import RunOption, register_options
+
+pypsa_schema = use("engine.pypsa_schema")
+events_bus = use("events.events_bus")
+model_store = use("session.model_store")
+RunOption = use("options.RunOption")
+register_options = use("options.register_options")
 
 router = APIRouter(tags=["control-panel"])
 

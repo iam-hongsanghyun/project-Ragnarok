@@ -8,12 +8,18 @@ from __future__ import annotations
 
 import json
 
-from backend.app.exchange import ExchangeError, Row, Tables, check, is_blank
-from backend.app.retirement.closings import AGE, RULE_COLUMN
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from ..market_baseline import ways
 from ..market_baseline.demand import yearly_decisions
 from ..market_baseline.inputs import settings_of
 from . import notes, policy
+
+ExchangeError = use("exchange.ExchangeError")
+check = use("exchange.check")
+is_blank = use("exchange.is_blank")
+AGE = use("retirement_app.AGE")
+RULE_COLUMN = use("retirement_app.RULE_COLUMN")
 
 #: ``yearly``: solved at every LT step with what is known then. ``whole``: all years to ``last_year`` in the first step, carried out year by year.
 WAYS = ("yearly", "whole")

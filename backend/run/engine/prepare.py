@@ -11,6 +11,8 @@ from typing import Any
 
 import pypsa
 
+from backend.app.hook_registry.table import use as from_table
+
 
 class _Stop(BaseException):
     """Ends the run before it computes. Not an ``Exception``: the run reports those as a failed solve."""
@@ -39,7 +41,7 @@ def build_problem(
     Raises:
         HTTPException: As the run itself refuses the model, the settings or the network.
     """
-    from .results import run_pypsa
+    run_pypsa = from_table("results_engine.run_pypsa")
 
     out: dict[str, Any] = {}
 

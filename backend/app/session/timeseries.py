@@ -16,6 +16,8 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 
+from backend.app.hook_registry.table import use
+
 # Candidate index columns for a time-series sheet, in priority order. A series
 # row is ``{<index>: <timestamp>, <assetA>: value, …}``.
 INDEX_KEYS = ("snapshot", "name", "datetime", "period")
@@ -60,7 +62,7 @@ def step_hours_of(model: dict[str, Any]) -> float:
     labels = snapshot_labels(model)
     if len(labels) >= 2:
         try:
-            from backend.run.engine.network.snapshots import parse_snapshot_labels
+            parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 
             t = parse_snapshot_labels(labels[:2])
             hours = (pd.Timestamp(t[1]) - pd.Timestamp(t[0])).total_seconds() / 3600.0

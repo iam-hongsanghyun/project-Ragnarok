@@ -6,8 +6,9 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.app.project_settings import limits
-from backend.results.history import run_store
+from backend.app.hook_registry.table import use
+limits = use("project_settings.limits")
+run_store = use("history.run_store")
 
 router = APIRouter(tags=["optimise"])
 
@@ -29,7 +30,8 @@ class StatisticsRequest(BaseModel):
 @router.post("/api/statistics/query")
 def statistics_query(req: StatisticsRequest) -> dict[str, Any]:
     """One ``n.statistics`` metric with PyPSA's own parameters, on a stored run."""
-    from backend.run.engine.results.statistics_query import network_from_outputs, run_statistic
+    network_from_outputs = use("results_engine.network_from_outputs")
+    run_statistic = use("results_engine.run_statistic")
 
     bundle = run_store.get_run(req.runName)
     if bundle is None:

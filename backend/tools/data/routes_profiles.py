@@ -9,17 +9,19 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.app.log import store
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
 from .databases.openmeteo_renewable import on_log
 from .databases.openmeteo_renewable.attach import (
     build_profile_rows,
     point_key,
     resolve_targets,
 )
-from backend.app.upstream.weather_cache import snap
-from backend.app.upstream.fetch import fetch_point
-from backend.app.upstream.http import AsyncClientWrapper
+
+store = use("log_app.store")
+model_store = use("session.model_store")
+snap = use("upstream.snap")
+fetch_point = use("upstream.fetch_point")
+AsyncClientWrapper = use("upstream.AsyncClientWrapper")
 
 router = APIRouter(prefix="/api/transform", tags=["transform"])
 

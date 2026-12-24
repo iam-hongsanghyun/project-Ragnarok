@@ -50,7 +50,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.run.engine.rolling import add_limit, share_of
+from backend.app.hook_registry.table import use
+
+add_limit = use("engine.add_limit")
+share_of = use("engine.share_of")
 
 REGISTRY_SHEET = "RAGNAROK_P2X"
 #: Art. 6(2): hourly correlation applies from this date unless the Member State applies it earlier (1 July 2027).

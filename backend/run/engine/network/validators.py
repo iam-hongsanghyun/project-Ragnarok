@@ -5,19 +5,20 @@ from typing import Any
 
 import pandas as pd
 
+from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
-from ..pathway import parse_pathway_config
-from ..pypsa_schema import (
-    component_schema,
-    component_sheets,
-    input_temporal_attributes,
-    output_attributes,
-    required_input_static_attributes,
-)
-from ..rolling import parse_rolling_config
-from backend.app.utils.coerce import number, text
-from backend.app.utils.workbook import workbook_rows
 from .references import missing_references
+
+parse_pathway_config = use("engine.parse_pathway_config")
+component_schema = use("engine.component_schema")
+component_sheets = use("engine.component_sheets")
+input_temporal_attributes = use("engine.input_temporal_attributes")
+output_attributes = use("engine.output_attributes")
+required_input_static_attributes = use("engine.required_input_static_attributes")
+parse_rolling_config = use("engine.parse_rolling_config")
+number = use("utils.number")
+text = use("utils.text")
+workbook_rows = use("utils.workbook_rows")
 
 TS_INDEX_KEYS = {"snapshot", "datetime", "name", "index", "timestep", "period", "timestamp", "time"}
 NON_NEGATIVE_ATTRS = {
@@ -450,7 +451,8 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
     )
 
     # The parts' own checks: PyPSA's rules for global constraints and growth limits, and its consistency check when asked for.
-    from backend.app.hook_registry import engine_hooks, module_hooks
+    engine_hooks = use("hook_registry.engine_hooks")
+    module_hooks = use("hook_registry.module_hooks")
 
     engine_hooks.check_model(
         module_hooks.RunContext(model=model, scenario=payload.scenario or {}, options=options, pathway=pathway), errors, warnings,

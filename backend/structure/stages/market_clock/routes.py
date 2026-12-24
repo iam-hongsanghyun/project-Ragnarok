@@ -9,10 +9,7 @@ from typing import Any, TypeVar
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from backend.app.events import events_bus
-from backend.app.session import model_store
-from backend.app.session.session_store import default_page_size
-from backend.app.project_settings import app_state
+from backend.app.hook_registry.table import use
 from backend.structure.stages.chain import settings as chain_settings
 from backend.app.exchange import Tables
 from ..market_optimise.sheets import chain_settings_used
@@ -21,6 +18,11 @@ from . import settings as run_settings
 from .inputs import check_inputs
 from .parts import connected
 from .store import RunError, RunStore, result_tables
+
+events_bus = use("events.events_bus")
+model_store = use("session.model_store")
+default_page_size = use("session.default_page_size")
+app_state = use("project_settings.app_state")
 
 router = APIRouter(prefix="/api/market", tags=["market"])
 T = TypeVar("T")

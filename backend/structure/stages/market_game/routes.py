@@ -9,8 +9,7 @@ from typing import Any, TypeVar
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.events import events_bus
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
 from ..market_clock import settings as run_settings
 from ..market_clock.files import RunError
 from ..market_clock.store import RunStore
@@ -18,6 +17,9 @@ from . import jobs
 from . import settings as game_settings
 from .day import Day, Source, from_opening
 from .game import look
+
+events_bus = use("events.events_bus")
+model_store = use("session.model_store")
 
 router = APIRouter(prefix="/api/market/games", tags=["market"])
 T = TypeVar("T")

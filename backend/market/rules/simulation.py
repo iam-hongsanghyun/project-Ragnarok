@@ -49,13 +49,15 @@ import numpy as np
 import pandas as pd
 
 import pypsa
-from backend.run.engine import emission_charges
-from backend.market.reserves import products
-from backend.run.engine.constants import carrier_color
-from backend.run.engine.results.dispatch import _snapshot_label
-from backend.app.utils.shedding import backstop_names
+from backend.app.hook_registry.table import use
 
 from . import auction_inputs
+
+emission_charges = use("emission_charges.package")
+products = use("reserves.products")
+carrier_color = use("engine.carrier_color")
+_snapshot_label = use("results_engine._snapshot_label")
+backstop_names = use("utils.backstop_names")
 
 DEFAULT_VOLL = 3000.0  # €/MWh price applied to unserved energy
 _EPS = 1e-9
@@ -593,9 +595,9 @@ def run_market_sim_study(
     dispatch and system-price series are filled from the simulation, so the
     standard charts show the simulated market directly.
     """
-    from backend.run.engine.results.full_outputs import build_full_outputs
-    from backend.run.engine.results.market import build_merit_order
-    from backend.network.security.power_flow import EMPTY_OPTIMISE_FIELDS
+    build_full_outputs = use("results_engine.build_full_outputs")
+    build_merit_order = use("results_engine.build_merit_order")
+    EMPTY_OPTIMISE_FIELDS = use("security.EMPTY_OPTIMISE_FIELDS")
 
     # Lost load is the market's own (at the value of lost load): the optimisation's shedding generators are not sellers.
     if backstop := backstop_names(network.generators):
@@ -686,7 +688,7 @@ def run_market_sim_study(
     strategic_cfg = config.get("strategic") or {}
     strategic = None
     if bool(strategic_cfg.get("enabled")) and model is not None:
-        from backend.analysis.bidding.strategic import build_strategic_bidding
+        build_strategic_bidding = use("bidding.build_strategic_bidding")
 
         strategic = build_strategic_bidding(
             network, model,

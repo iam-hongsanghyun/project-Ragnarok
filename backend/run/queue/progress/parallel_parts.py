@@ -22,10 +22,12 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
-from backend.paths import REPO_ROOT
+from backend.app.hook_registry.table import use
 from typing import Any
 
 from . import solve_progress
+
+REPO_ROOT = use("paths.REPO_ROOT")
 
 SLOTS_FILE = "slots.json"
 REQUEST, RESULT, ERROR = "request.pkl", "result.pkl", "error.txt"

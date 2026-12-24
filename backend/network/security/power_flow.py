@@ -24,9 +24,11 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.app.utils.series import weighted_sum
-from backend.run.engine.results.full_outputs import build_full_outputs
+from backend.app.hook_registry.table import use
 from .phase_shift import optimised_phase_shifters
+
+weighted_sum = use("utils.weighted_sum")
+build_full_outputs = use("results_engine.build_full_outputs")
 
 # Empty optimise-only result fields, kept so the stored payload is the same
 # shape the frontend expects for any run (the charts simply render empty).

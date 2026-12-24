@@ -18,9 +18,11 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.app.utils.series import weighted_sum
+from backend.app.hook_registry.table import use
 
 from .fleet import CARRIER, PREFIX
+
+weighted_sum = use("utils.weighted_sum")
 
 _EPS = 1e-9
 

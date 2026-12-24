@@ -18,8 +18,10 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
-from backend.run.engine.results.full_outputs import build_full_outputs
+from backend.app.hook_registry.table import use
 from .power_flow import EMPTY_OPTIMISE_FIELDS
+
+build_full_outputs = use("results_engine.build_full_outputs")
 
 
 def _branch_s_nom(network: pypsa.Network, comp: str, name: str) -> float:
@@ -53,7 +55,8 @@ def run_contingency(
     requested = config.get("snapshot")
     outage_subset = None
     if config.get("branchOutages"):
-        from backend.run.engine.optimise_options import parse_branch_outages, refuse_unknown_branches
+        parse_branch_outages = use("engine.parse_branch_outages")
+        refuse_unknown_branches = use("engine.refuse_unknown_branches")
 
         outage_subset = parse_branch_outages(config["branchOutages"])
         refuse_unknown_branches(outage_subset or (), set(network.passive_branches().index))

@@ -99,9 +99,10 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app.utils import currency as run_currency
-from backend.app.project_settings import limits
-from backend.analysis.reliability.outage_mc import _snapshot_label
+from backend.app.hook_registry.table import use
+run_currency = use("utils.currency")
+limits = use("project_settings.limits")
+_snapshot_label = use("reliability._snapshot_label")
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -282,7 +283,8 @@ def _branch_congestion_rent(network: pypsa.Network) -> tuple[dict[tuple[str, str
     Returns:
         ``({(component, name): rent over the horizon}, per-snapshot total rent over every branch (currency/h))``.
     """
-    from backend.run.engine.results.stat_metrics import asset_statistic, combine_periods
+    asset_statistic = use("results_engine.asset_statistic")
+    combine_periods = use("results_engine.combine_periods")
 
     present = [c for c in ("Line", "Link") if len(network.components[c].static)]
     if not present:

@@ -14,7 +14,9 @@ from typing import Annotated, Any, Literal, Union
 
 from pydantic import BaseModel, Field, model_validator
 
-from backend.app.utils import currency as run_currency
+from backend.app.hook_registry.table import use
+
+run_currency = use("utils.currency")
 
 
 def _new_id() -> str:

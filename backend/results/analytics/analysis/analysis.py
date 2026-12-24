@@ -6,10 +6,12 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from backend.app.retirement.age import row_exists_in
-from backend.app.utils.coerce import is_on
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
 from ..assets.details import carrier_color, number_value, Row, Series, string_value
+
+row_exists_in = use("retirement_app.row_exists_in")
+is_on = use("utils.is_on")
+is_shedding = use("utils.is_shedding")
 
 ANALYSIS_TOPICS = (
     "load-analysis", "carrier-performance", "transition-risk", "duration-curve", "setpoint-duals", "totals",

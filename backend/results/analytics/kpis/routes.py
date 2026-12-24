@@ -5,12 +5,14 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from backend.app.utils import currency as run_currency
-from backend.results.history import run_store
+from backend.app.hook_registry.table import use
 from ..assets import details as rd
 from ..assets.time_window import rows_with_hours
 from ..stored_run import stored_run
 from . import kpis as kpi_strip
+
+run_currency = use("utils.currency")
+run_store = use("history.run_store")
 
 router = APIRouter(tags=["results-derived"])
 

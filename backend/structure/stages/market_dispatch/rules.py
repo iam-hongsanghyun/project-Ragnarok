@@ -23,12 +23,17 @@ import pandas as pd
 import xarray as xr
 from fastapi import HTTPException
 
-from backend.app.selectors.generators import group_members, model_frames
-from backend.app.exchange import ExchangeError, Row, is_blank
-from backend.app.exchange.lookups import listed_numbers
+from backend.app.hook_registry.table import use as from_table
+from backend.app.exchange import Row
 
 from .settings import date_of, number
 from .supply import Supply
+
+group_members = from_table("selectors.group_members")
+model_frames = from_table("selectors.model_frames")
+ExchangeError = from_table("exchange.ExchangeError")
+is_blank = from_table("exchange.is_blank")
+listed_numbers = from_table("exchange.listed_numbers")
 
 SHEET = "RAGNAROK_SimMustRun"
 KINDS = ("min_units", "min_mw", "max_mw", "max_share")

@@ -24,9 +24,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 
+from backend.app.hook_registry.table import use
 from . import derive as model_derive
-from backend.app.session import model_store
-from backend.app.project_settings import dates
+model_store = use("session.model_store")
+dates = use("project_settings.dates")
 
 router = APIRouter(prefix="/api/session/master", tags=["master"])
 
@@ -55,7 +56,7 @@ async def import_master(file: UploadFile, session_id: str = Query("default", ali
     The working model is NOT touched — importing a master only fills the slot
     the derive step reads from. Replaces any previous master.
     """
-    from backend.model.files.project_file import workbook as project_workbook
+    project_workbook = use("project_file.workbook")
 
     raw = await file.read()
     filename = file.filename or "master.xlsx"

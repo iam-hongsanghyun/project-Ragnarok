@@ -12,16 +12,18 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.exchange import ExchangeError, Row, is_blank
-from backend.app.exchange.market_names import (
-    NO,
-    RESERVE,
-    SHEET,
-    YES,
-    choices,
-    entry,
-    limits,
-)
+from backend.app.exchange import Row
+from backend.app.hook_registry.table import use
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+NO = use("exchange.NO")
+RESERVE = use("exchange.RESERVE")
+SHEET = use("exchange.SHEET")
+YES = use("exchange.YES")
+choices = use("exchange.choices")
+entry = use("exchange.entry")
+limits = use("exchange.limits")
 
 
 @dataclass(frozen=True)
@@ -111,14 +113,14 @@ def in_force(rows: list[Row], day: pd.Timestamp) -> dict[str, tuple[Any, str]]:
 
 def reserve_items() -> set[str]:
     """The settings of the reserves module that ``reserve.<item>`` can name."""
-    from backend.market.reserves import products
+    products = use("reserves.products")
 
     return {*products.FIELDS, "minStableLoad"}
 
 
 def _reserve(stated: dict[str, tuple[Any, str]]) -> dict[str, Any]:
     """``reserve.<setting>`` and ``reserve.<product>.<setting>`` as the reserves module reads them."""
-    from backend.market.reserves import reserves
+    reserves = use("reserves.reserves")
 
     known = reserve_items()
     first: dict[str, Any] = {}

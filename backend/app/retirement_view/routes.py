@@ -6,12 +6,16 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import Field
 
-from backend.app.project_settings import run_settings
-from backend.app.retirement.config import OPTION_KEY, parse
-from backend.app.session import model_store
-from backend.app.session.loaded import SessionBody, loaded_model
+from backend.app.hook_registry.table import use
+from backend.app.session.loaded import SessionBody
 
 from . import listing
+
+run_settings = use("project_settings.run_settings")
+OPTION_KEY = use("retirement_app.OPTION_KEY")
+parse = use("retirement_app.parse")
+model_store = use("session.model_store")
+loaded_model = use("session.loaded_model")
 
 router = APIRouter(prefix="/api/retirement", tags=["retirement"])
 

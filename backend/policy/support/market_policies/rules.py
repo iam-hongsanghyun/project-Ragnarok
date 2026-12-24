@@ -5,10 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import name_of
+from backend.app.hook_registry.table import use
+from backend.app.exchange import ExchangeError, Row, Tables
 from .. import policy_instruments as listed
-from backend.app.exchange.market_names import NO, YES
 from ..policy_bids import bid_for, unit_asked, with_bids
 from ..policy_rules import (
     ALLOCATIONS,
@@ -24,9 +23,15 @@ from ..policy_rules import (
     WHOLE,
     rules_of,
 )
-from backend.app.exchange.sheet_plan import SheetPlan, only
+from backend.app.exchange.sheet_plan import SheetPlan
 from ..policy_choice import problems
 from ..policy_choice.outlay import COSTED
+
+is_blank = use("exchange.is_blank")
+name_of = use("exchange.name_of")
+NO = use("exchange.NO")
+YES = use("exchange.YES")
+only = use("exchange.only")
 
 #: The sheets that belong to a set besides its instruments.
 SHEETS = (RULES, PAIRS, LIMITS)

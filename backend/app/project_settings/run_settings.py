@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
-from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
+
+mh = use("hook_registry.module_hooks")
 
 
 class RunSettings(Protocol):

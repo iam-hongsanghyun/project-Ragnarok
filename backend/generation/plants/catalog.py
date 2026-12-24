@@ -9,9 +9,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from backend.app.composites.fields import SIZING, bound, common_fields, field, num, opt
-from backend.app.composites.registry import Ctx, merge_spec
-from backend.app.composites.types import PlantError, PlantType, Spec
+from backend.app.composites.registry import Ctx
+from backend.app.composites.types import Spec
+from backend.app.hook_registry.table import use
 
 from . import configurations, hydro, results
 from .thermal import (
@@ -21,6 +21,16 @@ from .thermal import (
     build_cofiring_simple,
     build_gas_turbine,
 )
+
+SIZING = use("composites.SIZING")
+bound = use("composites.bound")
+common_fields = use("composites.common_fields")
+field = use("composites.field")
+num = use("composites.num")
+opt = use("composites.opt")
+merge_spec = use("composites.merge_spec")
+PlantError = use("composites.types_PlantError")
+PlantType = use("composites.PlantType")
 
 _GAS_PORT = [
     field("gasBus", "Gas bus (fuel in)", "bus", None, port="gas", blank="existing gas bus, else create one with a supplier",

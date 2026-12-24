@@ -7,9 +7,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
-limits = use("project_settings.limits")
 from backend.app.hook_registry import module_hooks as mh
-paths = use("chain.paths")
 
 from . import (
     SHEET_PRICE_SCENARIOS,
@@ -29,6 +27,9 @@ from . import (
 )
 from . import contract_solve, contracts, inputs
 from .plan import PLAN_ATTR
+
+limits = use("project_settings.limits")
+paths = use("chain.paths")
 
 MODULE = "fuel-costs"
 PLANS_ATTR = "_ragnarok_fuel_plans"          # stochastic: {scenario: FuelPlan}

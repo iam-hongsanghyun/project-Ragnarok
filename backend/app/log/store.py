@@ -10,12 +10,14 @@ from typing import Any, TypeVar
 
 from fastapi import HTTPException
 
-from backend.app.events import actor_context
-from backend.app.journal import journal
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
 
 from . import kinds, parts
 from .book import SHEETS, Book
+
+actor_context = use("events.actor_context")
+journal = use("journal.journal")
+model_store = use("session.model_store")
 
 T = TypeVar("T")
 U = TypeVar("U")

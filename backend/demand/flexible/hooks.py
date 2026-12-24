@@ -7,10 +7,9 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
-from backend.market.reserves.products import STATE_PROVIDERS
 from backend.run.engine import day_ahead
-from backend.structure.stages.chain import paths
 
 from . import flex, flex_alone, flex_forecast, flex_network, flex_reserve, flex_rest, flex_windows
 from .rows import elastic_kwargs, network_has_elastic, network_has_shift, shift_kwargs
@@ -20,6 +19,9 @@ from .shift import (
     build_demand_response,
     build_price_elastic,
 )
+
+STATE_PROVIDERS = use("reserves.STATE_PROVIDERS")
+paths = use("chain.paths")
 
 MODULE = "demand-response"
 STATE_MOVES = "flexDemandMoves"

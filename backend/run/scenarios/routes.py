@@ -27,9 +27,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from backend.app.project_settings import currency as project_currency
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
 from . import presets as sp
+
+project_currency = use("project_settings.currency")
+model_store = use("session.model_store")
 
 router = APIRouter(prefix="/api/scenarios", tags=["scenarios"])
 
@@ -155,7 +157,7 @@ def get_scenario(scenario_id: str, session_id: str = Query("default")) -> dict[s
 @router.post("/resolve")
 def resolve(body: ResolveBody) -> dict[str, Any]:
     from .run_settings import settings_options
-    from ..queue.options.reference import validate_options_patch
+    validate_options_patch = use("options.validate_options_patch")
 
     problems = validate_options_patch(body.optionsPatch or {})
     if problems:

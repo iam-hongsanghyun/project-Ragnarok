@@ -52,30 +52,34 @@ from typing import Any
 
 import numpy as np
 
+from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
-from backend.analysis.reliability.adequacy import (
-    StorageFleet,
-    StorageReserve,
-    compute_adequacy,
-    extract_storage_fleet,
-    reservoir_inflow,
-    storage_dispatch,
-)
-from backend.analysis.reliability.elcc import _elcc_for_carrier, smallest_firm_block
-from backend.analysis.reliability.outage_mc import _per_member_metrics
-from backend.app.outages.sampler import sample_outage_masks
-from backend.analysis.reliability.region_cuts import EPS_MW, RegionCuts, Shortfall, Ties
-from backend.app.outages import maintenance_schedule as ms
+from backend.analysis.reliability.adequacy import StorageFleet, StorageReserve
+from backend.analysis.reliability.region_cuts import RegionCuts, Shortfall, Ties
 from backend.structure.stages.chain.paths import Settings
-from backend.run.engine.network import build_components
-from backend.run.engine.network.snapshots import run_times
-from backend.app.utils.electric import electric_buses, electric_share, store_link_pairs
-from backend.app.utils.renewables import is_variable_renewable
-from backend.app.utils.shedding import is_shedding
 
-from backend.app.outages import maintenance, units as outages
 from . import pasa_network, reserve_share
 from .capacities import NOMINAL
+
+compute_adequacy = use("reliability.compute_adequacy")
+extract_storage_fleet = use("reliability.extract_storage_fleet")
+reservoir_inflow = use("reliability.reservoir_inflow")
+storage_dispatch = use("reliability.storage_dispatch")
+_elcc_for_carrier = use("reliability._elcc_for_carrier")
+smallest_firm_block = use("reliability.smallest_firm_block")
+_per_member_metrics = use("reliability._per_member_metrics")
+sample_outage_masks = use("outages_app.sample_outage_masks")
+EPS_MW = use("reliability.EPS_MW")
+ms = use("outages_app.maintenance_schedule")
+build_components = use("network_engine.build_components")
+run_times = use("network_engine.run_times")
+electric_buses = use("utils.electric_buses")
+electric_share = use("utils.electric_share")
+store_link_pairs = use("utils.store_link_pairs")
+is_variable_renewable = use("utils.is_variable_renewable")
+is_shedding = use("utils.is_shedding")
+maintenance = use("outages_app.maintenance")
+outages = use("outages_app.units")
 
 ROW = "chain-firm-capacity"
 _log = logging.getLogger("pypsa_gui.chain")

@@ -14,9 +14,11 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.utils import currency as run_currency
-from backend.app.session.timeseries import snapshot_labels, step_hours_of
-from backend.run.scenarios import run_settings
+from backend.app.hook_registry.table import use
+run_currency = use("utils.currency")
+snapshot_labels = use("session.snapshot_labels")
+step_hours_of = use("session.step_hours_of")
+run_settings = use("scenarios.run_settings")
 
 README_SHEET = "README"
 

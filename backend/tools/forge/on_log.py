@@ -16,14 +16,24 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.log import kinds, store
-from backend.app.log.book import SHEETS, SNAPSHOTS, Book, number, numbers, tidy
-from backend.app.log.parts import component_of, owner_of
-from backend.app.session.timeseries import is_series_sheet_name, series_index_col
+from backend.app.hook_registry.table import use
+from backend.app.log.book import Book
 
 from . import helpers as fh
 from . import resolver as fr
 from .carrier_capacity import scale_carrier_capacity
+
+kinds = use("log_app.kinds")
+store = use("log_app.store")
+SHEETS = use("log_app.SHEETS")
+SNAPSHOTS = use("log_app.SNAPSHOTS")
+number = use("log_app.number")
+numbers = use("log_app.numbers")
+tidy = use("log_app.tidy")
+component_of = use("log_app.component_of")
+owner_of = use("log_app.owner_of")
+is_series_sheet_name = use("session.is_series_sheet_name")
+series_index_col = use("session.series_index_col")
 
 SOURCE = "Forge"
 TARGET, EXTENDABLE, ROUND = "capacity_target", "capacity_extendable", "round"

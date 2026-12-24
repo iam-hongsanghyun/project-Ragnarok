@@ -6,7 +6,11 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.run.engine.network.network_ops import build_plain, counts, to_workbook
+from backend.app.hook_registry.table import use
+
+build_plain = use("network_engine.build_plain")
+counts = use("network_engine.counts")
+to_workbook = use("network_engine.to_workbook")
 
 
 def slice_model(

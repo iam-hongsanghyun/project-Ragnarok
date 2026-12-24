@@ -26,8 +26,9 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
-from backend.app.utils import currency as run_currency
-from ..history import run_store
+from backend.app.hook_registry.table import use
+run_currency = use("utils.currency")
+run_store = use("history.run_store")
 
 
 # ---------------------------------------------------------------------------

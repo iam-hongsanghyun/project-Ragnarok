@@ -7,14 +7,9 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.discounting import discount_factors, present_value
+from backend.app.hook_registry.table import use
 
-from backend.app.exchange import ExchangeError, Row, Tables
-from backend.app.exchange.lookups import rows_of
-from backend.policy.carbon.carbon import BLOCK
-from backend.policy.support.policy_instruments import acting, blocks, entries
-from backend.policy.support.policy_reach import Reach
-from backend.policy.support.policy_rules import CHOSEN, MATCHED
+from backend.app.exchange import Row, Tables
 from .cashflow import (
     Array,
     CashFlow,
@@ -55,6 +50,18 @@ from .inputs import (
 from .outlook import Expected, History, look
 from .payers import who_pays
 from .risk import LoanTermsError, Settled, settle
+
+discount_factors = use("discounting.discount_factors")
+present_value = use("discounting.present_value")
+ExchangeError = use("exchange.ExchangeError")
+rows_of = use("exchange.rows_of")
+BLOCK = use("carbon.BLOCK")
+acting = use("support.acting")
+blocks = use("support.blocks")
+entries = use("support.entries")
+Reach = use("support.Reach")
+CHOSEN = use("support.CHOSEN")
+MATCHED = use("support.MATCHED")
 
 
 @dataclass(frozen=True)

@@ -4,9 +4,11 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 
 from . import queue
+
+mh = use("hook_registry.module_hooks")
 
 
 def _health() -> tuple[str, dict[str, Any], bool]:

@@ -32,13 +32,16 @@ from typing import Any
 import pandas as pd
 from pypsa.constants import PYPSA_DATA_DIR
 
-from backend.app.selectors.rows import matching_names
-from backend.app.utils.electric import electric_buses, electric_share
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
 
 from . import closings, parts, rule
 from .config import COMPONENTS, FLAG_COLUMN, OPTION_KEY, Config, parse
 from .fixed_cost import FOM_COLUMN, cost_column, number, one_length, per_year, run_years
+
+matching_names = use("selectors.matching_names")
+electric_buses = use("utils.electric_buses")
+electric_share = use("utils.electric_share")
+is_shedding = use("utils.is_shedding")
 
 META_KEY = "ragnarok_retirement"
 PERIOD_NOTE = "The capacity kept is the least-cost choice for the modelled period. It is not a year of closure."
@@ -267,7 +270,7 @@ def report_age(n: Any, model: dict[str, Any]) -> dict[str, Any] | None:
 
 def refuse_modes(options: dict[str, Any]) -> list[str]:
     """Run modes that cannot choose what retires, by their names on the screen."""
-    from backend.app.hook_registry.module_hooks import STUDIES_WITHOUT_RUN_LIMITS
+    STUDIES_WITHOUT_RUN_LIMITS = use("hook_registry.STUDIES_WITHOUT_RUN_LIMITS")
 
     modes = {
         "pathwayConfig": "investment periods (a unit has one size for all periods, so a year of retirement cannot come out)", **STUDIES_WITHOUT_RUN_LIMITS,

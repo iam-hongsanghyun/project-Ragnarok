@@ -17,10 +17,14 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from ..sampling import SamplingConfig, average_window_frames, sample_block_indices
+from backend.app.hook_registry.table import use
+from ..sampling import SamplingConfig
 from ..pathway import PathwayConfig
-from backend.app.utils.coerce import number
 from .snapshots import WEIGHTING_COLUMNS, _normalize_dynamic_snapshot_index_names
+
+average_window_frames = use("engine.average_window_frames")
+sample_block_indices = use("engine.sample_block_indices")
+number = use("utils.number")
 
 
 def rescale_weightings(

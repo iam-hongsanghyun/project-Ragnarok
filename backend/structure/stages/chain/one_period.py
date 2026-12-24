@@ -5,11 +5,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from backend.run.engine.engines import get_backend
-from backend.results.history import run_store
-from backend.run.queue.progress import parallel_parts, solve_progress
+from backend.app.hook_registry.table import use
 from backend.structure.stages.chain import runner
-from backend.run.queue.worker import log_to_terminal
+
+get_backend = use("engines.get_backend")
+run_store = use("history.run_store")
+parallel_parts = use("progress.parallel_parts")
+solve_progress = use("progress.solve_progress")
+log_to_terminal = use("queue.log_to_terminal")
 
 
 def solve(request: dict[str, Any]) -> Any:

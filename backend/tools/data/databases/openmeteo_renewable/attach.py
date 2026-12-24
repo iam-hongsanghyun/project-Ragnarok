@@ -14,9 +14,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from backend.app.hook_registry.table import use
 from . import _shift_label
-from backend.app.upstream.weather_cache import snap
-from backend.app.upstream.conversion import solar_cf, wind_cf
+snap = use("upstream.snap")
+solar_cf = use("upstream.solar_cf")
+wind_cf = use("upstream.wind_cf")
 
 # Carrier-name hints when the user doesn't pass explicit carrier sets.
 _SOLAR_HINTS = ("solar", "pv")

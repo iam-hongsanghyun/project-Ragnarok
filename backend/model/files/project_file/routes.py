@@ -15,14 +15,16 @@ from __future__ import annotations
 import logging
 import tempfile
 from pathlib import Path
-from backend.paths import REPO_ROOT
+from backend.app.hook_registry.table import use
 from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from backend.app.session import model_store, sqlite_store
+REPO_ROOT = use("paths.REPO_ROOT")
+model_store = use("session.model_store")
+sqlite_store = use("session.sqlite_store")
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +69,7 @@ async def upload(file: UploadFile = File(...), session_id: str = Query("default"
     if not model_store.USE_SQLITE:
         raise HTTPException(status_code=409, detail="Project files need the SQLite store (RAGNAROK_STORE=sqlite).")
     data = await file.read()
-    from backend.app.journal import journal
+    journal = use("journal.journal")
 
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "upload.db"

@@ -8,11 +8,15 @@ to 0; ``outside`` stands for whoever is not in the model.
 
 from __future__ import annotations
 
-from backend.app.exchange import ExchangeError, Row, Tables
-from backend.app.exchange.lookups import runs_in, step_year
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from . import daily, refunds, supply_tariff, yearly
 from .book import Book, accounts_after
 from .year_sums import MONEY, money_after, wanted
+
+ExchangeError = use("exchange.ExchangeError")
+runs_in = use("exchange.runs_in")
+step_year = use("exchange.step_year")
 
 
 def run(tables: Tables, step: Row) -> Tables:

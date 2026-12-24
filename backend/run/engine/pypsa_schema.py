@@ -6,7 +6,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from backend.paths import BACKEND_DIR
+from backend.app.hook_registry.table import use
+
+BACKEND_DIR = use("paths.BACKEND_DIR")
 
 #: Hourly results that are not PyPSA attributes: a module's variable ``<Component>-<attr>``, which PyPSA writes to
 #: ``n.<list_name>_t.<attr>``. ``r``: operating reserve held (MW), ``r2``, ``r3``, ... the same for further reserve products,
@@ -49,7 +51,7 @@ def load_pypsa_schema() -> dict[str, Any]:
     backend boots. Cached for the life of the process; call
     ``reset_cache()`` (or restart) to refresh.
     """
-    from backend.run.engine.pypsa_schema_builder import build_pypsa_schema
+    build_pypsa_schema = use("engine.build_pypsa_schema")
 
     return build_pypsa_schema()
 

@@ -5,9 +5,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.exchange import Row, Tables, is_blank
-from backend.app.exchange import market_names as names
-from backend.structure.stages.market_dispatch.settings import reserve_items
+from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
+is_blank = use("exchange.is_blank")
+names = use("exchange.market_names")
+reserve_items = use("market_dispatch.reserve_items")
 
 #: The sheet of the actors, which the market names an actor of and the rules of companies are stated for.
 ACTORS = "RAGNAROK_SimActors"

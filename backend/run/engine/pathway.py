@@ -3,7 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from backend.app.utils.coerce import number
+from backend.app.hook_registry.table import use
+
+number = use("utils.number")
 
 
 @dataclass

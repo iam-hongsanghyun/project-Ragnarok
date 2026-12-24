@@ -6,12 +6,14 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.policy.carbon.emissions import limits as emission_limits
-from backend.run.engine.emission_charges import pollutants
-from backend.market.fuel import contracts
-from backend.app.composites.registry_rows import registry_plants
+from backend.app.hook_registry.table import use
 from backend.structure.stages.chain import paths, water_cuts
-from backend.run.engine.network.snapshots import parse_snapshot_labels
+
+emission_limits = use("emissions.limits")
+pollutants = use("emission_charges.pollutants")
+contracts = use("fuel.contracts")
+registry_plants = use("composites.registry_plants")
+parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 
 KINDS = (paths.LIMIT, paths.STORAGE)
 DEFAULT = "default"  # method / band value that clears the plan's own one

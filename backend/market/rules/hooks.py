@@ -8,13 +8,14 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
-from backend.app.hook_registry.core_modes import refuse_with_core_modes
-from backend.run.engine import day_ahead_config
+refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
+day_ahead_config = use("engine.day_ahead_config")
 
-from backend.analysis.bidding import hooks as hooks_bidding  # noqa: F401  (they register themselves; goes when each has a folder of its own)
-from backend.analysis.contracts import hooks as hooks_contracts  # noqa: F401  (they register themselves; goes when each has a folder of its own)
-from backend.analysis.prices import hooks as hooks_prices  # noqa: F401  (they register themselves; goes when each has a folder of its own)
+hooks_bidding = use("bidding.hooks")  # (they register themselves; goes when each has a folder of its own)
+hooks_contracts = use("contracts_analysis.hooks")  # (they register themselves; goes when each has a folder of its own)
+hooks_prices = use("prices.hooks")  # (they register themselves; goes when each has a folder of its own)
 
 MODULE = "market-studies"
 
@@ -29,8 +30,9 @@ def _guard_day_ahead(ctx: mh.RunContext) -> None:
 
 def _guard_auction(ctx: mh.RunContext) -> None:
     """The auction engine: wrong settings or rows, and what it does not combine with, stop the run before anything is built."""
-    from backend.market.reserves import products, regions
-    from backend.market.reserves.reserves import validate_reserve_config
+    products = use("reserves.products")
+    regions = use("reserves.regions")
+    validate_reserve_config = use("reserves.validate_reserve_config")
 
     from . import auction_inputs
     from .auction import AuctionSettings

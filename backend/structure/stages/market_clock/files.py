@@ -20,9 +20,10 @@ from typing import Any, ClassVar
 
 import numpy as np
 
-from backend.paths import REPO_ROOT
+from backend.app.hook_registry.table import use
+REPO_ROOT = use("paths.REPO_ROOT")
 
-from backend.app.project_settings.data_root import data_root
+data_root = use("project_settings.data_root")
 
 _ID = re.compile(r"^[0-9A-Za-z_-]+$")
 #: How long a process may take to close its files after it wrote the last status (s).

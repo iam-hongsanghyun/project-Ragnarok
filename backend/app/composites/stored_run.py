@@ -7,9 +7,11 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.hook_registry import module_hooks as mh
-from backend.app.retirement.age import row_exists_in
-from backend.app.utils.series import filter_series_by_period
+from backend.app.hook_registry.table import use
+
+mh = use("hook_registry.module_hooks")
+row_exists_in = use("retirement_app.row_exists_in")
+filter_series_by_period = use("utils.filter_series_by_period")
 
 HOURS_PER_YEAR = 8760.0
 
@@ -90,7 +92,7 @@ class StoredRun:
         if self._network is None:
             from fastapi import HTTPException
 
-            from backend.run.engine.network import build_stored_network
+            build_stored_network = use("network_engine.build_stored_network")
             try:
                 self._network, _ = build_stored_network(self.model, self.scenario, self.options)
             except HTTPException as exc:

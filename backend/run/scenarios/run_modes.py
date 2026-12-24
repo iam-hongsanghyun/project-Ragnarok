@@ -14,6 +14,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.app.hook_registry.table import use
 from backend.run.scenarios import presets
 
 #: Settings that are a whole run-mode block, named as in a run's options.
@@ -51,7 +52,7 @@ def _is_type(value: Any, kind: str) -> bool:
 def _check_fields(key: str, block: dict[str, Any], *, unknown_too: bool = True, path: str = "") -> None:
     """Every field is one of the run-options reference and has its type (``null`` = not set). Without ``unknown_too`` a
     field the reference does not know is passed over, as the run does (an older project may hold one)."""
-    from backend.run.queue.options import reference
+    reference = use("options.reference")
 
     prefix = f"{path or f'options.{key}'}."
     fields = {e.path[len(prefix):]: e for e in reference.all_entries() if e.path.startswith(prefix)}
@@ -96,7 +97,7 @@ def coerce_rows(key: str, value: Any) -> list[dict[str, Any]]:
 
     A constraint is on unless it says ``enabled: false``, and gets the id, label and unit the screen shows it by.
     """
-    from backend.run.queue.options import reference
+    reference = use("options.reference")
 
     if isinstance(value, str):
         try:
@@ -162,8 +163,9 @@ def _check_pathway(block: dict[str, Any], model: dict[str, Any] | None) -> None:
     """Put the periods on the model's snapshots as the run does; PyPSA states what does not fit."""
     import pypsa
 
-    from backend.run.engine.network.snapshots import _apply_pathway_config, _snapshots_index
-    from backend.run.engine.pathway import parse_pathway_config
+    _apply_pathway_config = use("network_engine._apply_pathway_config")
+    _snapshots_index = use("network_engine._snapshots_index")
+    parse_pathway_config = use("engine.parse_pathway_config")
 
     pathway = parse_pathway_config(block)
     snapshots = _snapshots_index(model or {}, pathway)
@@ -180,7 +182,7 @@ def _check_pathway(block: dict[str, Any], model: dict[str, Any] | None) -> None:
 
 def _check_stochastic(block: dict[str, Any]) -> None:
     """Refuse what the run's parser would leave out without a word."""
-    from backend.run.engine.stochastic_config import parse_stochastic_config
+    parse_stochastic_config = use("engine.parse_stochastic_config")
 
     parsed = parse_stochastic_config(block)
     stated = block.get("scenarios") or []
@@ -195,11 +197,9 @@ def _check_stochastic(block: dict[str, Any]) -> None:
 
 def _check_branches(outages: Any, model: dict[str, Any]) -> None:
     """Every named outage is a line or transformer the network of ``model`` will have."""
-    from backend.run.engine.network import _has_name
-    from backend.run.engine.optimise_options import (
-        parse_branch_outages,
-        refuse_unknown_branches,
-    )
+    _has_name = use("network_engine._has_name")
+    parse_branch_outages = use("engine.parse_branch_outages")
+    refuse_unknown_branches = use("engine.refuse_unknown_branches")
 
     known = {(cls, str(r["name"])) for cls, sheet in (("Line", "lines"), ("Transformer", "transformers"))
              for r in model.get(sheet) or [] if _has_name(r)}
@@ -215,9 +215,9 @@ def _check_types(options: dict[str, Any]) -> None:
 
 def _model_errors(scenario: dict[str, Any], options: dict[str, Any], model: dict[str, Any]) -> list[str]:
     """The errors of the check every run must pass (``/api/validate``)."""
-    from backend.app.session.payloads import RunPayload
-    from backend.run.queue.options import guards
-    from backend.run.engine.network import validate_model
+    RunPayload = use("session.RunPayload")
+    guards = use("options.guards")
+    validate_model = use("network_engine.validate_model")
 
     # consistencyCheck would build the network: not for a settings check.
     payload = RunPayload(model=model, scenario=scenario, options={k: v for k, v in options.items() if k != "consistencyCheck"})
@@ -233,16 +233,14 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
         model: the session's model (:func:`session_model`), or None when it is not at hand; the checks that read it are
             then left to the run.
     """
-    from backend.app.hook_registry import module_hooks
-    from backend.market.reserves.hooks import refuse_reserve
-    from backend.run.queue.options import guards
-    from backend.run.engine.network.piecewise import refuse_stochastic_piecewise
-    from backend.run.engine.optimise_options import parse_optimise_options
-    from backend.run.engine.run_modes import (
-        mode_conflicts,
-        read_run_modes,
-        refuse_stochastic_constraints,
-    )
+    module_hooks = use("hook_registry.module_hooks")
+    refuse_reserve = use("reserves.refuse_reserve")
+    guards = use("options.guards")
+    refuse_stochastic_piecewise = use("network_engine.refuse_stochastic_piecewise")
+    parse_optimise_options = use("engine.parse_optimise_options")
+    mode_conflicts = use("engine.mode_conflicts")
+    read_run_modes = use("engine.read_run_modes")
+    refuse_stochastic_constraints = use("engine.refuse_stochastic_constraints")
 
     found: list[str] = []
 
@@ -297,7 +295,7 @@ def problems(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
     A reason belongs to a mode when it goes away with that mode switched off, so faults of the model itself are not
     listed here (``/api/validate`` has them) and a clash of two modes is listed at both.
     """
-    from backend.run.engine.engines import engine_problem
+    engine_problem = use("engines.engine_problem")
 
     engine = engine_problem(options)
     out: list[dict[str, str]] = [{"setting": "backend", "reason": engine}] if engine else []
@@ -337,7 +335,7 @@ def check(written: dict[str, dict[str, Any]], scenario: dict[str, Any], options:
 
 def session_problems(session_id: str) -> list[dict[str, str]]:
     """:func:`problems` of the project in a session, as it is stored (empty without a project)."""
-    from backend.app.session import model_store
+    model_store = use("session.model_store")
     from backend.run.scenarios import run_settings
 
     scenario, options = run_settings.payload_defaults(model_store.get_app_state(session_id))
@@ -346,8 +344,8 @@ def session_problems(session_id: str) -> list[dict[str, str]]:
 
 def session_model(session_id: str) -> dict[str, Any]:
     """What the checks read of the session's model: its static sheets and the modules' own series sheets."""
-    from backend.app.session import model_store
-    from backend.app.session.timeseries import MODULE_SERIES_SHEETS
+    model_store = use("session.model_store")
+    MODULE_SERIES_SHEETS = use("session.MODULE_SERIES_SHEETS")
 
     model = dict(model_store.load_full_model(session_id, static_only=True) or {})
     for entry in (model_store.get_meta(session_id) or {}).get("sheets") or []:

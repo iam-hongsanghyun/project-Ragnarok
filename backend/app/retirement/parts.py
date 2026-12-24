@@ -9,7 +9,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from backend.app.hook_registry import module_hooks
+from backend.app.hook_registry.table import use
+
+module_hooks = use("hook_registry.module_hooks")
 
 
 @dataclass(frozen=True)

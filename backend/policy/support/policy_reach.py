@@ -25,11 +25,21 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import cached_property
 
-from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import PLANT_SHEETS, deciding, name_of, names_in, number, types
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from .policy_bids import Paid, paid_of
 from .policy_instruments import SHEET, acting, blocks, cell, entries
 from .policy_rules import MANDATORY, PolicyRules, awards, rules_of
+
+OUTSIDE = use("exchange.OUTSIDE")
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+PLANT_SHEETS = use("exchange.PLANT_SHEETS")
+deciding = use("exchange.deciding")
+name_of = use("exchange.name_of")
+names_in = use("exchange.names_in")
+number = use("exchange.number")
+types = use("exchange.types")
 
 #: From narrow to wide: what ``applies_to`` of a row can name.
 PLACES = ("plant", "project", "actor", "type", "carrier", "all")

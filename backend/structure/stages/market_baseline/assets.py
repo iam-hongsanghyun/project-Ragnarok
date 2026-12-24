@@ -4,15 +4,26 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from backend.app.exchange import ExchangeError, Row, Tables, check, is_blank
-from backend.app.exchange.lookups import Cells, rows_of
-from backend.app.retirement.age import closed_in
-from backend.market.companies.build_limits.building import counts, mw_left, start_building, used_in
-from backend.market.companies.build_limits.lines import is_expansion
-from backend.market.companies.project_finance.assets import ASSETS, finish_lines
-from backend.market.companies.project_finance.debt import is_held
-from backend.market.companies.project_finance.inputs import PROJECTS, in_years
-from backend.market.companies.build_limits.total_limits import yearly_rows
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
+from backend.app.exchange.lookups import Cells
+
+ExchangeError = use("exchange.ExchangeError")
+check = use("exchange.check")
+is_blank = use("exchange.is_blank")
+rows_of = use("exchange.rows_of")
+closed_in = use("retirement_app.closed_in")
+counts = use("build_limits.counts")
+mw_left = use("build_limits.mw_left")
+start_building = use("build_limits.start_building")
+used_in = use("build_limits.used_in")
+is_expansion = use("build_limits.is_expansion")
+ASSETS = use("project_finance.ASSETS")
+finish_lines = use("project_finance.finish_lines")
+is_held = use("project_finance.is_held")
+PROJECTS = use("project_finance.PROJECTS")
+in_years = use("project_finance.in_years")
+yearly_rows = use("build_limits.yearly_rows")
 
 #: Component sheets whose rows are plants, with the column of their size.
 PLANTS = {"generators": "p_nom", "storage_units": "p_nom", "links": "p_nom"}

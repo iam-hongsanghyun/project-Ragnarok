@@ -6,11 +6,13 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.app.log import store
-from backend.app.log.book import SHEETS
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
 
 from . import on_log
+
+store = use("log_app.store")
+SHEETS = use("log_app.SHEETS")
+model_store = use("session.model_store")
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 

@@ -10,10 +10,12 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.app.hook_registry.table import use
 from backend.app.exchange import Tables
-from ..rules import market_edit
 from . import rules_edit, rules_view
-from ..rules.market_routes import project_sheets
+
+market_edit = use("rules.market_edit")
+project_sheets = use("rules.project_sheets")
 
 router = APIRouter(prefix="/api/market/rules", tags=["market"])
 

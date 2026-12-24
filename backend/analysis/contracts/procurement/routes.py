@@ -18,8 +18,10 @@ import numpy as np
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.project_settings import currency as project_currency
+from backend.app.hook_registry.table import use
 from . import generate_scenarios, optimize_portfolio
+
+project_currency = use("project_settings.currency")
 
 router = APIRouter(prefix="/api/procurement", tags=["procurement"])
 

@@ -13,7 +13,9 @@ import math
 from statistics import median
 from typing import Any
 
-from backend.results.history import run_store
+from backend.app.hook_registry.table import use
+
+run_store = use("history.run_store")
 
 logger = logging.getLogger("pypsa_gui.progress")
 

@@ -12,8 +12,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import is_named, number, types
+from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+is_named = use("exchange.is_named")
+number = use("exchange.number")
+types = use("exchange.types")
 
 RULES, GROUPS = "RAGNAROK_SimTariffRules", "RAGNAROK_SimTariffGroups"
 PRICES, YEARS = "state_tariff_prices", "state_tariff_years"

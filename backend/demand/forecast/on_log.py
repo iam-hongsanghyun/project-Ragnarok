@@ -16,12 +16,18 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.log import kinds, store
-from backend.app.log.book import Book, Entry, Row, number, tidy
-from backend.app.session import model_store, timeseries
+from backend.app.hook_registry.table import use
+from backend.app.log.book import Book, Entry, Row
 
-from ..flexible import flex
 from . import drivers, growth
+
+kinds = use("log_app.kinds")
+store = use("log_app.store")
+number = use("log_app.number")
+tidy = use("log_app.tidy")
+model_store = use("session.model_store")
+timeseries = use("session.timeseries")
+flex = use("flexible.flex")
 
 FUNCTION, KIND, SOURCE = "demand", "forecast", "Demand forecast"
 DRIVERS = "drivers"

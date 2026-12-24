@@ -30,8 +30,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.app.project_settings.data_root import data_root
+from backend.app.hook_registry.table import use
 from . import catalogue
+
+data_root = use("project_settings.data_root")
 
 SCHEMA_VERSION = 1
 MANIFEST_NAME = "manifest.json"

@@ -10,9 +10,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.app.session import model_store
-from backend.app.session.rule_rows import merge_rows
+from backend.app.hook_registry.table import use
 from . import auction_inputs as sheets
+
+model_store = use("session.model_store")
+merge_rows = use("session.merge_rows")
 
 router = APIRouter(tags=["market-studies"])
 

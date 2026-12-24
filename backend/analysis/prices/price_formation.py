@@ -21,8 +21,10 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.run.engine import emission_charges
-from backend.run.engine.results.dispatch import electricity_bus_scope, system_price_series
+from backend.app.hook_registry.table import use
+emission_charges = use("emission_charges.package")
+electricity_bus_scope = use("results_engine.electricity_bus_scope")
+system_price_series = use("results_engine.system_price_series")
 
 _log = logging.getLogger("pypsa.solver")
 

@@ -28,7 +28,9 @@ import pandas as pd
 import xarray as xr
 from linopy import LinearExpression
 
-from backend.run.engine.rolling import share_of
+from backend.app.hook_registry.table import use
+
+share_of = use("engine.share_of")
 
 _EPS = 1e-9
 _T = "flex_call_t"

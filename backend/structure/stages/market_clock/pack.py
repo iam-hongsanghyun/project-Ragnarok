@@ -13,8 +13,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import runs_in
+from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+runs_in = use("exchange.runs_in")
 
 NAME = "mago"
 _NEEDS = "see the two pins in backend/requirements.txt"

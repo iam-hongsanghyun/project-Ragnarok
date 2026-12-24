@@ -15,11 +15,14 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
-from backend.app.exchange import Row, Tables, definitions
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from .calendar import END, OPEN
 from .files import JobFile, RunError, pack, plain, unpack
 from .runner import Done
 from .settings import running
+
+definitions = use("exchange.definitions")
 
 #: Columns that order a result by time, first one that the table has.
 _TIMES = ("snapshot", "time")

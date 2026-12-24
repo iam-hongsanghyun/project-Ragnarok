@@ -31,9 +31,12 @@ from __future__ import annotations
 import re
 from typing import Any, Literal
 
-from backend.app.retirement.age import forgotten, row_exists_in
-from backend.app.session import timeseries
-from backend.app.session.session_store import is_series_sheet
+from backend.app.hook_registry.table import use
+
+forgotten = use("retirement_app.forgotten")
+row_exists_in = use("retirement_app.row_exists_in")
+timeseries = use("session.timeseries")
+is_series_sheet = use("session.is_series_sheet")
 
 # Columns that reference a bus on any component sheet (bus, bus0, bus1, …).
 _BUS_COL = re.compile(r"^bus\d*$")
@@ -56,8 +59,8 @@ DeriveMode = Literal["deactivate", "remove"]
 def active_sheets() -> frozenset[str]:
     """Sheets whose PyPSA schema carries the ``active`` input attribute."""
     try:
-        from backend.run.engine.pypsa_schema import component_sheets as schema_sheets
-        from backend.run.engine.pypsa_schema import input_static_attributes
+        schema_sheets = use("engine.component_sheets")
+        input_static_attributes = use("engine.input_static_attributes")
     except Exception:  # pragma: no cover — schema unavailable outside the app
         return _ACTIVE_SHEETS_FALLBACK
     try:

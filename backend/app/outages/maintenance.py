@@ -25,12 +25,15 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
+from backend.app.hook_registry.table import use
 from backend.app.outages import maintenance_schedule as ms
 from backend.app.outages import parts, pasa
-from backend.app.utils.coerce import is_on
-from backend.app.utils.electric import electric_buses, electric_share
-from backend.app.utils.renewables import is_variable_renewable
-from backend.run.engine.network import build_components
+
+is_on = use("utils.is_on")
+electric_buses = use("utils.electric_buses")
+electric_share = use("utils.electric_share")
+is_variable_renewable = use("utils.is_variable_renewable")
+build_components = use("network_engine.build_components")
 
 RULES_SHEET = "RAGNAROK_MaintenanceRules"
 RULES = ("group", "crew", "gap", "allowed", "excluded")

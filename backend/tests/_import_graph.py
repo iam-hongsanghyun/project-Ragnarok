@@ -9,7 +9,7 @@ import ast
 import re
 from collections import defaultdict
 from collections.abc import Collection, Mapping
-from functools import lru_cache
+from functools import cache, lru_cache
 from pathlib import Path
 from typing import NamedTuple
 
@@ -68,7 +68,7 @@ def module_files(root: Path = REPO_ROOT, layout: Layout = LAYOUT) -> dict[tuple[
     return {_parts(p, root): p for folder in layout.read for p in (root / folder).rglob('*.py')}
 
 
-@lru_cache(maxsize=None)
+@cache
 def _tree(file: Path, _written: int) -> ast.Module:
     return ast.parse(file.read_text(encoding='utf-8'))
 
@@ -124,7 +124,7 @@ def imports(root: Path = REPO_ROOT, layout: Layout = LAYOUT, table: Mapping[str,
         aliases |= {id(n.value): n.target.id for n in nodes if isinstance(n, ast.AnnAssign) and n.value and isinstance(n.target, ast.Name)}
         given: set[int] = set()  # texts that are the argument of an importlib call
 
-        def add(node: ast.AST, target: tuple[str, ...], name: str | None, alias: str, how: str) -> None:
+        def add(node: ast.AST, target: tuple[str, ...], name: str | None, alias: str, how: str, module=module, path=path, runs=runs) -> None:
             found.append(Import(module, path, node.lineno, target, name, alias, how, id(node) not in runs))
 
         for node in nodes:
@@ -146,9 +146,9 @@ def imports(root: Path = REPO_ROOT, layout: Layout = LAYOUT, table: Mapping[str,
                     add(node, (*base, *filter(None, arg.value.lstrip('.').split('.'))), None, aliases.get(id(node), ''), 'importlib')
                 elif not isinstance(arg, ast.JoinedStr) or not _own_or_foreign(arg):
                     unread.add(path)
-            elif isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value in in_table:
-                if place := _split(table.get(node.args[0].value, ''), files):
-                    add(node, *place, aliases.get(id(node), ''), 'table')
+            elif isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value in in_table and (
+                    place := _split(table.get(node.args[0].value, ''), files)):
+                add(node, *place, aliases.get(id(node), ''), 'table')
         for node in nodes:
             if (isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in given and path != _TABLE_FILE
                     and _PLACE.fullmatch(node.value) and (place := _split(node.value, files)) and len(place[0]) > 2):

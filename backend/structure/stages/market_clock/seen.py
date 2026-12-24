@@ -9,23 +9,31 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.demands import MonthlyUse, Shapes, base_demand
-from backend.app.exchange.lookups import (
-    Plants,
-    is_named,
-    market_value,
-    number,
-    project_of,
-    types,
-    window,
-)
-from backend.app.exchange.market_names import NO, YES
-from backend.market.contracts.refund_rules import SHARES, STATE, Worth, at_margin
-from backend.market.contracts.tariff_rules import PRICES, Groups
+from backend.app.hook_registry.table import use as from_table
+from backend.app.exchange import Row, Tables
+from backend.app.exchange.demands import MonthlyUse, Shapes
 from ..market_dispatch.supply import evaluated_costs
-from backend.market.companies.market_ledger.allowances import REASONS as CARBON
-from backend.market.rules.market_view import is_on
+
+ExchangeError = from_table("exchange.ExchangeError")
+is_blank = from_table("exchange.is_blank")
+base_demand = from_table("exchange.base_demand")
+Plants = from_table("exchange.Plants")
+is_named = from_table("exchange.is_named")
+market_value = from_table("exchange.market_value")
+number = from_table("exchange.number")
+project_of = from_table("exchange.project_of")
+types = from_table("exchange.types")
+window = from_table("exchange.window")
+NO = from_table("exchange.NO")
+YES = from_table("exchange.YES")
+SHARES = from_table("contracts_market.SHARES")
+STATE = from_table("contracts_market.STATE")
+Worth = from_table("contracts_market.Worth")
+at_margin = from_table("contracts_market.at_margin")
+PRICES = from_table("contracts_market.PRICES")
+Groups = from_table("contracts_market.Groups")
+CARBON = from_table("market_ledger.REASONS")
+is_on = from_table("rules.is_on")
 
 ALL = "all"
 #: Values everyone may see.

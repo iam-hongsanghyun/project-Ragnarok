@@ -8,10 +8,12 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.run.engine.network import build_components
-from backend.app.session import model_store
-from backend.run.queue.options.reference import RunOption, register_options
-from backend.run.engine import emission_charges
+from backend.app.hook_registry.table import use
+build_components = use("network_engine.build_components")
+model_store = use("session.model_store")
+RunOption = use("options.RunOption")
+register_options = use("options.register_options")
+emission_charges = use("emission_charges.package")
 
 router = APIRouter(tags=["policy-modules"])
 

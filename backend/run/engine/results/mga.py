@@ -21,9 +21,11 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.app.expansion import growth
+from backend.app.hook_registry.table import use
 
-from .. import emission_charges
+growth = use("expansion_app.growth")
+
+emission_charges = use("emission_charges.package")
 
 _log = logging.getLogger("pypsa.solver")
 

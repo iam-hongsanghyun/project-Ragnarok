@@ -19,8 +19,10 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.run.engine import emission_charges
-from backend.run.engine.results.market import freeze_expansion
+from backend.app.hook_registry.table import use
+
+emission_charges = use("emission_charges.package")
+freeze_expansion = use("results_engine.freeze_expansion")
 
 _log = logging.getLogger("pypsa.solver")
 

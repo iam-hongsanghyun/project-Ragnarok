@@ -34,12 +34,14 @@ from typing import Any
 import numpy as np
 from fastapi import HTTPException
 
-from backend.app.outages import samples
+from backend.app.hook_registry.table import use
 from backend.structure.stages.chain.paths import Settings
-from backend.run.engine.network.snapshots import run_times
 
-from backend.app.outages import units as outages
 from .adequacy_loop import System
+
+samples = use("outages_app.samples")
+run_times = use("network_engine.run_times")
+outages = use("outages_app.units")
 
 FIRST, MIDDLE = "first", "middle"
 #: Shortfall below this is rounding (MW).

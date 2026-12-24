@@ -5,8 +5,11 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.run.engine.network.serialize import carry_own_columns
-from backend.run.engine.network.network_ops import build_plain, counts, to_workbook
+from backend.app.hook_registry.table import use
+carry_own_columns = use("network_engine.carry_own_columns")
+build_plain = use("network_engine.build_plain")
+counts = use("network_engine.counts")
+to_workbook = use("network_engine.to_workbook")
 
 
 def merge_models(

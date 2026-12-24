@@ -9,9 +9,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.composites import catalog, fields
-from backend.app.composites.registry import next_plant_id
-from backend.tools.forge.helpers import Model, Row, cell_text
+from backend.app.hook_registry.table import use
+from backend.tools.forge.helpers import Model, Row
+
+catalog = use("composites.catalog")
+fields = use("composites.fields")
+next_plant_id = use("composites.next_plant_id")
+cell_text = use("forge.cell_text")
 
 _POWER_CARRIERS = {"", "ac", "dc", "electricity", "elec", "power"}
 _BUS_PREFIX = {"hydrogen": "H2", "heat": "heat", "gas": "gas"}

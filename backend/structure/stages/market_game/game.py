@@ -8,10 +8,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row
 from ..market_clock import pack
 from .day import Day, rounded
 from .settings import options
+
+ExchangeError = use("exchange.ExchangeError")
 
 #: Tables of the answer that are kept.
 ANSWER = ("starts", "points", "steps", "cycle", "equilibria", "mixed")

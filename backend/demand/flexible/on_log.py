@@ -15,10 +15,14 @@ import math
 from collections.abc import Callable
 from typing import Any
 
-from backend.app.log import kinds, store
-from backend.app.log.book import Book, Entry, number
+from backend.app.hook_registry.table import use
+from backend.app.log.book import Book, Entry
 
 from . import rows
+
+kinds = use("log_app.kinds")
+store = use("log_app.store")
+number = use("log_app.number")
 
 FUNCTION, SOURCE = "demand", "Flexible demand"
 RESPONSE, SIZES = "demand_response", "with_peak"

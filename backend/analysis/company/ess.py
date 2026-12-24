@@ -46,11 +46,14 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.app.discounting import capital_recovery_factor, present_value
-from backend.app.project_settings import limits
+from backend.app.hook_registry.table import use
 from backend.analysis.company.finance import project_irr, rounded_payback
-from backend.app.utils.electric import electricity_buses
-from backend.run.engine.results.market import HOURS_PER_YEAR
+
+capital_recovery_factor = use("discounting.capital_recovery_factor")
+present_value = use("discounting.present_value")
+limits = use("project_settings.limits")
+electricity_buses = use("utils.electricity_buses")
+HOURS_PER_YEAR = use("results_engine.HOURS_PER_YEAR")
 
 _log = logging.getLogger("pypsa.solver")
 

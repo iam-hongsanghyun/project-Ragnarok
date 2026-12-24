@@ -1,8 +1,10 @@
 """Outages and maintenance of wind and solar generators."""
 from __future__ import annotations
 
-from backend.app.outages import parts
-from backend.app.utils.renewables import is_variable_renewable
+from backend.app.hook_registry.table import use
+
+parts = use("outages_app.parts")
+is_variable_renewable = use("utils.is_variable_renewable")
 
 parts.register(parts.Part(
     key="renewables",

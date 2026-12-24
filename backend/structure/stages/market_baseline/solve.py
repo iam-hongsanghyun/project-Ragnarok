@@ -32,21 +32,30 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from backend.app.discounting import discount_factors
-from backend.app.utils.shedding import SUFFIX
+from backend.app.hook_registry.table import use
 
-from backend.app.exchange import ExchangeError, Tables, is_blank
-from backend.app.exchange.lookups import Cells, rows_of
-from backend.app.retirement.age import closed_in
-from backend.app.retirement.closings import AGE, RULE_COLUMN
-from backend.market.companies.build_limits.building import counts, waiting_in_order
-from backend.market.companies.build_limits.lines import is_expansion, line_of
-from backend.market.companies.project_finance.inputs import LINES, PROJECTS
+from backend.app.exchange import Tables
+from backend.app.exchange.lookups import Cells
 from backend.market.companies.build_limits.total_limits import Held, Totals
 from .assets import PLANTS, Fleet, fleet
 from .costs import Cost, avoidable, line_cost, lines, project_costs
 from .inputs import PLAN, SETTINGS, Settings, settings_of
 from .system import CANDIDATE, build_year, electric
+
+discount_factors = use("discounting.discount_factors")
+SUFFIX = use("utils.SUFFIX")
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+rows_of = use("exchange.rows_of")
+closed_in = use("retirement_app.closed_in")
+AGE = use("retirement_app.AGE")
+RULE_COLUMN = use("retirement_app.RULE_COLUMN")
+counts = use("build_limits.counts")
+waiting_in_order = use("build_limits.waiting_in_order")
+is_expansion = use("build_limits.is_expansion")
+line_of = use("build_limits.line_of")
+LINES = use("project_finance.LINES")
+PROJECTS = use("project_finance.PROJECTS")
 
 _log = logging.getLogger("pypsa.solver")
 #: ``(kind, name, year of the decision) -> MW``, kind = build, retire or expand_line. For ``retire`` the year is the one it closes in.

@@ -21,7 +21,8 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from backend.app.project_settings.data_root import data_root
+from backend.app.hook_registry.table import use
+data_root = use("project_settings.data_root")
 
 logger = logging.getLogger(__name__)
 

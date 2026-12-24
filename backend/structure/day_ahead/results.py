@@ -25,13 +25,18 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.run.engine import emission_charges
-from backend.market.reserves import products
-from backend.market.reserves.products import OTHERS, PLANTS
-from backend.market.reserves.reserves import _number, parts_of, shortfall_price
+from backend.app.hook_registry.table import use
 from backend.run.engine.day_ahead import Outcome
-from backend.run.engine.results.cost_breakdown import statistics_opex_by_component
-from backend.app.utils.shedding import backstop_names
+
+emission_charges = use("emission_charges.package")
+products = use("reserves.products")
+OTHERS = use("reserves.OTHERS")
+PLANTS = use("reserves.PLANTS")
+_number = use("reserves._number")
+parts_of = use("reserves.parts_of")
+shortfall_price = use("reserves.shortfall_price")
+statistics_opex_by_component = use("results_engine.statistics_opex_by_component")
+backstop_names = use("utils.backstop_names")
 
 _ONE_BUS = {"generators": 1.0, "storage_units": 1.0, "stores": 1.0, "loads": -1.0}
 _LABELS = {"generators": "Generator", "storage_units": "Storage unit", "stores": "Store", "loads": "Load", "links": "Link", "processes": "Process"}

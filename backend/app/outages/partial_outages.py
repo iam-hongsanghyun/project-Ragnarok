@@ -11,6 +11,7 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 from backend.app.outages.outage_rates import (
     PARTIAL_COLUMNS,
     PARTIAL_RATE_COLUMN,
@@ -19,8 +20,9 @@ from backend.app.outages.outage_rates import (
     unit_outage_rates,
 )
 from backend.app.outages.samples import COMPONENTS
-from backend.app.utils.renewables import is_variable_renewable
-from backend.app.utils.shedding import is_shedding
+
+is_variable_renewable = use("utils.is_variable_renewable")
+is_shedding = use("utils.is_shedding")
 
 #: Run options that sample outages with a rate of their own for units that state none.
 _STUDIES = ("outageMcConfig", "elccConfig", "convergenceConfig")

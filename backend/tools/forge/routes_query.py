@@ -17,9 +17,11 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.app.log import store
+from backend.app.hook_registry.table import use
 from . import on_log
 from . import resolver as fr
+
+store = use("log_app.store")
 
 router = APIRouter(prefix="/api/forge", tags=["forge"])
 

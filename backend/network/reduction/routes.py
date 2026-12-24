@@ -8,10 +8,13 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.app.session import model_store
-from backend.app.session.loaded import TransformBody, loaded_model
+from backend.app.hook_registry.table import use
+from backend.app.session.loaded import TransformBody
 from .cluster_model import cluster_model
 from .slice_model import slice_model
+
+model_store = use("session.model_store")
+loaded_model = use("session.loaded_model")
 
 router = APIRouter(prefix="/api/transform", tags=["transform"])
 slice_router = APIRouter(tags=["optimise"])

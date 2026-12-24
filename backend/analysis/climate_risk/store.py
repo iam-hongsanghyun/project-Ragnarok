@@ -54,14 +54,16 @@ import threading
 import weakref
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from backend.paths import REPO_ROOT
+from backend.app.hook_registry.table import use
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from .engine import run_kind
 from .entities import PhysicalRunOutput, Portfolio, Run, RunStatus, Scenario, SupplyChainResult
-from backend.app.project_settings.data_root import data_root
+
+REPO_ROOT = use("paths.REPO_ROOT")
+data_root = use("project_settings.data_root")
 
 logger = logging.getLogger(__name__)
 

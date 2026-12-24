@@ -25,14 +25,14 @@ from typing import Any
 import numpy as np
 from scipy.optimize import brentq
 
-from backend.app.discounting import (
-    capital_recovery_factor,
-    discount_factors,
-    present_value,
-    weighted_cost_of_capital,
-)
+from backend.app.hook_registry.table import use
 
 from backend.policy.carbon.carbon import Terms as Carbon
+
+capital_recovery_factor = use("discounting.capital_recovery_factor")
+discount_factors = use("discounting.discount_factors")
+present_value = use("discounting.present_value")
+weighted_cost_of_capital = use("discounting.weighted_cost_of_capital")
 
 Array = np.ndarray
 

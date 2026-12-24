@@ -12,37 +12,10 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.utils import currency as run_currency
-from ..constants import carrier_color
-from .. import day_ahead
-from ..network import build_network
-from ..network.piecewise import build_piecewise_results
-from ..run_modes import read_run_modes, refuse_mode_combinations
-from ..rolling import (
-    auto_terminal_penalty,
-    fixed_windows,
-    month_windows,
-    optimize_windows,
-    STATE_BEFORE_WINDOW,
-    resolve_rolling,
-    rolling_cyclic_problem,
-    rolling_maintenance_problem,
-    terminal_soc_hook,
-    terminal_soc_targets,
-    WindowFailure,
-)
-from ..progress import SILENT, STAGE_BUILDING, STAGE_RESULTS, Progress
-from ..sampling import sample_block_indices
-from .. import emission_charges
-from backend.app.expansion import growth
-from backend.app.hook_registry import engine_hooks, module_hooks
-from backend.app.project_settings import limits as run_limits
-from ..emission_charges import carrier_emission_factors, emission_totals_by_carrier
+from backend.app.hook_registry.table import use
+from ..rolling import WindowFailure
+from ..progress import Progress
 from .stat_metrics import generator_operating_cost
-from backend.app.utils.series import weighted_sum
-from ..network.ramp import extract_ramp_results
-from ..network.time_units import step_hours
-from backend.app.utils.shedding import backstop_names, is_shedding, shedding_mask, shedding_names
 from .dispatch import (
     build_curtailment_series,
     curtailment_mw_by_generator,
@@ -72,17 +45,6 @@ from .pathway_periods import (
 from .energy_balance import build_energy_balance
 from .statistics import build_statistics
 from .mga import build_mga
-from .. import tz_highs
-from ..fixed_limits import FixedLimits
-from ..optimise_options import (
-    apply_risk_preference,
-    build_branch_outages,
-    crossover_note,
-    highs_run_crossover,
-    iis_text,
-    merge_solver_options,
-    parse_optimise_options,
-)
 from .commitment import build_commitment, build_maintenance
 from .expansion import expansion_results_and_cost
 from .full_outputs import build_full_outputs
@@ -95,6 +57,51 @@ from .market import (
     installed_capacity_series,
 )
 from .summaries import _month_window_summaries, _rolling_window_summaries, _pathway_period_summaries, emissions_text
+
+run_currency = use("utils.currency")
+carrier_color = use("engine.carrier_color")
+day_ahead = use("engine.day_ahead")
+build_network = use("network_engine.build_network")
+build_piecewise_results = use("network_engine.build_piecewise_results")
+read_run_modes = use("engine.read_run_modes")
+refuse_mode_combinations = use("engine.refuse_mode_combinations")
+auto_terminal_penalty = use("engine.auto_terminal_penalty")
+fixed_windows = use("engine.fixed_windows")
+month_windows = use("engine.month_windows")
+optimize_windows = use("engine.optimize_windows")
+STATE_BEFORE_WINDOW = use("engine.STATE_BEFORE_WINDOW")
+resolve_rolling = use("engine.resolve_rolling")
+rolling_cyclic_problem = use("engine.rolling_cyclic_problem")
+rolling_maintenance_problem = use("engine.rolling_maintenance_problem")
+terminal_soc_hook = use("engine.terminal_soc_hook")
+terminal_soc_targets = use("engine.terminal_soc_targets")
+SILENT = use("engine.SILENT")
+STAGE_BUILDING = use("engine.STAGE_BUILDING")
+STAGE_RESULTS = use("engine.STAGE_RESULTS")
+sample_block_indices = use("engine.sample_block_indices")
+emission_charges = use("emission_charges.package")
+growth = use("expansion_app.growth")
+engine_hooks = use("hook_registry.engine_hooks")
+module_hooks = use("hook_registry.module_hooks")
+run_limits = use("project_settings.limits")
+carrier_emission_factors = use("emission_charges.carrier_emission_factors")
+emission_totals_by_carrier = use("emission_charges.emission_totals_by_carrier")
+weighted_sum = use("utils.weighted_sum")
+extract_ramp_results = use("network_engine.extract_ramp_results")
+step_hours = use("network_engine.step_hours")
+backstop_names = use("utils.backstop_names")
+is_shedding = use("utils.is_shedding")
+shedding_mask = use("utils.shedding_mask")
+shedding_names = use("utils.shedding_names")
+tz_highs = use("engine.tz_highs")
+FixedLimits = use("engine.FixedLimits")
+apply_risk_preference = use("engine.apply_risk_preference")
+build_branch_outages = use("engine.build_branch_outages")
+crossover_note = use("engine.crossover_note")
+highs_run_crossover = use("engine.highs_run_crossover")
+iis_text = use("engine.iis_text")
+merge_solver_options = use("engine.merge_solver_options")
+parse_optimise_options = use("engine.parse_optimise_options")
 
 # Solve-phase timing and notes are logged here. With the run worker no longer
 # redirecting file descriptors, these INFO lines stream to the launching
@@ -609,7 +616,7 @@ def run_pypsa(
             elif oo.iterative_expansion:
                 raise HTTPException(status_code=500, detail="Line expansion in rounds was asked for, and no module did it.")
             elif oo.two_stage:  # P26
-                from ..optimise_extras import run_two_stage
+                run_two_stage = use("engine.run_two_stage")
 
                 solve_status, solve_condition, _ts_note = run_two_stage(
                     network, oo, stage_kwargs=_plain_kwargs

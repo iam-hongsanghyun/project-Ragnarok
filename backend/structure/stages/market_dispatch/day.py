@@ -10,8 +10,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.app.exchange import Row, Tables, check, definitions, is_blank
-from backend.app.utils.shedding import SUFFIX
+from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
 
 from . import limits
 from . import rules as must_run
@@ -21,6 +21,11 @@ from .settings import Market, date_of, read
 from .supply import Supply, build, prepare
 from .units import Fleet, fleet, output, storage, switches
 from .window import Window, of_step
+
+check = use("exchange.check")
+definitions = use("exchange.definitions")
+is_blank = use("exchange.is_blank")
+SUFFIX = use("utils.SUFFIX")
 
 _log = logging.getLogger(__name__)
 

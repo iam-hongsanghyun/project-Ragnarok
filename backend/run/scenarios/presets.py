@@ -34,6 +34,8 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from backend.app.hook_registry.table import use
+
 SCENARIO_SHEET = "RAGNAROK_Scenarios"
 CARBON_LIBRARY_SHEET = "RAGNAROK_CarbonSchedules"
 CUSTOM_DSL_SHEET = "RAGNAROK_CustomDSL"
@@ -180,7 +182,7 @@ def default_reserve_config() -> dict[str, Any]:
 
 
 def default_day_ahead_config() -> dict[str, Any]:
-    from backend.run.engine.day_ahead_config import DEFAULTS
+    DEFAULTS = use("engine.DEFAULTS")
 
     return {k: int(v) if isinstance(v, float) and v == int(v) else v for k, v in DEFAULTS.items()}
 
@@ -809,7 +811,8 @@ def parse_constraint_dsl(text: str) -> list[dict[str, Any]]:
     Uses the solver's own parser (``backend.policy.constraints.constraint_dsl``), so the
     text the browser would accept is exactly the text the solver accepts.
     """
-    from backend.policy.constraints.constraint_dsl import DslParseError, parse_line
+    DslParseError = use("constraints.DslParseError")
+    parse_line = use("constraints.parse_line")
 
     out: list[dict[str, Any]] = []
     for idx, raw_line in enumerate(re.split(r"\r?\n", text or ""), start=1):

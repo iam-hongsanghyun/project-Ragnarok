@@ -6,11 +6,13 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import Field
 
-from backend.app.expansion.parts import market
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
 from backend.app.session.loaded import SessionBody
 
 from . import listing
+
+market = use("expansion_app.market")
+model_store = use("session.model_store")
 
 router = APIRouter(prefix="/api/expansion", tags=["expansion"])
 

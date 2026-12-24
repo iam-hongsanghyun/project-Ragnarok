@@ -22,13 +22,17 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.composites.results import PlantRead, energy
-from backend.app.composites.stored_run import StoredRun, to_float
+from backend.app.composites.results import PlantRead
+from backend.app.composites.stored_run import StoredRun
+from backend.app.hook_registry.table import use
 
 from . import cofiring as cf
 from . import configurations_results
 from . import startcosts as sc
 from .hydro import flow_factor, volume_factor
+
+energy = use("composites.energy")
+to_float = use("composites.to_float")
 
 TOL = 1e-6
 
@@ -49,7 +53,7 @@ def _start_costs(run: StoredRun, sheet: str, name: str) -> dict[str, Any] | None
     off in all of them; the charge is that tier's cost (the hot cost is PyPSA's ``start_up_cost``). ASCII: tier_t = #{j : sum_{k=1..K_j} u[t-k] = 0}.
     ``None`` for a unit without tier rows or a run without a stored status series. Under Force-LP the status is fractional and rounded at 0.5.
     """
-    from backend.run.engine.network import time_units as tu
+    tu = use("network_engine.time_units")
 
     try:
         plans = sc.read_plans(run.model)

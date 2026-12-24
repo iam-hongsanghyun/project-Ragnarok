@@ -35,12 +35,11 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from ..pypsa_schema import (
-    is_module_series,
-    component_schema,
-    load_pypsa_schema,
-    non_component_sheets,
-)
+from backend.app.hook_registry.table import use
+is_module_series = use("engine.is_module_series")
+component_schema = use("engine.component_schema")
+load_pypsa_schema = use("engine.load_pypsa_schema")
+non_component_sheets = use("engine.non_component_sheets")
 
 
 _RE_EXTRA_PORT_FLOW = re.compile(r"^p[2-9]\d*$")

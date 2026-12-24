@@ -21,8 +21,10 @@ import json
 import math
 from typing import Any
 
-from backend.app.exchange import is_blank
+from backend.app.hook_registry.table import use
 from ..market_clock.settings import SettingsError
+
+is_blank = use("exchange.is_blank")
 
 #: The key in the project's app state (the screen's ``localStorage`` key).
 STATE_KEY = "ragnarok:market:game"

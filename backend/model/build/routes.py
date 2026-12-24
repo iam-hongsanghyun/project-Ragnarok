@@ -11,11 +11,14 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.session import model_store
-from backend.app.session.loaded import loaded_model, write_sheets
-from backend.app.session import fragment_merge
+from backend.app.hook_registry.table import use
 from . import conversions
 from . import snap as snapping
+
+model_store = use("session.model_store")
+loaded_model = use("session.loaded_model")
+write_sheets = use("session.write_sheets")
+fragment_merge = use("session.fragment_merge")
 
 snap_router = APIRouter(tags=["forge-build"])
 router = APIRouter(tags=["forge-build"])

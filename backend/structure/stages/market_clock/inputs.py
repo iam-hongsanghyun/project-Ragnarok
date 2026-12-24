@@ -12,39 +12,15 @@ from typing import Any
 
 import pandas as pd
 
-from backend.run.engine.rolling import make_noncyclic
+from backend.app.hook_registry.table import use as from_table
 
-from backend.policy.support import policy_choice
-from backend.app.retirement.config import COMPONENTS
-from backend.app.retirement.fixed_cost import unused_note
-from backend.app.exchange import OUTSIDE, Tables, check, definitions, is_blank
-from backend.app.exchange.demands import Shapes, base_demand
-from backend.app.exchange.lookups import PLANT_SHEETS, days_in, market_value, number
-from backend.app.exchange.lookups import deciding as deciders
-from backend.app.exchange.market_names import choices, needed
-from backend.policy.support.obligations import check_year
-from backend.policy.support.policy_instruments import acting, rows_of_set, switched_on
-from backend.policy.support.policy_reach import faults, ties
-from backend.market.contracts.refund_rules import lacking as refunds_lack
-from backend.market.contracts.tariff_rules import RULES, of_policy, words
-from backend.market.contracts.tariff_rules import lacking as tariffs_lack
-from backend.market.contracts.tariffs import Tariffs
+from backend.app.exchange import Tables
 from ..market_baseline.inputs import settings_of
 from ..market_baseline.line_answer import lacking as lines_lack
 from ..market_dispatch import settings as day_rules
 from ..market_dispatch.supply import unheld
-from backend.market.companies.market_ledger.contracts import in_force
-from backend.market.companies.market_ledger.statement import groups
 from ..market_pasa import read as pasa_rules
 from ..market_price_outlook import lacking as lacking_days
-from backend.market.companies.project_finance.certificate_income import without_price
-from backend.market.companies.project_finance.grid import STANDING
-from backend.market.companies.project_finance.grid import lacking as grid_lacks
-from backend.market.companies.project_finance.inputs import OUTLOOK_DAYS, lacking_carbon, lacking_certificates
-from backend.market.companies.project_finance.outlook import OUTLOOK_VALUES, lacking, unstated
-from backend.market.companies.build_limits.building import mw_used
-from backend.market.companies.build_limits.total_limits import Totals
-from backend.market.companies.build_limits.total_limits import faults as limit_faults
 from . import optimised_check, pack
 from .calendar import END, OPEN, plan, step_row, year_sheets
 from .parts import TABLE, connected, decides_lines, not_connected
@@ -69,6 +45,50 @@ from .settings import (
     step_hours,
 )
 from .state import OPENING, assets_of, opening_rows, plant_links, state_tables
+
+make_noncyclic = from_table("engine.make_noncyclic")
+policy_choice = from_table("policy_choice.package")
+COMPONENTS = from_table("retirement_app.COMPONENTS")
+unused_note = from_table("retirement_app.unused_note")
+OUTSIDE = from_table("exchange.OUTSIDE")
+check = from_table("exchange.check")
+definitions = from_table("exchange.definitions")
+is_blank = from_table("exchange.is_blank")
+Shapes = from_table("exchange.Shapes")
+base_demand = from_table("exchange.base_demand")
+PLANT_SHEETS = from_table("exchange.PLANT_SHEETS")
+days_in = from_table("exchange.days_in")
+market_value = from_table("exchange.market_value")
+number = from_table("exchange.number")
+deciders = from_table("exchange.deciding")
+choices = from_table("exchange.choices")
+needed = from_table("exchange.needed")
+check_year = from_table("support.check_year")
+acting = from_table("support.acting")
+rows_of_set = from_table("support.rows_of_set")
+switched_on = from_table("support.switched_on")
+faults = from_table("support.faults")
+ties = from_table("support.ties")
+refunds_lack = from_table("contracts_market.refund_rules_lacking")
+RULES = from_table("contracts_market.tariff_rules_RULES")
+of_policy = from_table("contracts_market.of_policy")
+words = from_table("contracts_market.words")
+tariffs_lack = from_table("contracts_market.tariff_rules_lacking")
+Tariffs = from_table("contracts_market.Tariffs")
+in_force = from_table("market_ledger.in_force")
+groups = from_table("market_ledger.groups")
+without_price = from_table("project_finance.without_price")
+STANDING = from_table("project_finance.STANDING")
+grid_lacks = from_table("project_finance.grid_lacking")
+OUTLOOK_DAYS = from_table("project_finance.OUTLOOK_DAYS")
+lacking_carbon = from_table("project_finance.lacking_carbon")
+lacking_certificates = from_table("project_finance.lacking_certificates")
+OUTLOOK_VALUES = from_table("project_finance.OUTLOOK_VALUES")
+lacking = from_table("project_finance.outlook_lacking")
+unstated = from_table("project_finance.unstated")
+mw_used = from_table("build_limits.mw_used")
+Totals = from_table("build_limits.Totals")
+limit_faults = from_table("build_limits.faults")
 
 SCHEDULE = "RAGNAROK_MaintenanceSchedule"
 #: Market rules that may be left out and are looked at with those that may not.

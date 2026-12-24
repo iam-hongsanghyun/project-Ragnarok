@@ -24,11 +24,14 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from .. import emission_charges
-from ..emission_charges import carrier_emission_factors, primary_energy_emissions
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
 from .dispatch import curtailment_mw_by_generator
 from .stat_metrics import asset_statistic, combine_periods, generator_operating_cost
+
+emission_charges = use("emission_charges.package")
+carrier_emission_factors = use("emission_charges.carrier_emission_factors")
+primary_energy_emissions = use("emission_charges.primary_energy_emissions")
+is_shedding = use("utils.is_shedding")
 
 
 def _by_name(series: pd.Series) -> dict[str, float]:

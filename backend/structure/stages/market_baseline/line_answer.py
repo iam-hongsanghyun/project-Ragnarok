@@ -25,16 +25,24 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import Cells, market_value, rows_of
-from backend.app.exchange.market_names import choices
-from backend.market.companies.project_finance import grid as finance
-from backend.market.companies.build_limits.lines import line_added, line_of
-from backend.market.companies.project_finance.debt import debt_limit, total
-from backend.market.companies.project_finance.inputs import LINES
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
+from backend.app.exchange.lookups import Cells
 from .costs import lines
 from .inputs import PERIODS, PLAN, SETTINGS, settings_of
 from .solve import Choice, Task, solve
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+market_value = use("exchange.market_value")
+rows_of = use("exchange.rows_of")
+choices = use("exchange.choices")
+finance = use("project_finance.grid")
+line_added = use("build_limits.line_added")
+line_of = use("build_limits.line_of")
+debt_limit = use("project_finance.debt_limit")
+total = use("project_finance.total")
+LINES = use("project_finance.LINES")
 
 RULE = "line_rule"
 PLANNED, OPTIMISED, NONE = "plan", "optimise", "none"

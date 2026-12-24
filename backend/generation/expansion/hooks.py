@@ -4,9 +4,13 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 from typing import Any
 
-from backend.app.exchange.lookups import number
-from backend.app.expansion.parts import Part, between_electric, makes_electricity, register
-from backend.app.utils.renewables import is_variable_renewable
+from backend.app.hook_registry.table import use
+number = use("exchange.number")
+Part = use("expansion_app.Part")
+between_electric = use("expansion_app.between_electric")
+makes_electricity = use("expansion_app.makes_electricity")
+register = use("expansion_app.register")
+is_variable_renewable = use("utils.is_variable_renewable")
 
 
 def _owns(component: str, row: Mapping[str, Any], grid: Collection[str]) -> bool:

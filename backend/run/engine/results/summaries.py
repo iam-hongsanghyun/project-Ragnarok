@@ -5,8 +5,9 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from ..emission_charges.accounting import primary_energy_emissions
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
+primary_energy_emissions = use("emission_charges.accounting_primary_energy_emissions")
+is_shedding = use("utils.is_shedding")
 
 
 def emissions_text(tonnes: float) -> str:

@@ -38,11 +38,13 @@ from typing import Any
 import numpy as np
 import pypsa
 
+from backend.app.hook_registry.table import use
 from backend.demand.flexible import flex, flex_alone
 from backend.demand.flexible.flex_windows import objective_weights
-from backend.run.engine.network import build_stored_network
-from backend.run.engine.results.cost_breakdown import total_cost
-from backend.run.engine.results.derive_outputs import _attach_outputs
+
+build_stored_network = use("network_engine.build_stored_network")
+total_cost = use("results_engine.total_cost")
+_attach_outputs = use("results_engine._attach_outputs")
 
 _log = logging.getLogger(__name__)
 

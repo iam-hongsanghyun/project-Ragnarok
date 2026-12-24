@@ -21,10 +21,12 @@ from itertools import pairwise
 
 from pydantic import BaseModel, Field
 
-from backend.app.discounting import present_value
+from backend.app.hook_registry.table import use
 
 from .entities import Portfolio
 from .libraries import load_libraries
+
+present_value = use("discounting.present_value")
 
 
 class AssetCarbon(BaseModel):

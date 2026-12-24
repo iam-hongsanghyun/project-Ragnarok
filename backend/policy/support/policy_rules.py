@@ -19,10 +19,15 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import number
-from backend.app.exchange.market_names import NO, YES
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from .policy_instruments import blocks, pays_lines
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+number = use("exchange.number")
+NO = use("exchange.NO")
+YES = use("exchange.YES")
 
 RULES, PAIRS, LIMITS = "RAGNAROK_SimPolicyRules", "RAGNAROK_SimPolicyPairs", "RAGNAROK_SimPolicyLimits"
 AWARDS = "state_awards"

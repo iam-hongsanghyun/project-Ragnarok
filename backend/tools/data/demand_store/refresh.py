@@ -40,6 +40,8 @@ from typing import Any, Callable, Iterable
 import httpx
 import pandas as pd
 
+from backend.app.hook_registry.table import use
+
 from . import catalogue, parsers, store
 
 logger = logging.getLogger("ragnarok.demand_db")
@@ -513,7 +515,7 @@ def main(argv: list[str] | None = None) -> int:
     base = args.dir or store.root()
     token = None
     try:
-        from backend.settings.secrets_store import server_secrets
+        server_secrets = use("settings.server_secrets")
 
         token = server_secrets().get("entsoe_key") or None
     except Exception:  # noqa: BLE001 - the secrets store is optional for this CLI

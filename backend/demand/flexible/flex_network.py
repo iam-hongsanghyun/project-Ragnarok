@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.run.engine.network import time_units
+from backend.app.hook_registry.table import use
 
 from .flex import (
     CALENDAR,
@@ -46,6 +46,8 @@ from .flex import (
 from .flex_calls import Calls, count
 from .flex_rest import Rest
 from .flex_windows import Move, Site, objective_weights
+
+time_units = use("network_engine.time_units")
 
 LOAD_BUS, LOAD_LINK, LOAD_STORE = "dr_", "drlink_", "drstore_"
 SERVE_BUS, SERVE_LINK, SERVE_STORE = "flex_", "flexlink_", "flexstore_"

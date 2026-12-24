@@ -55,12 +55,15 @@ import pypsa
 import xarray as xr
 from linopy import LinearExpression
 
-from backend.market.reserves.products import OTHERS, Product
-from backend.run.engine.network import time_units
+from backend.app.hook_registry.table import use
+from backend.market.reserves.products import Product
 
 from . import flex_calls
 from .flex_windows import PREFIX as MOVES
 from .flex_windows import Move, Site, under_name
+
+OTHERS = use("reserves.OTHERS")
+time_units = use("network_engine.time_units")
 
 PREFIX = "flex_reserve"
 _ROW = "flex_reserve_row"

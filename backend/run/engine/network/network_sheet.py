@@ -6,8 +6,9 @@ from typing import Any
 import pypsa
 from pyproj import CRS
 
-from ..pypsa_schema import network_runtime_import_fields
-from backend.app.utils.coerce import number
+from backend.app.hook_registry.table import use
+network_runtime_import_fields = use("engine.network_runtime_import_fields")
+number = use("utils.number")
 
 
 def _apply_network_sheet(

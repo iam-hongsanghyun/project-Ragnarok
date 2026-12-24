@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from backend.app.hook_registry.table import use
 from backend.app.outages import maintenance_schedule as ms
 from backend.app.outages import partial_outages, parts, samples
 from backend.app.outages.maintenance import SOURCES
@@ -14,7 +15,8 @@ from backend.app.outages.outage_rates import (
     stated,
     unit_outage_rates,
 )
-from backend.app.utils.coerce import is_on
+
+is_on = use("utils.is_on")
 
 RANDOM = (RATE_COLUMN, REPAIR_COLUMN, SIZE_COLUMN, *PARTIAL_COLUMNS)
 PLANNED = ("maintainable", "maintenance_duration", "maintenance_events", "maintenance_pu", "maintenance_source")

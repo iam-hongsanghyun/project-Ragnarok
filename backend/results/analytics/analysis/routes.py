@@ -5,18 +5,20 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
-from backend.app.utils import currency as run_currency
-from backend.results.history import run_store
+from backend.app.hook_registry.table import use
 from ..assets import details as rd
 from ..stored_run import stored_run
 from . import analysis as card_analysis
+
+run_currency = use("utils.currency")
+run_store = use("history.run_store")
 
 router = APIRouter(tags=["results-derived"])
 
 
 def _series_rows(name: str, sheet: str, period: int | None) -> tuple[list[str], list[dict[str, Any]], str]:
     """``(columns, rows, index_col)`` of one stored output sheet, one period when given."""
-    from backend.app.session import timeseries
+    timeseries = use("session.timeseries")
 
     found = run_store.run_series_sheets(name, lambda s: s == sheet)  # that sheet alone, not the whole run
     if found is None:
@@ -28,7 +30,8 @@ def _series_rows(name: str, sheet: str, period: int | None) -> tuple[list[str], 
 
 def _system_load_values(name: str, period: int | None) -> list[float]:
     """Per-snapshot system load (sum over the ``loads-p`` columns) of a stored run, one period when given."""
-    from backend.run.engine.results.derived_series import METRIC_SHEET, derive_series
+    METRIC_SHEET = use("results_engine.METRIC_SHEET")
+    derive_series = use("results_engine.derive_series")
 
     columns, rows, index_col = _series_rows(name, METRIC_SHEET["load"], period)
     if not rows:

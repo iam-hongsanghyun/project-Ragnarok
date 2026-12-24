@@ -6,7 +6,11 @@ from collections import defaultdict
 from collections.abc import Iterable
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, is_blank
+from backend.app.exchange import Row
+from backend.app.hook_registry.table import use
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
 
 
 def groups(actors: list[Row]) -> dict[str, list[str]]:

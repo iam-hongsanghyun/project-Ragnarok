@@ -18,8 +18,9 @@ from typing import Any
 from shapely.geometry import shape
 from shapely.geometry.base import BaseGeometry
 
+from backend.app.hook_registry.table import use
 from .protocol import Region
-from backend.app.project_settings.data_root import data_root
+data_root = use("project_settings.data_root")
 
 
 _DEFAULT_URL = (

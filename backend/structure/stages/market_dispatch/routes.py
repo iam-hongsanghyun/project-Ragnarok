@@ -8,10 +8,14 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.session import model_store
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from .day import Day, solve_day
 from .settings import date_of
+
+model_store = use("session.model_store")
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
 
 router = APIRouter(prefix="/api/market/dispatch", tags=["market"])
 

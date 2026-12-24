@@ -24,14 +24,23 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from backend.app.utils.electric import electric_names
+from backend.app.hook_registry.table import use
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import PLANT_SHEETS, Cells, name_of, names_in, rows_of
-from backend.app.expansion import parts
-from backend.app.expansion.rules import NEAR, stands_in_later_years
+from backend.app.exchange import Row, Tables
+from backend.app.exchange.lookups import Cells
 from backend.policy.support.policy_reach import Reach
 from backend.market.companies.project_finance.inputs import LIMITS, PROJECTS
+
+electric_names = use("utils.electric_names")
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+PLANT_SHEETS = use("exchange.PLANT_SHEETS")
+name_of = use("exchange.name_of")
+names_in = use("exchange.names_in")
+rows_of = use("exchange.rows_of")
+parts = use("expansion_app.parts")
+NEAR = use("expansion_app.NEAR")
+stands_in_later_years = use("expansion_app.stands_in_later_years")
 
 TOTAL, YEARLY = "total", ("building", "connection")
 KINDS = (*YEARLY, TOTAL)

@@ -38,14 +38,16 @@ import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
-from backend.paths import REPO_ROOT
+from backend.app.hook_registry.table import use
 from typing import Any
 
 import pandas as pd
 
 from . import timeseries
-from ..project_settings.config import load_system_defaults
-from backend.app.project_settings.data_root import data_root
+
+REPO_ROOT = use("paths.REPO_ROOT")
+load_system_defaults = use("project_settings.load_system_defaults")
+data_root = use("project_settings.data_root")
 
 logger = logging.getLogger("pypsa_gui.session_store")
 
@@ -202,7 +204,7 @@ def save_model(
     """
     if not _is_safe_id(session_id):
         raise ValueError(f"Unsafe session id: {session_id!r}")
-    from backend.run.engine.network import cost_basis as _cb
+    _cb = use("network_engine.cost_basis")
 
     if _cb.schema_version(model) is None:
         model = _cb.stamp(dict(model))  # same stamp the SQLite store writes (this store does not migrate)

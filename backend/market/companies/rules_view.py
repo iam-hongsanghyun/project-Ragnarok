@@ -5,10 +5,14 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, Tables
-from backend.structure.stages.market_clock import pack
-from backend.structure.stages.market_clock.answer import KINDS
-from ..rules.market_view import is_on, text, types
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
+ExchangeError = use("exchange.ExchangeError")
+pack = use("market_clock.pack")
+KINDS = use("market_clock.KINDS")
+is_on = use("rules.is_on")
+text = use("rules.text")
+types = use("rules.types")
 
 RULES, VALUES, DOCUMENTS = "RAGNAROK_SimRules", "RAGNAROK_SimRuleValues", "RAGNAROK_SimRuleDocuments"
 #: The name of a list in the pack's answer: ``markup/1, markup/2, ...``.

@@ -5,10 +5,12 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
-from backend.app.project_settings import limits
-from backend.results.history import run_store
+from backend.app.hook_registry.table import use
 from ..stored_run import stored_run
 from . import collection as run_collection, comparison as run_comparison
+
+limits = use("project_settings.limits")
+run_store = use("history.run_store")
 
 router = APIRouter(tags=["results-derived"])
 

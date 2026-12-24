@@ -11,8 +11,8 @@ from typing import Any, Protocol
 
 import pandas as pd
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import days_in, when
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from ..market_baseline.demand import yearly_use
 from ..market_baseline.inputs import (
     DEMANDS,
@@ -41,6 +41,11 @@ from .settings import (
     simulated,
     step_hours,
 )
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+days_in = use("exchange.days_in")
+when = use("exchange.when")
 
 
 class Found(Protocol):

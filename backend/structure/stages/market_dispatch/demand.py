@@ -25,10 +25,14 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
+from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
 
 from .settings import number
 from .window import Window, rows_at, times_of
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
 
 
 def _by(tables: Tables, sheet: str, key: str) -> dict[str, tuple[int, Row]]:
@@ -92,7 +96,7 @@ def base_demand(tables: Tables, window: Window) -> dict[str, np.ndarray]:
 
 def _fixed_loads(tables: Tables, window: Window) -> dict[str, tuple[str, np.ndarray]]:
     """The PyPSA loads: ``name -> (bus, MW)``. A series replaces the static value, as in PyPSA."""
-    from backend.run.engine.network import _as_bool
+    _as_bool = use("network_engine._as_bool")
 
     rows = tables.get("loads") or []
     if not rows:

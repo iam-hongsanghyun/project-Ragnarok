@@ -8,9 +8,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import number
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from .tariff_rules import Found, Users, between, check_group, of_policy, words
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+number = use("exchange.number")
 
 RULES, STATE, SHARES = "RAGNAROK_SimRefunds", "state_refunds", "state_refund_shares"
 WAYS, WHEN = ("customer", "site", "mwh", "bill"), ("year_end", "next_year")

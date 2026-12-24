@@ -9,8 +9,12 @@ Algorithm:
 """
 from __future__ import annotations
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import rows_of
+from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+rows_of = use("exchange.rows_of")
 
 
 def line_of(tables: Tables, name: str, asked_by: str) -> tuple[str, float]:

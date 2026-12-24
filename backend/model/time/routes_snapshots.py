@@ -4,7 +4,9 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
+
+model_store = use("session.model_store")
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 
@@ -27,9 +29,7 @@ class SnapshotRetarget(BaseModel):
 @router.post("/snapshots/retarget")
 def retarget_snapshots(payload: SnapshotRetarget) -> dict:
     """Retarget the session's snapshot window and reindex all temporal sheets."""
-    from backend.app.session import (
-        timeseries,  # local import: keeps the module's import graph light
-    )
+    timeseries = use("session.timeseries")  # local import: keeps the module's import graph light
 
     model = model_store.load_full_model(payload.sessionId)
     if not model:

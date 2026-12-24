@@ -19,8 +19,7 @@ from fastapi import HTTPException
 from pypsa.clustering.spatial import DEFAULT_BUS_STRATEGIES as _DEFAULT_BUS_STRATEGIES
 from pypsa.clustering.spatial import DEFAULT_LINE_STRATEGIES as _DEFAULT_LINE_STRATEGIES
 
-from backend.run.engine.network import build_components
-from backend.run.engine.network.serialize import carry_own_columns, network_to_model, preserved_config_sheets
+from backend.app.hook_registry.table import use
 from .extras import (
     _NUMERIC_STRATEGIES,
     _ONEPORT_ATTRS,
@@ -30,6 +29,11 @@ from .extras import (
     _conflicting_attrs,
     _merge_parallel_links,
 )
+
+build_components = use("network_engine.build_components")
+carry_own_columns = use("network_engine.carry_own_columns")
+network_to_model = use("network_engine.network_to_model")
+preserved_config_sheets = use("network_engine.preserved_config_sheets")
 
 
 def _restore_workbook_only_columns(

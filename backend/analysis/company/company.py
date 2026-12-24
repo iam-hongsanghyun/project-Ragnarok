@@ -14,8 +14,10 @@ from typing import Any
 import numpy as np
 import pypsa
 
-from backend.run.engine.emission_charges.accounting import primary_energy_emissions
+from backend.app.hook_registry.table import use
 from backend.analysis.company.finance import storage_assets
+
+primary_energy_emissions = use("emission_charges.accounting_primary_energy_emissions")
 
 _log = logging.getLogger("pypsa.solver")
 

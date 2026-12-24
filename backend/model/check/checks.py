@@ -32,13 +32,15 @@ and explains rather than blocking. It reads the model only; it changes nothing.
 """
 from __future__ import annotations
 
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
 
 import math
 from collections import Counter
 from typing import Any
 
-from backend.run.engine.network.validators import _norm_snapshot, scenario_inflow  # the same reading as the run
+is_shedding = use("utils.is_shedding")
+_norm_snapshot = use("network_engine._norm_snapshot")  # the same reading as the run
+scenario_inflow = use("network_engine.scenario_inflow")
 
 #: Severity of a finding. `warn` means "this is very likely not what you meant";
 #: `note` means "true, deliberate sometimes, worth seeing".
@@ -165,8 +167,9 @@ def _check_carrier_output_cap(model: dict[str, Any], out: list[dict[str, Any]]) 
     a selector none matches), or a snapshot label off the axis, binds nothing."""
     import pandas as pd
 
-    from backend.app.selectors.generators import group_members, model_frames
-    from backend.policy.limits.carrier_output_cap import SHEETS
+    group_members = use("selectors.group_members")
+    model_frames = use("selectors.model_frames")
+    SHEETS = use("limits.SHEETS")
 
     gens, buses_ = model_frames(model)
     buses = buses_ if buses_ is not None else pd.DataFrame()
@@ -204,7 +207,7 @@ def _check_carrier_output_cap(model: dict[str, Any], out: list[dict[str, Any]]) 
 
 def _check_flex_demand(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
     """RAGNAROK_FlexDemand: a resource that cannot be read, or names a load or bus that is not there, stops the run."""
-    from backend.demand.flexible import flex
+    flex = use("flexible.flex")
 
     try:
         flex.check_places(flex.read(model), (r.get("name") for r in _rows(model, "loads")), (r.get("name") for r in _rows(model, "buses")))
@@ -256,7 +259,7 @@ def _check_generators(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
 
 def _check_references(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
     """Every row that names a bus or a carrier the model does not have."""
-    from backend.run.engine.network.references import missing_references
+    missing_references = use("network_engine.missing_references")
 
     buses, carriers = missing_references(model)
     out.extend(_finding(WARN, "missing_bus", m, "Correct the name or add the bus: a run refuses the model.") for m in buses)
@@ -267,7 +270,7 @@ def _check_references(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
 
 def _check_duplicate_names(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
     """Names that more than one row of a component sheet has."""
-    from backend.run.engine.pypsa_schema import component_sheets
+    component_sheets = use("engine.component_sheets")
 
     for sheet in component_sheets():
         if sheet in ("snapshots", "network"):
@@ -329,7 +332,7 @@ def _check_weighting_vs_spacing(model: dict[str, Any], out: list[dict[str, Any]]
     """Timestamp spacing versus the snapshot weighting (default 1 when the sheet has no weighting column)."""
     import pandas as pd
 
-    from backend.app.utils.weightings import spacing_mismatch
+    spacing_mismatch = use("utils.spacing_mismatch")
 
     rows = [r for r in _rows(model, "snapshots") if str(r.get("snapshot", "")).strip()]
     if len(rows) < 2:
@@ -353,7 +356,8 @@ def _check_weighting_vs_spacing(model: dict[str, Any], out: list[dict[str, Any]]
 
 
 def _check_placeholder_bounds(model: dict[str, Any], out: list[dict[str, Any]]) -> None:
-    from backend.run.engine.network.placeholders import PLACEHOLDER_THRESHOLD, find_placeholders
+    PLACEHOLDER_THRESHOLD = use("network_engine.PLACEHOLDER_THRESHOLD")
+    find_placeholders = use("network_engine.find_placeholders")
 
     found = find_placeholders(model)
     if not found:
@@ -372,7 +376,7 @@ def _check_placeholder_bounds(model: dict[str, Any], out: list[dict[str, Any]]) 
 
 def _check_run_modes(model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any], out: list[dict[str, Any]]) -> None:
     """Run modes that are on and that a run would refuse."""
-    from backend.run.scenarios import run_modes
+    run_modes = use("scenarios.run_modes")
 
     for problem in run_modes.problems(scenario, options, model):
         out.append(_finding(WARN, "run_mode", f"{problem['setting']}: {problem['reason']}",
@@ -413,7 +417,7 @@ def check_model(
 def _composite_fuel_suppliers(model: dict[str, Any]) -> set[str]:
     """Generators a composite added as its gas / H2 supplier: extendable at zero capital cost ON PURPOSE (a fuel market priced
     by its marginal cost), so the free-expansion warning does not apply to them."""
-    from backend.app.composites.registry import registry_map
+    registry_map = use("composites.registry_map")
 
     try:
         registry = registry_map(model)

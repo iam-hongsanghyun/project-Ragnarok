@@ -8,11 +8,14 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from backend.app.session import model_store
-from backend.app.exchange import Tables, is_blank
-from backend.app.finance.formulas import registry
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Tables
 from .inputs import PROJECTS
 from .project import compare, describe
+
+model_store = use("session.model_store")
+is_blank = use("exchange.is_blank")
+registry = use("finance.registry")
 
 router = APIRouter(prefix="/api/market/project-finance", tags=["market"])
 

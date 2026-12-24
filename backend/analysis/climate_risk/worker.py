@@ -32,11 +32,9 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from backend.env_file import environ_for_other_python
-from backend.paths import REPO_ROOT
+from backend.app.hook_registry.table import use
 from typing import Any
 
-from backend.app.project_settings import limits
 from .entities import (
     AssetImpact,
     CalibrationResult,
@@ -55,6 +53,10 @@ from .entities import (
     UncertaintyResult,
 )
 from .libraries import _ENERGY_CLASS_BASE, load_libraries
+
+environ_for_other_python = use("env_file.environ_for_other_python")
+REPO_ROOT = use("paths.REPO_ROOT")
+limits = use("project_settings.limits")
 
 logger = logging.getLogger(__name__)
 

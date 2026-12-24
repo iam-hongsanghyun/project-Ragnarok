@@ -6,11 +6,13 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from ..emission_charges.accounting import primary_energy_emissions
-from ..constants import carrier_color
-from backend.app.utils.series import safe_series
+from backend.app.hook_registry.table import use
 from .pathway_periods import is_pathway, periods as pathway_periods, snapshot_active_mask
-from backend.app.utils.shedding import is_shedding
+
+primary_energy_emissions = use("emission_charges.accounting_primary_energy_emissions")
+carrier_color = use("engine.carrier_color")
+safe_series = use("utils.safe_series")
+is_shedding = use("utils.is_shedding")
 
 
 def _snapshot_parts(snapshot: object) -> tuple[int | None, object]:
@@ -313,7 +315,7 @@ def carrier_supply_mwh(network: pypsa.Network) -> dict[str, float]:
     Returns:
         ``{carrier: MWh}``, zeros omitted.
     """
-    from backend.app.utils.shedding import is_shedding
+    is_shedding = use("utils.is_shedding")
     from .stat_metrics import asset_statistic, combine_periods
 
     elec_buses = _electricity_bus_names(network)

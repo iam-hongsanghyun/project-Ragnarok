@@ -16,11 +16,14 @@ import numpy as np
 import pandas as pd
 
 import pypsa
-from backend.market.reserves import products, reserves
+from backend.app.hook_registry.table import use
+from backend.market.reserves import products
 
 from . import auction_engine as engine
 from . import auction_inputs as sheets
 from .auction_engine import AuctionError
+
+reserves = use("reserves.reserves")
 
 
 @dataclass

@@ -6,11 +6,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.composites.fields import common_fields, field, num, opt
-from backend.app.composites.registry import PLANT_COLUMN, Ctx, merge_spec
-from backend.app.composites.types import PlantError, PlantType
+from backend.app.composites.registry import Ctx
+from backend.app.hook_registry.table import use
 
 from . import chains, plant_results
+
+common_fields = use("composites.common_fields")
+field = use("composites.field")
+num = use("composites.num")
+opt = use("composites.opt")
+PLANT_COLUMN = use("composites.PLANT_COLUMN")
+merge_spec = use("composites.merge_spec")
+PlantError = use("composites.types_PlantError")
+PlantType = use("composites.PlantType")
 
 
 def _build_p2x(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict[str, Any]:

@@ -6,8 +6,10 @@ from typing import Any, Iterable
 import pandas as pd
 import pypsa
 
-from backend.app.utils.coerce import number
+from backend.app.hook_registry.table import use
 from .snapshots import parse_snapshot_labels
+
+number = use("utils.number")
 
 # PyPSA multi-port Links: ``bus2``/``efficiency2`` … ``busN``/``efficiencyN``
 # are legitimate per-port attributes (CHP heat co-products, CO₂ tracking, …)

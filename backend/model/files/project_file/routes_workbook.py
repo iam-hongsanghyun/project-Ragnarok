@@ -8,12 +8,17 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import Response
 
-from backend.app.project_settings import currency as project_currency
+from backend.app.hook_registry.table import use
 from backend.app.session.payloads import ExportProjectPayload
-from backend.run.queue import submit
-from backend.results.history import run_store
-from backend.results.history.import_results import _bundle_has_results, _content_hash, _store_bundle_as_run
-from backend.results.history.media_types import _XLSX_MEDIA_TYPE, _ZIP_MEDIA_TYPE
+
+project_currency = use("project_settings.currency")
+submit = use("queue.submit")
+run_store = use("history.run_store")
+_bundle_has_results = use("history._bundle_has_results")
+_content_hash = use("history._content_hash")
+_store_bundle_as_run = use("history._store_bundle_as_run")
+_XLSX_MEDIA_TYPE = use("history._XLSX_MEDIA_TYPE")
+_ZIP_MEDIA_TYPE = use("history._ZIP_MEDIA_TYPE")
 
 router = APIRouter()
 
@@ -134,7 +139,7 @@ async def import_project_load(file: UploadFile) -> dict[str, Any]:
     model = bundle.get("model") or {}
     migration: dict[str, Any] | None = None
     scenario_in = bundle.get("scenario") or {}
-    from backend.run.engine.network import cost_basis as _cb
+    _cb = use("network_engine.cost_basis")
 
     # An inputs-only project written before the cost basis was stamped: its capital_cost is an OVERNIGHT price.
     # Migrate it once, here, at the project's own discount rate (the browser then loads an already-converted,

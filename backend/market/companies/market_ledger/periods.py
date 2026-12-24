@@ -10,11 +10,16 @@ from __future__ import annotations
 
 from dataclasses import fields
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.market.contracts.contract_terms import Due, Sums, charge
-from backend.app.exchange.lookups import number
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
+from backend.market.contracts.contract_terms import Due, Sums
 from .book import Book
 from .contracts import Contract
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+charge = use("contracts_market.charge")
+number = use("exchange.number")
 
 STATE = "state_contract_periods"
 _SUMS = tuple(f.name for f in fields(Sums))

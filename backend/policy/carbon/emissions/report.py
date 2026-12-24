@@ -6,12 +6,15 @@ from typing import Any
 
 import pandas as pd
 
-from backend.run.engine import emission_charges
-from backend.run.engine.emission_charges import pollutants
-from backend.run.engine.emission_charges.accounting import accounting_weights, primary_energy_emissions
-from backend.app.utils.shedding import shedding_names
+from backend.app.hook_registry.table import use as from_table
 
 from . import limits
+
+emission_charges = from_table("emission_charges.package")
+pollutants = from_table("emission_charges.pollutants")
+accounting_weights = from_table("emission_charges.accounting_weights")
+primary_energy_emissions = from_table("emission_charges.accounting_primary_energy_emissions")
+shedding_names = from_table("utils.shedding_names")
 
 CO2 = "CO2"
 DEFINITION = (

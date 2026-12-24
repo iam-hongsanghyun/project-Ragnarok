@@ -5,10 +5,16 @@ from __future__ import annotations
 import calendar
 from dataclasses import dataclass
 
-from backend.app.exchange import ExchangeError, Tables, check
-from backend.app.exchange.lookups import Cells, rows_of
-from backend.app.exchange.market_names import entry, limits
-from backend.market.companies.project_finance.inputs import LINES
+from backend.app.exchange import Tables
+from backend.app.exchange.lookups import Cells
+from backend.app.hook_registry.table import use
+
+ExchangeError = use("exchange.ExchangeError")
+check = use("exchange.check")
+rows_of = use("exchange.rows_of")
+entry = use("exchange.entry")
+limits = use("exchange.limits")
+LINES = use("project_finance.LINES")
 
 SETTINGS, PERIODS = "RAGNAROK_SimBaseline", "RAGNAROK_SimBaselinePeriods"
 PLAN, PATH = "RAGNAROK_SimLinePlan", "RAGNAROK_SimDemandPath"

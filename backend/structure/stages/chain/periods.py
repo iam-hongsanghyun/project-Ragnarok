@@ -38,9 +38,11 @@ from typing import Any
 
 import pandas as pd
 
-from backend.run.engine.pathway import PathwayConfig, parse_pathway_config
-from backend.run.engine.results.pathway_periods import active_assets
-from backend.app.utils.coerce import number
+from backend.app.hook_registry.table import use
+from backend.run.engine.pathway import PathwayConfig
+parse_pathway_config = use("engine.parse_pathway_config")
+active_assets = use("results_engine.active_assets")
+number = use("utils.number")
 
 #: sheet -> capacity column of every component that has a build year
 NOMINAL = {

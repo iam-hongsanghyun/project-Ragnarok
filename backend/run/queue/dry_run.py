@@ -6,8 +6,10 @@ from typing import Any
 from fastapi import HTTPException
 from starlette.concurrency import run_in_threadpool
 
-from ..engine.engines import get_backend
+from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
+
+get_backend = use("engines.get_backend")
 
 
 class _FirstStage(BaseException):
@@ -47,7 +49,7 @@ def _build(payload: RunPayload) -> dict[str, Any]:
 
 
 def _first_stage(backend: Any, model: dict[str, Any], scenario: dict[str, Any], options: dict[str, Any]) -> dict[str, Any]:
-    from backend.structure.stages.chain import runner
+    runner = use("chain.runner")
 
     built: dict[str, Any] = {}
 

@@ -14,9 +14,11 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.app.expansion import growth
+from backend.app.hook_registry.table import use
 
 from .optimise_options import OptimiseOptions
+
+growth = use("expansion_app.growth")
 
 # PyPSA nominal-capacity attribute per extendable component (``nominal_attrs``).
 _NOM_ATTRS: dict[str, str] = {
@@ -114,7 +116,7 @@ def export_lp_file(
         include_objective_constant=False,
         **kwargs,
     )
-    from . import emission_charges
+    emission_charges = use("emission_charges.package")
 
     growth.limit_new_capacity(network)
     emission_charges.extra_functionality(network, network.snapshots)  # the module's objective term is part of the problem

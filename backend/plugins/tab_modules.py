@@ -32,8 +32,10 @@ import os
 import re
 import shutil
 from pathlib import Path
-from backend.paths import BACKEND_DIR
+from backend.app.hook_registry.table import use
 from typing import Any
+
+BACKEND_DIR = use("paths.BACKEND_DIR")
 
 logger = logging.getLogger("pypsa_gui.tab_modules")
 

@@ -22,14 +22,8 @@ Algorithm:
 
 from __future__ import annotations
 
-from backend.app.exchange import Row, Tables, is_blank
-from backend.policy.carbon.carbon import BLOCK
-from backend.policy.support.obligations import obligations, used
-from backend.policy.support.policy_instruments import acting, entries
-from backend.policy.support.policy_reach import holds_in
-from backend.market.contracts.refund_rules import SHARES, STATE
-from backend.market.contracts.tariff_rules import Found, Users
-from backend.market.contracts.tariffs import SHEET as TARIFFS
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from . import refunds
 from .allowances import REASONS as CARBON
 from .book import Book, accounts_after
@@ -37,6 +31,19 @@ from .contracts import Contract
 from .periods import STATE as PERIODS
 from .periods import Periods, sums_of
 from .year_sums import USE, wanted
+
+is_blank = use("exchange.is_blank")
+BLOCK = use("carbon.BLOCK")
+obligations = use("support.obligations")
+used = use("support.used")
+acting = use("support.acting")
+entries = use("support.entries")
+holds_in = use("support.holds_in")
+SHARES = use("contracts_market.SHARES")
+STATE = use("contracts_market.STATE")
+Found = use("contracts_market.Found")
+Users = use("contracts_market.Users")
+TARIFFS = use("contracts_market.SHEET")
 
 #: What the clock hands over of the year that stands for another: its states as they were before it was closed, under these names with :data:`OF` before them.
 KEPT = (PERIODS, "state_obligations", "state_certificates", USE)

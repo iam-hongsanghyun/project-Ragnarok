@@ -20,13 +20,16 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from backend.app.hook_registry.table import use
 from backend.demand.p2x import rfnbo
-from backend.app.session import fragment_merge
-from backend.app.session import model_store
-from backend.results.history import run_store
 from . import chains, config_store, technologies
 from . import results as p2x_results
-from backend.run.queue.options.reference import RunOption, register_options
+from backend.run.queue.options.reference import RunOption
+
+fragment_merge = use("session.fragment_merge")
+model_store = use("session.model_store")
+run_store = use("history.run_store")
+register_options = use("options.register_options")
 
 router = APIRouter(tags=["p2x"])
 

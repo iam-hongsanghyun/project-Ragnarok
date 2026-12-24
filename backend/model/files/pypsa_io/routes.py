@@ -22,11 +22,14 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
 
+from backend.app.hook_registry.table import use
 from . import pandapower_env, pypsa_io
 from backend.app.session.payloads import RunPayload
-from backend.run.queue.options.reference import RunOption, register_options
-from backend.results.history.import_results import _content_hash
 from .network_files import _model_payload_to_network, _read_network_file, _store_network
+
+RunOption = use("options.RunOption")
+register_options = use("options.register_options")
+_content_hash = use("history._content_hash")
 
 network_files_router = APIRouter()
 

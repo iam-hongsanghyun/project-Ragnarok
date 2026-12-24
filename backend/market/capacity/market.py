@@ -45,10 +45,12 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
-from backend.app.utils.capacity import split_mw
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
 
 from .config import CREDIT_COLUMN, FIXED, PEAK, PEAK_KEY, Config, share
+
+split_mw = use("utils.split_mw")
+is_shedding = use("utils.is_shedding")
 
 ROW = "capacity-market-requirement"
 SHORTFALL = "capacity-market-shortfall"
@@ -82,9 +84,9 @@ class Solved:
 
 def peak_mw(model: dict[str, Any], options: dict[str, Any]) -> float:
     """Highest load of the electric buses in the run window (MW), on the workbook's own snapshots. LT solves means over longer steps, which hide it."""
-    from backend.run.engine.network.snapshots import run_times
-    from backend.app.utils.electric import electric_buses
-    from backend.run.engine.network import build_components
+    run_times = use("network_engine.run_times")
+    electric_buses = use("utils.electric_buses")
+    build_components = use("network_engine.build_components")
 
     n, _ = build_components(model)
     n.set_snapshots(run_times(model, options))
@@ -95,7 +97,8 @@ def peak_mw(model: dict[str, Any], options: dict[str, Any]) -> float:
 
 def units_of(n: Any, model: dict[str, Any], config: Config) -> tuple[list[Unit], list[dict[str, str]]]:
     """``(units with a credit, [{component, name, reason}] without one)``. A credit outside 0 to 1, or one for a carrier nobody has, is a ``ValueError``."""
-    from backend.app.utils.electric import electric_buses, electric_share
+    electric_buses = use("utils.electric_buses")
+    electric_share = use("utils.electric_share")
 
     electric = electric_buses(n)
     out: list[Unit] = []

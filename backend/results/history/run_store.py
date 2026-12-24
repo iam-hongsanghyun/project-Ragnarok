@@ -29,15 +29,16 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from backend.paths import REPO_ROOT
+from backend.app.hook_registry.table import use
 from typing import Any, Callable, Iterator
 
 import pandas as pd
 
-from backend.app.session import timeseries
-from backend.app.project_settings.data_root import data_root
-from backend.run.engine.optimise_options import solver_label
-from backend.app.utils.shedding import is_shedding
+REPO_ROOT = use("paths.REPO_ROOT")
+timeseries = use("session.timeseries")
+data_root = use("project_settings.data_root")
+solver_label = use("engine.solver_label")
+is_shedding = use("utils.is_shedding")
 
 logger = logging.getLogger("pypsa_gui.run_store")
 
@@ -416,7 +417,7 @@ def _stored_network(bundle: dict[str, Any]) -> Any | None:
     for a run stored before ``buildVersion``) and PyPSA is then asked for every total below, under the run's own
     snapshot weightings.
     """
-    from backend.run.engine.results.statistics_query import network_from_outputs
+    network_from_outputs = use("results_engine.network_from_outputs")
 
     result = bundle.get("result") or {}
     outputs = result.get("outputs") if isinstance(result, dict) else None
@@ -440,7 +441,7 @@ def _generator_energy_fallback(result: dict[str, Any], bundle: dict[str, Any]) -
     network = _stored_network(bundle)
     if network is None:
         return []
-    from backend.run.engine.results.run_statistics import run_statistics
+    run_statistics = use("results_engine.run_statistics")
 
     carriers = network.generators["carrier"].astype(str).to_dict()
     out = [
@@ -466,7 +467,8 @@ def _curtailment_fallback(bundle: dict[str, Any]) -> tuple[list[dict[str, Any]],
     network = _stored_network(bundle)
     if network is None:
         return [], {}
-    from backend.run.engine.results.dispatch import build_curtailment_series, curtailment_mwh_by_generator
+    build_curtailment_series = use("results_engine.build_curtailment_series")
+    curtailment_mwh_by_generator = use("results_engine.curtailment_mwh_by_generator")
 
     return build_curtailment_series(network), curtailment_mwh_by_generator(network)
 
@@ -555,7 +557,8 @@ def _attach_dispatch_by_unit(light_result: dict[str, Any], bundle: dict[str, Any
     if network is None:
         light_result["dispatchByUnit"] = []
         return True
-    from backend.run.engine.results.dispatch import electricity_dispatch_by_unit, unit_dispatch_energy
+    electricity_dispatch_by_unit = use("results_engine.electricity_dispatch_by_unit")
+    unit_dispatch_energy = use("results_engine.unit_dispatch_energy")
 
     light_result["dispatchByUnit"] = unit_dispatch_energy(network, *electricity_dispatch_by_unit(network, network.generators_t.p))
     return True
@@ -928,7 +931,8 @@ def store_run(
         # cost semantics; an imported Ragnarok project keeps whatever stamp it carries, and one without a
         # stamp is re-derived through the legacy-run migration (see cost_basis.model_for_stored_run).
         if origin in ("solve", "netcdf_import") and "buildVersion" not in options:
-            from backend.run.engine.network.cost_basis import BUILD_VERSION_KEY, CURRENT_SCHEMA_VERSION
+            BUILD_VERSION_KEY = use("network_engine.BUILD_VERSION_KEY")
+            CURRENT_SCHEMA_VERSION = use("network_engine.CURRENT_SCHEMA_VERSION")
 
             options = {**options, BUILD_VERSION_KEY: CURRENT_SCHEMA_VERSION}
         RUNS_DIR.mkdir(parents=True, exist_ok=True)
@@ -1365,7 +1369,7 @@ def run_to_xlsx(
     if bundle is None:
         return None
     try:
-        from backend.model.files.project_file import workbook as project_workbook
+        project_workbook = use("project_file.workbook")
 
         return project_workbook.bundle_to_workbook(
             bundle,
@@ -1415,7 +1419,7 @@ def run_to_package(name: str) -> bytes | None:
         meta = build_run_meta(name, bundle, 0)
     meta_bytes = json.dumps(meta).encode("utf-8")
     try:
-        from backend.model.files.project_file import workbook as project_workbook
+        project_workbook = use("project_file.workbook")
 
         xlsx_bytes: bytes | None = project_workbook.bundle_to_workbook(bundle)
     except Exception:  # noqa: BLE001

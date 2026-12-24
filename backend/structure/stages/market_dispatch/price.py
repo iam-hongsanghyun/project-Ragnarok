@@ -26,11 +26,13 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from backend.app.exchange import ExchangeError
-from backend.app.utils.shedding import REDUCTION_PREFIX
+from backend.app.hook_registry.table import use
 
 from .settings import SHEET, Market
 from .units import Fleet
+
+ExchangeError = use("exchange.ExchangeError")
+REDUCTION_PREFIX = use("utils.REDUCTION_PREFIX")
 
 #: MW below which an output is a rounding of the solver.
 _EPS = 1e-5

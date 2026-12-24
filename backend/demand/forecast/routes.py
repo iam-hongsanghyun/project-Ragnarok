@@ -9,10 +9,12 @@ from typing import Any, Literal
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from backend.app.log import store
+from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
 
 from . import growth, on_log
+
+store = use("log_app.store")
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 
@@ -23,7 +25,7 @@ def row_hours(model: dict, requested: float) -> float:
     The request's ``snapshotWeight`` was the run-time stride; there is none any more, so it is only used when the sheet
     carries no weighting and the request asks for more than the default (an old client).
     """
-    from backend.app.utils.weightings import median_weighting_hours
+    median_weighting_hours = use("utils.median_weighting_hours")
 
     authored = median_weighting_hours(model.get("snapshots"))
     if authored:
@@ -33,7 +35,7 @@ def row_hours(model: dict, requested: float) -> float:
 
 def electric_columns(model: dict[str, Any], rows: list[dict[str, Any]]) -> list[str]:
     """The columns of a demand series that are electricity: not a load on a bus of another carrier (hydrogen, heat)."""
-    from backend.app.utils.electric import electric_names
+    electric_names = use("utils.electric_names")
 
     electric = electric_names({str(b.get("name")): str(b.get("carrier") or "") for b in model.get("buses") or []})
     other = {str(r.get("name")) for r in model.get("loads") or [] if r.get("bus") not in (None, "") and str(r.get("bus")) not in electric}

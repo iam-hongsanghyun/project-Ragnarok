@@ -6,8 +6,10 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.project_settings import limits
-from backend.results.history import run_store
+from backend.app.hook_registry.table import use
+
+limits = use("project_settings.limits")
+run_store = use("history.run_store")
 
 _BUNDLE_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 _BUNDLE_CACHE_SIZE = 2  # whole runs held in memory; a dashboard's cards share one load
@@ -77,7 +79,7 @@ def _period_result(name: str, period: int) -> dict[str, Any]:
     Raises:
         HTTPException: 404 missing run; 400 not a pathway run / unknown period.
     """
-    from backend.run.engine.results.derive_outputs import derive_results_from_outputs
+    derive_results_from_outputs = use("results_engine.derive_results_from_outputs")
 
     bundle = _bundle(name)
     path = run_store._db_path(name)
@@ -122,9 +124,9 @@ def run_stats(name: str, period: int | None = None) -> dict[str, Any] | None:
     :func:`backend.run.engine.results.run_statistics.run_statistics`. ``None`` when the run stores no outputs
     (nothing to ask PyPSA about). Cached per run file mtime.
     """
-    from backend.run.engine.results.derive_outputs import period_view_network
-    from backend.run.engine.results.run_statistics import run_statistics
-    from backend.run.engine.results.statistics_query import network_from_outputs
+    period_view_network = use("results_engine.period_view_network")
+    run_statistics = use("results_engine.run_statistics")
+    network_from_outputs = use("results_engine.network_from_outputs")
 
     bundle = _bundle(name)
     path = run_store._db_path(name)

@@ -24,10 +24,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from backend.app.hook_registry.table import use
 from backend.tools.data.cache import cache_get, cache_put
 from . import _shift_label
 from .attach import _coord, _num, point_key
-from backend.app.upstream.weather_cache import snap
+snap = use("upstream.snap")
 
 _FLOOD_URL = "https://flood-api.open-meteo.com/v1/flood"
 

@@ -14,10 +14,13 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.log import kinds, store
+from backend.app.hook_registry.table import use
 from backend.app.log.book import Book, Entry
 
 from . import ev_movement, fleet
+
+kinds = use("log_app.kinds")
+store = use("log_app.store")
 
 FUNCTION, SOURCE = "demand", "Electric vehicles"
 LOAD, FLEETS = "ev_load", "ev_fleets"

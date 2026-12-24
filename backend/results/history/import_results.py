@@ -5,6 +5,7 @@ import hashlib
 import logging
 from typing import Any
 
+from backend.app.hook_registry.table import use
 from . import run_store
 
 
@@ -44,8 +45,8 @@ def _store_bundle_as_run(
     outputs = result.get("outputs") or bundle.get("outputs") or {}
     has_derived = isinstance(result.get("summary"), list) and bool(result.get("summary"))
     if not has_derived and (outputs.get("series") or outputs.get("static")):
-        from backend.run.engine.results.derive_outputs import derive_results_from_outputs
-        from backend.run.engine.results.from_outputs import derive_imported_result
+        derive_results_from_outputs = use("results_engine.derive_results_from_outputs")
+        derive_imported_result = use("results_engine.derive_imported_result")
 
         log = logging.getLogger("pypsa_gui.import")
         # The full re-extraction first (pathway-capable, identical to a solve's

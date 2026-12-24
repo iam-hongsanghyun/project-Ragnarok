@@ -12,15 +12,17 @@ import shapely
 from fastapi import APIRouter, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from backend.app.journal import journal
-from backend.app.session import model_store
-from backend.app.project_settings import limits
-from backend.run.scenarios import run_settings
+from backend.app.hook_registry.table import use
 from . import entry, potential, store, weather
 from .plan import EXPANSION, Plan, Result, compute, find_series, locate
 from .potential import Places, PotentialError
 from .screening import datasets as ds
 from .sheets import Model
+
+journal = use("journal.journal")
+model_store = use("session.model_store")
+limits = use("project_settings.limits")
+run_settings = use("scenarios.run_settings")
 
 router = APIRouter(prefix="/api/siting", tags=["siting"])
 

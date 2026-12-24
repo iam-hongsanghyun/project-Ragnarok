@@ -51,10 +51,12 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.run.engine.network import time_units
+from backend.app.hook_registry.table import use
 
 from . import regions
 from . import reserves as base
+
+time_units = use("network_engine.time_units")
 
 #: The fields of a product. The minimum stable load belongs to the units, so it is stated once, for all products.
 FIELDS = ("name", "direction", "requirementType", "fraction", "requirementMw", "windError", "solarError", "responseMinutes", "reserveDurationHours",

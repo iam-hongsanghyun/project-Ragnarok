@@ -236,7 +236,7 @@ def _rewritten(rewriter, text: str) -> tuple[str, list[str]]:
         _write(Path(folder), {path: text, 'backend/market/fuel/edit.py': '', 'backend/market/fuel/__init__.py': '', 'backend/app/exchange/__init__.py': ''})
         found = graph.imports(Path(folder))[0]
     counts = rewriter.Counts(Counter(), Counter(), [], Counter())
-    return rewriter.new_text(path, text, list(tree.direct(tree.uses(found)).values()), counts), counts.person
+    return rewriter.new_text(path, text, [u for u in tree.uses(found) if u.how != 'table'], counts), counts.person
 
 
 def test_the_rewritten_form(rewriter, monkeypatch):
@@ -245,12 +245,12 @@ def test_the_rewritten_form(rewriter, monkeypatch):
         'backend.app.exchange:Row': 'exchange.Row', 'backend.app.exchange:read': 'exchange.read'})
     text = (
         '"""Doc."""\nimport os\n\nfrom backend.app.exchange import Row, read  # noqa: F401\nfrom ..fuel import edit as fuel_edit  # noqa: E402  (why)\n'
-        'from . import own\n\n\ndef f(row: Row) -> None:\n    from backend.market.fuel.edit import (\n        a,\n        b as c,  # said here\n    )\n')
+        'from . import own\n\n\ndef f(row: Row) -> None:\n    from backend.market.fuel.edit import (\n        a,\n        b as c,  # said here\n    )\n\n\ndef g():\n    from backend.market.fuel.edit import a\n')
     new, person = _rewritten(rewriter, text)
     assert not person
     assert new == (
-        '"""Doc."""\nimport os\n\nfrom backend.app.hook_registry.table import use\nfrom backend.app.exchange import Row  # noqa: F401\nread = use("exchange.read")\n'
-        'fuel_edit = use("fuel.edit")  # (why)\nfrom . import own\n\n\ndef f(row: Row) -> None:\n    a = use("fuel.a")\n    c = use("fuel.b")  # said here\n')
+        '"""Doc."""\nimport os\n\nfrom backend.app.hook_registry.table import use\nfrom backend.app.exchange import Row  # noqa: F401\nfrom . import own\n\n'
+        'read = use("exchange.read")\nfuel_edit = use("fuel.edit")  # (why)\n\n\ndef f(row: Row) -> None:\n    a = use("fuel.a")\n    c = use("fuel.b")  # said here\n\n\ndef g():\n    a = use("fuel.a")\n')
     assert _rewritten(rewriter, new) == (new, [])
 
 

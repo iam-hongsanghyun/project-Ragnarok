@@ -16,8 +16,10 @@ import math
 import re
 from typing import Any, Callable
 
-from backend.run.engine.results.dispatch import is_electricity as _is_electricity
+from backend.app.hook_registry.table import use
 from ..assets.details import _NON_RENEWABLE_ZERO_EF, fmt, Model, number_value, Row, string_value
+
+_is_electricity = use("results_engine.is_electricity")
 
 
 def _storage_carriers(model: Model) -> set[str]:

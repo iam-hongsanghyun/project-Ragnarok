@@ -16,29 +16,31 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, replace
 
-from backend.app.discounting import capital_recovery_factor
+from backend.app.hook_registry.table import use
 
 from backend.app.exchange import Tables
-from backend.app.exchange.lookups import Cells, rows_of
-from backend.app.retirement import rule
-from backend.app.retirement.fixed_cost import cost_column
-from backend.market.companies.project_finance.cashflow import NoAnswer, yearly_cost
-from backend.market.companies.project_finance.grid import used as finances_grid
-from backend.market.companies.project_finance.grid import yearly_cost as yearly_cost_of_line
-from backend.market.companies.project_finance.inputs import (
-    HOURS,
-    LINES,
-    PROJECTS,
-    Case,
-    actors_of,
-    finance_row,
-    policy_rows,
-    setup,
-)
-from backend.market.companies.project_finance.outlook import History
-from backend.market.companies.project_finance.project import solve_needed
-from backend.market.companies.project_finance.risk import LoanTermsError
+from backend.app.exchange.lookups import Cells
 from .assets import PLANTS
+
+capital_recovery_factor = use("discounting.capital_recovery_factor")
+rows_of = use("exchange.rows_of")
+rule = use("retirement_app.rule")
+cost_column = use("retirement_app.cost_column")
+NoAnswer = use("project_finance.NoAnswer")
+yearly_cost = use("project_finance.cashflow_yearly_cost")
+finances_grid = use("project_finance.used")
+yearly_cost_of_line = use("project_finance.grid_yearly_cost")
+HOURS = use("project_finance.HOURS")
+LINES = use("project_finance.LINES")
+PROJECTS = use("project_finance.PROJECTS")
+Case = use("project_finance.Case")
+actors_of = use("project_finance.actors_of")
+finance_row = use("project_finance.finance_row")
+policy_rows = use("project_finance.policy_rows")
+setup = use("project_finance.setup")
+History = use("project_finance.History")
+solve_needed = use("project_finance.solve_needed")
+LoanTermsError = use("project_finance.LoanTermsError")
 
 _log = logging.getLogger("pypsa.solver")
 

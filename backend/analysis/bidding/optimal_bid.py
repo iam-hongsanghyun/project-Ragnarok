@@ -16,9 +16,11 @@ from typing import Any
 
 import pypsa
 
-from backend.run.engine import emission_charges
-from backend.app.project_settings import limits
+from backend.app.hook_registry.table import use
 from backend.analysis.bidding.bid_strategy import _apply_offer, _owner_generators, _profit, _true_marginal_cost
+
+emission_charges = use("emission_charges.package")
+limits = use("project_settings.limits")
 
 _log = logging.getLogger("pypsa.solver")
 

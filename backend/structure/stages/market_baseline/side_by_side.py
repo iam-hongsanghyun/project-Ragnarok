@@ -4,12 +4,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, is_blank
-from backend.market.companies.project_finance.inputs import GRID
-from backend.market.companies.project_finance.outlook import History
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row
 from .compare import MEASURES, figures, other_sheets, total
 from .inputs import settings_of
 from .results import Stored
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+GRID = use("project_finance.GRID")
+History = use("project_finance.History")
 
 #: Of each project and company in each year in which LT decided.
 _PROJECT = ("needed_price", "expected_price", "wacc_after_tax")

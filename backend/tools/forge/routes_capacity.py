@@ -6,9 +6,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.app.log import store
-from backend.app.session.loaded import loaded_model
+from backend.app.hook_registry.table import use
 from . import on_log
+
+store = use("log_app.store")
+loaded_model = use("session.loaded_model")
 
 router = APIRouter(prefix="/api/transform", tags=["transform"])
 

@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.exchange import Row, Tables, is_blank
+from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
+is_blank = use("exchange.is_blank")
 
 #: Decisions a finance part carries out.
 FINANCE = ("build", "retire", "expand_line")

@@ -31,7 +31,9 @@ from typing import Any
 import numpy as np
 import pypsa
 
-from backend.market.rules.simulation import run_market_simulation
+from backend.app.hook_registry.table import use
+
+run_market_simulation = use("rules.run_market_simulation")
 
 _DEF_STEPS = 12
 _DEF_MAX_ADDER = 100.0

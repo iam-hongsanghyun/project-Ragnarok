@@ -5,12 +5,16 @@ A planner that minimises cost sees costs. What a policy adds to a cost or takes 
 
 from __future__ import annotations
 
+from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
-from backend.policy.support.policy_instruments import acting, entries
-from backend.policy.support.policy_reach import Reach, holds_in
-from backend.policy.support.policy_rules import CHOSEN
 from ..market_baseline.inputs import SETTINGS, settings_of
-from backend.market.companies.project_finance.inputs import lever
+
+acting = use("support.acting")
+entries = use("support.entries")
+Reach = use("support.Reach")
+holds_in = use("support.holds_in")
+CHOSEN = use("support.CHOSEN")
+lever = use("project_finance.lever")
 
 #: The yearly cost of a project (LT).
 PROJECT_COST = "the yearly cost of a project"

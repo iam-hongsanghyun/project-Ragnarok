@@ -12,12 +12,15 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.run.engine.network import build_components
-from backend.app.log import store
-from backend.app.session import model_store
-from backend.run.queue.options.reference import RunOption, register_options
+from backend.app.hook_registry.table import use
 from .. import annual_budgets
 from . import on_log
+
+build_components = use("network_engine.build_components")
+store = use("log_app.store")
+model_store = use("session.model_store")
+RunOption = use("options.RunOption")
+register_options = use("options.register_options")
 
 router = APIRouter(tags=["policy-modules"])
 

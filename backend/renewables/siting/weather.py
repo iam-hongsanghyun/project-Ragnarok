@@ -8,14 +8,17 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.app.project_settings import limits
-from backend.app.upstream.conversion import solar_cf, wind_cf
-from backend.app.upstream.fetch import fetch_point
-from backend.app.upstream.http import AsyncClientWrapper
-from backend.app.upstream.sources import SOURCES
+from backend.app.hook_registry.table import use
 from . import sphere
 from .plan import Weather
 from .potential import Place, PotentialError
+
+limits = use("project_settings.limits")
+solar_cf = use("upstream.solar_cf")
+wind_cf = use("upstream.wind_cf")
+fetch_point = use("upstream.fetch_point")
+AsyncClientWrapper = use("upstream.AsyncClientWrapper")
+SOURCES = use("upstream.SOURCES")
 
 #: Requests to a public weather service at one time.
 AT_ONCE = 8

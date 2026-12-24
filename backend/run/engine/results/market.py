@@ -12,17 +12,20 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pypsa
-from .. import emission_charges
-from ..network.piecewise import representative_marginal_costs
+from backend.app.hook_registry.table import use
 
-from ..constants import carrier_color, generator_color
-from backend.app.utils.series import weighted_sum
-from backend.app.utils.shedding import is_shedding
 from .pathway_periods import is_pathway, period_objective_weights
 from .stat_metrics import (
     COMPONENT_LISTS, asset_statistic, asset_value, combine_periods, fixed_cost_of, fixed_cost_table,
     period_hours_mean,
 )
+
+emission_charges = use("emission_charges.package")
+representative_marginal_costs = use("network_engine.representative_marginal_costs")
+carrier_color = use("engine.carrier_color")
+generator_color = use("engine.generator_color")
+weighted_sum = use("utils.weighted_sum")
+is_shedding = use("utils.is_shedding")
 
 # System generators (reliability backstops, not merchant assets) — excluded from
 # the supply stack and the profit analytics by name prefix.

@@ -4,11 +4,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Tables, is_blank
-from backend.app.exchange.lookups import name_of, names_in
-from backend.app.exchange.sheet_plan import SheetPlan, only
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Tables
 from backend.market.companies.project_finance.inputs import LIMITS
 from .total_limits import TOTAL, faults
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+name_of = use("exchange.name_of")
+names_in = use("exchange.names_in")
+SheetPlan = use("exchange.SheetPlan")
+only = use("exchange.only")
 
 
 def _year(name: str, value: Any) -> int | None:

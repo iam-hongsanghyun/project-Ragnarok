@@ -6,11 +6,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.composites.fields import bound, common_fields, field, num, opt
 from backend.app.composites.registry import Ctx
-from backend.app.composites.types import PlantError, PlantType
+from backend.app.hook_registry.table import use
 
 from . import results
+
+bound = use("composites.bound")
+common_fields = use("composites.common_fields")
+field = use("composites.field")
+num = use("composites.num")
+opt = use("composites.opt")
+PlantError = use("composites.types_PlantError")
+PlantType = use("composites.PlantType")
 
 CARRIER = "PHS"
 _NEEDED = {

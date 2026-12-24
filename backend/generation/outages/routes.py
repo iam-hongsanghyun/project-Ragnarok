@@ -9,11 +9,14 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from backend.app.log import store
-from backend.app.session.loaded import SessionBody, loaded_model
-from backend.run.engine.network.force_lp import relax_maintenance
+from backend.app.hook_registry.table import use
+from backend.app.session.loaded import SessionBody
 
 from . import on_log
+
+store = use("log_app.store")
+loaded_model = use("session.loaded_model")
+relax_maintenance = use("network_engine.relax_maintenance")
 
 router = APIRouter(tags=["operations-modules"])
 

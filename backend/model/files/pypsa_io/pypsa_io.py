@@ -28,12 +28,14 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.env_file import environ_for_other_python
-from backend.paths import BACKEND_DIR
+from backend.app.hook_registry.table import use
 
 from . import pandapower_env
 from .pandapower_env import PandapowerSettingUp, PandapowerUnavailable
-from backend.run.engine.network.serialize import network_to_model
+
+environ_for_other_python = use("env_file.environ_for_other_python")
+BACKEND_DIR = use("paths.BACKEND_DIR")
+network_to_model = use("network_engine.network_to_model")
 
 # ── export options (P43) ─────────────────────────────────────────────────────
 
@@ -301,6 +303,6 @@ def pandapower_available() -> bool:
 
 def model_from_network(network: pypsa.Network) -> dict[str, list[dict[str, Any]]]:
     """Workbook-model JSON of an imported network (shared by all import endpoints), its ``fom_cost`` per year."""
-    from backend.app.retirement import fixed_cost
+    fixed_cost = use("retirement_app.fixed_cost")
 
     return fixed_cost.from_run(network_to_model(network), network)

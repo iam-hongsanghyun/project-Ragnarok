@@ -5,13 +5,20 @@ import math
 from collections.abc import Collection
 from typing import Any
 
-from backend.app.exchange import Row, Tables, is_blank
-from backend.app.exchange.lookups import name_of
-from backend.app.expansion.parts import Part, get, market, part_of, parts
-from backend.app.retirement.fixed_cost import number
-from backend.app.retirement.rule import flag
-from backend.app.utils.electric import electric_names
-from backend.run.engine.network.placeholders import is_placeholder
+from backend.app.exchange import Row, Tables
+from backend.app.expansion.parts import Part
+from backend.app.hook_registry.table import use
+
+is_blank = use("exchange.is_blank")
+name_of = use("exchange.name_of")
+get = use("expansion_app.get")
+market = use("expansion_app.market")
+part_of = use("expansion_app.part_of")
+parts = use("expansion_app.parts_parts")
+number = use("retirement_app.number")
+flag = use("retirement_app.flag")
+electric_names = use("utils.electric_names")
+is_placeholder = use("network_engine.is_placeholder")
 
 UNITS = {"p_nom": "MW", "s_nom": "MVA", "e_nom": "MWh"}
 GROWTH_NOTE = "PyPSA reads max_relative_growth only where max_growth is stated too, and both only in a run with several investment periods."

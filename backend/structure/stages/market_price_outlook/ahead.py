@@ -37,14 +37,20 @@ import time
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 
-from backend.app.exchange import ExchangeError, Row, Tables, run_part
-from backend.app.exchange.lookups import step_year
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from ..market_clock.calendar import year_sheets
 from ..market_dispatch import solve_day
-from backend.market.companies.build_limits.building import start_building
-from backend.market.companies.project_finance.assets import advance, finish_lines, name_projects
-from backend.market.companies.project_finance.outlook import start_years
 from .days import chosen_days, in_year
+
+ExchangeError = use("exchange.ExchangeError")
+run_part = use("exchange.run_part")
+step_year = use("exchange.step_year")
+start_building = use("build_limits.start_building")
+advance = use("project_finance.advance")
+finish_lines = use("project_finance.finish_lines")
+name_projects = use("project_finance.name_projects")
+start_years = use("project_finance.start_years")
 
 _log = logging.getLogger("pypsa.solver")
 #: Tables of other days or other parts: an outlook makes its own.

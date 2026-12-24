@@ -39,11 +39,15 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
+from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
-from backend.app.selectors.generators import group_members, model_frames
 from backend.policy.limits.period_budgets import refused_modes
-from backend.structure.stages.chain import periods
-from backend.app.utils.snapshot_tables import parse_snapshot_labels, read_snapshot_table
+
+group_members = use("selectors.group_members")
+model_frames = use("selectors.model_frames")
+periods = use("chain.periods")
+parse_snapshot_labels = use("utils.parse_snapshot_labels")
+read_snapshot_table = use("utils.read_snapshot_table")
 
 SHEET = "RAGNAROK_CarrierOutputCap"
 FLOOR_SHEET = "RAGNAROK_CarrierOutputFloor"

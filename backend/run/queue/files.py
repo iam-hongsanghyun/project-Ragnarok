@@ -11,8 +11,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
-from backend.app.project_settings.data_root import data_root
+data_root = use("project_settings.data_root")
 
 _QUEUE_DIR = data_root() / "queue"
 _QUEUE_PAYLOAD = "payload.json"

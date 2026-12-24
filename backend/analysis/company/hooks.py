@@ -5,10 +5,12 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.project_settings import limits
+from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
 
 from .company import _owner_map
+
+limits = use("project_settings.limits")
 
 MODULE = "company"
 _MODES = "rolling horizon, stochastic, security-constrained, sampled-block, power-flow, or contingency modes."
@@ -31,7 +33,7 @@ def _asset_swap(ctx: mh.RunContext) -> dict[str, Any]:
     cfg = ctx.options.get("assetSwapConfig") or {}
     if not bool(cfg.get("enabled", False)):
         return {"assetSwap": None}
-    from backend.run.engine.network import build_network
+    build_network = use("network_engine.build_network")
 
     from .asset_swap import build_asset_swap
 

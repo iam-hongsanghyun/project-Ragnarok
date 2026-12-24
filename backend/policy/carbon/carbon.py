@@ -32,12 +32,25 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables
-from backend.app.exchange.lookups import market_value, name_of, types
-from backend.app.exchange.market_names import choices
-from ..support.policy_instruments import SHEET, acting, blocks, cell, entries, unit_of
-from ..support.policy_reach import Fit, Reach, Subject, leaves_out
-from ..support.policy_rules import MANDATORY
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
+from ..support.policy_reach import Fit, Subject
+
+OUTSIDE = use("exchange.OUTSIDE")
+ExchangeError = use("exchange.ExchangeError")
+market_value = use("exchange.market_value")
+name_of = use("exchange.name_of")
+types = use("exchange.types")
+choices = use("exchange.choices")
+SHEET = use("support.SHEET")
+acting = use("support.acting")
+blocks = use("support.blocks")
+cell = use("support.cell")
+entries = use("support.entries")
+unit_of = use("support.unit_of")
+Reach = use("support.Reach")
+leaves_out = use("support.leaves_out")
+MANDATORY = use("support.MANDATORY")
 
 BLOCK = PRICE = "carbon_price"
 FLOOR, FLOOR_TO, SHARE, BENCHMARK, AMOUNT, TO, BUYER = (

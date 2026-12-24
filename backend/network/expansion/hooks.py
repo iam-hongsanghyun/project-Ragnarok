@@ -4,9 +4,13 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 from typing import Any
 
-from backend.app.expansion.parts import Part, between_electric, register
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 from backend.network.expansion.iterative_expansion import run_iterative_expansion
+
+Part = use("expansion_app.Part")
+between_electric = use("expansion_app.between_electric")
+register = use("expansion_app.register")
 
 MODULE = "line-expansion"
 

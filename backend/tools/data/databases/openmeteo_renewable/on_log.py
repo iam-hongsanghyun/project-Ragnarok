@@ -15,11 +15,16 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.log import kinds, store
-from backend.app.log.book import SNAPSHOTS, Book, Entry
-from backend.app.log.parts import component_of, owner_of
+from backend.app.hook_registry.table import use
+from backend.app.log import kinds
+from backend.app.log.book import Book, Entry
 
 from . import axis
+
+store = use("log_app.store")
+SNAPSHOTS = use("log_app.SNAPSHOTS")
+component_of = use("log_app.component_of")
+owner_of = use("log_app.owner_of")
 
 WEATHER, INFLOW = "weather_profile", "hydro_inflow"
 SHEET = {WEATHER: "generators-p_max_pu", INFLOW: "storage_units-inflow"}

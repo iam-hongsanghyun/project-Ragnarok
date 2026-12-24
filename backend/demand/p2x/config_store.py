@@ -21,8 +21,9 @@ import re
 from pathlib import Path
 from typing import Any
 
+from backend.app.hook_registry.table import use
 from backend.demand.p2x import rfnbo as rf
-from backend.app.project_settings.data_root import data_root
+data_root = use("project_settings.data_root")
 
 _SAFE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
@@ -42,7 +43,7 @@ def get_rfnbo_config(session_id: str) -> dict[str, Any] | None:
 
     They live in the project's app state; a per-session file written by an older build is read once and moved there.
     """
-    from backend.app.session import model_store
+    model_store = use("session.model_store")
 
     state = model_store.get_app_state(session_id) if _SAFE.match(session_id or "") else None
     raw = (state or {}).get(APP_STATE_KEY)
@@ -66,7 +67,7 @@ def get_rfnbo_config(session_id: str) -> dict[str, Any] | None:
 
 def set_rfnbo_config(session_id: str, cfg: dict[str, Any]) -> dict[str, Any]:
     """Validate (``normalise_config``) and store the settings in the project; returns the normalised dict."""
-    from backend.app.session import model_store
+    model_store = use("session.model_store")
 
     if not _SAFE.match(session_id or ""):
         raise ValueError(f"Unsafe session id {session_id!r}.")

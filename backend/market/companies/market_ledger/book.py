@@ -10,8 +10,12 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import number
+from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+number = use("exchange.number")
 
 
 class Book:

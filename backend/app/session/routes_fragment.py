@@ -6,9 +6,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from backend.app.hook_registry.table import use
 from . import model_store
-from ..project_settings import dates
 from . import fragment_merge
+
+dates = use("project_settings.dates")
 
 router = APIRouter(tags=["forge-build"])
 

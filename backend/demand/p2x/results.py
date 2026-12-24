@@ -34,13 +34,15 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.utils import currency as run_currency
+from backend.app.hook_registry.table import use
 from backend.app.composites.stored_run import StoredRun
-from backend.app.composites.stored_run import to_float as _f
 from backend.demand.p2x import rfnbo as rf
 
 from . import technologies as tech
 from .chains import PRODUCTS
+
+run_currency = use("utils.currency")
+_f = use("composites.to_float")
 
 ELECTRICITY_MODES = ("nodal", "ppa")
 

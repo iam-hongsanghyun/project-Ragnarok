@@ -8,16 +8,20 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.session import model_store
-from backend.app.exchange import ExchangeError, Row, Tables, run_part
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from ..market_clock.calendar import year_sheets
 from ..market_clock.settings import stored
 from ..market_clock.state import opening
-from backend.market.companies.project_finance import run as finance
-from backend.market.companies.project_finance.inputs import PROJECTS
 from .ahead import OutlookFound, look_ahead
 from .figures import figures
 from .remarks import remarks
+
+model_store = use("session.model_store")
+ExchangeError = use("exchange.ExchangeError")
+run_part = use("exchange.run_part")
+finance = use("project_finance.run")
+PROJECTS = use("project_finance.PROJECTS")
 
 router = APIRouter(prefix="/api/market/price-outlook", tags=["market"])
 

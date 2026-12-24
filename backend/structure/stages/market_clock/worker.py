@@ -6,11 +6,13 @@ import logging
 import sys
 import time
 
-from backend.app.exchange import ExchangeError
+from backend.app.hook_registry.table import use
 from .parts import resolve
 from .runner import Simulation
 from .settings import optimised, running
 from .store import RunStore
+
+ExchangeError = use("exchange.ExchangeError")
 
 _log = logging.getLogger("pypsa_gui.market_clock")
 

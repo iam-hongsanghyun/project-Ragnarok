@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.run.queue.options.reference import RunOption, register_options
+from backend.app.hook_registry.table import use
+from backend.run.queue.options.reference import RunOption
 
 from . import cofiring
+
+register_options = use("options.register_options")
 
 _CF = "backend/generation/plants/cofiring.py"
 

@@ -18,11 +18,7 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
-parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 
-limits = use("project_settings.limits")
-native_unit = use("units.native_unit")
-to_thermal = use("units.to_thermal")
 from .inputs import (
     _INDEX,
     FLAT_COLUMN,
@@ -39,6 +35,11 @@ from .inputs import (
     read_price_sheet,
     read_vom,
 )
+
+parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
+limits = use("project_settings.limits")
+native_unit = use("units.native_unit")
+to_thermal = use("units.to_thermal")
 
 
 def _bad(detail: str) -> HTTPException:

@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from backend.paths import BACKEND_DIR
+from backend.app.hook_registry.table import use
+BACKEND_DIR = use("paths.BACKEND_DIR")
 
 CHECKOUT_DATA = BACKEND_DIR / "data"
 

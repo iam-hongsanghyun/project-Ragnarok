@@ -58,18 +58,20 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from backend.app.hook_registry.table import use as from_table
 from backend.app.hook_registry import module_hooks as mh
-from backend.policy.limits import period_budgets
-from backend.policy.constraints.custom_constraints import META_RUN_HOURS
-from backend.run.queue.progress import solve_progress
-from backend.run.engine import day_ahead_config
 from backend.app.outages import maintenance_schedule
 from backend.app.outages import samples
 from backend.structure.stages.chain import paths, water_cuts
-from backend.run.engine.network.snapshots import run_times
 
-from backend.app.outages import units as outages
 from . import stages
+
+period_budgets = from_table("limits.period_budgets")
+META_RUN_HOURS = from_table("constraints.META_RUN_HOURS")
+solve_progress = from_table("progress.solve_progress")
+day_ahead_config = from_table("engine.day_ahead_config")
+run_times = from_table("network_engine.run_times")
+outages = from_table("outages_app.units")
 
 #: Result key: every time the plans were made again.
 UPDATES_KEY = "chainUpdates"

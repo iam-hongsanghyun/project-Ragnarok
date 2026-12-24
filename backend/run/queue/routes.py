@@ -8,11 +8,14 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from ..engine.engines import BackendError, get_backend
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
 from . import dry_run, queue as run_queue, submit
 from .files import _now_iso, _read_queue_payload
+
+BackendError = use("engines.BackendError")
+get_backend = use("engines.get_backend")
+model_store = use("session.model_store")
 
 router = APIRouter()
 

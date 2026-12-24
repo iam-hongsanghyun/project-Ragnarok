@@ -5,12 +5,17 @@ from __future__ import annotations
 import calendar
 from collections.abc import Collection
 
-from backend.app.exchange import ExchangeError, Tables, check, is_blank
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Tables
 from ..market_clock.calendar import days_of
 from ..market_clock.settings import SettingsError, clean
-from backend.market.companies.project_finance.assets import name_projects
-from backend.market.companies.project_finance.inputs import OUTLOOK_DAYS as SHEET
-from backend.market.companies.project_finance.outlook import start_years
+
+ExchangeError = use("exchange.ExchangeError")
+check = use("exchange.check")
+is_blank = use("exchange.is_blank")
+name_projects = use("project_finance.name_projects")
+SHEET = use("project_finance.OUTLOOK_DAYS")
+start_years = use("project_finance.start_years")
 
 #: Date, first and last snapshot, and the days it stands for.
 OutlookDay = tuple[str, str, str, float]

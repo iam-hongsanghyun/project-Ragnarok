@@ -11,8 +11,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from backend.app.session import model_store
-from backend.app.session.timeseries import snapshot_labels, step_hours_of
+from backend.app.hook_registry.table import use
+model_store = use("session.model_store")
+snapshot_labels = use("session.snapshot_labels")
+step_hours_of = use("session.step_hours_of")
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 
@@ -61,7 +63,7 @@ def get_run_settings_problems(session_id: str = Query("default", alias="session_
 @router.put("/run-settings")
 def put_run_settings(payload: RunSettingsPayload) -> dict:
     """Write run settings into the project (validated; 400 names the valid input) and tell open browsers."""
-    from backend.app.events import events_bus
+    events_bus = use("events.events_bus")
     from . import run_settings
 
     state, static, step, name = _run_settings_context(payload.sessionId)

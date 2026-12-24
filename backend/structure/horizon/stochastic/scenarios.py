@@ -30,16 +30,14 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.run.engine import emission_charges
-from backend.run.engine.stochastic_config import (  # noqa: F401 - the reader of the settings belongs to the engine
-    ScenarioOverride,
-    StochasticConfig,
-    StochasticScenario,
-    is_scenario_invariant,
-    parse_stochastic_config,
-)
-from backend.app.retirement import fixed_cost
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
+from backend.run.engine.stochastic_config import ScenarioOverride, StochasticConfig, StochasticScenario  # the reader of the settings belongs to the engine
+
+emission_charges = use("emission_charges.package")
+is_scenario_invariant = use("engine.is_scenario_invariant")
+parse_stochastic_config = use("engine.parse_stochastic_config")
+fixed_cost = use("retirement_app.fixed_cost")
+is_shedding = use("utils.is_shedding")
 
 
 def apply_scenarios(network: pypsa.Network, config: StochasticConfig) -> None:
@@ -179,7 +177,7 @@ def per_scenario_summaries(
     """
     if not config.enabled:
         return []
-    from backend.run.engine.results.stat_metrics import asset_statistic  # results imports this module
+    asset_statistic = use("results_engine.asset_statistic")  # results imports this module
 
     opex = asset_statistic(network, "opex", ["Generator", "StorageUnit", "Store", "Link", "Line", "Transformer"])
     supply = asset_statistic(network, "supply", ["Generator"])

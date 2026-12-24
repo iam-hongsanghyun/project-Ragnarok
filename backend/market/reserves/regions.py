@@ -45,8 +45,10 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app.utils.electric import electric_names
-from backend.app.utils.shedding import shedding_names
+from backend.app.hook_registry.table import use
+
+electric_names = use("utils.electric_names")
+shedding_names = use("utils.shedding_names")
 
 COLUMN, ROWS, SHARING = "regionColumn", "regions", "regionSharing"
 FIELDS = (COLUMN, ROWS, SHARING)

@@ -58,7 +58,9 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app.utils.renewables import is_variable_renewable
+from backend.app.hook_registry.table import use
+
+is_variable_renewable = use("utils.is_variable_renewable")
 
 SHEET = "RAGNAROK_TimeUnits"
 META_KEY = "ragnarok_time_units"
@@ -152,7 +154,7 @@ def ramp_config_rows(model: dict[str, Any], cfg: dict[str, Any] | None) -> list[
     up = _num(cfg.get("rampLimitUp"))
     down = _num(cfg.get("rampLimitDown"))
     out: list[dict[str, Any]] = []
-    from backend.app.utils.shedding import is_shedding
+    is_shedding = use("utils.is_shedding")
 
     for g in model.get("generators") or []:
         if not isinstance(g, dict) or not str(g.get("name", "")).strip():
@@ -311,7 +313,7 @@ def merge_rows(model: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, A
 
 def _spacing_hours(model: dict[str, Any]) -> float:
     """Median spacing of the workbook's snapshots in hours (1 when unreadable): what the plant templates used."""
-    from backend.app.utils.weightings import median_spacing_hours
+    median_spacing_hours = use("utils.median_spacing_hours")
 
     stamps = [r.get("snapshot") for r in model.get("snapshots") or [] if isinstance(r, dict) and r.get("snapshot") not in (None, "")]
     if len(stamps) < 2:

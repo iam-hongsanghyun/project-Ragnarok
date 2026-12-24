@@ -5,10 +5,12 @@ from __future__ import annotations
 import logging
 import sys
 
-from backend.app.exchange import ExchangeError
+from backend.app.hook_registry.table import use
 from .day import Day
 from .game import play
 from .store import GameStore
+
+ExchangeError = use("exchange.ExchangeError")
 
 _log = logging.getLogger("pypsa_gui.market_game")
 

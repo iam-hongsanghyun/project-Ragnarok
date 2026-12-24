@@ -25,37 +25,14 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from backend.policy.support import policy_choice
-from backend.app.exchange import (
-    WRITES,
-    ExchangeError,
-    Row,
-    Tables,
-    definitions,
-    is_blank,
-    run_part,
-)
-from backend.app.exchange import check as check_table
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from backend.app.exchange.demands import Shapes
-from backend.app.exchange.lookups import (
-    PLANT_SHEETS,
-    Plants,
-    days_in,
-    market_value,
-    number,
-    window,
-)
-from backend.policy.support.policy_instruments import SHEET as POLICIES
-from backend.policy.support.policy_instruments import switched_on
 from ..market_baseline import line_answer
 from ..market_dispatch.limits import RUN_DAYS
 from ..market_dispatch.supply import unheld
 from backend.market.companies.market_ledger import stand_in as books
-from backend.market.companies.market_ledger.contracts import in_force
 from ..market_optimise import settle
-from backend.market.companies.project_finance.assets import name_projects
-from backend.market.companies.project_finance.debt import is_held
-from backend.market.companies.project_finance.outlook import start_years
 from . import answer, apply, optimised, seen
 from .calendar import END, OPEN, Entry, moved, plan, step_row, year_sheets
 from .parts import Parts
@@ -63,6 +40,26 @@ from .resolution import coarser
 from .settings import STAGES, running, simulated, stand_in, step_hours
 from .settings import optimised as optimised_in
 from .state import merge_memory, opening, opening_rows, plant_links, state_tables
+
+policy_choice = use("policy_choice.package")
+WRITES = use("exchange.WRITES")
+ExchangeError = use("exchange.ExchangeError")
+definitions = use("exchange.definitions")
+is_blank = use("exchange.is_blank")
+run_part = use("exchange.run_part")
+check_table = use("exchange.check")
+PLANT_SHEETS = use("exchange.PLANT_SHEETS")
+Plants = use("exchange.Plants")
+days_in = use("exchange.days_in")
+market_value = use("exchange.market_value")
+number = use("exchange.number")
+window = use("exchange.window")
+POLICIES = use("support.SHEET")
+switched_on = use("support.switched_on")
+in_force = use("market_ledger.in_force")
+name_projects = use("project_finance.name_projects")
+is_held = use("project_finance.is_held")
+start_years = use("project_finance.start_years")
 
 _log = logging.getLogger("pypsa_gui.market_clock")
 

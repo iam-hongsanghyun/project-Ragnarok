@@ -12,11 +12,14 @@ from __future__ import annotations
 
 import logging
 import shutil
-from backend.paths import BACKEND_DIR
+from backend.app.hook_registry.table import use
 
 from fastapi import APIRouter, HTTPException, Query
 
-from backend.app.session import model_store, session_store, sqlite_store
+BACKEND_DIR = use("paths.BACKEND_DIR")
+model_store = use("session.model_store")
+session_store = use("session.session_store")
+sqlite_store = use("session.sqlite_store")
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +89,7 @@ def load_example(example_id: str, session_id: str = Query("default", alias="sess
 
     # This copy bypasses the model_store facade, so journal it explicitly —
     # otherwise loading an example would be an invisible, un-undoable mutation.
-    from backend.app.journal import journal
+    journal = use("journal.journal")
 
     meta = journal.record_external_replace(
         session_id, f"load example {example_id!r}", _copy_db

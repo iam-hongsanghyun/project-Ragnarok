@@ -14,28 +14,36 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
-from backend.run.engine.emission_charges import CarbonPriceConfig, adder_frame
-from backend.app.utils.electric import electric_buses
-from backend.run.engine.network import build_network
-from backend.app.utils.shedding import SUFFIX
+from backend.app.hook_registry.table import use
 
-from backend.app.exchange import ExchangeError, Row, Tables, definitions, is_blank
-from backend.app.exchange.lookups import Cells, rows_of
-from backend.policy.carbon.carbon import Carbon, on_fuel
-from backend.policy.support.policy_instruments import acting, unit_of
+from backend.app.exchange import Row, Tables
+from backend.app.exchange.lookups import Cells
 from backend.policy.support.policy_reach import Reach, Subject
-from backend.market.companies.build_limits.lines import is_expansion, line_of
-from backend.market.companies.project_finance.inputs import (
-    ACTORS,
-    LINES,
-    POLICIES,
-    PROJECTS,
-    in_years,
-)
 from .assets import PLANTS, Fleet
 from .demand import loads
 from .hours import Hours, choose
 from .inputs import FIXED, Settings, shortage_value, year_of_series
+
+CarbonPriceConfig = use("emission_charges.CarbonPriceConfig")
+adder_frame = use("emission_charges.adder_frame")
+electric_buses = use("utils.electric_buses")
+build_network = use("network_engine.build_network")
+SUFFIX = use("utils.SUFFIX")
+ExchangeError = use("exchange.ExchangeError")
+definitions = use("exchange.definitions")
+is_blank = use("exchange.is_blank")
+rows_of = use("exchange.rows_of")
+Carbon = use("carbon.Carbon")
+on_fuel = use("carbon.on_fuel")
+acting = use("support.acting")
+unit_of = use("support.unit_of")
+is_expansion = use("build_limits.is_expansion")
+line_of = use("build_limits.line_of")
+ACTORS = use("project_finance.ACTORS")
+LINES = use("project_finance.LINES")
+POLICIES = use("project_finance.POLICIES")
+PROJECTS = use("project_finance.PROJECTS")
+in_years = use("project_finance.in_years")
 
 #: Limits over more than a day, which the daily dispatch leaves to their owners. No way holds them, so the ways stay comparable.
 LONG_LIMITS = (

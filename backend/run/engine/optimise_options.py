@@ -43,8 +43,10 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from . import tz_highs
-from .network.piecewise import parse_piecewise_options
+from backend.app.hook_registry.table import use
+
+tz_highs = use("engine.tz_highs")
+parse_piecewise_options = use("network_engine.parse_piecewise_options")
 
 # Solvers Ragnarok knows how to describe. Availability is always probed from
 # linopy, never assumed; the list only supplies labels + capability flags.

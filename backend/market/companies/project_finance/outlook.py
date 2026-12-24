@@ -13,9 +13,9 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import Cells, days_in, rows_of
-from backend.app.exchange.market_names import choices
+from backend.app.hook_registry.table import use
+from backend.app.exchange import ExchangeError, Row, Tables
+from backend.app.exchange.lookups import Cells
 from backend.market.companies.build_limits import building  # the module, not its names: it may be half loaded here
 from .inputs import (
     GRID,
@@ -31,6 +31,11 @@ from .inputs import (
     narrowest,
     same_terms,
 )
+
+is_blank = use("exchange.is_blank")
+days_in = use("exchange.days_in")
+rows_of = use("exchange.rows_of")
+choices = use("exchange.choices")
 
 
 class NoPrice(ExchangeError):

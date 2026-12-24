@@ -8,7 +8,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from backend.paths import REPO_ROOT
+from backend.app.hook_registry.table import use
+
+REPO_ROOT = use("paths.REPO_ROOT")
 
 _DIST_CANDIDATES = (
     REPO_ROOT / "build",

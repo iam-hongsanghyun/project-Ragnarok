@@ -18,7 +18,8 @@ import json
 import os
 from pathlib import Path
 from typing import Any
-from backend.app.project_settings.data_root import data_root
+from backend.app.hook_registry.table import use
+data_root = use("project_settings.data_root")
 
 # backend/data/cache/openmeteo (or the working folder's cache), from data_root().
 _DEFAULT_DIR = data_root() / "cache" / "openmeteo"

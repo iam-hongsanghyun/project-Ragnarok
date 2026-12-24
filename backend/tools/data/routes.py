@@ -29,6 +29,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel
 
+from backend.app.hook_registry.table import use
 from . import (
     ConvertOptions,
     ImportContext,
@@ -38,7 +39,7 @@ from . import (
 )
 from . import region as region_mod
 from .combine import combine_fragments, combine_previews
-from backend.app.upstream.http import AsyncClientWrapper
+AsyncClientWrapper = use("upstream.AsyncClientWrapper")
 
 
 router = APIRouter(prefix="/api/import", tags=["import"])
@@ -57,15 +58,14 @@ router = APIRouter(prefix="/api/import", tags=["import"])
 # only coincidentally visible to the other. Re-exported under the historical
 # local names so the call sites below are unchanged. A key sent in a request body
 # (BYOK) still overrides both for that one request.
-from backend.settings.secrets_store import (  # noqa: E402 — keep the historical local names
-    SECRET_NAME_RE as _SECRET_NAME_RE,
-    SECRETS_PATH,
-    _SERVER_SECRET_PREFIX,
-    env_secrets as _env_secrets,
-    server_secrets as _server_secrets,
-    stored_secrets as _stored_secrets,
-    write_stored_secrets as _write_stored_secrets,
-)
+# keep the historical local names
+_SECRET_NAME_RE = use("settings.SECRET_NAME_RE")
+SECRETS_PATH = use("settings.SECRETS_PATH")
+_SERVER_SECRET_PREFIX = use("settings._SERVER_SECRET_PREFIX")
+_env_secrets = use("settings.env_secrets")
+_server_secrets = use("settings.server_secrets")
+_stored_secrets = use("settings.stored_secrets")
+_write_stored_secrets = use("settings.write_stored_secrets")
 
 class BuildSecretsPayload(BaseModel):
     """Optional BYOK secrets for the one-click builders (location-model,

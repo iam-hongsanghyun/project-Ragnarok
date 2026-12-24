@@ -18,10 +18,12 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.utils import currency as run_currency
+from backend.app.hook_registry.table import use
 from . import types
 from .registry import plant_ids, plant_rows, registry_map
 from .stored_run import StoredRun, StoredRunError, to_float
+
+run_currency = use("utils.currency")
 
 
 class PlantResultsError(ValueError):

@@ -8,13 +8,23 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, check, definitions, is_blank
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from ..contract_terms import read as terms_of
-from backend.app.exchange.lookups import PLANT_SHEETS, listed_numbers, types
-from backend.app.exchange.market_names import entry
-from backend.policy.support.obligations import check_year, obligation_of
-from backend.market.companies.market_ledger.contracts import unit_of
 from .ranges import names
+
+OUTSIDE = use("exchange.OUTSIDE")
+ExchangeError = use("exchange.ExchangeError")
+check = use("exchange.check")
+definitions = use("exchange.definitions")
+is_blank = use("exchange.is_blank")
+PLANT_SHEETS = use("exchange.PLANT_SHEETS")
+listed_numbers = use("exchange.listed_numbers")
+types = use("exchange.types")
+entry = use("exchange.entry")
+check_year = use("support.check_year")
+obligation_of = use("support.obligation_of")
+unit_of = use("market_ledger.unit_of")
 
 MARKET = "RAGNAROK_SimMarket"
 RULES = ("ppa_price_rule", "ppa_seller_share", "certificate_price_rule", "certificate_price")

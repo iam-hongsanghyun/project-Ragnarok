@@ -29,35 +29,46 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.discounting import discount_factors
+from backend.app.hook_registry.table import use as from_table
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
+from backend.app.exchange import Row, Tables
 from backend.policy.carbon.carbon import Carbon
-from backend.policy.support.certificate_rows import Grants
 from ..contract_terms import COLUMNS
-from backend.app.exchange.lookups import Cells, is_named, name_of, rows_of
-from backend.policy.support.policy_reach import Certificates as PolicyCertificates
+from backend.app.exchange.lookups import Cells
 from backend.policy.support.policy_reach import Subject
 from ..refund_rules import Worth
 from ..tariff_rules import Found
 from ..tariffs import Tariffs
-from backend.market.companies.project_finance.cashflow import NoAnswer
-from backend.market.companies.project_finance.certificate_income import Income
-from backend.market.companies.project_finance.contract_price import lowest_price, with_contract
-from backend.market.companies.project_finance.coverage import Kept, Year, by_year, to_seller, typical
-from backend.market.companies.project_finance.inputs import (
-    CONTRACTS,
-    HOURS,
-    OUTLOOKS,
-    PROJECTS,
-    Case,
-    find,
-    narrowest,
-    policy_rows,
-    unit_of,
-)
-from backend.market.companies.project_finance.outlook import Expected, History, NoPrice, look
-from backend.market.companies.project_finance.project import prepare
+from backend.market.companies.project_finance.coverage import Kept, Year
+from backend.market.companies.project_finance.inputs import Case
+from backend.market.companies.project_finance.outlook import Expected, History
+
+discount_factors = from_table("discounting.discount_factors")
+ExchangeError = from_table("exchange.ExchangeError")
+is_blank = from_table("exchange.is_blank")
+Grants = from_table("support.Grants")
+is_named = from_table("exchange.is_named")
+name_of = from_table("exchange.name_of")
+rows_of = from_table("exchange.rows_of")
+PolicyCertificates = from_table("support.Certificates")
+NoAnswer = from_table("project_finance.NoAnswer")
+Income = from_table("project_finance.Income")
+lowest_price = from_table("project_finance.lowest_price")
+with_contract = from_table("project_finance.with_contract")
+by_year = from_table("project_finance.by_year")
+to_seller = from_table("project_finance.to_seller")
+typical = from_table("project_finance.typical")
+CONTRACTS = from_table("project_finance.CONTRACTS")
+HOURS = from_table("project_finance.HOURS")
+OUTLOOKS = from_table("project_finance.OUTLOOKS")
+PROJECTS = from_table("project_finance.PROJECTS")
+find = from_table("project_finance.find")
+narrowest = from_table("project_finance.narrowest")
+policy_rows = from_table("project_finance.policy_rows")
+unit_of = from_table("project_finance.unit_of")
+NoPrice = from_table("project_finance.NoPrice")
+look = from_table("project_finance.look")
+prepare = from_table("project_finance.prepare")
 
 OFFERS = "RAGNAROK_SimPpaOffers"
 #: The columns of an offer that go into the contract as they are.

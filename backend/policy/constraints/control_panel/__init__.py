@@ -32,9 +32,13 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from backend.run.engine import pypsa_schema
-from backend.run.engine.network import time_units
-from backend.app.selectors.rows import RowRule, cell_text, matching_names
+from backend.app.hook_registry.table import use
+from backend.app.selectors.rows import RowRule
+
+pypsa_schema = use("engine.pypsa_schema")
+time_units = use("network_engine.time_units")
+cell_text = use("selectors.cell_text")
+matching_names = use("selectors.matching_names")
 
 #: The app-state key the browser writes (a ``ragnarok:`` key, so it travels with the project).
 STATE_KEY = "ragnarok:control-panel:rules"

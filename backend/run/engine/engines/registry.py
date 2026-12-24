@@ -9,8 +9,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..adapter import PypsaBackend
+from backend.app.hook_registry.table import use
+
 from .base import Backend, BackendError
+
+PypsaBackend = use("engine.PypsaBackend")
 
 DEFAULT_BACKEND = "pypsa"
 

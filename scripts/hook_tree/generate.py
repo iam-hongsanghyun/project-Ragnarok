@@ -12,9 +12,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from backend.app.hook_registry.table import TABLE  # noqa: E402
-from backend.paths import REPO_ROOT  # noqa: E402
-from backend.tests import _hook_tree as tree  # noqa: E402
+from backend.app.hook_registry.table import TABLE
+from backend.paths import REPO_ROOT
+from backend.tests import _hook_tree as tree
 
 FILE = REPO_ROOT / 'backend' / 'app' / 'hook_registry' / 'table.py'
 START, END = 'TABLE: dict[str, str] = {\n', '}\n'

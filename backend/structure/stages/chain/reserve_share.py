@@ -32,9 +32,13 @@ from typing import Any
 import numpy as np
 from fastapi import HTTPException
 
-from backend.market.reserves.reserves import requirement_of_network, validate_reserve_config
-from backend.market.reserves import products, regions
+from backend.app.hook_registry.table import use
 from backend.structure.stages.chain.paths import Settings
+
+requirement_of_network = use("reserves.requirement_of_network")
+validate_reserve_config = use("reserves.validate_reserve_config")
+products = use("reserves.products")
+regions = use("reserves.regions")
 
 
 @dataclass(frozen=True)

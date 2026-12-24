@@ -14,8 +14,12 @@ import hashlib
 from collections.abc import Iterable
 from typing import Any
 
-from backend.app.log.book import SNAPSHOTS, Book, Entry
-from backend.app.session.timeseries import is_series_sheet_name, series_index_col
+from backend.app.hook_registry.table import use
+from backend.app.log.book import Book, Entry
+
+SNAPSHOTS = use("log_app.SNAPSHOTS")
+is_series_sheet_name = use("session.is_series_sheet_name")
+series_index_col = use("session.series_index_col")
 
 UNION, WINDOW = "union", "window"
 #: The sheets that series are given to -> what stands at a snapshot without a value (``None``: it stays blank).

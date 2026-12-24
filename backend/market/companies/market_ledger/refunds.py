@@ -14,12 +14,20 @@ until the money is used up; what is not used stays with the payer. MWh under a p
 
 from __future__ import annotations
 
-from backend.app.exchange import Row, Tables, is_blank
-from backend.app.exchange.lookups import number
-from backend.market.contracts.refund_rules import RULES, SHARES, STATE, check, refunds
-from backend.market.contracts.tariff_rules import Users, words
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
+from backend.market.contracts.tariff_rules import Users
 from .book import Book
 from .year_sums import USE, received
+
+is_blank = use("exchange.is_blank")
+number = use("exchange.number")
+RULES = use("contracts_market.refund_rules_RULES")
+SHARES = use("contracts_market.SHARES")
+STATE = use("contracts_market.STATE")
+check = use("contracts_market.check")
+refunds = use("contracts_market.refunds")
+words = use("contracts_market.words")
 
 _UNIT = {"customer": "customers", "site": "sites", "mwh": "MWh", "bill": "-"}
 

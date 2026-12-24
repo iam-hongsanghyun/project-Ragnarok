@@ -42,10 +42,11 @@ import pandas as pd
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from backend.app.utils import currency as run_currency
-from backend.run.engine import pypsa_schema as ps
-from backend.run.engine.network.cost_basis import SCHEMA_SHEET
-from backend.run.engine.optimise_options import solver_label
+from backend.app.hook_registry.table import use
+run_currency = use("utils.currency")
+ps = use("engine.pypsa_schema")
+SCHEMA_SHEET = use("network_engine.SCHEMA_SHEET")
+solver_label = use("engine.solver_label")
 
 logger = logging.getLogger("pypsa_gui.project_workbook")
 
@@ -875,7 +876,7 @@ def _fill_derived_analytics(bundle: dict[str, Any]) -> dict[str, Any]:
     if has_summary or not isinstance(outputs, dict) or not outputs.get("series"):
         return bundle
     try:
-        from backend.run.engine.results.derive_outputs import derive_results_from_outputs
+        derive_results_from_outputs = use("results_engine.derive_results_from_outputs")
 
         derived = derive_results_from_outputs(
             bundle.get("model") or {},

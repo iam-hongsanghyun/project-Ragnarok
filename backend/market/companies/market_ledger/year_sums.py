@@ -10,8 +10,10 @@ from collections.abc import Iterable
 import numpy as np
 
 from backend.app.exchange import Row, Tables
-from backend.market.contracts.refund_rules import RULES as REFUNDS
-from backend.market.contracts.tariff_rules import RULES
+from backend.app.hook_registry.table import use
+
+REFUNDS = use("contracts_market.refund_rules_RULES")
+RULES = use("contracts_market.tariff_rules_RULES")
 
 MONEY, USE = "state_year_money", "state_year_use"
 

@@ -10,11 +10,15 @@ from urllib.parse import quote
 
 import pandas as pd
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import days_in
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from ..market_clock.calendar import moved
 from ..market_clock.resolution import coarser
 from ..market_clock.settings import stand_in, step_hours
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+days_in = use("exchange.days_in")
 
 HOURLY = ("dispatch", "prices", "demand", "shortage")
 Frames = dict[str, pd.DataFrame]

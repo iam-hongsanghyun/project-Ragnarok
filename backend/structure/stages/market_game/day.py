@@ -13,16 +13,21 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import market_value, window
-from backend.app.exchange.market_names import choices
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from ..market_clock import pack
 from ..market_clock.calendar import plan
 from ..market_clock.parts import resolve
 from ..market_clock.runner import Simulation, figures
 from ..market_clock.settings import missing, simulated
 from ..market_clock.state import opening
-from backend.market.companies.market_ledger.book import net_payments
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+market_value = use("exchange.market_value")
+window = use("exchange.window")
+choices = use("exchange.choices")
+net_payments = use("market_ledger.net_payments")
 
 
 @dataclass(frozen=True)

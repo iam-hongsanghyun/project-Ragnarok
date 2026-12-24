@@ -42,6 +42,8 @@ from typing import Any
 
 import numpy as np
 
+from backend.app.hook_registry.table import use
+
 SHEET = "RAGNAROK_StartCosts"
 COSTS = ("hot_cost", "warm_cost", "cold_cost")
 AFTER = ("warm_after", "cold_after")
@@ -187,7 +189,7 @@ def classify_starts(status: np.ndarray, thresholds: list[int], up_time_before: f
 
 def snapshot_thresholds(hours: list[float], step_h: float, name: str, component: str) -> tuple[list[int], list[str]]:
     """Offline durations in hours to snapshots with the time-units module's rule (``ceil(hours / w)``) and its rounding notes."""
-    from backend.run.engine.network import time_units as tu
+    tu = use("network_engine.time_units")
 
     counts: list[int] = []
     notes: list[str] = []
@@ -240,7 +242,7 @@ def apply_start_cost_tiers(n: Any, plans: list[Plan], snapshots: Any, notes: lis
     """Add the tier variables, rows and objective term to ``n.model`` (call inside ``extra_functionality``, once per model)."""
     from linopy import merge
 
-    from backend.run.engine.network import time_units as tu
+    tu = use("network_engine.time_units")
 
     if not plans:
         return

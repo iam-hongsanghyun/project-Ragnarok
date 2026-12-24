@@ -27,17 +27,21 @@ from typing import Any
 import numpy as np
 from fastapi import HTTPException
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.demands import decided_demand
-from backend.app.exchange.lookups import market_value
-from backend.app.exchange.market_names import limits
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from backend.structure.stages.market_dispatch import settings as day_rules
 from backend.structure.stages.market_dispatch.supply import sheets_of
 from backend.structure.stages.market_dispatch.window import Window, of_step
 from backend.structure.stages.chain import pasa_network
 from backend.structure.stages.chain.adequacy_loop import System
-from backend.analysis.reliability.region_cuts import EPS_MW
 from backend.structure.stages.chain.paths import Settings
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+decided_demand = use("exchange.decided_demand")
+market_value = use("exchange.market_value")
+limits = use("exchange.limits")
+EPS_MW = use("reliability.EPS_MW")
 
 __all__ = ["NAMES", "Rules", "places", "read", "run"]
 
@@ -147,7 +151,7 @@ def _system(tables: Tables, step: Row) -> tuple[System, Window]:
 
 def _prepare(model: dict[str, Any], tables: Tables, rules: Rules) -> None:
     """Leave out what does not run, start storage at the level it has, add the margin to the load, and name the regions."""
-    from backend.run.engine.network import _as_bool
+    _as_bool = use("network_engine._as_bool")
 
     level = {str(r["asset"]): r["mwh"] for r in tables.get("state_operation") or [] if not is_blank(r.get("mwh"))}
     for sheet in ("generators", "storage_units", "stores", "links", "lines", "transformers"):

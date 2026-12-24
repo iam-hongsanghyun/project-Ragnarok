@@ -8,7 +8,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
 from backend.app.exchange import Tables
 from .compare import compare
 from .inputs import SETTINGS
@@ -16,6 +16,8 @@ from .results import Stored
 from .side_by_side import compare_runs
 from .solve import Task, check_hours
 from .ways import decide_all, decide_year, decisions
+
+model_store = use("session.model_store")
 
 router = APIRouter(prefix="/api/market/baseline", tags=["market"])
 

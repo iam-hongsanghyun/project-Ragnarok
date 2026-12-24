@@ -26,6 +26,8 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from backend.app.hook_registry.table import use
+
 logger = logging.getLogger(__name__)
 
 Sheets = dict[str, list[dict[str, Any]]]
@@ -55,7 +57,7 @@ def clear_result_mappers() -> None:
 def _plugin_mappers() -> list[ResultMapper]:
     """Backend plugins exposing the result-mapper hook pair."""
     try:
-        from backend.plugins import plugins
+        plugins = use("plugins.plugins")
     except Exception:  # noqa: BLE001 — mapper lookup must never break imports
         return []
     out: list[ResultMapper] = []

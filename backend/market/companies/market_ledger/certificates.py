@@ -22,19 +22,20 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from backend.app.exchange import Row, Tables, is_blank
-from backend.policy.support.certificate_rows import Grants
-from backend.app.exchange.lookups import types
-from backend.policy.support.obligations import (
-    Obligation,
-    ask_of,
-    obligations,
-    price_rule,
-    stated_price,
-    used,
-)
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
+from backend.policy.support.obligations import Obligation
 from backend.policy.support.policy_reach import Subject
 from .book import Book
+
+is_blank = use("exchange.is_blank")
+Grants = use("support.Grants")
+types = use("exchange.types")
+ask_of = use("support.ask_of")
+obligations = use("support.obligations")
+price_rule = use("support.price_rule")
+stated_price = use("support.stated_price")
+used = use("support.used")
 
 UNIT = "certificate"
 #: Below this many certificates there is only rounding.

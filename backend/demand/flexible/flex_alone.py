@@ -39,12 +39,14 @@ import pandas as pd
 import pypsa
 import xarray as xr
 
-from backend.app.utils.shedding import LEGACY_PREFIX
+from backend.app.hook_registry.table import use as from_table
 
 from . import flex_network, flex_windows
 from .flex import REDUCE, SERVE, SHIFT, SITE, FlexResource, check_places
 from .flex_network import LOAD_BUS, LOAD_LINK, LOAD_STORE
 from .flex_rest import Rest
+
+LEGACY_PREFIX = from_table("utils.LEGACY_PREFIX")
 
 _log = logging.getLogger(__name__)
 

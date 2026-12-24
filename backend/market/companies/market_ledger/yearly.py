@@ -11,10 +11,9 @@ Algorithm:
 
 from __future__ import annotations
 
-from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import Plants, number, runs_in, step_year
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from backend.market.companies.build_limits.building import NEVER
-from backend.app.retirement import closings
 from . import stand_in
 from .allowances import Allowances
 from .book import Book, accounts_after, debt_of
@@ -23,6 +22,15 @@ from .contracts import Covered, in_force, selected_prices
 from .grid import YEARS, built, own_mw, years_after
 from .grid import pay as pay_grid
 from .periods import Periods
+
+OUTSIDE = use("exchange.OUTSIDE")
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+Plants = use("exchange.Plants")
+number = use("exchange.number")
+runs_in = use("exchange.runs_in")
+step_year = use("exchange.step_year")
+closings = use("retirement_app.closings")
 
 
 def close(tables: Tables, step: Row) -> Tables:

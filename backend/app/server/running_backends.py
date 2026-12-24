@@ -27,13 +27,15 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from backend.paths import BACKEND_DIR, REPO_ROOT
+from backend.app.hook_registry.table import use
 from typing import Any
 
 import httpx
 
-from ..project_settings.data_root import data_root
-from ..session.model_store import component_counts
+BACKEND_DIR = use("paths.BACKEND_DIR")
+REPO_ROOT = use("paths.REPO_ROOT")
+data_root = use("project_settings.data_root")
+component_counts = use("session.component_counts")
 
 logger = logging.getLogger("pypsa_gui.backends_registry")
 
@@ -367,7 +369,8 @@ def stop_backend(port: int) -> dict[str, Any]:
 
 def default_folder() -> dict[str, Any]:
     """The working folder a plain start uses (``RAGNAROK_DATA_DIR`` in ``backend/.env``) and this backend's."""
-    from backend.env_file import ENV_FILE, parse_env_text
+    ENV_FILE = use("env_file.ENV_FILE")
+    parse_env_text = use("env_file.parse_env_text")
 
     saved = ""
     if ENV_FILE.is_file():
@@ -379,7 +382,7 @@ def default_folder() -> dict[str, Any]:
 def set_default_folder(path: str | None) -> dict[str, Any]:
     """Make ``path`` the working folder of the next plain start (``backend/.env``); ``None`` / empty restores
     ``backend/data``. A ``RAGNAROK_DATA_DIR`` given on the command line still wins over the file."""
-    from backend.env_file import ENV_FILE
+    ENV_FILE = use("env_file.ENV_FILE")
 
     folder = resolve_folder(path) if (path or "").strip() else None
     lines = ENV_FILE.read_text(encoding="utf-8").splitlines() if ENV_FILE.is_file() else []

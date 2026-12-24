@@ -27,9 +27,11 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from ..constants import carrier_color
-from backend.app.utils.shedding import shedding_names
+from backend.app.hook_registry.table import use
 from . import time_units
+
+carrier_color = use("engine.carrier_color")
+shedding_names = use("utils.shedding_names")
 
 _log = logging.getLogger("pypsa.solver")
 _EPS = 1e-6

@@ -20,7 +20,9 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.utils.coerce import number
+from backend.app.hook_registry.table import use
+
+number = use("utils.number")
 
 #: ``network.meta`` key under which a built network carries the price it was built for.
 PLAN_KEY = "ragnarok_carbon_price"

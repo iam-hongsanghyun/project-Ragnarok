@@ -8,10 +8,13 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.log import kinds, store
+from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
-from backend.app.log.parts import owner_of
-from backend.run.engine.network.force_lp import relax_maintenance
+
+kinds = use("log_app.kinds")
+store = use("log_app.store")
+owner_of = use("log_app.owner_of")
+relax_maintenance = use("network_engine.relax_maintenance")
 
 KIND, COLUMN, SHEETS = "switch_off", "maintainable", ("generators", "links", "processes")
 

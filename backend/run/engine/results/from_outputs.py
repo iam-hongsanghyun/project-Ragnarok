@@ -24,12 +24,7 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.utils import currency as run_currency
-from .. import emission_charges
-from backend.app.hook_registry import engine_hooks, module_hooks
-from ..constants import carrier_color
-from ..network import build_stored_network
-from backend.app.utils.series import weighted_sum
+from backend.app.hook_registry.table import use
 from .dispatch import (
     build_curtailment_series,
     curtailment_mwh_by_generator,
@@ -45,7 +40,6 @@ from .dispatch import (
     system_price_series,
     unit_dispatch_energy,
 )
-from ..emission_charges.breakdown import build_emissions_breakdown, emission_totals_by_carrier
 from .expansion import build_expansion_results
 from .summaries import emissions_text
 from .market import (
@@ -55,7 +49,18 @@ from .market import (
     build_merit_order,
     installed_capacity_series,
 )
-from backend.app.utils.shedding import is_shedding, shedding_mask
+
+run_currency = use("utils.currency")
+emission_charges = use("emission_charges.package")
+engine_hooks = use("hook_registry.engine_hooks")
+module_hooks = use("hook_registry.module_hooks")
+carrier_color = use("engine.carrier_color")
+build_stored_network = use("network_engine.build_stored_network")
+weighted_sum = use("utils.weighted_sum")
+build_emissions_breakdown = use("emission_charges.breakdown_build_emissions_breakdown")
+emission_totals_by_carrier = use("emission_charges.breakdown_emission_totals_by_carrier")
+is_shedding = use("utils.is_shedding")
+shedding_mask = use("utils.shedding_mask")
 
 
 def _series_to_frame(

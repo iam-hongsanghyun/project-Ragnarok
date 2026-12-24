@@ -28,9 +28,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.project_settings import currency as project_currency
-from backend.app.project_settings import limits
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
 from .entities import (
     RUN_KINDS,
     MeasureSpec,
@@ -44,6 +42,10 @@ from .libraries import libraries_payload, load_libraries
 from .seed import portfolio_from_model
 from .store import store
 from .transition import TransitionResult, compute_transition_risk
+
+project_currency = use("project_settings.currency")
+limits = use("project_settings.limits")
+model_store = use("session.model_store")
 
 router = APIRouter(prefix="/api/physical-risk", tags=["physical-risk"])
 

@@ -56,9 +56,11 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from backend.market.reserves.products import PLANTS
+from backend.app.hook_registry.table import use
 
 from .configurations import OFF
+
+PLANTS = use("reserves.PLANTS")
 
 #: Stored series, ``links_t[...]``: a number is the position of a configuration or of a transition in its table, from 1.
 OUTPUT, ON, POWER, SWITCH = "config_mw", "config_on_", "config_mw_", "config_switch_"
@@ -97,7 +99,7 @@ class Plan:
 
 def resolve_plans(model: dict[str, Any], given: dict[str, str] | None = None) -> list[Plan]:
     """The plants of the model that need rows of their own (``ValueError`` when something else changed how their Link works)."""
-    from backend.app.composites.registry_rows import registry_plants
+    registry_plants = use("composites.registry_plants")
 
     rows = {str(r.get("name")): r for r in model.get("links") or []}
     plans = []
@@ -490,7 +492,7 @@ def apply_constraints(n: Any, plans: list[Plan], snapshots: Any, notes: list[str
     Raises:
         ValueError: the Link no longer has the size its configurations are stated for.
     """
-    from backend.run.engine.network import time_units
+    time_units = use("network_engine.time_units")
 
     m = n.model
     first_window = len(snapshots) > 0 and snapshots[0] == n.snapshots[0]
@@ -607,7 +609,7 @@ def restore_output(n: Any, plans: list[Plan], rows: slice = slice(None)) -> None
 
 def costs(n: Any, plans: list[Plan], fuel_prices: dict[str, pd.Series] | None = None) -> dict[str, float]:
     """What the solved run paid beside ``marginal_cost * p0`` (currency): ``{"transitions": .., "vom": ..}``; see the cost equation of the module."""
-    from backend.run.engine.network import time_units
+    time_units = use("network_engine.time_units")
 
     links = n.links_t
     out = {"transitions": 0.0, "vom": 0.0}

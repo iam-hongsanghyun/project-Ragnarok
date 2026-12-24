@@ -33,17 +33,18 @@ import xarray as xr
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use as from_table
+from backend.structure.stages.chain import paths as chain_paths
+
+from .contracts import NONE, SHEET, Term, fuel_use
+from .plan import FuelPlan
+
 chain_settings = from_table("chain.settings")
 handoff = from_table("chain.handoff")
-from backend.structure.stages.chain import paths as chain_paths
 STATE_COSTS = from_table("engine.STATE_COSTS")
 STATE_KEEP = from_table("engine.STATE_KEEP")
 share_of = from_table("engine.share_of")
 use_on = from_table("limits.use_on")
 window_share = from_table("limits.window_share")
-
-from .contracts import NONE, SHEET, Term, fuel_use
-from .plan import FuelPlan
 
 UNIT = "MWh_fuel"
 #: Name under which the chain hands the state of the contracts to a new MT over the rest of a rolling run.

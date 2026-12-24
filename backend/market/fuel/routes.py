@@ -23,16 +23,17 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
+from .. import fuel as fuel_costs
+from . import contracts as fuel_contracts
+from . import edit as fuel_edit
+
 project_currency = use("project_settings.currency")
 build_components = use("network_engine.build_components")
 emission_charges = use("emission_charges.package")
 limits = use("project_settings.limits")
 model_store = use("session.model_store")
 merge_rows = use("session.merge_rows")
-from .. import fuel as fuel_costs
 pollutants = use("emission_charges.pollutants")
-from . import contracts as fuel_contracts
-from . import edit as fuel_edit
 RunOption = use("options.RunOption")
 register_options = use("options.register_options")
 apply_scenarios = use("stochastic.apply_scenarios")

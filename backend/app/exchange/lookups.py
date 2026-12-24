@@ -9,11 +9,14 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from backend.app.retirement.fixed_cost import FOM_COLUMN, cost_column
-from backend.app.utils.electric import ELECTRIC_CARRIERS
+from backend.app.hook_registry.table import use
 
 from . import ExchangeError, Row, Tables, is_blank
 from .market_names import entry
+
+FOM_COLUMN = use("retirement_app.FOM_COLUMN")
+cost_column = use("retirement_app.cost_column")
+ELECTRIC_CARRIERS = use("utils.ELECTRIC_CARRIERS")
 
 #: Component sheets whose rows always produce or store power. A link does when the dispatch gives it an output, as a plant that burns a fuel.
 PLANT_SHEETS = ("generators", "storage_units", "stores")

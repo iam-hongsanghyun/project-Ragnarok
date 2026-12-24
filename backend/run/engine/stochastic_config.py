@@ -11,7 +11,9 @@ from typing import Any
 from fastapi import HTTPException
 from pypsa.constants import RE_INVARIANT_ATTRS
 
-from backend.app.utils.coerce import number
+from backend.app.hook_registry.table import use
+
+number = use("utils.number")
 
 
 @dataclass(frozen=True)

@@ -11,10 +11,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import number
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from .policy_instruments import SHEET, acting, blocks, entries, limits, unit_of
 from .policy_rules import AWARDS
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+number = use("exchange.number")
 
 CONTRACTS = "RAGNAROK_SimContracts"
 CONTRACT = "long_contract"

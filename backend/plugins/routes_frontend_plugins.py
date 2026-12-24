@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 
-from backend.app.session import model_store
-from . import frontend_plugins
-from .routes_plugins import read_upload
+from backend.app.hook_registry.table import use
+model_store = use("session.model_store")
+frontend_plugins = use("plugins.frontend_plugins")
+read_upload = use("plugins.read_upload")
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 
@@ -23,7 +24,7 @@ def _project_state(session_id: str) -> dict[str, str]:
 
 
 def _store_frontend_plugins(session_id: str, value: str) -> None:
-    from backend.app.events import events_bus
+    events_bus = use("events.events_bus")
 
     model_store.set_app_state(session_id, {frontend_plugins.KEY: value}, replace=False)
     events_bus.publish(session_id, "session.appState", {"keys": [frontend_plugins.KEY]})

@@ -10,12 +10,18 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from backend.app.exchange import ExchangeError, Row, is_blank
-from backend.app.exchange.lookups import names_in
-from backend.market.contracts.market_contracts import Pair, match_projects
-from backend.market.companies.project_finance.assets import ASSETS
-from backend.market.companies.project_finance.inputs import Case, policy_rows
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row
+from backend.market.contracts.market_contracts import Pair
+from backend.market.companies.project_finance.inputs import Case
 from backend.market.companies.project_finance.outlook import History
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+names_in = use("exchange.names_in")
+match_projects = use("market_contracts.match_projects")
+ASSETS = use("project_finance.ASSETS")
+policy_rows = use("project_finance.policy_rows")
 
 PPA = "ppa"
 

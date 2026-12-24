@@ -12,13 +12,15 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
-from backend.app.utils.coerce import is_on
 from backend.structure.stages.chain.periods import NOMINAL
-from backend.run.engine.results.expansion import expansion_results_and_cost
-from backend.run.engine.results.pathway_periods import is_pathway
 
 from . import pathway
+
+is_on = use("utils.is_on")
+expansion_results_and_cost = use("results_engine.expansion_results_and_cost")
+is_pathway = use("results_engine.is_pathway")
 
 PAYLOAD_KEY = "chainCapacities"
 _INVESTMENT_ONLY = ("tech_capacity_expansion_limit", "transmission_expansion_cost_limit", "transmission_volume_expansion_limit")

@@ -27,9 +27,11 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.session.timeseries import series_index_col
+from backend.app.hook_registry.table import use
 
-from ..forecast.drivers import energy_shares
+series_index_col = use("session.series_index_col")
+
+energy_shares = use("forecast.energy_shares")
 
 HOURS_PER_DAY = 24.0
 

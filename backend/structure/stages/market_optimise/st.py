@@ -26,8 +26,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.market.companies import market_ledger
-from backend.app.exchange import ExchangeError, Row, Tables, check, definitions
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from backend.structure.stages.market_dispatch import day
 from backend.structure.stages.market_dispatch import rules as must_run
 from backend.structure.stages.market_dispatch import settings as day_rules
@@ -36,10 +36,17 @@ from backend.structure.stages.market_dispatch.supply import Supply, build, prepa
 from backend.structure.stages.market_dispatch.units import fleet, output
 from backend.structure.stages.market_dispatch.window import Window, of_step
 from backend.structure.stages.chain import settings as chain_settings
-from backend.run.engine.rolling import carry_state, fixed_windows, month_windows
 
 from . import notes, policy
 from .sheets import chain_values
+
+market_ledger = use("market_ledger.package")
+ExchangeError = use("exchange.ExchangeError")
+check = use("exchange.check")
+definitions = use("exchange.definitions")
+carry_state = use("engine.carry_state")
+fixed_windows = use("engine.fixed_windows")
+month_windows = use("engine.month_windows")
 
 #: Columns that need an offer or a schedule without the grid.
 _ABSENT = {"dispatch": ("market_mw", "offer_price", "offer_mw", "refused_price_mw", "refused_grid_mw"), "shortage": ("market",)}

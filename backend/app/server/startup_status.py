@@ -27,7 +27,9 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from ..project_settings.config_provider import BUILD_STEPS, load_bundle
+from backend.app.hook_registry.table import use
+BUILD_STEPS = use("project_settings.BUILD_STEPS")
+load_bundle = use("project_settings.load_bundle")
 
 
 # ── State ────────────────────────────────────────────────────────────────────

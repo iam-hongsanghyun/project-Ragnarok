@@ -24,8 +24,9 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from backend.app.hook_registry.table import use
 from . import partload as pl
-from backend.app.composites.registry import PlantError
+PlantError = use("composites.registry_PlantError")
 
 #: The state of a plant that is not running; a transition names it to start or to shut down.
 OFF = "off"

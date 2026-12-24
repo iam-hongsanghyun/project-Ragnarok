@@ -15,8 +15,10 @@ import logging
 import math
 from typing import Any
 
-from backend.app.utils.coerce import number
-from backend.app.utils.workbook import workbook_rows
+from backend.app.hook_registry.table import use
+
+number = use("utils.number")
+workbook_rows = use("utils.workbook_rows")
 
 _GLC_TYPES = (
     "primary_energy",
@@ -159,7 +161,7 @@ def consistency_report(
     """
     from fastapi import HTTPException
 
-    from backend.run.engine.network import build_network
+    build_network = use("network_engine.build_network")
 
     handler = _Capture()
     plog = logging.getLogger("pypsa.consistency")

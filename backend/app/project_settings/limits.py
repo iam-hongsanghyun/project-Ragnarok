@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from backend.app.hook_registry.table import use
+
 #: key -> (label on the screen, unit, meaning)
 LIMITS: dict[str, tuple[str, str, str]] = {
     "limitSitingCandidates": ("Siting weather points", "points", "Most points Siting fetches weather for at once: a larger grid is cut to this many and says so; without a grid, more places are refused."),
@@ -49,7 +51,7 @@ def clean(limits: Any, key: str) -> int | None:
 
 def of_session(session_id: str, key: str) -> int | None:
     """The limit as the session's project holds it."""
-    from ..session import model_store
+    model_store = use("session.model_store")
     from . import run_settings
 
     return clean(run_settings.reader().read(model_store.get_app_state(session_id)), key)
@@ -62,7 +64,7 @@ def of_run(options: dict[str, Any] | None, key: str) -> int | None:
 
 def of_request(key: str) -> int | None:
     """The limit of the session the running request names (``X-Ragnarok-Session``), for a route that takes no session."""
-    from ..events import actor_context
+    actor_context = use("events.actor_context")
 
     return of_session(actor_context.current().session_id or "default", key)
 

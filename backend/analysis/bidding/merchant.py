@@ -29,11 +29,14 @@ from typing import Any
 import numpy as np
 import pypsa
 
-from backend.run.engine import emission_charges
-from backend.app.utils.electric import electricity_buses, store_link_pairs
-from backend.analysis.company.finance import storage_assets
-from backend.run.engine.results.market import freeze_expansion
-from backend.run.engine.results.stat_metrics import fixed_cost_of, fixed_cost_table
+from backend.app.hook_registry.table import use
+emission_charges = use("emission_charges.package")
+electricity_buses = use("utils.electricity_buses")
+store_link_pairs = use("utils.store_link_pairs")
+storage_assets = use("company.storage_assets")
+freeze_expansion = use("results_engine.freeze_expansion")
+fixed_cost_of = use("results_engine.fixed_cost_of")
+fixed_cost_table = use("results_engine.fixed_cost_table")
 
 _log = logging.getLogger("pypsa.solver")
 

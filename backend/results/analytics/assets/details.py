@@ -19,8 +19,10 @@ import math
 import re
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Callable
-from backend.app.utils.series import filter_series_by_period
-from backend.run.engine.emission_charges import pollutants, thermal_basis_factor
+from backend.app.hook_registry.table import use
+filter_series_by_period = use("utils.filter_series_by_period")
+pollutants = use("emission_charges.pollutants")
+thermal_basis_factor = use("emission_charges.thermal_basis_factor")
 
 Row = dict[str, Any]
 Model = dict[str, list[Row]]

@@ -6,6 +6,8 @@ the real one.
 """
 import sys
 
-from .session import sqlite_store
+from backend.app.hook_registry.table import use
+
+sqlite_store = use("session.sqlite_store")
 
 sys.modules[__name__] = sqlite_store

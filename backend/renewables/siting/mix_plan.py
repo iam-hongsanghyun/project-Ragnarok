@@ -15,13 +15,15 @@ from typing import Annotated, Any, Literal
 import numpy as np
 from pydantic import BaseModel, Field, field_validator
 
-from backend.app.retirement.age import row_exists_in
+from backend.app.hook_registry.table import use
 
 from . import availability as av
 from . import mix
 from .cut import Slice, order
 from .potential import PotentialError
 from .sheets import Model, by_snapshot, labels_and_weights, number, on, period_of, text
+
+row_exists_in = use("retirement_app.row_exists_in")
 
 Weight = Annotated[float, Field(ge=0, allow_inf_nan=False)]
 #: Month x hour of the day; a blank cell counts as 1.

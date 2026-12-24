@@ -6,22 +6,27 @@ from collections import defaultdict
 from functools import cached_property
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange import check as check_table
-from backend.market.contracts.contract_terms import read as terms_of
-from backend.market.companies.build_limits.building import mw_used
-from backend.app.exchange.demands import MonthlyUse, Shapes, base_demand, decided_demand, is_open
-from backend.app.exchange.lookups import (
-    is_named,
-    market_value,
-    number,
-    project_of,
-    step_year,
-    types,
-    when,
-    window,
-)
-from backend.market.companies.market_ledger.contracts import unit_of
+from backend.app.hook_registry.table import use as from_table
+from backend.app.exchange import Row, Tables
+from backend.app.exchange.demands import MonthlyUse, Shapes
+
+ExchangeError = from_table("exchange.ExchangeError")
+is_blank = from_table("exchange.is_blank")
+check_table = from_table("exchange.check")
+terms_of = from_table("contracts_market.read")
+mw_used = from_table("build_limits.mw_used")
+base_demand = from_table("exchange.base_demand")
+decided_demand = from_table("exchange.decided_demand")
+is_open = from_table("exchange.is_open")
+is_named = from_table("exchange.is_named")
+market_value = from_table("exchange.market_value")
+number = from_table("exchange.number")
+project_of = from_table("exchange.project_of")
+step_year = from_table("exchange.step_year")
+types = from_table("exchange.types")
+when = from_table("exchange.when")
+window = from_table("exchange.window")
+unit_of = from_table("market_ledger.unit_of")
 
 #: Stage -> kinds of decision, with the unit each quantity needs (``None``: the rule and the reader agree on it).
 KINDS: dict[str, dict[str, tuple[str, ...] | None]] = {

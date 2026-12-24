@@ -9,10 +9,12 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from backend.app.expansion import parts as expansion
-from backend.app.hook_registry import module_hooks
-from backend.app.session.timeseries import is_series_sheet_name
-from backend.app.utils.electric import electric_names
+from backend.app.hook_registry.table import use
+
+expansion = use("expansion_app.parts")
+module_hooks = use("hook_registry.module_hooks")
+is_series_sheet_name = use("session.is_series_sheet_name")
+electric_names = use("utils.electric_names")
 
 
 @dataclass(frozen=True)

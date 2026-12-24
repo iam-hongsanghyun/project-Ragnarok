@@ -26,8 +26,10 @@ import importlib.metadata
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from backend.paths import BACKEND_DIR
+from backend.app.hook_registry.table import use
 from typing import Any, Callable
+
+BACKEND_DIR = use("paths.BACKEND_DIR")
 
 ProgressCallback = Callable[[str, str], None]
 
@@ -173,9 +175,10 @@ def build_bundle(progress: ProgressCallback | None = None) -> ConfigBundle:
     memoises the result.
     """
     # Local imports to avoid circular deps at module-import time.
-    from backend.run.engine.engines.registry import available_backends
+    available_backends = use("engines.registry_available_backends")
     from .config import load_system_defaults
-    from backend.run.engine.pypsa_schema_builder import build_pypsa_schema, build_standard_types
+    build_pypsa_schema = use("engine.build_pypsa_schema")
+    build_standard_types = use("engine.build_standard_types")
 
     def tick(key: str) -> None:
         if progress is not None:

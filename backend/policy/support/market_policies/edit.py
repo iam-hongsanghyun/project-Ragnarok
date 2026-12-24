@@ -5,15 +5,22 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import name_of, names_in
+from backend.app.hook_registry.table import use
+from backend.app.exchange import ExchangeError, Row, Tables
 from .. import policy_instruments as listed
-from backend.app.exchange.market_names import NO, YES
 from ..policy_reach import Reach, faults, not_on_plants
-from backend.app.exchange.sheet_plan import SheetPlan, only
+from backend.app.exchange.sheet_plan import SheetPlan
 from .rules import KIND as OF_RULES
 from .rules import with_set
 from .view import ACTORS, CONTRACTS, OFFERS, POLICIES, suits, targets, text
+
+OUTSIDE = use("exchange.OUTSIDE")
+is_blank = use("exchange.is_blank")
+name_of = use("exchange.name_of")
+names_in = use("exchange.names_in")
+NO = use("exchange.NO")
+YES = use("exchange.YES")
+only = use("exchange.only")
 
 
 def _refuse(why: str) -> ExchangeError:

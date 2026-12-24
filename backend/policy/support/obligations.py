@@ -4,10 +4,18 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from .certificate_rows import SHEET as CERTIFICATES
-from backend.app.exchange.lookups import market_value, names_in, number, types
-from backend.app.exchange.market_names import choices
+
+OUTSIDE = use("exchange.OUTSIDE")
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+market_value = use("exchange.market_value")
+names_in = use("exchange.names_in")
+number = use("exchange.number")
+types = use("exchange.types")
+choices = use("exchange.choices")
 
 SHEET = "RAGNAROK_SimObligations"
 BASES = ("generation", "use", "sales")

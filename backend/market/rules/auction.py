@@ -13,15 +13,17 @@ import numpy as np
 import pandas as pd
 
 import pypsa
-from backend.run.engine import emission_charges
-from backend.demand.flexible.rows import LINK_PREFIX
-from backend.run.engine.results.dispatch import _snapshot_label
+from backend.app.hook_registry.table import use
 
 from . import auction_engine as engine
 from . import auction_inputs as sheets
 from . import auction_reserves
 from .auction_engine import AuctionError
 from .simulation import DEFAULT_VOLL, _as_series, _storage_schedule, _time_mean
+
+emission_charges = use("emission_charges.package")
+LINK_PREFIX = use("flexible.LINK_PREFIX")
+_snapshot_label = use("results_engine._snapshot_label")
 
 _log = logging.getLogger("pypsa.solver")
 _EPS = 1e-6

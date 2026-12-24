@@ -13,14 +13,13 @@ from typing import Any
 
 import pypsa
 
+from backend.app.hook_registry.table import use
 from .components import _is_extra_port_attr
 from .piecewise import network_piecewise_rows
-from ..pypsa_schema import (
-    component_schema,
-    component_sheets,
-    input_static_attributes,
-    input_temporal_attributes,
-)
+component_schema = use("engine.component_schema")
+component_sheets = use("engine.component_sheets")
+input_static_attributes = use("engine.input_static_attributes")
+input_temporal_attributes = use("engine.input_temporal_attributes")
 
 # Derived components PyPSA recomputes from topology — never round-tripped as data
 # (``sub_networks`` rows carry a live ``SubNetwork`` object in ``obj``).

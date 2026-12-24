@@ -19,8 +19,11 @@ from __future__ import annotations
 import pandas as pd
 import pypsa
 
-from backend.app.project_settings.config import load_system_defaults
-from backend.app.utils.shedding import SUFFIX, shed_carrier
+from backend.app.hook_registry.table import use
+
+load_system_defaults = use("project_settings.load_system_defaults")
+SUFFIX = use("utils.SUFFIX")
+shed_carrier = use("utils.shed_carrier")
 
 
 def system_peak_load(network: pypsa.Network) -> float:

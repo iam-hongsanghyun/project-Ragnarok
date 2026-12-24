@@ -5,8 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, check, definitions, is_blank
-from backend.app.exchange.lookups import Cells, name_of, names_in, rows_of
+from backend.app.hook_registry.table import use as from_table
+from backend.app.exchange import Row, Tables
+from backend.app.exchange.lookups import Cells
 from .. import policy_instruments as listed
 from ..policy_reach import (
     Fit,
@@ -21,26 +22,33 @@ from ..policy_reach import (
     ties,
     year_for,
 )
-from backend.market.contracts.market_contracts.ranges import OFFERS
-from backend.app.finance.formulas import FORMULAS
-from backend.market.companies.project_finance.grid import line_subjects
-from backend.market.companies.project_finance.inputs import (
-    ACTORS,
-    CONTRACTS,
-    FINANCE,
-    POLICIES,
-    PROJECTS,
-    Case,
-    actors_of,
-    basis,
-    finance_row,
-    follows_risk,
-    lacking_parts,
-    row_for,
-    switched_on,
-    value_of,
-)
+from backend.market.companies.project_finance.inputs import Case
 from .rules import rules
+
+OUTSIDE = from_table("exchange.OUTSIDE")
+ExchangeError = from_table("exchange.ExchangeError")
+check = from_table("exchange.check")
+definitions = from_table("exchange.definitions")
+is_blank = from_table("exchange.is_blank")
+name_of = from_table("exchange.name_of")
+names_in = from_table("exchange.names_in")
+rows_of = from_table("exchange.rows_of")
+OFFERS = from_table("market_contracts.OFFERS")
+FORMULAS = from_table("finance.FORMULAS")
+line_subjects = from_table("project_finance.line_subjects")
+ACTORS = from_table("project_finance.ACTORS")
+CONTRACTS = from_table("project_finance.CONTRACTS")
+FINANCE = from_table("project_finance.FINANCE")
+POLICIES = from_table("project_finance.POLICIES")
+PROJECTS = from_table("project_finance.PROJECTS")
+actors_of = from_table("project_finance.actors_of")
+basis = from_table("project_finance.basis")
+finance_row = from_table("project_finance.finance_row")
+follows_risk = from_table("project_finance.follows_risk")
+lacking_parts = from_table("project_finance.lacking_parts")
+row_for = from_table("project_finance.row_for")
+switched_on = from_table("project_finance.switched_on")
+value_of = from_table("project_finance.value_of")
 
 _TERMS = ("real", "nominal")
 

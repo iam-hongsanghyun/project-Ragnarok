@@ -23,6 +23,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
+from backend.app.hook_registry.table import use
+
 from ..assets.details import Row, carrier_color, hash_color, number_value
 from ..assets.metric_options import _order_by_carrier_rows
 from ..assets.time_window import TIMEFRAMES, bucket_positions, rows_with_hours, total
@@ -373,7 +375,7 @@ class Pivot:
 
 def of_run(spec: PivotSpec, bundle: dict[str, Any], period: int | None = None) -> dict[str, Any]:
     """The pivot table of a stored run ``bundle`` (``run_store.get_run``)."""
-    from backend.app.project_settings.config_provider import load_bundle
+    load_bundle = use("project_settings.load_bundle")
 
     components = {c["sheet_name"]: c for c in load_bundle().schema["components"].values()}
     if spec.sheet not in components:

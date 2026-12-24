@@ -26,9 +26,12 @@ import re
 from collections import defaultdict
 from typing import Any
 
-from ..session import fragment_merge
+from backend.app.hook_registry.table import use
+
 from . import types
 from .types import PlantError
+
+fragment_merge = use("session.fragment_merge")
 
 Row = dict[str, Any]
 Model = dict[str, list[Row]]

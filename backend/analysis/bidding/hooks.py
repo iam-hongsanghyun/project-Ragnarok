@@ -9,8 +9,10 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
-from backend.app.hook_registry.core_modes import refuse_with_core_modes
-from backend.app.project_settings import limits
+from backend.app.hook_registry.table import use
+
+refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
+limits = use("project_settings.limits")
 
 MODULE = "market-studies"
 
@@ -31,7 +33,7 @@ def _guard_bid(ctx: mh.RunContext) -> None:
 def _bid_with_carbon_curve(ctx: mh.RunContext) -> None:
     """Strategic bidding re-solves a scratch copy that carries the carbon price in ``marginal_cost``, which a
     piecewise curve would ignore (the MGA half of this rule stays with the MGA core path)."""
-    from backend.run.engine import emission_charges
+    emission_charges = use("emission_charges.package")
 
     if not emission_charges.is_charged(ctx.network):
         return

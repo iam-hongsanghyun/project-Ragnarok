@@ -12,9 +12,13 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.log import kinds, store
-from backend.app.log.book import Book, text
-from backend.app.log.parts import owner_of
+from backend.app.hook_registry.table import use
+from backend.app.log.book import Book
+
+kinds = use("log_app.kinds")
+store = use("log_app.store")
+text = use("log_app.text")
+owner_of = use("log_app.owner_of")
 
 SOURCE = "Annual budgets"
 BUDGET = "annual_budget"

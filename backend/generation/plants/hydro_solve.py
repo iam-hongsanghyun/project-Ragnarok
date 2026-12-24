@@ -27,8 +27,10 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.composites.registry_rows import registry_plants
+from backend.app.hook_registry.table import use
 from .hydro import TYPE_ID, flow_factor, units, volume_internal
+
+registry_plants = use("composites.registry_plants")
 
 Model = dict[str, list[dict[str, Any]]]
 

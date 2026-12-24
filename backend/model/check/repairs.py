@@ -5,8 +5,12 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from backend.app.log.book import same
-from backend.tools.forge.helpers import Model, Row, cell_text, copy_rows
+from backend.app.hook_registry.table import use
+from backend.tools.forge.helpers import Model, Row
+
+same = use("log_app.same")
+cell_text = use("forge.cell_text")
+copy_rows = use("forge.copy_rows")
 
 #: Component sheets whose rows can carry PyPSA's cost columns.
 COST_SHEETS = ("generators", "storage_units", "stores", "lines", "links", "processes", "transformers")
@@ -72,10 +76,8 @@ def clean_placeholder_bounds(model: Model) -> dict[str, Any]:
         ``{sheets, cleaned, cells}``; ``sheets`` holds only the changed sheets' rows, ``cells`` lists
         ``{sheet, name, column, value}``.
     """
-    from backend.run.engine.network.placeholders import (
-        find_placeholders,
-        is_placeholder,
-    )
+    find_placeholders = use("network_engine.find_placeholders")
+    is_placeholder = use("network_engine.is_placeholder")
 
     cells = find_placeholders(model)
     changed: dict[str, list[Row]] = {}

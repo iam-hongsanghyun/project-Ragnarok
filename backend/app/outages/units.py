@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
+from backend.app.hook_registry.table import use
 from backend.app.outages import parts, samples
 from backend.app.outages.outage_rates import (
     PARTIAL_COLUMNS,
@@ -27,9 +28,10 @@ from backend.app.outages.outage_rates import (
     unit_counts,
     unit_outage_rates,
 )
-from backend.app.utils.coerce import is_on
-from backend.run.engine.network import build_components
-from backend.run.engine.network.snapshots import run_times
+
+is_on = use("utils.is_on")
+build_components = use("network_engine.build_components")
+run_times = use("network_engine.run_times")
 
 
 def units(model: dict[str, Any], settings: parts.OutageSettings) -> list[samples.Unit]:

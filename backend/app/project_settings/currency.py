@@ -15,8 +15,14 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from ..utils.currency import DEFAULT, OPTION_KEY, Currency, symbols
+from backend.app.hook_registry.table import use
+
+from ..utils.currency import Currency
 from .app_state import SETTINGS_KEY
+
+DEFAULT = use("utils.DEFAULT")
+OPTION_KEY = use("utils.OPTION_KEY")
+symbols = use("utils.symbols")
 
 
 def _codes_of(symbol: str) -> list[str]:
@@ -56,14 +62,14 @@ def of_state(state: dict[str, str] | None) -> Currency:
 
 def of_project(session_id: str) -> Currency:
     """The currency of the project open in this session."""
-    from ..session import model_store
+    model_store = use("session.model_store")
 
     return of_state(model_store.get_app_state(session_id))
 
 
 def of_request() -> Currency:
     """The currency of the project the running request names (``X-Ragnarok-Session``), for a route that takes no session."""
-    from ..events import actor_context
+    actor_context = use("events.actor_context")
 
     return of_project(actor_context.current().session_id or "default")
 

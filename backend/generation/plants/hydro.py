@@ -39,8 +39,11 @@ from typing import Any
 
 import pint
 
-from backend.app.composites import technologies as tech
-from backend.app.composites.registry import Ctx, PlantError
+from backend.app.composites.registry import Ctx
+from backend.app.hook_registry.table import use
+
+tech = use("composites.technologies")
+PlantError = use("composites.registry_PlantError")
 
 TYPE_ID = "hydro_cascade"
 WATER_CARRIER = "water"

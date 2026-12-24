@@ -21,9 +21,11 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app.project_settings import limits
-from ..network import build_stored_network
+from backend.app.hook_registry.table import use
 from .from_outputs import _series_to_frame
+
+limits = use("project_settings.limits")
+build_stored_network = use("network_engine.build_stored_network")
 
 #: Statistics metrics exposed (all are methods of ``n.statistics``).
 STATISTIC_METRICS: tuple[str, ...] = (

@@ -16,11 +16,13 @@ from typing import Any, BinaryIO
 import numpy as np
 import pandas as pd
 
-from backend.app.session import model_store
-from backend.app.project_settings.data_root import data_root
+from backend.app.hook_registry.table import use
 from . import files, potential, tables
 from .plan import Plan, Series
 from .potential import Mapping, PotentialError, Source
+
+model_store = use("session.model_store")
+data_root = use("project_settings.data_root")
 
 ACTIVE_KEY = "ui:siting:potential"
 OWN, WEATHER = "availability", "weather"

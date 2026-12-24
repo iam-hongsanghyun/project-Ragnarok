@@ -31,15 +31,17 @@ import pandas as pd
 import xarray as xr
 from fastapi import HTTPException
 
-from backend.app.exchange import ExchangeError
-from backend.policy.limits import period_budgets
-from backend.market.reserves import hooks as reserve_hooks
-from backend.market.reserves import reserves
-from backend.run.engine.day_ahead import solve_for_prices
+from backend.app.hook_registry.table import use
 
 from . import rules as must_run
 from .settings import Market
 from .supply import Supply
+
+ExchangeError = use("exchange.ExchangeError")
+period_budgets = use("limits.period_budgets")
+reserve_hooks = use("reserves.hooks")
+reserves = use("reserves.reserves")
+solve_for_prices = use("engine.solve_for_prices")
 
 _log = logging.getLogger(__name__)
 

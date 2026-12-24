@@ -20,11 +20,17 @@ from collections.abc import Callable
 
 import numpy as np
 
-from backend.app.discounting import present_value
+from backend.app.hook_registry.table import use
 
-from backend.market.companies.project_finance.cashflow import Array, price_path
-from backend.market.companies.project_finance.inputs import basis, contracts_of, finance_row, policy_rows
+from backend.market.companies.project_finance.cashflow import Array
 from backend.market.companies.project_finance.project import Finance
+
+present_value = use("discounting.present_value")
+price_path = use("project_finance.price_path")
+basis = use("project_finance.basis")
+contracts_of = use("project_finance.contracts_of")
+finance_row = use("project_finance.finance_row")
+policy_rows = use("project_finance.policy_rows")
 
 ByYear = dict[int, float]
 

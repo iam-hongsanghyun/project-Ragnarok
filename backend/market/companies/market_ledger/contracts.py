@@ -6,20 +6,27 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import name_of
-from backend.market.contracts.contract_terms import NONE, Terms
-from backend.market.contracts.contract_terms import read as terms_of
-from backend.app.exchange.lookups import (
-    Plants,
-    hours_in_year,
-    is_named,
-    number,
-    step_year,
-    types,
-)
-from backend.policy.support.policy_instruments import acting, closed_contracts
-from backend.policy.support.policy_reach import Reach, Subject, year_for
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
+from backend.market.contracts.contract_terms import Terms
+from backend.app.exchange.lookups import Plants
+from backend.policy.support.policy_reach import Subject
+
+OUTSIDE = use("exchange.OUTSIDE")
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+name_of = use("exchange.name_of")
+NONE = use("contracts_market.NONE")
+terms_of = use("contracts_market.read")
+hours_in_year = use("exchange.hours_in_year")
+is_named = use("exchange.is_named")
+number = use("exchange.number")
+step_year = use("exchange.step_year")
+types = use("exchange.types")
+acting = use("support.acting")
+closed_contracts = use("support.closed_contracts")
+Reach = use("support.Reach")
+year_for = use("support.year_for")
 
 TABLE = "RAGNAROK_SimContracts"
 KINDS = ("tariff", "ppa", "cfd", "capacity", "reduction")

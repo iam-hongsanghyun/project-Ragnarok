@@ -36,11 +36,13 @@ import pandas as pd
 import pypsa
 from scipy.signal import lfilter
 
-from backend.app.outages.samples import before_outages
-from backend.app.project_settings import limits
-from backend.run.engine.results.dispatch import _snapshot_label
-from backend.app.utils.electric import electricity_buses, store_link_pairs
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
+before_outages = use("outages_app.before_outages")
+limits = use("project_settings.limits")
+_snapshot_label = use("results_engine._snapshot_label")
+electricity_buses = use("utils.electricity_buses")
+store_link_pairs = use("utils.store_link_pairs")
+is_shedding = use("utils.is_shedding")
 
 _log = logging.getLogger("pypsa.solver")
 

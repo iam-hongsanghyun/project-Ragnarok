@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
+
+mh = use("hook_registry.module_hooks")
 
 
 def _uplift(data: dict[str, Any]) -> dict[str, Any]:

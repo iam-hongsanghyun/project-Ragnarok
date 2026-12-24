@@ -138,13 +138,17 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app.selectors.generators import group_members, model_frames, parse_group
-from backend.run.engine.constants import carrier_color
-from backend.run.engine.rolling import META_RESERVE
-from backend.app.utils.renewables import is_variable_renewable
-from backend.app.utils.shedding import shedding_names
+from backend.app.hook_registry.table import use
 
 from . import regions
+
+group_members = use("selectors.group_members")
+model_frames = use("selectors.model_frames")
+parse_group = use("selectors.parse_group")
+carrier_color = use("engine.carrier_color")
+META_RESERVE = use("engine.META_RESERVE")
+is_variable_renewable = use("utils.is_variable_renewable")
+shedding_names = use("utils.shedding_names")
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -1159,7 +1163,7 @@ def _held_by_plants(n: pypsa.Network, attr: str, here: Callable[[str, Any], bool
 
 def _held_by_demand(n: pypsa.Network, attr: str, here: Callable[[str, Any], bool]) -> pd.DataFrame:
     """Reserve of flexible demand (MW at the grid, by resource or site) for the series ``attr``: a column for each that held some."""
-    from backend.app.utils.shedding import LEGACY_PREFIX
+    LEGACY_PREFIX = use("utils.LEGACY_PREFIX")
 
     from .products import OTHERS
 

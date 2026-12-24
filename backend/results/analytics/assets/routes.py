@@ -11,9 +11,11 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
-from backend.app.utils import currency as run_currency
+from backend.app.hook_registry.table import use
 from ..stored_run import stored_run
 from . import details as rd, metric_options, time_window
+
+run_currency = use("utils.currency")
 
 router = APIRouter(tags=["results-derived"])
 

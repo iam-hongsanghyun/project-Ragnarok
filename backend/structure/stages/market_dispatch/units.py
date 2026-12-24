@@ -7,10 +7,12 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from backend.app.utils.electric import store_link_pairs
+from backend.app.hook_registry.table import use
 
 from .problem import Values
 from .supply import Supply
+
+store_link_pairs = use("utils.store_link_pairs")
 
 
 @dataclass

@@ -6,11 +6,14 @@ from typing import Any, Literal
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from backend.app.log import store
+from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
 
-from ..forecast.routes import electric_columns, row_hours
 from . import on_log
+
+store = use("log_app.store")
+electric_columns = use("forecast.electric_columns")
+row_hours = use("forecast.row_hours")
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 

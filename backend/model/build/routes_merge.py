@@ -5,9 +5,12 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from backend.app.session.loaded import TransformBody, loaded_model
-from backend.results.history import run_store
+from backend.app.hook_registry.table import use
+from backend.app.session.loaded import TransformBody
 from .merge_models import merge_models
+
+loaded_model = use("session.loaded_model")
+run_store = use("history.run_store")
 
 router = APIRouter(tags=["optimise"])
 

@@ -29,9 +29,15 @@ from dataclasses import dataclass, fields, replace
 
 import numpy as np
 
-from backend.app.exchange import OUTSIDE, ExchangeError, Row, is_blank
-from backend.app.exchange.lookups import number
-from backend.app.exchange.market_names import NO, YES
+from backend.app.exchange import Row
+from backend.app.hook_registry.table import use
+
+OUTSIDE = use("exchange.OUTSIDE")
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+number = use("exchange.number")
+NO = use("exchange.NO")
+YES = use("exchange.YES")
 
 TABLE = "RAGNAROK_SimContracts"
 #: The columns of the terms. A contract with none of them is settled hour by hour on what is used, as if they did not exist.

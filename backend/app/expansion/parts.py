@@ -11,8 +11,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from backend.app.exchange import Tables
-from backend.app.exchange.lookups import name_of
-from backend.app.hook_registry import module_hooks
+from backend.app.hook_registry.table import use
+
+name_of = use("exchange.name_of")
+module_hooks = use("hook_registry.module_hooks")
 
 
 @dataclass(frozen=True)

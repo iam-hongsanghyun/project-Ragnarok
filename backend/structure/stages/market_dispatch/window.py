@@ -9,10 +9,14 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.run.engine.network.snapshots import parse_snapshot_labels
+from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
 
 from .settings import date_of
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 
 LABELS = ("snapshot", "datetime", "name", "timestep", "index")
 

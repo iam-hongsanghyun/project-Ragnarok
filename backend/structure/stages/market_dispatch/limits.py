@@ -40,17 +40,23 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.policy.limits.annual_budgets import META_KEY as ANNUAL
-from backend.policy.limits.annual_budgets import SHEET as ANNUAL_SHEET
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from backend.policy.limits import period_budgets as budgets
-from backend.policy.limits.shares import annual_to_run, use_on, window_share
-from backend.policy.carbon.emissions import limits as emission_limits
-from backend.run.engine.emission_charges import pollutants
 from backend.structure.stages.chain import paths
 
 from .settings import number
 from .window import Window
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+ANNUAL = use("annual_budgets.META_KEY")
+ANNUAL_SHEET = use("annual_budgets.SHEET")
+annual_to_run = use("limits.annual_to_run")
+use_on = use("limits.use_on")
+window_share = use("limits.window_share")
+emission_limits = use("emissions.limits")
+pollutants = use("emission_charges.pollutants")
 
 #: ``asset`` of the rows of ``state_operation`` that count a limit: this and its name. No plant is called so.
 PREFIX = "limit: "

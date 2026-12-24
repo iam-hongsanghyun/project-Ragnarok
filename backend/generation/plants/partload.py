@@ -33,7 +33,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.composites.registry import PlantError
+from backend.app.hook_registry.table import use
+
+PlantError = use("composites.registry_PlantError")
 
 #: Digits kept on a derived value (more than the 6-8 of the legacy rows so that the curve is reproduced to ~1e-12).
 DIGITS = 12

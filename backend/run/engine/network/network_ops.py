@@ -11,10 +11,12 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.app.hook_registry import engine_hooks
+from backend.app.hook_registry.table import use
 
 from . import build_components
 from .serialize import carry_own_columns, network_to_model, preserved_config_sheets
+
+engine_hooks = use("hook_registry.engine_hooks")
 
 
 def build_plain(model: dict[str, list[dict[str, Any]]], scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> pypsa.Network:

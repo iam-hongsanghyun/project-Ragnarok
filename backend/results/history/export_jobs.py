@@ -17,8 +17,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from backend.app.project_settings.data_root import data_root
+from backend.app.hook_registry.table import use
 from . import run_store
+
+data_root = use("project_settings.data_root")
 
 _export_logger = logging.getLogger("pypsa_gui.exports")
 _EXPORTS_DIR = data_root() / "exports"

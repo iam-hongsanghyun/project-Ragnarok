@@ -11,8 +11,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import deciding, names_in, number, rows_of, step_year
+from backend.app.hook_registry.table import use as from_table
+from backend.app.exchange import Row, Tables
 from ..policy_bids import (
     Paid,
     bid_for,
@@ -41,19 +41,8 @@ from ..policy_rules import (
     blocks_in,
     name_combination,
 )
-from backend.market.contracts.market_contracts.ranges import OFFERS
-from backend.market.companies.build_limits.building import NEVER, by_cell_or_name, mw_left, room, waiting_in_order
-from backend.market.companies.project_finance.assets import ASSETS, DECISIONS
-from backend.market.companies.project_finance.inputs import (
-    PROJECTS,
-    Case,
-    actors_of,
-    find,
-    lever,
-    policy_rows,
-)
+from backend.market.companies.project_finance.inputs import Case
 from backend.market.companies.project_finance.outlook import History
-from backend.market.companies.build_limits.total_limits import Totals
 from .allocate import Limit, Request, Tried, Wish, allocate
 from .options import (
     Option,
@@ -67,6 +56,28 @@ from .options import (
 )
 from .outlay import COSTED, ByYear, energy, most_payable, outlay
 from .partners import PPA, Match, Matcher, Want, find_partners
+
+ExchangeError = from_table("exchange.ExchangeError")
+is_blank = from_table("exchange.is_blank")
+deciding = from_table("exchange.deciding")
+names_in = from_table("exchange.names_in")
+number = from_table("exchange.number")
+rows_of = from_table("exchange.rows_of")
+step_year = from_table("exchange.step_year")
+OFFERS = from_table("market_contracts.OFFERS")
+NEVER = from_table("build_limits.NEVER")
+by_cell_or_name = from_table("build_limits.by_cell_or_name")
+mw_left = from_table("build_limits.mw_left")
+room = from_table("build_limits.room")
+waiting_in_order = from_table("build_limits.waiting_in_order")
+ASSETS = from_table("project_finance.ASSETS")
+DECISIONS = from_table("project_finance.DECISIONS")
+PROJECTS = from_table("project_finance.PROJECTS")
+actors_of = from_table("project_finance.actors_of")
+find = from_table("project_finance.find")
+lever = from_table("project_finance.lever")
+policy_rows = from_table("project_finance.policy_rows")
+Totals = from_table("build_limits.Totals")
 
 COSTS, LEFT = "state_award_costs", "state_policy_left"
 OPTIONS, REQUESTS, YEARS, POINTS = "policy_options", "policy_requests", "policy_years", "policy_bid_points"

@@ -5,9 +5,10 @@ from typing import Any
 import pandas as pd
 import pypsa
 
+from backend.app.hook_registry.table import use
 from ..pathway import PathwayConfig
-from backend.app.utils.coerce import number
-from backend.app.utils.snapshot_tables import parse_snapshot_labels
+number = use("utils.number")
+parse_snapshot_labels = use("utils.parse_snapshot_labels")
 
 
 def _snapshots_index(

@@ -11,22 +11,25 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.policy.limits import annual_budgets
-from backend.run.engine import emission_charges
-from backend.run.engine.emission_charges import pollutants
-from backend.market.fuel import contracts
-from backend.policy.limits import investment_periods, period_budgets
-from backend.run.engine.emission_charges.accounting import carrier_emission_factors
-from backend.app.session.timeseries import is_series_sheet_name
-from backend.app.outages import maintenance_schedule as ms
+from backend.app.hook_registry.table import use as from_table
 from backend.structure.stages.chain import paths, periods, water_cuts
-from backend.run.engine.network import build_components
-from backend.run.engine.network.snapshots import parse_snapshot_labels
-from backend.run.engine.rolling import _energy_stores
-from backend.app.utils.coerce import number
 
 from . import plans
 from backend.structure.stages.chain import settings as chain_settings
+
+annual_budgets = from_table("annual_budgets.package")
+emission_charges = from_table("emission_charges.package")
+pollutants = from_table("emission_charges.pollutants")
+contracts = from_table("fuel.contracts")
+investment_periods = from_table("limits.investment_periods")
+period_budgets = from_table("limits.period_budgets")
+carrier_emission_factors = from_table("emission_charges.accounting_carrier_emission_factors")
+is_series_sheet_name = from_table("session.is_series_sheet_name")
+ms = from_table("outages_app.maintenance_schedule")
+build_components = from_table("network_engine.build_components")
+parse_snapshot_labels = from_table("network_engine.parse_snapshot_labels")
+_energy_stores = from_table("engine._energy_stores")
+number = from_table("utils.number")
 
 #: Global constraints on what is used over the time they cover. PyPSA multiplies the use by the period's years.
 _USE = ("primary_energy", "operational_limit")
@@ -74,7 +77,7 @@ def hand_off(ctx: Any, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     table of a pathway run stored earlier does not show. ``limits`` / ``energy``: every limit of this year; ``budgets`` / ``custom``:
     :func:`backend.policy.limits.investment_periods.divide`. Each of ``rows`` also gets ``periods``, those in which the asset exists.
     """
-    from backend.run.engine.results.expansion import expansion_results_and_cost
+    expansion_results_and_cost = from_table("results_engine.expansion_results_and_cost")
 
     n, found = ctx.network, periods.of(ctx.options)
     years = {p.period: p.years for p in found}

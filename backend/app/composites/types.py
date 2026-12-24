@@ -13,7 +13,9 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from backend.app.hook_registry import module_hooks
+from backend.app.hook_registry.table import use
+
+module_hooks = use("hook_registry.module_hooks")
 
 if TYPE_CHECKING:
     from .registry import Ctx

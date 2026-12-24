@@ -9,15 +9,17 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.log import store
+from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
-from backend.run.engine.network import validate_model
-from backend.app.session import model_store
 from backend.app.session.payloads import RunPayload
-from backend.app.project_settings import limits
-from backend.policy.constraints.constraint_checks import consistency_report
-from backend.run.queue import submit
 from . import network_analysis as analysis, on_log
+
+store = use("log_app.store")
+validate_model = use("network_engine.validate_model")
+model_store = use("session.model_store")
+limits = use("project_settings.limits")
+consistency_report = use("constraints.consistency_report")
+submit = use("queue.submit")
 
 validate_router = APIRouter()
 model_check_router = APIRouter()
@@ -29,9 +31,9 @@ def validate_case(payload: RunPayload) -> dict[str, Any]:
     report = validate_model(resolved)
     # The same pre-run guards a run is refused for (WA4), so validating first
     # tells an MCP client what submit would reject.
-    from backend.run.queue.options import guards as run_guards
+    run_guards = use("options.guards")
     problems = run_guards.run_input_problems(resolved.model, resolved.scenario, resolved.options)
-    from backend.run.scenarios import run_modes
+    run_modes = use("scenarios.run_modes")
     problems += [p["reason"] for p in run_modes.problems(resolved.scenario, resolved.options or {}, resolved.model)]
     problems = [p for p in dict.fromkeys(problems) if p not in (report.get("errors") or [])]
     if problems:

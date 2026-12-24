@@ -22,9 +22,12 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.session.timeseries import is_series_sheet_name, series_index_col
+from backend.app.hook_registry.table import use as from_table
 
 from . import kinds
+
+is_series_sheet_name = from_table("session.is_series_sheet_name")
+series_index_col = from_table("session.series_index_col")
 
 Row = dict[str, Any]
 Key = tuple[str, str, str]  # (sheet, column, name); the column of a series sheet is ""

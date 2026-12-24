@@ -10,10 +10,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from .optimise_options import optimise_option_catalogue, solver_capabilities
-from .prepare import build_problem
-from .progress import SILENT, Progress
-from .results import run_pypsa
+from backend.app.hook_registry.table import use
+
+from .progress import Progress
+
+optimise_option_catalogue = use("engine.optimise_option_catalogue")
+solver_capabilities = use("engine.solver_capabilities")
+build_problem = use("engine.build_problem")
+SILENT = use("engine.SILENT")
+run_pypsa = use("results_engine.run_pypsa")
 
 
 class PypsaBackend:

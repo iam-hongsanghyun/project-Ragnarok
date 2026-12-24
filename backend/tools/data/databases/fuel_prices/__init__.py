@@ -29,8 +29,6 @@ from datetime import datetime, timezone
 from typing import Any
 
 from backend.app.hook_registry.table import use
-native_unit = use("units.native_unit")
-to_thermal = use("units.to_thermal")
 
 from backend.tools.data.context import ImportContext
 from backend.tools.data.protocol import (
@@ -44,6 +42,9 @@ from backend.tools.data.protocol import (
     Region,
     WorkbookFragment,
 )
+
+native_unit = use("units.native_unit")
+to_thermal = use("units.to_thermal")
 
 #: filter id -> carrier. Units and conversions: :mod:`backend.app.units.fuel`.
 _CARRIER_OF = {"gas_price": "gas", "coal_price": "coal", "oil_price": "oil", "biomass_price": "biomass", "uranium_cost": "nuclear"}

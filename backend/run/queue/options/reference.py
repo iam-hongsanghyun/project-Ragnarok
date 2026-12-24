@@ -24,7 +24,9 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from backend.run.scenarios import presets as sp
+from backend.app.hook_registry.table import use
+
+sp = use("scenarios.presets")
 
 _RESULTS = "backend/run/engine/results/__init__.py (run_pypsa)"
 _NETWORK = "backend/run/engine/network/__init__.py (build_network)"

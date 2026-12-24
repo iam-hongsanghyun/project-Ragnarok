@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..engine.optimise_options import solver_label
+from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
 from .progress import estimate as run_estimate, parallel_parts, solve_progress
 from . import files as queue_files
@@ -36,6 +36,8 @@ from .files import (
     _write_queue_payload,
 )
 from .worker import _solve_worker
+
+solver_label = use("engine.solver_label")
 
 _queue_logger = logging.getLogger("pypsa_gui.queue")
 

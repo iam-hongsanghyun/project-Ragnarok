@@ -6,35 +6,40 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
-from backend.app.exchange import OUTSIDE, ExchangeError, Tables, check
-from backend.app.exchange.lookups import Cells, name_of, rows_of
-from backend.policy.carbon.carbon import BLOCK, FLOOR, PRICE, TO, Carbon
+from backend.app.hook_registry.table import use
+from backend.app.exchange import ExchangeError, Tables
+from backend.app.exchange.lookups import Cells
+from backend.policy.carbon.carbon import Carbon
 from backend.policy.carbon.carbon import Terms as CarbonTerms
-from backend.market.contracts.contract_terms import read as terms_of
-from backend.policy.support.policy_instruments import (
-    EQUITY_RETURN,
-    acting,
-    blocks,
-    closed_contracts,
-    entries,
-    entry,
-    for_lines,
-    limits,
-    needed,
-    rows_of_set,
-    unit_of,
-)
-from backend.policy.support.policy_reach import (
-    Certificates,
-    Reach,
-    Subject,
-    acts_on,
-    standing,
-    year_for,
-)
-from backend.policy.support.policy_rules import MANDATORY
+from backend.policy.support.policy_reach import Reach, Subject
 from .cashflow import Loan, Terms
 from .risk import Rate, Risk
+
+OUTSIDE = use("exchange.OUTSIDE")
+check = use("exchange.check")
+name_of = use("exchange.name_of")
+rows_of = use("exchange.rows_of")
+BLOCK = use("carbon.BLOCK")
+FLOOR = use("carbon.FLOOR")
+PRICE = use("carbon.PRICE")
+TO = use("carbon.TO")
+terms_of = use("contracts_market.read")
+EQUITY_RETURN = use("support.EQUITY_RETURN")
+acting = use("support.acting")
+blocks = use("support.blocks")
+closed_contracts = use("support.closed_contracts")
+entries = use("support.entries")
+entry = use("support.entry")
+for_lines = use("support.for_lines")
+limits = use("support.limits")
+needed = use("support.needed")
+rows_of_set = use("support.rows_of_set")
+unit_of = use("support.unit_of")
+Certificates = use("support.Certificates")
+acts_on = use("support.acts_on")
+standing = use("support.standing")
+year_for = use("support.year_for")
+MANDATORY = use("support.MANDATORY")
 
 if TYPE_CHECKING:
     from .outlook import History

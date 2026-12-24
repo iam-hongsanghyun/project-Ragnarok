@@ -27,7 +27,11 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from backend.run.engine.progress import STAGE_BUILDING, STAGE_RESULTS, STAGE_SOLVING
+from backend.app.hook_registry.table import use
+
+STAGE_BUILDING = use("engine.STAGE_BUILDING")
+STAGE_RESULTS = use("engine.STAGE_RESULTS")
+STAGE_SOLVING = use("engine.STAGE_SOLVING")
 
 logger = logging.getLogger("pypsa_gui.progress")
 

@@ -54,7 +54,6 @@ import pypsa
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
-limits = use("project_settings.limits")
 from .inputs import (
     PriceSet,
     VomTable,
@@ -65,6 +64,8 @@ from .inputs import (
     scenario_prices,
     stochastic_price_changes,
 )
+
+limits = use("project_settings.limits")
 
 #: Bus carriers that mean electricity (mirrors ``backend/generation/plants/thermal._AC``).
 ELECTRIC_BUS_CARRIERS = frozenset({"", "ac", "dc", "electricity", "elec", "power"})

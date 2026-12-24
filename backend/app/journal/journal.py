@@ -49,10 +49,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from ..events import actor_context, events_bus
-from ..project_settings import limits
-from ..session import model_store
-from backend.app.project_settings.data_root import data_root
+from backend.app.hook_registry.table import use
+actor_context = use("events.actor_context")
+events_bus = use("events.events_bus")
+limits = use("project_settings.limits")
+model_store = use("session.model_store")
+data_root = use("project_settings.data_root")
 
 logger = logging.getLogger("pypsa_gui.journal")
 
@@ -180,7 +182,7 @@ def _load_sheet_snapshot(session_id: str, entry_id: int, fname: str) -> list[dic
 
 
 def _session_db_path(session_id: str) -> Path:
-    from ..session import session_store as ss
+    ss = use("session.session_store")
     return ss.SESSION_DIR / session_id / "project.db"
 
 
@@ -203,7 +205,7 @@ def _snapshot_model(session_id: str, entry_id: int) -> dict[str, Any] | None:
         finally:
             src.close()
         return {"strategy": "model-snapshot", "snapshotRef": "project.db"}
-    from ..session import session_store as ss
+    ss = use("session.session_store")
     src_dir = ss.SESSION_DIR / session_id
     if not src_dir.exists():
         return None
@@ -253,7 +255,7 @@ def _settings_after_undo(before: dict[str, str], changed: dict[str, str | None],
 
 
 def _restore_model(session_id: str, entry_id: int, ref: str) -> None:
-    from ..session import session_store as ss
+    ss = use("session.session_store")
     dest_dir = ss.SESSION_DIR / session_id
     if model_store.USE_SQLITE:
         src = _snapshot_dir(session_id, entry_id) / ref

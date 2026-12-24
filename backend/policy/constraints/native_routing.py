@@ -49,11 +49,16 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.run.engine.emission_charges.accounting import MIN_EFFICIENCY, carrier_emission_factors
-from backend.app.utils.capacity import extendable, fixed_mw
-from backend.app.utils.shedding import shed_carrier, shedding_names
+from backend.app.hook_registry.table import use
 
 from .constraint_dsl import DslParseError, ParsedConstraint, _spec_to_parsed, parse_line
+
+MIN_EFFICIENCY = use("emission_charges.MIN_EFFICIENCY")
+carrier_emission_factors = use("emission_charges.accounting_carrier_emission_factors")
+extendable = use("utils.extendable")
+fixed_mw = use("utils.fixed_mw")
+shed_carrier = use("utils.shed_carrier")
+shedding_names = use("utils.shedding_names")
 
 _log = logging.getLogger(__name__)
 

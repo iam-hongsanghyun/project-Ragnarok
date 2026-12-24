@@ -45,13 +45,31 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.run.engine.network.snapshots import parse_snapshot_labels
+from backend.app.hook_registry.table import use as from_table
 # What the engine itself needs of a plan lives there, and is used from here as before.
-from backend.run.engine.rolling import (  # noqa: F401
-    CUTS, META_STORAGE, PLAN_SHEET as SHEET, PRICE_CAP_SHARE, PRICE_FLOOR, STATE_BEFORE_WINDOW, STORAGE, WATER_UNIT, Path,
-    PLAN_RTOL as _RTOL, apply_storage_path, bad_plan as _bad, end_instants, energy_of_water, instant_ns as _ns, operating_cost_range,
-    prices_beside_plan as _prices, storage_component, storage_unit, two_slopes as _two_slopes, window_end,
-)
+from backend.run.engine.rolling import Path
+
+parse_snapshot_labels = from_table("network_engine.parse_snapshot_labels")
+CUTS = from_table("engine.CUTS")
+META_STORAGE = from_table("engine.META_STORAGE")
+SHEET = from_table("engine.PLAN_SHEET")
+PRICE_CAP_SHARE = from_table("engine.PRICE_CAP_SHARE")
+PRICE_FLOOR = from_table("engine.PRICE_FLOOR")
+STATE_BEFORE_WINDOW = from_table("engine.STATE_BEFORE_WINDOW")
+STORAGE = from_table("engine.STORAGE")
+WATER_UNIT = from_table("engine.WATER_UNIT")
+_RTOL = from_table("engine.PLAN_RTOL")
+apply_storage_path = from_table("engine.apply_storage_path")
+_bad = from_table("engine.bad_plan")
+end_instants = from_table("engine.end_instants")
+energy_of_water = from_table("engine.energy_of_water")
+_ns = from_table("engine.instant_ns")
+operating_cost_range = from_table("engine.operating_cost_range")
+_prices = from_table("engine.prices_beside_plan")
+storage_component = from_table("engine.storage_component")
+storage_unit = from_table("engine.storage_unit")
+_two_slopes = from_table("engine.two_slopes")
+window_end = from_table("engine.window_end")
 
 LIMIT = "yearly_limits"
 METHODS = ("target", "hard", "price")

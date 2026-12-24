@@ -11,10 +11,12 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.log import store
+from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
 from . import helpers as fh
 from . import on_log
+
+store = use("log_app.store")
 
 router = APIRouter(tags=["forge-build"])
 

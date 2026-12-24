@@ -34,8 +34,10 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.app.utils.series import weighted_sum
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
+
+weighted_sum = use("utils.weighted_sum")
+is_shedding = use("utils.is_shedding")
 
 _EPS = 1e-9
 

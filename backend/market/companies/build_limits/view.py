@@ -4,14 +4,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, Tables
-from backend.app.exchange.lookups import name_of
-from backend.policy.support.policy_reach import Reach
-from backend.structure.stages.market_clock.state import opening
+from backend.app.hook_registry.table import use as from_table
+from backend.app.exchange import Row, Tables
 from backend.market.companies.project_finance.inputs import LIMITS
 from backend.market.companies.project_finance.assets import name_projects
 from .building import waiting_in_order
 from .total_limits import Totals, carriers, faults
+
+ExchangeError = from_table("exchange.ExchangeError")
+name_of = from_table("exchange.name_of")
+Reach = from_table("support.Reach")
+opening = from_table("market_clock.opening")
 
 COLUMNS = ("kind", "applies_to", "bus", "region", "mw", "from_year", "to_year", "source")
 _USE = ("item", "year", "standing", "building", "waiting", "left", "tightest_year")

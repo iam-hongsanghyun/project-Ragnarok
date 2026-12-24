@@ -19,12 +19,14 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.project_settings import currency as project_currency
-from backend.app.utils import currency as run_currency
-from backend.app.project_settings import app_state
+from backend.app.hook_registry.table import use
 from backend.run.scenarios import run_modes
-from backend.app.project_settings.limits import LIMITS
 from backend.run.scenarios import presets
+
+project_currency = use("project_settings.currency")
+run_currency = use("utils.currency")
+app_state = use("project_settings.app_state")
+LIMITS = use("project_settings.LIMITS")
 
 SHEET = "RAGNAROK_RunSettings"
 SETTINGS_KEY = app_state.SETTINGS_KEY
@@ -237,7 +239,7 @@ def _coerce_object(key: str, value: Any) -> Any:
         value = {**_OBJECT_DEFAULTS[key], **value}
     options = advanced_options({key: value})
     if options:
-        from backend.run.engine.optimise_options import parse_optimise_options
+        parse_optimise_options = use("engine.parse_optimise_options")
 
         parse_optimise_options(options, require_installed=False)  # raises a 400 naming a value out of range
     return value
@@ -257,7 +259,7 @@ def coerce(key: str, value: Any) -> Any:
     if spec.kind == "object":
         return _coerce_object(key, value)
     if key == "solverName":
-        from backend.run.engine.optimise_options import parse_optimise_options
+        parse_optimise_options = use("engine.parse_optimise_options")
 
         name = str(value).strip().lower()
         parse_optimise_options({"solverName": name})  # raises a 400 for an unknown or not installed solver
@@ -292,7 +294,7 @@ def coerce(key: str, value: Any) -> Any:
 def _label_index(labels: list[str], value: str, key: str) -> int:
     import pandas as pd
 
-    from backend.run.engine.network.snapshots import parse_snapshot_labels
+    parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 
     if value in labels:
         return labels.index(value)
@@ -404,7 +406,7 @@ def apply(
     ``model`` (:func:`.run_modes.session_model`) lets a run mode, or rolling horizon, be checked against it as a run does;
     without it (a workbook being opened) only what the settings alone show is refused, and an engine that is gone is kept as
     the workbook names it: the project opens, and a run of it is refused."""
-    from backend.run.engine.engines import is_removed
+    is_removed = use("engines.is_removed")
 
     opened_as_is = {"backend"} if model is None and is_removed(values.get("backend")) else set()
     clean = {k: str(v).strip().lower() if k in opened_as_is else coerce(k, v) for k, v in values.items()}

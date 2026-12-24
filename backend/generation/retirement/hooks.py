@@ -3,8 +3,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.retirement.parts import Part, register
-from backend.app.utils.renewables import is_variable_renewable
+from backend.app.hook_registry.table import use
+
+Part = use("retirement_app.Part")
+register = use("retirement_app.register")
+is_variable_renewable = use("utils.is_variable_renewable")
 
 
 def _owns(component: str, row: dict[str, Any]) -> bool:
@@ -12,7 +15,7 @@ def _owns(component: str, row: dict[str, Any]) -> bool:
 
 
 def _fixed_sizes(model: dict[str, Any]) -> dict[tuple[str, str], str]:
-    from backend.generation.plants.configurations_solve import resolve_plans
+    resolve_plans = use("plants_generation.resolve_plans")
 
     return {("links", str(p.link)): "a plant with operating configurations needs a fixed size" for p in resolve_plans(model)}
 

@@ -16,10 +16,12 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from backend.run.engine.optimise_options import optimise_option_catalogue
-from backend.app.session import model_store
-from backend.app.project_settings.data_root import data_root
+from backend.app.hook_registry.table import use
 from .reference import RunOption, register_options
+
+optimise_option_catalogue = use("engine.optimise_option_catalogue")
+model_store = use("session.model_store")
+data_root = use("project_settings.data_root")
 
 router = APIRouter(tags=["optimise"])
 
@@ -104,7 +106,7 @@ register_options([
 @router.get("/api/optimise/options")
 def optimise_options() -> dict[str, Any]:
     """Installed engines and solvers (with capability flags) and every ``n.optimize`` option key."""
-    from backend.run.engine.engines import available_backends
+    available_backends = use("engines.available_backends")
 
     return {**optimise_option_catalogue(), "backends": available_backends()}
 
@@ -127,9 +129,9 @@ def export_lp(req: ExportLpRequest) -> dict[str, Any]:
     A run that solves several problems, or none (:data:`_NOT_ONE_PROBLEM`), is written as
     the one problem over the whole window.
     """
-    from backend.run.engine.optimise_extras import write_lp_file
-    from backend.run.engine.prepare import build_problem
-    from backend.app.session.payloads import RunPayload
+    write_lp_file = use("engine.write_lp_file")
+    build_problem = use("engine.build_problem")
+    RunPayload = use("session.RunPayload")
     from .. import submit
 
     stem = re.sub(r"[^A-Za-z0-9_.-]", "_", req.fileName or "model.lp") or "model.lp"

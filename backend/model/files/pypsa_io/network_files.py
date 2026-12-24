@@ -9,10 +9,13 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from backend.app.retirement import fixed_cost
+from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
-from backend.run.queue import submit
-from backend.results.history.import_results import _content_hash, _store_bundle_as_run
+
+fixed_cost = use("retirement_app.fixed_cost")
+submit = use("queue.submit")
+_content_hash = use("history._content_hash")
+_store_bundle_as_run = use("history._store_bundle_as_run")
 
 
 def _model_payload_to_network(payload: RunPayload):
@@ -28,7 +31,7 @@ def _model_payload_to_network(payload: RunPayload):
     editor posts static sheets only, so without this the exported .nc / .h5
     carries the topology and no profiles at all.
     """
-    from backend.run.engine.network import build_components
+    build_components = use("network_engine.build_components")
 
     model = submit._session_series_only(payload.model, payload.sessionId)  # a PyPSA file carries no app settings
     network, _notes = build_components(model, payload.options or {})
@@ -62,7 +65,7 @@ def _store_network_file(raw: bytes, filename: str) -> dict[str, Any] | None:
 
 def _store_network(network: Any, filename: str, content_hash: str | None = None) -> dict[str, Any] | None:
     """Store a solved ``pypsa.Network`` as a run; ``ValueError`` when it has no solution."""
-    from backend.run.engine.results.derive_outputs import solved_network_to_bundle
+    solved_network_to_bundle = use("results_engine.solved_network_to_bundle")
 
     bundle = solved_network_to_bundle(network, filename)
     return _store_bundle_as_run(

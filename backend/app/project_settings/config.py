@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import json
 from functools import lru_cache
-from backend.paths import BACKEND_DIR
+from backend.app.hook_registry.table import use
+BACKEND_DIR = use("paths.BACKEND_DIR")
 
 # backend/config sits one level above backend/app/
 _CONFIG_DIR = BACKEND_DIR / "config"

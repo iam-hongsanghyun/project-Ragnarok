@@ -35,11 +35,16 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.composites.registry_rows import registry_plants
-from backend.generation.plants.hydro import INFLOW_SERIES_SHEET, TYPE_ID, WATER_BUS_UNIT
+from backend.app.hook_registry.table import use
 from backend.structure.stages.chain import periods
 from backend.structure.stages.chain.paths import end_instants
-from backend.run.engine.network.snapshots import parse_snapshot_labels, run_times
+
+registry_plants = use("composites.registry_plants")
+INFLOW_SERIES_SHEET = use("plants_generation.INFLOW_SERIES_SHEET")
+TYPE_ID = use("plants_generation.TYPE_ID")
+WATER_BUS_UNIT = use("plants_generation.WATER_BUS_UNIT")
+parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
+run_times = use("network_engine.run_times")
 
 SHEET = "RAGNAROK_InflowScenarios"
 SERIES = "RAGNAROK_InflowSeries"

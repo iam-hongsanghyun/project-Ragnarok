@@ -8,10 +8,15 @@ from itertools import pairwise
 
 import pandas as pd
 
-from backend.app.exchange import Row, Tables, is_blank
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from ..market_dispatch.settings import read
-from backend.market.companies.project_finance.inputs import CONTRACTS, GRID, MARKET
 from .ahead import OutlookFound
+
+is_blank = use("exchange.is_blank")
+CONTRACTS = use("project_finance.CONTRACTS")
+GRID = use("project_finance.GRID")
+MARKET = use("project_finance.MARKET")
 
 
 def remarks(tables: Tables, found: OutlookFound) -> list[str]:

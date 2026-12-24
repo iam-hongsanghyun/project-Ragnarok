@@ -22,13 +22,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.app.discounting import discount_factors
+from backend.app.hook_registry.table import use as from_table
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import Cells, rows_of
+from backend.app.exchange import Row, Tables
+from backend.app.exchange.lookups import Cells
 from ..market_clock.settings import STAGES
-from backend.market.companies.build_limits.lines import is_expansion, line_of
-from backend.market.companies.project_finance.inputs import LINES, PROJECTS
 from .assets import PLANTS, opening
 from .costs import Cost, fixed_cost, line_cost, lines, project_cost
 from .hours import lengths
@@ -44,6 +42,15 @@ from .inputs import (
 from .results import Results
 from .system import unit_values
 from .ways import EXPECTED, OWNER, WAYS
+
+discount_factors = from_table("discounting.discount_factors")
+ExchangeError = from_table("exchange.ExchangeError")
+is_blank = from_table("exchange.is_blank")
+rows_of = from_table("exchange.rows_of")
+is_expansion = from_table("build_limits.is_expansion")
+line_of = from_table("build_limits.line_of")
+LINES = from_table("project_finance.LINES")
+PROJECTS = from_table("project_finance.PROJECTS")
 
 #: One number a year: key -> (unit, what it is).
 MEASURES = {

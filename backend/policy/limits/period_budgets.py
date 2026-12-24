@@ -69,20 +69,22 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
+from backend.app.hook_registry.table import use as from_table
 from backend.app.hook_registry import module_hooks as mh
-from backend.structure.stages.chain import periods
-from backend.structure.stages.chain import settings as chain_settings
-from backend.run.engine.emission_charges import pollutants
-from backend.run.engine.emission_charges.accounting import (
-    carrier_emission_factors,
-    thermal_basis_factor,
-)
 from backend.structure.stages.chain import paths as chain_paths
-from backend.run.engine.network.snapshots import parse_snapshot_labels
-from backend.run.engine.rolling import Share, missed, share_of
-from backend.app.utils.shedding import shedding_names
+from backend.run.engine.rolling import Share
 
 from .shares import use_on, window_share
+
+periods = from_table("chain.periods")
+chain_settings = from_table("chain.settings")
+pollutants = from_table("emission_charges.pollutants")
+carrier_emission_factors = from_table("emission_charges.accounting_carrier_emission_factors")
+thermal_basis_factor = from_table("emission_charges.accounting_thermal_basis_factor")
+parse_snapshot_labels = from_table("network_engine.parse_snapshot_labels")
+missed = from_table("engine.missed")
+share_of = from_table("engine.share_of")
+shedding_names = from_table("utils.shedding_names")
 
 SHEET = "RAGNAROK_PeriodBudgets"
 CONSTRAINT_PREFIX = "period_budget_"

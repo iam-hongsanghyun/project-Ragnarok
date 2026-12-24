@@ -26,11 +26,14 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
+from backend.app.hook_registry.table import use
 from backend.analysis.reliability.adequacy import StorageFleet
-from backend.analysis.reliability.region_cuts import EPS_MW, Shortfall, Ties
-from backend.app.outages import maintenance_schedule as ms
+from backend.analysis.reliability.region_cuts import Shortfall, Ties
 from backend.structure.stages.chain.paths import Settings
-from backend.app.utils.electric import store_link_pairs
+
+EPS_MW = use("reliability.EPS_MW")
+ms = use("outages_app.maintenance_schedule")
+store_link_pairs = use("utils.store_link_pairs")
 
 OFF, COLUMN, AUTO = "off", "column", "auto"
 _LINES = {"lines": "Line", "transformers": "Transformer"}

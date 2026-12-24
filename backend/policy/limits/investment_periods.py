@@ -24,21 +24,20 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.run.engine.emission_charges.accounting import per_generator_emission_factor
-from backend.structure.stages.chain import periods
-from backend.run.engine.network.snapshots import parse_snapshot_labels
-from backend.app.utils.shedding import shedding_names
+from backend.app.hook_registry.table import use as from_table
 
 from . import carrier_output_cap, period_budgets
-from ..constraints.constraint_dsl import (
-    _ENERGY_KINDS,
-    DslParseError,
-    ParsedConstraint,
-    Term,
-    _selected_gens,
-    _spec_to_parsed,
-    parse_line,
-)
+from ..constraints.constraint_dsl import ParsedConstraint, Term
+
+per_generator_emission_factor = from_table("emission_charges.per_generator_emission_factor")
+periods = from_table("chain.periods")
+parse_snapshot_labels = from_table("network_engine.parse_snapshot_labels")
+shedding_names = from_table("utils.shedding_names")
+_ENERGY_KINDS = from_table("constraints._ENERGY_KINDS")
+DslParseError = from_table("constraints.DslParseError")
+_selected_gens = from_table("constraints._selected_gens")
+_spec_to_parsed = from_table("constraints._spec_to_parsed")
+parse_line = from_table("constraints.parse_line")
 
 #: Option of a single year of a pathway: ``{"scenario": the constraints of this year or None, "notes": [text]}``.
 OPTION_KEY = "chainYearLimits"

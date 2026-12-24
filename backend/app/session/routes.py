@@ -30,9 +30,12 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from ..project_settings import dates
+from backend.app.hook_registry.table import use
+
 from . import model_store
 from .payloads import SessionModelPayload
+
+dates = use("project_settings.dates")
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 sheets_router = APIRouter(prefix="/api/session", tags=["session"])
@@ -100,7 +103,7 @@ def get_meta(session_id: str = Query("default", alias="session_id")) -> dict:
     fallback. The empty-session shape stays ``{}``: "is anything loaded?" checks
     depend on it.
     """
-    from ..journal import journal
+    journal = use("journal.journal")
 
     meta = model_store.get_meta(session_id)
     if meta is None:
@@ -178,7 +181,7 @@ def get_sheet_stats(
     the store and crunched here, so the browser fetches only the summary — never
     thousands of rows. Backs the input-analysis KPIs.
     """
-    from ..project_settings import limits
+    limits = use("project_settings.limits")
     from .sheet_stats import column_statistics
 
     page = model_store.get_sheet_page(session_id, name, offset=0, limit=10_000_000)

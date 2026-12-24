@@ -7,10 +7,12 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
-from backend.run.engine.emission_charges.accounting import per_generator_emission_factor
-from backend.run.engine.rolling import add_limit, share_of
-from backend.app.utils.capacity import total_mw
-from backend.app.utils.shedding import shedding_names
+from backend.app.hook_registry.table import use
+per_generator_emission_factor = use("emission_charges.per_generator_emission_factor")
+add_limit = use("engine.add_limit")
+share_of = use("engine.share_of")
+total_mw = use("utils.total_mw")
+shedding_names = use("utils.shedding_names")
 
 
 class ConstraintSkipped(ValueError):

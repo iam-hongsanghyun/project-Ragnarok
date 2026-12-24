@@ -25,18 +25,27 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
-from backend.app.discounting import (
-    capital_recovery_factor,
-    level_repayment,
-    present_value,
-)
+from backend.app.hook_registry.table import use
 
-from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import Cells, name_of, rows_of, types
-from backend.policy.support.policy_instruments import acting, blocks, cell
-from backend.policy.support.policy_reach import Reach, Subject
+from backend.app.exchange import Row, Tables
+from backend.app.exchange.lookups import Cells
+from backend.policy.support.policy_reach import Subject
 from .debt import LIMITS, over, position, total
 from .inputs import LINES, POLICIES
+
+capital_recovery_factor = use("discounting.capital_recovery_factor")
+level_repayment = use("discounting.level_repayment")
+present_value = use("discounting.present_value")
+OUTSIDE = use("exchange.OUTSIDE")
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+name_of = use("exchange.name_of")
+rows_of = use("exchange.rows_of")
+types = use("exchange.types")
+acting = use("support.acting")
+blocks = use("support.blocks")
+cell = use("support.cell")
+Reach = use("support.Reach")
 
 SHEET, STANDING, PLAN = "RAGNAROK_SimGridFinance", "RAGNAROK_SimGridAssets", "RAGNAROK_SimLinePlan"
 STATE = "state_grid"

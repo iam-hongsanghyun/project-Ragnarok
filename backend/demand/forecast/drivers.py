@@ -34,7 +34,10 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.session.timeseries import series_index_col, shift_snapshot_year
+from backend.app.hook_registry.table import use
+
+series_index_col = use("session.series_index_col")
+shift_snapshot_year = use("session.shift_snapshot_year")
 
 HOURS_PER_YEAR = 8760.0
 

@@ -10,13 +10,23 @@ import copy
 import math
 from typing import Any
 
-from backend.app.utils.electric import electric_names
+from backend.app.hook_registry.table import use
 
-from backend.app.exchange import ExchangeError, Row, Tables, check, definitions, is_blank
-from backend.app.exchange.lookups import ASSET_SHEETS, PLANT_SHEETS, blank_error, number
-from backend.app.retirement.age import end_year
-from backend.app.retirement.closings import AGE, RULE_COLUMN
+from backend.app.exchange import Row, Tables
 from .seen import empty_past
+
+electric_names = use("utils.electric_names")
+ExchangeError = use("exchange.ExchangeError")
+check = use("exchange.check")
+definitions = use("exchange.definitions")
+is_blank = use("exchange.is_blank")
+ASSET_SHEETS = use("exchange.ASSET_SHEETS")
+PLANT_SHEETS = use("exchange.PLANT_SHEETS")
+blank_error = use("exchange.blank_error")
+number = use("exchange.number")
+end_year = use("retirement_app.end_year")
+AGE = use("retirement_app.AGE")
+RULE_COLUMN = use("retirement_app.RULE_COLUMN")
 
 OPENING = "RAGNAROK_Sim_"
 #: Sheets that decisions change: a run has its own copy.

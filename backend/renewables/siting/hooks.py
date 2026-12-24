@@ -24,11 +24,13 @@ from typing import Any
 import numpy as np
 from fastapi import HTTPException
 
-from backend.app.utils.capacity import split_mw
+from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
 
 from .entry import GENERATORS, rows
 from .sheets import text
+
+split_mw = use("utils.split_mw")
 
 MODULE = "siting"
 

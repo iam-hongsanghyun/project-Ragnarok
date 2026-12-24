@@ -9,6 +9,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 from backend.policy.constraints import constraint_checks, limits_link
 from backend.policy.constraints.constraint_dsl import (
     apply_constraint_specs,
@@ -85,7 +86,7 @@ def _dsl_fallback(data: dict[str, Any]) -> dict[str, Any]:
 
     Resolved at submit time so the queued snapshot carries the text it will solve with.
     """
-    from backend.run.queue.options import guards as run_guards
+    run_guards = use("options.guards")
 
     data["scenario"] = run_guards.apply_model_dsl_fallback(data.get("model"), data.get("scenario"))
     return data

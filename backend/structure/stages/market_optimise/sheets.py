@@ -11,11 +11,15 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from backend.structure.stages.market_dispatch.supply import PLANTS, sheets_of
 from backend.structure.stages.market_dispatch.window import Window
 from backend.structure.stages.chain import settings as chain_settings
-from backend.run.engine.network import _as_bool
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+_as_bool = use("network_engine._as_bool")
 
 COMPONENTS = (*PLANTS, "links", "lines", "transformers", "processes")
 

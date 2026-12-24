@@ -15,11 +15,18 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.log import kinds, store
-from backend.app.log.book import Book, nth, text
-from backend.app.log.parts import owner_of
-from backend.app.utils.weightings import WEIGHT_COLUMNS, set_weightings_from_spacing
-from backend.run.engine.rolling import CYCLIC_FLAGS, make_noncyclic
+from backend.app.hook_registry.table import use
+from backend.app.log.book import Book
+
+kinds = use("log_app.kinds")
+store = use("log_app.store")
+nth = use("log_app.nth")
+text = use("log_app.text")
+owner_of = use("log_app.owner_of")
+WEIGHT_COLUMNS = use("utils.WEIGHT_COLUMNS")
+set_weightings_from_spacing = use("utils.set_weightings_from_spacing")
+CYCLIC_FLAGS = use("engine.CYCLIC_FLAGS")
+make_noncyclic = use("engine.make_noncyclic")
 
 SPACING, NOT_CYCLIC = "spacing_weight", "not_cyclic"
 

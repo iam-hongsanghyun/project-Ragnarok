@@ -19,13 +19,15 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from backend.app.session import model_store
-from backend.model.files.pypsa_io.network_files import _store_network_file
-from backend.run.queue import files as queue_files
+from backend.app.hook_registry.table import use
 from . import run_store
 from .export_jobs import _discard_export_job, _export_jobs, _EXPORT_PARTS, _ExportJob, _run_export_job
 from .import_results import _content_hash, _store_bundle_as_run
 from .media_types import _XLSX_MEDIA_TYPE, _ZIP_MEDIA_TYPE
+
+model_store = use("session.model_store")
+_store_network_file = use("pypsa_io._store_network_file")
+queue_files = use("queue.files")
 
 router = APIRouter()
 series_router = APIRouter()
@@ -140,7 +142,7 @@ def promote_run_to_session(name: str, body: PromoteRunRequest) -> dict[str, Any]
     scenario = data.get("scenario") or {}
     options = data.get("options") or {}
     filename = str(options.get("filename") or data.get("filename") or f"{name}.xlsx")
-    from backend.run.engine.network.cost_basis import build_version_of
+    build_version_of = use("network_engine.build_version_of")
 
     try:
         # A run stored before the cost basis was stamped holds an OVERNIGHT capital_cost: migrate it once, at
@@ -262,7 +264,7 @@ async def import_result(file: UploadFile) -> dict[str, Any]:
     name. Distinct from :func:`import_project_load`, which only loads a project
     into the editor without persisting.
     """
-    from backend.model.files.project_file import workbook as project_workbook
+    project_workbook = use("project_file.workbook")
 
     raw = await file.read()
     filename = file.filename or "imported_result.xlsx"

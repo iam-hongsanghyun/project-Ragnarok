@@ -28,7 +28,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pypsa
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
+is_shedding = use("utils.is_shedding")
 
 
 _BIG = 1e12  # placeholder threshold: values at/above this read as "unbounded"

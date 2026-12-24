@@ -7,11 +7,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ..engine.engines import get_backend
+from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
 from .progress import estimate as run_estimate, solve_progress
-from backend.results.history import run_store
 from .files import _QUEUE_OUTCOME, _read_queue_payload, _write_json_atomic
+
+get_backend = use("engines.get_backend")
+run_store = use("history.run_store")
 
 
 def log_to_terminal() -> None:
@@ -86,7 +88,7 @@ def _solve_worker(
         run = solve_progress.reporting(backend.run)
         started_at = datetime.now(timezone.utc).isoformat()
         if options.get("chainRun"):  # MT, then ST on its plans: two solves, one queue item
-            from backend.structure.stages.chain import runner as chain_runner
+            chain_runner = use("chain.runner")
 
             payload.model, options, result, started_at = chain_runner.solve(run, payload.model or {}, payload.scenario or {}, options)
         else:

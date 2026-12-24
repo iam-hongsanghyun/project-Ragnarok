@@ -28,40 +28,40 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.project_settings import app_state
-from backend.policy.constraints import control_panel
+from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
-from backend.app.retirement import config as retirement
-from backend.policy.limits import (
-    carrier_output_cap,
-    investment_periods,
-    period_budgets,
-)
-from backend.app.session.timeseries import MODULE_SERIES_SHEETS
-from backend.run.queue.progress import solve_progress
-from backend.model.time.temporal_cluster import temporal_cluster
-from backend.network.reduction.slice_model import slice_model
+from backend.policy.limits import period_budgets
 from backend.structure.stages.chain import handoff, periods, sddp, sddp_model, water_cuts, water_values
 from backend.structure.stages.chain.paths import SHEET, STATE_PLAN_MAKERS, STORAGE, Settings, storage_unit
-from backend.run.engine.network import time_units
-from backend.run.engine.network.snapshots import parse_snapshot_labels, run_times
-from backend.run.engine.pypsa_schema import component_sheets, input_static_attributes
-from backend.run.engine.rolling import (
-    WINDOW_SNAPSHOTS,
-    _energy_stores,
-    fixed_windows,
-    make_noncyclic,
-    month_windows,
-    parse_rolling_config,
-    resolve_rolling,
-)
-from backend.app.utils.shedding import shedding_names
 
 from . import capacities, figures, inflow_scenarios
-from backend.app.outages import maintenance
 from . import pathway
 from backend.structure.stages.chain import settings as chain_settings
 from .capacities import is_on
+
+app_state = use("project_settings.app_state")
+control_panel = use("control_panel.package")
+retirement = use("retirement_app.config")
+carrier_output_cap = use("limits.carrier_output_cap")
+investment_periods = use("limits.investment_periods")
+MODULE_SERIES_SHEETS = use("session.MODULE_SERIES_SHEETS")
+solve_progress = use("progress.solve_progress")
+temporal_cluster = use("time.temporal_cluster")
+slice_model = use("reduction.slice_model")
+time_units = use("network_engine.time_units")
+parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
+run_times = use("network_engine.run_times")
+component_sheets = use("engine.component_sheets")
+input_static_attributes = use("engine.input_static_attributes")
+WINDOW_SNAPSHOTS = use("engine.WINDOW_SNAPSHOTS")
+_energy_stores = use("engine._energy_stores")
+fixed_windows = use("engine.fixed_windows")
+make_noncyclic = use("engine.make_noncyclic")
+month_windows = use("engine.month_windows")
+parse_rolling_config = use("engine.parse_rolling_config")
+resolve_rolling = use("engine.resolve_rolling")
+shedding_names = use("utils.shedding_names")
+maintenance = use("outages_app.maintenance")
 
 OPTION_KEY = "chainStage"
 PAYLOAD_KEY = "chainPlan"

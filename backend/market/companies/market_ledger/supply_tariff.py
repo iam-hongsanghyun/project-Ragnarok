@@ -24,22 +24,24 @@ solved again inside a year. When higher tariffs make consumers leave, the same c
 
 from __future__ import annotations
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import number
-from backend.market.contracts.tariff_rules import (
-    COSTS,
-    PRICES,
-    RULES,
-    YEARS,
-    Found,
-    Groups,
-    between,
-    of_policy,
-    words,
-)
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
+from backend.market.contracts.tariff_rules import Groups
 from .book import Book
 from .grid import YEARS as GRID_YEARS
 from .year_sums import USE, received
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+number = use("exchange.number")
+COSTS = use("contracts_market.COSTS")
+PRICES = use("contracts_market.PRICES")
+RULES = use("contracts_market.tariff_rules_RULES")
+YEARS = use("contracts_market.YEARS")
+Found = use("contracts_market.Found")
+between = use("contracts_market.between")
+of_policy = use("contracts_market.of_policy")
+words = use("contracts_market.words")
 
 
 def fees(tables: Tables, book: Book, money: list[Row], year: int, policy: object) -> dict[str, float]:

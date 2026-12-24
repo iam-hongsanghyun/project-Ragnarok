@@ -27,8 +27,8 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.exchange import ExchangeError, Row, Tables
-from backend.app.exchange.lookups import when
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from .settings import (
     STAGES,
     ahead,
@@ -40,6 +40,9 @@ from .settings import (
     running,
     stand_in,
 )
+
+ExchangeError = use("exchange.ExchangeError")
+when = use("exchange.when")
 
 END = "END"
 #: The begin of a year in which LT does not run.

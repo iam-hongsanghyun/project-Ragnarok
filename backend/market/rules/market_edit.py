@@ -7,12 +7,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Tables, is_blank
-from backend.app.exchange import market_names as names
-from backend.app.exchange.lookups import when
-from backend.app.exchange.sheet_plan import SheetPlan, only
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Tables
 from . import market_view as view
 from .market_view import text
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+names = use("exchange.market_names")
+when = use("exchange.when")
+SheetPlan = use("exchange.SheetPlan")
+only = use("exchange.only")
 
 
 def _day(value: Any) -> str:

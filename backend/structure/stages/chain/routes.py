@@ -28,23 +28,30 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.app.outages import maintenance_schedule
-from backend.app.outages import samples as outage_samples
+from backend.app.hook_registry.table import use
 from . import paths, periods, water_cuts
-from backend.app.events import events_bus
-from backend.app.log import store
-from backend.app.session import model_store
-from backend.run.scenarios import run_settings
-from backend.app.retirement import config as retirement
-from backend.run.queue import queue as run_queue, submit
-from backend.results.history import run_store
 from . import adequacy_loop, capacities, inflow_scenarios, on_log
-from backend.app.outages import maintenance, units as outages, view as outage_view
 from . import pasa_network, plans, report, runner, stages, templates
 from . import definition as chain_definition
 from backend.structure.stages.chain import settings as chain_settings
-from backend.app.outages import partial_outages, parts
-from backend.run.queue.options.reference import RunOption, register_options
+
+maintenance_schedule = use("outages_app.maintenance_schedule")
+outage_samples = use("outages_app.samples")
+events_bus = use("events.events_bus")
+store = use("log_app.store")
+model_store = use("session.model_store")
+run_settings = use("scenarios.run_settings")
+retirement = use("retirement_app.config")
+run_queue = use("queue.queue")
+submit = use("queue.submit")
+run_store = use("history.run_store")
+maintenance = use("outages_app.maintenance")
+outages = use("outages_app.units")
+outage_view = use("outages_app.view")
+partial_outages = use("outages_app.partial_outages")
+parts = use("outages_app.parts")
+RunOption = use("options.RunOption")
+register_options = use("options.register_options")
 
 router = APIRouter(tags=["chain"])
 
@@ -300,7 +307,7 @@ def chain_definition_set(body: DefinitionBody) -> dict[str, Any]:
 @router.post("/api/chain/preview")
 def chain_preview(body: PreviewBody) -> dict[str, Any]:
     """What a submit would do, without solving: the same hooks and the same checks."""
-    from backend.app.session.payloads import RunPayload
+    RunPayload = use("session.RunPayload")
 
     model = _model(body.sessionId)
     found = plans.candidates(model)
@@ -348,7 +355,7 @@ def chain_run_compare(run: str | None = None, session_id: str = "default") -> di
 @router.post("/api/chain/runs/st-again")
 def chain_run_st_again(body: AgainBody) -> dict[str, Any]:
     """Queue the ST stage of a stored chain again. Its submit hooks have already changed the stored model, so they do not run twice."""
-    from backend.app.session.payloads import RunPayload
+    RunPayload = use("session.RunPayload")
 
     data = report.st_again(body.run, body.definition, body.settings)
     payload = RunPayload(**data)

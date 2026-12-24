@@ -21,7 +21,9 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.run.engine.results.statistics_query import network_from_outputs
+from backend.app.hook_registry.table import use
+
+network_from_outputs = use("results_engine.network_from_outputs")
 
 #: Metrics offered in the comparison (a subset of ``n.statistics`` that is
 #: meaningful side by side), with the unit each reports.

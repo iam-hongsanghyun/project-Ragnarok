@@ -16,8 +16,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.market_names import NO, YES
+from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+NO = use("exchange.NO")
+YES = use("exchange.YES")
 
 SHEET = "RAGNAROK_SimPolicies"
 #: No instrument: policies are compared at the same required return of equity.

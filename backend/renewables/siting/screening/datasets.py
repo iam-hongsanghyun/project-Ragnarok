@@ -47,9 +47,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.app.project_settings import limits
-from backend.app.project_settings.data_root import data_root
+from backend.app.hook_registry.table import use
 from ..tables import CF_TOLERANCE, TableError as DatasetError, find_column, is_blank, is_safe, read_table, to_wide
+
+limits = use("project_settings.limits")
+data_root = use("project_settings.data_root")
 
 #: Gaps up to this many steps are interpolated under the ``interpolate`` policy.
 DEFAULT_MAX_INTERP_STEPS = int(os.environ.get("RAGNAROK_SITING_MAX_INTERP_STEPS", "48"))

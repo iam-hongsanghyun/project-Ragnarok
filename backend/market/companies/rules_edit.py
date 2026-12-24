@@ -8,13 +8,21 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange import market_names as names
-from backend.app.exchange.sheet_plan import SheetPlan, only
-from backend.structure.stages.market_clock.answer import KINDS
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
+from backend.app.exchange.sheet_plan import SheetPlan
 from . import rules_view as view
-from ..rules.market_view import ACTORS, is_on, text, types
 from .rules_view import RULES, VALUES
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+names = use("exchange.market_names")
+only = use("exchange.only")
+KINDS = use("market_clock.KINDS")
+ACTORS = use("rules.ACTORS")
+is_on = use("rules.is_on")
+text = use("rules.text")
+types = use("rules.types")
 
 
 def _whom(sheets: Tables, given: dict[str, Any]) -> str:

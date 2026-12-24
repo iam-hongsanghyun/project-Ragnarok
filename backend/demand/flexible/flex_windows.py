@@ -30,9 +30,12 @@ import pandas as pd
 import pypsa
 import xarray as xr
 
-from backend.run.engine.rolling import operating_cost_range, share_of
+from backend.app.hook_registry.table import use
 
 from . import flex_calls
+
+operating_cost_range = use("engine.operating_cost_range")
+share_of = use("engine.share_of")
 
 PREFIX = "flex_demand"
 _DIM = "flex_t"

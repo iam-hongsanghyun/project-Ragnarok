@@ -22,8 +22,8 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.hook_registry import module_hooks as mh
-from backend.app.exchange import ExchangeError, Row, Tables
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from backend.structure.stages.market_dispatch import limits
 from backend.structure.stages.market_dispatch import settings as day_rules
 from backend.structure.stages.market_dispatch.supply import (
@@ -35,16 +35,20 @@ from backend.structure.stages.market_dispatch.supply import (
     options_of,
 )
 from backend.structure.stages.market_dispatch.window import of_step
-from backend.policy.limits import period_budgets
 from backend.structure.stages.chain import settings as chain_settings
 from backend.structure.stages.chain import stages
-from backend.app.utils.electric import electric_buses
 from backend.structure.stages.chain import paths
-from backend.run.engine.network import build_network
-from backend.run.engine.rolling import parse_rolling_config, rolling_cyclic_problem
 
 from . import notes, policy
 from .sheets import chain_values, levels, solved
+
+mh = use("hook_registry.module_hooks")
+ExchangeError = use("exchange.ExchangeError")
+period_budgets = use("limits.period_budgets")
+electric_buses = use("utils.electric_buses")
+build_network = use("network_engine.build_network")
+parse_rolling_config = use("engine.parse_rolling_config")
+rolling_cyclic_problem = use("engine.rolling_cyclic_problem")
 
 _JUMP = pd.Timedelta(microseconds=1)
 

@@ -58,7 +58,10 @@ import traceback
 from pathlib import Path
 from typing import Any, TextIO
 
-from backend.paths import BACKEND_DIR, REPO_ROOT
+from backend.app.hook_registry.table import use
+
+BACKEND_DIR = use("paths.BACKEND_DIR")
+REPO_ROOT = use("paths.REPO_ROOT")
 
 logger = logging.getLogger(__name__)
 

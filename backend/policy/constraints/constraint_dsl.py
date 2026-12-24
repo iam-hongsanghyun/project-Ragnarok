@@ -42,6 +42,7 @@ from dataclasses import dataclass
 
 import pypsa
 
+from backend.app.hook_registry.table import use
 from backend.policy.constraints.custom_constraints import (
     ConstraintSkipped,
     ModelContext,
@@ -49,10 +50,10 @@ from backend.policy.constraints.custom_constraints import (
     modelled_generators,
     raise_on_compile_failures,
 )
-from backend.run.engine.emission_charges.accounting import per_generator_emission_factor
-from backend.run.engine.rolling import add_limit
-from backend.app.utils.capacity import total_mw
-from backend.app.utils.shedding import shedding_names
+per_generator_emission_factor = use("emission_charges.per_generator_emission_factor")
+add_limit = use("engine.add_limit")
+total_mw = use("utils.total_mw")
+shedding_names = use("utils.shedding_names")
 
 _FUNC_ATOMS = ("gen", "cap", "cf", "emissions")
 _BARE_ATOMS = ("gen", "cap", "emissions", "load_shed")

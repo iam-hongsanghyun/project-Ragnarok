@@ -9,7 +9,9 @@ import math
 from collections.abc import Callable
 from typing import Any
 
-from backend.run.engine.network.placeholders import PLACEHOLDER_THRESHOLD
+from backend.app.hook_registry.table import use
+
+PLACEHOLDER_THRESHOLD = use("network_engine.PLACEHOLDER_THRESHOLD")
 
 #: Sizes outside this range slow the solver down (the screen's ``validation`` block in ``app_config.json``).
 MAGNITUDE_MAX = 1e7
@@ -37,7 +39,7 @@ def _listed(names: list[str]) -> str:
 
 def _numeric_columns(sheet: str) -> list[str]:
     """The input columns of a sheet that hold a number."""
-    from backend.run.engine.pypsa_schema import component_schema
+    component_schema = use("engine.component_schema")
 
     return [a["attribute"] for a in (component_schema(sheet) or {}).get("attributes", []) if a.get("status") == "input" and a.get("storage") != "series"
             and not a["attribute"].startswith("bus") and a["attribute"] != "name"]
@@ -45,8 +47,8 @@ def _numeric_columns(sheet: str) -> list[str]:
 
 def value_problems(model: dict[str, Any]) -> list[tuple[str, str, str]]:
     """``(code, message, what to do)`` for each column with values that are very likely wrong."""
-    from backend.run.engine.pypsa_schema import component_sheets
-    from backend.run.engine.pypsa_schema_builder import build_standard_types
+    component_sheets = use("engine.component_sheets")
+    build_standard_types = use("engine.build_standard_types")
 
     out: list[tuple[str, str, str]] = []
 

@@ -2,28 +2,29 @@
 
     python scripts/hook_tree/rewrite.py backend/market/fuel backend/app/main.py [--used app/units] [--dry-run]
 
-``from backend.x.y import f as g`` becomes ``g = use("x.f")`` on the same line, so the same module is loaded at the same moment. A name that the
-file uses as a type stays a direct import. It prints what it changed, what stays and what needs a person. A second run changes nothing.
+``from backend.x.y import f as g`` becomes ``g = use("x.f")``: after the imports at the top of the file, elsewhere on the same line. A name that
+the file uses as a type stays a direct import. It prints what it changed, what stays and what needs a person. A second run changes nothing.
 """
 from __future__ import annotations
 
 import argparse
 import ast
 import io
+import itertools
 import re
 import sys
 import tokenize
 from collections import Counter, defaultdict
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from backend.app.hook_registry.table import TABLE  # noqa: E402
-from backend.paths import REPO_ROOT  # noqa: E402
-from backend.tests import _hook_tree as tree  # noqa: E402
-from backend.tests import _import_graph as graph  # noqa: E402
+from backend.app.hook_registry.table import TABLE
+from backend.paths import REPO_ROOT
+from backend.tests import _hook_tree as tree
+from backend.tests import _import_graph as graph
 
 NAMES = {place: name for name, place in TABLE.items()}
 IMPORT_USE = 'from backend.app.hook_registry.table import use'
@@ -35,7 +36,7 @@ BEFORE_THE_TABLE = {'backend/app/__init__.py'}
 # ── what a place is ──────────────────────────────────────────────────────────
 
 
-@lru_cache(maxsize=None)
+@cache
 def _defined(module: tuple[str, ...]) -> dict[str, ast.AST | str]:
     """The top-level names of a module: the statement, or the place it is imported from."""
     file = REPO_ROOT.joinpath(*module).with_suffix('.py')
@@ -229,7 +230,7 @@ def new_text(path: str, text: str, wanted: list[tree.Use], counts: Counts) -> st
         counts.lines['part' if rest and any((a.asname or a.name) in found for a in rest) else 'whole'] += 1
         edits[first] = (last, lines)
     if not edits:
-        return text
+        return gather(text)
     if known is None:
         edits_at = _place_of_use(file, set(edits))
         line = IMPORT_USE + ('' if call == 'use' else f' as {call}')
@@ -237,7 +238,41 @@ def new_text(path: str, text: str, wanted: list[tree.Use], counts: Counts) -> st
         edits[edits_at] = (last, [line, *lines])
     for first, (last, lines) in sorted(edits.items(), reverse=True):
         rows[first - 1:last] = lines
-    out = '\n'.join(rows)
+    return gather('\n'.join(rows))
+
+
+def gather(text: str) -> str:
+    """Put the ``x = use("..")`` lines between the imports at the top of a file after the last of these imports."""
+    file = ast.parse(text)
+    calls = {a.asname or a.name for n in file.body if isinstance(n, ast.ImportFrom) and (n.module or '').endswith('hook_registry.table') for a in n.names}
+
+    def by_name(node: ast.stmt) -> bool:
+        return (isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and getattr(node.value.func, 'id', None) in calls
+                and isinstance(node.targets[0], ast.Name))
+
+    top = file.body[1:] if file.body and isinstance(file.body[0], ast.Expr) else file.body
+    run = list(itertools.takewhile(lambda n: isinstance(n, (ast.Import, ast.ImportFrom)) or by_name(n), top))
+    while run and by_name(run[-1]):
+        run.pop()
+    moved = [n for n in run if by_name(n)]
+    if not moved:
+        return text
+    rows = text.split('\n')
+    start, end = run[0].lineno, run[-1].end_lineno or run[-1].lineno
+    chunks, gone = [], set()
+    for node in moved:
+        first = node.lineno
+        while first > start and rows[first - 2].startswith('#'):  # its comment goes with it
+            first -= 1
+        lines = range(first, (node.end_lineno or node.lineno) + 1)
+        chunks += [rows[n - 1] for n in lines]
+        gone |= set(lines)
+    kept = [rows[n - 1] for n in range(start, end + 1) if n not in gone]
+    kept = [row for n, row in enumerate(kept) if row.strip() or n and kept[n - 1].strip()]
+    after = rows[end:]
+    if any(by_name(n) for n in top[len(run):len(run) + 1]):  # one block with the lines that stand there already
+        after = after[next(i for i, row in enumerate(after) if row.strip()):]
+    out = '\n'.join([*rows[:start - 1], *kept, '', *chunks, *after])
     ast.parse(out)
     return out
 
@@ -265,11 +300,15 @@ def main() -> None:
     if gone := [c for c in callers if not (REPO_ROOT / c).exists()]:
         parser.error(f'no such file or folder: {gone}')
     by_file: dict[str, list[tree.Use]] = defaultdict(list)
-    for use in tree.direct(tree.present()).values():
-        if any(use.path == c or use.path.startswith(f'{c}/') for c in callers) and (not args.used or use.used in args.used):
+    for use in tree.present():  # a file may import one thing in several functions, which is one line of the list
+        if use.how != 'table' and any(use.path == c or use.path.startswith(f'{c}/') for c in callers) and (not args.used or use.used in args.used):
             by_file[use.path].append(use)
     counts = Counts(Counter(), Counter(), [], Counter())
     changed = {}
+    for file in graph.module_files().values():
+        path = file.relative_to(REPO_ROOT).as_posix()
+        if not args.used and any(path == c or path.startswith(f'{c}/') for c in callers):
+            by_file.setdefault(path, [])
     for path, wanted in sorted(by_file.items()):
         text = (REPO_ROOT / path).read_text(encoding='utf-8')
         if (new := new_text(path, text, wanted, counts)) != text:

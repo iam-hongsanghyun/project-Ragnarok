@@ -79,17 +79,18 @@ from backend.analysis.reliability.adequacy import (
     storage_dispatch,
 )
 from backend.analysis.reliability.outage_mc import _per_member_metrics, _snapshot_label
-from backend.app.outages import maintenance_schedule
-from backend.app.outages.outage_rates import (
-    PartialOutages,
-    partial_outages,
-    unit_counts,
-    unit_outage_rates,
-)
-from backend.app.outages.placement_study import decided, place_maintenance
-from backend.app.outages.sampler import sample_outage_masks
-from backend.app.utils.renewables import is_variable_renewable
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
+from backend.app.outages.outage_rates import PartialOutages
+
+maintenance_schedule = use("outages_app.maintenance_schedule")
+partial_outages = use("outages_app.outage_rates_partial_outages")
+unit_counts = use("outages_app.unit_counts")
+unit_outage_rates = use("outages_app.unit_outage_rates")
+decided = use("outages_app.decided")
+place_maintenance = use("outages_app.place_maintenance")
+sample_outage_masks = use("outages_app.sample_outage_masks")
+is_variable_renewable = use("utils.is_variable_renewable")
+is_shedding = use("utils.is_shedding")
 
 _log = logging.getLogger("pypsa.solver")
 

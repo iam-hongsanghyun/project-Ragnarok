@@ -41,14 +41,22 @@ from typing import Any
 
 import numpy as np
 import pypsa
-from backend.policy.carbon import carbon_pricing
-from backend.app.project_settings import limits
+from backend.app.hook_registry.table import use
+carbon_pricing = use("carbon_pricing.package")
+limits = use("project_settings.limits")
 
-from backend.analysis.reliability.adequacy import electricity_buses, store_link_pairs
-from backend.app.discounting import capital_recovery_factor, internal_rate_of_return, payback_years, present_value
+electricity_buses = use("reliability.electricity_buses")
+store_link_pairs = use("reliability.store_link_pairs")
+capital_recovery_factor = use("discounting.capital_recovery_factor")
+internal_rate_of_return = use("discounting.internal_rate_of_return")
+payback_years = use("discounting.payback_years")
+present_value = use("discounting.present_value")
 
-from backend.run.engine.results.market import HOURS_PER_YEAR, process_assets
-from backend.run.engine.results.stat_metrics import fixed_cost_of, fixed_cost_table, overnight_capex_table
+HOURS_PER_YEAR = use("results_engine.HOURS_PER_YEAR")
+process_assets = use("results_engine.process_assets")
+fixed_cost_of = use("results_engine.fixed_cost_of")
+fixed_cost_table = use("results_engine.fixed_cost_table")
+overnight_capex_table = use("results_engine.overnight_capex_table")
 
 _log = logging.getLogger("pypsa.solver")
 

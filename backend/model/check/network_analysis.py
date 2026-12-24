@@ -6,8 +6,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.app.project_settings import limits
-from backend.run.engine.network.network_ops import build_plain
+from backend.app.hook_registry.table import use
+
+limits = use("project_settings.limits")
+build_plain = use("network_engine.build_plain")
 
 ANALYSIS_PARTS = ("subnetworks", "ptdf", "bodf", "cycles", "adjacency", "incidence")
 

@@ -12,14 +12,19 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 
-from backend.app.exchange import ExchangeError, Row, Tables, definitions, is_blank
-from backend.app.exchange.lookups import rows_of
-from backend.market.companies.project_finance.inputs import PROJECTS
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from .assets import opening
 from .costs import lines
 from .demand import hourly_decisions, monthly_decisions, yearly_decisions
 from .inputs import OWNER, SETTINGS, Settings, settings_of
 from .solve import Answer, Choice, Task, solve
+
+ExchangeError = use("exchange.ExchangeError")
+definitions = use("exchange.definitions")
+is_blank = use("exchange.is_blank")
+rows_of = use("exchange.rows_of")
+PROJECTS = use("project_finance.PROJECTS")
 
 #: name of the way -> what the comparison calls it.
 WAYS = {"whole": "one optimisation of all years, with full foresight", "yearly": "an optimisation made again every year, with what is known then",

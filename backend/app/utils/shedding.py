@@ -11,6 +11,8 @@ from typing import Any
 
 import pandas as pd
 
+from backend.app.hook_registry.table import use
+
 #: Carrier of the shedding generators (``system_defaults.json`` ``load_shedding.carrier``).
 SHED_CARRIER = "LoadShedding"
 #: Names written by builds before 4 (one generator per bus) and by the price-elastic demand blocks.
@@ -22,7 +24,7 @@ SUFFIX = " load shedding"
 
 
 def shed_carrier() -> str:
-    from ..project_settings.config import load_system_defaults
+    load_system_defaults = use("project_settings.load_system_defaults")
 
     return str(load_system_defaults().get("load_shedding", {}).get("carrier") or SHED_CARRIER)
 

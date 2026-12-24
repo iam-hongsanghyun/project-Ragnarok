@@ -32,14 +32,20 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from backend.app.composites import technologies as tech
-from backend.app.composites.fields import cost, find_bus, num, size
-from backend.app.composites.registry import Ctx, PlantError
+from backend.app.composites.registry import Ctx
+from backend.app.hook_registry.table import use
 
 from . import cofiring as cf
 from . import configurations as cc
 from . import partload as pl
 from . import startcosts as sc
+
+tech = use("composites.technologies")
+cost = use("composites.cost")
+find_bus = use("composites.find_bus")
+num = use("composites.num")
+size = use("composites.size")
+PlantError = use("composites.registry_PlantError")
 
 TURBINES = {"ccgt": "CCGT", "ocgt": "OCGT"}
 #: Roles of the fuel suppliers. A second plant may use the gas bus the first one made, so a supplier's cost is booked on no plant.

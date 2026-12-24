@@ -5,4 +5,6 @@ The price series and the term are part of the engine: :mod:`backend.run.engine.e
 from __future__ import annotations
 
 # analysis/company/finance.py still asks this package for it; delete this line together with that import.
-from backend.run.engine.emission_charges import effective_marginal_cost  # noqa: F401
+from backend.app.hook_registry.table import use
+
+effective_marginal_cost = use("emission_charges.effective_marginal_cost")

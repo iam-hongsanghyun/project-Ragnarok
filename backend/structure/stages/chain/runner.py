@@ -35,27 +35,31 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.project_settings import app_state
-from backend.market.capacity import config as capacity_market
-from backend.app.retirement import config as retirement
-from backend.app.retirement import units as retirement_units
-from backend.results.history import run_store
-from backend.run.queue.progress import parallel_parts, estimate as run_estimate, solve_progress
-from backend.app.hook_registry import module_hooks as mh
-from backend.app.outages import maintenance_schedule
-from backend.app.outages import samples
+from backend.app.hook_registry.table import use
 from backend.structure.stages.chain import periods, water_cuts
 from backend.structure.stages.chain.paths import SHEET, STORAGE, Settings
-from backend.run.engine.network.snapshots import run_times
-from backend.run.engine.rolling import make_noncyclic
 
 from . import adequacy_loop, capacities, figures, inflow_scenarios
-from backend.app.outages import maintenance
 from . import mt_update
-from backend.app.outages import units as outages
 from . import pasa_network, pathway, plans, ranking, stages
 from . import definition as chain_definition
 from backend.structure.stages.chain import settings as chain_settings
+
+app_state = use("project_settings.app_state")
+capacity_market = use("capacity.config")
+retirement = use("retirement_app.config")
+retirement_units = use("retirement_app.units")
+run_store = use("history.run_store")
+parallel_parts = use("progress.parallel_parts")
+run_estimate = use("progress.estimate")
+solve_progress = use("progress.solve_progress")
+mh = use("hook_registry.module_hooks")
+maintenance_schedule = use("outages_app.maintenance_schedule")
+samples = use("outages_app.samples")
+run_times = use("network_engine.run_times")
+make_noncyclic = use("engine.make_noncyclic")
+maintenance = use("outages_app.maintenance")
+outages = use("outages_app.units")
 
 OPTION_KEY = "chainRun"
 #: Tag of an ST run in History.

@@ -24,6 +24,8 @@ from typing import Any
 import pandas as pd
 import pypsa
 
+from backend.app.hook_registry.table import use
+
 from .flex_network import ELASTIC_CARRIER, LOAD_BUS, LOAD_LINK, LOAD_STORE, UNSERVED
 from .shift import apply_demand_response, apply_price_elastic
 
@@ -148,7 +150,7 @@ def compute_rows(
         ``{"model", "rows": {sheet: [row, ...]} (the module's rows written), "removed": {sheet: [name]},
         "sheets": [sheets changed], "notes": [...]}``.
     """
-    from backend.run.engine.network import build_components
+    build_components = use("network_engine.build_components")
 
     cfg = dict(config or {})
     base, removed = remove_rows(model)

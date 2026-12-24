@@ -26,7 +26,9 @@ from __future__ import annotations
 # aggregate: `aggregatelines` raises "truediv not supported for dtype 'str'"). See
 # backend.app._pandas_compat. Solver tests import this engine package directly,
 # so the shim must live here too, not only in the API host.
-from backend.app._pandas_compat import ensure_object_strings as _ensure_object_strings
+from backend.app.hook_registry.table import use
+
+_ensure_object_strings = use("app.ensure_object_strings")
 
 _ensure_object_strings()
 

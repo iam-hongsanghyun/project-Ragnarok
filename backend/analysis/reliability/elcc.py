@@ -92,16 +92,16 @@ from backend.analysis.reliability.adequacy import (
     reservoir_inflow,
     storage_dispatch,
 )
-from backend.app.outages import maintenance_schedule
-from backend.app.outages.outage_rates import (
-    partial_outages,
-    unit_counts,
-    unit_outage_rates,
-)
-from backend.app.outages.sampler import sample_outage_masks
-from backend.app.utils.renewables import is_variable_renewable
-from backend.app.utils.shedding import is_shedding
-from backend.run.engine.constants import carrier_color
+from backend.app.hook_registry.table import use
+
+maintenance_schedule = use("outages_app.maintenance_schedule")
+partial_outages = use("outages_app.outage_rates_partial_outages")
+unit_counts = use("outages_app.unit_counts")
+unit_outage_rates = use("outages_app.unit_outage_rates")
+sample_outage_masks = use("outages_app.sample_outage_masks")
+is_variable_renewable = use("utils.is_variable_renewable")
+is_shedding = use("utils.is_shedding")
+carrier_color = use("engine.carrier_color")
 
 _log = logging.getLogger("pypsa.solver")
 

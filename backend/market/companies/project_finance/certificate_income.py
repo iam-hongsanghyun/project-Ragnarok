@@ -13,12 +13,17 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass, field
 
-from backend.app.exchange import ExchangeError, Tables
-from backend.app.exchange.lookups import rows_of
-from backend.policy.support.certificate_rows import Grants
-from backend.policy.support.obligations import expected_price, obligations, used
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Tables
 from backend.policy.support.policy_reach import Subject
 from .inputs import PROJECTS, Case, Sale, actors_of
+
+ExchangeError = use("exchange.ExchangeError")
+rows_of = use("exchange.rows_of")
+Grants = use("support.Grants")
+expected_price = use("support.expected_price")
+obligations = use("support.obligations")
+used = use("support.used")
 
 
 @dataclass(frozen=True)

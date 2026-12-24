@@ -1,9 +1,12 @@
 """Results of a P2X composite: hydrogen out, electricity in, and the levelised cost of the chain (:mod:`.results`)."""
 from __future__ import annotations
 
-from backend.app.composites.results import PlantRead, energy
+from backend.app.composites.results import PlantRead
+from backend.app.hook_registry.table import use
 
 from . import results
+
+energy = use("composites.energy")
 
 
 def read_p2x(plant: PlantRead) -> None:

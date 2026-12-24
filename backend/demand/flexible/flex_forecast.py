@@ -25,14 +25,16 @@ import numpy as np
 import pandas as pd
 import pypsa
 
+from backend.app.hook_registry.table import use
 from backend.run.engine.day_ahead import Versions
-from backend.run.engine.rolling import META_FORECAST_FROM
-from backend.app.utils.shedding import SUFFIX
 
 from . import flex_network, flex_windows
 from .flex import SHIFT, FlexResource
 from .flex_network import LOAD_LINK
 from .flex_windows import Move
+
+META_FORECAST_FROM = use("engine.META_FORECAST_FROM")
+SUFFIX = use("utils.SUFFIX")
 
 _LIMITS = ("p_min_pu", "p_max_pu", "ramp_limit_up", "ramp_limit_down")
 

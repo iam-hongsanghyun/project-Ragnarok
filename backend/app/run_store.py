@@ -5,6 +5,8 @@ real module itself, so state and replaced attributes are shared. Code in this re
 """
 import sys
 
-from backend.results.history import run_store
+from backend.app.hook_registry.table import use
+
+run_store = use("history.run_store")
 
 sys.modules[__name__] = run_store

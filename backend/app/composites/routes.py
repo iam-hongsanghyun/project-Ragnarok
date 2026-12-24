@@ -29,11 +29,13 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
 
 from . import catalog, registry, technologies, types
 from . import results as plant_results
 from .stored_run import open_run
+
+model_store = use("session.model_store")
 
 router = APIRouter(tags=["plants"])
 

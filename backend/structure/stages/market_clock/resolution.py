@@ -21,8 +21,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.app.exchange import ExchangeError, Row, Tables
-from backend.app.exchange.lookups import snapshot_hours, when
+from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
+ExchangeError = use("exchange.ExchangeError")
+snapshot_hours = use("exchange.snapshot_hours")
+when = use("exchange.when")
 
 #: Columns of ``snapshots`` that hold hours; the others keep the value of the first row of a block.
 _HOURS = ("objective", "stores", "generators")
@@ -55,7 +59,7 @@ def coarser(sheets: Tables, hours: float | None) -> Tables:
     """The sheets with every series on steps of ``hours``. A block has the label of its first row. ``None``: the sheets as they are."""
     if hours is None:
         return sheets
-    from backend.run.engine.network.time_units import loosen
+    loosen = use("network_engine.loosen")
 
     rows = sheets["snapshots"]
     labels = [str(r["snapshot"]) for r in rows]

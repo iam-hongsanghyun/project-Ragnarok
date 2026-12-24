@@ -5,7 +5,8 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from backend.results.analytics.stored_run import stored_run
+from backend.app.hook_registry.table import use
+stored_run = use("stored_run.stored_run")
 
 router = APIRouter(tags=["results-derived"])
 
@@ -19,7 +20,7 @@ def get_run_annual_budgets(name: str) -> dict[str, Any]:
     CO2 constraint; ``None`` where PyPSA has no such statistic), ``dual`` (``global_constraints.mu``) and ``binding``.
     ``items`` is empty for a run without budgets, or a run that stores no outputs to read back from.
     """
-    from backend.run.engine.results.statistics_query import network_from_outputs
+    network_from_outputs = use("results_engine.network_from_outputs")
     from .report import budget_report
 
     stored_run._analytics(name)  # 404 before any work

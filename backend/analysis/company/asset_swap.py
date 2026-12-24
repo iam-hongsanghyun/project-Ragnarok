@@ -29,12 +29,16 @@ from typing import Any
 
 import pypsa
 
-from backend.app.discounting import capital_recovery_factor
-from backend.run.engine import emission_charges
+from backend.app.hook_registry.table import use
+capital_recovery_factor = use("discounting.capital_recovery_factor")
+emission_charges = use("emission_charges.package")
 
-from backend.run.engine.emission_charges.accounting import primary_energy_emissions
-from backend.run.engine.results.market import HOURS_PER_YEAR
-from backend.run.engine.results.stat_metrics import fixed_cost_of, fixed_cost_table, nyears_by_period, overnight_capex_table
+primary_energy_emissions = use("emission_charges.accounting_primary_energy_emissions")
+HOURS_PER_YEAR = use("results_engine.HOURS_PER_YEAR")
+fixed_cost_of = use("results_engine.fixed_cost_of")
+fixed_cost_table = use("results_engine.fixed_cost_table")
+nyears_by_period = use("results_engine.nyears_by_period")
+overnight_capex_table = use("results_engine.overnight_capex_table")
 
 _log = logging.getLogger("pypsa.solver")
 

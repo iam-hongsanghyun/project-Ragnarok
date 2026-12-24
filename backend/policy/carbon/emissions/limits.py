@@ -21,10 +21,13 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.policy.limits import period_budgets
+from backend.app.hook_registry.table import use as from_table
 from backend.policy.limits.period_budgets import Budget
-from backend.policy.limits.shares import annual_to_run, use_on
-from backend.run.engine.emission_charges import pollutants
+
+period_budgets = from_table("limits.period_budgets")
+annual_to_run = from_table("limits.annual_to_run")
+use_on = from_table("limits.use_on")
+pollutants = from_table("emission_charges.pollutants")
 
 SOURCE = pollutants.SHEET
 

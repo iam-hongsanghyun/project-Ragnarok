@@ -48,26 +48,28 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.app.outages import maintenance_schedule
-from backend.app.outages import samples as outages
-from .day_ahead_config import DEFAULTS, OPTION_KEY, Config, parse  # noqa: F401 - the settings belong to this module
-from .rolling import (
-    META_FORECAST_FROM,
-    META_GIVE_WAY,
-    META_RESERVE,
-    META_SHARE,
-    META_STORAGE,
-    PRICE_CAP_SHARE,
-    STORAGE,
-    Path,
-    WindowFailure,
-    apply_storage_path,
-    carry_state,
-    end_instants,
-    operating_cost_range,
-    storage_component,
-)
-from backend.app.utils.snapshot_tables import read_snapshot_table
+from backend.app.hook_registry.table import use
+from .day_ahead_config import Config  # the settings belong to this module
+from .rolling import Path, WindowFailure
+
+maintenance_schedule = use("outages_app.maintenance_schedule")
+outages = use("outages_app.samples")
+DEFAULTS = use("engine.DEFAULTS")
+OPTION_KEY = use("engine.OPTION_KEY")
+parse = use("engine.parse")
+META_FORECAST_FROM = use("engine.META_FORECAST_FROM")
+META_GIVE_WAY = use("engine.META_GIVE_WAY")
+META_RESERVE = use("engine.META_RESERVE")
+META_SHARE = use("engine.META_SHARE")
+META_STORAGE = use("engine.META_STORAGE")
+PRICE_CAP_SHARE = use("engine.PRICE_CAP_SHARE")
+STORAGE = use("engine.STORAGE")
+apply_storage_path = use("engine.apply_storage_path")
+carry_state = use("engine.carry_state")
+end_instants = use("engine.end_instants")
+operating_cost_range = use("engine.operating_cost_range")
+storage_component = use("engine.storage_component")
+read_snapshot_table = use("utils.read_snapshot_table")
 
 LOAD_SHEET = "RAGNAROK_ForecastLoad"
 AVAILABILITY_SHEET = "RAGNAROK_ForecastAvailability"
@@ -179,7 +181,7 @@ def _differing(actual: pd.DataFrame, forecast: pd.DataFrame) -> list[str]:
 
 def renewables(n: Any) -> dict[str, list[str]]:
     """Wind and solar generators whose output is limited by a series, by kind."""
-    from backend.app.utils.renewables import is_variable_renewable
+    is_variable_renewable = use("utils.is_variable_renewable")
 
     varying = set(n.generators_t.p_max_pu.columns)
     out: dict[str, list[str]] = {"wind": [], "solar": []}

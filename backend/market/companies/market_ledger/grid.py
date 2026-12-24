@@ -12,8 +12,12 @@ Algorithm:
 
 from __future__ import annotations
 
-from backend.app.exchange import OUTSIDE, Row, Tables, is_blank
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from .book import Book
+
+OUTSIDE = use("exchange.OUTSIDE")
+is_blank = use("exchange.is_blank")
 
 STATE, YEARS = "state_grid", "state_grid_years"
 

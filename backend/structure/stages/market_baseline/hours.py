@@ -17,9 +17,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from backend.app.exchange import ExchangeError, Tables
-from backend.app.exchange.lookups import rows_of
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Tables
 from .inputs import PERIODS, Settings, hours_in_year
+
+ExchangeError = use("exchange.ExchangeError")
+rows_of = use("exchange.rows_of")
 
 
 @dataclass(frozen=True)

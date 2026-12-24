@@ -4,16 +4,20 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Tables
-from backend.app.exchange.lookups import name_of, rows_of
-from backend.app.expansion.parts import part_of
+from backend.app.exchange import Tables
+from backend.app.hook_registry.table import use
 from backend.market.companies.project_finance.assets import name_projects
 from backend.market.companies.project_finance.inputs import LINES, PROJECTS
-from backend.structure.stages.market_clock.state import opening
 
 from .building import mw_left, mw_used, room
 from .lines import line_added, line_of
 from .total_limits import Totals
+
+ExchangeError = use("exchange.ExchangeError")
+name_of = use("exchange.name_of")
+rows_of = use("exchange.rows_of")
+part_of = use("expansion_app.part_of")
+opening = use("market_clock.opening")
 
 
 def by_part(sheets: Tables, year: int | None, grid: Collection[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:

@@ -15,9 +15,13 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.log import kinds, store
-from backend.app.log.book import Book, number
-from backend.run.engine.network.snapshots import parse_snapshot_labels
+from backend.app.hook_registry.table import use
+from backend.app.log.book import Book
+
+kinds = use("log_app.kinds")
+store = use("log_app.store")
+number = use("log_app.number")
+parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 
 FUNCTION, SOURCE = "network", "Seasonal line rating"
 RATING, SHEET = "seasonal_rating", "lines-s_max_pu"

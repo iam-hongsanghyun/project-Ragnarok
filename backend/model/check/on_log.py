@@ -6,12 +6,16 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.log import kinds, store
-from backend.app.log.book import Book, tidy
-from backend.app.log.parts import owner_of
-from backend.run.engine.network.placeholders import is_placeholder
+from backend.app.hook_registry.table import use
+from backend.app.log.book import Book
 
 from . import repairs
+
+kinds = use("log_app.kinds")
+store = use("log_app.store")
+tidy = use("log_app.tidy")
+owner_of = use("log_app.owner_of")
+is_placeholder = use("network_engine.is_placeholder")
 
 FILL, BLANK = "fill_rate", "blank"
 RATE = "discount_rate"

@@ -10,11 +10,18 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.app.hook_registry.table import use
+
 from . import day_ahead_config
-from .pathway import PathwayConfig, parse_pathway_config
-from .rolling import RollingHorizonConfig, parse_rolling_config
-from .sampling import SamplingConfig, parse_sampling_config
-from .stochastic_config import StochasticConfig, parse_stochastic_config
+from .pathway import PathwayConfig
+from .rolling import RollingHorizonConfig
+from .sampling import SamplingConfig
+from .stochastic_config import StochasticConfig
+
+parse_pathway_config = use("engine.parse_pathway_config")
+parse_rolling_config = use("engine.parse_rolling_config")
+parse_sampling_config = use("engine.parse_sampling_config")
+parse_stochastic_config = use("engine.parse_stochastic_config")
 
 
 @dataclass(frozen=True)

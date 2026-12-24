@@ -5,8 +5,10 @@ import logging
 from typing import Any
 
 from backend.app.hook_registry import module_hooks as mh
-from backend.app.outages.partial_outages import guard as _guard_partial_outages
-from backend.app.project_settings import limits
+from backend.app.hook_registry.table import use
+
+_guard_partial_outages = use("outages_app.guard")
+limits = use("project_settings.limits")
 
 _log = logging.getLogger(__name__)
 MODULE = "adequacy"

@@ -3,11 +3,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.hook_registry import module_hooks as mh
-from backend.app.project_settings import run_settings as core_run_settings
+from backend.app.hook_registry.table import use
 
 from . import run_settings
 from .overrides import apply_model_overrides
+
+mh = use("hook_registry.module_hooks")
+core_run_settings = use("project_settings.run_settings")
 
 
 def _apply(data: dict[str, Any]) -> dict[str, Any]:

@@ -14,14 +14,15 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.run.engine.network.piecewise import (
-    curve_shape,
-    parse_piecewise_options,
-    piecewise_catalog,
-    rows_to_frame,
-)
-from backend.run.queue.options.reference import RunOption, register_options
+from backend.app.hook_registry.table import use
 from .quadratic import fit_quadratic_cost
+
+curve_shape = use("network_engine.curve_shape")
+parse_piecewise_options = use("network_engine.parse_piecewise_options")
+piecewise_catalog = use("network_engine.piecewise_catalog")
+rows_to_frame = use("network_engine.rows_to_frame")
+RunOption = use("options.RunOption")
+register_options = use("options.register_options")
 
 router = APIRouter(prefix="/api/piecewise", tags=["piecewise"])
 

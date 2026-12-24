@@ -44,11 +44,13 @@ import pandas as pd
 from fastapi import APIRouter, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from backend.app.session import model_store
-from backend.app.project_settings import limits
-from backend.results.history import run_store
+from backend.app.hook_registry.table import use
 from . import correlation as corr
 from . import datasets as ds
+
+model_store = use("session.model_store")
+limits = use("project_settings.limits")
+run_store = use("history.run_store")
 
 router = APIRouter(prefix="/api/screening", tags=["screening"])
 
@@ -390,7 +392,7 @@ def _load_reference(session_id: str, spec: ReferenceSpec, dataset_index: pd.Date
     elif spec.type == "price":
         if not spec.run:
             raise HTTPException(422, "reference.run is required for type 'price'.")
-        from backend.run.engine.results.derived_series import derive_series
+        derive_series = use("results_engine.derive_series")
 
         window = run_store.run_series_window(spec.run, "buses-marginal_price", max_points=10_000_000)
         if window is None:

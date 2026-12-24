@@ -52,6 +52,8 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
+from backend.app.hook_registry.table import use
+
 PW_SUFFIX = "-pw"
 
 # Default sign of the piecewise formulation per curve kind (PyPSA's own choice;
@@ -472,7 +474,8 @@ def build_piecewise_results(network: pypsa.Network) -> dict[str, Any] | None:
         ``{"curves": [...], "totalOperatingCost", "totalCapitalCost"}`` or
         ``None`` when the network has no curves.
     """
-    from ..results.stat_metrics import asset_statistic, combine_periods
+    asset_statistic = use("results_engine.asset_statistic")
+    combine_periods = use("results_engine.combine_periods")
 
     rows: list[dict[str, Any]] = []
     weights = network.snapshot_weightings["objective"]

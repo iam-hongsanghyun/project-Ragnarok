@@ -22,6 +22,7 @@ from typing import Any
 
 from shapely.geometry import Point
 
+from backend.app.hook_registry.table import use
 from backend.tools.data.context import ImportContext
 from backend.tools.data.protocol import (
     ConvertOptions,
@@ -34,8 +35,10 @@ from backend.tools.data.protocol import (
     Region,
     WorkbookFragment,
 )
-from backend.app.upstream.conversion import mean_cf, solar_cf, wind_cf
-from backend.app.upstream.fetch import fetch_point
+mean_cf = use("upstream.mean_cf")
+solar_cf = use("upstream.solar_cf")
+wind_cf = use("upstream.wind_cf")
+fetch_point = use("upstream.fetch_point")
 
 _TECHS = [
     {"value": "solar", "label": "Solar PV"},

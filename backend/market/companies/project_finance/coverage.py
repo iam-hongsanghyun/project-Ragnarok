@@ -20,15 +20,27 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
-from backend.market.contracts.contract_terms import Due, Sums, Terms, charge, hours_of, period_of
-from backend.market.contracts.contract_terms import read as terms_of
-from backend.app.exchange.demands import Shapes, is_open
-from backend.app.exchange.lookups import Cells, is_named, rows_of, types
-from backend.policy.support.policy_instruments import closed_contracts
+from backend.app.hook_registry.table import use as from_table
+from backend.app.exchange import Row, Tables
+from backend.market.contracts.contract_terms import Due, Sums, Terms
+from backend.app.exchange.lookups import Cells
 from .inputs import CONTRACTS, HOURS, MARKET, PROJECTS, Case, find
 from .inputs import unit_of as money_unit
 from .outlook import History
+
+OUTSIDE = from_table("exchange.OUTSIDE")
+ExchangeError = from_table("exchange.ExchangeError")
+is_blank = from_table("exchange.is_blank")
+charge = from_table("contracts_market.charge")
+hours_of = from_table("contracts_market.hours_of")
+period_of = from_table("contracts_market.period_of")
+terms_of = from_table("contracts_market.read")
+Shapes = from_table("exchange.Shapes")
+is_open = from_table("exchange.is_open")
+is_named = from_table("exchange.is_named")
+rows_of = from_table("exchange.rows_of")
+types = from_table("exchange.types")
+closed_contracts = from_table("support.closed_contracts")
 
 Array = np.ndarray
 

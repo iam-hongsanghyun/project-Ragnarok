@@ -13,8 +13,10 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.utils.shedding import shed_carrier
-from backend.run.engine.results.cost_breakdown import total_cost
+from backend.app.hook_registry.table import use
+
+shed_carrier = use("utils.shed_carrier")
+total_cost = use("results_engine.total_cost")
 
 #: Shed energy below this share of the energy supplied is solver noise.
 NOISE = 1e-6

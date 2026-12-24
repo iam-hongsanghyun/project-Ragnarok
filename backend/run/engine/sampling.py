@@ -42,7 +42,9 @@ from typing import Any
 import numpy as np
 import pypsa
 
-from backend.app.utils.coerce import number
+from backend.app.hook_registry.table import use
+
+number = use("utils.number")
 
 
 @dataclass
@@ -262,8 +264,8 @@ def sample_model(model: dict[str, Any], options: dict[str, Any] | None = None) -
     Returns ``{model, notes, before, after, factor}``. Raises ``ValueError`` when sampling is off or the model has
     investment periods (pathway runs define their horizon with periods).
     """
-    from .network import build_components
-    from .network.network_ops import to_workbook
+    build_components = use("network_engine.build_components")
+    to_workbook = use("network_engine.to_workbook")
 
     options = dict(options or {})
     cfg = parse_sampling_config(options.get("samplingConfig"))

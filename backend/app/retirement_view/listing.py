@@ -3,13 +3,23 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.retirement import rule
-from backend.app.retirement.age import end_year, row_exists_in
-from backend.app.retirement.config import COMPONENTS, Config
-from backend.app.retirement.fixed_cost import cost_column, number, per_year, unused
-from backend.app.retirement.parts import get, part_of, parts
-from backend.app.retirement.units import named_rows, why_not
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
+from backend.app.retirement.config import Config
+
+rule = use("retirement_app.rule")
+end_year = use("retirement_app.end_year")
+row_exists_in = use("retirement_app.row_exists_in")
+COMPONENTS = use("retirement_app.COMPONENTS")
+cost_column = use("retirement_app.cost_column")
+number = use("retirement_app.number")
+per_year = use("retirement_app.per_year")
+unused = use("retirement_app.unused")
+get = use("retirement_app.get")
+part_of = use("retirement_app.part_of")
+parts = use("retirement_app.parts")
+named_rows = use("retirement_app.named_rows")
+why_not = use("retirement_app.why_not")
+is_shedding = use("utils.is_shedding")
 
 NOTE = ("A run also checks what only its network can say: whether a unit gives power to the electric system, and whether its cost curve needs a fixed size.")
 

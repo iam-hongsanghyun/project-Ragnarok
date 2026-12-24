@@ -17,7 +17,9 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from . import plugins
+from backend.app.hook_registry.table import use
+
+plugins = use("plugins.plugins")
 
 #: The browser's key: a JSON list of ``{id, name, version, description, manifest, files}``.
 KEY = "ragnarok:fe-plugins:installed"

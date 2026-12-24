@@ -7,12 +7,14 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from ..engine.network import validate_model
-from backend.app.hook_registry import module_hooks
-from backend.app.project_settings import currency as project_currency
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
 from .files import _payload_to_dict
+
+validate_model = use("network_engine.validate_model")
+module_hooks = use("hook_registry.module_hooks")
+project_currency = use("project_settings.currency")
+model_store = use("session.model_store")
 
 
 def _model_with_session_series(
@@ -24,10 +26,10 @@ def _model_with_session_series(
     out = _session_series_only(model, session_id)
     if session_id and app_state_sheet_missing(out):
         try:
-            from backend.app.project_settings import app_state
-            from backend.app.session.timeseries import snapshot_labels
+            app_state = use("project_settings.app_state")
+            snapshot_labels = use("session.snapshot_labels")
 
-            from ..scenarios import run_settings
+            run_settings = use("scenarios.run_settings")
 
             state = model_store.get_app_state(session_id)
             if state:
@@ -41,7 +43,7 @@ def _model_with_session_series(
 
 
 def app_state_sheet_missing(model: dict[str, Any]) -> bool:
-    from backend.app.project_settings import app_state
+    app_state = use("project_settings.app_state")
 
     return not model.get(app_state.SHEET)
 
@@ -116,7 +118,7 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
             )
         # The run keeps the settings it was solved with: the project's app state rides in the
         # snapshot as its RAGNAROK_AppState sheet (the network build skips RAGNAROK_* sheets).
-        from backend.app.project_settings import app_state
+        app_state = use("project_settings.app_state")
 
         state = model_store.get_app_state(payload.sessionId)
         if state:
@@ -130,7 +132,7 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
     if payload.sessionId and payload.model is None:
         # A run that does not state a setting takes the project's own (run_settings.complete): an agent's
         # submit_solve or a script runs the project exactly as its settings say. What the submitter states wins.
-        from ..scenarios import run_settings
+        run_settings = use("scenarios.run_settings")
 
         state = model_store.get_app_state(payload.sessionId)
         data["scenario"], data["options"] = run_settings.complete(state, data.get("scenario"), data.get("options"))

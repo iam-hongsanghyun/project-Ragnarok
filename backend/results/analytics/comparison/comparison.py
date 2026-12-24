@@ -5,8 +5,10 @@ import math
 import re
 from typing import Any
 
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
 from ..assets.details import fmt, number_value, Row, string_value
+
+is_shedding = use("utils.is_shedding")
 
 
 def _installed_mw(solved: dict[str, Any] | None, input_row: Row) -> tuple[float, bool]:

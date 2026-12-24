@@ -34,13 +34,15 @@ import subprocess
 import uuid
 from collections import deque
 from pathlib import Path
-from backend.env_file import environ_for_other_python
-from backend.paths import REPO_ROOT
+from backend.app.hook_registry.table import use
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from backend.app.project_settings.data_root import data_root
+
+environ_for_other_python = use("env_file.environ_for_other_python")
+REPO_ROOT = use("paths.REPO_ROOT")
+data_root = use("project_settings.data_root")
 
 router = APIRouter(prefix="/api/pypsa-earth", tags=["pypsa-earth"])
 log = logging.getLogger(__name__)
@@ -164,8 +166,8 @@ def ingest_network(path: str | Path) -> dict[str, list[dict[str, Any]]]:
     """
     import pypsa
 
-    from backend.app.retirement import fixed_cost
-    from backend.run.engine.network.serialize import network_to_model  # lazy: pypsa off the hot path
+    fixed_cost = use("retirement_app.fixed_cost")
+    network_to_model = use("network_engine.network_to_model")  # lazy: pypsa off the hot path
 
     network = pypsa.Network(str(path))
     return fixed_cost.from_run(network_to_model(network), network)

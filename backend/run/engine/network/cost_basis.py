@@ -37,8 +37,10 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
-from backend.app.project_settings.config import load_system_defaults
-from backend.app.retirement import fixed_cost
+from backend.app.hook_registry.table import use
+
+load_system_defaults = use("project_settings.load_system_defaults")
+fixed_cost = use("retirement_app.fixed_cost")
 
 SCHEMA_SHEET = "RAGNAROK_Schema"
 SCHEMA_KEY = "ragnarok_schema_version"
@@ -388,7 +390,7 @@ def migrate_cost_basis(
     if current is None or current < COST_SCHEMA_VERSION:
         _migrate_costs(out, report, discount_rate)
     if budgets and (current is None or current < BUDGET_SCHEMA_VERSION):
-        from backend.app.hook_registry import engine_hooks
+        engine_hooks = use("hook_registry.engine_hooks")
 
         out, upgraded = engine_hooks.upgrade_workbook(out, report)
         if not upgraded:  # no part does this step: leave the workbook before it, or its values would be read with the new meaning

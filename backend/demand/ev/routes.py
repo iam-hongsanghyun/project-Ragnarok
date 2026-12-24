@@ -13,11 +13,13 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.app.log import store
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
 
 from .. import ev as ev_fleet
 from . import on_log
+
+store = use("log_app.store")
+model_store = use("session.model_store")
 
 router = APIRouter(tags=["ev-fleet"])
 

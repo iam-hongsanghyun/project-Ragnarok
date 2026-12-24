@@ -30,9 +30,11 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+from backend.app.hook_registry.table import use
 from backend.tools.data.context import ImportContext
-from backend.app.upstream.http import UpstreamNotFound
 from backend.tools.data.protocol import DatabaseMeta, FetchResult, Filter, Provenance
+
+UpstreamNotFound = use("upstream.UpstreamNotFound")
 
 PROFILE_FETCH_CONCURRENCY = 6  # polite parallelism against raw.githubusercontent
 PROFILE_DAYS_DEFAULT = 7

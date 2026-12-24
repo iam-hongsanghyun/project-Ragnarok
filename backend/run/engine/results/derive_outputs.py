@@ -32,11 +32,13 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.utils import currency as run_currency
-from backend.app.retirement import fixed_cost
+from backend.app.hook_registry.table import use
 
-from ..network import build_stored_network
 from .stat_metrics import name_dynamic_axes
+
+run_currency = use("utils.currency")
+fixed_cost = use("retirement_app.fixed_cost")
+build_stored_network = use("network_engine.build_stored_network")
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -185,14 +187,15 @@ def solved_network_to_bundle(network: Any, filename: str = "") -> dict[str, Any]
     """
     import pandas as pd
 
-    from ..network.serialize import network_to_model
+    network_to_model = use("network_engine.network_to_model")
     from .full_outputs import build_full_outputs
 
     if network.generators_t.p.empty and network.loads_t.p.empty:
         raise ValueError("The network carries no results (no dispatch series).")
     # A PyPSA-native file is already on PyPSA's cost semantics: stamp the run as such, so a later
     # re-derivation does not treat its capital_cost as a legacy overnight price.
-    from ..network.cost_basis import BUILD_VERSION_KEY, CURRENT_SCHEMA_VERSION
+    BUILD_VERSION_KEY = use("network_engine.BUILD_VERSION_KEY")
+    CURRENT_SCHEMA_VERSION = use("network_engine.CURRENT_SCHEMA_VERSION")
 
     # Its fom_cost is for the whole run. Periods of unequal length have no yearly value: that run is read again as one from before schema 5.
     options: dict[str, Any] = {BUILD_VERSION_KEY: CURRENT_SCHEMA_VERSION if fixed_cost.one_length(network) else fixed_cost.SCHEMA_VERSION - 1}
@@ -277,10 +280,10 @@ def derive_results_from_outputs(
     """
     # Lazy import: this module lives inside the package the symbol comes from.
     from . import _build_solved_payload
-    from ..pathway import parse_pathway_config
-    from ..rolling import parse_rolling_config
-    from ..sampling import parse_sampling_config
-    from ..stochastic_config import parse_stochastic_config
+    parse_pathway_config = use("engine.parse_pathway_config")
+    parse_rolling_config = use("engine.parse_rolling_config")
+    parse_sampling_config = use("engine.parse_sampling_config")
+    parse_stochastic_config = use("engine.parse_stochastic_config")
 
     scenario = dict(scenario or {})
     options = dict(options or {})

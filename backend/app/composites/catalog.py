@@ -12,7 +12,7 @@ import math
 import re
 from typing import Any
 
-from backend.app.session import fragment_merge
+from backend.app.hook_registry.table import use
 
 from . import technologies as tech
 from . import types
@@ -31,6 +31,8 @@ from .registry import (
     registry_map,
     registry_row,
 )
+
+fragment_merge = use("session.fragment_merge")
 
 SPEC_VERSION = 1
 _STORED_WHEN_SET = ("h2Bus", "productBus", "designatedGenerators", "buildYear", "lifetime")

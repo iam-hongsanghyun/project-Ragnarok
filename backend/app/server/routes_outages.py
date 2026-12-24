@@ -10,9 +10,13 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from backend.app.outages import parts, view
-from backend.app.session import model_store
-from backend.app.session.loaded import SessionBody, loaded_model
+from backend.app.hook_registry.table import use
+from backend.app.session.loaded import SessionBody
+
+parts = use("outages_app.parts")
+view = use("outages_app.view")
+model_store = use("session.model_store")
+loaded_model = use("session.loaded_model")
 
 router = APIRouter(tags=["outages"])
 

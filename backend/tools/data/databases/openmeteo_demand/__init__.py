@@ -11,6 +11,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
+from backend.app.hook_registry.table import use
 from backend.tools.data.context import ImportContext
 from backend.tools.data.protocol import (
     ConvertOptions,
@@ -24,8 +25,12 @@ from backend.tools.data.protocol import (
     WorkbookFragment,
 )
 from ..openmeteo_renewable import _shift_label
-from backend.app.upstream.weather_cache import cache_key, get as cache_get, put as cache_put, snap
 from .demand import demand_shape, scale_to_annual
+
+cache_key = use("upstream.cache_key")
+cache_get = use("upstream.get")
+cache_put = use("upstream.put")
+snap = use("upstream.snap")
 
 _ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 

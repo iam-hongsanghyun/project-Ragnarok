@@ -8,9 +8,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.utils import currency as run_currency
-from backend.results.analytics.stored_run import stored_run
+from backend.app.hook_registry.table import use
 from . import flexibility
+
+run_currency = use("utils.currency")
+stored_run = use("stored_run.stored_run")
 
 router = APIRouter(prefix="/api/procurement", tags=["procurement"])
 

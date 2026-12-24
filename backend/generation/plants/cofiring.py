@@ -33,8 +33,12 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.composites.registry_rows import refuse_unreadable_rows, registry_plants
-from backend.run.engine.rolling import add_limit, share_of
+from backend.app.hook_registry.table import use
+
+refuse_unreadable_rows = use("composites.refuse_unreadable_rows")
+registry_plants = use("composites.registry_plants")
+add_limit = use("engine.add_limit")
+share_of = use("engine.share_of")
 
 SCOPES = ("hourly", "period")
 UNITS = ("energy", "vol")

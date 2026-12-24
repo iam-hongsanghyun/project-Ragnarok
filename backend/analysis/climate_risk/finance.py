@@ -30,14 +30,14 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from backend.app.discounting import (
-    capital_recovery_factor,
-    internal_rate_of_return,
-    present_value,
-    weighted_cost_of_capital,
-)
+from backend.app.hook_registry.table import use
 
 from .entities import FinancialProfile, PhysicalRunOutput, Portfolio
+
+capital_recovery_factor = use("discounting.capital_recovery_factor")
+internal_rate_of_return = use("discounting.internal_rate_of_return")
+present_value = use("discounting.present_value")
+weighted_cost_of_capital = use("discounting.weighted_cost_of_capital")
 
 HOURS_PER_YEAR = 8760.0
 

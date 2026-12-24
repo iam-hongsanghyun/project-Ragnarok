@@ -19,23 +19,9 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
-from backend.market.contracts.contract_terms import Sums, hours_of, period_of, total
-from backend.app.exchange.demands import decided_demand
-from backend.app.exchange.lookups import (
-    PLANT_SHEETS,
-    Plants,
-    hours_in_year,
-    market_value,
-    number,
-    step_year,
-    types,
-    window,
-)
-from backend.app.exchange.market_names import choices
-from backend.policy.support.policy_reach import Certificates, acts_on
-from backend.market.contracts.tariff_rules import Found
-from backend.market.contracts.tariffs import Tariffs
+from backend.app.hook_registry.table import use as from_table
+from backend.app.exchange import Row, Tables
+from backend.market.contracts.contract_terms import Sums
 from .allowances import Allowances
 from .book import Book, accounts_after
 from .certificates import Obliged
@@ -48,6 +34,27 @@ from .contracts import (
 )
 from .periods import Periods
 from .year_sums import Uses
+
+OUTSIDE = from_table("exchange.OUTSIDE")
+ExchangeError = from_table("exchange.ExchangeError")
+is_blank = from_table("exchange.is_blank")
+hours_of = from_table("contracts_market.hours_of")
+period_of = from_table("contracts_market.period_of")
+total = from_table("contracts_market.total")
+decided_demand = from_table("exchange.decided_demand")
+PLANT_SHEETS = from_table("exchange.PLANT_SHEETS")
+Plants = from_table("exchange.Plants")
+hours_in_year = from_table("exchange.hours_in_year")
+market_value = from_table("exchange.market_value")
+number = from_table("exchange.number")
+step_year = from_table("exchange.step_year")
+types = from_table("exchange.types")
+window = from_table("exchange.window")
+choices = from_table("exchange.choices")
+Certificates = from_table("support.Certificates")
+acts_on = from_table("support.acts_on")
+Found = from_table("contracts_market.Found")
+Tariffs = from_table("contracts_market.Tariffs")
 
 Hours = np.ndarray
 

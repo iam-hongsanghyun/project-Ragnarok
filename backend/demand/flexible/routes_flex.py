@@ -16,10 +16,12 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.run.engine.network import build_components
+from backend.app.hook_registry.table import use
 
-from backend.app.session import model_store
 from . import flex, flex_network
+
+build_components = use("network_engine.build_components")
+model_store = use("session.model_store")
 
 router = APIRouter(tags=["flex-demand"])
 

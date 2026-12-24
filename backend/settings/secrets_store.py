@@ -16,7 +16,8 @@ from __future__ import annotations
 import json
 import os
 import re
-from backend.paths import REPO_ROOT
+from backend.app.hook_registry.table import use
+REPO_ROOT = use("paths.REPO_ROOT")
 
 _SERVER_SECRET_PREFIX = "RAGNAROK_SECRET_"
 SECRET_NAME_RE = re.compile(r"^[a-z0-9_]{1,64}$")

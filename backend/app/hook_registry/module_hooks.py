@@ -79,7 +79,9 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.paths import PART_FOLDERS
+from backend.app.hook_registry.table import use
+
+PART_FOLDERS = use("paths.PART_FOLDERS")
 
 _log = logging.getLogger(__name__)
 
@@ -139,7 +141,7 @@ class RunContext:
     @property
     def currency(self) -> str:
         """The symbol of the project's currency, as the run was given it."""
-        from backend.app.utils import currency
+        currency = use("utils.currency")
 
         return currency.of_run(self.options)
 

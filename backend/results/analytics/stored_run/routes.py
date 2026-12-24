@@ -13,8 +13,10 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
-from backend.results.history import run_store
+from backend.app.hook_registry.table import use
 from . import stored_run
+
+run_store = use("history.run_store")
 
 analytics_router = APIRouter()
 derived_metric_router = APIRouter()
@@ -54,11 +56,9 @@ def get_backend_run_derived(
     the browser fetches ready-to-plot data instead of crunching thousands of
     per-asset columns for a large network.
     """
-    from backend.run.engine.results.derived_series import (
-        METRIC_SHEET,
-        carrier_map,
-        derive_series,
-    )
+    METRIC_SHEET = use("results_engine.METRIC_SHEET")
+    carrier_map = use("results_engine.carrier_map")
+    derive_series = use("results_engine.derive_series")
 
     sheet = METRIC_SHEET.get(metric)
     if sheet is None:

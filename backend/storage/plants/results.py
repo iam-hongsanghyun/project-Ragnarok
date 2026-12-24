@@ -1,8 +1,12 @@
 """Results of a storage plant (battery, pumped hydro): charge, discharge and cycles."""
 from __future__ import annotations
 
-from backend.app.composites.results import PlantRead, energy, series
-from backend.app.composites.stored_run import to_float
+from backend.app.composites.results import PlantRead
+from backend.app.hook_registry.table import use
+
+energy = use("composites.energy")
+series = use("composites.series")
+to_float = use("composites.to_float")
 
 
 def read_storage_unit(plant: PlantRead) -> None:

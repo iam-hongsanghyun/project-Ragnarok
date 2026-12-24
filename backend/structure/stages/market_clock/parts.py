@@ -13,11 +13,15 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Part, Row, Tables
-from backend.policy.support.policy_choice import Matcher, find_partners
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Part, Row, Tables
+from backend.policy.support.policy_choice import Matcher
 from . import pack
 from .settings import DECIDING, STAGES
 from .state import opening_rows
+
+ExchangeError = use("exchange.ExchangeError")
+find_partners = use("policy_choice.find_partners")
 
 ENV = "RAGNAROK_MARKET_PARTS"
 #: Decisions from the project sheet ``RAGNAROK_Sim_decisions``, by step number.

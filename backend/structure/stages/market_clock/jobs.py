@@ -6,13 +6,16 @@ import secrets
 from datetime import datetime
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Tables
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Tables
 from .calendar import plan
 from .files import ACTIVE, RunError, Workers
 from .parts import resolve
 from .settings import missing, optimised, running
 from .state import opening
 from .store import RunStore, runs
+
+ExchangeError = use("exchange.ExchangeError")
 
 _workers = Workers(f"{__package__}.worker")
 _started = _workers.started

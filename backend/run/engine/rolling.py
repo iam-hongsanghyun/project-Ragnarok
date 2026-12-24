@@ -10,8 +10,10 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.utils.coerce import number
-from backend.app.utils.shedding import shedding_mask
+from backend.app.hook_registry.table import use as from_table
+
+number = from_table("utils.number")
+shedding_mask = from_table("utils.shedding_mask")
 
 #: Length of a window (snapshots) when the run states none.
 WINDOW_SNAPSHOTS = 168
@@ -179,9 +181,7 @@ class WindowFailure:
 
 def carry_state(n: Any, row: int) -> None:
     """Start the storages from the level the row before ``row`` ended with, and let units stop whose planned outage begins in ``row``."""
-    from backend.app.outages.maintenance_schedule import (
-        open_window,  # it imports the network package, which imports this module
-    )
+    open_window = from_table("outages_app.open_window")  # it imports the network package, which imports this module
 
     open_window(n, row)
     if not n.c.stores.static.empty:
@@ -347,7 +347,7 @@ def _energy_stores(network: Any) -> Any:
 
     Its end is the user's own "volume at the end" (:mod:`backend.generation.plants.hydro_solve`).
     """
-    from .network.load_shedding import energy_buses
+    energy_buses = from_table("network_engine.energy_buses")
 
     stores, buses = getattr(network, "stores", None), getattr(network, "buses", None)
     if stores is None or not len(stores) or buses is None or "bus" not in stores.columns:
@@ -381,7 +381,7 @@ def operating_cost_range(network: Any) -> tuple[float, float | None]:
         return 0.0, None
     cost = gens["marginal_cost"].astype(float)
     try:  # the cost actually charged: a series (or the fuel-costs module's fuel / efficiency + VOM) replaces the static column
-        from .emission_charges import charge_frame
+        charge_frame = from_table("emission_charges.charge_frame")
 
         dense = network.get_switchable_as_dense("Generator", "marginal_cost")
         if dense.shape[1]:
@@ -747,7 +747,7 @@ def energy_of_water(n: Any, bus: str) -> float:
 
     :math:`\eta_{l,j}`: output of link :math:`l` at its bus :math:`j` per unit of water (MWh per thousand m3, or thousand m3 per thousand m3).
     """
-    from .network.load_shedding import energy_buses
+    energy_buses = from_table("network_engine.energy_buses")
 
     power, links = set(energy_buses(n)), n.links
     ports = [c[3:] for c in links.columns if c.startswith("bus") and c[3:].isdigit() and c != "bus0"]

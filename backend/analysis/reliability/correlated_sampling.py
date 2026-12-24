@@ -111,8 +111,7 @@ capacity; pmax (dimensionless, 0-1) solved availability signal; hydro_out
    draw across both dimensions in v1.
 """
 from __future__ import annotations
-from backend.app.utils.renewables import is_variable_renewable
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
 
 import logging
 from typing import Any
@@ -123,6 +122,9 @@ import pypsa
 
 from backend.analysis.reliability.adequacy import compute_adequacy, maintenance_available_pmax
 from backend.analysis.reliability.outage_mc import _distribution, _eue_histogram
+
+is_variable_renewable = use("utils.is_variable_renewable")
+is_shedding = use("utils.is_shedding")
 
 _log = logging.getLogger("pypsa.solver")
 

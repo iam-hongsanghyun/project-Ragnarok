@@ -16,7 +16,9 @@ from typing import Any
 
 import pypsa
 
-from backend.analysis.bidding.bid_strategy import _owner_generators
+from backend.app.hook_registry.table import use
+
+_owner_generators = use("bidding._owner_generators")
 
 _log = logging.getLogger("pypsa.solver")
 

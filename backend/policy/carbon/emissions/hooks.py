@@ -7,10 +7,13 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
-from backend.policy.limits import period_budgets
-from backend.run.engine.emission_charges import build_emissions_breakdown, pollutants
+from backend.app.hook_registry.table import use
 
 from . import limits, report
+
+period_budgets = use("limits.period_budgets")
+build_emissions_breakdown = use("emission_charges.build_emissions_breakdown")
+pollutants = use("emission_charges.pollutants")
 
 MODULE = "emissions"
 STATE_PRICES = "pollutantLimitPrices"

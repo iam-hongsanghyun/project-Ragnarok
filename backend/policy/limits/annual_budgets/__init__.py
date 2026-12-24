@@ -37,9 +37,12 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.run.engine.rolling import add_limit, share_of
-from backend.app.utils.weightings import spacing_mismatch
+from backend.app.hook_registry.table import use
 from backend.policy.limits.shares import annual_to_run
+
+add_limit = use("engine.add_limit")
+share_of = use("engine.share_of")
+spacing_mismatch = use("utils.spacing_mismatch")
 
 SHEET = "RAGNAROK_AnnualBudgets"
 META_KEY = "ragnarok_annual_budgets"

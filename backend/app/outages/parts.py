@@ -12,10 +12,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from backend.app.hook_registry import module_hooks as mh
-from backend.app.utils.coerce import number
-from backend.app.utils.electric import electric_names
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
+
+mh = use("hook_registry.module_hooks")
+number = use("utils.number")
+electric_names = use("utils.electric_names")
+is_shedding = use("utils.is_shedding")
 
 Row = dict[str, Any]
 Key = tuple[str, str]  # (sheet, name)

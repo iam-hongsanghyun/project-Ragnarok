@@ -22,9 +22,14 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.app.log import kinds, store
-from backend.app.log.book import Book, tidy
-from backend.app.log.parts import component_of, owner_of
+from backend.app.hook_registry.table import use
+from backend.app.log.book import Book
+
+kinds = use("log_app.kinds")
+store = use("log_app.store")
+tidy = use("log_app.tidy")
+component_of = use("log_app.component_of")
+owner_of = use("log_app.owner_of")
 
 SOURCE = "Transform a series"
 OFFSET, GROW, SHIFT, CLIP, INTERPOLATE = "offset", "grow_in_window", "shift", "clip", "interpolate"

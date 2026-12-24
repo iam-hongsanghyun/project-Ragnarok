@@ -1,7 +1,9 @@
 """Outages and maintenance of storage: storage units, stores, and the links that charge and discharge a store."""
 from __future__ import annotations
 
-from backend.app.outages import parts
+from backend.app.hook_registry.table import use
+
+parts = use("outages_app.parts")
 
 parts.register(parts.Part(
     key="storage",

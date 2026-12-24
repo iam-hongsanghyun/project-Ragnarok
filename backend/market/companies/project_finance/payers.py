@@ -19,10 +19,13 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.discounting import discount_factors, present_value
+from backend.app.hook_registry.table import use
 
 from .cashflow import CashFlow, price_path
 from .inputs import Setup
+
+discount_factors = use("discounting.discount_factors")
+present_value = use("discounting.present_value")
 
 PUBLIC = "public"
 

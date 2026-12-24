@@ -5,31 +5,35 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import replace
 
-from backend.app.exchange import ExchangeError, Tables, is_blank
-from backend.app.exchange.lookups import Cells, names_in, rows_of
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Tables
+from backend.app.exchange.lookups import Cells
 from ..policy_instruments import acting
 from ..policy_reach import Reach
 from ..policy_rules import PRIORITY, RULES
-from backend.market.contracts.market_contracts import offered_to, seller_share
-from backend.market.companies.project_finance.inputs import (
-    HOURS,
-    PROJECTS,
-    Case,
-    Held,
-    Need,
-    actors_of,
-    basis,
-    co2_need,
-    contracts_of,
-    covered_by,
-    finance_row,
-    loan_needs,
-    policy_rows,
-)
+from backend.market.companies.project_finance.inputs import Case, Need
 from backend.market.companies.project_finance.outlook import History
 from .options import allowed
 from .partners import PPA, stands
 from .step import active, faults
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+names_in = use("exchange.names_in")
+rows_of = use("exchange.rows_of")
+offered_to = use("market_contracts.offered_to")
+seller_share = use("market_contracts.seller_share")
+HOURS = use("project_finance.HOURS")
+PROJECTS = use("project_finance.PROJECTS")
+Held = use("project_finance.Held")
+actors_of = use("project_finance.actors_of")
+basis = use("project_finance.basis")
+co2_need = use("project_finance.co2_need")
+contracts_of = use("project_finance.contracts_of")
+covered_by = use("project_finance.covered_by")
+finance_row = use("project_finance.finance_row")
+loan_needs = use("project_finance.loan_needs")
+policy_rows = use("project_finance.policy_rows")
 
 
 def blanks(tables: Tables, policy: str, year: int, projects: Collection[str], choose: bool = True) -> list[str]:

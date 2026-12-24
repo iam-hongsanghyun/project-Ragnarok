@@ -32,6 +32,7 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 from typing import Any, Iterable
+from backend.app.hook_registry.table import use
 
 
 # ── Configuration ────────────────────────────────────────────────────────────
@@ -165,7 +166,8 @@ def _filter_attribute_names(
 
 def _piecewise_attributes_for(list_name: str, sheet_name: str) -> list[dict[str, Any]]:
     """Curves PyPSA accepts on ``list_name``, with the sheet that carries each."""
-    from backend.run.engine.network.piecewise import piecewise_catalog, piecewise_sheet_name
+    piecewise_catalog = use("network_engine.piecewise_catalog")
+    piecewise_sheet_name = use("network_engine.piecewise_sheet_name")
 
     return [
         {

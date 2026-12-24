@@ -11,9 +11,11 @@ from typing import Any
 
 import pypsa
 
-from backend.app.utils.series import weighted_sum
-from backend.app.utils.shedding import is_shedding
+from backend.app.hook_registry.table import use
 from .accounting import primary_energy_emissions
+
+weighted_sum = use("utils.weighted_sum")
+is_shedding = use("utils.is_shedding")
 
 _DEFINITION = (
     "PyPSA primary_energy accounting: generators sum(w*p/efficiency)*co2_emissions; non-cyclic "

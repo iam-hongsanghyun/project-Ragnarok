@@ -11,10 +11,12 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.project_settings import app_state
+from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
 
 from . import APPLIED_KEY, OPTION_KEY, STATE_KEY, apply_rules, describe, parse_rules
+
+app_state = use("project_settings.app_state")
 
 MODULE = "control-panel"
 

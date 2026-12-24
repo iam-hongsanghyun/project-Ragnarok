@@ -15,23 +15,30 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 
-from backend.run.engine.emission_charges import thermal_basis_factor
+from backend.app.hook_registry.table import use
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.demands import is_open
-from backend.app.exchange.lookups import Cells, is_named, market_value, rows_of, types
-from backend.app.exchange.market_names import choices, limits
-from backend.market.companies.project_finance.assets import left_by_name
-from backend.market.companies.project_finance.inputs import (
-    CONTRACTS,
-    PROJECTS,
-    Case,
-    actors_of,
-    check_inputs,
-    find,
-)
+from backend.app.exchange import Row, Tables
+from backend.app.exchange.lookups import Cells
+from backend.market.companies.project_finance.inputs import Case
 from backend.market.companies.project_finance.outlook import History
 from .ranges import OFFERS, Pair, Plant, judge, names, offers_in
+
+thermal_basis_factor = use("emission_charges.thermal_basis_factor")
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+is_open = use("exchange.is_open")
+is_named = use("exchange.is_named")
+market_value = use("exchange.market_value")
+rows_of = use("exchange.rows_of")
+types = use("exchange.types")
+choices = use("exchange.choices")
+limits = use("exchange.limits")
+left_by_name = use("project_finance.left_by_name")
+CONTRACTS = use("project_finance.CONTRACTS")
+PROJECTS = use("project_finance.PROJECTS")
+actors_of = use("project_finance.actors_of")
+check_inputs = use("project_finance.check_inputs")
+find = use("project_finance.find")
 
 SHARES = {"seller_lowest": 0.0, "buyer_highest": 1.0, "middle": 0.5}
 

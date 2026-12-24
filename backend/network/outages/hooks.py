@@ -1,7 +1,9 @@
 """Outages of the network: lines, transformers, and links between two electric buses."""
 from __future__ import annotations
 
-from backend.app.outages import parts
+from backend.app.hook_registry.table import use
+
+parts = use("outages_app.parts")
 
 parts.register(parts.Part(
     key="network",

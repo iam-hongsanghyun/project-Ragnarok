@@ -8,13 +8,15 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.composites import types
 from backend.app.hook_registry import module_hooks as mh
-from backend.market.reserves import products
-from backend.run.engine import day_ahead
-from backend.structure.stages.chain import paths
+from backend.app.hook_registry.table import use
 
 from . import catalog
+
+types = use("composites.types")
+products = use("reserves.products")
+day_ahead = use("engine.day_ahead")
+paths = use("chain.paths")
 
 MODULE = "plants"
 
@@ -192,7 +194,7 @@ mh.register("guard", "plants-configurations", _guard_configurations, module=MODU
 
 
 def _fuel_on_links(ctx: mh.RunContext, plans: list[Any]) -> dict[str, Any]:
-    from backend.market.fuel.plan import price_on_link
+    price_on_link = use("fuel.price_on_link")
 
     return {p.link: price for p in plans if (price := price_on_link(ctx.network, p.link)) is not None}
 

@@ -3,11 +3,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from backend.app.hook_registry.table import use
 from backend.app.outages import parts
-from backend.app.utils.renewables import is_variable_renewable
-from backend.generation.plants.hydro import WATER_BUS_UNIT
 
 from . import on_log as _on_log  # noqa: F401 - registers its operation
+
+is_variable_renewable = use("utils.is_variable_renewable")
+WATER_BUS_UNIT = use("plants_generation.WATER_BUS_UNIT")
 
 
 def _owns(assets: parts.Assets, sheet: str, row: dict[str, Any]) -> bool:

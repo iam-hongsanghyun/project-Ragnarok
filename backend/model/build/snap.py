@@ -14,7 +14,11 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from backend.tools.forge.helpers import Row, cell_number, cell_text
+from backend.app.hook_registry.table import use
+from backend.tools.forge.helpers import Row
+
+cell_number = use("forge.cell_number")
+cell_text = use("forge.cell_text")
 
 EARTH_RADIUS_KM = 6371.0088
 

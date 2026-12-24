@@ -6,9 +6,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.sheet_plan import SheetPlan, only
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from .view import cell, named, sheets, wrong_in
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+SheetPlan = use("exchange.SheetPlan")
+only = use("exchange.only")
 
 
 @dataclass(frozen=True)

@@ -7,10 +7,12 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
 from backend.app.exchange import Tables
-from backend.structure.stages.market_clock import settings as run_settings
 from . import edit, view
+
+model_store = use("session.model_store")
+run_settings = use("market_clock.settings")
 
 router = APIRouter(prefix="/api/market/capacity-limits", tags=["market"])
 

@@ -25,25 +25,10 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app.utils import currency as run_currency
-from ..emission_charges import build_notes as carbon_notes, config_from_run as carbon_config_from_run, set_plan as set_carbon_plan
-from ..pathway import parse_pathway_config
-from ..rolling import parse_rolling_config, resolve_rolling
-from ..run_modes import refuse_stochastic_constraints
-from ..sampling import apply_test_run_sampling, parse_sampling_config
-from ..stochastic_config import parse_stochastic_config
-from backend.app.hook_registry import engine_hooks, module_hooks
-from ..pypsa_schema import (
-    input_static_attributes,
-    input_temporal_attributes,
-)
-from backend.app.utils.coerce import number
+from backend.app.hook_registry.table import use
 from .load_shedding import add_load_shedding
 from .validators import validate_model  # re-export for backend.app.main
 from . import time_units
-from backend.app.outages import maintenance_schedule
-from backend.app.outages import samples as outage_samples
-from backend.app.retirement import age, fixed_cost
 from .cost_basis import horizon_years, schema_version
 from .legacy_window import apply_legacy_window
 from .snapshots import (
@@ -67,6 +52,27 @@ from .components import (
 from .network_sheet import _apply_network_sheet, _peak_load_per_bus
 from .serialize import ANNOTATION_COLUMNS
 from .piecewise import apply_piecewise_sheets
+
+run_currency = use("utils.currency")
+carbon_notes = use("emission_charges.build_notes")
+carbon_config_from_run = use("emission_charges.config_from_run")
+set_carbon_plan = use("emission_charges.set_plan")
+parse_pathway_config = use("engine.parse_pathway_config")
+parse_rolling_config = use("engine.parse_rolling_config")
+resolve_rolling = use("engine.resolve_rolling")
+refuse_stochastic_constraints = use("engine.refuse_stochastic_constraints")
+apply_test_run_sampling = use("engine.apply_test_run_sampling")
+parse_sampling_config = use("engine.parse_sampling_config")
+parse_stochastic_config = use("engine.parse_stochastic_config")
+engine_hooks = use("hook_registry.engine_hooks")
+module_hooks = use("hook_registry.module_hooks")
+input_static_attributes = use("engine.input_static_attributes")
+input_temporal_attributes = use("engine.input_temporal_attributes")
+number = use("utils.number")
+maintenance_schedule = use("outages_app.maintenance_schedule")
+outage_samples = use("outages_app.samples")
+age = use("retirement_app.age")
+fixed_cost = use("retirement_app.fixed_cost")
 
 __all__ = ["build_components", "build_network", "build_stored_network", "validate_model"]
 
@@ -514,7 +520,7 @@ def build_network(
     try:
         maintenance_schedule.apply_to_network(network, model, notes)
         if options.get(outage_samples.OPTION_KEY) is not None:  # forced outages of one sample (RAGNAROK_OutageSamples), set by a chain
-            from .. import day_ahead  # it needs this package
+            day_ahead = use("engine.day_ahead")  # it needs this package
 
             two_stage = day_ahead.parse(options.get(day_ahead.OPTION_KEY))
             if two_stage.surprise_outages:

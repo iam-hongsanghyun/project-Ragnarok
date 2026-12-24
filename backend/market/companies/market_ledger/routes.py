@@ -6,9 +6,12 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from backend.structure.stages.market_clock.calendar import END
-from backend.structure.stages.market_clock.store import RunError, RunStore
+from backend.app.hook_registry.table import use
 from .statement import statements
+
+END = use("market_clock.END")
+RunError = use("market_clock.RunError")
+RunStore = use("market_clock.RunStore")
 
 #: Said where a statement is not whole because of the stages of the run.
 NO_DAYS = ("ST did not run, so no day was dispatched and no company has an income. Only the yearly payments of LT are here (fixed cost, building, loans); "

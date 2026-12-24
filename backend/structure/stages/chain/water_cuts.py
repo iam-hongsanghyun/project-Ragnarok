@@ -43,8 +43,10 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.run.engine.network.snapshots import parse_snapshot_labels
+from backend.app.hook_registry.table import use
 from .paths import CUTS, STORAGE, Path, Settings, _path, period_of, window_end
+
+parse_snapshot_labels = use("network_engine.parse_snapshot_labels")
 
 SHEET = "RAGNAROK_WaterCuts"
 _COLUMNS = ("time", "group", "probability", "cut", "cost", "name", "level", "value")

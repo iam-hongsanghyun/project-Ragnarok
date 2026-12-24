@@ -34,7 +34,6 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
-emission_charges = use("emission_charges.package")
 from .plan import (
     GENERATOR,
     LINK,
@@ -46,6 +45,8 @@ from .plan import (
     AppliedUnit,
     FuelPlan,
 )
+
+emission_charges = use("emission_charges.package")
 
 _TINY = 1e-9
 SMP_REFERENCE = {

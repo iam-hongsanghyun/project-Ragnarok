@@ -32,14 +32,16 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.utils import currency as run_currency
-from backend.market.reserves import infeasible_hint as reserve_hint
-from backend.results.history import run_store
-from backend.run.engine.results.cost_breakdown import total_cost
+from backend.app.hook_registry.table import use
 from backend.structure.stages.chain import paths, periods, water_cuts, water_values
 
 from . import definition as chain_definition
 from . import figures, mt_update, pathway, runner, stages
+
+run_currency = use("utils.currency")
+reserve_hint = use("reserves.infeasible_hint")
+run_store = use("history.run_store")
+total_cost = use("results_engine.total_cost")
 
 
 def _link(meta: dict[str, Any]) -> dict[str, Any] | None:

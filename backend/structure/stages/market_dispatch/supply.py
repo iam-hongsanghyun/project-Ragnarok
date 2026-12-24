@@ -30,45 +30,47 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
+from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
-from backend.app.project_settings import app_state
-from backend.app.exchange import (
-    ExchangeError,
-    Row,
-    Tables,
-    definitions,
-    is_blank,
-)
-from backend.policy.carbon.carbon import Carbon, on_fuel, subject_of
-from backend.app.exchange.lookups import step_year
-from backend.policy.support.policy_instruments import acting
-from backend.policy.support.policy_reach import Reach, Subject, holds_in
-from backend.market.companies.market_ledger.contracts import Covered, in_force
-from backend.run.engine.emission_charges import (
-    CarbonPriceConfig,
-    adder_frame,
-    charge_frame,
-)
-from backend.policy.limits import period_budgets
-from backend.run.engine.emission_charges import pollutants
+from backend.app.exchange import Row, Tables
+from backend.policy.support.policy_reach import Subject
 from backend.structure.stages.chain import settings as chain_settings
-from backend.app.utils.electric import electric_buses, store_link_pairs
-from backend.app.outages import maintenance_schedule
-from backend.app.outages import samples as outages
 from backend.structure.stages.chain import paths
-from backend.run.engine.network import build_network
-from backend.run.engine.network.time_units import step_hours
-from backend.run.engine.rolling import (
-    parse_rolling_config,
-    rolling_cyclic_problem,
-    rolling_maintenance_problem,
-)
-from backend.app.utils.shedding import REDUCTION_PREFIX, SUFFIX
 
 from . import limits
 from .demand import Demand, mw_quantity, of_kind
 from .settings import Market, number
 from .window import Window, of_step, rows_at
+
+app_state = use("project_settings.app_state")
+ExchangeError = use("exchange.ExchangeError")
+definitions = use("exchange.definitions")
+is_blank = use("exchange.is_blank")
+Carbon = use("carbon.Carbon")
+on_fuel = use("carbon.on_fuel")
+subject_of = use("carbon.subject_of")
+step_year = use("exchange.step_year")
+acting = use("support.acting")
+Reach = use("support.Reach")
+holds_in = use("support.holds_in")
+Covered = use("market_ledger.Covered")
+in_force = use("market_ledger.in_force")
+CarbonPriceConfig = use("emission_charges.CarbonPriceConfig")
+adder_frame = use("emission_charges.adder_frame")
+charge_frame = use("emission_charges.charge_frame")
+period_budgets = use("limits.period_budgets")
+pollutants = use("emission_charges.pollutants")
+electric_buses = use("utils.electric_buses")
+store_link_pairs = use("utils.store_link_pairs")
+maintenance_schedule = use("outages_app.maintenance_schedule")
+outages = use("outages_app.samples")
+build_network = use("network_engine.build_network")
+step_hours = use("network_engine.step_hours")
+parse_rolling_config = use("engine.parse_rolling_config")
+rolling_cyclic_problem = use("engine.rolling_cyclic_problem")
+rolling_maintenance_problem = use("engine.rolling_maintenance_problem")
+REDUCTION_PREFIX = use("utils.REDUCTION_PREFIX")
+SUFFIX = use("utils.SUFFIX")
 
 #: Component sheets with a size, and the column that holds it. The size of a store is energy, so ``state_assets.mw`` does not set it.
 SIZE = {"generators": "p_nom", "storage_units": "p_nom", "stores": None, "links": "p_nom", "lines": "s_nom", "transformers": "s_nom"}
@@ -207,7 +209,7 @@ def _assets(tables: Tables, model: dict[str, Any], window: Window) -> list[Row]:
 
 
 def _on(row: Row) -> bool:
-    from backend.run.engine.network import _as_bool
+    _as_bool = use("network_engine._as_bool")
 
     return _as_bool(row.get("active"), True)
 

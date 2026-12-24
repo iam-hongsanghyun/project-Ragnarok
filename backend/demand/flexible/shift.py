@@ -27,7 +27,7 @@ from typing import Any
 
 import pypsa
 
-from backend.app.utils.series import weighted_sum
+from backend.app.hook_registry.table import use
 
 from .flex import REDUCE, SHIFT, FlexResource
 from .flex_network import (
@@ -41,6 +41,8 @@ from .flex_network import (
     add_unserved,
     names_built,
 )
+
+weighted_sum = use("utils.weighted_sum")
 
 
 def _load_peak(network: pypsa.Network, load: str) -> float:

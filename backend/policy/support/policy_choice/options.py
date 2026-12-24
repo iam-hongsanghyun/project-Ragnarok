@@ -10,9 +10,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
-from backend.app.discounting import present_value
+from backend.app.hook_registry.table import use
 
-from backend.app.exchange import ExchangeError, Row, Tables
+from backend.app.exchange import Row, Tables
 from ..obligations import expected_price
 from ..policy_bids import Paid, stated_value, with_paid
 from ..policy_reach import Reach
@@ -22,15 +22,25 @@ from ..policy_rules import (
     PolicyRules,
     name_combination,
 )
-from backend.market.companies.project_finance.cashflow import CashFlow, NoAnswer
-from backend.market.companies.project_finance.inputs import CONTRACTS, Case, TooMuch, check_inputs
-from backend.market.companies.project_finance.outlook import History, NoPrice
-from backend.market.companies.project_finance.project import Finance, cases, work_out
-from backend.market.companies.project_finance.risk import LoanTermsError
+from backend.market.companies.project_finance.cashflow import CashFlow
+from backend.market.companies.project_finance.inputs import Case
+from backend.market.companies.project_finance.outlook import History
+from backend.market.companies.project_finance.project import Finance
 from .bid_profit import Point, bid_points
 from .break_even import Bid, break_even
 from .outlay import most_payable
 from .partners import Match, Matcher, Want, find_partners
+
+present_value = use("discounting.present_value")
+ExchangeError = use("exchange.ExchangeError")
+NoAnswer = use("project_finance.NoAnswer")
+CONTRACTS = use("project_finance.CONTRACTS")
+TooMuch = use("project_finance.TooMuch")
+check_inputs = use("project_finance.check_inputs")
+NoPrice = use("project_finance.NoPrice")
+cases = use("project_finance.cases")
+work_out = use("project_finance.work_out")
+LoanTermsError = use("project_finance.LoanTermsError")
 
 
 @dataclass(frozen=True)

@@ -14,16 +14,21 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
+from backend.app.hook_registry.table import use
 from backend.structure.stages import market_pasa
-from backend.app.exchange import ExchangeError, Row, Tables, check, is_blank
+from backend.app.exchange import Row, Tables
 from backend.structure.stages.market_dispatch import settings as day_rules
 from backend.structure.stages.market_dispatch.window import Window, of_step
-from backend.app.outages import maintenance
 from backend.structure.stages.chain import settings as chain_settings
-from backend.app.outages import maintenance_schedule as schedule
 
 from . import notes
 from .sheets import COMPONENTS, chain_values, solved
+
+ExchangeError = use("exchange.ExchangeError")
+check = use("exchange.check")
+is_blank = use("exchange.is_blank")
+maintenance = use("outages_app.maintenance")
+schedule = use("outages_app.maintenance_schedule")
 
 _DAY = pd.Timedelta(days=1)
 

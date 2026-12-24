@@ -24,7 +24,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from backend.app.session.timeseries import series_index_col
+from backend.app.hook_registry.table import use
+
+series_index_col = use("session.series_index_col")
 
 # Bus-reference columns a one-hop join may traverse (as
 # ``clustering/cluster_model.py`` does). These are the natural ``target → buses`` links.

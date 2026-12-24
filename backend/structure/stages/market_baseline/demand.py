@@ -16,9 +16,9 @@ import calendar
 
 import numpy as np
 
-from backend.app.exchange import ExchangeError, Row, Tables
-from backend.app.exchange.lookups import Cells, rows_of
-from backend.market.companies.project_finance.inputs import find
+from backend.app.hook_registry.table import use as from_table
+from backend.app.exchange import Row, Tables
+from backend.app.exchange.lookups import Cells
 from .hours import lengths
 from .inputs import (
     DEMANDS,
@@ -30,6 +30,10 @@ from .inputs import (
     hours_in_year,
     year_of_series,
 )
+
+ExchangeError = from_table("exchange.ExchangeError")
+rows_of = from_table("exchange.rows_of")
+find = from_table("project_finance.find")
 
 
 def yearly_use(tables: Tables, demand: Cells, year: int, known: int) -> float:

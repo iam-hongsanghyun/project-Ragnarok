@@ -5,12 +5,18 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, check, is_blank
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from .. import refund_rules, tariff_rules
 from ..market_contracts.edit import Forms
 from ..market_contracts.view import fields_of, unfit
-from backend.market.companies.project_finance.grid import SHEET as GRID_FINANCE
-from backend.market.companies.project_finance.grid import lacking as grid_lacks
+
+OUTSIDE = use("exchange.OUTSIDE")
+ExchangeError = use("exchange.ExchangeError")
+check = use("exchange.check")
+is_blank = use("exchange.is_blank")
+GRID_FINANCE = use("project_finance.SHEET")
+grid_lacks = use("project_finance.grid_lacking")
 
 FORMULAS = ("grid_recovery", "supply_tariff", "tariff_deficit", "refund")
 

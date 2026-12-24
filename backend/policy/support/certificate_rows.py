@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import number
+from backend.app.hook_registry.table import use
+from backend.app.exchange import Row, Tables
 from .policy_reach import Subject
+
+ExchangeError = use("exchange.ExchangeError")
+is_blank = use("exchange.is_blank")
+number = use("exchange.number")
 
 SHEET = "RAGNAROK_SimCertificates"
 #: Who has the certificates of energy sold under a contract.

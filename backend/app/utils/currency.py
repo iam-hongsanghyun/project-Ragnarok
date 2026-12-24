@@ -10,7 +10,9 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
-from backend.paths import BACKEND_DIR
+from backend.app.hook_registry.table import use
+
+BACKEND_DIR = use("paths.BACKEND_DIR")
 
 #: Run option that carries the symbol.
 OPTION_KEY = "currencySymbol"

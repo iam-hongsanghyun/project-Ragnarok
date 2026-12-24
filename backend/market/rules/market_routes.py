@@ -6,9 +6,11 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
 from backend.app.exchange import Tables
 from . import market_view
+
+model_store = use("session.model_store")
 
 router = APIRouter(prefix="/api/market/rules", tags=["market"])
 

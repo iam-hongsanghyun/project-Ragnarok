@@ -10,8 +10,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from backend.app.exchange import ExchangeError, Row, Tables
-from backend.app.exchange.lookups import listed_numbers, number, when
+from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
+ExchangeError = use("exchange.ExchangeError")
+listed_numbers = use("exchange.listed_numbers")
+number = use("exchange.number")
+when = use("exchange.when")
 
 SHEET = "RAGNAROK_SimTariffs"
 

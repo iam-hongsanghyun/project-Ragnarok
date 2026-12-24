@@ -29,7 +29,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from backend.app.discounting import capital_recovery_factor
+from backend.app.hook_registry.table import use
+
+capital_recovery_factor = use("discounting.capital_recovery_factor")
 
 BUNDLED_FILE = Path(__file__).with_name("technologies.json")
 ENV_FILE = "RAGNAROK_P2X_TECHNOLOGIES_FILE"

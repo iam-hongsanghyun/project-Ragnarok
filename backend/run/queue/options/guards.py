@@ -24,12 +24,12 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from backend.run.scenarios.presets import (
-    generator_carriers,
-    parse_constraint_dsl,
-    read_custom_dsl,
-    unresolved_carrier_constraints,
-)
+from backend.app.hook_registry.table import use
+
+generator_carriers = use("scenarios.generator_carriers")
+parse_constraint_dsl = use("scenarios.parse_constraint_dsl")
+read_custom_dsl = use("scenarios.read_custom_dsl")
+unresolved_carrier_constraints = use("scenarios.unresolved_carrier_constraints")
 
 
 def apply_model_dsl_fallback(model: dict[str, Any] | None, scenario: dict[str, Any] | None) -> dict[str, Any]:
@@ -117,7 +117,7 @@ def run_input_problems(
     model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None
 ) -> list[str]:
     """Every browser-side pre-run guard, as sentences (empty list = clear to run)."""
-    from backend.run.engine.engines import engine_problem
+    engine_problem = use("engines.engine_problem")
 
     problems = [
         p

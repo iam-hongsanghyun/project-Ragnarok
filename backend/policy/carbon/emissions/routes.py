@@ -11,12 +11,14 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.app.project_settings import currency as project_currency
-from backend.run.engine.emission_charges import pollutants
-from backend.run.engine.network import build_components
-from backend.app.session import model_store
-from backend.app.session.rule_rows import merge_rows
+from backend.app.hook_registry.table import use
 from . import limits, report
+
+project_currency = use("project_settings.currency")
+pollutants = use("emission_charges.pollutants")
+build_components = use("network_engine.build_components")
+model_store = use("session.model_store")
+merge_rows = use("session.merge_rows")
 
 router = APIRouter(tags=["policy-modules"])
 

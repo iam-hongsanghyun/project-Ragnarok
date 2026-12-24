@@ -10,7 +10,9 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
+
+model_store = use("session.model_store")
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 
@@ -43,7 +45,7 @@ def put_app_state(payload: AppStatePayload) -> dict:
     if state is None:
         raise HTTPException(status_code=409, detail="No project is loaded in this session; load or build a model first.")
     if payload.source != "browser":
-        from backend.app.events import events_bus
+        events_bus = use("events.events_bus")
 
         events_bus.publish(payload.sessionId, "session.appState", {"keys": sorted(payload.state)})
     return {"state": state}

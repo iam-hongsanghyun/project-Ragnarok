@@ -24,7 +24,7 @@ A unit reaches another unit of Ragnarok only by a name of the table, `use("sitin
 
 ## The form of a rewritten line
 
-It stands where the import stood, so the same module is loaded at the same moment. `use` is imported once at the top (`as from_table` in a file that has a `use` of its own).
+At the top of a file these lines stand together after the last import, so a linter finds no import below code; elsewhere, also inside a function, each stands where its import stood. So a file loads its own unit first and then what it takes from others. `use` is imported once at the top (`as from_table` in a file that has a `use` of its own).
 
 | Kind | Form |
 |---|---|
@@ -65,15 +65,15 @@ The connection only, once per step: the names resolve and the guard holds (`test
 
 ## Does not fit
 
-452 names stay direct imports after everything else is rewritten; the counts are from `rewrite.py backend --dry-run` on 2026-12-25.
+The list holds 452 lines, and nothing else is left; the counts are from `rewrite.py backend --dry-run` on 2026-12-25. This is decided: the type names stay plain imports, there is no `types.py`, and a folder move rewrites them with the move script, together with the paths in the tests.
 
-| Kind | Names | Why | Smallest alternative |
+| Kind | Names | Why | At a folder move |
 |---|---:|---|---|
-| type alias (214), class (155), pydantic model (11), constant (1) in an annotation | 381 | a type checker does not accept a variable as a type; the program itself would run | one generated file beside the table, `types.py`: the import under `TYPE_CHECKING`, and a module `__getattr__` that calls `use`. Callers write `from backend.app.hook_registry.types import exchange_Row as Row`. A move changes one line for each type; these kinds, base classes and modules together are 87 places |
-| module whose classes are in annotations (`mh.RunContext`) | 47 | the same | the same file |
-| base class: pydantic model (9), class (4) | 13 | the same | the same file |
-| in a type alias of the caller: type alias (3), class (2), module (1) | 6 | the same | the same file |
-| places written as text: three in `structure/stages/market_clock/parts.py`, `backend.app.main:app` in `app/server/running_backends.py` | 4 | `parts.py` also takes `module:function` from an environment variable; the second is an address for the server program | `parts.py`: read its own connections from the table by name, and keep the text form for the variable. The address: the move script. It also stands in `.claude/launch.json`, `backend/mcp/autostart.py` and in tests |
-| `backend/app/__init__.py` -> `_pandas_compat` | 1 | it runs before the table can be read | none needed: the two files move together |
+| type alias (214), class (155), pydantic model (11), constant (1) in an annotation | 381 | a type checker does not accept a variable as a type; the program itself would run | the move script |
+| module whose classes are in annotations (`mh.RunContext`) | 47 | the same | the move script |
+| base class: pydantic model (9), class (4) | 13 | the same | the move script |
+| in a type alias of the caller: type alias (3), class (2), module (1) | 6 | the same | the move script |
+| places written as text: three in `structure/stages/market_clock/parts.py`, `backend.app.main:app` in `app/server/running_backends.py` | 4 | `parts.py` also takes `module:function` from an environment variable; the second is an address for the server program | the move script. The address also stands in `.claude/launch.json`, `backend/mcp/autostart.py` and in tests |
+| `backend/app/__init__.py` -> `_pandas_compat` | 1 | it runs before the table can be read | nothing: the two files move together |
 
 The repository has no configured type checker and none is installed, so the first four rows follow from the rules of type checkers and were not run through one.

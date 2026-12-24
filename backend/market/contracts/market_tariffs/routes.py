@@ -7,11 +7,13 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.session import model_store
+from backend.app.hook_registry.table import use
 from backend.app.exchange import Tables
-from backend.structure.stages.market_clock import settings as run_settings
 from ..market_contracts import edit
 from . import view
+
+model_store = use("session.model_store")
+run_settings = use("market_clock.settings")
 
 router = APIRouter(prefix="/api/market/tariffs", tags=["market"])
 
