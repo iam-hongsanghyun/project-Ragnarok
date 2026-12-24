@@ -34,6 +34,7 @@ from fastapi import HTTPException
 
 from backend.market.reserves import infeasible_hint as reserve_hint
 from backend.results.history import run_store
+from backend.run.engine.results.stat_metrics import FIXED_COST_LINE
 from backend.structure.stages.chain import paths, periods, water_cuts, water_values
 
 from . import definition as chain_definition
@@ -135,8 +136,11 @@ def _periods(run: str, bundle: dict[str, Any], chain: dict[str, Any]) -> dict[st
     lt_name = _mt_of({"id": chain.get("id")}, run_store.list_runs(), "lt")
     lt_bundle = run_store.get_run_analytics(lt_name) if lt_name else None
     lt_cost = None
-    if lt_bundle:  # the cost table of a pathway run leaves fixed cost per MW out
-        lt_cost = figures.of_result(lt_bundle.get("result") or {})["cost"] + sum(p["weight"] * p["fixedCost"] for p in chain["periods"])
+    if lt_bundle:
+        lt_result = lt_bundle.get("result") or {}
+        lt_cost = figures.of_result(lt_result)["cost"]
+        if not any(line.get("label") == FIXED_COST_LINE for line in lt_result.get("costBreakdown") or []):  # an LT run stored before its cost table had the line
+            lt_cost += sum(p["weight"] * p["fixedCost"] for p in chain["periods"])
     return {
         "period": chain["period"]["period"], "rows": rows, "total": total, "ltCost": lt_cost, "limitsNote": None if chain.get("capacities") else pathway.BY_YEARS,
         "atMostPercent": None if total is None or lt_cost is None else _percent(total - lt_cost, lt_cost),

@@ -324,10 +324,14 @@ def test_retirement_06(lab: Lab) -> None:
     assert energy(lab.plain) == pytest.approx(base.ENERGY) and lab.plain["result"]["retirement"] is None
 
 
-@pytest.mark.xfail(strict=True, reason="the cost table has the fixed cost only of units whose size the run chooses (results/__init__.py: total_fom)")
 def test_retirement_07(lab: Lab) -> None:
-    # The cost table has the fixed cost of the units that stand.
-    close(cost_table(lab.plain), base.TOTAL + sum(RUN_COST[n] * base.SIZE[n] for n in base.SIZE), rtol=0, atol=2)  # 14120
+    # The cost table is the objective, so it has the fixed cost of the units the run sizes, in every period with its weight.
+    line = "Fixed O&M (fom_cost)"
+    chain = lab.chain_of_periods["options"]["chainRun"]["id"]
+    lt = next(r["name"] for r in lab.part.api("GET", "/api/runs")["runs"] if (r.get("chain") or {}).get("stage") == "lt" and r["chain"]["id"] == chain)
+    table = {r["label"]: r["value"] for r in lab.part.api("GET", f"/api/runs/{lt}")["result"]["costBreakdown"]}
+    close(table[line], RUN_COST["gas"] * base.SIZE["gas"] * sum(TIMES_COUNTED.values()), **WHOLE)  # 900
+    assert line not in {r["label"] for r in lab.plain["result"]["costBreakdown"]}  # nothing is sized
 
 
 def test_retirement_08(lab: Lab) -> None:

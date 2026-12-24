@@ -70,8 +70,8 @@ def hand_off(ctx: Any, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Per period of a solved LT run: ``{period, weight, years, investment, fixedCost, gone, limits, energy, budgets, custom}``, for
     the single-year model.
 
-    ``investment``: cost of the sized assets active in it, fixed cost included (currency per year modelled); ``fixedCost``: the part of it that the cost table of
-    a pathway run does not show. ``limits`` / ``energy``: every limit of this year; ``budgets`` / ``custom``:
+    ``investment``: cost of the sized assets active in it, fixed cost included (currency per year modelled); ``fixedCost``: the part of it that is ``fom_cost``
+    (the cost table of an older pathway run does not show it). ``limits`` / ``energy``: every limit of this year; ``budgets`` / ``custom``:
     :func:`backend.policy.limits.investment_periods.divide`. Each of ``rows`` also gets ``periods``, those in which the asset exists.
     """
     from backend.run.engine.results.expansion import build_expansion_results
