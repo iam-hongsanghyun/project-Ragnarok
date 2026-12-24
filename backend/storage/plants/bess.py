@@ -30,7 +30,9 @@ def _build_bess(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict[str,
     # One lifetime per row: the storage lifetime. The inverter (shorter life) is expressed as the overnight cost that has the same annual
     # charge over that lifetime, K_inv a(r, L_inv) / a(r, L_st), at the plant's discount rate (the only place a rate enters a template).
     # This is a module-side data conversion with the shared capital recovery factor, equal to PyPSA's annuity.
-    a_i, a_s = capital_recovery_factor(r, P["inverter_lifetime"]), capital_recovery_factor(r, P["storage_lifetime"])
+    # A stated lifetime is that of the whole battery, inverter included, so nothing is restated then.
+    life = opt(spec.get("lifetime"))
+    a_i, a_s = (1.0, 1.0) if life else (capital_recovery_factor(r, P["inverter_lifetime"]), capital_recovery_factor(r, P["storage_lifetime"]))
     overnight = P["inverter_capex"] * 1000.0 * a_i / a_s + P["storage_capex"] * 1000.0 * hours
     fom = P["inverter_capex"] * 1000.0 * P["inverter_fom"] / 100.0  # per MW and year; a run multiplies it by its own length
 

@@ -1137,7 +1137,6 @@ def test_plants_74(desk: Desk) -> None:
     assert [desk.look("pumped_hydro", PUMPED, variableCost=v)["storage_units"][0].get("marginal_cost") for v in (0, None)] == [0, None]
 
 
-@known("storage/plants/bess.py:31 restates the inverter to the life of the data file (25 a) although the entered life is written on the row")
 def test_plants_75(desk: Desk) -> None:
     """The inverter lives 10 years and the row 25: its cost is restated so that the yearly charge stays. A stated life is that of the whole battery."""
     plant = sized_pump(desk)
@@ -1149,8 +1148,7 @@ def test_plants_75(desk: Desk) -> None:
     assert desk.look("pumped_hydro", SIZED_PUMP, overnightCost=None) == {}
     row = desk.look("bess", BESS, lifetime=12)["storage_units"][0]
     assert row["lifetime"] == 12
-    with bug():
-        assert row["overnight_cost"] == near(213.9279e3 + 189.861e3 * 0.75)
+    assert row["overnight_cost"] == near(213.9279e3 + 189.861e3 * 0.75)
 
 
 def test_plants_76(desk: Desk) -> None:
