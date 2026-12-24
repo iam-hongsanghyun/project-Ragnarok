@@ -24,6 +24,7 @@ from typing import Any
 import numpy as np
 from fastapi import HTTPException
 
+from backend.app.utils.capacity import split_mw
 from backend.app.hook_registry import module_hooks as mh
 
 from .entry import GENERATORS, rows
@@ -68,8 +69,8 @@ def _constraints(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
                 open_, most = [x for x in own if x in free], max((float(static.at[x, "p_nom_max"]) for x in names if x in free), default=math.inf)
                 if len(own) < 2 or not open_ or not np.isfinite(most):
                     continue
-                stands = sum(float(static.at[x, "p_nom"]) for x in own if x not in free)
-                n.model.add_constraints(size.sel(name=open_).sum() <= max(most - stands, 0.0), name=f"Siting-{names[0]}" + ("" if period is None else f"-{period}"))
+                stands, new = split_mw(static, own, size, sized=open_, blank_is_zero=False)
+                n.model.add_constraints(new <= max(most - stands, 0.0), name=f"Siting-{names[0]}" + ("" if period is None else f"-{period}"))
 
     ctx.notes.append(f"Siting: {len(plants)} plant(s) can be built in more than one year; the capacity that stands of each at one time is held to its potential.")
     return hold

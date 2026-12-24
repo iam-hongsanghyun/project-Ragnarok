@@ -48,7 +48,8 @@ backend/
     composites/              registry and technology data of the composite plants
     retirement/              existing units that no longer pay their yearly fixed cost
     outages/                 outage rates, samples, placement and schedule of maintenance
-    expansion/               limits on new capacity: room used and left, and edits
+    expansion/               the one calculation of what may be built: MW left and room of a project, the totals, lines, the three rules; the limits and their edits
+    expansion_view/          what each part can still expand, for the screens and the MCP tool
     finance/                 list of the finance formulas and their references
     discounting/             present value, annuity, level loan, rate of return, payback, WACC: the one place of these formulas
     selectors/               choose rows of the model by a rule
@@ -68,13 +69,15 @@ backend/
     reduction/               clustering and slice
     line_rating/             seasonal line rating
     security/                power flow, N-1 study, AC check of a dispatch, phase shifters
-    expansion/               solve in rounds, because a line that grows changes its impedance
+    expansion/               its lines, transformers and links; solve in rounds, because a line that grows changes its impedance
   generation/                power plants
     plants/                  configurations, part load, start costs, hydro cascade
     outages/                 the companion step of Force-LP: planned outages of generators
+    expansion/               which plants may be expanded, and their room; the calculation is in app/expansion
   renewables/                wind, solar and their sites
     siting/                  renewable potentials as plants, and the best mix of places
       screening/             statistics of candidate sites and regions
+    expansion/               which wind and solar plants may be expanded, and their room
   demand/                    what uses electricity
     forecast/                future demand: growth and drivers
     flexible/                shiftable and price-sensitive load, and its value
@@ -278,7 +281,6 @@ A tool file has the name of a function or sub-function of its part. These have a
 | `demand/ev_demand.py` | `demand/ev` | EV movement between regions |
 | `demand/ev_fleet.py` | `demand/ev` | EV fleets |
 | `demand/flexibility_value.py` | `demand/flexible` | the value of flexible demand |
-| `generation/expansion.py` | `app/expansion` | growth limits of a carrier; `generation/expansion` has no server code yet |
 | `generation/maintenance.py` | `generation/outages` | maintenance of a unit |
 | `market/auction.py` | `market/rules` | inputs of the auction |
 | `market/company_rules.py` | `market/companies` | what each company decides by |
@@ -304,9 +306,6 @@ this list is gone, and when the item is ticked while the file is still here. For
 
 | File | Counts as | Item |
 |---|---|---|
-| `backend/app/market/__init__.py` | `market/companies` | 6 |
-| `backend/app/market/project_finance/__init__.py` | `market/companies` | 6 |
-| `backend/app/market/project_finance/assets.py` | `market/companies` | 6, 7 |
 | `backend/app/model/__init__.py` | `app/composites` | 5 |
 | `backend/app/model/plants/__init__.py` | `app/composites` | 5 |
 | `backend/app/model/plants/catalog.py` | `app/composites` | 5 |
@@ -335,7 +334,8 @@ A part may import another one only by a row of this table; a row that nothing us
 | `app/composites` | `demand/p2x` | technology data and results of the P2X types. Item 5 |
 | `app/composites` | `generation/plants` | configurations, start costs and the hydro cascade of the plant types. Item 5 |
 | `app/composites` | `results/history`, `run/queue` | the results of a plant in a stored run; its run options are described. Item 5 |
-| `app/expansion` | `market/companies`, `policy/support`, `structure/stages` | the limits read projects, the reach of a policy and the opening state of a market run. Item 6 |
+| `app/expansion` | `market/companies`, `policy/support`, `structure/stages` | the limits read projects, the reach of a policy and the opening state of a market run |
+| `app/expansion_view` | `market/companies`, `policy/support`, `structure/stages` | the room of the projects at the start of a market run |
 | `app/finance` | `market/companies` | a type of the project inputs. Item 11 |
 | `app/outages` | `generation/plants`, `structure/stages` | the water bus of a cascade; the settings of the chain. Item 8 |
 | `app/project_settings` | `run/scenarios` | dates and limits read the run settings. Item 11 |

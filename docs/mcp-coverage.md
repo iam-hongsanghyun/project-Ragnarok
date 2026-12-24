@@ -2,7 +2,7 @@
 
 Audit of 2026-12-23. Everything a person can set, run, read or undo in Ragnarok was listed from the code (routes, run settings and options, input sheets, screen actions, studies, result cards) and compared with the MCP tools. A gap is something the screen can do and an agent cannot, or a tool text that leads to a wrong call.
 
-355 tools reach 338 of 349 API operations; the other 11 have a reason (section 4). 277 tools were called for real on a separate server with small models. The market simulation came after that count.
+356 tools reach 339 of 350 API operations; the other 11 have a reason (section 4). 277 tools were called for real on a separate server with small models. The market simulation came after that count.
 
 The tool list is in [bifrost-agent.md](bifrost-agent.md). An agent finds its way with `tool_catalogue`: areas, recipes, and with `area='sheets'` every `RAGNAROK_` sheet and the tools for it.
 
@@ -76,6 +76,7 @@ A new button that works only in the browser is not seen by a test.
 | Market simulation: rules of the market and of each company | Actor market | `/api/market/rules`, `/api/market/rules/companies`, `/api/market/rules/plan` | `list_market_rules`, `set_market_rule`, `list_company_rules`, `set_company_rule`, `set_company_rule_values` | not called on a server; tested with a stand-in client |
 | Market simulation: policy sets | Actor market | `/api/market/policies`, `/api/market/policies/plan`, `/api/market/policies/options`, `/api/market/runs/{run}/table` | `list_policy_sets`, `set_policy_values`, `switch_policy_instrument`, `move_policy_instrument`, `change_policy_set`, `set_policy_rules`, `order_policies`, `set_policy_pair`, `set_policy_limit`, `list_policy_options`, `get_policy_results` | not called on a server; tested with a stand-in client |
 | Economic retirement: units of generation, renewables and storage | Setup: Economic retirement | `/api/retirement/units` | `list_retirement_units` | not called on a server; tested with a stand-in client |
+| Room for expansion, by part | - (not in the menu yet) | `/api/expansion/room` | `list_expansion_room` | not called on a server; tested with a stand-in client |
 | Market simulation: limits on new capacity | Actor market | `/api/market/capacity-limits`, `/api/market/capacity-limits/plan` | `get_capacity_limits`, `set_capacity_limit` | not called on a server; tested with a stand-in client |
 | Market simulation: contracts, partners for PPAs, RPS | Actor market | `/api/market/contracts`, `/api/market/contracts/plan`, `/api/market/contracts/partners` | `list_market_contracts`, `set_market_contract`, `remove_market_contract`, `find_ppa_partners`, `add_ppa_contracts` | not called on a server; tested with a stand-in client |
 | Market simulation: grid finance, tariffs that follow cost, refunds | Actor market | `/api/market/tariffs`, `/api/market/tariffs/plan` | `list_market_tariffs`, `set_market_tariff`, `remove_market_tariff` | not called on a server; tested with a stand-in client |

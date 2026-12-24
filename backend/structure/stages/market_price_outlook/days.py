@@ -8,7 +8,7 @@ from collections.abc import Collection
 from backend.app.exchange import ExchangeError, Tables, check, is_blank
 from ..market_clock.calendar import days_of
 from ..market_clock.settings import SettingsError, clean
-from backend.app.market.project_finance.assets import name_projects
+from backend.market.companies.project_finance.assets import name_projects
 from backend.market.companies.project_finance.inputs import OUTLOOK_DAYS as SHEET
 from backend.market.companies.project_finance.outlook import start_years
 

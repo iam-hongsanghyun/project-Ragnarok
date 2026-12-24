@@ -7,8 +7,9 @@ from typing import Any
 from ..exchange import ExchangeError, Row, Tables
 from backend.policy.support.policy_reach import Reach, name_of
 from backend.structure.stages.market_clock.state import opening
-from ..market.project_finance.assets import name_projects, waiting_in_order
 from backend.market.companies.project_finance.inputs import LIMITS
+from backend.market.companies.project_finance.assets import name_projects
+from .building import waiting_in_order
 from .total_limits import Totals, carriers, faults
 
 COLUMNS = ("kind", "applies_to", "bus", "region", "mw", "from_year", "to_year", "source")

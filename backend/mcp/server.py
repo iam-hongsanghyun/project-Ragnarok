@@ -196,6 +196,7 @@ from .tools.run import live, options, queue, scenarios  # noqa: F401
 from .tools.results import store  # noqa: F401
 from .tools.app import outages as chain_outages  # noqa: F401
 from .tools.app import retirement  # noqa: F401
+from .tools.app import expansion as expansion_room  # noqa: F401
 from .tools.structure import market_dispatch, market_game  # noqa: F401
 from .tools.market import company_rules  # noqa: F401
 from .tools.structure import market_clock  # noqa: F401

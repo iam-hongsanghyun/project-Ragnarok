@@ -236,6 +236,7 @@
   "POST /api/model/make-noncyclic",
   "POST /api/model/relax-maintenance",
   "POST /api/retirement/units",
+  "POST /api/expansion/room",
   "POST /api/demand-response/preview",
   "POST /api/demand-response/apply",
   "GET /api/flex-demand",
@@ -710,6 +711,7 @@
   "get_capacity_limits",
   "set_capacity_limit",
   "get_price_outlook",
-  "list_retirement_units"
+  "list_retirement_units",
+  "list_expansion_room"
  ]
 }

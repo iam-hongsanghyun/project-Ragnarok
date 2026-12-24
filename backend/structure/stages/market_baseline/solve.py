@@ -36,10 +36,11 @@ from backend.app.discounting import discount_factors
 from backend.app.utils.shedding import SUFFIX
 
 from backend.app.exchange import ExchangeError, Tables, is_blank
-from backend.app.market.project_finance.assets import is_expansion, line_of, waiting_in_order
+from backend.app.expansion.building import counts, waiting_in_order
+from backend.app.expansion.lines import is_expansion, line_of
 from backend.market.companies.project_finance.inputs import LINES, PROJECTS, Cells, rows_of
 from backend.app.expansion.total_limits import Held, Totals
-from .assets import PLANTS, Fleet, counts, fleet
+from .assets import PLANTS, Fleet, fleet
 from .costs import Cost, avoidable, line_cost, lines, project_costs
 from .inputs import PLAN, SETTINGS, Settings, settings_of
 from .system import CANDIDATE, build_year, electric
@@ -118,7 +119,7 @@ def _open(task: Task) -> _Open:
     settings = settings_of(task.tables)
     f = fleet(task.tables, task.first, task.years[-1])
     projects = {str(p.row["project"]): p for p in rows_of(task.tables, PROJECTS)}
-    size = {name: 0.0 if task.only_lines else max(p.number_in("max_mw", 0) - f.built(name), 0.0) for name, p in projects.items()}
+    size = {name: 0.0 if task.only_lines else f.left(p) for name, p in projects.items()}
     policy = task.policy if (task.only_lines and not settings.has("project_cost")) or settings.word("project_cost") == "policy" else ""
     decide = list(range(task.first, task.years[-1] + 1))
     costs = {k: v for k, v in project_costs(task.tables, decide, policy, size).items() if k[1] + projects[k[0]].whole("lead_years") <= task.years[-1]}

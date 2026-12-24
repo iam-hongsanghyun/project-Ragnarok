@@ -2,24 +2,22 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable
 
 import numpy as np
 
 from backend.app.discounting import discount_factors, level_repayment
-
-from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.market.companies.project_finance.debt import HELD, debt_limit, over, position, total
-from backend.market.companies.project_finance.grid import Grid
-from backend.market.companies.project_finance.inputs import LINES, PROJECTS, Cells, actors_of, find, in_years, rows_of
-from backend.market.companies.project_finance.project import Finance
+from backend.app.exchange import Row, Tables, is_blank
+from backend.app.expansion import building, lines  # the modules, not their names: they may be half loaded here
 from backend.app.retirement import stated
 from backend.app.retirement.age import closed_in
-from backend.app.expansion import total_limits  # the module, not its names: it may be half loaded here
+
+from .debt import HELD, debt_limit, over, position, total
+from .grid import Grid
+from .inputs import LINES, PROJECTS, Cells, actors_of, find, rows_of
+from .project import Finance
 
 ASSETS, LOANS, PAYMENTS, DECISIONS = "state_assets", "state_loans", "state_loan_payments", "decisions"
-#: How ``note`` of a plant begins whose decision ended because no total leaves room for it.
-NEVER = "never began"
 
 
 def name_projects(tables: Tables, assets: list[Row]) -> None:
@@ -30,9 +28,14 @@ def name_projects(tables: Tables, assets: list[Row]) -> None:
             a["project"] = a["asset"]
 
 
+def left_by_name(project: Cells, assets: list[Row]) -> float:
+    """MW left of a project where :func:`name_projects` has not run yet: a blank ``project`` is the name of the asset."""
+    return building.mw_left(project, assets, building.by_cell_else_name)
+
+
 def advance(assets: list[Row], year: int) -> None:
     """What falls due on the first day of ``year``: plants come online and plants retire."""
-    for c in (Cells(ASSETS, i, a) for i, a in enumerate(assets, start=1) if not is_expansion(a)):
+    for c in (Cells(ASSETS, i, a) for i, a in enumerate(assets, start=1) if not lines.is_expansion(a)):
         status = c.text("status", ("waiting", "building", "running", "mothballed", "retired"))
         if status == "building" and c.whole("online_year", why="it is being built") <= year:
             c.row["status"] = "running"
@@ -40,31 +43,15 @@ def advance(assets: list[Row], year: int) -> None:
             c.row["status"] = "retired"
 
 
-def line_of(tables: Tables, name: str, asked_by: str) -> tuple[str, float]:
-    """The sheet of a line or link and the MW stated there."""
-    found = [(sheet, c) for sheet in ("lines", "links") for c in rows_of(tables, sheet) if str(c.row.get("name")) == name]
-    if not found:
-        raise ExchangeError(f"{asked_by}: {name} is in neither lines nor links")
-    if len(found) > 1:
-        raise ExchangeError(f"{asked_by}: {name} is in {' and '.join(s for s, _ in found)}, so it is not known which one is meant")
-    sheet, c = found[0]
-    return sheet, c.number_in("s_nom" if sheet == "lines" else "p_nom", 0)
-
-
-def is_expansion(asset: Row) -> bool:
-    """Whether a row of ``state_assets`` is MW being added to a line, not a line or a plant of its own."""
-    return asset["component"] in ("lines", "links") and asset["status"] == "building" and not is_blank(asset.get("project"))
-
-
 def finish_lines(tables: Tables, assets: list[Row], year: int) -> None:
     """Expansions that come online by ``year`` become MW of their line, and their own row goes."""
     for c in (Cells(ASSETS, i, a) for i, a in enumerate(list(assets), start=1)):
-        if not is_expansion(c.row) or c.whole("online_year", why="it is being built") > year:
+        if not lines.is_expansion(c.row) or c.whole("online_year", why="it is being built") > year:
             continue
         line = str(c.row["project"])
         own = next((a for a in assets if str(a["asset"]) == line and a["component"] == c.row["component"]), None)
         if own is None:
-            own = {"asset": line, "component": c.row["component"], "actor": c.row["actor"], "status": "running", "mw": line_of(tables, line, f"{ASSETS}, row {c.number}")[1]}
+            own = {"asset": line, "component": c.row["component"], "actor": c.row["actor"], "status": "running", "mw": lines.line_of(tables, line, f"{ASSETS}, row {c.number}")[1]}
             assets.append(own)
         own["mw"] = float(own["mw"]) + c.number_in("mw", 0)
         assets.remove(c.row)
@@ -82,15 +69,14 @@ def expand(tables: Tables, step: Row, assets: list[Row], year: int, grid: Grid |
             raise c.stop(f"{c.row['actor']} may not expand {name}; {spec.row['actor']} may")
         if _year_of_decision(c, year) != year:
             raise c.stop(f"time is {c.row['time']}, but the step decides for {year}")
-        mine = [a for a in assets if is_expansion(a) and str(a["project"]) == name]
+        mine = [a for a in assets if lines.is_expansion(a) and str(a["project"]) == name]
         same = next((a for a in mine if a.get("decided_year") == year), None)
         if same is not None:
             if abs(float(same["mw"]) - mw) > 1e-9 * mw:
                 raise c.stop(f"{same['mw']:g} MW of {name} were already decided in {year}, now {mw:g} MW")
             continue
-        sheet, stated = line_of(tables, name, f"{LINES}, row {spec.number}")
-        now = next((float(a["mw"]) for a in assets if str(a["asset"]) == name and a["component"] == sheet), stated)
-        added, most = now - stated + sum(float(a["mw"]) for a in mine), spec.number_in("max_mw", 0)
+        sheet, stated = lines.line_of(tables, name, f"{LINES}, row {spec.number}")
+        added, most = lines.line_added(name, sheet, stated, assets), spec.number_in("max_mw", 0)
         if added + mw > most * (1 + 1e-9):
             raise c.stop(f"{name} would have {added + mw:g} MW more than its sheet says, and max_mw is {most:g}")
         _widen(assets, spec, sheet, mw, year, grid)
@@ -145,7 +131,7 @@ def build(tables: Tables, step: Row, assets: list[Row], year: int) -> None:
             if abs(float(same["mw"]) - mw) > 1e-9 * mw:
                 raise c.stop(f"{actor} already decided {same['mw']:g} MW of {name} in {year}, now {mw:g} MW")
             continue
-        most, there = project.number_in("max_mw", 0), sum(float(a["mw"]) for a in mine if a["status"] != "retired")
+        most, there = project.number_in("max_mw", 0), building.mw_used(name, assets)
         if there + mw > most * (1 + 1e-9):
             raise c.stop(f"{name} would have {there + mw:g} MW, more than max_mw {most:g}")
         names = {str(a["asset"]) for a in assets} | {str(g["name"]) for g in tables.get("generators") or []}
@@ -156,76 +142,6 @@ def build(tables: Tables, step: Row, assets: list[Row], year: int) -> None:
 def retire(tables: Tables, step: Row, assets: list[Row], year: int) -> None:
     """Retire whole plants now, or in the year the decision names (:mod:`backend.app.retirement.stated`)."""
     stated.retire(_own_decisions(tables, step, "retire"), assets, year, _year_of_decision, ASSETS)
-
-
-def waiting_in_order(assets: list[Row], year: int) -> list[Row]:
-    """The plants that wait, first decided first; decided in the same year, in the order of the decisions."""
-    return sorted((a for a in assets if a["status"] == "waiting"), key=lambda a: int(a["decided_year"]) if not is_blank(a.get("decided_year")) else year)
-
-
-def start_building(tables: Tables, assets: list[Row], year: int, held: Collection[int] = ()) -> list[Row]:
-    """Begin the plants whose turn it is, first decided first, within the yearly limits and those on the total. Returns those that begin now.
-
-    One that no total leaves room for waits while a known retirement or the end of the limit will make room, and holds up nobody behind it. Where nothing will,
-    the decision ends: its row becomes ``retired`` without an ``online_year``, with the reason in ``note``. It is never cut to fit.
-    ``held``: the ``id`` of rows that a debt limit holds back. They keep their place in the totals, and the next in a yearly queue may go.
-    """
-    limits = [c for c in total_limits.yearly_rows(tables) if in_years(c, year)]
-    for c in limits:
-        c.text("kind", total_limits.YEARLY)
-        c.number_in("mw", 0)
-    projects = {str(c.row["project"]): c for c in rows_of(tables, PROJECTS)}
-
-    def project_of(a: Row) -> Cells:
-        if str(a.get("project")) not in projects:
-            raise ExchangeError(f"{ASSETS}: {a['asset']} is {a['status']}, but its project {a.get('project')!r} is not in {PROJECTS}")
-        return projects[str(a["project"])]
-
-    def counts(limit: Cells, project: Cells) -> bool:
-        column = "carrier" if limit.row["kind"] == "building" else "bus"
-        return str(limit.row["applies_to"]) in ("all", str(project.row[column]))
-
-    used = [0.0] * len(limits)
-    for a in assets:  # what already began this year, when the step is asked twice
-        if not is_blank(a.get("project")) and not is_blank(a.get("online_year")) and a["status"] != "waiting":
-            project = projects.get(str(a["project"]))
-            if project and int(a["online_year"]) - project.whole("lead_years") == year:
-                used = [u + (float(a["mw"]) if counts(x, project) else 0) for u, x in zip(used, limits)]
-    closed: set[int] = set()
-    begun = []
-    waiting = waiting_in_order(assets, year)
-    totals = total_limits.Totals(tables)
-    turns = totals.queue(assets, waiting, year)[1] if totals else [(year, "")] * len(waiting)
-    for a, (turn, why) in zip(waiting, turns):
-        project, mw = project_of(a), float(a["mw"])
-        if turn is None:
-            a |= {"status": "retired", "retire_year": year, "note": f"{NEVER}: {why}"}
-            continue
-        if turn > year:
-            if not str(a.get("note") or "").startswith(f"waits until {turn}:"):  # asked twice, it says the same
-                a["note"] = f"waits until {turn}: {why}"
-            continue
-        if id(a) in held:
-            continue
-        a.pop("note", None)
-        mine = [k for k, x in enumerate(limits) if counts(x, project)]
-        full = []
-        for k in mine:
-            most = float(limits[k].row["mw"])
-            if used[k] + mw > most * (1 + 1e-9):
-                full.append(k)
-                if mw > most > 0:
-                    raise limits[k].stop(f"mw is {most:g}, less than {a['asset']} with {mw:g} MW, which could never begin")
-        if full or closed & set(mine):
-            closed |= set(full)  # nobody behind it in the same queue goes first
-            continue
-        for k in mine:
-            used[k] += mw
-        lead = project.whole("lead_years")
-        a["online_year"] = year + lead
-        a["status"] = "building" if lead else "running"
-        begun.append(a)
-    return begun
 
 
 def begin_within_limits(tables: Tables, assets: list[Row], year: int, loans: list[Row], payments: list[Row], grid: list[Row],
@@ -246,7 +162,7 @@ def begin_within_limits(tables: Tables, assets: list[Row], year: int, loans: lis
     """
     held: dict[int, str] = {}
     while True:
-        begun = start_building(tables, assets, year, held)
+        begun = building.start_building(tables, assets, year, held)
         lent, plan = list(loans), list(payments)
         for k, a in enumerate(begun):
             if (found := terms(a)) is not None:

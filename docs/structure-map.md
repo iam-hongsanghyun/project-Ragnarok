@@ -72,7 +72,7 @@ backend/
     composites/           the one composite builder: registry, build, edit, place, templates, results
     retirement/           the one retirement calculation; retirement_view/ lists the units of each part for the screens and the MCP tool
     outages/              the one outage and maintenance calculation: rates, sampler, placement, schedule
-    expansion/            the one calculation of limits on what may be built
+    expansion/            the one calculation of limits on what may be built; expansion_view/ lists the room of each part for the screens and the MCP tool
     finance/              list of the finance formulas and their references
     discounting/          present value, annuity, loan, rate of return
     selectors/  units/    choose rows by a rule; fuel units
@@ -332,7 +332,8 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
     `/openapi.json`. That name follows the file; addresses and fields do not change, and nothing in the repository reads the name.
 - [ ] **4. The bulk move.** One script, all `move` and `merge` rows, all import lines, in one commit. Nothing else may be open at the same time. *Beside: nothing.*
 - [ ] **5. One composite builder** ([4.1](#41-composite-plants)). *Beside: 6, 7, 9, 10.*
-- [ ] **6. One expansion calculation** ([4.2](#42-expansion-limits)). *Beside: 5, 8, 10. Not 7: both cut `project_finance/assets.py`.*
+- [x] **6. One expansion calculation** ([4.2](#42-expansion-limits)). Left for the menu: a line in `registry.ts` for Generation, Renewables and Storage / Expansion; then the growth table can leave Policy /
+  Constraints and the limits card Structure / Stages.
 - [x] **7. One retirement calculation** ([4.3](#43-retirement)). `fom_cost` is money per year everywhere (the user's word). Left for item 10, the menu: point Generation, Renewables and Storage / Retirement to
   the three new screens.
 - [ ] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). *Beside: 5, 6, 7, 10.*
@@ -373,9 +374,12 @@ One builder exists already and is used by all types; it is mixed with what singl
 
 - **True differences, to be kept**: flow in a year, stock over all later years and growth per period are three rules. A full market limit makes a project wait; a limit in the solve can
   make the run infeasible. `max_mw` frees the place of a retired plant for a project, but not for a line. Links count by output in the totals and by input in `p_nom_max`.
-- **The one calculation**, `app/expansion/`: `mw_left(project)`, `room(project, year)`, `line_added`, `used_in(year)`, and one expression "fixed plus variable MW" (written four times today:
-  `custom_constraints.py` 161-196, `native_routing.py` 273-274, `siting/hooks.py` 67-72, `capacity_market/market.py` 128-141).
-- **Each part registers**: which assets are its own, the MW column, the factor to electric output.
+- **The one calculation**, `app/expansion/`: `building.py` (`mw_left`, `room`, `used_in`, the queue), `lines.py` (`line_added`), `total_limits.py`, and `rules.py` with the three rules by name:
+  `begins_in_year`, `stands_in_later_years`, `growth_in_period`. The table above names the places of before.
+- **Fixed plus variable MW** was written five times (`constraint_dsl.py` too). It is once in `app/utils/capacity.py`, not in `app/expansion/`: the constraints of a run call it, and through
+  `app/expansion/` they would import the market. What the copies did differently (a blank size, weights, no variable) is an argument.
+- **Each part registers** (`parts.py`, `backend/<part>/expansion/hooks.py`): which assets are its own, the size column, the factor to electric output. `app/expansion_view/` lists the room by
+  part for the screens and `list_expansion_room`.
 - The market simulation already calls the real queue from its solver, so that pair is not a copy.
 
 ### 4.3 Retirement
@@ -490,7 +494,7 @@ the piece belongs to the engine and moved there. `tests/test_engine_imports_no_p
 |---|---|---|
 | `app/server/routes.py` | queue, stored runs, plugins (3) | each registers its line of the health report |
 | `app/session/sqlite_store.py`, `app/project_settings/dates.py`, `limits.py` | `run/scenarios/run_settings` (3) | the run settings register their sheet with the store |
-| `app/expansion/edit.py`, `view.py`, `routes.py`, `total_limits.py` | 9, into `policy/support`, `market/companies`, `structure/stages` | with item 6 |
+| `app/expansion/edit.py`, `view.py`, `routes.py`, `total_limits.py` | into `policy/support`, `market/companies`, `structure/stages` | stays: the limits are tables of the market simulation |
 | `app/finance/formulas.py` | 1, a type | pass the values |
 | `app/composites/technologies.py` | 1, P2X | with item 5 |
 | `app/outages/maintenance.py`, `units.py` | 6, chain settings and hydro | with item 8: arguments in place of the chain's `Settings` |

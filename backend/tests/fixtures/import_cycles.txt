@@ -18,15 +18,12 @@ analysis/reliability -> app/studies
 analysis/reliability -> run/engine/results
 app/composites -> app/session
 app/composites -> demand/p2x
-app/expansion -> app/market
 app/expansion -> app/session
 app/expansion -> market/companies
 app/expansion -> policy/support
 app/expansion -> structure/stages
 app/journal -> app/project_settings
 app/journal -> app/session
-app/market -> app/expansion
-app/market -> market/companies
 app/model -> app/composites
 app/model -> app/session
 app/model -> demand/p2x
@@ -73,7 +70,6 @@ generation/plants -> run/engine/network
 generation/plants -> structure/stages
 market/capacity -> run/engine/network
 market/companies -> app/expansion
-market/companies -> app/market
 market/companies -> app/session
 market/companies -> market/contracts
 market/companies -> market/rules
@@ -140,7 +136,6 @@ policy/limits -> run/engine/rolling
 policy/limits -> run/queue
 policy/limits -> structure/stages
 policy/support -> app/expansion
-policy/support -> app/market
 policy/support -> app/session
 policy/support -> market/companies
 policy/support -> market/contracts
@@ -212,7 +207,6 @@ run/scenarios -> run/queue
 structure/horizon -> run/engine/results
 structure/stages -> analysis/reliability
 structure/stages -> app/expansion
-structure/stages -> app/market
 structure/stages -> app/model
 structure/stages -> app/outages
 structure/stages -> app/project_settings

@@ -42,6 +42,8 @@ Hook kinds, in the order a run reaches them:
 ``retirement_part``
     ``fn() -> Part``, not a step of a run: a part of the program names the assets that are its own to the one calculation of retirement
     (:mod:`backend.app.retirement.parts`).
+``expansion_part``
+    The same for the one calculation of expansion (:mod:`backend.app.expansion.parts`).
 
 Further kinds, by which the engine asks at other fixed places (the upgrade of a workbook, the model check, the length of the run, a solve in rounds,
 a check after the solve, a changed time axis, a run read back): :mod:`.engine_hooks`.
@@ -77,7 +79,7 @@ _log = logging.getLogger(__name__)
 
 #: Where the engine asks the parts besides the kinds above: see :mod:`.engine_hooks`, which also runs them.
 ENGINE_KINDS = ("workbook_upgrade", "model_check", "horizon_step", "solve_loop", "after_solve", "time_axis", "stored_results")
-KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", "retirement_part", *ENGINE_KINDS)
+KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", "retirement_part", "expansion_part", *ENGINE_KINDS)
 #: Kinds whose hooks return keys of the result.
 PAYLOAD_KINDS = ("study", "post_solve", "after_solve")
 
