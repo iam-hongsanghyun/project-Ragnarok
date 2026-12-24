@@ -2,9 +2,10 @@
 import React, { useMemo, useState } from 'react';
 import { SearchableMultiSelect } from 'shared/components/SearchableMultiSelect';
 import { usePersistedState } from 'shared/hooks/usePersistedState';
-import type { GridRow, WorkbookModel } from 'lib/types';
-import { stringValue } from 'lib/utils/helpers';
+import type { WorkbookModel } from 'lib/types';
 import type { Potential } from './api';
+import { Choice, Line, Num, Step, valuesOf } from './fields';
+import { MixFields } from './MixFields';
 import { ACCEPT, change, type Plan, type Raster, TERMS, type Terms, type Way, withNumber, yearsOf } from './logic/plan';
 
 interface Props {
@@ -26,32 +27,6 @@ const COLUMNS: Array<[key: string, label: string]> = [
   ['carrier', 'Carrier'], ['mw', 'Greatest capacity (MW)'], ['name', 'Name'], ['lat', 'Latitude'], ['lon', 'Longitude'], ['availability', 'Mean availability (0-1)'],
   ['class', 'Class'], ['cost', 'Overnight cost (/MW)'], ['built', 'Already built (MW)'], ['region', 'Region'],
 ];
-
-/** A number that can be blank. */
-export function Num({ value, onChange, label, placeholder = '', step = 'any' }: { value: number | null | undefined; onChange: (v: number | null) => void; label: string; placeholder?: string; step?: string }) {
-  return (
-    <input className="scr-input siting-num" type="number" step={step} aria-label={label} placeholder={placeholder} value={value ?? ''}
-      onChange={(e) => onChange(e.target.value === '' || Number.isNaN(Number(e.target.value)) ? null : Number(e.target.value))} />
-  );
-}
-
-function Choice<T extends string>({ value, options, onChange, label }: { value: T; options: Array<[T, string]>; onChange: (v: T) => void; label: string }) {
-  return (
-    <select className="scr-input" aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)}>
-      {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-    </select>
-  );
-}
-
-function Line({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="siting-line"><span className="scr-label">{label}</span>{children}</div>;
-}
-
-function Step({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section className="scr-card"><h3>{title}</h3>{children}</section>;
-}
-
-const valuesOf = (rows: GridRow[], column: string) => Array.from(new Set(rows.map((r) => stringValue(r[column])).filter(Boolean))).sort();
 
 /** Bands to choose from; one band needs no choice. */
 function Band({ label, bands, value, onChange }: { label: string; bands: string[]; value: number | null; onChange: (v: number | null) => void }) {
@@ -265,6 +240,10 @@ export function PlanFields({ potential, plan, onPlan, model, carriers, currency,
             </Line>
           </>
         )}
+      </Step>
+
+      <Step title="7. Best mix (optional)">
+        <MixFields mix={plan.mix} onMix={(fields) => set('mix', fields)} model={model} busColumns={busColumns} carriers={carriers} way={way} />
       </Step>
     </>
   );

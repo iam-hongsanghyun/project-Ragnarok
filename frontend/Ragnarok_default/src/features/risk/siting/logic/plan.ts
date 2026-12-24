@@ -28,6 +28,26 @@ export interface Raster {
 /** What the file chooser offers; the server says what it can read. */
 export const ACCEPT = '.csv,.xlsx,.zip,.gpkg,.geojson,.json,.geojsonl,.topojson,.kml,.kmz,.fgb,.gml,.parquet,.geoparquet,.shp,.shx,.dbf,.prj,.cpg,.tif,.tiff,.asc,.nc,.nc4,.img,.tfw,.aux,.xml';
 
+/** Weights of 12 months x 24 hours; an empty cell counts as 1. */
+export type HourTable = Array<Array<number | null>>;
+
+/** Only a stated total enters, and the best places are chosen for it. */
+export interface Mix {
+  on: boolean;
+  by: '' | 'all' | 'region';
+  regionColumn: string;
+  totalMw: Record<string, number>;
+  regionMw: Record<string, Record<string, number>>;
+  generationWeight: number | null;
+  residualWeight: number | null;
+  shape: '' | 'squares' | 'peak' | 'above_zero';
+  scope: '' | 'system' | 'region';
+  /** Carriers of the plants in the model taken off the load; `null` = not stated, [] = none. */
+  standingCarriers: string[] | null;
+  generationHours: HourTable | null;
+  residualHours: HourTable | null;
+}
+
 export interface Plan {
   mapping: Record<string, string>;
   raster: Raster;
@@ -37,6 +57,7 @@ export interface Plan {
   availability: { utcOffset: number | null; missing: '' | 'leave_out' | 'flat'; flat: Record<string, number> };
   weather: { source: string; dateFrom: string; dateTo: string; kinds: Record<string, string>; performanceRatio: number | null; gridPoints: number | null };
   standing: { mode: '' | 'none' | 'column' | 'model'; take: '' | 'best' | 'share' };
+  mix: Mix;
   entry: { way: '' | 'expansion' | 'existing' | 'market'; years: number[]; terms: Record<string, Partial<Terms>>; connectionCostPerMwKm: number | null; discountRate: number | null };
 }
 
@@ -52,6 +73,13 @@ export function withNumber(values: Record<string, number>, carrier: string, valu
   const { [carrier]: _old, ...rest } = values;
   return value === null ? rest : { ...rest, [carrier]: value };
 }
+
+/** `table` with one value in a month (0-11), an hour, both, or, where neither is given, everywhere. */
+export function fillHours(table: HourTable, value: number | null, month?: number, hour?: number): HourTable {
+  return table.map((row, m) => row.map((old, h) => ((month === undefined || month === m) && (hour === undefined || hour === h) ? value : old)));
+}
+
+export const emptyHours = (): HourTable => Array.from({ length: 12 }, () => Array<number | null>(24).fill(null));
 
 /** Terms each way needs or takes, with the unit shown at the box. */
 export const TERMS: Record<Exclude<Way, ''>, Array<{ key: keyof Terms; label: string; unit: string; optional?: boolean; text?: boolean }>> = {

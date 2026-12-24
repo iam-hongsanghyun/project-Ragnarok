@@ -182,6 +182,7 @@ function Planner({ potential, onPotential, head, model, bounds, onSyncModel, cur
   const [ifApplied, setIfApplied] = useState<IfApplied>('');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState('');
+  const [calculating, setCalculating] = useState(false);
   const [version, setVersion] = useState(0);
   const settled = useDebouncedValue(plan, 400);
   const asked = useRef(0);
@@ -202,6 +203,7 @@ function Planner({ potential, onPotential, head, model, bounds, onSyncModel, cur
   useEffect(() => {
     asked.current += 1;
     const mine = asked.current;
+    setCalculating(true);
     (async () => {
       try {
         if (synced.current !== model) {
@@ -216,12 +218,14 @@ function Planner({ potential, onPotential, head, model, bounds, onSyncModel, cur
         setVersion(mine);
       } catch (e) {
         if (mine === asked.current) { setPreview(null); setError(said(e)); }
+      } finally {
+        if (mine === asked.current) setCalculating(false);
       }
     })();
   }, [id, settled, ifApplied, model, onSyncModel, potential, fromServer]);
 
   const carriers = useMemo(() => preview?.carriers.map((c) => c.carrier) ?? [], [preview]);
-  const waiting = settled !== plan;
+  const waiting = settled !== plan || calculating;
   const add = () => act('apply', async () => {
     const done = await api.applyPlan(id, plan, ifApplied);
     setIfApplied('');
@@ -265,7 +269,7 @@ function Planner({ potential, onPotential, head, model, bounds, onSyncModel, cur
           )}
           <div className="scr-field-row">
             <button className="tb-btn tb-btn--primary" disabled={!preview?.canApply || waiting || busy !== ''} onClick={add}>{busy === 'apply' ? 'Adding...' : 'Add to the model'}</button>
-            <span className="scr-hint">Nothing is in the model until you add it. It can be undone.</span>
+            <span className="scr-hint">{waiting && preview ? 'Calculating...' : 'Nothing is in the model until you add it. It can be undone.'}</span>
           </div>
         </section>
         <SitingMap buses={model.buses} bounds={bounds} shown={preview?.map ?? null} version={version} />

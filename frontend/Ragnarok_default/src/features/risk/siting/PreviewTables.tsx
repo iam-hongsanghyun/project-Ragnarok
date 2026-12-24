@@ -1,6 +1,6 @@
 /** What a plan gives, in tables: MW and plants by bus and carrier, what is left out and why, rows that cannot be used, and every plant. */
 import React, { useState } from 'react';
-import type { Preview } from './api';
+import type { MixFacts, MixValue, Preview } from './api';
 import { mw } from './logic/plan';
 
 /** Rows drawn at once; the button draws as many more. Every row can be reached. */
@@ -19,6 +19,37 @@ function Table({ head, rows, numbers = [] }: { head: string[]; rows: Array<Array
   );
 }
 
+/** Unit of the residual-load term. */
+const TERM = { squares: ['squares', 'MW2h'], peak: ['peak', 'MW'], above_zero: ['above zero', 'MWh'] } as const;
+
+/** The mix beside the best for each term alone, and the residual load before and after. */
+function MixTables({ mix }: { mix: MixFacts }) {
+  const { values, shape, residual } = mix;
+  const unit = shape ? TERM[shape] : null;
+  const ways: Array<[string, MixValue | undefined]> = [['This mix', values.mix], ['Best for generation alone', values.generation], ['Best for the residual load alone', values.residual]];
+  return (
+    <div className="scr-card">
+      <h3>Best mix</h3>
+      <p className="scr-hint">{mw(mix.generationMwh)} MWh of generation over the snapshots, without the weights by hour. The table has them, as the choice was made with them.</p>
+      <Table
+        head={['', 'Generation (weighted MWh)', ...(unit ? [`Residual load: ${unit[0]} (weighted ${unit[1]})`] : [])]} numbers={[1, 2]}
+        rows={ways.flatMap(([name, v]) => (v ? [[name, mw(v.generation), ...(unit && v.residual !== undefined ? [mw(v.residual)] : [])]] : []))}
+      />
+      {residual && (
+        <Table
+          head={['Residual load', 'Peak before (MW)', 'after', 'Above zero before (MWh)', 'after ', 'Surplus before (MWh)', 'after  ']} numbers={[1, 2, 3, 4, 5, 6]}
+          rows={residual.map((r) => [r.region || 'Whole system', mw(r.before.peakMw), mw(r.after.peakMw), mw(r.before.aboveZeroMwh), mw(r.after.aboveZeroMwh), mw(r.before.surplusMwh), mw(r.after.surplusMwh)])}
+        />
+      )}
+      <Table head={['Region', 'Carrier', 'Total (MW)', 'Potential (MW)']} numbers={[2, 3]} rows={mix.totals.map((t) => [t.region || 'All', t.carrier, mw(t.totalMw), mw(t.potentialMw)])} />
+      <details>
+        <summary className="scr-label">By bus</summary>
+        <Table head={['Bus', 'Carrier', 'Chosen (MW)', 'Potential (MW)']} numbers={[2, 3]} rows={mix.buses.map((b) => [b.bus, b.carrier, mw(b.chosenMw), mw(b.potentialMw)])} />
+      </details>
+    </div>
+  );
+}
+
 export function PreviewTables({ preview, currency }: { preview: Preview; currency: string }) {
   const { groups, leftOutByReason, leftOut, problems, plants, limits, notes } = preview;
   const stands = groups.some((g) => g.stands > 0);
@@ -26,6 +57,7 @@ export function PreviewTables({ preview, currency }: { preview: Preview; currenc
   return (
     <>
       {notes.length > 0 && <ul className="scr-list">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+      {preview.mix && <MixTables mix={preview.mix} />}
       <div className="scr-grid-2">
         <div className="scr-card">
           <h3>By bus and carrier</h3>

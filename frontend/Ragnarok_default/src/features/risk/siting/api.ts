@@ -28,6 +28,21 @@ export interface Potential extends PotentialSummary {
   weather: { source: string; dateFrom: string; dateTo: string; filled: string[]; notes: string[] } | null;
 }
 
+/** Generation (weighted MWh) and the residual-load term of one solution. */
+export interface MixValue { generation: number; residual?: number }
+interface Residual { peakMw: number; aboveZeroMwh: number; surplusMwh: number }
+
+/** The best mix within the stated totals, beside the best for each of the two terms alone. */
+export interface MixFacts {
+  values: { mix: MixValue; generation: MixValue; residual?: MixValue };
+  shape: '' | 'squares' | 'peak' | 'above_zero';
+  generationMwh: number;
+  totals: Array<{ region: string; carrier: string; totalMw: number; potentialMw: number }>;
+  buses: Array<{ bus: string; carrier: string; potentialMw: number; chosenMw: number }>;
+  /** Before = load less standing plants; after = also less what enters. The first row is the whole system. */
+  residual?: Array<{ region: string; before: Residual; after: Residual }>;
+}
+
 export interface Preview {
   canApply: boolean;
   missing: string[];
@@ -42,9 +57,11 @@ export interface Preview {
   leftOutByReason: Array<{ reason: string; carrier: string; mw: number; places: number }>;
   problems: Array<{ row: number | null; name: string; reason: string }>;
   limits: Row[];
+  /** `null` = no mix is asked for, or something it needs is missing. */
+  mix: MixFacts | null;
   map: {
-    points: Array<{ name: string; carrier: string; mw: number; lat: number; lon: number; buses: string[] }>;
-    areas: Array<{ name: string; carrier: string; mw: number; bus: string | null; distanceKm: number | null; geometry: GeoJSON.Geometry }>;
+    points: Array<{ name: string; carrier: string; mw: number; /** What enters as plants. */ plantMw: number; lat: number; lon: number; buses: string[] }>;
+    areas: Array<{ name: string; carrier: string; mw: number; plantMw: number; bus: string | null; distanceKm: number | null; geometry: GeoJSON.Geometry }>;
   };
 }
 

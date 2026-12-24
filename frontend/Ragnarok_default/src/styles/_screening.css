@@ -286,3 +286,43 @@
 .siting-bar {
   font-size: var(--fs-sm);
 }
+
+.siting-hours {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.siting-hours-table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  user-select: none;
+}
+
+.siting-hours-table td,
+.siting-hours-table th {
+  padding: 0;
+  border: 1px solid var(--border);
+}
+
+.siting-hours-table button {
+  display: block;
+  width: 100%;
+  height: 17px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.siting-hours-table button:focus-visible,
+.siting-hours-table button:hover {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
