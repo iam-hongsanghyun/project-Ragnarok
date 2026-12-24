@@ -24,7 +24,7 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.modules.emissions.accounting import per_generator_emission_factor
+from backend.pypsa.emission_charges.accounting import per_generator_emission_factor
 from backend.pypsa.chain import periods
 from backend.pypsa.network.snapshots import parse_snapshot_labels
 from backend.pypsa.utils.shedding import shedding_names

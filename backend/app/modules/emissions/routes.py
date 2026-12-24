@@ -11,10 +11,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from ....pypsa.emission_charges import pollutants
 from ....pypsa.network import build_components
 from ...core.session import model_store
 from ...core.session.rule_rows import merge_rows
-from . import limits, pollutants, report
+from . import limits, report
 
 router = APIRouter(tags=["policy-modules"])
 

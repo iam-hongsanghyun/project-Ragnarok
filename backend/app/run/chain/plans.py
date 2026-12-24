@@ -6,7 +6,8 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.modules.emissions import limits as emission_limits, pollutants
+from backend.app.modules.emissions import limits as emission_limits
+from backend.pypsa.emission_charges import pollutants
 from backend.app.modules.fuel_costs import contracts
 from backend.app.model.plants.cofiring import registry_plants
 from backend.pypsa.chain import paths, water_cuts

@@ -5,7 +5,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.app.modules.emissions.accounting import primary_energy_emissions
+from ..emission_charges.accounting import primary_energy_emissions
 from ..utils.shedding import is_shedding
 
 

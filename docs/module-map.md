@@ -62,10 +62,10 @@ backend/app/
     temporal/             snapshots, weightings, time units, sampling, rolling preparation
     piecewise/            piecewise cost and efficiency curves
   modules/                change what the solve does
-    carbon_pricing/       carbon price as an objective term
+    carbon_pricing/       declares the carbon price of a run as an objective term, and its preview
     annual_budgets/       yearly energy and emission budgets
     fuel_costs/           fuel prices, fuel contracts and variable O&M
-    emissions/            emission factors and accounting
+    emissions/            pollutants other than CO2: yearly limits, results, preview
     constraints/          user constraints and the constraint language
     reserves/             operating reserves
     demand_response/      shiftable and price-sensitive load
@@ -127,7 +127,8 @@ the courses. The script that builds the course projects, `backend/scripts/make_e
 ### The other two places
 
 ```
-backend/pypsa/                             engine. Stays, without its 31 old shims.
+backend/pypsa/                             engine. Stays, without its 31 old shims. Also what several modules share about a network: utils/ (electric buses,
+                                           variable renewables), emission_charges/ (emissions and their price), chain/ (settings of the chain)
 backend/mcp/tools/<group>/<feature>.py     MCP tools of one feature
 frontend/Ragnarok_default/src/
   features/<group>/<feature>/              screen, API client and pure logic of one feature
@@ -183,31 +184,26 @@ A group may import another one only by a row of this table; a row that nothing u
 | `core/settings` | `modules/reserves`, `modules/stochastic`, `run/options`, `run/scenarios` | the run settings are checked by the parser of each feature |
 | `core/server` | `run/queue`, `run/store` | status: what is running and what is stored |
 | `core/extensions` | `run/store` | a plugin can read a stored run |
-| `market/market_baseline` | `modules/carbon_pricing`, `run/chain` | the emissions of a plant and the buses that carry electricity, as in any other run |
-| `market/market_contracts` | `modules/emissions` | the emissions of a plant that stands, by the one factor function |
 | `model` | `run/options`, `run/queue`, `run/store` | previews use the run guards; import and export queue and store runs |
 | `model/model_check` | `modules/constraints`, `modules/demand_response` | checks of constraints and of flexible demand |
 | `model/p2x` | `results/assets` | result tables |
 | `model/plants` | `modules/fuel_costs`, `modules/reserves` | a plant with operating configurations holds reserve, and its O&M is told apart from a fuel price on its Link |
-| `market/market_clock` | `run/chain` | ramp limits and minimum times on longer time steps, as in the stages of the chain |
-| `market/market_dispatch` | `modules/annual_budgets`, `modules/carbon_pricing`, `modules/constraints`, `modules/emissions`, `modules/reserves` | a day pays the same charges, holds the same reserve and picks the units of a rule in the same way as any other run |
-| `market/market_dispatch` | `run/chain`, `studies/adequacy` | which buses carry electricity, which links belong to a storage, and how closely a plan is followed |
+| `market/market_dispatch` | `modules/annual_budgets`, `modules/constraints`, `modules/emissions`, `modules/reserves` | a day keeps the same limits, holds the same reserve and picks the units of a rule in the same way as any other run |
 | `market/market_optimise` | `modules/constraints`, `run/chain` | the placement, the plan of MT, its settings and its limits are those of the chain |
 | `market/market_pasa` | `run/chain`, `studies/adequacy` | the regions, cuts, storage and reserve of the PASA of the chain |
 | `modules` | `run/options` | previews use the run guards |
 | `modules/annual_budgets` | `results/stored_run` | its report reads a stored run |
-| `modules/constraints`, `modules/fuel_costs` | `run/chain` | budgets and contract quantities across windows |
-| `modules/fuel_costs`, `risk/siting` | `model/importers` | imported data |
-| `modules/retirement`, `modules/capacity_market` | `run/chain` | MW of a unit on the electric buses, and the firm-capacity row of the reliability target |
+| `risk/siting` | `model/importers` | imported data |
 | `modules/retirement` | `model/plants` | a plant with operating configurations keeps its size |
 | `risk/screening` | `run/store` | reads a stored run |
 | `run/chain` | `model/plants` | plans and inflow scenarios of dams in a cascade read the plants of the model |
-| `run/chain` | `modules`, `studies/adequacy` | stages use budgets, carbon, emissions, constraints, control panel, outage sampling |
-| `run/day_ahead` | `modules/carbon_pricing`, `modules/reserves` | the cost and the reserve payments of both stages |
+| `run/chain` | `modules`, `studies/adequacy` | stages use budgets, limits on emissions, constraints, control panel, outage sampling |
+| `run/day_ahead` | `modules/reserves` | the reserve payments of both stages |
 | `run/scenarios` | `modules/constraints` | constraint sheet |
 | `run/store` | `model/project_file`, `model/pypsa_io` | export of a run |
 | `results` | `run/store` | reads the run |
-| `results/assets`, `studies/company`, `studies/market_studies` | `modules` | carbon price and emissions |
+| `studies/company` | `modules/carbon_pricing` | `finance.py` alone, for `effective_marginal_cost`; goes when it imports it from `backend/pypsa/emission_charges` |
+| `studies/market_studies` | `modules/demand_response`, `modules/reserves` | the reserve products and flexible demand in a clearing |
 | `studies/company` | `results/stored_run` | its routes read a stored run |
 | `studies/reporting` | `run/store` | reads the run |
 | `studies/procurement` | `modules/demand_response`, `results/stored_run` | the value of flexible demand: its limits, at the prices of a stored run |
@@ -245,7 +241,7 @@ A folder moves with everything in it unless the table says otherwise.
 | `app_state.py` | Every saved setting as key and text | `core/settings/` |
 | `backends/` | Registry of solve engines | `core/engines/` |
 | `backends_registry.py` | Finds running Ragnarok servers and their sessions | `core/server/running_backends.py` |
-| `carbon_pricing/` | Carbon price as an objective term | `modules/carbon_pricing/` |
+| `carbon_pricing/` | Declares the carbon price as an objective term, and its preview. The price and the term: `backend/pypsa/emission_charges/` | `modules/carbon_pricing/` |
 | `chain/` | Linked LT, PASA, MT, ST stages | `run/chain/` |
 | `change_events.py` | Tells open screens that something changed | `core/events/` |
 | `company/` | Owner views and what-ifs | `studies/company/` |
@@ -257,7 +253,7 @@ A folder moves with everything in it unless the table says otherwise.
 | `demand/` | Demand growth and retargeting | `model/demand_forecast/` |
 | `demand_drivers.py` | Demand forecast from drivers | `model/demand_forecast/drivers.py` |
 | `demand_response/` | Shiftable and price-sensitive load | `modules/demand_response/` |
-| `emissions/` | CO2 factors and accounting; SOx, NOx, dust: factors, prices, limits, abatement | `modules/emissions/` |
+| `emissions/` | SOx, NOx, dust: limits, results, preview. Factors, prices, abatement and the CO2 accounting: `backend/pypsa/emission_charges/` | `modules/emissions/` |
 | `ev_demand.py` | Moves EV demand between regions in the demand series | `model/demand_forecast/ev_movement.py` (question 5) |
 | `ev_fleet/` | EVs at a bus as storage | `modules/ev_fleet/` |
 | `events_bus.py` | Live message channel per session | `core/events/` |

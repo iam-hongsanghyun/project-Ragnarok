@@ -49,7 +49,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.app.modules.emissions.accounting import _MIN_EFFICIENCY, carrier_emission_factors
+from backend.pypsa.emission_charges.accounting import MIN_EFFICIENCY, carrier_emission_factors
 from backend.pypsa.utils.shedding import shed_carrier, shedding_names
 
 from .constraint_dsl import DslParseError, ParsedConstraint, _spec_to_parsed, parse_line
@@ -294,7 +294,7 @@ def _native_spec(n: pypsa.Network, cand: Candidate) -> dict[str, Any] | None:
         if _depleting_storage_with(n, {str(c) for c in emitting_carriers}):
             return None
         eta = pd.to_numeric(gens.loc[sorted(native_set), "efficiency"], errors="coerce") if "efficiency" in gens.columns else None
-        if eta is None or bool((eta.isna() | (eta <= _MIN_EFFICIENCY)).any()):
+        if eta is None or bool((eta.isna() | (eta <= MIN_EFFICIENCY)).any()):
             return None
         eff_t = getattr(n.generators_t, "efficiency", None)
         if eff_t is not None and len(eff_t.columns.intersection(list(native_set))):

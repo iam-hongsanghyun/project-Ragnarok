@@ -24,8 +24,8 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from ...app.modules import carbon_pricing
-from ...app.modules.emissions import carrier_emission_factors, primary_energy_emissions
+from .. import emission_charges
+from ..emission_charges import carrier_emission_factors, primary_energy_emissions
 from ..utils.shedding import is_shedding
 from .dispatch import curtailment_mw_by_generator
 from .stat_metrics import asset_statistic, combine_periods, generator_operating_cost
@@ -61,8 +61,8 @@ def run_statistics(network: pypsa.Network) -> dict[str, Any]:
 
     energy = _by_name(combine_periods(asset_statistic(network, "supply", ["Generator"]))) if has_gens else {}
     opex = generator_operating_cost(network, weighted=True) if has_gens else pd.Series(dtype=float)
-    carbon = carbon_pricing.carbon_cost_by_generator(network) if has_gens else pd.Series(dtype=float)
-    pollutant = carbon_pricing.pollutant_cost_by_generator(network) if has_gens else pd.Series(dtype=float)
+    carbon = emission_charges.carbon_cost_by_generator(network) if has_gens else pd.Series(dtype=float)
+    pollutant = emission_charges.pollutant_cost_by_generator(network) if has_gens else pd.Series(dtype=float)
     curtailment = (
         curtailment_mw_by_generator(network).mul(weights, axis=0).sum(axis=0) if has_gens else pd.Series(dtype=float)
     )

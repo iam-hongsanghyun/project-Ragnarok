@@ -49,9 +49,9 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app.modules import carbon_pricing
+from backend.pypsa import emission_charges
 
-from backend.app.modules.emissions.accounting import primary_energy_emissions
+from backend.pypsa.emission_charges.accounting import primary_energy_emissions
 from backend.app.studies.company.finance import _crf, storage_assets
 from backend.pypsa.results.market import HOURS_PER_YEAR
 from backend.pypsa.results.stat_metrics import fixed_cost_of, fixed_cost_table, generator_operating_cost
@@ -111,13 +111,13 @@ def build_company_statement(
     # Fuel / variable cost is PyPSA's `n.statistics.opex` (marginal_cost only); the carbon cost is the
     # carbon-pricing module's declared objective term evaluated at the solution, with the generator's
     # OWN (possibly time-varying) efficiency. Both on the modelled-window basis, as every line here.
-    cfg = carbon_pricing.plan_of(network)
+    cfg = emission_charges.plan_of(network)
     co2_price = (
-        float(carbon_pricing.price_series(cfg, network.snapshots).mean()) if cfg is not None else 0.0
+        float(emission_charges.price_series(cfg, network.snapshots).mean()) if cfg is not None else 0.0
     )
     fuel_by_gen = generator_operating_cost(network, weighted=False)
-    carbon_by_gen = carbon_pricing.carbon_cost_by_generator(network, cfg, period_weighted=False)
-    pollutant_by_gen = carbon_pricing.pollutant_cost_by_generator(network, period_weighted=False)  # other pollutants and their equipment
+    carbon_by_gen = emission_charges.carbon_cost_by_generator(network, cfg, period_weighted=False)
+    pollutant_by_gen = emission_charges.pollutant_cost_by_generator(network, period_weighted=False)  # other pollutants and their equipment
     gen_fixed = fixed_cost_table(network, ["Generator"])
 
     gearing = float((debt or {}).get("gearing", 0.0) or 0.0)

@@ -233,9 +233,9 @@ def export_lp_file(
         include_objective_constant=False,
         **kwargs,
     )
-    from ..app.modules import carbon_pricing
+    from . import emission_charges
 
-    carbon_pricing.extra_functionality(network, network.snapshots)  # the module's objective term is part of the problem
+    emission_charges.extra_functionality(network, network.snapshots)  # the module's objective term is part of the problem
     return write_lp_file(m, path)
 
 

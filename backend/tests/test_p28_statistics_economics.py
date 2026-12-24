@@ -23,7 +23,7 @@ from backend.app.studies.company.company_statement import build_company_statemen
 from backend.pypsa.results.expansion import build_expansion_results
 from backend.pypsa.results.market import build_generator_economics
 from backend.pypsa.results.summaries import _pathway_period_summaries
-from backend.app.modules.emissions.accounting import primary_energy_emissions
+from backend.pypsa.emission_charges.accounting import primary_energy_emissions
 
 RTOL = 1e-9
 ATOL = 1e-6

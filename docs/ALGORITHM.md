@@ -857,7 +857,7 @@ in 0.08 and 100 MW in 0.02: LOLE $8760 \cdot 0.14 = 1{,}226.4$ h and EUE $8760 \
 
 ## Pollutants (SOx, NOx, dust)
 
-Code: `backend/app/modules/emissions/` (`pollutants.py`, `limits.py`, `report.py`) and the charge in `backend/app/modules/carbon_pricing/term.py`. Input: the
+Code: `backend/pypsa/emission_charges/` (`pollutants.py`; the charge in `term.py`) and `backend/app/modules/emissions/` (`limits.py`, `report.py`). Input: the
 sheets `RAGNAROK_Pollutants`, `RAGNAROK_EmissionFactors`, `RAGNAROK_Abatement` ([project-file.md](project-file.md)). Tests: `backend/tests/test_pollutants.py`,
 `backend/tests/test_pollutants_chain.py`, `backend/tests/test_co2_only_baseline.py`. CO2 uses the same rules and keeps its own inputs.
 

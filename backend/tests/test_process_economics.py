@@ -86,7 +86,7 @@ def test_company_finance_includes_process_owner() -> None:
 
 def test_emissions_stay_at_fuel_generator() -> None:
     """The Process neither adds nor removes emissions; the gas generator carries them all."""
-    from backend.app.modules.emissions.accounting import primary_energy_emissions
+    from backend.pypsa.emission_charges.accounting import primary_energy_emissions
 
     n = _solved()
     pe = primary_energy_emissions(n)

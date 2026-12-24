@@ -24,7 +24,7 @@ from typing import Any
 
 import pandas as pd
 
-from ...app.modules import carbon_pricing
+from .. import emission_charges
 from ...app.modules.emissions import report as pollutant_report
 from ...app.modules.fuel_costs import contracts as fuel_contracts
 from ..constants import carrier_color
@@ -45,7 +45,7 @@ from .dispatch import (
     system_price_series,
     unit_dispatch_energy,
 )
-from backend.app.modules.emissions.breakdown import build_emissions_breakdown, emission_totals_by_carrier
+from ..emission_charges.breakdown import build_emissions_breakdown, emission_totals_by_carrier
 from .expansion import build_expansion_results
 from .market import (
     build_applied_constraints,
@@ -230,7 +230,7 @@ def derive_imported_result(
         if carrier in shed_carriers:
             continue
         carrier_energy[carrier] += weighted_sum(s.clip(lower=0.0), generator_weights)
-    # Emissions on PyPSA's primary_energy basis (RB10), see backend/app/modules/emissions/accounting.py.
+    # Emissions on PyPSA's primary_energy basis (RB10), see backend/pypsa/emission_charges/accounting.py.
     emission_totals.update(emission_totals_by_carrier(network, emissions_factors))
 
     carrier_mix = [
@@ -274,8 +274,8 @@ def derive_imported_result(
     # Schedule-aware carbon price, mirroring the solve path: a stored
     # ``carbonPrice: null`` coerces to 0.0 and a ``carbonPriceSchedule``
     # supersedes the scalar, so the shadow price matches what was solved.
-    carbon_cfg = carbon_pricing.plan_of(network) or carbon_pricing.config_from_run(scenario, options)
-    carbon_price_series = carbon_pricing.price_series(carbon_cfg, network.snapshots)
+    carbon_cfg = emission_charges.plan_of(network) or emission_charges.config_from_run(scenario, options)
+    carbon_price_series = emission_charges.price_series(carbon_cfg, network.snapshots)
     carbon_price = float(carbon_price_series.mean()) if len(carbon_price_series) else 0.0
     co2_shadow = build_co2_shadow(network, carbon_price, currency)
     applied_constraints = build_applied_constraints(network)

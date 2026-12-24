@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from backend.app.core.hook_registry import module_hooks
 from backend.app.core.session import model_store, session_store
 from backend.app.main import app
-from backend.app.modules.emissions import pollutants
+from backend.pypsa.emission_charges import pollutants
 from backend.app.results.assets.details import derive_asset_details
 from backend.app.run.chain import plans
 from backend.pypsa.chain import paths

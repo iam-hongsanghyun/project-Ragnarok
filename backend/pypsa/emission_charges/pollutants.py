@@ -58,8 +58,7 @@ from typing import Any
 import pandas as pd
 import pypsa
 
-from backend.pypsa.utils.shedding import shedding_names
-
+from ..utils.shedding import shedding_names
 from .accounting import column_names, first_scenario, fuel_rate_frame, static_efficiency
 
 SHEET = "RAGNAROK_Pollutants"

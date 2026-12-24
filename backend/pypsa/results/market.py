@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pypsa
-from ...app.modules import carbon_pricing
+from .. import emission_charges
 from ..network.piecewise import representative_marginal_costs
 
 from ..constants import carrier_color, generator_color
@@ -162,7 +162,7 @@ def build_merit_order(network: pypsa.Network) -> list[dict[str, Any]]:
     curve_cost = representative_marginal_costs(network)  # generators priced by a piecewise curve
     # The carbon-pricing module's charges on emissions (time-mean where a price or the efficiency varies): the merit
     # order is by what a MWh costs including them, as before the price left marginal_cost.
-    charges = carbon_pricing.charge_frame(network)
+    charges = emission_charges.charge_frame(network)
     charge_mean = charges.mean(axis=0) if not charges.empty else pd.Series(dtype=float)
     # A time-varying marginal cost (a generators-marginal_cost series, or the fuel-costs module's fuel / efficiency + VOM)
     # is ranked by its time mean; the static column is only the workbook's value.
@@ -710,7 +710,7 @@ def build_generator_economics(
     gens: list[dict[str, Any]] = []
     gen_p = network.generators_t.p
     if not gen_p.empty and len(network.generators):
-        mc_dense = carbon_pricing.effective_marginal_cost(network)
+        mc_dense = emission_charges.effective_marginal_cost(network)
         p_nom_opt_s = installed_capacity_series(network.generators)
         for name in network.generators.index:
             if is_shedding(name) or any(str(name).startswith(pfx) for pfx in SYSTEM_GEN_PREFIXES):

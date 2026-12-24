@@ -16,7 +16,7 @@ Algorithm:
 
     :math:`w_t` objective snapshot weighting (h), :math:`\\omega_p` investment-period objective
     weighting (1 outside a pathway run), :math:`\\pi_t` carbon price (currency/tCO2, see
-    :func:`.config.price_series`), :math:`e_c` carrier ``co2_emissions`` (tCO2/MWh of fuel),
+    :func:`.price.price_series`), :math:`e_c` carrier ``co2_emissions`` (tCO2/MWh of fuel),
     :math:`\\eta_{g,t}` the generator's efficiency (static, or its time series; a blank / non-positive
     value falls back to the static one, then to 1), :math:`p_{g,t}` dispatch (MW). In a stochastic
     run the term is weighted by the scenario probabilities, as PyPSA weights its own costs.
@@ -26,7 +26,7 @@ Algorithm:
     bus (gas -> electricity) carries none: the fuel-supply generator upstream already does, at
     efficiency 1, so nothing is counted twice.
 
-The other pollutants (:mod:`backend.app.modules.emissions.pollutants`) are charged by the same rule, each with its own price
+The other pollutants (:mod:`.pollutants`) are charged by the same rule, each with its own price
 :math:`\\pi_{j,t}` and rate :math:`a_{g,j,t}` (t/MWh of electricity), and abatement equipment with its variable cost
 :math:`v_g` (currency/MWh). The coefficient of :math:`p_{g,t}` is then the sum (:func:`charge_frame`):
 
@@ -48,9 +48,9 @@ import pandas as pd
 import pypsa
 import xarray as xr
 
-from ..emissions import carrier_emission_factors, pollutants
-from ..emissions.accounting import column_names, first_scenario, fuel_rate_frame
-from .config import (
+from . import pollutants
+from .accounting import carrier_emission_factors, column_names, first_scenario, fuel_rate_frame
+from .price import (
     PLAN_KEY,
     CarbonPriceConfig,
     CarbonPriceScheduleEntry,
@@ -81,7 +81,7 @@ def emission_factors(
 ) -> pd.Series:
     """``co2_emissions`` of each generator's carrier (tCO2/MWh of fuel), indexed by generator name.
 
-    The carrier factors come from the one shared source, :func:`backend.app.modules.emissions.carrier_emission_factors`
+    The carrier factors come from the one shared source, :func:`.accounting.carrier_emission_factors`
     (the map a run also puts on ``RunContext.emissions_factors``); pass that map as ``carrier_factors`` when it is
     at hand, otherwise it is read from ``network`` with the same function. A blank or non-numeric factor counts as 0.
     """
@@ -207,7 +207,7 @@ def extra_functionality(
     A no-op when the network carries no price and no abatement cost. Call it once per model (PyPSA does, from
     ``extra_functionality``): a second call would add the term twice. ``carrier_factors`` is the run's
     shared carrier map (``RunContext.emissions_factors``, from
-    :func:`backend.app.modules.emissions.carrier_emission_factors`); without it the same function reads ``n``.
+    :func:`.accounting.carrier_emission_factors`); without it the same function reads ``n``.
     """
     m = n.model
     if "Generator-p" not in m.variables:
@@ -307,12 +307,36 @@ def add_adder(network: pypsa.Network, marginal_cost: pd.DataFrame) -> pd.DataFra
     return marginal_cost.add(adder.reindex(index=marginal_cost.index, columns=marginal_cost.columns), fill_value=0.0)
 
 
+def overlay_piecewise_marginal_cost(network: pypsa.Network, mc_dense: pd.DataFrame) -> pd.DataFrame:
+    """Replace the scalar cost of curve-priced generators by their realised average.
+
+    ``get_switchable_as_dense("Generator", "marginal_cost")`` returns the scalar
+    cost, which PyPSA ignores for a generator that has a curve (so reporting built
+    on it prices that generator at 0). The solved ``marginal_cost_piecewise_opt``
+    is the per-snapshot average cost per MWh, so ``opt * p * w`` reproduces the
+    LP's operating cost for the generator exactly.
+
+    Returns:
+        A copy of ``mc_dense`` with those columns overwritten (unchanged when no
+        generator has a curve or the network is unsolved).
+    """
+    gens = network.components["generators"]
+    if not gens.has_piecewise("marginal_cost"):
+        return mc_dense
+    opt = gens.dynamic.get("marginal_cost_piecewise_opt")
+    if opt is None or opt.empty:
+        return mc_dense
+    out = mc_dense.copy()
+    for name in gens.piecewise["marginal_cost"].columns.unique("name"):
+        if name in opt.columns and name in out.columns:
+            out[name] = opt[name].reindex(out.index).astype(float).fillna(0.0)
+    return out
+
+
 def effective_marginal_cost(network: pypsa.Network) -> pd.DataFrame:
     """Per-snapshot cost of one MWh of each generator: PyPSA's ``marginal_cost`` (with the solved
     piecewise-curve cost) plus the charges on emissions. What dispatch is priced at; for merit order,
     finance and the bidding studies."""
-    from ....pypsa.network.piecewise import overlay_piecewise_marginal_cost
-
     mc = overlay_piecewise_marginal_cost(network, network.get_switchable_as_dense("Generator", "marginal_cost"))
     return add_adder(network, mc)
 

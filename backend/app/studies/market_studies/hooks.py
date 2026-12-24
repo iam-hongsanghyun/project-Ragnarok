@@ -76,9 +76,9 @@ def _guard_auction(ctx: mh.RunContext) -> None:
 def _bid_with_carbon_curve(ctx: mh.RunContext) -> None:
     """Strategic bidding re-solves a scratch copy that carries the carbon price in ``marginal_cost``, which a
     piecewise curve would ignore (the MGA half of this rule stays with the MGA core path)."""
-    from backend.app.modules import carbon_pricing
+    from backend.pypsa import emission_charges
 
-    if not carbon_pricing.is_charged(ctx.network):
+    if not emission_charges.is_charged(ctx.network):
         return
     if bool((ctx.options.get("bidStrategyConfig") or {}).get("enabled", False)) and \
             ctx.network.components["generators"].has_piecewise("marginal_cost"):

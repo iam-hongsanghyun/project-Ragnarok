@@ -49,7 +49,7 @@ from backend.app.modules.constraints.custom_constraints import (
     modelled_generators,
     raise_on_compile_failures,
 )
-from backend.app.modules.emissions.accounting import per_generator_emission_factor
+from backend.pypsa.emission_charges.accounting import per_generator_emission_factor
 from backend.pypsa.rolling import add_limit
 from backend.pypsa.utils.shedding import shedding_names
 

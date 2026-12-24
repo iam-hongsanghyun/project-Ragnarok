@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 import pypsa
 
-from backend.app.modules.emissions.accounting import primary_energy_emissions
+from backend.pypsa.emission_charges.accounting import primary_energy_emissions
 from backend.app.studies.company.finance import storage_assets
 
 _log = logging.getLogger("pypsa.solver")
