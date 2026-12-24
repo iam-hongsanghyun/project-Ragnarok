@@ -10,6 +10,7 @@ downsampling one well-tested home.
 """
 from __future__ import annotations
 
+import math
 from typing import Any, Literal
 
 import numpy as np
@@ -37,6 +38,37 @@ def is_series_sheet_name(name: str) -> bool:
     if name in MODULE_SERIES_SHEETS:
         return True
     return "-" in name and not name.endswith("-pw")  # -pw = piecewise table
+
+
+def snapshot_labels(model: dict[str, Any]) -> list[str]:
+    rows = model.get("snapshots") if isinstance(model.get("snapshots"), list) else []
+    return [str(r.get("snapshot") or r.get("name") or r.get("datetime") or "") for r in rows if isinstance(r, dict)]
+
+
+def step_hours_of(model: dict[str, Any]) -> float:
+    """Hours one snapshot stands for: the ``generators`` (else ``objective``) weighting of the first snapshot, else the
+    spacing of the first two labels, else 1."""
+    rows = model.get("snapshots") if isinstance(model.get("snapshots"), list) else []
+    if rows and isinstance(rows[0], dict):
+        for col in ("generators", "objective"):
+            try:
+                v = float(rows[0].get(col))
+                if math.isfinite(v) and v > 0:
+                    return v
+            except (TypeError, ValueError):
+                pass
+    labels = snapshot_labels(model)
+    if len(labels) >= 2:
+        try:
+            from backend.run.engine.network.snapshots import parse_snapshot_labels
+
+            t = parse_snapshot_labels(labels[:2])
+            hours = (pd.Timestamp(t[1]) - pd.Timestamp(t[0])).total_seconds() / 3600.0
+            if hours > 0:
+                return hours
+        except (ValueError, TypeError):
+            pass
+    return 1.0
 
 
 Agg = Literal["mean", "point", "max", "min"]

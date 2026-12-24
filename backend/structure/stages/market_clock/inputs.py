@@ -42,9 +42,9 @@ from backend.market.companies.project_finance.grid import STANDING
 from backend.market.companies.project_finance.grid import lacking as grid_lacks
 from backend.market.companies.project_finance.inputs import OUTLOOK_DAYS, lacking_carbon, lacking_certificates
 from backend.market.companies.project_finance.outlook import OUTLOOK_VALUES, lacking, unstated
-from backend.app.expansion.building import mw_used
-from backend.app.expansion.total_limits import Totals
-from backend.app.expansion.total_limits import faults as limit_faults
+from backend.market.companies.build_limits.building import mw_used
+from backend.market.companies.build_limits.total_limits import Totals
+from backend.market.companies.build_limits.total_limits import faults as limit_faults
 from . import optimised_check, pack
 from .calendar import END, OPEN, plan, step_row, year_sheets
 from .parts import TABLE, connected, decides_lines, not_connected

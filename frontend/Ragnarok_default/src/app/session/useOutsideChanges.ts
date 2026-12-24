@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react';
 import { SERVER_CHANGED_EVENT, subscribeAppStateChanges, subscribeServerChanges } from 'app/events/sessionEvents';
 import { adoptProjectAppState } from 'app/project_settings/logic/appState';
-import { useSettingProblemsSync } from 'settings/useSettingProblems';
-import type { Scenarios } from 'run/scenarios/useScenarios';
+import { useSettingProblemsSync } from 'app/project_settings/useSettingProblems';
 import { useToast } from 'app/components/Toast';
 import { useServerChange } from 'app/hooks/useServerChange';
 import { DEFAULT_SESSION_ID, getSessionMeta } from './api/session';
+import type { ModelRestore } from './modelRestore';
 import type { ModelLoad } from './useModelLoad';
 import { useSessionSync } from './useSessionSync';
 
 /** Changes made by someone else (an agent over MCP, another client): model, settings, other sessions. */
-export function useOutsideChanges({ scenarios, modelLoad }: { scenarios: Scenarios; modelLoad: ModelLoad }) {
+export function useOutsideChanges({ restore, modelLoad }: { restore: ModelRestore; modelLoad: ModelLoad }) {
   const { showToast } = useToast();
-  const { setFilename, projectNameRef } = scenarios;
+  const { renameProject } = restore;
   const { refreshStaticFromSession } = modelLoad;
 
   // Someone ELSE changed the session — an agent over MCP, or Bifrost loading a
@@ -42,10 +42,7 @@ export function useOutsideChanges({ scenarios, modelLoad }: { scenarios: Scenari
       await refreshStaticFromSession();
       if (event.kind === 'model-replace') { // an import brings its own name
         const name = (await getSessionMeta().catch(() => null))?.filename;
-        if (name) {
-          setFilename(name);
-          projectNameRef.current = name;
-        }
+        if (name) renameProject(name);
       }
       const what = event.summary || event.kind || 'the model';
       showToast(`Reloaded — ${event.actor === 'agent' ? 'the agent' : 'another client'} changed ${what}`, 'info');

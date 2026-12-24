@@ -1,6 +1,5 @@
 /**
- * Type-specific guidance for PyPSA `global_constraints` rows and carrier growth
- * limits (P27). Mirrors the server's `validate_model` checks
+ * Type-specific guidance for PyPSA `global_constraints` rows. Mirrors the server's `validate_model` checks
  * (`backend/policy/constraints/constraint_checks.py`) so the editor can flag a row the
  * moment it is typed instead of at solve time.
  */
@@ -79,24 +78,4 @@ export function globalConstraintHints(row: GridRow, ctx: ConstraintHintContext):
   return out;
 }
 
-export interface GrowthHint {
-  severity: 'error' | 'warning';
-  message: string;
-}
-
-/** Why a carrier's growth limit would not bind (mirrors `check_growth_limits`). */
-export function growthLimitHint(
-  attribute: 'max_growth' | 'max_relative_growth',
-  value: unknown,
-  pathwayEnabled: boolean,
-): GrowthHint | null {
-  if (blank(value)) return null;
-  const v = Number(value);
-  if (!Number.isFinite(v)) return null; // inf = unlimited
-  if (attribute === 'max_relative_growth' && v === 0) return null; // PyPSA default: unlimited
-  if (v < 0) return { severity: 'error', message: `${attribute} is negative.` };
-  if (!pathwayEnabled) {
-    return { severity: 'warning', message: 'Limits new capacity per investment period; no effect on a single-period run.' };
-  }
-  return null;
-}
+export { growthLimitHint, type GrowthHint } from 'app/expansion/growthLimitHint';

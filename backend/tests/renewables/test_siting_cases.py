@@ -249,7 +249,7 @@ def test_random_runs(seed: int) -> None:
 def test_market_runs(mw: list[float], size: float, stands: float) -> None:
     """Flat use of 100 MW and gas at 100 per MWh, so every project pays: each is built once at its size, and the total at the bus is then used up in every later year."""
     from backend.structure.stages.market_baseline.ways import run_yearly
-    from backend.app.expansion.total_limits import Totals
+    from backend.market.companies.build_limits.total_limits import Totals
     from backend.tests.structure.test_market_baseline import play, system
 
     on = system(buses=[bus("A", 127, 37)], RAGNAROK_SimProjects=[])

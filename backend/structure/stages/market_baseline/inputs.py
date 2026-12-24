@@ -6,8 +6,9 @@ import calendar
 from dataclasses import dataclass
 
 from backend.app.exchange import ExchangeError, Tables, check
+from backend.app.exchange.lookups import Cells, rows_of
 from backend.app.exchange.market_names import entry, limits
-from backend.market.companies.project_finance.inputs import LINES, Cells, rows_of
+from backend.market.companies.project_finance.inputs import LINES
 
 SETTINGS, PERIODS = "RAGNAROK_SimBaseline", "RAGNAROK_SimBaselinePeriods"
 PLAN, PATH = "RAGNAROK_SimLinePlan", "RAGNAROK_SimDemandPath"

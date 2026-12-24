@@ -32,21 +32,4 @@ export const OPERATIONS: Array<{ id: Operation; label: string; group: OpGroup }>
 ];
 export const OP_GROUPS: OpGroup[] = ['Numeric', 'Economics', 'Geospatial', 'Topology', 'Temporal'];
 
-/** The tools a part of the power system owns, with the function that shows them. The rest is in Tools, Forge. */
-export const MOVED_TOOLS = {
-  snap: 'model/build',
-  mergeNetwork: 'model/build',
-  costcurve: 'model/editor',
-  retarget: 'model/time',
-  temporalCluster: 'model/time',
-  writeSample: 'model/time',
-  placeholderBounds: 'model/check',
-  cluster: 'network/reduction',
-  sliceNetwork: 'network/reduction',
-  seasonalRating: 'network/line_rating',
-  renewable: 'renewables/siting',
-  hydroInflow: 'storage/plants',
-  forecast: 'demand/forecast',
-  driverForecast: 'demand/forecast',
-  evDemand: 'demand/ev',
-} as const satisfies Partial<Record<Operation, string>>;
+export { MOVED_TOOLS } from 'app/shell/tabs/movedTools';

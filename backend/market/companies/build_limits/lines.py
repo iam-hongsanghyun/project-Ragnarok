@@ -10,7 +10,7 @@ Algorithm:
 from __future__ import annotations
 
 from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.market.companies.project_finance.inputs import rows_of
+from backend.app.exchange.lookups import rows_of
 
 
 def line_of(tables: Tables, name: str, asked_by: str) -> tuple[str, float]:

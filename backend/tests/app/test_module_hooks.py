@@ -48,7 +48,7 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
 }
 
 #: pinned sha256 of ``json.dumps(module_hooks.registered(), sort_keys=True)``: the registered-surface anchor.
-REGISTERED_SURFACE_ANCHOR = "5c4d7d53ff1888968533ad164d19fb22bcd8c5d1536adda9cc8fff1a1c7b4fcc"
+REGISTERED_SURFACE_ANCHOR = "28986b39054f2838fbc97246c5f89e866438bb5553886a647c5e3bcfc5c6df81"
 
 
 def _anchor() -> str:
@@ -150,7 +150,7 @@ def test_discovery_loads_every_module_without_a_hardcoded_list() -> None:
     assert {name for _, name in mh.hook_modules()} == expected  # discovery finds exactly the hooks files
     registered_modules = {h["module"] for hooks in mh.registered().values() for h in hooks}
     # every directory that ships a hooks.py contributed at least one hook (module ids are the declared names)
-    assert len(registered_modules) >= len(expected) - 5  # bidding, contracts, prices and rules are "market-studies"; policy/constraints and policy/limits are "constraints"; storage/plants registers a plant type and no hook
+    assert len(registered_modules) >= len(expected) - 5  # bidding, contracts, prices and rules are "market-studies"; policy/constraints and policy/limits are "constraints"; storage/plants registers a plant type and market/companies/build_limits a reader, and no hook
     assert {"reserves", "stochastic", "market-studies", "company", "adequacy", "constraints"} <= registered_modules
 
 

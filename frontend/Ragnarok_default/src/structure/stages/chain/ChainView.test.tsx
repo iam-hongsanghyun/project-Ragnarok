@@ -11,12 +11,17 @@ import { WaterResult } from './WaterValues';
 import type { QueueJob } from 'app/types';
 import { button, click, mount, setValue, type Mounted } from 'app/testing/dom';
 
+// The chain's client forwards these, so it hands out the same mocks.
+jest.mock('app/outages/api', () => {
+  const { jest: j } = require('@jest/globals');
+  return { getMaintenance: j.fn(), planMaintenance: j.fn(), placeMaintenance: j.fn(), setMaintenance: j.fn(), getPartialOutages: j.fn(), setPartialOutages: j.fn() };
+});
 jest.mock('structure/stages/chain/api', () => {
   // A mock factory may not use the imported `jest`.
   const { jest: j } = require('@jest/globals');
   return { ...j.requireActual('structure/stages/chain/api'), getChainPaths: j.fn(), setChainPath: j.fn(), deleteChainPath: j.fn(),
     buildChainPaths: j.fn(), previewChain: j.fn(), runChain: j.fn(), getChainRuns: j.fn(), compareChainRun: j.fn(), rerunChainSt: j.fn(), getMadePlan: j.fn(), applyMadePlan: j.fn(),
-    getChainTables: j.fn(), checkChain: j.fn(), chainOfTemplate: j.fn(), getMaintenance: j.fn(), planMaintenance: j.fn(), placeMaintenance: j.fn(), setMaintenance: j.fn(), getPartialOutages: j.fn(), getInflowScenarios: j.fn(), setInflowScenarios: j.fn(), getWaterValues: j.fn(), getWaterPoints: j.fn(), setPartialOutages: j.fn(), getPasaRegions: j.fn(), applyCapacities: j.fn() };
+    getChainTables: j.fn(), checkChain: j.fn(), chainOfTemplate: j.fn(), getInflowScenarios: j.fn(), setInflowScenarios: j.fn(), getWaterValues: j.fn(), getWaterPoints: j.fn(), getPasaRegions: j.fn(), applyCapacities: j.fn() };
 });
 const mocked = jest.mocked(api);
 jest.mock('app/charts/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));

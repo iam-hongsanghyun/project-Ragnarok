@@ -410,7 +410,7 @@ def test_the_market_builds_from_the_projects_and_keeps_the_total() -> None:
     A MW costs 180,485 a year and saves 876,000, so both projects are built; the same total then leaves no room.
     """
     from backend.structure.stages.market_baseline.ways import run_yearly
-    from backend.app.expansion.total_limits import Totals
+    from backend.market.companies.build_limits.total_limits import Totals
     from backend.tests.structure.test_market_baseline import play, system
 
     on = system(buses=[{"name": "A", "x": 1, "y": 0}], RAGNAROK_SimProjects=[])

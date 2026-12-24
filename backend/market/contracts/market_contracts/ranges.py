@@ -35,9 +35,9 @@ from backend.app.exchange import ExchangeError, Row, Tables, is_blank
 from backend.policy.carbon.carbon import Carbon
 from backend.policy.support.certificate_rows import Grants
 from ..contract_terms import COLUMNS
-from backend.app.exchange.lookups import is_named
+from backend.app.exchange.lookups import Cells, is_named, name_of, rows_of
 from backend.policy.support.policy_reach import Certificates as PolicyCertificates
-from backend.policy.support.policy_reach import Subject, name_of
+from backend.policy.support.policy_reach import Subject
 from ..refund_rules import Worth
 from ..tariff_rules import Found
 from ..tariffs import Tariffs
@@ -51,11 +51,9 @@ from backend.market.companies.project_finance.inputs import (
     OUTLOOKS,
     PROJECTS,
     Case,
-    Cells,
     find,
     narrowest,
     policy_rows,
-    rows_of,
     unit_of,
 )
 from backend.market.companies.project_finance.outlook import Expected, History, NoPrice, look

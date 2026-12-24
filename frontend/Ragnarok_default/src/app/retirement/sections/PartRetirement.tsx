@@ -4,7 +4,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { RetirementConfig, RetirementPartConfig, RetirementPartId, RetirementRule } from 'app/types';
-import { defaultRetirementConfig } from 'run/scenarios/logic/scenarios';
+import { defaultRetirementConfig } from 'app/retirement/logic/config';
 import { getRetirementUnits, RetirementUnits } from '../api';
 import { Choice, RetirementSection, RetirementSectionProps, Rules } from './Retirement';
 

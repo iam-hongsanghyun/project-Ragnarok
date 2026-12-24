@@ -14,9 +14,9 @@ from functools import cached_property
 from typing import Any
 
 from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.app.exchange.lookups import days_in
+from backend.app.exchange.lookups import Cells, days_in, rows_of
 from backend.app.exchange.market_names import choices
-from backend.app.expansion import building  # the module, not its names: it may be half loaded here
+from backend.market.companies.build_limits import building  # the module, not its names: it may be half loaded here
 from .inputs import (
     GRID,
     HOURS,
@@ -26,11 +26,9 @@ from .inputs import (
     OUTLOOKS,
     PROJECTS,
     Case,
-    Cells,
     actors_of,
     find,
     narrowest,
-    rows_of,
     same_terms,
 )
 
