@@ -7,6 +7,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from backend.app.retirement.age import row_exists_in
+from backend.app.utils.coerce import is_on
 from backend.app.utils.shedding import is_shedding
 from ..assets.details import carrier_color, number_value, Row, Series, string_value
 
@@ -149,9 +150,11 @@ def carrier_performance(
     static_gens = ((outputs_static or {}).get("generators") or {})
     carriers = (model_static or {}).get("carriers")
 
+    chosen = {string_value(r.get("name")) for r in (model_static or {}).get("generators") or [] if is_on(r.get("p_nom_extendable"))}
+
     def nameplate_of(name: str, p_nom_in: float) -> float:
-        opt = _num((static_gens.get(name) or {}).get("p_nom_opt"))
-        return opt if opt > 0 else p_nom_in
+        opt = (static_gens.get(name) or {}).get("p_nom_opt")
+        return _num(opt) if _num(opt) > 0 or (opt is not None and name in chosen) else p_nom_in  # 0 is an answer only where the run chose the size
 
     recs: dict[str, dict[str, Any]] = {}
 
@@ -297,7 +300,7 @@ def result_totals(result: dict[str, Any], system_peak_load_mw: float | None = No
     out["expansion"] = {
         "newBuildCount": sum(1 for a in exp if _num(a.get("delta_mw")) > 0),
         "totalCapexAnnual": sum(_num(a.get("capex_annual")) for a in exp),
-        "totalNewBuildMw": sum(max(0.0, _num(a.get("delta_mw"))) for a in exp),
+        "totalNewBuildMw": sum(max(0.0, _num(a.get("delta_mw"))) for a in exp if (a.get("unit") or "MW") == "MW"),  # stores are in MWh, lines in MVA
     } if exp else None
     sited = [a for a in exp if string_value(a.get("name")).startswith("siting_")]
     built_by_bus: dict[str, float] = {}

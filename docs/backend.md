@@ -2028,7 +2028,7 @@ pass it down.
 mutation is journalled wherever it originates — a browser edit, an importer, an MCP
 tool. It is installed in `main.py` before any request can reach a mutating endpoint;
 order matters. Each entry records the actor, the sheets touched, a monotonic
-`version`, and an undo snapshot of what changed.
+`version`, and an undo snapshot of what changed. An undo takes back what the edit changed; a setting changed after it stays.
 
 | Method | Path | Purpose |
 |---|---|---|

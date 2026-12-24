@@ -184,7 +184,7 @@ COMPONENT_LISTS = {
     "Link": "links", "Process": "processes", "Line": "lines", "Transformer": "transformers",
 }
 
-_FIXED_COLUMNS = ["capex_horizon", "fom_horizon", "capex_sunk", "capex_expanded", "annual"]
+_FIXED_COLUMNS = ["capex_horizon", "fom_horizon", "capex_sunk", "capex_expanded", "annual", "fom_annual"]
 
 
 def nyears_by_period(network: pypsa.Network) -> dict[int, float]:
@@ -209,7 +209,10 @@ def fixed_cost_table(
     * ``capex_sunk`` / ``capex_expanded`` - the ``installed_capex`` / ``expanded_capex`` parts of
       ``capex_horizon`` (already-built ``p_nom`` vs. new build);
     * ``annual`` - ``(capex + fom) / n.nyears`` PER YEAR, the one conversion made here, for display
-      (a pathway run: one active period, weight divided out).
+      (a pathway run: one active period, without the period weight); ``fom_annual`` - the fom part of it.
+
+    In a pathway run ``n.statistics.capex`` holds the period weight and ``n.statistics.fom`` does not (it is
+    capacity x ``fom_cost``), while the objective weights both: fom gets the weight here, once.
 
     Empty when the statistics are unavailable (an unsolved network).
 
@@ -230,7 +233,7 @@ def fixed_cost_table(
     out = pd.DataFrame(0.0, index=index, columns=_FIXED_COLUMNS)
     for key, col in (("capex", "capex_horizon"), ("fom", "fom_horizon"),
                      ("installed_capex", "capex_sunk"), ("expanded_capex", "capex_expanded")):
-        total = combine_periods(frames[key])
+        total = combine_periods(frames[key], weights if pathway and key == "fom" else None)
         common = total.index.intersection(index)
         out.loc[common, col] = total.loc[common]
     for key in ("capex", "fom"):
@@ -240,9 +243,12 @@ def fixed_cost_table(
                 continue
             col = int(vals.index[0])
             value = float(vals.iloc[0])
-            if pathway:
+            if pathway and key != "fom":
                 value = value / (weights.get(col, 1.0) or 1.0)
-            out.at[idx, "annual"] += value / (ny.get(col, 1.0) or 1.0)
+            value /= ny.get(col, 1.0) or 1.0
+            out.at[idx, "annual"] += value
+            if key == "fom":
+                out.at[idx, "fom_annual"] = value
     return out
 
 

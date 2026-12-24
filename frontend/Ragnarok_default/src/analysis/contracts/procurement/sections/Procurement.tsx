@@ -14,6 +14,7 @@
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import React from 'react';
 import { ValuePoint } from 'app/types';
+import { hourly } from 'analysis/contracts/procurement/hourly';
 import {
   ProcurementResult,
   optimizeProcurement,
@@ -24,6 +25,8 @@ export interface ProcurementSectionProps {
   priceSeries: ValuePoint[] | null;
   /** The last run's total dispatch (≈ load) per snapshot, for a load-shaped profile. */
   loadShape?: number[] | null;
+  /** Hours that each snapshot of the last run stands for. */
+  snapshotHours?: number[] | null;
   currency: string;
 }
 
@@ -57,10 +60,11 @@ function referenceSeries(mean: number, volatilityPct: number): number[] {
 export function ProcurementSection(props: ProcurementSectionProps) {
   const c = props.currency;
   const runPrices = React.useMemo(
-    () => (props.priceSeries ?? []).map((p) => p.value).filter((v) => Number.isFinite(v)),
-    [props.priceSeries],
+    () => (hourly((props.priceSeries ?? []).map((p) => p.value), props.snapshotHours ?? []) ?? []).filter((v) => Number.isFinite(v)),
+    [props.priceSeries, props.snapshotHours],
   );
   const haveRun = runPrices.length >= 2;
+  const notHourly = !haveRun && (props.priceSeries?.length ?? 0) >= 2;
 
   const [storedSource, setSource] = usePersistedState<'run' | 'reference'>('ui:procurement:source', haveRun ? 'run' : 'reference');
   // A saved 'run' source falls back to the reference series when no run is loaded.
@@ -73,11 +77,11 @@ export function ProcurementSection(props: ProcurementSectionProps) {
 
   // Normalised run load shape (mean 1), aligned to the price series length.
   const loadShape = React.useMemo(() => {
-    const raw = (props.loadShape ?? []).filter((v) => Number.isFinite(v) && v > 0);
+    const raw = (hourly(props.loadShape ?? [], props.snapshotHours ?? []) ?? []).filter((v) => Number.isFinite(v) && v > 0);
     if (raw.length < 2) return null;
     const mean = raw.reduce((a, b) => a + b, 0) / raw.length;
     return mean > 0 ? raw.map((v) => v / mean) : null;
-  }, [props.loadShape]);
+  }, [props.loadShape, props.snapshotHours]);
   const canShape = source === 'run' && !!loadShape;
 
   const [inst, setInst] = usePersistedState<InstrumentState>('ui:procurement:inst', {
@@ -173,7 +177,7 @@ export function ProcurementSection(props: ProcurementSectionProps) {
           <button
             className={`tb-btn sg-solver-btn${source === 'run' ? '' : ' tb-btn--muted'}`}
             disabled={!haveRun}
-            title={haveRun ? undefined : 'Run a market simulation or an optimisation first'}
+            title={haveRun ? undefined : notHourly ? 'The snapshots of the last run do not stand for whole hours' : 'Run a market simulation or an optimisation first'}
             onClick={() => setSource('run')}
           >
             Last run's prices

@@ -97,13 +97,17 @@ def _downsample_columns(frame: pd.DataFrame, limit: int) -> pd.DataFrame:
     return out
 
 
+#: The metrics whose ``groupby_time`` is ``"mean"`` in PyPSA; it is ``"sum"`` for the others.
+_MEAN_METRICS = frozenset({"capacity_factor", "prices", "market_value"})
+
+
 def run_statistic(
     network: pypsa.Network,
     metric: str,
     *,
     groupby: list[str] | str | None = None,
     bus_carrier: list[str] | str | None = None,
-    aggregate_time: str | bool = "sum",
+    aggregate_time: str | bool | None = None,
     at_port: bool = False,
     nice_names: bool = False,
     drop_zero: bool = True,
@@ -121,7 +125,8 @@ def run_statistic(
             ``location``, ``country``, ``unit`` ... (``None`` = PyPSA default
             ``["component", "carrier"]``).
         bus_carrier: restrict to buses of these carriers.
-        aggregate_time: ``"sum"`` | ``"mean"`` or ``False`` (a time series).
+        aggregate_time: ``"sum"`` | ``"mean"`` or ``False`` (a time series); ``None`` = the default PyPSA has for the metric
+            (a capacity factor, a price and a market value are means, the others sums).
         at_port: evaluate multi-port components per port.
         nice_names: use carrier ``nice_name`` labels.
         drop_zero: drop all-zero rows.
@@ -153,7 +158,7 @@ def run_statistic(
         kwargs["carrier"] = carrier
     if round_digits is not None:
         kwargs["round"] = round_digits
-    agg: str | bool = aggregate_time
+    agg: str | bool = aggregate_time if aggregate_time is not None else ("mean" if metric in _MEAN_METRICS else "sum")
     kwargs["aggregate_time"] = agg
     if at_port:
         kwargs["at_port"] = "all"  # PyPSA >= 1.1: ``True`` is deprecated
@@ -184,7 +189,7 @@ def run_statistic(
         frame = result.copy()
     if isinstance(frame.columns, pd.MultiIndex):
         frame.columns = [" | ".join(str(p) for p in c if str(p) != "") for c in frame.columns]
-    if agg is False or agg is None:
+    if agg is False:
         n_times = frame.shape[1]
         if max_times is not None and n_times > max_times:
             frame = _downsample_columns(frame, max_times)

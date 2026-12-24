@@ -513,6 +513,8 @@ function normalizeScenarioCatalog(catalog: ScenarioCatalog): ScenarioCatalog {
 
 export function readScenarioCatalogFromModel(model: WorkbookModel): ScenarioCatalog {
   const rows = model[SCENARIO_SHEET] ?? [];
+  // A scenario without the end of its window runs to the last snapshot of the model (24: sheets read without their model).
+  const snapshotCount = model.snapshots?.length || 24;
   const scenarios = rows.map((row): ScenarioPreset | null => {
     const id = primitiveString(row.id as Primitive).trim();
     if (!id) return null;
@@ -525,7 +527,7 @@ export function readScenarioCatalogFromModel(model: WorkbookModel): ScenarioCata
         label: primitiveString(row.label as Primitive, payload.label ?? 'Scenario'),
         notes: primitiveString(row.notes as Primitive, payload.notes ?? ''),
         snapshotStart: primitiveNumber(payload.snapshotStart as Primitive, 0),
-        snapshotEnd: primitiveNumber(payload.snapshotEnd as Primitive, 24),
+        snapshotEnd: primitiveNumber(payload.snapshotEnd as Primitive, snapshotCount),
         snapshotWeight: primitiveNumber(payload.snapshotWeight as Primitive, 1),
         carbonPrice: primitiveNumber(payload.carbonPrice as Primitive, 0),
         carbonPriceSchedule: Array.isArray(payload.carbonPriceSchedule) ? payload.carbonPriceSchedule : [],

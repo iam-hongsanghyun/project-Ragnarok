@@ -236,6 +236,8 @@ def _carrier_emission_map(network: pypsa.Network, ef_by_carrier: Mapping[str, fl
 def primary_energy_emissions(
     network: pypsa.Network,
     ef_by_carrier: Mapping[str, float] | None = None,
+    *,
+    period_weighted: bool = True,
 ) -> PrimaryEnergyEmissions:
     """Emissions by PyPSA's ``primary_energy`` ``GlobalConstraint`` rule.
 
@@ -265,6 +267,8 @@ def primary_energy_emissions(
         network: solved network.
         ef_by_carrier: optional carrier → tCO₂/MWh_thermal override (the app's
             ``emissions_factors``); defaults to ``network.carriers.co2_emissions``.
+        period_weighted: ``False`` leaves out $y_p$, as in ``carbon_cost_by_generator``:
+            the tonnes of the modelled snapshots, for a figure beside unweighted energy and cost.
 
     Returns:
         :class:`PrimaryEnergyEmissions`.
@@ -273,6 +277,8 @@ def primary_energy_emissions(
     snaps = network.snapshots
     multi = _multi_invest(network)
     w, y = accounting_weights(network)
+    if not period_weighted:
+        y = pd.Series(1.0, index=snaps)
 
     # ── generators ───────────────────────────────────────────────────────────
     gens = network.generators
@@ -307,7 +313,7 @@ def primary_energy_emissions(
             flagged = bool(static.at[name, per_period]) if per_period in static.columns else False
             if multi and flagged:
                 last = level.groupby(snaps.get_level_values("period")).last()
-                yrs = network.investment_period_weightings["years"].reindex(last.index).fillna(1.0)
+                yrs = network.investment_period_weightings["years"].reindex(last.index).fillna(1.0) if period_weighted else 1.0
                 out[name] = em * float(((initial - last) * yrs).sum())
             else:
                 out[name] = em * (initial - float(level.iloc[-1]))

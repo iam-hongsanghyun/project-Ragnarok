@@ -6,7 +6,7 @@ Per unit and snapshot the cost of one MWh of electric output splits into
 * ``vom``    - the variable O&M row (the module's own input),
 * ``carbon`` - the carbon-pricing module's objective term per MWh (``adder_frame``; for a Link it is the adder of the
   upstream fuel-supply Generator that burns the fuel, divided by the Link's efficiency),
-* ``other``  - the workbook's own marginal cost on snapshots that carry no fuel price (left as stated),
+* ``other``  - the workbook's own marginal cost on snapshots that carry no fuel price (left as stated, without the VOM),
 
 and the unit's levelised cost over the horizon is
 
@@ -113,11 +113,14 @@ def components(
         fuel = unit.fuel / eta
         priced = unit.fuel.notna()
     other = zero.copy()
+    vom = pd.Series(s.vom, index=idx, dtype=float)
     if unit.status == "applied" and not bool(priced.all()):
         if s.role in (ROLE_GENERATOR, ROLE_SUPPLIER):
             other = unit.mc_old.where(~priced, 0.0)
+            vom = vom.where(priced, 0.0)  # the run pays the workbook's cost alone there (plan.mc_new)
         elif s.role == ROLE_LINK_DIRECT:
             other = (unit.mc_old / eta).where(~priced, 0.0)
+            vom = vom.where(priced, 0.0)
         elif s.role == ROLE_LINK_SUPPLIED:
             sup = next((plan.get(GENERATOR, n) for n in s.suppliers if plan.get(GENERATOR, n) is not None), None)
             if sup is not None:
@@ -129,7 +132,6 @@ def components(
     if s.component == LINK:
         carbon, charged = carbon / eta, charged / eta
     other = other + charged
-    vom = pd.Series(s.vom, index=idx, dtype=float)
     out = pd.DataFrame({"fuel": fuel, "vom": vom, "carbon": carbon, "other": other})
     out["total"] = out["fuel"].fillna(0.0) + out["vom"] + out["carbon"] + out["other"]
     out["priced"] = priced

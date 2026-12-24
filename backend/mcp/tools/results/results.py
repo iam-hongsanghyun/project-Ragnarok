@@ -88,14 +88,14 @@ async def get_asset_details(
 
 @mcp.tool(
     annotations=_RO,
-    description="One PyPSA n.statistics metric on a stored run with PyPSA's own parameters. metric: energy_balance|supply|withdrawal|curtailment|capacity_factor|optimal_capacity|installed_capacity|expanded_capacity|capex|opex|installed_capex|expanded_capex|overnight_cost|fom|system_cost|revenue|market_value|prices|transmission. groupby e.g. ['bus_carrier','carrier'] (also bus, name, location, country, unit); bus_carrier filters; aggregate_time 'sum'|'mean'|false (false = time series, every snapshot unless the run setting limitStatisticsTimes is set; then averaged to that many and notes says so); at_port evaluates multi-port Links/Processes per port.",
+    description="One PyPSA n.statistics metric on a stored run with PyPSA's own parameters. metric: energy_balance|supply|withdrawal|curtailment|capacity_factor|optimal_capacity|installed_capacity|expanded_capacity|capex|opex|installed_capex|expanded_capex|overnight_cost|fom|system_cost|revenue|market_value|prices|transmission. groupby e.g. ['bus_carrier','carrier'] (also bus, name, location, country, unit); bus_carrier filters; aggregate_time 'sum'|'mean'|false (default: PyPSA's own of the metric, mean for capacity_factor, prices and market_value, sum for the others; false = time series, every snapshot unless the run setting limitStatisticsTimes is set; then averaged to that many and notes says so); at_port evaluates multi-port Links/Processes per port.",
 )
 async def get_statistics(
     run_name: str,
     metric: str = "energy_balance",
     groupby: list[str] | None = None,
     bus_carrier: list[str] | None = None,
-    aggregate_time: str | bool = "sum",
+    aggregate_time: str | bool | None = None,
     at_port: bool = False,
     nice_names: bool = False,
     drop_zero: bool = True,
@@ -347,7 +347,7 @@ def cap_lists(value: Any, max_rows: int, path: str, cut: list[str]) -> Any:
         "Full analytics for a stored run: summary, carrier mix, cost, emissions, adequacy. Cite these numbers in reports rather than "
         "composing figures. The full answer holds every hourly system series, so it is large for a long run: fields=[...] returns only those "
         "keys of its 'result', e.g. ['meritOrder'], ['generatorEconomics'], ['co2Shadow'], ['energyBalance'], ['narrative'], "
-        "['systemEmissionsSeries'], ['carrierMix', 'costBreakdown'], ['dispatchByUnit'] (MWh of every unit, with load shedding and demand reductions; adds up to carrierMix); fields=[] returns the list of the keys this run has, with the length of "
+        "['systemEmissionsSeries'], ['carrierMix', 'costBreakdown'], ['dispatchByUnit'] (MWh of every unit, with load shedding and demand reductions; without the load shedding it adds up to carrierMix, which is supply only); fields=[] returns the list of the keys this run has, with the length of "
         "each list, and no values. max_rows cuts lists to their first rows and names the cut ones in 'truncated' (default: nothing is cut)."
     ),
 )
