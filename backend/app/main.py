@@ -7,6 +7,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .hook_registry.table import use
 from .server.log_capture import (
     install as _install_log_capture,
 )
@@ -283,8 +284,7 @@ app.include_router(_piecewise_router.router)
 # PyPSA-native Excel/CSV/MATPOWER/pandapower I/O + seasonal-rating transform (P18, P41-P43).
 from backend.model.files.pypsa_io import routes as _pypsa_io_routes  # noqa: E402
 app.include_router(_pypsa_io_routes.router)
-from backend.network.line_rating import routes as _line_rating_routes  # noqa: E402
-app.include_router(_line_rating_routes.router)
+app.include_router(use("line_rating.routes").router)
 
 # Native physical-climate-risk capability: portfolio seeded from the model,
 # evaluated by the CLIMADA worker (a separate conda env).
@@ -293,8 +293,7 @@ app.include_router(_physical_risk_router.router)
 
 # Siting: shares an uploaded renewable potential among the buses and adds it to
 # the model as plants or as projects of the market simulation.
-from backend.renewables.siting import routes as _siting_router  # noqa: E402
-app.include_router(_siting_router.router)
+app.include_router(use("siting.routes").router)
 
 # P2X use-case surface (technologies, chain builder, RFNBO checks, results) - builds into the core model.
 from backend.demand.p2x import routes as _p2x_router  # noqa: E402
@@ -338,8 +337,7 @@ app.include_router(_screening_router.router)
 # Reports — perspective-based report documents (policy maker, investor, PPA
 # buyer, …) assembled from stored run analytics. Pure selection and framing of
 # what the run already carries; deterministic given the run, no AI involved.
-from backend.results.reporting import routes as _reports_router  # noqa: E402
-app.include_router(_reports_router.router)
+app.include_router(use("reporting.routes").router)
 
 # Optimisation-adjacent PyPSA 1.4 endpoints — solver/option catalogue, LP export,
 # consistency check, network analysis (PTDF/BODF), parametrised statistics,

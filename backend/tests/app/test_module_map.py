@@ -22,6 +22,8 @@ from typing import Iterator, NamedTuple
 import pytest
 
 from backend.paths import PART_FOLDERS, REPO_ROOT
+from backend.app.hook_registry.table import TABLE
+from backend.tests import _import_graph as graph
 from backend.tests._layout import LAYOUT
 
 MAP_NAME = "docs/module-map.md"
@@ -297,9 +299,11 @@ def test_a_right_place_is_accepted(path: str) -> None:
 
 
 def _imports(path: str) -> Iterator[str]:
-    """Absolute dotted names a Python file imports, also inside functions."""
+    """Absolute dotted names a Python file imports, also inside functions, and the places of what it takes by name from the table."""
     package = path.split("/")[:-1]
-    for node in ast.walk(ast.parse((REPO_ROOT / path).read_text(encoding="utf-8"))):
+    nodes = list(ast.walk(ast.parse((REPO_ROOT / path).read_text(encoding="utf-8"))))
+    yield from (TABLE[name].replace(":", ".") for _, name in graph.table_calls(nodes) if name in TABLE)
+    for node in nodes:
         if isinstance(node, ast.Import):
             yield from (alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom):

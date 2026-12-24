@@ -17,11 +17,14 @@ The inputs are the model sheets ``RAGNAROK_FuelPrices`` (temporal, one column pe
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
+import pypsa
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from backend.app.hook_registry.table import use
 from backend.app.project_settings import currency as project_currency
 from backend.run.engine.network import build_components
 from backend.run.engine import emission_charges
@@ -30,10 +33,12 @@ from backend.app.session import model_store
 from backend.app.session.rule_rows import merge_rows
 from .. import fuel as fuel_costs
 from backend.run.engine.emission_charges import pollutants
+from backend.run.engine.stochastic_config import StochasticConfig, parse_stochastic_config
 from . import contracts as fuel_contracts
 from . import edit as fuel_edit
 from backend.run.queue.options.reference import RunOption, register_options
-from backend.structure.horizon.stochastic.scenarios import apply_scenarios, parse_stochastic_config
+
+apply_scenarios: Callable[[pypsa.Network, StochasticConfig], None] = use("stochastic.apply_scenarios")
 
 router = APIRouter(tags=["fuel-costs"])
 
