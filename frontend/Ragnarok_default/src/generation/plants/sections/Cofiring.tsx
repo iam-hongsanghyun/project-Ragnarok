@@ -9,14 +9,8 @@
 import React from 'react';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import { fetchPlants, type PlantSummary } from 'app/composites/api';
-import {
-  DEFAULT_COFIRING,
-  type AdvancedSolveOptions,
-  type CofiringLimits,
-  type CofiringOptions,
-  type CofiringScope,
-  type CofiringUnit,
-} from 'run/queue/options/logic/advancedSolve';
+import { DEFAULT_COFIRING } from 'run/queue/options/logic/advancedSolve';
+import type { AdvancedSolveOptions, CofiringLimits, CofiringOptions, CofiringScope, CofiringUnit } from 'app/project_settings/logic/advancedSolve';
 import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { useAsync } from 'app/hooks/useAsync';
 import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from 'settings/sections/OptionRow';

@@ -111,7 +111,6 @@ class RunContext:
     options: dict[str, Any] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
     network: Any = None  # pypsa.Network (built, and solved from ``post_solve`` on)
-    currency: str = "$"
     owner_column: str = "owner"
     emissions_factors: dict[str, float] = field(default_factory=dict)
     snapshot_count: int = 0
@@ -136,6 +135,13 @@ class RunContext:
     # Solves another model the way this run is solved: ``(model, scenario, options) -> payload``. The core sets it, so that
     # a module which needs a run of its own during this one does not reach into the pipeline.
     solve_other: Callable[[dict[str, Any], dict[str, Any], dict[str, Any]], dict[str, Any]] | None = None
+
+    @property
+    def currency(self) -> str:
+        """The symbol of the project's currency, as the run was given it."""
+        from backend.app.project_settings import currency
+
+        return currency.of_run(self.options)
 
     def about_to_solve(self, *, is_problem: bool) -> None:
         """Everything is built and the run starts to compute now. ``is_problem``: ``network.model`` is what it solves.

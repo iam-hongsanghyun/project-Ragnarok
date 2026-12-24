@@ -9,10 +9,8 @@
  */
 import React from 'react';
 import type { StochasticConfig } from 'app/types';
-import {
-  DEFAULT_RISK_PREFERENCE,
-  type AdvancedSolveOptions,
-} from 'run/queue/options/logic/advancedSolve';
+import { DEFAULT_RISK_PREFERENCE } from 'run/queue/options/logic/advancedSolve';
+import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 import { NullableNumberInput, OnOff, OptionRow, useOptionFields } from 'settings/sections/OptionRow';
 
 export interface RiskTwoStageSectionProps {

@@ -14,8 +14,8 @@ jest.mock('app/charts/echarts/useEChart', () => ({ useEChart: () => ({ current: 
 
 const REASON = 'Not computed: CLIMADA is not installed. Install it with scripts/setup_climada_worker.ps1';
 const PORTFOLIO = {
-  sessionId: 's1',
-  assets: [{ id: 'a', name: 'gasCC', kind: 'generator', lat: 1, lon: 2, value: 10, currency: 'USD', vulnerabilityClass: 'grid', carrier: 'gas' }],
+  sessionId: 's1', currency: 'USD',
+  assets: [{ id: 'a', name: 'gasCC', kind: 'generator', lat: 1, lon: 2, value: 10, vulnerabilityClass: 'grid', carrier: 'gas' }],
   scenario: {},
 } as never;
 const FAILED: Run = { id: 'r', status: 'error', result: null, error: REASON };
@@ -31,7 +31,7 @@ const PARTIAL: Run = {
     ],
   },
 };
-const props = { portfolio: PORTFOLIO, onPortfolioChange: () => {}, libraries: null };
+const props = { portfolio: PORTFOLIO, onPortfolioChange: () => {}, libraries: null, currencySymbol: '$' };
 
 test('a reopened session says why a saved run has no result, until it is run again', async () => {
   localStorage.setItem('ui:physical-risk-session-id', JSON.stringify('s1'));
@@ -42,7 +42,7 @@ test('a reopened session says why a saved run has no result, until it is run aga
     return { json: PORTFOLIO };
   });
   const view = (tab: PhysicalRiskSubTab) => (
-    <ToastProvider><PhysicalRiskView subTab={tab} onSubTabChange={() => {}} /></ToastProvider>
+    <ToastProvider><PhysicalRiskView currencySymbol="$" subTab={tab} onSubTabChange={() => {}} /></ToastProvider>
   );
   const { container, rerender } = await mount(view('Forecast'));
   await settle(); await settle();
@@ -56,7 +56,7 @@ test('a reopened session says why a saved run has no result, until it is run aga
 
 test('a failed peril shows its reason and no money', async () => {
   const { container } = await mount(
-    <ResultsSection portfolio={PORTFOLIO} libraries={null} run={PARTIAL} submitting={false} onRun={() => {}} />,
+    <ResultsSection currencySymbol="$" portfolio={PORTFOLIO} libraries={null} run={PARTIAL} submitting={false} onRun={() => {}} />,
   );
   expect(container.textContent).toContain('Not modelled. The damage is unknown, not zero.');
   expect(container.textContent).toContain('hazard file missing');
@@ -67,7 +67,7 @@ test('results, map and finance show the reason of a failed run', async () => {
   const libraries = { perils: [], vulnerabilityClasses: [], financeChannels: { reference: { ratingMethods: {} } } };
   stubFetch((url) => ({ json: url.endsWith('/libraries') ? libraries : PORTFOLIO }));
   for (const section of [
-    <ResultsSection portfolio={PORTFOLIO} libraries={null} run={FAILED} submitting={false} onRun={() => {}} />,
+    <ResultsSection currencySymbol="$" portfolio={PORTFOLIO} libraries={null} run={FAILED} submitting={false} onRun={() => {}} />,
     <MapSection {...props} run={FAILED} />,
     <ToastProvider><FinanceSection {...props} run={FAILED} /></ToastProvider>,
   ]) {

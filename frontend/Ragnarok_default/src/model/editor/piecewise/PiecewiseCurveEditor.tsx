@@ -32,7 +32,7 @@ import { piecewiseCapableSheets, piecewiseSpecFor, piecewiseSpecsFor } from 'mod
 interface Props {
   model: WorkbookModel;
   sheetsWithRows: string[];
-  currencySymbol?: string;
+  currencySymbol: string;
   onApplySheets: (partial: Record<string, GridRow[]>) => void;
   onStatus: (msg: string) => void;
   /** The mode switch rendered by the parent panel (quadratic fit | piecewise). */
@@ -50,7 +50,7 @@ const PLOT_W = VBW - PAD.l - PAD.r;
 const PLOT_H = VBH - PAD.t - PAD.b;
 
 export function PiecewiseCurveEditor({ model, sheetsWithRows, currencySymbol, onApplySheets, onStatus, modeSwitch }: Props) {
-  const cur = currencySymbol || '';
+  const cur = currencySymbol;
   const capable = useMemo(
     () => piecewiseCapableSheets().filter((s) => sheetsWithRows.includes(s)),
     [sheetsWithRows],

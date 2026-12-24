@@ -325,11 +325,11 @@ function TopicRow({ topic, scenarios, status, settings, onSettings, currencySymb
 
 // ── Matrix ──────────────────────────────────────────────────────────────────
 
-export function ComparisonMatrix({ scenarios, status, activeRunName, currencySymbol = '$', enabled, onToggleTopic, onReorder }: {
+export function ComparisonMatrix({ scenarios, status, activeRunName, currencySymbol, enabled, onToggleTopic, onReorder }: {
   scenarios: ComparisonScenario[];
   status: ComparisonStatus;
   activeRunName: string | null;
-  currencySymbol?: string;
+  currencySymbol: string;
   enabled: string[];
   onToggleTopic: (id: string) => void;
   onReorder: (names: string[]) => void;

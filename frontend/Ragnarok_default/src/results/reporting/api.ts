@@ -26,5 +26,3 @@ export async function fetchReport(
   );
   return asJson<ReportDocumentPayload>(resp);
 }
-
-export { fetchReportRuns } from 'app/session/api/runs';

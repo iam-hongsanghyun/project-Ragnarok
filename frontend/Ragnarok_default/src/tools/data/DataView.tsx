@@ -17,7 +17,7 @@
 import React from 'react';
 import { DataImportView } from './DataImportView';
 import { ModelCheckPanel } from 'model/check/ModelCheckPanel';
-import { WorkbookFragment } from 'tools/data/api/databases';
+import { WorkbookFragment } from 'app/workbook/mergeFragment';
 import type { WorkbookModel } from 'app/types';
 
 interface Props {

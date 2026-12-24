@@ -17,7 +17,7 @@ import { usePersistedState } from 'app/hooks/usePersistedState';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from 'app/components/Toast';
 import { RUN_POLLING } from 'app/constants';
-import { PhysicalRiskSectionProps } from 'analysis/climate_risk/logic/types';
+import { PhysicalRiskSectionProps, resultSymbol } from 'analysis/climate_risk/logic/types';
 import {
   CostBenefitResult,
   MeasureSpec,
@@ -44,7 +44,7 @@ function Kpi({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function AdaptationSection({ portfolio }: PhysicalRiskSectionProps) {
+export function AdaptationSection({ portfolio , currencySymbol }: PhysicalRiskSectionProps) {
   const { showToast } = useToast();
   const sessionId = portfolio?.sessionId ?? null;
   const cached = sessionId ? cache.get(sessionId) : undefined;
@@ -143,8 +143,8 @@ export function AdaptationSection({ portfolio }: PhysicalRiskSectionProps) {
     updateMeasures((ms) => [...ms, { name: `Measure ${ms.length + 1}`, cost: 0, damageReduction: 0, riskTransfAttach: 0, riskTransfCover: 0 }]);
   const removeMeasure = (i: number) => updateMeasures((ms) => ms.filter((_, j) => j !== i));
 
-  const currency = portfolio?.assets[0]?.currency ?? 'USD';
-  const money = (v: number) => `${currency === 'USD' ? '$' : currency + ' '}${Math.round(v).toLocaleString()}`;
+  const symbol = resultSymbol(run?.result, portfolio, currencySymbol);
+  const money = (v: number) => `${symbol}${Math.round(v).toLocaleString()}`;
 
   const running = run?.status === 'queued' || run?.status === 'running';
   const cb = run?.status === 'done' && run.result ? (run.result as unknown as CostBenefitResult) : null;
@@ -173,7 +173,7 @@ export function AdaptationSection({ portfolio }: PhysicalRiskSectionProps) {
               <input value={m.name} onChange={(e) => update(i, { name: e.target.value })} />
             </div>
             <div className="sg-setting-row">
-              <label className="sg-setting-label">Cost ({currency})</label>
+              <label className="sg-setting-label">Cost ({currencySymbol})</label>
               <input
                 type="number"
                 className="sg-number-input"

@@ -9,11 +9,6 @@ import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { PasaReserve, PlacedMaintenance, SheetRow } from 'app/outages/api';
 
-export {
-  getMaintenance, getPartialOutages, placeMaintenance, planMaintenance, setMaintenance, setPartialOutages,
-  type MaintenanceInfo, type MaintenancePlan, type MaintenanceUnit, type PartialOutagesInfo, type PasaReserve, type PlacedMaintenance, type SheetRow,
-} from 'app/outages/api';
-
 /** The app-state key the settings live under (mirrors `backend/structure/stages/chain/settings.STATE_KEY`). */
 export const CHAIN_SETTINGS_KEY = 'ragnarok:chain:settings';
 

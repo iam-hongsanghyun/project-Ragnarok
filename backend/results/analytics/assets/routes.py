@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
+from backend.app.project_settings import currency as project_currency
 from ..stored_run import stored_run
 from . import details as rd, metric_options, time_window
 
@@ -29,7 +30,6 @@ def get_run_assets(
     series: bool = Query(False, description="Include the per-snapshot series (always on when `names` is given)."),
     period: int | None = Query(None, description="Pathway investment period; default all rows."),
     end: int | None = Query(None, ge=1, description="Derive from only the first `end` snapshots (of the period)."),
-    currency: str = "$",
     offset: int = Query(0, ge=0),
     limit: int = Query(200, ge=1),
 ) -> dict[str, Any]:
@@ -49,7 +49,7 @@ def get_run_assets(
         period = None
     stats = stored_run.run_stats(name, period)
     details = rd.derive_asset_details(
-        bundle.get("model") or {}, outputs, currency, stats, meta.get("sampling"),
+        bundle.get("model") or {}, outputs, project_currency.of_run(bundle.get("options")), stats, meta.get("sampling"),
         kinds=[kind] if kind else None, names=wanted, period=period,
     )
     with_series = series or wanted is not None
@@ -76,7 +76,6 @@ def get_run_metrics(
     end: int | None = Query(None, ge=1, description="Return only the first `end` snapshots (of the period)."),
     start: int | None = Query(None, ge=0, description="Leave out the first `start` snapshots (of the period)."),
     timeframe: str | None = Query(None, description=f"Time step of the rows, one of {list(time_window.TIMEFRAMES)}; default one row per snapshot."),
-    currency: str = "$",
 ) -> dict[str, Any]:
     """Chart-ready metrics (rows + series + colours) of a per-asset focus of a stored run.
 
@@ -94,6 +93,7 @@ def get_run_metrics(
         raise HTTPException(status_code=400, detail=f"Unknown groupBy {group_by!r}. Options: {list(metric_options.GROUP_BYS)}.")
     asset_keys = _csv(keys)
     bundle = stored_run._bundle(name)
+    currency = project_currency.of_run(bundle.get("options"))
     model = bundle.get("model") or {}
     result = bundle.get("result") or {}
     meta = result.get("runMeta") or {}

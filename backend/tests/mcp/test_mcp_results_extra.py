@@ -90,7 +90,7 @@ def test_period_results_kpis_and_companies_forward_the_period(monkeypatch) -> No
 
     async def run() -> None:
         await results_tools.get_period_results("r1", 2040)
-        await results_tools.get_period_results("r1", 2030, fields=["dispatchSeries"], currency="EUR")
+        await results_tools.get_period_results("r1", 2030, fields=["dispatchSeries"])
         await results_tools.get_kpis("r1", period=2040)
         await company_tools.compare_companies("r1", period=2040)
         await results_tools.get_kpis("r1")
@@ -101,7 +101,7 @@ def test_period_results_kpis_and_companies_forward_the_period(monkeypatch) -> No
     assert compact.path == "/api/runs/r1/period/2040"
     # The default asks for the compact sections, not the per-snapshot series.
     assert set(dict(compact.params)["fields"].split(",")) == set(results_tools._PERIOD_DEFAULT_FIELDS)
-    assert dict(custom.params) == {"fields": "dispatchSeries", "currency": "EUR"}
+    assert dict(custom.params) == {"fields": "dispatchSeries"}
     assert (kpis.path, dict(kpis.params)) == ("/api/runs/r1/kpis", {"period": "2040"})
     assert (companies.path, dict(companies.params)) == ("/api/runs/r1/companies", {"period": "2040"})
     assert dict(whole.params) == {}

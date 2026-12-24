@@ -127,7 +127,6 @@ export function ProcurementSection(props: ProcurementSectionProps) {
         bootstrap: 200,
         blockHours: prices.length >= 48 ? 24 : 6,
         stress: stress2x ? [{ label: 'Price ×2 stress', multiplier: 2 }] : [],
-        currency: c,
       });
       setResult(res);
     } catch (e) {
@@ -136,7 +135,7 @@ export function ProcurementSection(props: ProcurementSectionProps) {
     } finally {
       setBusy(false);
     }
-  }, [prices, effectiveLoad, inst, alpha, stress2x, anyInstrument, c]);
+  }, [prices, effectiveLoad, inst, alpha, stress2x, anyInstrument]);
 
   // Translate the frontier slider (0..1) into an absolute CVaR budget once a
   // frontier exists; 1.0 means "no budget" (pure min expected cost).

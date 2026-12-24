@@ -2,7 +2,7 @@
  * MeritOrderCard — supply stack (merit order) chart.
  *
  * Classic power-market chart: x-axis = cumulative installed capacity (MW),
- * y-axis = marginal cost ($/MWh). Each generator is a vertical block
+ * y-axis = marginal cost (currency/MWh). Each generator is a vertical block
  * (width = p_nom, height = marginal_cost) coloured by carrier, rendered as
  * an ECharts custom series (app/charts/options.ts).
  */
@@ -19,10 +19,10 @@ interface Props {
   totalMw?: number | null;
   /** Server min / max of the entries' marginal cost; null while loading. */
   marginalCostRange?: { min: number; max: number } | null;
-  currencySymbol?: string;
+  currencySymbol: string;
 }
 
-export function MeritOrderCard({ entries, systemLoad, totalMw = null, marginalCostRange = null, currencySymbol = '$' }: Props) {
+export function MeritOrderCard({ entries, systemLoad, totalMw = null, marginalCostRange = null, currencySymbol }: Props) {
   const option = useMemo(() => {
     if (!entries.length) return null;
     return buildMeritOrderOption({ entries, systemLoad, currencySymbol, theme: readChartTheme() });

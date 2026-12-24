@@ -12,33 +12,13 @@ import { useToast } from 'app/components/Toast';
 import { readCarbonLibraryFromModel } from 'policy/carbon/carbon_pricing/logic/carbonLibrary';
 import { filenameForScenario } from './logic/scenarioFilename';
 import {
-  buildScenarioPreset,
-  defaultAssetSwapConfig,
-  defaultBidStrategyConfig,
-  defaultContingencyConfig,
-  defaultConvergenceConfig,
-  defaultCorrelatedSamplingConfig,
-  defaultDemandResponseConfig,
-  defaultElccConfig,
-  defaultEssConfig,
-  defaultFinanceConfig,
-  defaultLmpDecompositionConfig,
-  defaultMerchantConfig,
-  defaultMgaConfig,
-  defaultOutageMcConfig,
-  defaultPowerFlowConfig,
-  defaultPpaConfig,
-  defaultRampConfig,
-  defaultCapacityMarketConfig,
-  defaultDayAheadConfig,
-  defaultRetirementConfig,
-  defaultReserveConfig,
-  defaultScenarioCatalog,
-  defaultSclopfConfig,
-  defaultStochasticConfig,
-  readScenarioCatalogFromModel,
-  defaultMarketSimConfig,
+  buildScenarioPreset, defaultAssetSwapConfig, defaultBidStrategyConfig, defaultContingencyConfig, defaultConvergenceConfig,
+  defaultCorrelatedSamplingConfig, defaultDemandResponseConfig, defaultElccConfig, defaultEssConfig, defaultFinanceConfig,
+  defaultLmpDecompositionConfig, defaultMerchantConfig, defaultMgaConfig, defaultOutageMcConfig, defaultPowerFlowConfig, defaultPpaConfig,
+  defaultRampConfig, defaultCapacityMarketConfig, defaultDayAheadConfig, defaultReserveConfig, defaultScenarioCatalog, defaultSclopfConfig,
+  defaultStochasticConfig, readScenarioCatalogFromModel, defaultMarketSimConfig,
 } from './logic/scenarios';
+import { defaultRetirementConfig } from 'app/retirement/logic/config';
 import type { RunControls } from './useRunControls';
 
 /** The saved scenarios, which one is active, and the file name that follows it. */

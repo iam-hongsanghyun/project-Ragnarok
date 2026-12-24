@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
+from backend.app.project_settings import currency as project_currency
 from ..constants import carrier_color
 from .. import day_ahead
 from ..network import build_network
@@ -51,7 +52,7 @@ from .dispatch import (
     build_storage_series,
     build_storage_soc_series,
     electricity_bus_scope,
-    _is_electricity,
+    is_electricity,
     carrier_supply_mwh,
     electricity_dispatch_by_carrier,
     electricity_dispatch_by_unit,
@@ -92,7 +93,7 @@ from .market import (
     build_merit_order,
     installed_capacity_series,
 )
-from .summaries import _month_window_summaries, _rolling_window_summaries, _pathway_period_summaries
+from .summaries import _month_window_summaries, _rolling_window_summaries, _pathway_period_summaries, emissions_text
 
 # Solve-phase timing and notes are logged here. With the run worker no longer
 # redirecting file descriptors, these INFO lines stream to the launching
@@ -400,7 +401,7 @@ def run_pypsa(
     # Module guards: the study modules (merchant, bid strategy, asset swap, ESS) layer on the plain optimise
     # path and refuse the modes that skip or reshape it - see backend/app/hook_registry/module_hooks.py (kind "guard").
     ctx = module_hooks.RunContext(
-        model=model, scenario=scenario, options=options, notes=[], currency=str(options.get("currencySymbol", "$")),
+        model=model, scenario=scenario, options=options, notes=[],
         owner_column=owner_column, oo=oo, io_api=_SOLVER_IO_API, pathway=pathway, rolling=rolling,
         stochastic=stochastic, sampling=sampling, sclopf_enabled=sclopf_enabled, pf_enabled=pf_enabled,
         contingency_enabled=contingency_enabled, mga_enabled=mga_enabled,
@@ -461,7 +462,7 @@ def run_pypsa(
     extra_functionality = module_hooks.compose_constraints(ctx)
 
     # Currency symbol for formatted output strings
-    currency = str(options.get("currencySymbol", "$"))
+    currency = project_currency.of_run(options)
 
     # Read solver performance options from run payload. HiGHS is always the
     # solver (solver_name="highs"); solverType picks the method within HiGHS and
@@ -904,7 +905,7 @@ def _build_solved_payload(
     # single-scenario extraction below keeps working unchanged - then the core reads the network, then the
     # ``study`` hooks (market studies, company views, adequacy Monte Carlo, reserves ...) add their result blocks.
     ctx = module_hooks.RunContext(
-        model=model, scenario=scenario, options=options, notes=notes, network=network, currency=currency,
+        model=model, scenario=scenario, options=options, notes=notes, network=network,
         owner_column=owner_column, emissions_factors=emissions_factors, snapshot_count=snapshot_count,
         snapshot_weight=snapshot_weight, solver_options=solver_options, oo=oo, io_api=_SOLVER_IO_API,
         pathway=pathway, rolling=rolling, stochastic=stochastic, sampling=sampling,
@@ -1264,7 +1265,7 @@ def _build_solved_payload(
     # is left out of the average and the >80 % count. A link is transmission
     # when both ends sit on buses of the same carrier.
     _bus_carrier = (
-        network.buses["carrier"].map(lambda c: "electricity" if _is_electricity(c) else str(c))
+        network.buses["carrier"].map(lambda c: "electricity" if is_electricity(c) else str(c))
         if "carrier" in network.buses.columns
         else None
     )
@@ -1277,7 +1278,7 @@ def _build_solved_payload(
                 _conversion_links.add(str(_lk))
     stress_rows = [x for x in line_loading if x["label"] not in _conversion_links]
 
-    total_emissions = sum(emission_totals.values()) / 1000.0
+    total_emissions = sum(emission_totals.values())
     # P28: PyPSA's load-weighted average price (n.statistics.prices); falls back to
     # the snapshot-weighted mean of the per-snapshot system price if unavailable.
     _avg_stat = system_average_price(network, elec_scope)
@@ -1309,7 +1310,7 @@ def _build_solved_payload(
         {"label": "Generator reserve", "value": f"{round(generator_capacity - reserve_requirement):,} MW", "detail": "generator capacity vs peak demand"},
         {"label": "Storage reserve", "value": f"{round(storage_capacity - reserve_requirement):,} MW", "detail": "storage capacity vs peak demand"},
         {"label": "Peak price", "value": f"{round(float(price_series.max())):,} {currency}/MWh", "detail": f"{peak_net_load:,} MW peak load"},
-        {"label": "System emissions", "value": f"{round(total_emissions):,} ktCO2e", "detail": (
+        {"label": "System emissions", "value": emissions_text(total_emissions), "detail": (
             f"Carbon price {float(carbon_price_series.min()):.0f}–{float(carbon_price_series.max()):.0f} {currency}/t (schedule)"
             if carbon_price_series.nunique(dropna=False) > 1
             else f"Carbon price {float(carbon_price_series.iloc[0]):.0f} {currency}/t"

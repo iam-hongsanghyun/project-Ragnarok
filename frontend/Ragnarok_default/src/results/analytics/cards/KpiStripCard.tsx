@@ -27,7 +27,7 @@ function KpiCard({ label, value, unit, green }: KpiCardProps) {
 }
 
 interface Props {
-  currencySymbol?: string;
+  currencySymbol: string;
   /** Stored run to read the KPIs from. */
   runName?: string | null;
   /** Pathway investment period; null/absent = the whole horizon. */
@@ -52,10 +52,10 @@ export function KpiStrip({ kpis }: { kpis: RunKpis }) {
   );
 }
 
-export function KpiStripCard({ currencySymbol = '$', runName, period = null }: Props) {
+export function KpiStripCard({ currencySymbol, runName, period = null }: Props) {
   const { data, loading, error } = useAsync(
     runName ? `${runName}|${currencySymbol}|${period ?? ''}` : null,
-    () => fetchRunKpis(runName as string, currencySymbol, period),
+    () => fetchRunKpis(runName as string, period),
   );
   if (!runName) return <p className="dashboard-cell-missing">KPIs are read from a stored run; this result has none.</p>;
   if (error) return <p className="dashboard-cell-missing" role="alert">Could not load KPIs: {error}</p>;

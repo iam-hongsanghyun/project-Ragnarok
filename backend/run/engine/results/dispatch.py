@@ -46,7 +46,7 @@ def dispatch_by_carrier(
 ELECTRICITY_CARRIERS = {"", "ac", "dc", "electricity", "elec", "power"}
 
 
-def _is_electricity(carrier: object) -> bool:
+def is_electricity(carrier: object) -> bool:
     s = "" if carrier is None else str(carrier).strip().lower()
     return s in ("", "nan", "none") or s in ELECTRICITY_CARRIERS
 
@@ -55,7 +55,7 @@ def _electricity_bus_names(network: pypsa.Network) -> set[str]:
     buses = network.buses
     if "carrier" not in buses.columns:
         return {str(b) for b in buses.index}
-    return {str(b) for b, c in buses["carrier"].items() if _is_electricity(c)}
+    return {str(b) for b, c in buses["carrier"].items() if is_electricity(c)}
 
 
 def electricity_bus_scope(network: pypsa.Network) -> set[str] | None:
@@ -75,7 +75,7 @@ def electricity_bus_scope(network: pypsa.Network) -> set[str] | None:
     buses = network.buses
     if buses.empty or "carrier" not in buses.columns:
         return None
-    if all(_is_electricity(c) for c in buses["carrier"]):
+    if all(is_electricity(c) for c in buses["carrier"]):
         return None  # single-vector model — nothing to restrict
     elec = _electricity_bus_names(network)
     if not elec:
@@ -732,7 +732,7 @@ def build_storage_series(network: pypsa.Network) -> list[dict]:
     ]
 
 
-def metric_definitions(currency: str = "$") -> dict[str, dict[str, str]]:
+def metric_definitions(currency: str) -> dict[str, dict[str, str]]:
     """Unit + definition metadata for result fields whose meaning follows PyPSA (P28/RB10).
 
     Emitted once per result as ``metricDefinitions`` so a consumer (UI, MCP,

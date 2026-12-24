@@ -370,6 +370,6 @@ def test_climate_risk_run(client: TestClient, monkeypatch: pytest.MonkeyPatch) -
     r = client.post(f"/api/physical-risk/session/{sid}/run", json={"kind": "uncertainty", "perils": ["tropical_cyclone"], "nSamples": 300})
     assert r.status_code == 200, r.text
     assert seen["nSamples"] == 300 and seen["limits"] == {"limitResultRows": 9}
-    pf = Portfolio(sessionId="s", assets=[])
+    pf = Portfolio(sessionId="s", currency="USD", assets=[])
     asked = worker.build_request("supply-chain", pf, ["tropical_cyclone"], Scenario(rcp="rcp45", horizon=2050), seen)
     assert asked["max_sectors"] == 9 and "max_events" not in asked and "Result table rows" in asked["limit_names"]["limitResultRows"]

@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
+from backend.app.project_settings import currency as project_currency
 from ..emission_charges import build_notes as carbon_notes, config_from_run as carbon_config_from_run, set_plan as set_carbon_plan
 from ..pathway import parse_pathway_config
 from ..rolling import parse_rolling_config, resolve_rolling
@@ -413,7 +414,7 @@ def build_network(
                 "be written as a 500 % discount rate."
             ),
         )
-    currency = str(options.get("currencySymbol", "$"))
+    currency = project_currency.of_run(options)
 
     network, uncovered_by_sheet, authored_weights = _load_model(
         model, pathway, notes, stochastic_enabled=stochastic.enabled
@@ -491,7 +492,7 @@ def build_network(
     try:
         engine_hooks.run_horizon_steps(
             module_hooks.RunContext(
-                model=model, scenario=scenario, options=options, notes=notes, network=network, currency=currency,
+                model=model, scenario=scenario, options=options, notes=notes, network=network,
                 stochastic=stochastic, rolling=rolling, pathway=pathway, sampling=sampling,
             )
         )
@@ -596,7 +597,7 @@ def build_network(
     # can broadcast over the final values. See backend/app/hook_registry/module_hooks.py (kind "build_step").
     module_hooks.run_build_steps(
         module_hooks.RunContext(
-            model=model, scenario=scenario, options=options, notes=notes, network=network, currency=currency,
+            model=model, scenario=scenario, options=options, notes=notes, network=network,
             stochastic=stochastic, rolling=rolling, pathway=pathway,
         )
     )

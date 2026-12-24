@@ -48,7 +48,7 @@ def _fake_climada_and_isolated_store(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
 def _portfolio(value: float = _VALUE) -> Portfolio:
     return Portfolio(
-        assets=[Asset(name="g0", kind="generator", lat=37.5, lon=127.0, value=value)]
+        currency="USD", assets=[Asset(name="g0", kind="generator", lat=37.5, lon=127.0, value=value)]
     )
 
 
@@ -143,7 +143,7 @@ def test_concurrent_runs_and_mid_run_session_put_use_frozen_portfolios(
 
         # Full-document session PUT while both runs are in flight.
         edited = Portfolio(
-            sessionId=sid,
+            currency="USD", sessionId=sid,
             assets=[pf.assets[0].model_copy(update={"value": 0.0})],
             scenario=pf.scenario,
         )
@@ -330,7 +330,7 @@ def test_saved_supply_chain_run_of_the_earlier_method_asks_to_run_again(tmp_path
     path = tmp_path / "pr" / "runs" / f"{old.id}.json"
     doc = json.loads(path.read_text(encoding="utf-8"))
     doc["run"]["kind"] = "supply-chain"
-    doc["run"]["result"] = {"kind": "supply-chain", "mriot": "WIOD16 2010", "totalDirect": 1.0, "totalIndirect": 9e5}
+    doc["run"]["result"] = {"kind": "supply-chain", "mriot": "WIOD16 2010", "currency": "USD", "totalDirect": 1.0, "totalIndirect": 9e5}
     path.write_text(json.dumps(doc), encoding="utf-8")
 
     loaded = PhysicalRiskStore(data_dir=tmp_path / "pr").poll_run(old.id)
@@ -359,7 +359,7 @@ def test_uplift_still_computes_after_restart(tmp_path: Path) -> None:
     current = first.get_session(pf.sessionId)
     assert current is not None
     edited = Portfolio(
-        sessionId=pf.sessionId,
+        currency="USD", sessionId=pf.sessionId,
         assets=[current.assets[0].model_copy(update={"value": 0.0})],
         scenario=current.scenario,
     )

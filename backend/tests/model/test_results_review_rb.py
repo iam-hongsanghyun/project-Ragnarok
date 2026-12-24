@@ -238,7 +238,7 @@ def test_rb10_generator_economics_recovery_uses_unrounded_values() -> None:
     n.generators.at["g", "p_nom_opt"] = 1.0                  # what a solve (or the stored outputs) provides
     n.generators_t.p = pd.DataFrame({"g": [1.0]}, index=n.snapshots)
     n.buses_t.marginal_price = pd.DataFrame({"b": [0.4]}, index=n.snapshots)
-    econ = build_generator_economics(n)
+    econ = build_generator_economics(n, "$")
     # margin 0.4; fixed cost over the horizon = capital_cost 0.5 x 1 MW (n.statistics.capex) -> 80 %
     np.testing.assert_allclose(econ["byCarrier"][0]["recoveryPct"], 80.0, atol=0.05)
     np.testing.assert_allclose(econ["system"]["recoveryPct"], 80.0, atol=0.05)

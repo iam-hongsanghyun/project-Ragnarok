@@ -22,6 +22,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from backend.app.project_settings import currency as project_currency
 from backend.run.engine.network import build_components
 from backend.run.engine import emission_charges
 from backend.app.project_settings import limits
@@ -78,7 +79,8 @@ def fuel_costs_preview(body: FuelCostsPreview) -> dict[str, Any]:
     net, _ = build_components(model, {})
     _emission_rules(net, model, body)
     max_rows = limits.of_session(body.sessionId, "limitResultRows")
-    plan = fuel_costs.build_plan(net, model, max_rows=max_rows)
+    currency = project_currency.of_project(body.sessionId).symbol
+    plan = fuel_costs.build_plan(net, model, currency, max_rows=max_rows)
     out = {**fuel_costs.preview(net, plan), "inputs": inputs}
     stoch = parse_stochastic_config(body.stochasticConfig)
     if stoch.enabled:
@@ -86,7 +88,7 @@ def fuel_costs_preview(body: FuelCostsPreview) -> dict[str, Any]:
         snet, _ = build_components(model, {})
         _emission_rules(snet, model, body)
         apply_scenarios(snet, stoch)
-        plans = fuel_costs.build_stochastic_plans(snet, model, stoch, max_rows=max_rows)
+        plans = fuel_costs.build_stochastic_plans(snet, model, stoch, currency, max_rows=max_rows)
         out["scenarios"] = fuel_costs.stochastic_preview(snet, plans, {s.name: s.weight for s in stoch.scenarios})
     return out
 
@@ -252,9 +254,10 @@ def fuel_contracts_get(session_id: str = "default", effective: bool = False) -> 
             out |= {"quantities": [], "notes": []}
             if found:
                 net, _ = build_components(model, {})
-                plan = fuel_costs.build_plan(net, model)
+                currency = project_currency.of_project(session_id).symbol
+                plan = fuel_costs.build_plan(net, model, currency)
                 terms = fuel_contracts.terms(net, plan, found)
-                out["notes"] = fuel_contracts.notes_of(terms, plan, "currency")
+                out["notes"] = fuel_contracts.notes_of(terms, plan, currency)
                 out["quantities"] = [{"name": t.contract.name, "carrier": t.contract.carrier, "year": t.year, "quantity": t.quantity, "takeOrPay": t.take or None} for t in terms]
     except ValueError as exc:
         out["problem"] = str(exc)

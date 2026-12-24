@@ -195,14 +195,6 @@ def compute_supplychain(request: dict[str, Any]) -> dict[str, Any]:
             "status": "error",
             "detail": f"input-output table '{mriot_type}' is not supported; use one of {', '.join(tables)}",
         }
-    currencies = sorted({str(a["currency"]) for a in assets})
-    if len(currencies) > 1:
-        return {
-            "status": "error",
-            "detail": f"the assets are in several currencies ({', '.join(currencies)}); "
-            "their losses cannot be added. Give all assets one currency.",
-        }
-
     try:
         import country_converter as coco
         from climada_petals.engine import get_mriot
@@ -257,8 +249,8 @@ def compute_supplychain(request: dict[str, Any]) -> dict[str, Any]:
     return {
         "status": "ok",
         "mriot": f"{mriot_type} {mriot_year}",
-        "currency": currencies[0],
-        "unit": f"{currencies[0]} per year",
+        "currency": assets[0]["currency"],
+        "unit": f"{assets[0]['currency']} per year",
         "assumption": ASSUMPTION,
         "total_direct": total_direct,
         "direct_propagated": placed,

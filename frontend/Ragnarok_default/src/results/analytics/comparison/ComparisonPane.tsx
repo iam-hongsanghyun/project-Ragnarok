@@ -14,7 +14,7 @@ interface Props {
   backendRuns: BackendRunMeta[];
   /** Name of the run currently shown in the viewer (highlighted as "active"). */
   activeRunName: string | null;
-  currencySymbol?: string;
+  currencySymbol: string;
 }
 
 // ── Searchable multi-select scenario picker ───────────────────────────────────
@@ -98,7 +98,7 @@ function ScenarioPicker({ available, selected, max, onAdd, onRemove }: {
 
 // ── Comparison pane ───────────────────────────────────────────────────────────
 
-export function ComparisonPane({ backendRuns, activeRunName, currencySymbol = '$' }: Props) {
+export function ComparisonPane({ backendRuns, activeRunName, currencySymbol }: Props) {
   // Column order = chosen run names. The matrix data is one server request
   // (`GET /api/results/compare`) for the selected runs and the shown topics.
   const [selected, setSelected] = usePersistedState<string[]>('ui:comparison:selected-runs', activeRunName ? [activeRunName] : []);

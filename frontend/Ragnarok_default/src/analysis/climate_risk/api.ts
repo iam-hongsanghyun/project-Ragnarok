@@ -29,7 +29,6 @@ async function asJson<T>(resp: Response): Promise<T> {
 
 export interface SeedFromModelRequest {
   defaultValuePerMw?: number;
-  currency?: string;
   sessionId?: string;
 }
 
@@ -37,7 +36,7 @@ export interface SeedFromModelRequest {
 export async function seedFromModel(req: SeedFromModelRequest = {}): Promise<Portfolio> {
   const resp = await fetch(`${API_BASE}/api/physical-risk/seed-from-model`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify({ sessionId: DEFAULT_PHYSICAL_RISK_SESSION_ID, ...req }),
   });
   return asJson<Portfolio>(resp);
@@ -45,7 +44,7 @@ export async function seedFromModel(req: SeedFromModelRequest = {}): Promise<Por
 
 /** Fetch the portfolio for a physical-risk session. */
 export async function getSession(sessionId = DEFAULT_PHYSICAL_RISK_SESSION_ID): Promise<Portfolio> {
-  const resp = await fetch(`${API_BASE}/api/physical-risk/session/${encodeURIComponent(sessionId)}`);
+  const resp = await fetch(`${API_BASE}/api/physical-risk/session/${encodeURIComponent(sessionId)}`, { headers: SESSION_HEADER });
   return asJson<Portfolio>(resp);
 }
 
@@ -56,7 +55,7 @@ export async function saveSession(
 ): Promise<Portfolio> {
   const resp = await fetch(`${API_BASE}/api/physical-risk/session/${encodeURIComponent(sessionId)}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify(portfolio),
   });
   return asJson<Portfolio>(resp);

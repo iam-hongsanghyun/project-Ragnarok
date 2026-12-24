@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from ..engine.network import validate_model
 from backend.app.hook_registry import module_hooks
+from backend.app.project_settings import currency as project_currency
 from backend.app.session import model_store
 from backend.app.session.payloads import RunPayload
 from .files import _payload_to_dict
@@ -133,6 +134,8 @@ def _resolve_payload_model(payload: RunPayload) -> RunPayload:
 
         state = model_store.get_app_state(payload.sessionId)
         data["scenario"], data["options"] = run_settings.complete(state, data.get("scenario"), data.get("options"))
+    elif payload.sessionId:
+        data["options"] = project_currency.into_options(data.get("options"), project_currency.of_project(payload.sessionId))
     # Module submit hooks (backend/app/hook_registry/module_hooks.py, kind "submit"), in declared order: the scenario cell
     # overrides, the DSL precedence (constraintSpecs > customDsl > the RAGNAROK_CustomDSL sheet), the opt-in
     # physical-risk outage uplift and the session's P2X RFNBO settings. They run HERE, at submit time, so the

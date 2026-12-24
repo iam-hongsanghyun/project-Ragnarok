@@ -105,7 +105,6 @@ def _assets_from_sheet(
     coords: dict[str, tuple[float, float]],
     *,
     default_value_per_mw: float,
-    currency: str,
     notes: list[str],
 ) -> list[Asset]:
     """Build one Asset per row of ``sheet`` that has a resolvable bus location."""
@@ -128,7 +127,6 @@ def _assets_from_sheet(
                 lat=lat,
                 lon=lon,
                 value=_asset_value(row, default_value_per_mw),
-                currency=currency,
                 vulnerabilityClass=vulnerability_class_for(carrier),
                 carrier=carrier,
             )
@@ -157,10 +155,10 @@ def portfolio_from_model(
     assets: list[Asset] = []
     assets += _assets_from_sheet(
         model, "generators", "generator", coords,
-        default_value_per_mw=default_value_per_mw, currency=currency, notes=notes,
+        default_value_per_mw=default_value_per_mw, notes=notes,
     )
     assets += _assets_from_sheet(
         model, "storage_units", "storage", coords,
-        default_value_per_mw=default_value_per_mw, currency=currency, notes=notes,
+        default_value_per_mw=default_value_per_mw, notes=notes,
     )
-    return Portfolio(assets=assets), notes
+    return Portfolio(currency=currency, assets=assets), notes

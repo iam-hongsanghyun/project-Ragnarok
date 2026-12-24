@@ -12,7 +12,6 @@ const UI: RunUiOptions = {
   solverType: 'auto',
   solveAcceptance: 'lenient',
   objectiveAutoScale: true,
-  currencySymbol: '$',
 };
 
 function preset(overrides = {}) {

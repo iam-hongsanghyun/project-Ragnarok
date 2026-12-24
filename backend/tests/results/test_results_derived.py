@@ -53,19 +53,19 @@ def test_input_lookup_keyed_by_period_and_stamp() -> None:
 
 
 def test_each_pathway_period_sees_its_own_demand() -> None:
-    d = rd.derive_asset_details(MODEL, OUTPUTS)
+    d = rd.derive_asset_details(MODEL, OUTPUTS, "$")
     assert [p["load"] for p in d["buses"]["b1"]["netSeries"]] == [50, 80]
 
 
 def test_solved_capacity_for_extendable_storage() -> None:
-    d = rd.derive_asset_details(MODEL, OUTPUTS)
+    d = rd.derive_asset_details(MODEL, OUTPUTS, "$")
     assert d["storageUnits"]["s1"]["summary"][0]["value"] == "25 MW"
     assert d["storageUnits"]["s1"]["summary"][1]["value"] == "100 MWh"
     assert d["stores"]["st1"]["summary"][0]["value"] == "90 MWh"
 
 
 def test_period_filter() -> None:
-    d = rd.derive_asset_details(MODEL, OUTPUTS, period=2040)
+    d = rd.derive_asset_details(MODEL, OUTPUTS, "$", period=2040)
     assert [p["load"] for p in d["buses"]["b1"]["netSeries"]] == [80]
 
 
@@ -121,7 +121,7 @@ CARRIERS = [{"name": "wind", "co2_emissions": 0}, {"name": "gas", "co2_emissions
 
 
 def test_kpis_follow_the_card() -> None:
-    k = kpi_strip.compute_kpis(RESULT, CARRIERS)
+    k = kpi_strip.compute_kpis(RESULT, CARRIERS, None, "$")
     assert k["dispatchMwh"] == 1000
     assert (k["avgPrice"], k["minPrice"], k["maxPrice"]) == (20, 10, 30)
     assert k["peakLoadMw"] == 1250                      # parsed from "1,250 MW", not 1
@@ -136,7 +136,7 @@ def test_kpis_avg_price_is_the_load_weighted_run_average_when_stored() -> None:
     # replaces the unweighted series mean (20 above), which stays the fallback for runs
     # stored before that field existed (test_kpis_follow_the_card).
     result = {**RESULT, "runMeta": {**RESULT["runMeta"], "averageSystemPrice": 24.5}}
-    k = kpi_strip.compute_kpis(result, CARRIERS)
+    k = kpi_strip.compute_kpis(result, CARRIERS, None, "$")
     assert k["avgPrice"] == 24.5
     assert (k["minPrice"], k["maxPrice"]) == (10, 30)   # still the series extremes
 
@@ -144,12 +144,12 @@ def test_kpis_avg_price_is_the_load_weighted_run_average_when_stored() -> None:
 def test_kpis_storage_and_nuclear_are_not_renewable() -> None:
     result = {**RESULT, "carrierMix": [{"label": "nuclear", "value": 500.0}, {"label": "battery", "value": 500.0}]}
     carriers = [{"name": "nuclear", "co2_emissions": 0}, {"name": "battery", "co2_emissions": 0}]
-    assert kpi_strip.compute_kpis(result, carriers, {"battery"})["renewableSharePct"] == 0
+    assert kpi_strip.compute_kpis(result, carriers, {"battery"}, "$")["renewableSharePct"] == 0
 
 
 def test_kpis_peak_fallback_uses_system_load() -> None:
     result = {**RESULT, "summary": []}
-    k = kpi_strip.compute_kpis(result, CARRIERS, system_load_per_snapshot=lambda: [400.0, 600.0])
+    k = kpi_strip.compute_kpis(result, CARRIERS, None, "$", system_load_per_snapshot=lambda: [400.0, 600.0])
     assert k["peakLoadMw"] == 600 and k["emissions"] is None
 
 
@@ -394,7 +394,7 @@ def test_assets_carry_the_carrier_colour() -> None:
     model = {**MODEL, "carriers": [{"name": "wind", "color": "#00aa00"}, {"name": "gas"}],
              "generators": [{"name": "w", "bus": "b1", "carrier": "wind"}, {"name": "g", "bus": "b1", "carrier": "gas"}]}
     out = {"series": {"generators-p": [{"snapshot": "2030-01-01T00:00:00", "w": 1.0}]}}
-    gens = rd.derive_asset_details(model, out, kinds=["generators"])["generators"]
+    gens = rd.derive_asset_details(model, out, "$", kinds=["generators"])["generators"]
     colours = {name: g["color"] for name, g in gens.items()}
     assert colours["w"] == "#00aa00"  # carrier colour; the row has none of its own
     assert all(c for c in colours.values())
@@ -427,8 +427,8 @@ def _options(focus, keys, **kw):
     kinds = [metric_options.FOCUS_KINDS[focus], "generators"]
     details = {}
     for kind in kinds:
-        details.update({k: v for k, v in rd.derive_asset_details(model, outputs, kinds=[kind]).items() if v})
-    return {o["key"]: o for o in metric_options.build_metric_options(details, model, focus, keys, **kw)}
+        details.update({k: v for k, v in rd.derive_asset_details(model, outputs, "$", kinds=[kind]).items() if v})
+    return {o["key"]: o for o in metric_options.build_metric_options(details, model, focus, keys, **{"group_by": "carrier", "currency": "$", **kw})}
 
 
 def test_single_generator_options_use_the_carrier_colour() -> None:
@@ -499,5 +499,5 @@ def test_the_load_of_the_kpis_is_exact_and_of_the_electricity_buses() -> None:
     rows = [({"snapshot": "t0", "town": 90.4, "homes": 500.0}, 2.0), ({"snapshot": "t1", "town": 30.4, "homes": 500.0}, 3.0)]
     peak, mean = kpi_strip.electricity_load_mw(rows, model)
     assert (peak, mean) == pytest.approx((90.4, (90.4 * 2 + 30.4 * 3) / 5))
-    k = kpi_strip.compute_kpis(RESULT, CARRIERS, electricity_load=(peak, mean))
+    k = kpi_strip.compute_kpis(RESULT, CARRIERS, None, "$", electricity_load=(peak, mean))
     assert (k["peakLoadMw"], k["loadFactor"]) == pytest.approx((peak, mean / peak))

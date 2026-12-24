@@ -24,6 +24,7 @@ from typing import Any
 
 import pandas as pd
 
+from backend.app.project_settings import currency as project_currency
 from .. import emission_charges
 from backend.app.hook_registry import engine_hooks, module_hooks
 from ..constants import carrier_color
@@ -46,6 +47,7 @@ from .dispatch import (
 )
 from ..emission_charges.breakdown import build_emissions_breakdown, emission_totals_by_carrier
 from .expansion import build_expansion_results
+from .summaries import emissions_text
 from .market import (
     build_applied_constraints,
     build_co2_shadow,
@@ -176,7 +178,7 @@ def derive_imported_result(
     network, _build_notes = build_stored_network(model, dict(scenario or {}), options or {})
     _inject_outputs(network, outputs or {})
 
-    currency = str((options or {}).get("currencySymbol", "$"))
+    currency = project_currency.of_run(options)
     snapshot_count = len(network.snapshots)
     snapshot_weight = (
         float(network.snapshot_weightings["objective"].iloc[0]) if snapshot_count else 1.0
@@ -319,7 +321,7 @@ def derive_imported_result(
         peak = float((network.transformers_t.p0[transformer].abs() / max(_rating(network.transformers, transformer, "s_nom"), 1.0) * 100.0).max())
         line_loading.append({"label": transformer, "value": peak})
 
-    total_emissions = sum(emission_totals.values()) / 1000.0
+    total_emissions = sum(emission_totals.values())
     _avg_stat = system_average_price(network, electricity_bus_scope(network))
     average_price = (
         _avg_stat if _avg_stat is not None
@@ -339,7 +341,7 @@ def derive_imported_result(
         {"label": "Storage reserve", "value": f"{round(storage_capacity - reserve_requirement):,} MW",
          "detail": "storage capacity vs peak demand"},
         {"label": "Peak price", "value": f"{round(peak_price):,} {currency}/MWh", "detail": f"{peak_net_load:,} MW peak load"},
-        {"label": "System emissions", "value": f"{round(total_emissions):,} ktCO2e",
+        {"label": "System emissions", "value": emissions_text(total_emissions),
          "detail": (
              f"Carbon price {float(carbon_price_series.min()):.0f}–{float(carbon_price_series.max()):.0f} {currency}/t (schedule)"
              if len(carbon_price_series) and carbon_price_series.nunique(dropna=False) > 1
@@ -357,7 +359,7 @@ def derive_imported_result(
     ]
     of_parts = engine_hooks.read_stored_results(
         module_hooks.RunContext(
-            model=model, scenario=dict(scenario or {}), options=options or {}, notes=notes, network=network, currency=currency,
+            model=model, scenario=dict(scenario or {}), options=options or {}, notes=notes, network=network,
             emissions_factors=emissions_factors,
         )
     )

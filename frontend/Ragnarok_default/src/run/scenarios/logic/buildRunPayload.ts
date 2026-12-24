@@ -20,7 +20,8 @@ import type { AppSettings } from 'app/project_settings/logic/types';
 import { getDefaultSelectedPeriod } from 'structure/horizon/logic/pathway';
 import { normalizeRollingConfig } from 'structure/horizon/logic/rolling';
 import { normalizeSamplingConfig } from 'structure/horizon/logic/sampling';
-import { advancedSolveToOptions, type AdvancedSolveOptions } from 'run/queue/options/logic/advancedSolve';
+import { advancedSolveToOptions } from 'run/queue/options/logic/advancedSolve';
+import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 
 export interface RunUiOptions {
   /** The engine the project names: 'pypsa', or one that is gone in an old project (the run is then refused). */
@@ -36,7 +37,9 @@ export interface RunUiOptions {
   objectiveAutoScale: boolean;
   /** Advanced n.optimize options from Run → Queue → Solver (optional). */
   advancedSolve?: AdvancedSolveOptions;
-  currencySymbol: string;
+  /** The project's load shedding, for a scenario that does not state its own. */
+  enableLoadShedding?: boolean;
+  loadSheddingCost?: number;
 }
 
 export interface RunPayloadBody {
@@ -63,7 +66,8 @@ export function buildRunPayload(
 
   const options: Record<string, unknown> = {
     backend: uiOpts.backend ?? 'pypsa',
-    snapshotCount: preset.snapshotEnd - preset.snapshotStart,
+    // No end stated: the run goes to the last snapshot of its model.
+    snapshotCount: preset.snapshotEnd === null ? null : preset.snapshotEnd - preset.snapshotStart,
     snapshotStart: preset.snapshotStart,
     snapshotEnd: preset.snapshotEnd,
     snapshotWeight: preset.snapshotWeight,
@@ -76,9 +80,8 @@ export function buildRunPayload(
     solveAcceptance: uiOpts.solveAcceptance,
     objectiveAutoScale: uiOpts.objectiveAutoScale,
     ...advancedSolveToOptions(uiOpts.advancedSolve),
-    currencySymbol: uiOpts.currencySymbol,
-    enableLoadShedding: preset.enableLoadShedding,
-    loadSheddingCost: preset.loadSheddingCost,
+    enableLoadShedding: preset.enableLoadShedding ?? uiOpts.enableLoadShedding,
+    loadSheddingCost: preset.loadSheddingCost ?? uiOpts.loadSheddingCost,
     pathwayConfig: {
       ...preset.pathwayConfig,
       selectedPeriod: getDefaultSelectedPeriod(preset.pathwayConfig),

@@ -68,7 +68,7 @@ export async function runTransition(
 ): Promise<TransitionResult> {
   const resp = await fetch(`${API_BASE}/api/physical-risk/session/${encodeURIComponent(sessionId)}/transition`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify(overrides),
   });
   return asJson<TransitionResult>(resp);
@@ -123,7 +123,7 @@ export async function runFinance(
 ): Promise<FinanceResult> {
   const resp = await fetch(`${API_BASE}/api/physical-risk/session/${encodeURIComponent(sessionId)}/finance`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify({ runId, transitionCost }),
   });
   return asJson<FinanceResult>(resp);
@@ -143,7 +143,7 @@ export async function saveFinancialProfile(
   };
   const resp = await fetch(`${API_BASE}/api/physical-risk/session/${encodeURIComponent(portfolio.sessionId)}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify(next),
   });
   return asJson<FullPortfolio>(resp);
@@ -261,7 +261,7 @@ export async function pollAnalysisRun<T>(sessionId: string, runId: string): Prom
 
 /** Fetch the full portfolio (including `scenario.financialProfile`) — Finance needs it to edit. */
 export async function getFullPortfolio(sessionId: string): Promise<FullPortfolio> {
-  const resp = await fetch(`${API_BASE}/api/physical-risk/session/${encodeURIComponent(sessionId)}`);
+  const resp = await fetch(`${API_BASE}/api/physical-risk/session/${encodeURIComponent(sessionId)}`, { headers: SESSION_HEADER });
   return asJson<FullPortfolio>(resp);
 }
 

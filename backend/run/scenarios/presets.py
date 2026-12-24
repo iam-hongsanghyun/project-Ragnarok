@@ -48,7 +48,6 @@ UI_RUN_DEFAULTS: dict[str, Any] = {
     "solverType": "auto",
     "solveAcceptance": "lenient",
     "objectiveAutoScale": True,
-    "currencySymbol": "$",
 }
 
 #: Run options of Run -> Queue -> Solver -> Advanced; sent only when set.
@@ -568,10 +567,11 @@ def _normalize_catalog(catalog: dict[str, Any]) -> dict[str, Any]:
     return {"activeScenarioId": active if active_exists else scenarios[0]["id"], "scenarios": out}
 
 
-def _scenario_from_row(row: dict[str, Any], snapshot_count: int) -> dict[str, Any]:
+def _scenario_from_row(row: dict[str, Any], snapshot_count: int | None) -> dict[str, Any]:
     """One ``RAGNAROK_Scenarios`` row -> preset. Raises on what the browser's try/catch swallows.
 
-    A row without the end of its window runs to the last of the ``snapshot_count`` snapshots of the model.
+    A row without the end of its window runs to the last of the ``snapshot_count`` snapshots of the model; ``None`` (the sheets were
+    read without their model) leaves the end not stated.
     """
     sid = primitive_string(row.get("id")).strip()
     raw_json = row.get("json")
@@ -594,8 +594,9 @@ def _scenario_from_row(row: dict[str, Any], snapshot_count: int) -> dict[str, An
             "carbonPriceSchedule": payload["carbonPriceSchedule"] if isinstance(payload.get("carbonPriceSchedule"), list) else [],
             "discountRate": primitive_number(payload.get("discountRate"), 0),
             "forceLp": primitive_boolean(payload.get("forceLp"), False),
-            "enableLoadShedding": primitive_boolean(payload.get("enableLoadShedding"), False),
-            "loadSheddingCost": primitive_number(payload.get("loadSheddingCost"), 1000),
+            # Not stated: None, and the run takes the setting of the project (build_run_payload).
+            "enableLoadShedding": None if payload.get("enableLoadShedding") is None else primitive_boolean(payload["enableLoadShedding"], False),
+            "loadSheddingCost": primitive_number(payload.get("loadSheddingCost"), None),
             **{key: payload.get(key) for key in CONFIG_BLOCKS},
             "ownerColumn": owner_column,
             "constraints": payload["constraints"] if isinstance(payload.get("constraints"), list) else [],
@@ -614,7 +615,7 @@ def read_scenario_catalog(model: dict[str, list[dict[str, Any]]]) -> dict[str, A
     rows = model.get(SCENARIO_SHEET) or []
     scenarios: list[dict[str, Any]] = []
     unreadable: list[dict[str, str]] = []
-    snapshot_count = len(model.get("snapshots") or []) or 24  # 24: sheets read without their model
+    snapshot_count = len(model.get("snapshots") or []) or None  # None: sheets read without their model
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -859,11 +860,12 @@ def build_run_payload(
         "carbonPrice": preset["carbonPrice"],
         "discountRate": preset["discountRate"],
     }
+    start, end = preset["snapshotStart"], preset["snapshotEnd"]
     options: dict[str, Any] = {
         "backend": _or(ui_opts.get("backend"), "pypsa"),
-        "snapshotCount": preset["snapshotEnd"] - preset["snapshotStart"],
-        "snapshotStart": preset["snapshotStart"],
-        "snapshotEnd": preset["snapshotEnd"],
+        "snapshotCount": None if end is None else end - start,  # no end stated: the run goes to the last snapshot of its model
+        "snapshotStart": start,
+        "snapshotEnd": end,
         "snapshotWeight": preset["snapshotWeight"],
         "forceLp": preset["forceLp"],
         "scenarioLabel": ui_opts.get("scenarioLabel"),
@@ -873,13 +875,14 @@ def build_run_payload(
         "solverType": ui_opts["solverType"],
         "solveAcceptance": ui_opts["solveAcceptance"],
         "objectiveAutoScale": ui_opts["objectiveAutoScale"],
-        "currencySymbol": ui_opts["currencySymbol"],
-        "enableLoadShedding": preset["enableLoadShedding"],
-        "loadSheddingCost": preset["loadSheddingCost"],
         "pathwayConfig": {**preset["pathwayConfig"], "selectedPeriod": get_default_selected_period(preset["pathwayConfig"])},
         "rollingConfig": normalize_rolling_config(preset["rollingConfig"]),
         "samplingConfig": normalize_sampling_config(preset["samplingConfig"]),
     }
+    for key in ("enableLoadShedding", "loadSheddingCost"):  # the scenario's, else the project's; neither: the run completes it
+        value = _or(preset[key], ui_opts.get(key))
+        if value is not None:
+            options[key] = value
     for key in (
         "stochasticConfig", "securityConstrainedConfig", "reserveConfig", "dayAheadConfig", "retirementConfig", "capacityMarketConfig", "outageMcConfig",
         "correlatedSamplingConfig", "rampConfig", "elccConfig", "convergenceConfig",

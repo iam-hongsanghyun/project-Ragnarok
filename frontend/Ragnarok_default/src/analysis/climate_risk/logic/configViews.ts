@@ -18,6 +18,7 @@
  */
 import { API_BASE } from 'app/constants';
 import { ReportKind } from './runStatus';
+import { SESSION_HEADER } from 'app/session/api/session';
 import { Portfolio } from './types';
 
 // ── scenario config (backend/analysis/climate_risk/entities.py::ScenarioConfig) ──
@@ -229,7 +230,7 @@ export async function saveFullSession(
 ): Promise<FullPortfolio> {
   const resp = await fetch(`${API_BASE}/api/physical-risk/session/${encodeURIComponent(sessionId)}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify(portfolio),
   });
   return asJson<FullPortfolio>(resp);

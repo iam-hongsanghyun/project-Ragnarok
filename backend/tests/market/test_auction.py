@@ -492,7 +492,7 @@ def test_a_run_clears_the_zones_with_fuel_costs_and_owners() -> None:
     assert by_name(market["participants"], "participant")["A"]["profit"] == 0.0
     assert r["runMeta"]["studyMode"] == "marketSim" and any("2 zones" in n for n in r["narrative"])
     # 150 MW of coal and 100 MW of gas in both hours: the headline figures of the result page
-    figures = compute_kpis(r, workbook()["carriers"])
+    figures = compute_kpis(r, workbook()["carriers"], None, "$")
     assert {m["label"]: m["value"] for m in r["carrierMix"]} == {"coal": 300.0, "gas": 200.0} == {g["carrier"]: g["value"] for g in r["generatorEnergy"]}
     assert (figures["dispatchMwh"], figures["peakLoadMw"], figures["loadFactor"], round(figures["avgPrice"], 2)) == (500.0, 250.0, 1.0, 44.0)
     stack = solve(workbook(), {}, market={"engine": "stack"})

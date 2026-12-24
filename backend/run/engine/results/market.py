@@ -320,7 +320,7 @@ def _linopy_vector_dual(network: pypsa.Network, cname: str) -> dict[str, Any]:
 
 
 def build_co2_shadow(
-    network: pypsa.Network, carbon_price: float, currency: str = "$"
+    network: pypsa.Network, carbon_price: float, currency: str
 ) -> dict[str, Any]:
     """Return CO₂ shadow price information from the solved network.
 
@@ -593,7 +593,7 @@ def installed_capacity_series(df: pd.DataFrame) -> pd.Series:
 
 
 def build_generator_economics(
-    network: pypsa.Network, currency: str = "$"
+    network: pypsa.Network, currency: str
 ) -> dict[str, Any]:
     """Per-asset revenue, gross margin and capex recovery from a solved network.
 

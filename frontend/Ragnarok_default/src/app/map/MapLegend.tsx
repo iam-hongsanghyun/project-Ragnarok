@@ -64,10 +64,10 @@ interface SmpLegendProps {
   min: number;
   max: number;
   /** Currency unit symbol from Settings (defaults to $ for back-compat). */
-  currencySymbol?: string;
+  currencySymbol: string;
 }
 
-export function SmpLegend({ show, min, max, currencySymbol = '$' }: SmpLegendProps) {
+export function SmpLegend({ show, min, max, currencySymbol }: SmpLegendProps) {
   if (!show) return null;
   return (
     <div className="map-legend loading-legend">

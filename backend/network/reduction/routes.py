@@ -8,10 +8,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from backend.pypsa import network_ops
 from backend.app.session import model_store
 from backend.app.session.loaded import TransformBody, loaded_model
 from .cluster_model import cluster_model
+from .slice_model import slice_model
 
 router = APIRouter(prefix="/api/transform", tags=["transform"])
 slice_router = APIRouter(tags=["optimise"])
@@ -80,7 +80,7 @@ class SliceRequest(TransformBody):
 @slice_router.post("/api/transform/slice")
 def slice_network(req: SliceRequest) -> dict[str, Any]:
     """Keep a snapshot window and/or a bus subset of the session model."""
-    return network_ops.slice_model(
+    return slice_model(
         loaded_model(req.sessionId), scenario=req.scenario, options=req.options,
         start=req.start, end=req.end, buses=req.buses,
     )

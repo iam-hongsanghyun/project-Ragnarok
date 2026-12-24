@@ -68,7 +68,7 @@ def convert_fuel_prices(filters: dict[str, Any]) -> list[dict[str, Any]]:
             "fuel_cost_thermal": round(to_thermal(carrier, raw, unit), 4),
             "fuel_cost_basis": "thermal (currency/MWh_th)",
             "raw_price": raw,
-            "raw_unit": f"$/{unit}",
+            "raw_unit": f"currency/{unit}",
             "source": "Fuel price snapshot",
         })
     return rows
@@ -86,8 +86,8 @@ META = DatabaseMeta(
     homepage="",
     version_hint="snapshot",
     description=(
-        "Enter current or forward fuel prices in their native units (gas $/MMBtu, "
-        "coal & biomass $/tonne, oil $/bbl, nuclear directly in $/MWh thermal). "
+        "Enter current or forward fuel prices in their native units (gas currency/MMBtu, "
+        "coal & biomass currency/tonne, oil currency/bbl, nuclear directly in currency/MWh thermal). "
         "They're converted to per-MWh thermal fuel costs and kept on the carriers "
         "sheet (fuel_cost_thermal); no generator row is changed. At run time the "
         "fuel-costs module sets each unit's marginal cost to fuel cost / efficiency "
@@ -99,17 +99,17 @@ META = DatabaseMeta(
     requires_secrets=[],
     filters=[
         Filter(id="gas_price", label="Natural gas", kind="number", default=10.0,
-               min=0, step=0.5, unit="$/MMBtu", description="Henry-Hub-style gas price."),
+               min=0, step=0.5, unit="currency/MMBtu", description="Henry-Hub-style gas price."),
         Filter(id="coal_price", label="Coal", kind="number", default=120.0,
-               min=0, step=5, unit="$/tonne", description="Hard-coal price ($/tonne)."),
+               min=0, step=5, unit="currency/tonne", description="Hard-coal price (currency/tonne)."),
         Filter(id="oil_price", label="Oil", kind="number", default=85.0,
-               min=0, step=5, unit="$/bbl", description="Crude oil price ($/barrel)."),
+               min=0, step=5, unit="currency/bbl", description="Crude oil price (currency/barrel)."),
         Filter(id="biomass_price", label="Biomass", kind="number", default=150.0,
-               min=0, step=5, unit="$/tonne", description="Wood-pellet price ($/tonne)."),
+               min=0, step=5, unit="currency/tonne", description="Wood-pellet price (currency/tonne)."),
         Filter(id="uranium_cost", label="Nuclear fuel", kind="number", default=6.0,
-               min=0, step=0.5, unit="$/MWh_th", description="Nuclear fuel cost, entered directly."),
+               min=0, step=0.5, unit="currency/MWh_th", description="Nuclear fuel cost, entered directly."),
         Filter(id="carbon_price", label="Carbon price", kind="number", default=0.0,
-               min=0, step=5, unit="$/tCO₂",
+               min=0, step=5, unit="currency/tCO₂",
                description="Carried through for the run's carbon setting (informational here)."),
     ],
 )

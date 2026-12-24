@@ -100,7 +100,7 @@ describe('cards that show a total print the server value', () => {
   test('capacity expansion KPIs are the server sums', () => {
     const asset = { name: 'g', component: 'Generator', carrier: 'gas', bus: 'b', p_nom_mw: 0, p_nom_opt_mw: 5, delta_mw: 5, capital_cost: 1, capex_annual: 100 };
     const html = toMarkup(
-      <CapacityExpansionCard assets={[asset as never]} totals={{ newBuildCount: 7, totalCapexAnnual: 3_000_000, totalNewBuildMw: 123 }} />,
+      <CapacityExpansionCard currencySymbol="$" assets={[asset as never]} totals={{ newBuildCount: 7, totalCapexAnnual: 3_000_000, totalNewBuildMw: 123 }} />,
     );
     expect(html).toContain('>7<');
     expect(html).toContain('$3M');
@@ -109,7 +109,7 @@ describe('cards that show a total print the server value', () => {
 
   test('merit order shows the server total MW and marginal cost range', () => {
     const entries = [{ name: 'g', carrier: 'gas', p_nom: 10, marginal_cost: 40, color: '#000' }];
-    const html = toMarkup(<MeritOrderCard entries={entries as never} totalMw={77} marginalCostRange={{ min: 12, max: 40 }} />);
+    const html = toMarkup(<MeritOrderCard currencySymbol="$" entries={entries as never} totalMw={77} marginalCostRange={{ min: 12, max: 40 }} />);
     expect(html).toContain('77 MW');
     expect(html).toContain('$12 – $40 /MWh');
   });

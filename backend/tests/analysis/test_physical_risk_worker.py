@@ -196,10 +196,11 @@ def _install_fake_worker(
 
 def _portfolio() -> Portfolio:
     return Portfolio(
+        currency="EUR",
         assets=[
-            Asset(name="gasCC", lat=37.5, lon=127.0, value=1_000_000.0, currency="EUR",
+            Asset(name="gasCC", lat=37.5, lon=127.0, value=1_000_000.0,
                   vulnerabilityClass="thermal"),
-            Asset(name="battery1", lat=35.2, lon=129.0, value=250_000.0, currency="EUR",
+            Asset(name="battery1", lat=35.2, lon=129.0, value=250_000.0,
                   vulnerabilityClass="grid"),
         ]
     )

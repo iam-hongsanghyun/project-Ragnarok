@@ -6,8 +6,8 @@
  * breakdown shows it next to fuel and VOM for the run's current carbon setting. The server computes; the browser lists.
  */
 import React, { useState } from 'react';
-import type { CarbonPriceScheduleEntry, StochasticConfig } from 'app/types';
-import { previewFuelCosts, type FuelCostsPreview } from 'market/fuel/api';
+import type { CarbonPriceScheduleEntry, StochasticConfig, FuelCostsPreview } from 'app/types';
+import { previewFuelCosts } from 'market/fuel/api';
 
 export interface FuelCostsPreviewPanelProps {
   carbonPrice: number;

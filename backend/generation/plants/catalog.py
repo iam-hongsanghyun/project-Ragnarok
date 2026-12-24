@@ -29,7 +29,7 @@ _GAS_PORT = [
 _THERMAL = [
     field("committable", "Unit commitment (on/off, minimum load, starts)", "bool", False,
        help="Fixed size only. Makes the solve a MILP; minimum load, ramps, minimum up/down time and start-up cost then take effect."),
-    field("gasPrice", "Gas price", "number", None, unit="EUR/MWh_th", advanced=True, help="Blank = the data-file price (technology-data)."),
+    field("gasPrice", "Gas price", "number", None, unit="currency/MWh_th", advanced=True, help="Blank = the data-file price (technology-data)."),
     field("efficiency", "Rated efficiency", "number", None, unit="per unit (LHV)", advanced=True, help="Blank = the data-file value."),
     field("params", "Parameter overrides", "json", {}, advanced=True,
        help="{'ccgt.min_load': 0.35, 'ccgt.start_up_cost': 90, 'fuels.h2_price': 80, ...}; keys in GET /api/build/plant/technologies."),
@@ -37,12 +37,12 @@ _THERMAL = [
     field("minLoadEfficiency", "Efficiency at minimum load", "number", None, unit="per unit (LHV)", advanced=True, minimum=0,
        help="Part-load efficiency. With the rated efficiency it gives a two-point heat-rate line (no-load fuel + incremental heat rate); a gas turbine Link gets "
             "PyPSA's piecewise efficiency curve, a co-firing generator a stand_by_cost + marginal_cost. Blank = one efficiency at every load."),
-    field("startCostHot", "Hot start cost", "number", None, unit="EUR/MW per start", advanced=True, minimum=0,
+    field("startCostHot", "Hot start cost", "number", None, unit="currency/MW per start", advanced=True, minimum=0,
        help="Blank = the technology start-up cost. It becomes PyPSA's start_up_cost; warm / cold starts add the difference."),
-    field("startCostWarm", "Warm start cost", "number", None, unit="EUR/MW per start", advanced=True, minimum=0,
+    field("startCostWarm", "Warm start cost", "number", None, unit="currency/MW per start", advanced=True, minimum=0,
        help="Charged when the unit was offline at least 'warm after' hours; needs startWarmAfterHours; at least the hot cost."),
     field("startWarmAfterHours", "Warm start after", "number", None, unit="h offline", advanced=True, minimum=0),
-    field("startCostCold", "Cold start cost", "number", None, unit="EUR/MW per start", advanced=True, minimum=0,
+    field("startCostCold", "Cold start cost", "number", None, unit="currency/MW per start", advanced=True, minimum=0,
        help="Charged when the unit was offline at least 'cold after' hours; needs startColdAfterHours; at least the warm cost."),
     field("startColdAfterHours", "Cold start after", "number", None, unit="h offline", advanced=True, minimum=0),
     field("startUpMinutes", "Start-up time to minimum load", "number", None, unit="min", advanced=True, minimum=0,
@@ -54,13 +54,13 @@ _BLEND_SIMPLE = [
     field("turbine", "Turbine", "select", "ccgt", options=list(TURBINES)),
     field("h2Share", "H2 share of the fuel", "number", 0.3, minimum=0, help="Fixed share in the basis below (0.3 = 30 %)."),
     field("h2ShareUnit", "Share basis", "select", "vol", options=["vol", "energy"], help="vol% is converted with the LHV per Nm3 (30 vol% = 11.4 % of the energy)."),
-    field("h2Price", "H2 price", "number", None, unit="EUR/MWh_LHV", help="Blank = the data-file assumption."),
+    field("h2Price", "H2 price", "number", None, unit="currency/MWh_LHV", help="Blank = the data-file assumption."),
 ]
 _BLEND_NETWORK = [
     field("turbine", "Turbine", "select", "ccgt", options=list(TURBINES)),
     field("h2Bus", "H2 bus (hydrogen in)", "bus", None, port="h2", blank="create an H2 bus with a supplier",
        help="An existing hydrogen bus (e.g. a P2X composite's). Blank = a new bus with an H2 supplier at the price below."),
-    field("h2Price", "H2 price", "number", None, unit="EUR/MWh_LHV", help="Only for the new H2 supplier. Blank = the data-file assumption."),
+    field("h2Price", "H2 price", "number", None, unit="currency/MWh_LHV", help="Only for the new H2 supplier. Blank = the data-file assumption."),
     field("blendMax", "Maximum H2 share", "number", None, help="Fraction (0.3 = 30 %) in the basis below. Blank = no cap. Enforced in the solve."),
     field("blendMin", "Minimum H2 share", "number", None, help="Fraction; blank = no minimum."),
     field("blendUnit", "Share basis", "select", "vol", options=["vol", "energy"]),
@@ -139,8 +139,10 @@ def _build_generator(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict
     row: dict[str, Any] = {"name": ctx.nm(), "bus": bus, "marginal_cost": num(spec.get("marginalCost"))}
     if spec.get("carrier"):
         row["carrier"] = str(spec["carrier"])
-    if opt(spec.get("efficiency")):
-        row["efficiency"] = opt(spec["efficiency"])
+    if spec.get("efficiency") not in (None, ""):
+        row["efficiency"] = num(spec["efficiency"])
+        if not 0.0 < row["efficiency"] <= 1.0:
+            raise PlantError(f"efficiency must be in (0, 1], got {spec['efficiency']!r}.")
     if ext:
         row.update({"p_nom_extendable": True, "p_nom": 0.0, "overnight_cost": num(spec.get("capitalCost")), "discount_rate": r})
         if bound(spec.get("pNomMax")) is not None:
@@ -222,8 +224,8 @@ GENERATOR = PlantType(
     fields=[
         *common_fields("Electricity bus (output)", "The electricity bus the generator delivers to. Blank = the first electricity bus."),
         field("carrier", "Carrier", "carrier", "", help="Blank = none."),
-        field("marginalCost", "Marginal cost", "number", 0.0, unit="EUR/MWh"),
-        field("capitalCost", "Overnight capital cost", "number", 0.0, unit="EUR/MW", advanced=True,
+        field("marginalCost", "Marginal cost", "number", 0.0, unit="currency/MWh"),
+        field("capitalCost", "Overnight capital cost", "number", 0.0, unit="currency/MW", advanced=True,
            help="Overnight cost (PyPSA overnight_cost); the discount rate (advanced) and the lifetime annualise it when the solver sizes it."),
         field("efficiency", "Efficiency", "number", None, advanced=True),
     ],

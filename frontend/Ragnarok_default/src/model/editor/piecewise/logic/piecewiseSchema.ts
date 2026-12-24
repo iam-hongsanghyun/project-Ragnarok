@@ -6,7 +6,8 @@
  * hardcoded in the frontend. The pure curve maths lives in `./piecewise`.
  */
 import { PYPSA_COMPONENT_BY_SHEET } from 'app/constants/pypsa_schema';
-import { baseAttribute, parsePiecewiseSheetName, PiecewiseSpec } from './piecewise';
+import { baseAttribute, PiecewiseSpec } from './piecewise';
+import { parsePiecewiseSheetName } from 'app/workbook/sheetNames';
 
 /** Curves the component sheet accepts (empty when it has none or the bundle predates P10). */
 export function piecewiseSpecsFor(listSheet: string): PiecewiseSpec[] {

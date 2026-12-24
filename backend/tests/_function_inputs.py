@@ -3,8 +3,9 @@
 A required input is filled in by its name (:data:`VALUES`); :data:`ROUTES` and :data:`TOOLS` state more where a name is not enough. A new route or
 tool needs no line here: without one it is called with what its names give, and an answer that an input is missing is recorded as that.
 
-The grid is the bundled example ``company_view`` (three buses, one day), the market the example of ``docs/market-exchange``, the game a market of two units. Each is
-put in the server once, in the first part; every item works on a copy of the stored session, with at most one change (:func:`backend.tests._base_model.copy`).
+The model is the one of ``docs/reference-model.md``, put in the server once, in the first part. What the functions need beside it is a change of a copy, made once and
+stated here: a second bus with two lines, wind and a battery (:data:`NEIGHBOUR`), and the companies and demands of a market (:func:`market_sheets`, :data:`GAME_SHEETS`).
+Every item works on a copy of one of these stored sessions, with at most one change (:func:`backend.tests._base_model.copy`).
 """
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ from backend.tests import _base_model as base
 if TYPE_CHECKING:
     from backend.tests._function_check import Part
 
-GRID, RUN, RUN_2, MARKET_RUN = "company_view", "first", "other", "market"
+EXAMPLE, RUN, RUN_2, MARKET_RUN = "company_view", "first", "other", "market"
 
 #: Hooks whose file is cut in two by the map: the function each of them ends in.
 HOOKS_OF_A_SPLIT_FILE = {h: "policy/limits" for h in (
@@ -31,49 +32,104 @@ HOOKS_OF_A_SPLIT_FILE = {h: "policy/limits" for h in (
 
 # ── sessions ─────────────────────────────────────────────────────────────────
 
+#: What functions of flows, weather and storage need beside the base: a second bus with a load, two lines that stand in for each other, wind and a battery.
+NEIGHBOUR: dict[str, list[dict[str, Any]]] = {
+    "buses": [{"name": "coast", "carrier": "AC", "v_nom": 380, "x": 129, "y": 35}],
+    "carriers": [{"name": "wind", "co2_emissions": 0}, {"name": "battery", "co2_emissions": 0}],
+    "lines": [{"name": "tie", "bus0": "grid", "bus1": "coast", "x": 0.1, "r": 0.01, "s_nom": 25}, {"name": "loop", "bus0": "grid", "bus1": "coast", "x": 0.2, "r": 0.02, "s_nom": 35}],
+    "generators": [{"name": "park", "bus": "coast", "carrier": "wind", "p_nom": 30, "marginal_cost": 5, "owner": "South"}],
+    "generators-p_max_pu": [{"snapshot": t, "park": pu} for t, pu in zip(base.TIMES, (0.35, 0.6, 0.2, 0.45), strict=True)],
+    "storage_units": [{"name": "cell", "bus": "coast", "carrier": "battery", "p_nom": 12, "max_hours": 3, "efficiency_store": 0.8, "efficiency_dispatch": 0.9, "cyclic_state_of_charge": True, "owner": "North"}],
+    "loads": [{"name": "port", "bus": "coast"}],
+    "loads-p_set": [{"snapshot": t, "port": mw} for t, mw in zip(base.TIMES, (15, 18, 22, 16), strict=True)],
+}
+
+
+def merged(part: Part, session: str, sheets: dict[str, Any]) -> None:
+    part.api("POST", "/api/session/merge-fragment", {"sessionId": session, "fragment": {"sheets": sheets, "snapshots": list(base.TIMES)}, "apply": True})
+
+
 def put_in(part: Part) -> None:
-    """The three models of the check, each put in once. The parts that start later have them in their data folder."""
-    part.api("POST", f"/api/examples/{GRID}/load", params={"session_id": "base-grid"})
-    for session, sheets, settings in (("base-market", market_sheets(), MARKET_SETTINGS), ("base-game", GAME_SHEETS, GAME_SETTINGS)):
-        part.api("POST", "/api/session/model", {"model": sheets, "sessionId": session, "filename": f"{session}.xlsx"})
-        part.api("POST", "/api/market/settings", {"sessionId": session, "settings": settings})
+    """The base model, put in once, and the three changes of it that the items start from. The parts that start later have them in their data folder."""
+    base.load_once(part)
+    made = {name: base.copy(part, "base", f"base-{name}") for name in ("grid", "market", "game")}
+    merged(part, made["grid"], NEIGHBOUR)
+    for name, sheets, settings in (("market", market_sheets(), MARKET_SETTINGS), ("game", GAME_SHEETS, GAME_SETTINGS)):
+        part.tool_with(made[name], "remove_component", component="Load", names=["town"])  # the market states its demands itself
+        merged(part, made[name], sheets)
+        part.api("POST", "/api/market/settings", {"sessionId": made[name], "settings": settings})
+    (part.folder / "sessions.json").write_text(json.dumps(made), encoding="utf-8")
+
+
+def copy_of(part: Part, name: str, label: str) -> str:
+    return base.copy(part, json.loads((part.folder / "sessions.json").read_text(encoding="utf-8"))[name], label)
 
 
 def grid(part: Part, label: str = "grid") -> str:
-    """A session with the example grid."""
-    return base.copy(part, "base-grid", label)
+    """A session with the base and its neighbour."""
+    return copy_of(part, "grid", label)
 
 
-def market_sheets(_part: Any = None, _session: str = "") -> dict[str, Any]:
-    """The two regions with the opening states and the prices the year before the run had."""
-    found = json.loads((REPO_ROOT / "docs/market-exchange/two_regions.json").read_text(encoding="utf-8"))
-    accounts = [dict(r) for r in found["state"]["state_accounts"]]
-    accounts[1]["rate"] = 0.1
-    outlook = [{"applies_to": f"wind_{b}", "year": 2029, "price": 60} for b in "ns"]
-    policy = [{"policy": "p", "applies_to": "wind_n", "instrument": "carbon_price", "value": 10, "unit": "currency/tCO2"}]
-    return found["sheets"] | {"RAGNAROK_SimPolicies": policy, "RAGNAROK_SimOutlookDays": [{"weight": 182.5}],
-        "RAGNAROK_SimPpaOffers": [{"offer": "o", "seller": "GenA", "buyer": "Compute", "years": 5}],
-        "RAGNAROK_SimBaseline": [{"name": k, "value": v} for k, v in {"time": "all", "series_year": 2030, "demand": "uses", "retirement": "none", "project_cost": "policy", "discount_rate": 0.05, "last_year": 2030}.items()],
-        "RAGNAROK_SimProjects": [r | {"co2": 0} for r in found["sheets"]["RAGNAROK_SimProjects"]], "RAGNAROK_SimDebtLimits": [{"actor": "Kepco", "debt_limit": 500}],"RAGNAROK_Sim_state_accounts": accounts, "RAGNAROK_Sim_seen": found["seen_months"], "RAGNAROK_SimOutlookValues": outlook}
+SHAPES = [{"snapshot": t, "day": mw, "flat": 1} for t, mw in zip(base.TIMES, base.LOAD, strict=True)]
+RULES = {"price_rule": "uniform", "offer_rule": "cost", "buyer": "Wires", "constrained_on": "cost", "constrained_off": "lost_margin"}
+
+
+def named_values(values: dict[str, Any]) -> list[dict[str, Any]]:
+    return [{"name": k, "value": v} for k, v in values.items()]
+
+
+def market_sheets() -> dict[str, list[dict[str, Any]]]:
+    """A market on the base and its second bus: companies, demands, projects, contracts, a policy, the opening state and the prices the year before the run had."""
+    project = {"actor": "Entrant", "carrier": "wind", "max_mw": 12, "capex": 2000, "connection_cost": 0, "fixed_cost": 20, "variable_cost": 0, "lead_years": 2, "life_years": 20, "finance": "plain", "co2": 0}
+    margins = {"coal": (10, 40), "gas": (9, 3), "oil": (8, 2)}
+    return {
+        **{k: NEIGHBOUR[k] for k in ("buses", "lines", "carriers")},
+        "RAGNAROK_SimActors": [{"actor": "North", "type": "generator", "parent": "Wires"}, {"actor": "South", "type": "generator"}, {"actor": "Entrant", "type": "entrant"},
+                               {"actor": "Compute", "type": "demand"}, {"actor": "Wires", "type": "grid_and_retail"}, {"actor": "Homes", "type": "consumer"}],
+        "RAGNAROK_SimRules": [{"applies_to": "Compute", "stage": "ST", "decision": "demand", "rule": "go_where_it_was_cheaper"},
+                              {"applies_to": "generator", "stage": "MT", "decision": "outage", "rule": "month_of_lowest_margin"},
+                              {"applies_to": "entrant", "stage": "LT", "decision": "build", "rule": "best_margin_over_needed_price"}],
+        "RAGNAROK_SimRuleValues": [{"applies_to": a, "decision": d, "name": n, "value": v, "unit": u, "source": "assumption"} for a, d, n, v, u in (
+            ("Compute", "demand", "least_saving", 0, "currency/MWh"), ("generator", "outage", "months", 1, "month"), ("entrant", "build", "projects_a_year", 1, "-"))],
+        "RAGNAROK_SimSites": [{"site": "homes", "actor": "Homes", "bus": "grid"}, {"site": "dc_grid", "actor": "Compute", "bus": "grid", "connection_mw": 20},
+                              {"site": "dc_coast", "actor": "Compute", "bus": "coast", "connection_mw": 20}],
+        "RAGNAROK_SimDemands": [{"demand": "use", "site": "homes", "use": "homes", "annual_mwh": 1000 / base.YEARS, "shape": "day"},
+                                {"demand": "service", "site": "dc_coast", "use": "service", "annual_mwh": 7 * 8760, "shape": "flat"},
+                                {"demand": "training", "site": "dc_coast", "use": "training", "annual_mwh": 5 * 8760, "shape": "flat", "move_share": 1}],
+        "RAGNAROK_SimMoves": [{"demand": "training", "to_site": "dc_grid", "max_mw": 5, "cost": 3, "factor": 1}],
+        "RAGNAROK_SimShapes": SHAPES,
+        "RAGNAROK_SimProjects": [{"project": f"wind_{bus}", "bus": bus, "availability": a, **project} for bus, a in (("grid", 0.45), ("coast", 0.4))],
+        "RAGNAROK_SimFinance": [{"finance": "plain", "base_rate": 0.05, "spread": 0, "max_debt_share": 0, "dscr": 1.3, "tenor_years": 10, "equity_return": 0.05, "tax_rate": 0, "terms": "real"}],
+        "RAGNAROK_SimOutlooks": [{"applies_to": "all", "price": "last_year", "sells": "available", "curtailment": "ignored", "building": "ignored", "source": "assumption"}],
+        "RAGNAROK_SimOutlookValues": [{"applies_to": f"wind_{bus}", "year": 2029, "price": 60} for bus in ("grid", "coast")],
+        "RAGNAROK_SimOutlookDays": [{"weight": 365}],
+        "RAGNAROK_SimContracts": [{"contract": "homes_tariff", "kind": "tariff", "seller": "Wires", "buyer": "Homes", "price": 70, "price_unit": "currency/MWh"}],
+        "RAGNAROK_SimMarket": named_values(RULES),
+        "RAGNAROK_SimPolicies": [{"policy": "p", "applies_to": "wind_grid", "instrument": "carbon_price", "value": 10, "unit": "currency/tCO2"}],
+        "RAGNAROK_SimPpaOffers": [{"offer": "o", "seller": "North", "buyer": "Compute", "years": 5}],
+        "RAGNAROK_SimBaseline": named_values({"time": "all", "series_year": 2030, "demand": "uses", "retirement": "none", "project_cost": "policy", "discount_rate": 0.05, "last_year": 2030}),
+        "RAGNAROK_SimDebtLimits": [{"actor": "Wires", "debt_limit": 500}],
+        "RAGNAROK_Sim_state_assets": [{"asset": g, "component": "generators", "actor": base.OWNER[g], "status": "running", "mw": base.SIZE[g]} for g in base.SIZE],
+        "RAGNAROK_Sim_state_accounts": [{"actor": "Wires", "account": "cash", "value": 0}, {"actor": "Wires", "account": "debt", "value": 100000, "rate": 0.1}],
+        "RAGNAROK_Sim_seen": [{"actor": base.OWNER[g], "name": "margin", "item": g, "time": month, "value": v, "unit": "currency/MWh"}
+                              for g, both in margins.items() for month, v in zip(("2029-04", "2029-07"), both, strict=True)],
+    }
 
 
 MARKET_SETTINGS = {"fromYear": 2030, "toYear": 2030, "days": "all", "seriesYear": 2030, "seed": 7, "actors": "table"}
 
 
 def market(part: Part, label: str = "market") -> str:
-    return base.copy(part, "base-market", label)
+    return copy_of(part, "market", label)
 
 
-#: A market where two companies choose their offers, for one snapshot.
+#: The base as a market where its two companies choose their offers.
 GAME_SHEETS: dict[str, Any] = {
-    "snapshots": [{"snapshot": "2030-01-01 00:00", "generators": 1, "objective": 1, "stores": 1}],
-    "buses": [{"name": "S", "carrier": "AC", "v_nom": 380}],
-    "generators": [{"name": n, "bus": "S", "carrier": "gas", "p_nom": 60, "marginal_cost": 10, "owner": n.upper()} for n in ("a", "b")],
-    "RAGNAROK_SimActors": [{"actor": a, "type": t} for a, t in (("A", "firm"), ("B", "firm"), ("Users", "user"), ("Pool", "pool"))],
-    "RAGNAROK_SimSites": [{"site": "town", "actor": "Users", "bus": "S"}],
-    "RAGNAROK_SimDemands": [{"demand": "use", "site": "town", "use": "all", "annual_mwh": 876000, "shape": "flat"}],
-    "RAGNAROK_SimShapes": [{"snapshot": "2030-01-01 00:00", "flat": 1}],
-    "RAGNAROK_SimMarket": [{"name": k, "value": v} for k, v in (("price_rule", "uniform"), ("offer_rule", "offer"), ("buyer", "Pool"), ("constrained_on", "cost"), ("constrained_off", "none"))],
+    "RAGNAROK_SimActors": [{"actor": a, "type": t} for a, t in (("North", "firm"), ("South", "firm"), ("Users", "user"), ("Pool", "pool"))],
+    "RAGNAROK_SimSites": [{"site": "homes", "actor": "Users", "bus": "grid"}],
+    "RAGNAROK_SimDemands": [{"demand": "use", "site": "homes", "use": "all", "annual_mwh": 1000 / base.YEARS, "shape": "day"}],
+    "RAGNAROK_SimShapes": SHAPES,
+    "RAGNAROK_SimMarket": named_values(RULES | {"offer_rule": "offer", "buyer": "Pool", "constrained_off": "none"}),
     "RAGNAROK_SimRules": [{"applies_to": "firm", "stage": "ST", "decision": "offer", "rule": "offer_against_rivals"}],
     "RAGNAROK_SimRuleValues": [{"applies_to": "firm", "decision": "offer", "name": n, "value": v, "unit": u} for n, v, u in
                                  (("markup/1", 0, "currency/MWh"), ("markup/2", 10, "currency/MWh"), ("price_cap", 200, "currency/MWh"), ("looking", 1, "0-1"))],
@@ -82,11 +138,11 @@ GAME_SETTINGS = {"fromYear": 2030, "toYear": 2030, "days": "all", "seed": 7, "ac
 
 
 def game_market(part: Part) -> str:
-    return base.copy(part, "base-game", "game")
+    return copy_of(part, "game", "game")
 
 
 def chain_grid(part: Part) -> str:
-    """The example grid without the storage rules that a rolling run refuses."""
+    """The grid without the storage rules that a rolling run refuses."""
     session = grid(part, "chain")
     part.api("POST", "/api/model/make-noncyclic", {"sessionId": session})
     return session
@@ -98,10 +154,10 @@ def a_store(part: Part, label: str = "store") -> str:
     sheets = {
         "buses": [{"name": "tank", "carrier": "battery"}],
         "stores": [{"name": "cells", "bus": "tank", "carrier": "battery", "e_nom": 80}],
-        "links": [{"name": "charge", "bus0": "north", "bus1": "tank", "carrier": "battery", "p_nom": 50, "efficiency": 0.9},
-                  {"name": "discharge", "bus0": "tank", "bus1": "north", "carrier": "battery", "p_nom": 40, "efficiency": 0.9}],
+        "links": [{"name": "charge", "bus0": "grid", "bus1": "tank", "carrier": "battery", "p_nom": 50, "efficiency": 0.9},
+                  {"name": "discharge", "bus0": "tank", "bus1": "grid", "carrier": "battery", "p_nom": 40, "efficiency": 0.9}],
     }
-    part.api("POST", "/api/session/merge-fragment", {"sessionId": session, "fragment": {"sheets": sheets}, "apply": True})
+    merged(part, session, sheets)
     return session
 
 
@@ -133,9 +189,9 @@ mpc.gencost = [2 0 0 3 0 20 0];
 HOURS = [f"2030-06-01 {h:02d}:00" for h in range(24)]
 SCREENING = "timestamp,W1,W2,S1\n" + "".join(f"{t},{0.3 + 0.02 * (i % 7)},{0.5 - 0.03 * (i % 5)},{max(0.0, 0.8 - abs(12 - i) / 8)}\n" for i, t in enumerate(HOURS))
 SCREENING_SITES = [
-    {"name": "W1", "lat": 37.5, "lon": 127.0, "technology": "wind", "region": "north"},
-    {"name": "W2", "lat": 35.2, "lon": 128.6, "technology": "wind", "region": "south"},
-    {"name": "S1", "lat": 36.6, "lon": 127.3, "technology": "solar", "region": "south"},
+    {"name": "W1", "lat": 37.5, "lon": 127.0, "technology": "wind", "region": "grid"},
+    {"name": "W2", "lat": 35.2, "lon": 128.6, "technology": "wind", "region": "coast"},
+    {"name": "S1", "lat": 36.6, "lon": 127.3, "technology": "solar", "region": "coast"},
 ]
 POTENTIAL = "name,lat,lon,carrier,mw\nhill,37.7,127.1,wind,121.7\nfield,35.3,128.5,solar,80\n"
 
@@ -157,8 +213,8 @@ def make_files(part: Part, session: str) -> None:
     keep("screen.zip", SCREEN_PLUGIN)
     keep("case.m", MATPOWER.encode())
     keep("sites.csv", POTENTIAL.encode())
-    keep("availability.csv", ("snapshot,hill,field\n" + "".join(f"{t},0.4,0.2\n" for t in HOURS)).encode())
-    keep("series.csv", ("snapshot,load_north\n" + "".join(f"{t},{100 + i}\n" for i, t in enumerate(HOURS))).encode())
+    keep("availability.csv", ("snapshot,hill,field\n" + "".join(f"{t},0.4,0.2\n" for t in base.TIMES)).encode())
+    keep("series.csv", ("snapshot,town\n" + "".join(f"{t},{100 + i}\n" for i, t in enumerate(base.TIMES))).encode())
     keep("series_sites.csv", SCREENING.encode())
     keep("note.txt", b"note\n")
     with zipfile.ZipFile(io.BytesIO(TAB_MODULE)) as z:
@@ -174,7 +230,7 @@ def make_files(part: Part, session: str) -> None:
 
 #: The settings of the first run: studies with few samples, so that every result function has a number to show.
 FIRST_RUN = {
-    "windowStart": "2030-06-01 00:00:00", "windowEnd": "2030-06-01 05:00:00", "carbonPrice": 10, "loadShedding": True,
+    "carbonPrice": 10, "loadShedding": True,
     "reserveConfig": {"enabled": True, "fraction": 0.05},
     "outageMcConfig": {"enabled": True, "nMembers": 5}, "elccConfig": {"enabled": True, "nMembers": 5}, "correlatedSamplingConfig": {"enabled": True, "nMembers": 5},
     "convergenceConfig": {"enabled": True, "batchSize": 5, "maxMembers": 10}, "lmpDecompositionConfig": {"enabled": True},
@@ -197,7 +253,7 @@ def make_first_run(part: Part) -> None:
         other = market(part)  # the market run works beside it, in a program of its own
         run = part.api("POST", "/api/market/runs", {"sessionId": other, "title": MARKET_RUN})["run"]
         job = part.tool(session, "submit_solve", options={"runLabel": RUN}, wait=False, confirm=True)
-        game = part.api("POST", "/api/market/games", {"sessionId": game_market(part), "day": "2030-01-01"})["game"]
+        game = part.api("POST", "/api/market/games", {"sessionId": game_market(part), "day": "2030-06-01"})["game"]
         second = part.api("POST", "/api/queue", {"sessionId": session, "scenario": {"carbonPrice": 20}, "options": {"runLabel": RUN_2}})
         part.api("POST", "/api/queue/concurrency", {"value": 3})
         chain = part.call_tool(chain_grid(part), "submit_chain", {"wait": False, "confirm": True, "options": {"runLabel": "chain"}})[0]
@@ -273,12 +329,12 @@ def a_dataset(part: Part, session: str) -> str:
 
 
 def a_portfolio(part: Part, session: str) -> str:
-    found = part.api("POST", "/api/physical-risk/seed-from-model", {"sessionId": session, "defaultValuePerMw": 1000000, "currency": "USD"})
+    found = part.api("POST", "/api/physical-risk/seed-from-model", {"sessionId": session, "defaultValuePerMw": 1000000})
     return str(found["sessionId"])
 
 
 def a_plant(part: Part, session: str) -> str:
-    return part.api("POST", "/api/build/plant", {"sessionId": session, "type": "bess", "spec": {"plantId": "check_battery", "bus": "north", "pNom": 20, "maxHours": 2}, "apply": True})["plantId"]
+    return part.api("POST", "/api/build/plant", {"sessionId": session, "type": "bess", "spec": {"plantId": "check_battery", "bus": "grid", "pNom": 20, "maxHours": 2}, "apply": True})["plantId"]
 
 
 def a_plugin(part: Part, _session: str) -> str:
@@ -326,11 +382,11 @@ VALUES: dict[str, Any] = {
     "run_name": RUN, "runName": RUN, "run_names": [RUN, RUN_2], "run": lambda part, session: the_market_run(part), "runs": lambda part, session: [the_market_run(part)],
     "item_id": lambda part, session: a_queued_item(part), "entry_id": an_edit, "scenario_id": a_scenario, "scenarioId": a_scenario,
     "potential_id": a_potential, "potentialId": a_potential, "dataset_id": a_dataset, "datasetId": a_dataset, "sid": a_portfolio, "game": the_game, "job_id": "none", "plant_id": a_plant, "plantId": a_plant,
-    "plugin_id": a_plugin, "filename": a_plugin_file, "module_id": a_tab_module, "example_id": GRID,
-    "bus": "north", "bus0": "north", "bus1": "south", "buses": ["north", "south"], "carrier": "gas", "component": "Generator", "sheet": "generators",
-    "year": 2030, "from_year": 2030, "fromYear": 2030, "to_year": 2031, "toYear": 2031, "period": 2030, "day": "2030-01-01", "iso3": "KOR", "country_iso": "KOR", "countryIso": "KOR",
-    "project": "wind_n", "policy": "p", "perspective": "policy-maker", "metric": "system_price", "topic": "duration-curve",
-    "start": "2030-07-01 00:00", "end": "2030-07-01 23:00", "port": 9, "path": lambda part, session: str(part.folder / "elsewhere"),
+    "plugin_id": a_plugin, "filename": a_plugin_file, "module_id": a_tab_module, "example_id": EXAMPLE,
+    "bus": "grid", "bus0": "grid", "bus1": "coast", "buses": ["grid", "coast"], "carrier": "gas", "component": "Generator", "sheet": "generators",
+    "year": 2030, "from_year": 2030, "fromYear": 2030, "to_year": 2031, "toYear": 2031, "period": 2030, "day": "2030-06-01", "iso3": "KOR", "country_iso": "KOR", "countryIso": "KOR",
+    "project": "wind_grid", "policy": "p", "perspective": "policy-maker", "metric": "system_price", "topic": "duration-curve",
+    "start": "2030-06-01 00:00", "end": "2030-06-01 06:00", "port": 9, "path": lambda part, session: str(part.folder / "elsewhere"),
 }
 
 
@@ -398,7 +454,7 @@ def after(make: Callable[[Part, str], Any], value: Any) -> Callable[[Part, str],
 
 
 def a_fragment(part: Part, session: str) -> dict[str, Any]:
-    return part.api("POST", "/api/build/plant", {"sessionId": session, "type": "bess", "spec": {"plantId": "check_battery", "bus": "north", "pNom": 20, "maxHours": 2}, "apply": False})["fragment"]
+    return part.api("POST", "/api/build/plant", {"sessionId": session, "type": "bess", "spec": {"plantId": "check_battery", "bus": "grid", "pNom": 20, "maxHours": 2}, "apply": False})["fragment"]
 
 
 def an_adjustment(part: Part, session: str) -> dict[str, Any]:
@@ -406,16 +462,16 @@ def an_adjustment(part: Part, session: str) -> dict[str, Any]:
 
 
 def a_log_entry(part: Part, session: str) -> int:
-    """An entry in the log of generation; ``gas_north`` is a plant."""
+    """An entry in the log of generation; ``gas`` is a plant."""
     return part.api("POST", "/api/forge/adjust", {"sessionId": session, "adjustments": [ADJUST], "apply": True})["log"][0]["id"]
 
 
 def a_typed_value(part: Part, session: str) -> str:
-    """``gas_north`` with a value typed over its original."""
+    """``gas`` with a value typed over its original."""
     a_log_entry(part, session)
-    row = next(i for i, r in enumerate(part.api("GET", "/api/session/sheet/generators", params={"session_id": session})["rows"]) if r["name"] == "gas_north")
+    row = next(i for i, r in enumerate(part.api("GET", "/api/session/sheet/generators", params={"session_id": session})["rows"]) if r["name"] == "gas")
     part.api("PATCH", "/api/session/sheet/generators", {"sessionId": session, "ops": [{"op": "set", "row": row, "col": "p_nom", "value": 77}]})
-    return "gas_north"
+    return "gas"
 
 
 def a_risk_run(part: Part, session: str) -> str:
@@ -434,25 +490,25 @@ def a_planned_potential(part: Part, session: str, more: dict[str, Any] | None = 
     return ident
 
 
-ADJUST = {"sheet": "generators", "attribute": "p_nom", "action": "multiply", "amount": 110, "filters": [{"column": "name", "value": "gas_north"}]}
+ADJUST = {"sheet": "generators", "attribute": "p_nom", "action": "multiply", "amount": 110, "filters": [{"column": "name", "value": "gas"}]}
 QUERY = {"target": "generators", "attribute": "p_nom", "filters": [{"column": "carrier", "op": "eq", "value": "gas"}], "edit": {"op": "multiply", "amount": 1.1}}
-OUTAGE = {"part": "generation", "rows": [{"component": "generators", "name": "gas_north", "forced_outage_rate": 0.1}]}
-PATH = [{"time": "2030-06-01 00:00", "value": 0, "price": 0}, {"time": "2030-06-01 23:00", "value": 100000, "price": 0}]
+OUTAGE = {"part": "generation", "rows": [{"component": "generators", "name": "gas", "forced_outage_rate": 0.1}]}
+PATH = [{"time": "2030-06-01 00:00", "value": 0, "price": 0}, {"time": "2030-06-01 06:00", "value": 100000, "price": 0}]
 PLAN = {"mapping": {"name": "name", "lat": "lat", "lon": "lon", "carrier": "carrier", "mw": "mw"}, "sharing": {"method": "nearest"}, "standing": {"mode": "none"}, "entry": {"way": "existing"}}
 WEATHER = {"weather": {"source": "open-meteo", "dateFrom": "2020-06-01", "dateTo": "2020-06-01", "kinds": {"wind": "wind", "solar": "solar"}}}
-BATTERY = {"plantId": "check_battery", "bus": "north", "pNom": 20, "maxHours": 2}
-FLEET = {"name": "cars", "bus": "north", "vehicles": 1000}
-SHIFT = {"name": "heat", "kind": "shift", "load": "load_north", "p_max_mw": 300, "energy_mwh": 20}
+BATTERY = {"plantId": "check_battery", "bus": "grid", "pNom": 20, "maxHours": 2}
+FLEET = {"name": "cars", "bus": "grid", "vehicles": 1000}
+SHIFT = {"name": "heat", "kind": "shift", "load": "town", "p_max_mw": 300, "energy_mwh": 20}
 CONTRACT = {"name": "pipe", "carrier": "gas", "price": 9}
 POLLUTANT = {"name": "NOx", "unit": "t", "price": 100}
 FACTOR = {"pollutant": "NOx", "carrier": "gas", "factor": 0.5, "unit": "kg/MWh_electric"}
-UNIT = {"component": "generators", "name": "gas_north", "attribute": "ramp_limit_up", "value": 0.005, "unit": "per_minute"}
+UNIT = {"component": "generators", "name": "gas", "attribute": "ramp_limit_up", "value": 0.005, "unit": "per_minute"}
 SWITCH = {"component": "generators", "attributes": ["ramps"], "column": "carrier", "values": ["gas"], "on": False}
-OFFER = {"generator": "gas_north", "price": 55, "quantity": 100}
+OFFER = {"generator": "gas", "price": 55, "quantity": 100}
 SITES_FORM = {"sitesJson": json.dumps(SCREENING_SITES), "kind": "sites", "name": "check"}
-CHOSEN = {"policy": {"kind": "values", "choice": {"policy": "p", "applies_to": "wind_n", "values": {"carbon_price": 12}}},
-          "contract": {"kind": "state", "choice": {"sheet": "contracts", "values": {"contract": "deal", "seller": "GenA", "price": 70}}},
-          "tariff": {"kind": "state", "choice": {"sheet": "debt_limits", "values": {"actor": "Kepco", "debt_limit": 800}}},
+CHOSEN = {"policy": {"kind": "values", "choice": {"policy": "p", "applies_to": "wind_grid", "values": {"carbon_price": 12}}},
+          "contract": {"kind": "state", "choice": {"sheet": "contracts", "values": {"contract": "deal", "seller": "North", "price": 70}}},
+          "tariff": {"kind": "state", "choice": {"sheet": "debt_limits", "values": {"actor": "Wires", "debt_limit": 800}}},
           "rule": {"kind": "market", "choice": {"name": "price_rule", "value": "zonal"}}}
 
 
@@ -470,7 +526,7 @@ ROUTES: dict[str, dict[str, Any]] = {
     "GET /api/session/sheet/{name}": {"path": {"name": "generators"}},
     "GET /api/session/sheet/{name}/stats": {"path": {"name": "generators"}},
     "GET /api/session/sheet/{name}/distinct": {"path": {"name": "generators"}, "params": {"column": "carrier"}},
-    "GET /api/session/sheet/{name}/derive": {"path": {"name": "loads-p_set"}, "params": {"mode": "duration", "column": "load_north"}},
+    "GET /api/session/sheet/{name}/derive": {"path": {"name": "loads-p_set"}, "params": {"mode": "duration", "column": "town"}},
     "GET /api/session/master/distinct": {"params": lambda part, session: a_master(part, session) | {"sheet": "generators", "column": "carrier"}},
     "GET /api/results/compare": {"params": {"runs": f"{RUN},{RUN_2}"}},
     "GET /api/build/plant/results/{run}": {"path": {"run": RUN}},
@@ -481,22 +537,22 @@ ROUTES: dict[str, dict[str, Any]] = {
     "PATCH /api/session/sheet/{name}": {"path": {"name": "generators"}, "json": {"ops": [{"op": "set", "row": 0, "col": "p_nom", "value": 510}]}},
     "POST /api/session/series/{name}/transform": {"path": {"name": "loads-p_set"}, "json": {"op": "scale", "factor": 1.1}},
     "POST /api/session/snapshots/ev-demand": {"json": {"fleetSize": 1000}},
-    "POST /api/session/model": {"json": {"model": market_sheets}},
-    "POST /api/session/model/static": {"json": {"model": {"buses": [{"name": "north"}]}}},
+    "POST /api/session/model": {"json": {"model": base.SHEETS}},
+    "POST /api/session/model/static": {"json": {"model": {"buses": [{"name": "grid"}]}}},
     "POST /api/session/merge-fragment": {"json": {"fragment": a_fragment, "apply": True}},
     "POST /api/session/journal/revert": {"json": {"toVersion": an_edit_to_go_back}},
     "POST /api/session/master/derive": {"json": a_master},
     "PUT /api/session/app-state": {"json": {"state": {"ragnarok:check": "7"}}},
     "PUT /api/session/run-settings": {"json": {"values": {"discountRate": 0.07}}},
-    "POST /api/annual-budgets/set": {"json": {"component": "generators", "name": "gas_north", "attribute": "e_sum_max", "annual": 1000}},
-    "POST /api/build/conversion": {"json": {"templateId": "electrolyser", "anchorBus": "north", "apply": True}},
+    "POST /api/annual-budgets/set": {"json": {"component": "generators", "name": "gas", "attribute": "e_sum_max", "annual": 1000}},
+    "POST /api/build/conversion": {"json": {"templateId": "electrolyser", "anchorBus": "grid", "apply": True}},
     "POST /api/build/plant": {"json": {"type": "bess", "spec": BATTERY, "apply": True}},
     "POST /api/build/plant/edit": {"json": {"spec": {"pNom": 25}, "apply": True}},
-    "POST /api/build/plant/place": {"json": {"type": "bess", "spec": {"pNom": 20, "maxHours": 2}, "buses": ["north", "south"], "apply": True}},
+    "POST /api/build/plant/place": {"json": {"type": "bess", "spec": {"pNom": 20, "maxHours": 2}, "buses": ["grid", "coast"], "apply": True}},
     "POST /api/build/plant/template/delete": {"json": {"name": a_template, "apply": True}},
     "POST /api/build/plant/template/save": {"json": {"name": "two hours", "apply": True}},
     "POST /api/build/composite/sync": {"json": {"apply": True}},
-    "POST /api/chain/partial-outages": {"json": {"rows": [{"component": "generators", "name": "gas_north", "partial_outage_rate": 0.1, "partial_outage_capacity_pu": 0.5}]}},
+    "POST /api/chain/partial-outages": {"json": {"rows": [{"component": "generators", "name": "gas", "partial_outage_rate": 0.1, "partial_outage_capacity_pu": 0.5}]}},
     "POST /api/chain/inflow-scenarios": {"json": {"rows": [{"name": "dry", "probability": 1, "source": "model", "factor": 0.8}]}},
     "POST /api/chain/maintenance": {"json": {"rules": [{"rule": "crew", "max_units": 1}]}},
     "POST /api/chain/paths/set": {"json": {"kind": "yearly_limits", "name": a_limit, "rows": PATH}},
@@ -526,9 +582,9 @@ ROUTES: dict[str, dict[str, Any]] = {
     "POST /api/fuel-costs/scenario-price/set": {"json": {"scenario": "high", "carrier": "gas", "price": 30}},
     "POST /api/fuel-costs/scenario-price/remove": {"json": {"carrier": "gas", "scenario": after(
         lambda part, session: part.api("POST", "/api/fuel-costs/scenario-price/set", {"sessionId": session, "scenario": "high", "carrier": "gas", "price": 30}), "high")}},
-    "POST /api/fuel-costs/vom/set": {"json": {"component": "Generator", "name": "gas_north", "vom": 3}},
+    "POST /api/fuel-costs/vom/set": {"json": {"component": "Generator", "name": "gas", "vom": 3}},
     "POST /api/fuel-costs/vom/remove": {"json": {"component": "Generator", "name": after(
-        lambda part, session: part.api("POST", "/api/fuel-costs/vom/set", {"sessionId": session, "component": "Generator", "name": "gas_north", "vom": 3}), "gas_north")}},
+        lambda part, session: part.api("POST", "/api/fuel-costs/vom/set", {"sessionId": session, "component": "Generator", "name": "gas", "vom": 3}), "gas")}},
     "POST /api/import/hdf5": of_file("model.h5"), "POST /api/import/netcdf": of_file("model.nc"), "POST /api/import/matpower": of_file("case.m"),
     "POST /api/import/pandapower": of_file("pandapower.json"), "POST /api/import/project": of_file("project.zip"), "POST /api/import/project/load": of_file("project.zip"),
     "POST /api/import/pypsa-csv": of_file("pypsa.zip"), "POST /api/import/pypsa-excel": of_file("pypsa.xlsx"), "POST /api/import/result": of_file("run.xlsx"),
@@ -548,7 +604,7 @@ ROUTES: dict[str, dict[str, Any]] = {
     "POST /api/market/auction-inputs/set": {"json": {"offers": [OFFER]}},
     "POST /api/physical-risk/session/{sid}/run": {"json": {"perils": ["river_flood"], "scenario": {"rcp": "rcp45", "horizon": 2050}}},
     "POST /api/physical-risk/session/{sid}/finance": {"json": {"runId": "none"}},
-    "POST /api/piecewise/check": {"json": {"listName": "generators", "attribute": "marginal_cost", "rows": [{"name": "gas_north", "p_pu": 0, "value": 40}, {"name": "gas_north", "p_pu": 1, "value": 60}]}},
+    "POST /api/piecewise/check": {"json": {"listName": "generators", "attribute": "marginal_cost", "rows": [{"name": "gas", "p_pu": 0, "value": 40}, {"name": "gas", "p_pu": 1, "value": 60}]}},
     "POST /api/piecewise/quadratic-fit": {"json": {"points": [[0, 0], [0.5, 20], [1, 60]]}},
     "POST /api/plugins/{plugin_id}/action": {"json": {"hook": "fill"}},
     "POST /api/plugins/{plugin_id}/analyze": {"json": {"config": {"value": 7}, "runs": [RUN]}},
@@ -556,7 +612,7 @@ ROUTES: dict[str, dict[str, Any]] = {
     "POST /api/pollutants/set": {"json": {"pollutants": [POLLUTANT], "factors": [FACTOR]}},
     "POST /api/procurement/flexibility": {"json": {"run": RUN}},
     "POST /api/procurement/optimize": {"json": {"prices": [50, 60, 40, 80], "loadMw": 10, "retail": {"enabled": True, "price": 70}}},
-    "POST /api/project-file/build": {"json": {"model": {"buses": [{"name": "north"}]}}},
+    "POST /api/project-file/build": {"json": {"model": {"buses": [{"name": "grid"}]}}},
     "POST /api/queue": {"params": {"staged": True}, "json": {"scenario": {"discountRate": 0.05}}},
     "POST /api/queue/concurrency": {"json": {"value": 1}},
     "POST /api/runs/{name}/pivot": {"json": {"sheet": "generators", "valueAttributes": ["p"], "groupBy": ["carrier"]}},
@@ -576,13 +632,13 @@ ROUTES: dict[str, dict[str, Any]] = {
     "PUT /api/siting/potentials/{potential_id}/plan": {"json": PLAN},
     "POST /api/statistics/query": {"json": {"metric": "supply"}},
     "POST /api/time-units/set": {"json": {"rows": [UNIT]}},
-    "POST /api/transform/cluster": {"json": {"nClusters": 2}},
+    "POST /api/transform/cluster": {"json": {"nClusters": 1}},
     "POST /api/transform/merge": {"json": {"otherSessionId": lambda part, _session: market(part)}},
-    "POST /api/transform/sample": {"json": {"options": {"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 4, "blockCount": 2, "gapSnapshots": 4}}}},
+    "POST /api/transform/sample": {"json": {"options": {"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 1, "blockCount": 2, "gapSnapshots": 1}}}},
     "POST /api/transform/scale-carrier-capacity": {"json": {"targetMw": 400}},
-    "POST /api/transform/seasonal-rating": {"json": {"ratings": {"north-central": {"summer": 0.9, "winter": 1.0}}}},
-    "POST /api/transform/slice": {"json": {"start": 0, "end": 12}},
-    "POST /api/transform/temporal": {"json": {"method": "resample", "offset": "3h"}},
+    "POST /api/transform/seasonal-rating": {"json": {"ratings": {"tie": {"summer": 0.9, "winter": 1.0}}}},
+    "POST /api/transform/slice": {"json": {"start": 0, "end": 3}},
+    "POST /api/transform/temporal": {"json": {"method": "resample", "offset": "4h"}},
     "POST /api/market/games": {"json": {"settings": {"ask": "nobody"}}},  # refused before a program starts: the game of the first part shows the way it works
     "PUT /api/p2x/rfnbo/config": {"json": {"config": {"enabled": True, "temporal": "monthly"}}},
     "PUT /api/scenarios/{scenario_id}": {"json": {"fields": {"label": "High", "carbonPrice": 40}}},
@@ -593,18 +649,18 @@ ROUTES: dict[str, dict[str, Any]] = {
 #: More than the names give: the arguments of a tool. ``session`` picks the session it works in.
 TOOLS: dict[str, dict[str, Any]] = {
     "get_metric_options": {"focus": "generator"}, "get_run_pivot": {"sheet": "generators", "values": ["p"], "group_by": ["carrier"]},
-    "get_run_series": {"sheet": "generators-p"}, "get_study_result": {"study": "adequacy"}, "derive_series": {"name": "loads-p_set", "mode": "duration", "column": "load_north"},
+    "get_run_series": {"sheet": "generators-p"}, "get_study_result": {"study": "adequacy"}, "derive_series": {"name": "loads-p_set", "mode": "duration", "column": "town"},
     "get_sheet_page": {"name": "generators"}, "get_sheet_stats": {"name": "generators"}, "get_series_window": {"name": "loads-p_set"},
     "get_distinct_values": {"sheet": "generators", "column": "carrier"}, "get_report": {"perspective": "policy-maker"},
     "get_plugin_options": {"name": "carriers"}, "run_plugin_action": {"hook": "fill"}, "run_plugin_analysis": {"config": {"value": 7}},
     "edit_sheet": {"name": "generators", "ops": [{"op": "set", "row": 0, "col": "p_nom", "value": 510}]}, "edit_columns": {"sheet": "generators", "add": {"note": "x"}},
     "clear_sheet": {"sheet": "loads"}, "round_values": {"sheet": "generators", "decimals": 1}, "import_series_file": {"sheet": "loads-p_set", "path": path_of("series.csv")},
     "seed_series_sheet": {"sheet": "generators-p_max_pu", "value": 0.5, "replace": True}, "transform_series": {"sheet": "loads-p_set", "op": "scale", "factor": 1.1},
-    "ev_reshape_demand": {"fleet_size": 1000}, "cluster_network": {"n_clusters": 2}, "cluster_network_hac": {"n_clusters": 2}, "adjust_carrier_capacity": {"target_mw": 400},
-    "add_bus": {"name": "west"}, "add_generator": {"name": "g_new", "p_nom": 10}, "add_load": {"name": "l_new", "p_set": 5}, "add_line": {"name": "north-south", "s_nom": 100},
-    "add_storage": {"name": "s_new", "p_nom": 10}, "set_snapshots": {"start": "2030-06-01 00:00", "count": 12, "step_hours": 1}, "add_component": {"name": "g_new", "attributes": {"bus": "north"}},
-    "set_component": {"name": "gas_north", "attributes": {"p_nom": 210}}, "remove_component": {"names": ["gas_north"]}, "snap_to_buses": {"sheet": "generators"},
-    "set_app_state": {"state": {"ragnarok:check": "7"}}, "set_run_settings": {"values": {"discountRate": 0.07}}, "build_project_file": {"model": {"buses": [{"name": "north"}]}},
+    "ev_reshape_demand": {"fleet_size": 1000}, "cluster_network": {"n_clusters": 1}, "cluster_network_hac": {"n_clusters": 1}, "adjust_carrier_capacity": {"target_mw": 400},
+    "add_bus": {"name": "west"}, "add_generator": {"name": "g_new", "p_nom": 10}, "add_load": {"name": "l_new", "p_set": 5}, "add_line": {"name": "tie_new", "s_nom": 100},
+    "add_storage": {"name": "s_new", "p_nom": 10}, "set_snapshots": {"start": "2030-06-01 00:00", "count": 3, "step_hours": 2}, "add_component": {"name": "g_new", "attributes": {"bus": "grid"}},
+    "set_component": {"name": "gas", "attributes": {"p_nom": 210}}, "remove_component": {"names": ["gas"]}, "snap_to_buses": {"sheet": "generators"},
+    "set_app_state": {"state": {"ragnarok:check": "7"}}, "set_run_settings": {"values": {"discountRate": 0.07}}, "build_project_file": {"model": {"buses": [{"name": "grid"}]}},
     "submit_solve": {"staged": True}, "submit_scenario": {"staged": True}, "submit_scenarios": {"scenario_ids": lambda part, session: [a_scenario(part, session)], "staged": True},
     "submit_chain": {"staged": True}, "revert_session": {"to_version": an_edit_to_go_back}, "set_queue_concurrency": {"value": 1},
     "rename_run": {"name": RUN, "new_name": "second"}, "delete_run": {"name": "second"}, "get_demand_db_slice": {"country": "KOR"}, "import_dataset": {"dataset_ids": ["worldbank_demand"]},
@@ -630,24 +686,24 @@ TOOLS: dict[str, dict[str, Any]] = {
     "delete_carbon_schedule": {"schedule_id": after(lambda part, session: part.tool(session, "set_carbon_schedule", schedule_id="path", schedule=[{"year": 2030, "price": 40}], confirm=True), "path")},
     "take_back_typed_value": {"function": "generation", "sheet": "generators", "column": "p_nom", "name": a_typed_value},
     "remove_log_entry": {"function": "generation", "entry_id": a_log_entry}, "go_back_in_log": {"function": "generation", "entry_id": a_log_entry},
-    "adjust_values": {"adjustments": [ADJUST]}, "revert_adjustments": {"adjustments": [ADJUST], "baseline": an_adjustment}, "add_conversion": {"template_id": "electrolyser", "anchor_bus": "north"},
-    "merge_fragment": {"fragment": a_fragment}, "fill_discount_rate": {"discount_rate": 0.07}, "apply_seasonal_rating": {"ratings": {"north-central": {"summer": 0.9, "winter": 1.0}}},
-    "set_maintenance": {"name": "gas_north", "maintainable": True, "maintenance_duration": 4}, "forge_query": QUERY, "merge_models": {"other_session_id": lambda part, _s: market(part)},
-    "set_piecewise_curve": {"component": "generators", "name": "gas_north", "attribute": "marginal_cost", "breakpoints": [[0, 40], [1, 60]]},
-    "get_piecewise_curve": {"component": "generators", "name": "gas_north", "attribute": "marginal_cost"}, "clear_piecewise_curve": {"component": "generators", "name": "gas_north", "attribute": "marginal_cost"},
-    "check_piecewise_options": {"piecewise_options": [{"component": "Generator", "attribute": "marginal_cost", "names": ["gas_north"]}]},
-    "temporal_cluster": {"method": "resample", "offset": "3h"}, "slice_model": {"start": 0, "end": 12}, "set_carrier_growth_limit": {"max_growth": 100},
-    "sample_workbook": {"options": {"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 4, "blockCount": 2, "gapSnapshots": 4}}},
+    "adjust_values": {"adjustments": [ADJUST]}, "revert_adjustments": {"adjustments": [ADJUST], "baseline": an_adjustment}, "add_conversion": {"template_id": "electrolyser", "anchor_bus": "grid"},
+    "merge_fragment": {"fragment": a_fragment}, "fill_discount_rate": {"discount_rate": 0.07}, "apply_seasonal_rating": {"ratings": {"tie": {"summer": 0.9, "winter": 1.0}}},
+    "set_maintenance": {"name": "gas", "maintainable": True, "maintenance_duration": 4}, "forge_query": QUERY, "merge_models": {"other_session_id": lambda part, _s: market(part)},
+    "set_piecewise_curve": {"component": "generators", "name": "gas", "attribute": "marginal_cost", "breakpoints": [[0, 40], [1, 60]]},
+    "get_piecewise_curve": {"component": "generators", "name": "gas", "attribute": "marginal_cost"}, "clear_piecewise_curve": {"component": "generators", "name": "gas", "attribute": "marginal_cost"},
+    "check_piecewise_options": {"piecewise_options": [{"component": "Generator", "attribute": "marginal_cost", "names": ["gas"]}]},
+    "temporal_cluster": {"method": "resample", "offset": "4h"}, "slice_model": {"start": 0, "end": 3}, "set_carrier_growth_limit": {"max_growth": 100},
+    "sample_workbook": {"options": {"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 1, "blockCount": 2, "gapSnapshots": 1}}},
     "set_rfnbo_config": {"config": {"enabled": True, "temporal": "monthly"}}, "add_plant": {"type": "bess", "spec": BATTERY, "part": "storage"}, "edit_plant": {"spec": {"pNom": 25}},
     "place_composite": {"type": "bess", "spec": {"pNom": 20, "maxHours": 2}, "part": "storage"}, **{tool: {"part": "storage"} for tool in ("list_plant_types", "list_plants", "get_plant_results", "list_composite_templates")}, "save_composite_template": {"name": "two hours"}, "delete_composite_template": {"name": a_template},
-    "set_fuel_price": {"price": 20}, "set_vom": {"component": "Generator", "name": "gas_north", "vom": 3}, "set_fuel_price_scenario": {"scenario": "high", "price": 30}, "set_fuel_contracts": {"contracts": [CONTRACT]},
-    "set_annual_budget": {"component": "generators", "name": "gas_north", "attribute": "e_sum_max", "annual": 1000}, "set_pollutants": {"pollutants": [POLLUTANT], "factors": [FACTOR]},
+    "set_fuel_price": {"price": 20}, "set_vom": {"component": "Generator", "name": "gas", "vom": 3}, "set_fuel_price_scenario": {"scenario": "high", "price": 30}, "set_fuel_contracts": {"contracts": [CONTRACT]},
+    "set_annual_budget": {"component": "generators", "name": "gas", "attribute": "e_sum_max", "annual": 1000}, "set_pollutants": {"pollutants": [POLLUTANT], "factors": [FACTOR]},
     "set_time_units": {"rows": [UNIT]}, "set_flex_demand": SHIFT, "remove_flex_demand": {"name": after(lambda part, session: part.call_tool(session, "set_flex_demand", SHIFT | {"confirm": True}), "heat")},
     "set_control_switches": {"rules": [SWITCH]}, "preview_control_switches": {"rules": [SWITCH]}, "get_column_values": {"component": "generators", "column": "carrier"},
     "set_chain_path": {"kind": "yearly_limits", "name": a_limit, "rows": PATH}, "delete_chain_path": {"kind": "yearly_limits", "name": a_path}, "set_chain_settings": {"values": {"band": 0.2}},
     "apply_chain_paths": {"run": chain_run("MT")}, "rerun_chain_st": {"run": chain_run("chain")}, "apply_chain_capacities": {"run": RUN}, "set_maintenance_schedule": {"rules": [{"rule": "crew", "max_units": 1}]},
     "set_outages": OUTAGE, **{tool: {"part": "generation"} for tool in ("get_outages", "get_partial_outages", "get_maintenance_plan", "list_retirement_units", "list_expansion_room")},
-    "set_partial_outages": {"rows": [{"component": "generators", "name": "gas_north", "partial_outage_rate": 0.1, "partial_outage_capacity_pu": 0.5}]},
+    "set_partial_outages": {"rows": [{"component": "generators", "name": "gas", "partial_outage_rate": 0.1, "partial_outage_capacity_pu": 0.5}]},
     "set_inflow_scenarios": {"rows": [{"name": "dry", "probability": 1, "source": "model", "factor": 0.8}]}, "set_auction_inputs": {"offers": [OFFER]},
     "optimize_procurement": {"prices": [50, 60, 40, 80], "load_mw": 10, "retail": {"enabled": True, "price": 70}}, "decide_market_baseline": {"way": "whole"}, "set_market_game_settings": {"settings": {"ask": "least"}},
     "set_market_settings": {"settings": MARKET_SETTINGS}, "start_market_game": {"settings": {"ask": "nobody"}}, "start_market_run": {"settings": {"actors": "nobody"}}, "get_market_table": {"table": "prices"},

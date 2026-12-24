@@ -235,7 +235,7 @@ Their files are directly in the folder of the part.
 | Folder | What it holds |
 |---|---|
 | `backend/mcp` | the light MCP program; its tools are in `backend/mcp/tools/<part>/<name>.py` |
-| `backend/tests` | `backend/tests/<part>/test_*.py`, one level only; also `mcp`. Helpers and `fixtures` are directly in it |
+| `backend/tests` | `backend/tests/<part>/test_*.py`, one level only; also `mcp`, and `interaction` for what one part hands to another, with its lists in `handovers`. Helpers and `fixtures` are directly in it |
 | `backend/pypsa` | only files that forward to `run/engine`: [plugin.md](./plugin.md) tells plugins to import this address |
 | `backend/config` | default settings |
 | `backend/data` | examples and the data of the server |
@@ -318,19 +318,15 @@ A tool file has the name of a function or sub-function of its part. These have a
 
 ### Files still in an old folder
 
-Each holds more than one function and is cut by the item of the checklist in [structure-map.md](./structure-map.md#4-work-that-is-more-than-a-move) that the
-last column names. The cut deletes the file, its row and the folder it empties. Nothing new may go into these folders. The test fails when a file of
-this list is gone, and when the item is ticked while the file is still here. For the rule on imports a file counts as the function in the second column.
-
-| File | Counts as | Item |
-|---|---|---|
-| `backend/pypsa/network_ops.py` | `run/engine` | 3 |
+None. A file that holds more than one function and has to wait for its cut gets a row here (file, the function it counts as, the item of the checklist in
+[structure-map.md](./structure-map.md#4-work-that-is-more-than-a-move)); the cut deletes the row.
 
 ### Imports between parts
 
 A part may import another one only by a row of this table; a row that nothing uses fails too. A name without `/` is the whole part.
-`app` and `run/engine` are not in the second column because every part may import them. The rows that start with `app` point the wrong way
-([structure-map.md](./structure-map.md#imports-that-point-the-wrong-way)); the item that ends each is named.
+`app` and `run/engine` are not in the second column because every part may import them. `app` is not in the first either: it imports no part, on the server and on
+the screen. A part registers with it, or hands over what it needs. Four files join the parts and are left out: `backend/app/main.py`, `backend/app/run_store.py`,
+`src/app/shell/tabs/registry.ts` and `sectionProps.ts`.
 
 | From | To | Reason |
 |---|---|---|
@@ -370,6 +366,7 @@ A part may import another one only by a row of this table; a row that nothing us
 | `run/scenarios` | `market/reserves`, `policy/constraints` | which run modes fit together; the constraint sheet |
 | `structure/day_ahead` | `market/reserves` | the reserve payments of both stages |
 | `structure/stages` | `analysis/reliability` | PASA measures reliability, and uses the cuts between regions |
+| `structure/stages` | `model/time`, `network/reduction` | a stage cuts its window out of the model and takes longer time steps |
 | `structure/stages` | `generation/plants` | plans and inflow scenarios of dams in a cascade |
 | `structure/stages` | `market` | the stages hold reserve, use fuel contracts, and in the market simulation follow projects, contracts, tariffs and rules |
 | `structure/stages` | `policy` | the stages keep budgets, limits on emissions and constraints, and in the market simulation apply policies |

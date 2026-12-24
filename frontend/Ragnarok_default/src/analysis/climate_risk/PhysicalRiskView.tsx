@@ -72,11 +72,12 @@ const TAB_KIND: Partial<Record<PhysicalRiskSubTab, ReportKind>> = {
 };
 
 export interface PhysicalRiskViewProps {
+  currencySymbol: string;
   subTab: PhysicalRiskSubTab;
   onSubTabChange: (tab: PhysicalRiskSubTab) => void;
 }
 
-export function PhysicalRiskView({ subTab, onSubTabChange }: PhysicalRiskViewProps) {
+export function PhysicalRiskView({ subTab, onSubTabChange, currencySymbol }: PhysicalRiskViewProps) {
   const { showToast } = useToast();
   const [lastSessionId, setLastSessionId] = usePersistedState<string | null>('ui:physical-risk-session-id', null);
   const [portfolio, setPortfolioState] = useState<Portfolio | null>(null);
@@ -172,7 +173,7 @@ export function PhysicalRiskView({ subTab, onSubTabChange }: PhysicalRiskViewPro
   // so new sections never require view plumbing changes.
   const tabKind = TAB_KIND[subTab];
   const savedError = tabKind ? savedErrors[tabKind] : undefined;
-  const sectionProps = { portfolio, onPortfolioChange: setPortfolio, libraries, run };
+  const sectionProps = { portfolio, onPortfolioChange: setPortfolio, libraries, run, currencySymbol };
 
   return (
     <div className="analytics-view">
@@ -195,6 +196,7 @@ export function PhysicalRiskView({ subTab, onSubTabChange }: PhysicalRiskViewPro
             run={run}
             submitting={submitting}
             onRun={runAnalysis}
+            currencySymbol={currencySymbol}
           />
         )}
         {subTab === 'Map' && <MapSection {...sectionProps} />}

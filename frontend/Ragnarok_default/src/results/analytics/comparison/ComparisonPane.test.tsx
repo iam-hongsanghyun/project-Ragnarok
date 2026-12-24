@@ -22,7 +22,7 @@ const addButton = () => mounted!.container.querySelector<HTMLButtonElement>('.cm
 
 describe('ComparisonPane', () => {
   it('shows seven runs in a scrolling matrix and can still add one', async () => {
-    mounted = await mount(<ComparisonPane backendRuns={runs} activeRunName={null} />);
+    mounted = await mount(<ComparisonPane currencySymbol="$" backendRuns={runs} activeRunName={null} />);
     expect(mounted.container.querySelectorAll('.cmp-col-head .cmp-col-label')).toHaveLength(7);
     expect(mounted.container.querySelector('.cmp-scroll')).not.toBeNull();
     expect(addButton().disabled).toBe(false);
@@ -30,7 +30,7 @@ describe('ComparisonPane', () => {
 
   it('stops at the limit and names the setting', async () => {
     localStorage.setItem(SETTINGS_CONFIG.storageKey, JSON.stringify({ limits: { limitCompareRuns: 7 } }));
-    mounted = await mount(<ComparisonPane backendRuns={runs} activeRunName={null} />);
+    mounted = await mount(<ComparisonPane currencySymbol="$" backendRuns={runs} activeRunName={null} />);
     expect(addButton().disabled).toBe(true);
     expect(addButton().title).toContain('Settings → Limits');
   });

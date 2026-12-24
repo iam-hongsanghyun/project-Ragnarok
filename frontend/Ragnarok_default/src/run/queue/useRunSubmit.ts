@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { DEFAULT_SESSION_ID, putStaticModel } from 'app/session/api/session';
+import { flushAppState } from 'app/project_settings/logic/appState';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import type { AppSettings } from 'app/project_settings/logic/types';
 import { generatorCarriers, sameConstraintSet, unresolvedCarrierConstraints } from 'policy/constraints/logic/custom';
@@ -51,7 +52,6 @@ export function useRunSubmit({
       objectiveAutoScale: settings.objectiveAutoScale,
       advancedSolve: settings.advancedSolve,
       backend: settings.backend,
-      currencySymbol: settings.currencySymbol,
     },
     dslToSpecs(customDsl),
   ), [captureCurrentScenario, customDsl, activeScenario, filename, settings]);
@@ -98,7 +98,7 @@ export function useRunSubmit({
       const constraintSpecs = dslToSpecs(customDsl);
       const modelForRun = prepareModelForBackend(model);
       setModel(modelForRun);
-      await putStaticModel(modelForRun);
+      await Promise.all([putStaticModel(modelForRun), flushAppState()]);
       const requestedConcurrency = mode === 'sequential' ? 1 : Math.max(2, concurrency);
       // The server clamps to the CPU count — report what it APPLIED, not what we
       // asked for, so the status line cannot promise a parallelism that is not
@@ -124,7 +124,8 @@ export function useRunSubmit({
         solveAcceptance: settings.solveAcceptance, objectiveAutoScale: settings.objectiveAutoScale,
         advancedSolve: settings.advancedSolve,
         backend: settings.backend,
-        currencySymbol: settings.currencySymbol,
+        enableLoadShedding: settings.enableLoadShedding,
+        loadSheddingCost: settings.loadSheddingCost,
       };
       // Ensure every run in the batch gets a DISTINCT run name. The run name is
       // derived from runLabel + a 1-second timestamp, so two scenarios that share
@@ -163,7 +164,7 @@ export function useRunSubmit({
   }, [
     activeScenario, constraints, scenarioCatalog.scenarios, showToast, customDsl, prepareModelForBackend, model, setModel, handleSetQueueConcurrency,
     settings.solverThreads, settings.dateFormat, settings.solverType, settings.solveAcceptance, settings.objectiveAutoScale, settings.advancedSolve,
-    settings.backend, settings.currencySymbol, queueCpuCount, filename, refreshQueue, setStatus,
+    settings.backend, settings.enableLoadShedding, settings.loadSheddingCost, queueCpuCount, filename, refreshQueue, setStatus,
   ]);
 
   const handleRunModel = async (staged = false) => {
@@ -228,7 +229,6 @@ export function useRunSubmit({
         objectiveAutoScale: settings.objectiveAutoScale,
         advancedSolve: settings.advancedSolve,
         backend: settings.backend,
-        currencySymbol: settings.currencySymbol,
       },
       constraintSpecs,
     );
@@ -245,7 +245,7 @@ export function useRunSubmit({
     // sessionId only. The backend snapshots the session model into the queue
     // item, so later edits can't change an already-queued run.
     try {
-      await putStaticModel(modelForRun);
+      await Promise.all([putStaticModel(modelForRun), flushAppState()]);
     } catch {
       setStatus('Could not sync the model to the backend session.');
       showToast('Could not reach the backend to start the run.', 'error');
@@ -326,11 +326,11 @@ export function useRunSubmit({
         {
           scenarioLabel: activeScenario?.label ?? null, filename, dateFormat: settings.dateFormat,
           solverThreads: settings.solverThreads, solverType: settings.solverType, solveAcceptance: settings.solveAcceptance,
-          objectiveAutoScale: settings.objectiveAutoScale, advancedSolve: settings.advancedSolve, currencySymbol: settings.currencySymbol, backend: settings.backend,
+          objectiveAutoScale: settings.objectiveAutoScale, advancedSolve: settings.advancedSolve, backend: settings.backend,
         },
         constraintSpecs,
       );
-      await putStaticModel(prepareModelForBackend(model));
+      await Promise.all([putStaticModel(prepareModelForBackend(model)), flushAppState()]);
       const info = await exportAndDownloadLp({ scenario, options }, `${(activeScenario?.label ?? 'model').replace(/[^A-Za-z0-9_.-]+/g, '_')}.lp`);
       showToast(`LP exported: ${info.variables} variables, ${info.constraints} constraints, ${Math.round(info.bytes / 1024)} KB`, 'success');
     } catch (e) {

@@ -46,6 +46,11 @@ describe('applyPlantChange', () => {
     expect(out.buses.some(inPlant)).toBe(false);
     expect(out['generators-p_max_pu']).toHaveLength(1);
   });
+  it('blanks a cell that the plant had filled in a row of the user', () => {
+    const m = { carriers: [{ name: 'gas', co2_emissions: 0.198, color: 'red' }, { name: 'coal', co2_emissions: 0.3 }] } as unknown as Parameters<typeof applyPlantChange>[0];
+    expect(applyPlantChange(m, { remove: {}, release: [], clear: [{ sheet: 'carriers', name: 'gas', column: 'co2_emissions' }] }).carriers)
+      .toEqual([{ name: 'gas', co2_emissions: null, color: 'red' }, { name: 'coal', co2_emissions: 0.3 }]);
+  });
   it('gives a shared row to the plant that still uses it', () => {
     const out = applyPlantChange(model(), { remove: {}, release: [{ sheet: 'buses', name: 'c_bus_gas', plant: 'd' }] });
     expect(out.buses.find((b) => b.name === 'c_bus_gas')).toEqual({ name: 'c_bus_gas', carrier: 'gas', plant: 'd' });

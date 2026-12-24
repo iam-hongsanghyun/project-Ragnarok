@@ -2,7 +2,8 @@
 import React from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { ForgeView } from './ForgeView';
-import { MOVED_TOOLS, type Operation } from './operations';
+import { type Operation } from './operations';
+import { MOVED_TOOLS } from 'app/shell/tabs/movedTools';
 import { button, click, mount, type Mounted } from 'app/testing/dom';
 
 let mounted: Mounted | null = null;
@@ -18,7 +19,7 @@ const reduced = { model: { buses: [{ name: 'a' }] }, busmap: { a: 'a', b: 'a', c
 
 const show = async (tool?: Operation) => {
   mounted = await mount(
-    <ForgeView tool={tool} model={model as never} onApplySheets={jest.fn()} onClusterPreview={async () => reduced as never} />,
+    <ForgeView currencySymbol="$" tool={tool} model={model as never} onApplySheets={jest.fn()} onClusterPreview={async () => reduced as never} />,
   );
   return mounted.container;
 };
@@ -52,7 +53,7 @@ describe('ForgeView', () => {
   });
 
   it('keeps a preview while the other tool of the same page is looked at', async () => {
-    const page = (tool: Operation) => <ForgeView tool={tool} model={model as never} onApplySheets={jest.fn()} onClusterPreview={async () => reduced as never} />;
+    const page = (tool: Operation) => <ForgeView currencySymbol="$" tool={tool} model={model as never} onApplySheets={jest.fn()} onClusterPreview={async () => reduced as never} />;
     mounted = await mount(page('cluster'));
     const root = mounted.container;
     await click(button(root, 'Preview reduction') as HTMLElement);

@@ -27,20 +27,12 @@ Hand-overs (who writes -> who reads), and the case of each:
 from __future__ import annotations
 
 import copy as copying
-import os
 import queue
-import sys
-import tempfile
 from collections import Counter
-from collections.abc import Iterator
-from pathlib import Path
 from typing import Any
 
 import pytest
 from numpy.testing import assert_allclose
-
-# The app reads its data folder once, when it is imported: a run of this file alone gives it one of its own.
-os.environ.setdefault("RAGNAROK_DATA_DIR", str(Path(tempfile.mkdtemp(prefix="market-interaction-")) / "data"))
 
 from backend.tests import _base_model as base
 from backend.tests import _function_check as check
@@ -73,28 +65,6 @@ def near(got: Any, expected: Any) -> None:
 
 
 # the app ------------------------------------------------------------------------
-
-
-@pytest.fixture(scope="module")
-def part() -> Iterator[check.Part]:
-    """The app in this process with a folder of its own, and the base model loaded once."""
-    data = Path(os.environ["RAGNAROK_DATA_DIR"])
-    assert data.name == "data", "the copy of a stored model looks for <folder>/data/session"
-    from backend.app.main import app
-    from backend.run.queue.files import _queue_payload_path
-
-    assert data.resolve() in _queue_payload_path("x").resolve().parents, "the app was imported with another data folder: set RAGNAROK_DATA_DIR for the whole test run"
-    app.middleware_stack = None  # another file of this process may have started the app; the counter of Part is added before a start
-    kept = [(m, c, getattr(m, c)) for n, m in list(sys.modules.items()) if n.split(".")[0] == "backend" for c in ("SECRETS_PATH", "ENV_FILE") if isinstance(getattr(m, c, None), Path)]
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(check.Guard, "install", lambda *_: None)  # it closes sockets and processes for good, also for the files after this one
-        made = check.Part("market", data.parent)
-        base.load_once(made, "market-base")
-        yield made
-        made.client.close()
-    for module, constant, value in kept:
-        setattr(module, constant, value)
-    print("\nuploads, copies and runs of test_market.py:", dict(made.counts), dict(SOLVES))
 
 
 def finish(part: check.Part, item: str) -> dict[str, Any]:
@@ -145,18 +115,18 @@ def same(got: dict[str, Any], expected: dict[str, float]) -> None:
 
 @pytest.fixture(scope="module")
 def plain(part: check.Part) -> dict[str, Any]:
-    return solve(part, "market-base")
+    return solve(part, "base")
 
 
 @pytest.fixture(scope="module")
 def held(part: check.Part) -> dict[str, Any]:
-    return solve(part, "market-base", reserveConfig=RESERVE)
+    return solve(part, "base", reserveConfig=RESERVE)
 
 
 @pytest.fixture(scope="module")
 def retiring(part: check.Part) -> str:
     """A copy of the base with the yearly fixed cost of each unit."""
-    session = base.copy(part, "market-base", "market-fixed-cost")
+    session = base.copy(part, "base", "market-fixed-cost")
     ops = [{"op": "set", "row": row, "column": "fom_cost", "value": FIXED[name]} for row, name in enumerate(base.SIZE)]
     assert "fom_cost" in part.api("PATCH", "/api/session/sheet/generators", {"sessionId": session, "ops": ops})["columns"]
     return session
@@ -177,7 +147,7 @@ def settled(part: check.Part) -> dict[str, Any]:
     def stored(session: str) -> Any:
         return part.api("GET", "/api/session/run-settings", params={"session_id": session})
 
-    session = base.copy(part, "market-base", "market-settings")
+    session = base.copy(part, "base", "market-settings")
     part.tool_with(session, "set_run_settings", values=values)
     given = stored(session)
     opened = open_again(part, session, "market-opened")
@@ -216,7 +186,7 @@ def test_companies_of_the_base_run_add_up(plain: dict[str, Any]) -> None:
 def test_company_tonnes_with_investment_periods(part: check.Part) -> None:
     """The tonnes of a company follow its energy, also where a period stands for several years."""
     periods = [{"period": year, "objectiveWeight": 1, "yearsWeight": years} for year, years in ((2030, 5), (2035, 3))]
-    run = solve(part, "market-base", pathwayConfig={"enabled": True, "planningMode": "pathway", "snapshotMappingMode": "repeat_all_snapshots", "periods": periods})
+    run = solve(part, "base", pathwayConfig={"enabled": True, "planningMode": "pathway", "snapshotMappingMode": "repeat_all_snapshots", "periods": periods})
     rows = run["companyStatement"]["companies"]
     tonnes = {"North": base.TONNES["coal"] / 780, "South": (base.TONNES["gas"] + base.TONNES["oil"]) / 220}  # t per MWh
     same({r["company"]: r["emissionsTonnes"] / r["energyMWh"] for r in rows}, tonnes)
@@ -230,7 +200,7 @@ def test_company_comparison_joins_the_three_company_results(part: check.Part, cl
     same(by(rows, "company", "revenue"), {k: v * A_YEAR for k, v in REVENUE.items()})
     for key, block in (("netMargin", "companyStatement"), ("npv", "companyFinance")):
         same(by(rows, "company", key), by(cleared[block]["companies"], "company", key))
-    assert part.tool("market-base", "compare_companies", run_name=cleared["run"])["items"] == rows
+    assert part.tool("base", "compare_companies", run_name=cleared["run"])["items"] == rows
 
 
 # reserves -----------------------------------------------------------------------
@@ -263,7 +233,7 @@ def test_company_statement_has_the_reserve_income(held: dict[str, Any]) -> None:
 
 def test_reserve_short(part: check.Part) -> None:
     """37 MW asked, 30 MW free at 170 MW of load: 7 MW short. One more MWh of load is served by oil and leaves one more MW short."""
-    run = solve(part, "market-base", reserveConfig=RESERVE | {"requirementMw": 37, "providerSelector": "", "shortfallPrice": 70})
+    run = solve(part, "base", reserveConfig=RESERVE | {"requirementMw": 37, "providerSelector": "", "shortfallPrice": 70})
     near(energy(run), list(base.ENERGY.values()))
     near([r["value"] for r in run["reserve"]["shortfallMwSeries"]], [0, 0, 7, 0])
     near([run["reserve"]["shortfallMwh"], run["reserve"]["shortfallCost"]], [7 * 2, 7 * 2 * 70])
@@ -364,7 +334,7 @@ def give_forecast(part: check.Part, session: str, third: float, **sheets: Any) -
 
 def test_merged_forecast_takes_the_place_of_the_one_before(part: check.Part) -> None:
     """The hours of a forecast are matched as those of every other time series; the forecast of a load that gets another name goes to that load."""
-    session = base.copy(part, "market-base", "market-forecast-again")
+    session = base.copy(part, "base", "market-forecast-again")
     give_forecast(part, session, 160)
     got = give_forecast(part, session, 150)["RAGNAROK_ForecastLoad"]
     assert [(r["snapshot"], r["town"]) for r in got] == list(zip(base.TIMES, (90, 130, 150, 110), strict=True))
@@ -376,7 +346,7 @@ def test_merged_forecast_takes_the_place_of_the_one_before(part: check.Part) -> 
 
 def test_forecast_error_is_settled_at_the_real_time_price(part: check.Part) -> None:
     """150 MW forecast in snapshot 3 where 170 come: gas sets the day-ahead price there (20), and the 20 MW more are paid at 50 in real time."""
-    session = base.copy(part, "market-base", "market-forecast")
+    session = base.copy(part, "base", "market-forecast")
     give_forecast(part, session, 150)
     run = solve(part, session, dayAheadConfig={"enabled": True}, rollingConfig={"enabled": True, "horizonSnapshots": 4, "overlapSnapshots": 0})
     ahead = run["dayAhead"]
@@ -434,7 +404,7 @@ def test_all_three_in_one_run(settled: dict[str, Any], held: dict[str, Any]) -> 
 
 def test_market_simulation_pays_what_the_load_pays(part: check.Part) -> None:
     """Merit order with offers at cost: prices and dispatch of the optimisation."""
-    run = solve(part, "market-base", marketSimConfig={"enabled": True})
+    run = solve(part, "base", marketSimConfig={"enabled": True})
     market = run["marketSimulation"]
     near(prices(run), base.PRICE)
     near(energy(run), list(base.ENERGY.values()))
@@ -445,14 +415,14 @@ def test_market_simulation_pays_what_the_load_pays(part: check.Part) -> None:
 
 
 def test_pay_as_bid_pays_the_cost(part: check.Part) -> None:
-    market = solve(part, "market-base", marketSimConfig={"enabled": True, "pricing": "payAsBid"})["marketSimulation"]
+    market = solve(part, "base", marketSimConfig={"enabled": True, "pricing": "payAsBid"})["marketSimulation"]
     same(by(market["participants"], "participant", "revenue"), FUEL)
     near([market["summary"]["totalCost"], sum(u["revenue"] for u in market["units"])], [base.TOTAL] * 2)
     near([u["profit"] for u in market["units"]], [0] * 3)
 
 
 def test_auction_and_optimisation_hold_the_same_reserve(part: check.Part, held: dict[str, Any]) -> None:
-    run = solve(part, "market-base", marketSimConfig={"enabled": True, "engine": "auction"}, reserveConfig=RESERVE)
+    run = solve(part, "base", marketSimConfig={"enabled": True, "engine": "auction"}, reserveConfig=RESERVE)
     near(energy(run), energy(held))
     near(prices(run), prices(held))
     near(reserve_prices(run), reserve_prices(held))
@@ -488,12 +458,12 @@ CAPPED = {"price_rule": "uniform", "offer_rule": "offer"}
     ({"price_cap": 40, "offer_above_cap": "at_cost"}, 50, 50),  # dearer than the cap, but at its own cost
 ], ids=["at the cap", "at its cost"])
 def test_offer_at_the_cap(part: check.Part, rules: dict[str, Any], oil: float, third: float) -> None:
-    body = {"sessionId": "market-base", **day(CAPPED | rules, decisions=offers(oil))}
+    body = {"sessionId": "base", **day(CAPPED | rules, decisions=offers(oil))}
     answer = part.api("POST", "/api/market/dispatch", body)
     near(zone_or_system(answer, "smp"), [10, 20, third, 20])
     same(by(answer["assets"], "asset", "mwh"), base.ENERGY)
     near(answer["costs"]["actual"]["total"], base.TOTAL)  # the cost, not the offer
-    tool = part.tool("market-base", "try_market_day", day=body["day"], tables=body["tables"])
+    tool = part.tool("base", "try_market_day", day=body["day"], tables=body["tables"])
     assert (tool["assets"], tool["costs"], tool["tables"]["prices"]) == (answer["assets"], answer["costs"], answer["tables"]["prices"])
 
 
@@ -505,7 +475,7 @@ def test_offer_at_the_cap(part: check.Part, rules: dict[str, Any], oil: float, t
 def test_offer_above_the_cap(part: check.Part, rules: dict[str, Any], oil: float, said: str) -> None:
     """The cap is a limit of an offer, not of the price: an offer above it is refused by name."""
     with pytest.raises(RuntimeError, match=f"422.*{said}"):
-        part.api("POST", "/api/market/dispatch", {"sessionId": "market-base", **day(CAPPED | rules, decisions=offers(oil))})
+        part.api("POST", "/api/market/dispatch", {"sessionId": "base", **day(CAPPED | rules, decisions=offers(oil))})
 
 
 @pytest.mark.parametrize(("need", "providers", "moved", "price"), [
@@ -515,7 +485,7 @@ def test_offer_above_the_cap(part: check.Part, rules: dict[str, Any], oil: float
 def test_day_with_a_reserve_rule(part: check.Part, need: float, providers: str, moved: float, price: float) -> None:
     """The rule ``reserve.*`` of the market gives on one day what ``reserveConfig`` gives in a run."""
     rules = {"price_rule": "zonal", "reserve.requirementType": "fixed", "reserve.requirementMw": need} | ({"reserve.providerSelector": providers} if providers else {})
-    answer = part.api("POST", "/api/market/dispatch", {"sessionId": "market-base", **day(rules)})
+    answer = part.api("POST", "/api/market/dispatch", {"sessionId": "base", **day(rules)})
     same(by(answer["assets"], "asset", "mwh"), {"coal": 780, "gas": 200 - moved * 2, "oil": 20 + moved * 2})
     near(answer["costs"]["actual"]["total"], base.TOTAL + moved * 2 * 30)
     near(zone_or_system(answer, "zone"), base.PRICE)
@@ -526,11 +496,11 @@ def test_day_with_a_reserve_rule(part: check.Part, need: float, providers: str, 
 def test_reserve_of_nothing_is_refused(part: check.Part) -> None:
     rules = {"price_rule": "zonal", "reserve.requirementType": "fixed", "reserve.requirementMw": 0}
     with pytest.raises(RuntimeError, match="422.*needs requirementMw > 0"):
-        part.api("POST", "/api/market/dispatch", {"sessionId": "market-base", **day(rules)})
+        part.api("POST", "/api/market/dispatch", {"sessionId": "base", **day(rules)})
 
 
 def test_market_rule_through_tool_and_project_file(part: check.Part) -> None:
-    session = base.copy(part, "market-base", "market-rule")
+    session = base.copy(part, "base", "market-rule")
     for name, value in (CAPPED | {"price_cap": 55}).items():
         part.tool_with(session, "set_market_rule", name=name, value=value)
     opened = open_again(part, session, "market-rule-opened")

@@ -32,6 +32,7 @@ from typing import Any
 
 import pandas as pd
 
+from backend.app.project_settings import currency as project_currency
 from backend.app.retirement import fixed_cost
 
 from ..network import build_stored_network
@@ -335,7 +336,7 @@ def derive_results_from_outputs(
     ]
     payload = _build_solved_payload(
         network, model, scenario, options, derive_notes,
-        currency=str(options.get("currencySymbol", "$")),
+        currency=project_currency.of_run(options),
         owner_column=str(options.get("ownerColumn") or "owner"),
         emissions_factors=emissions_factors,
         snapshot_count=snapshot_count,

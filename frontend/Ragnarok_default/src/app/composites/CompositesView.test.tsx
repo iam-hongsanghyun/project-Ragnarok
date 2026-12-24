@@ -6,7 +6,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { WorkbookModel } from 'app/types';
 import { fetchPlantTypes, type PlantType } from 'app/composites/api';
-import { CompositesTabs } from './CompositesTabs';
+import { CompositesTabs } from 'model/composites/CompositesTabs';
 import { CompositesView } from './CompositesView';
 import { COMPOSITES_TABS } from './menuItem';
 import { GenerationPlantsView } from 'generation/plants/GenerationPlantsView';
@@ -28,7 +28,7 @@ const model = {
   RAGNAROK_PLANTS: [plant('gas_1', 'ccgt'), plant('battery_1', 'bess'), plant('fuel_1', 'p2x')],
   RAGNAROK_CompositeTemplates: [{ name: 'gas_template', type: 'ccgt', spec: '{}' }, { name: 'battery_template', type: 'bess', spec: '{}' }],
 } as unknown as WorkbookModel;
-const host = { model, discountRate: 0.05, onApplyPlantChange: () => undefined };
+const host = { currencySymbol: '€', model, discountRate: 0.05, onApplyPlantChange: () => undefined };
 
 let mounted: Mounted | null = null;
 beforeEach(() => {

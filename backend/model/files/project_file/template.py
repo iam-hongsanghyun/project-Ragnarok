@@ -14,6 +14,7 @@ from typing import Any
 
 import pandas as pd
 
+from backend.app.project_settings import currency as project_currency
 from backend.app.session.timeseries import snapshot_labels, step_hours_of
 from backend.run.scenarios import run_settings
 
@@ -74,8 +75,8 @@ def example_settings(model: dict[str, Any]) -> dict[str, Any]:
     return {
         "windowStart": labels[0], "windowEnd": labels[-1], "carbonPrice": 0, "discountRate": 0.05,
         "loadShedding": True, "loadSheddingCost": 10000, "rolling": True, "rollingWindowHours": 744,
-        "rollingOverlapHours": 24, "rollingTerminalSoc": False, "solverType": "auto", "currencyCode": "USD",
-        "currencySymbol": "$",
+        "rollingOverlapHours": 24, "rollingTerminalSoc": False, "solverType": "auto", "currencyCode": project_currency.DEFAULT.code,
+        "currencySymbol": project_currency.DEFAULT.symbol,
     }
 
 

@@ -1,8 +1,6 @@
 import { GridRow, Primitive, RollingHorizonConfig, WorkbookModel } from 'app/types';
 import { ROLLING_CONFIG_SHEET } from 'app/workbook/sheetNames';
 
-export { ROLLING_CONFIG_SHEET } from 'app/workbook/sheetNames';
-
 function primitiveBoolean(value: Primitive, fallback: boolean): boolean {
   if (typeof value === 'boolean') return value;
   if (typeof value === 'number') return value !== 0;

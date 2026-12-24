@@ -5,14 +5,9 @@
  * backward compatible with presets saved without them.
  */
 import { expect, test } from '@jest/globals';
-import {
-  buildScenarioPreset,
-  defaultSclopfConfig,
-  defaultStochasticConfig,
-  readScenarioCatalogFromModel,
-  writeScenarioCatalogToModel,
-  SCENARIO_SHEET,
-} from './scenarios';
+import { buildScenarioPreset, defaultSclopfConfig, defaultStochasticConfig, readScenarioCatalogFromModel, writeScenarioCatalogToModel } from './scenarios';
+import { SCENARIO_SHEET } from 'app/workbook/sheetNames';
+import { buildRunPayload, type RunUiOptions } from './buildRunPayload';
 import { defaultPathwayConfig } from 'structure/horizon/logic/pathway';
 import { defaultRollingConfig } from 'structure/horizon/logic/rolling';
 import { defaultSamplingConfig } from 'structure/horizon/logic/sampling';
@@ -111,4 +106,8 @@ test('a scenario without a stated window runs the whole model', () => {
   const rows = [{ id: 'taxed', label: 'Taxed', json: JSON.stringify({ carbonPrice: 20, snapshotStart: null, snapshotEnd: null }) }];
   const [taxed] = readScenarioCatalogFromModel({ snapshots, [SCENARIO_SHEET]: rows } as unknown as WorkbookModel).scenarios;
   expect([taxed.snapshotStart, taxed.snapshotEnd]).toEqual([0, 30]);
+  // Read without the model there is no end to give, and the run is sent without one.
+  const [alone] = readScenarioCatalogFromModel({ [SCENARIO_SHEET]: rows } as unknown as WorkbookModel).scenarios;
+  expect([alone.snapshotStart, alone.snapshotEnd]).toEqual([0, null]);
+  expect(buildRunPayload(alone, {} as RunUiOptions, []).options).toMatchObject({ snapshotStart: 0, snapshotEnd: null, snapshotCount: null });
 });

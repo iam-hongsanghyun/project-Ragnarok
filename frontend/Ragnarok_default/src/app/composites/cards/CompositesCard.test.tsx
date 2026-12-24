@@ -32,7 +32,7 @@ afterEach(async () => { await mounted?.unmount(); mounted = null; jest.resetAllM
 describe('CompositesCard', () => {
   it('summarises each composite', async () => {
     mockResults.mockResolvedValue(payload);
-    mounted = await mount(<CompositesCard runName="r" />);
+    mounted = await mount(<CompositesCard currencySymbol="€" runName="r" />);
     await settle();
     const rows = Array.from(mounted.container.querySelectorAll('tbody tr')).map((r) => Array.from(r.children).map((c) => c.textContent));
     expect(rows[0].slice(0, 6)).toEqual(['cofire', 'cofiring_network', '200', '9,000', '62 %', 'hot 2, warm 1, cold 1; cost 12,000']);
@@ -52,7 +52,7 @@ describe('CompositesCard', () => {
       series: { snapshots: ['t0', 't1', 't2', 't3', 't4'], configuration: ['gt', 'gt', 'gt -> cc', 'cc', 'off'], generationMw: [], fuelMw: [] },
     };
     mockResults.mockResolvedValue({ ...payload, plants: [{ ...base, plantId: 'multi', type: 'ccgt', label: 'multi', totalCost: 0, configurations: found }] });
-    mounted = await mount(<CompositesCard runName="r" />);
+    mounted = await mount(<CompositesCard currencySymbol="€" runName="r" />);
     await settle();
     const table = mounted.container.querySelector('table[aria-label="Configurations of multi"]') as HTMLElement;
     const rows = Array.from(table.querySelectorAll('tbody tr')).map((r) => Array.from(r.children).map((c) => c.textContent));
@@ -67,7 +67,7 @@ describe('CompositesCard', () => {
     mockResults.mockResolvedValue({ ...payload, plants: [{ ...base, plantId: 'river', type: 'hydro_cascade', label: 'river', totalCost: 0, dams: [
       { ...dam, name: 'up', downstream: 'low', generationMwh: 288, inflowM3: 288000, arrivalsM3: 0, turbinedM3: 280000, spilledM3: 8100, startVolumeM3: 100, endVolumeM3: 0, minReleaseM3s: 5, maxReleaseM3s: 20, waterValuePerM3: 0.05 },
       { ...dam, name: 'low', downstream: null, generationMwh: 1, inflowM3: 0, arrivalsM3: 288100, turbinedM3: 1, spilledM3: 1, startVolumeM3: 0, endVolumeM3: 0, minReleaseM3s: 0, maxReleaseM3s: 1, waterValuePerM3: 0 }] }] });
-    mounted = await mount(<CompositesCard runName="r" />);
+    mounted = await mount(<CompositesCard currencySymbol="€" runName="r" />);
     await settle();
     const rows = Array.from(mounted.container.querySelectorAll('table[aria-label="Dams of river"] tbody tr')).map((r) => Array.from(r.children).map((c) => c.textContent));
     expect(rows[0]).toEqual(['up', 'low', '288', '288,000', '0', '280,000', '8,100', '100', '0', '5 to 20', '0.05']);
@@ -75,11 +75,11 @@ describe('CompositesCard', () => {
   });
 
   it('says so with no run and with no composites', async () => {
-    mounted = await mount(<CompositesCard />);
+    mounted = await mount(<CompositesCard currencySymbol="€" />);
     expect(mounted.container.textContent).toContain('read from a stored run');
     await mounted.unmount();
     mockResults.mockRejectedValue(new Error("This run's model has no plants (no `plant` column)."));
-    mounted = await mount(<CompositesCard runName="r" />);
+    mounted = await mount(<CompositesCard currencySymbol="€" runName="r" />);
     await settle();
     expect(mounted.container.textContent).toContain('no composite assets');
   });

@@ -6,6 +6,7 @@
  * hedging mix plus the cost-vs-risk efficient frontier.
  */
 import { API_BASE } from 'app/constants';
+import { SESSION_HEADER } from 'app/session/api/session';
 
 export interface ProcurementInstruments {
   ppa: { enabled: boolean; strike: number; maxMw: number };
@@ -26,7 +27,6 @@ export interface ProcurementRequest {
   blockHours?: number;
   stress?: { label: string; multiplier: number }[];
   frontierPoints?: number;
-  currency?: string;
 }
 
 export interface ProcurementPortfolio {
@@ -60,7 +60,7 @@ export interface ProcurementResult {
 async function post<T>(path: string, body: unknown, what: string): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify(body),
   });
   if (!resp.ok) {

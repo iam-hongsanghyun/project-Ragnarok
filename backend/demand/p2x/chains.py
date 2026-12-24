@@ -311,7 +311,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
                         "the minimum load is NOT enforced; set extendable=false and pNom to enforce it (MIP).")
     sheets["links"].append(ely)
     register("electrolyser", f"Electrolyser ({'alkaline' if ely_key.endswith('aec') else 'PEM'})", "links", ely,
-             pe["capex"] * 1000.0, pe["fom"], pe["lifetime"], "EUR/MW_el")
+             pe["capex"] * 1000.0, pe["fom"], pe["lifetime"], "currency/MW_el")
 
     # ── H2 compression and storage ─────────────────────────────────────────────
     h2_store_bus = bus_names["h2"]
@@ -334,7 +334,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
                 "efficiency": 1.0, "p_nom_extendable": True, "p_nom": 0.0, "capital_cost": 0.0,
             }
             sheets["links"] += [comp, dis]
-            register("compressor", "H2 compressor", "links", comp, pc["capex"] * 1000.0, pc["fom"], pc["lifetime"], "EUR/MW_H2")
+            register("compressor", "H2 compressor", "links", comp, pc["capex"] * 1000.0, pc["fom"], pc["lifetime"], "currency/MW_H2")
             components["h2_discharge"] = {"sheet": "links", "name": dis["name"]}
             summary.append(_unit_row("h2_discharge", "H2 store discharge", "links", dis))
         carrier("H2 store")
@@ -350,7 +350,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
             store["e_nom"] = _num(st.get("eNom"))
         sheets["stores"].append(store)
         register("h2_store", {"tank": "H2 tank", "cavern": "H2 salt cavern"}[st["type"]], "stores", store,
-                 ps["capex"] * 1000.0, ps["fom"], ps["lifetime"], "EUR/MWh_H2")
+                 ps["capex"] * 1000.0, ps["fom"], ps["lifetime"], "currency/MWh_H2")
 
     # ── Nitrogen and CO2 feeds ─────────────────────────────────────────────────
     needs_n2 = any(PRODUCTS[p]["feed"] == "n2" for p in derivatives)
@@ -364,7 +364,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
             ctype, nm("asu"), [(bus_names["anchor"], 1.0), (n2, eta)], "air separation", p_nom_extendable=True, p_nom=0.0,
             **cost(pa["capex"] * eta, pa["fom"]), lifetime=pa["lifetime"])
         sheets[asu_sheet].append(asu)
-        register("asu", "Air separation unit (N2)", asu_sheet, asu, pa["capex"] * eta, pa["fom"], pa["lifetime"], "EUR/MW_el")
+        register("asu", "Air separation unit (N2)", asu_sheet, asu, pa["capex"] * eta, pa["fom"], pa["lifetime"], "currency/MW_el")
     if needs_co2:
         key = "co2_dac" if co2_source == "dac" else "co2_point"
         pc2 = P[key]
@@ -379,7 +379,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
             **cost(pc2["capex"] * eta, pc2["fom"]), lifetime=pc2["lifetime"], **cs_extra)
         sheets[cs_sheet].append(cs)
         register("co2_supply", "Direct air capture" if co2_source == "dac" else "Point-source CO2 capture", cs_sheet, cs,
-                 pc2["capex"] * eta, pc2["fom"], pc2["lifetime"], "EUR/MW_el")
+                 pc2["capex"] * eta, pc2["fom"], pc2["lifetime"], "currency/MW_el")
 
     # ── Synthesis links and product stores ─────────────────────────────────────
     for prod in derivatives:
@@ -411,7 +411,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
             meta["link_carrier"], **cost(pp["capex"] * 1000.0 * eta1, pp["fom"]),
             lifetime=pp["lifetime"], **vom, **size)
         sheets[syn_sheet].append(synth)
-        register(f"synth_{prod}", f"{meta['label']} synthesis", syn_sheet, synth, pp["capex"] * 1000.0 * eta1, pp["fom"], pp["lifetime"], "EUR/MW_H2")
+        register(f"synth_{prod}", f"{meta['label']} synthesis", syn_sheet, synth, pp["capex"] * 1000.0 * eta1, pp["fom"], pp["lifetime"], "currency/MW_H2")
         ps_cfg = spec["productStorage"].get(prod) or {}
         if ps_cfg.get("enabled", True):
             pst = P[meta["storage"]]
@@ -432,7 +432,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model) -> dict[str, Any]:
             else:
                 ps_row["e_nom"] = _num(ps_cfg.get("eNom"))
             sheets["stores"].append(ps_row)
-            register(f"store_{prod}", f"{meta['label']} tank", "stores", ps_row, per_mwh, pst["fom"], pst["lifetime"], f"EUR/MWh_{prod}")
+            register(f"store_{prod}", f"{meta['label']} tank", "stores", ps_row, per_mwh, pst["fom"], pst["lifetime"], f"currency/MWh_{prod}")
 
     # ── Offtake loads (flat or profile) ────────────────────────────────────────
     snapshots = [str(r.get("snapshot")) for r in model.get("snapshots") or [] if r.get("snapshot") not in (None, "")]

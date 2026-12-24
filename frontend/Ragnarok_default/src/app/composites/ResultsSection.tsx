@@ -13,7 +13,7 @@ import { pathwayPeriodsOf } from './pathway';
 
 interface Props {
   model: WorkbookModel;
-  currencySymbol?: string;
+  currencySymbol: string;
   /** Only the plants of this part. */
   part?: string;
   runResults: Array<React.ComponentType<CompositeRunResultsProps>>;

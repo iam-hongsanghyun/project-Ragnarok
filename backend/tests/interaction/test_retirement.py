@@ -9,10 +9,8 @@ cheapest 170 MW stay: coal 100, gas 60 and 10 of oil, for 700 + 180 + 110 = 990.
 from __future__ import annotations
 
 import queue
-import sys
 from collections.abc import Iterator
 from functools import cached_property
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -52,7 +50,7 @@ class Lab:
 
     def __init__(self, part: check.Part, patch: pytest.MonkeyPatch) -> None:
         self.part, self.patch = part, patch
-        self.base = base.load_once(part)
+        self.base = "base"
 
     # edits and calls ----------------------------------------------------------
     def set(self, session: str, name: str, component: str = "Generator", **attributes: Any) -> None:
@@ -196,31 +194,9 @@ class Lab:
 
 
 @pytest.fixture(scope="module")
-def lab(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Lab]:
-    """The app on a data folder of its own. What :class:`check.Part` changes in the process is put back, so other tests in it are not touched."""
-    folder: Path = tmp_path_factory.mktemp("retirement")
+def lab(part: check.Part) -> Iterator[Lab]:
     with pytest.MonkeyPatch.context() as patch:
-        for name, value in check.own(folder).items():
-            patch.setenv(name, value)
-        patch.setenv("RAGNAROK_MCP_AUTONOMY", "auto")
-        patch.setattr(check.Guard, "install", lambda *_: None)  # it cannot be taken back; the guard of conftest.py holds here
-        from backend.app.main import app
-        from backend.app.session import session_store
-        from backend.results.history import run_store
-        from backend.run.queue import files
-
-        patch.setattr(session_store, "SESSION_DIR", folder / "data" / "session")
-        patch.setattr(run_store, "RUNS_DIR", folder / "data" / "runs")
-        patch.setattr(files, "_QUEUE_DIR", folder / "data" / "queue")
-        for name, module in list(sys.modules.items()):
-            for constant in ("SECRETS_PATH", "ENV_FILE"):
-                if name.split(".")[0] == "backend" and isinstance(value := getattr(module, constant, None), Path):
-                    patch.setattr(module, constant, value)  # remembered, for Part sets it
-        patch.setattr(app, "middleware_stack", None)  # Part adds one, which an app that has answered already refuses
-        patch.setattr(app, "user_middleware", list(app.user_middleware))
-        part = check.Part("retirement", folder)
         yield Lab(part, patch)
-        print("\ncounts:", dict(part.counts))
 
 
 def by_name(rows: list[dict[str, Any]], key: str = "name") -> dict[str, dict[str, Any]]:

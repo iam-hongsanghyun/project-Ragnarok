@@ -234,7 +234,7 @@ async def submit_scenarios(
         "'fields' merge over the stored preset (a config block such as pathwayConfig replaces the stored block "
         "whole); a new id starts from the defaults. Allowed fields: label, notes, snapshotStart, snapshotEnd, "
         "snapshotWeight (must stay 1: resolution is the workbook's, see temporal_cluster), carbonPrice, carbonPriceSchedule, discountRate, forceLp, enableLoadShedding, "
-        "loadSheddingCost, ownerColumn, constraints, modelOverrides and every *Config block — see "
+        "loadSheddingCost (these two: not stated or null = the project's own setting), ownerColumn, constraints, modelOverrides and every *Config block — see "
         "describe_run_options(key='options.<block>') and (key='scenario.constraints') for their fields. from_current=true takes "
         "every run control from the live ones first (get_run_controls; the screen's 'New scenario from current'), then 'fields' over them. activate=true makes it "
         "the model's active scenario. Run it with submit_scenario."

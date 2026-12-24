@@ -18,7 +18,8 @@ from backend.app.hook_registry import module_hooks
 from backend.app.session.payloads import RunPayload
 from backend.paths import BACKEND_DIR
 from backend.run.engine import day_ahead
-from backend.pypsa import network_ops
+from backend.model.time.temporal_cluster import temporal_cluster
+from backend.network.reduction.slice_model import slice_model
 from backend.run.engine.network import cost_basis, validate_model
 from backend.run.engine.results import run_pypsa
 from backend.run.engine.results.derive_outputs import derive_results_from_outputs
@@ -192,8 +193,8 @@ CASES: dict[str, Callable[[], dict[str, Any]]] = {
     "pollutants_solved": lambda: _read_back("solved"),
     "pollutants_imported": lambda: _read_back("imported"),
     "pollutants_derived": lambda: _read_back("derived"),
-    "axis_blocks": lambda: _new_time_axis(lambda m: network_ops.temporal_cluster(m, method="resample", offset="4h")),
-    "axis_filter": lambda: _new_time_axis(lambda m: network_ops.slice_model(m, start=3, end=9)),
+    "axis_blocks": lambda: _new_time_axis(lambda m: temporal_cluster(m, method="resample", offset="4h")),
+    "axis_filter": lambda: _new_time_axis(lambda m: slice_model(m, start=3, end=9)),
     "old_workbook": _old_workbook,
     "checks_found": lambda: _checked({"consistencyCheck": True}, {**CAP, "sense": "<"}, max_growth=5.0),
     "checks_consistency": lambda: _checked({"consistencyCheck": {"strict": ["all"], "checkDtypes": True}}, CAP, max_growth=5.0),

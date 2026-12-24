@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import zipfile
 from pathlib import Path
 
 import pytest
 
+from backend.paths import REPO_ROOT
 from backend.plugins import tab_modules
 
 MANIFEST = {"id": "hello-tab", "label": "Hello", "hint": "hi", "description": "demo", "order": 130}
@@ -85,6 +87,19 @@ def test_install_from_a_server_directory() -> None:
 
 
 # ── validation ──────────────────────────────────────────────────────────────────
+
+def test_every_builtin_tab_of_the_screen_is_reserved() -> None:
+    src = REPO_ROOT / "frontend" / "Ragnarok_default" / "src"
+    known = re.search(r"type KnownWorkspaceTab = ([^;]+);", (src / "app" / "types" / "index.ts").read_text(encoding="utf-8"))
+    assert known
+    tabs = set(re.findall(r"'([^']+)'", known[1]))
+    # The menus that shell/tabs/registry.ts lists; a function page has the tab `part/function`, which no module id can be.
+    registry = (src / "app" / "shell" / "tabs" / "registry.ts").read_text(encoding="utf-8")
+    menus = [(src / f"{path}.tsx").read_text(encoding="utf-8") for path in re.findall(r"from '([\w/]+/menu)'", registry)]
+    views = {tab for text in menus for tab in re.findall(r"\btab: '([^']+)'", text)}
+    assert "MarketSim" in views and "Welcome" in tabs
+    assert tabs | views <= tab_modules.RESERVED_IDS
+
 
 @pytest.mark.parametrize("bad_id", list(tab_modules.RESERVED_IDS)[:6])
 def test_ids_that_shadow_a_builtin_tab_are_refused(bad_id: str) -> None:

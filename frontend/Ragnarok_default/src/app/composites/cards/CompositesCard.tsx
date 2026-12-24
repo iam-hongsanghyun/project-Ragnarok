@@ -13,7 +13,7 @@ import { useAsync } from 'app/hooks/useAsync';
 interface Props {
   runName?: string | null;
   period?: number | null;
-  currencySymbol?: string;
+  currencySymbol: string;
   /** Only the plants of this part of the power system. */
   part?: string;
 }
@@ -133,7 +133,7 @@ export function CompositesCard({ runName, period, currencySymbol, part }: Props)
   if (error) return <p className="dashboard-cell-missing" role="alert">{/no plants/i.test(error) ? 'This run has no composite assets.' : /no plant of/i.test(error) ? 'This run has no composite of these types.' : `Could not load the composites: ${error}`}</p>;
   if (loading || !data) return <p className="dashboard-cell-missing" aria-busy="true">Loading the composites…</p>;
   if (data.plants.length === 0) return <p className="dashboard-cell-missing">This run has no composite assets.</p>;
-  const cur = currencySymbol ?? data.currency;
+  const cur = currencySymbol;
 
   return (
     <div className="result-table-card" data-tour="composites-card">
@@ -158,7 +158,7 @@ export function CompositesCard({ runName, period, currencySymbol, part }: Props)
               <td className="sg-table__num">{p.storage ? num(p.storage.equivalentCycles, 2) : '—'}</td>
               <td>{fuelText(p)}</td>
               <td>{productText(p)}</td>
-              <td className="sg-table__num" title={`operating ${num(p.operatingCost, 0)}, fixed ${num(p.fixedCost, 0)}, fuel ${num(p.fuelCost, 0)}, commitment ${num(p.commitmentCost ?? 0, 0)}`}>{num(p.totalCost, 0)}</td>
+              <td className="sg-table__num" title={`operating ${num(p.operatingCost, 0)}, fixed ${num(p.fixedCost, 0)}, fuel ${num(p.fuelCost, 0)}, commitment ${num(p.commitmentCost ?? 0, 0)}${p.totalCostNote ? `. ${p.totalCostNote}` : ''}`}>{num(p.totalCost, 0)}</td>
             </tr>
           ))}
         </tbody>

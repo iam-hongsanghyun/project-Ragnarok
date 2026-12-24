@@ -10,7 +10,7 @@ import { Co2Shadow } from 'app/types';
 
 interface Props {
   shadow: Co2Shadow;
-  currencySymbol?: string;
+  currencySymbol: string;
 }
 
 const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }> = {
@@ -19,7 +19,7 @@ const STATUS_STYLES: Record<string, { bg: string; text: string; label: string }>
   none:    { bg: 'rgba(100,116,139,0.08)', text: 'var(--muted)', label: 'No constraint' },
 };
 
-export function Co2ShadowCard({ shadow, currencySymbol = '$' }: Props) {
+export function Co2ShadowCard({ shadow, currencySymbol }: Props) {
   const style = STATUS_STYLES[shadow.status] ?? STATUS_STYLES.none;
 
   return (

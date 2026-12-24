@@ -56,8 +56,8 @@ async def compare_runs(run_names: list[str], topics: list[str] | None = None) ->
         "of a pathway run (money x the period's objective weight, inactive assets masked); omitted = the whole horizon."
     ),
 )
-async def get_kpis(run_name: str, currency: str | None = None, period: int | None = None) -> Any:
-    return await get_client().get_kpis(run_name, currency, period)
+async def get_kpis(run_name: str, period: int | None = None) -> Any:
+    return await get_client().get_kpis(run_name, period)
 
 
 @mcp.tool(
@@ -76,13 +76,12 @@ async def get_asset_details(
     names: list[str] | None = None,
     series: bool = False,
     period: int | None = None,
-    currency: str | None = None,
     offset: int = 0,
     limit: int = 200,
 ) -> Any:
     return await get_client().get_asset_details(
         run_name, kind=kind, names=",".join(names) if names else None, series=series or None,
-        period=period, currency=currency, offset=offset, limit=limit,
+        period=period, offset=offset, limit=limit,
     )
 
 
@@ -159,7 +158,6 @@ async def get_metric_options(
     carrier_filter: list[str] | None = None,
     period: int | None = None,
     end: int | None = None,
-    currency: str | None = None,
     start: int | None = None,
     timeframe: str | None = None,
 ) -> Any:
@@ -172,7 +170,6 @@ async def get_metric_options(
         carrierFilter=",".join(carrier_filter) if carrier_filter else None,
         period=period,
         end=end,
-        currency=currency,
         start=start,
         timeframe=timeframe,
     )
@@ -239,10 +236,9 @@ async def get_period_results(
     run_name: str,
     period: int,
     fields: list[str] | None = None,
-    currency: str | None = None,
 ) -> Any:
     return await get_client().get_run_period(
-        run_name, period, fields=",".join(fields or _PERIOD_DEFAULT_FIELDS), currency=currency,
+        run_name, period, fields=",".join(fields or _PERIOD_DEFAULT_FIELDS),
     )
 
 
@@ -275,12 +271,11 @@ async def get_run_analysis(
     stranded_threshold: float | None = None,
     demand_growth_pct: float | None = None,
     fuel_growth_pct: float | None = None,
-    currency: str | None = None,
 ) -> Any:
     return await get_client().get_run_analysis(
         run_name, topic, period=period, source=source, baseYear=base_year, years=years, basePrice=base_price,
         escalationPct=escalation_pct, strandedThreshold=stranded_threshold, demandGrowthPct=demand_growth_pct,
-        fuelGrowthPct=fuel_growth_pct, currency=currency,
+        fuelGrowthPct=fuel_growth_pct,
     )
 
 

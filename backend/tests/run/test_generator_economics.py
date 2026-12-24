@@ -75,14 +75,14 @@ def test_horizon_and_currency(solved_network):
 
 
 def test_system_generators_excluded(solved_network):
-    econ = build_generator_economics(solved_network)
+    econ = build_generator_economics(solved_network, "$")
     names = {g["name"] for g in econ["generators"]}
     assert names == {"g1", "g2"}
     assert econ["system"]["generatorsModeled"] == 2
 
 
 def test_generator_revenue_margin_capture(solved_network):
-    econ = build_generator_economics(solved_network)
+    econ = build_generator_economics(solved_network, "$")
     g = {row["name"]: row for row in econ["generators"]}
 
     # g1: energy = 4380*(100+80) = 788_400 MWh
@@ -110,7 +110,7 @@ def test_generator_revenue_margin_capture(solved_network):
 
 
 def test_storage_arbitrage(solved_network):
-    econ = build_generator_economics(solved_network)
+    econ = build_generator_economics(solved_network, "$")
     assert len(econ["storage"]) == 1
     su = econ["storage"][0]
     # revenue = 4380*30*(-100) + 4380*60*90 = -13_140_000 + 23_652_000 = 10_512_000
@@ -121,7 +121,7 @@ def test_storage_arbitrage(solved_network):
 
 
 def test_by_carrier_and_system_totals(solved_network):
-    econ = build_generator_economics(solved_network)
+    econ = build_generator_economics(solved_network, "$")
     by_carrier = {row["carrier"]: row for row in econ["byCarrier"]}
     assert set(by_carrier) == {"coal", "gas"}  # load_shedding excluded from coal
     assert by_carrier["coal"]["grossMargin"] == 18_396_000
@@ -141,7 +141,7 @@ def test_no_prices_yields_zero_revenue(solved_network):
     solved_network.buses_t["marginal_price"] = pd.DataFrame(
         index=solved_network.snapshots
     )
-    econ = build_generator_economics(solved_network)
+    econ = build_generator_economics(solved_network, "$")
     g = {row["name"]: row for row in econ["generators"]}
     assert g["g1"]["revenue"] == 0
     assert g["g1"]["grossMargin"] == -15_768_000
@@ -179,7 +179,7 @@ def test_end_to_end_marginal_generator_earns_zero_margin():
     network, _ = build_network(model, {"discountRate": 0.0, "carbonPrice": 0.0}, {})
     network.optimize(solver_name="highs")
 
-    econ = build_generator_economics(network)
+    econ = build_generator_economics(network, "$")
     g = {row["name"]: row for row in econ["generators"]}
     assert g["G_gas"]["energyMwh"] == pytest.approx(600.0)  # 6 h × 100 MW
     assert g["G_gas"]["capturePrice"] == pytest.approx(10.0, abs=0.01)  # LMP = gas mc

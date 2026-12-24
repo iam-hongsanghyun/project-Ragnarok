@@ -34,7 +34,7 @@ const SECTIONS: TopTabItem<Section>[] = [
 export interface CompositesHostProps {
   model: WorkbookModel;
   discountRate: number;
-  currencySymbol?: string;
+  currencySymbol: string;
   onApplyPlantChange: (change: PlantChange, label: string) => void | Promise<void>;
   /** A composite to open for editing (the Build map's marker click). Cleared through `onFocusHandled`. */
   focusPlantId?: string | null;

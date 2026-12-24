@@ -19,6 +19,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
+from backend.app.project_settings import currency as project_currency
 from backend.app.project_settings import app_state
 from backend.run.scenarios import run_modes
 from backend.app.project_settings.limits import LIMITS
@@ -97,8 +98,8 @@ SPECS: tuple[Spec, ...] = (
     Spec("piecewiseOptions", "object", "", None,
          "Formulation per piecewise curve: [{component, attribute, method: auto|lp|incremental|sos2, name, sign}]. [] = PyPSA's choice."),
     Spec("queuePollSeconds", "number", "s", None, "How often the Queue screen refreshes while a run is active."),
-    Spec("currencyCode", "text", "ISO 4217", "USD", "Currency of every cost in the model."),
-    Spec("currencySymbol", "text", "", "$", "Symbol shown with costs."),
+    Spec("currencyCode", "text", "ISO 4217", project_currency.DEFAULT.code, "Currency of every cost in the model; the project has one. Its symbol follows."),
+    Spec("currencySymbol", "text", "", project_currency.DEFAULT.symbol, "Symbol shown with costs. The symbol of another currency changes currencyCode with it."),
     Spec("dateFormat", "choice", "", "auto", "How dates in imported sheets are read.", ("auto", "dmy", "mdy", "ymd")),
     Spec("pathwayConfig", "object", "", run_modes.default("pathwayConfig"),
          "Multi-period pathway: {enabled, periods: [{period (year), objectiveWeight, yearsWeight}], snapshotMappingMode: "
@@ -411,6 +412,8 @@ def apply(
     clean = {**clean, **defaults}
     out = dict(state or {})
     settings, controls = _json(out, SETTINGS_KEY), _json(out, CONTROLS_KEY)
+    if clean.get("currencyCode") or clean.get("currencySymbol"):
+        clean |= project_currency.set_in(settings, clean)
     scenario = controls.get("scenario") if isinstance(controls.get("scenario"), dict) else None
     rolling = dict(controls.get("rollingConfig") or {}) if isinstance(controls.get("rollingConfig"), dict) else {}
     labels = labels or []
@@ -588,8 +591,8 @@ _SCENARIO_OPTION_KEYS = (
     "assetSwapConfig", "essConfig", "ppaConfig", "demandResponseConfig", "ownerColumn", "financeConfig",
     "carbonPriceSchedule",
 )
-_SETTINGS_OPTION_KEYS = ("backend", "solverType", "solverThreads", "solveAcceptance", "objectiveAutoScale", "currencySymbol",
-                         "dateFormat")
+_SETTINGS_OPTION_KEYS = ("backend", "solverType", "solverThreads", "solveAcceptance", "objectiveAutoScale",
+                         "dateFormat", "enableLoadShedding", "loadSheddingCost")
 
 
 def advanced_options(adv: Any) -> dict[str, Any]:
@@ -641,9 +644,10 @@ def advanced_options(adv: Any) -> dict[str, Any]:
 
 
 def settings_options(state: dict[str, str] | None) -> dict[str, Any]:
-    """The run options that come from Settings rather than from a scenario (solver, acceptance, Advanced, currency, limits)."""
+    """The run options that come from Settings rather than from a scenario (solver, acceptance, Advanced, currency, load shedding, limits)."""
     settings = _json(state or {}, SETTINGS_KEY)
     return {**{k: settings[k] for k in _SETTINGS_OPTION_KEYS if settings.get(k) is not None},
+            project_currency.OPTION_KEY: project_currency.of_state(state).symbol,
             **({"limits": settings["limits"]} if settings.get("limits") else {}),
             **advanced_options(settings.get("advancedSolve"))}
 
@@ -653,11 +657,13 @@ def complete(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """``(scenario, options)`` of a run: what the submitter states, and the project's own settings for the rest.
 
+    The currency is the project's; a submitter that states another one is refused.
+
     ``snapshotCount`` wins over ``snapshotEnd`` in a run, so the project's count is not added to a stated window.
     """
     stated = options or {}
     sc_defaults, opt_defaults = payload_defaults(state)
-    merged = {**opt_defaults, **stated}
+    merged = project_currency.into_options({**opt_defaults, **stated}, project_currency.of_state(state))
     if "snapshotCount" not in stated and any(stated.get(k) is not None for k in ("snapshotStart", "snapshotEnd")):
         merged.pop("snapshotCount", None)
     return {**sc_defaults, **(scenario or {})}, merged
@@ -677,10 +683,6 @@ def payload_defaults(state: dict[str, str] | None) -> tuple[dict[str, Any], dict
               "carbonPriceSchedule", "dryRun"):
         if k in controls:
             options[k] = controls[k]
-    if "enableLoadShedding" in settings:
-        options["enableLoadShedding"] = settings["enableLoadShedding"]
-    if "loadSheddingCost" in settings:
-        options["loadSheddingCost"] = settings["loadSheddingCost"]
     options.update(settings_options(state))
     if isinstance(options.get("snapshotStart"), int) and isinstance(options.get("snapshotEnd"), int):
         options["snapshotCount"] = options["snapshotEnd"] - options["snapshotStart"]

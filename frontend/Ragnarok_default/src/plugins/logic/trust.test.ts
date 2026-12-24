@@ -1,7 +1,8 @@
 import { beforeEach, expect, test } from '@jest/globals';
 import { createHash } from 'crypto';
 import { loadPluginModule } from './runtime';
-import { INSTALLED_KEY, isTrusted, sha256, TRUST_KEY, trustPlugin, trustPluginsInstalledHere } from './trust';
+import { isTrusted, sha256, trustPlugin, trustPluginsInstalledHere } from './trust';
+import { INSTALLED_KEY, TRUST_KEY } from 'app/project_settings/logic/pluginKeys';
 import type { InstalledPlugin } from './types';
 
 const plugin = (code: string): InstalledPlugin => ({

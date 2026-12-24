@@ -1,8 +1,7 @@
 import { useState, useCallback } from 'react';
 import type { AppSettings } from 'app/project_settings/logic/types';
 import { SETTINGS_CONFIG, SETTINGS_DEFAULTS } from 'app/constants';
-
-export type { DateFormat, SolveAcceptance, SolverType, AppSettings } from 'app/project_settings/logic/types';
+import { currencyPair } from 'app/project_settings/logic/currency';
 
 const STORAGE_KEY = SETTINGS_CONFIG.storageKey;
 
@@ -37,8 +36,7 @@ function loadSettings(): AppSettings {
         objectiveAutoScale: parsed.objectiveAutoScale ?? SETTINGS_DEFAULTS.objectiveAutoScale,
         advancedSolve: parsed.advancedSolve,
         limits: parsed.limits,
-        currencyCode: parsed.currencyCode ?? SETTINGS_DEFAULTS.currencyCode,
-        currencySymbol: parsed.currencySymbol ?? SETTINGS_DEFAULTS.currencySymbol,
+        ...currencyPair(parsed.currencyCode, parsed.currencySymbol),
         enableLoadShedding: parsed.enableLoadShedding ?? SETTINGS_DEFAULTS.enableLoadShedding,
         loadSheddingCost: parsed.loadSheddingCost ?? SETTINGS_DEFAULTS.loadSheddingCost,
         discountRate: parsed.discountRate ?? SETTINGS_DEFAULTS.discountRate,

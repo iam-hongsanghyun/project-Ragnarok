@@ -28,7 +28,7 @@ def _hours(meta: dict[str, Any], count: int) -> list[int] | None:
 
 @mcp.tool(
     annotations=_RO,
-    description="Optimise a power-procurement hedging mix: CVaR-constrained least-cost blend of PPA / forward / retail instruments over a price series, plus the cost-vs-risk efficient frontier. Stateless — supply prices (hourly currency/MWh) and load_mw (flat MW or hourly series), or run_name to use a stored run's own system price series (a snapshot of 2 h counts as two hours, so an hourly load_mw needs one value per hour of the run), or, when there is no run yet, reference_price={mean: 60, volatility_pct: 30}: an assumed week with a daily peak (not market data; say so); then load_shape_from_run=true gives the load the hourly shape of the run's total dispatch with load_mw as its mean. growth_pct scales the load (5 = +5 %). Instruments: ppa={'enabled':true,'strike':60,'maxMw':100, 'profile': optional hourly 0-1 list, else baseload}, forward={'enabled':true,'price':62,'maxMw':100}, retail={'enabled':true,'price':68}. stress=[{'label':'Price x2','multiplier':2}] adds price-stress scenarios. alpha is the CVaR tail level in [0.5,1). Set cvar_budget to solve the actual CVaR-CONSTRAINED optimum (least expected cost subject to tail risk ≤ budget); omit it and you get the portfolio of least expected cost plus the frontier. bootstrap/block_hours control the block-bootstrap scenario generator (sample count, default 200, and block length, default 24).",
+    description="Optimise a power-procurement hedging mix: CVaR-constrained least-cost blend of PPA / forward / retail instruments over a price series, plus the cost-vs-risk efficient frontier. Prices and results are in the project's currency. Stateless — supply prices (hourly currency/MWh) and load_mw (flat MW or hourly series), or run_name to use a stored run's own system price series (a snapshot of 2 h counts as two hours, so an hourly load_mw needs one value per hour of the run), or, when there is no run yet, reference_price={mean: 60, volatility_pct: 30}: an assumed week with a daily peak (not market data; say so); then load_shape_from_run=true gives the load the hourly shape of the run's total dispatch with load_mw as its mean. growth_pct scales the load (5 = +5 %). Instruments: ppa={'enabled':true,'strike':60,'maxMw':100, 'profile': optional hourly 0-1 list, else baseload}, forward={'enabled':true,'price':62,'maxMw':100}, retail={'enabled':true,'price':68}. stress=[{'label':'Price x2','multiplier':2}] adds price-stress scenarios. alpha is the CVaR tail level in [0.5,1). Set cvar_budget to solve the actual CVaR-CONSTRAINED optimum (least expected cost subject to tail risk ≤ budget); omit it and you get the portfolio of least expected cost plus the frontier. bootstrap/block_hours control the block-bootstrap scenario generator (sample count, default 200, and block length, default 24).",
 )
 async def optimize_procurement(
     prices: list[float] | None = None,
@@ -42,7 +42,6 @@ async def optimize_procurement(
     block_hours: int | None = None,
     stress: list[dict[str, Any]] | None = None,
     frontier_points: int = 8,
-    currency: str = "€",
     run_name: str | None = None,
     load_shape_from_run: bool = False,
     growth_pct: float = 0.0,
@@ -90,7 +89,6 @@ async def optimize_procurement(
         "loadMw": load_mw,
         "alpha": alpha,
         "frontierPoints": frontier_points,
-        "currency": currency,
     }
     for key, val in (
         ("cvarBudget", cvar_budget),

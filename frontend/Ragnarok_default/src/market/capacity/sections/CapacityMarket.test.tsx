@@ -3,7 +3,8 @@ import { afterEach, beforeEach, expect, test } from '@jest/globals';
 import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
 import { CapacityMarketConfig, CapacityMarketResult, RetirementConfig, RetirementResult, WorkbookModel } from 'app/types';
-import { defaultCapacityMarketConfig, defaultRetirementConfig } from 'run/scenarios/logic/scenarios';
+import { defaultCapacityMarketConfig } from 'run/scenarios/logic/scenarios';
+import { defaultRetirementConfig } from 'app/retirement/logic/config';
 import { RetirementCard } from 'app/retirement/cards/RetirementCard';
 import { RetirementSection } from 'app/retirement/sections/Retirement';
 import { CapacityMarketCard } from '../cards/CapacityMarketCard';
@@ -81,7 +82,7 @@ test('every closing has a row of its own, by the choice of the run or by age', (
     rows: [], left: [], years: 1, wholeUnits: false, totals, note: 'by age', from: null,
     closings: [{ ...closing, name: 'old', year: 2035, rule: 'age', mw: 35, fixedCostEnds: 35000 }, { ...closing, name: 'dear', year: null, rule: 'economics', mw: 2, fixedCostEnds: 2000 }],
   };
-  act(() => root.render(<RetirementCard data={data} />));
+  act(() => root.render(<RetirementCard currencySymbol="$" data={data} />));
   const rows = Array.from(document.querySelectorAll('table[aria-label="Closed units"] tbody tr')).map((r) => Array.from(r.children).map((d) => d.textContent));
   expect(rows).toEqual([['old', 'generators', 'gas', '2035', 'Age', '35', '1,000', '35,000'], ['dear', 'generators', 'gas', 'Modelled period', 'Economics', '2', '1,000', '2,000']]);
 });
@@ -97,6 +98,6 @@ test('the cards say what retired, the price and that a payment is no cost', () =
     shortfallCostRun: 0, years: 1, rows: [{ component: 'generators', name: 'old', carrier: 'gas', capacityMw: 65, credit: 1, creditPerMw: 1, creditedMw: 65, sized: true, incomePerYear: null, incomeRun: null }],
     left: [], paidPerYear: null, paidRun: null, from: null,
   };
-  act(() => root.render(<><RetirementCard data={retired} /><CapacityMarketCard data={market} /></>));
+  act(() => root.render(<><RetirementCard currencySymbol="$" data={retired} /><CapacityMarketCard currencySymbol="$" data={market} /></>));
   for (const text of ['35 MW', 'Not a year of closure.', 'Decided by LT', 'no cost is stated', 'Whole units have no price.', 'highest load 150 MW + 10 %', 'not in the system cost']) expect(host.textContent).toContain(text);
 });

@@ -8,7 +8,7 @@
  * when a build finishes, its network is applied to the workbook exactly once.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { WorkbookFragment } from 'tools/data/api/databases';
+import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import {
   checkAvailable,

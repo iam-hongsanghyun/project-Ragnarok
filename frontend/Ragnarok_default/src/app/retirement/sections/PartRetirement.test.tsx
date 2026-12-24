@@ -1,12 +1,12 @@
 import React, { act, useState } from 'react';
-import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
+import { mount, type Mounted } from 'app/testing/dom';
 import { RetirementConfig } from 'app/types';
 import { GenerationRetirement } from 'generation/retirement/GenerationRetirement';
 import { StorageRetirement } from 'storage/retirement/StorageRetirement';
 
-let host: HTMLDivElement;
-let root: Root;
+let host: HTMLElement;
+let mounted: Mounted;
 const asked: { part: string; retirementConfig: RetirementConfig }[] = [];
 
 beforeEach(() => {
@@ -20,10 +20,10 @@ beforeEach(() => {
         fixedCostPerMwYear: null, costColumn: null, canRetire: null, mayRetire: false, reason: 'no cost is stated' }],
     }) });
   }) as unknown as typeof fetch;
-  host = document.body.appendChild(document.createElement('div'));
-  root = createRoot(host);
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); });
+afterEach(() => mounted.unmount());
+
+const show = async (element: React.ReactElement) => { mounted = await mount(element); host = mounted.container; };
 
 const click = async (text: string) => {
   const button = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === text)!;
@@ -37,7 +37,7 @@ test('a part changes its own values only, and can go back to the common one', as
     last = config;
     return <StorageRetirement retirementConfig={config} onRetirementConfigChange={setConfig} />;
   }
-  await act(async () => { root.render(<Page />); });
+  await show(<Page />);
   expect(host.textContent).toContain('no: no cost is stated');
   await click('Off');
   expect(last).toEqual({ enabled: true, units: 'all', rules: [], wholeUnits: false, parts: { storage: { enabled: false } } });
@@ -51,6 +51,6 @@ test('a part changes its own values only, and can go back to the common one', as
 
 test('a rule of a part offers its own sheets only', async () => {
   const config: RetirementConfig = { enabled: true, units: 'selected', rules: [], wholeUnits: false, parts: { generation: { rules: [{ component: 'links', column: 'carrier', values: ['gas'] }] } } };
-  await act(async () => { root.render(<GenerationRetirement retirementConfig={config} onRetirementConfigChange={() => undefined} />); });
+  await show(<GenerationRetirement retirementConfig={config} onRetirementConfigChange={() => undefined} />);
   expect(Array.from(host.querySelectorAll('select')[0].options).map((o) => o.value)).toEqual(['generators', 'links', 'processes']);
 });

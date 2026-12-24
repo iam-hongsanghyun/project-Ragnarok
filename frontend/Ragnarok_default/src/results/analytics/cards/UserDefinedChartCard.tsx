@@ -75,7 +75,7 @@ export function UserDefinedChartCard({
   onChange,
   onClean,
   onRemove,
-  currencySymbol = '$',
+  currencySymbol,
   compact = false,
   title,
   onTitleChange,
@@ -87,7 +87,7 @@ export function UserDefinedChartCard({
   onChange: (next: ChartSectionConfig) => void;
   onClean: () => void;
   onRemove: () => void;
-  currencySymbol?: string;
+  currencySymbol: string;
   /** Compact mode: hide all controls; render only the chart with a gear
    *  button overlay. Opening the gear pops the full settings panel. */
   compact?: boolean;

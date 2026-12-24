@@ -49,7 +49,7 @@ def _solved() -> pypsa.Network:
 
 def test_generator_economics_lists_process_with_analytic_values() -> None:
     n = _solved()
-    rows = build_generator_economics(n)["processes"]
+    rows = build_generator_economics(n, "$")["processes"]
     assert [r["name"] for r in rows] == ["elz"]
     row = rows[0]
     d = n.c.processes.dynamic

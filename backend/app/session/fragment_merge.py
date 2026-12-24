@@ -2,7 +2,7 @@
 
 The ONE implementation, served by ``POST /api/session/merge-fragment`` and used
 by both the web UI ("Add to workbook", Build conversions) and the MCP server.
-``model/editor/logic/mergeFragment.ts`` is kept only as an unreachable-backend fallback.
+``app/workbook/mergeFragment.ts`` is kept only as an unreachable-backend fallback.
 
 Importers and PyPSA-Earth builds return a *fragment* (sheet rows,
 optional ``snapshots`` and a ``provenance`` row) without touching the session.

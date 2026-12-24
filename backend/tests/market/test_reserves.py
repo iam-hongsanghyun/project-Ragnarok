@@ -668,10 +668,10 @@ def test_the_asset_chart_offers_the_reserve_held() -> None:
 
     model = _with_storage(100.0)
     result = run_pypsa(model, SCENARIO, _fixed(requirementMw=150, includeStorageUnits=True))
-    seen = details.derive_asset_details(model, result["outputs"])
+    seen = details.derive_asset_details(model, result["outputs"], "$")
     for focus, name in (("generator", "peaker"), ("storageUnit", "phs1")):
         for keys in ([name], []):
-            (option,) = [o for o in metric_options.build_metric_options(seen, model, focus, keys, "asset") if o["key"] == "reserve"]
+            (option,) = [o for o in metric_options.build_metric_options(seen, model, focus, keys, "asset", "$") if o["key"] == "reserve"]
             assert option["unit"] == "MW" and len(option["rows"]) == 2
-    plain = details.derive_asset_details(model, run_pypsa(model, SCENARIO, {})["outputs"])
-    assert "reserve" not in {o["key"] for o in metric_options.build_metric_options(plain, model, "generator", [])}
+    plain = details.derive_asset_details(model, run_pypsa(model, SCENARIO, {})["outputs"], "$")
+    assert "reserve" not in {o["key"] for o in metric_options.build_metric_options(plain, model, "generator", [], "carrier", "$")}

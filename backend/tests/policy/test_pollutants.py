@@ -389,7 +389,7 @@ def test_a_run_read_back_from_its_outputs_gives_the_same_figures() -> None:
     stats = run_statistics(network_from_outputs(model, scenario, options, first["outputs"]))["generators"]
     assert sum(g["pollutantCost"] for g in stats.values()) == pytest.approx(block(first)["cost"] + first["pollutants"]["abatement"][0]["cost"])
     assert sum(g["emissionsTco2"] for g in stats.values()) == pytest.approx(block(first, "CO2")["tonnes"])
-    detail = derive_asset_details(model, first["outputs"])["generators"]["coal"]
+    detail = derive_asset_details(model, first["outputs"], "$")["generators"]["coal"]
     series = sum(p["emissions"] for p in detail["emissionsSeries"]) * H
     assert series == pytest.approx(next(g["tonnes"] for g in block(first, "CO2")["byGenerator"] if g["name"] == "coal"))
 

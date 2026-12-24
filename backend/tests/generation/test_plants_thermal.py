@@ -160,3 +160,12 @@ def test_unknown_parameter_override_and_bad_inputs_are_refused() -> None:
         catalog.build_plant("ccgt", {"pNom": 0}, grid())
     with pytest.raises(catalog.PlantError, match="efficiency"):
         catalog.build_plant("ccgt", {"efficiency": 1.4}, grid())
+
+
+@pytest.mark.parametrize("kind", ["generator", "bess"])
+def test_an_efficiency_outside_0_to_1_is_refused_and_a_blank_one_is_not(kind: str) -> None:
+    for bad in (0, -0.5, 1.4):
+        with pytest.raises(catalog.PlantError, match="efficiency must be in"):
+            catalog.build_plant(kind, {"pNom": 10, "efficiency": bad}, grid())
+    for blank in (None, ""):
+        catalog.build_plant(kind, {"pNom": 10, "efficiency": blank}, grid())

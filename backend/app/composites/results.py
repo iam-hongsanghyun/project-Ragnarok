@@ -18,6 +18,7 @@ from typing import Any
 
 import numpy as np
 
+from backend.app.project_settings import currency as project_currency
 from . import types
 from .registry import plant_ids, plant_rows, registry_map
 from .stored_run import StoredRun, StoredRunError, to_float
@@ -160,7 +161,7 @@ def _plant(run: StoredRun, pid: str, reg: dict[str, Any] | None, include_series:
     if kind is not None and kind.read is not None:
         kind.read(read)
     # An opted-in plant (part-load stand-by cost, hot / warm / cold start tiers) carries its commitment cost in the total; a plant without
-    # them keeps the legacy total (operating + fixed + fuel), which has never included start-up costs.
+    # them keeps the legacy total (operating + fixed + fuel), which has never included start-up costs. The reader of the type says so in ``totalCostNote`` when the run paid any.
     if read.commitment:
         out["commitmentCost"] = read.commitment
     out["totalCost"] = out["operatingCost"] + out["fixedCost"] + out["fuelCost"] + read.commitment
@@ -208,6 +209,6 @@ def plant_results(bundle: dict[str, Any], *, plant_id: str | None = None, period
         "emissionsAvoidedT": float(sum(p["emissions"]["avoidedT"] for p in fuel_plants)),
         "starts": int(sum(p.get("starts", 0) for p in plants)),
     })
-    return {"currency": str(run.options.get("currencySymbol") or "EUR"), "windowYears": run.years, "hoursPerRow": run.row_hours,
+    return {"currency": project_currency.of_run(run.options), "windowYears": run.years, "hoursPerRow": run.row_hours,
             "period": period, "plants": plants, "totals": totals,
             "basis": "Costs in the model currency; fixed charge = capacity x PyPSA's effective capital cost (rebuilt network: PyPSA's periodised cost per horizon) + fom_cost x capacity (per year in the workbook, times the years of the run); extendable components only."}

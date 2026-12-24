@@ -3,10 +3,8 @@
  * sheet `RAGNAROK_InflowScenarios`, saved with the model; the settings are the chain settings of group `water`. The backend reads and checks them.
  */
 import React from 'react';
-import {
-  getInflowScenarios, getWaterPoints, getWaterValues,
-  type InflowScenarios, type SheetRow, type WaterPoints, type WaterValues,
-} from 'structure/stages/chain/api';
+import { getInflowScenarios, getWaterPoints, getWaterValues, type InflowScenarios, type WaterPoints, type WaterValues } from 'structure/stages/chain/api';
+import type { SheetRow } from 'app/outages/api';
 import { buildTimeSeriesOption } from 'app/charts/options';
 import { readChartTheme } from 'app/charts/theme';
 import { useEChart } from 'app/charts/echarts/useEChart';

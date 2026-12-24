@@ -16,7 +16,7 @@ import math
 import re
 from typing import Any, Callable
 
-from backend.run.engine.results.dispatch import _is_electricity
+from backend.run.engine.results.dispatch import is_electricity as _is_electricity
 from ..assets.details import _NON_RENEWABLE_ZERO_EF, fmt, Model, number_value, Row, string_value
 
 
@@ -61,8 +61,8 @@ def _summary_value(result: dict[str, Any], *labels: str) -> str | None:
 def compute_kpis(
     result: dict[str, Any],
     carriers: list[Row],
-    storage_carriers: set[str] | None = None,
-    currency_symbol: str = "$",
+    storage_carriers: set[str] | None,
+    currency_symbol: str,
     system_load_per_snapshot: Callable[[], list[float]] | None = None,
     converted_carriers: set[str] | None = None,
     electricity_load: tuple[float, float] | None = None,

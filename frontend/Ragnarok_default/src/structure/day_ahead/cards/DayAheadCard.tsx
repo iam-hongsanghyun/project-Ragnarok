@@ -32,7 +32,7 @@ const PRICE: Line[] = [
   { key: 'priceRealTime', label: 'Real time', color: 'var(--brand, #0f766e)' },
 ];
 
-export function DayAheadCard({ data, currencySymbol = '$' }: { data: DayAheadResult; currencySymbol?: string }) {
+export function DayAheadCard({ data, currencySymbol }: { data: DayAheadResult; currencySymbol: string }) {
   const { cost } = data;
   const rows: [string, number, number][] = [
     ['Energy, starts and carbon', cost.operatingDayAhead, cost.operatingRealTime],

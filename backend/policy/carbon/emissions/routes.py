@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
+from backend.app.project_settings import currency as project_currency
 from backend.run.engine.emission_charges import pollutants
 from backend.run.engine.network import build_components
 from backend.app.session import model_store
@@ -75,7 +76,7 @@ def pollutants_preview(body: PollutantsPreview) -> dict[str, Any]:
                             "removedKgPerMwh": float(removed.get(g, 0.0))} for g in rows],
             "horizonLimits": [{"name": b.name, "tonnes": b.value} for b in found if b.pollutant == p["name"]],
         })
-    return {"pollutants": out, "abatement": plan["abatement"], "notes": report.notes_of(plan, "currency")}
+    return {"pollutants": out, "abatement": plan["abatement"], "notes": report.notes_of(plan, project_currency.of_project(body.sessionId).symbol)}
 
 
 class PollutantsSet(BaseModel):

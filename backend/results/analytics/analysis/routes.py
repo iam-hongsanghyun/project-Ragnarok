@@ -5,6 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 
+from backend.app.project_settings import currency as project_currency
 from backend.results.history import run_store
 from ..assets import details as rd
 from ..stored_run import stored_run
@@ -40,7 +41,6 @@ def get_run_analysis(
     name: str,
     topic: str,
     period: int | None = Query(None, description="Pathway investment period; default the whole horizon."),
-    currency: str = "$",
     source: str = Query("load", description="duration-curve: 'price' or 'load'."),
     base_year: int = Query(2030, alias="baseYear", description="transition-risk: first year of the trajectory."),
     years: int = Query(20, ge=1, description="transition-risk: horizon length in years."),
@@ -71,7 +71,7 @@ def get_run_analysis(
         if source == "price":
             # The same series the system price chart plots (the load-weighted system price), so the
             # curve and the chart agree; a pathway period reads that period's payload.
-            result = stored_run._period_result(name, period, currency) if period is not None else stored
+            result = stored_run._period_result(name, period) if period is not None else stored
             values = [card_analysis._num(p.get("value")) for p in result.get("systemPriceSeries") or []]
         else:
             values = _system_load_values(name, period)
@@ -90,14 +90,14 @@ def get_run_analysis(
             weights = (stored_run.run_stats(name, period) or {}).get("weights") or []
         body = card_analysis.setpoint_duals(series, weights)
         return {"run": name, "topic": topic, "period": period, **body}
-    result = stored_run._period_result(name, period, currency) if period is not None else (analytics.get("result") or {})
+    result = stored_run._period_result(name, period) if period is not None else (analytics.get("result") or {})
     if topic == "load-analysis":
         bundle = stored_run._bundle(name)
         stored = bundle.get("result") or {}
         meta = stored.get("runMeta") or {}
         stats = stored_run.run_stats(name, period)
         details = rd.derive_asset_details(
-            bundle.get("model") or {}, stored.get("outputs"), currency, stats, meta.get("sampling"),
+            bundle.get("model") or {}, stored.get("outputs"), project_currency.of_run(bundle.get("options")), stats, meta.get("sampling"),
             kinds=["buses"], period=period,
         )["buses"]
         body = card_analysis.load_analysis(

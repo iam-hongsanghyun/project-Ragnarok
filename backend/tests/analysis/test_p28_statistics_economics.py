@@ -78,7 +78,7 @@ def _factors(n: pypsa.Network) -> dict[str, float]:
 
 def test_revenue_margin_capture_identical_to_hand_rolled() -> None:
     n = _mixed()
-    econ = build_generator_economics(n)
+    econ = build_generator_economics(n, "$")
     w = n.snapshot_weightings["generators"]
     mp = n.buses_t.marginal_price
     rows = {g["name"]: g for g in econ["generators"]}
@@ -109,7 +109,7 @@ def test_revenue_margin_capture_identical_to_hand_rolled() -> None:
 
 def test_capture_price_and_capacity_factor_equal_statistics() -> None:
     n = _mixed()
-    econ = build_generator_economics(n)
+    econ = build_generator_economics(n, "$")
     mv = n.statistics.market_value(components=["Generator"], groupby=False, drop_zero=False, round=12)
     cf = n.statistics.capacity_factor(components=["Generator"], groupby=False, drop_zero=False, round=12)
     cf_carrier = n.statistics.capacity_factor(components=["Generator"], groupby="carrier", drop_zero=False, round=12)
@@ -144,7 +144,7 @@ def test_multi_period_revenue_weighted_and_inactive_masked() -> None:
           marginal_cost=40, build_year=2040, lifetime=20)
     n.add("Generator", "wind", bus="b", carrier="wind", p_nom=15, p_max_pu=[0.2, 1, 0.5, 0.9] * 2)
     _solve(n, multi_investment_periods=True)
-    econ = build_generator_economics(n)
+    econ = build_generator_economics(n, "$")
     rows = {g["name"]: g for g in econ["generators"]}
     obj = {2030: 1.0, 2040: 0.5}
     mp = n.buses_t.marginal_price["b"]

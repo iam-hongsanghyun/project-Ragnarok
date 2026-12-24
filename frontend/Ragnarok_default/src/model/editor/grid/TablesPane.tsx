@@ -2,7 +2,7 @@ import { usePersistedState } from 'app/hooks/usePersistedState';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { GridRow, Primitive, SheetName, TableSel, TsSheetName, WorkbookModel } from 'app/types';
-import { ModelIssue } from 'model/check/useModelIssues';
+import { ModelIssue } from 'app/validation/issue';
 import { getAddableAttributes, getProtectedColumns, TABLE_GROUPS } from 'app/constants';
 import { getAttributeSchema, PypsaAttribute, TableGroup } from 'app/constants/pypsa_schema';
 import { decorateHeader, getAttributeHint, groupColumns } from 'model/editor/logic/attributeHints';
@@ -12,7 +12,7 @@ import { canonicalizeTemporalRows, parseCsvToGridRows } from 'app/workbook/workb
 import { mergeSeriesRows } from 'model/editor/logic/mergeSeriesRows';
 import { seedTemporalRows } from 'model/editor/logic/temporalSeed';
 import { normalizeDateToIso } from 'app/utils/helpers';
-import type { DateFormat } from 'settings/useSettings';
+import type { DateFormat } from 'app/project_settings/logic/types';
 import { PYPSA_STANDARD_LINE_TYPES, PYPSA_STANDARD_TRANSFORMER_TYPES } from 'app/constants/pypsa_standard_types';
 import { InputAnalyser } from './InputAnalyser';
 import { ColumnStatsPanel } from './ColumnStatsPanel';
@@ -286,7 +286,7 @@ interface TablesPaneProps {
   onTsSheetChanged?: (sheet: string) => void;
   issues?: ModelIssue[];
   jumpTo?: { sheet: string; rowIndex: number } | null;
-  currencySymbol?: string;
+  currencySymbol: string;
   dateFormat?: DateFormat;
   /** Forwarded to the grid — fires when the user clicks a row. */
   onFocusRow?: (rowIndex: number) => void;
@@ -323,7 +323,7 @@ export function TablesPane({
   onTsSheetChanged,
   issues = [],
   jumpTo,
-  currencySymbol = '$',
+  currencySymbol,
   dateFormat = 'auto',
   onFocusRow,
   onBulkPaste,

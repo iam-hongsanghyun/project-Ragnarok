@@ -24,8 +24,6 @@
 import type { GridRow } from 'app/types';
 import { PW_SUFFIX } from 'app/workbook/sheetNames';
 
-export { isPiecewiseSheet, parsePiecewiseSheetName, PW_SUFFIX } from 'app/workbook/sheetNames';
-
 /** What PyPSA allows for one curve (`pypsa/data/piecewise.csv`, via the schema bundle). */
 export interface PiecewiseSpec {
   attribute: string;

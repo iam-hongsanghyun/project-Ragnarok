@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { getSessionMeta, getSheetPage, isSeriesSheet, patchSheet, seriesSheetCounts } from 'app/session/api/session';
 import type { WorkingModel } from 'app/session/useWorkingModel';
 import { mergeWorkbookFragmentRemote, type WorkbookFragment } from 'app/workbook/mergeFragment';
-import { stripSeriesSheets } from 'model/editor/logic/sheets';
+import { stripSeriesSheets } from 'app/workbook/sheets';
 import { GridRow, WorkbookModel } from 'app/types';
 import { useToast } from 'app/components/Toast';
 import { applyPlantChange, PlantChange } from './logic/plants';
