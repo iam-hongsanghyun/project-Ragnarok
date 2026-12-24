@@ -37,6 +37,9 @@ export interface RunUiOptions {
   /** Advanced n.optimize options from Run → Queue → Solver (optional). */
   advancedSolve?: AdvancedSolveOptions;
   currencySymbol: string;
+  /** The project's load shedding, for a scenario that does not state its own. */
+  enableLoadShedding?: boolean;
+  loadSheddingCost?: number;
 }
 
 export interface RunPayloadBody {
@@ -77,8 +80,8 @@ export function buildRunPayload(
     objectiveAutoScale: uiOpts.objectiveAutoScale,
     ...advancedSolveToOptions(uiOpts.advancedSolve),
     currencySymbol: uiOpts.currencySymbol,
-    enableLoadShedding: preset.enableLoadShedding,
-    loadSheddingCost: preset.loadSheddingCost,
+    enableLoadShedding: preset.enableLoadShedding ?? uiOpts.enableLoadShedding,
+    loadSheddingCost: preset.loadSheddingCost ?? uiOpts.loadSheddingCost,
     pathwayConfig: {
       ...preset.pathwayConfig,
       selectedPeriod: getDefaultSelectedPeriod(preset.pathwayConfig),

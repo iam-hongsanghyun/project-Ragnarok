@@ -92,7 +92,7 @@ from .market import (
     build_merit_order,
     installed_capacity_series,
 )
-from .summaries import _month_window_summaries, _rolling_window_summaries, _pathway_period_summaries
+from .summaries import _month_window_summaries, _rolling_window_summaries, _pathway_period_summaries, emissions_text
 
 # Solve-phase timing and notes are logged here. With the run worker no longer
 # redirecting file descriptors, these INFO lines stream to the launching
@@ -1277,7 +1277,7 @@ def _build_solved_payload(
                 _conversion_links.add(str(_lk))
     stress_rows = [x for x in line_loading if x["label"] not in _conversion_links]
 
-    total_emissions = sum(emission_totals.values()) / 1000.0
+    total_emissions = sum(emission_totals.values())
     # P28: PyPSA's load-weighted average price (n.statistics.prices); falls back to
     # the snapshot-weighted mean of the per-snapshot system price if unavailable.
     _avg_stat = system_average_price(network, elec_scope)
@@ -1309,7 +1309,7 @@ def _build_solved_payload(
         {"label": "Generator reserve", "value": f"{round(generator_capacity - reserve_requirement):,} MW", "detail": "generator capacity vs peak demand"},
         {"label": "Storage reserve", "value": f"{round(storage_capacity - reserve_requirement):,} MW", "detail": "storage capacity vs peak demand"},
         {"label": "Peak price", "value": f"{round(float(price_series.max())):,} {currency}/MWh", "detail": f"{peak_net_load:,} MW peak load"},
-        {"label": "System emissions", "value": f"{round(total_emissions):,} ktCO2e", "detail": (
+        {"label": "System emissions", "value": emissions_text(total_emissions), "detail": (
             f"Carbon price {float(carbon_price_series.min()):.0f}–{float(carbon_price_series.max()):.0f} {currency}/t (schedule)"
             if carbon_price_series.nunique(dropna=False) > 1
             else f"Carbon price {float(carbon_price_series.iloc[0]):.0f} {currency}/t"

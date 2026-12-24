@@ -227,8 +227,9 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
     setConstraints(scenario.constraints.map((row) => ({ ...row })));
     updateSettings({
       discountRate: scenario.discountRate,
-      enableLoadShedding: scenario.enableLoadShedding,
-      loadSheddingCost: scenario.loadSheddingCost,
+      // A scenario that does not state them leaves the settings of the project.
+      ...(scenario.enableLoadShedding != null ? { enableLoadShedding: scenario.enableLoadShedding } : {}),
+      ...(scenario.loadSheddingCost != null ? { loadSheddingCost: scenario.loadSheddingCost } : {}),
     });
     setPathwayConfig({
       ...scenario.pathwayConfig,

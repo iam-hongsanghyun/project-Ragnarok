@@ -55,7 +55,7 @@ function primitiveBoolean(value: Primitive, fallback: boolean): boolean {
   return fallback;
 }
 
-function primitiveNumber(value: Primitive, fallback = 0): number {
+function primitiveNumber<F = number>(value: Primitive, fallback: F | number = 0): number | F {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string') {
     const parsed = Number(value);
@@ -371,8 +371,8 @@ export function buildScenarioPreset(input: {
   carbonPriceSchedule?: CarbonPriceScheduleEntry[];
   discountRate: number;
   forceLp: boolean;
-  enableLoadShedding: boolean;
-  loadSheddingCost: number;
+  enableLoadShedding: boolean | null;
+  loadSheddingCost: number | null;
   pathwayConfig: PathwayConfig;
   rollingConfig: RollingHorizonConfig;
   // Optional for backward compatibility — presets saved before these modes
@@ -533,8 +533,9 @@ export function readScenarioCatalogFromModel(model: WorkbookModel): ScenarioCata
         carbonPriceSchedule: Array.isArray(payload.carbonPriceSchedule) ? payload.carbonPriceSchedule : [],
         discountRate: primitiveNumber(payload.discountRate as Primitive, 0),
         forceLp: primitiveBoolean(payload.forceLp as Primitive, false),
-        enableLoadShedding: primitiveBoolean(payload.enableLoadShedding as Primitive, false),
-        loadSheddingCost: primitiveNumber(payload.loadSheddingCost as Primitive, 1000),
+        // Not stated: null, and the run takes the setting of the project (buildRunPayload).
+        enableLoadShedding: payload.enableLoadShedding == null ? null : primitiveBoolean(payload.enableLoadShedding as Primitive, false),
+        loadSheddingCost: primitiveNumber(payload.loadSheddingCost as Primitive, null),
         pathwayConfig: payload.pathwayConfig ?? defaultPathwayConfig(),
         rollingConfig: payload.rollingConfig ?? defaultRollingConfig(),
         stochasticConfig: payload.stochasticConfig ?? defaultStochasticConfig(),

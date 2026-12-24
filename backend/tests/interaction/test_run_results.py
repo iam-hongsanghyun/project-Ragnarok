@@ -615,7 +615,6 @@ def test_run_results_18(lab: Lab) -> None:
     assert (options["snapshotStart"], options["snapshotEnd"]) == (0, 4)  # no window stated: the whole model, also where the project has one
 
 
-@pytest.mark.xfail(strict=True, reason="a scenario that states no load shedding runs without it, at 1000 per MWh; the project says on, at 300")
 def test_run_results_19(lab: Lab) -> None:
     session = lab.sessions["short"]
     lab.tool("save_scenario", session, scenario_id="plain", fields={"label": "Plain"}, confirm=True)
@@ -750,11 +749,9 @@ def test_run_results_35(lab: Lab) -> None:
     doors(lab, "get_kpis", "/api/runs/{run}/kpis", run="carbon")
 
 
-@pytest.mark.xfail(strict=True, reason="the summary rounds the tonnes to whole kilotonnes: 677 t read as 1 kt, 309 t as 0 kt")
 def test_run_results_36(lab: Lab) -> None:
     for run in ("base", "first two"):
-        kilotonnes = money(lab.read("get_kpis", run)["kpis"]["emissions"].split()[0])
-        assert 1000 * kilotonnes == pytest.approx(tonnes_of(RUNS[run]), rel=0.01)
+        assert lab.read("get_kpis", run)["kpis"]["emissions"] == f"{tonnes_of(RUNS[run]):.0f} tCO2e"  # below 1 kt
     doors(lab, "get_kpis", "/api/runs/{run}/kpis")
 
 
@@ -1083,7 +1080,6 @@ def test_run_results_76(lab: Lab) -> None:
     stored_doors(lab, "one")
 
 
-@pytest.mark.xfail(strict=True, reason="History shows the demand of the whole workbook: 1000 MWh for a run of the first two snapshots, which have 440")
 def test_run_results_77(lab: Lab) -> None:
     runs = listed(lab)  # compares route and tool
     same(runs[lab.names["base"]]["totalDemandMwh"], 1000)

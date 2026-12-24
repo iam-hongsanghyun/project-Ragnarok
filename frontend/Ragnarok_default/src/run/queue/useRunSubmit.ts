@@ -125,6 +125,8 @@ export function useRunSubmit({
         advancedSolve: settings.advancedSolve,
         backend: settings.backend,
         currencySymbol: settings.currencySymbol,
+        enableLoadShedding: settings.enableLoadShedding,
+        loadSheddingCost: settings.loadSheddingCost,
       };
       // Ensure every run in the batch gets a DISTINCT run name. The run name is
       // derived from runLabel + a 1-second timestamp, so two scenarios that share
@@ -163,7 +165,7 @@ export function useRunSubmit({
   }, [
     activeScenario, constraints, scenarioCatalog.scenarios, showToast, customDsl, prepareModelForBackend, model, setModel, handleSetQueueConcurrency,
     settings.solverThreads, settings.dateFormat, settings.solverType, settings.solveAcceptance, settings.objectiveAutoScale, settings.advancedSolve,
-    settings.backend, settings.currencySymbol, queueCpuCount, filename, refreshQueue, setStatus,
+    settings.backend, settings.currencySymbol, settings.enableLoadShedding, settings.loadSheddingCost, queueCpuCount, filename, refreshQueue, setStatus,
   ]);
 
   const handleRunModel = async (staged = false) => {

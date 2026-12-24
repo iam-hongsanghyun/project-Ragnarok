@@ -9,6 +9,10 @@ from ..emission_charges.accounting import primary_energy_emissions
 from backend.app.utils.shedding import is_shedding
 
 
+def emissions_text(tonnes: float) -> str:
+    """Emissions of the summary: whole tonnes below 1 kt, whole kilotonnes from 1 kt on."""
+    return f"{round(tonnes):,} tCO2e" if abs(tonnes) < 1000 else f"{round(tonnes / 1000.0):,} ktCO2e"
+
 
 def _snapshot_label(snapshot: Any) -> str:
     if isinstance(snapshot, tuple) and len(snapshot) == 2:

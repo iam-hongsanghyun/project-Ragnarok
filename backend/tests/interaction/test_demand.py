@@ -709,7 +709,6 @@ def test_demand_41(part: Part, chain: str) -> None:
     assert result(part, run)["demandResponse"]["totalShiftedMWh"] == near(MOVED)
 
 
-@bug("results/history/run_store.py:155 leaves out every load with one p_set as soon as one load has a series: 1000 for 1096 MWh")
 def test_demand_42(part: Part) -> None:
     _, run = solved(part, "port", ("add_load", {"name": "port", "bus": "grid", "p_set": 12}))
     listed = {row["name"]: row["totalDemandMwh"] for row in tool(part, "base", "list_runs")["runs"]}
