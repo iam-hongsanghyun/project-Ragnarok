@@ -23,12 +23,9 @@ import pandas as pd
 import xarray as xr
 from fastapi import HTTPException
 
+from backend.app.core.selectors.generators import group_members, model_frames
 from backend.app.market.exchange import ExchangeError, Row, is_blank
 from backend.app.market.exchange.lookups import listed_numbers
-from backend.app.modules.constraints.carrier_output_cap import (
-    group_members,
-    model_frames,
-)
 
 from .settings import date_of, number
 from .supply import Supply

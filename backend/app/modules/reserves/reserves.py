@@ -138,6 +138,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
+from backend.app.core.selectors.generators import group_members, model_frames, parse_group
 from backend.pypsa.constants import carrier_color
 from backend.pypsa.rolling import META_RESERVE
 from backend.pypsa.utils.renewables import is_variable_renewable
@@ -316,8 +317,6 @@ def validate_reserve_config(reserve_cfg: dict[str, Any]) -> None:
         raise ValueError(f"reserveConfig.reserveDurationHours must be > 0, got {cfg.get('reserveDurationHours')!r}.")
     selector = str(cfg.get("providerSelector") or "").strip()
     if selector:
-        from backend.app.modules.constraints.carrier_output_cap import parse_group
-
         try:
             parsed = parse_group(selector)
         except Exception as exc:  # noqa: BLE001 - parse_group raises an HTTPException; the message is what matters
@@ -375,7 +374,6 @@ def requirement_series(
 
 def _select_providers(n: pypsa.Network, eligible: list[str], selector: str, model: dict[str, Any] | None) -> list[str]:
     """``eligible`` restricted to the generators ``selector`` names (generators sheet columns, else the bus's)."""
-    from backend.app.modules.constraints.carrier_output_cap import group_members, model_frames
 
     gens, buses = model_frames(model, n)
     named = set(group_members(selector, gens, buses))
@@ -433,7 +431,6 @@ def _sheet_column(n: pypsa.Network, model: dict[str, Any] | None, column: str, n
     """A generators-sheet column PyPSA does not keep (``reserve_min_load_pu`` ...), as floats by generator (NaN: blank).
 
     A cell that is not blank and not a number is a ``ValueError``: read as blank, it would drop a limit without a word."""
-    from backend.app.modules.constraints.carrier_output_cap import model_frames
 
     gens, _ = model_frames(model, n)
     if column not in gens:

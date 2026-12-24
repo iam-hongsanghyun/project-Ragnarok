@@ -14,6 +14,7 @@ from fastapi import HTTPException
 
 from backend.app.core.session import model_store, session_store
 from backend.app.core.hook_registry import module_hooks
+from backend.app.core.selectors.generators import group_members, model_frames
 from backend.app.modules.constraints import carrier_output_cap as coc
 from backend.app.model.model_check.checks import check_model
 from backend.pypsa.network import build_network
@@ -221,7 +222,7 @@ def test_fuel_column_groups_carriers() -> None:
     n, _ = _solve(m)
     coal = n.generators_t.p[["C1", "C2"]].sum(axis=1).to_numpy()
     np.testing.assert_allclose(coal, [150.0, CAP_MW, 150.0, 150.0], atol=1e-6)
-    assert coc.group_members("carrier=coal|anthracite", n.generators) == ["C1", "C2"]
+    assert group_members("carrier=coal|anthracite", n.generators) == ["C1", "C2"]
 
 
 def test_region_read_from_the_bus_when_the_generator_has_none() -> None:
@@ -232,9 +233,9 @@ def test_region_read_from_the_bus_when_the_generator_has_none() -> None:
     np.testing.assert_allclose(n.generators_t.p["C1"].to_numpy(), [50.0, 100.0, 100.0, 100.0], atol=1e-6)
     np.testing.assert_allclose(n.generators_t.p["C2"].to_numpy(), [100.0, 50.0, 50.0, 50.0], atol=1e-6)
     # A generator's own column wins over its bus's.
-    assert coc.group_members("carrier=coal&region=north", *coc.model_frames(m, n)) == ["C1"]
+    assert group_members("carrier=coal&region=north", *model_frames(m, n)) == ["C1"]
     m["generators"][0]["region"] = "south"
-    assert coc.group_members("carrier=coal&region=north", *coc.model_frames(m, n)) == []
+    assert group_members("carrier=coal&region=north", *model_frames(m, n)) == []
 
 
 def test_model_check_warns_a_selector_that_names_no_generator() -> None:

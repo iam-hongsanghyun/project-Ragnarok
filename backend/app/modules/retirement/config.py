@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from backend.app.modules.control_panel import Rule
+from backend.app.core.selectors.rows import RowRule
 
 OPTION_KEY = "retirementConfig"
 #: Sheets whose rows can retire.
@@ -28,7 +28,7 @@ class Config:
 
     enabled: bool = False
     every: bool = False
-    rules: tuple[Rule, ...] = ()
+    rules: tuple[RowRule, ...] = ()
     whole: bool = False
 
 
@@ -48,7 +48,7 @@ def parse(raw: Any) -> Config:
         values = tuple(str(v).strip() for v in r.get("values") or [] if str(v).strip())
         if not str(r.get("column") or "").strip() or not values:
             raise ValueError(f"{at} needs a column and at least one value.")
-        rules.append(Rule(id=at, component=r["component"], attributes=(), column=str(r["column"]).strip(), values=values))
+        rules.append(RowRule(component=r["component"], column=str(r["column"]).strip(), values=values))
     return Config(True, units == "all", tuple(rules), bool(raw.get("wholeUnits")))
 
 

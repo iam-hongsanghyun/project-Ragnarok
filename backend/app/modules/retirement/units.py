@@ -29,7 +29,7 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.modules.control_panel import matching_names
+from backend.app.core.selectors.rows import matching_names
 from backend.pypsa.network.cost_basis import horizon_years
 from backend.pypsa.network.piecewise import has_piecewise, piecewise_catalog
 from backend.pypsa.utils.electric import electric_buses, electric_share
