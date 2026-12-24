@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from backend.app.session import model_store
 from backend.demand.flexible.rows import follow_peaks, load_peaks
-from ..forecast.routes import row_hours
+from ..forecast.routes import electric_columns, row_hours
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 
@@ -49,6 +49,7 @@ def ev_demand_snapshots(payload: EvDemand) -> dict:
         home_shares=payload.homeShares,
         work_shares=payload.workShares,
         snapshot_weight=row_hours(model, payload.snapshotWeight),
+        electric=electric_columns(model, rows),
     )
     peaks = load_peaks(model)
     model[payload.sheet] = new_rows

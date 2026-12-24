@@ -315,7 +315,6 @@ HOME = [80 * w / (2 * 3.1) for w in (1.0, 1.0, 1.0, 0.1)]  # MW: at home from 22
 WORK = [20 / 8] * 4  # MW: no working hour among the four, so the same in all
 
 
-@bug("demand/ev/ev_movement.py:79 shares the cars over every column of loads-p_set: 6 of the 100 MWh are put on the hydrogen bus")
 def test_demand_14(part: Part, shaped: str) -> None:
     session = base.copy(part, shaped, "cars")
     tool(part, session, "ev_reshape_demand", **CARS)
