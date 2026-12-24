@@ -1,7 +1,7 @@
 # Algorithms
 
 The equations Ragnarok adds to or writes into the PyPSA problem, with their assumptions. So far this file covers the hydro cascade, the
-operating reserve, outages with a partial state, plans made again during a run, water values from inflow scenarios and by SDDP, economic retirement with the capacity market, and day-ahead with real time; the other modules are described in [backend.md](./backend.md) and in the docstrings of their code.
+operating reserve, outages with a partial state, discounting with annuity, rate of return and WACC, plans made again during a run, water values from inflow scenarios and by SDDP, economic retirement with the capacity market, and day-ahead with real time; the other modules are described in [backend.md](./backend.md) and in the docstrings of their code.
 
 ## Hydro cascade (dams on one river)
 
@@ -1527,9 +1527,74 @@ Checked by hand: 6 h, load 60 MW, forecast 20 MW. Coal: 100 MW, at least 40 MW w
 load: $6 \cdot 60 \cdot 50 = 18{,}000$. With the load known, coal runs: $1{,}000 + 6 \cdot 60 \cdot 10 = 4{,}600$. With forecast 60 and load 20 MW, coal at 40 MW fits no solution. It is
 switched off and gas gives $6 \cdot 20 \cdot 50 = 6{,}000$.
 
+## Discounting, annuity, rate of return and WACC
+
+`backend/app/core/discounting`. Tests against analytical solutions: `backend/tests/test_discounting.py`. These formulas stand here once. The modules build their own cash flows and refer to this section.
+
+**Discount factor and present value.** A flow $F_k$ at the time $t_k$, in years from the day of the value; $t_k < 0$ is before that day, and $t_k$ need not be whole:
+
+$$ v_t = (1+r)^{-t}, \qquad PV = \sum_k F_k\,(1+r)^{-t_k} $$
+
+ASCII: `v[t] = (1+r)^-t; PV = sum over k of F[k]*(1+r)^-t[k]`
+
+With the investment among the flows, $PV$ is the net present value (NPV).
+
+**Capital recovery factor** (annuity), and the worth of 1 at the end of each of $n$ years:
+
+$$ c(r,n) = \frac{r}{1-(1+r)^{-n}}, \quad c(0,n) = \frac1n, \quad c(r,\infty) = \max(r,0), \qquad a(r,n) = \sum_{t=1}^{n}(1+r)^{-t} = \frac{1}{c(r,n)} \ \text{ for whole } n $$
+
+ASCII: `c = r/(1 - (1+r)^-n); c = 1/n where r = 0; c = max(r,0) where n is infinite; a = sum_{t=1..n} (1+r)^-t = 1/c for whole n`
+
+It is the formula of `pypsa.costs.annuity`, with which PyPSA prices `overnight_cost` in the solve. A test holds the two together.
+
+**Level loan.** Payment $S$, interest $J_t$ and balance $D_t$ over the term $n$:
+
+$$ S = c(r,n)\,D_0, \qquad J_t = r\,D_{t-1}, \qquad D_t = D_{t-1} - (S - J_t), \qquad D_n = 0 $$
+
+ASCII: `S = c*D[0]; J[t] = r*D[t-1]; D[t] = D[t-1] - (S - J[t]); D[n] = 0`
+
+**Rate of return** (IRR), by bisection between two stated ends, and **payback** $T$:
+
+$$ r^*:\ \sum_k F_k (1+r^*)^{-t_k} = 0, \quad r^* \in [r_{lo}, r_{hi}], \qquad C_t = \sum_{s \le t} F_s (1+r)^{-s}, \quad T = \tau - 1 + \frac{-C_{\tau-1}}{C_\tau - C_{\tau-1}}, \quad \tau = \min\{t \ge 1: C_t \ge 0\} $$
+
+ASCII: `PV(r*) = 0 with r_lo <= r* <= r_hi; C[t] = sum_{s<=t} F[s]*(1+r)^-s; T = tau - 1 + (-C[tau-1])/(C[tau] - C[tau-1]), tau = first t >= 1 with C[t] >= 0`
+
+A project that costs first and earns after has one rate. Flows that change sign several times can have several or none; the answer then depends on the range. There is no answer where the present value has the same sign at both ends.
+
+**Weighted average cost of capital:**
+
+$$ w = d\,r_d\,(1-\theta) + (1-d)\,r_e $$
+
+ASCII: `w = d*r_d*(1 - tax) + (1 - d)*r_e`
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $F$, $PV$, $C$ | flow, present value, value so far | currency |
+| $r$, $r^*$, $r_d$, $r_e$, $w$ | rate, rate of return, rate of the debt, return of equity, WACC | 1/yr |
+| $r_{lo}$, $r_{hi}$ | ends of the search | 1/yr |
+| $t$, $n$, $T$ | time, years of payment, payback | yr |
+| $v$ | discount factor | - |
+| $c$, $a$ | capital recovery factor, annuity factor | 1/yr, yr |
+| $D$, $S$, $J$ | balance of the loan (currency), payment, interest | currency/yr |
+| $d$, $\theta$ | share of debt, tax rate | - |
+
+Real flows need a real rate and nominal flows a nominal one. What each user of these formulas states:
+
+| Used by | Time 0 | Investment at | Yearly flows at | Range of the IRR | Tax in the WACC |
+|---|---|---|---|---|---|
+| Company finance, battery business case (`studies/company`) | the investment | 0 | 1, 2, ... | -90 % to 1000 %, raised tenfold at a time to $10^9$ | - |
+| Physical risk (`risk/physical_risk/finance.py`) | the investment | 0 | 1, 2, ... | -95 % to 100 % | none |
+| Carbon cost (`risk/physical_risk/transition.py`) | first year of the price path | - | 0, 1, 2, ... | - | - |
+| Candidate project (`market/project_finance`) | start-up day | middle of each building year | 1, 2, ... | -50 % to 100 %, doubled up to $2^{19}$; own search | the tax rate, in `wacc_first_year` only |
+| Grid (`market/project_finance/grid.py`) | first day of operation | end of each building year | 1, 2, ... | - | - |
+| Optimisation baselines (`market/market_baseline`) | first solved year | - | 0, 1, 2, ... | - | - |
+
+The WACC of a candidate project is found by Brent's method in `cashflow.py`: where the flows have several rates, it can return another of them than the bisection. Company finance and physical risk end the search for the IRR once the present value is within $10^{-6}$ currency of 0. The cost-benefit figures of physical risk are discounted by CLIMADA in its own environment, not here.
+
 ## Finance of a candidate project (market simulation)
 
-`backend/app/market/project_finance`. The needed price of a project, its cost of capital, its loan and what a policy does to them. All amounts are per MW. Tables:
+`backend/app/market/project_finance`. The needed price of a project, its cost of capital, its loan and what a policy does to them. All amounts are per MW. The basic formulas are in
+[Discounting, annuity, rate of return and WACC](#discounting-annuity-rate-of-return-and-wacc). Tables:
 [market-exchange.md](market-exchange.md).
 
 **Time and money.** Time 0 is the first day of the start-up year $Y$. Operating year $t = 1..L$ is paid on its last day. With $B$ building years, equal parts of the
@@ -1634,7 +1699,7 @@ $$ -\frac{I}{B}\sum_\tau (1+w)^{-\tau} + \sum_t \frac{R_t - O_t - T^0_t}{(1+w)^t
 
 ASCII: `-I*mean((1+w)^-tau) + sum((R - O - T0)/(1+w)^t) = 0`
 
-$T^0$: tax without interest. Before tax, $T^0 = 0$. The usual formula $\frac{D}{I} r_d(1-\theta) + (1-\frac{D}{I}) r_e$ is given beside it as `wacc_first_year`: it takes the debt share of the first day for the whole life, so an annuity at it does
+$T^0$: tax without interest. Before tax, $T^0 = 0$. The [usual formula](#discounting-annuity-rate-of-return-and-wacc) with the debt share $D/I$ is given beside it as `wacc_first_year`: it takes the debt share of the first day for the whole life, so an annuity at it does
 not give $p^*$.
 
 **Yearly cost for a capacity optimisation**, found backwards: $A = (p^* - v)\,E$, fixed cost included (currency/MW/yr). It gives $p^*$ exactly. `yearly_cost` holds the connection cost and `yearly_cost_without_connection` does not: use the second where
@@ -2632,9 +2697,11 @@ Tests by hand: `test_market_grid_finance.py`, `test_market_line_answer.py`, `tes
 **Yearly cost of the grid.** An investment of $K$ is paid in equal parts at the end of its $n$ years of building. A share $s_i$ comes from source $i$. With interest while it is built, and with what the
 loans and the owner's money need over the life $L$:
 
-$$ V_i = \frac{s_i K}{n} \sum_{j=0}^{n-1} (1+r_i)^j, \qquad A = \frac{V_{own} + \sum_i V_i\,c(r_i, T_i)\,a(\rho, T_i)}{a(\rho, L)}, \qquad a(\rho, T) = \sum_{t=1}^{T} (1+\rho)^{-t}, \quad c = \frac{1}{a} $$
+$$ V_i = \frac{s_i K}{n} \sum_{j=0}^{n-1} (1+r_i)^j, \qquad A = \frac{V_{own} + \sum_i V_i\,c(r_i, T_i)\,a(\rho, T_i)}{a(\rho, L)} $$
 
-ASCII: `V[i] = s[i]*K/n*sum_{j<n} (1+r[i])^j; A = (V_own + sum V[i]*c(r[i],T[i])*a(rho,T[i]))/a(rho,L); a(rho,T) = sum_{t<=T} (1+rho)^-t; c = 1/a`
+ASCII: `V[i] = s[i]*K/n*sum_{j<n} (1+r[i])^j; A = (V_own + sum V[i]*c(r[i],T[i])*a(rho,T[i]))/a(rho,L)`
+
+$c$ and $a$ are the capital recovery factor and the annuity factor of [Discounting, annuity, rate of return and WACC](#discounting-annuity-rate-of-return-and-wacc).
 
 $$ G_y = \sum_{\text{in operation}} (A + o\,P) $$
 

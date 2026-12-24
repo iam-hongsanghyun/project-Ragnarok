@@ -1693,7 +1693,7 @@ cf(Solar) <= 0.4
 
 ### `backend/pypsa/utils/annuity.py` (removed)
 
-Deleted: Ragnarok no longer annuitises anything. Use `pypsa.costs.annuity(discount_rate, lifetime)` (PyPSA's own; `annuity(r, inf) = r`) wherever a module needs an annuity of its own input.
+Deleted: Ragnarok no longer annuitises anything. Use `capital_recovery_factor(rate, years)` of `backend/app/core/discounting` (equal to `pypsa.costs.annuity`; `annuity(r, inf) = r`) wherever a module needs an annuity of its own input.
 
 ### `backend/pypsa/constants.py`
 
