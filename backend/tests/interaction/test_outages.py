@@ -361,7 +361,7 @@ def test_maintenance_of_share_zero_is_none(app: Outages) -> None:
 
 @pytest.mark.parametrize(
     "hours",
-    [(T0, T2), pytest.param((T4, T6), marks=pytest.mark.xfail(strict=True, reason="app bug: maintenance_schedule.spans gives the only day of a run 1 h, so dates after 01:00 are not seen"))],
+    [(T0, T2), (T4, T6)],
     ids=["from midnight", "from 04"],
 )
 def test_the_placement_sees_the_dates_of_other_units(app: Outages, hours: tuple[str, str]) -> None:

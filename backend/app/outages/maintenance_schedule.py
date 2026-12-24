@@ -130,10 +130,11 @@ def covers(model: dict[str, Any], component: str, name: str) -> bool:
     )
 
 
-def spans(times: pd.DatetimeIndex) -> tuple[pd.DatetimeIndex, pd.DatetimeIndex]:
-    """Start and end of the time each snapshot stands for: until the next one, at most the usual step (so a gap is not covered)."""
+def spans(times: pd.DatetimeIndex, single: pd.Timedelta = pd.Timedelta(hours=1)) -> tuple[pd.DatetimeIndex, pd.DatetimeIndex]:
+    """Start and end of the time each snapshot stands for: until the next one, at most the usual step (so a gap is not covered). ``single``: the length
+    of a time that stands alone."""
     if len(times) < 2:
-        return times, times + pd.Timedelta(hours=1)
+        return times, times + single
     steps = times[1:] - times[:-1]
     usual = steps[steps > pd.Timedelta(0)].to_series().median()
     until = pd.DatetimeIndex(np.where((steps > pd.Timedelta(0)) & (steps < usual), times[1:], times[:-1] + usual))
@@ -149,9 +150,9 @@ def step_hours(index: pd.Index, weights: np.ndarray | None = None) -> np.ndarray
     return np.asarray((end - start) / pd.Timedelta(hours=1), dtype=float)
 
 
-def out_share(outages: list[Outage], times: pd.DatetimeIndex, years: np.ndarray | None = None) -> np.ndarray:
-    """Share of one unit that is out in each snapshot (0 to 1). ``years``: the investment period of each snapshot, if there are any."""
-    start, end = spans(times)
+def out_share(outages: list[Outage], times: pd.DatetimeIndex, years: np.ndarray | None = None, single: pd.Timedelta = pd.Timedelta(hours=1)) -> np.ndarray:
+    """Share of one unit that is out in each snapshot (0 to 1). ``years``: the investment period of each snapshot, if there are any. ``single``: as in :func:`spans`."""
+    start, end = spans(times, single)
     share = np.zeros(len(times))
     for o in outages:
         if o.start is None or o.end is None:

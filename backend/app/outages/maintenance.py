@@ -151,7 +151,7 @@ class _System:
                 self.units.append(_Unit(
                     component, str(name), row, _capacity(n, component, name, electric), kind, reason, duration, events,
                     min(1.0, max(0.0, _number(row.get("maintenance_pu"), 1.0))), zero,
-                    np.maximum(zero.astype(float), ms.out_share(own, self.days) if own else 0.0),
+                    np.maximum(zero.astype(float), ms.out_share(own, self.days, single=_DAY) if own else 0.0),
                 ))
 
 
