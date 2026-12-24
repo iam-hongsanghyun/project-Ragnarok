@@ -1,13 +1,12 @@
 /** Ragnarok inside a frame of another app: the host names a view, the open view and the area follow. */
 import React, { act } from 'react';
 import { afterEach, beforeEach, expect, it } from '@jest/globals';
-import { SETTINGS_DEFAULTS } from 'lib/constants';
 import { click, mount, settle, stubFetch, type Mounted } from 'shared/testing/dom';
 import { AreaMenus } from './MenuBar';
 import { useViews } from './useViews';
 
 function Bar() {
-  const { tab, setTab, viewGroups } = useViews({ settings: SETTINGS_DEFAULTS });
+  const { tab, setTab, viewGroups } = useViews();
   return <AreaMenus areas={viewGroups.areas} tab={tab} onTabChange={setTab} validateResult={null} pluginCount={0} />;
 }
 

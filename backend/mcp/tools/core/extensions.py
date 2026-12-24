@@ -4,7 +4,7 @@ Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here import
 
 A plugin is a small extension (importer / panel / analytics hook). A TAB MODULE is a whole Ragnarok tab (docs/module.md),
 with the same reach a native tab has (read the model, submit solves, read analytics). Built-in modules are compiled into the
-app and toggled in Settings -> Modules; the tab-module tools manage the THIRD-PARTY ones, which live on the server under
+app and always shown; the tab-module tools manage the THIRD-PARTY ones, which live on the server under
 ``backend/data/modules/`` so they belong to the project.
 """
 from __future__ import annotations

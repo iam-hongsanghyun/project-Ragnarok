@@ -78,8 +78,6 @@ export interface BuildViewProps {
   discountRate?: number;
   /** Switch to the Composites tab (optionally opening one composite for editing). */
   onOpenComposites?: (plantId?: string) => void;
-  /** Whether the Composites module is enabled (Settings -> Modules); the pointer is hidden when it is not. */
-  hasComposites?: boolean;
   /** Push the working model to the session (the time-units preview is computed by the server from the session). */
   onSessionSync?: () => Promise<void>;
 }
@@ -377,7 +375,7 @@ export function BuildView(props: BuildViewProps) {
   // that support time-series) a panel to pick / CSV-import temporal profiles.
   const rightColumn = (
     <div className="build-top-right">
-      {step.primarySheet === 'generators' && props.hasComposites && props.onOpenComposites && (
+      {step.primarySheet === 'generators' && props.onOpenComposites && (
         <p className="build-composites-pointer" data-testid="composites-pointer">
           Composite assets (BESS, CCGT, co-firing, P2X){' '}
           <button type="button" className="cmp-link" onClick={() => props.onOpenComposites?.()}>Open Composites</button>
@@ -459,7 +457,7 @@ export function BuildView(props: BuildViewProps) {
       onStartLink={geo ? startLink : undefined}
       onPickBus={geo ? pickBus : undefined}
       onCancelLink={() => setLinkMode(null)}
-      onSelectPlant={props.hasComposites && props.onOpenComposites ? (id) => props.onOpenComposites?.(id) : undefined}
+      onSelectPlant={props.onOpenComposites ? (id) => props.onOpenComposites?.(id) : undefined}
     />
   );
 

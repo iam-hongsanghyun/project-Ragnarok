@@ -8,16 +8,14 @@ import { GridRow, Primitive, SheetName, TsSheetName } from 'lib/types';
 import { canonicalizeTemporalRows } from 'lib/workbook/workbook';
 import { useDialog } from 'shared/components/Dialog';
 import { useToast } from 'shared/components/Toast';
-import type { Views } from 'shell/useViews';
 import { applyOps } from './sheetOps';
 
 /** Edits of rows, columns and series sheets from the grids, each sent to the session. */
 export function useSheetEdits({
-  workingModel, composites, views, settings, setStatus,
+  workingModel, composites, settings, setStatus,
 }: {
   workingModel: WorkingModel;
   composites: Composites;
-  views: Views;
   settings: AppSettings;
   setStatus: (status: string) => void;
 }) {
@@ -25,7 +23,6 @@ export function useSheetEdits({
   const { confirm: confirmDialog } = useDialog();
   const { setModel, modelRef, pushHistory, requestStaticResync, pushStaticOps, setSessionSeriesCounts, refreshSeriesCounts } = workingModel;
   const { setCompositePopup, handleApplyPlantChange } = composites;
-  const { enabledModules } = views;
 
   // A row a composite owns (its `plant` column) is re-derived whenever the composite is edited, so a direct edit would be lost:
   // ask first. Edit composite opens the Composites tab at that instance; Detach turns its rows into plain components.
@@ -36,7 +33,7 @@ export function useSheetEdits({
     if (!owner) return false;
     void (async () => {
       const what = `Row "${String(row?.name ?? '')}" belongs to composite ${owner}, which is one asset: its rows are re-derived whenever the composite is edited, so a direct edit would be overwritten.`;
-      if (enabledModules.has('Composites') && await confirmDialog(`${what} Open the composite to edit it instead?`, { confirmText: 'Edit composite' })) {
+      if (await confirmDialog(`${what} Open the composite to edit it instead?`, { confirmText: 'Edit composite' })) {
         setCompositePopup(owner);
         return;
       }

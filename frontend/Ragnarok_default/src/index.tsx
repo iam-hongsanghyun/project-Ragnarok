@@ -34,8 +34,7 @@ import { restoreAtBoot } from 'features/core/settings/logic/appState';
  * restart / deploy must re-sync them — a value cached in one browser must
  * never pin a stale default (e.g. an old solver method) over a changed one.
  * That keeps the tool web-based rather than hostage to one browser's history.
- * `ragnarok_enabled_modules` and installed plugins are user-owned, not
- * settings, and survive.
+ * Installed plugins are user-owned, not settings, and survive.
  */
 const BUILD_ID = process.env.REACT_APP_BUILD_ID || 'untagged';
 const BUILD_ID_KEY = 'ragnarok:build-id';

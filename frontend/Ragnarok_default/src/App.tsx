@@ -75,8 +75,8 @@ function AppInner() {
   const [settings, updateSettings] = useSettings();
   const [status, setStatus] = useState('Ready. Open a workbook or import a project.');
   const [runDialogOpen, setRunDialogOpen] = useState(false);
-  const views = useViews({ settings });
-  const { tab, setTab, enabledModules, externalModules, activeExternalModule, handleSettingsNavigate } = views;
+  const views = useViews();
+  const { tab, setTab, externalModules, activeExternalModule, handleSettingsNavigate } = views;
   const training = useTraining({ setTab, setRunDialogOpen });
   const {
     guide, setGuide, startGuide, completeGuide, trainingActiveId, setTrainingActiveId, trainingProgress, setTrainingProgress, trainingSection,
@@ -123,7 +123,7 @@ function AppInner() {
   const { compositeFocus, setCompositeFocus, compositePopup, setCompositePopup, handleApplyConversion, handleApplyPlantChange } = composites;
   const {
     updateRowValue, bulkPaste, editRows, addRow, deleteRow, reorderRow, addColumn, deleteColumn, renameColumn, clearSheet, handleImportTsSheet,
-  } = useSheetEdits({ settings, workingModel, composites, views, setStatus });
+  } = useSheetEdits({ settings, workingModel, composites, setStatus });
   const storedRuns = useStoredRuns({ tab, shownRun, setStatus });
   const { backendRuns } = storedRuns;
   const openRun = useOpenRun({ settings, updateSettings, workingModel, runControls, scenarios, shownRun, modelLoad, storedRuns, setStatus, setTab });
@@ -206,7 +206,7 @@ function AppInner() {
         <div className="workspace-main">
 
           {/* ── Settings tab ── */}
-          {(tab === 'Settings' || tab === 'Market' || (tab === 'PostAnalysis' && enabledModules.has('PostAnalysis'))) && (
+          {(tab === 'Settings' || tab === 'Market' || tab === 'PostAnalysis') && (
             <SettingsView
               key={tab === 'Market' ? 'market' : tab === 'PostAnalysis' ? 'analysis' : 'settings'}
               variant={tab === 'Market' ? 'market' : tab === 'PostAnalysis' ? 'analysis' : 'settings'}
@@ -341,8 +341,6 @@ function AppInner() {
               onSolveAcceptanceChange={(v) => updateSettings({ solveAcceptance: v })}
               onObjectiveAutoScaleChange={(v) => updateSettings({ objectiveAutoScale: v })}
               onQueuePollSecondsChange={(v) => updateSettings({ queuePollSeconds: v })}
-              enabledModules={settings.enabledModules}
-              onEnabledModulesChange={(csv) => updateSettings({ enabledModules: csv })}
               externalModules={externalModules}
               onCarrierColorChange={(rowIndex, color) => updateRowValue('carriers', rowIndex, 'color', color)}
               onCarrierReorder={(fromIndex, toIndex) => reorderRow('carriers', fromIndex, toIndex)}
@@ -372,7 +370,6 @@ function AppInner() {
               onSessionSync={handleSessionSync}
               onApplyConversion={handleApplyConversion}
               onOpenComposites={(plantId) => { setCompositeFocus(plantId ?? null); setTab('Composites'); }}
-              hasComposites={enabledModules.has('Composites')}
               discountRate={settings.discountRate}
               requestedStep={guide?.stops[guide.index]?.buildStep ?? null}
               snapshotWeight={snapshotWeight}
@@ -388,8 +385,8 @@ function AppInner() {
               bounds={bounds}
               busIndex={busIndex}
               onApplyPlantChange={handleApplyPlantChange}
-              onEditComposite={enabledModules.has('Composites') ? setCompositePopup : undefined}
-              onOpenComposite={enabledModules.has('Composites') ? (plantId) => { setCompositeFocus(plantId ?? null); setTab('Composites'); } : undefined}
+              onEditComposite={setCompositePopup}
+              onOpenComposite={(plantId) => { setCompositeFocus(plantId ?? null); setTab('Composites'); }}
               onUpdateRow={updateRowValue}
               onAddRow={addRow}
               onDeleteRow={deleteRow}
@@ -433,7 +430,7 @@ function AppInner() {
             />
           )}
 
-          {tab === 'Data' && enabledModules.has('Data') && (
+          {tab === 'Data' && (
             <DataView
               onApplyFragment={handleApplyImportedFragment}
               model={model}
@@ -443,7 +440,7 @@ function AppInner() {
             />
           )}
 
-          {tab === 'Forge' && enabledModules.has('Forge') && (
+          {tab === 'Forge' && (
             <ForgeView
               model={model}
               onApplySheets={(partial) => {
@@ -508,14 +505,14 @@ function AppInner() {
             />
           )}
 
-          {tab === 'PhysicalRisk' && enabledModules.has('PhysicalRisk') && (
+          {tab === 'PhysicalRisk' && (
             <PhysicalRiskView
               subTab={physicalRiskSubTab}
               onSubTabChange={setPhysicalRiskSubTab}
             />
           )}
 
-          {tab === 'Siting' && enabledModules.has('Siting') && (
+          {tab === 'Siting' && (
             <SitingView
               model={model}
               bounds={bounds}
@@ -529,7 +526,7 @@ function AppInner() {
             />
           )}
 
-          {compositePopup && enabledModules.has('Composites') && (
+          {compositePopup && (
             <CompositeEditModal
               model={model}
               plantId={compositePopup}
@@ -540,7 +537,7 @@ function AppInner() {
             />
           )}
 
-          {tab === 'Composites' && enabledModules.has('Composites') && (
+          {tab === 'Composites' && (
             <CompositesView
               model={model}
               discountRate={settings.discountRate}
@@ -551,9 +548,9 @@ function AppInner() {
             />
           )}
 
-          {tab === 'ControlPanel' && enabledModules.has('ControlPanel') && <ControlPanelView />}
+          {tab === 'ControlPanel' && <ControlPanelView />}
 
-          {tab === 'Chain' && enabledModules.has('Chain') && (
+          {tab === 'Chain' && (
             <ChainView
               model={model}
               hasModel={Object.values(model).some((rows) => Array.isArray(rows) && rows.length > 0)}
@@ -565,7 +562,7 @@ function AppInner() {
             />
           )}
 
-          {tab === 'MarketSim' && enabledModules.has('MarketSim') && <MarketSimView model={model} onEdit={editRows} pollSeconds={settings.queuePollSeconds} />}
+          {tab === 'MarketSim' && <MarketSimView model={model} onEdit={editRows} pollSeconds={settings.queuePollSeconds} />}
 
           {tab === 'History' && (
             <HistoryTab
@@ -595,9 +592,9 @@ function AppInner() {
             <ExternalModuleHost key={activeExternalModule.manifest.id} module={activeExternalModule} />
           )}
 
-          {tab === 'Reporting' && enabledModules.has('Reporting') && <ReportingView />}
+          {tab === 'Reporting' && <ReportingView />}
 
-          {tab === 'Training' && enabledModules.has('Training') && (
+          {tab === 'Training' && (
             <TrainingView
               onNavigate={setTab}
               onStartGuide={startGuide}

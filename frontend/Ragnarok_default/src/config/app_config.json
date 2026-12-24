@@ -49,9 +49,7 @@
       "loadSheddingCost": 2000,
       "discountRate": 0.05,
       "queuePollSeconds": 30,
-      "solveAcceptance": "lenient",
-      "enabledModules": "Data,Forge,PhysicalRisk,Siting,Composites,ControlPanel,Chain,PostAnalysis,Reporting,Training",
-      "seenModules": "Data,Forge,PhysicalRisk,Siting,Composites,ControlPanel,Chain,PostAnalysis,Reporting,Training"
+      "solveAcceptance": "lenient"
     },
     "ranges": {
       "carbonPrice": {
@@ -118,8 +116,5 @@
         "label": "Strict"
       }
     ]
-  },
-  "modules": {
-    "storageKey": "ragnarok_enabled_modules"
   }
 }

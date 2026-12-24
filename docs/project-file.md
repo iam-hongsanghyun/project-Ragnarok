@@ -20,7 +20,7 @@ behave at run time is in [backend.md](./backend.md) §11–12.
 |---|---|
 | Every PyPSA component and time series | API keys (`ragnarok:secret:*`): never leave the browser |
 | Ragnarok and module input sheets (`RAGNAROK_*`) | Caches and build markers (`ragnarok:config:*`, `ragnarok:build-id`) |
-| **Every app setting** (`_app_state`, §5): Settings incl. enabled modules, each module's options, installed frontend plugins and plugin settings, the live run controls, view state | Which plugin code this browser may run (`ragnarok:fe-plugins:trusted`): a consent, which a project must not give itself |
+| **Every app setting** (`_app_state`, §5): Settings, each module's options, installed frontend plugins and plugin settings, the live run controls, view state | Which plugin code this browser may run (`ragnarok:fe-plugins:trusted`): a consent, which a project must not give itself |
 | | Training and tour progress (`ragnarok:training:*`, `ragnarok:tour:*`): per learner, or opening a tutorial's project would roll it back |
 | | Solved results: the run `.db` (§6) |
 | | The edit history: `backend/data/journal/<session>/journal.jsonl` |
@@ -141,7 +141,7 @@ cannot reach one, lasts until the page is closed; the message says that too.
 
 | Key | Holds |
 |---|---|
-| `project_ragnarok_settings` | Settings: solver, currency, discount rate, load shedding, `enabledModules`, … |
+| `project_ragnarok_settings` | Settings: solver, currency, discount rate, load shedding, … |
 | `ragnarok:session:controls` | Live run controls: window, carbon price and schedule, constraints, pathway, rolling, sampling, and the full live scenario |
 | `ragnarok:fe-plugins:installed` | Installed frontend plugins, manifest and code. A project saved before this key existed keeps the browser's plugins and takes them with the next change |
 | `ragnarok:fe-plugins:configs`, `ui:be-plugin-cfg:<plugin>`, `ui:be-plugin-runs:<plugin>` | Plugin settings |
@@ -277,7 +277,7 @@ value leaves a setting as it is; `reset` lists settings to put back to their def
 | `queuePollSeconds` | s | Queue screen refresh |
 | `solverType`, `solverThreads`, `solveAcceptance`, `objectiveAutoScale` | auto/simplex/ipm/pdlp/hipo, threads, lenient/strict, true/false | Solver |
 | `limitSitingCandidates`, `limitEssSteps`, `limitBidSteps`, `limitFinanceYears`, `limitCompareRuns`, `limitDemandYears`, `limitDatasetSites`, `limitMatrixSites`, `limitStructureSites`, `limitLagHours`, `limitMatrixBranches`, `limitMgaCarriers`, `limitResultRows`, `limitStatisticsTimes`, `limitChartSeries`, `limitUploadMb`, `limitRunFileMb`, `limitJournalEntries`, `limitJournalMb`, `limitUndoSteps` | whole number | Settings → Limits; blank = no limit, 0 clears one |
-| `currencyCode`, `currencySymbol`, `enabledModules`, `dateFormat` | text | Currency, module tabs shown, how dates are read |
+| `currencyCode`, `currencySymbol`, `dateFormat` | text | Currency, how dates are read |
 
 The time resolution is the model's: the `snapshots` sheet's `objective` / `generators` / `stores` columns give the
 hours each snapshot stands for (6 for 6-hourly); rolling hours are converted with it.

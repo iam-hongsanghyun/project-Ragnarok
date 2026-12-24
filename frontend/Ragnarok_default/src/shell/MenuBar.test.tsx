@@ -6,7 +6,7 @@ import { click, mount, settle, type Mounted } from 'shared/testing/dom';
 import { AreaMenus, FileMenu, SingleViews, type ValidationResult } from './MenuBar';
 import { findTarget, usePointAtView } from './pointedView';
 import { groupViews } from './tabs/areas';
-import { parseEnabledModules } from './tabs/registry';
+import type { ExternalTabModule } from './tabs/external/types';
 import { viewsOnOffer } from './tabs/viewsOnOffer';
 
 let contentDraws = 0;
@@ -16,10 +16,11 @@ function Content({ tab, setTab }: { tab: WorkspaceTab; setTab: (t: WorkspaceTab)
 }
 function Pointer({ at }: { at: string }) { usePointAtView(`[data-tour="${at}"]`); return null; }
 
-interface Props { csv?: string; start?: WorkspaceTab; validation?: ValidationResult | null; point?: string }
-function Harness({ csv, start = 'Welcome', validation = null, point }: Props) {
+const NONE: ExternalTabModule[] = [];
+interface Props { external?: ExternalTabModule[]; start?: WorkspaceTab; validation?: ValidationResult | null; point?: string }
+function Harness({ external = NONE, start = 'Welcome', validation = null, point }: Props) {
   const [tab, setTab] = useState<WorkspaceTab>(start);
-  const { areas, single } = useMemo(() => groupViews(viewsOnOffer(parseEnabledModules(csv), [])), [csv]);
+  const { areas, single } = useMemo(() => groupViews(viewsOnOffer(external)), [external]);
   const shared = { tab, onTabChange: setTab, validateResult: validation, pluginCount: 2 };
   return (
     <>
@@ -206,12 +207,11 @@ describe('what the bar says', () => {
     expect(q('[role="menubar"] [aria-current]')).toBeNull();
   });
 
-  it('hides an empty area and opens a single view without a menu', async () => {
-    await show({ csv: 'Forge' });
-    expect(area('risk')).toBeNull();
-    expect(area('setup')?.hasAttribute('aria-haspopup')).toBe(false);
-    await click(area('setup'));
-    expect(tab()).toBe('Market');
+  it('opens the only view of an area without a menu', async () => {
+    await show({ external: [{ manifest: { id: 'mine', label: 'Mine' }, files: {}, enabled: true, installedAt: '' }] });
+    expect(area('more')?.hasAttribute('aria-haspopup')).toBe(false);
+    await click(area('more'));
+    expect(tab()).toBe('mine');
     expect(openMenu()).toBeNull();
   });
 

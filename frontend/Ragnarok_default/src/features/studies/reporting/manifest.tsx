@@ -7,10 +7,6 @@ export const reportingModule: TabModuleDefinition = {
   id: 'Reporting',
   label: 'Reporting',
   hint: 'Perspective-based reports from stored runs',
-  description:
-    'Printable report documents assembled from stored solve runs, framed for '
-    + 'an audience: policy maker, investor, PPA buyer, lender, procurement. '
-    + 'Every figure reads from the stored run — deterministic, no AI.',
   // A report page: sheet with a headline and text lines.
   icon: lineIcon(<>
     <path d="M5.5 3h6.5l2.5 2.5V17h-9z" />
