@@ -41,7 +41,7 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.selectors.generators import group_members, model_frames
-from backend.policy.limits.period_budgets import is_lt
+from backend.policy.limits.period_budgets import refused_modes
 from backend.structure.stages.chain import periods
 from backend.app.utils.snapshot_tables import parse_snapshot_labels, read_snapshot_table
 
@@ -72,20 +72,6 @@ def has_caps(model: dict[str, Any] | None, sheets: tuple[str, ...] = SHEETS) -> 
     """True when a limit sheet holds at least one non-blank value."""
     return any(not _blank(v) for sh in sheets for r in ((model or {}).get(sh) or []) if isinstance(r, dict)
                for k, v in r.items() if k != _INDEX)
-
-
-def refused_modes(ctx: mh.RunContext) -> list[str]:
-    """The active run modes this cap cannot be honoured in."""
-    modes = []
-    if not is_lt(ctx) and ctx.pathway is not None and bool(getattr(ctx.pathway, "enabled", False)):
-        modes.append("multi-investment-period pathway")
-    if ctx.stochastic is not None and bool(getattr(ctx.stochastic, "enabled", False)):
-        modes.append("stochastic")
-    if ctx.pf_enabled:
-        modes.append("power-flow")
-    if ctx.contingency_enabled:
-        modes.append("contingency")
-    return modes
 
 
 def guard(ctx: mh.RunContext) -> None:

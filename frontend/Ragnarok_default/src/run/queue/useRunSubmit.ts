@@ -67,7 +67,7 @@ export function useRunSubmit({
       .filter((s): s is ScenarioPreset => !!s);
     if (presets.length === 0) return;
     // A scenario run takes its constraints from each SAVED preset, never from
-    // the live table — so edits made in Market & Policy that were not saved back
+    // the live table — so edits made in Policy → Constraints that were not saved back
     // into the active scenario would be dropped without a trace (the run's
     // narrative would simply not mention them). Refuse rather than solve a
     // scenario the user did not configure. The DSL box IS read live below, which
@@ -82,7 +82,7 @@ export function useRunSubmit({
       showToast(
         `Run blocked — the constraints table has edits that are not saved into scenario “${activeScenario!.label}”, `
         + 'and a scenario run uses each scenario\'s SAVED constraints. Click “Update scenario from current” in '
-        + 'Settings → Scenarios to save them, or use the top-bar Run button to run the live settings.',
+        + 'Run → Scenarios → Scenarios to save them, or use the top-bar Run button to run the live settings.',
         'error',
       );
       return;
@@ -153,7 +153,7 @@ export function useRunSubmit({
       void refreshQueue();
       // The queue concurrency is a GLOBAL setting; make its new value explicit so
       // a later single Run isn't surprised to inherit parallel execution.
-      setStatus(`Queued ${queued}/${presets.length} scenarios. Queue now runs ${mode === 'sequential' ? 'one at a time (in order)' : `up to ${concurrency} at once`} — change it any time in the Queue tab. Results land in History → Analytics → Comparison.`);
+      setStatus(`Queued ${queued}/${presets.length} scenarios. Queue now runs ${mode === 'sequential' ? 'one at a time (in order)' : `up to ${concurrency} at once`} — change it any time in Run → Queue. Results land in History → Analytics → Comparison.`);
       showToast(`Queued ${queued} scenario${queued === 1 ? '' : 's'}`, queued === presets.length ? 'success' : 'error');
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Batch run failed.', 'error');
@@ -207,7 +207,7 @@ export function useRunSubmit({
         + (known.length > 0
           ? `This model's generator carriers are: ${known.join(', ')}. `
           : 'This model has no generator carriers. ')
-        + 'Fix or disable them in Market & Policy → Standard Constraints.',
+        + 'Fix or disable them in Policy → Constraints → Standard Constraints.',
         'error',
       );
       return;
@@ -283,7 +283,7 @@ export function useRunSubmit({
     // queue poller notifies on completion and the finished run appears in
     // History — the UI never blocks on a live solve here. ``staged`` parks the
     // job ("Queue next Run") so it won't auto-run until the user activates it
-    // from the Queue tab; the default ("Run") runs now if idle, else next.
+    // from Run → Queue; the default ("Run") runs now if idle, else next.
     setStatus(staged ? `Staging run — ${snapshotCount} snapshots…` : `Queuing run — ${snapshotCount} snapshots…`);
     try {
       const resp = await fetch(`${API_BASE}/api/queue${staged ? '?staged=true' : ''}`, {
@@ -297,7 +297,7 @@ export function useRunSubmit({
       }
       const { position } = (await resp.json()) as { id: string; position: number };
       if (staged) {
-        setStatus('Run staged. Activate it from the Queue tab when you want it to run.');
+        setStatus('Run staged. Activate it from Run → Queue when you want it to run.');
         showToast('Run staged for later', 'info');
       } else {
         const posMsg = position > 1 ? ` — position ${position} in queue` : '';

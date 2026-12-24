@@ -2,9 +2,7 @@
  * Shared 20×20 line-icon frame for the glyphs of the views.
  *
  * stroke = currentColor so the icon inherits the button's active/hover colour.
- * Used by the core entries in `app/shell/tabs/coreViews.tsx` and by every tab-module
- * manifest in its feature folder — one frame, so core and module icons render
- * identically on the bar.
+ * Used by the `menu.tsx` of every function folder: one frame, so all icons look alike in the menus.
  */
 import React from 'react';
 

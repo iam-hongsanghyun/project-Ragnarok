@@ -15,8 +15,9 @@ You receive a concrete implementation brief from the leader. Your job is to writ
 **Repository split:** the backend host (`backend/app/`) is engine-agnostic; the PyPSA engine lives in `backend/run/engine/`. The frontend is its own npm package at `frontend/Ragnarok_default/` — **all `src/...` paths below are relative to that package**, and `npx tsc --noEmit` / `npm` commands run from inside it.
 
 **Key file locations:**
-- Backend network build: `backend/pypsa/network/*.py`
-- Backend results: `backend/pypsa/results/*.py`
+- Backend network build: `backend/run/engine/network/*.py`
+- Backend results: `backend/run/engine/results/*.py`
+- Where every file goes: `docs/module-map.md`; one function has the same `<part>/<function>` folder in `backend/`, `backend/mcp/tools/`, `backend/tests/` and `src/`
 - Backend constraints: `backend/policy/constraints/custom_constraints.py`
 - Frontend types: `src/app/types/index.ts`
 - Frontend run dialog: `src/run/queue/RunDialog.tsx`

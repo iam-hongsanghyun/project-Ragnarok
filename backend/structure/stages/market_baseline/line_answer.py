@@ -29,7 +29,7 @@ from backend.app.exchange import ExchangeError, Row, Tables, is_blank
 from backend.app.exchange.lookups import market_value
 from backend.app.exchange.market_names import choices
 from backend.market.companies.project_finance import grid as finance
-from backend.app.market.project_finance.assets import is_expansion, line_of
+from backend.app.expansion.lines import line_added, line_of
 from backend.market.companies.project_finance.debt import debt_limit, total
 from backend.market.companies.project_finance.inputs import LINES, Cells, rows_of
 from .costs import lines
@@ -73,8 +73,7 @@ def _open_lines(tables: Tables, year: int, decided: set[str]) -> dict[str, _Line
         plan.setdefault(c.text("line"), []).append(c)
     for name, spec in lines(tables).items():
         sheet, stated = line_of(tables, name, f"{LINES}, row {spec.number}")
-        now = next((float(a["mw"]) for a in assets if str(a["asset"]) == name and a["component"] == sheet), stated)
-        added = now - stated + sum(float(a["mw"]) for a in assets if is_expansion(a) and str(a["project"]) == name)
+        added = line_added(name, sheet, stated, assets)
         x = _Line(spec, spec.text("actor"), spec.whole("lead_years", 1), added)
         covered = added
         for c in sorted((c for c in plan.pop(name, []) if c.whole("year") <= year + x.lead), key=lambda c: c.whole("year")):

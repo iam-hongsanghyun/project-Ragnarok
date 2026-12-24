@@ -15,7 +15,7 @@ import type { PluginOptionsResolver } from 'plugins/logic/options';
  * `null` when not inside a backend-plugin panel (frontend plugins keep their own
  * `source: 'server'` path), so the renderer falls back to static options.
  *
- * Lives in shared/ (not lib/) because lib/ is the pure-logic, no-React layer —
+ * Is not in logic/, because logic/ is the pure, no-React layer —
  * the `PluginOptionsResolver` type itself stays in `plugins/logic/options`.
  */
 export const PluginOptionsContext = createContext<PluginOptionsResolver | null>(null);

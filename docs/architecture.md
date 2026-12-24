@@ -36,7 +36,7 @@ detail, see the plugin guide.
    - 7.14 [Security-constrained (SCLOPF)](#714-security-constrained-sclopf)
 8. [Constraints](#8-constraints)
 9. [Plugin runtime](#9-plugin-runtime)
-10. [Tab modules — core vs module](#10-tab-modules--core-vs-module)
+10. [The menu bar and external modules](#10-the-menu-bar-and-external-modules)
 11. [UI design philosophy](#11-ui-design-philosophy)
 12. [Current scope and limitations](#12-current-scope-and-limitations)
 13. [Server-side deployment & frontend/backend separation](#13-server-side-deployment--frontendbackend-separation)
@@ -77,45 +77,50 @@ exhaustive.
 ```
 pypsa_gui/
 ├── backend/
-│   ├── app/                         engine-agnostic FastAPI host (no PyPSA imports)
+│   ├── app/                         what no part owns; engine-agnostic FastAPI host
 │   │   ├── main.py                  FastAPI app: middleware, start-up, list of routes, web client
-│   │   ├── */*/routes.py            the API routes of each feature
-│   │   ├── core/                    what every feature needs
-│   │   │   ├── session/             working model: stores, series windows, RunPayload (payloads.py)
-│   │   │   ├── settings/            saved settings, limits, config files, data folder, secrets
-│   │   │   ├── hook_registry/       how a feature plugs into a run (module_hooks.py)
-│   │   │   ├── engines/             pluggable-backend seam: base.py (Backend protocol), registry.py
-│   │   │   └── journal/ events/ server/ extensions/
-│   │   ├── model/                   build and edit the model (forge, plants, p2x, importers, …)
-│   │   ├── modules/                 change what the solve does (carbon pricing, reserves, constraints, …)
-│   │   ├── run/                     send, follow and keep runs (scenarios, options, progress, chain, store)
-│   │   ├── results/                 a stored run read back (KPIs, assets, statistics, comparison, …)
-│   │   ├── studies/                 analyses on a solved run (adequacy, market studies, company, …)
-│   │   └── risk/                    physical risk, siting (with screening)
-│   ├── pypsa/                       PyPSA reference engine (the only backend today)
-│   │   ├── adapter.py               PypsaBackend — implements the Backend protocol
-│   │   ├── network/                 build_network() — assembles pypsa.Network from the model
-│   │   │   ├── __init__.py          public entry: build_network(), validate_model()
-│   │   │   ├── components.py        generic schema-driven component import loop
-│   │   │   ├── network_sheet.py     `network` sheet runtime-import allow-list
-│   │   │   ├── snapshots.py         snapshot index (flat / pathway MultiIndex)
-│   │   │   ├── load_shedding.py     optional load-shedding backstop generator
-│   │   │   └── validators.py        structural pre-solve validation checks
-│   │   ├── results/                 extract results from the solved network
-│   │   │   ├── __init__.py          public entry: run_pypsa() → RunResults dict
-│   │   │   ├── full_outputs.py      schema-driven solved-output cache
-│   │   │   ├── dispatch.py          carrier- and generator-level dispatch series
-│   │   │   ├── expansion.py         capacity expansion delta (p_nom_opt − p_nom)
-│   │   │   ├── market.py            merit order, CO2 shadow price, applied constraints
-│   │   │   └── summaries.py         per-scenario / KPI summaries
-│   │   ├── pathway.py               multi-period pathway planning helpers
-│   │   ├── rolling.py               rolling-horizon helpers
-│   │   ├── pypsa_schema.py          PyPSA-facing schema helpers (input/output attributes)
-│   │   ├── constants.py             carrier → colour map shared by builder + extractors
-│   │   └── utils/
-│   │       ├── coerce.py            number(), text(), bool_value() — safe type coercion
-│   │       ├── workbook.py          workbook_rows(), apply_scaled_static_attributes()
-│   │       └── series.py            weighted_sum() and pandas series helpers
+│   │   ├── session/                 working model: stores, series windows, RunPayload (payloads.py)
+│   │   ├── project_settings/        saved settings, limits, config files, data folder
+│   │   ├── hook_registry/           how a part plugs into a run (module_hooks.py)
+│   │   ├── exchange/ composites/ retirement/ outages/ expansion/ finance/ discounting/   calculations several parts use
+│   │   ├── utils/                   coerce.py, workbook.py, series.py: small readers of a network and of sheets
+│   │   └── journal/ events/ server/ selectors/ units/ upstream/
+│   ├── */*/routes.py                the API routes of each function
+│   ├── model/                       editor, build, time, files, check
+│   ├── network/                     reduction, line_rating, security, expansion
+│   ├── generation/ renewables/ demand/    plants, siting, flexible demand, EVs, power-to-X, …
+│   ├── market/                      fuel, rules, companies, reserves, capacity, contracts
+│   ├── policy/                      carbon, limits, support, constraints
+│   ├── structure/                   horizon, stages (the chain and the market simulation), day_ahead
+│   ├── run/                         scenarios, queue
+│   │   └── engine/                  PyPSA reference engine (the only backend today)
+│   │       ├── adapter.py           PypsaBackend — implements the Backend protocol
+│   │       ├── engines/             pluggable-backend seam: base.py (Backend protocol), registry.py
+│   │       ├── network/             build_network() — assembles pypsa.Network from the model
+│   │       │   ├── __init__.py      public entry: build_network(), validate_model()
+│   │       │   ├── components.py    generic schema-driven component import loop
+│   │       │   ├── network_sheet.py `network` sheet runtime-import allow-list
+│   │       │   ├── snapshots.py     snapshot index (flat / pathway MultiIndex)
+│   │       │   ├── load_shedding.py optional load-shedding backstop generator
+│   │       │   └── validators.py    structural pre-solve validation checks
+│   │       ├── results/             extract results from the solved network
+│   │       │   ├── __init__.py      public entry: run_pypsa() → RunResults dict
+│   │       │   ├── full_outputs.py  schema-driven solved-output cache
+│   │       │   ├── dispatch.py      carrier- and generator-level dispatch series
+│   │       │   ├── expansion.py     capacity expansion delta (p_nom_opt − p_nom)
+│   │       │   ├── market.py        merit order, CO2 shadow price, applied constraints
+│   │       │   └── summaries.py     per-scenario / KPI summaries
+│   │       ├── emission_charges/    emissions of a run and their price
+│   │       ├── pathway.py           multi-period pathway planning helpers
+│   │       ├── rolling.py           rolling-horizon helpers
+│   │       ├── pypsa_schema.py      PyPSA-facing schema helpers (input/output attributes)
+│   │       └── constants.py         carrier → colour map shared by builder + extractors
+│   ├── results/                     a stored run read back: history, analytics, reporting
+│   ├── analysis/                    reliability, prices, company, bidding, contracts, climate_risk
+│   ├── tools/                       data (importers), forge, master
+│   ├── settings/ plugins/           addresses of the app settings and stored keys; plugins and tab modules
+│   ├── mcp/                         the light MCP program
+│   ├── pypsa/                       forwards the old address of the engine, for plugins
 │   ├── config/                      JSON config consumed by backend/app/project_settings/config.py
 │   └── tests/                       pytest suite
 │
@@ -128,15 +133,12 @@ pypsa_gui/
             ├── App.tsx              Root component: calls the hooks of the features, wires them to the views
             ├── index.tsx            ReactDOM entry point
             ├── index.css            All CSS (scoped by component prefix)
-            ├── config/              frontend-only JSON (app_config.json, currencies.json)
-            ├── lib/                 pure code used by many features: schema adapters and constants,
-            │                          workbook I/O, utils, types (app/types/index.ts)
-            ├── shell/               top bar, panels, welcome screen, tab registry
-            ├── features/            <group>/<feature>/: screens, hooks, API client and logic of one feature
-            └── shared/              components, hooks, and echarts helpers
+            ├── app/                 what many functions use: shell/ (top bar, panels, tab registry), components/, hooks/,
+            │                          charts/, map/, constants/, config/, workbook/, utils/, types/
+            └── <part>/<function>/   screens, hooks, API client and logic of one function; the parts of the backend, and training/
 ```
 
-One feature is one folder, `backend/app/<group>/<feature>/`. The full list is in
+One function is one folder, `<part>/<function>/`, with the same name in `backend/`, `src/`, `backend/mcp/tools/` and `backend/tests/`. The full list is in
 [`module-map.md`](module-map.md), with the steps for a new feature; `backend/tests/app/test_module_map.py`
 fails when a file stands outside it.
 
@@ -484,7 +486,7 @@ internal sub-modules are not imported directly from outside `network/`.
    `network.<list_name>_t.<attr>`.
 6. **Snapshot window.** `snapshotStart` / `snapshotCount` slice `network.snapshots` and the workbook's
    weightings are kept. There is **no stride**: `snapshotWeight` above 1 is refused (resolution is the visible
-   Forge → Temporal transform). The test-run sampling module (`backend/run/engine/sampling.py`) writes sampled snapshots
+   Model → Time → Temporal clustering transform). The test-run sampling module (`backend/run/engine/sampling.py`) writes sampled snapshots
    and weightings when `samplingConfig` is on. For pathway mode the full snapshot set is kept.
 7. **Period-factor scaling.** Annual energy caps (`*_sum_min`, `*_sum_max`) are scaled
    by `min(modelled_hours / 8760, 1.0)` so they are proportional to the modelled
@@ -492,10 +494,11 @@ internal sub-modules are not imported directly from outside `network/`.
 8. **Carbon price.** `apply_carbon_price` adds `price × emission_factor` to each
    emitting generator's marginal cost in both static and `_t` frames. A varying
    schedule is always written to `_t`.
-9. **Cost basis: nothing is converted.** `capital_cost` (PyPSA's periodised cost per modelled horizon),
-   `overnight_cost` (annuitised by PyPSA: `overnight × annuity(discount_rate, lifetime) × n.nyears`) and
-   `fom_cost` (per horizon, unscaled) reach PyPSA exactly as the workbook holds them
-   (`pypsa.costs.periodized_cost`). The builder only checks that an `overnight_cost` row carries its own
+9. **Cost basis: one column is converted.** `capital_cost` (PyPSA's periodised cost per modelled horizon),
+   `overnight_cost` (annuitised by PyPSA: `overnight × annuity(discount_rate, lifetime) × n.nyears`) reach PyPSA
+   exactly as the workbook holds them (`pypsa.costs.periodized_cost`). `fom_cost` is per year in the workbook and
+   per horizon in PyPSA, so `build_network` multiplies it by `n.nyears` (`backend/app/retirement/fixed_cost.py`);
+   a run whose investment periods have different lengths is refused, as PyPSA does for `overnight_cost`. The builder only checks that an `overnight_cost` row carries its own
    `discount_rate` and refuses the run otherwise (Forge → Fill discount rate writes it). See
    [The core is a PyPSA shell](#the-core-is-a-pypsa-shell).
 10. **Time units.** `RAGNAROK_TimeUnits` (and the `rampConfig` default rate) become PyPSA's per-snapshot ramps and
@@ -728,7 +731,7 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
 |---|---|---|
 | `capital_cost` | periodised cost per unit **for the modelled horizon** | passes it through as is: no annuity, no scaling |
 | `overnight_cost` | upfront price; PyPSA computes `overnight × annuity(discount_rate, lifetime) × n.nyears` | passes it through; refuses a row with no `discount_rate` |
-| `fom_cost` | fixed O&M **per horizon**, added unscaled | passes it through |
+| `fom_cost` | fixed O&M **per horizon**, added unscaled | holds it **per year** and multiplies by `n.nyears` |
 
 * `build_network` is the *run* builder (window, load shedding, time-units conversion ...; it records the carbon price for the carbon-pricing module and runs the annual-budgets module, neither converts a PyPSA attribute);
   `build_components` is the pure 1:1 hand-over used by every build that is serialised back to a workbook
@@ -737,8 +740,8 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
   `c.capital_cost` / `c.periodized_cost` / `c.annuity`. The one arithmetic left is `/ n.nyears` where a per-year
   figure is shown, and the field says so (`capex_annual`).
 * A module that needs a conversion does it on its own input and writes the result visibly: the plant and
-  P2X templates write `overnight_cost`, `lifetime`, `discount_rate` and `fom_cost` (= yearly O&M × the
-  workbook's horizon in years, shown in the preview), and leave `capital_cost` blank. Their annuity is
+  P2X templates write `overnight_cost`, `lifetime`, `discount_rate` and `fom_cost` (yearly
+  O&M), and leave `capital_cost` blank. Their annuity is
   `capital_recovery_factor` of `backend/app/discounting`, equal to `pypsa.costs.annuity`.
 * The discount rate is a column. Settings → Discount rate is a Forge action ("Fill discount_rate") that writes
   it into the rows; nothing is filled in at run time.
@@ -746,7 +749,7 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
   * `backend/run/engine/emission_charges/`: `price × co2 / η × p` as a declared objective term (`extra_functionality`, run option
     `options.carbonPricing.enabled`); fuel cost is `n.statistics.opex`, carbon cost is the term at the solution.
   * `backend/policy/limits/annual_budgets/`: yearly `e_sum` / GlobalConstraint budgets (`RAGNAROK_AnnualBudgets`) written as `annual × Σw / 8760`
-    into the PyPSA column, visibly; Settings → Policy → Annual budgets.
+    into the PyPSA column, visibly; Policy → Limits → Annual budgets.
   * `backend/market/fuel/`: fuel price series (`RAGNAROK_FuelPrices`, `carriers.fuel_cost_thermal`) and VOM (`RAGNAROK_VariableOM`) written at run time as
     `generators_t.marginal_cost` / `links_t.marginal_cost` (`fuel / η + VOM`; a Link with a supplier carries `VOM × η`), run option `options.fuelCosts.enabled`;
     results `fuelCosts` (fuel / VOM / carbon split, ex-post LCOE); the importer and the merge step no longer write `marginal_cost`.
@@ -760,13 +763,13 @@ send it to PyPSA as visible inputs in the workbook. Workbook columns carry PyPSA
     identified by carrier (`app/utils/shedding.py`, legacy names still read).
 * **Everything else PyPSA lacks is a module behind the hook registry (step 7)**: `run_pypsa` is build, optimise, store. Operating reserves, custom constraints and the DSL,
   RFNBO and co-firing matching, stochastic overrides and collapse, demand response, the market studies (simulation, merchant, bidding, PPA, LMP split), the company views, the adequacy
-  Monte Carlo, emissions accounting and the infeasibility diagnosis each live in `backend/app/<group>/<module>/` and plug in through `backend/app/hook_registry/module_hooks.py`: a declared constraint
+  Monte Carlo, emissions accounting and the infeasibility diagnosis each live in `backend/<part>/<function>/` and plug in through `backend/app/hook_registry/module_hooks.py`: a declared constraint
   contribution, a build step, or a study that reads the solved network. The core imports no module by name and the host runs with zero modules. The hook kinds, the module list and
   the guards that keep the boundary are in `docs/backend.md` §5.14 (one home for the contract).
 * Workbook schema version: the model sheet `RAGNAROK_Schema` (`ragnarok_schema_version`). Schema 1 (implicit)
   held an overnight price in `capital_cost` and annuitised it at run time; it is migrated once, visibly, when
   such a workbook is loaded (`backend/run/engine/network/cost_basis.py`, `docs/backend.md` §5.11). Stored runs carry
-  `options.buildVersion` (4 now: temporal and operations modules; 3 = carbon module + annual budgets); a run before 2 is re-derived through the cost migration, in memory, and a run before 3 has its annual `e_sum` scaled as it was solved (`legacy_e_sum_scale`). Schema 3: annual `e_sum` values move into `RAGNAROK_AnnualBudgets`. Schema 4: ramps / UC times typed per snapshot by the plant templates (and per-hour ramp overrides of an enabled `rampConfig` preset) move into `RAGNAROK_TimeUnits`; a stored run before 4 is re-derived with the stride and sampled weights it was solved with (`run/engine/network/legacy_window.py`).
+  `options.buildVersion` (5 now: `fom_cost` per year; 4 = temporal and operations modules; 3 = carbon module + annual budgets); a run before 2 is re-derived through the cost migration, in memory, and a run before 3 has its annual `e_sum` scaled as it was solved (`legacy_e_sum_scale`). Schema 3: annual `e_sum` values move into `RAGNAROK_AnnualBudgets`. Schema 4: ramps / UC times typed per snapshot by the plant templates (and per-hour ramp overrides of an enabled `rampConfig` preset) move into `RAGNAROK_TimeUnits`; a stored run before 4 is re-derived with the stride and sampled weights it was solved with (`run/engine/network/legacy_window.py`). Schema 5: `fom_cost` is per year; values that a builder had written for the horizon are divided by its years once, typed values are kept and listed for review; a stored run before 5 is re-derived with `fom_cost` as it was solved.
 
 ## 8. Constraints
 
@@ -944,39 +947,13 @@ or remote deployment must gate install behind auth/sandboxing.
 
 ---
 
-## 10. Tab modules — core vs module
+## 10. The menu bar and external modules
 
-Every view of the top bar is classified as CORE or MODULE (decided 2026-08-01).
-
-**Core** is anything the modelling loop itself needs — the workbook you edit, the run
-you submit, the results you read, and the app chrome. Core tabs are always present and
-can never be switched off:
-
-| Core tab | Role |
-|---|---|
-| Welcome | shell / entry |
-| Build | model authoring (map-driven) |
-| Model | model authoring (sheet-level) |
-| Market & Policy | inputs that change the solve (constraints state is core) |
-| Settings | run configuration, scenarios, solver, preferences |
-| Analytics | the native results surface |
-| History | run lifecycle: queue → stored runs → comparison |
-| Plugins | third-party extension manager |
-
-**Modules** are built-in tools that *consume* the core through its APIs — remove one
-and the loop still works end-to-end. Each has a manifest under
-`src/features/<group>/<feature>/manifest.tsx` (id, label, hint, icon, area, order),
-aggregated by `src/app/shell/tabs/registry.ts`:
-
-| Module tab | id |
-|---|---|
-| Data | `Data` |
-| Forge | `Forge` |
-| Physical Risk | `PhysicalRisk` |
-| Siting | `Siting` |
-| P2X | `P2X` |
-| Post-analysis | `PostAnalysis` |
-| Training | `Training` |
+The menu bar is the folder tree of the screen: one menu for each part (`src/<part>/`) in the order of use, one entry for each function folder
+in it. A function states its entry in the `menu.tsx` of its folder (name, hint, icon, items: whole views or sections);
+`src/app/shell/tabs/registry.ts` lists them, `parts.ts` holds the order of the parts, and a test compares both with the folders. There is no
+"core tab" and no "module tab": every function is always in its menu. The table of the parts and the files is in
+[module.md](./module.md#1-the-menu-bar).
 
 **Where P2X sits.** P2X has no engine of its own. Its chain builder
 (`backend/demand/p2x/chains.py`, served by `demand/p2x/routes.py`) emits an ordinary workbook fragment
@@ -986,21 +963,18 @@ see plain PyPSA components. RFNBO matching is one more `extra_functionality` fra
 (`backend/demand/p2x/rfnbo.py`, enabled by `options.rfnboConfig`), and the P2X results
 (`backend/demand/p2x/results.py`) are a read of a stored run, like the report perspectives.
 
-**Where plants sit.** The Composites tab (`app/composites/CompositesView.tsx`, `PlaceForm.tsx`, `CompositeTable.tsx`) is
+**Where plants sit.** The Composites view, opened from Generation / Plants, Storage / Plants and Demand / Power-to-X (`app/composites/CompositesView.tsx`, `PlaceForm.tsx`, `CompositeTable.tsx`) is
 presentation over `/api/build/plant*` (`backend/app/model/plants/routes.py`, code in `backend/generation/plants/`). A plant is a group of ordinary
 components that share a `plant` column plus one `RAGNAROK_PLANTS` registry row; add, edit (re-derive) and delete all return one
 *change set* (`remove`, `release`, `fragment`) that the browser applies to its model (`app/composites/logic/plants.ts`, one undoable edit) and the session
 applies identically, so MCP (`backend/mcp/tools/app/composites.py`) and the UI share the code. The P2X chain in the picker is built by `demand/p2x/chains.py`. The gas + H2
 blend-share limit is one more `extra_functionality` fragment (`backend/app/model/plants/cofiring.py`, `options.cofiringConfig`) next to the RFNBO one;
-the results (`model/plants/results.py`) are a read of a stored run grouped by plant id.
-
-Every built-in module is always in the menu bar. `enabledModules` and `seenModules` of older projects are ignored.
+the results (`backend/app/model/plants/results.py`) are a read of a stored run grouped by plant id.
 
 **Module ≠ plugin.** A plugin (§9) is a small extension — a panel, an importer, an
 analytics card — loaded through the plugin host. A module is something big: a whole
-tab. Modules can be first-party (compiled in, the table above) or third-party
-(an external directory added by the user and loaded at runtime); the external
-ones are managed in Settings → External modules. The two vocabularies stay disjoint on purpose.
+tab, from a directory the user adds and loaded at runtime. It names the part whose menu
+holds it and is managed in Plugins → External modules. The two vocabularies stay disjoint on purpose.
 
 External modules are added by the user from a directory or `.zip`: a
 `tabmodule.json` manifest plus a CommonJS entry exporting `mount(el, ctx)`, where
@@ -1014,10 +988,8 @@ The same operations are exposed over MCP (`list_tab_modules`,
 [module.md](./module.md) for the full contract, and `src/app/shell/tabs/external/` for the
 client, host and manager.
 
-Direction of travel: tabs consume App state today (prop-drilled); the plan is to move
-module tabs onto a typed ModuleContext so each module folder owns its state and API
-calls — the same context an external module receives — with core tabs staying as they
-are.
+Views consume App state today (prop-drilled). The plan is a typed ModuleContext, so that each
+function folder owns its state and API calls — the same context an external module receives.
 
 ---
 
@@ -1089,7 +1061,7 @@ headline limitations are:
   limits in the workbook.
 - **No ETS / carbon market.** Carbon price is a flat $/tCO2 adder to generator
   marginal costs; there is no ETS permit price curve or intertemporal banking.
-- **HiGHS by default.** HiGHS is the default solver. Settings → Solver → Advanced lists the other
+- **HiGHS by default.** HiGHS is the default solver. Run → Queue → Solver → Advanced lists the other
   solvers installed in the backend (`options.solverName`); Ragnarok does not install them, except TZ-HiGHS,
   an optional second HiGHS build (`backend/scripts/install_tz_highs.py`, `backend/run/engine/tz_highs.py`).
 - **API base is the page's own origin.** The frontend calls `API_BASE` = `REACT_APP_API_BASE` / `api.baseUrl` in

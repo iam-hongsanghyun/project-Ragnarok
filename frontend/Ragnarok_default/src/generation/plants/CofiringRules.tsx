@@ -1,13 +1,11 @@
 /** CofiringRules — the co-firing blend-share limits, stored on each fuel-network plant and enforced as a constraint. */
 import React from 'react';
-import type { WorkbookModel } from 'app/types';
-import { plantCards, type PlantCard } from 'app/composites/logic/plants';
-
-interface Props { model: WorkbookModel; onEdit: (plant: PlantCard) => void }
+import type { CompositeRulesProps } from 'app/composites/CompositesView';
+import { plantCards } from 'app/composites/logic/plants';
 
 const share = (v: unknown): string => (typeof v === 'number' ? `${(v * 100).toLocaleString(undefined, { maximumFractionDigits: 1 })} %` : 'none');
 
-export function CofiringRules({ model, onEdit }: Props) {
+export function CofiringRules({ model, onEdit }: CompositeRulesProps) {
   const cofiring = plantCards(model).filter((c) => c.type === 'cofiring_network');
   return (
     <section className="cmp-section" data-testid="cofiring-rules">

@@ -1,9 +1,9 @@
 /**
  * External tab-modules — third-party MODULES, not plugins.
  *
- * A module is something big: a whole tab. Built-in modules are compiled in
- * (src/features/<group>/<feature>/manifest.tsx); an EXTERNAL module is a directory (or .zip)
- * the user adds from Settings → External modules. It ships a `tabmodule.json` manifest
+ * A module is something big: a whole tab. Built-in functions are compiled in
+ * (`<part>/<function>/menu.tsx`); an EXTERNAL module is a directory (or .zip)
+ * the user adds from Plugins → External modules. It ships a `tabmodule.json` manifest
  * plus a CommonJS entry file whose exports mount the tab's UI:
  *
  *   // tabmodule.json
@@ -27,14 +27,14 @@
  */
 
 export interface ExternalModuleManifest {
-  /** Unique tab id. Must not collide with a core tab or a built-in module. */
+  /** Unique tab id. Must not collide with a tab of the app. */
   id: string;
   label: string;
   hint?: string;
   description?: string;
-  /** Area of the top bar: "model", "setup", "results" or "risk". Without one the view goes under "More". */
+  /** The part whose menu holds it, by folder name ("results"). Without a known one it goes to Tools (`partOfManifest`). */
   area?: string;
-  /** Position within the area; external modules default to after the built-in views. */
+  /** Position among the external modules of the part; all come after the app's own functions. */
   order?: number;
   /** Entry file inside the package (default "index.js"). */
   entry?: string;

@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from backend.run.engine.emission_charges.accounting import per_generator_emission_factor
 from backend.run.engine.rolling import add_limit, share_of
+from backend.app.utils.capacity import total_mw
 from backend.app.utils.shedding import shedding_names
 
 
@@ -158,44 +159,6 @@ def build_model_context(
     )
 
 
-def _carrier_capacity_expr(
-    n: pypsa.Network,
-    gens: list[str],
-    cap_var: Any | None,
-    cap_dim: str | None,
-) -> Any:
-    """Total nameplate capacity (MW) of ``gens`` as a linopy term or float.
-
-    Fixed generators contribute their static ``p_nom``; extendable ones
-    contribute the optimisation variable ``Generator-p_nom`` when it exists
-    (single-shot expansion), otherwise their static ``p_nom``. Returns a linopy
-    expression when at least one generator is extendable *and* the capacity
-    variable exists, and a plain ``float`` otherwise — capacity is a stock, so
-    (unlike energy) it carries no snapshot weighting. Callers must handle both:
-    a float means the capacity is fully determined by the data, so a constraint
-    on it has no decision variable to bind.
-
-    Algorithm:
-        $$C_\\mathrm{carrier} = \\sum_{g\\in\\mathrm{fixed}} p^{nom}_g
-          + \\sum_{g\\in\\mathrm{ext}} P^{nom}_g$$
-        ASCII: C = sum(p_nom[fixed]) + sum(P_nom_var[extendable])
-        where p_nom is the fixed nameplate (MW) and P_nom_var is the
-        extendable-capacity decision variable (MW).
-    """
-    extendable = [
-        g for g in gens
-        if "p_nom_extendable" in n.generators.columns
-        and bool(n.generators.at[g, "p_nom_extendable"])
-    ]
-    fixed = [g for g in gens if g not in extendable]
-    total: Any = float(n.generators.loc[fixed, "p_nom"].fillna(0.0).sum())
-    if extendable and cap_var is not None and cap_dim is not None:
-        total = total + cap_var.sel({cap_dim: extendable}).sum()
-    elif extendable:
-        total = total + float(n.generators.loc[extendable, "p_nom"].fillna(0.0).sum())
-    return total
-
-
 def apply_custom_constraints(
     n: pypsa.Network,
     constraints: list[dict[str, Any]],
@@ -227,7 +190,6 @@ def apply_custom_constraints(
     shed_gens = ctx.shed_gens
     modeled_hours = ctx.modeled_hours
     cap_var = ctx.cap_var
-    cap_dim = ctx.cap_dim
     modelled = modelled_generators(gen_p, dim)
 
     failures: list[str] = []
@@ -328,7 +290,7 @@ def apply_custom_constraints(
                     continue
 
                 carrier_total = ctx.energy(cgens)
-                capacity_total = _carrier_capacity_expr(n, cgens, cap_var, cap_dim)
+                capacity_total = total_mw(n.generators, cgens, cap_var)
 
                 frac = value / 100.0
                 rhs = frac * capacity_total * modeled_hours
@@ -351,7 +313,7 @@ def apply_custom_constraints(
                 if not cgens:
                     notes.append(f"Constraint '{label}': no generators with carrier '{carrier}' — skipped.")
                     continue
-                cap = _carrier_capacity_expr(n, cgens, cap_var, cap_dim)
+                cap = total_mw(n.generators, cgens, cap_var)
                 if isinstance(cap, (int, float)):
                     notes.append(
                         f"Constraint '{label}': carrier '{carrier}' has no extendable capacity "
@@ -376,8 +338,8 @@ def apply_custom_constraints(
                 if not cgens or not supply_gens:
                     notes.append(f"Constraint '{label}': carrier '{carrier}' or supply gens missing — skipped.")
                     continue
-                carrier_cap = _carrier_capacity_expr(n, cgens, cap_var, cap_dim)
-                total_cap = _carrier_capacity_expr(n, supply_gens, cap_var, cap_dim)
+                carrier_cap = total_mw(n.generators, cgens, cap_var)
+                total_cap = total_mw(n.generators, supply_gens, cap_var)
                 frac = value / 100.0
                 combined = carrier_cap - frac * total_cap
                 if isinstance(combined, (int, float)):

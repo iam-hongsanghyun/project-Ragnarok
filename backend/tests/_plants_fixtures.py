@@ -6,7 +6,7 @@ from typing import Any
 import pandas as pd
 
 from backend.app.session import fragment_merge
-from backend.app.model.plants import catalog
+from backend.app.composites import catalog
 
 Model = dict[str, list[dict[str, Any]]]
 SCENARIO = {"discountRate": 0.05, "carbonPrice": 0.0}
@@ -47,4 +47,4 @@ def series(res: dict[str, Any], sheet: str, name: str) -> list[float]:
 
 
 def bundle(model: Model, res: dict[str, Any], options: dict[str, Any] | None = None) -> dict[str, Any]:
-    return {"model": model, "result": res, "options": options or {}, "scenario": SCENARIO}
+    return {"model": model, "result": res, "options": {"buildVersion": 5, **(options or {})}, "scenario": SCENARIO}  # the server stamps it on every stored run

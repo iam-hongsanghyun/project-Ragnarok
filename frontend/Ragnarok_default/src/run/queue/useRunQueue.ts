@@ -31,7 +31,7 @@ export function useRunQueue({
 
   // Server-side run queue. Runs are enqueued and execute up to `queueConcurrency`
   // at a time (1 = serial queue, the default); the frontend polls /api/queue,
-  // shows retained queue rows in the Queue tab, and is notified when active rows
+  // shows retained queue rows in Run → Queue, and is notified when active rows
   // finish (successful runs also appear in History).
   const [queueJobs, setQueueJobs] = useState<QueueJob[]>([]);
   const [queueConcurrency, setQueueConcurrency] = useState(1);
@@ -121,7 +121,7 @@ export function useRunQueue({
     }
   }, [showToast, refreshQueue]);
 
-  // Poll fast (2.5s) while jobs are active so the Queue tab stays live and the
+  // Poll fast (2.5s) while jobs are active so the Queue page stays live and the
   // completion toast fires promptly; back off to a slow heartbeat (15s) when the
   // queue is empty (a new run is enqueued from this same client, which refreshes
   // immediately, so idle fast-polling would just be wasted chatter).
@@ -130,7 +130,7 @@ export function useRunQueue({
   const activePollMs = Math.max(500, settings.queuePollSeconds * 1000);
   useEffect(() => {
     void refreshQueue();
-    // Active: user-configured interval (Settings → Solver). Idle: a slow
+    // Active: user-configured interval (Run → Queue → Solver). Idle: a slow
     // heartbeat (>= 15s) since a new run is enqueued from this client anyway.
     const timer = setInterval(() => void refreshQueue(), hasActiveJobs ? activePollMs : Math.max(15000, activePollMs));
     return () => clearInterval(timer);
@@ -172,7 +172,7 @@ export function useRunQueue({
     void refreshQueue();
   }, [refreshQueue]);
 
-  // Import project (Queue tab): load a queued/finished item's retained model
+  // Import project (Run → Queue): load a queued/finished item's retained model
   // snapshot into the editor as a new working project. The backend writes it to
   // the session; we then rehydrate the editor from there (static sheets only —
   // series stay server-side and page into the grid). A subsequent Run/Queue

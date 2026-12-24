@@ -164,10 +164,11 @@ def ingest_network(path: str | Path) -> dict[str, list[dict[str, Any]]]:
     """
     import pypsa
 
+    from backend.app.retirement import fixed_cost
     from backend.run.engine.network.serialize import network_to_model  # lazy: pypsa off the hot path
 
     network = pypsa.Network(str(path))
-    return network_to_model(network)
+    return fixed_cost.from_run(network_to_model(network), network)
 
 
 # The scenario wildcards we pin in the per-request config overlay. Pinning all

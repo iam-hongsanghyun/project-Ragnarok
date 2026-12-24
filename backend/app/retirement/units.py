@@ -12,13 +12,15 @@ Algorithm:
     ASCII: P[i] = n[i] * u[i], n[i] a whole number
 
     :math:`P_i`: capacity kept (MW), :math:`\bar P_i`: capacity installed today, ``p_nom`` (MW), :math:`P_i^{min}`: ``p_nom_min`` (MW),
-    :math:`f_i`: avoidable fixed cost, ``retirement_fixed_cost`` (currency per MW and year), :math:`y`: length of the run (years, sum of the
+    :math:`f_i`: fixed cost that ends with the unit, ``fom_cost``, else ``retirement_fixed_cost`` (currency per MW and year), :math:`y`: length of the run (years, sum of the
     objective weights / 8760), :math:`u_i`: size of one unit (MW).
 
     A unit therefore stays as long as what it earns per MW, over its running costs and with its capacity income, covers :math:`f_i\,y`.
 
 The investment of an existing unit is sunk: ``capital_cost`` and ``overnight_cost`` are neither charged for what stays nor saved by what goes, so the run
 leaves them out. The workbook is not changed. PyPSA does the rest: to it, these are extendable assets with an upper limit.
+
+The assets come from the parts (:mod:`.parts`): each part has its own rows and may have its own settings.
 
 The run chooses a size for the period it models. It does not say in which year a unit closes.
 """
@@ -28,54 +30,30 @@ import math
 from typing import Any
 
 import pandas as pd
+from pypsa.constants import PYPSA_DATA_DIR
 
 from backend.app.selectors.rows import matching_names
-from backend.run.engine.network.cost_basis import horizon_years
-from backend.run.engine.network.piecewise import has_piecewise, piecewise_catalog
 from backend.app.utils.electric import electric_buses, electric_share
 from backend.app.utils.shedding import is_shedding
 
-from .config import COMPONENTS, COST_COLUMN, FLAG_COLUMN, OPTION_KEY, Config, parse
+from . import closings, parts, rule
+from .config import COMPONENTS, FLAG_COLUMN, OPTION_KEY, Config, parse
+from .fixed_cost import FOM_COLUMN, cost_column, number, one_length, per_year, run_years
 
 META_KEY = "ragnarok_retirement"
 PERIOD_NOTE = "The capacity kept is the least-cost choice for the modelled period. It is not a year of closure."
+AGE_NOTE = "These units reach the end of their lifetime (build_year + lifetime) within the investment periods. The run chose none of them."
 _LIMITS = ("tech_capacity_expansion_limit", "transmission_expansion_cost_limit", "transmission_volume_expansion_limit")
 _EPS = 1e-6
-_FOM_WINDOW = ("{what} states its fixed cost as fom_cost, which is for the whole time axis of the model, and this run covers another length ({years:.4g} years). "
-               f"State {COST_COLUMN} (currency per MW and year) instead, which is scaled to the run.")
-
-
-def number(value: Any) -> float | None:
-    """A cell as a number; ``None`` for blank or text."""
-    if isinstance(value, bool):
-        return None
-    try:
-        out = float(value)
-    except (TypeError, ValueError):
-        return None
-    return None if math.isnan(out) else out
-
-
-def _flag(value: Any) -> bool | None:
-    text = str(value if value is not None else "").strip().lower()
-    return None if text in ("", "nan", "none") else text in ("true", "1", "1.0", "yes", "y", "t", "on")
-
-
-def window_years(model: dict[str, Any], options: dict[str, Any]) -> float:
-    """Length of the run window (years), by the weights of the workbook."""
-    rows = [r for r in model.get("snapshots") or [] if isinstance(r, dict)]
-    first = int(options.get("snapshotStart") or 0)
-    last = int(options.get("snapshotEnd") or (first + int(options["snapshotCount"]) if options.get("snapshotCount") else len(rows)))
-    return horizon_years({"snapshots": rows[first:last]})
 
 
 def _bounded_by_curve(n: Any, component: str, name: str) -> str | None:
     """The cost curve of a unit that PyPSA cannot combine with a chosen size."""
-    for row in piecewise_catalog():
-        attr = row["attribute"]
-        if row["list_name"] == component and (not row["allow_extendable"] or attr == "capital_cost") and has_piecewise(n, component, attr) \
-                and name in n.components[component].piecewise[attr].columns.get_level_values(0):
-            return str(attr)
+    here = n.components[component]
+    for row in pd.read_csv(PYPSA_DATA_DIR / "piecewise.csv").itertuples(index=False):  # PyPSA's own list of the curves it takes
+        if row.component == here.name and (not row.allow_extendable or row.y == "capital_cost") and here.has_piecewise(row.y) \
+                and name in here.piecewise[row.y].columns.get_level_values(0):
+            return str(row.y)
     return None
 
 
@@ -88,24 +66,16 @@ def plan(n: Any, model: dict[str, Any], config: Config) -> dict[str, Any]:
         config: the settings.
 
     Returns:
-        ``{units: [{component, name, carrier, before, floor, fixedCostPerYear, sunkPerYear, unitMw}], left: [{component, name, reason}], years}``.
+        ``{units: [{part, component, name, carrier, before, floor, fixedCostPerYear, sunkPerYear, unitMw}], left: [{part, component, name, reason}], years}``.
         MW; currency per MW and year. ``units`` holds only numbers and texts, so it can stay with the network (``n.meta``).
 
     Raises:
         ValueError: a cell or a rule that cannot be used, or no unit that may retire.
     """
-    from backend.generation.plants.configurations_solve import resolve_plans
-
     electric = electric_buses(n)
     years = float(n.nyears)
-    whole_horizon = abs(horizon_years(model) - years) <= 1e-6 * max(1.0, years)
-    named: dict[str, set[str]] = {c: set() for c in COMPONENTS}
-    for rule in config.rules:
-        found = matching_names(model, rule)
-        if not found:
-            raise ValueError(f"no row of {rule.component} has {rule.column} = {' or '.join(rule.values)}.")
-        named[rule.component] |= set(found)
-    configured = {str(p.link) for p in resolve_plans(model)}
+    named, own = named_rows(model, config)
+    fixed = {k: v for p in parts.parts() if p.fixed_sizes for k, v in p.fixed_sizes(model).items()}
     units: list[dict[str, Any]] = []
     left: list[dict[str, str]] = []
     for component in COMPONENTS:
@@ -116,44 +86,32 @@ def plan(n: Any, model: dict[str, Any], config: Config) -> dict[str, Any]:
             row, name = rows.get(str(name)), str(name)
             if row is None or not bool(s.get("active", True)) or (component == "generators" and is_shedding(name, s.get("carrier"))):
                 continue
-            allowed = _flag(row.get(FLAG_COLUMN))
-            chosen = allowed is True or name in named[component]
-            if allowed is False or not (chosen or config.every):
+            part = parts.part_of(component, row)
+            if part is None or not (mine := config.of(part.id)).enabled:
+                continue
+            chosen = rule.allowed(row) is True or (component, name) in named or (component, name) in own.get(part.id, ())
+            if rule.allowed(row) is False or not (chosen or mine.every):
                 continue
             size, floor = float(s["p_nom"]), max(0.0, float(s["p_nom_min"]))
-            stated, fom = number(row.get(COST_COLUMN)), number(row.get("fom_cost"))
-            if stated is not None and stated < 0:
-                raise ValueError(f"{component} {name}: {COST_COLUMN} = {stated:g} must not be below 0.")
+            cost = per_year(row)
+            if cost is not None and cost < 0:
+                raise ValueError(f"{component} {name}: {cost_column(row)} = {cost:g} must not be below 0.")
             on_grid = (s["bus"] in electric) if component == "storage_units" else electric_share(n, component, name, electric) > 0
-            reason = None
-            if bool(s["p_nom_extendable"]):
-                reason = "the run may already choose its size (p_nom_extendable)"
-            elif not size > 0:
-                reason = "it has no capacity today"
-            elif not chosen and not on_grid:
-                reason = "it gives no power to the electric system; name it in a rule if it may retire"
-            elif stated is None and fom is None:
-                reason = f"no avoidable fixed cost is stated ({COST_COLUMN}, or fom_cost)"
-            elif floor >= size - _EPS:
-                reason = f"p_nom_min = {floor:g} MW keeps all of it"
-            elif component == "links" and name in configured:
-                reason = "a plant with operating configurations needs a fixed size"
-            elif curve := _bounded_by_curve(n, component, name):
+            reason = why_not(sized=bool(s["p_nom_extendable"]), size=size, floor=floor, cost=cost, off_grid=not chosen and not on_grid, fixed=fixed.get((component, name)))
+            if reason is None and (curve := _bounded_by_curve(n, component, name)):
                 reason = f"its cost curve ({curve}) needs a fixed size"
             if reason:
-                left.append({"component": component, "name": name, "reason": reason})
+                left.append({"part": part.id, "component": component, "name": name, "reason": reason})
                 continue
-            if stated is None and not whole_horizon:
-                raise ValueError(_FOM_WINDOW.format(what=f"{component} {name}", years=years))
             unit = None
-            if config.whole:
+            if mine.whole:
                 unit = next((u for column in ("p_nom_mod", "outage_unit_mw") if (u := number(row.get(column))) and u > 0), size)
                 if abs(size / unit - round(size / unit)) > 1e-6:
                     raise ValueError(f"{component} {name}: {size:g} MW is not a whole number of units of {unit:g} MW. "
                                      "Correct p_nom, p_nom_mod or outage_unit_mw, or switch whole units off.")
             units.append({
-                "component": component, "name": name, "carrier": str(s.get("carrier") or ""), "before": size, "floor": floor,
-                "fixedCostPerYear": stated if stated is not None else fom / years, "costColumn": COST_COLUMN if stated is not None else "fom_cost",
+                "part": part.id, "component": component, "name": name, "carrier": str(s.get("carrier") or ""), "before": size, "floor": floor,
+                "fixedCostPerYear": cost, "costColumn": cost_column(row),
                 "sunkPerYear": (number(capital.get(name)) or 0.0) / years, "unitMw": unit,
             })
     if not units:
@@ -162,6 +120,50 @@ def plan(n: Any, model: dict[str, Any], config: Config) -> dict[str, Any]:
                          f"Set {FLAG_COLUMN} = true on a unit, add a rule, or let all units retire."))
     _check_limits(n, units)
     return {"units": units, "left": left, "years": years}
+
+
+def why_not(*, sized: bool, size: float, floor: float, cost: float | None, off_grid: bool, fixed: str | None) -> str | None:
+    """Why a unit that the settings let retire cannot; ``None`` when it can.
+
+    Args:
+        sized: the run already chooses its size.
+        size: MW installed.
+        floor: MW that must stay.
+        cost: fixed cost (currency per MW and year), ``None`` = not stated.
+        off_grid: it gives no power to the electric system and nothing names it.
+        fixed: what a part says against a chosen size.
+    """
+    if sized:
+        return "the run may already choose its size (p_nom_extendable)"
+    if not size > 0:
+        return "it has no capacity today"
+    if off_grid:
+        return "it gives no power to the electric system; name it in a rule if it may retire"
+    if cost is None:
+        return f"no avoidable fixed cost is stated ({FOM_COLUMN})"
+    if floor >= size - _EPS:
+        return f"p_nom_min = {floor:g} MW keeps all of it"
+    return fixed
+
+
+def named_rows(model: dict[str, Any], config: Config) -> tuple[set[tuple[str, str]], dict[str, set[tuple[str, str]]]]:
+    """``(component, name)`` that the common rules name, and those that a part's own rules name among its assets. A rule that finds nothing is a ``ValueError``."""
+    def names(r: Any) -> set[tuple[str, str]]:
+        return {(r.component, name) for name in matching_names(model, r)}
+
+    named: set[tuple[str, str]] = set()
+    for r in config.rules:
+        if not (found := names(r)):
+            raise ValueError(f"no row of {r.component} has {r.column} = {' or '.join(r.values)}.")
+        named |= found
+    own: dict[str, set[tuple[str, str]]] = {}
+    for part_id, mine in config.parts.items():
+        for r in mine.own_rules if mine.enabled else ():
+            theirs = {(r.component, str(row.get("name"))) for row in model.get(r.component) or [] if isinstance(row, dict) and parts.get(part_id).owns(r.component, row)}
+            if not (found := names(r) & theirs):
+                raise ValueError(f"no row of {r.component} that belongs to {part_id} has {r.column} = {' or '.join(r.values)}.")
+            own.setdefault(part_id, set()).update(found)
+    return named, own
 
 
 def _check_limits(n: Any, units: list[dict[str, Any]]) -> None:
@@ -213,15 +215,54 @@ def report(n: Any, made: dict[str, Any], config: Config) -> dict[str, Any]:
         kept = u["before"] if u["before"] - kept < _EPS else 0.0 if kept < _EPS else kept
         gone = u["before"] - kept
         rows.append({
-            "component": u["component"], "name": u["name"], "carrier": u["carrier"], "beforeMw": u["before"], "keptMw": kept, "retiredMw": gone,
+            "part": u.get("part"), "component": u["component"], "name": u["name"], "carrier": u["carrier"], "beforeMw": u["before"], "keptMw": kept, "retiredMw": gone,
             "minimumMw": u["floor"], "unitMw": u["unitMw"], "fixedCostPerMwYear": u["fixedCostPerYear"], "costColumn": u["costColumn"],
             "fixedCostKept": u["fixedCostPerYear"] * kept, "fixedCostSaved": u["fixedCostPerYear"] * gone, "sunkCostPerYear": u["sunkPerYear"] * u["before"],
         })
     keys = ("beforeMw", "keptMw", "retiredMw", "fixedCostKept", "fixedCostSaved", "sunkCostPerYear")
     return {
-        "rows": sorted(rows, key=lambda r: -r["retiredMw"]), "left": made["left"], "years": made["years"], "wholeUnits": config.whole,
+        "rows": sorted(rows, key=lambda r: -r["retiredMw"]), "left": made["left"], "years": made["years"], "wholeUnits": config.whole or any(c.enabled and c.whole for c in config.parts.values()),
         "totals": {k: sum(r[k] for r in rows) for k in keys}, "note": PERIOD_NOTE, "from": None,
+        "closings": [closings.entry(year=_year(n), component=r["component"], name=r["name"], carrier=r["carrier"], mw=r["retiredMw"], rule=closings.ECONOMICS,
+                                    per_mw=r["fixedCostPerMwYear"], part=r["part"]) for r in sorted(rows, key=lambda r: -r["retiredMw"]) if r["retiredMw"] > 0],
     }
+
+
+def _year(n: Any) -> int | None:
+    """The calendar year a run models; ``None`` when it covers more than one or its snapshots are no dates."""
+    years = set(getattr(n.snapshots, "year", ()))
+    return int(years.pop()) if len(years) == 1 else None
+
+
+def report_age(n: Any, model: dict[str, Any]) -> dict[str, Any] | None:
+    """Result block ``retirement`` of a run with investment periods: the units whose lifetime ends within it. ``None`` when there are none.
+
+    The run chooses nothing here, so ``rows`` is empty and only ``closings`` speaks."""
+    if not getattr(n, "has_investment_periods", False):
+        return None
+    years = run_years(n) if one_length(n) else None  # unequal periods have no one length, and a cost per year was refused with them
+    given = {c: {str(r.get("name")): r for r in model.get(c) or [] if isinstance(r, dict)} for c in COMPONENTS}
+    found = []
+    for component in COMPONENTS:
+        static = n.components[component].static
+        for name, s in static.iterrows():
+            row = {**given[component].get(str(name), {}), "name": str(name), "carrier": s.get("carrier"), "build_year": s.get("build_year"), "lifetime": s.get("lifetime")}
+            if bool(s.get("active", True)) and not (component == "generators" and is_shedding(str(name), s.get("carrier"))):
+                found.append((component, row, float(s["p_nom_opt"] if s["p_nom_extendable"] else s["p_nom"])))
+
+    def cost(component: str, row: dict[str, Any]) -> float:
+        # without the workbook (a result read again) the network has the cost times the years of a period
+        stated = per_year(row)
+        return stated if stated is not None else (number(n.components[component].static.at[row["name"], FOM_COLUMN]) or 0.0) / (years or 1.0)
+
+    out = closings.by_age(found, [int(p) for p in n.investment_periods], cost)
+    if not out:
+        return None
+    for e in out:
+        part = parts.part_of(e["component"], {"carrier": e["carrier"]})
+        e["part"] = part.id if part else None
+    zero = dict.fromkeys(("beforeMw", "keptMw", "retiredMw", "fixedCostKept", "fixedCostSaved", "sunkCostPerYear"), 0.0)
+    return {"rows": [], "left": [], "years": years, "wholeUnits": False, "totals": zero, "note": AGE_NOTE, "from": None, "closings": out}
 
 
 def refuse_modes(options: dict[str, Any]) -> list[str]:
@@ -236,11 +277,10 @@ def refuse_modes(options: dict[str, Any]) -> list[str]:
     return [label for key, label in modes.items() if isinstance(options.get(key), dict) and options[key].get("enabled")]
 
 
-def check(model: dict[str, Any], options: dict[str, Any], *, sizes: bool | None = None) -> None:
+def check(options: dict[str, Any], *, sizes: bool | None = None) -> None:
     """Everything about a run that can be said before it is built; a reason to stop is a ``ValueError``.
 
     Args:
-        model: the whole workbook, before a stage of the chain takes its window from it.
         options: the run's options.
         sizes: for a chain, whether its LT stage chooses capacities; ``None`` = a single run.
     """
@@ -249,15 +289,3 @@ def check(model: dict[str, Any], options: dict[str, Any], *, sizes: bool | None 
         raise ValueError("it needs the LT stage of the chain, which chooses the sizes. Switch LT on.")
     if sizes is None and (options.get("rollingConfig") or {}).get("enabled"):
         raise ValueError("a rolling run solves one window after the other and cannot choose a size for all of them. Switch rolling off, or use a chain with LT.")
-    if abs(window_years(model, options) - horizon_years(model)) > 1e-9:  # the build of LT no longer sees the whole time axis
-        for component in COMPONENTS:
-            for row in model.get(component) or []:
-                if isinstance(row, dict) and number(row.get("fom_cost")) and number(row.get(COST_COLUMN)) is None and _marked(model, component, row, options):
-                    raise ValueError(_FOM_WINDOW.format(what=f"{component} {row.get('name')}", years=window_years(model, options)))
-
-
-def _marked(model: dict[str, Any], component: str, row: dict[str, Any], options: dict[str, Any]) -> bool:
-    config, flag = parse(options.get(OPTION_KEY)), _flag(row.get(FLAG_COLUMN))
-    if flag is False or _flag(row.get("p_nom_extendable")) or not number(row.get("p_nom")):
-        return False
-    return config.every or flag is True or any(r.component == component and str(row.get("name")) in matching_names(model, r) for r in config.rules)

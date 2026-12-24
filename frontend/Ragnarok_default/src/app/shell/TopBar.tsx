@@ -3,16 +3,17 @@ import { ResumeTutorialButton } from 'training/ResumeTutorialButton';
 import { TourButton } from 'training/tour/TourButton';
 import type { Training } from 'training/useTraining';
 import { RunResults } from 'app/types';
-import { AreaMenus, FileMenu, SingleViews } from './MenuBar';
+import { PartMenus, FileMenu, SingleViews } from './MenuBar';
 import type { ValidationResult } from './MenuBar';
 import { RagnarokLogo } from './RagnarokLogo';
+import type { ViewEntry } from './tabs/viewsOnOffer';
 import type { Views } from './useViews';
 
-/** Layout: [Brand] [areas]   …spacer…   [queue] [tutorial] [file] <status> [Training] [Plugins] [Settings] [Run]
- * The menus of the areas are the only way to switch views. Clear and Clear cache sit in the file menu;
+/** Layout: [Brand] [parts]   …spacer…   [queue] [tutorial] [file] <status> [Training] [Plugins] [Settings] [Run]
+ * The menus of the parts are the only way to switch views. Clear and Clear cache sit in the file menu;
  * the other file operations live in the Model view's toolbar. */
 export function TopBar({
-  views, training, runQueue, filename, status, runMeta, validateResult, pluginCount, sendingModel, onClear, onClearCache, onOpenQueue, onRun,
+  views, training, runQueue, filename, status, runMeta, validateResult, pluginCount, sendingModel, onClear, onClearCache, onOpenQueue, onAction, onRun,
 }: {
   views: Views;
   training: Training;
@@ -27,9 +28,12 @@ export function TopBar({
   onClear: () => void;
   onClearCache: () => void;
   onOpenQueue: () => void;
+  /** A menu entry that opens a dialog. */
+  onAction: (action: NonNullable<ViewEntry['action']>) => void;
   onRun: () => void;
 }) {
-  const { tab, setTab, viewGroups } = views;
+  const { tab, setTab, openEntry, viewGroups } = views;
+  const open = (entry: ViewEntry) => (entry.action ? onAction(entry.action) : openEntry(entry));
   const { activeQueueJobs } = runQueue;
   return (
     <header className="topbar">
@@ -44,10 +48,10 @@ export function TopBar({
           <RagnarokLogo size={18} title="" className="topbar-brand-mark" />
           <span className="topbar-brand-name">Ragnarok</span>
         </button>
-        <AreaMenus
-          areas={viewGroups.areas}
+        <PartMenus
+          parts={viewGroups.parts}
           tab={tab}
-          onTabChange={setTab}
+          onOpen={open}
           validateResult={validateResult}
           pluginCount={pluginCount}
         />
@@ -82,7 +86,7 @@ export function TopBar({
         <SingleViews
           views={viewGroups.single}
           tab={tab}
-          onTabChange={setTab}
+          onOpen={open}
           validateResult={validateResult}
           pluginCount={pluginCount}
         />

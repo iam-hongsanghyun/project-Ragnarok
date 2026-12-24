@@ -1,7 +1,7 @@
 /**
  * Server-side results (WA7): run comparison, the KPI strip, company comparison
  * and per-asset details are computed by the backend from the stored run
- * (`backend/results/<feature>/routes.py`, `analysis/company/routes.py`), so the browser renders them instead
+ * (`backend/results/analytics/<name>/routes.py`, `analysis/company/routes.py`), so the browser renders them instead
  * of re-deriving them from raw output series.
  *
  *   GET /api/results/compare?runs=a,b&topics=...   -> {items, total, topics}

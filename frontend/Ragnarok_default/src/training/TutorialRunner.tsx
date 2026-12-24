@@ -10,6 +10,7 @@
  */
 import React, { useEffect, useRef } from 'react';
 import { WorkspaceTab } from 'app/types';
+import { functionLabel, functionOfTab } from 'app/shell/tabs/registry';
 import { Spotlight, Tutorial, TutorialProgress, TutorialStep } from 'training/logic/types';
 import {
   completeAndAdvance,
@@ -44,26 +45,10 @@ interface Props {
   onLoadExample: (id: string) => void | Promise<void>;
 }
 
-/** Human label for a workspace tab, matching the wording of the menus. */
-const TAB_LABEL: Partial<Record<WorkspaceTab, string>> = {
-  Welcome: 'Welcome',
-  Data: 'Data',
-  Build: 'Build',
-  Model: 'Model',
-  Forge: 'Forge',
-  Market: 'Market & Policy',
-  Settings: 'Settings',
-  Analytics: 'Analytics',
-  PhysicalRisk: 'Physical Risk',
-  Siting: 'Siting',
-  Composites: 'Composites',
-  ControlPanel: 'Control Panel',
-  Chain: 'Chain',
-  MarketSim: 'Actor market',
-  PostAnalysis: 'Post-analysis',
-  History: 'History',
-  Plugins: 'Plugins',
-  Training: 'Training',
+/** What the menus call a tab. */
+const tabLabel = (tab: WorkspaceTab): string => {
+  const fn = functionOfTab(tab);
+  return fn ? functionLabel(fn) : tab;
 };
 
 function StepBody({ step, onNavigate, onStartGuide, guideStop }: {
@@ -107,7 +92,7 @@ function StepBody({ step, onNavigate, onStartGuide, guideStop }: {
             </button>
           )}
           <button type="button" className="tb-btn" onClick={() => onNavigate(step.tab)}>
-            Open {TAB_LABEL[step.tab] ?? step.tab}
+            Open {tabLabel(step.tab)}
           </button>
         </div>
       </div>

@@ -66,7 +66,7 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
       + 'owning, why a wind farm earns less per megawatt-hour than the average price, why anyone signs a '
       + 'long-term contract, and why a generator might bid above its own cost.',
 
-      'The tools for this sit under Post-analysis, and they share one property worth knowing up front: '
+      'The tools for this sit in the Analysis menu, and they share one property worth knowing up front: '
       + 'none of them re-solves the system. The prices are the ones the planner\'s run produced. The '
       + 'participant is a price-taker looking at somebody else\'s answer.',
     ],
@@ -128,8 +128,8 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
     id: 'm14-capture-price',
     section: SECTION,
     title: 'Capture price: what your megawatt-hours actually sold for',
-    tab: 'PostAnalysis',
-    where: 'Post-analysis → Merchant (price-taker)',
+    tab: 'analysis/bidding',
+    where: 'Analysis → Bidding → Merchant (price-taker)',
     concept: [
       'Prices at Nordwind\'s two buses average 23.92 across the year, and the system as a whole averages '
       + '24.28. Either number describes the market. Neither describes what anybody earned, because '
@@ -150,7 +150,7 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
       + 'only because there is 24 MW of it rather than 150.',
     ],
     explain: [
-      'Go to Post-analysis → Merchant (price-taker). Its Mode row reads Optimise only until you switch it '
+      'Go to Analysis → Bidding → Merchant (price-taker). Its Mode row reads Optimise only until you switch it '
       + 'to Merchant analysis; do that, set Owner to Nordwind, leave Price signal on System price (LMP), '
       + 'and run the model.',
 
@@ -172,20 +172,20 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
       {
         selector: '[data-settings-section="merchant"]',
         title: 'Merchant (price-taker)',
-        tab: 'PostAnalysis',
-        note: 'Under Post-analysis, not Settings — these studies read a solved run rather than change '
+        tab: 'analysis/bidding',
+        note: 'In the Analysis menu — these studies read a solved run rather than change '
           + 'one. Its Mode row says Optimise only until you switch it to Merchant analysis.',
       },
     ],
     entries: [
       {
-        field: 'Post-analysis → Merchant → Owner',
+        field: 'Analysis → Bidding → Merchant → Owner',
         value: 'Nordwind',
         why: 'Which owner tag to analyse. The study reports nothing at all for an owner with no '
           + 'matching assets, which is the usual cause of an empty card.',
       },
       {
-        field: 'Post-analysis → Merchant → Price signal',
+        field: 'Analysis → Bidding → Merchant → Price signal',
         value: 'System price (LMP)',
         why: 'Use the locational marginal prices the system solve produced — the standard merchant model. '
           + 'The alternative feeds in an exogenous price, for testing a project against somebody '
@@ -193,7 +193,7 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Post-analysis → Merchant → Merchant analysis, then Run (once per owner)',
+      label: 'Analysis → Bidding → Merchant → Merchant analysis, then Run (once per owner)',
       detail: ['A small LP over the owner\'s assets only. Seconds, not minutes.'],
       expect: 'Nordwind: wind capture 21.18, solar 24.59. Altkraft: coal 28.25. System mean 23.92.',
     },
@@ -213,8 +213,8 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
     id: 'm14-zero-profit',
     section: SECTION,
     title: 'The assets the planner built earn exactly their capital cost',
-    tab: 'PostAnalysis',
-    where: 'Post-analysis → Merchant, Nordwind',
+    tab: 'analysis/bidding',
+    where: 'Analysis → Bidding → Merchant, Nordwind',
     concept: [
       'Look at Nordwind\'s bottom line. Wind: revenue 12,784,479, capital charge 12,784,479, profit '
       + 'zero. Solar: revenue 855,604, capital charge 855,604, profit zero. Not approximately — exactly, '
@@ -266,8 +266,8 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
     id: 'm14-sunk-capital',
     section: SECTION,
     title: 'The same market, from behind the incumbent\'s desk',
-    tab: 'PostAnalysis',
-    where: 'Post-analysis → Merchant, Altkraft',
+    tab: 'analysis/bidding',
+    where: 'Analysis → Bidding → Merchant, Altkraft',
     concept: [
       'Switch the owner to Altkraft and the market looks like a good business. Coal earns 3,090,548 of '
       + 'revenue against 2,188,000 of fuel, for a profit of 902,548 — and no capital charge at all, '
@@ -314,8 +314,8 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
     id: 'm14-the-peaker-earns-nothing',
     section: SECTION,
     title: 'The plant the system needs and the market does not pay',
-    tab: 'PostAnalysis',
-    where: 'Post-analysis → Merchant, Altkraft',
+    tab: 'analysis/bidding',
+    where: 'Analysis → Bidding → Merchant, Altkraft',
     concept: [
       'Altkraft\'s other asset is the oil peaker: 40 MW, and in this year it never runs. Zero energy, '
       + 'zero revenue, zero profit. From the energy market it earns nothing whatsoever.',
@@ -364,8 +364,8 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
     id: 'm14-a-ppa-is-a-hedge',
     section: SECTION,
     title: 'A PPA: selling the price risk rather than the power',
-    tab: 'PostAnalysis',
-    where: 'Post-analysis → PPA contract',
+    tab: 'analysis/contracts',
+    where: 'Analysis → Contracts → PPA contract',
     concept: [
       'A power purchase agreement fixes a price for a volume over a term. It does not move any '
       + 'electricity — the plant still sells into the market and the buyer still buys from it. What '
@@ -388,7 +388,7 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
       + 'charges for it in this year.',
     ],
     explain: [
-      'Open Post-analysis → PPA contract, set Mode to Value PPA, Volume to Owner generation, Owner to '
+      'Open Analysis → Contracts → PPA contract, set Mode to Value PPA, Volume to Owner generation, Owner to '
       + 'Nordwind and Strike price to 25, then run.',
 
       'Read the settlement from both sides. Contract value 15,960,990, spot value 13,640,082, seller '
@@ -408,28 +408,28 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
       {
         selector: '[data-settings-section="ppa"]',
         title: 'PPA contract',
-        tab: 'PostAnalysis',
+        tab: 'analysis/contracts',
         note: 'Two below the merchant study. Volume type decides what is under contract — the '
           + 'generator\'s own output, or a flat block regardless of what it produced.',
       },
     ],
     entries: [
       {
-        field: 'Post-analysis → PPA contract → Volume',
+        field: 'Analysis → Contracts → PPA contract → Volume',
         value: 'Owner generation',
         why: 'Owner generation settles on what the plant actually produced, so the contract inherits its shape '
           + 'and its capture price. A flat block instead settles on a constant MW and leaves the '
           + 'generator carrying the shape risk itself — a materially different contract.',
       },
       {
-        field: 'Post-analysis → PPA contract → Strike price (/MWh)',
+        field: 'Analysis → Contracts → PPA contract → Strike price (/MWh)',
         value: '25',
         why: 'The fixed price. Set it to the capture price of 21.36 and the settlement is zero; every '
           + 'unit above that is what the buyer pays for certainty.',
       },
     ],
     run: {
-      label: 'Post-analysis → PPA contract → Value PPA, then Run',
+      label: 'Analysis → Contracts → PPA contract → Value PPA, then Run',
       detail: ['Pure post-processing on the solved run. Instant.'],
       expect: '638,440 MWh at an average spot of 21.36, with a seller net of +2,320,908.',
     },
@@ -451,8 +451,8 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
     id: 'm14-market-power',
     section: SECTION,
     title: 'Bidding above cost, and what it does to everybody else',
-    tab: 'PostAnalysis',
-    where: 'Post-analysis → Bid strategy (market power)',
+    tab: 'analysis/bidding',
+    where: 'Analysis → Bidding → Bid strategy (market power)',
     concept: [
       'Every module so far has assumed generators offer at their marginal cost. That is what makes the '
       + 'least-cost dispatch and the competitive price. It is also an assumption, and the one that a '
@@ -473,7 +473,7 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
       + 'exist.',
     ],
     explain: [
-      'Open Post-analysis → Bid strategy (market power), set Mode to Simulate markup, Owner to '
+      'Open Analysis → Bidding → Bid strategy (market power), set Mode to Simulate markup, Owner to '
       + 'Altkraft, Markup type to Percent and Markup (%) to 50, then run. The study clears the market '
       + 'twice — once at true costs, once at the marked-up offer — and reports both.',
 
@@ -493,20 +493,20 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
       {
         selector: '[data-settings-section="bidding"]',
         title: 'Bid strategy (market power)',
-        tab: 'PostAnalysis',
+        tab: 'analysis/bidding',
         note: 'The only study in this module that re-clears the market. It changes what the owner '
           + 'OFFERS, never what the fleet is or what it costs.',
       },
     ],
     entries: [
       {
-        field: 'Post-analysis → Bid strategy → Owner',
+        field: 'Analysis → Bidding → Bid strategy → Owner',
         value: 'Altkraft',
         why: 'The incumbent, whose coal unit is mid-merit and pivotal. Running it for Nordwind instead '
           + 'is instructive: a zero-marginal-cost price-taker has almost nothing to mark up.',
       },
       {
-        field: 'Post-analysis → Bid strategy → Markup (%)',
+        field: 'Analysis → Bidding → Bid strategy → Markup (%)',
         value: '50',
         unit: 'per cent above true cost',
         why: 'Fifty per cent above true cost — 20 offered as 30. Large enough to move the clearing price and small '
@@ -514,7 +514,7 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
       },
     ],
     run: {
-      label: 'Post-analysis → Bid strategy → Simulate markup, then Run',
+      label: 'Analysis → Bidding → Bid strategy → Simulate markup, then Run',
       detail: ['One extra market clearing over the full year. About a minute.'],
       expect: 'Profit 902,548 → 4,269,487, system average price 24.28 → 30.71, energy unchanged.',
     },
@@ -536,7 +536,7 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
     id: 'm14-two-books-one-system',
     section: SECTION,
     title: 'Reconciling the two views',
-    tab: 'PostAnalysis',
+    tab: 'analysis/bidding',
     where: 'The numbers you now have',
     concept: [
       'Lay the two accounts side by side. The planner ran a system costing about 25.6 million a year '
@@ -585,7 +585,7 @@ export const MODULE_14_PARTICIPANT: TutorialStep[] = [
     id: 'm14-what-this-view-cannot-see',
     section: SECTION,
     title: 'What the participant view cannot see',
-    tab: 'PostAnalysis',
+    tab: 'analysis/bidding',
     where: 'Reading critically',
     concept: [
       'These studies are post-processing on one solved year, and every limitation follows from that.',

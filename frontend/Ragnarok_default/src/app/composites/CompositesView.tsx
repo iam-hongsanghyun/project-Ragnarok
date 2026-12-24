@@ -1,7 +1,11 @@
 /**
- * CompositesView — the Composites tab: composites in this model (with their connections), add / edit one, the rules that act on
- * them, and their results. Everything is built into the core model through the plant change set (`onApplyPlantChange`); the
+ * CompositesView — the one composite builder: composites in this model (with their connections), add / edit one, the rules that act
+ * on them, and their results. Everything is built into the core model through the plant change set (`onApplyPlantChange`); the
  * results read stored runs. No separate engine.
+ *
+ * With `part` it shows only the types that part of the power system registered (`backend/app/composites/types.py`) and the plants of
+ * those types; without it, every composite. The parts mount it: `generation/plants/GenerationPlantsView`,
+ * `storage/plants/StoragePlantsView`, `demand/p2x/P2XPlantsView`. `rules` and `runResults` are what a part adds to it.
  */
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import React from 'react';
@@ -9,13 +13,13 @@ import { TopTab, ViewPaneHeader, ViewPanel } from 'app/components/primitives';
 import type { TopTabItem } from 'app/components/primitives';
 import type { WorkbookModel } from 'app/types';
 import { plantCards, type PlantCard, type PlantChange } from 'app/composites/logic/plants';
+import type { ReportRunOption } from 'results/reporting/logic/types';
+import { fetchPlantTypes, type PlantType } from './api';
 import { CompositeForm } from './CompositeForm';
 import { CompositeTable } from './CompositeTable';
 import { PlaceForm } from './PlaceForm';
 import { ResultsSection } from './ResultsSection';
-import { RulesPanel } from './RulesPanel';
 import './composites.css';
-import 'demand/p2x/p2x.css';
 
 type Section = 'model' | 'add' | 'place' | 'rules' | 'results';
 const SECTIONS: TopTabItem<Section>[] = [
@@ -26,7 +30,8 @@ const SECTIONS: TopTabItem<Section>[] = [
   { id: 'results', label: 'Results' },
 ];
 
-interface Props {
+/** What the app hands to the builder, whichever part opens it. */
+export interface CompositesHostProps {
   model: WorkbookModel;
   discountRate: number;
   currencySymbol?: string;
@@ -35,9 +40,39 @@ interface Props {
   focusPlantId?: string | null;
   onFocusHandled?: () => void;
 }
+/** A block of the Rules section, brought by a part. */
+export interface CompositeRulesProps { model: WorkbookModel; onEdit: (plant: PlantCard) => void }
+/** A block under the results table of a run, brought by a part. */
+export interface CompositeRunResultsProps { model: WorkbookModel; runs: ReportRunOption[]; run: string }
 
-export function CompositesView({ model, discountRate, currencySymbol, onApplyPlantChange, focusPlantId, onFocusHandled }: Props) {
-  const [section, setSection] = usePersistedState<Section>('ui:composites:section', 'model');
+interface Props extends CompositesHostProps {
+  /** Show only what this part registered: `generation`, `storage` or `demand`. */
+  part?: string;
+  /** The Rules section; it is not shown without any. */
+  rules?: Array<React.ComponentType<CompositeRulesProps>>;
+  runResults?: Array<React.ComponentType<CompositeRunResultsProps>>;
+}
+
+/** The types of a part (`undefined` until the server has answered); nothing is asked for without a part. */
+function usePartTypes(part?: string): { types?: PlantType[]; error: string | null } {
+  const [state, setState] = React.useState<{ types?: PlantType[]; error: string | null }>({ error: null });
+  React.useEffect(() => {
+    if (!part) { setState({ error: null }); return undefined; }
+    let live = true;
+    fetchPlantTypes(part)
+      .then((types) => { if (live) setState({ types, error: null }); })
+      .catch((e: unknown) => { if (live) setState({ error: e instanceof Error ? e.message : 'could not load composite types' }); });
+    return () => { live = false; };
+  }, [part]);
+  return state;
+}
+
+export function CompositesView({ model, discountRate, currencySymbol, onApplyPlantChange, focusPlantId, onFocusHandled, part, rules = [], runResults = [] }: Props) {
+  const [stored, setSection] = usePersistedState<Section>(part ? `ui:composites:${part}:section` : 'ui:composites:section', 'model');
+  const sections = SECTIONS.filter((s) => s.id !== 'rules' || rules.length > 0);
+  const section = sections.some((s) => s.id === stored) ? stored : 'model';
+  const { types, error } = usePartTypes(part);
+  const ready = !part || types !== undefined;
   const [editing, setEditing] = React.useState<PlantCard | null>(null);
   const [placeSource, setPlaceSource] = React.useState<PlantCard | null>(null);
 
@@ -58,17 +93,18 @@ export function CompositesView({ model, discountRate, currencySymbol, onApplyPla
   return (
     <ViewPanel name="composites">
       <ViewPaneHeader variant="analytics">
-        <TopTab items={SECTIONS} active={section} onChange={(s) => { if (s !== 'add') setEditing(null); setSection(s); }} ariaLabel="Composites sections" />
+        <TopTab items={sections} active={section} onChange={(s) => { if (s !== 'add') setEditing(null); setSection(s); }} ariaLabel="Composites sections" />
       </ViewPaneHeader>
       <div className="cmp-scroll">
-        {section === 'model' && <CompositeTable model={model} onEdit={edit} onPlace={(c) => { setPlaceSource(c); setSection('place'); }} onApply={onApplyPlantChange} focusPlantId={focusPlantId} />}
-        {section === 'add' && (
-          <CompositeForm model={model} onApply={apply} editing={editing} discountRate={discountRate}
+        {!ready && section !== 'rules' && <p className={error ? 'cmp-error' : 'cmp-note'} role={error ? 'alert' : undefined}>{error ?? 'Loading composite types...'}</p>}
+        {ready && section === 'model' && <CompositeTable model={model} types={types} onEdit={edit} onPlace={(c) => { setPlaceSource(c); setSection('place'); }} onApply={onApplyPlantChange} focusPlantId={focusPlantId} />}
+        {ready && section === 'add' && (
+          <CompositeForm model={model} part={part} onApply={apply} editing={editing} discountRate={discountRate}
             onDoneEditing={() => { setEditing(null); setSection('model'); }} />
         )}
-        {section === 'place' && <PlaceForm key={placeSource?.plantId ?? 'none'} model={model} onApply={apply} initialSource={placeSource} />}
-        {section === 'rules' && <RulesPanel model={model} onEdit={edit} />}
-        {section === 'results' && <ResultsSection model={model} currencySymbol={currencySymbol} />}
+        {ready && section === 'place' && <PlaceForm key={placeSource?.plantId ?? 'none'} model={model} types={types} onApply={apply} initialSource={placeSource} />}
+        {section === 'rules' && <div className="cmp-rules">{rules.map((Rules, i) => <Rules key={i} model={model} onEdit={edit} />)}</div>}
+        {ready && section === 'results' && <ResultsSection model={model} part={part} currencySymbol={currencySymbol} runResults={runResults} />}
       </div>
     </ViewPanel>
   );

@@ -42,6 +42,8 @@ def statement(name: str, members: list[str], payments: list[Row], opening: list[
     received: dict[str, float] = defaultdict(float)
     paid: dict[str, float] = defaultdict(float)
     for r in payments:
+        if not r["amount"]:
+            continue  # an entry without money, such as a retirement
         if r["receiver"] in inside and r["payer"] not in inside:
             received[r["reason"]] += r["amount"]
         elif r["payer"] in inside and r["receiver"] not in inside:

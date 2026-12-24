@@ -33,7 +33,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.policy.limits.annual_budgets import HOURS_PER_YEAR
+from backend.policy.limits.shares import annual_to_run
 from .plan import ROLE_GENERATOR, ROLE_LINK_DIRECT, ROLE_SUPPLIER, FuelPlan
 
 SHEET = "RAGNAROK_FuelContracts"
@@ -223,7 +223,7 @@ def terms(network: Any, plan: FuelPlan, contracts: list[Contract]) -> list[Term]
     out = []
     for year in [None] if years is None else sorted(set(years.tolist())):
         rows = np.ones(len(hours), dtype=bool) if year is None else years == year
-        part = float(hours[rows].sum()) / HOURS_PER_YEAR
+        part = annual_to_run(1.0, float(hours[rows].sum()))
         out += [Term(c, year, rows, None if c.quantity is None else c.quantity * part, c.take_or_pay * part) for c in contracts if c.holds_in(year)]
     problems = []
     for carrier in dict.fromkeys(t.contract.carrier for t in out):

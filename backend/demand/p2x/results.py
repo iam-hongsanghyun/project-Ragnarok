@@ -14,7 +14,7 @@ Algorithm (levelised cost of hydrogen):
     C_x = P_x * (k_hat_x + f_x): installed capacity P_x (MW or MWh, ``p_nom_opt`` / ``e_nom_opt``), k_hat_x = PyPSA's effective
     capital cost per unit over the run window (``n.components[..].capital_cost`` of the network rebuilt from the stored model:
     overnight_cost x annuity(r, L) x n.nyears with the row's own discount_rate; not recomputed here) and f_x = the row's
-    ``fom_cost`` per unit per modelled horizon, which PyPSA adds UNSCALED (``n.statistics.fom``). A chain saved with a folded
+    ``fom_cost`` per unit for the run: per year in the workbook, times the years of the run (``n.statistics.fom``). A chain saved with a folded
     ``capital_cost`` (older sessions) is split into capex and FOM with f / (a + f) instead.
     C_elec: nodal = sum_t w_t p_t lambda_t (lambda = marginal price of the AC bus, EUR/MWh);
     PPA = pi_PPA * E_matched + nodal price on the unmatched energy, where
@@ -30,17 +30,17 @@ takes valued at the LCOH, the electricity it draws, its share of the N2 (ASU) or
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 import numpy as np
 
+from backend.app.composites.stored_run import StoredRun
+from backend.app.composites.stored_run import to_float as _f
 from backend.demand.p2x import rfnbo as rf
-from backend.results.analytics.assets import details as rd
-from . import technologies as tech
-from .chains import PRODUCTS, REGISTRY_SHEET
 
-HOURS_PER_YEAR = 8760.0
+from . import technologies as tech
+from .chains import PRODUCTS
+
 ELECTRICITY_MODES = ("nodal", "ppa")
 
 
@@ -48,98 +48,8 @@ class P2XResultsError(ValueError):
     """The run has no P2X chain or lacks the series the metrics need."""
 
 
-def _f(v: Any, default: float = 0.0) -> float:
-    try:
-        x = float(v)
-    except (TypeError, ValueError):
-        return default
-    return x if math.isfinite(x) else default
-
-
-class _Run:
-    """Series access for one stored run, optionally one investment period."""
-
-    def __init__(self, bundle: dict[str, Any], period: int | None) -> None:
-        self.model: dict[str, list[dict[str, Any]]] = bundle.get("model") or {}
-        result = bundle.get("result") or {}
-        outputs = result.get("outputs") or {}
-        series = outputs.get("series") or {}
-        if not series:
-            raise P2XResultsError("The run has no stored output series (was it solved and stored?).")
-        self.static: dict[str, dict[str, dict[str, Any]]] = outputs.get("static") or {}
-        self.options: dict[str, Any] = bundle.get("options") or {}
-        self.scenario: dict[str, Any] = bundle.get("scenario") or {}
-        self.meta: dict[str, Any] = result.get("runMeta") or {}
-        self.period = period
-        probe = next((rows for rows in series.values() if rows), [])
-        total_rows = len(probe) or 1
-        hours = _f(self.meta.get("modeledHours"), 0.0)
-        self.row_hours = hours / total_rows if hours > 0 else _f(self.meta.get("snapshotWeight"), 1.0) or 1.0
-        self.series = rd.filter_series_by_period(series, period)
-        rows = next((r for r in self.series.values() if r), [])
-        self.snapshots: list[str] = [str(r.get("snapshot")) for r in rows]
-        self.n = len(self.snapshots)
-        self.w = np.full(self.n, self.row_hours, dtype=float)
-        self.years = float(self.w.sum()) / HOURS_PER_YEAR
-        self.rows = {s: {str(r.get("name")): r for r in model_rows if r.get("name") not in (None, "")}
-                     for s, model_rows in self.model.items() if isinstance(model_rows, list) and s != REGISTRY_SHEET}
-        disc = self.scenario.get("discountRate")
-        self.discount: float | None = _f(disc) if disc not in (None, "") else None
-        self._network: Any = None
-        self.window_share = (self.n * self.row_hours) / (total_rows * self.row_hours) if total_rows else 1.0   # period slice / stored window
-
-    def network(self) -> Any:
-        """The network rebuilt from the stored model, scenario and options (no solve): PyPSA's own effective costs live on it."""
-        if self._network is None:
-            from fastapi import HTTPException
-
-            from backend.run.engine.network import build_stored_network
-            try:
-                self._network, _ = build_stored_network(self.model, self.scenario, self.options)
-            except HTTPException as exc:
-                raise P2XResultsError(f"Could not rebuild the run's network to read its effective costs: {exc.detail}") from exc
-        return self._network
-
-    def effective_capital(self, sheet: str, name: str) -> float:
-        """PyPSA's effective capital cost of one component, per unit of nominal capacity, over the run window (currency per MW / MWh), times the share of the stored window a period slice covers.
-
-        Read from ``n.components[<sheet>].capital_cost`` of the rebuilt network, i.e. PyPSA's ``periodized_cost`` without fom:
-        ``overnight_cost x annuity(r, L) x n.nyears`` for an overnight row and the row's ``capital_cost`` as is otherwise.
-        """
-        try:
-            return _f(self.network().components[sheet].capital_cost[name]) * self.window_share
-        except KeyError:
-            return 0.0
-
-    def effective_fom(self, sheet: str, name: str) -> float:
-        """The row's ``fom_cost`` as PyPSA charges it: per unit of capacity per MODELLED HORIZON, NOT scaled by the window years
-        (``n.statistics.fom`` = ``fom_cost x p_nom_opt``), times the share of the stored window a period slice covers."""
-        try:
-            return _f(self.network().components[sheet].static["fom_cost"][name]) * self.window_share
-        except KeyError:
-            return 0.0
-
-    def col(self, sheet: str, name: str) -> np.ndarray:
-        rows = self.series.get(sheet) or []
-        return np.array([_f(r.get(name)) for r in rows], dtype=float) if rows else np.zeros(self.n)
-
-    def row(self, sheet: str, name: str) -> dict[str, Any]:
-        return self.rows.get(sheet, {}).get(name, {})
-
-    def capacity(self, sheet: str, name: str) -> float:
-        comp = self.static.get(sheet, {}).get(name, {})
-        attr = "e_nom_opt" if sheet == "stores" else "p_nom_opt"
-        if comp.get(attr) is not None:
-            return _f(comp[attr])
-        return _f(self.row(sheet, name).get("e_nom" if sheet == "stores" else "p_nom"))
-
-    def active(self, sheet: str, name: str) -> bool:
-        """Pathway: ``build_year <= period < build_year + lifetime`` (always true for a single-period run)."""
-        if self.period is None:
-            return True
-        row = self.row(sheet, name)
-        by, life = int(_f(row.get("build_year"))), _f(row.get("lifetime"), math.inf) or math.inf
-        return by == 0 or by <= self.period < by + life
+class _Run(StoredRun):
+    error = P2XResultsError
 
 
 def _series_sheet(reg: dict[str, Any], role: str, port: int) -> str:
@@ -161,7 +71,7 @@ def _fixed_charge(run: _Run, reg: dict[str, Any], role: str) -> dict[str, float]
     """Window capex and FOM of one chain component (see the module docstring).
 
     Capex = capacity x PyPSA's effective capital cost (read from the rebuilt network, never recomputed from the workbook).
-    FOM: ``fom_cost`` x capacity - PyPSA's per-horizon charge (``n.statistics.fom``), not pro-rated by the window years; for a chain
+    FOM: ``fom_cost`` x capacity - PyPSA's charge for the run (``n.statistics.fom``); for a chain
     saved with a folded ``capital_cost`` the charge is split with ``f / (a + f)``.
     """
     comp = reg["components"].get(role)

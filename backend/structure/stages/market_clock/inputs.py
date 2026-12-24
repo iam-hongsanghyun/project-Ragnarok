@@ -15,6 +15,8 @@ import pandas as pd
 from backend.run.engine.rolling import make_noncyclic
 
 from backend.policy.support import policy_choice
+from backend.app.retirement.config import COMPONENTS
+from backend.app.retirement.fixed_cost import unused_note
 from backend.app.exchange import OUTSIDE, Tables, check, definitions, is_blank
 from backend.app.exchange.demands import Shapes, base_demand
 from backend.app.exchange.lookups import PLANT_SHEETS, days_in, market_value, number
@@ -40,6 +42,7 @@ from backend.market.companies.project_finance.grid import STANDING
 from backend.market.companies.project_finance.grid import lacking as grid_lacks
 from backend.market.companies.project_finance.inputs import OUTLOOK_DAYS, lacking_carbon, lacking_certificates
 from backend.market.companies.project_finance.outlook import OUTLOOK_VALUES, lacking, unstated
+from backend.app.expansion.building import mw_used
 from backend.app.expansion.total_limits import Totals
 from backend.app.expansion.total_limits import faults as limit_faults
 from . import optimised_check, pack
@@ -112,6 +115,7 @@ def check_inputs(sheets: Tables, settings: dict[str, Any]) -> dict[str, Any]:
     if "LT" in simulated(settings):
         _orders(sheets, found)
     _storage(sheets, settings, found)
+    found.notes += [note] if (note := unused_note(sheets, COMPONENTS)) else []
     _loads_too(sheets, found)
     if "ST" in simulated(settings):
         first = settings.get("fromYear")
@@ -537,11 +541,9 @@ def _hours(sheets: Tables, entries: list[Any], settings: dict[str, Any], found: 
 
 def _built(sheets: Tables) -> dict[str, float]:
     """MW each project has when the run begins."""
-    out: dict[str, float] = {}
-    for i, a in enumerate(opening_rows(sheets, "state_assets"), start=1):
-        if a["status"] != "retired" and not is_blank(a.get("project")):
-            out[a["project"]] = out.get(a["project"], 0.0) + number("state_assets", i, a, "mw")
-    return out
+    own = [{**a, "mw": number("state_assets", i, a, "mw")} for i, a in enumerate(opening_rows(sheets, "state_assets"), start=1)
+           if a["status"] != "retired" and not is_blank(a.get("project"))]
+    return {p: mw_used(p, own) for p in dict.fromkeys(a["project"] for a in own)}
 
 
 def _adequacy(sheets: Tables, settings: dict[str, Any], found: _Found) -> None:

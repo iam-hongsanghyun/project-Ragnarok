@@ -6,8 +6,8 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import type { GridRow, WorkbookModel } from 'app/types';
-import { plantCards, type PlantCard, type PlantChange } from 'app/composites/logic/plants';
-import { previewPlace, type PlacePreview } from 'app/composites/api';
+import { cardsOf, plantCards, type PlantCard, type PlantChange } from 'app/composites/logic/plants';
+import { previewPlace, type PlacePreview, type PlantType } from 'app/composites/api';
 import { stringValue } from 'app/utils/helpers';
 import { isElectricCarrier } from 'model/editor/logic/connections';
 
@@ -16,19 +16,22 @@ interface Props {
   onApply: (change: PlantChange, label: string) => void | Promise<void>;
   /** Source to start from (the table's Place on buses button). */
   initialSource?: PlantCard | null;
+  /** Offer only composites and templates of these types (a part's view). */
+  types?: PlantType[];
 }
 
 interface Source { key: string; label: string; type: string; spec: Record<string, unknown>; prefix: string }
 
-export function PlaceForm({ model, onApply, initialSource }: Props) {
+export function PlaceForm({ model, onApply, initialSource, types }: Props) {
   const sources = useMemo<Source[]>(() => {
-    const inst = plantCards(model).filter((c) => c.placeable && c.type).map((c) => ({ key: `instance:${c.plantId}`, label: `${c.plantId} (instance)`, type: c.type as string, spec: c.spec ?? {}, prefix: c.plantId }));
+    const inst = cardsOf(plantCards(model), types).filter((c) => c.placeable && c.type).map((c) => ({ key: `instance:${c.plantId}`, label: `${c.plantId} (instance)`, type: c.type as string, spec: c.spec ?? {}, prefix: c.plantId }));
     const tpl: Source[] = [];
     for (const r of ((model.RAGNAROK_CompositeTemplates ?? []) as GridRow[])) {
+      if (types && !types.some((t) => t.id === stringValue(r.type))) continue;
       try { tpl.push({ key: `template:${stringValue(r.name)}`, label: `${stringValue(r.name)} (template)`, type: stringValue(r.type), spec: JSON.parse(stringValue(r.spec)) as Record<string, unknown>, prefix: stringValue(r.name).replace(/_template$/, '') }); } catch { /* unreadable template row: not offered */ }
     }
     return [...tpl, ...inst];
-  }, [model]);
+  }, [model, types]);
   const buses = ((model.buses ?? []) as GridRow[]).filter((b) => isElectricCarrier(stringValue(b.carrier)));      // the electricity port: electric buses only
   const [sourceKey, setSourceKey] = useState(initialSource ? `instance:${initialSource.plantId}` : '');
   const source = sources.find((s) => s.key === sourceKey) ?? sources[0];

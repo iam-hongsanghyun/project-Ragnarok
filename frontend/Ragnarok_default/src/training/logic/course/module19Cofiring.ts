@@ -11,7 +11,7 @@
  * The co-firing plant follows PyPSA's multi-input pattern: a gas bus and an H2 bus each
  * feed a turbine-fuel bus through a Link at efficiency 1 (MW on the LHV basis), and the
  * turbine is a Link from that fuel bus to the grid. The blend limit is a constraint on
- * the two feeder Links (`backend/app/model/plants/cofiring.py`), entered as a volume share or
+ * the two feeder Links (`backend/generation/plants/cofiring.py`), entered as a volume share or
  * an energy share, hourly or over the period.
  *
  * The system is `training_m19_start`: one bus, three June days, 250 MW of solar against

@@ -9,7 +9,7 @@
  *   line rating, time axis) are shown by `NetworkToolsView`.
  *
  * The view is presentation + orchestration only; the numeric and spatial
- * logic lives in `features/model/forge/logic/` so it is unit-tested independently.
+ * logic lives in `tools/forge/logic/` so it is unit-tested independently.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { GridRow, WorkbookModel } from 'app/types';
@@ -23,11 +23,12 @@ import { CostCurvePanel } from 'model/editor/piecewise/CostCurvePanel';
 import { CapacityTargetPanel, type ScaleCarrierCapacityResult } from './CapacityTargetPanel';
 import { PlaceholderBoundsPanel } from 'model/check/PlaceholderBoundsPanel';
 import { ModelCheckPanel } from 'model/check/ModelCheckPanel';
-import { NetworkToolsView, type NetworkTool, type NetworkToolProps } from 'network/reduction/NetworkToolsView';
+import { NetworkToolsView, type NetworkToolProps } from 'network/reduction/NetworkToolsView';
+import { isNetworkTool, MOVED_TOOLS, OP_GROUPS, OPERATIONS, type Operation } from './operations';
 import { AdjustQueryPanel } from './AdjustQueryPanel';
 import type { QueryApplyResult, QueryEditRequest, QueryPreview } from 'tools/forge/logic/queryEdit';
 
-interface Props extends NetworkToolProps {
+export interface ForgeViewProps extends NetworkToolProps {
   model: WorkbookModel;
   /** Merge transformed sheets back into the model (keeps everything else). */
   onApplySheets: (partial: Record<string, GridRow[]>) => void;
@@ -88,37 +89,6 @@ export interface AttachProfilesResult {
   skipped: string[];
   sites: number;
 }
-
-/** The tools this view shows itself; every other one is shown by `NetworkToolsView`. */
-const OWN_TOOLS = ['round', 'adjust', 'costcurve', 'capacityTarget', 'renewable', 'hydroInflow', 'retarget', 'forecast', 'driverForecast', 'evDemand', 'placeholderBounds'] as const;
-type OwnTool = (typeof OWN_TOOLS)[number];
-type Operation = OwnTool | NetworkTool;
-const isNetworkTool = (op: Operation): op is NetworkTool => !(OWN_TOOLS as readonly string[]).includes(op);
-type OpGroup = 'Numeric' | 'Economics' | 'Geospatial' | 'Topology' | 'Temporal';
-
-/** Catalog of Forge tools, grouped. Add a new tool by adding an entry here
- *  (and its panel + findings wiring) — the rail renders groups from this. */
-const OPERATIONS: Array<{ id: Operation; label: string; group: OpGroup }> = [
-  { id: 'round', label: 'Round / Ceil / Floor', group: 'Numeric' },
-  { id: 'adjust', label: 'Adjust values', group: 'Numeric' },
-  { id: 'placeholderBounds', label: 'Clean placeholder bounds', group: 'Numeric' },
-  { id: 'costcurve', label: 'Marginal cost curve', group: 'Economics' },
-  { id: 'snap', label: 'Snap to nearest bus', group: 'Geospatial' },
-  { id: 'renewable', label: 'Attach renewable profiles', group: 'Geospatial' },
-  { id: 'hydroInflow', label: 'Attach hydro inflow', group: 'Geospatial' },
-  { id: 'cluster', label: 'Reduce / cluster network', group: 'Topology' },
-  { id: 'capacityTarget', label: 'Set carrier capacity target', group: 'Topology' },
-  { id: 'seasonalRating', label: 'Seasonal line ratings', group: 'Topology' },
-  { id: 'sliceNetwork', label: 'Slice window / buses', group: 'Topology' },
-  { id: 'mergeNetwork', label: 'Merge another network', group: 'Topology' },
-  { id: 'retarget', label: 'Retarget snapshot window', group: 'Temporal' },
-  { id: 'temporalCluster', label: 'Temporal clustering', group: 'Temporal' },
-  { id: 'writeSample', label: 'Write sample', group: 'Temporal' },
-  { id: 'forecast', label: 'Forecast to future year', group: 'Temporal' },
-  { id: 'driverForecast', label: 'Driver-based demand forecast', group: 'Temporal' },
-  { id: 'evDemand', label: 'EV fleet demand', group: 'Temporal' },
-];
-const OP_GROUPS: OpGroup[] = ['Numeric', 'Economics', 'Geospatial', 'Topology', 'Temporal'];
 
 const ROUND_OPS: Array<{ value: RoundOp; label: string }> = [
   { value: 'round', label: 'Round' },
@@ -195,13 +165,14 @@ function SearchableMultiSelect({
   );
 }
 
-export function ForgeView({ model, onApplySheets, onQueryEditPreview, onQueryEditApply, onClusterPreview, onClusterApply, onTemporalPreview, onTemporalApply, onSetWeightingsFromSpacing, onReplaceModel, backendRuns, onSessionSync, onSessionReload, onScaleCarrierCapacity, onApplySeasonalRating, onAttachRenewableProfiles, onRetargetSnapshots, onForecastSnapshots, onDriverForecast, onEvDemand, onAttachHydroInflow }: Props) {
+export function ForgeView({ model, onApplySheets, onQueryEditPreview, onQueryEditApply, onClusterPreview, onClusterApply, onTemporalPreview, onTemporalApply, onSetWeightingsFromSpacing, onReplaceModel, backendRuns, onSessionSync, onSessionReload, onScaleCarrierCapacity, onApplySeasonalRating, onAttachRenewableProfiles, onRetargetSnapshots, onForecastSnapshots, onDriverForecast, onEvDemand, onAttachHydroInflow, tool }: ForgeViewProps & { tool?: Operation }) {
   // Persisted so the chosen tool + validation result survive leaving and
   // returning to the Forge tab (the view unmounts on tab switch). The findings
   // scan the whole model, so these three drivers fully restore the result.
   // A stored 'query' (the pre-merge Query & edit tool) maps onto 'adjust'.
   const [operationRaw, setOperation] = usePersistedState<Operation | 'query'>('ui:forge-operation', 'round');
-  const operation: Operation = operationRaw === 'query' ? 'adjust' : operationRaw;
+  // `tool`: a function of another part shows this one tool, without the rail.
+  const operation: Operation = tool ?? (operationRaw === 'query' ? 'adjust' : operationRaw in MOVED_TOOLS ? 'round' : operationRaw);
   const [validated, setValidated] = usePersistedState<boolean>('ui:forge-validated', false);
   const [status, setStatus] = useState<string | null>(null);
 
@@ -449,23 +420,27 @@ export function ForgeView({ model, onApplySheets, onQueryEditPreview, onQueryEdi
   }, [validated, operation, model, decimals]);
 
   const activeOpLabel = OPERATIONS.find((op) => op.id === operation)?.label ?? operation;
+  const own = OPERATIONS.filter((op) => !(op.id in MOVED_TOOLS));
+  const validate = (
+    <button
+      type="button"
+      className="tb-btn forge-validate-btn"
+      aria-pressed={validated}
+      onClick={() => setValidated(!validated)}
+    >
+      {validated ? 'Validation on' : 'Validate'}
+    </button>
+  );
 
   return (
     <ViewPanel name="forge">
-      <LeftRail title="Forge">
-        <button
-          type="button"
-          className="tb-btn forge-validate-btn"
-          aria-pressed={validated}
-          onClick={() => setValidated(!validated)}
-        >
-          {validated ? 'Validation on' : 'Validate'}
-        </button>
+      {!tool && <LeftRail title="Forge">
+        {validate}
         <div className="forge-rail-divider" />
-        {OP_GROUPS.map((group) => (
+        {OP_GROUPS.filter((group) => own.some((op) => op.group === group)).map((group) => (
           <div key={group} className="forge-group">
             <div className="forge-group-title">{group}</div>
-            {OPERATIONS.filter((op) => op.group === group).map((op) => (
+            {own.filter((op) => op.group === group).map((op) => (
               <button
                 key={op.id}
                 data-forge-op={op.id}
@@ -477,9 +452,10 @@ export function ForgeView({ model, onApplySheets, onQueryEditPreview, onQueryEdi
             ))}
           </div>
         ))}
-      </LeftRail>
+      </LeftRail>}
 
       <main className="view-main forge-main">
+        {tool && <div>{validate}</div>}
         {sheetsWithRows.length > 0 && findings && (
           <div className="forge-findings">
             <p className="forge-findings-title">
@@ -507,7 +483,7 @@ export function ForgeView({ model, onApplySheets, onQueryEditPreview, onQueryEdi
         )}
         {sheetsWithRows.length === 0 ? (
           <div className="view-empty">
-            <p>No model loaded. Import data first, then return to Forge to clean it up.</p>
+            <p>No model loaded. Import data first, then return here to clean it up.</p>
           </div>
         ) : operation === 'round' ? (
           <section className="forge-section">

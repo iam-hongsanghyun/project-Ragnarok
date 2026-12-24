@@ -40,7 +40,7 @@ from backend.tests.structure.test_market_stages import (
 )
 
 NOBODY = replace(PARTS, actors=lambda t, s: {"decisions": []})
-PAID_BY_DATE = ("fixed_cost", "building", "loan", "interest", "principal")
+PAID_BY_DATE = ("fixed_cost", "building", "loan", "retirement_stated", "interest", "principal")
 
 
 @pytest.fixture(autouse=True)

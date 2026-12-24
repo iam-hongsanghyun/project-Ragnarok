@@ -5,6 +5,7 @@ import pandas as pd
 import pypsa
 import pytest
 
+from backend.model.files.pypsa_io.pypsa_io import model_from_network
 from backend.run.engine.network import build_network
 from backend.run.engine.network.serialize import network_to_model
 from backend.run.engine.results.expansion import build_expansion_results
@@ -24,7 +25,7 @@ def _net() -> pypsa.Network:
 def test_native_overnight_and_fom_match_pypsa_objective():
     n = _net()
     n.optimize(solver_name="highs", include_objective_constant=False)
-    model = network_to_model(n)
+    model = model_from_network(n)                                     # a PyPSA file: fom_cost becomes per year, and the run brings it back
     built, _ = build_network(model, {}, {})
     built.optimize(solver_name="highs", include_objective_constant=False)
     assert built.objective == pytest.approx(n.objective, rel=1e-9)

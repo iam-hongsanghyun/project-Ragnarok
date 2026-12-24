@@ -21,6 +21,7 @@ from backend.app.exchange import ExchangeError, Row, Tables, is_blank
 from backend.app.exchange.demands import is_open
 from backend.app.exchange.lookups import is_named, market_value, types
 from backend.app.exchange.market_names import choices, limits
+from backend.market.companies.project_finance.assets import left_by_name
 from backend.market.companies.project_finance.inputs import (
     CONTRACTS,
     PROJECTS,
@@ -77,14 +78,10 @@ def seller_share(tables: Tables, year: int) -> float:
 
 def _new(tables: Tables, year: int, policy: str) -> list[Plant]:
     """Projects with MW left, one for each actor who may build them."""
-    built: dict[str, float] = {}
-    for a in tables.get("state_assets") or []:
-        project = str(a["asset"] if is_blank(a.get("project")) else a["project"])
-        built[project] = built.get(project, 0.0) + (float(a["mw"]) if a["status"] != "retired" else 0.0)
     out = []
     for p in rows_of(tables, PROJECTS):
         name = str(p.row["project"])
-        left = p.number_in("max_mw", 0) - built.get(name, 0.0)
+        left = left_by_name(p, tables.get("state_assets") or [])
         if left > 1e-9:
             out += [Plant(name, actor, Case(tables, p, actor, kind, year, policy, mw=left), True) for actor, kind in actors_of(tables, p)]
     return out

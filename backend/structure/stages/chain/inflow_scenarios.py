@@ -35,7 +35,7 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.model.plants.cofiring import registry_plants
+from backend.app.composites.registry_rows import registry_plants
 from backend.generation.plants.hydro import INFLOW_SERIES_SHEET, TYPE_ID, WATER_BUS_UNIT
 from backend.structure.stages.chain import periods
 from backend.structure.stages.chain.paths import end_instants

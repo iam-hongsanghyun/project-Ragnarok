@@ -2,6 +2,7 @@
  * Build helpers served by the backend, the same code the MCP tools run: spatial snap and the sector-coupling conversion
  * templates. Stateless from the browser's side: it sends the rows it holds and gets the result back; nothing here writes the session.
  */
+import { modelForPlants } from 'app/composites/api';
 import { API_BASE } from 'app/constants';
 import type { GridRow, WorkbookModel } from 'app/types';
 import { postJson, readJson } from 'app/utils/postJson';
@@ -28,6 +29,10 @@ export interface ConversionTemplate {
   efficiency: number;
   efficiency2?: number;
   capitalCost: number;
+  /** What one MW of capacity and of `capitalCost` is counted by: the electricity a gas plant makes, or what goes into the conversion. */
+  capacityBasis: 'electricity' | 'input';
+  /** Set when the template becomes a composite plant of this type. */
+  plantType?: string;
   lifetime?: number;
   fuelCost?: number;
   co2?: number;
@@ -46,20 +51,16 @@ export async function fetchConversionTemplates(): Promise<ConversionList> {
  *  `discountRate` is written to an extendable row as PyPSA's `discount_rate` (Settings -> Discount rate). */
 export interface ConversionOptions { anchorBus?: string; name?: string; pNom: number; extendable: boolean; discountRate?: number }
 
-export interface ConversionBuild { fragment: WorkbookFragment; anchorBus: string }
+export interface ConversionBuild { fragment: WorkbookFragment; anchorBus: string; warnings?: string[] }
 
-/** The fragment adding one conversion technology to `model` (only buses, carriers,
- *  generators, links and the snapshots - which give the horizon `fom_cost` is written for - are read,
- *  so only those sheets are sent). */
+/** The fragment adding one conversion technology to `model` (only the sheets the composite builder reads are sent). */
 export async function buildConversion(
   templateId: string,
   options: ConversionOptions,
   model: WorkbookModel,
 ): Promise<ConversionBuild> {
-  const m = model as unknown as Record<string, unknown>;
-  const subset = Object.fromEntries(['buses', 'carriers', 'generators', 'links', 'snapshots'].map((s) => [s, m[s] ?? []]));
   return postJson<ConversionBuild>('/api/build/conversion', {
     templateId, anchorBus: options.anchorBus || undefined, name: options.name, pNom: options.pNom,
-    extendable: options.extendable, discountRate: options.discountRate, model: subset,
+    extendable: options.extendable, discountRate: options.discountRate, model: modelForPlants(model),
   });
 }

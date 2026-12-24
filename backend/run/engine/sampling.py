@@ -19,7 +19,7 @@ parametrizations:
 This is the "test-run sampling" MODULE: core never samples. ``apply_test_run_sampling`` writes the sampled
 snapshots and their weightings (the run applies it, says so in the run notes, and ``sample_model`` /
 ``POST /api/transform/sample`` writes the same result visibly into the workbook). Resolution is a separate
-visible transform (Forge -> Temporal: resample / downsample); sample a workbook that is already at the
+visible transform (Model -> Time: resample / downsample); sample a workbook that is already at the
 resolution you want.
 
 Algorithm (weightings; kept snapshots :math:`K`, window :math:`[a,b)`, imported weights :math:`w_t` in hours):

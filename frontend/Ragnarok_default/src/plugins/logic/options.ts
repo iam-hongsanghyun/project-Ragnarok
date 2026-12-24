@@ -10,7 +10,7 @@ export interface ResolvedOption {
  * (`optionsFrom: { source: 'plugin', name }` → `POST /api/plugins/{id}/options`).
  *
  * Pure type only — the React context that carries a bound resolver lives in
- * `plugins/pluginOptionsContext` (lib/ is the no-React layer).
+ * `plugins/pluginOptionsContext` (logic/ is the no-React layer).
  */
 export type PluginOptionsResolver = (
   name: string,

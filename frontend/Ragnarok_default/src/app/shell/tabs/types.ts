@@ -1,48 +1,42 @@
-/**
- * Tab-module contract — the shape every first-party module tab declares.
- *
- * A MODULE is a built-in Ragnarok tab that is not required for the core
- * modelling loop (edit workbook → run → read results). A module is NOT a
- * plugin: plugins (`plugins/`, the Plugins tab) are third-party
- * extensions loaded at runtime; modules are first-party code compiled into
- * the app and always shown. Keep the two vocabularies disjoint.
- *
- * Core tabs — Welcome, Build, Model, Market & Policy, Settings, Analytics,
- * History (with the queue) and Plugins — are never modules.
- */
+/** What a function of a part states about itself in the `menu.tsx` of its folder. */
 import type React from 'react';
 import type { WorkspaceTab } from 'app/types';
-import type { MainAreaId } from './areas';
+import type { PartId, RightPartId } from './parts';
+import type { SectionProps } from './sectionProps';
 
-/** The tabs that are modules. A subset of WorkspaceTab by construction. */
-export type TabModuleId =
-  | 'Data'
-  | 'Forge'
-  | 'PhysicalRisk'
-  | 'Siting'
-  | 'Composites'
-  | 'ControlPanel'
-  | 'Chain'
-  | 'MarketSim'
-  | 'PostAnalysis'
-  | 'Reporting'
-  | 'Training';
+/** `<part>/<function>`, the path of the folder; a part at the right of the bar is its own function. */
+export type FunctionId = `${PartId}/${string}` | RightPartId;
 
-export interface TabModuleDefinition {
-  /** The WorkspaceTab this module owns — one module, one tab. */
-  id: TabModuleId & WorkspaceTab;
-  /** Name in the menu, e.g. "Physical Risk". */
+interface ItemBase {
+  /** Never changes: links, tours, setting problems and saved projects name it. */
+  id: string;
   label: string;
-  /** One line on what the view is for, shown under the name in the menu. */
+}
+/** A whole view, drawn by `App` while `tab` is the open tab. */
+export interface ViewItem extends ItemBase { tab: WorkspaceTab }
+/** A section, drawn on the page of its function. */
+export interface SectionItem extends ItemBase {
+  render: (props: SectionProps) => React.ReactNode;
+  /** The section brings its own frame and scrolling. */
+  plain?: boolean;
+  /** The study is stated here and carried out by the next run, so there is nothing to see before one. */
+  withNextRun?: boolean;
+}
+export type MenuItem = ViewItem | SectionItem;
+export const isView = (item: MenuItem): item is ViewItem => 'tab' in item;
+
+export interface FunctionMenu {
+  id: FunctionId;
+  /** Name in the menu of the part. */
+  label: string;
+  /** One line on what it is for, shown under the name. */
   hint: string;
-  /** Glyph in the menu of its area (use `lineIcon`). */
+  /** Glyph (use `lineIcon`). */
   icon: React.ReactNode;
-  /** The area of the top bar whose menu holds the view; `bar` = an entry of its own at the right of the bar. */
-  area: MainAreaId | 'bar';
-  /**
-   * Position within the area. Core views sit at fixed positions (Build 10, Model 20,
-   * Market 40, Analytics 60, History 100, Plugins 110, Settings last); modules
-   * interleave by this value.
-   */
-  order: number;
+  /** What the function shows. More than one: its page lets the user choose. Empty: `action` does the work. */
+  items: readonly MenuItem[];
+  /** The entry opens a dialog over the open view. */
+  action?: 'masterModel';
+  /** Where the open item is kept in the project; `ui:menu:<id>` when not stated. */
+  storageKey?: string;
 }

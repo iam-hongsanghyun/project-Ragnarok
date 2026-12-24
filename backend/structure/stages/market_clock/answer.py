@@ -9,6 +9,7 @@ from typing import Any
 from backend.app.exchange import ExchangeError, Row, Tables, is_blank
 from backend.app.exchange import check as check_table
 from backend.market.contracts.contract_terms import read as terms_of
+from backend.app.expansion.building import mw_used
 from backend.app.exchange.demands import MonthlyUse, Shapes, base_demand, decided_demand, is_open
 from backend.app.exchange.lookups import (
     is_named,
@@ -244,12 +245,9 @@ def check(tables: Tables, step: Row, decisions: list[Row], shapes: Shapes, month
 
 def _building_limits(one: _Check, decisions: list[Row]) -> None:
     """No project above ``max_mw``, with what is standing, waiting and being built."""
-    sums: dict[str, float] = defaultdict(float)
     names = {p: r for p, (_, r) in one.projects.items()}
-    for a in one.assets.values():
-        project = project_of(a, names)
-        if project is not None and a["status"] != "retired":
-            sums[project] += float(a["mw"])
+    asked_for = {r["subject"] for r in decisions if r["kind"] in ("build", "apply")}
+    sums = {p: mw_used(p, one.assets.values(), lambda a: (project_of(a, names),)) for p in asked_for}
     asked: dict[tuple[str, str], float] = defaultdict(float)  # by the choices of one application, of which one at most is built
     for i, r in enumerate(decisions, start=1):
         if r["kind"] in ("build", "apply"):

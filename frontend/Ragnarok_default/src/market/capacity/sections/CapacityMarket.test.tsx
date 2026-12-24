@@ -74,6 +74,18 @@ test('retirement: a rule keeps what is typed, with a comma in a value', () => {
   expect(last.units).toBe('all');
 });
 
+test('every closing has a row of its own, by the choice of the run or by age', () => {
+  const closing = { component: 'generators', carrier: 'gas', fixedCostPerMwYear: 1000 };
+  const totals = { beforeMw: 0, keptMw: 0, retiredMw: 0, fixedCostKept: 0, fixedCostSaved: 0, sunkCostPerYear: 0 };
+  const data: RetirementResult = {
+    rows: [], left: [], years: 1, wholeUnits: false, totals, note: 'by age', from: null,
+    closings: [{ ...closing, name: 'old', year: 2035, rule: 'age', mw: 35, fixedCostEnds: 35000 }, { ...closing, name: 'dear', year: null, rule: 'economics', mw: 2, fixedCostEnds: 2000 }],
+  };
+  act(() => root.render(<RetirementCard data={data} />));
+  const rows = Array.from(document.querySelectorAll('table[aria-label="Closed units"] tbody tr')).map((r) => Array.from(r.children).map((d) => d.textContent));
+  expect(rows).toEqual([['old', 'generators', 'gas', '2035', 'Age', '35', '1,000', '35,000'], ['dear', 'generators', 'gas', 'Modelled period', 'Economics', '2', '1,000', '2,000']]);
+});
+
 test('the cards say what retired, the price and that a payment is no cost', () => {
   const retired: RetirementResult = {
     rows: [{ component: 'generators', name: 'old', carrier: 'gas', beforeMw: 100, keptMw: 65, retiredMw: 35, minimumMw: 0, unitMw: null, fixedCostPerMwYear: 1000, costColumn: 'retirement_fixed_cost', fixedCostKept: 65000, fixedCostSaved: 35000, sunkCostPerYear: 7 }],

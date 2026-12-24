@@ -23,7 +23,7 @@ from ..run.run_settings import project_setting
     description=(
         "The sector-coupling conversion templates (CCGT, OCGT, CHP, electrolyser, fuel cell, heat pump, resistive "
         "heater, gas boiler, methanation) with efficiency, capital cost and fuel assumptions, plus the default "
-        "anchor bus of the working model. Use with add_conversion."
+        "anchor bus of the working model. capacityBasis says what a MW is counted by, for the size and the capital cost: electricity (CCGT, OCGT, CHP) or input (the others). Use with add_conversion."
     ),
 )
 async def list_conversions() -> Any:
@@ -55,9 +55,9 @@ async def snap_to_buses(sheet: str, buffer_km: float = 50.0, confirm: bool = Fal
     description=(
         "Add a heat pump, electric boiler, CHP, fuel cell, methanation or simple gas turbine conversion link to the working model - the Link plus any missing carrier bus, carriers "
         "and (for gas-fed templates) a fuel-supply generator, reusing existing ones. 'template_id' from "
-        "list_conversions; 'anchor_bus' is the electricity bus (default: first electricity bus); p_nom is MW of "
-        "input capacity unless extendable=true (the solver sizes it: the row carries PyPSA's overnight_cost, "
-        "fom_cost, lifetime and discount_rate, capital_cost blank; discount_rate, default the project's). Without confirm=true "
+        "list_conversions; 'anchor_bus' is the electricity bus (default: first electricity bus); p_nom is MW of ELECTRICITY for CCGT, OCGT and CHP "
+        "(the Link gets p_nom / efficiency) and MW of input for the others, unless extendable=true (the solver sizes it: the row carries PyPSA's overnight_cost, "
+        "fom_cost, lifetime and discount_rate, capital_cost blank; discount_rate, default the project's). CCGT and OCGT are built as composite plants, the same as add_plant builds from the same inputs: name is then the plant id (letters, digits, underscores), and edit_plant and remove_plant work on them. Only new builds count by electricity: a conversion that is already in a project or template (built per MW of fuel before 2026-12-24) is not rewritten. Without confirm=true "
         "returns the fragment that would be merged."
     ),
 )

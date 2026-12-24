@@ -35,6 +35,7 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
   const [pNom, setPNom] = useState(100);
   const [extendable, setExtendable] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -64,8 +65,10 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
           if (!live) return;
           setResolvedAnchor(built.anchorBus);
           setPreview(Object.entries(built.fragment.sheets).map(([sheet, r]) => `${r.length} ${sheet}`).join(', '));
+          setWarnings(built.warnings ?? []);
+          setLoadError(null);
         })
-        .catch(() => { if (live) setPreview(null); });
+        .catch((e: unknown) => { if (live) { setPreview(null); setWarnings([]); setLoadError(e instanceof Error ? e.message : 'could not build the conversion'); } });
     }, 150);
     return () => { live = false; window.clearTimeout(timer); };
   }, [template, anchorBus, busNames, name, pNom, extendable, model, discountRate]);
@@ -125,7 +128,7 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
 
       <div className="conversion-picker__row">
         <label className="conversion-picker__field conversion-picker__field--inline">
-          <span>Capacity (MW)</span>
+          <span>{template.capacityBasis === 'electricity' ? 'Capacity (MW of electricity)' : 'Capacity (MW of input)'}</span>
           <input
             className="ss-input"
             type="number"
@@ -142,6 +145,8 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
       </div>
 
       {preview && <p className="conversion-picker__preview">Creates: {preview}.</p>}
+      {template.plantType && <p className="conversion-picker__hint">Built as a composite plant: edit it in Composites. Plants already in the model keep the numbers they have.</p>}
+      {warnings.map((w) => <p key={w} className="conversion-picker__hint">{w}</p>)}
       {loadError && <p className="conversion-picker__hint">{loadError}</p>}
 
       <button className="run-button" onClick={apply} disabled={!anchor || busy}>

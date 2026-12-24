@@ -41,10 +41,10 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.exchange import ExchangeError, Row, Tables, is_blank
-from backend.policy.limits.annual_budgets import HOURS_PER_YEAR
 from backend.policy.limits.annual_budgets import META_KEY as ANNUAL
 from backend.policy.limits.annual_budgets import SHEET as ANNUAL_SHEET
 from backend.policy.limits import period_budgets as budgets
+from backend.policy.limits.shares import annual_to_run, use_on, window_share
 from backend.policy.carbon.emissions import limits as emission_limits
 from backend.run.engine.emission_charges import pollutants
 from backend.structure.stages.chain import paths
@@ -169,7 +169,7 @@ def whole(b: budgets.Budget, n: Any, window: Window, start: pd.Timestamp, end: p
     if annual is None and b.source == emission_limits.SOURCE:
         plan = next(p for p in pollutants.plan_of(n)["pollutants"] if p["name"] == b.pollutant)
         annual = pollutants.in_force(plan["limits"], start.year)
-    return b.value if annual is None else float(annual) * hours(window, start, end) / HOURS_PER_YEAR
+    return b.value if annual is None else annual_to_run(float(annual), hours(window, start, end))
 
 
 def called(name: str, i: int, start: pd.Timestamp) -> str:
@@ -226,11 +226,12 @@ def share(b: budgets.Budget, n: Any, tables: Tables, window: Window, begins: pd.
     out = []
     for i, (start, until) in enumerate(periods(b, begins, end)):
         lo, hi = max(start, begins), min(until, end)
-        have = hours(window, lo, until)
-        if have <= 0:
+        times = window.all_times
+        now, left = np.asarray((times >= lo) & (times < hi)), np.asarray((times >= lo) & (times < until))
+        if window_share(window.all_hours, now, left) is None:
             continue
         before = used(tables, b.name, begins) if start <= begins else 0.0
-        amount = (whole(b, n, window, start, until) - before) * hours(window, lo, hi) / have
+        amount = window_share(window.all_hours, now, left, whole(b, n, window, start, until) - before)
         if picked := chosen(tables, whole(b, n, window, start, until), before, start, until, lo, None):
             amount = weight * min(picked.per_unit * hours(window, lo, hi), (picked.total - before) / weight)  # ``follow`` divides by the weight
         out.append(Part(replace(b, name=called(b.name, i, start), start=start, end=until, value=max(amount, 0.0) if b.sense == "<=" else amount), b.name, before))
@@ -339,8 +340,7 @@ def state(kept: list[Limit], tables: Tables, dispatch: dict[str, pd.DataFrame], 
         if x.start > times[-1]:
             continue  # only the look-ahead saw it
         inside = np.asarray((times >= x.start) & (times < x.until))
-        power = dispatch[x.variable].iloc[:k].reindex(columns=x.factors.index).fillna(0.0) if x.variable in dispatch else pd.DataFrame(0.0, index=times, columns=x.factors.index)
-        amount = float((power * x.factors).sum(axis=1).to_numpy() @ (length * inside))
+        amount = use_on(dispatch[x.variable].iloc[:k], x.factors, length, inside) if x.variable in dispatch else 0.0
         rows[PREFIX + x.name] = {"asset": PREFIX + x.name, "used": round(x.used + x.weight * amount, 6), "until": f"{x.until:%Y-%m-%d %H:%M}"}
     old = [dict(r) for r in tables.get("state_operation") or [] if str(r["asset"]).startswith(PREFIX) and str(r["asset"]) not in rows
            and (is_blank(r.get("until")) or pd.Timestamp(str(r["until"])) > times[0])]

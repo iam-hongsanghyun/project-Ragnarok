@@ -45,6 +45,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any
 
+from backend.app.utils.capacity import split_mw
 from backend.app.utils.shedding import is_shedding
 
 from .config import CREDIT_COLUMN, FIXED, PEAK, PEAK_KEY, Config, share
@@ -125,37 +126,36 @@ def units_of(n: Any, model: dict[str, Any], config: Config) -> tuple[list[Unit],
     return out, left
 
 
-def _size(n: Any, unit: Unit) -> Any:
-    size = n.model[f"{n.components[unit.component].name}-p_nom"]
-    return size.sel({size.dims[0]: unit.name}, drop=True)
-
-
-def _sum(n: Any, units: list[Unit]) -> Any:
-    """Credited MW of units the run sizes, as an expression."""
-    terms = [u.per_mw * _size(n, u) for u in units]
-    return sum(terms[1:], 1 * terms[0])
-
-
-def fixed_mw(n: Any, units: list[Unit]) -> float:
-    """Credited MW of units whose size is fixed."""
-    return sum(u.per_mw * float(n.components[u.component].static.at[u.name, "p_nom"]) for u in units if not u.sized)
+def credited_mw(n: Any, units: list[Unit]) -> tuple[float, Any | None]:
+    """``(credited MW of the units of a fixed size, the same of those the run sizes as an expression or None)``."""
+    fixed: float = 0.0
+    variable: Any | None = None
+    for component in dict.fromkeys(u.component for u in units):
+        own, c = [u for u in units if u.component == component], n.components[component]
+        sized = [u.name for u in own if u.sized]
+        some, more = split_mw(c.static, [u.name for u in own], n.model[f"{c.name}-p_nom"] if sized else None, sized=sized, per_mw={u.name: u.per_mw for u in own},
+                              blank_is_zero=False)
+        fixed += some
+        if more is not None:
+            variable = more if variable is None else variable + more
+    return fixed, variable
 
 
 def add_requirement(n: Any, config: Config, solved: Solved) -> None:
     """The requirement row, and what missing capacity costs."""
-    left = _sum(n, [u for u in solved.units if u.sized])
+    fixed, left = credited_mw(n, solved.units)
     if config.shortfall_price is not None:
         missing = n.model.add_variables(lower=0.0, name=SHORTFALL)
         left = left + missing
         n.model.objective.expression = n.model.objective.expression + config.shortfall_price * float(n.nyears) * missing
-    n.model.add_constraints(left >= solved.requirement - fixed_mw(n, solved.units), name=ROW)
+    n.model.add_constraints(left >= solved.requirement - fixed, name=ROW)
 
 
 def add_payment(n: Any, config: Config, solved: Solved) -> None:
     """The payment, as less cost for each credited MW the run builds or keeps."""
     sized = [u for u in solved.units if u.sized]
     if sized and config.payment:
-        n.model.objective.expression = n.model.objective.expression - config.payment * float(n.nyears) * _sum(n, sized)
+        n.model.objective.expression = n.model.objective.expression - config.payment * float(n.nyears) * credited_mw(n, sized)[1]
 
 
 def check_bounded(n: Any, config: Config, units: list[Unit]) -> None:

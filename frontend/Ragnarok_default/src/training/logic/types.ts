@@ -19,7 +19,7 @@ export type TrainingLevel = 'Beginner' | 'Intermediate' | 'Advanced' | 'Expert';
  * One value the USER types. Never written by Ragnarok.
  *
  * `field` is addressed the way the UI addresses it — `generators.p_nom` for a
- * sheet column, `Settings → Solver → Threads` for a control — so the learner
+ * sheet column, `Run → Queue → Solver → Threads` for a control — so the learner
  * can find it without a screenshot.
  */
 export interface FieldEntry {

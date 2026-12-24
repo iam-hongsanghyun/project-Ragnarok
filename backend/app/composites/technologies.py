@@ -11,7 +11,7 @@ The defaults live in ``technologies.json`` (nothing is hard-coded in Python). Ev
 
 ``RAGNAROK_PLANTS_TECHNOLOGIES_FILE`` points the app at another file with the same schema. The P2X file
 (``backend/demand/p2x/technologies.json``) is separate and untouched. Templates write PyPSA's own cost split (``overnight_cost``,
-``fom_cost``, ``lifetime``); nothing is annuitised or folded here (:func:`overnight_equivalent` is re-exported only for the P2X files).
+``fom_cost``, ``lifetime``); nothing is annuitised or folded here.
 """
 
 from __future__ import annotations
@@ -22,8 +22,6 @@ import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
-
-from backend.demand.p2x.technologies import overnight_equivalent  # noqa: F401  (re-exported: one fixed-cost convention)
 
 BUNDLED_FILE = Path(__file__).with_name("technologies.json")
 ENV_FILE = "RAGNAROK_PLANTS_TECHNOLOGIES_FILE"

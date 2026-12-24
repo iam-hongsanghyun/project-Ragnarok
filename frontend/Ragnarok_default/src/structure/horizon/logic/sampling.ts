@@ -10,7 +10,7 @@
  * Sampling is the backend "test-run sampling" module: it writes the sampled
  * snapshots and their weightings (objective/generators = window hours / kept
  * hours, stores = the physical step). There is no in-block stride any more:
- * resolution is a visible transform of the workbook (Forge → Temporal), so a
+ * resolution is a visible transform of the workbook (Model → Time → Temporal clustering), so a
  * block is B consecutive rows of the workbook as it stands.
  */
 import { GridRow, Primitive, SamplingConfig, WorkbookModel } from 'app/types';

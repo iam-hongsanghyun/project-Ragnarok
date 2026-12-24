@@ -1,5 +1,5 @@
 /**
- * The one-off cost-basis migration notice (workbook schema 1 -> 2).
+ * The one-off cost-basis migration notice (workbook schema 1 -> 2, and fom_cost per year at 4 -> 5).
  *
  * Ragnarok's core hands cost columns to PyPSA unchanged: `capital_cost` is PyPSA's periodised cost per
  * modelled horizon and `overnight_cost` is annuitised by PyPSA itself. An older Ragnarok workbook held an
@@ -10,6 +10,12 @@ import type { CostBasisMigration } from 'app/session/api/session';
 
 function money(v: number): string {
   return Math.round(v).toLocaleString('en-US');
+}
+
+function pushReview(lines: string[], review: CostBasisMigration['review']): void {
+  if (review.length === 0) return;
+  lines.push('Needs your review:');
+  review.forEach((r) => lines.push(`  ${r.sheet} / ${r.name}: ${r.reason}`));
 }
 
 /** Human-readable summary of a migration report: what moved, at which rate, and what needs a look. */
@@ -24,7 +30,14 @@ export function formatCostBasisMigration(m: CostBasisMigration): string {
     );
     budgets.forEach((b) => lines.push(`  ${b.component} / ${b.name} / ${b.attribute}: ${money(b.annual)} per year`));
   }
-  if (n === 0 && budgets.length > 0) {
+  const fixed = m.fixedCosts ?? [];
+  if (fixed.length > 0) {
+    lines.push(`fom_cost is money per MW and year. ${fixed.length} value(s) that a builder had written for the modelled horizon are now per year; the solve is unchanged:`);
+    fixed.forEach((r) => lines.push(`  ${r.sheet} / ${r.name}: ${money(r.perYear)} per year (was ${money(r.was)})`));
+  }
+  // A workbook that already held PyPSA's costs (schema 2 and later) says nothing about capital_cost.
+  if (n === 0 && (budgets.length > 0 || m.fromVersion >= 2)) {
+    pushReview(lines, m.review);
     m.notes.forEach((note) => lines.push(note));
     return lines.join('\n');
   }
@@ -41,10 +54,7 @@ export function formatCostBasisMigration(m: CostBasisMigration): string {
     const life = r.lifetimeDefaulted ? `${r.lifetime} y (was unset)` : r.lifetime != null ? `${r.lifetime} y` : 'not set';
     lines.push(`  ${r.sheet} / ${r.name}: overnight_cost ${money(r.overnight_cost)}, lifetime ${life}${r.extendable ? '' : ', fixed asset (reported, not optimised)'}`);
   });
-  if (m.review.length > 0) {
-    lines.push('Needs your review:');
-    m.review.forEach((r) => lines.push(`  ${r.sheet} / ${r.name}: ${r.reason}`));
-  }
+  pushReview(lines, m.review);
   m.notes.forEach((note) => lines.push(note));
   return lines.join('\n');
 }

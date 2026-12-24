@@ -27,6 +27,7 @@ import pytest
 from backend.app.hook_registry import module_hooks as mh
 from backend.run.queue.options import reference as ref
 from backend.app.main import app
+from backend.paths import BACKEND_DIR
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.server import mcp
@@ -77,14 +78,15 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "company": {"inputs": ("submit_solve", "edit_sheet"), "reads": ("compare_companies", "get_study_result", "get_run_analysis")},
     "control_panel": {"inputs": ("set_control_switches", "submit_solve"), "reads": ("get_control_switches", "preview_control_switches", "get_column_values")},
     "constraints": {"inputs": ("set_custom_dsl", "save_scenario", "edit_sheet"), "reads": ("list_scenarios", "describe_scenario")},
+    "limits": {"inputs": ("edit_sheet", "submit_solve"), "reads": ("get_sheet_page", "get_study_result")},
     "day_ahead": {"inputs": ("set_run_settings", "edit_sheet", "submit_solve"), "reads": ("get_run_settings", "get_study_result")},
     "flexible": {"inputs": ("apply_demand_response", "set_flex_demand", "remove_flex_demand"),
                         "reads": ("get_demand_response", "list_flex_demand", "preview_flex_demand", "get_study_result")},
-    "retirement": {"inputs": ("set_run_settings", "edit_sheet", "submit_solve"), "reads": ("get_run_settings", "get_study_result", "get_world_state")},
+    "retirement": {"inputs": ("set_run_settings", "edit_sheet", "submit_solve"), "reads": ("list_retirement_units", "get_run_settings", "get_study_result", "get_world_state")},
     "emissions": {"inputs": ("set_pollutants", "submit_solve"), "reads": ("get_pollutants", "get_study_result", "get_kpis")},
     "ev": {"inputs": ("apply_ev_fleets",), "reads": ("get_ev_fleets", "get_study_result")},
     "fuel": {"inputs": ("set_fuel_price", "set_vom", "set_fuel_price_scenario", "set_fuel_contracts"), "reads": ("get_fuel_inputs", "get_fuel_costs", "get_fuel_contracts", "get_study_result")},
-    "expansion": {"inputs": ("set_run_settings", "submit_solve"), "reads": ("get_run_settings", "describe_optimise_options", "get_analytics")},
+    "expansion": {"inputs": ("set_run_settings", "submit_solve"), "reads": ("list_expansion_room", "get_run_settings", "describe_optimise_options", "get_analytics")},
     **dict.fromkeys(("bidding", "contracts", "prices", "rules"), {"inputs": ("submit_solve", "set_auction_inputs"), "reads": ("get_auction_inputs", "get_study_result", "describe_studies", "optimize_procurement")}),
     "check": {"inputs": ("fill_discount_rate", "clean_placeholder_bounds"), "reads": ("check_model", "validate_model")},
     "security": {"inputs": ("set_run_settings", "submit_solve"), "reads": ("get_run_settings", "describe_optimise_options", "get_study_result")},
@@ -240,10 +242,12 @@ def test_describe_run_options_tool_serves_the_reference() -> None:
 
 # ── 3. modules and studies ─────────────────────────────────────────────────────────────────────────
 def test_every_module_with_hooks_has_tools_for_its_inputs_and_results() -> None:
-    # MODULES is keyed by the name of the folder that holds the hooks.py; one function in several parts (<part>/outages) is one entry
-    keys = [key for key, _ in mh.hook_modules()]
-    assert {key.split("/")[0] for key in keys if key.endswith("/outages")} == {"network", "generation", "renewables", "storage"}
-    features = [key.rsplit("/", 1)[-1] for key in keys if not key.endswith("/outages")] + ["outages"]
+    # MODULES is keyed by the name of the folder that holds the hooks.py. A function that several parts have (rule 4 of docs/structure-map.md) has one
+    # calculation in app/<name>; the folders by which the parts register with it count as that one, also where the calculation has no hooks.py of its own (expansion).
+    # generation/plants and storage/plants both register plant types with app/composites and share their tools: "plants" once.
+    keys = [key for key, _ in mh.hook_modules() if key != "storage/plants"]
+    keys += sorted({name for key in keys if (name := key.rsplit("/", 1)[-1]) not in keys and (BACKEND_DIR / "app" / name / "parts.py").is_file()})
+    features = [key.rsplit("/", 1)[-1] for key in keys if "/" not in key or key.rsplit("/", 1)[-1] not in keys]  # below app/ the key has no part
     assert len(features) == len(set(features)), f"two modules share a feature folder name: {sorted(features)}"
     packages = set(features)
     assert packages == set(MODULES), f"MODULES out of step with the hooks.py files: missing {sorted(packages - set(MODULES))}, stale {sorted(set(MODULES) - packages)}"

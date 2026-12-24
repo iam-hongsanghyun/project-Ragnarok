@@ -1,7 +1,7 @@
 """Module hook registry: how a backend module plugs into a run without the core knowing it.
 
 The core ``run_pypsa`` is *build -> optimize -> store*. Anything PyPSA lacks (operating reserves, custom
-constraints, market studies, adequacy Monte Carlo, ...) lives in a module package ``backend/app/<group>/<module>/``
+constraints, market studies, adequacy Monte Carlo, ...) lives in a module package ``backend/<part>/<function>/``
 that processes user data and hands it to PyPSA as a declared constraint or reads the solved network back as a
 study. A module declares what it contributes by registering hooks from its ``hooks.py``; the core discovers
 those files (:func:`load_modules`, a scan at any depth below the folders of ``backend.paths.PART_FOLDERS`` for
@@ -39,6 +39,14 @@ Hook kinds, in the order a run reaches them:
     payload. Every declared ``payload_keys`` entry is present in the payload (``None`` when the study did
     not run), so a client never sees a key appear and disappear.
 
+``retirement_part``
+    ``fn() -> Part``, not a step of a run: a part of the program names the assets that are its own to the one calculation of retirement
+    (:mod:`backend.app.retirement.parts`).
+``expansion_part``
+    The same for the one calculation of expansion (:mod:`backend.app.expansion.parts`).
+``outage_part``
+    The same for the one calculation of outages and maintenance (:mod:`backend.app.outages.parts`).
+
 Further kinds, by which the engine asks at other fixed places (the upgrade of a workbook, the model check, the length of the run, a solve in rounds,
 a check after the solve, a changed time axis, a run read back): :mod:`.engine_hooks`.
 
@@ -73,7 +81,7 @@ _log = logging.getLogger(__name__)
 
 #: Where the engine asks the parts besides the kinds above: see :mod:`.engine_hooks`, which also runs them.
 ENGINE_KINDS = ("workbook_upgrade", "model_check", "horizon_step", "solve_loop", "after_solve", "time_axis", "stored_results")
-KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", *ENGINE_KINDS)
+KINDS = ("submit", "guard", "build_step", "constraints", "replace_solve", "post_solve", "study", "diagnose", "hint", "retirement_part", "expansion_part", "outage_part", *ENGINE_KINDS)
 #: Kinds whose hooks return keys of the result.
 PAYLOAD_KINDS = ("study", "post_solve", "after_solve")
 
@@ -234,7 +242,7 @@ def _part_dirs(roots: Iterable[str] | None) -> Iterator[tuple[str, Path]]:
 
 
 def _module_key(package: str) -> str:
-    """``backend.structure.stages.chain`` -> ``run/chain``; ``backend.storage.plants`` -> ``storage/plants``."""
+    """``backend.structure.stages.chain`` -> ``structure/stages/chain``; ``backend.storage.plants`` -> ``storage/plants``."""
     return package.removeprefix("backend.").removeprefix("app.").replace(".", "/")
 
 

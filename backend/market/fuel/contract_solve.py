@@ -37,6 +37,7 @@ from backend.structure.stages.chain import handoff
 from backend.structure.stages.chain import paths as chain_paths
 from backend.run.engine.day_ahead import STATE_COSTS, STATE_KEEP
 from backend.run.engine.rolling import share_of
+from backend.policy.limits.shares import use_on, window_share
 
 from .contracts import NONE, SHEET, Term, fuel_use
 from .plan import FuelPlan
@@ -107,7 +108,8 @@ class ContractRun:
             keep &= within
         if before is not None:
             keep[before:] = False
-        return float((self._column(i) * self.hours)[keep].sum())
+        name = self.terms[i].contract.name
+        return use_on(pd.DataFrame({name: self._column(i)}), pd.Series(1.0, index=[name]), self.hours, keep)
 
     def _used_before(self, i: int, row: int) -> float:
         self.collect()
@@ -181,11 +183,9 @@ class ContractRun:
         """The maximum and the take-or-pay duty of one term in this window. Returns the variable of the unused fuel, if it has one."""
         t, m, first = self.terms[i], n.model, int(rows[0])
         window = share_of(n, n.snapshots[rows])
-        hours = self.hours * t.rows
-        hours_left = float(hours[window.first:].sum())
-        if hours_left <= 0:
+        share, before = window_share(self.hours * t.rows, window.rows, slice(window.first, None)), self.used(i, first)
+        if share is None:
             return None
-        share, before = float(hours[window.rows].sum()) / hours_left, self.used(i, first)
         used, known = self.used(i, window.first), self.used(i, within=window.known)
         closes = not t.rows[int(rows[-1]) + 1:].any()
         end = None if not self.paths else chain_paths.end_instants(n.snapshots)[int(rows[-1])]

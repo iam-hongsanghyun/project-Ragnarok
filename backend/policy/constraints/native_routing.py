@@ -50,6 +50,7 @@ import pandas as pd
 import pypsa
 
 from backend.run.engine.emission_charges.accounting import MIN_EFFICIENCY, carrier_emission_factors
+from backend.app.utils.capacity import extendable, fixed_mw
 from backend.app.utils.shedding import shed_carrier, shedding_names
 
 from .constraint_dsl import DslParseError, ParsedConstraint, _spec_to_parsed, parse_line
@@ -256,9 +257,7 @@ def _native_spec(n: pypsa.Network, cand: Candidate) -> dict[str, Any] | None:
         native = _carrier_gens(n, carrier)
         if not ours or sorted(ours) != sorted(native):
             return None
-        ext_col = "p_nom_extendable"
-        ext = [g for g in native if ext_col in gens.columns and bool(gens.at[g, ext_col])]
-        if not ext:
+        if not extendable(gens, native):
             return None  # fixed capacity: nothing to bind (the linopy path notes the skip)
         if not _all_active(gens.loc[native]):
             return None
@@ -270,13 +269,11 @@ def _native_spec(n: pypsa.Network, cand: Candidate) -> dict[str, Any] | None:
             eff = _effective_carrier(static, n.buses)
             if bool(eff.loc[eff.index.intersection(c.extendables)].astype(str).eq(carrier).any()):
                 return None
-        fixed = [g for g in native if g not in ext]
-        fixed_mw = float(gens.loc[fixed, "p_nom"].fillna(0.0).sum()) if fixed else 0.0
         return {
             "type": "tech_capacity_expansion_limit",
             "carrier_attribute": carrier,
             "sense": cand.sense,
-            "constant": cand.rhs - fixed_mw,
+            "constant": cand.rhs - fixed_mw(gens, native),
         }
 
     if cand.atom == "emissions":

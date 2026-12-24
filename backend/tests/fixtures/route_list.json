@@ -237,6 +237,8 @@
   "GET /api/outages",
   "POST /api/outages",
   "POST /api/model/relax-maintenance",
+  "POST /api/retirement/units",
+  "POST /api/expansion/room",
   "POST /api/demand-response/preview",
   "POST /api/demand-response/apply",
   "GET /api/flex-demand",
@@ -712,6 +714,8 @@
   "remove_market_tariff",
   "get_capacity_limits",
   "set_capacity_limit",
-  "get_price_outlook"
+  "get_price_outlook",
+  "list_retirement_units",
+  "list_expansion_room"
  ]
 }

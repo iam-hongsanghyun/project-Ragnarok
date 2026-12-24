@@ -4,6 +4,7 @@ Algorithm:
     $$F_k = f_k P_k,\\qquad C_{k,y} = \\phi_{k,y}\\,(x_k + x^{con}_k)\\,P_k,\\qquad \\phi_{k,y} = \\frac{1}{n_k}\\ (o_k - n_k \\le y < o_k),\\qquad J_a = b_a\\,j_a$$
     ASCII: fixed = f * MW;  building = (capex + connection_cost) * MW / n in each of the n years before o, or all in o when n is blank;
            interest of debt = debt * rate
+    A plant that closed in the year pays no fixed cost for it; f * P is then the quantity of an entry ``retirement_<rule>`` whose amount is 0.
     f: currency/MW/year, P: MW, x: currency/MW, n: building_years, o: online_year, b: debt (currency), j: its rate (1/year)
     The payments of a loan are the rows of ``state_loan_payments``: drawn, interest and repaid (currency).
 """
@@ -12,6 +13,8 @@ from __future__ import annotations
 
 from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
 from backend.app.exchange.lookups import Plants, number, runs_in, step_year
+from backend.app.expansion.building import NEVER
+from backend.app.retirement import closings
 from . import stand_in
 from .allowances import Allowances
 from .book import Book, accounts_after, debt_of
@@ -37,11 +40,12 @@ def close(tables: Tables, step: Row) -> Tables:
         before, tables = stand_in.begin(tables, year, like)
     book = Book(f"{year:04d}")
     _assets(tables, book, year)
+    closed = _retirements(tables, book, year)
     pay_grid(tables, book, year)
     _loans(tables, book, year)
     grid = {YEARS: years_after(tables, year)} if built(tables) else {}
     if not runs_in(step, "ST"):
-        return {"ledger": book.rows(), **grid}
+        return {"ledger": book.rows(), "retirements": closed, **grid}
     for i, r, debt in debt_of(tables):
         rate = number("state_accounts", i, r, "rate", why=f"interest on the debt of {r['actor']}; 0 = none")
         book.pay(r["actor"], OUTSIDE, "interest", "debt", debt * rate, 0.0, "-")
@@ -57,7 +61,7 @@ def close(tables: Tables, step: Row) -> Tables:
     allowances.close()
     ledger = book.rows() + periods.ledger + allowances.ledger
     taken = {} if like is None else {n: tables[n] for n in stand_in.TAKEN if n in tables}
-    return {"ledger": before + ledger, "state_accounts": accounts_after(tables, ledger), "state_balances": [dict(r) for r in tables.get("state_balances", [])],
+    return {"ledger": before + ledger, "retirements": closed, "state_accounts": accounts_after(tables, ledger), "state_balances": [dict(r) for r in tables.get("state_balances", [])],
             **periods.state(), **obliged.state(), **allowances.state(), **grid, **taken}
 
 
@@ -78,6 +82,27 @@ def _assets(tables: Tables, book: Book, year: int) -> None:
             mw = number("state_assets", i, state, "mw")
             each = number("RAGNAROK_SimProjects", row, values, "capex") + number("RAGNAROK_SimProjects", row, values, "connection_cost", blank=0.0)
             book.pay(state["actor"], OUTSIDE, "building", name, share * each * mw, mw, "MW")
+
+
+def _retirements(tables: Tables, book: Book, year: int) -> list[Row]:
+    """The plants that closed in ``year``: one row each, and one entry of the ledger with the fixed cost per year that ends (:mod:`backend.app.retirement.closings`).
+
+    One that was decided but never came into service had no fixed cost, so it is no closing.
+    """
+    plants, out = Plants(tables), []
+    for i, state in enumerate(tables.get("state_assets", []), start=1):
+        if state["status"] != "retired" or is_blank(state.get("retire_year")) or int(number("state_assets", i, state, "retire_year")) != year:
+            continue
+        if str(state.get("note") or "").startswith(NEVER) or (not is_blank(state.get("online_year")) and int(number("state_assets", i, state, "online_year")) >= year):
+            continue
+        name = state["asset"]
+        plant = plants.get(name, "state_assets")
+        mw = own_mw(tables, name, plant.mw, year) if plant.sheet in ("lines", "links") else plant.mw
+        each, rule = plants.fixed_cost(plant), closings.rule_of(state, plant.values)
+        ends = each * mw
+        book.tell(plant.actor, OUTSIDE, f"retirement_{rule}", name, ends, "currency/year")
+        out.append({"time": year, "asset": name, "component": state["component"], "actor": plant.actor, "mw": mw, "rule": rule, "fixed_cost": each, "fixed_cost_ends": ends})
+    return out
 
 
 def _share_of_year(row: int, project: Row, online: int, year: int) -> float:

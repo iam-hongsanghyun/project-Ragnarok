@@ -42,7 +42,8 @@ from ..policy_rules import (
     name_combination,
 )
 from backend.market.contracts.market_contracts.ranges import OFFERS
-from backend.app.market.project_finance.assets import ASSETS, DECISIONS, NEVER, waiting_in_order
+from backend.app.expansion.building import NEVER, by_cell_or_name, mw_left, room, waiting_in_order
+from backend.market.companies.project_finance.assets import ASSETS, DECISIONS
 from backend.market.companies.project_finance.inputs import (
     PROJECTS,
     Case,
@@ -91,11 +92,6 @@ def asked(tables: Tables, step: Row) -> bool:
     return active(tables, step) or bool(applicants(tables))
 
 
-def _left(tables: Tables, project: str, most: float) -> float:
-    """MW of a project that can still be built."""
-    return most - sum(float(a["mw"]) for a in tables.get(ASSETS) or [] if project in (a.get("project"), a["asset"]) and a["status"] != "retired")
-
-
 def offer(tables: Tables, step: Row, matcher: Matcher | None = find_partners) -> Tables:
     """What the companies are shown: every combination each of them may choose for each project, worked out with its finance for the MW there is room for."""
     policy, year = _policy(step), step_year(step)
@@ -103,9 +99,7 @@ def offer(tables: Tables, step: Row, matcher: Matcher | None = find_partners) ->
     held = totals.queue(assets, waiting_in_order(assets, year), year)[0] if totals else []
     rules, history, out, points = Reach(tables).rules(policy), History(tables), list[Row](), list[Row]()
     for p in rows_of(tables, PROJECTS):
-        left = _left(tables, str(p.row["project"]), p.number_in("max_mw", 0))
-        if totals:  # as the finance part has it
-            left = min(left, totals.room(totals.of_project(p), year + p.whole("lead_years"), held))
+        left = room(p, year, mw_left(p, assets, by_cell_or_name), totals, held)
         for actor, kind in actors_of(tables, p) if left > 0 else ():
             case = Case(tables, p, actor, kind, year, policy, mw=left)
             found = options(rules, case, history, str(step["start"]), matcher)

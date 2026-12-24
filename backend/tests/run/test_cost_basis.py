@@ -2,7 +2,7 @@
 
 * ``capital_cost``   - PyPSA's periodised cost per modelled horizon, passed through;
 * ``overnight_cost`` - annuitised by PyPSA: ``overnight x annuity(r, L) x n.nyears``;
-* ``fom_cost``       - added per horizon, unscaled.
+* ``fom_cost``       - per year in the workbook, times the years of the run in PyPSA (schema 5).
 
 Step 0 (urgent bugs D20 / D17 / D18 / D19) and step 1 (the cost basis itself, the one-off
 workbook migration and the stored-run compatibility). The three audited objectives are pinned
@@ -246,10 +246,10 @@ def test_overnight_cost_is_annuitised_by_pypsa_and_scaled_by_nyears(hours: int, 
     assert float(n.nyears) == pytest.approx(hours / 8760.0)
 
 
-def test_fom_cost_is_added_per_horizon_unscaled() -> None:
+def test_fom_cost_is_per_year_and_scaled_to_the_run() -> None:
     n = _solve(_gen_model(hours=24, overnight_cost=1_000_000.0, discount_rate=0.05, lifetime=20.0, fom_cost=300.0, p_nom_max=200.0))
     capex = 1_000_000.0 * float(annuity(0.05, 20.0)) * (24 / 8760.0)
-    assert float(n.objective) == pytest.approx((capex + 300.0) * 200.0, rel=1e-9)
+    assert float(n.objective) == pytest.approx((capex + 300.0 * 24 / 8760.0) * 200.0, rel=1e-9)
 
 
 def test_d4_an_overnight_row_without_discount_rate_is_refused_not_filled_in() -> None:
@@ -565,8 +565,8 @@ def test_conversion_template_writes_overnight_fom_lifetime_and_rate_with_capital
         conversions.build_conversion_fragment(conversions.get_template("heat_pump"), anchor_bus="elec", p_nom=0, extendable=True, name=None, model=model)
 
 
-def test_plant_fom_cost_is_written_per_horizon_with_the_conversion_visible() -> None:
-    from backend.app.model.plants import catalog
+def test_plant_fom_cost_is_written_per_year_whatever_the_snapshots() -> None:
+    from backend.app.composites import catalog
 
     snaps = [{"snapshot": f"2030-01-01T{h:02d}:00", "objective": 365.0} for h in range(24)]       # 24 x 365 h = one year
     model = {"buses": [{"name": "b", "carrier": "AC"}], "carriers": [{"name": "AC"}], "snapshots": snaps}
@@ -576,13 +576,13 @@ def test_plant_fom_cost_is_written_per_horizon_with_the_conversion_visible() -> 
     half_year = catalog.build_plant("bess", {"extendable": True, "pNomMax": 100.0, "discountRate": 0.05}, {**model, "snapshots": half})
     row_half = half_year["fragment"]["sheets"]["storage_units"][0]
     assert cb.horizon_years({"snapshots": snaps}) == pytest.approx(24 * 365.0 / 8760.0)
-    assert row["fom_cost"] > 0 and row_half["fom_cost"] == pytest.approx(row["fom_cost"] / 2, rel=1e-6)
-    assert any("per modelled HORIZON" in w for w in one_year["warnings"])
+    assert row["fom_cost"] > 0 and row_half["fom_cost"] == pytest.approx(row["fom_cost"], rel=1e-9)
+    assert not any("fom_cost" in w for w in one_year["warnings"])
     assert "capital_cost" not in row or row["capital_cost"] in (None, "", 0)
 
 
 def test_p2x_and_plant_results_read_pypsas_fom_unscaled() -> None:
-    """The stored run's fom_cost is charged per horizon by PyPSA: capacity x fom_cost, not x window years."""
+    """The rebuilt network holds fom_cost for the run already: it is not scaled a second time."""
     from backend.demand.p2x.results import _Run
 
     net = pypsa.Network()

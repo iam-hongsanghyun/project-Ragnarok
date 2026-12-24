@@ -14,7 +14,7 @@ Algorithm:
 
 What counts: what runs or is mothballed, what is being built, and what is decided and waits. Each counts from the first year it can be online. So a plant that retires
 by then leaves its place to the new one. A storage counts with the MW of its output (``p_nom``), a link that makes power with its electric output (``p_nom`` x
-``efficiency``). Lines, and links that make no power on an electric bus, are no plants.
+``efficiency``): each part states it for its own assets (:mod:`.parts`). Lines, and links that make no power on an electric bus, are no plants.
 """
 
 from __future__ import annotations
@@ -28,12 +28,13 @@ from backend.app.utils.electric import electric_names
 
 from ..exchange import ExchangeError, Row, Tables, is_blank
 from ..exchange.lookups import PLANT_SHEETS
+from . import parts
+from .rules import NEAR, stands_in_later_years
 from backend.policy.support.policy_reach import Reach, name_of, names_in
 from backend.market.companies.project_finance.inputs import LIMITS, PROJECTS, Cells, rows_of
 
 TOTAL, YEARLY = "total", ("building", "connection")
 KINDS = (*YEARLY, TOTAL)
-_NEAR = 1e-9
 _EVER = math.inf
 
 
@@ -184,13 +185,11 @@ class Totals:
         row = self._sheets[a["component"]].get(name)
         if row is None:
             raise ExchangeError(f"state_assets: {name} is in neither {a['component']} nor {PROJECTS}, so its bus and carrier are not known")
-        bus = name_of(row.get("bus"))
-        if a["component"] == "links":
-            bus = name_of(row.get("bus1"))
-            if bus not in self._grid or name_of(row.get("bus0")) in self._grid:
-                return None
-            mw *= Cells("links", 0, row).optional("efficiency", 1.0)
-        return Held(Spot(name_of(row.get("carrier")), bus), mw, first, until, name, str(a["status"]))
+        factor = parts.part_of(a["component"], row, self._grid).electric(a["component"], row, self._grid)
+        if factor is None:
+            return None
+        bus = name_of(row.get("bus1" if a["component"] == "links" else "bus"))
+        return Held(Spot(name_of(row.get("carrier")), bus), mw * factor, first, until, name, str(a["status"]))
 
     def standing(self, assets: list[Row]) -> list[Held]:
         """What stands and what is being built."""
@@ -208,7 +207,7 @@ class Totals:
 
     def _over(self, spot: Spot, mw: float, online: float, held: list[Held]) -> tuple[float, float, TotalLimit] | None:
         """The limit that ``mw`` more would break."""
-        return next(((left, y, x) for x in self.limits if x.counts(spot) and (t := x.tightest(held, online)) for left, y in (t,) if mw > left + _NEAR * x.mw), None)
+        return next(((left, y, x) for x in self.limits if x.counts(spot) and (t := x.tightest(held, online)) for left, y in (t,) if not stands_in_later_years(mw, left, x.mw)), None)
 
     def begins(self, spot: Spot, mw: float, year: int, lead: int, held: list[Held]) -> tuple[int | None, str]:
         """The first year from ``year`` on in which a plant may begin, and why it is not ``year``; ``None``: no known retirement and no end of a limit makes room."""
@@ -252,7 +251,7 @@ class Totals:
         out = []
         for x in self.limits:
             t = x.tightest(held, year)
-            if t and t[0] < -_NEAR * max(x.mw, 1.0):
+            if t and t[0] < -NEAR * max(x.mw, 1.0):
                 out.append(f"{LIMITS}, row {x.cells.number}: {x.mw - t[0]:g} MW of {x.item} stand or are decided in {t[1]:g}, more than its {x.mw:g} MW. "
                            "Nothing is torn down for it, and nothing new begins there")
         return out

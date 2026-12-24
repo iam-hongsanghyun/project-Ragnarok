@@ -60,10 +60,11 @@ export const MODULE_1_FOUNDATIONS: TutorialStep[] = [
       + 'status line and Run; the wordmark at the left returns here. Watch that status line; most '
       + 'failures announce themselves there first.',
 
-      'Next to the wordmark are four menus, roughly in the order of work: Model holds the views that make '
-      + 'and refine a model (Data, Build, Model, Forge), Setup decides how it solves (Market & Policy), '
-      + 'Results reads the answer (Analytics, History), Risk & Siting looks at sites and hazards. The open '
-      + 'view stands beside the name of its menu. Training, Plugins and Settings are at the right.',
+      'Next to the wordmark are the menus, one for each part of a power system and in the order of work: '
+      + 'Model, Network, Generation, Renewables, Storage, Demand, Market and Policy state the system, '
+      + 'Structure and Run decide how it solves, Results and Analysis read the answer, and Tools brings data '
+      + 'in and changes it in bulk. The open page stands beside the name of its menu. Training, Plugins and '
+      + 'Settings are at the right.',
 
       'Every one of the next 47 steps is the same loop: change the model, validate, run, read. The '
       + 'loop is the skill; the individual settings are details you look up.',
@@ -266,7 +267,7 @@ export const MODULE_1_FOUNDATIONS: TutorialStep[] = [
       + 'deliberately building representative periods — the weight is what scales every energy and cost '
       + 'total in the answer, and it lives in the workbook, where you can see it.',
 
-      'Settings → Setup → Simulation window narrows what actually gets solved without changing this '
+      'Structure → Horizon → Simulation window narrows what actually gets solved without changing this '
       + 'sheet. Use it to make a first run fast, then widen it. Objective values from different windows '
       + 'are not comparable.',
     ],
@@ -743,7 +744,7 @@ export const MODULE_1_FOUNDATIONS: TutorialStep[] = [
       'If your number differs, the likeliest cause is the snapshot weight — each snapshot standing for '
       + 'more or fewer than one hour rescales the whole objective. The Run dialog\'s summary reports the '
       + 'resolution of the workbook; it should say 1h. If it does not, the weight checkbox in the snapshot builder '
-      + 'was unticked: Settings → Simulation window → "Set weightings from timestamp spacing" (or ticking it and replacing the axis) puts it right.',
+      + 'was unticked: Structure → Horizon → Simulation window → "Set weightings from timestamp spacing" (or ticking it and replacing the axis) puts it right.',
     ],
     spotlights: [
       {

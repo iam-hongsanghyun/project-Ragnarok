@@ -5,7 +5,7 @@
 #   2. Regenerable artifacts that are never source (deps, build output, caches).
 # Nothing inside a source directory is excluded unless it is a secret/env file.
 # Patterns that could collide with the code tree are anchored, so source dirs
-# such as src/features/model/ stay tracked.
+# such as src/model/ stay tracked.
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── Secrets — MUST NOT be committed ──────────────────────────────────────────

@@ -97,7 +97,7 @@ class Plan:
 
 def resolve_plans(model: dict[str, Any], given: dict[str, str] | None = None) -> list[Plan]:
     """The plants of the model that need rows of their own (``ValueError`` when something else changed how their Link works)."""
-    from backend.app.model.plants.cofiring import registry_plants
+    from backend.app.composites.registry_rows import registry_plants
 
     rows = {str(r.get("name")): r for r in model.get("links") or []}
     plans = []

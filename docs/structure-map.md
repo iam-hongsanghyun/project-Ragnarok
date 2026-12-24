@@ -14,14 +14,14 @@ The plan for the new folder structure agreed on 2026-12-24. **Nothing has moved 
 
 | | move | split | merge | stay | files |
 |---|---:|---:|---:|---:|---:|
-| `backend/app` | 575 | 9 | 6 | 5 | 595 |
+| `backend/app` | 574 | 10 | 6 | 5 | 595 |
 | `backend/pypsa` | 85 | 1 | 1 | 0 | 87 |
 | `backend/mcp` | 49 | 0 | 0 | 34 | 83 |
 | `backend/tests` | 356 | 0 | 0 | 70 | 426 |
-| `frontend/Ragnarok_default/src` | 756 | 1 | 0 | 5 | 762 |
-| **Total** | **1,821** | **11** | **7** | **114** | **1,953** |
+| `frontend/Ragnarok_default/src` | 755 | 2 | 0 | 5 | 762 |
+| **Total** | **1,819** | **13** | **7** | **114** | **1,953** |
 
-The 11 split files become 30 targets. Two targets are never the same, not even when capitals are ignored (Windows).
+The 13 split files become 35 targets. Two targets are never the same, not even when capitals are ignored (Windows).
 `backend/tests/test_structure_map.py` checks both: a file that is added, renamed or removed needs its row in the same commit.
 
 Contents:
@@ -70,7 +70,7 @@ backend/
     hook_registry/        how a part plugs into a run
     exchange/             the tables that market, policy and stages hand to each other, and their look-ups
     composites/           the one composite builder: registry, build, edit, place, templates, results
-    retirement/           the one retirement calculation
+    retirement/           the one retirement calculation; retirement_view/ lists the units of each part for the screens and the MCP tool
     outages/              the one outage and maintenance calculation: rates, sampler, placement, schedule
     expansion/            the one calculation of limits on what may be built
     finance/              list of the finance formulas and their references
@@ -93,13 +93,13 @@ backend/
   generation/
     plants/               generator, CCGT, OCGT, gas+H2 co-firing, hydro cascade, start costs, configurations
     outages/              outages and maintenance of generators
-    retirement/           NEW: settings, screen and list; calculation in app/retirement
+    retirement/           its assets and screen; settings and calculation in app/retirement
     expansion/            NEW: settings, screen and list; calculation in app/expansion
   renewables/
     siting/               potential, best mix, screening, attach to buses
     outages/  retirement/  expansion/            NEW, as in generation
   storage/
-    plants/               BESS; pumped hydro is NEW (no such plant type exists)
+    plants/               BESS, pumped hydro
     outages/  retirement/  expansion/            NEW, as in generation
   demand/
     forecast/             growth and driver forecast
@@ -188,12 +188,30 @@ The area register in `mcp/catalogue.py` can then follow the same parts; its orde
 One entry for each part, in this order: **Model, Network, Generation, Renewables, Storage, Demand, Market, Policy, Structure, Run, Results,
 Analysis**; then **Tools**; at the right **Training, Plugins, Settings**. The entries below a part are its sub-functions.
 
-Source of the entries: each view and each section states `part` and `function` itself, next to its component, as views already do
-(`shell/tabs/coreViews.tsx`, the `manifest.tsx` files). `shell/tabs/areas.ts` holds the order of the parts and nothing else. A test compares the
-stated parts with the folders, so the menu and the folders cannot differ.
+Done with item 10. Every function folder of the screen has a `menu.tsx` that states its entry: name, hint, icon and items. An item is a whole view
+or a section. `app/shell/tabs/registry.ts` lists the menus, `parts.ts` holds the order and the names of the parts and nothing else.
+`registry.menu.test.ts` compares the list with the folders in both directions, so the menu and the folders cannot differ.
+`app/shell/FunctionPage.tsx` draws a function: its items beside the open one, or above it when one of them is a whole view.
 
-External modules name one of the areas `model`, `setup`, `results`, `risk` in `tabmodule.json`. These words must still work:
-`setup` goes to Structure, `risk` to Analysis, any other word to Tools (today: More).
+Old tabs and old section keys are known by one file, `app/shell/tabs/savedPlace.ts`: it is asked for every tab that comes from a saved project, a
+link, an embedding host or an agent. `savedPlace.test.ts` goes through all 46 sections and all old tabs.
+
+External modules name a part in `tabmodule.json`. The old words still work: `setup` goes to Structure, `risk` to Analysis, any unknown word to Tools.
+
+Functions without an old view or section of their own, and what they show:
+
+| Function | Shows |
+|---|---|
+| Model / Files | the file toolbar, which the Editor also keeps |
+| Model / Check | Clean placeholder bounds. The findings stay where they were: Tools / Data and Forge, and Validation in Analytics |
+| Generation / Outages | Relax maintenance, before in the Solver section |
+| Market / Rules, Companies, Contracts; Policy / Support | the cards of the Actor market about them; the stage tabs name them with a button |
+| Demand / Flexible | the value of flexible demand, before in Procurement strategy |
+| Run / Queue | the queue, before a tab of History, and the solver settings |
+| Tools / Master model | opens the dialog; the button in the top bar stays |
+
+Still open, for the sessions of items 5 to 8: Composites shows every asset under each part, because it cannot filter yet. A filtered screen
+replaces the item in the `menu.tsx` of the part, as in Retirement, where each part opens its own screen. Outages have a screen in each part (`src/<part>/outages/`), but no entry in the menu yet.
 
 ### Views
 
@@ -202,24 +220,38 @@ External modules name one of the areas `model`, `setup`, `results`, `risk` in `t
 | `Data` | Model | Tools / Data |
 | `Build` | Model | Model / Build |
 | `Model` | Model | Model / Editor |
-| `Composites` | Model | opened from Generation / Plants, Storage / Plants, Demand / P2X, each showing its own types |
-| `Forge` | Model | Tools / Forge; its network tools go to Network / Reduction and Line rating, Model / Time, Model / Build |
-| `Market` (Market & Policy) | Setup | ends as a view; the id opens Market |
+| `Composites` | Model | Generation / Plants, Storage / Plants, Demand / Power-to-X; the same view under three tab ids, not filtered yet |
+| `Forge` | Model | Tools / Forge keeps Round, Adjust values and Capacity target; the other 15 tools are below |
+| `Market` (Market & Policy) | Setup | ended as a view; the id opens the section that was open, else Market / Fuel |
 | `ControlPanel` | Setup | Policy / Constraints |
 | `Chain` | Setup | Structure / Stages |
 | `MarketSim` (Actor market) | Setup | Structure / Stages; its rule, contract, ledger and policy cards are shown by Market and Policy |
 | `Analytics` | Results | Results / Analytics |
-| `PostAnalysis` | Results | ends as a view; the id opens Analysis |
+| `PostAnalysis` | Results | ended as a view; the id opens the section that was open, else Analysis / Company |
 | `Reporting` | Results | Results / Reporting |
-| `History` | Results | Results / History |
+| `History` | Results | Results / History; its Queue is Run / Queue |
 | `PhysicalRisk` | Risk & Siting | Analysis / Climate risk |
 | `Siting` | Risk & Siting | Renewables / Siting |
 | `Training`, `Plugins`, `Settings` | right of the bar | the same |
 
-### Sections of `SettingsView.tsx`
+Tools of the Forge (`tools/forge/operations.ts`, `MOVED_TOOLS`):
 
-Settings, Market & Policy and Post-analysis are one component, `features/core/settings/SettingsView.tsx`, cut three ways by groups
-(lines 156-222). All 46 sections and their new places:
+| Tools | New place |
+|---|---|
+| Snap to nearest bus, Merge another network | Model / Build |
+| Marginal cost curve | Model / Editor |
+| Retarget snapshot window, Temporal clustering, Write sample | Model / Time |
+| Clean placeholder bounds | Model / Check |
+| Reduce / cluster network, Slice window / buses | Network / Reduction |
+| Seasonal line ratings | Network / Line rating |
+| Attach renewable profiles | Renewables / Siting |
+| Attach hydro inflow | Storage / Plants |
+| Forecast to future year, Driver-based demand forecast | Demand / Forecast |
+| EV fleet demand | Demand / EV |
+
+### Sections of the old Settings
+
+Settings, Market & Policy and Post-analysis were one component cut three ways by groups. All 46 sections and where they are now:
 
 | Section id | Label | Today | New place |
 |---|---|---|---|
@@ -228,7 +260,7 @@ Settings, Market & Policy and Post-analysis are one component, `features/core/se
 | `planning` | Multi-year planning | Setup | Structure / Horizon |
 | `rolling` | Rolling horizon | Setup | Structure / Horizon |
 | `dayAhead` | Day-ahead and real time | Setup | Structure / Day-ahead |
-| `retirement` | Economic retirement | Setup | Generation, Renewables, Storage / Retirement |
+| `retirement` | Economic retirement | Setup | Generation, Renewables, Storage / Retirement: each its own units, the common values at the foot of each |
 | `capacityMarket` | Capacity market | Setup | Market / Capacity |
 | `demandResponse` | Demand response | Setup | Demand / Flexible |
 | `evFleets` | EV fleets | Setup | Demand / EV |
@@ -253,7 +285,7 @@ Settings, Market & Policy and Post-analysis are one component, `features/core/se
 | `pollutants` | SOx, NOx and dust | Policy | Policy / Carbon |
 | `annualBudgets` | Annual budgets | Policy | Policy / Limits |
 | `constraints` | Standard Constraints | Policy | Policy / Constraints |
-| `constraintsAdvanced` | Advanced Constraints | Policy | Policy / Constraints; its carrier growth table goes to the Expansion folders |
+| `constraintsAdvanced` | Advanced Constraints | Policy | Policy / Constraints; its carrier growth table is still in it and goes to the Expansion folders with item 6 |
 | `fuelContracts` | Fuel contracts | Market | Market / Fuel |
 | `assetSwap` | Asset swap (repowering) | Market | Analysis / Company |
 | `ess` | ESS business case | Market | Analysis / Company |
@@ -270,12 +302,10 @@ Settings, Market & Policy and Post-analysis are one component, `features/core/se
 | `modules` | External modules | App | Plugins |
 | `sessions` | Sessions | App | Settings |
 
-Analysis holds sections that are stated **before** a run although their part "needs a finished run" (`outageMc`, `elcc`,
-`convergence`, `merchant`, `assetSwap`, `ess`, `lmpDecomposition`, ...). They ask for a study to be run together with the next solve. The section must
-say so, or users will look for a result there first.
+Studies that are stated **before** a run and carried out by it (`outageMc`, `elcc`, `convergence`, `merchant`, ...) say so at the top of their section.
 
-What must keep working: the stored keys `ui:settings-section`, `ui:market-section`, `ui:analysis-section`; the attribute `data-settings-section`,
-which the tours and the list of setting problems use; and a jump to any section from any view (`navigate`, used by Decisions).
+The keys `ui:settings-section`, `ui:market-section` and `ui:analysis-section` are still read; the open item of a function is kept in `ui:menu:<part>/<function>`.
+The attribute `data-settings-section` stays on the buttons of the items, for the tours and the list of setting problems.
 
 ## 4. Work that is more than a move
 
@@ -290,7 +320,7 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 - [ ] **3. Cut the mixed files that need no decision**: `forge/helpers.py`, `routes.py`, `routes_transform.py`, `ForgeView.tsx`, `forgeBuild.ts`, `networkOps.ts`;
   `network_ops.py`; `optimise_extras.py` (done with 2); `market_studies/hooks.py`; `constraints/hooks.py`; `procurement/routes.py`; `demand_forecast/routes.py`; `temporal/routes.py`;
   `routes_project.py`; `market_rules/*`; the ten MCP files. The exact cuts are in the table. *Beside: 1 and 2, but `network_ops.py` belongs to one of them only.*
-  Cut on 2026-12-24, each piece beside its old file with a `move` row; open are `network_ops.py`, `optimise_extras.py` and `constraints/hooks.py`. For the move:
+  Cut on 2026-12-24, each piece beside its old file with a `move` row; open are `network_ops.py` and `optimise_extras.py`; `constraints/hooks.py` was cut with 9. For the move:
   - `market_studies/hooks.py` imports `hooks_bidding.py`, `hooks_prices.py` and `hooks_contracts.py`, because the registry loads only `hooks.py` of a folder. Drop
     that import when each is the `hooks.py` of its own folder.
   - `POST /api/market/rules/plan` is one address for both sheets, so all of it is in `rules_routes.py`; the actors and their types are read in `market_view.py`.
@@ -301,34 +331,38 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
   - Two request bodies share their class name with another one (`PlanRequest`, `ClusterRequest`), so FastAPI writes the path of their file into the model name in
     `/openapi.json`. That name follows the file; addresses and fields do not change, and nothing in the repository reads the name.
 - [ ] **4. The bulk move.** One script, all `move` and `merge` rows, all import lines, in one commit. Nothing else may be open at the same time. *Beside: nothing.*
-- [ ] **5. One composite builder** ([4.1](#41-composite-plants)). *Beside: 6, 7, 9, 10.*
+- [x] **5. One composite builder** ([4.1](#41-composite-plants)). The parts register their types; what the menu must open is there. *Beside: 6, 7, 9, 10.*
 - [ ] **6. One expansion calculation** ([4.2](#42-expansion-limits)). *Beside: 5, 8, 10. Not 7: both cut `project_finance/assets.py`.*
-- [ ] **7. One retirement calculation** ([4.3](#43-retirement)). Needs an answer about `fom_cost` first. *Beside: 5, 8, 10.*
+- [x] **7. One retirement calculation** ([4.3](#43-retirement)). `fom_cost` is money per year everywhere (the user's word). Generation, Renewables and Storage / Retirement open the three screens.
 - [x] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). *Beside: 5, 6, 7, 10.* One sampler and an outage rate that acts once, both decided by the user, are in. One question stays
-  open there: the second maintenance outage of the convergence study. The menu entries of the four screens come with 10.
-- [ ] **9. Limits over a period** ([4.5](#45-limits-over-a-period)). *Beside: 5, 8, 10.*
-- [ ] **10. The screen: menu from the parts, `SettingsView` cut** ([section 3](#3-the-menu-bar)). Files: `SettingsView.tsx`, `shell/tabs/*`, `postAnalysisManifest.tsx`, the tours in
-  `training/tour/steps.ts`. *Beside: server work of 5 to 9, not their screens.*
-- [ ] **11. Cut the imports from `app/` into the parts**, server 39 and screen 66 ([below](#imports-that-point-the-wrong-way)); then a test that forbids both. *Last; most disappear with 5 to 8.*
+  open there: the second maintenance outage of the convergence study. The four screens exist; the menu does not open them yet.
+- [x] **9. Limits over a period** ([4.5](#45-limits-over-a-period)). *Beside: 5, 8, 10.*
+- [x] **10. The screen: menu from the parts, `SettingsView` cut** ([section 3](#3-the-menu-bar)).
+- [ ] **11. Cut the imports from `app/` into the parts**, server 38 and screen 66 ([below](#imports-that-point-the-wrong-way)); then a test that forbids both. *Last; most disappear with 5 to 8.*
 - [ ] **12. Rewrite the guides**: `module-map.md`, `module.md`, `plugin.md`, `mcp-coverage.md`, the agent files. *Beside: 11.*
 
 ### 4.1 Composite plants
 
-One builder exists already and is used by all types; it is mixed with what single types know. This is the easiest of the four.
+**Done on 2026-12-24.** The builder is one code in `backend/app/composites/`; it knows no type. Each part registers its types, and the view, the API and MCP show those of one part or all.
 
-| | Where today |
-|---|---|
-| Common | `plants/registry.py` (all); `catalog.py`: `build_plant` 392, `edit_plant` 487, `sync_composites` 600, `place_plants` 633, templates 709-756; `thermal.py`: `num` 49, `opt` 57, `default_ac_bus` 62, `_size` 282, `_cost` 287; `results.py`: `plant_results` 357 and the common part of `_plant`; `routes.py` |
-| Generation | generator, `thermal.py`, `cofiring.py`, `configurations*.py`, `partload.py`, `startcosts.py`, `hydro*.py`; every hook in `plants/hooks.py` |
-| Storage | the BESS only: `catalog.py` 201-213 and 296-345, a branch in `results.py`. **Pumped hydro does not exist** as a plant type; the hydro cascade has no pump. It is new work |
-| Demand | P2X: `catalog.py` 226-239 and 348-386, `p2x/*`, with a second register of its own (`RAGNAROK_P2X`) |
+| Part | Registers (in its `hooks.py`) | Where |
+|---|---|---|
+| Generation | `generator`, `ccgt`, `ocgt`, `cofiring_simple`, `cofiring_network`, `hydro_cascade` | `backend/generation/plants/catalog.py`, results in `results.py` |
+| Storage | `bess`, `pumped_hydro` | `backend/storage/plants/bess.py`, `pumped_hydro.py`, `results.py` |
+| Demand | `p2x` | `backend/demand/p2x/plant_type.py`, `plant_results.py` |
 
-- **The one calculation**, `app/composites/`: name, tag and register rows; build, edit, delete, place, detach; templates; energy and cost of a component.
-- **Each type registers**: its fields, its build function, what to do on an edit, extra series, its results, its note on detach.
-- **To remove first**: knowledge of types inside the common code: `registry.py` 233-236 and 277-279 (hydro), 34, 54, 204, 217 (P2X); `catalog.py` 418-423, 441-452, 504-510, 695-700;
-  `results.py` 221 and 248-353. `technologies.py` reads `p2x/technologies.py` (line 26).
-- **Not the same calculation**: `forge/conversions.py` also builds a gas plant with its fuel bus. It uses the fixed efficiency and price of its template and puts the plain
-  cost on the link; `thermal.py` 345-358 scales cost and size by the efficiency. The same CCGT gets different numbers. Merging them changes what a user gets; it must be decided, not done in passing.
+- **The register** is `app/composites/types.py`. A `PlantType` states its fields, its build function, what to do on an edit, the time series and sheets of its own, its note on detach and its results.
+  A type of the same id twice is an error. Without any part the builder still imports, lists no type, and still shows and deletes the plants of a model.
+- **What the types share**: `fields.py` (fields, bus, size, cost), `registry.py` (name, tag, register rows), `registry_rows.py`, `stored_run.py` (reading a stored run), `results.py` (energy and cost of a component).
+- **`part`** is an optional input of `GET /api/build/plant/types`, `/plants`, `/plant/templates`, `/plant/results/{run}`, `POST /api/build/plant` and `/plant/place`, and of the MCP tools
+  `list_plant_types`, `list_plants`, `list_composite_templates`, `get_plant_results`, `add_plant`, `place_composite`. Without it they answer for every part. An unknown part is refused with the list of parts.
+- **Screen**: `CompositesView` takes `part`. `GenerationPlantsView`, `StoragePlantsView` and `P2XPlantsView` mount it from `generation/plants`, `storage/plants` and `demand/p2x`; the menu (item 10) has to point at them.
+  The tab id `Composites` still opens every type: old projects and the map open any plant there, and a plant from a file has no type, so it is shown only there.
+- **Pumped hydro is new** and has no default value: every number is an input, and one that is missing is refused by name. It is closed-loop (no natural inflow).
+- **One basis, decided by the user on 2026-12-24: MW of electricity.** `backend/model/build/conversions.py` (Build > Links, `add_conversion`) counted a gas plant per MW of fuel. Its CCGT and OCGT now come from
+  this builder with the numbers of its templates; its CHP, for which there is no plant type, stays a plain Link with the same basis. Only new builds follow it; rows in a saved project or template are not rewritten.
+  Its hydrogen fuel cell also makes electricity but still counts per MW of hydrogen: not part of the decision.
+- **Still in the screen's builder**: `app/composites` reads the technology data of P2X through `demand/p2x/api` (`CompositeForm.tsx`, types in `api.ts`); it goes with item 11.
 
 ### 4.2 Expansion limits
 
@@ -351,26 +385,23 @@ One builder exists already and is used by all types; it is mixed with what singl
 
 ### 4.3 Retirement
 
-Only two places **decide** by cost. All others carry out a stated closing or apply an age.
+Done. The calculation is once, in `backend/app/retirement/`; the parts register with it.
 
-| | A. `modules/retirement/units.py` (run option) | B. `market_baseline/solve.py` (market simulation, LT) |
+| File | What it holds | Who calls it |
 |---|---|---|
-| Decision | size between `p_nom_min` and `p_nom`, or whole units (`plan` 82, `apply` 184) | whole plant, 0 or 1 in each year (`_retirable` 101, `_retire` 398) |
-| Time | one size for the whole run, no year | year of closing, with notice, no return |
-| Who may close | only named units, unless `units` is `all` | every running plant, unless `can_retire` is off |
-| Assets | generators, storage units, links, processes | generators, storage units, links; no plant built from a project |
-| Cost | `retirement_fixed_cost`, else `fom_cost` **divided by the years of the run** (156) | `retirement_fixed_cost`, else `fom_cost` **as it is, per year** (`costs.py` 106-121) |
-| Blank cost | unit is left out, with the reason | the run stops |
+| `age.py` | is an asset there in a year: `build_year <= year < build_year + lifetime`, a blank `build_year` = 0, as PyPSA reads it; has a stated closing come | build of the network (a note), making a model from the master, run analysis, P2X results, the best mix, market baseline, project finance |
+| `fixed_cost.py` | fixed cost per MW and year: `retirement_fixed_cost`, else `fom_cost`; the step to PyPSA's cost per run and back; the change of older workbooks | build of the network, stored results, PyPSA files, stochastic scenarios, run option, market baseline, ledger |
+| `rule.py` | reads `can_retire`; says the closing rule | run option, market baseline |
+| `stated.py` | carries out a stated closing | project finance |
+| `units.py`, `hooks.py` | the run option: size between `p_nom_min` and `p_nom`, or whole units | a run, the chain |
+| `parts.py`; `app/retirement_view/` | what each part owns; its units with the reason when one may not retire | the three screens, `list_retirement_units` |
 
-- **They are not the same.** `fom_cost` means money for the whole run in A and money per year in B, in the ledger (`exchange/lookups.py` 206-212) and in the comparison. The two agree only when the workbook covers one year.
-  One of the two readings must change, and with it results. **The user must decide this.**
-- In the market simulation the closing is decided on `retirement_fixed_cost`, but the ledger books `fom_cost` (`market_ledger/yearly.py` 64-72). When both are filled and differ, the money booked is not the money
-  the decision was based on.
-- **The one calculation**, `app/retirement/`: `avoidable_cost(row, years)`; one reader of `can_retire`; `may_retire(row)` with a reason; `exists_in(build_year, lifetime, year)`; `closed_in(retire_year, year)`; one check of
-  a stated closing. The two solver methods (size in A, 0/1 by year in B) stay two methods behind one call.
-- **Each part registers**: its assets, the output and minimum output of a type, for storage also charging and level.
-- The age rule is written six times (`pathway_periods.py` 56, `master/derive.py` 122, `results/analysis/analysis.py` 111, `p2x/results.py` 136, `siting/mix_plan.py` 160, `CapacityByPeriodCard.tsx` 65), and they do not agree on a
-  blank `build_year`: `derive.py`, `p2x/results.py` and the card say "always there"; `analysis.py` and `mix_plan.py` say "gone" once the life is over, counted from year 0.
+- **`fom_cost` is money per MW and year** in every sheet (workbook schema 5). PyPSA charges it once per run, so `build_network` multiplies it by the years of the run. A stored run of before is read as it was solved.
+- **Two ways to decide stay**, on the same cost: the run option finds one size for the whole run; the market simulation (`market_baseline/solve.py`) closes a whole plant in a year, with notice and no return. They
+  differ on a blank cost: the run option leaves the unit out with the reason, the market simulation stops.
+- **Parts**: generation has every generator but wind and solar, links and processes; renewables has wind and solar generators; storage has storage units. The keys of `retirementConfig` hold for all three;
+  `retirementConfig.parts.<part>` states what one has of its own.
+- `pathway_periods.py` asks PyPSA itself which assets are there. The screen has the same rule in `src/app/retirement/age.ts`.
 - Lines have an age and nothing else: `network/` has no retirement folder, which fits.
 
 ### 4.4 Outages and maintenance
@@ -420,21 +451,24 @@ Done on 2026-12-24. The calculation stands once in `backend/app/outages` and imp
 
 ### 4.5 Limits over a period
 
-`constraints/period_budgets.py` is the base. `investment_periods.py`, `emissions/limits.py` and the market dispatch build on it.
+**Done.** `policy/limits/period_budgets.py` is the base. `investment_periods.py`, `policy/carbon/emissions/limits.py` and the market dispatch build on it.
 
-| File | Target | Its own rule |
-|---|---|---|
-| `constraints/period_budgets.py`, `investment_periods.py` | `policy/limits/` | energy, emissions or dispatch over a period; unused amounts carry over between windows |
-| `constraints/carrier_output_cap.py` | `policy/limits/` | MW in **each snapshot**, not over a period; takes one helper from the base |
-| `modules/annual_budgets` | `policy/limits/annual_budgets/` | yearly amount times hours / 8760, written into PyPSA columns; an older hook (240-274) gives each window its share **without** carry-over |
-| `emissions/limits.py` | `policy/carbon/emissions/` | makes budgets for pollutants; no constraint of its own |
-| `fuel_costs/contracts.py`, `contract_solve.py` | `market/fuel/` | not a budget: own variables and a price for fuel not taken |
-| `market_dispatch/limits.py` | `structure/stages/market_dispatch/` | the base rule with day weights and use kept outside the network |
+| File | Its own rule |
+|---|---|
+| `policy/limits/period_budgets.py`, `investment_periods.py` | energy, emissions or dispatch over a period; unused amounts carry over between windows |
+| `policy/limits/carrier_output_cap.py` | MW in **each snapshot**, not over a period; takes `refused_modes` from the base |
+| `policy/limits/annual_budgets/` | yearly amount times hours / 8760, written into PyPSA columns |
+| `policy/carbon/emissions/limits.py` | makes budgets for pollutants; no constraint of its own |
+| `market/fuel/contracts.py`, `contract_solve.py` | not a budget: own variables and a price for fuel not taken |
+| `structure/stages/market_dispatch/limits.py` | the base rule with day weights and use kept outside the network |
 
-- **Can be one**: `annual_to_run(value, hours)` (four copies), `window_share(...)` (three copies), "used so far" (three copies), `refused_modes` (two copies).
-- **Not the same**: with and without carry-over give different answers in a rolling run. Check whether the older hook is still reached before removing it.
-- **The bridge** in `constraints/hooks.py` 56-94 turns user energy totals into budgets in rolling runs. It uses both halves of the file, so the two new `hooks.py` need one stated call between them. It covers only the standard constraints
-  (`carrier_max_gen`, `carrier_min_gen`, `max_load_shed`); whether the same limit typed in the constraint language carries over was not checked.
+- **Once, in `policy/limits/shares.py`**: `annual_to_run`, `window_share`, `use_on` (used so far). `refused_modes` is in `period_budgets.py`.
+- **Not united**: a share with carry-over (`window_share`) and a flat share without it, which holds for lines of the constraint language
+  (`ModelContext.window_fraction`). The older hook of the annual budgets (`annual_budgets.extra_functionality`) has it too. It is still called in
+  every solve but adds nothing: it needs a rolling step and a budget that is not `tracked`, and every rolling run marks all of them.
+- **One call between the two `hooks.py`**: `policy/constraints/limits_link.py`. The limits register there, because they read the constraint language and an import back
+  would be a cycle. It hands over `carrier_max_gen`, `carrier_min_gen` and `max_load_shed`.
+- **The same limit in the constraint language does not carry over.** Known since step a1 of [optimisation-chain.md](./optimisation-chain.md), and kept.
 
 ### 4.6 The market group, folder by folder
 
@@ -490,8 +524,6 @@ the piece belongs to the engine and moved there. `tests/test_engine_imports_no_p
 | `app/session/sqlite_store.py`, `app/project_settings/dates.py`, `limits.py` | `run/scenarios/run_settings` (3) | the run settings register their sheet with the store |
 | `app/expansion/edit.py`, `view.py`, `routes.py`, `total_limits.py` | 9, into `policy/support`, `market/companies`, `structure/stages` | with item 6 |
 | `app/finance/formulas.py` | 1, a type | pass the values |
-| `app/composites/technologies.py` | 1, P2X | with item 5 |
-| `app/retirement/units.py` | 1, plant configurations | with item 7: the type registers it |
 | `app/outages/maintenance.py`, `units.py` | 6, chain settings and hydro | done with item 8: the parts and the chain register (`app/outages/parts.py`) |
 | `app/run_store.py` | 1, stored runs | stays: it exists only to forward an old address |
 
@@ -579,7 +611,7 @@ The pick is what the table says.
 | 1 | **Where the parts are** | (a) `backend/<part>/`, `src/<part>/`; (b) `backend/app/<part>/`, `src/features/<part>/` | (a). With (b) the agreed `app/` would be `backend/app/app/`. (a) costs a new start rule for `.env` and pandas (item 1) |
 | 2 | **`control_panel`**: rules that ignore values such as ramp limits or minimum up time | `policy/constraints/`; `structure/horizon/` | `policy/constraints/`: it is about which constraints hold. But it is no policy |
 | 3 | **MGA** (near-optimal alternatives) | `structure/horizon/`; `analysis/` | screen in `structure/horizon/`, calculation in the engine. The tree has no good place: it is a way of solving, not a horizon |
-| 4 | **The Actor market tab** | whole in Structure / Stages; cut over Market, Policy, Structure | files are cut by function, the tab stays whole until item 10 |
+| 4 | **The Actor market tab** | whole in Structure / Stages; cut over Market, Policy, Structure | cut: stages and runs in Structure / Stages, the cards about rules, companies, contracts and policies at their function |
 | 5 | **The loops of rolling, multi-year, sampling and day-ahead** (`pypsa/rolling.py`, `pathway.py`, `sampling.py`, `day_ahead*.py`) | `run/engine/`; `structure/` | engine: it calls them, and may not import a part |
 | 6 | **`market_dispatch/price.py`, `rules.py`, `settings.py`** | `structure/stages/`; `market/rules/` | stages: they read the fleet of one solved day. The price rule itself is market design |
 | 7 | **`market_baseline/line_answer.py`** (which lines are built) | `structure/stages/`; `network/expansion/` | stages: it is the LT step of the market simulation |
@@ -594,7 +626,7 @@ The pick is what the table says.
 | 16 | **Attaching hydro inflow and weather profiles** (`importers/routes_profiles.py`) | `tools/data/`; `renewables/siting/` | `tools/data/`: it fetches external data |
 | 17 | **Shared parts of the market sheets on the screen** (`Cell.tsx`, `ruleEdits.ts`) | `market/rules/`; `app/components/` | `market/rules/` for now; contracts and limits use them |
 
-Of these, **1, 2 and 3** need the user's word; so do the meaning of `fom_cost` ([4.3](#43-retirement)) and the change of the studies' random numbers ([4.4](#44-outages-and-maintenance)). The rest can be changed later without harm.
+Of these, **1, 2 and 3** need the user's word; so does the change of the studies' random numbers ([4.4](#44-outages-and-maintenance)). The rest can be changed later without harm.
 
 ## 7. What was not read
 

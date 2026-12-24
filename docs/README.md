@@ -12,7 +12,7 @@ The manual is six documents:
 | 3 | [backend.md](./backend.md) | Backend details: HTTP API, solve pipeline, network build, results, modes, constraints, utils |
 | 4 | [frontend.md](./frontend.md) | Frontend details: App state, views, features, the plugin host, shared utils and types |
 | 5 | [plugin.md](./plugin.md) | Building a plugin (frontend JS or backend Python): manifest, GUI schema, hooks, own local server, constraint flow, examples |
-| 6 | [module.md](./module.md) | Modules: core vs module tabs, configuring them in Settings → External modules, and authoring a module (a whole tab, first- or third-party) |
+| 6 | [module.md](./module.md) | The menu bar and how a function gets its entry; external modules: managing them in Plugins → External modules, and authoring one (a whole tab) |
 
 Supporting material:
 

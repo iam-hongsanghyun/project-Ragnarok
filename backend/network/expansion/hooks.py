@@ -1,8 +1,10 @@
-"""Line-expansion module hooks (see :mod:`backend.app.hook_registry.module_hooks`)."""
+"""The network registers with the expansion calculation, and solves in rounds (see :mod:`backend.app.hook_registry.module_hooks`)."""
 from __future__ import annotations
 
+from collections.abc import Collection, Mapping
 from typing import Any
 
+from backend.app.expansion.parts import Part, between_electric, register
 from backend.app.hook_registry import module_hooks as mh
 from backend.network.expansion.iterative_expansion import run_iterative_expansion
 
@@ -15,4 +17,12 @@ def _rounds(ctx: mh.RunContext, solve_kwargs: dict[str, Any]) -> tuple[str, str,
     return run_iterative_expansion(ctx.network, ctx.oo, **{k: v for k, v in solve_kwargs.items() if k != "multi_investment_periods"})
 
 
+def _owns(component: str, row: Mapping[str, Any], grid: Collection[str]) -> bool:
+    return component != "links" or between_electric(row, grid)
+
+
+register(Part(
+    id="network", label="Network", components={"lines": "s_nom", "transformers": "s_nom", "links": "p_nom"}, owns=_owns, electric=lambda _component, _row, _grid: None,
+    order=4, carriers="lines, transformers and links between two electric buses",
+))
 mh.register("solve_loop", "iterative-expansion", _rounds, module=MODULE, order=10)

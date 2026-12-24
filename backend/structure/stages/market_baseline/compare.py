@@ -7,7 +7,7 @@ Algorithm:
     actors = S[actors] - S[yearly]
 
     q: output (MW), h: hours of a row (h), n: days its day stands for (-), c: running cost without any charge of a policy (currency/MWh), U: start and no-load cost (currency),
-    F: fom_cost (currency/MW/yr), A: yearly cost (currency/MW/yr) of a project or line, v: year of its decision, b, e: MW, u: load not served (MW), V: its value (currency/MWh).
+    F: fom_cost, else retirement_fixed_cost (currency/MW/yr), A: yearly cost (currency/MW/yr) of a project or line, v: year of its decision, b, e: MW, u: load not served (MW), V: its value (currency/MWh).
 
 Payments between actors, taxes, supports and carbon payments are transfers: they change who pays, not what the system costs, so S holds none of them. A new plant
 costs the same per MW in every way (cheapest builder, no policy); that an actor pays more for its money shows in its needed price and in what gets built.
@@ -26,7 +26,7 @@ from backend.app.discounting import discount_factors
 
 from backend.app.exchange import ExchangeError, Row, Tables, is_blank
 from ..market_clock.settings import STAGES
-from backend.app.market.project_finance.assets import is_expansion, line_of
+from backend.app.expansion.lines import is_expansion, line_of
 from backend.market.companies.project_finance.inputs import LINES, PROJECTS, Cells, rows_of
 from .assets import PLANTS, opening
 from .costs import Cost, fixed_cost, line_cost, lines, project_cost

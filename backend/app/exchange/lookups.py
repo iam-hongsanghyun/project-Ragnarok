@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from backend.app.retirement.fixed_cost import FOM_COLUMN, cost_column
 from backend.app.utils.electric import ELECTRIC_CARRIERS
 
 from . import ExchangeError, Row, Tables, is_blank
@@ -206,10 +207,10 @@ class Plants:
         return number(plant.table, plant.row, plant.values, "marginal_cost", blank=0.0)
 
     def fixed_cost(self, plant: Plant) -> float:
-        """Currency/MW/year: the project's ``fixed_cost``, or PyPSA's ``fom_cost`` (blank = 0)."""
+        """Currency/MW/year: the project's ``fixed_cost``, or that of the row as a closing is decided on: ``fom_cost``, else ``retirement_fixed_cost`` (blank = 0)."""
         if plant.table == "RAGNAROK_SimProjects":
             return number(plant.table, plant.row, plant.values, "fixed_cost")
-        return number(plant.table, plant.row, plant.values, "fom_cost", blank=0.0)
+        return number(plant.table, plant.row, plant.values, cost_column(plant.values) or FOM_COLUMN, blank=0.0)
 
     def project(self, name: str) -> tuple[int, Row] | None:
         """Row number and row of the project an asset was built from."""

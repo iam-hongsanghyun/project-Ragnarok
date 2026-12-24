@@ -98,19 +98,14 @@ class Part:
     fails: Callable[[Assets, str, Row], str] = lambda _assets, _sheet, _row: STATED
 
 
-_parts: dict[str, Part] = {}
-
-
 def register(part: Part) -> None:
-    if part.key in _parts:
-        raise mh.HookConflict(f"outages: the part {part.key!r} is already registered")
-    _parts[part.key] = part
+    """Add a part, as a hook of the kind ``outage_part``. The same key twice is an error."""
+    mh.register("outage_part", part.key, lambda: part, module=f"{part.key}/outages")
 
 
 def registered() -> list[Part]:
     """Every part, by name."""
-    mh.load_modules()
-    return [_parts[k] for k in sorted(_parts)]
+    return [h.fn() for h in mh.hooks("outage_part")]
 
 
 def get(key: str) -> Part:

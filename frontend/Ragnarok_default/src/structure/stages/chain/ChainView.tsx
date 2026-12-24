@@ -210,7 +210,7 @@ function MtPlan({ specs, stated, jobs, busy, onSetting, onBuild, onApply }: {
         yearly limit to use by each date, how full each long storage should be, and what they are worth. It uses the run
         settings of the Run button, with capacities fixed and rolling off. The project changes only when you apply the result.
       </p>
-      {finished === 'error' && <p className="chain-error" role="alert">The MT run failed: {job?.error ?? 'see the Queue tab.'}</p>}
+      {finished === 'error' && <p className="chain-error" role="alert">The MT run failed: {job?.error ?? 'see Run → Queue.'}</p>}
       {finished === 'cancelled' && <p className="chain-warning" role="status">The MT run was cancelled.</p>}
       <SettingsTable specs={specs} stated={stated} onChange={onSetting} />
       {problem && <p className="chain-error" role="alert">{problem}</p>}
@@ -339,7 +339,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
         under "Make plans with an MT run", unless its card states its own; everything else comes from the run settings of the Run button.
         When those have a multi-year pathway, LT solves all investment periods together, and PASA, MT and ST then run for each period as a year of its own. Without LT, limits over all periods are divided by years. A reliability target holds in every period.
       </p>
-      {job?.status === 'error' && <p className="chain-error" role="alert">The run failed. {job.error ?? 'See the Queue tab.'}</p>}
+      {job?.status === 'error' && <p className="chain-error" role="alert">The run failed. {job.error ?? 'See Run → Queue.'}</p>}
       {job?.status === 'cancelled' && <p className="chain-warning" role="status">The run was cancelled.</p>}
       {OPTIONAL_STAGES.map((o) => (
         <label key={o.kind}>
@@ -406,7 +406,7 @@ function ChainRun({ definition, onDefinition, tables, outageSpecs, loopSpecs, st
             : preview.st.windowHours != null ? `${preview.st.windowHours} h windows, ${preview.st.overlapHours ?? 0} h look-ahead` : 'windows of the rolling run settings'}.{' '}
           The workbook has {preview.canPlan.yearly_limits} yearly limit(s) and {preview.canPlan.storage_level} storage(s) that could get a plan.
           {!!preview.free?.length && preview.lt && ` LT chooses the capacity of ${preview.free.length} asset(s) on ${preview.lt.ltStepHours} h steps.`}
-          {preview.retirement && ' LT also chooses how much of the units that may retire is kept (Settings, Economic retirement).'}
+          {preview.retirement && ' LT also chooses how much of the units that may retire is kept (Retirement, under Generation, Renewables and Storage).'}
           {!!preview.waiting?.length && ` PASA gives dates to ${preview.waiting.length} unit(s).`}
           {preview.outages && preview.outages.mode !== 'off' && ` ${preview.outages.units.length} unit(s) can fail${preview.outages.units.some((u) => u.partialRate) ? `, ${preview.outages.units.filter((u) => u.partialRate).length} of them also in part` : ''}.`}
           {preview.adequacy?.adequacyLoop === 'on' && ` LT is solved at most ${preview.adequacy.maxRounds} more time(s) to reach a LOLE of ${preview.adequacy.loleTarget} h per year.`}
@@ -758,7 +758,7 @@ function ChainResults({ definition, specs, stated, jobs, busy, onSetting, onAgai
             Solves only ST, on the same MT plans, with the methods, bands, windows and outage samples now on this tab. The model and all other settings
             are those stored with the chosen run. For a changed model or MT step, use Run chain.
           </p>
-          {job?.status === 'error' && <p className="chain-error" role="alert">The run failed. {job.error ?? 'See the Queue tab.'}</p>}
+          {job?.status === 'error' && <p className="chain-error" role="alert">The run failed. {job.error ?? 'See Run → Queue.'}</p>}
         </>
       )}
       <SettingsTable specs={specs} stated={stated} onChange={onSetting} />

@@ -47,7 +47,7 @@ def _o(path: str, type_: str, meaning: str, default: Any = None, *, allowed: lis
     return RunOption(path, type_, meaning, default, unit, allowed, reader, source)
 
 
-# Run options added for the PyPSA 1.4 optimise surface (P19-P27, P34, P38). "ui" = Settings -> Solver
+# Run options added for the PyPSA 1.4 optimise surface (P19-P27, P34, P38). "ui" = Run -> Queue -> Solver
 # -> Advanced sends it; everything is also usable through MCP submit_solve options.
 register_options([
     RunOption(

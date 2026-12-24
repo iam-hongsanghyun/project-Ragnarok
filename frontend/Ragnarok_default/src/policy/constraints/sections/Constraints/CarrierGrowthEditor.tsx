@@ -19,12 +19,14 @@ interface Props {
   carriers: GridRow[];
   pathwayEnabled: boolean;
   onSet: (rowIndex: number, key: string, value: Primitive) => void;
+  /** Places in the sheet of the carriers to show, from 0; not stated: all of them. */
+  only?: readonly number[];
 }
 
 const asText = (v: unknown): string =>
   v === undefined || v === null || (typeof v === 'number' && !Number.isFinite(v)) ? '' : String(v);
 
-export function CarrierGrowthEditor({ carriers, pathwayEnabled, onSet }: Props) {
+export function CarrierGrowthEditor({ carriers, pathwayEnabled, onSet, only }: Props) {
   if (carriers.length === 0) {
     return <p className="sg-setting-hint">No carriers in this model.</p>;
   }
@@ -40,6 +42,7 @@ export function CarrierGrowthEditor({ carriers, pathwayEnabled, onSet }: Props) 
         </thead>
         <tbody>
           {carriers.map((row, i) => {
+            if (only && !only.includes(i)) return null;
             const hints = ATTRS.map((a) => growthLimitHint(a.key, row[a.key], pathwayEnabled)).filter(Boolean);
             return (
               <tr key={`${String(row.name)}-${i}`} data-carrier={String(row.name ?? '')}>

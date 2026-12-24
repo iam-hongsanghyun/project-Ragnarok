@@ -11,8 +11,9 @@ carves a working model out of it:
   static sheet whose column value is among the chosen values — the generic
   "select component → select attribute → pick values" filter.
 * **Vintage filtering** (always on when years are selected) excludes
-  components that do not exist in any selected year per PyPSA's
-  ``build_year``/``lifetime`` convention.
+  components that do not exist in any selected year by the one age rule of
+  the program (:mod:`backend.app.retirement.age`, which is PyPSA's). The
+  report names those that are gone only because ``build_year`` is blank.
 
 Excluded components are NOT deleted. PyPSA has a native ``active`` boolean on
 every real component (default ``True``; inactive components are skipped by the
@@ -27,10 +28,10 @@ Everything here is pure data-in/data-out so it unit-tests without a store.
 """
 from __future__ import annotations
 
-import math
 import re
 from typing import Any, Literal
 
+from backend.app.retirement.age import forgotten, row_exists_in
 from backend.app.session import timeseries
 from backend.app.session.session_store import is_series_sheet
 
@@ -111,28 +112,6 @@ def snapshot_years(model: dict[str, list[dict[str, Any]]]) -> list[int]:
     return sorted(years)
 
 
-def _to_float(value: Any) -> float | None:
-    try:
-        f = float(value)
-    except (TypeError, ValueError):
-        return None
-    return None if math.isnan(f) else f
-
-
-def _exists_in_years(row: dict[str, Any], years: set[int]) -> bool:
-    """PyPSA vintage rule: ``build_year <= y < build_year + lifetime`` for some y.
-
-    Rows without a parseable ``build_year`` always exist (PyPSA's default is 0,
-    i.e. "always there"); a missing/non-positive ``lifetime`` means infinite.
-    """
-    build_year = _to_float(row.get("build_year"))
-    if build_year is None or build_year <= 0:
-        return True
-    lifetime = _to_float(row.get("lifetime"))
-    end = math.inf if lifetime is None or lifetime <= 0 else build_year + lifetime
-    return any(build_year <= y < end for y in years)
-
-
 def derive_model(
     master: dict[str, list[dict[str, Any]]],
     *,
@@ -163,8 +142,9 @@ def derive_model(
 
     Returns:
         ``(model, report)`` where ``report`` is ``{years, snapshots, mode,
-        excluded: {sheet: n}, components: {sheet: n_rows}}`` — ``excluded``
-        counts deactivated (or removed) rows per sheet.
+        excluded: {sheet: n}, components: {sheet: n_rows}, noBuildYear: {sheet:
+        [name]}}`` — ``excluded`` counts deactivated (or removed) rows per sheet;
+        ``noBuildYear`` names those that state a ``lifetime`` and no ``build_year``.
 
     Raises:
         ValueError: when the master is empty or the selection leaves no
@@ -212,11 +192,15 @@ def derive_model(
         if sheet == "carriers":
             carriers_filtered = True
 
+    no_build_year: dict[str, list[str]] = {}
     if vintage and year_set:
         for sheet in comp_sheets:
             for i, r in enumerate(model[sheet]):
-                if not _exists_in_years(r, year_set):
-                    excluded[sheet].add(i)
+                if any(row_exists_in(r, y) for y in year_set):
+                    continue
+                excluded[sheet].add(i)
+                if forgotten(r, min(year_set)):
+                    no_build_year.setdefault(sheet, []).append(_norm(r.get("name")))
 
     # 3 — cascade: components referencing an excluded bus (or an excluded
     # carrier, when the carriers sheet was filtered) are excluded too. Buses
@@ -296,5 +280,6 @@ def derive_model(
         "mode": mode,
         "excluded": report_excluded,
         "components": {s: len(model[s]) for s in comp_sheets},
+        "noBuildYear": no_build_year,
     }
     return model, report

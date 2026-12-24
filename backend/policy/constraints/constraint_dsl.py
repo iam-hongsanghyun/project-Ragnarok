@@ -51,6 +51,7 @@ from backend.policy.constraints.custom_constraints import (
 )
 from backend.run.engine.emission_charges.accounting import per_generator_emission_factor
 from backend.run.engine.rolling import add_limit
+from backend.app.utils.capacity import total_mw
 from backend.app.utils.shedding import shedding_names
 
 _FUNC_ATOMS = ("gen", "cap", "cf", "emissions")
@@ -277,17 +278,7 @@ def _cap_expr(ctx: ModelContext, term: Term):
     gens = _selected_gens(ctx, term)
     if not gens:
         raise ConstraintSkipped(f"no generators with {_selector_desc(term)}")
-    extendable = [
-        g for g in gens
-        if "p_nom_extendable" in n.generators.columns and bool(n.generators.at[g, "p_nom_extendable"])
-    ]
-    fixed = [g for g in gens if g not in extendable]
-    total = float(n.generators.loc[fixed, "p_nom"].fillna(0.0).sum())
-    if extendable and ctx.cap_var is not None and ctx.cap_dim is not None:
-        total = total + ctx.cap_var.sel({ctx.cap_dim: extendable}).sum()
-    elif extendable:
-        total = total + float(n.generators.loc[extendable, "p_nom"].fillna(0.0).sum())
-    return total
+    return total_mw(n.generators, gens, ctx.cap_var)
 
 
 def _emissions_expr(ctx: ModelContext, term: Term):

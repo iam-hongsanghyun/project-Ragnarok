@@ -22,13 +22,7 @@
  * unknown postMessages is noisy in any app that shares the channel.
  */
 import type { WorkspaceTab } from 'app/types';
-
-/** Tabs an embedder may navigate to. External module ids are deliberately absent:
- *  a host should not be able to mount a third-party tab. */
-const NAVIGABLE: readonly string[] = [
-  'Welcome', 'Build', 'Data', 'Forge', 'Model', 'Market', 'PostAnalysis',
-  'Analytics', 'PhysicalRisk', 'Siting', 'Screening' /* now a part of Siting, see movedView */, 'History', 'Settings',
-];
+import { NAVIGABLE_TABS } from './tabs/savedPlace';
 
 export interface ShowRequest {
   tab: WorkspaceTab;
@@ -58,7 +52,8 @@ export function listenForShowRequests(onShow: (req: ShowRequest) => void): () =>
     if (!data || data.type !== 'ragnarok:show') return;
 
     const tab = typeof data.tab === 'string' ? data.tab : '';
-    if (!NAVIGABLE.includes(tab)) return;
+    // External module ids are absent from the list: a host should not be able to mount a third-party tab.
+    if (!NAVIGABLE_TABS.includes(tab)) return;
 
     onShow({
       tab: tab as WorkspaceTab,

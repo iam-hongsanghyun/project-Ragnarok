@@ -22,7 +22,6 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
-from backend.app.outages import parts as outage_parts
 from backend.paths import PART_FOLDERS, REPO_ROOT
 
 ROOT = REPO_ROOT
@@ -41,6 +40,7 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
     },
     "backend/run/engine/network/__init__.py": {
         "app/utils": "helpers for a network that several parts share",
+        "app/retirement": "fom_cost per year into the cost of the run, and the age rule",
         "app/outages": "maintenance and partial outages of the run",
         "app/hook_registry": "runs the horizon_step and build_step hooks",
     },
@@ -48,7 +48,7 @@ CORE_TO_MODULE_ALLOWLIST: dict[str, dict[str, str]] = {
 }
 
 #: pinned sha256 of ``json.dumps(module_hooks.registered(), sort_keys=True)``: the registered-surface anchor.
-REGISTERED_SURFACE_ANCHOR = "020e490ec14ccc224e729b4f3f4378fa166ba16b29a271c5a88aa6a0975903a2"
+REGISTERED_SURFACE_ANCHOR = "5c4d7d53ff1888968533ad164d19fb22bcd8c5d1536adda9cc8fff1a1c7b4fcc"
 
 
 def _anchor() -> str:
@@ -150,9 +150,7 @@ def test_discovery_loads_every_module_without_a_hardcoded_list() -> None:
     assert {name for _, name in mh.hook_modules()} == expected  # discovery finds exactly the hooks files
     registered_modules = {h["module"] for hooks in mh.registered().values() for h in hooks}
     # every directory that ships a hooks.py contributed at least one hook (module ids are the declared names)
-    outages = {name for name in expected if name.endswith(".outages.hooks")}  # these register with backend.app.outages.parts instead
-    assert {f"backend.{part.key}.outages.hooks" for part in outage_parts.registered()} == outages
-    assert len(registered_modules) >= len(expected - outages) - 3  # bidding, contracts, prices and rules register together, as "market-studies"
+    assert len(registered_modules) >= len(expected) - 5  # bidding, contracts, prices and rules are "market-studies"; policy/constraints and policy/limits are "constraints"; storage/plants registers a plant type and no hook
     assert {"reserves", "stochastic", "market-studies", "company", "adequacy", "constraints"} <= registered_modules
 
 
