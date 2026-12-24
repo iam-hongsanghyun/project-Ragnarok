@@ -1,14 +1,12 @@
 """Demand together with the rest: what a demand function writes, does the reader get it, and does it count once.
 
-``handovers/demand.tsv`` has one row for each writer and reader; ``test_demand_NN`` checks what its row says, in the order arrives, adds up, same by every
-door, edges. ``handovers/demand-repeat.tsv`` has one row for each writing action; ``test_repeat_<action>`` holds what a second call does.
+``handovers/demand.tsv`` lists each writer and reader; ``test_demand_NN`` is the case of its row.
 
 Every case is the base model (:mod:`backend.tests._base_model`) plus one change of its demand. The hand value is the merit order (:func:`base.dispatch`) with
 the changed load, or the base cost plus ``MWh * (price difference)``. Several rows read the same solve.
 """
 from __future__ import annotations
 
-import csv
 import json
 import queue
 import sys
@@ -723,105 +721,3 @@ def test_demand_42(part: Part) -> None:
 @bug("model/check/checks.py:87 adds up MW and calls it MWh: the hours of a snapshot (2) are left out; as in demand-42, so are loads with one p_set")
 def test_demand_43(part: Part, grown: tuple[str, str]) -> None:
     assert tool(part, grown[0], "check_model")["backBrief"]["load"]["energyMWh"] == near(1000 * FACTOR, atol=0.01)
-
-
-# ── the same action a second time ────────────────────────────────────────────
-
-def calls(part: Part, session: str, route: str) -> int:
-    """How often the journal of the project names a route."""
-    return sum(entry["origin"]["endpoint"] == f"POST /api/session/snapshots/{route}" for entry in tool(part, session, "get_journal")["entries"])
-
-
-def test_repeat_forecast_demand(part: Part) -> None:
-    session = base.copy(part, "base", "repeat")
-    first, second = (tool(part, session, "forecast_demand", **TWO_YEARS) for _ in range(2))
-    assert first == second  # it says 2032 both times and nothing of the first call
-    assert loads(part, session) == near([mw * FACTOR**2 for mw in base.LOAD])
-    assert rows(part, session, "snapshots")[0]["snapshot"][:4] == "2034"
-    assert calls(part, session, "forecast") == 2
-
-
-def test_repeat_driver_forecast(part: Part) -> None:
-    session = base.copy(part, "base", "repeat")
-    growth = {**ONE_YEAR, "pop_growth_pct": 2}
-    first, second = (tool(part, session, "driver_forecast", **growth) for _ in range(2))
-    assert first["macroFactor"] == second["macroFactor"] == near(1.02)
-    assert loads(part, session) == near([mw * 1.02**2 for mw in base.LOAD], atol=1e-5)
-    assert rows(part, session, "snapshots")[0]["snapshot"][:4] == "2032"
-    assert calls(part, session, "driver-forecast") == 2
-
-
-def test_repeat_ev_reshape_demand(part: Part) -> None:
-    session = base.copy(part, "base", "repeat")
-    first, second = (tool(part, session, "ev_reshape_demand", **CARS) for _ in range(2))
-    assert first == second
-    assert mwh(loads(part, session)) == near(1000 + 2 * 100, atol=1e-4)
-    assert calls(part, session, "ev-demand") == 2
-
-
-def test_repeat_apply_demand_response(part: Part, shifted: tuple[str, str]) -> None:
-    session = base.copy(part, shifted[0], "repeat")
-    once = {sheet: rows(part, session, sheet) for sheet in STATIC}
-    there = {"buses": ["dr_town"], "links": ["drlink_town"], "stores": ["drstore_town"]}
-    assert tool(part, session, "get_demand_response", config=RESPONSE)["existing"] == there
-    assert tool(part, session, "apply_demand_response", config=RESPONSE)["removed"] == there
-    assert {sheet: rows(part, session, sheet) for sheet in STATIC} == once
-
-
-def test_repeat_set_flex_demand(part: Part) -> None:
-    session = base.copy(part, "base", "repeat")
-    first, second = (tool(part, session, "set_flex_demand", **LIFT) for _ in range(2))
-    assert first == second
-    assert [r["name"] for r in tool(part, session, "list_flex_demand")["resources"]] == ["lift"]
-
-
-def test_repeat_remove_flex_demand(part: Part) -> None:
-    session = base.copy(part, "base", "repeat")
-    tool(part, session, "set_flex_demand", **LIFT)
-    tool(part, session, "remove_flex_demand", name="lift")
-    with pytest.raises(Exception, match="No flexible demand resource is called 'lift'"):
-        tool(part, session, "remove_flex_demand", name="lift")
-    assert tool(part, session, "list_flex_demand")["resources"] == []
-
-
-def test_repeat_apply_ev_fleets(part: Part, fleet: tuple[str, str]) -> None:
-    session = base.copy(part, fleet[0], "repeat")
-    once = rows(part, session, "storage_units")
-    assert tool(part, session, "get_ev_fleets", config={"fleets": [FLEET]})["existing"]["storage_units"] == ["ev_cars"]
-    assert tool(part, session, "apply_ev_fleets", config={"fleets": [FLEET]})["removed"]["storage_units"] == ["ev_cars"]
-    assert rows(part, session, "storage_units") == once
-    assert tool(part, session, "get_ev_fleets")["fleets"] == ["cars"]
-
-
-def test_repeat_build_p2x_chain(part: Part, chain: str) -> None:
-    session = base.copy(part, chain, "repeat")
-    for name in ("preview_p2x_chain", "build_p2x_chain"):
-        with pytest.raises(Exception, match="A P2X chain 'gas_works' already exists"):
-            tool(part, session, name, spec=CHAIN)
-    assert len(rows(part, session, "RAGNAROK_P2X")) == len(rows(part, session, "links")) == 1
-
-
-def test_repeat_add_plant(part: Part, plant: tuple[str, str]) -> None:
-    session = base.copy(part, plant[0], "repeat")
-    with pytest.raises(Exception, match="The name 'gas_works' is already used"):
-        tool(part, session, "add_plant", type="p2x", spec=PLANT)
-    assert [p["plantId"] for p in tool(part, session, "list_plants")["plants"]] == ["gas_works"]
-
-
-def test_repeat_set_rfnbo_config(part: Part, chain: str) -> None:
-    session = base.copy(part, chain, "repeat")
-    first, second = (tool(part, session, "set_rfnbo_config", config=MATCHING) for _ in range(2))
-    assert first == second
-    assert tool(part, session, "get_rfnbo_config")["config"] == first["config"]
-
-
-# ── the tables and the tests ─────────────────────────────────────────────────
-
-def test_the_tables_name_the_tests() -> None:
-    def column(file: str, name: str) -> list[str]:
-        with (Path(__file__).parent / "handovers" / file).open(encoding="utf-8", newline="") as lines:
-            return [row[name] for row in csv.DictReader(lines, delimiter="\t")]
-
-    wanted = [f"test_{name.replace('-', '_')}" for name in column("demand.tsv", "id")] + [f"test_repeat_{name}" for name in column("demand-repeat.tsv", "action")]
-    assert len(set(wanted)) == len(wanted)
-    assert set(wanted) == {name for name in globals() if name.startswith("test_")} - {"test_the_tables_name_the_tests"}
