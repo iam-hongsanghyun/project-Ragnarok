@@ -267,7 +267,6 @@ def test_carbon_price_preview_is_the_price_that_the_run_adds(app: App) -> None:
     assert {name: rows[name]["adderMean"] for name in SIZE} == pytest.approx({name: 40 * RATE[name] for name in SIZE}, rel=RTOL)  # 30, 16 and 24
 
 
-@pytest.mark.xfail(strict=True, reason="presets.py _scenario_from_row: the window that set_carbon_price leaves blank is read back as snapshots 0 to 24 (found 24, by hand 30)")
 def test_a_scenario_with_only_a_price_runs_the_whole_time_of_the_model(app: App) -> None:
     s = app.new()
     app.sheets(s, snapshots=[{"snapshot": f"2030-06-{1 + h // 24:02d} {h % 24:02d}:00:00", "objective": 2, "stores": 2, "generators": 2} for h in range(0, 60, 2)])
