@@ -15,6 +15,7 @@ optimum rather than drifting onto a previous alternative.
 from __future__ import annotations
 
 import logging
+from functools import partial
 from typing import Any
 
 import pandas as pd
@@ -48,9 +49,42 @@ def _priced_copy(network: pypsa.Network) -> pypsa.Network:
     return work
 
 
+def _over_periods(value: Any) -> float:
+    """One number of a ``n.statistics`` sum: with investment periods it comes per period, each already times its weight."""
+    return float(value.sum()) if isinstance(value, pd.Series) else float(value)
+
+
 def _solution_cost(network: pypsa.Network) -> float:
-    """Total system cost (capex + opex) of the network's current solution."""
-    return float(network.statistics.capex().sum() + network.statistics.opex().sum())
+    r"""Total system cost (capex + opex) of the network's current solution: the objective of the run.
+
+    Algorithm:
+        $$ C = \sum_p (K_p + O_p) $$
+        ASCII: C = sum over periods p of (K[p] + O[p])
+
+        :math:`K_p`: capital cost of the assets there in period p, times the objective weight of the period (currency); :math:`O_p`: operating cost of
+        period p, times the same weight (currency). ``n.statistics`` gives both with the weight in them. A run without investment periods has one term.
+    """
+    return _over_periods(network.statistics.capex().sum()) + _over_periods(network.statistics.opex().sum())
+
+
+def _budget_of_the_run(network: pypsa.Network, snapshots: Any, slack: float) -> None:
+    r"""The cost limit of the alternatives from the cost of the run, then the growth limit (an ``extra_functionality`` step).
+
+    PyPSA's row ``budget`` for a run with investment periods multiplies ``n.statistics`` by the period weights once more, so with a weight
+    below 1 its limit is under the least cost and no alternative exists. This puts the right-hand side of the row again.
+
+    Algorithm:
+        Before (PyPSA):  $$ f(x) + \sum_p w_p F_p \le (1 + s) \sum_p w_p (K_p + O_p) $$
+        After:           $$ f(x) + \sum_p F_p \le (1 + s) \sum_p (K_p + O_p) $$
+        ASCII: f(x) + sum of F[p]  <=  (1 + s) * sum of (K[p] + O[p])
+
+        :math:`f(x)`: objective of the model (currency); :math:`F_p`: capital cost of what stands already, ``installed_capex`` (currency);
+        :math:`K_p`, :math:`O_p`: as in :func:`_solution_cost`, all three with the period weight :math:`w_p` in them; :math:`s`: slack (share).
+    """
+    if "budget" in network.model.constraints:
+        fixed = _over_periods(network.statistics.installed_capex().sum())
+        network.model.constraints["budget"].rhs = (1.0 + slack) * _solution_cost(network) - fixed
+    growth.limit_new_capacity(network, snapshots)
 
 
 # Component -> (PyPSA static frame attribute, default nominal attribute).
@@ -150,7 +184,7 @@ def build_mga_directions(
     solve_kwargs: dict[str, Any] = {
         "solver_name": solver_name,
         "solver_options": solver_options,
-        "extra_functionality": growth.limit_new_capacity,
+        "extra_functionality": partial(_budget_of_the_run, slack=slack) if multi_investment_periods else growth.limit_new_capacity,
     }
     if io_api:
         solve_kwargs["io_api"] = io_api
@@ -334,7 +368,7 @@ def build_mga(
                     solver_name=solver_name,
                     solver_options=solver_options,
                     io_api=io_api,
-                    extra_functionality=growth.limit_new_capacity,  # the growth limit of the run, not PyPSA's, which the optimum may break
+                    extra_functionality=partial(_budget_of_the_run, slack=slack) if multi_investment_periods else growth.limit_new_capacity,  # the growth limit of the run, not PyPSA's, which the optimum may break
                 )
             except Exception as exc:  # noqa: BLE001 — one direction failing must not sink the table
                 _log.warning("MGA %s/%s failed: %s", carrier, sense, exc)

@@ -106,3 +106,20 @@ def test_the_exported_problem_has_the_same_row(tmp_path: Path) -> None:
     n = _network({"old": OLD, "later": LATER})
     export_lp_file(n, tmp_path / "model.lp", parse_optimise_options({}), multi_investment_periods=True)
     assert "growth_new_Generator" in n.model.variables
+
+
+def test_the_study_of_alternatives_runs_with_investment_periods() -> None:
+    """A period weight below 1: the cost of the run is its objective, and the alternatives stay within the slack of it. PyPSA's own limit has none."""
+    from backend.run.engine.results import mga
+
+    n = _network({"old": OLD})
+    n.investment_period_weightings["objective"] = [1.0, 0.5]
+    _built(n)
+    n.model.solver_model = None  # as a finished run is, so it can be copied
+    assert mga._solution_cost(n) == pytest.approx(n.objective)  # 22 + 11 + 780000 + 390000, the standing 12 MW in it
+    found = mga.build_mga_directions(n, {"directions": [{"solar": 1.0}, {"solar": -1.0}]}, slack=0.05, solver_name="highs", solver_options={}, io_api=None,
+                                     multi_investment_periods=True, default_carriers=["solar"])
+    assert found["failed"] == 0 and len(found["results"]) == 2
+    most, least = found["results"]
+    assert most["coordinates"]["solar"] == pytest.approx(22.0) and least["coordinates"]["solar"] < 22.0
+    assert all(1.0 - 1e-6 <= r["costRatio"] <= 1.05 + 1e-4 for r in found["results"])
