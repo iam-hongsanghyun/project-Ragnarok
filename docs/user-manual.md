@@ -665,7 +665,8 @@ lowest and highest of cost, load shed, emissions and price. History keeps the sa
 `RAGNAROK_OutageSamples`. The same seed gives the same outages. Dispatchable generators fail, and links that state a rate; the columns
 `forced_outage_rate` (0.05 = 5 % of the time), `mean_time_to_repair` (h) and `outage_unit_mw` (size of one unit, for a row that stands for several) set one
 unit, and the settings serve blank cells. *Partial outages*, further down the tab, lists the units that can also be partly out: share of time, capacity left and
-mean length. The rows are saved with the model. A chain and the outage studies both use them. Switch load shedding on: without it, a sample in which too much fails has no solution, and then there is no mean.
+mean length. The rows are saved with the model. A chain and the outage studies both use them, and draw the same outages from the same seed.
+An outage study of a run that already has outages draws its own in their place, so the rate acts once. Switch load shedding on: without it, a sample in which too much fails has no solution, and then there is no mean.
 
 *Transmission limits in PASA*, on the same tab, is off to start with. *column* makes one region for each value of a column of the sheet `buses`, *auto* makes the number of
 regions you state, with the weakest ties between them. *Show regions* lists the buses, load and capacity of each region, what can pass between them, and how much work the

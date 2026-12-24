@@ -44,7 +44,6 @@ which region the capacity is missing, except through the credits.
 """
 from __future__ import annotations
 
-import hashlib
 import logging
 import math
 from collections.abc import Callable, Iterable
@@ -52,7 +51,6 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-import pandas as pd
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.analysis.reliability.adequacy import (
@@ -81,11 +79,6 @@ from .capacities import NOMINAL
 
 ROW = "chain-firm-capacity"
 _log = logging.getLogger("pypsa_gui.chain")
-
-
-def _seed(seed: int, component: str, name: str, unit: int) -> int:
-    """Own random stream of one unit, so that another capacity or another unit leaves its outages as they are."""
-    return int.from_bytes(hashlib.sha256(f"{seed}/{component}/{name}/{unit}".encode()).digest()[:8], "big")
 
 
 class System:
@@ -136,9 +129,8 @@ class System:
                     self.per_mw[component, str(name)] = share * limit[name].to_numpy(dtype=float)
         self._shares = shares
         ms.apply_to_network(n, model, [])
-        start, end = ms.spans(n.snapshots)
         self.network, self.settings = n, settings
-        self.hours = np.asarray((end - start) / pd.Timedelta(hours=1), dtype=float)
+        self.hours = ms.step_hours(n.snapshots)
         self.weights = n.snapshot_weightings["generators"].to_numpy(dtype=float)
         loads = n.loads.index[n.loads["bus"].isin(electric) & n.loads["active"].astype(bool)]
         self.load = n.get_switchable_as_dense("Load", "p_set")[loads].sum(axis=1).to_numpy(dtype=float)
@@ -164,7 +156,7 @@ class System:
             self.available = self._with_storage(self.generation, self.fleet)
         else:
             self._by_region = power
-            self._ties = self.regions.capacities(self._ties_up(given, len(power)), len(power))
+            self._ties = self.regions.capacities(self._ties_up(given), len(power))
             self._cuts = self._all_cuts(self._ties)
             self.found = self._measure(detail=True)
             self.available = self.load[None, :] - self.found.missing
@@ -193,7 +185,7 @@ class System:
         self._cuts = self._all_cuts(self._ties)
         return self._measure(detail=True)
 
-    def _ties_up(self, given: list[dict[tuple[str, str], np.ndarray]] | None, samples: int) -> dict[tuple[str, str], np.ndarray]:
+    def _ties_up(self, given: list[dict[tuple[str, str], np.ndarray]] | None) -> dict[tuple[str, str], np.ndarray]:
         """Share of each link between regions that is up in every sample, ``(component, name) -> (N, T)``, for those that can fail."""
         assert self.regions is not None
         out = {}
@@ -203,7 +195,7 @@ class System:
             if self.regions.between(tie) is None or unit is None or not unit.fails:
                 continue
             out[key] = np.array([1.0 - one.get(key, np.zeros(len(self.load))) for one in given]) if given is not None else (
-                sum((self._up(unit, i) for i in range(unit.count)), np.zeros((samples, len(self.load)))) / unit.count)
+                self._up(unit))
         return out
 
     def _all_cuts(self, ties: Ties) -> RegionCuts:
@@ -277,15 +269,14 @@ class System:
             if unit is None or not unit.fails:
                 out += mw
                 continue
-            for i in range(unit.count):
-                out += self._up(unit, i) * (mw / unit.count)
+            out += self._up(unit) * mw
         return total
 
-    def _up(self, unit: Any, i: int) -> np.ndarray:
-        """``(N, T)`` share of single unit ``i`` of a row that is up in each sample."""
+    def _up(self, unit: Any) -> np.ndarray:
+        """``(N, T)`` share of a row that is up in samples 1 to N of ``loleSeed``. Another capacity or another unit leaves the outages of each single unit as they are."""
         return sample_outage_masks(
-            np.array([unit.rate]), np.array([unit.repair_hours]), self.hours, n_members=int(self.settings.lole_samples),
-            seed=_seed(int(self.settings.lole_seed), unit.component, unit.name, i), partial=outages.partial_of(unit),
+            [unit.name], np.array([unit.rate]), np.array([unit.repair_hours]), self.hours, n_members=int(self.settings.lole_samples),
+            seed=int(self.settings.lole_seed), partial=outages.partial_of(unit), counts=np.array([unit.count]), component=unit.component,
         )[:, 0, :]
 
     def _with_storage(self, generation: np.ndarray, fleet: StorageFleet) -> np.ndarray:

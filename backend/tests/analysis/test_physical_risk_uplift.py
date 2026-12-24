@@ -430,7 +430,7 @@ def test_uplift_clips_total_for_at_max() -> None:
     # base 0.5 + uplift 0.9 -> clipped to 0.95 before being handed to the sampler.
     clipped_for = np.clip(for_rates + 0.9, 0.0, 0.95)
     assert clipped_for[0] == pytest.approx(0.95)
-    mask = sample_outage_masks(clipped_for, mttr, weights, n_members=50, seed=3)
+    mask = sample_outage_masks(["g0"], clipped_for, mttr, weights, n_members=50, seed=3)
     empirical_for = 1.0 - mask.mean()
     assert empirical_for == pytest.approx(0.95, abs=0.02)
 

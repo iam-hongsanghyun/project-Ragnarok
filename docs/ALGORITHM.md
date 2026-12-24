@@ -816,7 +816,7 @@ Limits of this: the buyer knows all prices of the run and does not change them, 
 
 ## Forced outages with a partial state
 
-Code: `backend/app/outages/sampler.py` (`state_chances`, `first_state`, `next_state`, `walk`; `sample_outage_masks` for the studies), `backend/app/outages/samples.py` (the samples of the chain).
+Code: `backend/app/outages/sampler.py` (`state_chances`, `first_state`, `next_state`, `walk`, `states`; `sample_outage_masks` for PASA and the studies), `backend/app/outages/samples.py` (the samples of the chain).
 Data: columns of `generators` and `links`. Tests: `backend/tests/app/test_partial_outages.py`. A unit is up, partly out or out. It goes from up to either state and from
 each back to up, never from one outage state to the other.
 
@@ -826,7 +826,7 @@ each back to up, never from one outage state to the other.
 | $q$ | share of time partly out; blank or 0 = no partial state | `partial_outage_rate` | per unit |
 | $a$ | capacity that is left when partly out, $0 < a < 1$ | `partial_outage_capacity_pu` | per unit |
 | $\tau_o$, $\tau_q$ | mean length of a full and of a partial outage; $\tau_q$ blank = $\tau_o$ | `mean_time_to_repair`, `partial_outage_repair_hours` | h |
-| $w_t$ | length of step $t$ | | h |
+| $w_t$ | length of step $t$ by the clock, not the snapshot weight | | h |
 | $o_t$ | share of the unit that is out: 0 up, $1-a$ partly out, 1 out | | per unit |
 
 **Step.** The chances of leaving and of entering each state in one step are
@@ -838,7 +838,10 @@ ASCII: `rep_o = min(1, w/tau_o); rep_q = min(1, w/tau_q); fail_o = rep_o*f/(1-f-
 
 If $p^{fail}_o + p^{fail}_q > 1$, all four are divided by that sum. In balance as much enters a state as leaves it, $\pi_{up}\,p^{fail}_o = \pi_o\,p^{rep}_o$ and
 $\pi_{up}\,p^{fail}_q = \pi_q\,p^{rep}_q$, so $\pi_o = f$, $\pi_q = q$, $\pi_{up} = 1-f-q$. The first step is drawn from these shares. It needs $f + q < 1$.
-With $q = 0$ the formulas and the random numbers are those of the chain with two states, and every result is the one of before.
+With $q = 0$ the formulas and the random numbers are those of the chain with two states.
+
+**Draw.** Each single unit $j$ of a row $g$ has its own stream of uniform numbers per sample $k$, $u_{g,j,k,t}$, from the seed, $k$ and the name of the row. ST, the ranking, the LOLE of PASA and the
+studies after a solve all use it, so the same seed and $k$ are the same outages everywhere, and another unit in the model changes no other. The weights count only in LOLE and EUE.
 
 **Use.** A run and PASA multiply $\overline p_{g,t}$ and $\underline p_{g,t}$ by $1 - o_{g,t}$. A row of several units (`outage_unit_mw`) takes the mean of its units,
 which fail one by one. LT, MT and the setting `outages` = `average`, which must not know when a unit fails, use the mean loss, and so does the credit of a MW:
@@ -848,8 +851,9 @@ $$ \bar o = f + q\,(1-a) $$
 ASCII: `mean out = f + q*(1-a)`
 
 The minimum output falls with the capacity in the partial state, as in a planned outage of a part. The ranking of samples in PASA and ST use the same drawn events. The
-LOLE of the LT-PASA loop uses the same steps with its own seed, as before. The outage studies after a solve (Monte Carlo, ELCC, convergence) use the same
-states for generators; they do not sample links. The physical-risk uplift raises $f$ to at most $0.95 - q$. A partial state that cannot be read, is incomplete, adds
+LOLE of the LT-PASA loop is drawn in the same way with its own seed (`loleSeed`). The outage studies after a solve (Monte Carlo, ELCC, convergence) do it
+for generators; they do not sample links. When the run they read already obeys a sample or the mean loss, they take $\overline p_{g,t}$ from before that factor, so that it acts once:
+$a_{g,t} = \overline p_{g,t}\,(1 - o_{g,t})$ and not $\overline p_{g,t}\,(1 - o^{run}_{g,t})(1 - o_{g,t})$ (ASCII: `avail = p_max_pu*(1-o)`, not `p_max_pu*(1-o_run)*(1-o)`). The physical-risk uplift raises $f$ to at most $0.95 - q$. A partial state that cannot be read, is incomplete, adds
 up to $f + q \ge 1$ or belongs to wind, solar or another component stops the run with the reason.
 
 Checked by hand: a 100 MW unit with $f = 0.1$, $q = 0.2$, $a = 0.5$, one of 60 MW with $f = 0.2$, load 100 MW. The pair is short by 50 MW in 0.04 of the time, 40 MW

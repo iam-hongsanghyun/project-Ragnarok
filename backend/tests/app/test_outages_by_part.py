@@ -1,4 +1,4 @@
-"""One outage calculation, and the parts that register with it (docs/structure-map.md, section 4.4): no figure moved, each part sees only its own assets."""
+"""One outage calculation, and the parts that register with it (docs/structure-map.md, section 4.4): one draw for chain and studies, each part sees only its own assets."""
 from __future__ import annotations
 
 import ast
@@ -8,14 +8,23 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
-from backend.app.outages import parts, sampler, samples, units, view
+from backend.app.outages import (
+    maintenance_schedule,
+    parts,
+    sampler,
+    samples,
+    units,
+    view,
+)
+from backend.app.outages.outage_rates import PartialOutages
 from backend.app.session import model_store
 from backend.paths import BACKEND_DIR, PART_FOLDERS
-from backend.structure.stages.chain import settings
+from backend.structure.stages.chain import adequacy_loop, settings
 from backend.tests import _outages_case as case
 from backend.tests.structure.test_chain_run import store  # noqa: F401 - a fixture
 
@@ -29,6 +38,7 @@ OWN = {
 
 
 def test_every_figure_is_the_one_of_before() -> None:
+    """But for ``case.CHANGED``: there the figures are those of the one sampler and of an outage rate that acts once."""
     before = json.loads((BACKEND_DIR / "tests" / "fixtures" / "outages_baseline.json").read_text(encoding="utf-8"))
     now = case.figures()
     assert now.keys() == before.keys()
@@ -58,26 +68,63 @@ def test_an_electrolyser_and_load_shedding_have_no_part_and_a_fuel_link_is_gener
     assert ("generators", "shed") not in listed
 
 
-def test_the_chain_and_the_studies_walk_through_the_same_function(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_same_seed_gives_the_same_draw_in_the_chain_in_pasa_and_in_a_study() -> None:
+    """Rows of one and of three units, with a partial state, and a link: member k of a draw is sample k of the chain."""
+    chosen = settings.to_settings(settings.clean({**case.CHAIN, "loleSeed": 5, "loleSamples": 4}))
+    found = {(u.component, u.name): u for u in units.units(case.model(), chosen) if u.fails}
+    chain = [samples.shares_out(list(found.values()), case.TIMES, seed=5, sample=k) for k in range(1, 5)]
+    pasa = adequacy_loop.System(case.model(), case.OPTIONS, chosen)
+    assert {u.count for u in found.values()} == {1, 3} and any(u.partial_rate for u in found.values()) and any(u.component == "links" for u in found.values())
+    for key, unit in found.items():
+        np.testing.assert_allclose(1.0 - pasa._up(unit), [one[key] for one in chain], rtol=0, atol=1e-12)
+    fleet = [found["generators", "gas"], found["generators", "coal"]]
+    partial = PartialOutages(*(np.array([getattr(u, k) for u in fleet]) for k in ("partial_rate", "partial_capacity", "partial_repair_hours")))
+    study = sampler.sample_outage_masks([u.name for u in fleet], np.array([u.rate for u in fleet]), np.array([u.repair_hours for u in fleet]), np.ones(case.HOURS),
+                                        n_members=4, seed=5, partial=partial, counts=np.array([u.count for u in fleet]))
+    np.testing.assert_allclose(1.0 - study, [[one[u.component, u.name] for u in fleet] for one in chain], rtol=0, atol=1e-12)
+
+
+def test_the_studies_ask_for_the_draw_of_the_chain(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Through a run: the names, the units of a row, the clock for a snapshot weight of 3 h, and sample numbers that run on over the batches."""
     from backend.analysis.reliability import convergence, elcc, outage_mc
+    from backend.run.engine.results import run_pypsa
 
-    calls: list[tuple[int, ...]] = []
-    walk = sampler.walk
+    seen: list[np.ndarray] = []
 
-    def counted(numbers: Any, *args: Any) -> Any:
-        calls.append(np.shape(numbers))
-        return walk(numbers, *args)
+    def kept(*args: Any, **more: Any) -> np.ndarray:
+        seen.append(sampler.sample_outage_masks(*args, **more))
+        return seen[-1]
 
-    monkeypatch.setattr(sampler, "walk", counted)
-    monkeypatch.setattr(samples, "walk", counted)
-    found = units.units(case.model(), settings.to_settings(settings.clean(case.CHAIN)))
-    samples.draw(found, case.TIMES, seed=1, sample=1)
-    chain = len(calls)
-    assert chain
     for study in (outage_mc, elcc, convergence):
-        assert study.sample_outage_masks is sampler.sample_outage_masks
-    outage_mc.sample_outage_masks(np.array([0.1]), np.array([5.0]), np.ones(4), n_members=2, seed=1)
-    assert len(calls) == chain + 1
+        monkeypatch.setattr(study, "sample_outage_masks", kept)
+    options = {**case.OPTIONS, "outageMcConfig": {**case.STUDY, "nMembers": 4}, "elccConfig": {**case.STUDY, "nMembers": 4, "carriers": ["gas"]},
+               "convergenceConfig": {**case.STUDY, "tolerance": 1e-9, "batchSize": 2, "maxMembers": 4}}
+    model = case.model()
+    model["generators"] = [{k: v for k, v in g.items() if not k.startswith("maint")} for g in model["generators"]]
+    model["snapshots"] = [{**r, "generators": 3.0, "objective": 3.0, "stores": 1.0} for r in model["snapshots"]]
+    assert run_pypsa(model, {"discountRate": 0.0, "carbonPrice": 0.0}, options)["elcc"]
+    own = {"defaultOutageRate": case.STUDY["forcedOutageRate"], "defaultRepairHours": case.STUDY["mttrHours"]}
+    found = [u for u in units.units(model, settings.to_settings(settings.clean({**case.CHAIN, **own}))) if u.component == "generators" and u.fails]
+    chain = [samples.shares_out(found, case.TIMES, seed=7, sample=k) for k in range(1, 5)]
+    want = [[one["generators", name] for name in ("gas", "coal")] for one in chain]
+    assert len(seen) == 4
+    for masks in (seen[0], seen[1], np.concatenate(seen[2:])):
+        np.testing.assert_allclose(1.0 - masks, want, rtol=0, atol=1e-12)
+
+
+def test_another_unit_or_another_batch_changes_no_draw() -> None:
+    names, rates, repair, hours = ["a", "b", "c"], np.array([0.2, 0.1, 0.3]), np.array([5.0, 9.0, 4.0]), np.ones(100)
+    every = sampler.sample_outage_masks(names, rates, repair, hours, n_members=6, seed=3)
+    assert np.array_equal(every[:, 1:2], sampler.sample_outage_masks(["b"], rates[1:2], repair[1:2], hours, n_members=6, seed=3))
+    assert np.array_equal(every[4:], sampler.sample_outage_masks(names, rates, repair, hours, n_members=2, seed=3, first=5))
+
+
+def test_a_step_is_as_long_as_the_clock_says() -> None:
+    weights = np.full(3, 52.0)
+    days = pd.DatetimeIndex(["2030-01-01T00", "2030-01-01T03", "2030-01-01T06"])
+    assert maintenance_schedule.step_hours(days, weights).tolist() == [3.0] * 3
+    assert maintenance_schedule.step_hours(pd.MultiIndex.from_product([[2030, 2040], days]), np.ones(6)).tolist() == [3.0] * 6
+    assert maintenance_schedule.step_hours(pd.Index(["now", "later", "last"]), weights).tolist() == [52.0] * 3
 
 
 def test_the_one_calculation_imports_no_part() -> None:

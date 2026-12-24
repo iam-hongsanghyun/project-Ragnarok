@@ -24,13 +24,12 @@ from backend.app.outages.outage_rates import (
     PartialOutages,
     partial_outages,
     stated,
+    unit_counts,
     unit_outage_rates,
 )
 from backend.app.utils.coerce import is_on
 from backend.run.engine.network import build_components
 from backend.run.engine.network.snapshots import run_times
-
-SIZE_COLUMN = "outage_unit_mw"
 
 
 def units(model: dict[str, Any], settings: parts.OutageSettings) -> list[samples.Unit]:
@@ -51,20 +50,17 @@ def units(model: dict[str, Any], settings: parts.OutageSettings) -> list[samples
                 None, model, names, default_rate=0.0 if sheet == "links" else settings.default_outage_rate, default_repair_hours=settings.default_repair_hours, sheet=sheet,
             )
             partial = partial_outages(None, model, names, rates, repairs, sheet=sheet)
-            sizes, capacity = stated(model, sheet, SIZE_COLUMN, names), stated(model, sheet, "p_nom", names)
+            counts = unit_counts(None, model, names, stated(model, sheet, "p_nom", names).to_numpy(), sheet=sheet)
             for k, (name, f, hours) in enumerate(zip(names, rates, repairs)):
-                if sizes[name] <= 0:
-                    raise ValueError(f"{sheet} {name}: {SIZE_COLUMN} = {sizes[name]:g} must be above 0 MW.")
-                count = capacity[name] / sizes[name]
                 third = () if partial is None or not partial.rate[k] > 0 else (float(partial.rate[k]), float(partial.capacity[k]), float(partial.repair_hours[k]))
-                out.append(samples.Unit(sheet, name, float(f), float(hours), 1 if pd.isna(count) else max(1, round(count)), *third))
+                out.append(samples.Unit(sheet, name, float(f), float(hours), int(counts[k]), *third))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Forced outages: {exc}") from None
     return out
 
 
 def partial_of(unit: samples.Unit) -> PartialOutages | None:
-    """The partial state of one unit, as the sampler of PASA takes it."""
+    """The partial state of one unit, as :func:`.sampler.sample_outage_masks` takes it."""
     if not unit.partial_rate > 0:
         return None
     return PartialOutages(*(np.array([v]) for v in (unit.partial_rate, unit.partial_capacity, unit.partial_repair_hours)))

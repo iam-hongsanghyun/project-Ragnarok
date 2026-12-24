@@ -19,7 +19,7 @@ hours). Standard reliability-engineering identities:
 
 Algorithm:
     Per-step repair probability (down -> up), from MTTR and the step length
-    Δt (the snapshot's weight, hours) — the chain "repairs" with intensity
+    Δt (by the clock, hours) — the chain "repairs" with intensity
     1/MTTR per hour:
         $$ p_{\\text{repair}} = \\operatorname{clip}\\!\\left(\\frac{\\Delta t}{\\text{MTTR}},\\, 0,\\, 1\\right) $$
         ASCII: p_repair = clip(dt / MTTR, 0, 1)
@@ -36,9 +36,12 @@ Algorithm:
         $$ P(\\text{up at } t=0) = 1 - \\text{FOR} $$
         ASCII: P(up@0) = 1 - FOR
 
-    Symbols: Δt = snapshot weight (h); MTTR = mean time to repair (h); FOR =
+    Symbols: Δt = length of the step by the clock (h), not the snapshot weight; MTTR = mean time to repair (h); FOR =
     forced-outage rate, dimensionless in [0, 1); p_repair, p_fail =
     per-step transition probabilities, dimensionless in [0, 1].
+
+**The draw** is the one of the chain (:mod:`backend.app.outages.sampler`): member ``m`` is outage sample ``m`` of the same seed. A row with ``outage_unit_mw`` fails unit by
+unit. When the run obeys an outage sample or the mean loss, the study draws on the availability from before these forced outages, so the rate acts once.
 
 **Partial outages.** A unit may have a third state, partly out, with its own share of time, capacity left and repair time
 (columns in :mod:`backend.app.outages.outage_rates`, chain in :mod:`backend.app.outages.sampler`). ``mask`` below is then a number: 1 up, 0 out, and the
@@ -106,7 +109,12 @@ from backend.analysis.reliability.adequacy import (
     reservoir_inflow,
     storage_dispatch,
 )
-from backend.app.outages.outage_rates import partial_outages, unit_outage_rates
+from backend.app.outages import maintenance_schedule
+from backend.app.outages.outage_rates import (
+    partial_outages,
+    unit_counts,
+    unit_outage_rates,
+)
 from backend.app.outages.sampler import sample_outage_masks
 from backend.app.utils.renewables import is_variable_renewable
 from backend.app.utils.shedding import is_shedding
@@ -352,9 +360,12 @@ def build_outage_mc(
     weights = network.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0).to_numpy()
     load = network.get_switchable_as_dense("Load", "p_set").sum(axis=1).reindex(snapshots).fillna(0.0).to_numpy()
 
-    thermal_pmax = pmax.reindex(columns=thermal_names).to_numpy()  # (T, G)
+    thermal_pmax = maintenance_available_pmax(network, draws=thermal_names)[thermal_names].to_numpy()  # (T, G)
 
-    mask = sample_outage_masks(for_rates, mttr_hours, weights, n_members=n_members, seed=seed, partial=partial)  # (M, G, T)
+    mask = sample_outage_masks(
+        thermal_names, for_rates, mttr_hours, maintenance_schedule.step_hours(snapshots, weights), n_members=n_members, seed=seed, partial=partial,
+        counts=unit_counts(network, model, thermal_names, thermal_cap),
+    )  # (M, G, T)
 
     # Available thermal generation per member/snapshot: p_nom * p_max_pu * mask,
     # summed over generators. thermal_pmax is (T, G); broadcast against mask (M, G, T).

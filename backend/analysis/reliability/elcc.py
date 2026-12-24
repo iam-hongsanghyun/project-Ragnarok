@@ -92,7 +92,12 @@ from backend.analysis.reliability.adequacy import (
     reservoir_inflow,
     storage_dispatch,
 )
-from backend.app.outages.outage_rates import partial_outages, unit_outage_rates
+from backend.app.outages import maintenance_schedule
+from backend.app.outages.outage_rates import (
+    partial_outages,
+    unit_counts,
+    unit_outage_rates,
+)
 from backend.app.outages.sampler import sample_outage_masks
 from backend.app.utils.renewables import is_variable_renewable
 from backend.app.utils.shedding import is_shedding
@@ -364,10 +369,11 @@ def build_elcc(
     for_rates, mttr_hours = unit_outage_rates(
         network, model, thermal_names, default_rate=for_fallback, default_repair_hours=mttr_fallback
     )
-    thermal_pmax = pmax.reindex(columns=thermal_names).to_numpy() if thermal_names else np.zeros((T, 0))
+    thermal_pmax = maintenance_available_pmax(network, draws=thermal_names)[thermal_names].to_numpy() if thermal_names else np.zeros((T, 0))
 
     if thermal_names:
-        mask = sample_outage_masks(for_rates, mttr_hours, weights, n_members=n_members, seed=seed,
+        mask = sample_outage_masks(thermal_names, for_rates, mttr_hours, maintenance_schedule.step_hours(snapshots, weights), n_members=n_members, seed=seed,
+                                   counts=unit_counts(network, model, thermal_names, thermal_cap),
                                    partial=partial_outages(network, model, thermal_names, for_rates, mttr_hours))  # (M, G, T)
         thermal_contrib = np.einsum("g,tg,mgt->mt", thermal_cap, thermal_pmax, mask)  # (M, T)
     else:

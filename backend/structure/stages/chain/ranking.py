@@ -1,8 +1,8 @@
 r"""Which outage samples ST solves: PASA ranks many with the one-bus test, and ST gets a few of them (docs/optimisation-chain.md §1.9).
 
 The samples that are ranked are the ones ST would draw itself: numbers 1 to N from ``outageSeed`` (:func:`backend.app.outages.samples.draw`).
-A number therefore names the same outages here, in ST and in the sheet. They are not the samples on which the LT and PASA loop measures LOLE:
-those have their own seed.
+A number therefore names the same outages here, in ST and in the sheet. The LT and PASA loop measures LOLE on the samples
+of ``loleSeed``: the same ones when both seeds are equal.
 
 Algorithm:
     For each sample ``n``, on one bus:

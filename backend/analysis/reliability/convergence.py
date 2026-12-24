@@ -14,8 +14,8 @@ all down at once, and folds the resulting planned-outage mask into the same
 availability ensemble the convergence sampler draws.
 
 **A) Convergence-controlled sampling.** Rather than fix M up front, draw
-``batchSize`` new members at a time (advancing the seed deterministically per
-batch so the whole run is reproducible from one top-level ``seed``),
+``batchSize`` new members at a time (each batch takes the next sample numbers of
+the one ``seed``, so the batch size does not change the members),
 accumulate the per-member metric (EUE or LOLE, from the same
 ``_per_member_metrics`` kernel ``outage_mc.py`` uses), and recompute the
 running sample mean and its standard error after every batch:
@@ -65,6 +65,7 @@ down for either reason.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -78,9 +79,11 @@ from backend.analysis.reliability.adequacy import (
     storage_dispatch,
 )
 from backend.analysis.reliability.outage_mc import _per_member_metrics, _snapshot_label
+from backend.app.outages import maintenance_schedule
 from backend.app.outages.outage_rates import (
     PartialOutages,
     partial_outages,
+    unit_counts,
     unit_outage_rates,
 )
 from backend.app.outages.placement_study import place_maintenance
@@ -136,6 +139,7 @@ def _running_se(values: np.ndarray) -> tuple[float, float]:
 
 
 def run_convergence_sampling(
+    names: Sequence[str],
     for_rates: np.ndarray,
     mttr_hours: np.ndarray,
     weights: np.ndarray,
@@ -153,10 +157,13 @@ def run_convergence_sampling(
     planned_mask: np.ndarray | None = None,
     partial: PartialOutages | None = None,
     storage_fleet: StorageFleet | None = None,
+    hours: np.ndarray | None = None,
+    counts: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Draw the Markov forced-outage sampler in batches until SE stabilises.
 
     Args:
+        names: (G,) names of the thermal generators; each has a random stream of its own.
         for_rates: (G,) forced-outage rate per thermal generator, in [0, 1).
         mttr_hours: (G,) mean time to repair per thermal generator, hours.
         weights: (T,) snapshot weight (h).
@@ -170,9 +177,9 @@ def run_convergence_sampling(
         tolerance: Target relative standard error (dimensionless, e.g. 0.05).
         batch_size: Members drawn per batch.
         max_members: Hard cap on accumulated members.
-        seed: Top-level RNG seed; batch ``k`` (0-indexed) draws with
-            ``seed + k`` so the whole run is reproducible from one seed while
-            each batch is an independent draw.
+        seed: The seed of the whole run. The batches go on through its sample
+            numbers, so the first M members are those of the outage Monte Carlo
+            and of the chain with this seed, whatever the batch size.
         modeled_hours: Total modelled window length (h), for annualising.
         planned_mask: Optional (G, T) boolean planned-maintenance mask (True
             = unit forced to zero availability that snapshot). Combined via
@@ -182,6 +189,9 @@ def run_convergence_sampling(
         partial: The partial state of the units; ``None`` = up and out only.
         storage_fleet: Optional storage resources; each batch's shortfall is
             served by the shared SOC-limited ``adequacy.storage_dispatch``.
+        hours: Optional (T,) length of each step by the clock (h); ``None`` =
+            ``weights``.
+        counts: Optional (G,) units in each row that fail one by one.
 
     Returns:
         Dict with ``achievedMembers``, ``converged``, ``estimate``, ``ciLow``,
@@ -209,7 +219,6 @@ def run_convergence_sampling(
     accumulated = np.empty(0, dtype=float)
     achieved_members = 0
     converged = False
-    batch_index = 0
 
     if G == 0 or T == 0 or batch_size <= 0 or max_members <= 0:
         return {
@@ -230,12 +239,12 @@ def run_convergence_sampling(
     while achieved_members < max_members:
         remaining = max_members - achieved_members
         this_batch = min(batch_size, remaining)
-        batch_seed = seed + batch_index
         mask = sample_outage_masks(
-            for_rates, mttr_hours, weights, n_members=this_batch, seed=batch_seed, partial=partial
+            names, for_rates, mttr_hours, weights if hours is None else hours, n_members=this_batch, seed=seed, partial=partial, counts=counts,
+            first=achieved_members + 1,
         )  # (m, G, T)
         if planned_mask is not None and planned_mask.size:
-            mask = mask & planned_mask[None, :, :] if partial is None else mask * planned_mask[None, :, :]
+            mask = mask * planned_mask[None, :, :]
 
         available = np.einsum("g,tg,mgt->mt", thermal_cap, thermal_pmax, mask)
         available = available + renewable_floor[None, :]
@@ -249,7 +258,6 @@ def run_convergence_sampling(
 
         accumulated = np.concatenate([accumulated, batch_values])
         achieved_members = accumulated.size
-        batch_index += 1
 
         mean, se = _running_se(accumulated)
         trace.append(
@@ -387,7 +395,7 @@ def build_convergence(
     load = network.get_switchable_as_dense("Load", "p_set").sum(axis=1).reindex(snapshots).fillna(0.0).to_numpy()
     modeled_hours = float(weights.sum())
 
-    thermal_pmax = pmax.reindex(columns=thermal_names).to_numpy()  # (T, G)
+    thermal_pmax = maintenance_available_pmax(network, draws=thermal_names)[thermal_names].to_numpy()  # (T, G)
 
     # ── Optional maintenance placement ──────────────────────────────────────
     maintenance_payload: dict[str, Any] | None = None
@@ -490,10 +498,11 @@ def build_convergence(
     storage_fleet = extract_storage_fleet(network)
 
     result = run_convergence_sampling(
-        for_rates, mttr_hours, weights, load, thermal_cap, thermal_pmax, renewable_floor,
+        thermal_names, for_rates, mttr_hours, weights, load, thermal_cap, thermal_pmax, renewable_floor,
         target_metric=target_metric, tolerance=tolerance, batch_size=batch_size,
         max_members=max_members, seed=seed, modeled_hours=modeled_hours,
         planned_mask=planned_mask, storage_fleet=storage_fleet, partial=partial,
+        hours=maintenance_schedule.step_hours(snapshots, weights), counts=unit_counts(network, model, thermal_names, thermal_cap),
     )
 
     summary = [

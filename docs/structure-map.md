@@ -304,8 +304,8 @@ Steps 1 to 3 come before the bulk move, 4 is the bulk move, the rest comes after
 - [ ] **5. One composite builder** ([4.1](#41-composite-plants)). *Beside: 6, 7, 9, 10.*
 - [ ] **6. One expansion calculation** ([4.2](#42-expansion-limits)). *Beside: 5, 8, 10. Not 7: both cut `project_finance/assets.py`.*
 - [ ] **7. One retirement calculation** ([4.3](#43-retirement)). Needs an answer about `fom_cost` first. *Beside: 5, 8, 10.*
-- [x] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). *Beside: 5, 6, 7, 10.* Two questions for the user stay open there: one sampler or two, and the outage
-  rate that the studies apply again. The menu entries of the four screens come with 10.
+- [x] **8. One outage and maintenance calculation** ([4.4](#44-outages-and-maintenance)). *Beside: 5, 6, 7, 10.* One sampler and an outage rate that acts once, both decided by the user, are in. One question stays
+  open there: the second maintenance outage of the convergence study. The menu entries of the four screens come with 10.
 - [ ] **9. Limits over a period** ([4.5](#45-limits-over-a-period)). *Beside: 5, 8, 10.*
 - [ ] **10. The screen: menu from the parts, `SettingsView` cut** ([section 3](#3-the-menu-bar)). Files: `SettingsView.tsx`, `shell/tabs/*`, `postAnalysisManifest.tsx`, the tours in
   `training/tour/steps.ts`. *Beside: server work of 5 to 9, not their screens.*
@@ -380,10 +380,10 @@ Done on 2026-12-24. The calculation stands once in `backend/app/outages` and imp
 | Calculation | Where in `app/outages` | Who calls it |
 |---|---|---|
 | Rates, repair times, partial state | `outage_rates.py`, `partial_outages.py` | chain, PASA, the studies in `analysis/reliability` |
-| Which assets fail, as units | `units.py`, asks `parts.py` | chain, PASA |
-| States from step to step | `sampler.py`: `step_chances`, `state_chances`, `walk` | both ways to draw, below |
-| Draw for the chain | `samples.py` | ST samples: own random stream for each unit and sample; step from the clock; several units in one row |
-| Draw for the studies | `sampler.py` `sample_outage_masks` | LOLE of PASA; `outage_mc.py`, `elcc.py`, `convergence.py`: one stream for the fleet of a call; step from the snapshot **weight** |
+| Which assets fail, as units | `units.py`, asks `parts.py`; units in a row: `outage_rates.unit_counts` | chain, PASA; the studies count the units of a row the same way |
+| States from step to step | `sampler.py`: `step_chances`, `state_chances`, `walk` | the draw, below |
+| The draw | `sampler.py` `states`: own random stream for each unit and sample; step from the clock; several units in one row | `samples.py` (events of ST, ranking) and `sample_outage_masks` (LOLE of PASA; `outage_mc.py`, `elcc.py`, `convergence.py`) |
+| Availability before the outages of the run | `samples.py` `before_outages` | the three studies, through `maintenance_available_pmax(network, draws=...)` |
 | Mean loss | `samples.py` `average_rows`, `expected_shares` | chain; no random numbers |
 | Placement for the chain | `maintenance.py` with `pasa.py` | chain, `/api/chain/maintenance/place`: whole days; limits, gaps, several events, reserve, dates already set |
 | Placement for the study | `placement_study.py` `place_maintenance` | `convergence.py`: snapshots; one length for all; one event; ignores dates already set |
@@ -404,13 +404,18 @@ Done on 2026-12-24. The calculation stands once in `backend/app/outages` and imp
 - The chain registers its operating reserve and its settings as readers (`parts.register_reader`); `Settings` of the chain is no longer imported.
 - The routes `/api/outages` stand in `app/server/routes_outages.py`: in `app/outages` they would close an import cycle with the session.
 - Screen: `app/outages/PartOutages.tsx`, shown by `src/<part>/outages/*Outages.tsx`. Placing stays in the Chain view, for all parts together. MCP: `get_outages`, `set_outages`, and `part` on the older tools.
-- Proof: `tests/fixtures/outages_baseline.json` was captured before the change; `tests/app/test_outages_by_part.py` compares.
+- Proof: `tests/fixtures/outages_baseline.json` was captured before the change; `tests/app/test_outages_by_part.py` compares. The figures of the two decisions below were captured again; `_outages_case.CHANGED` names them.
+
+**Decided by the user on 2026-12-24, and done:**
+
+- **One way to draw**, that of the chain. The same seed and sample number give the same outages in ST, in the LOLE of PASA and in the studies; member k of a study is sample k. Before, a study drew its whole fleet from one
+  stream, so another unit changed the outages of all, took the snapshot weight for the length of a step, and let a row with `outage_unit_mw` fail as one. `outageSeed`, `loleSeed` and the seed of each study stay settings.
+  With `loleSeed` = `outageSeed` the LOLE is measured on the very samples that ST can solve and that are ranked; another seed keeps them apart.
+- **The rate acts once.** A run keeps the `p_max_pu` from before its forced outages, and the studies draw on that. So their draw does not depend on the sample or the mean loss the run obeys. Planned outages stay in it.
 
 **Open, for the user** (nothing changed):
 
-- **Two ways to draw.** With one way the numbers of the studies change, because the random numbers are drawn in another order. That needs a new captured baseline. The samples of ST and the LOLE of PASA use other streams on purpose.
-- **The rate counts twice.** The studies read the solved `p_max_pu`. When the run already obeys an outage sample or the mean loss, that is in it, and the study applies the rate again: availability of the run x (1 - rate).
-  In the same way `place_maintenance` gives a unit a second outage when it already has dates. Small cases: `test_check_outages_twice.py` on the branch `claude/check-faults-af2a94`.
+- **Maintenance twice.** `place_maintenance` of the convergence study gives a unit a second outage when it already has dates. Small case: `test_check_outages_twice.py` on the branch `claude/check-faults-af2a94`.
 - **Lines and storage units** have no random outage and no schedule: a new function, not part of this item.
 
 ### 4.5 Limits over a period

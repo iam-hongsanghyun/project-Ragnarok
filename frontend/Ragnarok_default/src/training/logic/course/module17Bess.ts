@@ -25,7 +25,7 @@
  *   initial energy 200 MWh      857,518: 15,200 of energy nobody paid for
  *   rolling, terminal SOC       final state of charge 200.0 with it (an explicit option, default off), 0.0 without
  *   three answers, one battery  price-taker 159,379 / its own revenue 60,800 / system saving 125,176
- *   ELCC, 100 MW                20.0 / 20.0 / 24.2 / 45.6 / 93.0 % at 1 / 2 / 4 / 6 / 8 h
+ *   ELCC, 100 MW                20.0 / 20.1 / 24.2 / 45.6 / 93.0 % at 1 / 2 / 4 / 6 / 8 h
  *   StorageUnit vs Store+Link   92.96 MW / 371.8 MWh against 401.4 MWh with 53.6 in and 97.9 out
  *
  * The window is three days of summer, annualised by 8760/72 wherever a result is
@@ -878,13 +878,13 @@ export const MODULE_17_BESS: TutorialStep[] = [
       'A battery\'s capacity credit is limited by its energy, not its power. A 100 MW battery that can '
       + 'deliver for one hour covers only the first hour of a shortfall; a shortfall that lasts a day needs '
       + 'a battery that lasts a day. Run the outage Monte Carlo at 200 members, seed 42, a 5% forced-outage '
-      + 'rate and a 48-hour repair time and the credit of the 100 MW battery is 20.0% at one hour, 20.0% at '
+      + 'rate and a 48-hour repair time and the credit of the 100 MW battery is 20.0% at one hour, 20.1% at '
       + 'two, 24.2% at four, 45.6% at six and 93.0% at eight.',
 
       'The flat start and the steep end tell different things. Outages last days, not hours, so a battery '
       + 'worth anything at a thermal outage has to last through the evening peaks of several days, and '
-      + 'only the long ones do. The system\'s baseline LOLE falls as it does: 326 hours a year at one hour of '
-      + 'storage, 246 at four, 97 at eight. These absolute figures are the three-day window scaled up and '
+      + 'only the long ones do. The system\'s baseline LOLE falls as it does: 208 hours a year at one hour of '
+      + 'storage, 158 at four, 66 at eight. These absolute figures are the three-day window scaled up and '
       + 'mean little; the comparison between durations is the result.',
 
       'The lesson for a business case: capacity value and arbitrage value prefer the same battery only '
@@ -898,10 +898,10 @@ export const MODULE_17_BESS: TutorialStep[] = [
       + 'samples 200, seed 42, forced outage rate 5 and mean time to repair 48 — check them — and Carriers is blank, '
       + 'meaning every variable renewable and storage; type battery. Module 12 covers each setting.',
 
-      'Run at max_hours 4 and read the ELCC card: battery 24.2 MW of 100 (24.2%), baseline LOLE 246.4 h/yr.',
+      'Run at max_hours 4 and read the ELCC card: battery 24.2 MW of 100 (24.2%), baseline LOLE 157.6 h/yr.',
 
-      'Change max_hours to 1 and run: 20.0 MW (20.0%), baseline 326.1. Change it to 8: 93.0 MW (93.0%), '
-      + 'baseline 97.3. The pinned set also has two hours (20.0%, 304.2) and six (45.6%, 173.4) if you want to fill '
+      'Change max_hours to 1 and run: 20.0 MW (20.0%), baseline 208.1. Change it to 8: 93.0 MW (93.0%), '
+      + 'baseline 65.7. The pinned set also has two hours (20.1%, 192.8) and six (45.6%, 111.9) if you want to fill '
       + 'in the curve.',
 
       'The percentages come from a Monte Carlo and have a sampling error — module 12 step 8 measured how '
@@ -953,7 +953,7 @@ export const MODULE_17_BESS: TutorialStep[] = [
       expect: 'Battery ELCC 24.2% at four hours, 20.0% at one, 93.0% at eight.',
     },
     verify: [
-      'The ELCC card reads 24.2% for the battery at four hours with a baseline LOLE of 246.4',
+      'The ELCC card reads 24.2% for the battery at four hours with a baseline LOLE of 157.6',
       'At one hour it reads 20.0% and at eight hours 93.0%',
       'You can say why capacity credit is limited by energy and not by power',
       'You can say where arbitrage value and capacity value stop agreeing about the best duration',

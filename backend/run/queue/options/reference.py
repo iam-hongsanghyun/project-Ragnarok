@@ -314,7 +314,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
     "outageMcConfig": {
         "enabled": (_B, None, "Run the outage Monte Carlo."),
         "nMembers": (_I, "samples", "Synthetic years drawn."),
-        "seed": (_I, None, "RNG seed (reproducible)."),
+        "seed": (_I, None, "RNG seed (reproducible). Sample k of a seed has the same outages as in the chain (outageSeed, loleSeed) and in the other outage studies."),
         "forcedOutageRate": (_N, "fraction", "Outage rate of generators with a blank forced_outage_rate cell (generators sheet column, share of time, 0 <= rate < 1; 0 = never fails)."),
         "mttrHours": (_N, "hours", "Mean time to repair of generators with a blank mean_time_to_repair cell (generators sheet column, hours)."),
         "includeRenewableEnsemble": (_B, None, "Also sample renewable profiles."),

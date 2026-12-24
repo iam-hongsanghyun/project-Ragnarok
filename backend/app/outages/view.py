@@ -10,10 +10,10 @@ from backend.app.outages.outage_rates import (
     PARTIAL_COLUMNS,
     RATE_COLUMN,
     REPAIR_COLUMN,
+    SIZE_COLUMN,
     stated,
     unit_outage_rates,
 )
-from backend.app.outages.units import SIZE_COLUMN
 from backend.app.utils.coerce import is_on
 
 RANDOM = (RATE_COLUMN, REPAIR_COLUMN, SIZE_COLUMN, *PARTIAL_COLUMNS)

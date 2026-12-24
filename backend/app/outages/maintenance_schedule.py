@@ -140,6 +140,15 @@ def spans(times: pd.DatetimeIndex) -> tuple[pd.DatetimeIndex, pd.DatetimeIndex]:
     return times, until.append(pd.DatetimeIndex([times[-1] + usual]))
 
 
+def step_hours(index: pd.Index, weights: np.ndarray | None = None) -> np.ndarray:
+    """``(T,)`` length of each step by the clock (h), as :func:`spans` has it. ``weights`` stand in when the snapshots are not dates and times."""
+    times = index.get_level_values(-1) if isinstance(index, pd.MultiIndex) else index
+    if weights is not None and not isinstance(times, pd.DatetimeIndex):
+        return np.asarray(weights, dtype=float)
+    start, end = spans(times)
+    return np.asarray((end - start) / pd.Timedelta(hours=1), dtype=float)
+
+
 def out_share(outages: list[Outage], times: pd.DatetimeIndex, years: np.ndarray | None = None) -> np.ndarray:
     """Share of one unit that is out in each snapshot (0 to 1). ``years``: the investment period of each snapshot, if there are any."""
     start, end = spans(times)

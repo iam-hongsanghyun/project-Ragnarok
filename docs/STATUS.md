@@ -166,7 +166,7 @@ Seen in this run (not defects):
 - In the adequacy study, inflow is still added as MW for a cascade made only of dams without reservoirs.
 - `storageEnergyMWh` in the adequacy results adds the volume of hydro reservoirs (thousand m³) as if it were MWh (since before).
 - Numbers that change because inflow is reflected: a cascade reservoir now runs its turbine only as far as it has water, so the chain's LOLE can rise; for EV fleets, driving energy reduces the stored energy, so the reliability numbers differ.
-- The ranking samples of `outagePick` are drawn with `outageSeed`. They are different samples from those with which the c3 loop measures the LOLE (`loleSeed`).
+- The ranking samples of `outagePick` are drawn with `outageSeed`. The c3 loop measures the LOLE on the samples of `loleSeed`: the same ones when both seeds are equal.
 - A store with links attached has a credit of 0 (it is included in the measured LOLE).
 - PASA sees one bus, so it does not see a shortfall behind a line. ST does.
 

@@ -23,6 +23,11 @@ from backend.app.outages.placement_study import _maintenance_window_length, plac
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 
 
+def _names(rates: np.ndarray) -> list[str]:
+    """A name for each unit: its random stream comes from it."""
+    return [f"g{i}" for i in range(len(rates))]
+
+
 def _hourly_snapshots(n_snaps: int, start_day: int = 1) -> list[str]:
     """Hourly ISO timestamps starting at 2025-01-{start_day}T00:00:00.
 
@@ -118,12 +123,12 @@ def test_convergence_low_tolerance_draws_more_members_than_high_tolerance() -> N
     modeled_hours = float(weights.sum())
 
     tight = run_convergence_sampling(
-        for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
+        _names(for_rates), for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
         target_metric="eue", tolerance=0.02, batch_size=50, max_members=5000,
         seed=1, modeled_hours=modeled_hours,
     )
     loose = run_convergence_sampling(
-        for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
+        _names(for_rates), for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
         target_metric="eue", tolerance=0.3, batch_size=50, max_members=5000,
         seed=1, modeled_hours=modeled_hours,
     )
@@ -144,7 +149,7 @@ def test_convergence_trace_se_decreases_as_members_grow() -> None:
     modeled_hours = float(weights.sum())
 
     result = run_convergence_sampling(
-        for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
+        _names(for_rates), for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
         target_metric="eue", tolerance=0.01, batch_size=50, max_members=3000,
         seed=3, modeled_hours=modeled_hours,
     )
@@ -170,7 +175,7 @@ def test_convergence_achieved_members_never_exceeds_max() -> None:
     modeled_hours = float(weights.sum())
 
     result = run_convergence_sampling(
-        for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
+        _names(for_rates), for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
         target_metric="lole", tolerance=1e-6, batch_size=100, max_members=250,
         seed=5, modeled_hours=modeled_hours,
     )
@@ -196,7 +201,7 @@ def test_convergence_zero_estimate_converges_immediately() -> None:
     modeled_hours = float(weights.sum())
 
     result = run_convergence_sampling(
-        for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
+        _names(for_rates), for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
         target_metric="eue", tolerance=0.05, batch_size=50, max_members=2000,
         seed=7, modeled_hours=modeled_hours,
     )
@@ -222,7 +227,7 @@ def test_convergence_no_premature_zero_on_lucky_first_batch() -> None:
 
     # seed 0 happens to draw an all-zero first batch of 10 under the old code.
     result = run_convergence_sampling(
-        for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
+        _names(for_rates), for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
         target_metric="eue", tolerance=0.05, batch_size=10, max_members=5000,
         seed=0, modeled_hours=modeled_hours,
     )
@@ -247,7 +252,7 @@ def test_convergence_batch_size_one_no_single_sample_stop() -> None:
     modeled_hours = float(weights.sum())
 
     result = run_convergence_sampling(
-        for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
+        _names(for_rates), for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
         target_metric="eue", tolerance=0.05, batch_size=1, max_members=5000,
         seed=3, modeled_hours=modeled_hours,
     )
@@ -269,12 +274,12 @@ def test_convergence_determinism_same_seed_identical_estimate() -> None:
     modeled_hours = float(weights.sum())
 
     a = run_convergence_sampling(
-        for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
+        _names(for_rates), for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
         target_metric="eue", tolerance=0.05, batch_size=50, max_members=1000,
         seed=11, modeled_hours=modeled_hours,
     )
     b = run_convergence_sampling(
-        for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
+        _names(for_rates), for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
         target_metric="eue", tolerance=0.05, batch_size=50, max_members=1000,
         seed=11, modeled_hours=modeled_hours,
     )
@@ -295,7 +300,7 @@ def test_convergence_ci_brackets_estimate() -> None:
     modeled_hours = float(weights.sum())
 
     result = run_convergence_sampling(
-        for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
+        _names(for_rates), for_rates, mttr, weights, load, thermal_cap, thermal_pmax, renewable_floor,
         target_metric="eue", tolerance=0.05, batch_size=50, max_members=2000,
         seed=13, modeled_hours=modeled_hours,
     )

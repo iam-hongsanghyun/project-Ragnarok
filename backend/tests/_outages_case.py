@@ -1,7 +1,8 @@
 """One small model on which every outage figure is captured: 3 buses (one of them a tank), one week of hours, all numbers assumed for the test.
 
 ``fixtures/outages_baseline.json`` holds :func:`figures` as they were before the outage calculation was put in one place
-(docs/structure-map.md, section 4.4). A change of any draw, date or reliability figure shows there.
+(docs/structure-map.md, section 4.4), but for the figures of :data:`CHANGED`, which were captured again on 2026-12-24 when the user asked for one sampler and
+for an outage rate that acts once. A change of any draw, date or reliability figure shows there.
 """
 from __future__ import annotations
 
@@ -16,6 +17,10 @@ HOURS = 168
 TIMES = pd.date_range("2030-01-01", periods=HOURS, freq="h")
 STAMPS = [t.isoformat() for t in TIMES]
 CHAIN = {"outages": "samples", "outageSamples": 3, "outageSeed": 5, "defaultOutageRate": 0.08, "defaultRepairHours": 10, "loleSamples": 40, "loleSeed": 3}
+#: What the one sampler and the rate that acts once changed: the LOLE of PASA and the three outage studies. The rest is as it was before both.
+CHANGED = {("chain partial", "lole"), ("chain full", "lole"), ("study draws partial",), ("study draws full",)} | {
+    (run, study) for run in ("run partial, no outage", "run partial, sample 1", "run full, no outage") for study in ("outageMc", "convergenceSampling", "elcc")
+}
 STUDY = {"enabled": True, "seed": 7, "forcedOutageRate": 0.06, "mttrHours": 12.0}
 OPTIONS = {
     "snapshotCount": HOURS, "snapshotWeight": 1.0, "enableLoadShedding": True,
@@ -83,7 +88,7 @@ def figures() -> dict[str, Any]:
         rates, repairs, weights = np.array([0.1, 0.05, 0.3]), np.array([8.0, 24.0, 2.0]), np.where(np.arange(HOURS) % 5 == 0, 3.0, 1.0)
         third = {"partial": units.partial_of(samples.Unit("generators", "x", 0.1, 8.0, 1, 0.1, 0.6, 6.0))} if partial else {}
         n = 1 if partial else 3
-        out[f"study draws {label}"] = _digest(sample_outage_masks(rates[:n], repairs[:n], weights, n_members=20, seed=11, **third))
+        out[f"study draws {label}"] = _digest(sample_outage_masks(["a", "b", "c"][:n], rates[:n], repairs[:n], weights, n_members=20, seed=11, **third))
         run_model = {**m, "generators": [{k: v for k, v in g.items() if not k.startswith("maint")} for g in m["generators"]]}
         runs = {"no outage": {}, "sample 1": {"outageSample": 1}} if partial else {"no outage": {}}
         for name, more in runs.items():

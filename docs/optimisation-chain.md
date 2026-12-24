@@ -372,7 +372,7 @@ It always runs on hours, also when LT and MT use blocks. Three things are added:
 
 - **Own random stream per unit and sample**, from the seed, the sample number and the unit's name. Then one sample can
   be drawn again alone, and adding a unit does not change the outages of the others. LT rounds can be compared fairly.
-  Today one stream serves the whole draw.
+  The LOLE of PASA and the outage studies after a solve draw in the same way (since 2026-12-24).
 - **Unit size.** A row of 5,000 MW that stands for ten units must not fail as one. A new optional column
   `outage_unit_mw` gives the size. The row then has $\max(1, \text{round}(P_g/\text{size}))$ units that fail
   independently, and $x_{g,t}$ is the share that is up. Blank means one unit. PASA warns if one unit is above
@@ -1201,7 +1201,7 @@ error, range), `runner.py` (one ST solve per sample), the *Forced outages* switc
 - **The ranking came after c3** (`backend/structure/stages/chain/ranking.py`, setting `outagePick`, tests `test_chain_ranking.py`). It starts at `first`, so ST
   gets the first $K$ samples as they are drawn: a fair mean with an exact standard error, but wider than with `groups`.
   - The ranked samples are numbers 1 to $N$ (`loleSamples`) of ST's own draw (`outageSeed`). ST therefore solves the very outages that were ranked.
-    They are not the samples on which the loop of c3 measures LOLE, which have `loleSeed` and their own streams.
+    The loop of c3 measures LOLE on the samples of `loleSeed`: the same ones when both seeds are equal.
   - The ranking uses the capacities and maintenance dates that ST gets. The reserve margin leaves storage out: storage only fills a shortfall, so
     with it the margin is 0 in every sample that storage saves.
   - When $N$ is not a multiple of $K$, the last samples drawn are left out, so that the groups stay equal. $N < K$ is refused.

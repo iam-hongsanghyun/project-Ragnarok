@@ -26,8 +26,11 @@ Algorithm:
     The limit on the way up stays: after a repair the unit climbs at its normal rate. Only the first step after the repair may reach the
     minimum output of the unit, also when that is more than the limit (:func:`backend.app.outages.maintenance_schedule.reachable_ramps`).
 
-**Random numbers.** Each unit has its own stream per sample, from the seed, the sample number and the unit's name. One sample can be
-drawn again alone, and another unit in the model does not change the outages of the rest.
+**Random numbers.** Those of :func:`.sampler.states`, as in the LOLE of PASA and in the reliability studies: sample 3 of a seed is the same everywhere.
+
+**Outages only once.** The run keeps the ``p_max_pu`` from before its forced outages (:func:`before_outages`). The outage studies draw on that, so the forced
+outage rate acts once and the sample the run obeys does not change what they draw. Planned outages stay in it. The level at which a cyclic storage unit
+starts is still that of the solved run.
 """
 from __future__ import annotations
 
@@ -46,8 +49,7 @@ from backend.app.outages.sampler import (
     PARTIAL,
     UP,
     state_chances,
-    unit_numbers,
-    walk,
+    states,
 )
 
 SHEET = "RAGNAROK_OutageSamples"
@@ -57,6 +59,8 @@ COMPONENTS = ("generators", "links")
 #: Sample number of the rows that hold the average loss.
 AVERAGE = 0
 _EPS = 1e-9
+#: Attribute of a network: ``{(component, name): (p_max_pu before the forced outages of the run, p_max_pu with them)}``. It is not in ``n.meta``, which is saved with the run.
+_BEFORE = "ragnarok_before_forced_outages"
 
 
 @dataclass(frozen=True)
@@ -99,16 +103,12 @@ def _states(units: list[Unit], times: pd.DatetimeIndex, seed: int, sample: int) 
     failing = [u for u in units if u.fails]
     if not failing or not len(times):
         return [], np.zeros((0, len(times)), dtype=bool)
-    start, end = ms.spans(times)
-    hours = np.asarray((end - start) / pd.Timedelta(hours=1), dtype=float)
-    owner = [u for u in failing for _ in range(u.count)]
-    numbers = np.vstack([unit_numbers(seed, sample, u.component, u.name, u.count, len(times)) for u in failing])
-    rates, repair_hours, rate, left, length = (
-        np.array([getattr(u, name) for u in owner]) for name in ("rate", "repair_hours", "partial_rate", "partial_capacity", "partial_repair_hours"))
-    if not (rate > 0).any():
-        return owner, np.stack(list(walk(numbers.T, rates, repair_hours, hours)), axis=1)
-    state = np.stack(list(walk(numbers.T, rates, repair_hours, hours, PartialOutages(rate, left, length))), axis=1)
-    return owner, np.where(state == OUT, 1.0, np.where(state == PARTIAL, (1.0 - left)[:, None], 0.0))
+    counts, rates, repair_hours, rate, left, length = (
+        np.array([getattr(u, name) for u in failing]) for name in ("count", "rate", "repair_hours", "partial_rate", "partial_capacity", "partial_repair_hours"))
+    partial = PartialOutages(rate, left, length) if (rate > 0).any() else None
+    drawn = states([(u.component, u.name) for u in failing], counts, rates, repair_hours, ms.step_hours(times), seed=seed, samples=(sample,), partial=partial)
+    state, owner = np.stack([step[0] for step in drawn], axis=1), [u for u in failing for _ in range(u.count)]
+    return owner, state if partial is None else np.where(state == OUT, 1.0, np.where(state == PARTIAL, np.repeat(1.0 - left, counts)[:, None], 0.0))
 
 
 def shares_out(units: list[Unit], times: pd.DatetimeIndex, *, seed: int, sample: int) -> dict[tuple[str, str], np.ndarray]:
@@ -222,10 +222,23 @@ def read(model: dict[str, Any], sample: int) -> dict[tuple[str, str], list[ms.Ou
     return units
 
 
+def _availability(network: pypsa.Network, component: str, name: str) -> np.ndarray:
+    return network.get_switchable_as_dense(network.components[component].name, "p_max_pu")[name].to_numpy(dtype=float, copy=True)
+
+
+def before_outages(network: pypsa.Network, component: str) -> dict[str, np.ndarray]:
+    """``p_max_pu`` (T,) of the units of ``component`` that carry forced outages in this run, as it was before them. Empty for a run without outages.
+
+    A unit whose availability was replaced after the outages were written, for instance by a stochastic scenario, carries none any more and is left out.
+    """
+    kept = getattr(network, _BEFORE, {})
+    return {name: whole for (c, name), (whole, left) in kept.items() if c == component and np.array_equal(left, _availability(network, component, name))}
+
+
 def apply_to_network(network: pypsa.Network, model: dict[str, Any], sample: int, notes: list[str]) -> None:
     """Take the units of one sample out during its events. ``sample``: 0 = the average loss."""
     units = read(model, sample)
-    times = network.snapshots
+    times, before = network.snapshots, {}
     if any(o.start is not None for outages in units.values() for o in outages) and not isinstance(times, pd.DatetimeIndex):
         raise ValueError(f"{SHEET}: the snapshots must be dates and times.")
     missing = []
@@ -237,7 +250,9 @@ def apply_to_network(network: pypsa.Network, model: dict[str, Any], sample: int,
         always = sum(o.share for o in outages if o.start is None)
         dated = [o for o in outages if o.start is not None]
         out = np.clip(always + (ms.out_share(dated, times) if dated else np.zeros(len(times))), 0.0, 1.0)
+        whole = _availability(network, component, name)
         ms.derate(network, component, name, out)
+        before[component, name] = (whole, _availability(network, component, name))
         trips = np.concatenate(([out[0] > always + _EPS], np.diff(out) > _EPS))
         if sample == AVERAGE or not trips.any() or "ramp_limit_down" not in static.columns:
             continue
@@ -246,6 +261,7 @@ def apply_to_network(network: pypsa.Network, model: dict[str, Any], sample: int,
         if not np.isnan(limit).all():
             limit[trips] = np.nan
             series[name] = pd.Series(limit, index=times)
+    setattr(network, _BEFORE, before)
     if sample == AVERAGE:
         notes.append(f"Forced outages: {len(units) - len(missing)} unit(s) are reduced by their average outage loss in this run.")
     else:

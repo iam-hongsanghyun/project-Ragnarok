@@ -23,6 +23,11 @@ from backend.app.outages.sampler import sample_outage_masks
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 
 
+def _names(rates: np.ndarray) -> list[str]:
+    """A name for each unit: its random stream comes from it."""
+    return [f"g{i}" for i in range(len(rates))]
+
+
 def _hourly_snapshots(n_snaps: int, start_day: int = 1) -> list[str]:
     labels = []
     day, hour = start_day, 0
@@ -78,8 +83,8 @@ def test_sampler_is_deterministic_with_seed() -> None:
     for_rates = np.array([0.1, 0.2])
     mttr = np.array([24.0, 48.0])
     weights = np.ones(200)
-    a = sample_outage_masks(for_rates, mttr, weights, n_members=100, seed=7)
-    b = sample_outage_masks(for_rates, mttr, weights, n_members=100, seed=7)
+    a = sample_outage_masks(_names(for_rates), for_rates, mttr, weights, n_members=100, seed=7)
+    b = sample_outage_masks(_names(for_rates), for_rates, mttr, weights, n_members=100, seed=7)
     np.testing.assert_array_equal(a, b)
 
 
@@ -87,8 +92,8 @@ def test_sampler_different_seed_gives_different_draws_similar_means() -> None:
     for_rates = np.array([0.1])
     mttr = np.array([24.0])
     weights = np.ones(2000)
-    a = sample_outage_masks(for_rates, mttr, weights, n_members=200, seed=1)
-    b = sample_outage_masks(for_rates, mttr, weights, n_members=200, seed=2)
+    a = sample_outage_masks(_names(for_rates), for_rates, mttr, weights, n_members=200, seed=1)
+    b = sample_outage_masks(_names(for_rates), for_rates, mttr, weights, n_members=200, seed=2)
     assert not np.array_equal(a, b)
     # Empirical FOR (fraction of time down) should land close to the
     # configured rate for both, and be similar to each other.
@@ -106,7 +111,7 @@ def test_sampler_empirical_for_matches_configured_rate() -> None:
     for_rates = np.array([0.05, 0.15, 0.3])
     mttr = np.array([48.0, 12.0, 6.0])
     weights = np.ones(5000)
-    mask = sample_outage_masks(for_rates, mttr, weights, n_members=40, seed=3)
+    mask = sample_outage_masks(_names(for_rates), for_rates, mttr, weights, n_members=40, seed=3)
     empirical_for = 1.0 - mask.mean(axis=(0, 2))
     np.testing.assert_allclose(empirical_for, for_rates, atol=0.02)
 
@@ -118,16 +123,16 @@ def test_sampler_high_for_stays_at_configured_rate_not_half() -> None:
     for_rates = np.array([0.7, 0.9])
     mttr = np.array([6.0, 6.0])
     weights = np.full(5000, 48.0)  # Δt/MTTR = 8 → raw p_fail >> 1
-    mask = sample_outage_masks(for_rates, mttr, weights, n_members=40, seed=7)
+    mask = sample_outage_masks(_names(for_rates), for_rates, mttr, weights, n_members=40, seed=7)
     empirical_for = 1.0 - mask.mean(axis=(0, 2))
     np.testing.assert_allclose(empirical_for, for_rates, atol=0.03)
 
 
 def test_sampler_zero_members_or_generators_returns_all_up() -> None:
     weights = np.ones(10)
-    mask_no_gens = sample_outage_masks(np.array([]), np.array([]), weights, n_members=5, seed=1)
+    mask_no_gens = sample_outage_masks([], np.array([]), np.array([]), weights, n_members=5, seed=1)
     assert mask_no_gens.shape == (5, 0, 10)
-    mask_no_members = sample_outage_masks(np.array([0.1]), np.array([24.0]), weights, n_members=0, seed=1)
+    mask_no_members = sample_outage_masks(["g0"], np.array([0.1]), np.array([24.0]), weights, n_members=0, seed=1)
     assert mask_no_members.shape == (0, 1, 10)
 
 
@@ -245,7 +250,7 @@ def test_integration_distribution_shape_and_aggregate_consistency() -> None:
     load = n.get_switchable_as_dense("Load", "p_set").sum(axis=1).to_numpy()
     for_rates = np.full(1, 0.15)
     mttr = np.full(1, 24.0)
-    mask = sample_outage_masks(for_rates, mttr, weights, n_members=500, seed=9)
+    mask = sample_outage_masks(_names(for_rates), for_rates, mttr, weights, n_members=500, seed=9)
     gen_cap = float(n.generators.at["g0", "p_nom"])
     pmax = n.get_switchable_as_dense("Generator", "p_max_pu")["g0"].to_numpy()
     available = gen_cap * pmax[None, :] * mask[:, 0, :]

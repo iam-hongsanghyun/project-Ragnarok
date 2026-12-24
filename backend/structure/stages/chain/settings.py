@@ -189,7 +189,7 @@ SPECS: tuple[Spec, ...] = (
     Spec("loleSamples", "lole_samples", "samples", "Outage samples of PASA",
          "Samples on which LOLE is measured, and how many PASA ranks for ST (outagePick). No dispatch is solved for them. More samples narrow the standard error.", low=1.0, group="loop", whole=True),
     Spec("loleSeed", "lole_seed", "", "Random seed of these samples",
-         "The same seed gives the same outages in every pass. Another seed shows how far the result depends on the draw.", group="loop", whole=True),
+         "The same seed gives the same outages in every pass. Another seed shows how far the result depends on the draw. Equal to outageSeed, these are the samples that ST draws from too.", group="loop", whole=True),
     Spec("maxRounds", "max_rounds", "LT runs", "Most times LT is solved again",
          "After that the chain goes on with the pass that has the lowest LOLE (in a pathway: in its worst period), and the results say that the target is not met. 0: only measure.",
          group="loop", whole=True),

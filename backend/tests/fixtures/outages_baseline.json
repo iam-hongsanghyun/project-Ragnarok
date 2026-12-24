@@ -169,8 +169,8 @@
    }
   ],
   "lole": [
-   1019.393,
-   94.48178134166662
+   975.071,
+   88.623193250971
   ]
  },
  "maintenance partial rule": {
@@ -341,7 +341,7 @@
   "firstDay": "2030-01-01",
   "lastDay": "2030-01-07"
  },
- "study draws partial": "(20, 1, 168) 033472388bd358a425241b7a79d28b119b636f96c52dc5d27caf29c91f690c52",
+ "study draws partial": "(20, 1, 168) 42154963c91d7f0fac5dedaa12ea2c9000e12642e256201a43bf1771e6b202ea",
  "run partial, no outage": {
   "MWh": {
    "gas": 4778.8958797065425,
@@ -356,101 +356,101 @@
    "nMembers": 60,
    "seed": 7,
    "loleDistribution": {
-    "p50": 625.715,
-    "p90": 1308.787,
-    "p95": 1650.323,
-    "mean": 733.477,
-    "max": 3597.86
+    "p50": 756.072,
+    "p90": 1527.787,
+    "p95": 1720.716,
+    "mean": 822.12,
+    "max": 2450.716
    },
    "eueDistribution": {
-    "p50": 49228.923,
-    "p90": 186718.209,
-    "p95": 240425.791,
-    "mean": 88376.665,
-    "max": 617445.947
+    "p50": 38556.472,
+    "p90": 103819.973,
+    "p95": 151003.023,
+    "mean": 48380.601,
+    "max": 166256.783
    },
    "byCarrierLostLoad": [
     {
-     "label": "coal",
-     "value": 66792.9,
-     "color": "#3182bd"
+     "label": "gas",
+     "value": 30188.9,
+     "color": "#8c564b"
     },
     {
-     "label": "gas",
-     "value": 21583.8,
-     "color": "#8c564b"
+     "label": "coal",
+     "value": 18191.7,
+     "color": "#3182bd"
     }
    ],
    "eueHistogram": [
     {
      "bin": 0.0,
-     "count": 30
+     "count": 11
     },
     {
-     "bin": 51453.829,
-     "count": 10
+     "bin": 13854.732,
+     "count": 13
     },
     {
-     "bin": 102907.658,
+     "bin": 27709.464,
      "count": 9
     },
     {
-     "bin": 154361.487,
+     "bin": 41564.196,
      "count": 6
     },
     {
-     "bin": 205815.316,
-     "count": 2
+     "bin": 55418.928,
+     "count": 6
     },
     {
-     "bin": 257269.145,
+     "bin": 69273.659,
+     "count": 6
+    },
+    {
+     "bin": 83128.391,
      "count": 1
     },
     {
-     "bin": 308722.974,
-     "count": 0
+     "bin": 96983.123,
+     "count": 3
     },
     {
-     "bin": 360176.802,
-     "count": 0
-    },
-    {
-     "bin": 411630.631,
+     "bin": 110837.855,
      "count": 1
     },
     {
-     "bin": 463084.46,
+     "bin": 124692.587,
      "count": 0
     },
     {
-     "bin": 514538.289,
-     "count": 0
-    },
-    {
-     "bin": 565992.118,
+     "bin": 138547.319,
      "count": 1
+    },
+    {
+     "bin": 152402.051,
+     "count": 3
     }
    ],
    "summary": [
     {
      "label": "LOLE (P50)",
-     "value": "625.72 h/yr",
-     "detail": "aggregate (mean-member) LOLE 733.48 h/yr across 60 samples"
+     "value": "756.07 h/yr",
+     "detail": "aggregate (mean-member) LOLE 822.12 h/yr across 60 samples"
     },
     {
      "label": "LOLE (P95)",
-     "value": "1,650.32 h/yr",
-     "detail": "max 3,597.86 h/yr"
+     "value": "1,720.72 h/yr",
+     "detail": "max 2,450.72 h/yr"
     },
     {
      "label": "EUE (P50)",
-     "value": "49,228.9 MWh/yr",
-     "detail": "aggregate EENS 88,376.6 MWh/yr across 60 samples"
+     "value": "38,556.5 MWh/yr",
+     "detail": "aggregate EENS 48,380.6 MWh/yr across 60 samples"
     },
     {
      "label": "EUE (P95)",
-     "value": "240,425.8 MWh/yr",
-     "detail": "max 617,445.9 MWh/yr"
+     "value": "151,003.0 MWh/yr",
+     "detail": "max 166,256.8 MWh/yr"
     },
     {
      "label": "Thermal units sampled",
@@ -473,25 +473,25 @@
    "tolerance": 1e-09,
    "achievedMembers": 90,
    "converged": false,
-   "estimate": 521484.0941,
-   "ciLow": 500007.1301,
-   "ciHigh": 542961.0581,
+   "estimate": 516578.1567,
+   "ciLow": 500219.246,
+   "ciHigh": 532937.0673,
    "unit": "MWh/yr",
    "trace": [
     {
      "members": 30,
-     "estimate": 543262.271,
-     "se": 23065.6786
+     "estimate": 513122.4591,
+     "se": 12695.8609
     },
     {
      "members": 60,
-     "estimate": 522927.0108,
-     "se": 13554.2615
+     "estimate": 507842.9323,
+     "se": 9363.5273
     },
     {
      "members": 90,
-     "estimate": 521484.0941,
-     "se": 10957.6347
+     "estimate": 516578.1567,
+     "se": 8346.383
     }
    ],
    "maintenance": {
@@ -536,8 +536,8 @@
    "summary": [
     {
      "label": "EUE estimate",
-     "value": "521,484.09 MWh/yr",
-     "detail": "95% CI [500,007.13, 542,961.06] MWh/yr"
+     "value": "516,578.16 MWh/yr",
+     "detail": "95% CI [500,219.25, 532,937.07] MWh/yr"
     },
     {
      "label": "Members drawn",
@@ -560,21 +560,21 @@
     {
      "carrier": "gas",
      "nameplateMw": 150.0,
-     "elccMw": 76.96,
-     "elccPct": 51.31,
+     "elccMw": 84.47,
+     "elccPct": 56.31,
      "color": "#8c564b"
     }
    ],
-   "baselineLoleHrs": 733.476,
+   "baselineLoleHrs": 822.119,
    "summary": [
     {
      "label": "Baseline LOLE",
-     "value": "733.48 h/yr",
+     "value": "822.12 h/yr",
      "detail": "full system, 60 outage-MC members, seed 7"
     },
     {
      "label": "gas ELCC",
-     "value": "77.0 MW (51.3%)",
+     "value": "84.5 MW (56.3%)",
      "detail": "nameplate 150.0 MW"
     }
    ],
@@ -595,101 +595,101 @@
    "nMembers": 60,
    "seed": 7,
    "loleDistribution": {
-    "p50": 1538.216,
-    "p90": 2461.145,
-    "p95": 2635.824,
-    "mean": 1669.442,
-    "max": 4692.861
+    "p50": 756.072,
+    "p90": 1527.787,
+    "p95": 1720.716,
+    "mean": 822.12,
+    "max": 2450.716
    },
    "eueDistribution": {
-    "p50": 112383.175,
-    "p90": 259432.75,
-    "p95": 301919.901,
-    "mean": 135200.468,
-    "max": 683420.302
+    "p50": 38467.431,
+    "p90": 103819.973,
+    "p95": 149618.224,
+    "mean": 48146.152,
+    "max": 166102.672
    },
    "byCarrierLostLoad": [
     {
-     "label": "coal",
-     "value": 70466.4,
-     "color": "#3182bd"
+     "label": "gas",
+     "value": 30039.8,
+     "color": "#8c564b"
     },
     {
-     "label": "gas",
-     "value": 46480.2,
-     "color": "#8c564b"
+     "label": "coal",
+     "value": 18106.3,
+     "color": "#3182bd"
     }
    ],
    "eueHistogram": [
     {
-     "bin": 23242.394,
-     "count": 20
+     "bin": 0.0,
+     "count": 11
     },
     {
-     "bin": 78257.22,
-     "count": 16
+     "bin": 13841.889,
+     "count": 13
     },
     {
-     "bin": 133272.045,
-     "count": 14
+     "bin": 27683.779,
+     "count": 9
     },
     {
-     "bin": 188286.871,
+     "bin": 41525.668,
+     "count": 6
+    },
+    {
+     "bin": 55367.557,
+     "count": 6
+    },
+    {
+     "bin": 69209.447,
+     "count": 6
+    },
+    {
+     "bin": 83051.336,
+     "count": 1
+    },
+    {
+     "bin": 96893.225,
      "count": 3
     },
     {
-     "bin": 243301.697,
-     "count": 4
-    },
-    {
-     "bin": 298316.522,
-     "count": 0
-    },
-    {
-     "bin": 353331.348,
+     "bin": 110735.115,
      "count": 1
     },
     {
-     "bin": 408346.174,
+     "bin": 124577.004,
+     "count": 0
+    },
+    {
+     "bin": 138418.893,
      "count": 1
     },
     {
-     "bin": 463360.999,
-     "count": 0
-    },
-    {
-     "bin": 518375.825,
-     "count": 0
-    },
-    {
-     "bin": 573390.65,
-     "count": 0
-    },
-    {
-     "bin": 628405.476,
-     "count": 1
+     "bin": 152260.783,
+     "count": 3
     }
    ],
    "summary": [
     {
      "label": "LOLE (P50)",
-     "value": "1,538.22 h/yr",
-     "detail": "aggregate (mean-member) LOLE 1,669.44 h/yr across 60 samples"
+     "value": "756.07 h/yr",
+     "detail": "aggregate (mean-member) LOLE 822.12 h/yr across 60 samples"
     },
     {
      "label": "LOLE (P95)",
-     "value": "2,635.82 h/yr",
-     "detail": "max 4,692.86 h/yr"
+     "value": "1,720.72 h/yr",
+     "detail": "max 2,450.72 h/yr"
     },
     {
      "label": "EUE (P50)",
-     "value": "112,383.2 MWh/yr",
-     "detail": "aggregate EENS 135,200.4 MWh/yr across 60 samples"
+     "value": "38,467.4 MWh/yr",
+     "detail": "aggregate EENS 48,146.1 MWh/yr across 60 samples"
     },
     {
      "label": "EUE (P95)",
-     "value": "301,919.9 MWh/yr",
-     "detail": "max 683,420.3 MWh/yr"
+     "value": "149,618.2 MWh/yr",
+     "detail": "max 166,102.7 MWh/yr"
     },
     {
      "label": "Thermal units sampled",
@@ -712,25 +712,25 @@
    "tolerance": 1e-09,
    "achievedMembers": 90,
    "converged": false,
-   "estimate": 569015.8575,
-   "ciLow": 546107.1829,
-   "ciHigh": 591924.5321,
+   "estimate": 515092.8834,
+   "ciLow": 498733.9728,
+   "ciHigh": 531451.794,
    "unit": "MWh/yr",
    "trace": [
     {
      "members": 30,
-     "estimate": 589516.3025,
-     "se": 23864.6796
+     "estimate": 511637.1859,
+     "se": 12695.8609
     },
     {
      "members": 60,
-     "estimate": 569704.8644,
-     "se": 14210.7435
+     "estimate": 506357.659,
+     "se": 9363.5273
     },
     {
      "members": 90,
-     "estimate": 569015.8575,
-     "se": 11688.0993
+     "estimate": 515092.8834,
+     "se": 8346.383
     }
    ],
    "maintenance": {
@@ -775,8 +775,8 @@
    "summary": [
     {
      "label": "EUE estimate",
-     "value": "569,015.86 MWh/yr",
-     "detail": "95% CI [546,107.18, 591,924.53] MWh/yr"
+     "value": "515,092.88 MWh/yr",
+     "detail": "95% CI [498,733.97, 531,451.79] MWh/yr"
     },
     {
      "label": "Members drawn",
@@ -799,21 +799,21 @@
     {
      "carrier": "gas",
      "nameplateMw": 150.0,
-     "elccMw": 79.28,
-     "elccPct": 52.85,
+     "elccMw": 84.47,
+     "elccPct": 56.31,
      "color": "#8c564b"
     }
    ],
-   "baselineLoleHrs": 1669.44,
+   "baselineLoleHrs": 822.119,
    "summary": [
     {
      "label": "Baseline LOLE",
-     "value": "1,669.44 h/yr",
+     "value": "822.12 h/yr",
      "detail": "full system, 60 outage-MC members, seed 7"
     },
     {
      "label": "gas ELCC",
-     "value": "79.3 MW (52.9%)",
+     "value": "84.5 MW (56.3%)",
      "detail": "nameplate 150.0 MW"
     }
    ],
@@ -979,8 +979,8 @@
    }
   ],
   "lole": [
-   938.571,
-   86.46914631998007
+   883.821,
+   82.80263992276431
   ]
  },
  "maintenance full rule": {
@@ -1151,7 +1151,7 @@
   "firstDay": "2030-01-01",
   "lastDay": "2030-01-07"
  },
- "study draws full": "(20, 3, 168) b2fc50e8368ade5dac05415079bd11ca358f0ddc84ad1aba628ff722811c1326",
+ "study draws full": "(20, 3, 168) 13544e037a549a8ecb51b0cd4dccb2a16132efb595c3f7bf147a5714db98ac8d",
  "run full, no outage": {
   "MWh": {
    "gas": 4778.8958797065425,
@@ -1166,101 +1166,101 @@
    "nMembers": 60,
    "seed": 7,
    "loleDistribution": {
-    "p50": 625.715,
-    "p90": 1428.715,
-    "p95": 1848.466,
-    "mean": 734.346,
-    "max": 3702.146
+    "p50": 730.001,
+    "p90": 1314.001,
+    "p95": 1519.966,
+    "mean": 762.155,
+    "max": 2346.43
    },
    "eueDistribution": {
-    "p50": 49228.923,
-    "p90": 163761.65,
-    "p95": 244886.112,
-    "mean": 85609.054,
-    "max": 589125.473
+    "p50": 34631.904,
+    "p90": 87545.153,
+    "p95": 107101.638,
+    "mean": 42084.511,
+    "max": 166256.783
    },
    "byCarrierLostLoad": [
     {
-     "label": "coal",
-     "value": 65725.2,
-     "color": "#3182bd"
+     "label": "gas",
+     "value": 26943.1,
+     "color": "#8c564b"
     },
     {
-     "label": "gas",
-     "value": 19883.9,
-     "color": "#8c564b"
+     "label": "coal",
+     "value": 15141.4,
+     "color": "#3182bd"
     }
    ],
    "eueHistogram": [
     {
      "bin": 0.0,
-     "count": 30
+     "count": 14
     },
     {
-     "bin": 49093.789,
+     "bin": 13854.732,
+     "count": 11
+    },
+    {
+     "bin": 27709.464,
      "count": 9
     },
     {
-     "bin": 98187.579,
-     "count": 13
+     "bin": 41564.196,
+     "count": 10
     },
     {
-     "bin": 147281.368,
+     "bin": 55418.928,
+     "count": 5
+    },
+    {
+     "bin": 69273.659,
+     "count": 4
+    },
+    {
+     "bin": 83128.391,
+     "count": 1
+    },
+    {
+     "bin": 96983.123,
      "count": 3
     },
     {
-     "bin": 196375.158,
+     "bin": 110837.855,
+     "count": 0
+    },
+    {
+     "bin": 124692.587,
      "count": 2
     },
     {
-     "bin": 245468.947,
-     "count": 1
-    },
-    {
-     "bin": 294562.737,
+     "bin": 138547.319,
      "count": 0
     },
     {
-     "bin": 343656.526,
-     "count": 0
-    },
-    {
-     "bin": 392750.315,
-     "count": 1
-    },
-    {
-     "bin": 441844.105,
-     "count": 0
-    },
-    {
-     "bin": 490937.894,
-     "count": 0
-    },
-    {
-     "bin": 540031.684,
+     "bin": 152402.051,
      "count": 1
     }
    ],
    "summary": [
     {
      "label": "LOLE (P50)",
-     "value": "625.72 h/yr",
-     "detail": "aggregate (mean-member) LOLE 734.35 h/yr across 60 samples"
+     "value": "730.00 h/yr",
+     "detail": "aggregate (mean-member) LOLE 762.15 h/yr across 60 samples"
     },
     {
      "label": "LOLE (P95)",
-     "value": "1,848.47 h/yr",
-     "detail": "max 3,702.15 h/yr"
+     "value": "1,519.97 h/yr",
+     "detail": "max 2,346.43 h/yr"
     },
     {
      "label": "EUE (P50)",
-     "value": "49,228.9 MWh/yr",
-     "detail": "aggregate EENS 85,609.0 MWh/yr across 60 samples"
+     "value": "34,631.9 MWh/yr",
+     "detail": "aggregate EENS 42,084.5 MWh/yr across 60 samples"
     },
     {
      "label": "EUE (P95)",
-     "value": "244,886.1 MWh/yr",
-     "detail": "max 589,125.5 MWh/yr"
+     "value": "107,101.6 MWh/yr",
+     "detail": "max 166,256.8 MWh/yr"
     },
     {
      "label": "Thermal units sampled",
@@ -1278,25 +1278,25 @@
    "tolerance": 1e-09,
    "achievedMembers": 90,
    "converged": false,
-   "estimate": 507233.9628,
-   "ciLow": 485354.0415,
-   "ciHigh": 529113.8842,
+   "estimate": 499211.6643,
+   "ciLow": 483732.3595,
+   "ciHigh": 514690.969,
    "unit": "MWh/yr",
    "trace": [
     {
      "members": 30,
-     "estimate": 531104.3779,
-     "se": 22802.1802
+     "estimate": 499290.4526,
+     "se": 11777.7381
     },
     {
      "members": 60,
-     "estimate": 508652.8438,
-     "se": 13537.0941
+     "estimate": 494209.6116,
+     "se": 9062.5339
     },
     {
      "members": 90,
-     "estimate": 507233.9628,
-     "se": 11163.2252
+     "estimate": 499211.6643,
+     "se": 7897.6045
     }
    ],
    "maintenance": {
@@ -1341,8 +1341,8 @@
    "summary": [
     {
      "label": "EUE estimate",
-     "value": "507,233.96 MWh/yr",
-     "detail": "95% CI [485,354.04, 529,113.88] MWh/yr"
+     "value": "499,211.66 MWh/yr",
+     "detail": "95% CI [483,732.36, 514,690.97] MWh/yr"
     },
     {
      "label": "Members drawn",
@@ -1365,21 +1365,21 @@
     {
      "carrier": "gas",
      "nameplateMw": 150.0,
-     "elccMw": 76.96,
-     "elccPct": 51.31,
+     "elccMw": 87.96,
+     "elccPct": 58.64,
      "color": "#8c564b"
     }
    ],
-   "baselineLoleHrs": 734.345,
+   "baselineLoleHrs": 762.155,
    "summary": [
     {
      "label": "Baseline LOLE",
-     "value": "734.35 h/yr",
+     "value": "762.15 h/yr",
      "detail": "full system, 60 outage-MC members, seed 7"
     },
     {
      "label": "gas ELCC",
-     "value": "77.0 MW (51.3%)",
+     "value": "88.0 MW (58.6%)",
      "detail": "nameplate 150.0 MW"
     }
    ],
