@@ -206,17 +206,13 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
   // scenario becomes live state: used when the user picks a scenario AND when a
   // model is loaded (so a loaded model's active scenario takes effect, instead of
   // the previous model's settings leaking into it). Presets saved before a mode
-  // existed normalise to disabled. `maxSnapshots` clamps the window when given.
-  const applyScenarioConfigs = useCallback((scenario: ScenarioPreset, maxSnapshotsHint?: number) => {
-    if (maxSnapshotsHint !== undefined) {
-      const nextEnd = Math.max(1, Math.min(maxSnapshotsHint, scenario.snapshotEnd));
-      const nextStart = Math.max(0, Math.min(scenario.snapshotStart, nextEnd - 1));
-      setSnapshotStart(nextStart);
-      setSnapshotEnd(nextEnd);
-    } else {
-      setSnapshotStart(scenario.snapshotStart);
-      setSnapshotEnd(scenario.snapshotEnd);
-    }
+  // existed normalise to disabled. The window is held inside
+  // `modelSnapshots`; a scenario without an end runs to the last of them.
+  const applyScenarioConfigs = useCallback((scenario: ScenarioPreset, modelSnapshots: number) => {
+    const nextEnd = Math.max(1, Math.min(modelSnapshots, scenario.snapshotEnd ?? modelSnapshots));
+    const nextStart = Math.max(0, Math.min(scenario.snapshotStart, nextEnd - 1));
+    setSnapshotStart(nextStart);
+    setSnapshotEnd(nextEnd);
     // A run-time stride no longer exists (core cleanup step 4): the resolution is the workbook's. Say so instead of ignoring it.
     setSnapshotWeight(1);
     const strideMessage = strideNotice(scenario.snapshotWeight);

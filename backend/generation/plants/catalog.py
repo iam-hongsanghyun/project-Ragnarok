@@ -139,8 +139,10 @@ def _build_generator(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict
     row: dict[str, Any] = {"name": ctx.nm(), "bus": bus, "marginal_cost": num(spec.get("marginalCost"))}
     if spec.get("carrier"):
         row["carrier"] = str(spec["carrier"])
-    if opt(spec.get("efficiency")):
-        row["efficiency"] = opt(spec["efficiency"])
+    if spec.get("efficiency") not in (None, ""):
+        row["efficiency"] = num(spec["efficiency"])
+        if not 0.0 < row["efficiency"] <= 1.0:
+            raise PlantError(f"efficiency must be in (0, 1], got {spec['efficiency']!r}.")
     if ext:
         row.update({"p_nom_extendable": True, "p_nom": 0.0, "overnight_cost": num(spec.get("capitalCost")), "discount_rate": r})
         if bound(spec.get("pNomMax")) is not None:

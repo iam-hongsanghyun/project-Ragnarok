@@ -66,7 +66,8 @@ export function buildRunPayload(
 
   const options: Record<string, unknown> = {
     backend: uiOpts.backend ?? 'pypsa',
-    snapshotCount: preset.snapshotEnd - preset.snapshotStart,
+    // No end stated: the run goes to the last snapshot of its model.
+    snapshotCount: preset.snapshotEnd === null ? null : preset.snapshotEnd - preset.snapshotStart,
     snapshotStart: preset.snapshotStart,
     snapshotEnd: preset.snapshotEnd,
     snapshotWeight: preset.snapshotWeight,
