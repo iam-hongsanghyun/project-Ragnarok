@@ -45,17 +45,18 @@ backend/
     server/                  health, start-up status, log, other backends on this machine
     hook_registry/           how a part plugs into a run
     exchange/                the tables that market, policy and stages hand to each other, and their look-ups
-    composites/              registry and technology data of the composite plants
+    composites/              the one builder of composite plants: register of types, technology data, results
     retirement/              the one retirement calculation: who may close, age, fixed cost per year, stated closings; each part registers its assets
     retirement_view/         the units of each part and why one may not retire, for the screens and the MCP tool
     outages/                 outage rates, samples, placement and schedule of maintenance
-    expansion/               limits on new capacity: room used and left, and edits
+    expansion/               the one calculation of what may be built: MW left and room of a project, the totals, lines, the three rules; the limits and their edits
+    expansion_view/          what each part can still expand, for the screens and the MCP tool
     finance/                 list of the finance formulas and their references
     discounting/             present value, annuity, level loan, rate of return, payback, WACC: the one place of these formulas
     selectors/               choose rows of the model by a rule
     units/                   fuel prices per MMBtu, tonne or barrel as currency per MWh
     upstream/                requests to public services: HTTP client, weather of a point and its conversion to availability
-    utils/                   small readers of a network: electric buses, renewables, load shedding, weightings
+    utils/                   small readers of a network: electric buses, renewables, load shedding, weightings, fixed plus variable MW
   model/                     only what a run needs
     editor/                  edits to sheets and components
       piecewise/             piecewise cost and efficiency curves
@@ -69,17 +70,21 @@ backend/
     reduction/               clustering and slice
     line_rating/             seasonal line rating
     security/                power flow, N-1 study, AC check of a dispatch, phase shifters
-    expansion/               solve in rounds, because a line that grows changes its impedance
+    expansion/               its lines, transformers and links; solve in rounds, because a line that grows changes its impedance
   generation/                power plants
-    plants/                  configurations, part load, start costs, hydro cascade
+    plants/                  the plant types that generate; configurations, part load, start costs, hydro cascade
     outages/                 the companion step of Force-LP: planned outages of generators
     retirement/              which assets of generation may close
+    expansion/               which plants may be expanded, and their room
   renewables/                wind, solar and their sites
     siting/                  renewable potentials as plants, and the best mix of places
       screening/             statistics of candidate sites and regions
     retirement/              which wind and solar units may close
+    expansion/               which wind and solar plants may be expanded, and their room
   storage/                   what stores energy
+    plants/                  the plant types that store: battery, pumped hydro
     retirement/              which storage units may close
+    expansion/               which storage may be expanded, and its room
   demand/                    what uses electricity
     forecast/                future demand: growth and drivers
     flexible/                shiftable and price-sensitive load, and its value
@@ -161,7 +166,7 @@ backend/
   plugins/                   plugins and installed tab modules
 ```
 
-The folders `outages` and `expansion` of more parts are agreed ([structure-map.md](./structure-map.md), section 2) but do not exist yet. The change that
+The `outages` folders of network, renewables and storage are agreed ([structure-map.md](./structure-map.md), section 2) but do not exist yet. The change that
 makes one adds its line here. The parts of this tree are `PART_FOLDERS` of `backend/paths.py`, in the same order.
 
 ### Screen
@@ -191,8 +196,6 @@ src/
     editor/                  the Model view
       grid/                  the sheet grid
       sld/                   map and single-line diagram
-  storage/
-    plants/                  batteries as composite plants, inflow of reservoirs; no server code yet
   market/
     rules/
       market_rules/          the cards that edit the rules of the market and of the companies
@@ -284,7 +287,6 @@ A tool file has the name of a function or sub-function of its part. These have a
 | `demand/ev_demand.py` | `demand/ev` | EV movement between regions |
 | `demand/ev_fleet.py` | `demand/ev` | EV fleets |
 | `demand/flexibility_value.py` | `demand/flexible` | the value of flexible demand |
-| `generation/expansion.py` | `app/expansion` | growth limits of a carrier; `generation/expansion` has no server code yet |
 | `generation/maintenance.py` | `generation/outages` | maintenance of a unit |
 | `market/auction.py` | `market/rules` | inputs of the auction |
 | `market/company_rules.py` | `market/companies` | what each company decides by |
@@ -310,16 +312,6 @@ this list is gone, and when the item is ticked while the file is still here. For
 
 | File | Counts as | Item |
 |---|---|---|
-| `backend/app/market/__init__.py` | `market/companies` | 6 |
-| `backend/app/market/project_finance/__init__.py` | `market/companies` | 6 |
-| `backend/app/market/project_finance/assets.py` | `market/companies` | 6 |
-| `backend/app/model/__init__.py` | `app/composites` | 5 |
-| `backend/app/model/plants/__init__.py` | `app/composites` | 5 |
-| `backend/app/model/plants/catalog.py` | `app/composites` | 5 |
-| `backend/app/model/plants/cofiring.py` | `generation/plants` | 5 |
-| `backend/app/model/plants/results.py` | `app/composites` | 5 |
-| `backend/app/model/plants/routes.py` | `app/composites` | 5 |
-| `backend/app/model/plants/thermal.py` | `generation/plants` | 5 |
 | `backend/app/studies/__init__.py` | `analysis/reliability` | 8 |
 | `backend/app/studies/adequacy/__init__.py` | `analysis/reliability` | 8 |
 | `backend/app/studies/adequacy/convergence.py` | `analysis/reliability` | 8 |
@@ -334,10 +326,9 @@ A part may import another one only by a row of this table; a row that nothing us
 
 | From | To | Reason |
 |---|---|---|
-| `app/composites` | `demand/p2x` | technology data and results of the P2X types. Item 5 |
-| `app/composites` | `generation/plants` | configurations, start costs and the hydro cascade of the plant types. Item 5 |
-| `app/composites` | `results/history`, `run/queue` | the results of a plant in a stored run; its run options are described. Item 5 |
-| `app/expansion` | `market/companies`, `policy/support`, `structure/stages` | the limits read projects, the reach of a policy and the opening state of a market run. Item 6 |
+| `app/composites` | `results/history` | its route opens a stored run to read the results of a plant. Item 11 |
+| `app/expansion` | `market/companies`, `policy/support`, `structure/stages` | the limits read the tables of the projects, the reach of a policy, and the settings and opening state of a market run. Item 11 |
+| `app/expansion_view` | `market/companies`, `policy/support`, `structure/stages` | the room of the projects at the start of a market run, from the same tables and settings. Item 11 |
 | `app/finance` | `market/companies` | a type of the project inputs. Item 11 |
 | `app/outages` | `generation/plants`, `structure/stages` | the water bus of a cascade; the settings of the chain. Item 8 |
 | `app/project_settings` | `run/scenarios` | dates and limits read the run settings. Item 11 |
@@ -350,7 +341,7 @@ A part may import another one only by a row of this table; a row that nothing us
 | `demand/flexible` | `market/reserves` | flexible demand holds reserve |
 | `demand/flexible` | `results/analytics` | its value at the prices of a stored run |
 | `demand/flexible` | `structure/stages` | the use of an earlier stage in a rolling run |
-| `demand/p2x` | `results/analytics`, `results/history` | result tables of a stored run |
+| `demand/p2x` | `results/history` | result tables of a stored run |
 | `generation/plants` | `market/fuel`, `market/reserves` | a plant with operating configurations holds reserve, and its O&M is told apart from a fuel price on its Link |
 | `generation/plants` | `structure/stages` | the level of a dam follows the plan of an earlier stage |
 | `market/companies` | `policy/carbon`, `policy/support` | a project and the ledger count the carbon price, certificates and support |
@@ -368,7 +359,6 @@ A part may import another one only by a row of this table; a row that nothing us
 | `model/files` | `results/history`, `run/scenarios` | a file with results becomes a stored run; the template states run settings |
 | `network/line_rating` | `model/files` | its route reads the network with the PyPSA reader |
 | `plugins` | `results/history` | a plugin can read a stored run |
-| `policy/constraints` | `structure/stages` | the hook of the constraints knows the periods of the chain |
 | `policy/limits` | `results/analytics` | its report reads a stored run |
 | `policy/limits` | `structure/stages` | a limit is carried over from stage to stage |
 | `policy/support` | `market/companies`, `market/contracts` | the finance of a project under each choice of policies, and its PPA partners |
@@ -387,7 +377,7 @@ A part may import another one only by a row of this table; a row that nothing us
 | `structure/stages` | `results/history`, `run/scenarios` | a stage is a stored run, with the run settings of the project |
 | `tools/data` | `settings` | the stored keys of the importers |
 | `tools/master` | `model/files` | the project workbook of the full model |
-| `demand/p2x`, `market/fuel`, `model`, `policy`, `structure` | `run/queue` | they describe their run options, submit runs or use the run guards |
+| `demand/p2x`, `generation/plants`, `market/fuel`, `model`, `policy`, `structure` | `run/queue` | they describe their run options, submit runs or use the run guards |
 
 ## 2. Every file and its target
 
