@@ -96,6 +96,23 @@ def _capacity(ctx: mh.RunContext, key: str) -> dict[str, float] | None:
     return out
 
 
+def _reserve(ctx: mh.RunContext) -> dict[str, float] | None:
+    """What reserve pays each company in the modelled window, over all products; ``None`` without reserve or without a reserve price."""
+    block = ctx.state.get("reserve")
+    if not block or not block["enabled"]:
+        return None
+    products = [block, *block.get("products", [])]
+    if not any(b["priceSeries"] or any(r["priceSeries"] for r in b.get("regions", [])) for b in products):
+        return None
+    column, out = (ctx.owner_column or "owner").strip() or "owner", {}
+    rows = [r for b in products for r in b["byGenerator"] if r["component"]]
+    owners = {s: _owner_map(ctx.model or {}, s, column) for s in {r["component"] for r in rows}}
+    for r in rows:
+        if company := owners[r["component"]].get(r["name"]):
+            out[company] = out.get(company, 0.0) + r["meanReservePriceRevenue"]
+    return out
+
+
 def _company_breakdown(ctx: mh.RunContext) -> dict[str, Any]:
     """Per-company KPIs whenever assets carry an owner tag (F1); reads only solved dataframes."""
     from .company import build_company_breakdown
@@ -134,6 +151,7 @@ def _company_statement(ctx: mh.RunContext) -> dict[str, Any]:
         emissions_factors=ctx.emissions_factors,
         debt=ctx.options.get("financeConfig") or None,
         capacity=_capacity(ctx, "incomePerYear"),
+        reserve=_reserve(ctx),
     )}
 
 

@@ -7,7 +7,7 @@ Hand-overs (who writes -> who reads), and the case of each:
 
 - reserves -> dispatch, prices and cost of the run: ``test_reserve_moves_dispatch_from_the_dearest_provider``, ``test_reserve_equal_to_the_headroom_changes_nothing``,
   ``test_reserve_short``
-- reserves -> company statement: ``test_company_statement_has_the_reserve_income`` (a known fault)
+- reserves -> company statement: ``test_company_statement_has_the_reserve_income``
 - capacity market -> retirement -> size of the units: ``test_capacity_market_clears_at_the_missing_money``, ``test_capacity_market_short_of_the_peak``
 - capacity market -> company breakdown, statement and finance: ``test_capacity_payment_reaches_the_companies_once``
 - company breakdown, statement and finance -> comparison: ``test_company_comparison_joins_the_three_company_results``
@@ -240,11 +240,13 @@ def test_reserve_moves_dispatch_from_the_dearest_provider(held: dict[str, Any]) 
     near(held["companies"]["companies"][1]["emissionsTonnes"], 80 + 12 + HELD * 2 * (0.6 - 0.4))
 
 
-@pytest.mark.xfail(strict=True, reason="company_statement.py leaves out what reserves pay, though it has the capacity payment: 1320 is paid and no company gets it")
 def test_company_statement_has_the_reserve_income(held: dict[str, Any]) -> None:
     margin = by(held["companyStatement"]["companies"], "company", "netMargin")
     near(margin["North"], 12000 * A_YEAR)
-    near(margin["South"], (8600 + RESERVE_PAID - (5000 + RESERVE_PAID)) * A_YEAR)  # 3600 as without reserve; found 2280
+    near(margin["South"], (8600 + RESERVE_PAID - (5000 + RESERVE_PAID)) * A_YEAR)  # 3600 as without reserve
+    income = by(held["companyStatement"]["companies"], "company", "reserveIncome")
+    same(income, {"North": 0, "South": RESERVE_PAID * A_YEAR})
+    near(held["companyStatement"]["totals"]["reserveIncome"], RESERVE_PAID * A_YEAR)
 
 
 def test_reserve_short(part: check.Part) -> None:

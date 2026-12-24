@@ -1,7 +1,7 @@
 id	writer	reader	what	where	test
 market-01	market/reserves	run/engine	reserveConfig.requirementMw: reserve constraint, cost of missing reserve	market/reserves/hooks.py:69	test_reserve_moves_dispatch_from_the_dearest_provider, test_reserve_short
 market-02	market/reserves	results	result.reserve (price, MW, payment, shortfall)	market/reserves/hooks.py:100	test_reserve_moves_dispatch_from_the_dearest_provider, test_reserve_short
-market-03	market/reserves	analysis/company	result.reserve payment per unit	none: not read	test_company_statement_has_the_reserve_income (xfail)
+market-03	market/reserves	analysis/company	result.reserve payment per unit	analysis/company/hooks.py (_reserve)	test_company_statement_has_the_reserve_income
 market-04	market/reserves	structure/day_ahead	state reserveSolved: reserve held and paid ahead	structure/day_ahead/hooks.py:28	test_all_three_in_one_run
 market-05	market/reserves	market/rules	reserveConfig products in the auction	market/rules/auction_reserves.py:38	test_auction_and_optimisation_hold_the_same_reserve
 market-06	market/reserves	market/capacity	MW that run while the reserve is held (one problem)	market/capacity/market.py:144	test_reserve_keeps_the_capacity_that_the_market_asks_for, test_reserve_and_capacity_market_that_do_not_touch

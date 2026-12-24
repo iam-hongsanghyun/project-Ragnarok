@@ -5,6 +5,7 @@ F2 (``finance.py``) gives NPV / IRR / payback / DSCR. Neither shows the *annual
 operating statement* an analyst reads top-to-bottom:
 
     revenue
+      + capacity market and reserve income
       − carbon cost           (emissions × carbon price)
       − fuel + variable O&M    (dispatch cost with carbon backed out)
       = gross margin
@@ -78,6 +79,7 @@ def build_company_statement(
     emissions_factors: dict[str, float],
     debt: dict[str, Any] | None = None,
     capacity: dict[str, float] | None = None,
+    reserve: dict[str, float] | None = None,
 ) -> dict[str, Any] | None:
     """Per-company annual P&L from the solved network.
 
@@ -90,6 +92,8 @@ def build_company_statement(
         debt: Optional ``{gearing, interestRate, tenorYears}`` for the interest line.
         capacity: what each company earns in the capacity market (currency per year). It is part of the gross margin and a line of its own; ``None`` = no
             market, and there is no such line.
+        reserve: what holding reserve pays each company (currency in the modelled window, made annual here like the energy revenue). Also part of the gross
+            margin with a line of its own; ``None`` = no reserve price, and there is no such line.
 
     Returns:
         ``{ownerColumn, currency, carbonPrice, companies: [...], totals}`` or
@@ -193,7 +197,7 @@ def build_company_statement(
             else:
                 unassigned += float(tco2)
 
-    for company in capacity or {}:
+    for company in {**(capacity or {}), **(reserve or {})}:
         acc.setdefault(company, _bucket())
     if not acc:
         return None
@@ -203,10 +207,11 @@ def build_company_statement(
         for key in ("revenue", "energyMWh", "carbonCost", "pollutantCost", "fuelVomCost", "emissionsTonnes"):
             v[key] *= annualize
 
+    reserve = None if reserve is None else {k: v * annualize for k, v in reserve.items()}
     companies: list[dict[str, Any]] = []
     for company, v in acc.items():
         variable_cost = v["carbonCost"] + v["pollutantCost"] + v["fuelVomCost"]
-        gross_margin = v["revenue"] + (capacity or {}).get(company, 0.0) - variable_cost
+        gross_margin = v["revenue"] + (capacity or {}).get(company, 0.0) + (reserve or {}).get(company, 0.0) - variable_cost
         ebit = gross_margin - v["capexAnnual"]
         # Interest is rate × outstanding principal, not rate × annuity. The
         # debt principal is reconstructed from the annualised capex via the
@@ -223,6 +228,7 @@ def build_company_statement(
             "company": company,
             "revenue": round(v["revenue"], 2),
             **({} if capacity is None else {"capacityIncome": round(capacity.get(company, 0.0), 2)}),
+            **({} if reserve is None else {"reserveIncome": round(reserve.get(company, 0.0), 2)}),
             "energyMWh": round(v["energyMWh"], 2),
             "carbonCost": round(v["carbonCost"], 2),
             "pollutantCost": round(v["pollutantCost"], 2),
@@ -243,7 +249,7 @@ def build_company_statement(
 
     totals = {
         k: _tot(k) for k in
-        ("revenue", *(() if capacity is None else ("capacityIncome",)), "carbonCost", "pollutantCost", "fuelVomCost", "variableCost", "grossMargin",
+        ("revenue", *(() if capacity is None else ("capacityIncome",)), *(() if reserve is None else ("reserveIncome",)), "carbonCost", "pollutantCost", "fuelVomCost", "variableCost", "grossMargin",
          "capexAnnual", "ebit", "interest", "netMargin", "emissionsTonnes", "energyMWh")
     }
     _log.info("company statement: %d companies (carbon=%.1f)", len(companies), co2_price)
