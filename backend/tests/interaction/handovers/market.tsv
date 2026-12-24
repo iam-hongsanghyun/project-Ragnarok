@@ -20,3 +20,4 @@ market-18	structure/stages LT, PASA, MT	structure/stages ST	state of the run: fl
 market-19	structure/stages ST	market/companies/market_ledger	dispatch and price of the day	market/companies/market_ledger/daily.py:578	test_stages_leave_the_base_day_as_it_is
 market-20	market/rules	analysis/bidding	marketSimulation of each offer level	analysis/bidding/strategic.py:114	not tested
 market-21	market/contracts	market/companies/market_ledger	RAGNAROK_SimContracts	market/companies/market_ledger/daily.py:488	not tested: the base has no contract
+market-22	run/engine (investment periods)	analysis/company	years of a period: tonnes beside energy and cost	analysis/company/company_statement.py:188	test_company_tonnes_with_investment_periods
