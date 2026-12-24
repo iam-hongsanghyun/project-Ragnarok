@@ -160,7 +160,7 @@ def _plant(run: StoredRun, pid: str, reg: dict[str, Any] | None, include_series:
     if kind is not None and kind.read is not None:
         kind.read(read)
     # An opted-in plant (part-load stand-by cost, hot / warm / cold start tiers) carries its commitment cost in the total; a plant without
-    # them keeps the legacy total (operating + fixed + fuel), which has never included start-up costs.
+    # them keeps the legacy total (operating + fixed + fuel), which has never included start-up costs. The reader of the type says so in ``totalCostNote`` when the run paid any.
     if read.commitment:
         out["commitmentCost"] = read.commitment
     out["totalCost"] = out["operatingCost"] + out["fixedCost"] + out["fuelCost"] + read.commitment

@@ -158,7 +158,7 @@ export function CompositesCard({ runName, period, currencySymbol, part }: Props)
               <td className="sg-table__num">{p.storage ? num(p.storage.equivalentCycles, 2) : '—'}</td>
               <td>{fuelText(p)}</td>
               <td>{productText(p)}</td>
-              <td className="sg-table__num" title={`operating ${num(p.operatingCost, 0)}, fixed ${num(p.fixedCost, 0)}, fuel ${num(p.fuelCost, 0)}, commitment ${num(p.commitmentCost ?? 0, 0)}`}>{num(p.totalCost, 0)}</td>
+              <td className="sg-table__num" title={`operating ${num(p.operatingCost, 0)}, fixed ${num(p.fixedCost, 0)}, fuel ${num(p.fuelCost, 0)}, commitment ${num(p.commitmentCost ?? 0, 0)}${p.totalCostNote ? `. ${p.totalCostNote}` : ''}`}>{num(p.totalCost, 0)}</td>
             </tr>
           ))}
         </tbody>
