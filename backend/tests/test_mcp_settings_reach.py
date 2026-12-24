@@ -10,9 +10,9 @@ from fastapi import HTTPException
 from backend.app.core.settings import run_settings as rs
 from backend.app.run.options import reference as ref
 from backend.app.run.scenarios import presets as sp
+from backend.mcp.tools.results import studies as study_tools
 from backend.paths import REPO_ROOT
 
-from backend.mcp.tools.results import studies as study_tools
 ROOT = REPO_ROOT
 SRC = ROOT / "frontend" / "Ragnarok_default" / "src"
 needs_frontend = pytest.mark.skipif(not SRC.is_dir(), reason="frontend sources not in this checkout")
