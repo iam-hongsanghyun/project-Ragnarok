@@ -192,7 +192,7 @@ src/
     types/                   types
     utils/                   small pure functions
     validation/              the shape of a model issue
-    workbook/                workbook and CSV text
+    workbook/                workbook and CSV text, names of sheets, merge of a fragment
     styles/                  tokens and shared styles
     testing/                 helpers of the tests
   model/

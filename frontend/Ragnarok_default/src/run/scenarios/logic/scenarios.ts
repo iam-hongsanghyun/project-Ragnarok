@@ -38,8 +38,11 @@ import {
 import { defaultPathwayConfig } from 'structure/horizon/logic/pathway';
 import { defaultRollingConfig, normalizeRollingConfig } from 'structure/horizon/logic/rolling';
 import { cloneSamplingConfig, defaultSamplingConfig } from 'structure/horizon/logic/sampling';
+import { SCENARIO_SHEET } from 'app/workbook/sheetNames';
+import { defaultRetirementConfig } from 'app/retirement/logic/config';
 
-export const SCENARIO_SHEET = 'RAGNAROK_Scenarios';
+export { defaultRetirementConfig } from 'app/retirement/logic/config';
+export { SCENARIO_SHEET } from 'app/workbook/sheetNames';
 
 function primitiveBoolean(value: Primitive, fallback: boolean): boolean {
   if (typeof value === 'boolean') return value;
@@ -90,10 +93,6 @@ export function defaultSclopfConfig(): SecurityConstrainedConfig {
 
 export function defaultReserveConfig(): ReserveConfig {
   return { enabled: false, requirementType: 'fraction', fraction: 0.1, providers: 'all', reserveCost: 0 };
-}
-
-export function defaultRetirementConfig(): RetirementConfig {
-  return { enabled: false, units: 'selected', rules: [], wholeUnits: false };
 }
 
 /** The numbers are blank: a run asks for them, because none of them has a usual value. */
