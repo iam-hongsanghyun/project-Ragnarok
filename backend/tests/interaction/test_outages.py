@@ -350,7 +350,6 @@ def test_the_placement_counts_the_reserve_once(app: Outages, placed: str) -> Non
         assert (said["peakBefore"], said["peakAfter"]) == pytest.approx((170 + reserve, 210 + reserve))
 
 
-@pytest.mark.xfail(strict=True, reason="app bug: the placement writes share_out 0 for maintenance_pu 0, which every reader of the dates refuses")
 def test_maintenance_of_share_zero_is_none(app: Outages) -> None:
     """Edge: maintenance that takes 0 of the unit out leaves the base answers."""
     s = app.copy("share-zero")

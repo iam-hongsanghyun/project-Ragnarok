@@ -127,7 +127,8 @@ class _System:
                     raise _bad(f"{component} {name}: maintenance_source must be one of {', '.join(SOURCES)}, got {said!r}.")
                 duration = _number(row.get("maintenance_duration"), 0.0)
                 events = int(_number(row.get("maintenance_events"), 1.0))
-                need = is_on(row.get("maintainable")) and duration > 0 and events > 0
+                share = min(1.0, max(0.0, _number(row.get("maintenance_pu"), 1.0)))
+                need = is_on(row.get("maintainable")) and duration > 0 and events > 0 and share > 0
                 zero, zeros = np.zeros(len(self.days), dtype=bool), 0.0
                 weather = is_variable_renewable(str(row.get("carrier") or ""))
                 if name in series.columns and (said == "series" or not weather):
@@ -146,11 +147,13 @@ class _System:
                     kind, reason = "none", "maintenance_source = none"
                 elif need:
                     kind, reason = "place", "states a need"
+                elif is_on(row.get("maintainable")) and share <= 0:
+                    kind, reason = "none", "maintenance_pu = 0: nothing is out"
                 else:
                     kind, reason = "none", "maintainable without a maintenance_duration" if is_on(row.get("maintainable")) else "states no need"
                 self.units.append(_Unit(
                     component, str(name), row, _capacity(n, component, name, electric), kind, reason, duration, events,
-                    min(1.0, max(0.0, _number(row.get("maintenance_pu"), 1.0))), zero,
+                    share, zero,
                     np.maximum(zero.astype(float), ms.out_share(own, self.days, single=_DAY) if own else 0.0),
                 ))
 
