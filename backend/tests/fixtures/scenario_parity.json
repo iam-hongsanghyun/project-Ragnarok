@@ -253,7 +253,7 @@
        "securityConstrainedConfig": {
         "enabled": false
        },
-       "snapshotEnd": 24,
+       "snapshotEnd": null,
        "snapshotStart": 0,
        "snapshotWeight": 1,
        "stochasticConfig": {
@@ -1271,8 +1271,8 @@
        "securityConstrainedConfig": {
         "enabled": false
        },
-       "snapshotCount": 24,
-       "snapshotEnd": 24,
+       "snapshotCount": null,
+       "snapshotEnd": null,
        "snapshotStart": 0,
        "snapshotWeight": 1,
        "solveAcceptance": "strict",

@@ -13,10 +13,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import main
+from backend.run.engine.network import build_network
 from backend.run.queue import submit
+from backend.run.queue.options.guards import window_problem
 from backend.app.session import model_store
 from backend.run.scenarios import presets as sp
 from backend.paths import BACKEND_DIR
+from backend.tests import _base_model
 
 FIXTURE = BACKEND_DIR / "tests" / "fixtures" / "scenario_parity.json"
 CASES = json.loads(FIXTURE.read_text(encoding="utf-8"))["cases"]
@@ -125,7 +128,22 @@ def test_resolve_builds_the_batch_runner_body() -> None:
 def test_a_plain_scenario_carries_no_model_overrides_key() -> None:
     body = sp.resolve_scenario_run(_model_with_valid_dsl(), "scenario-base")
     assert "modelOverrides" not in body["options"]
-    assert body["options"]["snapshotCount"] == 24 and body["options"]["loadSheddingCost"] == 1000
+    assert body["options"]["snapshotCount"] is None and body["options"]["loadSheddingCost"] == 1000
+
+
+def test_a_scenario_without_a_window_runs_the_whole_model() -> None:
+    rows = [{"id": "s", "label": "S", "json": json.dumps({"carbonPrice": 5})}]
+    model = {**_base_model.SHEETS, sp.SCENARIO_SHEET: rows}
+    keys = ("snapshotStart", "snapshotEnd", "snapshotCount")
+    known = sp.resolve_scenario_run(model, "s")["options"]
+    assert [known[k] for k in keys] == [0, 4, 4]
+    # Read without the model: no end is stated, and the run finds it in the model it is given.
+    assert sp.read_scenario_catalog({sp.SCENARIO_SHEET: rows})["scenarios"][0]["snapshotEnd"] is None
+    alone = sp.resolve_scenario_run({sp.SCENARIO_SHEET: rows}, "s")["options"]
+    assert [alone[k] for k in keys] == [0, None, None]
+    assert window_problem(alone) is None
+    for options in (known, alone):
+        assert len(build_network(model, {}, options)[0].snapshots) == 4
 
 
 def test_carbon_schedule_profile_replaces_the_preset_schedule() -> None:

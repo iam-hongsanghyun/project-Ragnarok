@@ -55,7 +55,7 @@ function primitiveBoolean(value: Primitive, fallback: boolean): boolean {
   return fallback;
 }
 
-function primitiveNumber(value: Primitive, fallback = 0): number {
+function primitiveNumber<T extends number | null>(value: Primitive, fallback: T): number | T {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string') {
     const parsed = Number(value);
@@ -365,7 +365,7 @@ export function buildScenarioPreset(input: {
   label?: string;
   notes?: string;
   snapshotStart: number;
-  snapshotEnd: number;
+  snapshotEnd: number | null;
   snapshotWeight: number;
   carbonPrice: number;
   carbonPriceSchedule?: CarbonPriceScheduleEntry[];
@@ -513,8 +513,8 @@ function normalizeScenarioCatalog(catalog: ScenarioCatalog): ScenarioCatalog {
 
 export function readScenarioCatalogFromModel(model: WorkbookModel): ScenarioCatalog {
   const rows = model[SCENARIO_SHEET] ?? [];
-  // A scenario without the end of its window runs to the last snapshot of the model (24: sheets read without their model).
-  const snapshotCount = model.snapshots?.length || 24;
+  // A scenario without the end of its window runs to the last snapshot of the model (null: sheets read without their model).
+  const snapshotCount = model.snapshots?.length || null;
   const scenarios = rows.map((row): ScenarioPreset | null => {
     const id = primitiveString(row.id as Primitive).trim();
     if (!id) return null;

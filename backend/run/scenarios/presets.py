@@ -568,10 +568,11 @@ def _normalize_catalog(catalog: dict[str, Any]) -> dict[str, Any]:
     return {"activeScenarioId": active if active_exists else scenarios[0]["id"], "scenarios": out}
 
 
-def _scenario_from_row(row: dict[str, Any], snapshot_count: int) -> dict[str, Any]:
+def _scenario_from_row(row: dict[str, Any], snapshot_count: int | None) -> dict[str, Any]:
     """One ``RAGNAROK_Scenarios`` row -> preset. Raises on what the browser's try/catch swallows.
 
-    A row without the end of its window runs to the last of the ``snapshot_count`` snapshots of the model.
+    A row without the end of its window runs to the last of the ``snapshot_count`` snapshots of the model; ``None`` (the sheets were
+    read without their model) leaves the end not stated.
     """
     sid = primitive_string(row.get("id")).strip()
     raw_json = row.get("json")
@@ -614,7 +615,7 @@ def read_scenario_catalog(model: dict[str, list[dict[str, Any]]]) -> dict[str, A
     rows = model.get(SCENARIO_SHEET) or []
     scenarios: list[dict[str, Any]] = []
     unreadable: list[dict[str, str]] = []
-    snapshot_count = len(model.get("snapshots") or []) or 24  # 24: sheets read without their model
+    snapshot_count = len(model.get("snapshots") or []) or None  # None: sheets read without their model
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -859,11 +860,12 @@ def build_run_payload(
         "carbonPrice": preset["carbonPrice"],
         "discountRate": preset["discountRate"],
     }
+    start, end = preset["snapshotStart"], preset["snapshotEnd"]
     options: dict[str, Any] = {
         "backend": _or(ui_opts.get("backend"), "pypsa"),
-        "snapshotCount": preset["snapshotEnd"] - preset["snapshotStart"],
-        "snapshotStart": preset["snapshotStart"],
-        "snapshotEnd": preset["snapshotEnd"],
+        "snapshotCount": None if end is None else end - start,  # no end stated: the run goes to the last snapshot of its model
+        "snapshotStart": start,
+        "snapshotEnd": end,
         "snapshotWeight": preset["snapshotWeight"],
         "forceLp": preset["forceLp"],
         "scenarioLabel": ui_opts.get("scenarioLabel"),
