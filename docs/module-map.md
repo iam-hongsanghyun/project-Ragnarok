@@ -49,7 +49,7 @@ backend/
     retirement/              the one retirement calculation: who may close, age, fixed cost per year, stated closings; each part registers its assets
     retirement_view/         the units of each part and why one may not retire, for the screens and the MCP tool
     outages/                 the one outage and maintenance calculation: rates, sampler, placement, schedule; each part registers its assets
-    expansion/               the one calculation of what may be built: MW left and room of a project, the totals, lines, the three rules; the limits and their edits
+    expansion/               what may be built: which part owns an asset, and the three rules. The projects and limits of the market simulation are in `market/companies/build_limits`
     expansion_view/          what each part can still expand, for the screens and the MCP tool
     finance/                 list of the finance formulas and their references
     discounting/             present value, annuity, level loan, rate of return, payback, WACC: the one place of these formulas
@@ -98,6 +98,7 @@ backend/
     rules/                   market design and clearing by rule: auction, simulation, the market sheet
     companies/               what each company decides by
       project_finance/       WACC and needed price of a project, loan terms from risk, who pays, projects and lines under construction
+      build_limits/          MW left and room of a project, the queue, the limits on new capacity and their edits, MW added to a line
       market_ledger/         settlement and the accounts of the actors, tariffs from cost, refunds
     reserves/                operating reserves: products and regions
     capacity/                capacity requirement with its price, or a stated payment per MW
@@ -284,7 +285,7 @@ A tool file has the name of a function or sub-function of its part. These have a
 |---|---|---|
 | `analysis/physical_risk.py` | `analysis/climate_risk` | physical climate risk |
 | `analysis/studies.py` | `analysis` | the index and the reader of all studies |
-| `app/capacity_limits.py` | `app/expansion` | limits on new capacity |
+| `app/capacity_limits.py` | `market/companies` | limits on new capacity |
 | `demand/demand_forecast.py` | `demand/forecast` | growth and drivers |
 | `demand/demand_response.py` | `demand/flexible` | demand response |
 | `demand/ev_demand.py` | `demand/ev` | EV movement between regions |
@@ -325,9 +326,6 @@ A part may import another one only by a row of this table; a row that nothing us
 
 | From | To | Reason |
 |---|---|---|
-| `app/expansion` | `market/companies`, `policy/support`, `structure/stages` | the limits read the tables of the projects, the reach of a policy, and the settings and opening state of a market run. Item 11 |
-| `app/expansion_view` | `market/companies`, `policy/support`, `structure/stages` | the room of the projects at the start of a market run, from the same tables and settings. Item 11 |
-| `app/finance` | `market/companies` | a type of the project inputs. Item 11 |
 | `analysis/bidding` | `market/rules` | strategic bidding clears the market by its rule |
 | `analysis/company` | `policy/carbon` | `finance.py` alone, for `effective_marginal_cost`; goes when it imports it from `backend/run/engine/emission_charges` |
 | `analysis/company` | `results/analytics` | its routes read a stored run |
@@ -338,7 +336,7 @@ A part may import another one only by a row of this table; a row that nothing us
 | `generation/plants` | `market/fuel`, `market/reserves` | a plant with operating configurations holds reserve, and its O&M is told apart from a fuel price on its Link |
 | `generation/plants` | `structure/stages` | the level of a dam follows the plan of an earlier stage |
 | `market/companies` | `policy/carbon`, `policy/support` | a project and the ledger count the carbon price, certificates and support |
-| `market/companies` | `structure/stages` | the ledger reads the state of a market run; the rules name the parts that decide |
+| `market/companies` | `structure/stages` | the ledger and the limits on new capacity read the state and settings of a market run; the rules name the parts that decide |
 | `market/contracts` | `policy/carbon`, `policy/support` | the price range of a PPA counts the carbon price, certificates and obligations |
 | `market/contracts` | `structure/stages` | its routes read the state of a market run |
 | `market/fuel` | `policy/limits` | hours of a year, for the yearly amount of a contract |
@@ -354,7 +352,7 @@ A part may import another one only by a row of this table; a row that nothing us
 | `plugins` | `results/history` | a plugin can read a stored run |
 | `policy/limits` | `results/analytics` | its report reads a stored run |
 | `policy/limits` | `structure/stages` | a limit is carried over from stage to stage |
-| `policy/support` | `market/companies`, `market/contracts` | the finance of a project under each choice of policies, and its PPA partners |
+| `policy/support` | `market/companies`, `market/contracts` | the finance of a project under each choice of policies, the MW left of it, and its PPA partners |
 | `policy/support` | `structure/stages` | its routes read the settings of a market run |
 | `renewables/siting` | `results/history`, `run/scenarios` | screening takes the price of a stored run as a reference; siting reads the run settings |
 | `results/history` | `model/files` | export of a run |

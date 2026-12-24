@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import calendar
 import math
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -18,6 +19,67 @@ from .market_names import entry
 PLANT_SHEETS = ("generators", "storage_units", "stores")
 #: Component sheets an asset can come from.
 ASSET_SHEETS = (*PLANT_SHEETS, "links", "lines", "transformers")
+
+
+def name_of(value: Any) -> str:
+    """A cell as a name; nothing where it is blank. A whole number has no decimals, so 1 and 1.0 are the same region."""
+    if is_blank(value):
+        return ""
+    return str(int(value)) if isinstance(value, float) and value.is_integer() else str(value).strip()
+
+
+def names_in(value: Any) -> tuple[str, ...]:
+    """The names in a cell (commas between them) or a list, each once."""
+    cells = value if isinstance(value, (list, tuple)) else name_of(value).split(",")
+    return tuple(dict.fromkeys(n for c in cells if (n := name_of(c))))
+
+
+@dataclass(frozen=True)
+class Cells:
+    """One row with its place, so that a missing or wrong cell can be named."""
+
+    table: str
+    number: int
+    row: Row
+
+    def stop(self, why: str) -> ExchangeError:
+        return ExchangeError(f"{self.table}, row {self.number}: {why}")
+
+    def has(self, column: str) -> bool:
+        return not is_blank(self.row.get(column))
+
+    def text(self, column: str, allowed: Collection[str] = (), why: str = "") -> str:
+        if not self.has(column):
+            raise self.stop(f"{column} is blank{why and f' ({why})'}")
+        value = str(self.row[column]).strip()
+        if allowed and value not in allowed:
+            raise self.stop(f"{column} is {value!r}; it can be {', '.join(allowed)}")
+        return value
+
+    def number_in(self, column: str, low: float | None = None, high: float | None = None, why: str = "") -> float:
+        if not self.has(column):
+            raise self.stop(f"{column} is blank{why and f' ({why})'}")
+        try:
+            value = float(self.row[column])
+        except (TypeError, ValueError):
+            raise self.stop(f"{column} is {self.row[column]!r}, not a number") from None
+        if not math.isfinite(value) or (low is not None and value < low) or (high is not None and value > high):
+            raise self.stop(f"{column} is {value:g}; it must be {'a finite number' if low is None else f'at least {low:g}'}{f' and at most {high:g}' if high is not None else ''}")
+        return value
+
+    def optional(self, column: str, blank: float, low: float | None = None, high: float | None = None) -> float:
+        return self.number_in(column, low, high) if self.has(column) else blank
+
+    def whole(self, column: str, low: int = 0, why: str = "") -> int:
+        value = self.number_in(column, low, why=why)
+        if value != int(value):
+            raise self.stop(f"{column} is {value:g}; it must be a whole number of years")
+        return int(value)
+
+
+def rows_of(tables: Tables, name: str) -> list[Cells]:
+    """The rows of a table, each with its place. A table that is not there has none."""
+    return [Cells(name, i, r) for i, r in enumerate(tables.get(name) or [], start=1)]
 
 
 def blank_error(table: str, row: int, column: str, why: str = "") -> ExchangeError:

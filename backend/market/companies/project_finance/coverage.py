@@ -24,9 +24,9 @@ from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, is_blank
 from backend.market.contracts.contract_terms import Due, Sums, Terms, charge, hours_of, period_of
 from backend.market.contracts.contract_terms import read as terms_of
 from backend.app.exchange.demands import Shapes, is_open
-from backend.app.exchange.lookups import is_named, types
+from backend.app.exchange.lookups import Cells, is_named, rows_of, types
 from backend.policy.support.policy_instruments import closed_contracts
-from .inputs import CONTRACTS, HOURS, MARKET, PROJECTS, Case, Cells, find, rows_of
+from .inputs import CONTRACTS, HOURS, MARKET, PROJECTS, Case, find
 from .inputs import unit_of as money_unit
 from .outlook import History
 

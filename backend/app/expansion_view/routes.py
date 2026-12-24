@@ -6,9 +6,9 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import Field
 
+from backend.app.expansion.parts import market
 from backend.app.session import model_store
 from backend.app.session.loaded import SessionBody
-from backend.structure.stages.market_clock import settings as run_settings
 
 from . import listing
 
@@ -24,7 +24,7 @@ class RoomRequest(SessionBody):
 def get_room(body: RoomRequest) -> dict[str, Any]:
     """Per part: the assets whose size a run chooses, the projects and lines with the MW left, and the limits and growth limits that concern it."""
     try:
-        year = body.year if body.year is not None else run_settings.stored(model_store.get_app_state(body.sessionId)).get("fromYear")
+        year = body.year if body.year is not None else market().first_year(model_store.get_app_state(body.sessionId))
         return listing.room_by_part(model_store.load_full_model(body.sessionId, static_only=True) or {}, body.part, year)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc

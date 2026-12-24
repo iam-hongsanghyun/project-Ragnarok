@@ -12,12 +12,12 @@ from fastapi.testclient import TestClient
 from backend.app.exchange import ExchangeError, Row, Tables, run_part
 from backend.structure.stages.market_baseline import decide_year
 from backend.structure.stages.market_baseline.ways import run_whole, run_yearly
-from backend.app.expansion import edit, routes, view
+from backend.market.companies.build_limits import edit, routes, view
 from backend.structure.stages.market_clock import seen as clock_seen
 from backend.structure.stages.market_clock.inputs import check_inputs
 from backend.structure.stages.market_optimise import lt, notes
 from backend.market.companies.project_finance import run
-from backend.app.expansion.total_limits import Totals, faults
+from backend.market.companies.build_limits.total_limits import Totals, faults
 from backend.mcp.tools.app import capacity_limits as tools
 from backend.tests._market_example import sheets as _example
 from backend.tests.structure.test_market_baseline import play, settings, system

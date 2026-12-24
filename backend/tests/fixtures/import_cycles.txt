@@ -3,9 +3,6 @@ analysis/bidding -> market/rules
 analysis/company -> policy/carbon
 analysis/company -> results/analytics
 analysis/contracts -> analysis/bidding
-app/expansion -> market/companies
-app/expansion -> policy/support
-app/expansion -> structure/stages
 app/journal -> app/project_settings
 app/journal -> app/session
 app/outages -> run/engine/network
@@ -21,7 +18,6 @@ demand/flexible -> structure/stages
 generation/plants -> market/fuel
 generation/plants -> run/queue
 generation/plants -> structure/stages
-market/companies -> app/expansion
 market/companies -> market/contracts
 market/companies -> market/rules
 market/companies -> policy/carbon
@@ -49,7 +45,6 @@ policy/limits -> policy/constraints
 policy/limits -> results/analytics
 policy/limits -> run/queue
 policy/limits -> structure/stages
-policy/support -> app/expansion
 policy/support -> market/companies
 policy/support -> market/contracts
 policy/support -> structure/stages
@@ -95,7 +90,6 @@ run/queue -> run/scenarios
 run/queue -> structure/stages
 run/scenarios -> policy/constraints
 run/scenarios -> run/queue
-structure/stages -> app/expansion
 structure/stages -> generation/plants
 structure/stages -> market/companies
 structure/stages -> market/contracts

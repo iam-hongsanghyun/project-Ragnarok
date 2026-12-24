@@ -1253,7 +1253,7 @@ The same section also holds the native `global_constraints` sheet editor
 carrier growth-limit editor (`app/expansion/CarrierGrowthEditor.tsx`), which the Expansion of each part shows. The
 growth editor edits `max_growth` (MW of new capacity per investment period) and
 `max_relative_growth` (ratio) on the `carriers` sheet; empty means unlimited. Both
-editors show per-row hints from `policy/constraints/logic/globalConstraintHints.ts`, which mirrors
+editors show per-row hints (`policy/constraints/logic/globalConstraintHints.ts` and `app/expansion/growthLimitHint.ts`), which mirror
 the server's `validate_model` checks (`backend/policy/constraints/constraint_checks.py`):
 `investment_period` on a single-period run for `primary_energy` / `operational_limit`
 (a PyPSA 1.4 `ValueError`), a period outside the configured ones, a
