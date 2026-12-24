@@ -306,14 +306,12 @@ def test_each_period_has_its_own_carbon_price(pathway: Run, year: int) -> None:
         assert [r["values"].get(name, 0.0) for r in result["dispatchSeries"]] == near_list(mw[name]), name
 
 
-@pytest.mark.xfail(strict=True, reason="snapshots.py imported_weightings: repeated snapshots lose the 2 h of the sheet, every one counts 1 h (found 34800 and 43470, half)")
 def test_repeated_snapshots_keep_their_hours(pathway: Run) -> None:
     costs = {r["label"]: r["value"] for r in pathway.result["costBreakdown"] if r["value"]}
     # 3 * 12800 + 2 * 15600 = 69600 and 3 * 20 * 677 + 2 * 40 * 579 = 86940
     assert costs == pytest.approx({"Fuel cost": 69600, "Carbon cost": 86940}, abs=WHOLE)
 
 
-@pytest.mark.xfail(strict=True, reason="snapshots.py imported_weightings, as above: the budgets of the periods are half (found 3894 and 700)")
 def test_annual_budgets_with_periods_use_the_hours_of_the_sheet(app: App) -> None:
     s = capped(app)
     app.tool(s, "set_annual_budget", component="generators", name="coal", attribute="e_sum_max", annual=700 / YEARS)
