@@ -80,6 +80,7 @@ export interface BuildViewProps {
   onOpenComposites?: (plantId?: string) => void;
   /** Push the working model to the session (the time-units preview is computed by the server from the session). */
   onSessionSync?: () => Promise<void>;
+  onSessionReload?: () => Promise<void>;
 }
 
 /** Build steps whose component sheet carries ramp limits / unit-commitment times (the `RAGNAROK_TimeUnits` components). */
@@ -345,6 +346,8 @@ export function BuildView(props: BuildViewProps) {
       onRenameColumn={props.onRenameColumn}
       onClearTable={props.onClearTable}
       onImportTsSheet={props.onImportTsSheet}
+      onSessionSync={props.onSessionSync}
+      onSessionReload={props.onSessionReload}
       onBulkPaste={props.onBulkPaste}
       issues={props.modelIssues}
       jumpTo={jumpTo}

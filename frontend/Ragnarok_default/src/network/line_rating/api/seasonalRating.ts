@@ -1,4 +1,4 @@
-/** P18 — `POST /api/transform/seasonal-rating` (PyPSA `Lines.apply_seasonal_rating`). */
+/** P18 — `POST /api/transform/seasonal-rating` (the rule of PyPSA `Lines.apply_seasonal_rating`). The server writes the values, through the log of the network. */
 import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { GridRow } from 'app/types';
@@ -15,12 +15,13 @@ export async function postSeasonalRating(
   ratings: Record<string, { summer: number; winter: number }>,
   summerMonths: number[],
   compose: boolean,
+  mode: 'replace' | 'add',
   sessionId: string = DEFAULT_SESSION_ID,
 ): Promise<SeasonalRatingResponse> {
   const resp = await fetch(`${API_BASE}/api/transform/seasonal-rating`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sessionId, ratings, summerMonths, compose }),
+    body: JSON.stringify({ sessionId, ratings, summerMonths, compose, mode }),
   });
   if (!resp.ok) {
     let detail = '';

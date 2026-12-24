@@ -264,20 +264,16 @@ export function useForgeActions({
     [model, prepareModelForBackend, refreshStaticFromSession, showToast],
   );
 
-  // Forge → seasonal line ratings (PyPSA Lines.apply_seasonal_rating). The backend
-  // returns the model with `lines-s_max_pu` written; only that series sheet is merged
-  // back so the editor keeps its own edits (s_nom is untouched).
+  // Forge → seasonal line ratings (the rule of PyPSA Lines.apply_seasonal_rating). The
+  // backend writes `lines-s_max_pu` into the session through the log of the network.
   const handleApplySeasonalRating = useCallback(
-    async (opts: { ratings: Record<string, { summer: number; winter: number }>; summerMonths: number[]; compose: boolean }) => {
+    async (opts: { ratings: Record<string, { summer: number; winter: number }>; summerMonths: number[]; compose: boolean; mode: LogMode }) => {
       await putStaticModel(prepareModelForBackend(model));
-      const data = await postSeasonalRating(opts.ratings, opts.summerMonths, opts.compose);
-      handleApplyImportedFragment(
-        { sheets: { 'lines-s_max_pu': data.model['lines-s_max_pu'] ?? [] } } as WorkbookFragment,
-        'Seasonal line ratings', 'working model',
-      );
+      const data = await postSeasonalRating(opts.ratings, opts.summerMonths, opts.compose, opts.mode);
+      await refreshStaticFromSession();
       return { lines: data.lines, summerMonths: data.summerMonths, compose: data.compose, snapshots: data.snapshots };
     },
-    [model, prepareModelForBackend, handleApplyImportedFragment],
+    [model, prepareModelForBackend, refreshStaticFromSession],
   );
 
   const handleAttachRenewableProfiles = useCallback(

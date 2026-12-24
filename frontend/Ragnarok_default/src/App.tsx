@@ -441,6 +441,7 @@ function AppInner() {
               onOpenRunSetup={() => { setDryRun(false); setRunDialogOpen(true); }}
               onOpenConstraintsWorkspace={() => openItem('constraints')}
               onSessionSync={handleSessionSync}
+              onSessionReload={refreshStaticFromSession}
               onApplyConversion={handleApplyConversion}
               onOpenComposites={(plantId) => { setCompositeFocus(plantId ?? null); setTab('Composites'); }}
               discountRate={settings.discountRate}
@@ -469,6 +470,8 @@ function AppInner() {
               onClearTable={clearSheet}
               onImportTsSheet={handleImportTsSheet}
               onTsSheetChanged={refreshSeriesCounts}
+              onSessionSync={handleSessionSync}
+              onSessionReload={refreshStaticFromSession}
               onBulkPaste={bulkPaste}
               modelIssues={modelIssues}
               jumpTo={jumpTo}

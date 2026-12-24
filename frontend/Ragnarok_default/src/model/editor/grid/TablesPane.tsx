@@ -284,6 +284,9 @@ interface TablesPaneProps {
    *  the sheet tree's counts match reality — a sheet that was empty and has just
    *  been imported into would otherwise still read 0 and look like it failed. */
   onTsSheetChanged?: (sheet: string) => void;
+  /** Push the browser's working model to the session, and pull it back: a transform of a series writes the log, which has static sheets. */
+  onSessionSync?: () => Promise<void>;
+  onSessionReload?: () => Promise<void>;
   issues?: ModelIssue[];
   jumpTo?: { sheet: string; rowIndex: number } | null;
   currencySymbol: string;
@@ -321,6 +324,8 @@ export function TablesPane({
   onClearTable,
   onImportTsSheet,
   onTsSheetChanged,
+  onSessionSync,
+  onSessionReload,
   issues = [],
   jumpTo,
   currencySymbol,
@@ -562,12 +567,14 @@ export function TablesPane({
   const [txMax, setTxMax] = usePersistedState('ui:tables:series-transform:tx-max', '');
   const [txGrowth, setTxGrowth] = usePersistedState('ui:tables:series-transform:tx-growth', 10);
   const [txColumns, setTxColumns] = usePersistedState<string[]>('ui:tables:series-transform:tx-columns', []);
+  const [txMode, setTxMode] = usePersistedState<'replace' | 'add'>('ui:tables:series-transform:tx-mode', 'replace');
   const [txBusy, setTxBusy] = useState(false);
   useEffect(() => { setTxOpen(false); setTxColumns([]); }, [sel.sheet, setTxColumns]);
   const applyTransform = async () => {
     setTxBusy(true);
     try {
       const num = (s: string) => (s.trim() === '' ? null : Number(s));
+      await onSessionSync?.();
       await transformSeries(String(sel.sheet), {
         op: txOp,
         factor: txFactor,
@@ -578,7 +585,9 @@ export function TablesPane({
         maxValue: num(txMax),
         growthPct: txGrowth,
         columns: txColumns.length ? txColumns : undefined,
+        mode: txMode,
       });
+      await onSessionReload?.();
       setTsReloadKey((k) => k + 1); // re-fetch the transformed series
       setTxOpen(false);
     } catch {
@@ -814,6 +823,12 @@ export function TablesPane({
               placeholder="All columns"
               onChange={setTxColumns}
             />
+            <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }} title="The original values are kept in the log. The same transform again starts from them, or acts on top of the earlier one.">applied already
+              <select className="sg-num-input" value={txMode} onChange={(e) => setTxMode(e.target.value as 'replace' | 'add')}>
+                <option value="replace">Replace it</option>
+                <option value="add">On top of it</option>
+              </select>
+            </label>
             <button className="tb-btn sm" disabled={txBusy} onClick={() => void applyTransform()}>
               {txBusy ? 'Applying…' : `Apply to ${txColumns.length ? `${txColumns.length} column${txColumns.length === 1 ? '' : 's'}` : 'all columns'}`}
             </button>

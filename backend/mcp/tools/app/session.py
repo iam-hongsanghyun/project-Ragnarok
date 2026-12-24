@@ -4,7 +4,7 @@ Thin wrappers over the REST API via :class:`RagnarokClient`; nothing here import
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from mcp.types import ToolAnnotations
 
@@ -107,7 +107,7 @@ async def list_sessions() -> Any:
 
 @mcp.tool(
     annotations=_BUILD_ANN,
-    description="Bulk-transform a time-series sheet (e.g. loads-p_set, generators-p_max_pu). op = set (value — overwrites every selected cell, blanks included) | scale (factor) | offset (delta) | shift (shift, wrap) | clip (min_value, max_value) | interpolate (fills gaps) | grow (growth_pct). Optional columns restricts to some assets.",
+    description="Bulk-transform a time-series sheet (e.g. loads-p_set, generators-p_max_pu). op = set (value — overwrites every selected cell, blanks included) | scale (factor) | offset (delta) | shift (shift, wrap) | clip (min_value, max_value) | interpolate (fills gaps) | grow (growth_pct). Optional columns restricts to some assets. Computed from the original values, which the log of the part that owns the assets keeps (get_function_log): the same op again on the same assets REPLACES its earlier entry (scale 2, then scale 4, is x4 of the original), also a multiply (scale) or set made by forge_query; different ops all act, in order. mode 'add' leaves the earlier entry, so both act. Take it out with remove_log_entry or go_back_in_log.",
 )
 async def transform_series(
     sheet: str,
@@ -121,6 +121,7 @@ async def transform_series(
     max_value: float | None = None,
     growth_pct: float | None = None,
     columns: list[str] | None = None,
+    mode: Literal["replace", "add"] = "replace",
     confirm: bool = False,
 ) -> Any:
     if op == "set" and value is None:
@@ -137,6 +138,7 @@ async def transform_series(
         "maxValue": max_value,
         "growthPct": growth_pct,
         "columns": columns,
+        "mode": mode,
     }
     if _needs_confirm(cheap=True) and not confirm:
         shown = {k: v for k, v in args.items() if v is not None}

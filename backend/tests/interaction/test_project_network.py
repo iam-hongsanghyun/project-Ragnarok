@@ -410,7 +410,7 @@ def test_a_line_exactly_at_the_wanted_flow(app: App) -> None:
 
 
 def test_seasonal_rating_scales_the_limit_once(app: App) -> None:
-    """June: 13.6 MW on a line of 17 is 0.8 of it. The same rating again: with ``compose=False`` the same; by default it multiplies, as its text says."""
+    """June: 13.6 MW on a line of 17 is 0.8 of it. The same rating again, with ``compose`` or without: the same, as it starts from the original limits."""
     s = app.new()
     second_bus(app, s, load=28, limit=17)
     rating = {"ratings": {"wire0": {"summer": 13.6, "winter": 15.3}}}
@@ -419,6 +419,8 @@ def test_seasonal_rating_scales_the_limit_once(app: App) -> None:
     near([r["wire0"] for r in app.rows(s, "lines-s_max_pu")], [0.8] * 4)
     check_transfer(app.solve(s), flow=13.6, village=28)
     app.tool(s, "apply_seasonal_rating", **rating)
+    near([r["wire0"] for r in app.rows(s, "lines-s_max_pu")], [0.8] * 4)
+    app.tool(s, "apply_seasonal_rating", **rating, mode="add")
     near([r["wire0"] for r in app.rows(s, "lines-s_max_pu")], [0.8 * 0.8] * 4)
     app.tool(s, "apply_seasonal_rating", **rating, compose=False, summer_months=[12])  # June is winter now
     near([r["wire0"] for r in app.rows(s, "lines-s_max_pu")], [15.3 / 17] * 4)

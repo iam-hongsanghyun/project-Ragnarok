@@ -96,16 +96,6 @@ def test_values_equal_nan_semantics() -> None:
     assert not journal.values_equal(None, 0.0)
 
 
-def test_transform_series_records_summary_not_cells() -> None:
-    _load()
-    model_store.transform_series(SID, "loads-p_set", "scale", {"factor": 2.0, "columns": ["l1"]})
-    e = journal.list_entries(SID)[0]
-    assert e["kind"] == "series-transform"
-    detail = journal.entry_diff(SID, e["id"])["detail"]
-    assert detail["columnsBefore"]["l1"]["sum"] == pytest.approx(22.0)
-    assert detail["columnsAfter"]["l1"]["sum"] == pytest.approx(44.0)
-
-
 def test_clear_records_entry() -> None:
     _load()
     model_store.clear(SID)
@@ -160,10 +150,10 @@ def test_redo_via_undoing_the_revert() -> None:
     assert model_store.get_sheet_page(SID, "generators", limit=1000)["rows"] == patched
 
 
-def test_undo_snapshot_after_transform() -> None:
+def test_undo_after_a_series_is_replaced() -> None:
     _load()
     orig = model_store.get_sheet_page(SID, "loads-p_set", limit=1000)["rows"]
-    model_store.transform_series(SID, "loads-p_set", "scale", {"factor": 3.0})
+    model_store.merge_series_sheets(SID, {"loads-p_set": [{**r, "l1": r["l1"] * 3} for r in orig]})
     entry_id = journal.list_entries(SID)[0]["id"]
     journal.undo(SID, entry_id)
     rows = model_store.get_sheet_page(SID, "loads-p_set", limit=1000)["rows"]
@@ -204,7 +194,7 @@ def test_revert_to_version() -> None:
     _load()  # v1
     model_store.patch_sheet(SID, "generators", [{"op": "set", "row": 0, "column": "p_nom", "value": 1.0}])  # v2
     model_store.patch_sheet(SID, "buses", [{"op": "set", "row": 0, "column": "v_nom", "value": 500.0}])  # v3
-    model_store.transform_series(SID, "loads-p_set", "scale", {"factor": 2.0})  # v4
+    model_store.patch_sheet(SID, "loads-p_set", [{"op": "set", "row": 0, "column": "l1", "value": 20.0}])  # v4
     result = journal.revert_to(SID, 1)
     assert result["undone"] == [4, 3, 2]
     assert model_store.get_sheet_page(SID, "generators", limit=1000)["rows"][0]["p_nom"] == 100.0

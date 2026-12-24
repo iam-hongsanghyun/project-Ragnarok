@@ -1955,6 +1955,7 @@ forecasts `demand/forecast/routes.py` and `routes_ev.py`, fragment merge `app/se
 | `GET` | `/api/session/sheet/{name}` | `?offset&limit` | one page `{name, kind, total, offset, limit, columns, rows}` (404 if absent) |
 | `GET` | `/api/session/sheet/{name}/distinct` | `?column` | `{sheet, column, values}` (404 if absent) |
 | `GET` | `/api/session/series/{name}` | `?start&end&columns&maxPoints&agg` | windowed slice (404 if absent / not a series). `columns` is comma-separated. |
+| `POST` | `/api/session/series/{name}/transform` | `{sessionId, op, columns?, mode?, …}` | set, scale, offset, shift, interpolate, clip or grow, computed from the original values through the log ([`app/log/`](#applog-what-is-applied-to-the-model)) |
 | `PATCH` | `/api/session/sheet/{name}` | `SheetPatch` `{ops, sessionId}` | updated `{name, kind, total, columns}` (404 if absent) |
 | `POST` | `/api/session/clear` | `?session_id` | `{"cleared": bool}` |
 
@@ -2073,6 +2074,9 @@ not a set, multiply, add or derive registers its effect with `kinds.register(kin
 
 - `structure/stages/chain`: the capacities LT chose are `lt_capacity`, and `lt_extendable` (`with`) for the assets that were extendable; removing either brings both back.
 - `policy/limits/annual_budgets`: `annual_budget`, one entry per column; a budget taken out of the sheet stays in the cell until its entry is removed.
+Transforms of a series (`model/editor/series_transform`) write `multiply` and `set`, as the Forge does, and the kinds `offset`, `grow_in_window`, `shift`, `clip` and
+`interpolate`, in the log of the part that owns the asset. The seasonal line rating (`network/line_rating`) writes `seasonal_rating` on `lines-s_max_pu`: it keeps rating / `s_nom` of
+the moment it was applied, and `compose` multiplies the original limits, so a repeat does not multiply twice. Both take `mode` (`replace`, `add`).
 
 A kind that also does something else than change values has an `undo`, which runs when its entry is taken out. The functions of demand use it (`on_log.py` in each folder):
 

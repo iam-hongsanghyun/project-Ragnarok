@@ -11,7 +11,6 @@ in PyPSA never has to be re-implemented:
   so it runs in an isolated venv (``.venv-pandapower``) through a subprocess that
   dumps the net's tables; PyPSA's own importer maps them.
 * netCDF export options: ``compression``, ``float32``, ``export_standard_types``.
-* ``Lines.apply_seasonal_rating`` as a workbook transform.
 """
 from __future__ import annotations
 
@@ -35,7 +34,6 @@ from backend.paths import BACKEND_DIR
 from . import pandapower_env
 from .pandapower_env import PandapowerSettingUp, PandapowerUnavailable
 from backend.run.engine.network.serialize import network_to_model
-from backend.run.engine.network.snapshots import parse_snapshot_labels
 
 # ── export options (P43) ─────────────────────────────────────────────────────
 
@@ -299,100 +297,6 @@ def network_from_pandapower_json(
 def pandapower_available() -> bool:
     """True when the isolated pandapower environment is ready to use."""
     return pandapower_python() is not None
-
-
-# ── Lines.apply_seasonal_rating as a workbook transform (P18) ─────────────────
-
-
-def seasonal_rating_transform(
-    model: dict[str, list[dict[str, Any]]],
-    ratings: dict[str, dict[str, float]],
-    summer_months: list[int] | None = None,
-    compose: bool = True,
-) -> dict[str, Any]:
-    """Write ``lines-s_max_pu`` from per-line summer/winter MVA ratings.
-
-    Delegates to PyPSA's ``Lines.apply_seasonal_rating`` on a scratch network that
-    carries the model's snapshots, lines (``s_nom``, static ``s_max_pu``) and any
-    existing ``lines-s_max_pu`` series, so month handling, ``compose`` and the
-    validation (positive ratings and ``s_nom``, known lines) are PyPSA's own.
-
-    Args:
-        model: workbook model (needs ``snapshots`` with datetime labels and ``lines``).
-        ratings: ``{line: {"summer": MVA, "winter": MVA}}``.
-        summer_months: months treated as summer (default PyPSA NH ``4..9``).
-        compose: multiply into any existing ``s_max_pu`` (True) or overwrite.
-
-    Returns:
-        ``{"model", "lines", "summerMonths", "compose", "snapshots"}`` -- the model with an
-        updated ``lines-s_max_pu`` sheet; ``s_nom`` is unchanged.
-    """
-    snap_rows = model.get("snapshots") or []
-    labels = [
-        str(r.get("snapshot") or r.get("name") or r.get("datetime") or r.get("timestep") or "").strip()
-        for r in snap_rows
-    ]
-    labels = [x for x in labels if x]
-    if not labels:
-        raise ValueError("The model has no snapshots; seasonal ratings need datetime snapshots.")
-    try:
-        index = parse_snapshot_labels(labels)
-    except (ValueError, TypeError) as exc:
-        raise ValueError(f"Snapshot labels are not datetimes: {exc}") from exc
-    line_rows = [r for r in (model.get("lines") or []) if str(r.get("name") or "").strip()]
-    if not line_rows:
-        raise ValueError("The model has no lines.")
-    if not ratings:
-        raise ValueError("ratings is empty; pass {line: {summer, winter}}.")
-    for ln, rt in ratings.items():
-        if not isinstance(rt, dict) or "summer" not in rt or "winter" not in rt:
-            raise ValueError(f"ratings[{ln!r}] must have 'summer' and 'winter' MVA values.")
-
-    n = pypsa.Network()
-    n.set_snapshots(index)
-    buses = sorted({str(r.get(c)) for r in line_rows for c in ("bus0", "bus1") if r.get(c)})
-    if buses:
-        n.add("Bus", buses)
-    for r in line_rows:
-        kw: dict[str, Any] = {"bus0": str(r.get("bus0") or buses[0]), "bus1": str(r.get("bus1") or buses[-1])}
-        for key in ("s_nom", "s_max_pu"):
-            v = r.get(key)
-            if v not in (None, ""):
-                kw[key] = float(v)
-        n.add("Line", str(r["name"]), x=0.1, **kw)
-    existing = model.get("lines-s_max_pu") or []
-    if existing:
-        frame = pd.DataFrame(existing)
-        key_col = "snapshot" if "snapshot" in frame.columns else frame.columns[0]
-        frame.index = parse_snapshot_labels(frame.pop(key_col).astype(str))
-        frame = frame.apply(pd.to_numeric, errors="coerce")
-        cols = [c for c in frame.columns if c in n.lines.index]
-        if cols:
-            n.lines_t.s_max_pu = frame[cols].reindex(index)
-
-    table = pd.DataFrame(
-        {"summer": {k: float(v["summer"]) for k, v in ratings.items()},
-         "winter": {k: float(v["winter"]) for k, v in ratings.items()}}
-    )
-    months = tuple(int(m) for m in summer_months) if summer_months else (4, 5, 6, 7, 8, 9)
-    n.c.lines.apply_seasonal_rating(table, summer_months=months, compose=compose)
-
-    series = n.lines_t.s_max_pu
-    rated_cols = [c for c in series.columns]
-    out_rows: list[dict[str, Any]] = []
-    for label, (_, vals) in zip(labels, series[rated_cols].iterrows()):
-        row: dict[str, Any] = {"snapshot": label}
-        row.update({str(c): float(v) for c, v in vals.items() if pd.notna(v)})
-        out_rows.append(row)
-    new_model = dict(model)
-    new_model["lines-s_max_pu"] = out_rows
-    return {
-        "model": new_model,
-        "lines": sorted(str(k) for k in ratings),
-        "summerMonths": list(months),
-        "compose": compose,
-        "snapshots": len(labels),
-    }
 
 
 def model_from_network(network: pypsa.Network) -> dict[str, list[dict[str, Any]]]:

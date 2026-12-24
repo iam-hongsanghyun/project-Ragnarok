@@ -310,9 +310,11 @@ export interface SeriesTransformParams {
   maxValue?: number | null;
   /** Total % growth ramped first→last snapshot (op 'grow'). */
   growthPct?: number;
+  /** Of an earlier transform of the same kind on these assets: take its place (default), or act on top of it. */
+  mode?: 'replace' | 'add';
 }
 
-/** Apply a bulk transform to a temporal sheet server-side (T1). */
+/** Apply a bulk transform to a temporal sheet server-side (T1), as an entry of the log. It changes static sheets too: reload the model after it. */
 export async function transformSeries(
   name: string,
   params: SeriesTransformParams,

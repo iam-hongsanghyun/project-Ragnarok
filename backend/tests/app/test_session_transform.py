@@ -1,8 +1,6 @@
 """End-to-end tests for ``POST /api/session/series/{name}/transform`` (T1).
 
-Exercises the full HTTP path: router → model_store facade → the default (SQLite)
-store → :func:`timeseries.transform_rows`, then reads the sheet back to confirm
-the stored series was rewritten.
+Reads the sheet back to confirm that the stored series was rewritten. The log it goes through: ``backend/tests/model/test_series_transform.py``.
 """
 from __future__ import annotations
 
