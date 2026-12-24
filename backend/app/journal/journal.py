@@ -23,7 +23,8 @@ Undo strategies (per entry ``kind``):
 * ``series-transform`` — gzip snapshot of the touched sheet, restored whole
                           (display shows per-column aggregates, never 8760 cells).
 * ``model-replace``    — full session snapshot (SQLite ``backup()`` /
-                          legacy dir copy), restored whole.
+                          legacy dir copy), restored whole; settings made
+                          after the edit stay.
 * ``clear``            — model snapshot, as above.
 * ``revert``           — written by an undo; its own undo info is the original
                           change, so redo = undo-the-revert and falls out free.
@@ -229,6 +230,46 @@ def _snapshot_model(session_id: str, entry_id: int) -> dict[str, Any] | None:
     sdir.mkdir(parents=True, exist_ok=True)
     shutil.copytree(src_dir, sdir / "session", dirs_exist_ok=True)
     return {"strategy": "model-snapshot", "snapshotRef": "session"}
+
+
+def _snapshot_settings(session_id: str, entry_id: int, before: dict[str, str], after: dict[str, str]) -> str:
+    """Keeps, beside the snapshot, each setting that the edit itself changed with its value after it (``None`` = gone); returns the file name."""
+    changed = {k: after.get(k) for k in sorted(set(before) | set(after)) if before.get(k) != after.get(k)}
+    return _snapshot_sheet(session_id, entry_id, "__settings__", [changed])
+
+
+_GONE = object()
+
+
+def _taken_back(before: Any, after: Any, now: Any) -> Any:
+    """``now`` without the change ``before`` -> ``after``: a part that the edit left alone keeps its present value."""
+    if before == after:
+        return now
+    if isinstance(before, dict) and isinstance(after, dict) and isinstance(now, dict):
+        parts = {k: _taken_back(before.get(k, _GONE), after.get(k, _GONE), now.get(k, _GONE)) for k in [*now, *(k for k in before if k not in now)]}
+        return {k: v for k, v in parts.items() if v is not _GONE}
+    return before
+
+
+def _json_object(value: str | None) -> Any:
+    try:
+        found = json.loads(value or "")
+    except ValueError:
+        return value
+    return found if isinstance(found, dict) else value
+
+
+def _settings_after_undo(before: dict[str, str], changed: dict[str, str | None], now: dict[str, str]) -> dict[str, str]:
+    """The settings of now, less what the undone edit did to them. Settings are not journalled, so one made later than the edit stays."""
+    out = dict(now)
+    for key, after in changed.items():
+        was, present = before.get(key), now.get(key)
+        kept = was if present == after else _taken_back(_json_object(was), _json_object(after), _json_object(present))
+        if kept is None:
+            out.pop(key, None)
+        else:
+            out[key] = kept if isinstance(kept, str) else json.dumps(kept)
+    return out
 
 
 def _restore_model(session_id: str, entry_id: int, ref: str) -> None:
@@ -508,9 +549,11 @@ def _model_replace_entry(session_id: str, summary_prefix: str, fn: Callable[[], 
     """Shared capture→mutate→record shape for save_model / merge_static_model."""
     with _lock(session_id):
         before_meta = None
+        before_settings: dict[str, str] = {}
         entry_id = None
         undo: dict[str, Any] = {"strategy": "none"}
         try:
+            before_settings = model_store.get_app_state(session_id) or {}
             before_meta = _orig["get_meta"](session_id)
             entry_id = _next_id(session_id)
             snap = _snapshot_model(session_id, entry_id)
@@ -526,6 +569,8 @@ def _model_replace_entry(session_id: str, summary_prefix: str, fn: Callable[[], 
                 shutil.rmtree(_snapshot_dir(session_id, entry_id), ignore_errors=True)
             return None
         try:
+            if undo["strategy"] == "model-snapshot" and entry_id is not None:
+                undo["settingsRef"] = _snapshot_settings(session_id, entry_id, before_settings, model_store.get_app_state(session_id) or {})
             after_meta = result if isinstance(result, dict) and "sheets" in result else _orig["get_meta"](session_id)
             before_sheets = {s["name"]: s for s in _meta_sheets(before_meta)}
             after_sheets = {s["name"]: s for s in _meta_sheets(after_meta)}
@@ -782,9 +827,16 @@ def _apply_undo(session_id: str, entry: dict[str, Any]) -> dict[str, Any]:
         return {"strategy": "sheet-snapshot", "sheet": sheet, "snapshotRef": redo_ref, "_entryId": new_id}
     if strategy == "model-snapshot":
         new_id = _next_id(session_id)
+        now = model_store.get_app_state(session_id)
         redo = _snapshot_model(session_id, new_id)
         _restore_model(session_id, entry_id, undo["snapshotRef"])
         out = redo or {"strategy": "none"}
+        if now is not None and undo.get("settingsRef"):  # an entry of before this was kept puts the whole project back
+            changed = _load_sheet_snapshot(session_id, entry_id, undo["settingsRef"])[0]
+            settings = _settings_after_undo(model_store.get_app_state(session_id) or {}, changed, now)
+            model_store.set_app_state(session_id, settings)
+            if redo is not None:
+                out["settingsRef"] = _snapshot_settings(session_id, new_id, now, settings)
         out["_entryId"] = new_id
         return out
     raise ValueError(f"entry {entry_id} is not revertible (strategy: {strategy or 'none'})")
