@@ -1138,7 +1138,6 @@ def test_run_results_81(lab: Lab) -> None:
     assert lab.part.client.get(f"/api/runs/{old}/kpis").status_code == 404
 
 
-@pytest.mark.xfail(strict=True, reason="rename_run changes the label in the list only: comparisons and reports keep the old one")
 def test_run_results_82(lab: Lab) -> None:
     lab.tool("rename_run", name=lab.names["one"], new_name="One snapshot", confirm=True)
     lab.names["one"] = "One snapshot"

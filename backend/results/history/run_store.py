@@ -1286,6 +1286,10 @@ def rename_run(old: str, new: str) -> tuple[dict[str, Any] | None, str]:
             meta["label"] = new
             meta["scenarioLabel"] = new
             _kv_set(conn, "meta", meta)
+            for key in ("head", "analytics"):  # the comparison and the reports read the label here
+                stored = _kv_get(conn, key)
+                if isinstance(stored, dict):
+                    _kv_set(conn, key, {**stored, "label": new})
             conn.commit()
         logger.info("Renamed run %s -> %s", old, new)
         return meta, ""
