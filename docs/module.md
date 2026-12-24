@@ -38,7 +38,7 @@ order a user works, and in it one entry for each **function** folder of the part
 |---|---|
 | Model | Build, Editor, Time, Files, Check |
 | Network | Reduction, Line rating, Security, Expansion |
-| Generation | Plants, Outages, Retirement |
+| Generation | Plants, Outages, Retirement (Expansion is written but not in the list yet; the same in Renewables and Storage) |
 | Renewables | Siting, Retirement |
 | Storage | Plants, Retirement |
 | Demand | Forecast, Flexible demand, EV, Power-to-X |

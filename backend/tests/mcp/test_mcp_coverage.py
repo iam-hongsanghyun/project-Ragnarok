@@ -246,6 +246,10 @@ def test_every_module_with_hooks_has_tools_for_its_inputs_and_results() -> None:
     keys = [key for key, _ in mh.hook_modules()]
     keys += sorted({name for key in keys if (name := key.rsplit("/", 1)[-1]) not in keys and (BACKEND_DIR / "app" / name / "parts.py").is_file()})
     features = [key.rsplit("/", 1)[-1] for key in keys if "/" not in key or key.rsplit("/", 1)[-1] not in keys]  # below app/ the key has no part
+    # The plant types of generation and of storage register with the one builder, app/composites: its tools serve both, so both folders count once.
+    builders = [key for key in keys if key.endswith("/plants")]
+    assert sorted(builders) == ["generation/plants", "storage/plants"] and (BACKEND_DIR / "app/composites/types.py").is_file(), builders
+    features.remove("plants")
     assert len(features) == len(set(features)), f"two modules share a feature folder name: {sorted(features)}"
     packages = set(features)
     assert packages == set(MODULES), f"MODULES out of step with the hooks.py files: missing {sorted(packages - set(MODULES))}, stale {sorted(set(MODULES) - packages)}"

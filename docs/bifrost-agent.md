@@ -246,8 +246,15 @@ MCP `list_tools` call returns the full descriptions, and `describe_run_options` 
 |---|---|---|
 | `list_p2x_technologies`, `preview_p2x_chain`, `get_p2x_results` | — | Technology data with sources; a chain preview; LCOH/LCOA/LCOM and RFNBO compliance for a run |
 | `build_p2x_chain` | confirm | Add an H2 chain (electrolyser, storage, NH3/MeOH/e-fuel Processes) to the model |
-| `list_plant_types`, `get_plant_results` | — | Plant types and defaults; per-plant generation, CF, starts, H2 share and CO2 avoided |
-| `add_plant`, `edit_plant`, `remove_plant` | confirm | Add, re-derive or remove a whole plant (Generator, BESS, CCGT/OCGT, co-firing, P2X chain) |
+| `list_plant_types`, `get_plant_results` | — | Plant types and defaults; per-plant generation, CF, starts, H2 share and CO2 avoided. These two, `list_plants`, `list_composite_templates`, `add_plant` and `place_composite` take an optional `part` (`generation`, `storage`, `demand`); without it they cover every part |
+| `add_plant`, `edit_plant`, `remove_plant` | confirm | Add, re-derive or remove a whole plant (Generator, BESS, pumped hydro, CCGT/OCGT, co-firing, hydro cascade, P2X chain) |
+
+**What may close or grow, by part (`app/retirement.py`, `app/expansion.py`)**
+
+| Tool | Endpoint(s) | Gate | What it does |
+|---|---|---|---|
+| `list_retirement_units(part, year)` | `POST /api/retirement/units` | — | Units of generation, renewables and storage: size, fixed cost per year, age, and why one may not retire |
+| `list_expansion_room(part, year)` | `POST /api/expansion/room` | — | Assets whose size a run chooses, projects and lines with the MW left, and the limits, for generation, renewables, storage and network |
 
 **Fuel costs, annual budgets and the other policy modules (`market/fuel_costs.py`, `policy/annual_budgets.py`, `policy/carbon_pricing.py`)** — inputs are the model's own sheets; see [backend.md](backend.md) for the formulation.
 
@@ -306,7 +313,7 @@ The server has 356 tools in 18 areas (mode: R read-only, W+confirm preview then 
 | `policy` | 19 | `set_carbon_price`, `set_pollutants`, `set_annual_budget`, `set_custom_dsl`, `apply_demand_response` |
 | `run` | 25 | `submit_solve`, `get_queue`, `describe_run_options`, `submit_scenario` |
 | `results` | 18 | `list_runs`, `get_kpis`, `get_analytics`, `get_report` |
-| `studies` | 16 | `describe_studies`, `get_study_result`, `describe_analytics`, `optimize_procurement`, `value_flexible_demand`, `set_auction_inputs` |
+| `studies` | 17 | `describe_studies`, `get_study_result`, `describe_analytics`, `optimize_procurement`, `value_flexible_demand`, `set_auction_inputs` |
 | `market` | 46 | `list_market_rules`, `list_company_rules`, `list_policy_sets`, `list_market_contracts`, `check_market_inputs`, `start_market_run`, `get_market_run`, `get_market_statement` |
 | `physical_risk` | 10 | `physical_risk_seed`, `physical_risk_run`, `physical_risk_report` |
 | `siting` | 25 | `upload_siting_potential`, `set_siting_plan`, `apply_siting_potential`, `upload_siting_dataset`, `siting_portfolio_metrics` |
@@ -701,7 +708,7 @@ Recipes:
 | `get_price_outlook` | R | Price that yearly investment decisions can expect where no simulated day and no price stated in RAGNAROK_SimOutlookValues serves them (LT a… |
 | `get_project_finance` | R | Finance of one candidate project of the market simulation (project finance, WACC): needed price (the price at which equity earns exactly it… |
 | `get_study_result` | R | Read one study's result of a stored run, such as the loss of load or the supply reliability, without the rest of the analytics payload: stu… |
-| `list_expansion_room` | R | What can still be expanded, by part of the system: assets with *_nom_extendable, projects and lines with the MW left, limits and growth limits (nothing is solved) |
+| `list_expansion_room` | R | What can still be expanded, by part of the system, from the sheets alone (nothing is solved) |
 | `list_retirement_units` | R | Units that may retire, by part of the system, from the sheets and settings alone (nothing is solved) |
 | `optimize_procurement` | R | Optimise a power-procurement hedging mix: CVaR-constrained least-cost blend of PPA / forward / retail instruments over a price series, plus… |
 | `set_auction_inputs` | W+confirm | Set the offers, block offers, zone limits and reserve offers of the auction |
