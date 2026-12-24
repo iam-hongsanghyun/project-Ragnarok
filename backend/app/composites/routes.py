@@ -30,10 +30,10 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.app.session import model_store
-from backend.results.history import run_store
 
 from . import catalog, registry, technologies, types
 from . import results as plant_results
+from .stored_run import open_run
 
 router = APIRouter(tags=["plants"])
 
@@ -352,7 +352,7 @@ def get_plant_results(
     part: str | None = _PART,
 ) -> dict[str, Any]:
     """Results of a stored run grouped by plant id (a server-side groupby): generation, capacity factor, fuel, H2 share, emissions avoided, starts, cost."""
-    bundle = run_store.get_run(run)
+    bundle = open_run(run)
     if bundle is None:
         raise HTTPException(status_code=404, detail="Stored run not found.")
     try:

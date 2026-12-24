@@ -39,7 +39,7 @@ The first level is the part, the second the function, the third the sub-function
 backend/
   app/                       what no part owns; not in the menu
     session/                 the working model: session store, project.db store, series windows, sheet statistics, merge of a fragment
-    project_settings/        app state, config files, data folder, dates, limits
+    project_settings/        app state, config files, data folder, dates, limits, how the core reads the run settings
     journal/                 history of edits, diff and undo
     events/                  live messages to open screens, and who made a change
     server/                  health, start-up status, log, other backends on this machine
@@ -325,14 +325,9 @@ A part may import another one only by a row of this table; a row that nothing us
 
 | From | To | Reason |
 |---|---|---|
-| `app/composites` | `results/history` | its route opens a stored run to read the results of a plant. Item 11 |
 | `app/expansion` | `market/companies`, `policy/support`, `structure/stages` | the limits read the tables of the projects, the reach of a policy, and the settings and opening state of a market run. Item 11 |
 | `app/expansion_view` | `market/companies`, `policy/support`, `structure/stages` | the room of the projects at the start of a market run, from the same tables and settings. Item 11 |
 | `app/finance` | `market/companies` | a type of the project inputs. Item 11 |
-| `app/project_settings` | `run/scenarios` | dates and limits read the run settings. Item 11 |
-| `app/retirement_view` | `run/scenarios` | its route reads the retirement settings of the project, which are run settings. Item 11 |
-| `app/server` | `plugins`, `results/history`, `run/queue` | status: what is loaded, stored and running. Item 11 |
-| `app/session` | `run/scenarios` | the project store writes the sheet of the run settings. Item 11 |
 | `analysis/bidding` | `market/rules` | strategic bidding clears the market by its rule |
 | `analysis/company` | `policy/carbon` | `finance.py` alone, for `effective_marginal_cost`; goes when it imports it from `backend/run/engine/emission_charges` |
 | `analysis/company` | `results/analytics` | its routes read a stored run |

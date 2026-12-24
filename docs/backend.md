@@ -969,6 +969,7 @@ a custom constraint with an unknown metric, an unreadable `RAGNAROK_PLANTS` or `
 | `time_axis` | `fn(sheets, labels, index, mode)` | a transform changed the snapshots | `constraints` (output cap and floor, order 10), `fuel_costs` (price series, order 20) |
 | `stored_results` | `fn(ctx) -> {key: value}` | a run imported with its solved series is read | `fuel_costs` (note on contracts, order 10), `emissions` (`pollutants`, order 20) |
 | `study` | `fn(ctx) -> {key: value}` | after the core has read the network | `network_security` (`phaseShifters`), `fuel_costs` (`fuelCosts`), `market_studies`, `company`, `adequacy`, `reserves`, `emissions`, `demand_response` |
+| `health` | `fn() -> (name, block, is_problem)` | `GET /api/health`, no step of a run | `results/history` (`runs`, order 10), `run/queue` (`queue`, order 20), `plugins` (order 30) |
 
 The engine imports no part (`test_engine_imports_no_part.py`); the kinds from `workbook_upgrade` to `stored_results` are where it asks instead, and `app/hook_registry/engine_hooks.py` runs them.
 
