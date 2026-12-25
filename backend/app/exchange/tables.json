@@ -536,7 +536,7 @@
     "name": "equity_return",
     "unit": "0-1",
     "need": "yes",
-    "meaning": "Required return of equity"
+    "meaning": "Required return of equity. Any value above -1. A policy that has `equity_return` replaces it for the projects it reaches"
    },
    {
     "name": "tax_rate",

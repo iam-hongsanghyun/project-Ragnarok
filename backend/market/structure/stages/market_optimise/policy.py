@@ -25,7 +25,7 @@ LINE_COST = "the yearly cost of a line"
 #: instrument as :func:`lever` names it -> the cost it is a part of. What is not here has no effect on an optimised stage, or a partial one (:data:`WITHOUT`).
 ACTS: dict[str, str] = {
     "investment_subsidy": PROJECT_COST, "public_connection": PROJECT_COST, "interest_support": PROJECT_COST, "policy_loan": PROJECT_COST, "guarantee": PROJECT_COST,
-    "foreign_capital": PROJECT_COST, "base_rate": PROJECT_COST, "carbon_price": RUNNING_COST, "grid_grant": LINE_COST, "grid_loan": LINE_COST,
+    "foreign_capital": PROJECT_COST, "base_rate": PROJECT_COST, "equity_return": PROJECT_COST, "carbon_price": RUNNING_COST, "grid_grant": LINE_COST, "grid_loan": LINE_COST,
 }
 #: instrument -> why a cost-minimising planner does not see it, or which part of it.
 WITHOUT: dict[str, str] = {

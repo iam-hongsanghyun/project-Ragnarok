@@ -24,7 +24,6 @@ FLOOR = use("carbon.FLOOR")
 PRICE = use("carbon.PRICE")
 TO = use("carbon.TO")
 terms_of = use("contracts_market.read")
-EQUITY_RETURN = use("support.EQUITY_RETURN")
 acting = use("support.acting")
 blocks = use("support.blocks")
 closed_contracts = use("support.closed_contracts")
@@ -171,9 +170,6 @@ def _rows_of_policy(case: Case, policy: str) -> dict[str, Cells]:
     if not rows_of_set(case.tables, policy):
         raise ExchangeError(f"{POLICIES}: no row with policy {policy!r}. Leave the policy blank for the case without one")
     rows = switched_on(case.tables, policy)
-    for c in rows:
-        if c.row["instrument"] == EQUITY_RETURN:
-            raise c.stop("equity_return is no policy: policies are compared at the same required return of equity")
     reach = Reach(case.tables)
     rules, names = reach.rules(policy), list(dict.fromkeys(str(c.row["instrument"]) for c in rows))
     if not rules.active:
@@ -234,7 +230,10 @@ def value_of(rows: dict[str, Cells], instrument: str, terms: str) -> float | Non
         raise c.stop(f"unit of {instrument} is {c.row['unit']!r}; it can be {', '.join(known['units'])}")
     if known.get("rate"):
         same_terms(c, terms)
-    return c.number_in("value", *limits(instrument, unit))
+    value = c.number_in("value", *limits(instrument, unit))
+    if (above := known.get("above")) is not None and value <= above:
+        raise c.stop(f"value is {value:g}; it must be above {above:g}")
+    return value
 
 
 def same_terms(c: Cells, terms: str) -> None:
@@ -383,6 +382,14 @@ def one_basis(tables: Tables, names: Iterable[str]) -> tuple[str, float, int | N
     return next(iter(seen))
 
 
+def own_equity_return(finance: Cells) -> float:
+    """The required return of equity of the project itself (1/yr), which holds where no policy sets another. Above -1, where a worth can be worked out."""
+    value = finance.number_in("equity_return")
+    if value <= -1:
+        raise finance.stop(f"equity_return is {value:g}; it must be above -1")
+    return value
+
+
 def basis(c: Cells) -> tuple[str, float, int | None]:
     terms = c.text("terms", ("real", "nominal"))
     if terms == "real":
@@ -421,6 +428,8 @@ class Setup:
     certificate_free: float = 0.0  # the same for a MWh without a contract (currency/MWh)
     #: What the loan terms follow from; ``None`` = they are stated, or there is no loan.
     risk: Risk | None = None
+    #: The project's own required return of equity where the policy sets another; ``None`` = the policy sets none.
+    own_equity_return: float | None = None
 
 
 def _subsidy(rows: dict[str, Cells], gross: float) -> float:
@@ -686,13 +695,14 @@ def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None =
         f.text("return_basis", ("after_tax",), why)
         wear = f.whole("depreciation_years", 1, why)
         losses = f.text("tax_losses", ("carry", "refund", "none"), why)
+    own_return, policy_return = own_equity_return(f), value_of(rows, "equity_return", terms)
     carbon, co2 = (), 0.0
     if (by_year := carbon_rows(case)) is not None:
         carbon, co2, more = carbon_by_year(case, by_year, life)
         notes += more
     result = Terms(
         capex=capex, connection=connection, subsidy=subsidy, fixed_cost=p.number_in("fixed_cost"), variable_cost=variable_cost(case, rows),
-        energy=energy, life=life, building_years=building, equity_return=f.number_in("equity_return", 0), tax_rate=tax,
+        energy=energy, life=life, building_years=building, equity_return=own_return if policy_return is None else policy_return, tax_rate=tax,
         max_debt_share=share, debt_energy=debt_energy, dscr=dscr, contract_dscr=contract_dscr, loans=loans, covered=sale.covered, capacity_income=sale.capacity,
         depreciation_years=wear, tax_losses=losses, inflation=inflation, years_to_start=case.start - money_year if money_year is not None else 0,
         carbon=carbon, co2=co2,
@@ -719,4 +729,5 @@ def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None =
         fee=fee, foreign_share=foreign_share, public_connection=public, rec=rec_income(rows),
         rec_payer=rows["rec_payer"].text("value") if "rec_payer" in rows else OUTSIDE,
         payer_rate=f.number_in("payer_discount_rate", 0) if f.has("payer_discount_rate") else None, risk=risk, carbon_price=0.0 if carbon else value_of(rows, "carbon_price", "") or 0.0,
+        own_equity_return=None if policy_return is None else own_return,
     )

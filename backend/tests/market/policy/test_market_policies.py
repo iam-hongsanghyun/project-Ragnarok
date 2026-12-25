@@ -473,7 +473,7 @@ def test_a_set_is_made_changed_and_a_row_removed() -> None:
     ({"values": {"base_rate": 2}, "units": {"base_rate": "%"}}, "it can be 0-1"),
     ({"values": {"long_contract": "gone"}}, "is not in RAGNAROK_SimContracts; there are auction"),
     ({"values": {"policy_loan_lender": "Nobody"}}, "is not in RAGNAROK_SimActors; there are Sun, Wind, Bank, outside"),
-    ({"values": {"equity_return": 0.1}}, "no part reads"),
+    ({"values": {"grid_fee": 0.1}}, "no part reads"),
     ({"values": {"base_rate": 0.01}, "applies_to": "moon"}, "names nothing of the project"),
     ({"values": {"base_rate": 0.01}, "from_year": 2035, "to_year": 2030}, "is after to_year"),
     ({"values": {"base_rate": 0.01}, "from_year": 2030.5}, "is not a year"),
@@ -555,6 +555,15 @@ def test_a_region_or_name_that_does_not_fit_is_refused(given: dict[str, Any], sa
     tables = regions() | {SHEET: [price(10, "solar", "north")]}
     with pytest.raises(ExchangeError, match=said):
         edit.values(tables, {"policy": "p", "applies_to": "solar", "values": {"carbon_price": 5}} | given)
+
+
+def test_a_return_of_equity_is_stated_like_any_other_and_shown_beside_that_of_the_project() -> None:
+    tables = choose(world(), "values", policy="r", values={"equity_return": 1.5}, applies_to="pv", terms="real")
+    seen = view.policies(tables, "r", 2030)
+    row, one = seen["rows"][0], seen["projects"][0]["held"][0]
+    assert row["wrong"] is None and row["block"] == "equity_return" and (one["value"], one["without"]) == (1.5, 0.09) and not seen["projects"][0]["wrong"]
+    with pytest.raises(ExchangeError, match="must be above -1"):
+        edit.values(tables, {"policy": "r", "applies_to": "pv", "values": {"equity_return": -1}})
 
 
 def test_a_set_is_copied_renamed_and_deleted_whole() -> None:

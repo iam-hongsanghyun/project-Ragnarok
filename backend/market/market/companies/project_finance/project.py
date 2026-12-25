@@ -326,8 +326,9 @@ def describe(tables: Tables, project: str, year: int, policy: str = "", actor: s
     return {
         "project": case.name, "actor": case.actor, "policy": policy, "year": year, "start_year": case.start, "mw": case.size,
         "money": {"terms": terms, "inflation": inflation, "money_year": money_year, "prices": f"money of 1 January {case.start}" if terms == "nominal" else "real",
-                  "return_of_equity": "after tax" if f.setup.terms.tax_rate else "no tax", "equity_return": f.setup.terms.equity_return},
-        "numbers": _numbers(f), "items": {k: {"value": v, "unit": u} for k, (v, u) in f.setup.items.items()},
+                  "return_of_equity": "after tax" if f.setup.terms.tax_rate else "no tax", "equity_return": f.setup.terms.equity_return,
+                  **({} if f.setup.own_equity_return is None else {"equity_return_without_policy": f.setup.own_equity_return})},
+        "numbers": _numbers(f), "items": {k: {"value": v, "unit": u} for k, (v, u) in (f.setup.items if f.setup.own_equity_return is None else _items(f.setup)).items()},
         "contracts": list(f.setup.sale.names), "public_money": _public(f.setup, f.flow),
         "loan_terms": "from_risk" if follows_risk(finance_row(case)) else "stated",
         "from_risk": _loan_terms(f.loan, f), "from_risk_at_expected_price": _loan_terms(f.expected_loan, f),
@@ -359,9 +360,14 @@ def _no_loan(f: Finance) -> list[str]:
     return ["At the expected prices no DSCR meets the accepted chance of a shortfall, or CFADS is not above 0, so there is no loan at them."]
 
 
+def _items(s: Setup) -> dict[str, tuple[float, str]]:
+    """The items a policy can move, with the required return of equity in force."""
+    return s.items | {"equity_return": (s.terms.equity_return, "0-1")}
+
+
 def _step(base: Finance, moved: Finance) -> dict[str, Any]:
     """What changed from one finance to the other: the items first, then what follows from them."""
-    before, after = base.setup.items, moved.setup.items
+    before, after = _items(base.setup), _items(moved.setup)
     a, b = _numbers(base), _numbers(moved)
     same = 1e-9 if base.loan or moved.loan else 1e-12  # loan terms that follow from risk are found by steps, so their last digits are not a change
     return {
@@ -383,7 +389,8 @@ def compare(tables: Tables, projects: list[str], policies: list[str], year: int,
     No ``projects`` means all the actor may build, no ``policies`` all of ``RAGNAROK_SimPolicies``.
 
     ``alone`` is one instrument set as in the policy on the base case by itself, so its effect does not depend on an order. ``together`` is the
-    whole policy. ``interaction`` is what is left between the sum of the first and the second.
+    whole policy. ``interaction`` is what is left between the sum of the first and the second. Where a policy sets the required return of equity, that is an item
+    like the others (``equity_return``), so a difference that comes from it is seen as such.
     """
     check_inputs(tables)
     policies = policies or [p for p in dict.fromkeys(str(c.row["policy"]) for c in rows_of(tables, POLICIES)) if p != against]

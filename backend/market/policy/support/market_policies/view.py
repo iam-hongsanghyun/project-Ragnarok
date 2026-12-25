@@ -46,6 +46,7 @@ basis = from_table("project_finance.basis")
 finance_row = from_table("project_finance.finance_row")
 follows_risk = from_table("project_finance.follows_risk")
 lacking_parts = from_table("project_finance.lacking_parts")
+own_equity_return = from_table("project_finance.own_equity_return")
 row_for = from_table("project_finance.row_for")
 switched_on = from_table("project_finance.switched_on")
 value_of = from_table("project_finance.value_of")
@@ -131,8 +132,6 @@ def _wrong(c: Cells, reach: dict[str, dict[str, Any]], contracts: set[str], lend
     if why := _said(lambda: listed.is_on(c.row, c.number)):
         return why
     name = text(c.row["instrument"])
-    if name == listed.EQUITY_RETURN:
-        return "equity_return is no policy: policies are compared at the same required return of equity"
     known = listed.entries().get(name)
     if known is None:
         return None
@@ -171,7 +170,10 @@ def _said_of(fits: list[Fit]) -> dict[str, Any]:
 
 
 def _held(case: Case, rows: list[Cells], reach: Reach) -> dict[str, Any]:
-    """The row that holds of each instrument, its place and the wider rows it goes before, what a block still needs, and what stops the project."""
+    """The row that holds of each instrument, its place and the wider rows it goes before, what a block still needs, and what stops the project.
+
+    The required return of equity also has ``without``: the one of the project itself, which holds without the policy.
+    """
     found: dict[str, Cells] = {}
     said, wrong = [], []
     for name in dict.fromkeys(str(c.row["instrument"]) for c in rows):
@@ -190,6 +192,8 @@ def _held(case: Case, rows: list[Cells], reach: Reach) -> dict[str, Any]:
         from_risk = follows_risk(finance)
         loan_terms = "from_risk" if from_risk else "stated"
         for h in said:
+            if h["instrument"] == listed.EQUITY_RETURN:
+                h["without"] = own_equity_return(finance)
             h["unused"] = h["read"] and listed.use_of(h["instrument"], from_risk) == "unused"
         missing = lacking_parts(case, found)
         for h in said:

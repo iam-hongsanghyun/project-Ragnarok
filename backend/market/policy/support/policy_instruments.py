@@ -4,8 +4,8 @@ Every part takes its instruments, their units and limits from here, and asks her
 (those of a block only work together), ``kind`` (number, whole, contract, offer, actor), ``units``, ``need`` (``yes``: the block needs it; ``stated``: where
 the loan terms of the project are stated; ``no``), ``from_risk`` (what it is where the loan terms follow from risk: ``unused`` or ``optional``), ``least``,
 ``rate`` (a rate, real or nominal), ``plants`` (the component sheets whose standing plants it acts on), ``plant_year`` (``decided``: for a
-plant whose year of decision is known that one counts, not the year of operation), ``bid`` (the units in which a company can bid for it), ``lines`` (it is for lines of the grid only), ``formulas`` (names in ``project_finance/formulas.py``), ``about`` and
-``unstated`` (what holds without a row). ``meaning`` is the same in the words of ``docs/market-exchange.md``. A share (unit ``0-1``) is 1 at most.
+plant whose year of decision is known that one counts, not the year of operation), ``above`` (a number has to be more than this), ``most`` (the most a number may be; ``null``: no such limit), ``bid`` (the units in which a company can bid for it), ``lines`` (it is for lines of the grid only), ``formulas`` (names in ``project_finance/formulas.py``), ``about`` and
+``unstated`` (what holds without a row). ``meaning`` is the same in the words of ``docs/market-exchange.md``. A share (unit ``0-1``) is 1 at most, unless ``most`` says otherwise.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ NO = use("exchange.NO")
 YES = use("exchange.YES")
 
 SHEET = "RAGNAROK_SimPolicies"
-#: No instrument: policies are compared at the same required return of equity.
+#: Sets the required return of equity of the projects it reaches, in place of that of their finance row. What is compared then differs by it too, which the results show.
 EQUITY_RETURN = "equity_return"
 #: Other spellings of unit words that a sheet may hold. The escapes are the Korean words for currency, won, year, actor, contract and offer, which earlier sheets have.
 _WORDS = {"\ud1b5\ud654": "currency", "\uc6d0": "currency", "\ub144": "year", "yr": "year", "\uc8fc\uccb4": "actor", "\uacc4\uc57d": "contract", "\uc81c\uc548": "offer", "tco2": "t"}
@@ -118,7 +118,8 @@ def closed_contracts(tables: Tables, policy: object = None) -> set[str]:
 
 def limits(name: str, unit: str) -> tuple[float | None, float | None]:
     """The least and the most a number may be in a unit; ``None``: no such limit."""
-    return entry(name).get("least"), 1 if unit == "0-1" else None
+    e = entry(name)
+    return e.get("least"), e.get("most", 1 if unit == "0-1" else None)
 
 
 def cell(name: str, value: Any, unit: str) -> Any:
@@ -141,4 +142,6 @@ def cell(name: str, value: Any, unit: str) -> Any:
     least, most = limits(name, unit_of(unit))
     if (least is not None and out < least) or (most is not None and out > most):
         raise ValueError(f"{name}: {out:g} must be " + " and ".join(t for t in (f"{least:g} or more" if least is not None else "", f"{most:g} or less" if most is not None else "") if t))
+    if (above := e.get("above")) is not None and out <= above:
+        raise ValueError(f"{name}: {out:g} must be above {above:g}")
     return int(out) if out.is_integer() else out

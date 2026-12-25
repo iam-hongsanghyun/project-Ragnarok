@@ -320,6 +320,20 @@
      "limits": []
     },
     {
+     "block": "equity_return",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": false,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": false,
+     "bid_unit": "currency/MWh",
+     "limits": []
+    },
+    {
      "block": "long_contract",
      "on": false,
      "applies": "mandatory",
@@ -419,6 +433,11 @@
     "meaning": "Terms of the loan"
    },
    {
+    "group": "equity",
+    "title": "Return of equity",
+    "meaning": "Return of equity"
+   },
+   {
     "group": "income",
     "title": "Certainty and level of income",
     "meaning": "Certainty and level of income"
@@ -476,6 +495,12 @@
     "group": "loan",
     "title": "Base rate",
     "about": "The base rate of the loan is this one, in place of that of the finance row."
+   },
+   {
+    "block": "equity_return",
+    "group": "equity",
+    "title": "Required return of equity",
+    "about": "The return the owners ask for is this one, in place of that of the finance row. Nobody pays for it: the needed price and the cost of capital differ because another return is stated."
    },
    {
     "block": "long_contract",
@@ -802,6 +827,24 @@
     "formulas": [
      "market_loan_rate"
     ],
+    "rate": true
+   },
+   {
+    "name": "equity_return",
+    "block": "equity_return",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "Required return of equity (1/yr), after corporate tax where the project pays tax.",
+    "meaning": "Replaces the required return of equity by this value. Any value above -1 (-100 % a year); it may be above 1. Results show it beside the return without the policy",
+    "formulas": [
+     "needed_price",
+     "wacc_first_year"
+    ],
+    "above": -1,
+    "most": null,
     "rate": true
    },
    {
@@ -1174,12 +1217,14 @@
    "guarantee_risk",
    "market_loan_rate",
    "mixed_cv",
+   "needed_price",
    "policy_loan_cost",
    "ppa_price",
    "public_connection",
    "rec_income",
    "spread",
-   "stated_spread"
+   "stated_spread",
+   "wacc_first_year"
   ],
   "targets": [
    {
@@ -1343,6 +1388,13 @@
       "optional": [],
       "unused": []
      },
+     "equity_return": {
+      "needed": [
+       "equity_return"
+      ],
+      "optional": [],
+      "unused": []
+     },
      "long_contract": {
       "needed": [
        "long_contract"
@@ -1466,6 +1518,13 @@
      "base_rate": {
       "needed": [
        "base_rate"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "equity_return": {
+      "needed": [
+       "equity_return"
       ],
       "optional": [],
       "unused": []

@@ -207,6 +207,69 @@ def test_no_policy_is_the_base_case_and_two_policies_leave_an_interaction() -> N
     assert whole == pytest.approx(sum(parts) + both["interaction"]["needed_price"]) and both["interaction"]["needed_price"] > 0
 
 
+# ── a policy that states the required return of equity ──────────────────────────
+CARBON = [rule("r", "carbon_price", 20, "currency/t", to_year=2035), rule("r", "carbon_price", 60, "currency/t", from_year=2036), rule("r", "carbon_receiver", "outside", "actor")]
+RISKY = {"loan_terms": "from_risk", "volatility": "stated", "cv_uncontracted": 0.3, "cv_contracted": 0.1, "default_calibration": 0.5, "loss_given_default": 0.4,
+         "lender_margin": 0.01, "dscr_rule": "stated"}
+
+
+def returns(value: float, carbon: bool, **finance: Any) -> tuple[Tables, Tables]:
+    """The same project twice: ``value`` stated by the policy ``r``, and as its own return of equity."""
+    more = CARBON if carbon else [rule("r", "investment_subsidy", 0.1, "0-1")]
+    out = []
+    for own, rows in ((0.09, [rule("r", "equity_return", value, "0-1")]), (value, [])):
+        tables = world(**finance, equity_return=own)
+        tables["RAGNAROK_SimProjects"][0].update(building_years=2, co2=0.4)
+        out.append(tables | {"RAGNAROK_SimPolicies": [*rows, *more]})
+    return out[0], out[1]
+
+
+@pytest.mark.parametrize(("value", "carbon", "finance"), [(0.05, False, {}), (0.12, True, {}), (0.06, False, RISKY), (1.2, False, {"max_debt_share": 0}), (-0.02, False, {})])
+def test_a_policy_with_a_return_of_equity_is_the_project_with_that_return(value: float, carbon: bool, finance: dict[str, Any]) -> None:
+    from backend.market.policy.support.policy_choice.options import describe as choices
+
+    stated, own = returns(value, carbon, **finance)
+    a, b = describe(stated, "pv", 2030, "r"), describe(own, "pv", 2030, "r")
+    assert a["numbers"].keys() == b["numbers"].keys()
+    for k, x in b["numbers"].items():
+        np.testing.assert_allclose(a["numbers"][k], x, rtol=1e-12, atol=0, err_msg=k) if isinstance(x, float) else None
+        assert isinstance(x, float) or a["numbers"][k] == x
+    np.testing.assert_allclose([r["equity"] for r in a["cash_flow"]], [r["equity"] for r in b["cash_flow"]], rtol=1e-12, atol=1e-6)
+    assert a["numbers"]["needed_price"] != describe(world(), "pv", 2030)["numbers"]["needed_price"]
+    assert a["money"]["equity_return"] == value and a["money"]["equity_return_without_policy"] == 0.09 and "equity_return_without_policy" not in b["money"]
+    x, y = choices(stated, "pv", 2030, "r")["options"][0], choices(own, "pv", 2030, "r")["options"][0]
+    for k in ("needed_price", "expected_price", "equity_profit", "equity_profit_at_decision", "invested", "equity_invested"):
+        np.testing.assert_allclose(x[k], y[k], rtol=1e-12, atol=0, err_msg=k)
+
+
+def test_the_needed_price_at_a_stated_return_is_the_annuity_at_it() -> None:
+    """Without loan and tax: p* = (I a(r_e, L) + F) / E."""
+    tables = world(max_debt_share=0, tax_rate=0) | {"RAGNAROK_SimPolicies": [rule("r", "equity_return", 0.05, "0-1")]}
+    np.testing.assert_allclose(describe(tables, "pv", 2030, "r")["numbers"]["needed_price"], (1_000_000 * annuity(0.05, 20) + 10_000) / (0.2 * 8760), rtol=1e-10, atol=0)
+
+
+def test_a_return_of_equity_holds_only_for_whom_and_when_the_row_says() -> None:
+    tables = world()
+    tables["RAGNAROK_SimProjects"].append(tables["RAGNAROK_SimProjects"][0] | {"project": "pv2"})
+    tables["RAGNAROK_SimPolicies"] = [rule("r", "equity_return", 0.05, "0-1", "pv", to_year=2030)]
+    none = describe(tables, "pv2", 2030)
+    assert {k: v for k, v in describe(tables, "pv2", 2030, "r").items() if k != "policy"} == {k: v for k, v in none.items() if k != "policy"}
+    assert none["money"]["equity_return"] == 0.09 and "equity_return" not in none["items"]
+    assert [describe(tables, "pv", y, "r")["money"]["equity_return"] for y in (2030, 2031)] == [0.05, 0.09]
+
+
+def test_the_comparison_says_which_return_of_equity_a_policy_states() -> None:
+    tables = world() | {"RAGNAROK_SimPolicies": [rule("r", "equity_return", 0.05, "0-1"), rule("r", "base_rate", 0.02, "0-1"), rule("s", "equity_return", 0.07, "0-1")]}
+    got = compare(tables, ["pv"], ["r"], 2030)["projects"][0]
+    policy, wanted = got["policies"][0], {"item": "equity_return", "from": 0.09, "to": 0.05, "change": pytest.approx(-0.04), "unit": "0-1"}
+    assert got["equity_return"] == 0.09 and wanted in policy["together"]["items"]
+    alone = {x["instrument"]: x for x in policy["alone"]}
+    assert alone["equity_return"]["items"] == [wanted] and "equity_return" not in {x["item"] for x in alone["base_rate"]["items"]}
+    assert alone["equity_return"]["results"]["needed_price"]["change"] < 0 and alone["equity_return"]["results"]["wacc_after_tax"]["change"] < 0
+    against = compare(tables, ["pv"], ["r"], 2030, against="s")["projects"][0]
+    assert against["equity_return"] == 0.07 and (0.07, 0.05) in {(x["from"], x["to"]) for x in against["policies"][0]["together"]["items"]}
+
+
 def test_the_guarantee_costs_its_mean_loss_and_more_with_a_price_of_risk() -> None:
     got = describe(with_policies(), "pv", 2030, "guarantee")
     left = [got["numbers"]["debt_per_mw"], *(r["loan_left"] for r in got["cash_flow"][:-1])]
@@ -275,7 +338,7 @@ def test_what_is_missing_or_mixed_is_named(table: str, change: dict[str, Any], s
     ([rule("p", "policy_loan_share", 0.5, "0-1")], "no row for policy_loan_rate, policy_loan_tenor"),
     ([rule("p", "interest_support", 1, "%")], "unit of interest_support is '%'"),
     ([rule("p", "interest_support", 0.01, "0-1", terms="nominal")], "terms is nominal"),
-    ([rule("p", "equity_return", 0.05, "0-1")], "same required return"),
+    ([rule("p", "equity_return", -1, "0-1")], "must be above -1"),
     ([rule("p", "carbon_price", 30, "currency/t")], "SimProjects, row 1: co2 is blank"),
     ([rule("other", "base_rate", 0.01, "0-1")], "no row with policy 'p'"),
 ])

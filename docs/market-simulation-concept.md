@@ -297,7 +297,7 @@ The unit of a project is the candidate project. Where there is no data, projects
 > Debt D = min(maximum debt ratio × net investment cost, present value of CFADS(P90) ÷ DSCR until the loan matures)
 > Needed price = the unit price at which the NPV of the equity cash flow, discounted at r_e, is 0
 
-The WACC is a calculated result, not an input. r_e is an assumption, and the **same value is used across policies**. It may differ by type of company.
+The WACC is a calculated result, not an input. r_e is an assumption of the user. It may differ by type of company, and a policy may state another one; results then show both values.
 
 | Policy instrument | Item it changes |
 |---|---|

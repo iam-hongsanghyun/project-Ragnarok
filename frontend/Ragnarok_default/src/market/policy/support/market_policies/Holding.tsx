@@ -13,7 +13,7 @@ const chosen = (said: Policies, h: Held) => {
 };
 const Row = ({ held: h, said }: { held: Held; said: Policies }) => (
   <>
-    <td>{words(h.instrument)}</td><td>{text(h.value)} {h.unit && h.unit !== '-' ? h.unit : ''}</td>
+    <td>{words(h.instrument)}</td><td>{text(h.value)} {h.unit && h.unit !== '-' ? h.unit : ''}{h.without !== undefined && ` (without the policy ${text(h.without)})`}</td>
     <td>{why(h)}{!h.read && '. No part reads it'}{h.unused && '. Not used: the loan terms follow from risk'}{chosen(said, h) && '. Only if its company chooses it and gets it'}</td>
   </>
 );

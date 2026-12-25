@@ -1708,7 +1708,7 @@ $$ -\Big(1 - \frac{D}{I}\Big)\frac{I}{B}\sum_\tau (1+r_e)^{-\tau} + \sum_{t=1}^{
 
 ASCII: `-(1 - D/I) * I * mean((1+r_e)^-tau) + sum((CFADS - S)/(1+r_e)^t) = 0`
 
-$D$: money lent (currency/MW), $r_e$: required return of equity after tax (1/yr), an input that no policy may change.
+$D$: money lent (currency/MW), $r_e$: required return of equity after tax (1/yr), an input. It is that of the finance row, or the one the policy of the run states for the project (`equity_return`); $r_e$ is the value in force wherever it appears in this chapter. Where a policy sets it, a part of the difference in $p^*$ and $w$ comes from that stated return; the comparison lists it with both values.
 
 **WACC is a result.** It is the discount rate $w$ at which the cash flow without loans, at $p^*$, is worth 0:
 
@@ -1875,7 +1875,7 @@ ASCII: `commitment: sum q*(all payments) <= limit of the year; spending: sum q*p
 
 $L_p(y)$: limit stated for year $y$, $B_p(y)$: payments promised in earlier years (`state_award_costs`). With carry-over a year has $L_p(y) + \ell_p(y-1)$, where $\ell_p$ is what was left; for spending the sum of payments up to each year is
 held against the sum of the limits up to it. A year without a limit passes $\ell_p$ on. The costs are those expected at the decision: the subsidy and public connection cost at start-up, the support $s \cdot$ balance of each year, the
-policy loan as the money lent (repayments are not netted), the guarantee as the mean loss, a CfD, a capacity contract and certificates as what their payer pays, income of the payer not netted. `base_rate`, `foreign_capital` and `carbon_price` have no cost here.
+policy loan as the money lent (repayments are not netted), the guarantee as the mean loss, a CfD, a capacity contract and certificates as what their payer pays, income of the payer not netted. `base_rate`, `equity_return`, `foreign_capital` and `carbon_price` have no cost here.
 
 **Sharing out.** `bids` and `priority`: down the list, lowest number first, ties by the order of the decisions; what fits whole is taken, what does not is refused, and the next is tried. `pro_rata`, with $q_i$ asked and $u_{ik}$ the use of limit $k$ per MW:
 
@@ -2235,7 +2235,7 @@ what was sold as what was made: no `constrained_on` or `constrained_off`. `payme
 | Instrument | LT | MT, ST |
 |---|---|---|
 | `carbon_price` | running cost | running cost |
-| `investment_subsidy`, `public_connection`, `interest_support`, `policy_loan_*`, `guarantee*`, `foreign_*`, `hedging_cost`, `base_rate` | yearly cost of the project (not with `project_cost = no_policy`) | - |
+| `investment_subsidy`, `public_connection`, `interest_support`, `policy_loan_*`, `guarantee*`, `foreign_*`, `hedging_cost`, `base_rate`, `equity_return` | yearly cost of the project (not with `project_cost = no_policy`) | - |
 | `long_contract` | only through the loan terms that come with it | - |
 | `rec_price`, `rec_weight` | - | - |
 

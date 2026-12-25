@@ -14,7 +14,7 @@ const ITEM: Record<string, string> = {
   net_investment: 'Net investment', variable_cost: 'Variable cost', base_rate: 'Base rate', spread: 'Spread', interest_support: 'Interest support',
   loan_rate: 'Loan rate', policy_loan_share: 'Policy loan share', tenor: 'Tenor', dscr: 'DSCR', contracted_share: 'Contracted share', capacity_income: 'Capacity income',
   cv: 'Volatility of CFADS', shortfall_chance: 'Chance of a shortfall', default_rate: 'Default rate', guarantee_fee: 'Guarantee fee', foreign_share: 'Foreign share',
-  rec_income: 'REC income',
+  rec_income: 'REC income', equity_return: 'Required return of equity',
 };
 const PAID: Record<string, string> = { cfd: 'CfD', rec_payment: 'REC payment', avoided_rec_payment: 'REC payment avoided' };
 const LIMIT = { share: 'debt share', dscr: 'DSCR', none: 'no loan' };
@@ -32,7 +32,7 @@ export function ProjectFinanceCard() {
     <section className="constraints-workspace-section">
       <header className="constraints-workspace-section-header">
         <h3>Project finance and policies</h3>
-        <p>The price each candidate project needs, its cost of capital, and what each policy changes. The return of equity is the same under every policy.</p>
+        <p>The price each candidate project needs, its cost of capital, and what each policy changes. A policy that sets another required return of equity says so in its path.</p>
       </header>
       <ComparePolicies year={Number(cfg.year)} actor={cfg.actor.trim()} against={(cfg.against ?? '').trim()} label="Compare policies">
         <label className="sg-setting-label">
@@ -120,6 +120,7 @@ export function ProjectResultView({ result, terms, against, registry }: {
   const shown = result.policies.find((p) => p.policy === chosen) ?? result.policies[0];
   const base = against || 'No policy';
   const used = new Set([...(result.formulas ?? []), ...(shown?.formulas ?? [])]);
+  const ownReturn = shown?.together.items.find((x) => x.item === 'equity_return');
   const formulas = registry?.formulas.filter((f) => used.has(f.id)) ?? [];
   const rows = [{ policy: base, numbers: result.base, money: null as PolicyResult['public_money'] | null },
     ...result.policies.map((p) => ({ policy: p.policy, numbers: p.numbers, money: p.public_money }))];
@@ -163,7 +164,7 @@ export function ProjectResultView({ result, terms, against, registry }: {
       {shown?.carbon && <CarbonYears name={shown.policy} years={shown.carbon} formulas={formulas} registry={registry} />}
       {registry && formulas.length > 0 && <FormulaTable formulas={formulas} registry={registry} />}
       <p className="econ-footnote">
-        Prices per MWh, {terms}. Return of equity {pct(result.equity_return)}. The expected price counts contracts; the needed price counts their effect on the loan only.
+        Prices per MWh, {terms}. Required return of equity {pct(result.equity_return)}{ownReturn && `, ${pct(ownReturn.to)} set by ${shown.policy}, so a part of the difference comes from that`}. The expected price counts contracts; the needed price counts their effect on the loan only.
       </p>
     </div>
   );
