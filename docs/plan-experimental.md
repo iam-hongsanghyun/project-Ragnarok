@@ -1,6 +1,6 @@
 # Plan: experimental functions are marked and can be hidden
 
-Status: **an idea of the user, noted 2026-12-26; not decided, not started.** Nothing here is built.
+Status: **way B decided by the user on 2026-12-26 (in place, marked, with a switch in Settings); not started.** Nothing here is built.
 
 ## Why
 
@@ -10,7 +10,7 @@ are confirmed and which are not, and be able to work without the unconfirmed one
 
 A function leaves "experimental" only when a person has checked it or a project has confirmed it.
 
-## Two ways (the user named both; neither is chosen)
+## Two ways (the user named both; **B is chosen**)
 
 ### A. A menu of its own
 
@@ -31,11 +31,11 @@ red or grey, and a label). A setting turns experimental functions on or off ever
 - No moves: confirming a function only removes its mark.
 - Cost: unconfirmed functions sit next to confirmed ones, told apart only by the mark.
 
-Central's view: B, because of the folder moves in A. The decision is the user's.
+Decided: B. A is kept here only as the way not taken.
 
 ## To settle before building
 
-1. A or B.
+1. ~~A or B.~~ Decided: B.
 2. Where "experimental" is stated for a function: one field in its registration (the module map /
    the registry table), read by the menu, the screen and MCP alike. Not a second list.
 3. What "off" means: hidden on the screen only, or also absent from MCP and the routes. A saved
