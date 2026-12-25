@@ -361,6 +361,10 @@
   "POST /api/function-log/remove",
   "POST /api/function-log/typed/remove",
   "POST /api/function-log/back",
+  "GET /api/function-log/tree",
+  "GET /api/function-log/tree/point",
+  "POST /api/function-log/tree/go",
+  "POST /api/function-log/tree/name",
   "MOUNT /"
  ],
  "mcpTools": [
@@ -725,6 +729,10 @@
   "get_function_log",
   "remove_log_entry",
   "go_back_in_log",
-  "take_back_typed_value"
+  "take_back_typed_value",
+  "get_log_tree",
+  "get_log_point",
+  "go_to_log_point",
+  "name_log_branch"
  ]
 }

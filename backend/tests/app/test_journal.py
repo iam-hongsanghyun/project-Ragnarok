@@ -6,10 +6,10 @@ originals restored per-test isn't needed: wrapping is the production shape.
 """
 from __future__ import annotations
 
-
 import pytest
 
 from backend.app.journal import journal
+from backend.app.log import store
 from backend.app.session import model_store
 from backend.app.session import session_store as ss
 
@@ -20,6 +20,7 @@ SID = "jtest"
 def _isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(ss, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setenv("RAGNAROK_JOURNAL_DIR", str(tmp_path / "journal"))
+    assert store  # loaded: it hands itself to the journal
     journal.wrap_model_store()
     yield
 
