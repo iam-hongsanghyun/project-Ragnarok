@@ -23,7 +23,7 @@ behave at run time is in [backend.md](./backend.md) §11–12.
 | **Every app setting** (`_app_state`, §5): Settings, each module's options, installed frontend plugins and plugin settings, the live run controls, view state | Which plugin code this browser may run (`ragnarok:fe-plugins:trusted`): a consent, which a project must not give itself |
 | | Training and tour progress (`ragnarok:training:*`, `ragnarok:tour:*`): per learner, or opening a tutorial's project would roll it back |
 | | Solved results: the run `.db` (§6) |
-| | The edit history: `backend/data/journal/<session>/journal.jsonl` |
+| The states each part of the model was in, with their branches (`RAGNAROK_LogTree`) | The list of edits with who made them: `backend/data/journal/<session>/journal.jsonl` |
 
 ## 2. Layout (format version 2)
 
@@ -75,6 +75,7 @@ is a PyPSA attribute in PyPSA's units (MW, MWh, currency/MWh, t/MWh).
 | `<list>-<attr>` (`generators-p_max_pu`, `loads-p_set`, …) | series | One row per snapshot: `{"snapshot": …, "<component name>": value, …}` |
 | `<list>-<attr>-pw` | static | Piecewise curve breakpoints ([backend.md](./backend.md) §5.7) |
 | `RAGNAROK_FuelPrices`, `RAGNAROK_CarrierOutputCap`, `RAGNAROK_FlexDemandMin`, `RAGNAROK_FlexDemandMax`, `RAGNAROK_ForecastLoad`, `RAGNAROK_ForecastAvailability`, `RAGNAROK_InflowSeries`, `RAGNAROK_LogSeries` | series | One row per snapshot |
+| `RAGNAROK_LogTree`, `RAGNAROK_LogBranches`, `RAGNAROK_LogChanges` | series | Stored as a series so that the screen does not hold them; their rows are no snapshots |
 | any other `RAGNAROK_*` | static | Module or app configuration (below) |
 
 A column that only some rows carry is still a column. A missing attribute takes
@@ -113,6 +114,9 @@ PyPSA's default.
 | `RAGNAROK_LogCells` | The cells of each entry: `entry`, `name` (of the row, `#3` = third row where names repeat, and always in `snapshots`), `amount`, `dropped` (`typed`: changed afterwards outside the log; `gone`: no such row) |
 | `RAGNAROK_LogOriginals` | `sheet`, `column`, `name`, `original`: the first original, which stays (blank = the cell was absent). With `at` (row of the series, from 0; 0 for a static cell) and `after` (number of the last entry then): a value typed over it. `of`: number of snapshots then, for a cell of `snapshots` |
 | `RAGNAROK_LogSeries` | The first original series: `snapshot` and one column `<sheet>:<asset>` each; `<after>:<sheet>:<asset>` is a series typed over whole after that entry, `given <entry>:<sheet>:<asset>` a series that came with an entry |
+| `RAGNAROK_LogTree` | The points of the log, one row each, never changed: `point` (number), `part`, `parent` (0 = the start), `branch`, `kind` (`applied`, `typed`, `taken out`, `undone`, `follows`, `rebuilt`), `text`, `time`, `actor`, `source`, `op` (first point of the same operation), `last` (number of the last entry then) |
+| `RAGNAROK_LogBranches` | `branch`, `part`, `name`, `start` (the point it leaves from), `tip` (its last point), `here` (the present point of the part, on the branch it is on) |
+| `RAGNAROK_LogChanges` | What each point did: `point`, `piece` (from 0), `data`: JSON, gzip, base64, in pieces that fit a cell of a workbook |
 | `RAGNAROK_LogRows` | The snapshots an entry took away (a trend forecast keeps one year): `entry`, `sheet`, `at` (place, from 0), `of` (number of rows before), `row`, `original`, `typed`, `given`, `cells` (JSON). They come back when the entry is taken out |
 | `RAGNAROK_TimeUnits` | Time units of time-based columns |
 | `RAGNAROK_MarketRules`, `RAGNAROK_MarketParameters` | Not read. The market of the engine mago, gone since 2026-12-23; kept in an old project as sheets Ragnarok does not know |

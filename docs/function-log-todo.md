@@ -16,7 +16,7 @@ So nobody has to edit `backend/app/log/`. The column "Uses" names what is descri
 - The column of a series sheet is `""`; the names are its assets. `apply` refuses an asset that has no column yet: first `book.open_series(sheet, assets)`.
 - An effect gets the parameters with `name` and `stamps` (snapshot labels) added for a series. An entry replaces only entries of the same `kind`, sheet and column.
 - Several entries of one operation belong together when the later ones have the parameter `with` = number of the first: they are taken out together.
-- The answer of a route keeps its keys. A route that returns a whole workbook for the caller to save must return it with the five `RAGNAROK_Log...` sheets, or saving it deletes the log.
+- The answer of a route keeps its keys. A route that returns a whole workbook for the caller to save must return it with all of its `RAGNAROK_Log...` sheets, or saving it deletes the log.
 - Each function keeps to its own files, except `<part>/log/hooks.py`: import the `on_log.py` from the function's own `hooks.py` where it has one.
 
 ## The functions
