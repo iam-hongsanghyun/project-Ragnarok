@@ -426,8 +426,8 @@ _FIELDS: dict[str, dict[str, tuple]] = {
     "contingencyConfig": {"enabled": (_B, None, "Run the N-1 study.")},
     "mgaConfig": {
         "enabled": (_B, None, "Run MGA after the optimum."),
-        "slack": (_N, "fraction of optimal cost", "Alternatives stay within 1 + slack of the optimal cost."),
-        "carriers": ("string[]", None, "Extendable-generator carriers to explore; empty = all. options.limits.limitMgaCarriers limits how many are explored."),
+        "slack": (_N, "fraction of optimal cost", "Alternatives stay within 1 + slack of the optimal cost. 0 is 0; a run without a slack is refused."),
+        "carriers": ("string[]", None, "Extendable-generator carriers to explore; empty = all. One that cannot expand is named in the notes; none that can: refused. options.limits.limitMgaCarriers limits how many are explored."),
     },
     "merchantConfig": {
         "enabled": (_B, None, "Run the merchant analysis."),

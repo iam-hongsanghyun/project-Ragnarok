@@ -60,6 +60,10 @@ def is_scenario_invariant(attribute: str) -> bool:
     return RE_INVARIANT_ATTRS.fullmatch(attribute) is not None
 
 
+def _refused(where: str, why: str) -> HTTPException:
+    return HTTPException(status_code=400, detail=f"Stochastic {where}: {why}.")
+
+
 def parse_stochastic_config(raw: dict[str, Any] | None) -> StochasticConfig:
     """Build a :class:`StochasticConfig` from the JSON payload posted by the GUI.
 
@@ -69,7 +73,9 @@ def parse_stochastic_config(raw: dict[str, Any] | None) -> StochasticConfig:
     Raises:
         HTTPException: 400 when an override targets a scenario-invariant
             attribute (see :func:`is_scenario_invariant`), or when the scenario
-            weights do not sum to 1 (PyPSA's requirement; nothing is rescaled).
+            weights do not sum to 1 (PyPSA's requirement; nothing is rescaled); also for a
+            scenario without a name or a weight above 0, and for an override without a value
+            or with a scope or an operation that does not exist. Nothing stated is left out.
     """
     raw = raw or {}
     if not bool(raw.get("enabled")):
@@ -78,18 +84,17 @@ def parse_stochastic_config(raw: dict[str, Any] | None) -> StochasticConfig:
     scenarios: list[StochasticScenario] = []
     for item in raw.get("scenarios") or []:
         name = str(item.get("name") or "").strip()
-        if not name:
-            continue
-        weight = float(number(item.get("weight"), 0.0))
-        if weight <= 0:
-            continue
+        weight = number(item.get("weight"), 0.0)
+        if not name or weight <= 0:
+            raise _refused(f"scenario '{name}'" if name else "a scenario without a name", "every scenario needs a name and a weight above 0")
         raw_overrides = item.get("overrides") or []
         overrides: list[ScenarioOverride] = []
         for raw_override in raw_overrides:
             sheet = str(raw_override.get("sheet") or "").strip()
             attribute = str(raw_override.get("attribute") or "").strip()
+            where = f"scenario '{name}', override of '{sheet or '?'}.{attribute or '?'}'"
             if not sheet or not attribute:
-                continue
+                raise _refused(where, "an override needs a sheet and an attribute")
             if is_scenario_invariant(attribute):
                 raise HTTPException(
                     status_code=400,
@@ -102,12 +107,14 @@ def parse_stochastic_config(raw: dict[str, Any] | None) -> StochasticConfig:
                 )
             scope_type = str(raw_override.get("scopeType") or "all").strip().lower()
             if scope_type not in ("all", "name", "carrier"):
-                scope_type = "all"
+                raise _refused(where, f"scopeType is all, name or carrier, not {scope_type!r}")
             scope_value = str(raw_override.get("scopeValue") or "").strip()
             operation = str(raw_override.get("operation") or "multiply").strip().lower()
             if operation not in ("multiply", "set"):
-                operation = "multiply"
-            value = float(number(raw_override.get("value"), 1.0))
+                raise _refused(where, f"operation is multiply or set, not {operation!r}")
+            value = number(raw_override.get("value"), None)
+            if value is None:
+                raise _refused(where, f"it needs a number as value, not {raw_override.get('value')!r}")
             overrides.append(ScenarioOverride(
                 sheet=sheet,
                 attribute=attribute,

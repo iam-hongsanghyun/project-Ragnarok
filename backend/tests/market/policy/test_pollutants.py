@@ -231,7 +231,7 @@ def test_two_costs_for_one_equipment_contradict() -> None:
 def test_a_limit_is_refused_where_it_could_not_be_kept() -> None:
     model = two({"limit": 100.0})
     with pytest.raises(HTTPException, match="cannot be kept in near-optimal"):
-        run(model, mgaConfig={"enabled": True})
+        run(model, mgaConfig={"enabled": True, "slack": 0.05})
     model["generators-efficiency"] = [{"snapshot": "2030-01-01T00:00:00", "coal": 0.4}, {"snapshot": "2030-01-01T01:00:00", "coal": 0.3}]
     model["snapshots"] = [{"snapshot": r["snapshot"]} for r in model["generators-efficiency"]]
     with pytest.raises(HTTPException, match="efficiency that changes over time"):

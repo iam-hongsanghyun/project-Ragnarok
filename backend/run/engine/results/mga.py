@@ -20,12 +20,14 @@ from typing import Any
 
 import pandas as pd
 import pypsa
+from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
 growth = use("expansion_app.growth")
 
 emission_charges = use("emission_charges.package")
+mga_slack = use("engine.mga_slack")
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -101,14 +103,15 @@ _MGA_COMPONENTS: dict[str, tuple[str, str]] = {
 
 
 def _mga_dimensions(
-    network: pypsa.Network, spec: dict[str, Any] | None, default_carriers: list[str]
+    network: pypsa.Network, spec: dict[str, Any] | None, default_carriers: list[str], notes: list[str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Low-dimensional space for MGA-in-direction, in PyPSA's ``weights`` structure.
 
     ``spec`` maps a dimension name to ``{component, attribute?, carriers?}``; with no
     spec there is one ``Generator``/``p_nom`` dimension per extendable carrier.
     Each dimension is the sum of that attribute over the component rows whose
-    carrier is listed (all rows when ``carriers`` is omitted).
+    carrier is listed (all rows when ``carriers`` is omitted); a listed carrier without a row that can expand
+    is named in ``notes``.
 
     Raises:
         ValueError: on an unknown component or an empty dimension.
@@ -131,20 +134,67 @@ def _mga_dimensions(
             mask = mask & frame[f"{attr}_extendable"].astype(bool)
         if not bool(mask.any()):
             raise ValueError(f"MGA dimension {name!r}: no extendable {frame_name} match")
+        fixed = [str(c) for c in carriers or [] if not bool((mask & (frame["carrier"].astype(str) == str(c))).any())]
+        if fixed and notes is not None:
+            notes.append(f"Near-optimal alternatives (MGA), dimension {name!r}: {', '.join(fixed)} left out, no {frame_name} of it can expand.")
         dims[str(name)] = {comp: {attr: mask.astype(float)}}
     return dims
+
+
+def select_carriers(network: pypsa.Network, requested: list[str] | None) -> tuple[list[str], list[str]]:
+    """The carriers to explore: the requested ones that can expand, or every one that can when none is requested.
+
+    Returns:
+        ``(carriers, left out)``; the second list says by name and reason which requested carrier takes no part.
+
+    Raises:
+        HTTPException: 400 when carriers are requested and none of them can expand.
+    """
+    gens = network.generators
+    names = gens["carrier"].astype(str) if len(gens) else pd.Series(dtype=str)
+    grows = gens["p_nom_extendable"].astype(bool) if "p_nom_extendable" in gens.columns else pd.Series(False, index=gens.index)
+    can = [c for c in pd.unique(names[grows]) if c]
+    asked = list(dict.fromkeys(str(c) for c in requested or [] if str(c)))
+    if not asked:
+        return can, []
+    left_out = [
+        f"'{c}' (" + ("no generator has this carrier" if c not in set(names) else "none of its generators is extendable: p_nom_extendable is off") + ")"
+        for c in asked if c not in can
+    ]
+    chosen = [c for c in asked if c in can]
+    if not chosen:
+        raise HTTPException(status_code=400, detail=(
+            f"Near-optimal alternatives (MGA): none of the requested carriers can expand: {'; '.join(left_out)}. "
+            f"Carriers that can: {', '.join(can) or 'none'}."))
+    return chosen, left_out
+
+
+def check(network: pypsa.Network, config: dict[str, Any]) -> None:
+    """Refuse, before the run is solved, an exploration that could not be made as it was asked for (HTTP 400)."""
+    mga_slack(config)
+    chosen, _ = select_carriers(network, config.get("carriers"))
+    if chosen and config.get("directions"):
+        try:
+            _direction_table(config, list(_mga_dimensions(network, config.get("dimensions"), chosen)))
+        except (ValueError, TypeError, KeyError) as exc:
+            raise HTTPException(status_code=400, detail=f"Near-optimal alternatives (MGA): {exc}") from exc
 
 
 def _direction_table(cfg: dict[str, Any], keys: list[str]) -> pd.DataFrame:
     """Direction vectors as a DataFrame (rows = directions, columns = dimension names)."""
     raw = cfg.get("directions")
-    if isinstance(raw, dict) and raw.get("random"):
+    if isinstance(raw, dict):
+        if not raw.get("random"):
+            raise ValueError("directions as an object needs random: the number of directions")
         from pypsa.optimization.mga import generate_directions_random
 
         return generate_directions_random(keys, int(raw["random"]), seed=int(raw.get("seed", 0)))
     rows = []
     for item in raw or []:
-        weights = item.get("weights", item) if isinstance(item, dict) else {}
+        weights = {k: v for k, v in (item.get("weights", item) if isinstance(item, dict) else {}).items() if k != "name"}
+        unknown = [str(k) for k in weights if k not in keys]
+        if unknown:
+            raise ValueError(f"a direction names {', '.join(unknown)}, which is no dimension; there are {', '.join(keys)}")
         rows.append({k: float(weights.get(k, 0.0)) for k in keys})
     return pd.DataFrame(rows, columns=keys)
 
@@ -159,6 +209,7 @@ def build_mga_directions(
     io_api: str | None,
     multi_investment_periods: bool,
     default_carriers: list[str],
+    notes: list[str] | None = None,
 ) -> dict[str, Any]:
     """MGA in a direction / in several directions (P24).
 
@@ -178,7 +229,7 @@ def build_mga_directions(
         costRatio?, capacityByCarrier?}], failed}``.
     """
     spec = config.get("dimensions")
-    dimensions = _mga_dimensions(network, spec, default_carriers)
+    dimensions = _mga_dimensions(network, spec, default_carriers, notes)
     keys = list(dimensions)
     table = _direction_table(config, keys)
     max_parallel = max(1, int(config.get("maxParallel", 1) or 1))
@@ -257,6 +308,7 @@ def build_mga(
     max_carriers: int | None = None,
     solver_name: str = "highs",
     config: dict[str, Any] | None = None,
+    notes: list[str] | None = None,
 ) -> dict[str, Any] | None:
     """Map the near-optimal capacity corridor for each selected carrier.
 
@@ -269,8 +321,8 @@ def build_mga(
         network: A network already solved by ``n.optimize()``.
         slack: Cost relaxation; alternatives stay within ``1 + slack`` of the
             optimal cost (e.g. ``0.05`` = within 5%).
-        carriers: Carriers to vary; ``None``/empty = every extendable-generator
-            carrier.
+        carriers: Carriers to vary, as requested; one that cannot expand is named in ``notes``.
+            ``None``/empty = every extendable-generator carrier.
         currency: Currency symbol for the cost figures (passthrough for the UI).
         solver_options: HiGHS options mirrored from the main solve.
         io_api: linopy IO api, mirrored from the main solve.
@@ -282,6 +334,7 @@ def build_mga(
             ``minMax`` (default true; false skips the per-carrier min/max pairs),
             ``dimensions``, ``directions`` and ``maxParallel`` (see
             :func:`build_mga_directions`).
+        notes: the run's notes; what was left out or found no solution is added.
 
     Returns:
         ``{slack, currency, optimum: {cost, capacityByCarrier},
@@ -291,20 +344,16 @@ def build_mga(
     if not getattr(network, "is_solved", False):
         return None
 
+    notes = notes if notes is not None else []
     gens = network.generators
-    if gens.empty:
-        return None
     # MGA only moves *extendable* capacity; carriers with no extendable
     # generator have a fixed p_nom and cannot vary in the near-optimal space.
-    extendable = gens[gens["p_nom_extendable"]] if "p_nom_extendable" in gens.columns else gens.iloc[0:0]
-    if extendable.empty:
+    selected, left_out = select_carriers(network, carriers)
+    if not selected:
+        notes.append("Near-optimal alternatives (MGA): no generator with a carrier can expand (p_nom_extendable), so there is nothing to explore.")
         return None
-    extendable_carriers = [str(c) for c in pd.unique(extendable["carrier"]) if str(c)]
-    if not extendable_carriers:
-        return None
-
-    requested = [str(c) for c in (carriers or []) if str(c)]
-    selected = [c for c in requested if c in extendable_carriers] or extendable_carriers
+    if left_out:
+        notes.append(f"Near-optimal alternatives (MGA): explored {', '.join(selected)}. Requested and left out: {'; '.join(left_out)}.")
     dropped = [] if max_carriers is None else selected[max_carriers:]
     selected = selected[:len(selected) - len(dropped)]
     if dropped:
@@ -374,9 +423,11 @@ def build_mga(
                 )
             except Exception as exc:  # noqa: BLE001 — one direction failing must not sink the table
                 _log.warning("MGA %s/%s failed: %s", carrier, sense, exc)
+                notes.append(f"Near-optimal alternatives (MGA): no result for {sense} {carrier}: {exc}")
                 continue
             if str(status) != "ok":
                 _log.warning("MGA %s/%s non-optimal: %s/%s", carrier, sense, status, condition)
+                notes.append(f"Near-optimal alternatives (MGA): no result for {sense} {carrier}: {condition}.")
                 continue
             cost = _solution_cost(work)
             alternatives.append(
@@ -401,13 +452,16 @@ def build_mga(
             io_api=io_api,
             multi_investment_periods=multi_investment_periods,
             default_carriers=selected,
+            notes=notes,
         )
+    if directions and directions["failed"]:
+        notes.append(f"Near-optimal alternatives (MGA): {directions['failed']} direction(s) found no solution.")
     if not alternatives and not (directions and directions["results"]):
         return None
     _log.info("MGA: %d alternatives across %d carriers (slack=%.3f)", len(alternatives), len(selected), slack)
     return {
         "directions": directions,
-        "slack": round(float(slack), 4),
+        "slack": float(slack),
         "currency": currency,
         "optimum": {"cost": round(optimum_cost, 2), "capacityByCarrier": optimum_mix},
         "carriers": selected,

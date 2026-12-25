@@ -401,7 +401,7 @@ def test_a_study_that_solves_without_the_limit_is_refused() -> None:
     p = plan(entry={"way": "expansion", "years": YEARS, "discountRate": 0.05, "terms": {"solar": {"overnightCost": 10, "lifetime": 30}}})
     after, _ = entry.add(on, entry.build(run([spot(100, 0, 1)], on, p), p, on, discount_rate=0.05))
     with pytest.raises(HTTPException, match="share their potential"):
-        solve(after, PATHWAY | {"mgaConfig": {"enabled": True}})
+        solve(after, PATHWAY | {"mgaConfig": {"enabled": True, "slack": 0.05}})
 
 
 def test_the_market_builds_from_the_projects_and_keeps_the_total() -> None:

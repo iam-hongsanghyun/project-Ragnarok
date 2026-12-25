@@ -250,6 +250,7 @@ TABLE: dict[str, str] = {
     "engine.load_pypsa_schema": "backend.run.engine.pypsa_schema:load_pypsa_schema",
     "engine.make_noncyclic": "backend.run.engine.rolling:make_noncyclic",
     "engine.merge_solver_options": "backend.run.engine.optimise_options:merge_solver_options",
+    "engine.mga_slack": "backend.run.engine.run_modes:mga_slack",
     "engine.missed": "backend.run.engine.rolling:missed",
     "engine.mode_conflicts": "backend.run.engine.run_modes:mode_conflicts",
     "engine.month_windows": "backend.run.engine.rolling:month_windows",

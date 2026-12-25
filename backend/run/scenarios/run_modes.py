@@ -153,7 +153,7 @@ def merged(key: str, stored: Any, stated: dict[str, Any]) -> dict[str, Any]:
 def _with_ids(scenario: dict[str, Any], index: int) -> dict[str, Any]:
     """A scenario with the ids the screen edits it by, and the values the run reads for unstated override fields."""
     overrides = [
-        {"id": f"override-{index + 1}-{j + 1}", "scopeType": "all", "scopeValue": "", "operation": "multiply", "value": 1, **o}
+        {"id": f"override-{index + 1}-{j + 1}", "scopeType": "all", "scopeValue": "", "operation": "multiply", **o}
         for j, o in enumerate(scenario.get("overrides") or [])
     ]
     return {"id": f"scenario-{index + 1}", **scenario, "overrides": overrides}
@@ -263,6 +263,8 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
     if (options.get("stochasticConfig") or {}).get("enabled"):
         attempt(_check_stochastic, options["stochasticConfig"])
     found += mode_conflicts(modes)
+    if modes.mga_enabled:
+        attempt(use("engine.mga_slack"), options["mgaConfig"])
     attempt(refuse_stochastic_constraints, modes.stochastic, scenario)
     attempt(refuse_reserve, options.get("reserveConfig") or {}, modes.stochastic)
     attempt(lambda: parse_optimise_options(options, require_installed=False))

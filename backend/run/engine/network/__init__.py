@@ -400,6 +400,8 @@ def build_network(
     pathway = parse_pathway_config(options.get("pathwayConfig"))
     sampling = parse_sampling_config(options.get("samplingConfig"))
     stochastic = parse_stochastic_config(options.get("stochasticConfig"))
+    if (options.get("stochasticConfig") or {}).get("enabled") and not stochastic.enabled:
+        notes.append("Stochastic mode is on with fewer than two scenarios: solved as one run without scenarios.")
     rolling = parse_rolling_config(options.get("rollingConfig"))
 
     refuse_stochastic_constraints(stochastic, scenario)

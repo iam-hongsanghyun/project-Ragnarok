@@ -2,7 +2,7 @@
 
 ``fixtures/engine_parts_baseline.json`` was captured on commit 2b77d27a, before those imports were cut, with
 ``python -m backend.tests.run.test_engine_parts_baseline``. The objective, the dispatch, the prices, the notes and every kept result block of
-every case are compared. Changed since: the summary states emissions below 1 kt in tonnes (06ba5724).
+every case are compared. Changed since: the summary states emissions below 1 kt in tonnes (06ba5724); the notes name the stochastic overrides that were applied.
 """
 from __future__ import annotations
 

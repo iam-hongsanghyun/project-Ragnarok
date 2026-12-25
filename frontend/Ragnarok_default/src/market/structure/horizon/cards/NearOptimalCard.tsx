@@ -27,7 +27,7 @@ interface Corridor {
 }
 
 export function NearOptimalCard({ data }: Props) {
-  const slackPct = Math.round(data.slack * 1000) / 10;
+  const slackPct = Number((data.slack * 100).toPrecision(12));
 
   const corridors: Corridor[] = data.carriers.map((c) => {
     const opt = data.optimum.capacityByCarrier[c] ?? 0;

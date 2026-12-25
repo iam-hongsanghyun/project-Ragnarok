@@ -198,6 +198,8 @@ def _check_numeric_sanity(sheet: str, rows: list[dict[str, Any]], warnings: list
                 )
             if field == "v_ang_max" and math.isfinite(value) and value <= 0:
                 warnings.append(f"{sheet}: row '{name}' has v_ang_max={value} deg — a non-positive cap forbids all flow.")
+            if field == "efficiency" and value <= 0 and sheet == "generators":
+                notes.append(f"{sheet}: row '{name}' has efficiency={value}; its emissions are counted with an efficiency of 1.")
             if field == "efficiency" and value > 5:
                 warnings.append(f"{sheet}: row '{name}' has efficiency={value} — check units (ratio/COP, not %).")
             if field == "co2_emissions" and value > 5:

@@ -140,7 +140,8 @@ SPECS: tuple[Spec, ...] = (
          "N-1 study after the run, loading of every branch in each single outage: {enabled, branchOutages}. " + _MODE_TEXT),
     Spec("powerFlowConfig", "object", "", run_modes.default("powerFlowConfig"), "Power flow instead of an optimisation: {enabled, linear}. " + _MODE_TEXT),
     Spec("mgaConfig", "object", "", run_modes.default("mgaConfig"),
-         "Near-optimal capacity mixes: {enabled, slack (share of cost above the optimum), carriers}. " + _MODE_TEXT),
+         "Near-optimal capacity mixes: {enabled, slack (share of cost above the optimum; 0 = none, a run needs it stated), carriers ([] = all that can expand; "
+         "one that cannot is named in the notes)}. " + _MODE_TEXT),
     Spec("outageMcConfig", "object", "", run_modes.default("outageMcConfig"),
          "Forced-outage Monte Carlo (LOLE, unserved energy): {enabled, nMembers, seed, forcedOutageRate, mttrHours, ...}. " + _MODE_TEXT),
     Spec("correlatedSamplingConfig", "object", "", run_modes.default("correlatedSamplingConfig"),
