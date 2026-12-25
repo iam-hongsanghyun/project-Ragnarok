@@ -12,6 +12,6 @@ export interface ModelIssue {
   sheet: string;
   rowIndex: number;
   col?: string;
-  severity: 'error' | 'warning';
+  severity: 'error' | 'warning' | 'info'; // info: unusual, used as entered
   message: string;
 }

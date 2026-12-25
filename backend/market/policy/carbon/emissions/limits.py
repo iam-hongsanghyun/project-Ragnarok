@@ -56,7 +56,7 @@ def budgets(network: Any) -> list[Budget]:
     out = []
     for p in limited:
         rates = pollutants.static_rates(network, p["name"])
-        emitting = [g for g in rates.index if rates[g] > 0]
+        emitting = [g for g in rates.index if rates[g] != 0]
         series = network.generators_t.efficiency
         moving = [g for g in emitting if g in p["fuel"] and g in series.columns and series[g].nunique() > 1]
         if moving:
@@ -157,6 +157,6 @@ def row(name: str, year: int | None, value: float, use: float, windows: list[dic
     """One limit of the results. ``shadowPrice`` is ``None`` when the run has no dual, or several (``windows`` then has them)."""
     price = windows[0]["price"] + 0.0 if len(windows) == 1 else None
     return {
-        "name": name, "year": year, "limit": value, "used": use, "binding": use >= value * (1.0 - 1e-6) - 1e-9,
+        "name": name, "year": year, "limit": value, "used": use, "binding": use >= value - abs(value) * 1e-6 - 1e-9,
         "shadowPrice": price, "windows": windows if len(windows) > 1 else [],
     }

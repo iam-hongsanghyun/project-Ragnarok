@@ -1,6 +1,11 @@
 import { describe, test, expect } from '@jest/globals';
-import { normSnapshot, sessionSeriesIssues } from './useModelIssues';
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { normSnapshot, sessionSeriesIssues, useModelIssues } from './useModelIssues';
 import { createEmptyWorkbook } from 'app/workbook/workbook';
+import { ModelIssue } from 'app/validation/issue';
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 describe('snapshot label comparison is wall-clock text', () => {
   test('the DST hour is neither collapsed nor shifted, whatever the process zone', () => {
@@ -27,5 +32,24 @@ describe('sessionSeriesIssues (series checks on a loaded model)', () => {
       '"ghost" does not exist in generators',
     ]);
     expect(issues[1].severity).toBe('error');
+  });
+});
+
+describe('a value below 0', () => {
+  test('is information for a factor, a cost or a load, and an error for a size', () => {
+    const model = createEmptyWorkbook();
+    model.snapshots = [{ snapshot: '2030-01-01T00:00:00' }];
+    model.buses = [{ name: 'b' }];
+    model.carriers = [{ name: 'beccs', co2_emissions: -0.2 }];
+    model.loads = [{ name: 'l', bus: 'b', p_set: -5 }];
+    model.generators = [{ name: 'g', bus: 'b', carrier: 'beccs', p_nom: -1, marginal_cost: -3 }];
+    let issues: ModelIssue[] = [];
+    const Probe = () => { issues = useModelIssues(model); return null; };
+    act(() => { createRoot(document.createElement('div')).render(React.createElement(Probe)); });
+    const found = issues.filter((i) => /below 0|negative/.test(i.message)).map((i) => [i.sheet, i.col, i.severity]);
+    expect(found).toHaveLength(4);
+    expect(found).toEqual(expect.arrayContaining([
+      ['carriers', 'co2_emissions', 'info'], ['loads', 'p_set', 'info'], ['generators', 'marginal_cost', 'info'], ['generators', 'p_nom', 'error'],
+    ]));
   });
 });

@@ -136,18 +136,18 @@ def has_rows(model: dict[str, Any] | None) -> bool:
 
 
 class _Problems(list[str]):
-    def number(self, where: str, column: str, value: Any, *, upper: float = math.inf, open_end: bool = False, hint: str = "") -> float | None:
-        """A blank is ``None``. Anything but a number from 0 to ``upper`` is a problem (and ``None``)."""
+    def number(self, where: str, column: str, value: Any, *, lower: float = 0.0, upper: float = math.inf, open_end: bool = False, hint: str = "") -> float | None:
+        """A blank is ``None``. Anything but a number from ``lower`` to ``upper`` is a problem (and ``None``)."""
         if _blank(value):
             return None
         try:
             out = float("nan") if isinstance(value, bool) else float(value)
         except (TypeError, ValueError):
             out = float("nan")
-        if math.isfinite(out) and 0.0 <= out <= upper and not (open_end and out == upper):
+        if math.isfinite(out) and lower <= out <= upper and not (open_end and out == upper):
             return out
-        bound = "0 or more" if upper == math.inf else f"from 0 to {'less than ' if open_end else ''}{upper:g}"
-        self.append(f"{where}: {column} {value!r} is not a number {bound}{hint}")
+        bound = "" if lower == -math.inf else " 0 or more" if upper == math.inf else f" from 0 to {'less than ' if open_end else ''}{upper:g}"
+        self.append(f"{where}: {column} {value!r} is not a number{bound}{hint}")
         return None
 
     def target(self, where: str, row: dict[str, Any]) -> tuple[str, str] | None:
@@ -196,7 +196,7 @@ def read_rules(model: dict[str, Any] | None) -> Rules | None:
         if year in steps.setdefault(name, {}):
             problems.append(f"{where}: {name} already has a row {f'for {year}' if year else 'without a year'}")
             continue
-        steps[name][year] = (problems.number(where, "price", row.get("price")), problems.number(where, "limit", row.get("limit")))
+        steps[name][year] = (problems.number(where, "price", row.get("price")), problems.number(where, "limit", row.get("limit"), lower=-math.inf))
     names = set(steps)
 
     def pollutant(where: str, row: dict[str, Any]) -> str | None:
@@ -217,7 +217,7 @@ def read_rules(model: dict[str, Any] | None) -> Rules | None:
             problems.append(f"{where}: {name} of {target[0]} '{target[1]}' is stated twice")
             continue
         seen.add(key)
-        value = problems.number(where, "factor", row.get("factor"))
+        value = problems.number(where, "factor", row.get("factor"), lower=-math.inf)  # below 0: the unit removes it
         if value is None:
             continue
         unit = _text(row.get("unit"))

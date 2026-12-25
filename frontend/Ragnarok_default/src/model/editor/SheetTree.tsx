@@ -55,7 +55,7 @@ export function SheetTree({ model, issues, sel, onSelChange, seriesSheetCounts }
     issues.forEach((issue) => {
       if (!counts[issue.sheet]) counts[issue.sheet] = { errors: 0, warnings: 0 };
       if (issue.severity === 'error') counts[issue.sheet].errors++;
-      else counts[issue.sheet].warnings++;
+      else if (issue.severity === 'warning') counts[issue.sheet].warnings++;
     });
     return counts;
   }, [issues]);

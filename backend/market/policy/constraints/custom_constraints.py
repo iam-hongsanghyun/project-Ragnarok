@@ -207,7 +207,7 @@ def apply_custom_constraints(
         try:
             value: float = float(c.get("value", 0))
             # ── CO₂ emission intensity cap (tCO₂/MWh) ───────────────────────
-            # Constraint: Σ(co2_factor_g × dispatch_g) ≤ value × Σ(dispatch_g)
+            # Constraint: Σ(co2_factor_g × dispatch_g) ≤ value × Σ(dispatch_g), a factor below 0 with its sign
             # where the sum runs over all non-shedding generators. The UI
             # value is in tCO₂/MWh — the same unit PyPSA stores in
             # carriers.co2_emissions, so no conversion is needed.
@@ -220,9 +220,9 @@ def apply_custom_constraints(
                 emitters = [
                     (g, float(eff_ef.get(g, 0.0))) for g in n.generators.index if g in modelled
                 ]
-                emitters = [(g, co2) for g, co2 in emitters if co2 > 0]
+                emitters = [(g, co2) for g, co2 in emitters if co2 != 0]
                 if not emitters:
-                    notes.append(f"Constraint '{label}': no CO₂-emitting generators found — skipped.")
+                    notes.append(f"Constraint '{label}': no generators with a CO₂ factor found — skipped.")
                     continue
                 if not supply_gens:
                     notes.append(f"Constraint '{label}': no supply generators found — skipped.")
@@ -230,7 +230,7 @@ def apply_custom_constraints(
                 total_emissions = sum(co2 * ctx.energy([g]) for g, co2 in emitters)
                 total_dispatch = ctx.energy(supply_gens)
                 # total_emissions [tCO₂] ≤ value_tco2 [tCO₂/MWh] × total_dispatch [MWh]
-                add_limit(n, total_emissions - value_tco2 * total_dispatch, "<=", 0.0, cname, label=label, per_mwh=max(co2 for _, co2 in emitters))
+                add_limit(n, total_emissions - value_tco2 * total_dispatch, "<=", 0.0, cname, label=label, per_mwh=max(abs(co2) for _, co2 in emitters))
                 notes.append(f"Constraint '{label}': CO₂ intensity ≤ {value} tCO₂/MWh added.")
 
             # ── Maximum load shedding ────────────────────────────────────────

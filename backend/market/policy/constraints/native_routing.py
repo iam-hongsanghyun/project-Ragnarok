@@ -289,7 +289,7 @@ def _native_spec(n: pypsa.Network, cand: Candidate) -> dict[str, Any] | None:
         shed = set(shedding_names(gens))
         gen_factor = gens["carrier"].astype(str).map(lambda c: float(factors.get(c, 0.0) or 0.0))
         native_set = set(gens.index[gen_factor != 0.0])
-        ours_set = {g for g in gens.index[gen_factor > 0.0] if g not in shed}
+        ours_set = {g for g in gens.index[gen_factor != 0.0] if g not in shed}
         if not ours_set or native_set != ours_set:
             return None
         emitting_carriers = {c for c, f in factors.items() if f and float(f) != 0.0}

@@ -7,7 +7,7 @@ after PyPSA has built its model. ``marginal_cost`` is left exactly as the workbo
 term, evaluated from the solution.
 
 Algorithm:
-    For every generator :math:`g` whose carrier has ``co2_emissions`` :math:`e_c > 0`:
+    For every generator :math:`g` whose carrier has ``co2_emissions`` :math:`e_c \ne 0` (below 0: the unit earns the price):
 
     $$ \\min \\quad \\ldots + \\sum_{t} w_t\\,\\omega_{p(t)}\\,\\pi_t \\sum_{g}
          \\frac{e_{c(g)}}{\\eta_{g,t}}\\,p_{g,t} $$
@@ -121,7 +121,7 @@ def adder_frame(
 
 def _priced(price: pd.Series, rate: pd.DataFrame) -> pd.DataFrame:
     """``price_t x rate_g,t`` (currency/MWh): one price times one pollutant's rate. Empty when nothing is priced."""
-    if rate.empty or (price <= 0).all():
+    if rate.empty or (price == 0).all():
         return pd.DataFrame(index=price.index, dtype=float)
     return rate.mul(price.to_numpy(), axis=0)
 
@@ -135,7 +135,7 @@ def pollutant_frames(network: pypsa.Network) -> dict[str, pd.DataFrame]:
     out: dict[str, pd.DataFrame] = {}
     for p in (plan or {}).get("pollutants", []):
         price = price_series(_schedule(p["prices"]), network.snapshots)
-        frame = _priced(price, pollutants.rate_frame(network, p)) if (price > 0).any() else pd.DataFrame()
+        frame = _priced(price, pollutants.rate_frame(network, p)) if (price != 0).any() else pd.DataFrame()
         if not frame.empty:
             out[p["name"]] = frame
     return out
@@ -398,9 +398,11 @@ def build_notes(network: pypsa.Network, config: CarbonPriceConfig, currency: str
         return []
     notes: list[str] = []
     ef = emission_factors(network)
-    n_emitting = int((ef > 0).sum())
-    if n_emitting == 0:
-        return [f"Carbon price set but no generator's carrier has co2_emissions > 0: nothing is priced."]
+    n_emitting, n_removing = int((ef > 0).sum()), int((ef < 0).sum())
+    if n_emitting + n_removing == 0:
+        return ["Carbon price set but no generator's carrier has co2_emissions other than 0: nothing is priced."]
+    if n_removing:
+        notes.append(f"{n_removing} generator(s) have a carrier with co2_emissions below 0: they earn the carbon price for what they remove.")
     n_early = early_snapshots(config, network.snapshots)
     if n_early:
         notes.append(

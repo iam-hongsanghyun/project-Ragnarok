@@ -62,6 +62,9 @@ const NON_NEGATIVE_ATTRS = new Set([
   'p_nom', 'p_nom_min', 'p_nom_max',
   's_nom', 's_nom_min', 's_nom_max',
   'e_nom', 'e_nom_min', 'e_nom_max',
+]);
+/** Below 0 these are unusual and used as entered (a unit that removes CO2, a subsidy, a load that feeds in). */
+const UNUSUAL_BELOW_ZERO = new Set([
   'p_set', 'q_set', 'inflow',
   'capital_cost', 'marginal_cost', 'marginal_cost_quadratic',
   'start_up_cost', 'shut_down_cost', 'stand_by_cost',
@@ -127,6 +130,8 @@ function addStaticValueIssues(sheet: string, rows: Row[], carrierNames: Set<stri
       const value = numberValue(raw);
       if ((NON_NEGATIVE_ATTRS.has(col) || col.endsWith('_nom')) && value < 0) {
         issues.push({ sheet, rowIndex, col, severity: 'error', message: `${col} is negative (${value})` });
+      } else if (UNUSUAL_BELOW_ZERO.has(col) && value < 0) {
+        issues.push({ sheet, rowIndex, col, severity: 'info', message: `${col} is below 0 (${value}); it is used as entered` });
       }
       if (col.endsWith('_pu') && (value < 0 || value > 1)) {
         issues.push({ sheet, rowIndex, col, severity: 'warning', message: `${col}=${value} outside [0, 1]` });

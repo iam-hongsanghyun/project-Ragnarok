@@ -50,12 +50,12 @@ class CarbonPriceConfig:
 
     @property
     def is_active(self) -> bool:
-        """True when some snapshot can carry a positive price."""
+        """True when some snapshot can carry a price other than 0."""
         if not self.enabled:
             return False
         if self.is_scheduled:
-            return any(entry.price > 0 for entry in self.schedule)
-        return self.scalar > 0
+            return any(entry.price != 0 for entry in self.schedule)
+        return self.scalar != 0
 
     def to_meta(self) -> dict[str, Any]:
         """JSON-safe form stored in ``network.meta`` (and rebuilt by :func:`from_meta`)."""

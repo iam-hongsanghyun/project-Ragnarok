@@ -27,7 +27,10 @@ NON_NEGATIVE_ATTRS = {
     "p_nom", "p_nom_min", "p_nom_max",
     "s_nom", "s_nom_min", "s_nom_max",
     "e_nom", "e_nom_min", "e_nom_max",
-    "inflow",
+}
+#: Below 0 these are unusual and used as entered (a unit that removes CO2, a subsidy, a load that feeds in): a note, not a fault.
+UNUSUAL_BELOW_ZERO = {
+    "p_set", "inflow",
     "capital_cost", "marginal_cost", "marginal_cost_quadratic",
     "start_up_cost", "shut_down_cost", "stand_by_cost",
     "co2_emissions",
@@ -173,7 +176,7 @@ def _runs_both_ways(sheet: str, field: str) -> bool:
     return field == "p_min_pu" and sheet in {"links", "storage_units"}
 
 
-def _check_numeric_sanity(sheet: str, rows: list[dict[str, Any]], warnings: list[str], errors: list[str]) -> None:
+def _check_numeric_sanity(sheet: str, rows: list[dict[str, Any]], warnings: list[str], errors: list[str], notes: list[str]) -> None:
     for row in rows:
         name = _row_name(row) or "<unnamed>"
         for field, raw in row.items():
@@ -184,9 +187,8 @@ def _check_numeric_sanity(sheet: str, rows: list[dict[str, Any]], warnings: list
                 continue
             if (field in NON_NEGATIVE_ATTRS or field.endswith("_nom")) and value < 0:
                 errors.append(f"{sheet}: row '{name}' has negative '{field}' ({value}).")
-            if field == "p_set" and value < 0:
-                # A load below zero feeds in (demand net of local generation); q_set has either sign.
-                warnings.append(f"{sheet}: row '{name}' has negative 'p_set' ({value}).")
+            if field in UNUSUAL_BELOW_ZERO and value < 0:
+                notes.append(f"{sheet}: row '{name}' has negative '{field}' ({value}); it is used as entered.")
             if field.endswith("_pu") and (value > 1 or (value < 0 and not _runs_both_ways(sheet, field))):
                 warnings.append(f"{sheet}: row '{name}' has '{field}'={value} outside [0, 1].")
             if field == "v_ang_min" and math.isfinite(value):
@@ -312,7 +314,7 @@ def _check_ts_sheets(
                     warnings.append(f"{sheet}: column '{col}' has values outside [0, 1].")
                     break
                 if attr in {"p_set", "inflow"} and value < 0:
-                    warnings.append(f"{sheet}: column '{col}' has negative values.")
+                    notes.append(f"{sheet}: column '{col}' has negative values; they are used as entered.")
                     break
 
 
@@ -439,7 +441,7 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
             continue
         _check_duplicate_names(sheet, rows, errors)
         _check_required_fields(sheet, rows, errors)
-        _check_numeric_sanity(sheet, rows, warnings, errors)
+        _check_numeric_sanity(sheet, rows, warnings, errors, notes)
         _check_output_columns(sheet, rows, notes)
 
     missing_buses, missing_carriers = missing_references(model)

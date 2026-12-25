@@ -376,6 +376,7 @@ export function TablesPane({
     issues
       .filter((i) => i.sheet === sel.sheet)
       .forEach((issue) => {
+        if (issue.severity === 'info') return; // shown on the cell only
         const existing = map.get(issue.rowIndex);
         if (!existing || issue.severity === 'error') {
           map.set(issue.rowIndex, issue.severity);
@@ -388,13 +389,13 @@ export function TablesPane({
   // its message for the hover tooltip. Only issues that name a column qualify;
   // errors win over warnings on the same cell.
   const cellIssueMap = useMemo(() => {
-    const map = new Map<string, { severity: 'error' | 'warning'; message: string }>();
+    const map = new Map<string, { severity: ModelIssue['severity']; message: string }>();
     issues
       .filter((i) => i.sheet === sel.sheet && i.col)
       .forEach((issue) => {
         const key = `${issue.rowIndex}|${issue.col}`;
         const existing = map.get(key);
-        if (!existing || issue.severity === 'error') {
+        if (!existing || issue.severity === 'error' || existing.severity === 'info') {
           map.set(key, { severity: issue.severity, message: issue.message });
         }
       });

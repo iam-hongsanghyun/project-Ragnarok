@@ -114,7 +114,7 @@ export function BuildDetailPane({ step, model, issues, focusedRowIndex }: Props)
           <ul className="rows-scroll">
             {stepIssues.map((iss, idx) => (
               <li key={idx} className={`build-issue build-issue--${iss.severity}`}>
-                <span className="build-issue-badge">{iss.severity === 'error' ? '!' : '?'}</span>
+                <span className="build-issue-badge">{iss.severity === 'error' ? '!' : iss.severity === 'warning' ? '?' : 'i'}</span>
                 <span>
                   row {iss.rowIndex + 1}
                   {iss.col ? ` · ${iss.col}` : ''} — {iss.message}

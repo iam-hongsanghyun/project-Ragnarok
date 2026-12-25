@@ -94,13 +94,13 @@ def build_emissions_breakdown(
 
     by_carrier: list[dict[str, Any]] = []
     for carrier, energy_mwh in sorted(carrier_energy.items(), key=lambda kv: kv[1], reverse=True):
-        if energy_mwh <= 0:
+        if energy_mwh <= 0 and not carrier_emissions[carrier]:
             continue
         by_carrier.append({
             "carrier": carrier,
             "energy_mwh": round(energy_mwh, 1),
             "emissions_tco2": round(carrier_emissions[carrier], 2),
-            "intensity_kg_mwh": round(carrier_snapshot_emissions[carrier] / energy_mwh * 1000.0, 1),
+            "intensity_kg_mwh": round(carrier_snapshot_emissions[carrier] / energy_mwh * 1000.0, 1) if energy_mwh > 0 else 0.0,
         })
 
     by_storage: list[dict[str, Any]] = []

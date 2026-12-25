@@ -18,8 +18,7 @@ MAGNITUDE_MAX = 1e7
 MAGNITUDE_MIN = 1e-6
 _SENSES = ("<=", ">=", "==", "<", ">")
 _NEVER_NEGATIVE = frozenset({
-    "p_nom", "p_nom_min", "p_nom_max", "s_nom", "s_nom_min", "s_nom_max", "e_nom", "e_nom_min", "e_nom_max", "inflow", "capital_cost",
-    "marginal_cost_quadratic", "start_up_cost", "shut_down_cost", "stand_by_cost", "co2_emissions",
+    "p_nom", "p_nom_min", "p_nom_max", "s_nom", "s_nom_min", "s_nom_max", "e_nom", "e_nom_min", "e_nom_max",
 })
 
 
