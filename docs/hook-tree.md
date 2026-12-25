@@ -65,7 +65,7 @@ The connection only, once per step: the names resolve and the guard holds (`test
 
 ## Does not fit
 
-The list holds 452 lines, and nothing else is left; the counts are from `rewrite.py backend --dry-run` on 2026-12-25. This is decided: the type names stay plain imports, there is no `types.py`, and a folder move rewrites them with the move script, together with the paths in the tests.
+The list holds 454 lines, and nothing else is left; the counts are from `rewrite.py backend --dry-run` on 2026-12-25. This is decided: the type names stay plain imports, there is no `types.py`, and a folder move rewrites them with the move script, together with the paths in the tests.
 
 | Kind | Names | Why | At a folder move |
 |---|---:|---|---|
@@ -75,5 +75,6 @@ The list holds 452 lines, and nothing else is left; the counts are from `rewrite
 | in a type alias of the caller: type alias (3), class (2), module (1) | 6 | the same | the move script |
 | places written as text: three in `market/structure/stages/market_clock/parts.py`, `backend.app.main:app` in `app/server/running_backends.py` | 4 | `parts.py` also takes `module:function` from an environment variable; the second is an address for the server program | the move script. The address also stands in `.claude/launch.json`, `backend/mcp/autostart.py` and in tests |
 | `backend/app/__init__.py` -> `_pandas_compat` | 1 | it runs before the table can be read | nothing: the two files move together |
+| `file/files/pypsa_io/pandapower_env.py` -> `paths.py` (two names) | the setup script runs the file on a bare Python, and the table loads `backend.app`, which needs pandas | the move script |
 
 The repository has no configured type checker and none is installed, so the first four rows follow from the rules of type checkers and were not run through one.

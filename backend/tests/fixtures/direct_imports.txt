@@ -54,6 +54,8 @@ backend/component/storage/plants/pumped_hydro.py: backend.app.composites.registr
 backend/component/storage/plants/results.py: backend.app.composites.results:PlantRead
 backend/file/files/project_file/routes_workbook.py: backend.app.session.payloads:ExportProjectPayload
 backend/file/files/pypsa_io/network_files.py: backend.app.session.payloads:RunPayload
+backend/file/files/pypsa_io/pandapower_env.py: backend.paths:BACKEND_DIR
+backend/file/files/pypsa_io/pandapower_env.py: backend.paths:REPO_ROOT
 backend/file/files/pypsa_io/routes.py: backend.app.session.payloads:RunPayload
 backend/market/market/capacity/hooks.py: backend.app.hook_registry.module_hooks
 backend/market/market/companies/build_limits/building.py: backend.app.exchange.lookups:Cells
