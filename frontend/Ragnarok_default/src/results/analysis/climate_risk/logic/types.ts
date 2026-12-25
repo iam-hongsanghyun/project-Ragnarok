@@ -1,8 +1,8 @@
 /**
  * Physical Risk — shared TS types.
  *
- * Mirrors the backend contract byte-for-byte (`backend/analysis/climate_risk/
- * entities.py` + `backend/analysis/climate_risk/routes.py`). Field names and
+ * Mirrors the backend contract byte-for-byte (`backend/results/analysis/climate_risk/
+ * entities.py` + `backend/results/analysis/climate_risk/routes.py`). Field names and
  * casing MUST match the Python Pydantic models exactly (FastAPI serialises
  * them camelCase-as-written, not snake_case) — do not rename on this side.
  */

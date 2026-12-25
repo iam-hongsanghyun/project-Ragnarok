@@ -1,4 +1,4 @@
-/** Calls of the market simulation: settings, input check, runs and their tables (backend/structure/stages/market_clock/routes.py). */
+/** Calls of the market simulation: settings, input check, runs and their tables (backend/market/structure/stages/market_clock/routes.py). */
 import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { ChainSetting } from 'market/structure/stages/chain/api';

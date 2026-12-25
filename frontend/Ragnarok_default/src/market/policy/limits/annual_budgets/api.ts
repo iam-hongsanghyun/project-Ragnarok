@@ -1,5 +1,5 @@
 /**
- * Annual-budgets module (backend/policy/limits/annual_budgets): what it sends PyPSA, previewed. The browser only displays
+ * Annual-budgets module (backend/market/policy/limits/annual_budgets): what it sends PyPSA, previewed. The browser only displays
  * the server's table; it computes nothing.
  */
 import { API_BASE } from 'app/constants';

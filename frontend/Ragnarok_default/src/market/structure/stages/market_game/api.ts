@@ -1,4 +1,4 @@
-/** The offers of a day as a game: `/api/market/games` (backend/structure/stages/market_game/routes.py). */
+/** The offers of a day as a game: `/api/market/games` (backend/market/structure/stages/market_game/routes.py). */
 import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { MarketSettings, RunStatus } from '../market_clock/api';

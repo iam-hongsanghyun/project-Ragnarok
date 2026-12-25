@@ -1,6 +1,6 @@
 /**
  * Reporting payload types — hand-written mirrors of the backend's
- * `/api/reports/*` responses (backend/results/reporting/). Field names mirror
+ * `/api/reports/*` responses (backend/results/results/reporting/). Field names mirror
  * the backend's camelCase payload byte-for-byte — do not rename.
  */
 

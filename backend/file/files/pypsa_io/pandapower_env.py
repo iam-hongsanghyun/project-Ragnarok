@@ -58,10 +58,8 @@ import traceback
 from pathlib import Path
 from typing import Any, TextIO
 
-from backend.app.hook_registry.table import use
-
-BACKEND_DIR = use("paths.BACKEND_DIR")
-REPO_ROOT = use("paths.REPO_ROOT")
+# Not by the table: this file also runs as a script on a bare Python, and the table loads ``backend.app``, which needs pandas.
+from backend.paths import BACKEND_DIR, REPO_ROOT
 
 logger = logging.getLogger(__name__)
 

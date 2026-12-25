@@ -2,7 +2,7 @@
  * Physical Risk — Map / Adaptation sub-tabs: extended types + API helpers not
  * carried by the (Phase-0) shared `types.ts`.
  *
- * Field names mirror `backend/analysis/climate_risk/entities.py` byte-for-byte
+ * Field names mirror `backend/results/analysis/climate_risk/entities.py` byte-for-byte
  * (camelCase, as FastAPI serialises the Pydantic models) — do not rename on
  * this side. Same `asJson` convention as `results/analysis/climate_risk/api.ts` and
  * `results/analysis/climate_risk/logic/configViews.ts`.
@@ -26,7 +26,7 @@ async function asJson<T>(resp: Response): Promise<T> {
   return (await resp.json()) as T;
 }
 
-// ── cost-benefit run (backend/analysis/climate_risk/entities.py::MeasureSpec / CostBenefitResult) ──
+// ── cost-benefit run (backend/results/analysis/climate_risk/entities.py::MeasureSpec / CostBenefitResult) ──
 
 /** A user-defined adaptation measure — cost-benefit run input. */
 export interface MeasureSpec {

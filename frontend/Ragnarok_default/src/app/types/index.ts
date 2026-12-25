@@ -210,7 +210,7 @@ export interface RetirementConfig {
 export type RetirementPartId = 'generation' | 'renewables' | 'storage';
 export type RetirementPartConfig = Partial<Omit<RetirementConfig, 'parts'>>;
 
-/** Capacity market: a requirement with its price, or a stated payment (backend/market/capacity). A blank number is null. */
+/** Capacity market: a requirement with its price, or a stated payment (backend/market/market/capacity). A blank number is null. */
 export interface CapacityMarketConfig {
   enabled: boolean;
   mode: 'clearing' | 'fixed';
@@ -515,7 +515,7 @@ export interface MarketSimConfig {
   auction?: AuctionConfig;
 }
 
-/** Settings of the auction (backend/market/rules/auction.py). */
+/** Settings of the auction (backend/market/market/rules/auction.py). */
 export interface AuctionConfig {
   network: 'single' | 'zones' | 'nodes';
   /** Column of the buses sheet with the zone. */
@@ -1469,7 +1469,7 @@ export interface CapacityMarketResult {
 }
 
 /** Backend result block for operating-reserve co-optimization. */
-/** What two solves of the same rows, day-ahead and real time, cost and paid (backend/structure/day_ahead/results.py). */
+/** What two solves of the same rows, day-ahead and real time, cost and paid (backend/market/structure/day_ahead/results.py). */
 export interface DayAheadResult {
   rows: number;
   realTimeSolves: number;
@@ -2003,7 +2003,7 @@ export interface EmissionsBreakdown {
   byCarrier: CarrierEmission[];
 }
 
-/** One fuel contract in one year of a run (backend/market/fuel/contract_solve.py). Quantities in MWh of fuel, prices per MWh of fuel. */
+/** One fuel contract in one year of a run (backend/market/market/fuel/contract_solve.py). Quantities in MWh of fuel, prices per MWh of fuel. */
 export interface FuelContractResult {
   name: string; carrier: string; year: number | null;
   price: number; transportPrice: number; unusedPrice: number | null; beyond: 'spot' | 'none';
@@ -2028,7 +2028,7 @@ export interface FuelContractResults {
   complete: boolean;
 }
 
-/** One pollutant of a run (backend/policy/carbon/emissions/report.py). Masses in tonnes, cost in the currency of the run. */
+/** One pollutant of a run (backend/market/policy/carbon/emissions/report.py). Masses in tonnes, cost in the currency of the run. */
 export interface PollutantResult {
   name: string;
   tonnes: number;

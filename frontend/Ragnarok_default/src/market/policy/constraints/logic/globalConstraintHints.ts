@@ -1,6 +1,6 @@
 /**
  * Type-specific guidance for PyPSA `global_constraints` rows. Mirrors the server's `validate_model` checks
- * (`backend/policy/constraints/constraint_checks.py`) so the editor can flag a row the
+ * (`backend/market/policy/constraints/constraint_checks.py`) so the editor can flag a row the
  * moment it is typed instead of at solve time.
  */
 import type { GridRow } from 'app/types';

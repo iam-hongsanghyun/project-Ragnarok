@@ -1,4 +1,4 @@
-/** The statement of a market run (backend/market/companies/market_ledger/routes.py). */
+/** The statement of a market run (backend/market/market/companies/market_ledger/routes.py). */
 import { getMarket } from 'market/structure/stages/market_clock/api';
 
 export interface Balances { cash: number | null; debt: number | null }

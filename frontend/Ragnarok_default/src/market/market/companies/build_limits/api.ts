@@ -1,4 +1,4 @@
-/** Limits on new capacity (`RAGNAROK_SimBuildLimits`): `POST /api/market/capacity-limits` (backend/market/companies/build_limits/routes.py). */
+/** Limits on new capacity (`RAGNAROK_SimBuildLimits`): `POST /api/market/capacity-limits` (backend/market/market/companies/build_limits/routes.py). */
 import { ask } from 'app/expansion/api';
 import type { SheetEditOp } from 'app/session/api/session';
 

@@ -1,4 +1,4 @@
-/** The price a yearly decision can expect from costs and the market structure: `POST /api/market/price-outlook` (backend/structure/stages/market_price_outlook/routes.py). */
+/** The price a yearly decision can expect from costs and the market structure: `POST /api/market/price-outlook` (backend/market/structure/stages/market_price_outlook/routes.py). */
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import { API_BASE } from 'app/constants';
 
