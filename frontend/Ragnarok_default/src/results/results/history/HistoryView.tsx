@@ -518,6 +518,12 @@ function BackendHistoryRow({
         <span key={t} className="history-row-chip history-row-chip--tag">{t}</span>
       ))}
 
+      {Object.entries(meta.logPoints ?? {}).map(([part, at]) => (
+        <span key={part} className="history-row-chip" title={`Point ${at.point} of the log of ${at.label}: ${at.text}`}>
+          {at.label}: {at.branch ? `${at.branch}, point ${at.point}` : 'start'}
+        </span>
+      ))}
+
       <span className="history-row-spacer" />
       {activity && (
         <span className="history-row-activity" role="status">

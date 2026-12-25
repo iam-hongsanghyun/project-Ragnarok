@@ -43,7 +43,7 @@ def retarget_snapshots(payload: SnapshotRetarget) -> dict:
 
     retargeted: list[str] = []
     for sheet, rows in list(model.items()):
-        if not model_store.is_series_sheet(sheet, rows):
+        if not model_store.is_series_sheet(sheet, rows) or sheet in timeseries.LOG_TREE_SHEETS:
             continue
         index_col = timeseries.series_index_col(list(rows[0].keys()) if rows else ["snapshot"])
         model[sheet] = timeseries.retarget_rows(rows, index_col, new_snaps, payload.fill)

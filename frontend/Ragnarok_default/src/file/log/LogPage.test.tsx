@@ -16,7 +16,7 @@ afterEach(async () => { await mounted?.unmount(); mounted = null; globalThis.fet
 
 async function show() {
   const calls = stubFetch((url, sent) => ({
-    json: url.includes('/journal') ? { version: 0, entries: [] }
+    json: url.includes('/tree') ? { parts: [{ id: asked(url), label: '', here: 0, branches: [], points: [] }] } : url.includes('/journal') ? { version: 0, entries: [] }
       : { entries: !Object.keys(sent).length && url.includes('function=generation') ? [ENTRY] : [], typed: [], removed: [], changed: 0 },
   }));
   const sync = jest.fn(async () => {});
@@ -26,13 +26,16 @@ async function show() {
   const root = mounted.container;
   return { root, calls, sync, reload, parts: () => Array.from(root.querySelectorAll('[data-part]')).map((n) => n.getAttribute('data-part')) };
 }
-const asked = (url: string) => new URL(url, 'http://x').searchParams.get('function');
+const asked = (url: string): string | null => new URL(url, 'http://x').searchParams.get('function');
+
+const of = (calls: { url: string }[], tree: boolean) => calls.filter((c) => c.url.includes('/tree') === tree).map((c) => asked(c.url)).filter(Boolean).sort();
 
 describe('File, Log', () => {
   it('shows the log of every part and the edits, after one sync of the model', async () => {
     const { root, calls, sync, parts } = await show();
     expect(parts()).toEqual(LOG_PARTS.map((p) => p.id));
-    expect(calls.map((c) => asked(c.url)).filter(Boolean).sort()).toEqual(LOG_PARTS.map((p) => p.id).sort());
+    expect(of(calls, false)).toEqual(LOG_PARTS.map((p) => p.id).sort());
+    expect(of(calls, true)).toEqual(of(calls, false));
     expect(sync).toHaveBeenCalledTimes(1);
     expect(root.textContent).toContain('p_nom of generators x 2');
     expect(root.textContent).toContain('No edits recorded yet.');
@@ -64,7 +67,8 @@ describe('File, Log', () => {
     await click(button(root, 'Remove'));
     await settle(); await settle();
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(calls.slice(before).map((c) => asked(c.url)).filter(Boolean)).toHaveLength(LOG_PARTS.length);
+    expect(of(calls.slice(before), false)).toHaveLength(LOG_PARTS.length);
+    expect(of(calls.slice(before), true)).toHaveLength(LOG_PARTS.length);
     expect(calls.slice(before).filter((c) => c.url.includes('/journal'))).toHaveLength(1);
   });
 });

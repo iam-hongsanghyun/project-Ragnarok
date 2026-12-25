@@ -443,6 +443,18 @@ class RagnarokClient:
             return await self._post("/api/function-log/remove", body)
         return await self._post("/api/function-log/back", body)
 
+    async def get_log_tree(self, function: str | None = None) -> Any:
+        return await self._get("/api/function-log/tree", {"session_id": self.session_id, "function": function})
+
+    async def get_log_point(self, function: str, point: int) -> Any:
+        return await self._get("/api/function-log/tree/point", {"session_id": self.session_id, "function": function, "point": point})
+
+    async def go_in_log_tree(self, places: list[dict[str, Any]]) -> Any:
+        return await self._post("/api/function-log/tree/go", {"sessionId": self.session_id, "places": places})
+
+    async def name_log_branch(self, function: str, branch: int, name: str) -> Any:
+        return await self._post("/api/function-log/tree/name", {"sessionId": self.session_id, "function": function, "branch": branch, "name": name})
+
     async def take_back_typed(self, function: str, sheet: str, column: str, name: str) -> Any:
         return await self._post("/api/function-log/typed/remove", {"sessionId": self.session_id, "function": function, "sheet": sheet, "column": column, "name": name})
 

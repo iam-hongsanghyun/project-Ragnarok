@@ -15,12 +15,16 @@ The public API (signatures + JSON shapes) is identical for both, so the
 from __future__ import annotations
 
 import os
+from contextvars import ContextVar
 
 from . import session_store, sqlite_store
 
 # SQLite is the default; only an explicit ``RAGNAROK_STORE=legacy`` opts out.
 USE_SQLITE = os.environ.get("RAGNAROK_STORE", "sqlite").strip().lower() != "legacy"
 _impl = sqlite_store if USE_SQLITE else session_store
+
+#: Set while :func:`resave_model` writes: the model is an edit of the one that is there, so the journal keeps points and not a copy.
+editing: ContextVar[bool] = ContextVar("ragnarok_editing_model", default=False)
 
 # ── delegated public API (identical surface in both backends) ───────────────────
 save_model = _impl.save_model
@@ -36,6 +40,14 @@ patch_sheet = _impl.patch_sheet
 clear = _impl.clear
 has_model = _impl.has_model
 is_series_sheet = _impl.is_series_sheet
+
+
+def append_rows(session_id: str, sheet: str, rows: list[dict]) -> dict | None:
+    """Add rows at the end of a sheet that stays on the server, without reading or writing the others. Not in the journal: for :mod:`backend.app.log`."""
+    native = getattr(_impl, "append_rows", None)
+    if native is not None:
+        return native(session_id, sheet, rows)
+    return _impl.patch_sheet(session_id, sheet, [{"op": "addRow", "values": r} for r in rows])
 
 
 def unjournaled():
@@ -63,12 +75,16 @@ def resave_model(session_id: str, model: dict) -> dict:
     "Untitled model". Use this whenever the model is an edit of the current session.
     """
     current = get_meta(session_id) or {}
-    return save_model(
-        session_id,
-        model,
-        filename=str(current.get("filename") or ""),
-        scenario_name=str(current.get("scenarioName") or ""),
-    )
+    token = editing.set(True)
+    try:
+        return save_model(
+            session_id,
+            model,
+            filename=str(current.get("filename") or ""),
+            scenario_name=str(current.get("scenarioName") or ""),
+        )
+    finally:
+        editing.reset(token)
 
 
 def distinct_values(session_id: str, sheet: str, column: str) -> list[str] | None:
@@ -99,7 +115,7 @@ __all__ = [
     "USE_SQLITE", "save_model", "merge_static_model", "merge_series_sheets", "get_meta", "get_sheet_page",
     "get_series_window", "load_full_model", "get_app_state", "set_app_state",
     "patch_sheet", "clear", "has_model", "is_series_sheet",
-    "distinct_values", "resave_model", "get_cost_basis_migration", "acknowledge_cost_basis_migration",
+    "append_rows", "distinct_values", "editing", "resave_model", "get_cost_basis_migration", "acknowledge_cost_basis_migration",
 ]
 
 

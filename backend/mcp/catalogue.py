@@ -208,6 +208,10 @@ AREAS: dict[str, Area] = {
                     ("get_function_log", "remove_log_entry", "go_back_in_log", "go_back_in_log(confirm=true)"),
                 ),
                 (
+                    "take up an earlier state of one part of the model, and come back to the present one",
+                    ("get_log_tree", "get_log_point", "go_to_log_point", "go_to_log_point(confirm=true)"),
+                ),
+                (
                     "clean an imported model: annuity rate and placeholder bounds",
                     (
                         "check_model",
@@ -928,6 +932,9 @@ SHEETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "RAGNAROK_LogOriginals": ("the first original values, and what was typed over them", ("get_function_log", "go_back_in_log", "take_back_typed_value")),
     "RAGNAROK_LogSeries": ("the first original time series, one column <sheet>:<asset>", ("get_function_log", "go_back_in_log", "take_back_typed_value")),
     "RAGNAROK_LogRows": ("the snapshots an entry took away, which come back with it", ("get_function_log", "remove_log_entry", "go_back_in_log")),
+    "RAGNAROK_LogTree": ("the points of the log, one row per state of a part", ("get_log_tree", "get_log_point", "go_to_log_point")),
+    "RAGNAROK_LogBranches": ("the branches of the log and the present point of each part", ("get_log_tree", "go_to_log_point", "name_log_branch")),
+    "RAGNAROK_LogChanges": ("what each point of the log did, compressed", ("get_log_point",)),
     "RAGNAROK_TimeUnits": ("time units of ramp limits and up / down times", ("get_time_units", "set_time_units")),
     "RAGNAROK_Composites": ("plants placed as one unit", ("list_plants", "place_composite", "edit_plant", "remove_plant")),
     "RAGNAROK_CompositeTemplates": ("saved plant templates", ("list_composite_templates", "save_composite_template", "delete_composite_template")),

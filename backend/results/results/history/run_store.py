@@ -387,6 +387,8 @@ def build_run_meta(name: str, bundle: dict[str, Any], size_bytes: int = 0) -> di
         "windowCount": rolling_meta.get("windowCount") if rolling_meta else None,
         "totalDemandMwh": _run_demand_mwh(result, model),
         "tags": _nonstandard_tags(scenario, options, result),
+        # The state of each part that the run was made with, as a point of the log (File > Log). Read from the model of the run, so every kind of run has it.
+        **({"logPoints": points} if (points := use("log_app.points_of")(model)) else {}),
         # An MT run of the Chain module: it carries the plans a rolling run can follow.
         **({"chainStage": options["chainStage"].get("kind")} if isinstance(options.get("chainStage"), dict) else {}),
         **_chain_link(options),

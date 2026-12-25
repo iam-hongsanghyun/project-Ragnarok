@@ -11,6 +11,7 @@ Algorithm:
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -46,8 +47,33 @@ def _undo(book: Book, entry: Entry) -> None:
         axis.arrange(book, added)
 
 
-kinds.register(WEATHER, _effect(axis.FILL[SHEET[WEATHER]]), lambda p: f"= weather of {p['from']} to {p['to']} ({p['source']}), performance ratio {p['performance_ratio']:g}", undo=_undo)
-kinds.register(INFLOW, _effect(axis.FILL[SHEET[INFLOW]]), lambda p: f"= river discharge of {p['from']} to {p['to']}, mean {p['target_capacity_factor']:g} of p_nom", undo=_undo)
+def _room(book: Book, sheet: str, labels: list[str], assets: list[str], snapshots: str) -> axis.Added:
+    """Put the snapshots of a series in, with a column for each asset; the rows that were added, for :func:`.axis.arrange`."""
+    added = axis.lift(book, *axis.active(book)) or {}
+    book.settle(sheet, "")
+    created = not book.rows(sheet)
+    added[SNAPSHOTS] = added.get(SNAPSHOTS, set()) | axis.add(book, SNAPSHOTS, labels)
+    if not created:
+        more = axis.add(book, sheet, [*labels, *(book.stamps(SNAPSHOTS) if snapshots == axis.UNION else [])])
+        added[sheet] = added.get(sheet, set()) | more
+    book.open_series(sheet, assets)
+    if created:
+        added[sheet] = set(axis.keys(book, sheet))
+    return added
+
+
+def _redo(book: Book, entry: Entry, kept: dict[str, Any]) -> None:
+    """The entry again, with the series it was given, on the snapshots of now and its own."""
+    given = {axis.key(label): at for at, label in enumerate(kept["stamps"]) if any(v[at] is not None for v in entry.given.values())}
+    added = _room(book, entry.sheet, [kept["stamps"][at] for at in given.values()], list(entry.given), entry.parameters["snapshots"])
+    places = [given.get(k) for k in axis.keys(book, entry.sheet)]
+    parameters = {k: v for k, v in entry.parameters.items() if k != "axis"}
+    book.put_entry(entry.id, replace(entry, parameters=parameters, given={n: [None if at is None else v[at] for at in places] for n, v in entry.given.items()}))
+    axis.arrange(book, added)
+
+
+kinds.register(WEATHER, _effect(axis.FILL[SHEET[WEATHER]]), lambda p: f"= weather of {p['from']} to {p['to']} ({p['source']}), performance ratio {p['performance_ratio']:g}", undo=_undo, redo=_redo, own=("axis",))
+kinds.register(INFLOW, _effect(axis.FILL[SHEET[INFLOW]]), lambda p: f"= river discharge of {p['from']} to {p['to']}, mean {p['target_capacity_factor']:g} of p_nom", undo=_undo, redo=_redo, own=("axis",))
 
 
 def attach(book: Book, kind: str, rows: list[dict[str, Any]], assets: list[str], parameters: dict[str, Any], snapshots: str) -> dict[str, Any]:
@@ -63,16 +89,7 @@ def attach(book: Book, kind: str, rows: list[dict[str, Any]], assets: list[str],
         ``{"rows": the whole sheet, "ids": the numbers of the entries}``.
     """
     sheet, labels = SHEET[kind], [str(r["snapshot"]) for r in rows]
-    added = axis.lift(book, *axis.active(book)) or {}
-    book.settle(sheet, "")
-    created = not book.rows(sheet)
-    added[SNAPSHOTS] = added.get(SNAPSHOTS, set()) | axis.add(book, SNAPSHOTS, labels)
-    if not created:
-        more = axis.add(book, sheet, [*labels, *(book.stamps(SNAPSHOTS) if snapshots == axis.UNION else [])])
-        added[sheet] = added.get(sheet, set()) | more
-    book.open_series(sheet, assets)
-    if created:
-        added[sheet] = set(axis.keys(book, sheet))
+    added = _room(book, sheet, labels, assets, snapshots)
     found = {axis.key(r["snapshot"]): r for r in rows}
     places = [found.get(k, {}) for k in axis.keys(book, sheet)]
     owner, component = owner_of(book.rows), component_of(sheet)

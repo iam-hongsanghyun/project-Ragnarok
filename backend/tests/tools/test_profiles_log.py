@@ -215,3 +215,42 @@ def test_a_forecast_after_the_profile(api: TestClient) -> None:
     post(api, "function-log/back", function="demand")
     post(api, "function-log/back", function="renewables")
     assert model() == first
+
+
+def test_to_any_point_with_periods_of_their_own(api: TestClient) -> None:
+    """Profiles and inflow, each with its own snapshots: every state comes back, one part at a time or both at once."""
+    def go(**places: int) -> None:
+        post(api, "function-log/tree/go", places=[{"function": f, "point": p} for f, p in places.items()])
+
+    def state() -> dict[str, Any]:
+        """The model with the value of each series at each snapshot: which rows only fill a gap depends on what was attached first."""
+        now = model()
+        for sheet, fill in ((WIND, 1.0), (INFLOW, None)):
+            found = {r["snapshot"]: r.get(ASSET[sheet]) for r in now.pop(sheet, [])}
+            now[sheet] = [fill if found.get(r["snapshot"]) is None else found[r["snapshot"]] for r in now["snapshots"]]
+        return now
+
+    def here(part: str) -> int:
+        return ok(api.get("/api/function-log/tree", params={"session_id": S, "function": part}))["parts"][0]["here"]
+
+    states = {(0, 0): state()}
+    post(api, "transform/renewable-profiles", dateFrom="2019-01-01", dateTo="2019-01-01")
+    first = here("renewables")
+    states[first, 0] = state()
+    post(api, "transform/renewable-profiles", dateFrom="2020-01-01", dateTo="2020-01-01", source="pvgis")
+    second = here("renewables")
+    states[second, 0] = state()
+    post(api, "transform/hydro-inflow", dateFrom="2021-01-01", dateTo="2021-01-01")
+    dam = here("storage")
+    states[second, dam] = state()
+    go(renewables=0)
+    states[0, dam] = state()
+    assert WIND not in model() and any(values(INFLOW))
+    for wind, storage in [*states, *list(states)[::-1]]:
+        go(renewables=wind)
+        go(storage=storage)
+        assert state() == states[wind, storage]
+    go(renewables=second, storage=dam)
+    reopen(api)
+    go(renewables=first, storage=0)
+    assert state() == states[first, 0]

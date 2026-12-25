@@ -27,11 +27,15 @@ class Session:
         assert answer.status_code == 200, answer.text
         return answer.json()
 
-    def tool(self, name: str, **arguments: Any) -> Any:
+    def tool(self, name: str, /, **arguments: Any) -> Any:
+        """Call a tool that changes something, confirmed."""
+        return self.tool_read(name, **arguments, confirm=True)
+
+    def tool_read(self, name: str, /, **arguments: Any) -> Any:
         async def call() -> Any:
             client = RagnarokClient(Config(api_base="http://testserver", session_id=self.name, timeout=30.0), transport=httpx.ASGITransport(app=app))
             self._patch.setattr(server, "_client", client)
-            return await server.mcp._tool_manager.get_tool(name).fn(**arguments, confirm=True)
+            return await server.mcp._tool_manager.get_tool(name).fn(**arguments)
 
         return asyncio.run(call())
 

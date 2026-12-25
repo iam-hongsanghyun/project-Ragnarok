@@ -950,6 +950,29 @@ def patch_sheet(session_id: str, sheet: str, ops: list[dict[str, Any]]) -> dict[
     return {"name": sheet, "kind": entry.get("kind"), "total": len(rows), "columns": columns}
 
 
+def append_rows(session_id: str, sheet: str, rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Add rows at the end of a sheet, which is made where there is none. The rows that are there are not read."""
+    if not ss._is_safe_id(session_id) or not ss._is_safe_sheet(sheet):
+        return None
+    meta = _raw_meta(session_id)
+    if meta is None:
+        return None
+    with _connect(session_id) as conn:
+        tables = _tables(conn)
+        entry = _sheet_entry(meta, sheet)
+        if entry is None or sheet not in tables:
+            _write_static_sheet(conn, meta, tables, sheet, rows)
+            entry = _sheet_entry(meta, sheet) or {}
+            entry["kind"] = "series" if ss.is_series_sheet(sheet) else "static"
+        else:
+            conn.executemany(f"INSERT INTO {tables[sheet]}(d) VALUES(?)", [(json.dumps(row, ensure_ascii=False, default=ss.json_default),) for row in rows])
+            entry["rowCount"] = int(entry.get("rowCount") or 0) + len(rows)
+            entry["columns"] = entry.get("columns") or ss.columns_of_rows(rows)
+        _save_meta(conn, meta, tables)
+        conn.commit()
+    return meta
+
+
 # ── distinct values (generic; Forge + a plugin's on-demand filter hook) ──────────
 
 def distinct_values(session_id: str, sheet: str, column: str) -> list[str] | None:

@@ -65,10 +65,55 @@ async def take_back_typed_value(function: str, sheet: str, name: str, column: st
     return await get_client().take_back_typed(function, sheet, column, name)
 
 
+@mcp.tool(
+    annotations=_RO,
+    description=(
+        "The tree of the log: every state (point) of each part of the model, in branches. A point is one change: something applied, taken out or typed by hand, with its time. A change made after "
+        "going back starts a new branch, so nothing is lost. here: the present point of the part (0 = the start); acts: the points that lead to it. Each part has its own tree and place. " + _FUNCTIONS +
+        " Without one: all. Go to a point or branch: go_to_log_point; what a point did: get_log_point."
+    ),
+)
+async def get_log_tree(function: str | None = None) -> Any:
+    return await get_client().get_log_tree(function)
+
+
+@mcp.tool(
+    annotations=_RO,
+    description="What one point of the tree of the log did: the entries applied or taken out, and the values and rows changed by hand, before and after. Points: get_log_tree. " + _FUNCTIONS,
+)
+async def get_log_point(function: str, point_id: int) -> Any:
+    return await get_client().get_log_point(function, point_id)
+
+
+@mcp.tool(
+    annotations=_MUT,
+    description=(
+        "Bring parts of the model to any earlier or later point of their logs, or to the end of a branch; the other parts stay where they are, so branches of several parts are mixed freely. "
+        "places: a list with one item per part, {function, point} or {function, branch}, ids from get_log_tree; point 0 is the start. Values are computed again from the first originals. "
+        "Nothing is lost: go back to any point later. absent in the answer: rows that another part took away since. " + _FUNCTIONS
+    ),
+)
+async def go_to_log_point(places: list[dict[str, Any]], confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(f"Bring {len(places)} part(s) of the model to other points of the log.", {"places": places})
+    return await get_client().go_in_log_tree(places)
+
+
+@mcp.tool(annotations=_MUT, description="Name a branch of the tree of the log. Branches: get_log_tree. " + _FUNCTIONS)
+async def name_log_branch(function: str, branch_id: int, name: str, confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(f"Name branch {branch_id} of the {function} log {name!r}.", {"function": function, "branch": branch_id, "name": name})
+    return await get_client().name_log_branch(function, branch_id, name)
+
+
 # Tool areas (see catalogue.py).
 declare_areas({
     "get_function_log": "build",
     "remove_log_entry": "build",
     "go_back_in_log": "build",
     "take_back_typed_value": "build",
+    "get_log_tree": "build",
+    "get_log_point": "build",
+    "go_to_log_point": "build",
+    "name_log_branch": "build",
 })

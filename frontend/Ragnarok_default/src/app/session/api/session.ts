@@ -251,10 +251,12 @@ export async function getSeriesWindow(
  *  `RAGNAROK_FlexDemandMin` / `Max` = snapshot + one MW limit column per flexible demand resource;
  *  `RAGNAROK_ForecastLoad` = MW per load and `RAGNAROK_ForecastAvailability` = share of capacity per generator, both as forecast day-ahead;
  *  `RAGNAROK_InflowSeries` = inflow per `<scenario>:<asset>`, in MW or 1000 m3/h;
- *  `RAGNAROK_LogSeries` = the original of each series the log acts on, `<sheet>:<asset>`. */
+ *  `RAGNAROK_LogSeries` = the original of each series the log acts on, `<sheet>:<asset>`;
+ *  `RAGNAROK_LogTree`, `LogBranches` and `LogChanges` = the points and branches of the log, which stay on the server (`timeseries.LOG_TREE_SHEETS`). */
 export const MODULE_SERIES_SHEETS: ReadonlySet<string> = new Set([
   'RAGNAROK_CarrierOutputCap', 'RAGNAROK_CarrierOutputFloor', 'RAGNAROK_FuelPrices', 'RAGNAROK_FlexDemandMin', 'RAGNAROK_FlexDemandMax',
   'RAGNAROK_ForecastLoad', 'RAGNAROK_ForecastAvailability', 'RAGNAROK_InflowSeries', 'RAGNAROK_LogSeries',
+  'RAGNAROK_LogTree', 'RAGNAROK_LogBranches', 'RAGNAROK_LogChanges',
 ]);
 
 /** A PyPSA time-series sheet is ``<component>-<attribute>`` (e.g. generators-p_max_pu);

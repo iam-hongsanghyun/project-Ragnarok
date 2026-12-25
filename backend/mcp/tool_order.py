@@ -369,4 +369,8 @@ TOOL_ORDER: tuple[str, ...] = (
     "remove_log_entry",
     "go_back_in_log",
     "take_back_typed_value",
+    "get_log_tree",
+    "get_log_point",
+    "go_to_log_point",
+    "name_log_branch",
 )

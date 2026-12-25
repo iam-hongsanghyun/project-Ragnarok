@@ -1,0 +1,14 @@
+.log-filter { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; font-size: var(--fs-sm); }
+.log-filter label { display: flex; align-items: center; gap: 6px; }
+.log-graph { display: flex; overflow-x: auto; }
+.log-graph svg { flex: none; }
+.log-graph path { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.log-graph path.acts { stroke: var(--brand); stroke-width: 2.5; }
+.log-graph circle { fill: var(--panel); stroke: var(--muted); stroke-width: 2; }
+.log-graph circle.acts { stroke: var(--brand); }
+.log-graph circle.here { fill: var(--brand); }
+.log-points { flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.log-points li { display: flex; align-items: center; gap: 10px; height: 32px; white-space: nowrap; }
+.log-points li.is-here { font-weight: 600; }
+.log-point-text { flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+.log-did { margin: 8px 0; overflow: auto; font-size: var(--fs-sm); }

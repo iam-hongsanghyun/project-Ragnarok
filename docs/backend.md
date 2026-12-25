@@ -2040,6 +2040,10 @@ order matters. Each entry records the actor, the sheets touched, a monotonic
 | `POST` | `/api/session/journal/{entry_id}/undo` | Revert one entry |
 | `POST` | `/api/session/journal/revert` | Revert to a version |
 
+An edit makes no copy of the project: each is a point in the tree of every part it changed (`app/log/`, below), and `undo` in the entry names the points of before and after
+(`strategy: log`). Undoing leads each part that is still at the point of after back to the one of before; in a part that went on, the change is taken back where the part is, as a new
+point. Only a model that is replaced by another one (import, open), cleared, or put on another number of snapshots outside the log has a copy (`model-snapshot`).
+
 Journal data lands under `backend/data/journal/` and is **gitignored** — it is runtime
 state. Tests must not write there: `conftest.py` has an autouse fixture pointing
 `RAGNAROK_JOURNAL_DIR` at the test's tmp dir, because the journal wraps the facade at
@@ -2060,7 +2064,19 @@ has the calculation). The journal answers *who changed what, when*; the log answ
   entries before it no longer act there, and their line says so with the original of before (`earlier`). The first original stays below it: the list `typed` has every
   such value, and taking one back brings the original of before and its entries back.
 - An original leaves only with its cell: when the asset is renamed or deleted (`gone`; the values stay), or when the series has another number of snapshots.
-- An operation is one journal entry, so undoing it takes back values and log together. It copies the project, as an import does.
+- An operation is one journal entry, so undoing it takes back values and log together. No copy of the project is made.
+
+**Points and branches** (`tree.py`, `changes.py`). Each part has a tree of its own. A point is the part after one change: applied, taken out, typed by hand (also a row added or
+deleted). A part can go to any point of its tree, back and forward, whatever the others do; a change made at an earlier point starts a new branch there, so nothing is lost.
+
+- A point keeps what its change did, not the state: entries and typed values before and after, and the cells and rows that no entry explains. Values of the log are computed from the
+  originals when a point is gone to. The way leads over the last common point: changes back up to it, then down again.
+- `remove` and `back` mean what they did. Where an earlier point has just the entries that are left, the part goes there; else a point `taken out` is added.
+- A row that one part's point took away and another part changed since: the change cannot be made and is named in `absent`. Rows that come back get the values their other parts gave them.
+- An operation that writes rows (fleets, demand response) owns them all in its point. One that moves or removes snapshots (forecast) has `redo` beside `undo` in its kind.
+- When the model is put on another number of snapshots outside the log, or edited so as a whole, each part gets a point `rebuilt`. Nothing leads back over it but the undo of the journal.
+- A project without a tree gets one from its log at the first change: one branch per part, its entries in order, and the values typed between them.
+- A run has the points it was made with as `logPoints` in its meta (`run_store.build_run_meta`), read from the model it keeps; Results > History shows them.
 - Stored in five sheets of the project (`RAGNAROK_Log`, `LogCells`, `LogOriginals`, `LogSeries`, `LogRows`, [project-file.md](./project-file.md) section 3), so it is exported and imported.
 
 To put a function on the log: work out an amount per cell from `Book.before(...)`, then `store.change(session, summary, lambda book: book.apply(...))`. An operation that is
@@ -2107,6 +2123,10 @@ snapshots of before back (`axis.py` there), except where another series has valu
 | `GET` | `/api/function-log?session_id&function&sheet&column` | The entries that act now, each with its cells: original and present value; and `typed`, the values typed over an original |
 | `POST` | `/api/function-log/remove` `{sessionId, function, entry}` | Take one entry out |
 | `POST` | `/api/function-log/typed/remove` `{sessionId, function, sheet, column, name}` | Take back a value typed over an original |
+| `GET` | `/api/function-log/tree?session_id&function` | Points and branches of a part, or of all; `here` = the present point, 0 = the start |
+| `GET` | `/api/function-log/tree/point?session_id&function&point` | What a point did |
+| `POST` | `/api/function-log/tree/go` `{sessionId, places: [{function, point or branch}]}` | Bring parts to a point, or to the end of a branch |
+| `POST` | `/api/function-log/tree/name` `{sessionId, function, branch, name}` | Name a branch |
 | `POST` | `/api/function-log/back` `{sessionId, function, entry}` | Take out every later entry of the function; without `entry`, all of them: back to the original |
 
 ### `app/events/events_bus.py` + `app/events/routes.py`
