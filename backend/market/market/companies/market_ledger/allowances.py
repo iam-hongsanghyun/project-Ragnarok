@@ -3,13 +3,13 @@ r"""What plants pay for carbon, day by day, and what the end of a year changes (
 Algorithm:
     With the emissions :math:`E`, the output :math:`Q` and the free allowances :math:`N(Q, E)` of the year so far, a day pays for the change of what is short:
 
-    $$ B_d = (E_d - N_d)^+, \qquad \Delta C_d = (a + u)\,(B_d - B_{d-1}) $$
-    ASCII: B[d] = max(E[d] - N[d], 0);  payment of the day = (a + u)*(B[d] - B[d-1]);  a goes to carbon_receiver, u to carbon_floor_receiver
+    $$ B_d = \begin{cases} E_d - N_d & \text{no benchmark or yearly amount} \\ E_d - N_d & E_d \ge N_d \\ \min(E_d, 0) & \text{else} \end{cases}, \qquad \Delta C_d = (a + u)\,(B_d - B_{d-1}) $$
+    ASCII: B[d] = E[d] - N[d] (or min(E[d], 0) when allotted free allowances exceed E[d]);  payment of the day = (a + u)*(B[d] - B[d-1]);  a goes to carbon_receiver, u to carbon_floor_receiver
 
-    At the end of the year the yearly amount :math:`A` counts, for the simulated part of the year, and what is left is sold where someone buys it:
+    At the end of the year the yearly amount :math:`A` counts, for the simulated part of the year, and unused allotted allowances are sold where someone buys them:
 
-    $$ A' = A\,\frac{H}{8760\text{ or }8784}, \qquad B = (E - N - A')^+, \qquad R = (a + u)\,(B_{last} - B), \qquad Y = \sigma\,a\,(N + A' - E)^+ $$
-    ASCII: A' = A*H/hours of the year;  B = max(E-N-A', 0);  paid back = (a + u)*(B_last - B);  sale = sigma*a*max(N+A'-E, 0)
+    $$ A' = A\,\frac{H}{8760\text{ or }8784}, \qquad R = (a + u)\,(B_{last} - B), \qquad Y = \sigma\,a\,(N + A' - \max(E, 0))^+ $$
+    ASCII: A' = A*H/hours of the year;  paid back = (a + u)*(B_last - B);  sale = sigma*a*max(N+A'-max(E,0), 0) (when allotted)
 
     :math:`E, N, A, B` in t, :math:`a, u` in currency/t, :math:`H`: simulated hours of the plant with the days a day stands for (h), :math:`\sigma`: 1 with a buyer, else 0.
 """
@@ -74,6 +74,13 @@ class Allowances:
         return [subject_of(self._tables, name_of(r.get("name")), r.get("carrier"), r.get("bus"), self._states.get(name_of(r.get("name"))))
                 for r in self._tables.get("generators") or [] if bus and name_of(r.get("bus")) == bus]
 
+    @staticmethod
+    def _shortfall(terms: Terms, emissions: float, free: float) -> float:
+        """Signed net allowances owed: goes below 0 with its sign for negative emissions; unused allotted allowances do not turn into refunds."""
+        if not terms.allotted:
+            return emissions - free
+        return emissions - free if emissions >= free else min(emissions, 0.0)
+
     def add(self, plant: str, actor: str, output: float, emissions: float, hours: float) -> None:
         """Put the output (MWh) and emissions (t) of a day into the year of a plant and pay for what is short. ``hours``: that the day stands for."""
         terms = self.of(plant)
@@ -82,7 +89,7 @@ class Allowances:
         row = self._rows.setdefault(plant, {"asset": plant, "actor": actor, "year": self.year} | dict.fromkeys(_SUMS, 0.0))
         free = terms.free_per_mwh * output if terms.allotted else (1 - terms.share) * emissions
         row |= {"actor": actor, "emissions_t": row["emissions_t"] + emissions, "free_t": row["free_t"] + free, "hours": row["hours"] + hours}
-        self._settle(row, terms, max(row["emissions_t"] - row["free_t"], 0.0))
+        self._settle(row, terms, self._shortfall(terms, row["emissions_t"], row["free_t"]))
 
     def _settle(self, row: Row, terms: Terms, short: float) -> None:
         change, row["bought_t"] = short - row["bought_t"], short
@@ -98,8 +105,8 @@ class Allowances:
             held = self._states.get(name, {})
             mw = 0.0 if is_blank(held.get("mw")) else number("state_assets", 0, held, "mw")
             free = row["free_t"] + terms.yearly(mw) * row["hours"] / hours_in_year(self.year)
-            self._settle(row, terms, max(row["emissions_t"] - free, 0.0))
-            if terms.buyer is not None and (left := free - row["emissions_t"]) > 0:
+            self._settle(row, terms, self._shortfall(terms, row["emissions_t"], free))
+            if terms.allotted and terms.buyer is not None and (left := free - max(row["emissions_t"], 0.0)) > 0:
                 self._book.pay(terms.buyer, row["actor"], SOLD, name, left * terms.price, left, "t")
         self._rows = {}
 
