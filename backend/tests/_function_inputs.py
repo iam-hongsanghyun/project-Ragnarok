@@ -466,6 +466,20 @@ def a_log_entry(part: Part, session: str) -> int:
     return part.api("POST", "/api/forge/adjust", {"sessionId": session, "adjustments": [ADJUST], "apply": True})["log"][0]["id"]
 
 
+def a_log_tree(part: Part, session: str) -> dict[str, Any]:
+    """The tree of the log of generation, with one entry in it."""
+    a_log_entry(part, session)
+    return part.api("GET", "/api/function-log/tree", params={"session_id": session, "function": "generation"})["parts"][0]
+
+
+def a_log_point(part: Part, session: str) -> int:
+    return a_log_tree(part, session)["points"][-1]["id"]
+
+
+def a_log_branch(part: Part, session: str) -> int:
+    return a_log_tree(part, session)["branches"][-1]["id"]
+
+
 def a_typed_value(part: Part, session: str) -> str:
     """``gas`` with a value typed over its original."""
     a_log_entry(part, session)
@@ -687,6 +701,9 @@ TOOLS: dict[str, dict[str, Any]] = {
     "delete_carbon_schedule": {"schedule_id": after(lambda part, session: part.tool(session, "set_carbon_schedule", schedule_id="path", schedule=[{"year": 2030, "price": 40}], confirm=True), "path")},
     "take_back_typed_value": {"function": "generation", "sheet": "generators", "column": "p_nom", "name": a_typed_value},
     "remove_log_entry": {"function": "generation", "entry_id": a_log_entry}, "go_back_in_log": {"function": "generation", "entry_id": a_log_entry},
+    "get_log_point": {"function": "generation", "point_id": a_log_point},
+    "go_to_log_point": {"places": lambda part, session: [{"function": "generation", "point": a_log_point(part, session)}]},
+    "name_log_branch": {"function": "generation", "branch_id": a_log_branch, "name": "check"},
     "adjust_values": {"adjustments": [ADJUST]}, "revert_adjustments": {"adjustments": [ADJUST], "baseline": an_adjustment}, "add_conversion": {"template_id": "electrolyser", "anchor_bus": "grid"},
     "merge_fragment": {"fragment": a_fragment}, "fill_discount_rate": {"discount_rate": 0.07}, "apply_seasonal_rating": {"ratings": {"tie": {"summer": 0.9, "winter": 1.0}}},
     "set_maintenance": {"name": "gas", "maintainable": True, "maintenance_duration": 4}, "forge_query": QUERY, "merge_models": {"other_session_id": lambda part, _s: market(part)},

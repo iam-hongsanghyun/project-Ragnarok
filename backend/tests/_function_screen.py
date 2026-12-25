@@ -217,8 +217,8 @@ def check(part: Part) -> None:
     seen: dict[str, Item] = {}
     at: dict[str, list[str]] = {}
     for menu in menus():
-        right = menu.id == menu.file.parent.relative_to(SCREEN).as_posix() and bool(menu.label) and bool(menu.items or menu.action)
-        part.add(menu.id, "on", "menu", menu.id, "ok" if right else "bug", f"{menu.label}: {len(menu.items)} items" if right else "its id is not its folder, or it has no name or nothing to open")
+        right = f"folder: '{menu.file.parent.relative_to(SCREEN).as_posix()}'" in text(menu.file) and bool(menu.label) and bool(menu.items or menu.action)
+        part.add(menu.id, "on", "menu", menu.id, "ok" if right else "bug", f"{menu.label}: {len(menu.items)} items" if right else "it does not state its folder, or it has no name or nothing to open")
         for item in menu.items:
             kind = "section" if item.tab is None else "tab"
             name = f"{item.id} in {menu.id}" if item.id in seen else item.id  # one that several parts show, each with its own component
