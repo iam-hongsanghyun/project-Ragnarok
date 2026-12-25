@@ -62,6 +62,9 @@ export interface CarbonYear {
   year: number; price: number; floor: number | null; allowance_price: number; top_up: number; emissions_t: number; free_t: number; sells_surplus: boolean; cost: number;
 }
 
+/** From risk to the required return of equity: `equity_return` = `risk_free_rate` + `equity_risk_price` x `equity_volatility`, over the years named by `years`. */
+export interface EquityRisk { equity_return: number; risk_free_rate: number; equity_risk_price: number; equity_volatility: number; years: 'operating' | 'first' | 'loan' }
+
 export interface PolicyResult {
   policy: string;
   numbers: FinanceNumbers;
@@ -73,6 +76,8 @@ export interface PolicyResult {
   not_used_here: string[];
   notes: string[];
   from_risk?: FromRisk | null;
+  /** Only where the required return of equity follows from risk. */
+  equity_risk?: EquityRisk;
   who_pays?: WhoPays;
   /** Only where the policy has more than a carbon price. */
   carbon?: CarbonYear[];
@@ -87,6 +92,7 @@ export interface ProjectResult {
   base: FinanceNumbers;
   policies: PolicyResult[];
   base_from_risk?: FromRisk | null;
+  base_equity_risk?: EquityRisk;
   base_who_pays?: WhoPays;
   base_carbon?: CarbonYear[];
   base_notes?: string[];

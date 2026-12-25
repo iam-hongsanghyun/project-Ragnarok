@@ -770,7 +770,7 @@ Recipes:
 | `list_market_runs` | R | Stored market runs, newest first: title, status, steps done of all, settings, the stages each ran |
 | `list_market_tariffs` | R | Who finances the grid, supply tariffs that follow cost, and refunds to consumers in the market simulation |
 | `list_policy_options` | R | Every combination of policies a candidate project may have, each with the MW it lets be built, the price it needs and expects (currency/MWh… |
-| `list_policy_sets` | R | Policy sets of the market simulation (subsidy, policy loan, guarantee, long contract, carbon price) and one of them in full |
+| `list_policy_sets` | R | Policy sets of the market simulation (subsidy, policy loan, guarantee, required return of equity, long contract, carbon price) and one of t… |
 | `move_policy_instrument` | W+confirm | Give an instrument or a whole block of a policy set another target, region or years, or leave single projects and plants out, with its valu… |
 | `order_policies` | W+confirm | The order in which the automatic policies of a set are taken where two do not go together or there are more than max_policies (priority of… |
 | `remove_market_contract` | W+confirm | Take one row out of a sheet of list_market_contracts (delete a contract, an obligation or a certificate row) |

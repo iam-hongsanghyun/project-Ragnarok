@@ -228,6 +228,7 @@ There is one list, `backend/market/policy/support/policy_instruments.json`. "Goe
 | Terms of the loan | `hedging_cost` | `0-1` | `foreign_share`, `foreign_rate` | Cost of currency hedging |
 | Terms of the loan | `base_rate` | `0-1` |  | Replaces the base rate by this value |
 | Return of equity | `equity_return` | `0-1` |  | Replaces the required return of equity by this value. Any value above -1 (-100 % a year); it may be above 1. Results show it beside the return without the policy |
+| Return of equity | `equity_risk_price` | `0-1` |  | Makes the required return of equity follow from risk with this price λ of one unit of volatility, in place of what the finance row says: r_e = base rate + λ × volatility of the equity cash flow. The finance row gives `volatility` and `equity_risk_years`. Not for a project that `equity_return` reaches too |
 | Certainty and level of income | `long_contract` | `contract` |  | The value is the name of a contract in `RAGNAROK_SimContracts`. A contract named by this instrument is in force only under that policy. It stays closed if the row is switched off. Only the projects and standing plants for which this row holds sell under it |
 | Certainty and level of income | `ppa` | `offer` |  | The value is the name of an offer in `RAGNAROK_SimPpaOffers`. Commas between several. Partners are found once for all projects that apply in the year, and the contracts found are put into `RAGNAROK_SimContracts`. It must be `automatic` or `chosen`, and holds only for projects that are not built yet |
 | Certainty and level of income | `rec_price` | `currency/MWh` | `rec_weight`, `rec_payer` | REC price. Price of energy without a contract = SMP + weight × REC price. It counts when a project is judged, and is paid in the settlement of the day to built projects and standing plants (`certificates`). It changes no offer and no dispatch: whether to offer lower is a rule of the company. It is one way to treat an RPS; how to treat the quantity of the obligation is not decided here |
@@ -251,7 +252,7 @@ There is one list, `backend/market/policy/support/policy_instruments.json`. "Goe
 
 Where `loan_terms` of the financing terms is `from_risk`, `guarantee` needs only `guarantee_risk_price` beside it. The spread, the chance of default and the loss given default are worked out from the volatility, so they are not used even when stated. `guarantee_dscr` is used if it is there when `dscr_rule` is `stated`. The formulas and sources are in "Finance of a candidate project" of [ALGORITHM.md](ALGORITHM.md).
 
-Other names are not used in finance, and a note says that they are not used. `equity_return` sets the required return of equity of the projects it reaches; the others keep that of their finance row. The comparison of policies lists it with both values, because a part of the difference in needed price and WACC then comes from the stated return.
+Other names are not used in finance, and a note says that they are not used. `equity_return` sets the required return of equity of the projects it reaches; the others keep that of their finance row. The comparison of policies lists it with both values, because a part of the difference in needed price and WACC then comes from the stated return. `equity_risk_price` makes that return follow from risk instead; it is then a result of the comparison, with the volatility of equity behind it. One project cannot have both.
 
 ### How policies apply, go together and are limited
 
@@ -268,7 +269,7 @@ One "policy" is a group of instruments that are used together (`block` in the li
 - **When there is too much** (`allocation`): `bids` takes the lowest price first, `priority` the smallest number in `RAGNAROK_SimProjects.priority` first, and `pro_rata` cuts all by the same share. If two are equal, the earlier row of `decisions` goes first. The first two refuse a request that does not fit whole and look at the next one.
 - **What a project selected by bids is paid** (`pays`): chosen for a policy with `allocation` = `bids`. See "Paid by the bid" below.
 - **Carry-over** (`carry_over`): with `yes`, what is left is added to the limit of the next year. A year without a limit passes it on unchanged.
-- If a policy has a limit and `allocation`, `carry_over` or, for a limit on money, `budget_counts` is blank, this is said before the run and it does not start. The same holds for a limit on a `mandatory` policy, since nobody could be refused. A policy whose cost is not known (`base_rate`, `equity_return`, `foreign_capital`, `carbon_price`, `ppa`) cannot have a limit on money.
+- If a policy has a limit and `allocation`, `carry_over` or, for a limit on money, `budget_counts` is blank, this is said before the run and it does not start. The same holds for a limit on a `mandatory` policy, since nobody could be refused. A policy whose cost is not known (`base_rate`, `equity_return`, `equity_risk_price`, `foreign_capital`, `carbon_price`, `ppa`) cannot have a limit on money.
 - A project that was selected once keeps its terms. Even if building begins late, it is financed with the policies of the year of the decision (`state_awards`). The amounts are those expected at the decision and are not corrected later.
 - A standing plant never applied for anything, so `automatic` policies hold for it and `chosen` ones do not.
 
@@ -509,7 +510,7 @@ One row: One set of finance terms. Key: `finance`
 | `max_debt_share` | 0-1 | yes | Largest debt share |
 | `dscr` | - |  | Debt service cover ratio. Needed when `loan_terms` or `dscr_rule` is `stated`. Not used with `from_shortfall` |
 | `tenor_years` | year | yes | Tenor of the loan |
-| `equity_return` | 0-1 | yes | Required return of equity. Any value above -1. A policy that has `equity_return` replaces it for the projects it reaches |
+| `equity_return` | 0-1 |  | Required return of equity. Any value above -1. Needed when `equity_return_rule` is `stated`. A policy that has `equity_return` replaces it for the projects it reaches |
 | `tax_rate` | 0-1 | yes | Tax rate |
 | `terms` | - | yes | `real` or `nominal` |
 | `contract_spread` | 0-1 |  | Spread of the share whose price is fixed by contract. Needed when `loan_terms` is `stated` and a project with debt has a contract |
@@ -521,7 +522,7 @@ One row: One set of finance terms. Key: `finance`
 | `money_year` | year |  | The year at whose beginning the costs of the project are valued (money of that year). Needed with `nominal` |
 | `lender` | - |  | Actor that lends. Blank = `outside` |
 | `loan_terms` | - |  | How the spread and the DSCR are set. `stated`: as typed. `from_risk`: worked out from the volatility of the cash flow. Blank = `stated` |
-| `volatility` | - |  | How the volatility of CFADS (standard deviation ÷ mean) is found. `stated`: the two `cv_` columns below are given. `from_market`: worked out from the volatility of price and energy sold. Needed with `from_risk` |
+| `volatility` | - |  | How the volatility of CFADS (standard deviation ÷ mean) is found. `stated`: the two `cv_` columns below are given. `from_market`: worked out from the volatility of price and energy sold. Needed with `from_risk` of the loan or of the equity |
 | `cv_uncontracted` | - |  | Volatility of the CFADS of a year without any contract. It is that of CFADS, not of revenue. Needed when `volatility` is `stated` |
 | `cv_contracted` | - |  | Volatility of the CFADS of a year when all energy is under contract. At most `cv_uncontracted`. Needed when `volatility` is `stated` |
 | `price_cv` | - |  | Volatility of the mean market price of a year (with REC income, of the price with it added). Needed when `volatility` is `from_market` |
@@ -533,6 +534,9 @@ One row: One set of finance terms. Key: `finance`
 | `dscr_rule` | - |  | How the required DSCR is set. `stated`: `dscr`. `from_shortfall`: worked out from the chance the bank accepts; `debt_energy` is not used. Needed with `from_risk` |
 | `accepted_shortfall` | 0-1 |  | Chance the bank accepts that the CFADS of a year is less than the debt service. Between 0 and 0.5. Needed when `dscr_rule` is `from_shortfall` |
 | `payer_discount_rate` | 0-1/year |  | Discount rate of those who bear the cost. Blank = who pays how much (`who_pays`) is not worked out |
+| `equity_return_rule` | - |  | How the required return of equity is found. `stated`: `equity_return`. `from_risk`: r_e = `base_rate` + `equity_risk_price` × volatility of the equity cash flow (standard deviation ÷ what is left after debt service). It is found together with the needed price and needs `volatility` and its columns. Blank = `stated` |
+| `equity_risk_price` | 0-1/year |  | Price λ of one unit of volatility of the equity cash flow. Needed when `equity_return_rule` is `from_risk` |
+| `equity_risk_years` | - |  | The years over which the volatility of the equity cash flow is taken. `operating`: mean of all operating years. `first`: the first operating year. `loan`: mean of the years in which a loan is paid back. Needed when `equity_return_rule` is `from_risk` |
 | `source` | - |  | Source. It can be given value by value |
 
 #### `RAGNAROK_SimOutlooks`

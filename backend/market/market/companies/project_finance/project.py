@@ -49,7 +49,7 @@ from .inputs import (
 )
 from .outlook import Expected, History, look
 from .payers import who_pays
-from .risk import LoanTermsError, Settled, settle
+from .risk import EquityReturn, LoanTermsError, Settled, equity_return, needed_with_return, settle
 
 discount_factors = use("discounting.discount_factors")
 present_value = use("discounting.present_value")
@@ -79,6 +79,7 @@ class Finance:
     loan: Settled | None = None  # loan terms at the needed price, where they follow from risk
     expected_loan: Settled | None = None  # the same at the expected prices
     at_expected_terms: Terms | None = None  # the terms ``at_expected`` was made with
+    equity: EquityReturn | None = None  # the required return of equity at the needed price, where it follows from risk
     held: Held | None = None  # what the grid holds back, for who reads its contracts again
 
 
@@ -96,20 +97,27 @@ def _level(terms: Terms, path: np.ndarray) -> float:
 
 
 def solve_needed(s: Setup) -> tuple[Terms, float, Settled | None]:
-    """The needed price and the loan terms it goes with (currency/MWh in money of the start-up day).
+    """The needed price and the terms it goes with: those of the loan and the required return of equity (currency/MWh in money of the start-up day).
+
+    Where the return follows from risk, it is found with the price in one search (:func:`.risk.needed_with_return`), for each loan that is tried.
 
     Raises:
         NoAnswer: no price pays for the project.
-        LoanTermsError: the loan terms cannot follow from the stated risk.
+        LoanTermsError: the loan terms or the return of equity cannot follow from the stated risk.
     """
+    equity = s.equity_risk
     if s.risk is None:
-        return s.terms, needed_price(s.terms), None
+        return (s.terms, needed_price(s.terms), None) if equity is None else (*needed_with_return(s.terms, equity), None)
 
     def priced(terms: Terms) -> tuple[Array, Array]:
-        path = price_path(terms, needed_price(terms))
+        path = price_path(terms, needed_price(terms) if equity is None else needed_with_return(terms, equity)[1])
         return path, path
 
-    loan = settle(s.terms, s.risk, priced)
+    # the cash flow does not depend on the return of equity, so any may stand in ``terms`` until the price is found
+    loan = settle(s.terms if equity is None else replace(s.terms, equity_return=equity.risk_free), s.risk, priced)
+    if equity is not None:
+        terms = needed_with_return(loan.terms, equity)[0]
+        loan = replace(loan, terms=terms, flow=cash_flow(terms, loan.flow.price))
     return loan.terms, float(loan.flow.price[0]) / (1 + loan.terms.inflation), loan
 
 
@@ -170,8 +178,15 @@ def _terms_at(s: Setup, outlook: Expected, path: Array) -> tuple[Terms, Settled 
     return loan.terms, loan
 
 
+def _with_return(s: Setup, solved: Terms) -> Setup:
+    """The setup with the required return of equity that was found at the needed price. It holds at every price: it is what the owners ask for."""
+    return s if s.equity_risk is None else replace(s, terms=replace(s.terms, equity_return=solved.equity_return))
+
+
 def equity_value(s: Setup, outlook: Expected) -> float:
-    """Worth of the equity on the start-up day at the expected prices and contracts (currency/MW)."""
+    """Worth of the equity on the start-up day at the expected prices and contracts (currency/MW), at the required return of the needed price."""
+    if s.equity_risk is not None:
+        s = _with_return(s, solve_needed(s)[0])
     path = _path(s, outlook.price)
     return cash_flow(_terms_at(s, outlook, path)[0], path).npv_equity
 
@@ -188,9 +203,11 @@ def work_out(case: Case, history: History, date: str, expect: bool = True) -> Fi
     """
     s, outlook = prepare(case, history, date, expect)
     path = _path(s, outlook.price) if outlook else None
-    given, expected_loan = s.terms, None
+    expected_loan = None
     try:
-        terms, needed, loan = history.once(("needed", s.terms, s.risk), lambda: solve_needed(s))
+        terms, needed, loan = history.once(("needed", s.terms, s.risk, s.equity_risk), lambda: solve_needed(s))
+        s = _with_return(s, terms)
+        given = s.terms
         if loan is not None and path is not None and outlook is not None:
             given, expected_loan = _terms_at(s, outlook, path)
         at_expected = None if path is None else history.once(("flow", given, path.tobytes()), lambda: cash_flow(given, path))
@@ -198,8 +215,9 @@ def work_out(case: Case, history: History, date: str, expect: bool = True) -> Fi
         raise finance_row(case).stop(f"{case.name}{f' under {case.policy}' if case.policy else ''}: {why}") from why
     s = _with_loan(s, terms, loan)
     flow = loan.flow if loan else cash_flow(terms, price_path(terms, needed))
+    equity = None if s.equity_risk is None else equity_return(s.equity_risk, terms, flow, flow.price)
     return Finance(case, s, needed, flow, wacc(terms, flow), outlook, _level(terms, path) if path is not None else None,
-                   at_expected, loan, expected_loan, given if path is not None else None, _held(case, history, outlook))
+                   at_expected, loan, expected_loan, given if path is not None else None, equity, _held(case, history, outlook))
 
 
 def guarantee_cost(s: Setup, flow: CashFlow) -> dict[str, float]:
@@ -236,12 +254,13 @@ def _numbers(f: Finance) -> dict[str, Any]:
     no_connection = replace(s, terms=replace(s.terms, connection=0.0))
     by_annuity = yearly_cost_by_annuity(s.terms, f.wacc.first_year)
     unit = s.terms.variable_level
+    without = solve_needed(no_connection) if s.terms.subsidy <= s.terms.capex else None
     return {
         "needed_price": f.needed, "expected_price": f.expected, "wacc_after_tax": f.wacc.after_tax, "wacc_before_tax": f.wacc.before_tax,
         "wacc_first_year": f.wacc.first_year, "debt_share": flow.debt_share, "loan_rate": f.wacc.parts["loan_rate"], "debt_per_mw": flow.debt,
         "debt_limited_by": flow.limited_by, "lowest_dscr": flow.lowest_dscr, "interest_during_building": flow.building_interest,
         "net_investment": s.terms.net_investment, "energy_per_mw": s.terms.energy, "yearly_cost": cost,
-        "yearly_cost_without_connection": yearly_cost(no_connection.terms, solve_needed(no_connection)[1]) if s.terms.subsidy <= s.terms.capex else None,
+        "yearly_cost_without_connection": yearly_cost(without[0], without[1]) if without else None,
         "yearly_cost_by_annuity": by_annuity, "price_by_annuity": unit + by_annuity / s.terms.energy,
         "equity_value_at_expected_price": f.at_expected.npv_equity if f.at_expected else None,
     }
@@ -268,6 +287,17 @@ def _loan_terms(loan: Settled | None, f: Finance) -> dict[str, Any] | None:
         "by_year": [{"year": f.case.start + t, "cv": number(loan.cv[t]), "dscr": number(loan.dscr[t]), "shortfall_chance": float(loan.chance[t]),
                      "required_dscr": (1 / cushion[t] if cushion[t] > 0 else None) if cushion else None} for t in range(loan.terms.life) if pays[t]],
     }
+
+
+def _equity_risk(f: Finance, prefix: str = "") -> dict[str, Any]:
+    """From risk to the required return of equity; nothing where it is stated. ``years`` names those the volatility is taken over (``counted`` by year)."""
+    risk, found = f.setup.equity_risk, f.equity
+    if risk is None or found is None:
+        return {}
+    return {f"{prefix}equity_risk": {
+        "equity_return": found.rate, "risk_free_rate": risk.risk_free, "equity_risk_price": risk.price, "equity_volatility": found.volatility, "years": risk.years,
+        "by_year": [{"year": f.case.start + t, "equity_volatility": None if np.isnan(v) else float(v), "equity": float(f.flow.equity[t]), "counted": bool(found.counted[t])}
+                    for t, v in enumerate(found.by_year)]}}
 
 
 def _table(f: Finance, flow: CashFlow) -> list[Row]:
@@ -327,8 +357,8 @@ def describe(tables: Tables, project: str, year: int, policy: str = "", actor: s
         "project": case.name, "actor": case.actor, "policy": policy, "year": year, "start_year": case.start, "mw": case.size,
         "money": {"terms": terms, "inflation": inflation, "money_year": money_year, "prices": f"money of 1 January {case.start}" if terms == "nominal" else "real",
                   "return_of_equity": "after tax" if f.setup.terms.tax_rate else "no tax", "equity_return": f.setup.terms.equity_return,
-                  **({} if f.setup.own_equity_return is None else {"equity_return_without_policy": f.setup.own_equity_return})},
-        "numbers": _numbers(f), "items": {k: {"value": v, "unit": u} for k, (v, u) in (f.setup.items if f.setup.own_equity_return is None else _items(f.setup)).items()},
+                  **({} if not f.setup.return_by_policy else {"equity_return_without_policy": f.setup.own_equity_return})},
+        "numbers": _numbers(f), "items": {k: {"value": v, "unit": u} for k, (v, u) in (_items(f.setup) if f.setup.return_by_policy else f.setup.items).items()},
         "contracts": list(f.setup.sale.names), "public_money": _public(f.setup, f.flow),
         "loan_terms": "from_risk" if follows_risk(finance_row(case)) else "stated",
         "from_risk": _loan_terms(f.loan, f), "from_risk_at_expected_price": _loan_terms(f.expected_loan, f),
@@ -336,7 +366,7 @@ def describe(tables: Tables, project: str, year: int, policy: str = "", actor: s
         "outlook": None if look_ is None else {"market_price": look_.price, "sold_share": look_.sold_share, "curtailed_share": look_.curtailed_share,
                                                "curtailed_is_paid": look_.compensated, "price_change_by_building": look_.from_building, "years": list(look_.years)},
         "cash_flow": _table(f, f.flow), "cash_flow_at_expected_price": _table(f, f.at_expected) if f.at_expected else None,
-        "not_used_here": _elsewhere(case), **_carbon(f),
+        "not_used_here": _elsewhere(case), **_equity_risk(f), **_carbon(f),
         "notes": [*f.setup.notes, *_no_loan(f), *not_counted(case), *([] if look_ else ["RAGNAROK_SimOutlooks has no row for the project: all available energy is sold and there is no expected price."])],
     }
 
@@ -361,20 +391,31 @@ def _no_loan(f: Finance) -> list[str]:
 
 
 def _items(s: Setup) -> dict[str, tuple[float, str]]:
-    """The items a policy can move, with the required return of equity in force."""
-    return s.items | {"equity_return": (s.terms.equity_return, "0-1")}
+    """The items a policy can move, with the required return of equity where it is stated; one that follows from risk is a result."""
+    return s.items if s.equity_risk is not None else s.items | {"equity_return": (s.terms.equity_return, "0-1")}
+
+
+def _return_moved(base: Finance, moved: Finance) -> dict[str, Any]:
+    """The return of equity that follows from risk and the volatility behind it, as results of the policy. No volatility where the return is stated."""
+    a, b = base.setup.terms.equity_return, moved.setup.terms.equity_return
+    u, v = (None if f.equity is None else f.equity.volatility for f in (base, moved))
+    return {"equity_return": {"from": a, "to": b, "change": b - a}, "equity_volatility": {"from": u, "to": v, "change": None if u is None or v is None else v - u}}
 
 
 def _step(base: Finance, moved: Finance) -> dict[str, Any]:
     """What changed from one finance to the other: the items first, then what follows from them."""
     before, after = _items(base.setup), _items(moved.setup)
+    from_risk = moved.equity is not None
+    if not from_risk:  # a stated return is an item, also where the one it replaces follows from risk
+        before = before | {"equity_return": (base.setup.terms.equity_return, "0-1")}
     a, b = _numbers(base), _numbers(moved)
-    same = 1e-9 if base.loan or moved.loan else 1e-12  # loan terms that follow from risk are found by steps, so their last digits are not a change
+    same = 1e-9 if base.loan or moved.loan or base.equity or moved.equity else 1e-12  # loan terms that follow from risk are found by steps, so their last digits are not a change
     return {
         "items": [{"item": k, "from": before[k][0], "to": after[k][0], "change": after[k][0] - before[k][0], "unit": after[k][1]}
                   for k in after if k in before and abs(after[k][0] - before[k][0]) > same * max(1.0, abs(before[k][0]))],
         "results": {k: {"from": a[k], "to": b[k], "change": b[k] - a[k] if a[k] is not None and b[k] is not None else None}
-                    for k in ("wacc_after_tax", "wacc_before_tax", "debt_share", "loan_rate", "needed_price", "expected_price", "yearly_cost")},
+                    for k in ("wacc_after_tax", "wacc_before_tax", "debt_share", "loan_rate", "needed_price", "expected_price", "yearly_cost")}
+        | (_return_moved(base, moved) if from_risk else {}),
     }
 
 
@@ -422,8 +463,8 @@ def compare(tables: Tables, projects: list[str], policies: list[str], year: int,
             results.append({"policy": policy, "numbers": _numbers(full), "public_money": _public(full.setup, full.flow),
                             "from_risk": _loan_terms(full.loan, full), "who_pays": who_pays(full.setup, full.flow, full.outlook.price if full.outlook else None, base_pays),
                             "formulas": used_by(full.setup, full.loan is not None), "contracts": list(full.setup.sale.names),
-                            "alone": alone, "together": together, "interaction": left, "not_used_here": _elsewhere(whole), **_carbon(full), "notes": [*full.setup.notes, *_no_loan(full), *not_counted(whole)]})
+                            "alone": alone, "together": together, "interaction": left, "not_used_here": _elsewhere(whole), **_equity_risk(full), **_carbon(full), "notes": [*full.setup.notes, *_no_loan(full), *not_counted(whole)]})
         out.append({"project": case.name, "actor": case.actor, "equity_return": base.setup.terms.equity_return, "base": _numbers(base), "policies": results,
                     "loan_terms": "from_risk" if follows_risk(finance_row(case)) else "stated", "base_from_risk": _loan_terms(base.loan, base), "base_who_pays": base_pays,
-                    "base_notes": [*base.setup.notes, *_no_loan(base)], "formulas": used_by(base.setup, base.loan is not None), **{f"base_{k}": v for k, v in _carbon(base).items()}})
+                    "base_notes": [*base.setup.notes, *_no_loan(base)], "formulas": used_by(base.setup, base.loan is not None), **_equity_risk(base, "base_"), **{f"base_{k}": v for k, v in _carbon(base).items()}})
     return {"year": year, "against": against, "money": {"terms": terms, "inflation": inflation, "money_year": money_year}, "projects": out}

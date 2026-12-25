@@ -14,13 +14,18 @@ Algorithm:
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 import numpy as np
 from scipy.special import ndtr, ndtri
 
-from .cashflow import Array, CashFlow, Terms, cash_flow
+from backend.app.hook_registry.table import use
+
+from .cashflow import Array, CashFlow, NoAnswer, Terms, cash_flow, needed_price, price_path, root
+
+present_value = use("discounting.present_value")
 
 #: The loan terms stand still when neither the spread nor a yearly 1/DSCR moves by more than this.
 SETTLED, MOST_TRIES = 1e-11, 500
@@ -48,6 +53,36 @@ class Rate:
         """``(1 - h) * (base + spread + fee - support) + h * (foreign rate + hedging cost)``."""
         rate = self.domestic(spread)
         return (1 - self.foreign_share) * rate + self.foreign_share * self.foreign_rate if self.foreign_share else rate
+
+
+@dataclass(frozen=True)
+class Volatility:
+    """What the volatility of CFADS follows from: stated (uncontracted, contracted), or ``None`` = from price and output."""
+
+    correlation: float = 0.0
+    stated_cv: tuple[float, float] | None = None
+    price_cv: float = 0.0
+    output_cv: float = 0.0
+
+
+@dataclass(frozen=True)
+class EquityRisk:
+    """What the required return of equity follows from (:func:`equity_return`)."""
+
+    volatility: Volatility
+    risk_free: float  # 1/yr
+    price: float  # of one unit of volatility (1/yr)
+    years: str  # operating, first or loan
+
+
+@dataclass(frozen=True)
+class EquityReturn:
+    """The required return of equity that follows from risk."""
+
+    rate: float  # 1/yr
+    volatility: float  # of the equity cash flow, over ``counted``
+    by_year: Array  # the same of each operating year; nan where nothing is left for equity
+    counted: Array  # the operating years the one number is taken over
 
 
 @dataclass(frozen=True)
@@ -95,7 +130,7 @@ def mixed_cv(uncontracted: float, contracted: float, correlation: float, covered
     return np.sqrt(np.maximum(o * o + left**2 + 2 * r * o * left, 0.0))
 
 
-def cfads_cv(risk: Risk, terms: Terms, flow: CashFlow, market: Array) -> Array:
+def cfads_cv(risk: Risk | Volatility, terms: Terms, flow: CashFlow, market: Array) -> Array:
     """Volatility of the CFADS of each year (standard deviation / mean), nan where the mean is not above 0."""
     covered = terms.by_year(terms.covered)
     if risk.stated_cv is not None:
@@ -109,6 +144,101 @@ def cfads_cv(risk: Risk, terms: Terms, flow: CashFlow, market: Array) -> Array:
     if terms.tax_losses == "refund":
         sigma = sigma * (1 - terms.tax_rate)
     return np.divide(sigma, flow.cfads, out=np.full(terms.life, np.nan), where=flow.cfads > 0)
+
+
+def _counted(years: str, terms: Terms) -> Array:
+    """The operating years over which the volatility of equity is taken: all, the first, or those until the longest loan is paid back."""
+    if years == "loan":
+        tenor = max((x.tenor for x in terms.loans if x.share > 0), default=0)
+        return np.arange(1, terms.life + 1) <= tenor
+    return np.arange(1, terms.life + 1) <= (1 if years == "first" else terms.life)
+
+
+def _left_least(flow: CashFlow) -> float:
+    """Equity cash flow of a year at or below this is rounding, not money (currency/MW)."""
+    return 1e-9 * max(float(flow.spend.sum()), 1.0)
+
+
+def equity_return(risk: EquityRisk, terms: Terms, flow: CashFlow, market: Array) -> EquityReturn:
+    r"""The required return of equity that follows from the volatility of what is left for equity after debt service.
+
+    Algorithm:
+        $$ r_e = r_f + \lambda\,v_E, \qquad v_{E,t} = \frac{\eta\,\sigma_t}{E_t} = cv_t\,\frac{CFADS_t}{E_t}, \qquad E_t = CFADS_t - S_t, \qquad v_E = \frac{1}{|Y|}\sum_{t \in Y} v_{E,t} $$
+        ASCII: r_e = r_f + lambda * v_E; v_E,t = eta * sigma_t / E_t = cv_t * CFADS_t / E_t; E_t = CFADS_t - S_t; v_E = mean of v_E,t over the years Y
+
+        Symbols: r_e required return of equity, r_f risk-free rate [1/yr]; lambda price of one unit of risk [1/yr per unit of v_E]; v_E volatility of the equity cash
+        flow [-]; eta, sigma_t [currency/MW/yr] and cv_t [-] as in this module; S_t debt service, E_t equity cash flow [currency/MW/yr]. Debt service is certain, so
+        equity bears the whole sigma_t. Y, by ``years``: ``operating`` every operating year; ``first`` only the first one, so v_E = v_E,1; ``loan`` the operating
+        years from the first to the last in which a loan is paid back (its tenor, the longest where there are two).
+
+    Returns:
+        ``rate`` and ``volatility`` are nan where E_t of a counted year is not above 0, or no year counts: the ratio has no meaning there.
+    """
+    left, counted = flow.equity, _counted(risk.years, terms)
+    if risk.years == "loan" and flow.drawn <= 0:
+        counted = np.zeros(terms.life, dtype=bool)
+    sigma = np.nan_to_num(cfads_cv(risk.volatility, terms, flow, market)) * flow.cfads
+    each = np.divide(sigma, left, out=np.full(terms.life, np.nan), where=left > _left_least(flow))
+    mean = float(each[counted].mean()) if counted.any() else math.nan
+    return EquityReturn(risk.risk_free + risk.price * mean, mean, each, counted)
+
+
+def needed_with_return(terms: Terms, risk: EquityRisk) -> tuple[Terms, float]:
+    """The needed price and the required return of equity that agree with each other, for given loan terms.
+
+    One search over the price. The cash flow at a price does not depend on the return, so each price that is tried gives its own debt, E_t, v_E and with them
+    r_e, and the equity is worth its NPV at that r_e. The price at which this is 0 is the needed price. A price that leaves a counted year without equity cash
+    flow is too low. The search ends: 60 times wider at most, then 500 steps at most.
+
+    Raises:
+        NoAnswer: no price pays for the project.
+        LoanTermsError: it does not settle, or E_t of a counted year is not above 0 at the price found.
+    """
+    plain = replace(terms, equity_return=risk.risk_free)
+    years = np.arange(1, terms.life + 1)
+    if risk.years == "loan" and not any(x.share > 0 for x in terms.loans):
+        raise LoanTermsError("equity_risk_years is loan, but the project has no loan, so there are no years to take the volatility of equity over")
+
+    def worth(rate: float, flow: CashFlow) -> float:
+        if rate <= -1:
+            raise LoanTermsError(f"the required return of equity runs to {rate:g}; it must be above -1")
+        return present_value(rate, flow.equity, years) - present_value(rate, flow.spend * (1 - flow.debt_share), flow.spend_times)
+
+    def at(price: float) -> tuple[CashFlow, EquityReturn]:
+        path = price_path(plain, price)
+        flow = cash_flow(plain, path)
+        return flow, equity_return(risk, plain, flow, path)
+
+    def tried(price: float) -> float:
+        flow, found = at(price)
+        return worth(found.rate, flow) if not math.isnan(found.rate) else -max(float(flow.spend.sum()), 1.0)
+
+    if risk.price == 0:
+        price: float | None = needed_price(plain)
+    elif terms.energy <= 0:
+        raise NoAnswer("it sells no energy, so no price pays for it")
+    else:
+        guess = float(terms.index(0)) * (terms.variable_cost + (terms.net_investment / terms.life + terms.fixed_cost) / terms.energy)
+        try:
+            price = root(tried, guess, abs(guess) + 1.0)
+        except RuntimeError as why:
+            raise LoanTermsError(f"the required return of equity and the needed price do not settle: {why}") from why
+    if price is None:
+        raise NoAnswer("no price gives the equity its required return")
+    flow, found = at(price)
+    # a search that ends where a year has nothing left has found that edge and not an answer
+    empty = found.counted & ~(flow.equity > 100 * _left_least(flow))
+    if math.isnan(found.rate) or empty.any():
+        if not found.counted.any():
+            raise LoanTermsError("equity_risk_years is loan, but no money is lent at the needed price, so there are no years to take the volatility of equity over")
+        t = int(np.argmax(empty))
+        raise LoanTermsError(f"the required return of equity cannot follow from risk: in operating year {t + 1} the cash flow left for equity after debt service is "
+                             f"{flow.equity[t]:.6g} per MW and must be above 0 (at a price of {price:.6g} per MWh)")
+    rest = worth(found.rate, flow)
+    if abs(rest) > 1e-6 * max(float(flow.spend.sum()), 1.0):
+        raise LoanTermsError(f"the required return of equity and the needed price do not settle: the last values are a price of {price:.6g} per MWh, a return of {found.rate:.6g}, "
+                             f"a volatility of equity of {found.volatility:.6g} and a worth of equity of {rest:.6g} per MW, which should be 0")
+    return replace(terms, equity_return=found.rate), price
 
 
 def shortfall_chance(dscr: Array, cv: Array) -> Array:

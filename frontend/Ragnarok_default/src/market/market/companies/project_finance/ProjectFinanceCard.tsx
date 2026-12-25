@@ -6,7 +6,7 @@ import React from 'react';
 import { InfoPopup } from 'app/components/InfoPopup';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import {
-  comparePolicies, getFormulas, type CarbonYear, type FinanceNumbers, type Formula, type FormulaRegistry, type FromRisk, type PolicyComparison, type PolicyResult, type PolicyStep,
+  comparePolicies, getFormulas, type CarbonYear, type EquityRisk, type FinanceNumbers, type Formula, type FormulaRegistry, type FromRisk, type PolicyComparison, type PolicyResult, type PolicyStep,
   type ProjectResult, type WhoPays,
 } from './api';
 
@@ -14,9 +14,10 @@ const ITEM: Record<string, string> = {
   net_investment: 'Net investment', variable_cost: 'Variable cost', base_rate: 'Base rate', spread: 'Spread', interest_support: 'Interest support',
   loan_rate: 'Loan rate', policy_loan_share: 'Policy loan share', tenor: 'Tenor', dscr: 'DSCR', contracted_share: 'Contracted share', capacity_income: 'Capacity income',
   cv: 'Volatility of CFADS', shortfall_chance: 'Chance of a shortfall', default_rate: 'Default rate', guarantee_fee: 'Guarantee fee', foreign_share: 'Foreign share',
-  rec_income: 'REC income', equity_return: 'Required return of equity',
+  rec_income: 'REC income', equity_return: 'Required return of equity', equity_risk_price: 'Price of risk of equity',
 };
 const PAID: Record<string, string> = { cfd: 'CfD', rec_payment: 'REC payment', avoided_rec_payment: 'REC payment avoided' };
+const YEARS = { operating: 'mean of all operating years', first: 'first operating year', loan: 'mean of the years of the loan' };
 const LIMIT = { share: 'debt share', dscr: 'DSCR', none: 'no loan' };
 const words = (name: string) => { const t = name.replace(/_/g, ' '); return t[0].toUpperCase() + t.slice(1); };
 const fixed = (v: number, digits: number) => v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -157,7 +158,7 @@ export function ProjectResultView({ result, terms, against, registry }: {
           <PolicyPath policy={shown} />
         </>
       )}
-      <LoanSteps base={{ name: base, numbers: result.base, risk: result.base_from_risk }} policy={shown && { name: shown.policy, numbers: shown.numbers, risk: shown.from_risk }} formulas={formulas} registry={registry} />
+      <LoanSteps base={{ name: base, numbers: result.base, risk: result.base_from_risk, equity: result.base_equity_risk, stated: result.equity_return }} policy={shown && { name: shown.policy, numbers: shown.numbers, risk: shown.from_risk, equity: shown.equity_risk, stated: ownReturn?.to ?? result.equity_return }} formulas={formulas} registry={registry} />
       {(result.base_notes ?? []).filter((n) => !shown?.notes.includes(n)).map((n) => <p key={n} className="econ-note">{base}: {n}</p>)}
       <Outlays base={against ? { name: against, pays: result.base_who_pays } : null} policy={shown && { name: shown.policy, pays: shown.who_pays }} formulas={formulas} registry={registry} />
       {result.base_carbon && <CarbonYears name={base} years={result.base_carbon} formulas={formulas} registry={registry} />}
@@ -264,7 +265,7 @@ export function About({ ids, formulas, registry }: { ids: string[]; formulas: Fo
   );
 }
 
-interface Side { name: string; numbers: FinanceNumbers; risk?: FromRisk | null }
+interface Side { name: string; numbers: FinanceNumbers; risk?: FromRisk | null; equity?: EquityRisk; stated: number }
 
 /** The way from risk to the needed price, before and under the policy. Stated loan terms start at the loan rate. */
 function LoanSteps({ base, policy, formulas, registry }: { base: Side; policy?: Side; formulas: Formula[]; registry: FormulaRegistry | null }) {
@@ -280,6 +281,12 @@ function LoanSteps({ base, policy, formulas, registry }: { base: Side; policy?: 
     ['Rate of all loans', ['market_loan_rate', 'foreign_rate', 'stated_spread'], (s) => pct(s.numbers.loan_rate)],
     ['Lowest DSCR', ['required_dscr'], (s) => dscr(s.numbers.lowest_dscr)],
     ['Debt share', ['debt_size'], (s) => pct(s.numbers.debt_share)],
+    ...(base.equity || policy?.equity ? [
+      ['Volatility of equity', ['equity_return'], (s) => (s.equity ? `${pct(s.equity.equity_volatility)} (${YEARS[s.equity.years]})` : '-')],
+      ['Risk-free rate', [], (s) => pct(s.equity?.risk_free_rate)],
+      ['Price of risk', [], (s) => pct(s.equity?.equity_risk_price)],
+      ['Required return of equity', ['equity_return'], (s) => (s.equity ? pct(s.equity.equity_return) : `${pct(s.stated)} (stated)`)],
+    ] as Array<[string, string[], (s: Side) => string]> : []),
     ['WACC after tax', ['wacc'], (s) => pct(s.numbers.wacc_after_tax)],
     ['Needed price', ['needed_price'], (s) => price(s.numbers.needed_price)],
   ];

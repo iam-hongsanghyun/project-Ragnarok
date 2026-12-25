@@ -535,8 +535,8 @@
    {
     "name": "equity_return",
     "unit": "0-1",
-    "need": "yes",
-    "meaning": "Required return of equity. Any value above -1. A policy that has `equity_return` replaces it for the projects it reaches"
+    "need": "no",
+    "meaning": "Required return of equity. Any value above -1. Needed when `equity_return_rule` is `stated`. A policy that has `equity_return` replaces it for the projects it reaches"
    },
    {
     "name": "tax_rate",
@@ -608,7 +608,7 @@
     "name": "volatility",
     "unit": "-",
     "need": "no",
-    "meaning": "How the volatility of CFADS (standard deviation ÷ mean) is found. `stated`: the two `cv_` columns below are given. `from_market`: worked out from the volatility of price and energy sold. Needed with `from_risk`"
+    "meaning": "How the volatility of CFADS (standard deviation ÷ mean) is found. `stated`: the two `cv_` columns below are given. `from_market`: worked out from the volatility of price and energy sold. Needed with `from_risk` of the loan or of the equity"
    },
    {
     "name": "cv_uncontracted",
@@ -675,6 +675,24 @@
     "unit": "0-1/year",
     "need": "no",
     "meaning": "Discount rate of those who bear the cost. Blank = who pays how much (`who_pays`) is not worked out"
+   },
+   {
+    "name": "equity_return_rule",
+    "unit": "-",
+    "need": "no",
+    "meaning": "How the required return of equity is found. `stated`: `equity_return`. `from_risk`: r_e = `base_rate` + `equity_risk_price` × volatility of the equity cash flow (standard deviation ÷ what is left after debt service). It is found together with the needed price and needs `volatility` and its columns. Blank = `stated`"
+   },
+   {
+    "name": "equity_risk_price",
+    "unit": "0-1/year",
+    "need": "no",
+    "meaning": "Price λ of one unit of volatility of the equity cash flow. Needed when `equity_return_rule` is `from_risk`"
+   },
+   {
+    "name": "equity_risk_years",
+    "unit": "-",
+    "need": "no",
+    "meaning": "The years over which the volatility of the equity cash flow is taken. `operating`: mean of all operating years. `first`: the first operating year. `loan`: mean of the years in which a loan is paid back. Needed when `equity_return_rule` is `from_risk`"
    },
    {
     "name": "source",

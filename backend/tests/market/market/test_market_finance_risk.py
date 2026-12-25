@@ -23,10 +23,13 @@ from backend.app.finance.formulas import (
     registry,
 )
 from backend.market.market.companies.project_finance.risk import (
+    EquityRisk,
     LoanTermsError,
     Rate,
     Risk,
+    Volatility,
     cfads_cv,
+    equity_return,
     mixed_cv,
     required_cushion,
     settle,
@@ -314,6 +317,120 @@ def test_loan_terms_that_do_not_settle_stop_with_a_message() -> None:
 
     with pytest.raises(LoanTermsError, match="do not settle in 500 tries"):
         settle(terms, risk, priced)
+
+
+# ── the required return of equity from risk ─────────────────────────────────────
+def equity(tables_debt: float = 0, **finance: Any) -> Tables:
+    """:func:`small` with volatility of price only (cP 0.2), stated loan terms at 5 %, r_f 3 % and lambda 0.5."""
+    return small(**{"loan_terms": "stated", "spread": 0.02, "dscr": 1, "max_debt_share": tables_debt, "volatility": "from_market", "price_cv": 0.2, "output_cv": 0, "price_output_correlation": 0,
+                    "equity_return": None, "equity_return_rule": "from_risk", "equity_risk_price": 0.5, "equity_risk_years": "operating", **finance})
+
+
+def test_without_debt_the_return_of_equity_is_that_of_the_volatility_of_cfads() -> None:
+    """v = 0.2, so r = 0.03 + 0.5 * 0.2 = 0.13 and R = 1130. With 100 fixed, x = R - 100 = 1000 (1.03 + 0.5 * 0.2 (x + 100) / x)."""
+    got = describe(equity(), "one", 2030)
+    found = got["equity_risk"]
+    np.testing.assert_allclose([found["equity_volatility"], found["equity_return"], got["numbers"]["needed_price"]], [0.2, 0.13, 113], rtol=1e-9, atol=0)
+    assert (found["risk_free_rate"], found["equity_risk_price"], found["years"], got["money"]["equity_return"]) == (0.03, 0.5, "operating", found["equity_return"])
+    tables = equity()
+    tables["RAGNAROK_SimProjects"][0]["fixed_cost"] = 100
+    x = (1130 + np.sqrt(1130**2 + 40_000)) / 2
+    fixed = describe(tables, "one", 2030)
+    np.testing.assert_allclose([fixed["numbers"]["needed_price"], fixed["equity_risk"]["equity_volatility"]], [(x + 100) / 10, 0.2 * (x + 100) / x], rtol=1e-9, atol=0)
+
+
+def test_debt_raises_the_return_of_equity_and_a_contract_lowers_it() -> None:
+    """Half of 1,000 lent at 5 %: S = 525 and E = 500 (1.03 + 0.5 * 0.2 (E + 525) / E), so E^2 - 565 E - 26250 = 0."""
+    left = (565 + np.sqrt(565**2 + 4 * 26_250)) / 2
+    got = describe(equity(0.5), "one", 2030)
+    np.testing.assert_allclose([got["numbers"]["needed_price"], got["equity_risk"]["equity_volatility"]], [(left + 525) / 10, 0.2 * (left + 525) / left], rtol=1e-9, atol=0)
+    path, volatility = np.array([150.0]), EquityRisk(Volatility(price_cv=0.2), 0.03, 0.5, "operating")
+    plain = Terms(capex=1000, connection=0, subsidy=0, fixed_cost=0, variable_cost=0, energy=10, life=1, building_years=0, equity_return=0.1, tax_rate=0, loans=(Loan("market", 1, 0.05, 1),))
+    at = [equity_return(volatility, t, cash_flow(t, path), path).rate for t in (replace(plain, max_debt_share=d) for d in (0.0, 0.3, 0.6))]
+    assert at[0] < at[1] < at[2]
+    tables = equity(0.5, contract_spread=0.02, contract_dscr=1)
+    tables["RAGNAROK_SimPolicies"] = [rule("c", "long_contract", "cfd", "contract")]
+    tables["RAGNAROK_SimContracts"] = [{"contract": "cfd", "kind": "cfd", "seller": "entrant", "buyer": "State", "price": 100, "price_unit": "currency/MWh"}]
+    project = compare(tables, ["one"], ["c"], 2030)["projects"][0]
+    policy = project["policies"][0]
+    moved = policy["together"]["results"]
+    assert moved["equity_return"]["change"] < 0 and moved["equity_volatility"]["to"] == 0 and moved["needed_price"]["change"] < 0
+    assert policy["equity_risk"]["equity_return"] == moved["equity_return"]["to"] and project["base_equity_risk"]["equity_return"] == project["equity_return"]
+    assert "equity_return" not in {x["item"] for x in policy["together"]["items"]}  # a result, not what the policy states
+
+
+@pytest.mark.parametrize("loan", [{}, {"loan_terms": "from_risk", "output_cv": 0.08, "price_output_correlation": -0.3}])
+@pytest.mark.parametrize("years", ["operating", "first", "loan"])
+def test_a_price_of_risk_of_zero_is_the_stated_risk_free_rate(loan: dict[str, Any], years: str) -> None:
+    more = {**RISK, "loan_terms": "stated", **loan}
+    risk = with_risk(**more, equity_return=None, equity_return_rule="from_risk", equity_risk_price=0, equity_risk_years=years)
+    stated = with_risk(**more, equity_return=0.03, equity_return_rule="stated")
+    a, b = describe(risk, "pv", 2030), describe(stated, "pv", 2030)
+    for k in ("needed_price", "expected_price", "wacc_after_tax", "wacc_first_year", "equity_value_at_expected_price", "yearly_cost", "yearly_cost_without_connection"):
+        np.testing.assert_allclose(a["numbers"][k], b["numbers"][k], rtol=1e-9, atol=0, err_msg=k)
+    assert a["equity_risk"]["equity_return"] == 0.03 and "equity_risk" not in b
+
+
+@pytest.mark.parametrize("loan_terms", ["stated", "from_risk"])
+def test_price_loan_and_return_agree_and_the_years_are_those_named(loan_terms: str) -> None:
+    rates = {}
+    for years, n in (("operating", 20), ("first", 1), ("loan", 12)):
+        tables = with_risk(loan_terms=loan_terms, equity_return=None, equity_return_rule="from_risk", equity_risk_price=0.1, equity_risk_years=years)
+        got = describe(tables, "pv", 2030)
+        found = got["equity_risk"]
+        each = [y["equity_volatility"] for y in found["by_year"] if y["counted"]]
+        assert len(each) == n
+        np.testing.assert_allclose(found["equity_volatility"], np.mean(each), rtol=1e-12)
+        np.testing.assert_allclose(found["equity_return"], 0.03 + 0.1 * np.mean(each), rtol=1e-12)
+        same = with_risk(loan_terms=loan_terms, equity_return=found["equity_return"])  # the same return, stated
+        np.testing.assert_allclose(got["numbers"]["needed_price"], describe(same, "pv", 2030)["numbers"]["needed_price"], rtol=1e-8, atol=0)
+        rates[years] = found["equity_return"]
+        cost = project_cost(tables, rows_of(tables, "RAGNAROK_SimProjects")[0], 2030, "")
+        assert cost is not None and cost.capital + cost.fixed == pytest.approx(got["numbers"]["yearly_cost"], rel=1e-9)
+    assert rates["loan"] > rates["operating"]  # nothing is owed after the loan
+
+
+def test_a_policy_can_make_the_return_follow_from_risk_or_state_it() -> None:
+    tables = equity(equity_return=0.1, equity_return_rule=None, equity_risk_price=None)
+    tables["RAGNAROK_SimPolicies"] = [rule("r", "equity_risk_price", 0.5, "0-1"), rule("s", "equity_return", 0.05, "0-1"), rule("two", "equity_return", 0.05, "0-1"), rule("two", "equity_risk_price", 0.5, "0-1")]
+    np.testing.assert_allclose(describe(tables, "one", 2030, "r")["numbers"]["needed_price"], 113, rtol=1e-9, atol=0)
+    with pytest.raises(ExchangeError, match="Keep one of them"):
+        describe(tables, "one", 2030, "two")
+    tables["RAGNAROK_SimFinance"][0].update(equity_return_rule="from_risk", equity_risk_price=0.5)
+    item = {x["item"]: x for x in compare(tables, ["one"], ["s"], 2030)["projects"][0]["policies"][0]["together"]["items"]}["equity_return"]
+    np.testing.assert_allclose([item["from"], item["to"]], [0.13, 0.05], rtol=1e-9)
+
+
+@pytest.mark.parametrize(("change", "said"), [
+    ({"equity_risk_price": None}, "equity_risk_price is blank .equity_return_rule is from_risk"),
+    ({"equity_risk_years": None}, "equity_risk_years is blank"),
+    ({"volatility": None}, "volatility is blank .equity_return_rule is from_risk"),
+    ({"equity_return_rule": "guess"}, "equity_return_rule is 'guess'; it can be stated, from_risk"),
+    ({"equity_return_rule": None}, "equity_return is blank"),
+    ({"equity_risk_years": "loan"}, "one: equity_risk_years is loan, but the project has no loan"),
+])
+def test_what_the_return_of_equity_from_risk_needs(change: dict[str, Any], said: str) -> None:
+    with pytest.raises(ExchangeError, match=said):
+        describe(equity(**change), "one", 2030)
+
+
+@pytest.mark.parametrize("price_of_risk", [0, 0.5])
+@pytest.mark.parametrize("fixed_cost", [0, 100])
+def test_a_year_without_equity_cash_flow_stops_with_its_year(price_of_risk: float, fixed_cost: float) -> None:
+    """Paid for in full by the public, the project needs a price at which nothing is left for equity."""
+    tables = equity(equity_risk_price=price_of_risk)
+    tables["RAGNAROK_SimProjects"][0]["fixed_cost"] = fixed_cost
+    tables["RAGNAROK_SimPolicies"] = [rule("all", "investment_subsidy", 1, "0-1")]
+    with pytest.raises(ExchangeError, match="one under all: the required return of equity cannot follow from risk: in operating year 1 the cash flow left for equity"):
+        describe(tables, "one", 2030, "all")
+
+
+def test_a_return_that_does_not_settle_says_its_last_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    from backend.market.market.companies.project_finance import risk
+
+    monkeypatch.setattr(risk, "root", lambda f, middle, width: 150.0)
+    with pytest.raises(ExchangeError, match="one: the required return of equity and the needed price do not settle: the last values are a price of 150 per MWh, a return of 0.13"):
+        describe(equity(), "one", 2030)
 
 
 # ── formulas and references ────────────────────────────────────────────────────

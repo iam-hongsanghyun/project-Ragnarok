@@ -334,6 +334,20 @@
      "limits": []
     },
     {
+     "block": "equity_risk_price",
+     "on": false,
+     "applies": "mandatory",
+     "allocation": null,
+     "budget_counts": null,
+     "carry_over": null,
+     "costed": false,
+     "pays": "stated",
+     "highest_bid": null,
+     "can_bid": false,
+     "bid_unit": "currency/MWh",
+     "limits": []
+    },
+    {
      "block": "long_contract",
      "on": false,
      "applies": "mandatory",
@@ -501,6 +515,12 @@
     "group": "equity",
     "title": "Required return of equity",
     "about": "The return the owners ask for is this one, in place of that of the finance row. Nobody pays for it: the needed price and the cost of capital differ because another return is stated."
+   },
+   {
+    "block": "equity_risk_price",
+    "group": "equity",
+    "title": "Price of risk of equity",
+    "about": "The return the owners ask for follows from the volatility of their cash flow at this price of risk, so a policy that lowers the risk lowers it. Not together with a stated return."
    },
    {
     "block": "long_contract",
@@ -844,6 +864,22 @@
      "wacc_first_year"
     ],
     "above": -1,
+    "most": null,
+    "rate": true
+   },
+   {
+    "name": "equity_risk_price",
+    "block": "equity_risk_price",
+    "kind": "number",
+    "units": [
+     "0-1"
+    ],
+    "need": "yes",
+    "about": "Price of one unit of volatility of the equity cash flow (1/yr). The finance row says the volatility and equity_risk_years.",
+    "meaning": "Makes the required return of equity follow from risk with this price λ of one unit of volatility, in place of what the finance row says: r_e = base rate + λ × volatility of the equity cash flow. The finance row gives `volatility` and `equity_risk_years`. Not for a project that `equity_return` reaches too",
+    "formulas": [
+     "equity_return"
+    ],
     "most": null,
     "rate": true
    },
@@ -1211,6 +1247,7 @@
    "carbon_paid",
    "cfd",
    "debt_size",
+   "equity_return",
    "foreign_rate",
    "grid_recovery",
    "guarantee_cost",
@@ -1395,6 +1432,13 @@
       "optional": [],
       "unused": []
      },
+     "equity_risk_price": {
+      "needed": [
+       "equity_risk_price"
+      ],
+      "optional": [],
+      "unused": []
+     },
      "long_contract": {
       "needed": [
        "long_contract"
@@ -1525,6 +1569,13 @@
      "equity_return": {
       "needed": [
        "equity_return"
+      ],
+      "optional": [],
+      "unused": []
+     },
+     "equity_risk_price": {
+      "needed": [
+       "equity_risk_price"
       ],
       "optional": [],
       "unused": []

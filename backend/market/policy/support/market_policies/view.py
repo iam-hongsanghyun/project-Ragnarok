@@ -47,6 +47,7 @@ finance_row = from_table("project_finance.finance_row")
 follows_risk = from_table("project_finance.follows_risk")
 lacking_parts = from_table("project_finance.lacking_parts")
 own_equity_return = from_table("project_finance.own_equity_return")
+return_twice = from_table("project_finance.return_twice")
 row_for = from_table("project_finance.row_for")
 switched_on = from_table("project_finance.switched_on")
 value_of = from_table("project_finance.value_of")
@@ -172,7 +173,7 @@ def _said_of(fits: list[Fit]) -> dict[str, Any]:
 def _held(case: Case, rows: list[Cells], reach: Reach) -> dict[str, Any]:
     """The row that holds of each instrument, its place and the wider rows it goes before, what a block still needs, and what stops the project.
 
-    The required return of equity also has ``without``: the one of the project itself, which holds without the policy.
+    The required return of equity also has ``without``: the one of the project itself, which holds without the policy, or ``from risk``.
     """
     found: dict[str, Cells] = {}
     said, wrong = [], []
@@ -193,8 +194,9 @@ def _held(case: Case, rows: list[Cells], reach: Reach) -> dict[str, Any]:
         loan_terms = "from_risk" if from_risk else "stated"
         for h in said:
             if h["instrument"] == listed.EQUITY_RETURN:
-                h["without"] = own_equity_return(finance)
+                h["without"] = "from risk" if (own := own_equity_return(finance)) is None else own
             h["unused"] = h["read"] and listed.use_of(h["instrument"], from_risk) == "unused"
+        wrong += [why] if (why := return_twice(found)) else []
         missing = lacking_parts(case, found)
         for h in said:
             a_number = h["read"] and listed.entry(h["instrument"])["kind"] in ("number", "whole")
