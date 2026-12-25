@@ -451,7 +451,7 @@ SETTING_OF: dict[str, str] = {name: function for function, names in {
 
 #: Values of the settings that are more than one number. All others get one that is not their default.
 SETTING_VALUES: dict[str, Any] = {
-    "windowStart": "2030-06-01 02:00:00", "windowEnd": "2030-06-01 04:00:00", "currencyCode": "KRW", "currencySymbol": "W", "solverName": "highs", "ownerColumn": "company", "backend": "pypsa",
+    "windowStart": "2030-06-01T02:00:00", "windowEnd": "2030-06-01T04:00:00", "currencyCode": "KRW", "currencySymbol": "W", "solverName": "highs", "ownerColumn": "company", "backend": "pypsa",
     "riskPreference": {"alpha": 0.913, "omega": 0.37}, "iterativeExpansion": {"enabled": True, "maxIterations": 7}, "cofiringConfig": {"enabled": True, "maxShare": 0.317},
     "piecewiseOptions": [{"component": "Generator", "attribute": "marginal_cost", "method": "lp"}],
     "pathwayConfig": {"enabled": True, "planningMode": "pathway", "snapshotMappingMode": "repeat_all_snapshots", "periods": [{"period": 2030, "objectiveWeight": 1, "yearsWeight": 7}]},
