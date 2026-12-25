@@ -33,6 +33,7 @@ import pypsa
 
 from backend.app.hook_registry.table import use
 
+number = use("utils.number")
 run_market_simulation = use("rules.run_market_simulation")
 
 _DEF_STEPS = 12
@@ -144,9 +145,8 @@ def build_strategic_bidding(
 
     strategy = "withhold" if str(config.get("strategy")) == "withhold" else "markup"
     steps = max(2, int(config.get("steps") or _DEF_STEPS))
-    max_level = float(
-        config.get("maxWithholdPct") or _DEF_MAX_WITHHOLD
-    ) if strategy == "withhold" else float(config.get("maxAdder") or _DEF_MAX_ADDER)
+    max_level = (number(config.get("maxWithholdPct"), _DEF_MAX_WITHHOLD) if strategy == "withhold"
+                 else number(config.get("maxAdder"), _DEF_MAX_ADDER))
     levels = np.linspace(0.0, max_level, steps + 1)
 
     # The simulated-market baseline the strategy is measured against: the user's

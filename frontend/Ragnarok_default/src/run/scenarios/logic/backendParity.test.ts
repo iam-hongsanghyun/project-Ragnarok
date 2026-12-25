@@ -74,3 +74,11 @@ describe.each(cases)('backend parity: $name', (c) => {
     expect(plain(bodies)).toEqual(c.expected.runBodies);
   });
 });
+
+it('an emptied number stays empty, as in the backend', () => {
+  const config = { carbonPrice: null, discountRate: null, samplingConfig: { enabled: true, blockSize: null, blockCount: null, gapSnapshots: null } };
+  const model = { RAGNAROK_Scenarios: [{ id: 'a', label: 'a', json: JSON.stringify(config) }] } as unknown as WorkbookModel;
+  const [scenario] = readScenarioCatalogFromModel(model).scenarios;
+  expect([scenario.carbonPrice, scenario.discountRate]).toEqual([null, null]);
+  expect(scenario.samplingConfig).toMatchObject({ blockSize: null, blockCount: null, gapSnapshots: null });
+});

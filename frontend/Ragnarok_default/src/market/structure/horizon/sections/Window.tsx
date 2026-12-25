@@ -8,7 +8,7 @@ import React from 'react';
 import { PathwayConfig, SamplingConfig } from 'app/types';
 import { DualRangeSlider } from 'app/components/DualRangeSlider';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { computeSamplingPreview } from 'market/structure/horizon/logic/sampling';
+import { computeSamplingPreview, defaultSamplingConfig } from 'market/structure/horizon/logic/sampling';
 import { RESOLUTION_CHOICES_HOURS, type WorkbookResolution } from 'model/time/logic/resolution';
 import {
   endIndexForTime,
@@ -17,6 +17,9 @@ import {
   snapshotLabelAt,
   startIndexForTime,
 } from 'market/structure/horizon/logic/snapshotWindow';
+
+/** What a sampling field that is left empty stands for. */
+const unset = defaultSamplingConfig();
 
 export interface WindowSectionProps {
   pathwayConfig: PathwayConfig;
@@ -119,7 +122,8 @@ export function WindowSection(props: WindowSectionProps) {
                   min={0}
                   max={props.snapshotEnd}
                   value={props.snapshotStart}
-                  onCommit={(v) => props.onSnapshotStartChange(Math.max(0, Math.min(Math.round(v), props.snapshotEnd)))}
+                  whenEmpty={0}
+                  onCommit={(v) => props.onSnapshotStartChange(Math.max(0, Math.min(Math.round(v ?? 0), props.snapshotEnd)))}
                 />
               </label>
               <label>
@@ -128,8 +132,8 @@ export function WindowSection(props: WindowSectionProps) {
                   min={props.snapshotStart}
                   max={props.maxSnapshots}
                   value={props.snapshotEnd}
-                  emptyValue={props.maxSnapshots}
-                  onCommit={(v) => props.onSnapshotEndChange(Math.max(props.snapshotStart, Math.min(Math.round(v), props.maxSnapshots)))}
+                  whenEmpty={props.maxSnapshots}
+                  onCommit={(v) => props.onSnapshotEndChange(Math.max(props.snapshotStart, Math.min(Math.round(v ?? props.maxSnapshots), props.maxSnapshots)))}
                 />
               </label>
             </div>
@@ -256,7 +260,9 @@ function SamplingRow(props: WindowSectionProps & { windowSteps: number }) {
                 min={1}
                 max={props.windowSteps}
                 value={cfg.blockSize}
-                onCommit={(v) => patch({ blockSize: Math.max(1, Math.round(v)) })}
+                integer
+                whenEmpty={unset.blockSize}
+                onCommit={(blockSize) => patch({ blockSize })}
               />
             </label>
             {cfg.mode === 'count' && (
@@ -264,9 +270,11 @@ function SamplingRow(props: WindowSectionProps & { windowSteps: number }) {
                 Blocks
                 <NumberDraftInput
                   min={1}
-                  max={Math.max(1, Math.floor(props.windowSteps / Math.max(1, cfg.blockSize)))}
+                  max={Math.max(1, Math.floor(props.windowSteps / Math.max(1, cfg.blockSize ?? unset.blockSize ?? 1)))}
                   value={cfg.blockCount}
-                  onCommit={(v) => patch({ blockCount: Math.max(1, Math.round(v)) })}
+                  integer
+                  whenEmpty={unset.blockCount}
+                  onCommit={(blockCount) => patch({ blockCount })}
                 />
               </label>
             )}
@@ -277,7 +285,9 @@ function SamplingRow(props: WindowSectionProps & { windowSteps: number }) {
                   min={0}
                   max={props.windowSteps}
                   value={cfg.gapSnapshots}
-                  onCommit={(v) => patch({ gapSnapshots: Math.max(0, Math.round(v)) })}
+                  integer
+                  whenEmpty={unset.gapSnapshots}
+                  onCommit={(gapSnapshots) => patch({ gapSnapshots })}
                 />
               </label>
             )}

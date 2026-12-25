@@ -13,6 +13,7 @@ from backend.app.hook_registry.table import use
 
 refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
 limits = use("project_settings.limits")
+number = use("utils.number")
 
 MODULE = "market-studies"
 
@@ -101,7 +102,7 @@ def _optimal_bid(ctx: mh.RunContext) -> dict[str, Any]:
         owner=str(cfg.get("owner", "") or ""),
         owner_column=ctx.owner_column,
         markup_type=str(cfg.get("markupType", "percent") or "percent"),
-        max_markup=float(cfg.get("maxMarkup", 2.0) or 2.0),
+        max_markup=number(cfg.get("maxMarkup"), 2.0),
         steps=int(cfg.get("steps", 8) or 8),
         max_steps=limits.of_run(ctx.options, "limitBidSteps"),
         currency=ctx.currency,

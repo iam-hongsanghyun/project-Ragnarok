@@ -16,6 +16,10 @@ function autoLabel(metric: ConstraintMetric, carrier: string, value: number): st
   return `${def.label}${carrierPart} ${def.sense} ${value} ${def.unit}`.trim();
 }
 
+/** The title that follows the row; without a value it ends before the number. */
+const titleOf = (metric: ConstraintMetric, carrier: string, value: number | null): string =>
+  value === null ? METRIC_DEFS[metric].label : autoLabel(metric, carrier, value);
+
 export function GlobalConstraintsSection({
   constraints,
   carriers,
@@ -44,8 +48,8 @@ export function GlobalConstraintsSection({
         // is still the auto-generated value (or empty). A title the user has
         // typed themselves is preserved.
         const wasAuto =
-          c.label.trim() === '' || c.label === autoLabel(c.metric, c.carrier, c.value);
-        if (wasAuto) merged.label = autoLabel(merged.metric, merged.carrier, merged.value);
+          c.label.trim() === '' || c.label === titleOf(c.metric, c.carrier, c.value);
+        if (wasAuto) merged.label = titleOf(merged.metric, merged.carrier, merged.value);
         return merged;
       }),
     );
@@ -160,6 +164,7 @@ export function GlobalConstraintsSection({
                   <NumberDraftInput
                     className="constraints-cell-input constraints-cell-input--num"
                     value={c.value}
+                    placeholder="needed"
                     onCommit={(v) => update(c.id, { value: v })}
                   />
                 </td>
@@ -174,6 +179,14 @@ export function GlobalConstraintsSection({
                   </button>
                 </td>
               </tr>
+              {c.enabled && c.value === null && (
+                <tr>
+                  <td />
+                  <td colSpan={7} className="constraints-row-warning">
+                    This constraint has no value. Enter one (0 is a value too) or switch it off: a run with it is refused.
+                  </td>
+                </tr>
+              )}
               {unresolved && (
                 <tr>
                   <td />

@@ -26,6 +26,8 @@ import {
 import { CurvePoint, fitQuadraticCost, marginalCostAt } from 'model/editor/piecewise/logic/costcurve';
 import { PiecewiseCurveEditor } from 'model/editor/piecewise/PiecewiseCurveEditor';
 import { adjustSheets } from 'tools/forge/api/adjust';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { useNumberSetting } from 'app/hooks/useNumberSetting';
 
 interface Props {
   model: WorkbookModel;
@@ -59,7 +61,7 @@ export function CostCurvePanel({ model, sheetsWithRows, currencySymbol, onApplyS
   const [sheet, setSheet] = usePersistedState<string>('ui:forge-costcurve-sheet', eligible[0] ?? '');
   const [filters, setFilters] = usePersistedState<AdjustFilter[]>('ui:forge-costcurve-filters', []);
   const [points, setPoints] = usePersistedState<CurvePoint[]>('ui:forge-costcurve-points', DEFAULT_POINTS);
-  const [pMax, setPMax] = usePersistedState<number>('ui:forge-costcurve-pmax', 100);
+  const [pMax, pMaxField] = useNumberSetting('ui:forge-costcurve-pmax', 100);
   // `quadratic`: closest convex quadratic (marginal_cost + marginal_cost_quadratic).
   // `piecewise`: breakpoints on the `<list>-<attr>-pw` sheets (PyPSA 1.3+, P10/P46).
   const [mode, setMode] = usePersistedState<'quadratic' | 'piecewise'>('ui:forge-costcurve-mode', 'quadratic');
@@ -141,7 +143,7 @@ export function CostCurvePanel({ model, sheetsWithRows, currencySymbol, onApplyS
     const c2s = nums('marginal_cost_quadratic');
     const c1 = c1s.length ? c1s.reduce((s, x) => s + x, 0) / c1s.length : 10;
     const c2 = c2s.length ? c2s.reduce((s, x) => s + x, 0) / c2s.length : 0;
-    setPMax(nextPMax);
+    pMaxField.onCommit(nextPMax);
     setPoints([
       { p: 0, mc: Math.max(0, c1) },
       { p: nextPMax, mc: Math.max(0, c1 + 2 * c2 * nextPMax) },
@@ -323,10 +325,9 @@ export function CostCurvePanel({ model, sheetsWithRows, currencySymbol, onApplyS
 
       <div className="forge-adjust-row" style={{ gap: 12, flexWrap: 'wrap' }}>
         <label className="sg-setting-label" style={{ margin: 0 }}>Max output (MW)</label>
-        <input
-          type="number" className="forge-number" min={1} step={10}
-          value={pMax}
-          onChange={(e) => setPMax(Math.max(1, Number(e.target.value) || 100))}
+        <NumberDraftInput
+          className="forge-number" min={1} step={10}
+          {...pMaxField}
           style={{ width: 90 }}
         />
         <button type="button" className="tb-btn tb-btn--muted" onClick={resetCurve}>Reset curve</button>

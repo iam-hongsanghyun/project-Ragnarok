@@ -71,6 +71,7 @@ import type { SectionProps } from 'app/shell/tabs/sectionProps';
 import { TopBar } from 'app/shell/TopBar';
 import { useLeaveGuard } from 'app/shell/useLeaveGuard';
 import { useViews } from 'app/shell/useViews';
+import { SETTINGS_DEFAULTS } from 'app/constants';
 
 
 
@@ -205,7 +206,7 @@ function AppInner() {
   const market: SectionProps['market'] = {
     model,
     onEdit: editRows,
-    pollSeconds: settings.queuePollSeconds,
+    pollSeconds: settings.queuePollSeconds ?? SETTINGS_DEFAULTS.queuePollSeconds,
     onOpenChain: () => setTab('Chain'),
     onOpenFunction: (id) => (id === 'structure/stages' ? setTab('MarketSim') : openFunction(id)),
   };
@@ -444,7 +445,7 @@ function AppInner() {
               onSessionReload={refreshStaticFromSession}
               onApplyConversion={handleApplyConversion}
               onOpenComposites={(plantId) => { setCompositeFocus(plantId ?? null); setTab('Composites'); }}
-              discountRate={settings.discountRate}
+              discountRate={settings.discountRate ?? SETTINGS_DEFAULTS.discountRate}
               requestedStep={guide?.stops[guide.index]?.buildStep ?? null}
               snapshotWeight={snapshotWeight}
               onSnapshotWeightChange={setSnapshotWeight}
@@ -555,7 +556,7 @@ function AppInner() {
               onModelChanged={refreshStaticFromSession}
               expansionResults={displayResults?.expansionResults ?? null}
               currencySymbol={settings.currencySymbol}
-              discountRate={settings.discountRate}
+              discountRate={settings.discountRate ?? SETTINGS_DEFAULTS.discountRate}
               runName={activeRunName}
               period={selectedPeriod}
             />
@@ -565,7 +566,7 @@ function AppInner() {
             <CompositeEditModal
               model={model}
               plantId={compositePopup}
-              discountRate={settings.discountRate}
+              discountRate={settings.discountRate ?? SETTINGS_DEFAULTS.discountRate}
               onApply={handleApplyPlantChange}
               onClose={() => setCompositePopup(null)}
               onOpenInComposites={(plantId) => { setCompositeFocus(plantId); setTab('Composites'); }}
@@ -575,7 +576,7 @@ function AppInner() {
           <CompositesTabs
             tab={tab}
             model={model}
-            discountRate={settings.discountRate}
+            discountRate={settings.discountRate ?? SETTINGS_DEFAULTS.discountRate}
             currencySymbol={settings.currencySymbol}
             onApplyPlantChange={handleApplyPlantChange}
             focusPlantId={compositeFocus}

@@ -8,9 +8,13 @@
  */
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import React, { useState } from 'react';
-import { defaultSamplingConfig, normalizeSamplingConfig } from 'market/structure/horizon/logic/sampling';
+import { defaultSamplingConfig, withSamplingDefaults } from 'market/structure/horizon/logic/sampling';
 import { postSample, type SampleResult } from 'model/time/api/sample';
 import type { SamplingConfig, WorkbookModel } from 'app/types';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+
+/** What a field that is left empty stands for. */
+const unset = defaultSamplingConfig();
 
 interface Props {
   onSessionSync?: () => Promise<void>;
@@ -20,8 +24,8 @@ interface Props {
 
 /** Why the form cannot run yet, or null when it can. */
 export function sampleInputError(cfg: SamplingConfig, start: string, count: string): string | null {
-  if (cfg.mode === 'count' && !(Number(cfg.blockCount) >= 1)) return 'Block count must be at least 1.';
-  if (!(Number(cfg.blockSize) >= 1)) return 'Block size must be at least 1.';
+  if (cfg.mode === 'count' && cfg.blockCount !== null && !(Number(cfg.blockCount) >= 1)) return 'Block count must be at least 1.';
+  if (cfg.blockSize !== null && !(Number(cfg.blockSize) >= 1)) return 'Block size must be at least 1.';
   if (start.trim() !== '' && !(Number.isInteger(Number(start)) && Number(start) >= 0)) return 'Window start must be a whole number of 0 or more.';
   if (count.trim() !== '' && !(Number.isInteger(Number(count)) && Number(count) >= 1)) return 'Window length must be a whole number of at least 1.';
   return null;
@@ -46,7 +50,7 @@ export function WriteSamplePanel({ onSessionSync, onReplaceModel, onStatus }: Pr
     try {
       await onSessionSync();
       setResult(await postSample({
-        sampling: normalizeSamplingConfig(cfg),
+        sampling: withSamplingDefaults(cfg),
         snapshotStart: windowStart.trim() === '' ? undefined : Number(windowStart),
         snapshotCount: windowCount.trim() === '' ? undefined : Number(windowCount),
       }));
@@ -85,18 +89,18 @@ export function WriteSamplePanel({ onSessionSync, onReplaceModel, onStatus }: Pr
       </div>
       <div className="sg-setting-row">
         <label className="sg-setting-label" htmlFor="sample-size">Block size (snapshots)</label>
-        <input id="sample-size" type="number" min={1} step={1} className="forge-number" value={cfg.blockSize} onChange={(e) => patch({ blockSize: Number(e.target.value) })} />
+        <NumberDraftInput id="sample-size" min={1} step={1} integer className="forge-number" value={cfg.blockSize} whenEmpty={unset.blockSize} onCommit={(blockSize) => patch({ blockSize })} />
       </div>
       {cfg.mode === 'count' && (
         <div className="sg-setting-row">
           <label className="sg-setting-label" htmlFor="sample-count">Block count</label>
-          <input id="sample-count" type="number" min={1} step={1} className="forge-number" value={cfg.blockCount} onChange={(e) => patch({ blockCount: Number(e.target.value) })} />
+          <NumberDraftInput id="sample-count" min={1} step={1} integer className="forge-number" value={cfg.blockCount} whenEmpty={unset.blockCount} onCommit={(blockCount) => patch({ blockCount })} />
         </div>
       )}
       {cfg.mode === 'gap' && (
         <div className="sg-setting-row">
           <label className="sg-setting-label" htmlFor="sample-gap">Gap (snapshots skipped)</label>
-          <input id="sample-gap" type="number" min={0} step={1} className="forge-number" value={cfg.gapSnapshots} onChange={(e) => patch({ gapSnapshots: Number(e.target.value) })} />
+          <NumberDraftInput id="sample-gap" min={0} step={1} integer className="forge-number" value={cfg.gapSnapshots} whenEmpty={unset.gapSnapshots} onCommit={(gapSnapshots) => patch({ gapSnapshots })} />
         </div>
       )}
       <div className="sg-setting-row">

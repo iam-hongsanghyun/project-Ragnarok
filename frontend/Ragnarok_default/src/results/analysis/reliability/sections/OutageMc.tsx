@@ -4,6 +4,11 @@
 import React from 'react';
 import { OutageMcConfig } from 'app/types';
 import { usePersistedState } from 'app/hooks/usePersistedState';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { defaultOutageMcConfig } from 'run/scenarios/logic/scenarios';
+
+/** What a field that is left empty stands for. */
+const unset = defaultOutageMcConfig();
 
 // Same localStorage key PhysicalRiskView.tsx persists its live session id
 // under — read-only here (this section never writes it), just so the hint
@@ -54,52 +59,35 @@ export function OutageMcSection(props: OutageMcSectionProps) {
           <div className="sg-setting-divider" />
           <div className="sg-setting-row">
             <label className="sg-setting-label">Monte-Carlo samples</label>
-            <input
-              type="number"
-              className="sg-number-input"
-              min={50}
-              step={50}
-              value={cfg.nMembers}
-              onChange={(e) => set({ nMembers: Math.max(50, Number(e.target.value) || 0) })}
+            <NumberDraftInput
+              className="sg-number-input" min={50} step={50} value={cfg.nMembers} whenEmpty={unset.nMembers}
+              onCommit={(nMembers) => set({ nMembers })}
             />
             <p className="sg-setting-hint">Number of synthetic years drawn from the outage/repair distribution.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Random seed</label>
-            <input
-              type="number"
-              className="sg-number-input"
-              step={1}
-              value={cfg.seed}
-              onChange={(e) => set({ seed: Number(e.target.value) || 0 })}
+            <NumberDraftInput
+              className="sg-number-input" step={1} value={cfg.seed} whenEmpty={unset.seed} onCommit={(seed) => set({ seed })}
             />
             <p className="sg-setting-hint">Fixed seed makes the ensemble reproducible.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Forced outage rate (%)</label>
-            <input
-              type="number"
-              className="sg-number-input"
-              min={0}
-              max={100}
-              step={0.5}
-              value={Math.round(cfg.forcedOutageRate * 1000) / 10}
-              onChange={(e) => set({ forcedOutageRate: Math.min(1, Math.max(0, (Number(e.target.value) || 0) / 100)) })}
+            <NumberDraftInput
+              className="sg-number-input" min={0} max={100} step={0.5} scale={100} value={cfg.forcedOutageRate}
+              whenEmpty={unset.forcedOutageRate} onCommit={(forcedOutageRate) => set({ forcedOutageRate })}
             />
             <p className="sg-setting-hint">EFOR fallback applied to generators without an explicit forced-outage rate.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Mean time to repair (h)</label>
-            <input
-              type="number"
-              className="sg-number-input"
-              min={0}
-              step={1}
-              value={cfg.mttrHours}
-              onChange={(e) => set({ mttrHours: Math.max(0, Number(e.target.value) || 0) })}
+            <NumberDraftInput
+              className="sg-number-input" min={0} step={1} value={cfg.mttrHours} whenEmpty={unset.mttrHours}
+              onCommit={(mttrHours) => set({ mttrHours })}
             />
             <p className="sg-setting-hint">Average hours a unit stays down once it forces an outage.</p>
           </div>

@@ -85,6 +85,7 @@ growth = use("expansion_app.growth")
 engine_hooks = use("hook_registry.engine_hooks")
 module_hooks = use("hook_registry.module_hooks")
 run_limits = use("project_settings.limits")
+run_settings = use("project_settings.run_settings")
 carrier_emission_factors = use("emission_charges.carrier_emission_factors")
 emission_totals_by_carrier = use("emission_charges.emission_totals_by_carrier")
 weighted_sum = use("utils.weighted_sum")
@@ -391,7 +392,7 @@ def run_pypsa(
     ``progress`` is told the phase and every problem that goes to the solver (:mod:`backend.run.engine.progress`).
     """
     progress.stage(STAGE_BUILDING)
-    options = options or {}
+    scenario, options = run_settings.reader().fill_unset(scenario, options)  # an emptied field takes its default
     modes = read_run_modes(options)
     pathway, rolling, stochastic, sampling = modes.pathway, modes.rolling, modes.stochastic, modes.sampling
     sclopf_enabled, pf_enabled, contingency_enabled = modes.sclopf_enabled, modes.pf_enabled, modes.contingency_enabled

@@ -150,7 +150,7 @@ def custom(scenario: dict[str, Any]) -> list[Custom]:
             one.kind = "capacity"
         elif metric in _TOTALS:
             try:
-                one.kind, one.sense, one.value = "total", _TOTALS[metric], float(c.get("value", 0))
+                one.kind, one.sense, one.value = "total", _TOTALS[metric], float(c.get("value"))
             except (TypeError, ValueError):
                 one.kind, one.why = "other", f"has no number as value ({c.get('value')!r})"
         out.append(one)

@@ -86,3 +86,7 @@ def test_utc_offset_shifts_labels() -> None:
     discharge = {"37.5,127.5": {"time": ["2019-01-01"], "discharge": [5.0]}}
     rows, _, _, _ = build_inflow_rows(targets, discharge, utc_offset=9)
     assert rows[0]["snapshot"] == "2019-01-01 09:00"  # KST shift
+
+
+def test_an_empty_pick_is_no_carrier_and_not_a_guess() -> None:
+    assert resolve_hydro_targets(MODEL, []) == ([], [])

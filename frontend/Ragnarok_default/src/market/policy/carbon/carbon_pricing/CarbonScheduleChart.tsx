@@ -89,7 +89,7 @@ export function CarbonScheduleChart({ schedule, onChange, currencySymbol, scalar
   const points = useMemo(() => [...schedule].sort((a, b) => a.year - b.year), [schedule]);
   const emit = (next: CarbonPriceScheduleEntry[]) => onChange([...next].sort((a, b) => a.year - b.year));
 
-  const { xMin, xMax, yMax } = useMemo(() => {
+  const { xMin, xMax, yMin, yMax } = useMemo(() => {
     const all = [...points, ...(overlays ?? []).flatMap((o) => o.schedule)];
     const years = all.map((p) => p.year);
     // Default window is the configured range (2020–2050); it only extends
@@ -101,13 +101,14 @@ export function CarbonScheduleChart({ schedule, onChange, currencySymbol, scalar
       hi = Math.max(hi, Math.ceil((Math.max(...years) + 2) / 5) * 5);
     }
     const rawMax = all.length ? Math.max(...all.map((p) => p.price)) : 0;
-    return { xMin: lo, xMax: hi, yMax: niceCeil(Math.max(rawMax, scalarPrice, 10) * 1.2) };
+    const low = Math.min(0, scalarPrice, ...all.map((p) => p.price));  // a price below 0 is shown where it is
+    return { xMin: lo, xMax: hi, yMin: low < 0 ? -niceCeil(-low * 1.2) : 0, yMax: niceCeil(Math.max(rawMax, scalarPrice, 10) * 1.2) };
   }, [points, overlays, scalarPrice]);
 
   const xOf = (year: number) => L + ((year - xMin) / (xMax - xMin)) * plotW;
-  const yOf = (price: number) => T + (1 - price / yMax) * PLOT_H;
+  const yOf = (price: number) => T + (1 - (price - yMin) / (yMax - yMin)) * PLOT_H;
   const yearFromX = (px: number) => Math.round(xMin + ((px - L) / plotW) * (xMax - xMin));
-  const priceFromY = (py: number) => clamp(yMax * (1 - (py - T) / PLOT_H), 0, yMax);
+  const priceFromY = (py: number) => clamp(yMin + (yMax - yMin) * (1 - (py - T) / PLOT_H), yMin, yMax);
 
   const pointerVB = (e: React.PointerEvent | React.MouseEvent) => {
     const rect = svgRef.current!.getBoundingClientRect();
@@ -141,7 +142,7 @@ export function CarbonScheduleChart({ schedule, onChange, currencySymbol, scalar
     if (dragYear === null) return;
     const max = dragMaxRef.current ?? yMax;
     const { y } = pointerVB(e);
-    const price = clamp(Math.round(max * (1 - (y - T) / PLOT_H)), 0, max);
+    const price = clamp(Math.round(yMin + (max - yMin) * (1 - (y - T) / PLOT_H)), yMin, max);
     updateByYear(dragYear, { price });
   };
   const endDrag = () => {
@@ -172,8 +173,11 @@ export function CarbonScheduleChart({ schedule, onChange, currencySymbol, scalar
   };
   const commitPrice = () => {
     if (selectedYear === null) return;
-    const v = parseFloat(editPrice);
-    const price = Number.isFinite(v) ? Math.max(0, v) : 0;
+    const price = parseFloat(editPrice);
+    if (!Number.isFinite(price)) {  // a point always has a price: nothing typed leaves it as it was (Delete removes the point)
+      setEditPrice(String(points.find((p) => p.year === selectedYear)?.price ?? ''));
+      return;
+    }
     updateByYear(selectedYear, { price });
     setEditPrice(String(price));
   };
@@ -183,7 +187,7 @@ export function CarbonScheduleChart({ schedule, onChange, currencySymbol, scalar
     setSelectedYear(null);
   };
 
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * yMax);
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => yMin + f * (yMax - yMin));
   const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${xOf(p.year)} ${yOf(p.price)}`).join(' ');
   let lastLabelX = -Infinity;
   const showYearLabel = points.map((p) => {
@@ -302,7 +306,6 @@ export function CarbonScheduleChart({ schedule, onChange, currencySymbol, scalar
             <input
               type="number"
               step={1}
-              min={0}
               value={editPrice}
               onChange={(e) => setEditPrice(e.target.value)}
               onBlur={commitPrice}

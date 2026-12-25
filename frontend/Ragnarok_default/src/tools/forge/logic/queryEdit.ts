@@ -124,8 +124,9 @@ export interface QueryApplyResult {
 
 export interface DeriveState {
   source_attr: string;
-  coefficient: number;
-  constant: number;
+  /** Null = left empty: x 1 and + 0. */
+  coefficient: number | null;
+  constant: number | null;
 }
 
 const num = (s: string): number => {
@@ -177,8 +178,8 @@ export function buildRequest(args: {
     edit = {
       op: 'derive',
       source_attr: args.derive.source_attr,
-      coefficient: args.derive.coefficient,
-      constant: args.derive.constant,
+      coefficient: args.derive.coefficient ?? 1,
+      constant: args.derive.constant ?? 0,
     };
   } else if (args.op === 'multiply') {
     edit = { op: 'multiply', amount: num(args.amount) / 100 };

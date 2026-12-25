@@ -40,7 +40,8 @@ export interface AppSettings {
   currencyCode: string; // ISO 4217 code, e.g. "USD"
   currencySymbol: string; // display symbol, e.g. "$"
   enableLoadShedding: boolean;
-  loadSheddingCost: number; // VOLL in the currently-selected currency, per MWh
-  discountRate: number; // Project discount rate; written into the workbook's discount_rate column by Forge -> Fill discount rate (PyPSA annuitises overnight_cost with the row's own rate)
-  queuePollSeconds: number; // How often Run → Queue polls while a run is active
+  // The next three: null = emptied, so the default of SETTINGS_DEFAULTS applies.
+  loadSheddingCost: number | null; // VOLL in the currently-selected currency, per MWh
+  discountRate: number | null; // Project discount rate; written into the workbook's discount_rate column by Forge -> Fill discount rate (PyPSA annuitises overnight_cost with the row's own rate)
+  queuePollSeconds: number | null; // How often Run → Queue polls while a run is active
 }

@@ -109,3 +109,10 @@ label.sg-setting-label > :where(input:not([type="checkbox"]):not([type="radio"])
 /* A wide table of rows to edit: its buttons stay in view while the table scrolls sideways. */
 .rows-scroll .sg-table td:last-child:has(button) { position: sticky; right: 0; background: var(--surface); }
 .flex-demand .rows-scroll .sg-table th { white-space: normal; }
+
+/* What a number field says when it did not take what was typed. */
+.sg-number-note {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--danger, #dc2626);
+}

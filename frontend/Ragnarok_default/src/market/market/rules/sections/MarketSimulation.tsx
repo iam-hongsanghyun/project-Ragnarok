@@ -21,8 +21,12 @@ import {
   StrategicBiddingConfig,
   WorkbookModel,
 } from 'app/types';
-import { defaultAuctionConfig } from 'run/scenarios/logic/scenarios';
+import { defaultAuctionConfig, defaultMarketSimConfig } from 'run/scenarios/logic/scenarios';
 import { AuctionSettings } from 'market/market/rules/sections/Auction';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+
+/** What a field that is left empty stands for. */
+const unset = defaultMarketSimConfig();
 
 const DEFAULT_STRATEGIC: StrategicBiddingConfig = {
   enabled: false, owner: '', strategy: 'markup',
@@ -43,16 +47,16 @@ function UnitOffers({ cfg, model, set }: { cfg: MarketSimConfig; model?: Workboo
   const [value, setValue] = React.useState('');
   const names = ((model?.generators ?? []) as Array<{ name?: unknown }>).map((r) => String(r.name ?? '')).filter(Boolean);
   const ready = names.includes(unit) && value.trim() !== '' && Number.isFinite(Number(value));
-  const put = (key: OfferKey, name: string, v: number) => set({ [key]: { ...(cfg[key] ?? {}), [name]: v } });
+  const put = (key: OfferKey, name: string, v: number | null) => set({ [key]: { ...(cfg[key] ?? {}), [name]: v } });
   return (
     <div className="sg-setting-row">
       <label className="sg-setting-label">Offers of single generators</label>
       {OFFERS.flatMap(({ key, label }) => Object.entries(cfg[key] ?? {}).map(([name, v]) => (
         <div className="sg-btn-row" style={{ gap: 8, marginBottom: 4 }} key={`${key}:${name}`}>
           <span>{name}: {label}</span>
-          <input
-            type="number" className="sg-number-input" value={v} aria-label={`${label} of ${name}`}
-            onChange={(e) => { if (e.target.value !== '' && Number.isFinite(Number(e.target.value))) put(key, name, Number(e.target.value)); }}
+          <NumberDraftInput
+            className="sg-number-input" value={v} aria-label={`${label} of ${name}`} placeholder="none: own cost"
+            onCommit={(next) => put(key, name, next)}
           />
           <button
             type="button" className="forge-adjust-remove" aria-label={`Remove ${label} of ${name}`}
@@ -205,15 +209,13 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
             <div className="sg-setting-row">
               <label className="sg-setting-label">Elastic demand (share · willingness-to-pay)</label>
               <div className="sg-btn-row" style={{ gap: 8 }}>
-                <input
-                  type="number" className="sg-number-input" min={0} max={1} step={0.05}
-                  value={cfg.demandElasticFraction}
-                  onChange={(e) => set({ demandElasticFraction: Math.min(1, Math.max(0, Number(e.target.value) || 0)) })}
+                <NumberDraftInput
+                  className="sg-number-input" min={0} max={1} step={0.05} value={cfg.demandElasticFraction}
+                  whenEmpty={unset.demandElasticFraction} onCommit={(demandElasticFraction) => set({ demandElasticFraction })}
                 />
-                <input
-                  type="number" className="sg-number-input" min={0} step={10}
-                  value={cfg.demandWtp}
-                  onChange={(e) => set({ demandWtp: Math.max(0, Number(e.target.value) || 0) })}
+                <NumberDraftInput
+                  className="sg-number-input" min={0} step={10} value={cfg.demandWtp} whenEmpty={unset.demandWtp}
+                  onCommit={(demandWtp) => set({ demandWtp })}
                 />
               </div>
               <p className="sg-setting-hint">
@@ -226,21 +228,21 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
               <label className="sg-setting-label">Extra demand steps (optional)</label>
               {(cfg.demandBids ?? []).map((step, idx) => (
                 <div className="sg-btn-row" style={{ gap: 8, marginBottom: 4 }} key={idx}>
-                  <input
-                    type="number" className="sg-number-input" min={0} max={1} step={0.05}
+                  <NumberDraftInput
+                    className="sg-number-input" min={0} max={1} step={0.05} placeholder="needed"
                     value={step.fraction} title="share of load"
-                    onChange={(e) => {
+                    onCommit={(fraction) => {
                       const next = [...(cfg.demandBids ?? [])];
-                      next[idx] = { ...step, fraction: Math.min(1, Math.max(0, Number(e.target.value) || 0)) };
+                      next[idx] = { ...step, fraction };
                       set({ demandBids: next });
                     }}
                   />
-                  <input
-                    type="number" className="sg-number-input" min={0} step={10}
+                  <NumberDraftInput
+                    className="sg-number-input" min={0} step={10} placeholder="needed"
                     value={step.wtp} title="willingness to pay (per MWh)"
-                    onChange={(e) => {
+                    onCommit={(wtp) => {
                       const next = [...(cfg.demandBids ?? [])];
-                      next[idx] = { ...step, wtp: Math.max(0, Number(e.target.value) || 0) };
+                      next[idx] = { ...step, wtp };
                       set({ demandBids: next });
                     }}
                   />
@@ -288,28 +290,21 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
           <UnitOffers cfg={cfg} model={props.model} set={set} />
           <div className="sg-setting-row">
             <label className="sg-setting-label">Value of lost load (per MWh)</label>
-            <input
-              type="number"
-              className="sg-number-input"
-              min={0}
-              step={100}
-              value={cfg.voll}
-              onChange={(e) => set({ voll: Math.max(0, Number(e.target.value) || 0) })}
+            <NumberDraftInput
+              className="sg-number-input" min={0} step={100} value={cfg.voll} whenEmpty={unset.voll} onCommit={(voll) => set({ voll })}
             />
             <p className="sg-setting-hint">Price applied in hours where demand cannot be met.</p>
           </div>
           {!(auction && cfg.auction?.storage === 'cleared') && <div className="sg-setting-row">
             <label className="sg-setting-label">Storage rule (price quantiles)</label>
             <div className="sg-btn-row" style={{ gap: 8 }}>
-              <input
-                type="number" className="sg-number-input" min={0} max={1} step={0.05}
-                value={cfg.chargeQuantile}
-                onChange={(e) => set({ chargeQuantile: Math.min(1, Math.max(0, Number(e.target.value) || 0)) })}
+              <NumberDraftInput
+                className="sg-number-input" min={0} max={1} step={0.05} value={cfg.chargeQuantile} whenEmpty={unset.chargeQuantile}
+                onCommit={(chargeQuantile) => set({ chargeQuantile })}
               />
-              <input
-                type="number" className="sg-number-input" min={0} max={1} step={0.05}
-                value={cfg.dischargeQuantile}
-                onChange={(e) => set({ dischargeQuantile: Math.min(1, Math.max(0, Number(e.target.value) || 0)) })}
+              <NumberDraftInput
+                className="sg-number-input" min={0} max={1} step={0.05} value={cfg.dischargeQuantile}
+                whenEmpty={unset.dischargeQuantile} onCommit={(dischargeQuantile) => set({ dischargeQuantile })}
               />
             </div>
             <p className="sg-setting-hint">
@@ -376,22 +371,19 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
                 </label>
                 <div className="sg-btn-row" style={{ gap: 8 }}>
                   {strategic.strategy === 'markup' ? (
-                    <input
-                      type="number" className="sg-number-input" min={0} step={10}
-                      value={strategic.maxAdder}
-                      onChange={(e) => setStrategic({ maxAdder: Math.max(0, Number(e.target.value) || 0) })}
+                    <NumberDraftInput
+                      className="sg-number-input" min={0} step={10} value={strategic.maxAdder} whenEmpty={DEFAULT_STRATEGIC.maxAdder}
+                      onCommit={(maxAdder) => setStrategic({ maxAdder })}
                     />
                   ) : (
-                    <input
-                      type="number" className="sg-number-input" min={0} max={1} step={0.05}
-                      value={strategic.maxWithholdPct}
-                      onChange={(e) => setStrategic({ maxWithholdPct: Math.min(1, Math.max(0, Number(e.target.value) || 0)) })}
+                    <NumberDraftInput
+                      className="sg-number-input" min={0} max={1} step={0.05} value={strategic.maxWithholdPct}
+                      whenEmpty={DEFAULT_STRATEGIC.maxWithholdPct} onCommit={(maxWithholdPct) => setStrategic({ maxWithholdPct })}
                     />
                   )}
-                  <input
-                    type="number" className="sg-number-input" min={2} step={1}
-                    value={strategic.steps}
-                    onChange={(e) => setStrategic({ steps: Math.max(2, Math.trunc(Number(e.target.value) || 12)) })}
+                  <NumberDraftInput
+                    className="sg-number-input" min={2} step={1} integer value={strategic.steps} whenEmpty={DEFAULT_STRATEGIC.steps}
+                    onCommit={(steps) => setStrategic({ steps })}
                   />
                 </div>
                 <p className="sg-setting-hint">Grid top and number of strategy levels swept.</p>

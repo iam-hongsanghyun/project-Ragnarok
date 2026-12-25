@@ -364,9 +364,9 @@ export function buildScenarioPreset(input: {
   snapshotStart: number;
   snapshotEnd: number | null;
   snapshotWeight: number;
-  carbonPrice: number;
+  carbonPrice: number | null;
   carbonPriceSchedule?: CarbonPriceScheduleEntry[];
-  discountRate: number;
+  discountRate: number | null;
   forceLp: boolean;
   enableLoadShedding: boolean | null;
   loadSheddingCost: number | null;
@@ -526,9 +526,9 @@ export function readScenarioCatalogFromModel(model: WorkbookModel): ScenarioCata
         snapshotStart: primitiveNumber(payload.snapshotStart as Primitive, 0),
         snapshotEnd: primitiveNumber(payload.snapshotEnd as Primitive, snapshotCount),
         snapshotWeight: primitiveNumber(payload.snapshotWeight as Primitive, 1),
-        carbonPrice: primitiveNumber(payload.carbonPrice as Primitive, 0),
+        carbonPrice: payload.carbonPrice === null ? null : primitiveNumber(payload.carbonPrice as Primitive, 0),
         carbonPriceSchedule: Array.isArray(payload.carbonPriceSchedule) ? payload.carbonPriceSchedule : [],
-        discountRate: primitiveNumber(payload.discountRate as Primitive, 0),
+        discountRate: payload.discountRate === null ? null : primitiveNumber(payload.discountRate as Primitive, 0),
         forceLp: primitiveBoolean(payload.forceLp as Primitive, false),
         // Not stated: null, and the run takes the setting of the project (buildRunPayload).
         enableLoadShedding: payload.enableLoadShedding == null ? null : primitiveBoolean(payload.enableLoadShedding as Primitive, false),

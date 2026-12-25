@@ -234,3 +234,25 @@ def test_a_resolved_scenario_passes_the_run_guards(api: TestClient) -> None:
     model["generators"] = [{"name": "g", "bus": "b", "carrier": "coal", "p_nom": 50, "marginal_cost": 1}]
     resolved = submit._resolve_payload_model(RunPayload(model=model, scenario=body["scenario"], options=body["options"]))
     submit._refuse_invalid_model(resolved)
+
+
+# ── an emptied number ─────────────────────────────────────────────────────────
+
+
+def test_an_emptied_number_stays_empty_in_the_scenario() -> None:
+    config = {"carbonPrice": None, "discountRate": None, "samplingConfig": {"enabled": True, "blockSize": None, "blockCount": None, "gapSnapshots": None}}
+    scenario = sp._scenario_from_row({"id": "a", "label": "a", "json": json.dumps(config)}, None)
+    assert scenario["carbonPrice"] is None and scenario["discountRate"] is None
+    assert [scenario["samplingConfig"][k] for k in ("blockSize", "blockCount", "gapSnapshots")] == [None, None, None]
+
+
+def test_a_run_gives_an_emptied_number_its_default_and_leaves_zero_alone() -> None:
+    scenario, options = sp.fill_unset(
+        {"carbonPrice": None, "discountRate": None},
+        {"samplingConfig": {"blockSize": None}, "reserveConfig": {"fraction": 0}, "rampConfig": {"rampLimitUp": None, "rampLimitDown": 0}, "mgaConfig": {"slack": None}},
+    )
+    assert scenario == {"carbonPrice": 0.0, "discountRate": 0.05}
+    assert options["samplingConfig"] == {"blockSize": sp.default_sampling_config()["blockSize"]}
+    assert options["reserveConfig"] == {"fraction": 0}
+    # Empty says something of its own here: no ramp limit, and a near-optimal run that is refused.
+    assert options["rampConfig"] == {"rampLimitUp": None, "rampLimitDown": 0} and options["mgaConfig"] == {"slack": None}

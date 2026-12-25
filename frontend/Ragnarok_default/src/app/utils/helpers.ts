@@ -77,20 +77,6 @@ export function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
-export function inferInputValue(raw: string, current: Primitive): Primitive {
-  if (raw === '') return '';
-  if (typeof current === 'number') {
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) ? parsed : current;
-  }
-  if (typeof current === 'boolean') return raw.toLowerCase() === 'true';
-  if (raw.toLowerCase() === 'true') return true;
-  if (raw.toLowerCase() === 'false') return false;
-  const parsed = Number(raw);
-  if (Number.isFinite(parsed) && /^-?\d+(\.\d+)?$/.test(raw.trim())) return parsed;
-  return raw;
-}
-
 export function getColumns(rows: GridRow[], sheet: SheetName): string[] {
   const ordered = new Set<string>(Object.keys(getDefaultRowForSheet(sheet)));
   rows.forEach((row) => Object.keys(row).forEach((key) => ordered.add(key)));

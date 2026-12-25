@@ -74,14 +74,15 @@ export interface CustomConstraint {
   label: string;
   metric: ConstraintMetric;
   carrier: string;
-  value: number;
+  value: number | null;
   unit: string;
 }
 
 export interface PathwayPeriodConfig {
   period: number;
-  objectiveWeight: number;
-  yearsWeight: number;
+  /** Null = emptied: weight 1. */
+  objectiveWeight: number | null;
+  yearsWeight: number | null;
   /** Period-aware fields from newer backends (assets active in that period
    *  only); absent/null on older runs. */
   installedCapacityMw?: number | null;
@@ -140,9 +141,9 @@ export interface RollingHorizonConfig {
 export interface SamplingConfig {
   enabled: boolean;
   mode: 'count' | 'gap' | 'average';
-  blockSize: number;
-  blockCount: number;
-  gapSnapshots: number;
+  blockSize: number | null;
+  blockCount: number | null;
+  gapSnapshots: number | null;
   /** Multiply start_up_cost / shut_down_cost of committable units by the representation factor (PyPSA charges them per
    *  event, unweighted). Backend default true; a preset carries the key only when it is turned OFF (`false`). */
   scaleStartUpCosts?: boolean;
@@ -155,13 +156,13 @@ export interface StochasticScenarioOverride {
   scopeType: 'all' | 'name' | 'carrier';
   scopeValue: string;
   operation: 'multiply' | 'set';
-  value: number;
+  value: number | null;
 }
 
 export interface StochasticScenarioConfig {
   id: string;
   name: string;
-  weight: number;
+  weight: number | null;
   overrides: StochasticScenarioOverride[];
 }
 
@@ -262,9 +263,9 @@ export interface ReserveConfig {
   /** 'both' = fraction + largest unit; 'fixed' = requirementMw alone. */
   requirementType: 'fraction' | 'largestUnit' | 'both' | 'fixed';
   /** Share of demand held as spinning reserve (0.1 = 10%). */
-  fraction: number;
+  fraction: number | null;
   /** MW added to the requirement at every snapshot (a grid code's reserve); the whole requirement when 'fixed'. */
-  requirementMw?: number;
+  requirementMw?: number | null;
   /** 'thermal' excludes variable renewables from eligible reserve providers. */
   providers: 'all' | 'thermal';
   /** Only generators this selector names hold reserve: column=value|value&column2=value (e.g. fuel=coal|lng). */
@@ -272,7 +273,7 @@ export interface ReserveConfig {
   /** Only a generating unit holds reserve: r <= (1 - m) / m x p (committable units: their status). */
   spinning?: boolean;
   /** Minimum stable load m in (0, 1) for the spinning rule; column reserve_min_load_pu overrides it per generator. */
-  minStableLoad?: number;
+  minStableLoad?: number | null;
   /** Storage units hold reserve from standstill, within their headroom and stored energy. */
   includeStorageUnits?: boolean;
   /** Flexible demand holds reserve too: what it can draw less and still make up. */
@@ -280,9 +281,9 @@ export interface ReserveConfig {
   /** Only these shift, reduce or serve resources, separated by commas; blank: all. */
   flexDemandNames?: string;
   /** Hours storage and flexible demand must be able to sustain their reserve (default 1). */
-  reserveDurationHours?: number;
+  reserveDurationHours?: number | null;
   /** Currency per MW and hour of reserve held, added to the objective (usually 0). */
-  reserveCost: number;
+  reserveCost: number | null;
   /** Penalty for missing reserve, currency per MW and hour. Absent or null: the requirement must hold. */
   shortfallPrice?: number | null;
   /** Name of this product in the results (default Reserve). */
@@ -354,12 +355,12 @@ export interface ReserveProduct {
 export interface OutageMcConfig {
   enabled: boolean;
   /** Monte-Carlo samples (synthetic years). */
-  nMembers: number;
-  seed: number;
+  nMembers: number | null;
+  seed: number | null;
   /** EFOR fallback used when a generator has no explicit forced-outage rate. */
-  forcedOutageRate: number;
+  forcedOutageRate: number | null;
   /** Mean time to repair, hours. */
-  mttrHours: number;
+  mttrHours: number | null;
   includeRenewableEnsemble: boolean;
   /** Opt-in: raise each generator's FOR by its Physical Risk portfolio damage
    *  ratio (expected annual impact / asset value, capped) before sampling.
@@ -376,20 +377,20 @@ export interface OutageMcConfig {
 export interface CorrelatedSamplingConfig {
   enabled: boolean;
   /** Monte-Carlo samples (synthetic years). */
-  nMembers: number;
-  seed: number;
+  nMembers: number | null;
+  seed: number | null;
   /** Sensitivity of demand to the common stress factor. */
-  loadSensitivity: number;
+  loadSensitivity: number | null;
   /** Sensitivity of renewable output to the common stress factor. */
-  renewableSensitivity: number;
+  renewableSensitivity: number | null;
   /** Sensitivity of hydro inflow to the common stress factor. */
-  inflowSensitivity: number;
+  inflowSensitivity: number | null;
   /** Idiosyncratic (independent) demand noise, std dev. */
-  loadStd: number;
+  loadStd: number | null;
   /** Idiosyncratic (independent) renewable noise, std dev. */
-  renewableStd: number;
+  renewableStd: number | null;
   /** Idiosyncratic (independent) hydro inflow noise, std dev. */
-  inflowStd: number;
+  inflowStd: number | null;
 }
 
 /** Effective Load-Carrying Capability (ELCC / capacity credit) — the perfectly-
@@ -399,12 +400,12 @@ export interface CorrelatedSamplingConfig {
 export interface ElccConfig {
   enabled: boolean;
   /** Monte-Carlo samples (synthetic years) for the outage-inclusive LOLE. */
-  nMembers: number;
-  seed: number;
+  nMembers: number | null;
+  seed: number | null;
   /** EFOR fallback used when a generator has no explicit forced-outage rate. */
-  forcedOutageRate: number;
+  forcedOutageRate: number | null;
   /** Mean time to repair, hours. */
-  mttrHours: number;
+  mttrHours: number | null;
   /** Carriers to evaluate; empty = auto (variable renewables + storage). */
   carriers: string[];
 }
@@ -418,19 +419,19 @@ export interface ConvergenceConfig {
   enabled: boolean;
   targetMetric: 'eue' | 'lole';
   /** Relative standard error at which sampling stops. */
-  tolerance: number;
+  tolerance: number | null;
   /** Samples drawn per batch. */
-  batchSize: number;
+  batchSize: number | null;
   /** Hard cap on total samples even if not converged. */
-  maxMembers: number;
-  seed: number;
+  maxMembers: number | null;
+  seed: number | null;
   /** EFOR fallback used when a generator has no explicit forced-outage rate. */
-  forcedOutageRate: number;
+  forcedOutageRate: number | null;
   /** Mean time to repair, hours. */
-  mttrHours: number;
+  mttrHours: number | null;
   maintenanceEnabled: boolean;
   /** Length of each planned maintenance outage, weeks. */
-  maintenanceWeeks: number;
+  maintenanceWeeks: number | null;
   /** Carriers to schedule maintenance for; empty = auto. */
   maintenanceCarriers: string[];
 }
@@ -452,9 +453,9 @@ export interface LmpDecompositionConfig {
 export interface RampConfig {
   enabled: boolean;
   /** Max upward ramp, fraction of p_nom per hour (0.5 = 50%/h). */
-  rampLimitUp: number;
+  rampLimitUp: number | null;
   /** Max downward ramp, fraction of p_nom per hour. */
-  rampLimitDown: number;
+  rampLimitDown: number | null;
   /** 'thermal' excludes variable renewables from the ramp limit. */
   appliesTo: 'all' | 'thermal';
 }
@@ -473,10 +474,10 @@ export interface StrategicBiddingConfig {
   owner: string;
   strategy: 'markup' | 'withhold';
   /** Grid top for the bid adder (currency/MWh) when strategy = markup. */
-  maxAdder: number;
+  maxAdder: number | null;
   /** Grid top for the withheld capacity fraction (0–1) when strategy = withhold. */
-  maxWithholdPct: number;
-  steps: number;
+  maxWithholdPct: number | null;
+  steps: number | null;
   /** Optional second strategic owner — alternating best responses (≈ Nash). */
   rivalOwner: string;
   rounds: number;
@@ -489,21 +490,21 @@ export interface MarketSimConfig {
   /** Settlement: every dispatched unit paid the clearing price, or its own bid. */
   pricing: 'uniform' | 'payAsBid';
   /** Price applied to unserved energy (currency/MWh). */
-  voll: number;
+  voll: number | null;
   /** Storage price-threshold rule: charge at/below this price quantile… */
-  chargeQuantile: number;
+  chargeQuantile: number | null;
   /** …and discharge at/above this one. */
-  dischargeQuantile: number;
+  dischargeQuantile: number | null;
   /** Clearing model: single-sided merit order (fixed demand) or a two-sided
    *  auction where a share of demand bids a willingness-to-pay. */
   clearingModel: 'singleSided' | 'twoSided';
   /** Share of demand that is price-elastic (0–1), two-sided only. */
-  demandElasticFraction: number;
+  demandElasticFraction: number | null;
   /** Elastic demand's willingness to pay (currency/MWh), two-sided only. */
-  demandWtp: number;
+  demandWtp: number | null;
   /** Extra elastic demand steps (a stepped demand curve), two-sided only.
    *  Each step is a share of load willing to pay up to its own WTP. */
-  demandBids?: { fraction: number; wtp: number }[];
+  demandBids?: { fraction: number | null; wtp: number | null }[];
   /** Offers by generator name: a fixed bid, an adder on its cost (both currency/MWh), MW kept out of the market. */
   bids?: Record<string, number>;
   markups?: Record<string, number>;
@@ -522,13 +523,13 @@ export interface AuctionConfig {
   zoneColumn: string;
   zoneLimits: 'lines' | 'sheet';
   /** Hours cleared together; 0 = the whole run. */
-  hours: number;
+  hours: number | null;
   unitCommitment: boolean;
   ramps: boolean;
   storage: 'rule' | 'cleared';
   blockLoss: 'mark' | 'drop' | 'exact';
   makeWhole: boolean;
-  mipGap: number;
+  mipGap: number | null;
 }
 
 export type AuctionBlockStatus = 'accepted' | 'part' | 'loss' | 'rejected' | 'rejectedInTheMoney' | 'dropped' | 'notPossible';
@@ -867,8 +868,8 @@ export interface PpaConfig {
   owner: string;
   /** 'generation' = the owner's hourly output; 'flat' = a constant MW block. */
   volumeType: 'generation' | 'flat';
-  flatMW: number;
-  strikePrice: number;
+  flatMW: number | null;
+  strikePrice: number | null;
 }
 
 /** PPA valuation result (PP1) — settlement vs spot, both sides. */
@@ -908,15 +909,15 @@ export interface DemandResponseConfig {
   /** Loads to make shiftable; empty = all loads. */
   loads: string[];
   /** Buffer power as a fraction of each load's peak (0–1). */
-  shiftFraction: number;
+  shiftFraction: number | null;
   /** Buffer duration (hours); shiftable energy = power × hours. */
-  maxShiftHours: number;
+  maxShiftHours: number | null;
   /** Price-elastic demand (a stepped willingness-to-pay curve). */
   elasticEnabled: boolean;
   /** Fraction of each load that is price-responsive (0–1). */
-  elasticFraction: number;
+  elasticFraction: number | null;
   /** Highest willingness-to-pay tier (/MWh); the curve ramps down to ~0. */
-  wtpMax: number;
+  wtpMax: number | null;
 }
 
 export interface DemandResponseLoad {
@@ -1022,23 +1023,23 @@ export interface EssConfig {
   /** Bus to site the battery; '' = auto (most price-volatile bus). */
   bus: string;
   /** Storage duration (hours at rated power). */
-  maxHours: number;
-  capitalCostPerMW: number;
-  minSizeMW: number;
-  maxSizeMW: number;
-  steps: number;
+  maxHours: number | null;
+  capitalCostPerMW: number | null;
+  minSizeMW: number | null;
+  maxSizeMW: number | null;
+  steps: number | null;
   /** Round-trip efficiency (0–1). */
-  roundTripEfficiency: number;
+  roundTripEfficiency: number | null;
   /** Annualised capital cost of energy capacity (currency per MWh per year). Optional, like the rest below. */
-  capitalCostPerMWh?: number;
+  capitalCostPerMWh?: number | null;
   /** Fixed O&M (currency per MW per year). */
-  fixedOmPerMWYear?: number;
+  fixedOmPerMWYear?: number | null;
   /** Cost per MWh discharged. */
-  variableCostPerMWh?: number;
+  variableCostPerMWh?: number | null;
   /** Project life in years; absent = the backend's 15-year default (reported in the result notes). */
-  lifetimeYears?: number;
+  lifetimeYears?: number | null;
   /** Fraction of stored energy lost per hour (0-1). */
-  standingLoss?: number;
+  standingLoss?: number | null;
 }
 
 /** One size point of the ESS sweep. */
@@ -1097,18 +1098,18 @@ export interface AssetSwapConfig {
   removeFilters: AssetSwapFilter[];
   addCarrier: string;
   /** Replacement cost when the target carrier isn't already in the model. */
-  addCapitalCost: number;
-  addMarginalCost: number;
+  addCapitalCost: number | null;
+  addMarginalCost: number | null;
   /** Replacement MW = retired MW × this ratio (renewables often need >1).
    *  With `sizeReplacement`, it is the ceiling rather than the built size. */
-  replaceRatio: number;
+  replaceRatio: number | null;
   /** Let the optimiser size the replacement (extendable, capped at the ratio)
    *  instead of fixing it at retired MW × ratio. */
   sizeReplacement: boolean;
   /** Optional paired battery co-located with the replacement (0 = none). */
-  addStorageMW: number;
-  addStorageHours: number;
-  addStorageCapexPerMW: number;
+  addStorageMW: number | null;
+  addStorageHours: number | null;
+  addStorageCapexPerMW: number | null;
 }
 
 /** One side (before / after / delta) of the asset-swap comparison. */
@@ -1154,11 +1155,11 @@ export interface BidStrategyConfig {
   /** `percent` = offer = cost×(1+markup); `absolute` = offer = cost+markup. */
   markupType: 'percent' | 'absolute';
   /** Fixed-mode markup: fraction for percent (0.5 = +50%), currency/MWh absolute. */
-  markup: number;
+  markup: number | null;
   /** Optimal-mode: upper bound of the markup sweep. */
-  maxMarkup: number;
+  maxMarkup: number | null;
   /** Optimal-mode: number of sweep steps. */
-  steps: number;
+  steps: number | null;
 }
 
 /** One side (baseline / strategic) of the bid-strategy comparison. */
@@ -1235,7 +1236,7 @@ export interface MerchantConfig {
   /** `lmp` = stage-1 system marginal price; `series` = exogenous user price. */
   priceSource: 'lmp' | 'series';
   /** Flat price (run currency / MWh) used when priceSource = `series`. */
-  flatPrice: number;
+  flatPrice: number | null;
   /** Optional hourly price overriding `flatPrice` in series mode. */
   priceSeries?: number[];
 }
@@ -1283,11 +1284,11 @@ export interface CompanyBreakdownResult {
 /** Optional debt assumptions (F2) for DSCR. Gearing 0 = all-equity. */
 export interface FinanceConfig {
   /** Debt share of overnight capex (0–1). */
-  gearing: number;
+  gearing: number | null;
   /** Debt interest rate (fraction). */
-  interestRate: number;
+  interestRate: number | null;
   /** Debt tenor (years). */
-  tenorYears: number;
+  tenorYears: number | null;
 }
 
 /** One company's project-finance metrics (F2). */
@@ -1743,9 +1744,9 @@ export interface ScenarioPreset {
   /** Exclusive. `null`: not stated, the run goes to the last snapshot of its model. */
   snapshotEnd: number | null;
   snapshotWeight: number;
-  carbonPrice: number;
+  carbonPrice: number | null;
   carbonPriceSchedule: CarbonPriceScheduleEntry[];
-  discountRate: number;
+  discountRate: number | null;
   forceLp: boolean;
   /** Load shedding and its cost; null = not stated, the run takes the setting of the project. */
   enableLoadShedding: boolean | null;

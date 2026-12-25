@@ -144,7 +144,8 @@ export function AssetsSection({ portfolio, onPortfolioChange, libraries }: Props
                     <NumberDraftInput
                       value={asset.value}
                       min={0}
-                      onCommit={(v) => patch(asset.id, { value: v })}
+                      placeholder="needed"
+                      onCommit={(v) => { if (v !== null) patch(asset.id, { value: v }); }}
                     />
                   </td>
                   <td>

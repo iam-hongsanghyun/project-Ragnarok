@@ -11,6 +11,7 @@ import { acknowledgeCostBasisMigration, getSessionFullModel, getSessionMeta, isS
 import type { CostBasisMigration } from './api/session';
 import type { ModelRestore } from './modelRestore';
 import type { WorkingModel } from './useWorkingModel';
+import { SETTINGS_DEFAULTS } from 'app/constants';
 
 /** Replacing the working model: a new one, the one the session holds, or its static sheets after a change on the server. */
 export function useModelLoad({
@@ -80,7 +81,7 @@ export function useModelLoad({
         // A workbook with Ragnarok's own sheets but no schema stamp is an OLD Ragnarok file: the server
         // migrates it once. A plain PyPSA workbook is already on PyPSA's cost semantics.
         origin: needsCostBasisMigration(nextModel) ? 'legacy' : undefined,
-        discountRate: settings.discountRate,
+        discountRate: settings.discountRate ?? SETTINGS_DEFAULTS.discountRate,
       }).then((meta) => {
         void presentCostBasisMigration(meta.costBasisMigration, { refresh: true });
         // The model is in the session with its own settings (or the current ones): adopt them.

@@ -17,6 +17,7 @@ import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { FreqCurveChart } from '../FreqCurveChart';
 import { isModelled, notModelledReason } from 'results/analysis/climate_risk/logic/runStatus';
 import { Libraries, PhysicalRunResult, Portfolio, resultSymbol, Run, Scenario } from 'results/analysis/climate_risk/logic/types';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
 const RCP_OPTIONS = [
   { value: 'rcp26', label: 'RCP 2.6 (low emissions)' },
@@ -133,14 +134,14 @@ export function ResultsSection({ portfolio, libraries, run, submitting, onRun, c
         </div>
         <div className="sg-setting-row">
           <label className="sg-setting-label">Horizon year</label>
-          <input
-            type="number"
+          <NumberDraftInput
             className="sg-number-input"
             min={2020}
             max={2100}
             step={5}
             value={scenario.horizon}
-            onChange={(e) => setScenario((s) => ({ ...s, horizon: Number(e.target.value) || s.horizon }))}
+            whenEmpty={scenario.horizon}
+            onCommit={(v) => { if (v !== null) setScenario((s) => ({ ...s, horizon: v })); }}
           />
         </div>
         <div className="sg-setting-row">

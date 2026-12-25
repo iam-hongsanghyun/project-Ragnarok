@@ -57,7 +57,7 @@ export function useRunControls({ settings, updateSettings }: { settings: AppSett
   const [snapshotEnd, setSnapshotEnd] = useState(RUN_WINDOW.defaultSnapshotEnd);
   const [snapshotWeight, setSnapshotWeight] = useState(RUN_WINDOW.defaultSnapshotWeight);
   const [constraints, setConstraints] = useState<CustomConstraint[]>(DEFAULT_CONSTRAINTS);
-  const [carbonPrice, setCarbonPrice] = useState<number>(0);
+  const [carbonPrice, setCarbonPrice] = useState<number | null>(0);
   const [forceLp, setForceLp] = useState<boolean>(false);
 
   const [dryRun, setDryRun] = usePersistedState<boolean>('ui:app:dry-run', false);

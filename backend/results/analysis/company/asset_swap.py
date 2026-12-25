@@ -175,7 +175,7 @@ def build_asset_swap(
     # Build the "after" model: drop the matched gens, add replacements sized at
     # `replace_ratio` × the retired capacity (renewables often need oversizing).
     # In sizing mode that product is the extendable unit's p_nom_max instead.
-    ratio = max(0.0, float(replace_ratio or 1.0))
+    ratio = max(0.0, float(1.0 if replace_ratio is None else replace_ratio))
     after = copy.deepcopy(model)
     after["generators"] = [r for r in after.get("generators", []) if str(r.get("name", "")) not in removed_names]
     replacements: list[dict[str, Any]] = []

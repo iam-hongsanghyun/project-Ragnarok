@@ -425,7 +425,7 @@ def track_energy_totals(ctx: mh.RunContext, constraints: list[dict]) -> frozense
         gens = n.generators
         names = shedding_names(gens) if metric == "max_load_shed" else gens.index[gens["carrier"] == c.get("carrier", "")].tolist()
         try:
-            value = float(c.get("value", 0))
+            value = float(c.get("value"))
         except (TypeError, ValueError):
             continue  # apply_custom_constraints reports it
         if not names:

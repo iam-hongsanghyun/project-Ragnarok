@@ -113,6 +113,15 @@ def carrier_problem(model: dict[str, Any] | None, scenario: dict[str, Any] | Non
     )
 
 
+def value_problem(scenario: dict[str, Any] | None) -> str | None:
+    """Enabled constraints without a value: there is no limit to apply, and 0 would be a limit nobody asked for."""
+    empty = [c for c in (scenario or {}).get("constraints") or [] if isinstance(c, dict) and c.get("enabled") and c.get("value") in (None, "")]
+    if not empty:
+        return None
+    names = ", ".join(f'"{c.get("label") or c.get("metric")}"' for c in empty)
+    return f"{len(empty)} enabled constraint(s) have no value: {names}. Enter the value (0 is a value too) or set enabled=false."
+
+
 def run_input_problems(
     model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None
 ) -> list[str]:
@@ -121,7 +130,7 @@ def run_input_problems(
 
     problems = [
         p
-        for p in (engine_problem(options), window_problem(options), dsl_problem(scenario), carrier_problem(model, scenario))
+        for p in (engine_problem(options), window_problem(options), dsl_problem(scenario), carrier_problem(model, scenario), value_problem(scenario))
         if p
     ]
     return problems

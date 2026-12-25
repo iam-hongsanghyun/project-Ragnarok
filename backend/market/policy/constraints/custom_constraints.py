@@ -205,7 +205,9 @@ def apply_custom_constraints(
         cname = f"cc_{i}_{metric}"
 
         try:
-            value: float = float(c.get("value", 0))
+            if c.get("value") in (None, ""):
+                raise ValueError("it has no value; enter one (0 is a value too) or switch it off")
+            value: float = float(c["value"])
             # ── CO₂ emission intensity cap (tCO₂/MWh) ───────────────────────
             # Constraint: Σ(co2_factor_g × dispatch_g) ≤ value × Σ(dispatch_g), a factor below 0 with its sign
             # where the sum runs over all non-shedding generators. The UI

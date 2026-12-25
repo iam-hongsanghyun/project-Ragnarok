@@ -102,7 +102,7 @@ def structured_candidates(constraints: list[dict[str, Any]]) -> list[Candidate]:
         if not c.get("enabled", False):
             continue
         metric = str(c.get("metric", ""))
-        value = _finite(c.get("value", 0))
+        value = _finite(c.get("value"))
         if value is None:
             continue
         carrier = str(c.get("carrier", ""))

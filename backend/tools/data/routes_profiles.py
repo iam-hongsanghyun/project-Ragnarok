@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
@@ -13,6 +14,7 @@ from backend.app.hook_registry.table import use
 from .databases.openmeteo_renewable import on_log
 from .databases.openmeteo_renewable.attach import (
     build_profile_rows,
+    guessed_kinds,
     point_key,
     resolve_targets,
 )
@@ -29,6 +31,18 @@ router = APIRouter(prefix="/api/transform", tags=["transform"])
 Snapshots = Literal["union", "window"]
 
 
+def _picked(session_id: str, given: list[str] | None, technology: str) -> list[str] | None:
+    """The carriers of a technology: those of the call, else the user's pick stored in the project (Forge), else ``None``."""
+    if given is not None:
+        return given
+    raw = (model_store.get_app_state(session_id) or {}).get(f"ui:forge:{technology}-carriers")
+    try:
+        stored = json.loads(raw) if raw else None
+    except ValueError:
+        return None
+    return [str(c) for c in stored] if isinstance(stored, list) else None
+
+
 async def _write(session_id: str, kind: str, rows: list[dict[str, Any]], assets: list[str], parameters: dict[str, Any], snapshots: str) -> dict[str, Any]:
     """Write fetched series through the log. Returns the whole ``sheets`` and the entries as ``log``."""
     try:
@@ -39,6 +53,10 @@ async def _write(session_id: str, kind: str, rows: list[dict[str, Any]], assets:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+def _said(carriers: list[str] | None) -> str:
+    return "by name" if carriers is None else ", ".join(carriers) or "none picked"
+
+
 class HydroInflowRequest(BaseModel):
     sessionId: str
     dateFrom: str = "2019-01-01"
@@ -46,8 +64,8 @@ class HydroInflowRequest(BaseModel):
     # Window-mean inflow per unit = targetCapacityFactor × p_nom.
     targetCapacityFactor: float = 0.35
     utcOffset: int = 0
-    # Optional explicit hydro carriers; otherwise classified by name hint
-    # (hydro/ror/reservoir/water; PHS/pumped excluded).
+    # The hydro carriers, exactly. Not given: the pick stored in the project, else by name
+    # (hydro/ror/reservoir/water; PHS/pumped excluded), and the answer names those.
     hydroCarriers: list[str] | None = None
     snapshots: Snapshots = "union"
 
@@ -62,18 +80,20 @@ async def attach_hydro_inflow(req: HydroInflowRequest) -> dict[str, Any]:
     from .databases.openmeteo_renewable.inflow import (
         build_inflow_rows,
         fetch_discharge,
+        is_hydro_carrier,
         resolve_hydro_targets,
     )
 
     model = model_store.load_full_model(req.sessionId)
     if not model:
         raise HTTPException(status_code=400, detail="No working model in this session.")
-    targets, skipped = resolve_hydro_targets(model, req.hydroCarriers)
+    hydro = _picked(req.sessionId, req.hydroCarriers, "hydro")
+    targets, skipped = resolve_hydro_targets(model, hydro)
     if not targets:
         raise HTTPException(
             status_code=400,
             detail="No hydro storage units with a resolvable coordinate found "
-            "(need a hydro-like carrier, p_nom > 0, and x/y on the unit or its bus).",
+            f"(need a hydro carrier, p_nom > 0, and x/y on the unit or its bus). Hydro carriers: {_said(hydro)}.",
         )
 
     uniq: dict[str, tuple[float, float]] = {}
@@ -125,6 +145,7 @@ async def attach_hydro_inflow(req: HydroInflowRequest) -> dict[str, Any]:
         "skipped": skipped,
         "sites": len(discharge_by_key),
         "failedSites": failed,
+        "guessedCarriers": sorted({str(u.get("carrier") or "") for u in model.get("storage_units") or [] if is_hydro_carrier(str(u.get("carrier") or ""))}) if hydro is None else [],
         "notes": notes,
     }
 
@@ -137,7 +158,8 @@ class RenewableProfilesRequest(BaseModel):
     source: str = "open-meteo"
     # Shift snapshot labels from UTC to local time (e.g. 9 for UTC+9).
     utcOffset: int = 0
-    # Optional explicit carrier→tech mapping; otherwise names are classified by hint.
+    # The carriers of each technology, exactly. Not given: the pick stored in the project, else by name,
+    # and the answer names those.
     solarCarriers: list[str] | None = None
     windCarriers: list[str] | None = None
     snapshots: Snapshots = "union"
@@ -155,12 +177,13 @@ async def attach_renewable_profiles(req: RenewableProfilesRequest) -> dict[str, 
     if not model:
         raise HTTPException(status_code=400, detail="No working model in this session.")
 
-    targets, skipped = resolve_targets(model, req.solarCarriers, req.windCarriers)
+    solar, wind = _picked(req.sessionId, req.solarCarriers, "solar"), _picked(req.sessionId, req.windCarriers, "wind")
+    targets, skipped = resolve_targets(model, solar, wind)
     if not targets:
         raise HTTPException(
             status_code=400,
             detail="No renewable generators with a resolvable coordinate found "
-            "(need a solar/wind carrier and x/y on the generator or its bus).",
+            f"(need a solar/wind carrier and x/y on the generator or its bus). Solar carriers: {_said(solar)}; wind carriers: {_said(wind)}.",
         )
 
     # Dedup fetches by grid cell — many generators can share one weather point.
@@ -209,6 +232,7 @@ async def attach_renewable_profiles(req: RenewableProfilesRequest) -> dict[str, 
         **written,
         "snapshots": snapshots,
         "attached": attached,
+        "guessedCarriers": guessed_kinds(model, solar, wind),
         "skipped": skipped,
         "sites": len(point_by_key),
         "failedSites": failed,

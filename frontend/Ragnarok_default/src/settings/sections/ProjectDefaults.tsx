@@ -4,7 +4,7 @@
 import React, { useState } from 'react';
 import { fillDiscountRate } from 'model/check/repairsApi';
 import { DateFormat } from 'app/project_settings/logic/types';
-import { CURRENCIES, SETTINGS_CONFIG } from 'app/constants';
+import { CURRENCIES, SETTINGS_CONFIG, SETTINGS_DEFAULTS } from 'app/constants';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { SearchableSelect } from 'app/components/SearchableSelect';
 
@@ -16,13 +16,13 @@ export interface ProjectDefaultsSectionProps {
   currencyCode: string;
   currencySymbol: string;
   onCurrencyChange: (code: string, symbol: string) => void;
-  discountRate: number;
-  onDiscountRateChange: (v: number) => void;
+  discountRate: number | null;
+  onDiscountRateChange: (v: number | null) => void;
   onWorkbookChanged?: () => void;
   enableLoadShedding: boolean;
   onEnableLoadSheddingChange: (v: boolean) => void;
-  loadSheddingCost: number;
-  onLoadSheddingCostChange: (v: number) => void;
+  loadSheddingCost: number | null;
+  onLoadSheddingCostChange: (v: number | null) => void;
 }
 
 export function ProjectDefaultsSection(props: ProjectDefaultsSectionProps) {
@@ -33,14 +33,15 @@ export function ProjectDefaultsSection(props: ProjectDefaultsSectionProps) {
   // overnight_cost with the ROW's rate; nothing is filled in at run time).
   const [fillNote, setFillNote] = useState('');
   const [filling, setFilling] = useState(false);
+  const rate = props.discountRate ?? SETTINGS_DEFAULTS.discountRate;
   const runFill = async (overwrite: boolean) => {
     setFilling(true);
     try {
-      const out = await fillDiscountRate(props.discountRate, { overwrite, apply: true });
+      const out = await fillDiscountRate(rate, { overwrite, apply: true });
       setFillNote(
         out.filled + out.overwritten === 0
           ? `No row needed it (${out.skipped} already carry a discount_rate).`
-          : `Wrote discount_rate ${props.discountRate} into ${out.filled + out.overwritten} row(s)`
+          : `Wrote discount_rate ${rate} into ${out.filled + out.overwritten} row(s)`
             + (out.skipped ? `; ${out.skipped} already had one.` : '.'),
       );
       props.onWorkbookChanged?.();
@@ -100,6 +101,7 @@ export function ProjectDefaultsSection(props: ProjectDefaultsSectionProps) {
             min={settingsRanges.discountRate.min}
             step={settingsRanges.discountRate.step}
             value={props.discountRate}
+            whenEmpty={SETTINGS_DEFAULTS.discountRate}
             onCommit={props.onDiscountRateChange}
           />
           <span className="sg-carbon-unit">(fraction)</span>
@@ -152,6 +154,7 @@ export function ProjectDefaultsSection(props: ProjectDefaultsSectionProps) {
                 min={settingsRanges.loadSheddingCost.min}
                 step={settingsRanges.loadSheddingCost.step}
                 value={props.loadSheddingCost}
+                whenEmpty={SETTINGS_DEFAULTS.loadSheddingCost}
                 onCommit={props.onLoadSheddingCostChange}
               />
               <span className="sg-carbon-unit">/MWh</span>

@@ -19,6 +19,7 @@ import { SeasonalRatingPanel, type SeasonalRatingOptions, type SeasonalRatingRes
 import { SliceNetworkPanel } from './SliceNetworkPanel';
 import { MergeNetworkPanel } from 'model/build/MergeNetworkPanel';
 import { WriteSamplePanel } from 'model/time/WriteSamplePanel';
+import { useNumberSetting } from 'app/hooks/useNumberSetting';
 
 export type NetworkTool = 'snap' | 'cluster' | 'seasonalRating' | 'temporalCluster' | 'sliceNetwork' | 'mergeNetwork' | 'writeSample';
 
@@ -124,7 +125,7 @@ function ClusterScatter({ model, busmap }: { model: WorkbookModel; busmap: Recor
 export function NetworkToolsView({ operation, model, sheetsWithRows, onStatus, onApplySheets, onClusterPreview, onClusterApply, onTemporalPreview, onTemporalApply, onSetWeightingsFromSpacing, onReplaceModel, backendRuns, onSessionSync, onApplySeasonalRating }: Props) {
   // ── Snap to nearest bus ────────────────────────────────────
   const [overlaySel, setOverlaySel] = usePersistedState<string[]>('ui:forge:overlay-sel', []);
-  const [bufferKm, setBufferKm] = usePersistedState<number>('ui:forge:buffer-km', FORGE_CONFIG.defaultBufferKm);
+  const [bufferKm, bufferKmField] = useNumberSetting('ui:forge:buffer-km', FORGE_CONFIG.defaultBufferKm);
   const [snapReport, setSnapReport] = useState<
     { assigned: number; outside: OutsideEntry[]; noCoords: number; perSheet: Array<{ sheet: string; anchors: string[]; assigned: number }> } | null
   >(null);
@@ -307,8 +308,7 @@ export function NetworkToolsView({ operation, model, sheetsWithRows, onStatus, o
           <NumberDraftInput
             className="forge-number"
             min={0}
-            value={bufferKm}
-            onCommit={setBufferKm}
+            {...bufferKmField}
           />
           <p className="sg-setting-hint">A component whose nearest bus is farther than this is left unchanged and warned.</p>
         </div>
@@ -431,8 +431,10 @@ export function NetworkToolsView({ operation, model, sheetsWithRows, onStatus, o
               className="forge-number"
               min={1}
               max={Math.max(1, busCount - 1)}
-              value={effClusterN}
-              onCommit={(v) => setClusterN(Math.max(1, Math.min(Math.max(busCount - 1, 1), Math.trunc(v))))}
+              integer
+              value={clusterN}
+              whenEmpty={defaultClusterN}
+              onCommit={setClusterN}
             />
             <p className="sg-setting-hint">{busCount} bus{busCount === 1 ? '' : 'es'} now → reduce to this many clusters.</p>
           </div>

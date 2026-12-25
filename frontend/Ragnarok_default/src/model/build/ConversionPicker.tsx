@@ -17,6 +17,7 @@ import {
   type ConversionList,
   type ConversionOptions,
 } from 'model/build/api/build';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
 interface Props {
   model: WorkbookModel;
@@ -32,7 +33,7 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
   const [templateId, setTemplateId] = useState('');
   const [anchorBus, setAnchorBus] = useState<string>('');
   const [name, setName] = useState('');
-  const [pNom, setPNom] = useState(100);
+  const [pNom, setPNom] = useState<number | null>(100);
   const [extendable, setExtendable] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -53,14 +54,17 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
   const [resolvedAnchor, setResolvedAnchor] = useState('');
   const anchor = busNames.includes(anchorBus) ? anchorBus : resolvedAnchor;
 
-  const options: ConversionOptions = { anchorBus: anchor, name, pNom, extendable, discountRate };
+  const options: ConversionOptions = { anchorBus: anchor, name, pNom: pNom ?? 0, extendable, discountRate };
+
+  /** The capacity is empty and nobody else sets it. */
+  const needsCapacity = pNom === null && !extendable;
 
   // Live preview of what will be created (also validates the anchor), from the backend.
   useEffect(() => {
-    if (!template || busNames.length === 0) { setPreview(null); return undefined; }
+    if (!template || busNames.length === 0 || needsCapacity) { setPreview(null); return undefined; }
     let live = true;
     const timer = window.setTimeout(() => {
-      buildConversion(template.id, { anchorBus: busNames.includes(anchorBus) ? anchorBus : undefined, name, pNom, extendable, discountRate }, model)
+      buildConversion(template.id, { anchorBus: busNames.includes(anchorBus) ? anchorBus : undefined, name, pNom: pNom ?? 0, extendable, discountRate }, model)
         .then((built) => {
           if (!live) return;
           setResolvedAnchor(built.anchorBus);
@@ -71,7 +75,7 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
         .catch((e: unknown) => { if (live) { setPreview(null); setWarnings([]); setLoadError(e instanceof Error ? e.message : 'could not build the conversion'); } });
     }, 150);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [template, anchorBus, busNames, name, pNom, extendable, model, discountRate]);
+  }, [template, anchorBus, busNames, name, pNom, needsCapacity, extendable, model, discountRate]);
 
   const apply = async () => {
     if (!anchor || !template || busy) return;
@@ -129,13 +133,13 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
       <div className="conversion-picker__row">
         <label className="conversion-picker__field conversion-picker__field--inline">
           <span>{template.capacityBasis === 'electricity' ? 'Capacity (MW of electricity)' : 'Capacity (MW of input)'}</span>
-          <input
+          <NumberDraftInput
             className="ss-input"
-            type="number"
             min={0}
             value={pNom}
+            placeholder="needed"
             disabled={extendable}
-            onChange={(e) => setPNom(Math.max(0, Number(e.target.value) || 0))}
+            onCommit={setPNom}
           />
         </label>
         <label className="conversion-picker__check">

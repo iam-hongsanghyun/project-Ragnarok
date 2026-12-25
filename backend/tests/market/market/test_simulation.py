@@ -268,3 +268,27 @@ def test_simulation_labels_pathway_snapshots() -> None:
     res = run_market_simulation(n)
     assert [p["period"] for p in res["priceSeries"]] == [2030, 2030, 2040, 2040]
     assert res["priceSeries"][0]["timestamp"].startswith("2030-01-01T00:00:00")
+
+
+def test_a_typed_zero_is_zero_and_an_empty_field_takes_the_default() -> None:
+    # 190 MW for 200 MW of load: the unserved energy is priced at voll.
+    assert run_market_simulation(_network(load=200.0), {"voll": 0})["summary"]["peakPrice"] == 0.0
+    assert run_market_simulation(_network(load=200.0), {"voll": None})["summary"] == run_market_simulation(_network(load=200.0), {})["summary"]
+
+
+def test_an_emptied_offer_is_the_unit_at_its_own_cost() -> None:
+    res = run_market_simulation(_network(), {"bids": {"gas": None}, "markups": {"gas": None}, "withheldMw": {"gas": None}})
+    assert res["units"] == run_market_simulation(_network())["units"]
+
+
+def test_an_extra_demand_step_without_share_or_price_is_refused() -> None:
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from backend.market.market.rules import hooks
+
+    config = {"enabled": True, "clearingModel": "twoSided", "demandBids": [{"fraction": 0.1, "wtp": 0}, {"fraction": None, "wtp": 90}]}
+    with pytest.raises(HTTPException) as err:
+        hooks._guard_demand_steps(SimpleNamespace(options={"marketSimConfig": config}))
+    assert err.value.status_code == 400 and "step 2 has no share of the load" in err.value.detail

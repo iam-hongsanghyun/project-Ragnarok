@@ -95,12 +95,18 @@ export function RollingSection({
   const windows = computeWindows(windowSnapshots, horizon, overlap);
 
   const monthMode = rollingConfig.window === 'month';
-  const [lookText, setLookText] = useState<string>(String(rollingConfig.lookaheadDays ?? 0));
-  useEffect(() => { setLookText(String(rollingConfig.lookaheadDays ?? 0)); }, [rollingConfig.lookaheadDays]);
+  const [lookText, setLookText] = useState<string>(String(rollingConfig.lookaheadDays ?? ''));
+  useEffect(() => { setLookText(String(rollingConfig.lookaheadDays ?? '')); }, [rollingConfig.lookaheadDays]);
   const commitLook = (raw: string) => {
-    const days = Math.max(0, parseFloat(raw) || 0);
-    setLookText(String(days));
-    onRollingConfigChange(normalizeRollingConfig({ ...rollingConfig, lookaheadDays: days }));
+    const { lookaheadDays: _previous, ...rest } = rollingConfig;
+    const days = parseFloat(raw);
+    if (!Number.isFinite(days)) {  // empty = not set: no look-ahead
+      setLookText('');
+      onRollingConfigChange(normalizeRollingConfig(rest));
+      return;
+    }
+    setLookText(String(Math.max(0, days)));
+    onRollingConfigChange(normalizeRollingConfig({ ...rest, lookaheadDays: Math.max(0, days) }));
   };
   const setWindowMode = (mode: 'hours' | 'month') => {
     const { window: _w, ...rest } = normalizeRollingConfig(rollingConfig);
@@ -132,7 +138,10 @@ export function RollingSection({
   };
 
   const commitChunks = (raw: string) => {
-    const parsed = Math.max(MIN_CHUNKS, Math.min(maxChunks, parseInt(raw, 10) || MIN_CHUNKS));
+    const typed = parseInt(raw, 10);
+    // The number of windows is worked out from the stored window length: with nothing typed, that length stays.
+    if (!Number.isFinite(typed)) { setChunksText(String(derivedChunks)); return; }
+    const parsed = Math.max(MIN_CHUNKS, Math.min(maxChunks, typed));
     const nextStep = stepForChunks(windowSnapshots, parsed);
     const nextOverlap = Math.max(0, Math.min(overlap, nextStep - 1));
     const nextHorizon = horizonFromChunks(windowSnapshots, parsed, nextOverlap);
@@ -148,7 +157,9 @@ export function RollingSection({
 
   const commitOverlap = (raw: string) => {
     // typed in hours; PyPSA counts snapshots, so it is stored as hours and as ceil(hours / step) snapshots
-    const parsedHours = Math.max(0, parseFloat(raw) || 0);
+    const typed = parseFloat(raw);
+    if (!Number.isFinite(typed)) { setOverlapText(String(overlap * stepHours)); return; }  // nothing typed: the overlap stays
+    const parsedHours = Math.max(0, typed);
     const cappedOverlap = Math.min(hoursToSnapshots(parsedHours, stepHours), step - 1);
     const nextHorizon = horizonFromChunks(windowSnapshots, derivedChunks, cappedOverlap);
     setOverlapText(String(cappedOverlap * stepHours));
@@ -216,6 +227,7 @@ export function RollingSection({
                 min={0}
                 step={1}
                 className="sg-num-input"
+                placeholder="0"
                 value={lookText}
                 onChange={(e) => setLookText(e.target.value)}
                 onBlur={(e) => commitLook(e.target.value)}

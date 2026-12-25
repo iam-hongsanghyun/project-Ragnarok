@@ -11,6 +11,7 @@ from backend.app.hook_registry import module_hooks as mh
 from .company import _owner_map
 
 limits = use("project_settings.limits")
+number = use("utils.number")
 
 MODULE = "company"
 _MODES = "rolling horizon, stochastic, security-constrained, sampled-block, power-flow, or contingency modes."
@@ -48,7 +49,7 @@ def _asset_swap(ctx: mh.RunContext) -> dict[str, Any]:
         add_carrier=str(cfg.get("addCarrier", "") or ""),
         add_capital_cost=float(cfg.get("addCapitalCost", 0.0) or 0.0),
         add_marginal_cost=float(cfg.get("addMarginalCost", 0.0) or 0.0),
-        replace_ratio=float(cfg.get("replaceRatio", 1.0) or 1.0),
+        replace_ratio=number(cfg.get("replaceRatio"), 1.0),
         size_replacement=bool(cfg.get("sizeReplacement", False)),
         add_storage_mw=float(cfg.get("addStorageMW", 0.0) or 0.0),
         add_storage_hours=float(cfg.get("addStorageHours", 4.0) or 4.0),

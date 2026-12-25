@@ -24,6 +24,7 @@ from .simulation import DEFAULT_VOLL, _as_series, _storage_schedule, _time_mean
 emission_charges = use("emission_charges.package")
 LINK_PREFIX = use("flexible.LINK_PREFIX")
 _snapshot_label = use("results_engine._snapshot_label")
+coerce_number = use("utils.number")
 
 _log = logging.getLogger("pypsa.solver")
 _EPS = 1e-6
@@ -399,7 +400,7 @@ def _demand_steps(config: dict[str, Any], voll: float) -> list[tuple[float, floa
     """``(share of load, willingness to pay)`` per elastic step, as the stack reads them."""
     if str(config.get("clearingModel") or "singleSided") != "twoSided":
         return []
-    steps = [(config.get("demandElasticFraction"), config.get("demandWtp") or voll)] + [(s.get("fraction"), s.get("wtp") or 0.0) for s in config.get("demandBids") or []]
+    steps = [(config.get("demandElasticFraction"), coerce_number(config.get("demandWtp"), voll))] + [(s.get("fraction"), s.get("wtp") or 0.0) for s in config.get("demandBids") or []]
     out = [(min(1.0, max(0.0, float(f or 0.0))), float(v)) for f, v in steps]
     out = [s for s in out if s[0] > 1e-9]
     if sum(f for f, _ in out) > 1.0 + 1e-9:
@@ -424,7 +425,7 @@ def run_auction(network: pypsa.Network, config: dict[str, Any], model: dict[str,
     times = _times(network)
     T = len(times)
     notes: list[str] = []
-    voll = float(config.get("voll") or DEFAULT_VOLL)
+    voll = coerce_number(config.get("voll"), DEFAULT_VOLL)
     gens = network.generators
     names = [str(g) for g in gens.index]
     grid = _grid(network, model, settings, rows.limits)

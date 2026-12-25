@@ -38,9 +38,9 @@ function loadSettings(): AppSettings {
         limits: parsed.limits,
         ...currencyPair(parsed.currencyCode, parsed.currencySymbol),
         enableLoadShedding: parsed.enableLoadShedding ?? SETTINGS_DEFAULTS.enableLoadShedding,
-        loadSheddingCost: parsed.loadSheddingCost ?? SETTINGS_DEFAULTS.loadSheddingCost,
-        discountRate: parsed.discountRate ?? SETTINGS_DEFAULTS.discountRate,
-        queuePollSeconds: parsed.queuePollSeconds ?? SETTINGS_DEFAULTS.queuePollSeconds,
+        loadSheddingCost: parsed.loadSheddingCost === undefined ? SETTINGS_DEFAULTS.loadSheddingCost : parsed.loadSheddingCost,
+        discountRate: parsed.discountRate === undefined ? SETTINGS_DEFAULTS.discountRate : parsed.discountRate,
+        queuePollSeconds: parsed.queuePollSeconds === undefined ? SETTINGS_DEFAULTS.queuePollSeconds : parsed.queuePollSeconds,
       };
       // Persist only when the migration actually changed the value, so the
       // run payload (which reads from here) sends 'auto' even if the user

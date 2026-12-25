@@ -8,6 +8,11 @@
 import React, { useMemo, useState } from 'react';
 import type { AuctionConfig, ReserveConfig, WorkbookModel } from 'app/types';
 import { saveAuctionInputs, type AuctionList, type AuctionRow } from 'market/market/rules/api';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { defaultAuctionConfig } from 'run/scenarios/logic/scenarios';
+
+/** What a field that is left empty stands for. */
+const unset = defaultAuctionConfig();
 
 interface Column { key: string; label: string; hint?: string; number?: boolean; list?: 'generators' | 'zones' | 'products' | 'holders'; options?: { value: string; label: string }[] }
 
@@ -154,9 +159,9 @@ export function AuctionSettings({ value, onChange, model, reserve, onSessionSync
       )}
       <div className="sg-setting-row">
         <label className="sg-setting-label" htmlFor="auction-hours">Hours cleared together</label>
-        <input
-          id="auction-hours" type="number" className="sg-number-input" min={0} step={1} value={value.hours}
-          onChange={(e) => onChange({ hours: Math.max(0, Number(e.target.value) || 0) })}
+        <NumberDraftInput
+          id="auction-hours" className="sg-number-input" min={0} step={1} value={value.hours} whenEmpty={unset.hours}
+          onCommit={(hours) => onChange({ hours })}
         />
         <p className="sg-setting-hint">24 is one auction per day, 0 the whole run at once. A block must fit in one auction.</p>
       </div>
@@ -196,9 +201,9 @@ export function AuctionSettings({ value, onChange, model, reserve, onSessionSync
       </div>
       <div className="sg-setting-row">
         <label className="sg-setting-label" htmlFor="auction-gap">Allowed gap of block and start decisions</label>
-        <input
-          id="auction-gap" type="number" className="sg-number-input" min={0} step={0.0001} value={value.mipGap}
-          onChange={(e) => onChange({ mipGap: Math.max(0, Number(e.target.value) || 0) })}
+        <NumberDraftInput
+          id="auction-gap" className="sg-number-input" min={0} step={0.0001} value={value.mipGap} whenEmpty={unset.mipGap}
+          onCommit={(mipGap) => onChange({ mipGap })}
         />
         <p className="sg-setting-hint">A share of the total value. 0 is the proven best result and can take longer.</p>
       </div>

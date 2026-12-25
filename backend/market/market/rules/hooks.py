@@ -28,6 +28,17 @@ def _guard_day_ahead(ctx: mh.RunContext) -> None:
             "have no effect on it. Switch off day-ahead and rolling horizon to simulate the market, or switch off market simulation to run both stages."))
 
 
+def _guard_demand_steps(ctx: mh.RunContext) -> None:
+    """A step of the demand curve needs its share of the load and its price; an empty one is not read as 0."""
+    cfg = ctx.options.get("marketSimConfig") or {}
+    if not cfg.get("enabled") or cfg.get("clearingModel") != "twoSided":
+        return
+    for i, step in enumerate(cfg.get("demandBids") or [], start=1):
+        missing = [text for key, text in (("fraction", "share of the load"), ("wtp", "willingness to pay")) if step.get(key) in (None, "")]
+        if missing:
+            raise HTTPException(status_code=400, detail=f"Market simulation: extra demand step {i} has no {' and no '.join(missing)}. Fill it in or remove the step.")
+
+
 def _guard_auction(ctx: mh.RunContext) -> None:
     """The auction engine: wrong settings or rows, and what it does not combine with, stop the run before anything is built."""
     products = use("reserves.products")
@@ -83,5 +94,6 @@ def _market_sim(ctx: mh.RunContext) -> dict[str, Any] | None:
 
 
 mh.register("guard", "market-sim-day-ahead", _guard_day_ahead, module=MODULE, order=25)
+mh.register("guard", "market-demand-steps", _guard_demand_steps, module=MODULE, order=29)
 mh.register("guard", "auction", _guard_auction, module=MODULE, order=30)
 mh.register("replace_solve", "market-sim", _market_sim, module=MODULE, order=10)

@@ -56,6 +56,7 @@ from . import auction_inputs
 emission_charges = use("emission_charges.package")
 products = use("reserves.products")
 carrier_color = use("engine.carrier_color")
+number = use("utils.number")
 _snapshot_label = use("results_engine._snapshot_label")
 backstop_names = use("utils.backstop_names")
 
@@ -266,12 +267,12 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
     """
     cfg = config or {}
     pricing = str(cfg.get("pricing") or "uniform")
-    voll = float(cfg.get("voll") or DEFAULT_VOLL)
-    bid_overrides = {str(k): float(v) for k, v in (cfg.get("bids") or {}).items()}
-    markups = {str(k): float(v) for k, v in (cfg.get("markups") or {}).items()}
-    withheld = {str(k): float(v) for k, v in (cfg.get("withheldMw") or {}).items()}
-    q_charge = float(cfg.get("chargeQuantile") or 0.25)
-    q_discharge = float(cfg.get("dischargeQuantile") or 0.75)
+    voll = number(cfg.get("voll"), DEFAULT_VOLL)
+    bid_overrides = {str(k): float(v) for k, v in (cfg.get("bids") or {}).items() if v is not None}
+    markups = {str(k): float(v) for k, v in (cfg.get("markups") or {}).items() if v is not None}
+    withheld = {str(k): float(v) for k, v in (cfg.get("withheldMw") or {}).items() if v is not None}
+    q_charge = number(cfg.get("chargeQuantile"), 0.25)
+    q_discharge = number(cfg.get("dischargeQuantile"), 0.75)
     # Clearing model: single-sided (fixed demand + VOLL) or two-sided (a share of
     # demand is price-elastic, bidding a willingness-to-pay).
     clearing_model = str(cfg.get("clearingModel") or "singleSided")
@@ -279,7 +280,7 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
     # (demandElasticFraction @ demandWtp) plus optional extra steps (demandBids:
     # [{fraction, wtp}, …]) → a stepped demand curve.
     base_fraction = min(1.0, max(0.0, float(cfg.get("demandElasticFraction") or 0.0)))
-    demand_wtp = float(cfg.get("demandWtp") or voll)
+    demand_wtp = number(cfg.get("demandWtp"), voll)
     demand_steps: list[tuple[float, float]] = []
     if base_fraction > _EPS:
         demand_steps.append((base_fraction, demand_wtp))

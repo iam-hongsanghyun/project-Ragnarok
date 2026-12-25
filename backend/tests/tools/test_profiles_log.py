@@ -92,8 +92,8 @@ def attach(request: pytest.FixtureRequest, api: TestClient) -> Attach:
 
 
 def model() -> dict[str, Any]:
-    """The model without the log; 00:00 and 00:00:00 are the same."""
-    return {s: [{k: v[:16] if k == "snapshot" else v for k, v in r.items()} for r in rows] for s, rows in (model_store.load_full_model(S) or {}).items() if rows and not s.startswith("RAGNAROK_Log")}
+    """The model without the log; 00:00 and 00:00:00 are the same, and so are a space and a T before the hour."""
+    return {s: [{k: v[:16].replace("T", " ") if k == "snapshot" else v for k, v in r.items()} for r in rows] for s, rows in (model_store.load_full_model(S) or {}).items() if rows and not s.startswith("RAGNAROK_Log")}
 
 
 def values(sheet: str) -> list[Any]:
@@ -254,3 +254,17 @@ def test_to_any_point_with_periods_of_their_own(api: TestClient) -> None:
     reopen(api)
     go(renewables=first, storage=0)
     assert state() == states[first, 0]
+
+
+def test_the_carriers_picked_in_the_project_are_used_and_a_guess_is_said(api: TestClient, attach: Attach) -> None:
+    named = attach(WIND)
+    assert named["attached"] == ["wind"] and named["guessedCarriers"] == {"wind": "wind"}
+    assert attach(INFLOW)["guessedCarriers"] == ["hydro"]
+    # The user picked another carrier as solar, no wind and a storage of another name.
+    put(api, {**MODEL, "storage_units": [{"name": "dam", "bus": "grid", "carrier": "lake", "p_nom": 10}]})
+    carrier = next(g["carrier"] for g in MODEL["generators"] if g["name"] != "wind")
+    model_store.set_app_state(S, {"ui:forge:solar-carriers": f'["{carrier}"]', "ui:forge:wind-carriers": "[]", "ui:forge:hydro-carriers": '["lake"]'}, replace=False)
+    picked = attach(WIND)
+    assert "wind" not in picked["attached"] and picked["attached"] and picked["guessedCarriers"] == {}
+    dam = attach(INFLOW)
+    assert dam["attached"] == ["dam"] and dam["guessedCarriers"] == []

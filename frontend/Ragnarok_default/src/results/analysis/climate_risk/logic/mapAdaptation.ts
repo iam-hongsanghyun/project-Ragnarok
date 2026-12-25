@@ -31,8 +31,9 @@ async function asJson<T>(resp: Response): Promise<T> {
 /** A user-defined adaptation measure — cost-benefit run input. */
 export interface MeasureSpec {
   name: string;
-  cost: number;
-  damageReduction: number;
+  /** Null = not filled in yet: the run waits for it. */
+  cost: number | null;
+  damageReduction: number | null;
   hazardFreqCutoff?: number;
   riskTransfAttach?: number;
   riskTransfCover?: number;

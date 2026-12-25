@@ -8,6 +8,11 @@
  */
 import React from 'react';
 import { FinanceConfig } from 'app/types';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { defaultFinanceConfig } from 'run/scenarios/logic/scenarios';
+
+/** What a field that is left empty stands for. */
+const unset = defaultFinanceConfig();
 
 export interface CompanySectionProps {
   ownerColumn: string;
@@ -22,8 +27,6 @@ export function CompanySection(props: CompanySectionProps) {
   const fin = props.financeConfig;
   const setFin = (patch: Partial<FinanceConfig>) =>
     props.onFinanceConfigChange({ ...fin, ...patch });
-  const gearingPct = Math.round((fin.gearing || 0) * 1000) / 10;
-  const interestPct = Math.round((fin.interestRate || 0) * 1000) / 10;
   return (
     <section className="constraints-workspace-section">
       <header className="constraints-workspace-section-header">
@@ -79,52 +82,27 @@ export function CompanySection(props: CompanySectionProps) {
 
       <div className="sg-setting-row">
         <label className="sg-setting-label" htmlFor="rs-fin-gearing">Debt gearing (%)</label>
-        <input
-          id="rs-fin-gearing"
-          type="number"
-          min={0}
-          max={95}
-          step={5}
-          className="sg-num-input"
-          value={gearingPct}
-          onChange={(e) => {
-            const v = parseFloat(e.target.value);
-            if (Number.isFinite(v)) setFin({ gearing: Math.min(0.95, Math.max(0, v / 100)) });
-          }}
+        <NumberDraftInput
+          id="rs-fin-gearing" min={0} max={95} step={5} className="sg-num-input" scale={100} value={fin.gearing}
+          whenEmpty={unset.gearing} onCommit={(gearing) => setFin({ gearing })}
         />
         <p className="sg-setting-hint">Share of overnight capex financed by debt. 0 = all-equity (no DSCR).</p>
       </div>
 
-      {fin.gearing > 0 && (
+      {(fin.gearing ?? 0) > 0 && (
         <>
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-fin-interest">Interest rate (%)</label>
-            <input
-              id="rs-fin-interest"
-              type="number"
-              min={0}
-              step={0.25}
-              className="sg-num-input"
-              value={interestPct}
-              onChange={(e) => {
-                const v = parseFloat(e.target.value);
-                if (Number.isFinite(v)) setFin({ interestRate: Math.max(0, v / 100) });
-              }}
+            <NumberDraftInput
+              id="rs-fin-interest" min={0} step={0.25} className="sg-num-input" scale={100} value={fin.interestRate}
+              whenEmpty={unset.interestRate} onCommit={(interestRate) => setFin({ interestRate })}
             />
           </div>
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-fin-tenor">Debt tenor (years)</label>
-            <input
-              id="rs-fin-tenor"
-              type="number"
-              min={1}
-              step={1}
-              className="sg-num-input"
-              value={fin.tenorYears}
-              onChange={(e) => {
-                const v = parseFloat(e.target.value);
-                if (Number.isFinite(v)) setFin({ tenorYears: Math.max(1, Math.round(v)) });
-              }}
+            <NumberDraftInput
+              id="rs-fin-tenor" min={1} step={1} className="sg-num-input" integer value={fin.tenorYears} whenEmpty={unset.tenorYears}
+              onCommit={(tenorYears) => setFin({ tenorYears })}
             />
           </div>
         </>

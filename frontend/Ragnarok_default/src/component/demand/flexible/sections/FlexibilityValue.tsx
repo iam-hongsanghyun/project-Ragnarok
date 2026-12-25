@@ -5,18 +5,19 @@
 import React from 'react';
 import { FlexibilityBill, FlexibilityCase, FlexibilityResult, flexibilityValue, storedRunNames } from 'results/analysis/contracts/procurement/api';
 import { usePersistedState } from 'app/hooks/usePersistedState';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
 interface Settings {
   run: string;
   compareRun: string;
   loads: string;
   ppa: boolean;
-  strike: number;
-  mw: number;
+  strike: number | null;
+  mw: number | null;
   generator: string;
-  excessPct: number;
+  excessPct: number | null;
   matching: boolean;
-  unmatchedPrice: number;
+  unmatchedPrice: number | null;
 }
 
 const START: Settings = {
@@ -39,6 +40,9 @@ export function FlexibilityValue() {
   const run = runs.includes(cfg.run) ? cfg.run : '';
   const compareRun = runs.includes(cfg.compareRun) ? cfg.compareRun : '';
 
+  /** An empty field stands for the number the form starts with, which it shows in grey. */
+  const used = (key: 'strike' | 'mw' | 'excessPct' | 'unmatchedPrice'): number => cfg[key] ?? START[key] ?? 0;
+
   const work = async () => {
     setBusy(true);
     setError(null);
@@ -46,8 +50,8 @@ export function FlexibilityValue() {
       setResult(await flexibilityValue({
         run, compareRun, loads: cfg.loads.split(',').map((s) => s.trim()).filter(Boolean),
         contract: {
-          strike: cfg.strike, mw: cfg.ppa ? cfg.mw : 0, generator: cfg.ppa ? cfg.generator.trim() : '', excessShare: cfg.excessPct / 100,
-          unmatchedPrice: cfg.matching ? cfg.unmatchedPrice : null,
+          strike: used('strike'), mw: cfg.ppa ? used('mw') : 0, generator: cfg.ppa ? cfg.generator.trim() : '', excessShare: used('excessPct') / 100,
+          unmatchedPrice: cfg.matching ? used('unmatchedPrice') : null,
         },
       }));
     } catch (e) {
@@ -61,7 +65,7 @@ export function FlexibilityValue() {
   const number = (label: string, key: 'strike' | 'mw' | 'excessPct' | 'unmatchedPrice', max?: number) => (
     <label className="sg-setting-label">
       {label}
-      <input type="number" className="sg-number-input" min={key === 'strike' ? undefined : 0} max={max} value={cfg[key]} onChange={(e) => set({ [key]: Number(e.target.value) || 0 })} />
+      <NumberDraftInput className="sg-number-input" min={key === 'strike' ? undefined : 0} max={max} value={cfg[key]} whenEmpty={START[key]} onCommit={(v) => set({ [key]: v })} />
     </label>
   );
   const choose = (label: string, key: 'run' | 'compareRun', value: string, none: string) => (

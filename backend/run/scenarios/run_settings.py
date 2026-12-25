@@ -28,6 +28,8 @@ run_currency = use("utils.currency")
 app_state = use("project_settings.app_state")
 LIMITS = use("project_settings.LIMITS")
 
+fill_unset = presets.fill_unset
+
 SHEET = "RAGNAROK_RunSettings"
 SETTINGS_KEY = app_state.SETTINGS_KEY
 CONTROLS_KEY = app_state.CONTROLS_KEY

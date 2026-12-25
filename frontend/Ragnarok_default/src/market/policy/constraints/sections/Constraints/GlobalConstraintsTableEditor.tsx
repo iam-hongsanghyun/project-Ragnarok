@@ -149,8 +149,9 @@ function renderField(
     return (
       <NumberDraftInput
         className="constraints-cell-input constraints-cell-input--num"
-        value={Number(row.constant ?? 0)}
-        onCommit={(v) => onSet(i, 'constant', v)}
+        value={row.constant === undefined || row.constant === null || row.constant === '' ? null : Number(row.constant)}
+        whenEmpty={0}
+        onCommit={(v) => onSet(i, 'constant', v ?? '')}
       />
     );
   }
@@ -168,7 +169,7 @@ function renderField(
         placeholder="all"
         onChange={(e) => {
           const v = e.target.value.trim();
-          onSet(i, 'investment_period', v === '' ? '' : (parseFloat(v) || 0));
+          if (Number.isFinite(Number(v))) onSet(i, 'investment_period', v === '' ? '' : Number(v)); // letters are not taken
         }}
       />
     );

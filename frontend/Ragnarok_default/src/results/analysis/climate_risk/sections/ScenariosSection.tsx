@@ -19,6 +19,10 @@ import { SearchableSelect } from 'app/components/SearchableSelect';
 import { useToast } from 'app/components/Toast';
 import { saveFullSession, getFullLibraries, FullLibraries, FullPortfolio, ScenarioConfig } from 'results/analysis/climate_risk/logic/configViews';
 import { PhysicalRiskSectionProps } from 'results/analysis/climate_risk/logic/types';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+
+/** The rate the server uses for a scenario without one (`entities.py`). */
+const DISCOUNT_RATE_NOT_SET = 0.05;
 
 const SAVE_DEBOUNCE_MS = 500;
 
@@ -150,14 +154,14 @@ export function ScenariosSection({ portfolio, onPortfolioChange }: PhysicalRiskS
         </div>
         <div className="sg-setting-row">
           <label className="sg-setting-label">Discount rate</label>
-          <input
-            type="number"
+          <NumberDraftInput
             className="sg-number-input"
             min={0}
             max={1}
             step={0.005}
             value={scenario.discountRate}
-            onChange={(e) => patchScenario({ discountRate: Number(e.target.value) })}
+            whenEmpty={DISCOUNT_RATE_NOT_SET}
+            onCommit={(v) => patchScenario({ discountRate: v ?? DISCOUNT_RATE_NOT_SET })}
           />
         </div>
         <div className="sg-setting-row">
@@ -175,14 +179,14 @@ export function ScenariosSection({ portfolio, onPortfolioChange }: PhysicalRiskS
         <h3>Horizon — target year and anchor years</h3>
         <div className="sg-setting-row">
           <label className="sg-setting-label">Horizon year</label>
-          <input
-            type="number"
+          <NumberDraftInput
             className="sg-number-input"
             min={2020}
             max={2100}
             step={5}
             value={scenario.horizonYear}
-            onChange={(e) => patchScenario({ horizonYear: Number(e.target.value) || scenario.horizonYear })}
+            whenEmpty={scenario.horizonYear}
+            onCommit={(v) => { if (v !== null) patchScenario({ horizonYear: v }); }}
           />
         </div>
         <div className="sg-setting-row">

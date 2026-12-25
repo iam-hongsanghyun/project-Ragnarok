@@ -34,6 +34,8 @@ import {
 import { useAsync } from 'app/hooks/useAsync';
 import { useDebouncedValue } from 'app/hooks/useDebouncedValue';
 import { ChartPanel } from './ChartPanel';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { useNumberSetting } from 'app/hooks/useNumberSetting';
 
 interface Props {
   /** Window / clock part of the analysis params; the sites are the portfolio. */
@@ -50,12 +52,12 @@ export function PortfolioPanel({ params, sites, level, selected, siteColors, the
   const regionLevel = level === 'region';
   const noun = regionLevel ? 'region' : 'site';
   const [weights, setWeights] = usePersistedState<Record<string, number>>('ui:screening:portfolio:weights', {});
-  const [lowThreshold, setLowThreshold] = usePersistedState('ui:screening:portfolio:low-threshold', 0.05);
-  const [worstN, setWorstN] = usePersistedState('ui:screening:portfolio:worst-n', 100);
+  const [lowThreshold, lowThresholdField] = useNumberSetting('ui:screening:portfolio:low-threshold', 0.05);
+  const [worstN, worstNField] = useNumberSetting('ui:screening:portfolio:worst-n', 100);
   const [objective, setObjective] = usePersistedState<'min_variance' | 'max_mean'>('ui:screening:portfolio:objective', 'min_variance');
   const [targetMean, setTargetMean] = usePersistedState('ui:screening:portfolio:target-mean', '');
   const [stdCap, setStdCap] = usePersistedState('ui:screening:portfolio:std-cap', '');
-  const [maxWeight, setMaxWeight] = usePersistedState('ui:screening:portfolio:max-weight', 1);
+  const [maxWeight, maxWeightField] = useNumberSetting('ui:screening:portfolio:max-weight', 1);
   const [regionText, setRegionText] = usePersistedState('ui:screening:portfolio:region-text', '');
   const [optimising, setOptimising] = useState(false);
   const [optError, setOptError] = useState<string | null>(null);
@@ -157,10 +159,15 @@ export function PortfolioPanel({ params, sites, level, selected, siteColors, the
                     <td>{byName.get(s)?.region || ''}</td>
                     <td className="scr-num">{fmtPct(byName.get(s)?.meanCf ?? null)}</td>
                     <td>
-                      <input
-                        className="scr-input scr-input--short" type="number" min={0} step={0.05} aria-label={`Weight of ${s}`}
-                        value={Number.isFinite(weights[s]) ? Number((weights[s] ?? 0).toFixed(4)) : 0}
-                        onChange={(e) => { setWeights({ ...weights, [s]: Math.max(0, Number(e.target.value) || 0) }); setOptimised(null); }}
+                      <NumberDraftInput
+                        className="scr-input scr-input--short" min={0} step={0.05} aria-label={`Weight of ${s}`}
+                        value={Number.isFinite(weights[s]) ? Number((weights[s] ?? 0).toFixed(4)) : null}
+                        whenEmpty={0}
+                        onCommit={(v) => {
+                          const { [s]: _previous, ...others } = weights;
+                          setWeights(v === null ? others : { ...others, [s]: v });
+                          setOptimised(null);
+                        }}
                       />
                     </td>
                   </tr>
@@ -190,7 +197,7 @@ export function PortfolioPanel({ params, sites, level, selected, siteColors, the
             )}
             <div className="scr-field">
               <span className="scr-label">Max weight per {noun}</span>
-              <input className="scr-input scr-input--short" type="number" min={0.05} max={1} step={0.05} aria-label="Max weight" value={maxWeight} onChange={(e) => setMaxWeight(Math.min(1, Math.max(0.05, Number(e.target.value) || 1)))} />
+              <NumberDraftInput className="scr-input scr-input--short" min={0.05} max={1} step={0.05} aria-label="Max weight" {...maxWeightField} />
             </div>
             <div className="scr-field">
               <span className="scr-label">Region caps (region:share){regionLevel ? ', total over its technologies' : ''}</span>
@@ -204,11 +211,11 @@ export function PortfolioPanel({ params, sites, level, selected, siteColors, the
           <div className="scr-field-row">
             <div className="scr-field">
               <span className="scr-label">Low output below CF</span>
-              <input className="scr-input scr-input--short" type="number" min={0} max={1} step={0.01} aria-label="Low threshold" value={lowThreshold} onChange={(e) => setLowThreshold(Math.min(1, Math.max(0, Number(e.target.value) || 0)))} />
+              <NumberDraftInput className="scr-input scr-input--short" min={0} max={1} step={0.01} aria-label="Low threshold" {...lowThresholdField} />
             </div>
             <div className="scr-field">
               <span className="scr-label">Worst N hours</span>
-              <input className="scr-input scr-input--short" type="number" min={1} step={10} aria-label="Worst N" value={worstN} onChange={(e) => setWorstN(Math.max(1, Math.round(Number(e.target.value) || 1)))} />
+              <NumberDraftInput className="scr-input scr-input--short" min={1} step={10} integer aria-label="Worst N" {...worstNField} />
             </div>
           </div>
 

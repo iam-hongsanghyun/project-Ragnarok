@@ -9,6 +9,7 @@ import { decorateHeader, getAttributeHint, groupColumns } from 'model/editor/log
 import { ResizablePanels } from 'app/shell/ResizablePanels';
 import { getColumns, getTsFirstCol, stringValue } from 'app/utils/helpers';
 import { canonicalizeTemporalRows, parseCsvToGridRows } from 'app/workbook/workbook';
+import { inferInputValue } from 'model/editor/logic/cellInput';
 import { mergeSeriesRows } from 'model/editor/logic/mergeSeriesRows';
 import { seedTemporalRows } from 'model/editor/logic/temporalSeed';
 import { normalizeDateToIso } from 'app/utils/helpers';
@@ -20,6 +21,8 @@ import { DataGrid } from './DataGrid';
 import { getSheetPage, patchSheet, transformSeries, SeriesTransformOp } from 'app/session/api/session';
 import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { useDialog } from 'app/components/Dialog';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { useNumberSetting } from 'app/hooks/useNumberSetting';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -36,20 +39,6 @@ function mergeTypeNames(modelRows: GridRow[] | undefined, standardRows: GridRow[
     out.push(name);
   }
   return out;
-}
-
-function inferInputValue(raw: string, current: Primitive): Primitive {
-  if (raw === '') return '';
-  if (typeof current === 'number') {
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) ? parsed : current;
-  }
-  if (typeof current === 'boolean') return raw.toLowerCase() === 'true';
-  if (raw.toLowerCase() === 'true') return true;
-  if (raw.toLowerCase() === 'false') return false;
-  const parsed = Number(raw);
-  if (Number.isFinite(parsed) && /^-?\d+(\.\d+)?$/.test(raw.trim())) return parsed;
-  return raw;
 }
 
 // ── Column statistics ──────────────────────────────────────────────────────────
@@ -560,13 +549,13 @@ export function TablesPane({
   // ── Bulk series transform (T1): scale / shift / interpolate / clip ──────────
   const [txOpen, setTxOpen] = useState(false);
   const [txOp, setTxOp] = usePersistedState<SeriesTransformOp>('ui:tables:series-transform:tx-op', 'scale');
-  const [txFactor, setTxFactor] = usePersistedState('ui:tables:series-transform:tx-factor', 1);
-  const [txDelta, setTxDelta] = usePersistedState('ui:tables:series-transform:tx-delta', 0);
-  const [txShift, setTxShift] = usePersistedState('ui:tables:series-transform:tx-shift', 1);
+  const [txFactor, txFactorField] = useNumberSetting('ui:tables:series-transform:tx-factor', 1);
+  const [txDelta, txDeltaField] = useNumberSetting('ui:tables:series-transform:tx-delta', 0);
+  const [txShift, txShiftField] = useNumberSetting('ui:tables:series-transform:tx-shift', 1);
   const [txWrap, setTxWrap] = usePersistedState('ui:tables:series-transform:tx-wrap', true);
   const [txMin, setTxMin] = usePersistedState('ui:tables:series-transform:tx-min', '');
   const [txMax, setTxMax] = usePersistedState('ui:tables:series-transform:tx-max', '');
-  const [txGrowth, setTxGrowth] = usePersistedState('ui:tables:series-transform:tx-growth', 10);
+  const [txGrowth, txGrowthField] = useNumberSetting('ui:tables:series-transform:tx-growth', 10);
   const [txColumns, setTxColumns] = usePersistedState<string[]>('ui:tables:series-transform:tx-columns', []);
   const [txMode, setTxMode] = usePersistedState<'replace' | 'add'>('ui:tables:series-transform:tx-mode', 'replace');
   const [txBusy, setTxBusy] = useState(false);
@@ -787,18 +776,18 @@ export function TablesPane({
             </select>
             {txOp === 'scale' && (
               <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>factor
-                <input type="number" step="0.1" className="sg-num-input" style={{ width: 90 }} value={txFactor} onChange={(e) => setTxFactor(Number(e.target.value))} />
+                <NumberDraftInput step="0.1" className="sg-num-input" style={{ width: 90 }} {...txFactorField} />
               </label>
             )}
             {txOp === 'offset' && (
               <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>delta
-                <input type="number" step="1" className="sg-num-input" style={{ width: 90 }} value={txDelta} onChange={(e) => setTxDelta(Number(e.target.value))} />
+                <NumberDraftInput step="1" className="sg-num-input" style={{ width: 90 }} {...txDeltaField} />
               </label>
             )}
             {txOp === 'shift' && (
               <>
                 <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>steps
-                  <input type="number" step="1" className="sg-num-input" style={{ width: 80 }} value={txShift} onChange={(e) => setTxShift(Math.round(Number(e.target.value)))} />
+                  <NumberDraftInput step="1" className="sg-num-input" style={{ width: 80 }} integer {...txShiftField} />
                 </label>
                 <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
                   <input type="checkbox" checked={txWrap} onChange={(e) => setTxWrap(e.target.checked)} /> wrap
@@ -817,7 +806,7 @@ export function TablesPane({
             )}
             {txOp === 'grow' && (
               <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>total %
-                <input type="number" step="1" className="sg-num-input" style={{ width: 90 }} value={txGrowth} onChange={(e) => setTxGrowth(Number(e.target.value))} />
+                <NumberDraftInput step="1" className="sg-num-input" style={{ width: 90 }} {...txGrowthField} />
               </label>
             )}
             {txOp === 'interpolate' && (

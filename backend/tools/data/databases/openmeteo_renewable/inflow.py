@@ -49,12 +49,13 @@ def resolve_hydro_targets(
 ) -> tuple[list[tuple[str, float, float, float]], list[str]]:
     """Hydro storage units to attach: ``([(name, p_nom, lat, lon)], skipped)``.
 
-    Explicit ``hydro_carriers`` override the substring classifier. Coordinate
+    ``hydro_carriers`` that are given are exactly the ones used (an empty list: none);
+    ``None`` leaves it to the names (:func:`is_hydro_carrier`). Coordinate
     resolution follows the I4 chain: unit x/y → its bus's x/y.
     """
     units = model.get("storage_units") or []
     buses = {str(b.get("name")): b for b in (model.get("buses") or [])}
-    explicit = {str(c).lower() for c in (hydro_carriers or [])}
+    explicit = None if hydro_carriers is None else {str(c).lower() for c in hydro_carriers}
 
     targets: list[tuple[str, float, float, float]] = []
     skipped: list[str] = []
@@ -63,7 +64,7 @@ def resolve_hydro_targets(
         if not name:
             continue
         carrier = str(u.get("carrier") or "")
-        if explicit:
+        if explicit is not None:
             if carrier.lower() not in explicit:
                 continue
         elif not is_hydro_carrier(carrier):

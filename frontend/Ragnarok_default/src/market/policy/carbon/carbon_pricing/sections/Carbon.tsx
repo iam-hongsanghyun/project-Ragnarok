@@ -18,8 +18,8 @@ import { CarbonPreviewPanel } from 'market/policy/carbon/carbon_pricing/CarbonPr
 import { FuelCostsPreviewPanel } from 'market/market/fuel/FuelCostsPreviewPanel';
 
 export interface CarbonSectionProps {
-  carbonPrice: number;
-  onCarbonPriceChange: (v: number) => void;
+  carbonPrice: number | null;
+  onCarbonPriceChange: (v: number | null) => void;
   carbonPriceSchedule: CarbonPriceScheduleEntry[];
   onCarbonPriceScheduleChange: (next: CarbonPriceScheduleEntry[]) => void;
   carbonLibrary: CarbonScheduleProfile[];
@@ -139,7 +139,7 @@ export function CarbonSection(props: CarbonSectionProps) {
     }
     const what = scheduleActive
       ? `the ${editingName ? `“${editingName}” ` : ''}schedule (${schedule.length} point${schedule.length > 1 ? 's' : ''})`
-      : `the scalar ${props.currencySymbol}${props.carbonPrice}/tCO₂`;
+      : `the scalar ${props.currencySymbol}${props.carbonPrice ?? 0}/tCO₂`;
     setApplyResult({ ok: true, msg: `Applied — ${what} will price ${emittingGenerators} of ${totalGenerators} generators on the next run.` });
   };
 
@@ -159,9 +159,9 @@ export function CarbonSection(props: CarbonSectionProps) {
           <NumberDraftInput
             id="rs-carbon-price"
             className="sg-carbon-input"
-            min={settingsRanges.carbonPrice.min}
             step={settingsRanges.carbonPrice.step}
             value={props.carbonPrice}
+            whenEmpty={0}
             disabled={scheduleActive}
             onCommit={props.onCarbonPriceChange}
           />
@@ -231,7 +231,7 @@ export function CarbonSection(props: CarbonSectionProps) {
           schedule={schedule}
           onChange={onScheduleChange}
           currencySymbol={props.currencySymbol}
-          scalarPrice={props.carbonPrice}
+          scalarPrice={props.carbonPrice ?? 0}
           overlays={overlays}
           compareMode={compareMode}
         />
@@ -247,14 +247,14 @@ export function CarbonSection(props: CarbonSectionProps) {
         <>
           <div className="sg-setting-divider" />
           <CarbonPreviewPanel
-            carbonPrice={props.carbonPrice}
+            carbonPrice={props.carbonPrice ?? 0}
             carbonPriceSchedule={schedule}
             currencySymbol={props.currencySymbol}
             onSessionSync={props.onSessionSync}
           />
           <div className="sg-setting-divider" />
           <FuelCostsPreviewPanel
-            carbonPrice={props.carbonPrice}
+            carbonPrice={props.carbonPrice ?? 0}
             carbonPriceSchedule={schedule}
             currencySymbol={props.currencySymbol}
             stochasticConfig={props.stochasticConfig}
