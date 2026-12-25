@@ -9,6 +9,7 @@ from backend.app.hook_registry.table import use
 from ..pathway import PathwayConfig
 number = use("utils.number")
 parse_snapshot_labels = use("utils.parse_snapshot_labels")
+UnclearDateError = use("utils.UnclearDateError")
 
 
 def _snapshots_index(
@@ -48,6 +49,8 @@ def _snapshots_index(
     if pathway.enabled and pathway.snapshot_mapping_mode == "explicit_period_column":
         try:
             timesteps = parse_snapshot_labels(labels)
+        except UnclearDateError:
+            raise
         except Exception:
             timesteps = pd.Index(labels, dtype="object")
         snapshots = pd.MultiIndex.from_arrays([periods, timesteps], names=["period", "timestep"])
@@ -72,6 +75,8 @@ def _snapshots_index(
         unique_labels.append(label)
     try:
         idx = parse_snapshot_labels(unique_labels)
+    except UnclearDateError:
+        raise
     except Exception:
         # Non-datetime labels (e.g. "now" / integer steps) — keep input order.
         return pd.Index(unique_labels, dtype="object")
@@ -121,6 +126,8 @@ def imported_weightings(
             values[c].append(number(r.get(c), float("nan")))
     try:
         keys: pd.Index = parse_snapshot_labels(labels)
+    except UnclearDateError:
+        raise
     except Exception:
         keys = pd.Index(labels, dtype="object")
     frame = pd.DataFrame(values, index=keys)

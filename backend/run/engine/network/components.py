@@ -10,6 +10,7 @@ from backend.app.hook_registry.table import use
 from .snapshots import parse_snapshot_labels
 
 number = use("utils.number")
+UnclearDateError = use("utils.UnclearDateError")
 
 # PyPSA multi-port Links: ``bus2``/``efficiency2`` … ``busN``/``efficiencyN``
 # are legitimate per-port attributes (CHP heat co-products, CO₂ tracking, …)
@@ -172,6 +173,8 @@ def _apply_ts_sheet(
             labels = df[label_col]
             try:
                 timesteps = parse_snapshot_labels(labels)
+            except UnclearDateError:
+                raise
             except Exception:
                 timesteps = pd.Index(labels.astype(str))
             data.index = pd.MultiIndex.from_arrays([periods, timesteps], names=["period", "timestep"])
@@ -181,6 +184,8 @@ def _apply_ts_sheet(
         else:
             try:
                 idx = parse_snapshot_labels(df[label_col])
+            except UnclearDateError:
+                raise
             except Exception:
                 idx = pd.Index(df[label_col].astype(str))
             pieces = []
@@ -197,6 +202,8 @@ def _apply_ts_sheet(
     else:
         try:
             data.index = parse_snapshot_labels(df[label_col])
+        except UnclearDateError:
+            raise
         except Exception:
             data.index = pd.Index(df[label_col].astype(str))
         # Single-period: dedupe input time-series rows when the same timestamp

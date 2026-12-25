@@ -18,12 +18,16 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from backend.app.hook_registry.table import use
+
+column_to_iso = use("utils.column_to_iso")
+
 HOW = {"exact": "their own time", "month_day_hour": "the same month, day and hour of another year", "hour_of_day": "the mean of their hour of the day"}
 
 
 def times_of(labels: list[Any]) -> pd.DatetimeIndex:
     """Labels as times without a zone; ``NaT`` where a label is no time."""
-    text = pd.Series([str(x).replace("T", " ") for x in labels], dtype=object)
+    text = pd.Series(column_to_iso([str(x) for x in labels], keep_bad=True), dtype=object).str.replace("T", " ")
     at = pd.to_datetime(text, errors="coerce", format="ISO8601")
     if at.isna().any():
         at = at.fillna(pd.to_datetime(text.where(at.isna()), errors="coerce", format="mixed"))

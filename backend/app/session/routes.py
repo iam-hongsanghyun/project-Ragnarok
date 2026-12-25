@@ -78,7 +78,7 @@ def merge_static(payload: SessionModelPayload) -> dict:
     made = [s for s in sent_back.MADE_BY_SCREEN if payload.model.get(s) and not stored.get(s)] if actor_context.current().actor == "user" else []
     token = model_store.unasked.set(frozenset(made))
     try:
-        meta = model_store.merge_static_model(payload.sessionId, sent_back.as_stored(payload.model, stored.get))
+        meta = model_store.merge_static_model(payload.sessionId, sent_back.as_stored(dates.read_model(payload.model, model_store.get_app_state(payload.sessionId)), stored.get))
     finally:
         model_store.unasked.reset(token)
     if meta is not None:
@@ -281,7 +281,7 @@ class SheetPatch(BaseModel):
 @sheets_router.patch("/sheet/{name}")
 def patch_sheet(name: str, payload: SheetPatch) -> dict:
     """Apply a batch of edits to a sheet (backend is the source of truth)."""
-    result = model_store.patch_sheet(payload.sessionId, name, payload.ops)
+    result = model_store.patch_sheet(payload.sessionId, name, dates.read_ops(payload.ops, name, model_store.get_app_state(payload.sessionId)))
     if result is None:
         raise HTTPException(status_code=404, detail=f"Sheet {name!r} not found in session.")
     return result

@@ -86,6 +86,25 @@ describe('date order is decided once per column with validity checks', () => {
   test('a column with a second component > 12 is mdy throughout', () => {
     expect(inferDateOrder(['01/02/2024', '02/13/2024'], 'auto')).toBe('mdy');
   });
+  test('a column that can be read two ways stops and names itself', () => {
+    expect(() => canonicalizeTemporalRows([{ snapshot: '03/04/2030' }], 'auto', 'loads-p_set')).toThrow(/loads-p_set\.snapshot: '03\/04\/2030' can be .*ISO 8601/);
+    expect(() => inferDateOrder(['13/04/2030', '04/13/2030'], 'auto')).toThrow(/only day-month-year|can only be day-month-year/);
+    expect(() => normalizeDateToIso('03/04/2030 05:00 PM', 'auto')).toThrow(/ISO 8601/);
+    expect(normalizeDateToIso('05/05/2030', 'auto')).toBe('2030-05-05'); // one reading
+  });
+  test('a stated format is honoured, and a value against it is refused', () => {
+    expect(normalizeDateToIso('03/04/2030 05:00 PM', 'dmy')).toBe('2030-04-03T17:00:00');
+    expect(normalizeDateToIso('03/04/2030', 'mdy')).toBe('2030-03-04');
+    expect(() => normalizeDateToIso('04/13/2030', 'dmy')).toThrow(/day-month-year/);
+  });
+  test('a year of two digits is never filled up', () => {
+    expect(() => normalizeDateToIso('13/04/30', 'dmy')).toThrow(/two digits/);
+    expect(() => normalizeDateToIso('13/04/30', 'auto')).toThrow(/two digits/);
+  });
+  test('rows already in the session, and an export, keep what cannot be read', () => {
+    const rows: GridRow[] = [{ snapshot: '03/04/2030', a: 1 }];
+    expect(canonicalizeTemporalRows(rows, 'auto', '', true)).toEqual(rows);
+  });
   test('impossible dates are returned unchanged', () => {
     expect(normalizeDateToIso('31/02/2024', 'dmy')).toBe('31/02/2024');
     expect(normalizeDateToIso('2024-13-01', 'auto')).toBe('2024-13-01');

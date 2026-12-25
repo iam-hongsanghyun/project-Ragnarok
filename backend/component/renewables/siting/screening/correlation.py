@@ -38,6 +38,10 @@ from scipy.cluster.hierarchy import (
 from scipy.optimize import linprog, minimize
 from scipy.spatial.distance import squareform
 
+from backend.app.hook_registry.table import use
+
+read_time = use("utils.read_time")
+
 BASES = ("hourly", "daily", "weekly", "monthly", "seasonal", "diurnal", "month_hour", "custom")
 METHODS = ("pearson", "spearman")
 Method = Literal["pearson", "spearman"]
@@ -111,9 +115,9 @@ def filter_window(
         out = out.copy()
         out.index = out.index + pd.Timedelta(hours=float(utc_offset_hours))
     if start:
-        out = out[out.index >= pd.Timestamp(start)]
+        out = out[out.index >= read_time(start, "start")]
     if end:
-        stamp = pd.Timestamp(end)
+        stamp = read_time(end, "end")
         if len(str(end).strip()) <= 10:  # a bare date: include that whole day
             stamp = stamp + pd.Timedelta(days=1) - pd.Timedelta(nanoseconds=1)
         out = out[out.index <= stamp]

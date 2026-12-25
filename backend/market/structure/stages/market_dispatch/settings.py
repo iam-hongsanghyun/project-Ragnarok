@@ -24,6 +24,7 @@ YES = use("exchange.YES")
 choices = use("exchange.choices")
 entry = use("exchange.entry")
 limits = use("exchange.limits")
+read_time = use("utils.read_time")
 
 
 @dataclass(frozen=True)
@@ -68,7 +69,7 @@ class Market:
 def date_of(value: Any, where: str) -> pd.Timestamp:
     """A cell as an instant without a time zone."""
     try:
-        at = pd.Timestamp(str(value))
+        at = read_time(str(value), where)
     except (ValueError, TypeError):
         raise ExchangeError(f"{where}: {value!r} is not a date") from None
     if at is pd.NaT:

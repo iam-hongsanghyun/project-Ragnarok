@@ -421,7 +421,7 @@ export function TablesPane({
         return { [labelKey]: label, ...rest } as GridRow;
       });
       // Same ISO canonicalisation the model load applies, so labels match the axis.
-      const imported = labelKey === 'snapshot' ? canonicalizeTemporalRows(relabelled, dateFormat) : relabelled;
+      const imported = labelKey === 'snapshot' ? canonicalizeTemporalRows(relabelled, dateFormat, `${file.name}, ${firstCol}`) : relabelled;
       const merged = mergeSeriesRows(existingRows, imported, labelKey);
       const ops = [
         ...(existingRows.length ? [{ op: 'deleteRows' as const, rows: Array.from({ length: existingRows.length }, (_, i) => i) }] : []),
@@ -693,7 +693,12 @@ export function TablesPane({
     : getProtectedColumns(sel.sheet);
   const temporalLabelCols = new Set(['snapshot', 'datetime', 'name', 'index', 'timestep']);
   const normalizeTemporalDisplay = (raw: string): string => {
-    const iso = normalizeDateToIso(raw, dateFormat);
+    let iso = raw;
+    try {
+      iso = normalizeDateToIso(raw, dateFormat);
+    } catch {
+      return raw; // it can be read two ways: shown as it is stored
+    }
     return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T00:00:00` : iso;
   };
   const formatDisplayValue = (col: string, val: Primitive): string => {

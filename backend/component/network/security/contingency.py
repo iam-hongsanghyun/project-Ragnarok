@@ -22,6 +22,7 @@ from backend.app.hook_registry.table import use
 from .power_flow import EMPTY_OPTIMISE_FIELDS
 
 build_full_outputs = use("results_engine.build_full_outputs")
+read_time = use("utils.read_time")
 
 
 def _branch_s_nom(network: pypsa.Network, comp: str, name: str) -> float:
@@ -65,7 +66,7 @@ def run_contingency(
         if isinstance(requested, int) or (isinstance(requested, str) and requested.isdigit()):
             peak_snap = network.snapshots[int(requested)]
         else:
-            peak_snap = pd.Timestamp(requested)
+            peak_snap = read_time(requested, "contingencyConfig.snapshot")
             if peak_snap not in network.snapshots:
                 raise HTTPException(
                     status_code=400, detail=f"contingencyConfig.snapshot {requested!r} is not a snapshot."

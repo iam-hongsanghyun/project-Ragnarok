@@ -103,7 +103,7 @@ SPECS: tuple[Spec, ...] = (
     Spec("queuePollSeconds", "number", "s", None, "How often the Queue screen refreshes while a run is active."),
     Spec("currencyCode", "text", "ISO 4217", run_currency.DEFAULT.code, "Currency of every cost in the model; the project has one. Its symbol follows."),
     Spec("currencySymbol", "text", "", run_currency.DEFAULT.symbol, "Symbol shown with costs. The symbol of another currency changes currencyCode with it."),
-    Spec("dateFormat", "choice", "", "auto", "How dates in imported sheets are read.", ("auto", "dmy", "mdy", "ymd")),
+    Spec("dateFormat", "choice", "", "auto", "How dates in imported sheets are read. auto: ISO 8601, or the one order the whole column allows; a date that can be read two ways is refused, not guessed.", ("auto", "dmy", "mdy", "ymd")),
     Spec("pathwayConfig", "object", "", run_modes.default("pathwayConfig"),
          "Multi-period pathway: {enabled, periods: [{period (year), objectiveWeight, yearsWeight}], snapshotMappingMode: "
          "explicit_period_column|repeat_all_snapshots}. " + _MODE_TEXT),

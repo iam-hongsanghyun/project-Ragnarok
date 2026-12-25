@@ -109,10 +109,10 @@ export function formatNaive(ms: number): string {
     + `T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
 }
 
-/** The same instant as a compact `YYYY-MM-DD HH:mm` for display in the UI. */
+/** The same instant as a compact `YYYY-MM-DDTHH:mm` for display in the UI. */
 export function formatDisplay(ms: number): string {
   const d = new Date(ms);
-  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} `
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T`
     + `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
 

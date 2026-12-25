@@ -175,7 +175,7 @@ RESPONSE = {"enabled": True, "shiftFraction": 0.1, "maxShiftHours": 1, "elasticE
 
 def test_functions_that_move_snapshots_or_make_rows(s: Session) -> None:
     """A forecast that keeps one year of three, on top of it fleets and a demand response with rows of their own: every state comes back whole, in any order."""
-    years = {k: [{**r, "snapshot": r["snapshot"][:16].replace("2030", y)} for y in ("2028", "2029", "2030") for r in SHEETS[k]] for k in ("snapshots", "loads-p_set")}
+    years = {k: [{**r, "snapshot": r["snapshot"].replace("2030", y).replace(" ", "T")} for y in ("2028", "2029", "2030") for r in SHEETS[k]] for k in ("snapshots", "loads-p_set")}
     s.post("session/model", model={**model(), **years})
     states = {0: s.model()}
 
@@ -204,7 +204,7 @@ def test_functions_that_move_snapshots_or_make_rows(s: Session) -> None:
 
 
 def test_values_of_other_snapshots_are_refused_and_not_guessed(s: Session) -> None:
-    years = {k: [{**r, "snapshot": r["snapshot"][:16].replace("2030", y)} for y in ("2028", "2029", "2030") for r in SHEETS[k]] for k in ("snapshots", "loads-p_set")}
+    years = {k: [{**r, "snapshot": r["snapshot"].replace("2030", y).replace(" ", "T")} for y in ("2028", "2029", "2030") for r in SHEETS[k]] for k in ("snapshots", "loads-p_set")}
     s.post("session/model", model={**model(), **years, "generators-p_max_pu": [{"snapshot": r["snapshot"], "breeze": 0.5} for r in years["snapshots"]]})
     before = s.model()
     patch(s, "generators-p_max_pu", {"op": "set", "row": 1, "column": "breeze", "value": 0.7})

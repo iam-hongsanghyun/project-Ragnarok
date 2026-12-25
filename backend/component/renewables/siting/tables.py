@@ -10,6 +10,11 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import numpy as np
 import pandas as pd
 
+from backend.app.hook_registry.table import use
+
+column_to_iso = use("utils.column_to_iso")
+UnclearDateError = use("utils.UnclearDateError")
+
 #: Slack allowed around 0 and 1 before a capacity factor counts as out of range.
 CF_TOLERANCE = 1e-3
 #: Share of unparseable timestamps above which the upload is rejected rather than trimmed.
@@ -85,7 +90,10 @@ def _parse_timestamps(col: pd.Series, tz_name: str) -> tuple[pd.DatetimeIndex, s
     if pd.api.types.is_datetime64_any_dtype(col):
         ts = pd.DatetimeIndex(col)
     else:
-        text = col.astype(str).str.strip()
+        try:  # a value that is no date in the order of the column stays, and counts as unreadable below
+            text = pd.Series(column_to_iso(col.astype(str).str.strip(), column=str(col.name), ways="in the file", keep_bad=True), index=col.index, dtype=object).astype(str)
+        except UnclearDateError as exc:
+            raise TableError(str(exc)) from exc
         has_offset = text.str.contains(_TZ_SUFFIX).mean() > 0.5
         utc = True if has_offset else None
         ts = pd.DatetimeIndex(pd.to_datetime(text, errors="coerce", utc=utc, format="ISO8601"))

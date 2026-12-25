@@ -53,6 +53,10 @@ export function useModelLoad({
     // (or defaults when it carries none) defines them.
     opts?: { pushToSession?: boolean; keepRunModes?: boolean },
   ) => {
+    // Every temporal sheet in the incoming model becomes ISO-`T` with `snapshot` leading, no matter which path it came in
+    // through (workbook import, project import, plugin preview, ...). Idempotent. First, because a date that can be read two
+    // ways throws and must leave the open project as it is; one that is already in the session stays as it is written.
+    normalizeInputDatesToIso(nextModel, settings.dateFormat, opts?.pushToSession === false);
     // A load replaces the working model: nothing before it may be undone.
     clearHistory();
     userLoadedRef.current = true;
@@ -63,13 +67,6 @@ export function useModelLoad({
     // per load (not per edit — that per-keystroke full-model serialisation is
     // what spiked the heap). Skip when we are *restoring from* the session on
     // boot (the model is already there).
-    // Single choke point: every temporal sheet in the incoming model becomes
-    // ISO-`T` with `snapshot` leading, no matter which path the model came in
-    // through (workbook import, project import, demo, plugin preview, history
-    // restore, …). Idempotent — a second call on already-canonical data is a
-    // no-op, so callers that pre-normalise with a project-specific dateFormat
-    // (e.g. handleImportProject) stay correct.
-    normalizeInputDatesToIso(nextModel, settings.dateFormat);
     // Its name and settings are read by the parts they belong to; they take effect in `apply` below.
     const isRestore = opts?.pushToSession === false;
     const incoming = openModel(nextModel, { name, restored: isRestore, keepRunModes: opts?.keepRunModes === true });
@@ -143,7 +140,7 @@ export function useModelLoad({
   const refreshStaticFromSession = useCallback(async () => {
     const saved = await getSessionFullModel({ staticOnly: true }).catch(() => null);
     if (!saved) return;
-    normalizeInputDatesToIso(saved, settings.dateFormat);
+    normalizeInputDatesToIso(saved, settings.dateFormat, true);
     setModel(stripSeriesSheets(saved));
     clearHistory();
     userLoadedRef.current = true;

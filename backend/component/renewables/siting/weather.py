@@ -19,6 +19,7 @@ wind_cf = use("upstream.wind_cf")
 fetch_point = use("upstream.fetch_point")
 AsyncClientWrapper = use("upstream.AsyncClientWrapper")
 SOURCES = use("upstream.SOURCES")
+read_time = use("utils.read_time")
 
 #: Requests to a public weather service at one time.
 AT_ONCE = 8
@@ -42,7 +43,7 @@ def _asked(places: list[Place], rule: Weather) -> None:
     if rule.source not in SOURCES:
         raise PotentialError(f"{rule.source!r} is no weather source; there are {', '.join(sorted(SOURCES))}.")
     try:
-        if pd.Timestamp(rule.dateFrom) > pd.Timestamp(rule.dateTo):
+        if read_time(rule.dateFrom, "the first day") > read_time(rule.dateTo, "the last day"):
             raise PotentialError("The first day is after the last day.")
     except ValueError as exc:
         if isinstance(exc, PotentialError):

@@ -34,6 +34,7 @@ build_components = use("network_engine.build_components")
 carry_own_columns = use("network_engine.carry_own_columns")
 network_to_model = use("network_engine.network_to_model")
 preserved_config_sheets = use("network_engine.preserved_config_sheets")
+read_time = use("utils.read_time")
 
 
 def _restore_workbook_only_columns(
@@ -80,7 +81,7 @@ def _snapshot_label_set(rows: list[dict[str, Any]]) -> set[str]:
             if value in (None, ""):
                 continue
             try:
-                out.add(pd.Timestamp(value).isoformat())
+                out.add(read_time(value).isoformat())
             except (ValueError, TypeError):
                 out.add(str(value).strip())
             break

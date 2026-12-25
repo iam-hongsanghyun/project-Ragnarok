@@ -116,7 +116,7 @@ export function useWorkingModel({ settings, tab }: { settings: AppSettings; tab:
 
   const prepareModelForBackend = useCallback((source: WorkbookModel): WorkbookModel => {
     const cloned = structuredClone(source);
-    normalizeInputDatesToIso(cloned, settings.dateFormat);
+    normalizeInputDatesToIso(cloned, settings.dateFormat, true); // the server names what it cannot read
     return cloned;
   }, [settings.dateFormat]);
 

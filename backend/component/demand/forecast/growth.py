@@ -16,6 +16,9 @@ import numpy as np
 import pandas as pd
 from backend.app.hook_registry.table import use
 
+read_time = use("utils.read_time")
+UnclearDateError = use("utils.UnclearDateError")
+
 
 def growth_factor(growth_pct: float, delta_years: int, method: str = "cagr") -> float:
     """Multiplicative growth over ``delta_years`` (T1 forecast).
@@ -46,7 +49,9 @@ def annual_totals(rows_by_sheet: dict[str, list[dict[str, Any]]]) -> dict[int, f
         index_col = series_index_col(list(rows[0].keys()))
         for r in rows:
             try:
-                year = pd.Timestamp(str(r.get(index_col))).year
+                year = read_time(str(r.get(index_col)), str(index_col)).year
+            except UnclearDateError:
+                raise
             except Exception:  # noqa: BLE001
                 continue
             s = sum(

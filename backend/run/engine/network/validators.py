@@ -19,6 +19,8 @@ parse_rolling_config = use("engine.parse_rolling_config")
 number = use("utils.number")
 text = use("utils.text")
 workbook_rows = use("utils.workbook_rows")
+read_time = use("utils.read_time")
+UnclearDateError = use("utils.UnclearDateError")
 
 TS_INDEX_KEYS = {"snapshot", "datetime", "name", "index", "timestep", "period", "timestamp", "time"}
 NON_NEGATIVE_ATTRS = {
@@ -78,8 +80,8 @@ def _norm_snapshot(label: str) -> str:
     if not label:
         return ""
     try:
-        return pd.Timestamp(label).isoformat()
-    except (ValueError, TypeError):
+        return read_time(label).isoformat()
+    except (ValueError, TypeError, UnclearDateError):  # one label cannot say; the build reads the whole column and stops there
         return label.strip()
 
 
@@ -110,8 +112,8 @@ def scenario_inflow(model: dict[str, Any], sheet: str, off_axis: set[str], axis:
 
 def _instant(label: str) -> pd.Timestamp | None:
     try:
-        return pd.Timestamp(label)
-    except (ValueError, TypeError):
+        return read_time(label)
+    except (ValueError, TypeError, UnclearDateError):
         return None
 
 

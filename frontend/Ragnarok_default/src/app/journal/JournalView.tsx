@@ -19,6 +19,7 @@ import {
 } from 'app/journal/api';
 import { formatRelTime } from 'app/utils/formatRelTime';
 import { useToast } from 'app/components/Toast';
+import { formatInstant } from 'app/utils/helpers';
 
 const PAGE = 50;
 
@@ -112,7 +113,7 @@ export function JournalView({ onSessionChanged }: JournalViewProps) {
                   <span className="history-row-chip">{entry.actor}</span>
                   <span className="history-row-chip">{entry.kind}</span>
                   {sheetNames && <span className="history-row-chip" title={sheetNames}>{sheetNames.length > 40 ? `${sheetNames.slice(0, 40)}…` : sheetNames}</span>}
-                  <span className="history-row-time" title={new Date(entry.ts).toLocaleString()}>{formatRelTime(entry.ts)}</span>
+                  <span className="history-row-time" title={formatInstant(entry.ts)}>{formatRelTime(entry.ts)}</span>
                   <span className="history-row-spacer" />
                   {entry.hasDetail && (
                     <button className="tb-btn" onClick={() => void toggleDiff(entry)}>

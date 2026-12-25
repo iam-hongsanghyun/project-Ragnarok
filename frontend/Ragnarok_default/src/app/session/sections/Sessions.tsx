@@ -37,11 +37,10 @@ import {
   type ServerSession,
 } from 'app/session/api/session';
 import { useServerChange } from 'app/hooks/useServerChange';
+import { formatInstant } from 'app/utils/helpers';
 
 function formatSaved(iso: string): string {
-  if (!iso) return '';
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
+  return formatInstant(iso);
 }
 
 function summary(session: ServerSession): string {
@@ -165,7 +164,7 @@ export function SessionsSection(): React.ReactElement {
             Disconnect
           </button>
         )}
-        {checkedAt && <span className="sessions-muted">Checked {checkedAt.toLocaleTimeString()}</span>}
+        {checkedAt && <span className="sessions-muted">Checked {formatInstant(checkedAt)}</span>}
       </div>
       {notice && <p className="sessions-muted" role="status">{notice}</p>}
       <div className="sessions-folder sessions-toolbar">

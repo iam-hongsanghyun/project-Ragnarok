@@ -5,6 +5,7 @@
 import React from 'react';
 import { getLog, goBack, removeEntry, takeBack, type LogChange, type LogEntry, type LogOf, type LogPart, type LogValue } from './api';
 import 'app/outages/outages.css';
+import { formatInstant } from 'app/utils/helpers';
 
 export interface PartLogProps {
   /** Push the browser's working model to the session (the server reads the session). */
@@ -14,7 +15,7 @@ export interface PartLogProps {
 }
 
 const shown = (value: LogValue) => (value === null || value === '' ? 'blank' : typeof value === 'number' ? String(Number(value.toPrecision(6))) : String(value));
-export const when = (time: string) => (Number.isNaN(Date.parse(time)) ? time : new Date(time).toLocaleString());
+export const when = (time: string) => formatInstant(time);
 
 /** What no longer acts, in words. */
 export function notesOf(entry: LogEntry): string[] {

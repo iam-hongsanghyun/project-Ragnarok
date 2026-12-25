@@ -2,47 +2,27 @@
 
 The screen turns such labels into ISO before it sends a model (``app/workbook/workbook.ts``); this is the same rule for
 a model that reaches the server another way (an agent's import, a plug-in). Labels that begin with a four-digit year
-are plain already and are left as they are, and so is a text that is no calendar date in the chosen order.
+are plain already and are left as they are, and so is a text that is no calendar date in the chosen order. A column that
+can be read two ways stops with ``UnclearDateError`` (:mod:`backend.app.utils.date_text`).
 """
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable
-from datetime import datetime
 from typing import Any
+
+from backend.app.hook_registry.table import use
 
 from . import app_state, run_settings
 
-_DATE = re.compile(r"^(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$", re.ASCII)
+date_text = use("utils.date_text")
+order_of, to_iso = date_text.order_of, date_text.to_iso
+_SPACED = re.compile(r"^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})(:\d{2})?$", re.ASCII)
 
 
 def format_of(state: dict[str, str] | None) -> str:
     """The date format set in ``state`` (``auto`` when none is)."""
     return str(run_settings.reader().read(state).get("dateFormat") or "auto")
-
-
-def order_of(labels: Iterable[Any], date_format: str = "auto") -> str:
-    """The component order of a whole column: the set format, else the order its values prove, else month first."""
-    if date_format != "auto":
-        return date_format
-    found = [m for m in map(_match, labels) if m]
-    first_is_day = any(int(m[1]) > 12 for m in found)
-    second_is_day = any(int(m[2]) > 12 for m in found)
-    return "dmy" if first_is_day and not second_is_day else "mdy"
-
-
-def to_iso(label: Any, order: str) -> Any:
-    """``label`` as ISO text, or unchanged when it is no such date."""
-    m = _match(label)
-    if m is None:
-        return label
-    year, month, day = (int(m[order.index(c) + 1]) for c in "ymd")
-    try:
-        when = datetime(year + 2000 if year < 100 else year, month, day, int(m[4] or 0), int(m[5] or 0), int(m[6] or 0))
-    except ValueError:
-        return label
-    return when.isoformat() if m[4] else when.date().isoformat()
 
 
 def read_model(model: dict[str, Any], state: dict[str, str] | None) -> dict[str, Any]:
@@ -55,26 +35,51 @@ def read_model(model: dict[str, Any], state: dict[str, str] | None) -> dict[str,
         if not isinstance(rows, list):
             continue
         labels = [r["snapshot"] for r in rows if isinstance(r, dict) and "snapshot" in r]
-        if any(map(_match, labels)):
-            order = order_of(labels, fmt)
+        if any(map(date_text.match, labels)):
+            order = order_of(labels, fmt, f"{name}.snapshot")
             out[name] = [{**r, "snapshot": to_iso(r["snapshot"], order)} if isinstance(r, dict) and "snapshot" in r else r for r in rows]
     return out
 
 
-def read_fragment(fragment: dict[str, Any], state: dict[str, str] | None) -> dict[str, Any]:
-    """An importer's fragment (``sheets`` and a list ``snapshots``), read the same way."""
-    out = dict(fragment)
-    if isinstance(fragment.get("sheets"), dict):
-        out["sheets"] = read_model(fragment["sheets"], state)
-    if isinstance(fragment.get("snapshots"), list):
-        order = order_of(fragment["snapshots"], format_of(state))
-        out["snapshots"] = [to_iso(s, order) for s in fragment["snapshots"]]
+def read_ops(ops: list[dict[str, Any]], sheet: str, state: dict[str, str] | None) -> list[dict[str, Any]]:
+    """Edits of one sheet (``set`` of a cell, ``addRow``) with their ``snapshot`` labels read the same way."""
+    def label(op: dict[str, Any]) -> Any:
+        if op.get("op") == "set":
+            return op.get("value") if op.get("column") == "snapshot" else None
+        return op["values"].get("snapshot") if isinstance(op.get("values"), dict) else None
+
+    labels = [label(op) for op in ops]
+    if not any(map(date_text.match, labels)):
+        return ops
+    order = order_of(labels, format_of(state), f"{sheet}.snapshot")
+    out = []
+    for op, said in zip(ops, labels, strict=True):
+        if date_text.match(said):
+            iso = to_iso(said, order)
+            op = {**op, "value": iso} if op.get("op") == "set" else {**op, "values": {**op["values"], "snapshot": iso}}
+        out.append(op)
     return out
 
 
-def _match(label: Any) -> re.Match[str] | None:
-    m = _DATE.match(label.strip()) if isinstance(label, str) else None
-    return None if m is None or len(m[1]) == 4 else m
+def with_t(model: dict[str, Any]) -> dict[str, Any]:
+    """``snapshot`` labels ``2030-01-01 00:00`` as ``2030-01-01T00:00:00``, so that two models are joined on the same text."""
+    def written(r: Any) -> Any:
+        m = _SPACED.match(r["snapshot"]) if isinstance(r, dict) and isinstance(r.get("snapshot"), str) else None
+        return r if m is None else {**r, "snapshot": f"{m[1]}T{m[2]}{m[3] or ':00'}"}
+
+    return {k: [written(r) for r in rows] if isinstance(rows, list) else rows for k, rows in model.items()}
+
+
+def read_fragment(fragment: dict[str, Any], state: dict[str, str] | None) -> dict[str, Any]:
+    """An importer's fragment (``sheets`` and a list ``snapshots``), read the same way and written as ISO with a ``T``."""
+    out = dict(fragment)
+    if isinstance(fragment.get("sheets"), dict):
+        out["sheets"] = with_t(read_model(fragment["sheets"], state))
+    if isinstance(fragment.get("snapshots"), list):
+        order = order_of(fragment["snapshots"], format_of(state), "snapshots")
+        rows = [{"snapshot": to_iso(s, order)} for s in fragment["snapshots"]]
+        out["snapshots"] = [r["snapshot"] for r in with_t({"snapshots": rows})["snapshots"]]
+    return out
 
 
 def _settings(state: dict[str, str]) -> dict[str, Any]:

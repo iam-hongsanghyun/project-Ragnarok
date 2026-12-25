@@ -337,7 +337,7 @@ def test_merged_forecast_takes_the_place_of_the_one_before(part: check.Part) -> 
     session = base.copy(part, "base", "market-forecast-again")
     give_forecast(part, session, 160)
     got = give_forecast(part, session, 150)["RAGNAROK_ForecastLoad"]
-    assert [(r["snapshot"], r["town"]) for r in got] == list(zip(base.TIMES, (90, 130, 150, 110), strict=True))
+    assert [(r["snapshot"], r["town"]) for r in got] == list(zip((t.replace(" ", "T") for t in base.TIMES), (90, 130, 150, 110), strict=True))
     got = give_forecast(part, session, 140, loads=[{"name": "town", "bus": "grid"}])
     new = got["loads"][1]["name"]
     assert new != "town"

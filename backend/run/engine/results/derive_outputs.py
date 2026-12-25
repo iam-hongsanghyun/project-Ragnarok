@@ -39,6 +39,7 @@ from .stat_metrics import name_dynamic_axes
 run_currency = use("utils.currency")
 fixed_cost = use("retirement_app.fixed_cost")
 build_stored_network = use("network_engine.build_stored_network")
+column_to_iso = use("utils.column_to_iso")
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -66,7 +67,7 @@ def _attach_outputs(network: Any, outputs: dict[str, Any]) -> list[str]:
         if index_col is None:
             notes.append(f"{sheet}: no snapshot column — skipped")
             continue
-        stamps = pd.to_datetime(df[index_col])
+        stamps = pd.to_datetime(column_to_iso(df[index_col], column=f"{sheet}.{index_col}"))
         if "period" in df.columns and isinstance(snapshots, pd.MultiIndex):
             # Pathway rows repeat the same timestep in every investment period:
             # key on (period, timestep), the index the network was built with.

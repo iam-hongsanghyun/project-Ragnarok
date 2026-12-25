@@ -186,7 +186,15 @@ export function useSheetEdits({
   const handleImportTsSheet = (sheet: TsSheetName, rows: GridRow[]) => {
     // Canonicalise to ISO-`T` snapshots + `snapshot`-first column order at the
     // CSV/manual import boundary so the in-memory model stays PyPSA-canonical.
-    const canonical = canonicalizeTemporalRows(rows, settings.dateFormat);
+    let canonical: GridRow[];
+    try {
+      canonical = canonicalizeTemporalRows(rows, settings.dateFormat, String(sheet));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setStatus(message);
+      showToast(message, 'error');
+      return;
+    }
     setModel((current) => ({ ...current, [sheet]: canonical }));
     // Keep the tree's series-count map in step (imported sheet now has rows;
     // an empty import clears it).

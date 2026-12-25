@@ -51,6 +51,7 @@ from . import datasets as ds
 model_store = use("session.model_store")
 limits = use("project_settings.limits")
 run_store = use("history.run_store")
+column_to_iso = use("utils.column_to_iso")
 
 router = APIRouter(prefix="/api/screening", tags=["screening"])
 
@@ -370,7 +371,7 @@ def _numeric_sum(rows: list[dict[str, Any]], index_col: str, skip: tuple[str, ..
             except (TypeError, ValueError):
                 continue
         vals.append(total)
-    return pd.Series(vals, index=pd.to_datetime([str(x).replace("T", " ") for x in labels], errors="coerce"), dtype=float)
+    return pd.Series(vals, index=pd.to_datetime([str(x).replace("T", " ") for x in column_to_iso([str(x) for x in labels], keep_bad=True)], errors="coerce"), dtype=float)
 
 
 def _load_reference(session_id: str, spec: ReferenceSpec, dataset_index: pd.DatetimeIndex) -> tuple[pd.Series, str]:

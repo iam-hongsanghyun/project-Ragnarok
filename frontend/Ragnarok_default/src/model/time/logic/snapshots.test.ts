@@ -34,19 +34,19 @@ describe('parseNaive', () => {
 
 describe('naive round trip', () => {
   test('display format is the inverse of parse', () => {
-    for (const s of ['2030-01-01 00:00', '2029-12-31 23:45', '2031-06-15 12:00']) {
+    for (const s of ['2030-01-01T00:00', '2029-12-31T23:45', '2031-06-15T12:00']) {
       expect(formatDisplay(parseNaive(s) as number)).toBe(s);
     }
   });
 
   test('date-only input formats with a midnight time', () => {
-    expect(formatDisplay(parseNaive('2030-01-01') as number)).toBe('2030-01-01 00:00');
+    expect(formatDisplay(parseNaive('2030-01-01') as number)).toBe('2030-01-01T00:00');
   });
 
   test('formatNaive emits the workbook canonical form, which round-trips too', () => {
     // Must match CANONICAL_SNAPSHOT_RE in app/workbook/workbook.ts, otherwise
     // every generated row is re-normalised on load — 8760 times.
-    const canonical = formatNaive(parseNaive('2030-01-01 00:00') as number);
+    const canonical = formatNaive(parseNaive('2030-01-01T00:00') as number);
     expect(canonical).toBe('2030-01-01T00:00:00');
     expect(canonical).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
     expect(parseNaive(canonical)).toBe(Date.UTC(2030, 0, 1));
@@ -60,12 +60,12 @@ describe('naive round trip', () => {
 
 describe('buildSnapshots', () => {
   test('hourly steps advance by an hour', () => {
-    expect(buildSnapshots({ start: '2030-01-01 00:00', stepHours: 1, count: 3 }))
+    expect(buildSnapshots({ start: '2030-01-01T00:00', stepHours: 1, count: 3 }))
       .toEqual(['2030-01-01T00:00:00', '2030-01-01T01:00:00', '2030-01-01T02:00:00']);
   });
 
   test('sub-hourly steps work', () => {
-    expect(buildSnapshots({ start: '2030-01-01 00:00', stepHours: 0.25, count: 5 }))
+    expect(buildSnapshots({ start: '2030-01-01T00:00', stepHours: 0.25, count: 5 }))
       .toEqual([
         '2030-01-01T00:00:00', '2030-01-01T00:15:00', '2030-01-01T00:30:00',
         '2030-01-01T00:45:00', '2030-01-01T01:00:00',
@@ -78,7 +78,7 @@ describe('buildSnapshots', () => {
   });
 
   test('a full non-leap year at hourly resolution is 8760 rows that stay inside the year', () => {
-    const rows = buildSnapshots({ start: '2030-01-01 00:00', stepHours: 1, count: 8760 });
+    const rows = buildSnapshots({ start: '2030-01-01T00:00', stepHours: 1, count: 8760 });
     expect(rows).toHaveLength(8760);
     expect(rows[0]).toBe('2030-01-01T00:00:00');
     expect(rows[8759]).toBe('2030-12-31T23:00:00');
@@ -120,7 +120,7 @@ describe('countForHorizon', () => {
 
 describe('validateSpec', () => {
   test('a sound spec has no problem', () => {
-    expect(validateSpec({ start: '2030-01-01 00:00', stepHours: 1, count: 24 })).toBeNull();
+    expect(validateSpec({ start: '2030-01-01T00:00', stepHours: 1, count: 24 })).toBeNull();
   });
 
   test('each failure mode is named', () => {
@@ -134,17 +134,17 @@ describe('validateSpec', () => {
 
 describe('summariseSpec', () => {
   test('reports the span and the weight that matches the resolution', () => {
-    expect(summariseSpec({ start: '2030-01-01 00:00', stepHours: 3, count: 8 })).toEqual({
+    expect(summariseSpec({ start: '2030-01-01T00:00', stepHours: 3, count: 8 })).toEqual({
       count: 8,
-      first: '2030-01-01 00:00',
-      last: '2030-01-01 21:00',
+      first: '2030-01-01T00:00',
+      last: '2030-01-01T21:00',
       totalHours: 24,
       matchingWeight: 3,
     });
   });
 
   test('a single snapshot starts and ends at the same label', () => {
-    const s = summariseSpec({ start: '2030-01-01 00:00', stepHours: 1, count: 1 });
+    const s = summariseSpec({ start: '2030-01-01T00:00', stepHours: 1, count: 1 });
     expect(s?.first).toBe(s?.last);
   });
 

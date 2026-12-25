@@ -14,6 +14,7 @@ import { formatRelTime } from 'app/utils/formatRelTime';
 import { estimateText } from 'app/utils/runProgress';
 import { RunProgressStatus } from 'run/queue/RunProgressStatus';
 import { RunTiming } from 'app/components/RunTiming';
+import { formatInstant } from 'app/utils/helpers';
 
 export interface QueueViewProps {
   jobs: QueueJob[];
@@ -154,7 +155,7 @@ function QueueRow({
       {job.startedAt ? (
         <RunTiming startedAt={job.startedAt} finishedAt={job.finishedAt} live={running} />
       ) : job.submittedAt && (
-        <span className="history-row-time" title={`Submitted ${new Date(job.submittedAt).toLocaleString()}`}>
+        <span className="history-row-time" title={`Submitted ${formatInstant(job.submittedAt)}`}>
           submitted {formatRelTime(job.submittedAt)}
         </span>
       )}
