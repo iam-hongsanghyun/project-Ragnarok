@@ -41,6 +41,10 @@
       "react-app",
       "react-app/jest"
     ],
+    "rules": {
+      "testing-library/no-unnecessary-act": "off",
+      "testing-library/render-result-naming-convention": "off"
+    },
     "overrides": [
       {
         "files": [

@@ -73,7 +73,7 @@ export function PlanFields({ potential, plan, onPlan, model, carriers, currency,
   const [layout, setLayout] = usePersistedState('ui:siting:series-layout', 'wide');
   const [timezone, setTimezone] = usePersistedState('ui:siting:series-timezone', 'UTC');
   const [years, setYears] = useState(plan.entry.years.join(', '));
-  const buses = model.buses ?? [];
+  const buses = useMemo(() => model.buses ?? [], [model.buses]);
   const busColumns = useMemo(() => Array.from(new Set(buses.flatMap((b) => Object.keys(b)))).sort(), [buses]);
   const set = <K extends keyof Plan>(section: K, fields: Partial<Plan[K]>) => onPlan(change(plan, section, fields));
   const { mapping, raster, sharing, cut, availability, weather, standing, entry } = plan;

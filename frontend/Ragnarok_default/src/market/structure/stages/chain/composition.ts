@@ -30,8 +30,9 @@ function withStages(definition: ChainDefinition, stages: ChainStage[], tables: C
 /** A new stage of `kind`, named after its label. */
 function newStage(stages: ChainStage[], kind: string, tables: ChainTables): ChainStage {
   const name = (tables.kinds.find((k) => k.kind === kind)?.label ?? kind).toLowerCase();
+  const taken = new Set(stages.map((s) => s.id));
   let id = name;
-  for (let n = 2; stages.some((s) => s.id === id); n += 1) id = `${name}${n}`;
+  for (let n = 2; taken.has(id); n += 1) id = `${name}${n}`;
   return { id, kind };
 }
 

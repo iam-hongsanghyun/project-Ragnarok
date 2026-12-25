@@ -33,7 +33,6 @@ import {
 } from 'component/renewables/siting/screening/logic/screening';
 import { useAsync } from 'app/hooks/useAsync';
 import { useDebouncedValue } from 'app/hooks/useDebouncedValue';
-import { useToast } from 'app/components/Toast';
 import { ChartPanel } from './ChartPanel';
 
 interface Props {
@@ -48,7 +47,6 @@ interface Props {
 }
 
 export function PortfolioPanel({ params, sites, level, selected, siteColors, theme }: Props) {
-  const { showToast } = useToast();
   const regionLevel = level === 'region';
   const noun = regionLevel ? 'region' : 'site';
   const [weights, setWeights] = usePersistedState<Record<string, number>>('ui:screening:portfolio:weights', {});

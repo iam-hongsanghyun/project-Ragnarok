@@ -2,7 +2,6 @@ import { useCallback } from 'react';
 import { DEFAULT_SESSION_ID, putStaticModel } from 'app/session/api/session';
 import type { ModelLoad } from 'app/session/useModelLoad';
 import type { WorkingModel } from 'app/session/useWorkingModel';
-import type { WorkbookFragment } from 'app/workbook/mergeFragment';
 import type { ImportedFragments } from 'tools/data/useImportedFragments';
 import type { ShownRun } from 'results/results/analytics/useShownRun';
 import type { RunControls } from 'run/scenarios/useRunControls';
@@ -17,7 +16,7 @@ import type { ClusterResult } from './logic/transforms';
 
 /** The Forge actions that change the working model on the server and bring the result back. */
 export function useForgeActions({
-  workingModel, runControls, shownRun, modelLoad, importedFragments,
+  workingModel, runControls, shownRun, modelLoad,
 }: {
   workingModel: WorkingModel;
   runControls: RunControls;
@@ -30,7 +29,6 @@ export function useForgeActions({
   const { snapshotWeight } = runControls;
   const { setActiveRunName } = shownRun;
   const { resetForNewModel, reloadSessionModel, refreshStaticFromSession } = modelLoad;
-  const { handleApplyImportedFragment } = importedFragments;
 
   // Forge → network clustering. Sync the working model to the session (same as a
   // run — the browser holds only static sheets, the backend keeps the series),
