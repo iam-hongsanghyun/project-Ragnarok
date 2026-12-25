@@ -21,6 +21,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { API_BASE } from 'app/constants';
+import { formatInstant } from 'app/utils/helpers';
 
 interface LogEntry {
   /** ISO 8601 timestamp string. */
@@ -137,7 +138,7 @@ export function LogPane() {
             ? `Error: ${error}`
             : entries.length === 0
               ? 'No log entries.'
-              : `${entries.length} entries · cursor ${cursor}${droppedSinceStart > 0 ? ` · ${droppedSinceStart} dropped past buffer (cap ${capacity})` : ''}${lastFetchedAt ? ` · fetched ${lastFetchedAt.toLocaleTimeString()}` : ''}`}
+              : `${entries.length} entries · cursor ${cursor}${droppedSinceStart > 0 ? ` · ${droppedSinceStart} dropped past buffer (cap ${capacity})` : ''}${lastFetchedAt ? ` · fetched ${formatInstant(lastFetchedAt)}` : ''}`}
         </span>
         <button type="button" className="tb-btn tb-btn--muted" onClick={fetchOnce}>
           Refresh

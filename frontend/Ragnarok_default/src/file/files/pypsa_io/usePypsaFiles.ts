@@ -128,7 +128,14 @@ export function usePypsaFiles({
   // PyPSA I/O dialog: the importers answer the converted workbook (the session is untouched), the dialog shows what it
   // will create and calls this only after the user confirms.
   const handlePypsaIoImported = (nextModel: WorkbookModel, importedName: string) => {
-    normalizeInputDatesToIso(nextModel, settings.dateFormat);
+    try {
+      normalizeInputDatesToIso(nextModel, settings.dateFormat);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Import failed.';
+      setStatus(msg);
+      showToast(msg, 'error');
+      return;
+    }
     resetForNewModel(nextModel, importedName.replace(/\.[^.]+$/, '.xlsx'));
     setActiveRunName(null);
     setStatus(`Imported ${importedName}`);

@@ -44,7 +44,7 @@ def stored(sheet: str = "snapshots") -> list[str]:
     return [r["snapshot"] for r in (model_store.load_full_model(SID) or {})[sheet]]
 
 
-@pytest.mark.parametrize(("date_format", "expected"), [("dmy", "2030-04-03"), ("mdy", "2030-03-04"), ("auto", "2030-03-04")])
+@pytest.mark.parametrize(("date_format", "expected"), [("dmy", "2030-04-03"), ("mdy", "2030-03-04")])
 def test_a_saved_model_is_read_in_the_projects_format(client: TestClient, date_format: str, expected: str) -> None:
     project(client, date_format)
     put(client, text_dates(["03/04/2030 00:00", "03/04/2030 01:00"]))
@@ -57,6 +57,36 @@ def test_auto_reads_a_whole_column_in_one_order(client: TestClient) -> None:
     project(client, "auto")
     put(client, text_dates(["12/04/2030", "13/04/2030"]))
     assert stored() == ["2030-04-12", "2030-04-13"]
+
+
+@pytest.mark.parametrize(("date_format", "label", "said"), [
+    ("auto", "03/04/2030", "can be day-month-year or month-day-year"), ("auto", "13/04/30", "two digits"), ("dmy", "13/04/30", "two digits"),
+    ("dmy", "04/13/2030", "stated format day-month-year")])
+def test_a_date_that_needs_a_guess_stops(client: TestClient, date_format: str, label: str, said: str) -> None:
+    project(client, date_format)
+    got = client.post("/api/session/model", json={"model": text_dates([label]), "sessionId": SID, "filename": "a.xlsx"})
+    assert got.status_code == 400 and said in got.json()["detail"] and label in got.json()["detail"] and "snapshots.snapshot" in got.json()["detail"]
+
+
+def test_an_edited_label_is_read_the_same_way(client: TestClient) -> None:
+    project(client, "auto")
+    put(client, text_dates(["2030-04-13T00:00:00"]))
+    ops = [{"op": "set", "row": 0, "column": "snapshot", "value": "03/04/2030"}]
+    assert client.patch("/api/session/sheet/snapshots", json={"ops": ops, "sessionId": SID}).status_code == 400
+    model_store.set_app_state(SID, {SETTINGS_KEY: json.dumps({"dateFormat": "dmy"})})
+    assert client.patch("/api/session/sheet/snapshots", json={"ops": ops, "sessionId": SID}).status_code == 200
+    assert stored() == ["2030-04-03"]
+
+
+def test_the_run_reads_no_label_month_first() -> None:
+    from backend.app.utils.date_text import UnclearDateError, read_time
+    from backend.app.utils.snapshot_tables import parse_snapshot_labels
+
+    with pytest.raises(UnclearDateError, match="03/04/2030"):
+        parse_snapshot_labels(["03/04/2030 00:00", "03/04/2030 01:00"])
+    assert parse_snapshot_labels(["12/04/2030", "13/04/2030"])[0].isoformat() == "2030-04-12T00:00:00"
+    assert read_time("13/04/2030 05:00 PM").isoformat() == "2030-04-13T17:00:00"
+    assert read_time("2030/4/3").isoformat() == "2030-04-03T00:00:00"
 
 
 def test_other_labels_stay_as_they_are(client: TestClient) -> None:

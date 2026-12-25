@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
@@ -11,6 +10,7 @@ from backend.app.hook_registry.table import use
 build_plain = use("network_engine.build_plain")
 counts = use("network_engine.counts")
 to_workbook = use("network_engine.to_workbook")
+read_time = use("utils.read_time")
 
 
 def slice_model(
@@ -37,8 +37,8 @@ def slice_model(
             sns = slice(start if isinstance(start, int) else None, end if isinstance(end, int) else None)
         else:
             try:
-                lo = snaps.get_loc(pd.Timestamp(start)) if start is not None else 0
-                hi = snaps.get_loc(pd.Timestamp(end)) + 1 if end is not None else len(snaps)
+                lo = snaps.get_loc(read_time(start, "start")) if start is not None else 0
+                hi = snaps.get_loc(read_time(end, "end")) + 1 if end is not None else len(snaps)
             except (KeyError, ValueError) as exc:
                 raise HTTPException(
                     status_code=400,

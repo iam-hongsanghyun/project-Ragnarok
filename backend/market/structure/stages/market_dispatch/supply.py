@@ -71,6 +71,7 @@ rolling_cyclic_problem = use("engine.rolling_cyclic_problem")
 rolling_maintenance_problem = use("engine.rolling_maintenance_problem")
 REDUCTION_PREFIX = use("utils.REDUCTION_PREFIX")
 SUFFIX = use("utils.SUFFIX")
+read_time = use("utils.read_time")
 
 #: Component sheets with a size, and the column that holds it. The size of a store is energy, so ``state_assets.mw`` does not set it.
 SIZE = {"generators": "p_nom", "storage_units": "p_nom", "stores": None, "links": "p_nom", "lines": "s_nom", "transformers": "s_nom"}
@@ -166,7 +167,7 @@ def _plans(rows: list[Row], window: Window) -> list[Row]:
     solved, whole = (paths.end_instants(window.all_times[a])[-1] for a in (slice(window.end), window.taken))
     last: dict[str, tuple[pd.Timestamp, Row]] = {}
     for r in out:
-        if not is_blank(r.get("time")) and (at := pd.Timestamp(str(r["time"]))) >= last.get(str(r.get("name")), (at, r))[0]:
+        if not is_blank(r.get("time")) and (at := read_time(str(r["time"]), "time")) >= last.get(str(r.get("name")), (at, r))[0]:
             last[str(r.get("name"))] = (at, r)
     return out + [r | {"time": whole.isoformat()} for at, r in last.values() if solved <= at < whole]
 

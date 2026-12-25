@@ -16,6 +16,7 @@ from .settings import date_of
 model_store = use("session.model_store")
 ExchangeError = use("exchange.ExchangeError")
 is_blank = use("exchange.is_blank")
+parse_snapshot_labels = use("utils.parse_snapshot_labels")
 
 router = APIRouter(prefix="/api/market/dispatch", tags=["market"])
 
@@ -52,7 +53,7 @@ def step_of_day(tables: Tables, day: str) -> Row:
     labels = [r["snapshot"] for r in tables.get("snapshots") or [] if not is_blank(r.get("snapshot"))]
     if not labels:
         raise ExchangeError("snapshots: the model has none")
-    on_day = [labels[i] for i in (pd.to_datetime(pd.Series(labels).astype(str), format="mixed").dt.normalize() == date).to_numpy().nonzero()[0]]
+    on_day = [labels[i] for i in (parse_snapshot_labels([str(v) for v in labels]).normalize() == date).nonzero()[0]]
     if not on_day:
         raise ExchangeError(f"day: the snapshots have no {date.date()}; they run from {labels[0]} to {labels[-1]}")
     return {"step": 1, "stage": "ST", "start": on_day[0], "end": on_day[-1], "run": "trial", "seed": 0}

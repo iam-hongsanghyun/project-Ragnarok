@@ -87,7 +87,7 @@ export interface DataGridProps {
   /** Per-cell validation issues, keyed `"${originalRowIndex}|${col}"`. Drives a
    *  per-cell tint + a hover tooltip pinpointing the offending field, on top of
    *  the whole-row tint from `rowIssues`. */
-  cellIssues?: Map<string, { severity: 'error' | 'warning'; message: string }>;
+  cellIssues?: Map<string, { severity: 'error' | 'warning' | 'info'; message: string }>;
   highlightRow?: number | null;
   onDeleteColumn?: (col: string) => void;
   onRenameColumn?: (oldCol: string, newCol: string) => void;
@@ -244,7 +244,7 @@ export function DataGrid({
   // Hover tooltip for a cell that has a validation issue (item 1). Screen-
   // positioned (glide bounds are client coords, same basis as the ctx menu).
   const [cellTip, setCellTip] = useState<
-    { x: number; y: number; msg: string; sev: 'error' | 'warning' } | null
+    { x: number; y: number; msg: string; sev: 'error' | 'warning' | 'info' } | null
   >(null);
 
   // ── Column filters (Excel-style) ──────────────────────────────────────────
@@ -356,7 +356,7 @@ export function DataGrid({
       if (issue) {
         themeOverride = issue.severity === 'error'
           ? { bgCell: '#fbe7e7', textDark: '#b02f2f' }
-          : { bgCell: '#fdf1d4', textDark: '#7a5200' };
+          : issue.severity === 'warning' ? { bgCell: '#fdf1d4', textDark: '#7a5200' } : { textDark: '#2a78d6' };
       }
     }
     const cellReadOnly = readOnly || (readOnlyCols?.includes(col) ?? false);

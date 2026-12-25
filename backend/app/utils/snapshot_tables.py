@@ -7,6 +7,8 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
+from .date_text import column_to_iso
+
 INDEX = "snapshot"
 
 
@@ -18,8 +20,10 @@ def parse_snapshot_labels(labels: Any) -> pd.DatetimeIndex:
     with a snapshots sheet stamped ``2025-01-01 00:00`` instead of silently
     failing to match (every value would reindex to NaN and the bound vanish).
     Raises ``ValueError``/``TypeError`` when the labels are not datetimes — the
-    caller falls back to string labels.
+    caller falls back to string labels - and ``UnclearDateError`` (HTTP 400, no
+    ``ValueError``) when a label could be read day-first or month-first.
     """
+    labels = column_to_iso(labels)
     try:
         idx = pd.DatetimeIndex(pd.to_datetime(labels))
     except (ValueError, TypeError):

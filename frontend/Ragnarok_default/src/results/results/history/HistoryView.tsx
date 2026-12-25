@@ -13,6 +13,7 @@ import { BackendRunMeta } from 'app/types';
 import { formatRelTime } from 'app/utils/formatRelTime';
 import { RunTiming } from 'app/components/RunTiming';
 import { usePersistedState } from 'app/hooks/usePersistedState';
+import { formatInstant } from 'app/utils/helpers';
 
 /** localStorage key for the user's manual drag-and-drop ordering of runs (by name). */
 const ORDER_KEY = 'ragnarok.history.manualOrder';
@@ -90,7 +91,7 @@ export function matchesBackendQuery(meta: BackendRunMeta, query: string): boolea
     meta.name,
     meta.filename,
     meta.savedAt,
-    new Date(meta.savedAt).toLocaleString(),
+    formatInstant(meta.savedAt),
   ]
     .join(' ')
     .toLowerCase();
@@ -493,7 +494,7 @@ function BackendHistoryRow({
         </span>
       )}
 
-      <span className="history-row-time" title={`Saved ${new Date(meta.savedAt).toLocaleString()}`}>
+      <span className="history-row-time" title={`Saved ${formatInstant(meta.savedAt)}`}>
         {formatRelTime(meta.savedAt)}
       </span>
       <RunTiming startedAt={meta.startedAt} finishedAt={meta.finishedAt} durationSeconds={meta.durationSeconds} />

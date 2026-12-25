@@ -52,8 +52,8 @@ def test_heat_electrification_adds_exact_energy_winter_weighted() -> None:
     assert meta["heatAddedMwh"] == pytest.approx(100_000.0, rel=1e-6)
     by_stamp = {o["snapshot"]: o["L"] for o in out}
     # Winter evening gets far more added heat load than a summer evening…
-    jan_evening = by_stamp["2023-01-15 18:00"] - 100.0
-    jul_evening = by_stamp["2023-07-15 18:00"] - 100.0
+    jan_evening = by_stamp["2023-01-15T18:00:00"] - 100.0
+    jul_evening = by_stamp["2023-07-15T18:00:00"] - 100.0
     assert jan_evening > 10 * max(jul_evening, 1e-9)
     # …and the yearly peak moves to a winter hour (shape actually evolved).
     peak_stamp = max(out, key=lambda o: o["L"])["snapshot"]
@@ -64,9 +64,9 @@ def test_ev_charging_is_overnight_heavy() -> None:
     rows = _year_rows()
     out, _ = driver_demand_forecast(rows, from_year=2023, to_year=2023, ev_added_gwh=50.0)
     by_stamp = {o["snapshot"]: o["L"] for o in out}
-    night = by_stamp["2023-06-10 02:00"] - 100.0
-    midday = by_stamp["2023-06-10 12:00"] - 100.0
-    shoulder = by_stamp["2023-06-10 08:00"] - 100.0
+    night = by_stamp["2023-06-10T02:00:00"] - 100.0
+    midday = by_stamp["2023-06-10T12:00:00"] - 100.0
+    shoulder = by_stamp["2023-06-10T08:00:00"] - 100.0
     assert night > midday > shoulder > 0
     added = sum(o["L"] for o in out) - sum(r["L"] for r in rows)
     assert added == pytest.approx(50_000.0, rel=1e-6)

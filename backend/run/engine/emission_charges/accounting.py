@@ -146,7 +146,8 @@ def fuel_rate_frame(network: pypsa.Network, factors: Mapping[str, float]) -> pd.
 
     Args:
         network: the built network.
-        factors: generator name -> t per MWh of fuel. A generator that is absent or at 0 gets no column.
+        factors: generator name -> t per MWh of fuel. A generator that is absent or at 0 gets no column; a factor below 0
+            (a unit that takes the pollutant out of the air) keeps its sign.
 
     Returns:
         Snapshots x generators (``(scenario, name)`` columns in a stochastic network); empty when nothing emits.
@@ -156,7 +157,7 @@ def fuel_rate_frame(network: pypsa.Network, factors: Mapping[str, float]) -> pd.
     eta = network.get_switchable_as_dense("Generator", "efficiency")
     names = np.array(column_names(eta.columns), dtype=object)
     factor = np.array([float(factors.get(n, 0.0)) for n in names])
-    keep = factor > 0
+    keep = factor != 0
     if not keep.any():
         return pd.DataFrame(index=network.snapshots, dtype=float)
     eta = eta.loc[:, keep].astype(float)

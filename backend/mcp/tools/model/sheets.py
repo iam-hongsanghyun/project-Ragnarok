@@ -161,15 +161,19 @@ def _instant(label: Any, order: str = "ymd") -> Any:
     return text
 
 
-async def _date_order(labels: list[str]) -> str:
-    """The project's date format; ``auto``: the order the whole column proves, else month first, as on the screen."""
+async def _date_order(labels: list[str]) -> tuple[str, str | None]:
+    """``(order, why it cannot be read)``: the project's date format; ``auto``: the order the whole column proves, else nothing is guessed."""
     settings = (await get_client().get_run_settings())["settings"]
     order = next((s["value"] for s in settings if s["setting"] == "dateFormat"), None) or "auto"
     if order != "auto":
-        return str(order)
-    found = [m for m in (re.match(r"(\d{1,2})[-/.](\d{1,2})[-/.]\d", str(v).strip()) for v in labels) if m]
+        return str(order), None
+    found = [m for m in (re.match(r"(\d{1,2})[-/.](\d{1,2})[-/.]\d{4}(?!\d)", str(v).strip()) for v in labels) if m]
     first_is_day, second_is_day = any(int(m[1]) > 12 for m in found), any(int(m[2]) > 12 for m in found)
-    return "dmy" if first_is_day and not second_is_day else "mdy"
+    unclear = next((m.string for m in found if int(m[1]) != int(m[2])), None)
+    if first_is_day == second_is_day and unclear is not None:
+        return "dmy", (f"the first column: {unclear!r} can be day-month-year or month-day-year. Write ISO 8601 (2030-04-03T00:00:00), "
+                       "pass date_order, or set the project's dateFormat.")
+    return ("mdy" if second_is_day else "dmy"), None
 
 
 def _label(row: dict[str, Any]) -> Any:
@@ -198,7 +202,7 @@ async def _component_names(sheet: str) -> list[str]:
         "Read a CSV file into ONE time-series sheet of the working model (Tables -> Import CSV), e.g. sheet='loads-p_set'. The first column is the snapshot, "
         "each further column one component's series, named in the header. Rows are matched to the model's snapshots by date and time. replace=false (default) "
         "changes only the columns the file has and keeps the rest of the sheet; replace=true makes the file the whole sheet. date_order = ymd | dmy | mdy for "
-        "dates that are not ISO; default the project's dateFormat setting. A sheet that does not exist is made. Without confirm=true it returns columns, matched rows, and what does not fit: "
+        "dates that are not ISO; default the project's dateFormat setting; with neither, a date that can be read two ways is refused, never guessed. A sheet that does not exist is made. Without confirm=true it returns columns, matched rows, and what does not fit: "
         "columns that are no component, rows that are no snapshot (left out), snapshots the file does not cover."
     ),
 )
@@ -222,7 +226,12 @@ async def import_series_file(sheet: str, path: str, replace: bool = False, date_
     axis = await _axis()
     if not axis:
         return {"error": "the model has no snapshots; set them first (set_snapshots)."}
-    date_order = date_order or await _date_order([r[0] for r in table[1:]])
+    if two := next((r[0] for r in table[1:] if re.match(r"\d{1,2}[-/.]\d{1,2}[-/.]\d{1,2}(?!\d)", r[0].strip())), None):
+        return {"error": f"the first column: {two!r} has a year of two digits. Write ISO 8601 with a four-digit year, such as 2030-04-03T00:00:00."}
+    if date_order is None:
+        date_order, unclear = await _date_order([r[0] for r in table[1:]])
+        if unclear:
+            return {"error": unclear}
     values: dict[Any, dict[str, Any]] = {}
     off_axis: list[str] = []
     not_numbers = 0

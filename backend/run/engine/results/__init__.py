@@ -44,7 +44,7 @@ from .pathway_periods import (
 )
 from .energy_balance import build_energy_balance
 from .statistics import build_statistics
-from .mga import build_mga
+from .mga import build_mga, check as check_mga
 from .commitment import build_commitment, build_maintenance
 from .expansion import expansion_results_and_cost
 from .full_outputs import build_full_outputs
@@ -64,6 +64,7 @@ day_ahead = use("engine.day_ahead")
 build_network = use("network_engine.build_network")
 build_piecewise_results = use("network_engine.build_piecewise_results")
 read_run_modes = use("engine.read_run_modes")
+mga_slack = use("engine.mga_slack")
 refuse_mode_combinations = use("engine.refuse_mode_combinations")
 auto_terminal_penalty = use("engine.auto_terminal_penalty")
 fixed_windows = use("engine.fixed_windows")
@@ -453,6 +454,8 @@ def run_pypsa(
     ctx.network, ctx.notes, ctx.rolling = network, notes, rolling
     ctx.snapshot_count, ctx.snapshot_weight = snapshot_count, snapshot_weight
     ctx.emissions_factors = carrier_emission_factors(network)  # one carrier factor map, shared with the modules
+    if mga_enabled:
+        check_mga(network, options.get("mgaConfig") or {})
 
     # A part may take over the run instead of an LP solve: a power flow, the rule-based market simulation, an N-1 study. None of the
     # cost, price and economics extraction below applies to it. See backend/app/hook_registry/module_hooks.py (kind "replace_solve").
@@ -1394,7 +1397,8 @@ def _build_solved_payload(
     near_optimal = (
         build_mga(
             network,
-            slack=float(mga_cfg.get("slack", 0.05) or 0.05),
+            slack=mga_slack(mga_cfg),
+            notes=notes,
             carriers=mga_cfg.get("carriers") or None,
             currency=currency,
             solver_options=(

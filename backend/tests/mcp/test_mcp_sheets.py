@@ -114,7 +114,7 @@ def test_import_series_file_reads_dates_in_the_projects_format(tmp_path: Path) -
     run(server.get_client().save_model(model))
     src = tmp_path / "load.csv"
     src.write_text("time,L1\n03/04/2030,7\n", encoding="utf-8")
-    assert "error" in run(sheets_tools.import_series_file("loads-p_set", str(src)))  # auto, no proof: month first
+    assert "can be day-month-year or month-day-year" in run(sheets_tools.import_series_file("loads-p_set", str(src)))["error"]
     run(set_run_settings({"dateFormat": "dmy"}, confirm=True))
     assert run(sheets_tools.import_series_file("loads-p_set", str(src)))["wouldSend"]["rowsMatched"] == 1
     run(set_run_settings({"dateFormat": "auto"}, confirm=True))

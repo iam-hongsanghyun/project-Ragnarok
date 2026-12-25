@@ -29,6 +29,7 @@ from typing import Any
 
 import pandas as pd
 import pypsa
+from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 from backend.run.engine.stochastic_config import ScenarioOverride, StochasticConfig, StochasticScenario  # the reader of the settings belongs to the engine
@@ -40,7 +41,7 @@ fixed_cost = use("retirement_app.fixed_cost")
 is_shedding = use("utils.is_shedding")
 
 
-def apply_scenarios(network: pypsa.Network, config: StochasticConfig) -> None:
+def apply_scenarios(network: pypsa.Network, config: StochasticConfig, notes: list[str] | None = None) -> None:
     """Expand ``network`` to a stochastic shape and apply per-scenario overrides.
 
     Every variation lives in ``scenario.overrides``: a list of
@@ -61,12 +62,14 @@ def apply_scenarios(network: pypsa.Network, config: StochasticConfig) -> None:
     """
     if not config.enabled:
         return
+    notes = notes if notes is not None else []
     weights = {s.name: s.weight for s in config.scenarios}
     network.set_scenarios(weights)
 
     for scenario in config.scenarios:
         for override in scenario.overrides:
-            _apply_advanced_override(network, scenario, override)
+            _apply_advanced_override(network, scenario, override, notes)
+    _refuse_no_efficiency(network)
 
 
 def _resolve_override_targets(
@@ -100,8 +103,9 @@ def _apply_advanced_override(
     network: pypsa.Network,
     scenario: StochasticScenario,
     override: ScenarioOverride,
+    notes: list[str],
 ) -> None:
-    """Apply a single user-authored override to this scenario.
+    """Apply a single user-authored override to this scenario and say in ``notes`` what it changed.
 
     Writes to both the static frame and (if present) the corresponding
     ``<list>_t.<attribute>`` time-varying frame so per-snapshot precision
@@ -110,13 +114,19 @@ def _apply_advanced_override(
     """
     if override.sheet == "carriers" and override.attribute == "fuel_price":
         return  # not a PyPSA attribute: the fuel-costs module reads these rows (fuel_costs.stochastic_price_changes)
-    targets = _resolve_override_targets(network, scenario, override)
-    if len(targets) == 0:
-        return
+    where = f"Stochastic scenario '{scenario.name}': override of '{override.sheet}.{override.attribute}'"
     try:
         comp = network.components[override.sheet]
     except KeyError:
+        raise HTTPException(status_code=400, detail=f"{where}: there is no component sheet '{override.sheet}'.") from None
+    if override.attribute not in comp.static.columns and override.attribute not in (comp.dynamic or {}):
+        raise HTTPException(status_code=400, detail=f"{where}: '{override.sheet}' has no attribute '{override.attribute}'.")
+    targets = _resolve_override_targets(network, scenario, override)
+    rows = "all rows" if override.scope_type == "all" else f"{override.scope_type} '{override.scope_value}'"
+    if len(targets) == 0:
+        notes.append(f"{where} changed nothing: no row matches {rows}.")
         return
+    notes.append(f"{where}: {'set to' if override.operation == 'set' else 'multiplied by'} {override.value:g} on {len(targets)} row(s), {rows}.")
 
     target_names = [target[1] if isinstance(target, tuple) else target for target in targets]
 
@@ -152,6 +162,18 @@ def _apply_advanced_override(
         df.loc[:, scenario_cols] = df.loc[:, scenario_cols] * override.value
 
 
+def _refuse_no_efficiency(network: pypsa.Network) -> None:
+    """HTTP 400 when a scenario leaves a generator that burns fuel with a CO2 factor without an efficiency above 0: it has no emissions per MWh."""
+    gens = network.generators
+    factors = emission_charges.carrier_emission_factors(network)
+    burns = gens["carrier"].map(lambda c: bool(factors.get(str(c)))).astype(bool)
+    eta = pd.to_numeric(gens["efficiency"], errors="coerce")
+    wrong = [f"{name} in scenario '{scenario}' ({eta[(scenario, name)]:g})" for scenario, name in gens.index[burns & ~(eta > 0)]]
+    if wrong:
+        raise HTTPException(status_code=400, detail=(
+            f"Stochastic scenarios: the efficiency is not above 0 for {', '.join(wrong)}. Emissions are co2_emissions / efficiency, so they cannot be counted."))
+
+
 def per_scenario_summaries(
     network: pypsa.Network,
     config: StochasticConfig,
@@ -165,7 +187,7 @@ def per_scenario_summaries(
     stand-by ... cost) plus the carbon-pricing module's declared terms (carbon and other pollutants) evaluated per scenario;
     ``totalEnergyMwh`` and ``loadShedEnergyMwh`` are ``n.statistics.supply`` of the generators
     (shedding backstops split out by name). Emissions are the carrier ``co2_emissions`` x
-    ``supply / efficiency`` (PyPSA's ``primary_energy`` basis): PyPSA has no emissions statistic.
+    ``supply / efficiency`` of the scenario (PyPSA's ``primary_energy`` basis): PyPSA has no emissions statistic.
 
     Algorithm (per scenario s, generator g):
         $$C_s = \\sum_{c} \\mathrm{opex}_{s,c} + \\sum_{g,t} w_t \\pi_t e_g p^s_{g,t} / \\eta_g$$
@@ -198,9 +220,7 @@ def per_scenario_summaries(
     gens = network.generators
     static = gens.xs(config.scenarios[0].name, level="scenario") if isinstance(gens.index, pd.MultiIndex) else gens
     shed = {str(g) for g in static.index if is_shedding(g, static.at[g, "carrier"])}
-    eta = pd.to_numeric(static["efficiency"], errors="coerce").fillna(1.0)
-    eta = eta.where(eta > 1e-6, 1.0)
-    factor = static["carrier"].map(emissions_factors).fillna(0.0) / eta  # tCO2 per MWh of dispatch
+    of_fuel = static["carrier"].map(lambda c: float(emissions_factors.get(str(c)) or 0.0)).astype(float)  # tCO2 per MWh of fuel, 0 in PyPSA when not stated
 
     rows: list[dict[str, Any]] = []
     for scenario in config.scenarios:
@@ -209,6 +229,8 @@ def per_scenario_summaries(
             sliced = supply.fillna(0.0).sum(axis=1).xs(scenario.name, level="scenario")
             energy = sliced.droplevel("component") if "component" in sliced.index.names else sliced
         is_shed = energy.index.isin(shed)
+        own = gens.xs(scenario.name, level="scenario") if isinstance(gens.index, pd.MultiIndex) else gens
+        factor = of_fuel / pd.to_numeric(own["efficiency"], errors="coerce").where(of_fuel != 0, 1.0)  # tCO2 per MWh of dispatch
         total_energy = float(energy[~is_shed].sum())
         total_emissions = float((energy[~is_shed] * factor.reindex(energy.index[~is_shed]).fillna(0.0)).sum())
         total_cost = float(cost_by_scenario.get(scenario.name, 0.0))

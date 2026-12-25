@@ -25,12 +25,12 @@ interface Props {
 // ── Carrier bar chart ─────────────────────────────────────────────────────────
 
 function CarrierBars({ carriers, sharePct }: { carriers: CarrierEmission[]; sharePct: Map<string, number> }) {
-  const maxEms = Math.max(...carriers.map((c) => c.emissions_tco2), 1);
+  const maxEms = Math.max(...carriers.map((c) => Math.abs(c.emissions_tco2)), 1);
 
   return (
     <div className="ems-carrier-chart">
       {carriers.map((c) => {
-        const pct = (c.emissions_tco2 / maxEms) * 100;
+        const pct = (Math.abs(c.emissions_tco2) / maxEms) * 100;
         const share = sharePct.get(c.carrier) ?? 0;
         const color = carrierColor(c.carrier);
         return (
@@ -44,11 +44,11 @@ function CarrierBars({ carriers, sharePct }: { carriers: CarrierEmission[]; shar
               />
             </div>
             <div className="ems-bar-values">
-              <span className="ems-bar-tco2">{c.emissions_tco2 >= 1000
+              <span className="ems-bar-tco2">{Math.abs(c.emissions_tco2) >= 1000
                 ? `${(c.emissions_tco2 / 1000).toFixed(1)} ktCO₂e`
                 : `${c.emissions_tco2.toFixed(0)} tCO₂e`}</span>
               <span className="ems-bar-share">{share.toFixed(1)}%</span>
-              {c.intensity_kg_mwh > 0 && (
+              {c.intensity_kg_mwh !== 0 && (
                 <span className="ems-bar-intensity">{c.intensity_kg_mwh.toFixed(0)} kg/MWh</span>
               )}
             </div>
@@ -119,11 +119,11 @@ function GeneratorTable({ generators, instanceId }: { generators: GeneratorEmiss
                 {g.carrier}
               </td>
               <td className="ems-td">{g.energy_mwh.toLocaleString()}</td>
-              <td className={`ems-td ems-td--ems${g.emissions_tco2 > 0 ? ' ems-td--nonzero' : ''}`}>
-                {g.emissions_tco2 > 0 ? g.emissions_tco2.toLocaleString() : '—'}
+              <td className={`ems-td ems-td--ems${g.emissions_tco2 !== 0 ? ' ems-td--nonzero' : ''}`}>
+                {g.emissions_tco2 !== 0 ? g.emissions_tco2.toLocaleString() : '—'}
               </td>
               <td className="ems-td">
-                {g.intensity_kg_mwh > 0 ? g.intensity_kg_mwh.toFixed(0) : '—'}
+                {g.intensity_kg_mwh !== 0 ? g.intensity_kg_mwh.toFixed(0) : '—'}
               </td>
             </tr>
           ))}
@@ -144,7 +144,7 @@ export function EmissionsBreakdownCard({ data, totals = null, instanceId = 'defa
   const totalTco2 = totals?.totalTco2 ?? null;
   const avgIntensity = totals?.averageIntensityKgPerMwh ?? null;
   const sharePct = new Map((totals?.byCarrier ?? []).map((c) => [c.carrier, c.sharePct]));
-  const emittingCarriers = data.byCarrier.filter((c) => c.emissions_tco2 > 0);
+  const emittingCarriers = data.byCarrier.filter((c) => c.emissions_tco2 !== 0);
   const zeroCarriers = data.byCarrier.filter((c) => c.emissions_tco2 === 0);
 
   return (
@@ -153,7 +153,7 @@ export function EmissionsBreakdownCard({ data, totals = null, instanceId = 'defa
       <div className="ems-kpi-row">
         <div className="ems-kpi">
           <span className="ems-kpi-value">
-            {totalTco2 === null ? '—' : totalTco2 >= 1000
+            {totalTco2 === null ? '—' : Math.abs(totalTco2) >= 1000
               ? `${(totalTco2 / 1000).toFixed(1)} ktCO₂e`
               : `${totalTco2.toFixed(0)} tCO₂e`}
           </span>

@@ -18,6 +18,8 @@ import pandas as pd
 
 from backend.app.hook_registry.table import use
 
+read_time = use("utils.read_time")
+
 # Candidate index columns for a time-series sheet, in priority order. A series
 # row is ``{<index>: <timestamp>, <assetA>: value, …}``.
 INDEX_KEYS = ("snapshot", "name", "datetime", "period")
@@ -96,19 +98,19 @@ def df_to_records(df: pd.DataFrame) -> list[dict[str, Any]]:
 def generate_snapshots(start: str, end: str, step_hours: float = 1.0) -> list[str]:
     """Snapshot timestamps for ``[start, end]`` at ``step_hours`` (T1 retarget).
 
-    Returns ``"YYYY-MM-DD HH:MM"`` strings (the app's canonical snapshot form).
+    Returns ``"YYYY-MM-DDTHH:MM:SS"`` strings (the app's canonical snapshot form).
     """
     step = max(step_hours, 1e-6)
     # pandas freq wants an integer-ish alias; minutes keep sub-hourly steps exact.
     freq = f"{int(round(step * 60))}min"
-    idx = pd.date_range(start=start, end=end, freq=freq)
-    return [ts.strftime("%Y-%m-%d %H:%M") for ts in idx]
+    idx = pd.date_range(start=read_time(start, "start"), end=read_time(end, "end"), freq=freq)
+    return [ts.strftime("%Y-%m-%dT%H:%M:%S") for ts in idx]
 
 
 def year_of(value: Any) -> int | None:
     """Calendar year of a snapshot value, or None if unparseable."""
     try:
-        return int(pd.Timestamp(str(value)).year)
+        return int(read_time(str(value)).year)
     except Exception:  # noqa: BLE001
         return None
 
@@ -231,10 +233,10 @@ def shift_snapshot_year(s: str, delta: int) -> str:
     Unparseable values pass through unchanged.
     """
     try:
-        ts = pd.Timestamp(s)
+        ts = read_time(s)
     except Exception:  # noqa: BLE001
         return s
     try:
-        return ts.replace(year=ts.year + delta).strftime("%Y-%m-%d %H:%M")
+        return ts.replace(year=ts.year + delta).strftime("%Y-%m-%dT%H:%M:%S")
     except ValueError:  # e.g. 29 Feb → 28 Feb
-        return ts.replace(year=ts.year + delta, day=28).strftime("%Y-%m-%d %H:%M")
+        return ts.replace(year=ts.year + delta, day=28).strftime("%Y-%m-%dT%H:%M:%S")

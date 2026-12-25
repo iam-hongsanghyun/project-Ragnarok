@@ -184,7 +184,7 @@ def test_demand_06(part: Part) -> None:
     session = base.copy(part, "base", "deadline")
     tool(part, session, "set_flex_demand", **JOB)
     tool(part, session, "forecast_demand", **ONE_YEAR, growth_pct=1)
-    assert rows(part, session, "RAGNAROK_FlexDemand")[0]["end"][:16] == "2031-06-01 02:00"
+    assert rows(part, session, "RAGNAROK_FlexDemand")[0]["end"][:16] == "2031-06-01T02:00"
 
 
 def test_demand_07(part: Part, shifted: tuple[str, str]) -> None:

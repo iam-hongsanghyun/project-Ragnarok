@@ -5,6 +5,7 @@ One place for both callers: :func:`backend.run.engine.results.run_pypsa` before 
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
@@ -91,6 +92,24 @@ def mode_conflicts(modes: RunModes) -> list[str]:
          "security-constrained, sampled-block, power-flow, or contingency modes."),
     )
     return [reason for clash, reason in rules if clash]
+
+
+def mga_slack(config: dict[str, Any]) -> float:
+    """The stated cost slack of ``mgaConfig`` (share of the least cost; 0 = as cheap as the optimum).
+
+    Raises:
+        HTTPException: 400 without a slack, with a text, or below 0 (no plan is cheaper than the cheapest one).
+    """
+    raw = config.get("slack")
+    try:
+        slack = float("nan") if raw is None or raw == "" or isinstance(raw, bool) else float(raw)
+    except (TypeError, ValueError):
+        slack = float("nan")
+    if not math.isfinite(slack) or slack < 0:
+        said = "is not set" if raw is None or raw == "" else f"is {raw!r}"
+        raise HTTPException(status_code=400, detail=(
+            f"Near-optimal alternatives (MGA): the cost slack {said}. State a share of the least cost, 0 or more: 0.02 = up to 2 % dearer."))
+    return slack
 
 
 def refuse_mode_combinations(modes: RunModes) -> None:

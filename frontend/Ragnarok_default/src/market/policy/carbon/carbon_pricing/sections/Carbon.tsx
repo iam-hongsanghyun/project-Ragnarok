@@ -134,7 +134,7 @@ export function CarbonSection(props: CarbonSectionProps) {
       return;
     }
     if (emittingGenerators === 0) {
-      setApplyResult({ ok: false, msg: 'No generator uses an emitting carrier (co2_emissions > 0) — the carbon price would not change the solve.' });
+      setApplyResult({ ok: false, msg: 'No generator uses a carrier with co2_emissions other than 0 — the carbon price would not change the solve.' });
       return;
     }
     const what = scheduleActive

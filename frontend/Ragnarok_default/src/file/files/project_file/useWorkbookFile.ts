@@ -97,8 +97,9 @@ export function useWorkbookFile({
       showToast(`Opened ${file.name}`, 'success');
     } catch (error) {
       if ((error as Error)?.name !== 'AbortError') {
-        setStatus('Workbook open failed.');
-        showToast('Workbook open failed.', 'error');
+        const msg = error instanceof Error && error.message ? error.message : 'Workbook open failed.';
+        setStatus(msg);
+        showToast(msg, 'error');
       }
     }
   };

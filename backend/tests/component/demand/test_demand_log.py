@@ -60,8 +60,8 @@ def back(api: TestClient) -> None:
 
 
 def model() -> dict[str, Any]:
-    """The model without the log. A blank sheet and a missing one are the same, and so are 00:00 and 00:00:00."""
-    return {s: [{k: v[:16] if k == "snapshot" else v for k, v in r.items()} for r in rows] for s, rows in (model_store.load_full_model(S) or {}).items() if rows and not s.startswith("RAGNAROK_Log")}
+    """The model without the log. A blank sheet and a missing one are the same, and so are 00:00 and 00:00:00, and a space and a T."""
+    return {s: [{k: v[:16].replace(" ", "T") if k == "snapshot" else v for k, v in r.items()} for r in rows] for s, rows in (model_store.load_full_model(S) or {}).items() if rows and not s.startswith("RAGNAROK_Log")}
 
 
 def town() -> list[float]:

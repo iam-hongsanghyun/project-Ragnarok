@@ -21,12 +21,12 @@ client = TestClient(app)
 # ── pure helpers ────────────────────────────────────────────────────────────────
 def test_generate_snapshots_hourly() -> None:
     snaps = generate_snapshots("2030-01-01", "2030-01-01 02:00", 1.0)
-    assert snaps == ["2030-01-01 00:00", "2030-01-01 01:00", "2030-01-01 02:00"]
+    assert snaps == ["2030-01-01T00:00:00", "2030-01-01T01:00:00", "2030-01-01T02:00:00"]
 
 
 def test_generate_snapshots_step() -> None:
     snaps = generate_snapshots("2030-01-01", "2030-01-01 06:00", 3.0)
-    assert snaps == ["2030-01-01 00:00", "2030-01-01 03:00", "2030-01-01 06:00"]
+    assert snaps == ["2030-01-01T00:00:00", "2030-01-01T03:00:00", "2030-01-01T06:00:00"]
 
 
 def test_retarget_rows_tile_pad_truncate() -> None:
@@ -72,7 +72,7 @@ def test_retarget_endpoint_reindexes_series_and_snapshots(_session_dir: Path) ->
 
     snaps = client.get("/api/session/sheet/snapshots", params={"limit": 100}).json()["rows"]
     assert [s["snapshot"] for s in snaps] == [
-        "2025-01-01 00:00", "2025-01-01 01:00", "2025-01-01 02:00", "2025-01-01 03:00",
+        "2025-01-01T00:00:00", "2025-01-01T01:00:00", "2025-01-01T02:00:00", "2025-01-01T03:00:00",
     ]
     pset = client.get("/api/session/sheet/loads-p_set", params={"limit": 100}).json()["rows"]
     assert [r["snapshot"] for r in pset] == [s["snapshot"] for s in snaps]
@@ -88,8 +88,8 @@ def test_retarget_bad_window_is_400(_session_dir: Path) -> None:
 
 # ── T1(b) multi-year forecast ─────────────────────────────────────────────────
 def test_shift_snapshot_year_and_growth_factor() -> None:
-    assert shift_snapshot_year("2022-06-01 00:00", 8) == "2030-06-01 00:00"
-    assert shift_snapshot_year("2020-02-29 00:00", 1) == "2021-02-28 00:00"  # leap fallback
+    assert shift_snapshot_year("2022-06-01 00:00", 8) == "2030-06-01T00:00:00"
+    assert shift_snapshot_year("2020-02-29 00:00", 1) == "2021-02-28T00:00:00"  # leap fallback
     assert growth_factor(2.0, 8, "cagr") == pytest.approx(1.02 ** 8)
     assert growth_factor(2.0, 8, "linear") == pytest.approx(1.0 + 0.02 * 8)
 

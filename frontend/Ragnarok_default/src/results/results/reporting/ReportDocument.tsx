@@ -7,11 +7,10 @@
 import React from 'react';
 import type { ReportDocumentPayload } from 'results/results/reporting/logic/types';
 import { ReportBlockView } from './ReportBlocks';
+import { formatInstant } from 'app/utils/helpers';
 
 function formatStamp(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString();
+  return formatInstant(iso) || '—';
 }
 
 export function ReportDocument({

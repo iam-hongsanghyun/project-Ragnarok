@@ -22,7 +22,7 @@ def _apply_overrides(ctx: mh.RunContext) -> None:
     stochastic = ctx.stochastic
     if stochastic is None or not stochastic.enabled:
         return
-    apply_scenarios(ctx.network, stochastic)
+    apply_scenarios(ctx.network, stochastic, ctx.notes)
     ctx.notes.append(
         "Enabled stochastic mode with "
         + ", ".join(

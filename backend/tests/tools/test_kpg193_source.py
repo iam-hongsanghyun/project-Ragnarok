@@ -153,7 +153,7 @@ def test_a_load_that_feeds_in_does_not_stop_the_run() -> None:
     model["generators"][0]["q_set"] = -12.5
     report = validate_model(RunPayload(model=model, scenario={}, options={}))
     assert report["errors"] == []
-    assert any("negative 'p_set'" in w for w in report["warnings"])
+    assert any("negative 'p_set'" in w for w in report["notes"])
 
 
 # ── The yearly editions ──────────────────────────────────────────────────────

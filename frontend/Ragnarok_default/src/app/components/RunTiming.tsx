@@ -7,6 +7,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { formatClock, formatDuration, formatTimeRange, secondsBetween } from 'app/utils/formatDuration';
+import { formatInstant } from 'app/utils/helpers';
 
 interface RunTimingProps {
   startedAt?: string | null;
@@ -35,8 +36,8 @@ export function RunTiming({ startedAt, finishedAt, durationSeconds, live = false
   const duration = formatDuration(seconds);
 
   const title = [
-    `Started ${new Date(startedAt as string).toLocaleString()}`,
-    finishedAt ? `Finished ${new Date(finishedAt).toLocaleString()}` : null,
+    `Started ${formatInstant(startedAt)}`,
+    finishedAt ? `Finished ${formatInstant(finishedAt)}` : null,
     duration ? `${finishedAt ? 'Took' : 'Running for'} ${duration}` : null,
   ].filter(Boolean).join('\n');
 

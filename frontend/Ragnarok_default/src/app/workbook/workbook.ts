@@ -9,6 +9,7 @@ import {
 import type { AppSettings, DateFormat } from 'app/project_settings/logic/types';
 import { CustomConstraint, GridRow, Primitive, ProjectImportProvenance, ProjectRunState, RunResults, WorkbookModel } from '../types';
 import { inferDateOrder, normalizeDateWithOrder } from 'app/utils/helpers';
+import { APP_STATE_SHEET } from 'app/project_settings/logic/appState';
 import { parseCsvText } from './csvText';
 import { CARBON_LIBRARY_SHEET, isPiecewiseSheet, PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET, ROLLING_CONFIG_SHEET, SCENARIO_SHEET } from './sheetNames';
 
@@ -183,8 +184,12 @@ function isTemporalRowOrdered(row: GridRow): boolean {
  * changed the original array reference is returned. Only rows that actually
  * need fixing are rebuilt — which is what stops the main-thread freeze on
  * large-model load.
+ *
+ * Labels that cannot be read without a guess throw (`inferDateOrder`). With
+ * `keepUnread` they stay as they are written: for a model that is already in
+ * the session, and for an export, where the user's rows must not be lost.
  */
-export function canonicalizeTemporalRows(rows: GridRow[], fmt: DateFormat): GridRow[] {
+export function canonicalizeTemporalRows(rows: GridRow[], fmt: DateFormat, sheet = '', keepUnread = false): GridRow[] {
   if (!hasSnapshotColumn(rows)) return rows;
   let changed = false;
   // Day/month order is decided ONCE per column (not per cell), so a column of
@@ -194,12 +199,21 @@ export function canonicalizeTemporalRows(rows: GridRow[], fmt: DateFormat): Grid
     const v: unknown = row[SNAPSHOT_COL];
     if (typeof v === 'string' && !CANONICAL_SNAPSHOT_RE.test(v)) pending.push(v);
   }
-  const order = pending.length > 0 ? inferDateOrder(pending, fmt) : fmt;
+  let order = fmt;
+  let unread = false;
+  if (pending.length > 0) {
+    try {
+      order = inferDateOrder(pending, fmt, sheet ? `${sheet}.${SNAPSHOT_COL}` : SNAPSHOT_COL);
+    } catch (error) {
+      if (!keepUnread) throw error;
+      unread = true;
+    }
+  }
   const out = rows.map((row) => {
     const v: unknown = row[SNAPSHOT_COL];
     let canonical: Primitive;
     if (typeof v === 'string') {
-      canonical = CANONICAL_SNAPSHOT_RE.test(v) ? v : normalizeSnapshotIso(v, order);
+      canonical = CANONICAL_SNAPSHOT_RE.test(v) || (unread && !/^\d{4}-/.test(v)) ? v : normalizeSnapshotIso(v, order);
     } else if (v instanceof Date) {
       canonical = isoFromDate(v);
     } else {
@@ -278,7 +292,7 @@ function readWorkbookRaw(arrayBuffer: ArrayBuffer): XLSX.WorkBook {
 
 /** Back-compat alias: every temporal sheet (input, output, or `snapshots`) is
  *  canonicalised by the same `snapshot`-gated transform. */
-export const prepareTemporalRowsForExport = canonicalizeTemporalRows;
+export const prepareTemporalRowsForExport = (rows: GridRow[], fmt: DateFormat): GridRow[] => canonicalizeTemporalRows(rows, fmt, '', true);
 
 /** Stable temporal column header for SheetJS export (`period?`, `snapshot`, then data cols). */
 export function temporalHeader(rows: GridRow[]): string[] {
@@ -299,7 +313,7 @@ function temporalSheetRowsForExport(_sheet: string, rows: GridRow[], fmt: DateFo
   // `snapshot` leading columns. No heuristic label-column fallback — by the
   // time data reaches export, every temporal sheet has been canonicalised at
   // the entry boundary (model load / project import / plugin / backend).
-  return canonicalizeTemporalRows(rows, fmt);
+  return prepareTemporalRowsForExport(rows, fmt);
 }
 
 function temporalSheetToWorksheet(rows: GridRow[]): XLSX.WorkSheet {
@@ -323,11 +337,12 @@ function temporalSheetToWorksheet(rows: GridRow[]): XLSX.WorkSheet {
 export function canonicalizeTemporalSheets(
   sheets: Record<string, GridRow[] | undefined>,
   fmt: DateFormat,
+  keepUnread = false,
 ): void {
   for (const sheet of Object.keys(sheets)) {
     const rows = sheets[sheet];
     if (!hasSnapshotColumn(rows)) continue;
-    sheets[sheet] = canonicalizeTemporalRows(rows as GridRow[], fmt);
+    sheets[sheet] = canonicalizeTemporalRows(rows as GridRow[], fmt, sheet, keepUnread);
   }
 }
 
@@ -336,7 +351,23 @@ export function canonicalizeOutputSeries(
   series: Record<string, GridRow[]>,
   fmt: DateFormat,
 ): void {
-  canonicalizeTemporalSheets(series, fmt);
+  canonicalizeTemporalSheets(series, fmt, true);
+}
+
+/** The date format of the settings a file brings with it, or null: its dates are read with its own format, as on the server. */
+function dateFormatOfFile(model: WorkbookModel): DateFormat | null {
+  const rows = (model as unknown as Record<string, GridRow[] | undefined>)[APP_STATE_SHEET];
+  if (!Array.isArray(rows)) return null;
+  const text = rows
+    .filter((r) => r.key === 'project_ragnarok_settings')
+    .sort((a, b) => Number(a.part ?? 0) - Number(b.part ?? 0))
+    .map((r) => String(r.value ?? ''))
+    .join('');
+  try {
+    return (JSON.parse(text || '{}') as { dateFormat?: DateFormat }).dateFormat ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -347,8 +378,8 @@ export function canonicalizeOutputSeries(
  * no input/output gate: any in-memory sheet-map (raw model, plugin preview,
  * backend output series) flows through the same transform.
  */
-export function normalizeInputDatesToIso(model: WorkbookModel, fmt: DateFormat): void {
-  canonicalizeTemporalSheets(model as unknown as Record<string, GridRow[] | undefined>, fmt);
+export function normalizeInputDatesToIso(model: WorkbookModel, fmt: DateFormat, keepUnread = false): void {
+  canonicalizeTemporalSheets(model as unknown as Record<string, GridRow[] | undefined>, dateFormatOfFile(model) ?? fmt, keepUnread);
 }
 
 /**

@@ -286,14 +286,15 @@ def _emissions_expr(ctx: ModelContext, term: Term):
     n = ctx.network
     gens = _selected_gens(ctx, term)
     # tCO₂ per MWh_electrical = carrier co2_emissions / η (thermal basis, M3), so
-    # a low-efficiency unit burns — and emits — more per MWh delivered.
+    # a low-efficiency unit burns — and emits — more per MWh delivered. A factor below 0
+    # (a unit that takes CO₂ out of the air) lowers the total: the sum is net.
     eff_ef = per_generator_emission_factor(n, ctx.emissions_factors)
     emitters = [(g, float(eff_ef.get(g, 0.0))) for g in gens]
-    emitters = [(g, co2) for g, co2 in emitters if co2 > 0]
+    emitters = [(g, co2) for g, co2 in emitters if co2 != 0]
     if not emitters:
         sel = _selector_desc(term)
         suffix = "" if sel == "all supply" else f" for {sel}"
-        raise ConstraintSkipped(f"no CO₂-emitting generators{suffix}")
+        raise ConstraintSkipped(f"no generators with a CO₂ factor{suffix}")
     return sum(co2 * ctx.energy([g]) for g, co2 in emitters)
 
 

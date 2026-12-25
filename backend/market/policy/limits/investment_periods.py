@@ -178,7 +178,7 @@ def check_custom(scenario: dict[str, Any], found: list[int]) -> None:
 
 
 def _factors(n: Any, c: Custom, emissions_factors: dict[str, float]) -> pd.Series:
-    """What one MWh of each generator counts in the total (1, or tCO2/MWh, times the factor of its term)."""
+    """What one MWh of each generator counts in the total (1, or tCO2/MWh with its sign, times the factor of its term)."""
     gens = n.generators
     shed = shedding_names(gens)
     if c.key == "constraints":
@@ -187,9 +187,9 @@ def _factors(n: Any, c: Custom, emissions_factors: dict[str, float]) -> pd.Serie
     out = pd.Series(0.0, index=gens.index)
     for t in c.terms:
         names = shed if t.kind == "load_shed" else _selected_gens(context, t)
-        per_mwh = per_generator_emission_factor(n, emissions_factors).clip(lower=0.0) if t.kind == "emissions" else pd.Series(1.0, index=gens.index)
+        per_mwh = per_generator_emission_factor(n, emissions_factors) if t.kind == "emissions" else pd.Series(1.0, index=gens.index)
         out[names] += t.coef * per_mwh[names]
-    return out[out > 0]
+    return out[out != 0]
 
 
 # ── the division ─────────────────────────────────────────────────────────────

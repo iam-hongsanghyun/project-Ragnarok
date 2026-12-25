@@ -21,6 +21,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from backend.app.hook_registry.table import use
+
+read_time = use("utils.read_time")
+
 OFFERS, BLOCKS, LIMITS = "RAGNAROK_AuctionOffers", "RAGNAROK_AuctionBlocks", "RAGNAROK_AuctionLimits"
 RESERVES = "RAGNAROK_AuctionReserves"
 #: The columns that name a row, per sheet (one change of a row finds it by these).
@@ -125,7 +129,7 @@ def _time(row: dict[str, Any], column: str, where: str, *, required: bool = Fals
             raise ValueError(f"{where}: {column} is missing (the first and the last snapshot of the block)")
         return None
     try:
-        return pd.Timestamp(value).tz_localize(None)
+        return read_time(value, f"{where}: {column}").tz_localize(None)
     except (TypeError, ValueError):
         raise ValueError(f"{where}: {column} must be a date and time, not {value!r}") from None
 

@@ -855,8 +855,8 @@ export interface ContingencyConfig {
  *  every extendable-generator carrier (backend-capped). */
 export interface MgaConfig {
   enabled: boolean;
-  /** Cost slack: alternatives stay within `1 + slack` of the optimal cost. */
-  slack: number;
+  /** Cost slack: alternatives stay within `1 + slack` of the optimal cost. `null` = not set; a run then asks for it. */
+  slack: number | null;
   carriers: string[];
 }
 

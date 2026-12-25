@@ -270,73 +270,108 @@ export function formatTimestamp(raw?: string) {
   return `${isoDate(date)}T${isoTime(date)}`;
 }
 
-const DATE_RE = /^(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/;
+/** A moment as `YYYY-MM-DDTHH:MM:SS` in local time; text that is no moment is shown as it is. */
+export function formatInstant(at: string | Date | null | undefined): string {
+  if (at === null || at === undefined || at === '') return '';
+  const d = at instanceof Date ? at : new Date(at);
+  return Number.isNaN(d.getTime()) ? String(at) : `${isoDate(d)}T${isoTime(d)}:${pad2(d.getSeconds())}`;
+}
+
+/** A date with a year of two or four digits, and whatever follows it. */
+const DATE_RE = /^(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})(?:[ T]+(\S.*))?$/;
+const TIME_RE = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2})(\.\d+)?)?\s*([AaPp][Mm])?\s*(Z|[+-]\d{2}:?\d{2})?$/;
+const ISO_EXAMPLE = '2030-04-03T00:00:00';
+const STATE_FORMAT = 'or state the format in Settings, Project defaults, Date format';
+const FORMAT_NAMES: Record<DateFormat, string> = { auto: 'auto', dmy: 'day-month-year', mdy: 'month-day-year', ymd: 'year-month-day' };
 
 function daysInMonth(y: number, mo: number): number {
   if (mo === 2) return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28;
   return [4, 6, 9, 11].includes(mo) ? 30 : 31;
 }
 
+/** The parts of a date that does not begin with a four-digit year, else null (`2030-...` can be read one way only). */
+function unorderedDate(raw: unknown): RegExpExecArray | null {
+  const m = typeof raw === 'string' ? DATE_RE.exec(raw.trim()) : null;
+  return m && m[1].length <= 2 && m[3].length !== 3 ? m : null;
+}
+
+function civil(m: RegExpExecArray, order: DateFormat): { y: number; mo: number; d: number } | null {
+  const [a, b, c] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const [y, mo, d] = order === 'ymd' ? [a, b, c] : order === 'dmy' ? [c, b, a] : [c, a, b];
+  const real = mo >= 1 && mo <= 12 && d >= 1 && d <= daysInMonth(y < 100 ? y + 2000 : y, mo);
+  return real ? { y, mo, d } : null;
+}
+
 /**
- * Decide the day/month order of a COLUMN of date strings once. An explicit
- * `fmt` wins. In `auto` the whole column votes: a first component > 12 can only
- * be a day (dmy), a second component > 12 can only be a day (mdy). A column with
- * no such evidence stays on the historical `mdy` default; contradictory evidence
- * also falls back to `mdy`, and the per-cell validity check then leaves the
- * impossible cells unchanged rather than silently swapping them. Strings whose
- * first component is a 4-digit year are always ymd and do not vote.
+ * The day/month order of a COLUMN of date strings. A stated `fmt` wins. In
+ * `auto` the values decide only where they leave ONE reading (13/04/2030 has no
+ * 13th month). Nothing is guessed: a column that can be read two ways, one that
+ * contradicts itself or the stated format, and a year of two digits throw an
+ * error that names the column and a value. Same rule as the server
+ * (`backend/app/utils/date_text.py`).
  */
-export function inferDateOrder(values: readonly string[], fmt: DateFormat = 'auto'): DateFormat {
-  if (fmt !== 'auto') return fmt;
-  let firstIsDay = false;
-  let secondIsDay = false;
+export function inferDateOrder(values: readonly unknown[], fmt: DateFormat = 'auto', column = 'snapshot'): DateFormat {
+  const proof: Partial<Record<DateFormat, string>> = {};
+  let unclear: string | null = null;
   for (const raw of values) {
-    if (typeof raw !== 'string') continue;
-    const m = DATE_RE.exec(raw.trim());
-    if (!m || m[1].length === 4) continue;
-    if (parseInt(m[1], 10) > 12) firstIsDay = true;
-    if (parseInt(m[2], 10) > 12) secondIsDay = true;
+    const m = unorderedDate(raw);
+    if (!m) continue;
+    const fits = (['dmy', 'mdy'] as const).filter((o) => civil(m, o));
+    if (m[3].length <= 2) {
+      if (fits.length > 0 || civil(m, 'ymd')) {
+        throw new Error(`${column}: '${m[0]}' has a year of two digits. Write the date as ISO 8601 with a four-digit year, such as ${ISO_EXAMPLE}.`);
+      }
+      continue;
+    }
+    if (fits.length === 0 || (fits as DateFormat[]).includes(fmt)) continue;
+    if (fmt !== 'auto') {
+      throw new Error(`${column}: '${m[0]}' is no date in the stated format ${FORMAT_NAMES[fmt]}. Write ISO 8601 (${ISO_EXAMPLE}) ${STATE_FORMAT}.`);
+    }
+    if (fits.length === 1) proof[fits[0]] = m[0];
+    else if (Number(m[1]) !== Number(m[2])) unclear = m[0];
   }
-  if (firstIsDay && !secondIsDay) return 'dmy';
-  return 'mdy';
+  if (proof.dmy && proof.mdy) {
+    throw new Error(`${column}: '${proof.dmy}' can only be day-month-year and '${proof.mdy}' only month-day-year. Write ISO 8601 (${ISO_EXAMPLE}).`);
+  }
+  if (unclear && !proof.dmy && !proof.mdy) {
+    throw new Error(`${column}: '${unclear}' can be day-month-year or month-day-year. Write ISO 8601 (${ISO_EXAMPLE}) ${STATE_FORMAT}.`);
+  }
+  if (fmt !== 'auto') return fmt;
+  return proof.mdy ? 'mdy' : 'dmy'; // without proof every value reads the same in both
 }
 
 /**
  * Convert a date string using an already-decided component order (`ymd`, `dmy`
  * or `mdy`). Calendar-invalid dates (month 13, 31 Feb, hour 25, ...) are
- * returned unchanged so a wrong guess never fabricates a different valid date.
+ * returned unchanged. A 4-digit leading component is always the year.
  */
-export function normalizeDateWithOrder(raw: string, fmt: DateFormat): string {
+export function normalizeDateWithOrder(raw: string, order: DateFormat): string {
   const m = DATE_RE.exec(raw.trim());
   if (!m) return raw;
-  const parts = [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)];
-  // A 4-digit leading component is unambiguously the year (no real date has a
-  // 4-digit day or month), so it always wins over the user's input-format
-  // setting (plugin output is always ISO/YMD).
-  const order: DateFormat = m[1].length === 4 ? 'ymd' : fmt === 'auto' ? 'mdy' : fmt;
-  let y: number, mo: number, d: number;
-  if (order === 'ymd') [y, mo, d] = parts;
-  else if (order === 'dmy') [d, mo, y] = parts;
-  else [mo, d, y] = parts; // mdy
-  if (y < 100) y += 2000;
-  if (mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo)) return raw;
-  let iso = `${y}-${pad2(mo)}-${pad2(d)}`;
-  if (m[4] !== undefined) {
-    const hh = parseInt(m[4], 10);
-    const mi = parseInt(m[5], 10);
-    const ss = m[6] ? parseInt(m[6], 10) : 0;
-    if (hh > 23 || mi > 59 || ss > 59) return raw;
-    iso += `T${pad2(hh)}:${pad2(mi)}:${pad2(ss)}`;
+  const yearFirst = m[1].length === 4;
+  if (!yearFirst && !unorderedDate(raw)) return raw;
+  const parts = civil(m, yearFirst ? 'ymd' : order);
+  if (!parts || parts.y < 1000) return raw;
+  const iso = `${parts.y}-${pad2(parts.mo)}-${pad2(parts.d)}`;
+  if (m[4] === undefined) return iso;
+  const t = TIME_RE.exec(m[4]);
+  if (!t) return raw;
+  let hh = Number(t[1]);
+  if (t[5]) {
+    if (hh < 1 || hh > 12) return raw;
+    hh = (hh % 12) + (t[5].toLowerCase() === 'pm' ? 12 : 0);
   }
-  return iso;
+  const mi = Number(t[2]);
+  const ss = Number(t[3] ?? 0);
+  if (hh > 23 || mi > 59 || ss > 59) return raw;
+  return `${iso}T${pad2(hh)}:${pad2(mi)}:${pad2(ss)}${t[4] ?? ''}${t[6] ?? ''}`;
 }
 
 /**
  * Convert one date string written in the user's declared INPUT format (`fmt`)
- * into the canonical ISO target (YYYY-MM-DD, plus THH:MM:SS when a time part
- * is present). Strings that don't match a numeric date (or are not a real
- * calendar date) are returned unchanged. For a whole column prefer
- * `inferDateOrder` + `normalizeDateWithOrder` so every cell uses one order.
+ * into ISO (YYYY-MM-DD, plus THH:MM:SS when a time part is present). Strings
+ * that are no calendar date are returned unchanged; one that can be read two
+ * ways throws. For a whole column use `inferDateOrder` + `normalizeDateWithOrder`.
  */
 export function normalizeDateToIso(raw: string, fmt: DateFormat = 'auto'): string {
   return normalizeDateWithOrder(raw, inferDateOrder([raw], fmt));

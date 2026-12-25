@@ -38,7 +38,7 @@ _README = [
 def example_model() -> dict[str, list[dict[str, Any]]]:
     """The runnable example (``{sheet: rows}``)."""
     stamps = pd.date_range("2030-01-01", "2030-02-28 18:00", freq="6h")
-    labels = [s.strftime("%Y-%m-%d %H:%M") for s in stamps]
+    labels = [s.strftime("%Y-%m-%dT%H:%M:%S") for s in stamps]
     solar = [round(max(0.0, 1.0 - abs(s.hour + 3 - 12) / 7.0), 3) for s in stamps]  # 6-hour block mean shape
     demand_n = [(300 + 60 * (1 if 6 <= s.hour < 18 else 0)) for s in stamps]
     demand_s = [(200 + 40 * (1 if 6 <= s.hour < 18 else 0)) for s in stamps]

@@ -91,8 +91,8 @@ def read_rows(model: dict[str, Any]) -> list[BudgetRow]:
                             + ", ".join(f"{c}.{a}" for c, (_, attrs) in TARGETS.items() for a in attrs) + ")")
         elif not name:
             problems.append(f"row {i + 1}: no name")
-        elif annual is None or annual < 0:
-            problems.append(f"row {i + 1}: annual must be a number >= 0")
+        elif annual is None:
+            problems.append(f"row {i + 1}: annual must be a number")
         else:
             out.append(BudgetRow(comp, name, attr, float(annual)))
     if problems:

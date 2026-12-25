@@ -25,7 +25,7 @@ interface Props {
 function IssueItem({ issue, onNavigate }: { issue: ModelIssue; onNavigate: (sheet: string, rowIndex: number) => void }) {
   return (
     <li className={`vi-item vi-item--${issue.severity}`}>
-      <span className="vi-icon">{issue.severity === 'error' ? 'error' : 'warn'}</span>
+      <span className="vi-icon">{issue.severity === 'error' ? 'error' : issue.severity === 'warning' ? 'warn' : 'info'}</span>
       <span className="vi-body">
         <button
           className="vi-loc"
@@ -47,6 +47,7 @@ export function ValidationPane({ validateResult, issues, onValidate, onRun, onNa
 
   const errors = issues.filter((i) => i.severity === 'error');
   const warnings = issues.filter((i) => i.severity === 'warning');
+  const infos = issues.length - errors.length - warnings.length;
   const totalIssues = issues.length;
 
   const visibleIssues = showAll ? issues : issues.slice(0, 20);
@@ -63,7 +64,7 @@ export function ValidationPane({ validateResult, issues, onValidate, onRun, onNa
             <p className="eyebrow">Input checks</p>
             <h2 className={inputOk ? 'text-ok' : 'text-error'}>
               {inputOk
-                ? warnings.length > 0 ? `${warnings.length} warning${warnings.length > 1 ? 's' : ''}` : 'All clear'
+                ? warnings.length > 0 ? `${warnings.length} warning${warnings.length > 1 ? 's' : ''}` : infos > 0 ? `${infos} note${infos > 1 ? 's' : ''}` : 'All clear'
                 : `${errors.length} error${errors.length > 1 ? 's' : ''}${warnings.length > 0 ? `, ${warnings.length} warning${warnings.length > 1 ? 's' : ''}` : ''}`}
             </h2>
           </div>

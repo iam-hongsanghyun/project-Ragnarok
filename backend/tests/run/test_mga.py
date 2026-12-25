@@ -117,3 +117,43 @@ def test_mga_works_when_capacity_is_already_installed() -> None:
     for alt in mga["alternatives"]:
         assert alt["status"] == "ok"
         assert alt["costRatio"] <= 1.0 + mga["slack"] + 1e-6
+
+
+# ── What was asked is what is explored ──────────────────────────────────────
+
+
+def _asked(**config: Any) -> dict[str, Any]:
+    return run_pypsa(_model(), SCENARIO, {"mgaConfig": {"enabled": True, **config}})
+
+
+def test_a_slack_of_zero_is_zero() -> None:
+    """No alternative may cost more than the optimum; 5 % was used in its place before."""
+    mga = _asked(slack=0, carriers=["wind"])["nearOptimal"]
+    assert mga["slack"] == 0.0 and mga["alternatives"]
+    for alt in mga["alternatives"]:
+        assert alt["cost"] == pytest.approx(mga["optimum"]["cost"], rel=1e-6)
+
+
+@pytest.mark.parametrize("config", [{}, {"slack": None}, {"slack": "wide"}, {"slack": -0.1}])
+def test_a_run_without_a_usable_slack_says_so(config: dict[str, Any]) -> None:
+    with pytest.raises(HTTPException, match="the cost slack is") as refused:
+        _asked(**config)
+    assert refused.value.status_code == 400
+
+
+def test_a_requested_carrier_that_cannot_expand_is_named() -> None:
+    model = _model()
+    model["generators"][2].update(p_nom_extendable=False, p_nom=10.0)
+    options = {"mgaConfig": {"enabled": True, "slack": 0.1, "carriers": ["solar", "wind", "tidal"]}}
+    res = run_pypsa(model, SCENARIO, options)
+    assert res["nearOptimal"]["carriers"] == ["wind"]
+    note = next(t for t in res["narrative"] if "left out" in t)
+    assert "'solar' (none of its generators is extendable" in note and "'tidal' (no generator has this carrier)" in note
+    options["mgaConfig"]["carriers"] = ["solar", "tidal"]
+    with pytest.raises(HTTPException, match="none of the requested carriers can expand.*'solar'.*'tidal'.*Carriers that can: gas, wind"):
+        run_pypsa(model, SCENARIO, options)
+
+
+def test_a_direction_along_an_unknown_dimension_is_refused() -> None:
+    with pytest.raises(HTTPException, match="names tidal, which is no dimension"):
+        _asked(slack=0.1, directions=[{"weights": {"tidal": 1.0}}])

@@ -15,7 +15,7 @@ export function useModelFacts({ workingModel, runControls }: { workingModel: Wor
   const bounds = useMemo(() => getBounds(model), [model.buses]);  // eslint-disable-line react-hooks/exhaustive-deps
   const busIndex = useMemo(() => getBusIndex(model), [model.buses]);  // eslint-disable-line react-hooks/exhaustive-deps
   // Carbon-readiness of the current model: how many generators use an emitting
-  // carrier (co2_emissions > 0). Drives the "Apply to model" pre-check — a
+  // carrier (co2_emissions other than 0). Drives the "Apply to model" pre-check — a
   // carbon price has no effect without emitting generators.
   const carbonCheck = useMemo(() => {
     const carriers = model.carriers ?? [];
@@ -30,7 +30,7 @@ export function useModelFacts({ workingModel, runControls }: { workingModel: Wor
     let emittingGenerators = 0;
     for (const g of generators) {
       const carrier = stringValue(g.carrier).trim();
-      if (carrier && (co2.get(carrier) ?? 0) > 0) emittingGenerators += 1;
+      if (carrier && (co2.get(carrier) ?? 0) !== 0) emittingGenerators += 1;
     }
     return { emittingGenerators, hasCo2Column, totalGenerators: generators.length };
   }, [model.carriers, model.generators]);

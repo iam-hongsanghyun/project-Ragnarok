@@ -24,6 +24,7 @@ import {
   getReport,
 } from 'results/analysis/climate_risk/logic/configViews';
 import { PhysicalRiskSectionProps } from 'results/analysis/climate_risk/logic/types';
+import { formatInstant } from 'app/utils/helpers';
 
 const KIND_LABEL: Record<string, string> = {
   costBenefit: 'cost-benefit',
@@ -350,7 +351,7 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
               ))}
               <tr>
                 <th>Generated</th>
-                <td>{new Date(report.generatedAt).toLocaleString()}</td>
+                <td>{formatInstant(report.generatedAt)}</td>
               </tr>
             </tbody>
           </table>

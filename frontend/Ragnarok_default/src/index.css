@@ -4889,6 +4889,7 @@ th:hover .col-delete-btn {
 }
 .vi-item--error  { border-left-color: var(--danger); background: var(--danger-soft); }
 .vi-item--warning { border-left-color: var(--warn); background: #fffbeb; }
+.vi-item--info { border-left-color: var(--info); }
 .vi-icon {
   font-size: var(--fs-xs);
   font-weight: 700;
@@ -4897,6 +4898,7 @@ th:hover .col-delete-btn {
 }
 .vi-item--error  .vi-icon { color: var(--danger); }
 .vi-item--warning .vi-icon { color: var(--warn); }
+.vi-item--info .vi-icon { color: var(--info); }
 .vi-body {
   display: flex;
   flex-direction: column;
@@ -9323,6 +9325,7 @@ code, kbd, samp, tt,
   flex-shrink: 0;
 }
 .build-issue--warning .build-issue-badge { background: var(--warn); }
+.build-issue--info .build-issue-badge { background: var(--info); }
 .build-issue--more { color: var(--text-muted, var(--muted)); font-style: italic; }
 .build-detail-section { margin-top: 10px; }
 .build-detail-section h4 {

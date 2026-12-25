@@ -272,3 +272,42 @@ def test_per_scenario_cost_is_statistics_opex_plus_the_carbon_term() -> None:
     np.testing.assert_allclose(rows["low"]["totalOperatingCost"], 160.0 * 24.0, rtol=1e-9)
     np.testing.assert_allclose(rows["high"]["totalOperatingCost"], 300.0 * 24.0, rtol=1e-9)
     np.testing.assert_allclose(rows["low"]["totalEmissionsTco2"], 64.0, rtol=1e-9)
+
+
+# ── An override is applied as stated, or the run says why not ────────────────
+
+
+def _two(*overrides: dict[str, Any]) -> dict[str, Any]:
+    return run_pypsa(_model(), {"discountRate": 0.0, "carbonPrice": 0.0}, {"stochasticConfig": {"enabled": True, "scenarios": [
+        {"name": "base", "weight": 0.6}, {"name": "other", "weight": 0.4, "overrides": list(overrides)}]}})
+
+
+def _efficiency(value: Any, **more: Any) -> dict[str, Any]:
+    return {"sheet": "generators", "attribute": "efficiency", "scopeType": "name", "scopeValue": "g", "operation": "set", "value": value, **more}
+
+
+def test_the_emissions_of_a_scenario_use_its_own_efficiency() -> None:
+    """200 MWh x 0.4 t/MWh of fuel: 80 t at efficiency 1, 160 t in the scenario at efficiency 0.5."""
+    result = _two(_efficiency(0.5))
+    tonnes = {s["name"]: s["totalEmissionsTco2"] for s in result["stochastic"]["scenarios"]}
+    assert tonnes == {"base": pytest.approx(80.0, rel=1e-9), "other": pytest.approx(160.0, rel=1e-9)}
+    assert any("override of 'generators.efficiency': set to 0.5 on 1 row(s), name 'g'" in t for t in result["narrative"])
+
+
+@pytest.mark.parametrize(("override", "reason"), [
+    (_efficiency(0), "the efficiency is not above 0 for g in scenario 'other' \\(0\\)"),
+    (_efficiency(None), "it needs a number as value"),
+    (_efficiency(0.5, operation="add"), "operation is multiply or set, not 'add'"),
+    (_efficiency(0.5, scopeType="bus"), "scopeType is all, name or carrier, not 'bus'"),
+    (_efficiency(0.5, attribute="efficency"), "'generators' has no attribute 'efficency'"),
+    (_efficiency(0.5, sheet="generator_sets"), "no component sheet 'generator_sets'"),
+])
+def test_an_override_that_cannot_be_applied_stops_the_run(override: dict[str, Any], reason: str) -> None:
+    with pytest.raises(HTTPException, match=reason) as refused:
+        _two(override)
+    assert refused.value.status_code == 400
+
+
+def test_an_override_that_matches_no_row_is_told() -> None:
+    result = _two(_efficiency(0.5, scopeValue="gone"))
+    assert any("changed nothing: no row matches name 'gone'" in t for t in result["narrative"])

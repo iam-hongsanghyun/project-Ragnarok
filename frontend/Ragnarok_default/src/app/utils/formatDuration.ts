@@ -2,6 +2,7 @@
  * Formatting for run timing in History and Queue: wall-clock start/end times
  * and the time a solve took.
  */
+import { formatInstant } from 'app/utils/helpers';
 
 /** Seconds → a compact duration: `42s`, `7m 12s`, `1h 05m`, `2d 3h`. */
 export function formatDuration(seconds: number | null | undefined): string | null {
@@ -26,7 +27,7 @@ export function secondsBetween(startIso: string | null | undefined, endIso?: str
 
 /**
  * An ISO timestamp as a local wall-clock time: `14:02:07` when it falls on the
- * same day as `now`, otherwise `Nov 28, 14:02` (the date matters once it's older).
+ * same day as `now`, otherwise `2026-11-28T14:02` (the date matters once it's older).
  */
 export function formatClock(iso: string | null | undefined, now: Date = new Date()): string | null {
   if (!iso) return null;
@@ -35,13 +36,13 @@ export function formatClock(iso: string | null | undefined, now: Date = new Date
   const sameDay =
     d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
   return sameDay
-    ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
-    : d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+    ? formatInstant(d).slice(11)
+    : formatInstant(d).slice(0, 16);
 }
 
 /**
  * A start → end range that names each date once: `14:02:07 → 14:09:19` today,
- * `Nov 26, 13:16 → 14:20` within one earlier day, and `Nov 27, 11:02 → Nov 29, 12:07`
+ * `2026-11-26T13:16 → 14:20` within one earlier day, and `2026-11-27T11:02 → 2026-11-29T12:07`
  * across days. Seconds appear only for runs that started today.
  */
 export function formatTimeRange(startIso: string, endIso: string, now: Date = new Date()): string | null {
@@ -54,7 +55,7 @@ export function formatTimeRange(startIso: string, endIso: string, now: Date = ne
   const endSameDayAsStart =
     e.getFullYear() === s.getFullYear() && e.getMonth() === s.getMonth() && e.getDate() === s.getDate();
   const end = endSameDayAsStart
-    ? e.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', ...(startToday ? { second: '2-digit' } : {}), hour12: false })
-    : e.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+    ? formatInstant(e).slice(11, startToday ? 19 : 16)
+    : formatInstant(e).slice(0, 16);
   return `${start} → ${end}`;
 }

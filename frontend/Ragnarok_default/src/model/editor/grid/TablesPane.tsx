@@ -376,6 +376,7 @@ export function TablesPane({
     issues
       .filter((i) => i.sheet === sel.sheet)
       .forEach((issue) => {
+        if (issue.severity === 'info') return; // shown on the cell only
         const existing = map.get(issue.rowIndex);
         if (!existing || issue.severity === 'error') {
           map.set(issue.rowIndex, issue.severity);
@@ -388,13 +389,13 @@ export function TablesPane({
   // its message for the hover tooltip. Only issues that name a column qualify;
   // errors win over warnings on the same cell.
   const cellIssueMap = useMemo(() => {
-    const map = new Map<string, { severity: 'error' | 'warning'; message: string }>();
+    const map = new Map<string, { severity: ModelIssue['severity']; message: string }>();
     issues
       .filter((i) => i.sheet === sel.sheet && i.col)
       .forEach((issue) => {
         const key = `${issue.rowIndex}|${issue.col}`;
         const existing = map.get(key);
-        if (!existing || issue.severity === 'error') {
+        if (!existing || issue.severity === 'error' || existing.severity === 'info') {
           map.set(key, { severity: issue.severity, message: issue.message });
         }
       });
@@ -421,7 +422,7 @@ export function TablesPane({
         return { [labelKey]: label, ...rest } as GridRow;
       });
       // Same ISO canonicalisation the model load applies, so labels match the axis.
-      const imported = labelKey === 'snapshot' ? canonicalizeTemporalRows(relabelled, dateFormat) : relabelled;
+      const imported = labelKey === 'snapshot' ? canonicalizeTemporalRows(relabelled, dateFormat, `${file.name}, ${firstCol}`) : relabelled;
       const merged = mergeSeriesRows(existingRows, imported, labelKey);
       const ops = [
         ...(existingRows.length ? [{ op: 'deleteRows' as const, rows: Array.from({ length: existingRows.length }, (_, i) => i) }] : []),
@@ -693,7 +694,12 @@ export function TablesPane({
     : getProtectedColumns(sel.sheet);
   const temporalLabelCols = new Set(['snapshot', 'datetime', 'name', 'index', 'timestep']);
   const normalizeTemporalDisplay = (raw: string): string => {
-    const iso = normalizeDateToIso(raw, dateFormat);
+    let iso = raw;
+    try {
+      iso = normalizeDateToIso(raw, dateFormat);
+    } catch {
+      return raw; // it can be read two ways: shown as it is stored
+    }
     return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T00:00:00` : iso;
   };
   const formatDisplayValue = (col: string, val: Primitive): string => {

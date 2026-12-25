@@ -688,7 +688,7 @@ function ReviewStepPanel({ model, issues, onJumpToStep, onOpenRunSetup }: Review
           <ul className="rows-scroll">
             {issues.map((iss, idx) => (
               <li key={idx} className={`build-issue build-issue--${iss.severity}`}>
-                <span className="build-issue-badge">{iss.severity === 'error' ? '!' : '?'}</span>
+                <span className="build-issue-badge">{iss.severity === 'error' ? '!' : iss.severity === 'warning' ? '?' : 'i'}</span>
                 <span>
                   <code>{iss.sheet}</code> · row {iss.rowIndex + 1}
                   {iss.col ? ` · ${iss.col}` : ''} — {iss.message}

@@ -273,7 +273,7 @@ describe('input date normalization', () => {
     // auto: first part > 12 => must be a day => dmy.
     expect(normalizeDateToIso('13-08-2024', 'auto')).toBe('2024-08-13');
     // auto: ambiguous, both <= 12 => mdy fallback.
-    expect(normalizeDateToIso('08-01-2024', 'auto')).toBe('2024-08-01');
+    expect(() => normalizeDateToIso('08-01-2024', 'auto')).toThrow(/ISO 8601/);
 
     // Non-date strings pass through unchanged.
     expect(normalizeDateToIso('not-a-date', 'dmy')).toBe('not-a-date');

@@ -44,7 +44,7 @@ export function MgaSection(props: MgaSectionProps) {
   const set = (patch: Partial<MgaConfig>) =>
     props.onMgaConfigChange({ ...cfg, ...patch });
 
-  const slackPct = Math.round(cfg.slack * 1000) / 10;
+  const slackPct = cfg.slack == null ? null : Number((cfg.slack * 100).toPrecision(12));
 
   return (
     <section className="constraints-workspace-section">
@@ -92,25 +92,29 @@ export function MgaSection(props: MgaSectionProps) {
             <input
               id="rs-mga-slack"
               type="number"
-              min={0.5}
+              min={0}
               step={0.5}
               className="sg-num-input"
-              value={slackPct}
+              value={slackPct ?? ''}
+              placeholder="not set"
               onChange={(e) => {
                 const pct = parseFloat(e.target.value);
-                if (Number.isFinite(pct)) set({ slack: Math.max(0.005, pct / 100) });
+                set({ slack: Number.isFinite(pct) ? pct / 100 : null });
               }}
             />
             <p className="sg-setting-hint">
-              Alternatives may cost up to {slackPct}% more than the optimum. Wider
-              slack = a broader corridor (more structural freedom), but further
+              {slackPct === null ? 'Not set: a run needs it. ' : `Alternatives may cost up to ${slackPct}% more than the optimum. `}
+              Wider slack = a broader corridor (more structural freedom), but further
               from least-cost.
             </p>
           </div>
           <div className="sg-setting-row">
             <label className="sg-setting-label">Carriers</label>
             <div className="sg-setting-value">
-              All extendable-generator carriers (auto)
+              {cfg.carriers.length > 0 ? cfg.carriers.join(', ') : 'All extendable-generator carriers (auto)'}
+              {cfg.carriers.length > 0 && (
+                <button className="tb-btn" style={{ marginLeft: 8 }} onClick={() => set({ carriers: [] })}>Use all</button>
+              )}
             </div>
             <p className="sg-setting-hint">
               Each carrier is pushed to its min and max: two solves per carrier. To

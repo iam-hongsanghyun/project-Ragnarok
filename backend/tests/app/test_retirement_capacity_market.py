@@ -163,7 +163,7 @@ def test_the_floor_and_units_that_may_not_retire() -> None:
 @pytest.mark.parametrize("market,retire,options,words", [
     (None, RETIRE, {"rollingConfig": {"enabled": True, "horizonHours": 24, "overlapHours": 0}}, "rolling run"),
     (None, RETIRE, {"pathwayConfig": {"enabled": True, "periods": [{"period": 2030}]}}, "investment periods"),
-    (None, RETIRE, {"mgaConfig": {"enabled": True}}, "MGA"),
+    (None, RETIRE, {"mgaConfig": {"enabled": True, "slack": 0.05}}, "MGA"),
     (None, {**RETIRE, "rules": [{"component": "generators", "column": "carrier", "values": ["oil"]}]}, {}, "no row of generators has carrier = oil"),
     ({"requirement": "peak"}, RETIRE, {}, "marginPct is not stated"),
     ({"requirement": "mw"}, RETIRE, {}, "requirementMw is not stated"),

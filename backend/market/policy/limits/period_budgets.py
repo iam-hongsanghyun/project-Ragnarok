@@ -647,7 +647,7 @@ def _follow_plan(net: Any, budget: Budget, plan: chain_paths.Path, cap_share: fl
         net, plan, (p * a * w).sum(), sense=budget.sense, total=budget.value, end=end, name=name,
         used=used_before(net, budget, window, factors, in_period(window.times, budget)),
         closes=not budget.goes_on and (last == len(window.times) - 1 or (budget.end is not None and end >= budget.end)),
-        cap=chain_paths.price_cap(net, float(factors.max()), cap_share),
+        cap=chain_paths.price_cap(net, float(factors.abs().max()), cap_share),
     )
 
 

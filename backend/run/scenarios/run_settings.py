@@ -103,7 +103,7 @@ SPECS: tuple[Spec, ...] = (
     Spec("queuePollSeconds", "number", "s", None, "How often the Queue screen refreshes while a run is active."),
     Spec("currencyCode", "text", "ISO 4217", run_currency.DEFAULT.code, "Currency of every cost in the model; the project has one. Its symbol follows."),
     Spec("currencySymbol", "text", "", run_currency.DEFAULT.symbol, "Symbol shown with costs. The symbol of another currency changes currencyCode with it."),
-    Spec("dateFormat", "choice", "", "auto", "How dates in imported sheets are read.", ("auto", "dmy", "mdy", "ymd")),
+    Spec("dateFormat", "choice", "", "auto", "How dates in imported sheets are read. auto: ISO 8601, or the one order the whole column allows; a date that can be read two ways is refused, not guessed.", ("auto", "dmy", "mdy", "ymd")),
     Spec("pathwayConfig", "object", "", run_modes.default("pathwayConfig"),
          "Multi-period pathway: {enabled, periods: [{period (year), objectiveWeight, yearsWeight}], snapshotMappingMode: "
          "explicit_period_column|repeat_all_snapshots}. " + _MODE_TEXT),
@@ -140,7 +140,8 @@ SPECS: tuple[Spec, ...] = (
          "N-1 study after the run, loading of every branch in each single outage: {enabled, branchOutages}. " + _MODE_TEXT),
     Spec("powerFlowConfig", "object", "", run_modes.default("powerFlowConfig"), "Power flow instead of an optimisation: {enabled, linear}. " + _MODE_TEXT),
     Spec("mgaConfig", "object", "", run_modes.default("mgaConfig"),
-         "Near-optimal capacity mixes: {enabled, slack (share of cost above the optimum), carriers}. " + _MODE_TEXT),
+         "Near-optimal capacity mixes: {enabled, slack (share of cost above the optimum; 0 = none, a run needs it stated), carriers ([] = all that can expand; "
+         "one that cannot is named in the notes)}. " + _MODE_TEXT),
     Spec("outageMcConfig", "object", "", run_modes.default("outageMcConfig"),
          "Forced-outage Monte Carlo (LOLE, unserved energy): {enabled, nMembers, seed, forcedOutageRate, mttrHours, ...}. " + _MODE_TEXT),
     Spec("correlatedSamplingConfig", "object", "", run_modes.default("correlatedSamplingConfig"),

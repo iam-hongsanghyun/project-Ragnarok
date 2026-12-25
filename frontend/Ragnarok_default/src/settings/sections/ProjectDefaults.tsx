@@ -64,7 +64,7 @@ export function ProjectDefaultsSection(props: ProjectDefaultsSectionProps) {
           className="sg-setting-select"
           value={props.dateFormat}
           options={[
-            { value: 'auto', label: 'Auto-detect' },
+            { value: 'auto', label: 'ISO, or the only possible reading' },
             { value: 'ymd', label: 'YYYY-MM-DD (ISO)' },
             { value: 'dmy', label: 'DD-MM-YYYY' },
             { value: 'mdy', label: 'MM-DD-YYYY' },
@@ -72,7 +72,7 @@ export function ProjectDefaultsSection(props: ProjectDefaultsSectionProps) {
           onChange={(v) => props.onDateFormatChange(v as DateFormat)}
         />
         <p className="sg-setting-hint">
-          Declares the format of input data so the parser can interpret ambiguous strings. Display is always canonical ISO.
+          The format of dates in files you load. ISO dates are always read. With the first choice, a date that can be read two ways (03/04/2030) is refused, never guessed; so is a year of two digits. Dates are shown and written as ISO: 2030-04-03T00:00:00.
         </p>
       </div>
 

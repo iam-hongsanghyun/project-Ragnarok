@@ -54,6 +54,7 @@ from backend.app.hook_registry.table import use
 
 add_limit = use("engine.add_limit")
 share_of = use("engine.share_of")
+read_time = use("utils.read_time")
 
 REGISTRY_SHEET = "RAGNAROK_P2X"
 #: Art. 6(2): hourly correlation applies from this date unless the Member State applies it earlier (1 July 2027).
@@ -154,7 +155,7 @@ def first_snapshot_year(model: dict[str, list[dict[str, Any]]]) -> int | None:
     """Calendar year of the first snapshot (the reference commissioning year of an electrolyser without a build_year)."""
     for row in model.get("snapshots") or []:
         try:
-            return int(pd.Timestamp(str(row.get("snapshot"))).year)
+            return int(read_time(str(row.get("snapshot")), "snapshots.snapshot").year)
         except (TypeError, ValueError):
             continue
     return None
@@ -341,7 +342,7 @@ def period_keys(snapshots: Any, temporal: str, hourly_from: str) -> list[Any]:
         stamps = pd.DatetimeIndex(pd.to_datetime(ts))
     except (TypeError, ValueError) as exc:
         raise ValueError("RFNBO monthly matching needs date-time snapshots.") from exc
-    cut = pd.Timestamp(hourly_from)
+    cut = read_time(hourly_from, "hourly from")
     keys: list[Any] = []
     for i, t in enumerate(stamps):
         keys.append(i if (temporal == "auto" and t >= cut) else ("m", int(t.year), int(t.month)))
