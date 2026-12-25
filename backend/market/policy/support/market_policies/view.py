@@ -47,6 +47,7 @@ finance_row = from_table("project_finance.finance_row")
 follows_risk = from_table("project_finance.follows_risk")
 lacking_parts = from_table("project_finance.lacking_parts")
 own_equity_return = from_table("project_finance.own_equity_return")
+return_from_risk = from_table("project_finance.return_from_risk")
 return_twice = from_table("project_finance.return_twice")
 row_for = from_table("project_finance.row_for")
 switched_on = from_table("project_finance.switched_on")
@@ -196,6 +197,8 @@ def _held(case: Case, rows: list[Cells], reach: Reach) -> dict[str, Any]:
             if h["instrument"] == listed.EQUITY_RETURN:
                 h["without"] = "from risk" if (own := own_equity_return(finance)) is None else own
             h["unused"] = h["read"] and listed.use_of(h["instrument"], from_risk) == "unused"
+            if h["instrument"] == "risk_free_rate" and not return_from_risk(finance, found):
+                h |= {"unused": True, "why_unused": "the required return of equity is stated"}
         wrong += [why] if (why := return_twice(found)) else []
         missing = lacking_parts(case, found)
         for h in said:

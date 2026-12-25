@@ -1710,13 +1710,14 @@ ASCII: `-(1 - D/I) * I * mean((1+r_e)^-tau) + sum((CFADS - S)/(1+r_e)^t) = 0`
 
 $D$: money lent (currency/MW), $r_e$: required return of equity after tax (1/yr), an input. It is that of the finance row, or the one the policy of the run states for the project (`equity_return`); $r_e$ is the value in force wherever it appears in this chapter. Where a policy sets it, a part of the difference in $p^*$ and $w$ comes from that stated return; the comparison lists it with both values.
 
-**Required return of equity from risk** (`equity_return_rule = from_risk`, `risk.py`; blank or `stated`: $r_e$ is `equity_return`). A policy may set it too, with `equity_risk_price`:
+**Required return of equity from risk** (`equity_return_rule = from_risk`, `risk.py`; blank or `stated`: $r_e$ is `equity_return`). A policy may set it too, with `equity_risk_price`, and may state $r_f$ with `risk_free_rate`:
 
 $$ r_e = r_f + \lambda\,v_E, \qquad v_{E,t} = \frac{\eta\,\sigma_t}{E_t} = cv_t\,\frac{CFADS_t}{E_t}, \qquad E_t = CFADS_t - S_t, \qquad v_E = \frac{1}{|Y|}\sum_{t\in Y} v_{E,t} $$
 
 ASCII: `r_e = r_f + lambda*v_E; v_E,t = eta*sigma_t/E_t = cv_t*CFADS_t/E_t; E_t = CFADS_t - S_t; v_E = mean of v_E,t over the years Y`
 
-$r_f$: risk-free rate (1/yr); it is the base rate of the loan in force, so a policy with `base_rate` moves it. $\lambda$: price of one unit of risk (1/yr per unit of $v_E$), `equity_risk_price`. $v_E$: volatility of the equity cash flow (-). $\eta$, $\sigma_t$
+$r_f$: risk-free rate the owners start from (1/yr), `risk_free_rate`, such as a long government bond yield in their currency. It is not the base rate of the loan (`base_rate`), and neither is read for the other: a policy that makes the
+loan cheaper moves $r_e$ only through $S_t$ and so $v_E$. $\lambda$: price of one unit of risk (1/yr per unit of $v_E$), `equity_risk_price`. $v_E$: volatility of the equity cash flow (-). $\eta$, $\sigma_t$
 (currency/MW/yr) and $cv_t$ (-): as for the loan, from the same `volatility` columns. $E_t$: what is left for equity (currency/MW/yr). Debt service is certain, so equity bears the whole $\sigma_t$, and more debt raises $v_E$. $Y$ by `equity_risk_years`:
 `operating` all operating years, `first` the first one, `loan` the years 1 to the longest tenor.
 
@@ -1890,7 +1891,7 @@ ASCII: `commitment: sum q*(all payments) <= limit of the year; spending: sum q*p
 
 $L_p(y)$: limit stated for year $y$, $B_p(y)$: payments promised in earlier years (`state_award_costs`). With carry-over a year has $L_p(y) + \ell_p(y-1)$, where $\ell_p$ is what was left; for spending the sum of payments up to each year is
 held against the sum of the limits up to it. A year without a limit passes $\ell_p$ on. The costs are those expected at the decision: the subsidy and public connection cost at start-up, the support $s \cdot$ balance of each year, the
-policy loan as the money lent (repayments are not netted), the guarantee as the mean loss, a CfD, a capacity contract and certificates as what their payer pays, income of the payer not netted. `base_rate`, `equity_return`, `equity_risk_price`, `foreign_capital` and `carbon_price` have no cost here.
+policy loan as the money lent (repayments are not netted), the guarantee as the mean loss, a CfD, a capacity contract and certificates as what their payer pays, income of the payer not netted. `base_rate`, `equity_return`, `equity_risk_price`, `risk_free_rate`, `foreign_capital` and `carbon_price` have no cost here.
 
 **Sharing out.** `bids` and `priority`: down the list, lowest number first, ties by the order of the decisions; what fits whole is taken, what does not is refused, and the next is tried. `pro_rata`, with $q_i$ asked and $u_{ik}$ the use of limit $k$ per MW:
 
@@ -2250,7 +2251,7 @@ what was sold as what was made: no `constrained_on` or `constrained_off`. `payme
 | Instrument | LT | MT, ST |
 |---|---|---|
 | `carbon_price` | running cost | running cost |
-| `investment_subsidy`, `public_connection`, `interest_support`, `policy_loan_*`, `guarantee*`, `foreign_*`, `hedging_cost`, `base_rate`, `equity_return`, `equity_risk_price` | yearly cost of the project (not with `project_cost = no_policy`) | - |
+| `investment_subsidy`, `public_connection`, `interest_support`, `policy_loan_*`, `guarantee*`, `foreign_*`, `hedging_cost`, `base_rate`, `equity_return`, `equity_risk_price`, `risk_free_rate` | yearly cost of the project (not with `project_cost = no_policy`) | - |
 | `long_contract` | only through the loan terms that come with it | - |
 | `rec_price`, `rec_weight` | - | - |
 

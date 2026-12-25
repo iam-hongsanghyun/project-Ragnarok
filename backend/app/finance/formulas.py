@@ -132,7 +132,7 @@ FORMULAS: dict[str, dict[str, Any]] = {
     "fixed_point": _f("Terms that agree with each other", "(spread, DSCR) = f(price, debt, tax, interest) of the project with that spread and DSCR", "Repeated from the cheapest loan until nothing moves. It stops with a message where it does not settle.", ASSUMPTION,
                       "", no_reference="This is a way of solving, not a finding. A second point with a dearer loan could exist and is not looked for."),
     "equity_return": _f("Return of equity from risk", "r_e = r_f + lambda * v_E, v_E,t = eta * sigma_t / E_t, E_t = CFADS_t - debt service", "The owners ask for the risk-free rate and a price for each unit of volatility of what is left for them. It is found together with the needed price.", ASSUMPTION,
-                        "r_e required return of equity, r_f base rate in force (1/yr), lambda price of risk (1/yr per unit), v_E mean of v_E,t over the years the user names (-), sigma_t standard deviation of CFADS, E_t equity cash flow (currency/MW/yr)",
+                        "r_e required return of equity, r_f risk-free rate of the owners, not the base rate of the loan (1/yr), lambda price of risk (1/yr per unit), v_E mean of v_E,t over the years the user names (-), sigma_t standard deviation of CFADS, E_t equity cash flow (currency/MW/yr)",
                         no_reference="No source was read for it. The user chooses this way in place of a stated return and states lambda."),
     "public_connection": _f("Public connection cost", "I = capex + (connection - C_pub) - subsidy", "The part of the connection the public pays is not invested by the project.", DEFINITION, "C_pub in currency/MW",
                             no_reference="It is bookkeeping: who pays an amount."),

@@ -70,7 +70,7 @@ class EquityRisk:
     """What the required return of equity follows from (:func:`equity_return`)."""
 
     volatility: Volatility
-    risk_free: float  # 1/yr
+    risk_free: float  # where the owners start from (1/yr), stated by itself and not the base rate of the loan
     price: float  # of one unit of volatility (1/yr)
     years: str  # operating, first or loan
 
@@ -166,7 +166,7 @@ def equity_return(risk: EquityRisk, terms: Terms, flow: CashFlow, market: Array)
         $$ r_e = r_f + \lambda\,v_E, \qquad v_{E,t} = \frac{\eta\,\sigma_t}{E_t} = cv_t\,\frac{CFADS_t}{E_t}, \qquad E_t = CFADS_t - S_t, \qquad v_E = \frac{1}{|Y|}\sum_{t \in Y} v_{E,t} $$
         ASCII: r_e = r_f + lambda * v_E; v_E,t = eta * sigma_t / E_t = cv_t * CFADS_t / E_t; E_t = CFADS_t - S_t; v_E = mean of v_E,t over the years Y
 
-        Symbols: r_e required return of equity, r_f risk-free rate [1/yr]; lambda price of one unit of risk [1/yr per unit of v_E]; v_E volatility of the equity cash
+        Symbols: r_e required return of equity [1/yr]; r_f risk-free rate of the owners [1/yr], ``risk_free_rate``, which is not the base rate of the loan; lambda price of one unit of risk [1/yr per unit of v_E]; v_E volatility of the equity cash
         flow [-]; eta, sigma_t [currency/MW/yr] and cv_t [-] as in this module; S_t debt service, E_t equity cash flow [currency/MW/yr]. Debt service is certain, so
         equity bears the whole sigma_t. Y, by ``years``: ``operating`` every operating year; ``first`` only the first one, so v_E = v_E,1; ``loan`` the operating
         years from the first to the last in which a loan is paid back (its tenor, the longest where there are two).

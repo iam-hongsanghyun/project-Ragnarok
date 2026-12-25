@@ -635,6 +635,7 @@ TABLE: dict[str, str] = {
     "project_finance.policy_rows": "backend.market.market.companies.project_finance.inputs:policy_rows",
     "project_finance.prepare": "backend.market.market.companies.project_finance.project:prepare",
     "project_finance.price_path": "backend.market.market.companies.project_finance.cashflow:price_path",
+    "project_finance.return_from_risk": "backend.market.market.companies.project_finance.inputs:return_from_risk",
     "project_finance.return_twice": "backend.market.market.companies.project_finance.inputs:return_twice",
     "project_finance.routes": "backend.market.market.companies.project_finance.routes",
     "project_finance.row_for": "backend.market.market.companies.project_finance.inputs:row_for",

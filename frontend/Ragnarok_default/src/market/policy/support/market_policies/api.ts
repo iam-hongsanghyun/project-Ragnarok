@@ -46,10 +46,10 @@ export interface PolicyRow {
   on: boolean | null;
   wrong: string | null;
 }
-/** A row that holds for a project or a plant. `over`: the wider rows it goes before. `unused`: its loan terms follow from risk, so it does nothing. */
+/** A row that holds for a project or a plant. `over`: the wider rows it goes before. `unused`: it does nothing for `why_unused`, or because the loan terms follow from risk. */
 export interface Held { instrument: string; row: number; place: string; applies_to: string; region: string | null; value: unknown; unit: string | null; over: number[]; read: boolean; unused: boolean;
   /** The value of the project itself, which holds without the policy, where the server says it. */
-  without?: number | string }
+  without?: number | string; why_unused?: string }
 export interface ProjectHeld { project: string; actors: string[]; loan_terms: string | null; held: Held[]; missing: Record<string, string[]>; wrong: string[] }
 export type Use = 'needed' | 'optional' | 'unused';
 export interface Asks { loan_terms: string; projects: string[]; blocks: Record<string, Record<Use, string[]>> }

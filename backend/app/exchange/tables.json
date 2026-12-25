@@ -680,7 +680,13 @@
     "name": "equity_return_rule",
     "unit": "-",
     "need": "no",
-    "meaning": "How the required return of equity is found. `stated`: `equity_return`. `from_risk`: r_e = `base_rate` + `equity_risk_price` × volatility of the equity cash flow (standard deviation ÷ what is left after debt service). It is found together with the needed price and needs `volatility` and its columns. Blank = `stated`"
+    "meaning": "How the required return of equity is found. `stated`: `equity_return`. `from_risk`: r_e = `risk_free_rate` + `equity_risk_price` × volatility of the equity cash flow (standard deviation ÷ what is left after debt service). It is found together with the needed price and needs `volatility` and its columns. Blank = `stated`"
+   },
+   {
+    "name": "risk_free_rate",
+    "unit": "0-1/year",
+    "need": "no",
+    "meaning": "Risk-free rate r_f the owners start from, such as a long government bond yield in their currency. It is not the base rate of the loan (`base_rate`), and neither is read for the other. Needed when `equity_return_rule` is `from_risk`. A policy that has `risk_free_rate` replaces it for the projects it reaches"
    },
    {
     "name": "equity_risk_price",

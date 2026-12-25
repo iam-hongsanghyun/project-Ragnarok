@@ -290,12 +290,12 @@ def _loan_terms(loan: Settled | None, f: Finance) -> dict[str, Any] | None:
 
 
 def _equity_risk(f: Finance, prefix: str = "") -> dict[str, Any]:
-    """From risk to the required return of equity; nothing where it is stated. ``years`` names those the volatility is taken over (``counted`` by year)."""
+    """From risk to the required return of equity; nothing where it is stated. ``loan_base_rate`` is no part of it: it stands beside ``risk_free_rate`` to show both. ``years`` names those the volatility is taken over (``counted`` by year)."""
     risk, found = f.setup.equity_risk, f.equity
     if risk is None or found is None:
         return {}
     return {f"{prefix}equity_risk": {
-        "equity_return": found.rate, "risk_free_rate": risk.risk_free, "equity_risk_price": risk.price, "equity_volatility": found.volatility, "years": risk.years,
+        "equity_return": found.rate, "risk_free_rate": risk.risk_free, "loan_base_rate": f.setup.base_rate, "equity_risk_price": risk.price, "equity_volatility": found.volatility, "years": risk.years,
         "by_year": [{"year": f.case.start + t, "equity_volatility": None if np.isnan(v) else float(v), "equity": float(f.flow.equity[t]), "counted": bool(found.counted[t])}
                     for t, v in enumerate(found.by_year)]}}
 
@@ -431,7 +431,8 @@ def compare(tables: Tables, projects: list[str], policies: list[str], year: int,
 
     ``alone`` is one instrument set as in the policy on the base case by itself, so its effect does not depend on an order. ``together`` is the
     whole policy. ``interaction`` is what is left between the sum of the first and the second. Where a policy sets the required return of equity, that is an item
-    like the others (``equity_return``), so a difference that comes from it is seen as such.
+    like the others (``equity_return``), so a difference that comes from it is seen as such. A price of risk of equity cannot act without a risk-free rate, so where
+    the finance row has none, that of the policy is a part of the path of ``equity_risk_price``.
     """
     check_inputs(tables)
     policies = policies or [p for p in dict.fromkeys(str(c.row["policy"]) for c in rows_of(tables, POLICIES)) if p != against]
@@ -453,11 +454,14 @@ def compare(tables: Tables, projects: list[str], policies: list[str], year: int,
             alone = []
             theirs = policy_rows(whole)
             by_year = carbon_rows(whole) is not None or carbon_rows(case) is not None  # rows of later years count too
-            for name in dict.fromkeys([*(lever(i) for i in (*theirs, *own)), *([BLOCK] if by_year else [])]):
-                if not (by_year and name == BLOCK) and {i: c.row for i, c in own.items() if lever(i) == name} == {i: c.row for i, c in theirs.items() if lever(i) == name}:
-                    continue
-                if name in blocks():
-                    alone.append({"instrument": name, **_step(base, work_out(Case(**{**whole.__dict__, "levers": frozenset({name}), "against": against}), history, date))})
+            differ = [name for name in dict.fromkeys([*(lever(i) for i in (*theirs, *own)), *([BLOCK] if by_year else [])])
+                      if (by_year and name == BLOCK) or {i: c.row for i, c in own.items() if lever(i) == name} != {i: c.row for i, c in theirs.items() if lever(i) == name}]
+            pair = {"equity_risk_price", "risk_free_rate"}
+            joined = pair <= set(differ) and not finance_row(case).has("risk_free_rate")
+            for name in differ:
+                if name in blocks() and not (joined and name == "risk_free_rate"):
+                    levers = frozenset(pair if joined and name in pair else {name})
+                    alone.append({"instrument": name, **_step(base, work_out(Case(**{**whole.__dict__, "levers": levers, "against": against}), history, date))})
             left = {k: together["results"][k]["change"] - sum(x["results"][k]["change"] for x in alone)
                     for k in ("wacc_after_tax", "needed_price") if together["results"][k]["change"] is not None and all(x["results"][k]["change"] is not None for x in alone)}
             results.append({"policy": policy, "numbers": _numbers(full), "public_money": _public(full.setup, full.flow),

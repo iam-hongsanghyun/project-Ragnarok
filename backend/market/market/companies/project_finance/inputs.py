@@ -514,17 +514,24 @@ def return_twice(rows: dict[str, Cells]) -> str | None:
     return str(rows["equity_risk_price"].stop(f"it makes the required return of equity follow from risk, and row {rows['equity_return'].number} states it. Keep one of them"))
 
 
-def _equity_risk(f: Cells, rows: dict[str, Cells], base: float, covered: Collection[float], terms: str) -> EquityRisk | None:
-    """What the required return of equity follows from; ``None`` = it is stated. The base rate in force is the risk-free rate."""
+def return_from_risk(f: Cells, rows: dict[str, Cells]) -> bool:
+    """Whether the required return of equity follows from risk under the rows of a policy that hold for the project."""
+    return "equity_return" not in rows and ("equity_risk_price" in rows or equity_follows_risk(f))
+
+
+def _equity_risk(f: Cells, rows: dict[str, Cells], covered: Collection[float], terms: str) -> EquityRisk | None:
+    """What the required return of equity follows from; ``None`` = it is stated. The risk-free rate is an input of its own: the base rate of the loan never stands in for it."""
     if why := return_twice(rows):
         raise ExchangeError(why)
-    price = value_of(rows, "equity_risk_price", terms)
-    if "equity_return" in rows or (price is None and not equity_follows_risk(f)):
+    price, risk_free = value_of(rows, "equity_risk_price", terms), value_of(rows, "risk_free_rate", terms)
+    if not return_from_risk(f, rows):
         return None
     why = "equity_return_rule is from_risk" if price is None else "a policy has equity_risk_price"
     if price is None:
         price = f.number_in("equity_risk_price", why=why)
-    return EquityRisk(_volatility(f, covered, why), base, price, f.text("equity_risk_years", EQUITY_YEARS, why))
+    if risk_free is None:
+        risk_free = f.number_in("risk_free_rate", why=why)
+    return EquityRisk(_volatility(f, covered, why), risk_free, price, f.text("equity_risk_years", EQUITY_YEARS, why))
 
 
 def _risk(f: Cells, rows: dict[str, Cells], rate: Rate, guaranteed: float, covered: Collection[float]) -> Risk:
@@ -734,10 +741,12 @@ def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None =
         f.text("return_basis", ("after_tax",), why)
         wear = f.whole("depreciation_years", 1, why)
         losses = f.text("tax_losses", ("carry", "refund", "none"), why)
-    equity_risk = _equity_risk(f, rows, base, sale.covered, terms)
+    equity_risk = _equity_risk(f, rows, sale.covered, terms)
     policy_return, own_return = value_of(rows, "equity_return", terms), None
     if equity_risk is None:
         own_return = own_equity_return(f)
+        if "risk_free_rate" in rows:
+            notes.append("risk_free_rate of the policy is not used: the required return of equity is stated.")
     in_force = policy_return if policy_return is not None else math.nan if own_return is None else own_return
     carbon, co2 = (), 0.0
     if (by_year := carbon_rows(case)) is not None:
@@ -762,7 +771,7 @@ def setup(case: Case, rows: dict[str, Cells], energy: float, held: Held | None =
         "guarantee_fee": (fee if loans else 0.0, "0-1"), "foreign_share": (foreign_share if loans else 0.0, "0-1"), "rec_income": (rec_income(rows), "currency/MWh"),
     }
     if equity_risk is not None:
-        items["equity_risk_price"] = (equity_risk.price, "0-1")
+        items |= {"risk_free_rate": (equity_risk.risk_free, "0-1"), "equity_risk_price": (equity_risk.price, "0-1")}
     lender = f.text("lender") if f.has("lender") else OUTSIDE
     policy_lender = OUTSIDE
     if "policy_loan_lender" in rows:

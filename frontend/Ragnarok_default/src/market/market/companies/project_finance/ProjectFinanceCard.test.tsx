@@ -80,7 +80,7 @@ it('compares all policies and shows the path of each instrument', async () => {
 it('says which return of equity a policy states, and what one from risk follows from', async () => {
   const project = answer.projects[0];
   const stated = { ...project.policies[0], policy: 'K3', together: step([{ item: 'equity_return', from: 0.09, to: 0.05, change: -0.04, unit: '0-1' }], -0.01, -5) };
-  const side = { equity_return: 0.13, risk_free_rate: 0.03, equity_risk_price: 0.5, equity_volatility: 0.2, years: 'first' as const };
+  const side = { equity_return: 0.13, risk_free_rate: 0.03, loan_base_rate: 0.02, equity_risk_price: 0.5, equity_volatility: 0.2, years: 'first' as const };
   const policies = [stated, { ...project.policies[1], equity_risk: { ...side, equity_return: 0.08, equity_volatility: 0.1 } }];
   stubFetch((url) => ({ json: url.endsWith('/formulas') ? registry : { ...answer, projects: [{ ...project, policies }] } }));
   const root = await ask();
@@ -88,6 +88,7 @@ it('says which return of equity a policy states, and what one from risk follows 
   expect(root.textContent).not.toContain('Volatility of equity');
   await setValue(root.querySelector('select'), 'K1');
   expect(root.textContent).toContain('Volatility of equity-10.00% (first operating year)');
+  expect(root.textContent).toContain('Base rate of the loan-2.00%Risk-free rate of equity-3.00%');
   expect(root.textContent).toContain('Required return of equity9.00% (stated)8.00%');
 });
 

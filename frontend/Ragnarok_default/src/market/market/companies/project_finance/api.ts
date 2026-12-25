@@ -62,8 +62,8 @@ export interface CarbonYear {
   year: number; price: number; floor: number | null; allowance_price: number; top_up: number; emissions_t: number; free_t: number; sells_surplus: boolean; cost: number;
 }
 
-/** From risk to the required return of equity: `equity_return` = `risk_free_rate` + `equity_risk_price` x `equity_volatility`, over the years named by `years`. */
-export interface EquityRisk { equity_return: number; risk_free_rate: number; equity_risk_price: number; equity_volatility: number; years: 'operating' | 'first' | 'loan' }
+/** From risk to the required return of equity: `equity_return` = `risk_free_rate` + `equity_risk_price` x `equity_volatility`, over the years named by `years`. `loan_base_rate` is the other rate and no part of it. */
+export interface EquityRisk { equity_return: number; risk_free_rate: number; loan_base_rate: number; equity_risk_price: number; equity_volatility: number; years: 'operating' | 'first' | 'loan' }
 
 export interface PolicyResult {
   policy: string;

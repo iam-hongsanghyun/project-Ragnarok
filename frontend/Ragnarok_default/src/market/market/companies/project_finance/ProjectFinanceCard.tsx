@@ -11,10 +11,10 @@ import {
 } from './api';
 
 const ITEM: Record<string, string> = {
-  net_investment: 'Net investment', variable_cost: 'Variable cost', base_rate: 'Base rate', spread: 'Spread', interest_support: 'Interest support',
+  net_investment: 'Net investment', variable_cost: 'Variable cost', base_rate: 'Base rate of the loan', spread: 'Spread', interest_support: 'Interest support',
   loan_rate: 'Loan rate', policy_loan_share: 'Policy loan share', tenor: 'Tenor', dscr: 'DSCR', contracted_share: 'Contracted share', capacity_income: 'Capacity income',
   cv: 'Volatility of CFADS', shortfall_chance: 'Chance of a shortfall', default_rate: 'Default rate', guarantee_fee: 'Guarantee fee', foreign_share: 'Foreign share',
-  rec_income: 'REC income', equity_return: 'Required return of equity', equity_risk_price: 'Price of risk of equity',
+  rec_income: 'REC income', equity_return: 'Required return of equity', equity_risk_price: 'Price of risk of equity', risk_free_rate: 'Risk-free rate of equity',
 };
 const PAID: Record<string, string> = { cfd: 'CfD', rec_payment: 'REC payment', avoided_rec_payment: 'REC payment avoided' };
 const YEARS = { operating: 'mean of all operating years', first: 'first operating year', loan: 'mean of the years of the loan' };
@@ -283,7 +283,8 @@ function LoanSteps({ base, policy, formulas, registry }: { base: Side; policy?: 
     ['Debt share', ['debt_size'], (s) => pct(s.numbers.debt_share)],
     ...(base.equity || policy?.equity ? [
       ['Volatility of equity', ['equity_return'], (s) => (s.equity ? `${pct(s.equity.equity_volatility)} (${YEARS[s.equity.years]})` : '-')],
-      ['Risk-free rate', [], (s) => pct(s.equity?.risk_free_rate)],
+      ['Base rate of the loan', [], (s) => pct(s.equity?.loan_base_rate)],
+      ['Risk-free rate of equity', [], (s) => pct(s.equity?.risk_free_rate)],
       ['Price of risk', [], (s) => pct(s.equity?.equity_risk_price)],
       ['Required return of equity', ['equity_return'], (s) => (s.equity ? pct(s.equity.equity_return) : `${pct(s.stated)} (stated)`)],
     ] as Array<[string, string[], (s: Side) => string]> : []),

@@ -35,6 +35,7 @@ from backend.market.market.companies.project_finance.risk import (
     settle,
     shortfall_chance,
 )
+from backend.market.policy.support.market_policies import view as policies_view
 from backend.paths import REPO_ROOT
 from backend.tests.market.market.test_market_project_finance import (
     POLICIES,
@@ -323,7 +324,7 @@ def test_loan_terms_that_do_not_settle_stop_with_a_message() -> None:
 def equity(tables_debt: float = 0, **finance: Any) -> Tables:
     """:func:`small` with volatility of price only (cP 0.2), stated loan terms at 5 %, r_f 3 % and lambda 0.5."""
     return small(**{"loan_terms": "stated", "spread": 0.02, "dscr": 1, "max_debt_share": tables_debt, "volatility": "from_market", "price_cv": 0.2, "output_cv": 0, "price_output_correlation": 0,
-                    "equity_return": None, "equity_return_rule": "from_risk", "equity_risk_price": 0.5, "equity_risk_years": "operating", **finance})
+                    "equity_return": None, "equity_return_rule": "from_risk", "risk_free_rate": 0.03, "equity_risk_price": 0.5, "equity_risk_years": "operating", **finance})
 
 
 def test_without_debt_the_return_of_equity_is_that_of_the_volatility_of_cfads() -> None:
@@ -363,7 +364,7 @@ def test_debt_raises_the_return_of_equity_and_a_contract_lowers_it() -> None:
 @pytest.mark.parametrize("years", ["operating", "first", "loan"])
 def test_a_price_of_risk_of_zero_is_the_stated_risk_free_rate(loan: dict[str, Any], years: str) -> None:
     more = {**RISK, "loan_terms": "stated", **loan}
-    risk = with_risk(**more, equity_return=None, equity_return_rule="from_risk", equity_risk_price=0, equity_risk_years=years)
+    risk = with_risk(**more, equity_return=None, equity_return_rule="from_risk", risk_free_rate=0.03, equity_risk_price=0, equity_risk_years=years)
     stated = with_risk(**more, equity_return=0.03, equity_return_rule="stated")
     a, b = describe(risk, "pv", 2030), describe(stated, "pv", 2030)
     for k in ("needed_price", "expected_price", "wacc_after_tax", "wacc_first_year", "equity_value_at_expected_price", "yearly_cost", "yearly_cost_without_connection"):
@@ -375,7 +376,7 @@ def test_a_price_of_risk_of_zero_is_the_stated_risk_free_rate(loan: dict[str, An
 def test_price_loan_and_return_agree_and_the_years_are_those_named(loan_terms: str) -> None:
     rates = {}
     for years, n in (("operating", 20), ("first", 1), ("loan", 12)):
-        tables = with_risk(loan_terms=loan_terms, equity_return=None, equity_return_rule="from_risk", equity_risk_price=0.1, equity_risk_years=years)
+        tables = with_risk(loan_terms=loan_terms, equity_return=None, equity_return_rule="from_risk", risk_free_rate=0.03, equity_risk_price=0.1, equity_risk_years=years)
         got = describe(tables, "pv", 2030)
         found = got["equity_risk"]
         each = [y["equity_volatility"] for y in found["by_year"] if y["counted"]]
@@ -401,7 +402,56 @@ def test_a_policy_can_make_the_return_follow_from_risk_or_state_it() -> None:
     np.testing.assert_allclose([item["from"], item["to"]], [0.13, 0.05], rtol=1e-9)
 
 
+def test_the_risk_free_rate_is_not_the_base_rate_of_the_loan() -> None:
+    """r_f 4 % beside a base rate of 3 %: r = 0.04 + 0.5 * 0.2 = 0.14 and R = 1140 without debt."""
+    got = describe(equity(risk_free_rate=0.04), "one", 2030)
+    found = got["equity_risk"]
+    np.testing.assert_allclose([found["equity_return"], got["numbers"]["needed_price"]], [0.04 + 0.5 * 0.2, 114], rtol=1e-9, atol=0)
+    assert (found["risk_free_rate"], found["loan_base_rate"]) == (0.04, 0.03)
+
+
+@pytest.mark.parametrize("cheaper", [rule("p", "base_rate", 0.01, "0-1"), rule("p", "interest_support", 0.02, "0-1")])
+def test_cheaper_debt_moves_the_return_of_equity_only_through_its_volatility(cheaper: dict[str, Any]) -> None:
+    tables = equity(0.5, risk_free_rate=0.04)
+    tables["RAGNAROK_SimPolicies"] = [cheaper]
+    project = compare(tables, ["one"], ["p"], 2030)["projects"][0]
+    a, policy = project["base_equity_risk"], project["policies"][0]
+    b, moved = policy["equity_risk"], policy["together"]["results"]
+    assert a["risk_free_rate"] == b["risk_free_rate"] == 0.04 and b["equity_volatility"] < a["equity_volatility"]
+    assert "risk_free_rate" not in {x["item"] for x in policy["together"]["items"]}
+    np.testing.assert_allclose(moved["equity_return"]["change"], 0.5 * moved["equity_volatility"]["change"], rtol=1e-9, atol=0)
+
+
+def test_a_policy_can_state_the_risk_free_rate() -> None:
+    tables = equity()
+    tables["RAGNAROK_SimPolicies"] = [rule("f", "risk_free_rate", 0.05, "0-1"), rule("both", "risk_free_rate", 0.05, "0-1"), rule("both", "equity_risk_price", 0.5, "0-1")]
+    policy = compare(tables, ["one"], ["f"], 2030)["projects"][0]["policies"][0]
+    item = {x["item"]: x for x in policy["together"]["items"]}
+    assert set(item) == {"risk_free_rate"} and (item["risk_free_rate"]["from"], item["risk_free_rate"]["to"]) == (0.03, 0.05)
+    np.testing.assert_allclose(policy["numbers"]["needed_price"], 115, rtol=1e-9, atol=0)
+    # the finance row states a return and no risk-free rate: the policy needs both of its rows, so they are one path
+    tables["RAGNAROK_SimFinance"][0].update(equity_return=0.1, equity_return_rule=None, equity_risk_price=None, risk_free_rate=None)
+    policy = compare(tables, ["one"], ["both"], 2030)["projects"][0]["policies"][0]
+    assert [x["instrument"] for x in policy["alone"]] == ["equity_risk_price"]
+    np.testing.assert_allclose([policy["numbers"]["needed_price"], policy["alone"][0]["results"]["needed_price"]["to"]], [115, 115], rtol=1e-9, atol=0)
+    alone = describe(tables, "one", 2030, "f")
+    np.testing.assert_allclose(alone["numbers"]["needed_price"], 110, rtol=1e-9, atol=0)
+    assert any("risk_free_rate of the policy is not used" in n for n in alone["notes"])
+    held = policies_view.policies(tables, "f", 2030)["projects"][0]["held"][0]
+    assert held["unused"] and held["why_unused"] == "the required return of equity is stated" and not policies_view.policies(tables, "both", 2030)["projects"][0]["held"][0]["unused"]
+
+
+def test_a_stated_return_does_not_see_the_risk_free_rate() -> None:
+    """The answer with and without the unused input is the same, and R = 1100 by the stated return of 10 %."""
+    plain = {"equity_return": 0.1, "equity_risk_price": None, "equity_risk_years": None}
+    for said in (None, "stated"):
+        without, with_it = (describe(equity(equity_return_rule=said, risk_free_rate=r, **plain), "one", 2030) for r in (None, 0.04))
+        assert without == with_it and "equity_risk" not in without
+        np.testing.assert_allclose(without["numbers"]["needed_price"], 110, rtol=1e-12, atol=0)
+
+
 @pytest.mark.parametrize(("change", "said"), [
+    ({"risk_free_rate": None}, "risk_free_rate is blank .equity_return_rule is from_risk"),
     ({"equity_risk_price": None}, "equity_risk_price is blank .equity_return_rule is from_risk"),
     ({"equity_risk_years": None}, "equity_risk_years is blank"),
     ({"volatility": None}, "volatility is blank .equity_return_rule is from_risk"),
