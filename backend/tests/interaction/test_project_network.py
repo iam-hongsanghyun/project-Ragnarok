@@ -30,6 +30,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from backend.app.session.timeseries import LOG_TREE_SHEETS
 from backend.tests import _base_model as base
 from backend.tests._base_model import (
     LOAD,
@@ -108,9 +109,12 @@ def app(part: Part) -> App:
 # ── small readers ────────────────────────────────────────────────────────────
 
 def differences(before: Any, after: Any, at: str = "") -> list[str]:
-    """Where two stored values differ. A blank cell is the same as no cell, and an empty sheet the same as no sheet (docstring of the journal)."""
+    """Where two stored values differ. A blank cell is the same as no cell, and an empty sheet the same as no sheet (docstring of the journal).
+
+    The points of the log and the first originals are left out: an undo leads back to an earlier point and keeps the later ones, so that they can be taken up again.
+    """
     if isinstance(before, dict) and isinstance(after, dict):
-        return [line for key in sorted(set(before) | set(after), key=str) for line in differences(before.get(key), after.get(key), f"{at}.{key}")]
+        return [line for key in sorted((set(before) | set(after)) - {*LOG_TREE_SHEETS, "RAGNAROK_LogOriginals"}, key=str) for line in differences(before.get(key), after.get(key), f"{at}.{key}")]
     if isinstance(before, list) and isinstance(after, list) and len(before) == len(after):
         return [line for i, pair in enumerate(zip(before, after, strict=True)) for line in differences(*pair, f"{at}[{i}]")]
     blank = (None, "", [], {})

@@ -110,7 +110,22 @@ def _undo(book: Book, entry: Entry) -> None:
         book.parameter(others[0].id, leap=leap)
 
 
-kinds.register(KIND, _effect, _words, undo=_undo)
+def _redo(book: Book, entry: Entry, kept: dict[str, Any]) -> None:
+    """What a forecast did to the snapshots, again: the same ones are taken away, also from a series written since, and the others moved."""
+    p = entry.parameters
+    if "with" in p:
+        return
+    cropped: list[Row] = []
+    if times := set(kept["away"].get("snapshots", [])):
+        count = len(book.rows("snapshots") or [])
+        for sheet, rows in book.model().items():
+            if (sheet == "snapshots" or timeseries.is_series_sheet_name(sheet)) and len(rows) == count:
+                cropped += book.crop(sheet, [i for i in range(count) if i not in times])
+    _move(book, p["years"], {})
+    book.keep(entry.id, cropped)
+
+
+kinds.register(KIND, _effect, _words, undo=_undo, redo=_redo)
 
 
 # ── a forecast ───────────────────────────────────────────────────────────────

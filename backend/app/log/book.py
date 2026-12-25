@@ -25,6 +25,7 @@ import numpy as np
 from backend.app.hook_registry.table import use as from_table
 
 from . import kinds
+from .tree import TREE, TREE_SHEETS
 
 is_series_sheet_name = from_table("session.is_series_sheet_name")
 series_index_col = from_table("session.series_index_col")
@@ -33,7 +34,8 @@ Row = dict[str, Any]
 Key = tuple[str, str, str]  # (sheet, column, name); the column of a series sheet is ""
 
 LOG, CELLS, ORIGINALS, SERIES, ROWS = "RAGNAROK_Log", "RAGNAROK_LogCells", "RAGNAROK_LogOriginals", "RAGNAROK_LogSeries", "RAGNAROK_LogRows"
-SHEETS = (LOG, CELLS, ORIGINALS, SERIES, ROWS)
+OWN_SHEETS = (LOG, CELLS, ORIGINALS, SERIES, ROWS)
+SHEETS = (*OWN_SHEETS, *TREE_SHEETS)  # with the points and branches (:mod:`.tree`)
 KEPT = ("row", "original", "typed", "given", "cells")  # what ROWS has of a snapshot, as JSON
 SNAPSHOTS = "snapshots"  # its cells are named by place: a forecast changes the labels
 MODES = ("replace", "add")
@@ -86,6 +88,22 @@ def same(a: Any, b: Any) -> bool:
     if math.isnan(x) and math.isnan(y):
         return text(a) == text(b)
     return math.isclose(x, y, rel_tol=1e-9)
+
+
+def is_component(sheet: str) -> bool:
+    """Whether the rows of a static sheet can be assets, which are called by name, and not the lines of a table of the program."""
+    return not sheet.startswith("RAGNAROK_")
+
+
+def places_of(sheet: str, rows: list[Row]) -> dict[str, int]:
+    """Name of a row of a static sheet -> its place; ``#3`` where a name is blank or stands twice. Snapshots are always called by their place."""
+    if sheet == SNAPSHOTS:
+        return {nth(i): i for i in range(len(rows))}
+    found = [text(r.get("name")) for r in rows]
+    count: dict[str, int] = {}
+    for name in found:
+        count[name] = count.get(name, 0) + 1
+    return {name if name and count[name] == 1 else nth(i): i for i, name in enumerate(found)}
 
 
 @dataclass
@@ -145,6 +163,8 @@ class Book:
         self._cropped: dict[int, list[Row]] = {}
         #: The sheets of the log that differ from the stored ones.
         self._dirty: set[str] = set()
+        #: The sheets that were replaced (:meth:`put`), or changed beside the log: their rows are compared for the tree.
+        self.stash: set[str] = set()
         self._load()
         self._had_given = any(e.given for e in self.entries.values())
 
@@ -169,17 +189,23 @@ class Book:
         """
         for pair in dict.fromkeys(k[:2] for k in self._originals if k[0] == sheet):
             self.settle(*pair)
-        self._rows[sheet] = rows
-        self._places.pop(sheet, None)
-        self._stamps.pop(sheet, None)
-        self._changed.add(sheet)
-        self.whole = self.whole or rows is None
+        self.set_rows(sheet, rows)
         if is_series_sheet_name(sheet) and any(k[0] == sheet for k in self._originals):
             self._dirty.add(SERIES)  # it has the labels
         gone = set(fresh)
         for key in [k for k in self._originals if k[0] == sheet]:
             if key[2] in gone or self.value(*key) is None:
                 self._drop(key, GONE)
+
+    def set_rows(self, sheet: str, rows: list[Row] | None) -> None:
+        """The rows of a sheet and nothing else: the log is not looked at."""
+        self.rows(sheet)
+        self._rows[sheet] = rows
+        self._places.pop(sheet, None)
+        self._stamps.pop(sheet, None)
+        self._changed.add(sheet)
+        self.stash.add(sheet)
+        self.whole = self.whole or rows is None
 
     def crop(self, sheet: str, kept: list[int]) -> list[Row]:
         """Keep only some rows of ``snapshots`` or a series sheet, by place, in the originals too. Returns the others, for :meth:`keep`."""
@@ -330,14 +356,8 @@ class Book:
                 columns = list(dict.fromkeys(c for r in rows for c in r))
                 index = series_index_col(columns)
                 self._places[sheet] = {c: i for i, c in enumerate(columns) if c != index}
-            elif sheet == SNAPSHOTS:
-                self._places[sheet] = {nth(i): i for i in range(len(rows))}
             else:
-                found = [text(r.get("name")) for r in rows]
-                count: dict[str, int] = {}
-                for name in found:
-                    count[name] = count.get(name, 0) + 1
-                self._places[sheet] = {name if name and count[name] == 1 else nth(i): i for i, name in enumerate(found)}
+                self._places[sheet] = places_of(sheet, rows)
         return self._places[sheet]
 
     def value(self, sheet: str, column: str, name: str) -> list[Any] | None:
@@ -466,6 +486,11 @@ class Book:
                 other = set(range(len(due)))  # nothing of what was applied is left
             self._type(key, {i: now[i] for i in other})
 
+    def settle_all(self) -> None:
+        """:meth:`settle` for every cell of the log."""
+        for pair in dict.fromkeys(k[:2] for k in self._originals):
+            self.settle(*pair)
+
     def _drop(self, key: Key, why: str) -> None:
         for entry in self._acting(key):
             del entry.names[key[2]]
@@ -474,6 +499,85 @@ class Book:
             self._dirty.add(CELLS)
         del self._originals[key]
         self._mark(key)
+
+    # ── for the points of the tree (:mod:`.changes`) ────────────────────────
+
+    @property
+    def originals(self) -> Mapping[Key, Original]:
+        return self._originals
+
+    @property
+    def last(self) -> int:
+        """The number of the last entry there was, on any branch."""
+        return self._last
+
+    @property
+    def dirty(self) -> bool:
+        """Whether a sheet of the log has to be written."""
+        return bool(self._dirty)
+
+    def stored(self, sheet: str) -> list[Row] | None:
+        """The rows of a sheet as the project has them, without what was changed here."""
+        return self._read(sheet)
+
+    def written(self) -> None:
+        """The rows of the model are in the project already."""
+        self._changed.clear()
+        self.whole = False
+
+    def together(self, function: str, ids: Iterable[int]) -> set[int]:
+        """These entries of a part and those written by the same operations."""
+        return {e.id for e in self._together([self._of(function, i) for i in ids])} if ids else set()
+
+    def later(self, function: str, entry_id: int | None) -> list[int]:
+        """The entries of a part after one, all of them for ``None``."""
+        if entry_id is not None:
+            self._of(function, entry_id)
+        return [e.id for e in self.entries.values() if e.function == function and (entry_id is None or e.id > entry_id)
+                and not kinds.of(e.kind).automatic and int(e.parameters.get("with", -1)) != entry_id]
+
+    def put_entry(self, entry_id: int, entry: Entry | None) -> None:
+        """An entry as it was; ``None`` takes it out. Nothing is computed."""
+        if entry is None:
+            self.entries.pop(entry_id, None)
+        else:
+            self.entries[entry_id] = entry
+            self._last = max(self._last, entry_id)
+        self._dirty |= {LOG, CELLS}
+
+    def put_original(self, key: Key, original: Original | None) -> None:
+        """An original as it was; ``None`` takes it away. Nothing is computed."""
+        if original is None:
+            self._originals.pop(key, None)
+        else:
+            self._originals[key] = original
+        self._settled.add(key[:2])
+        self._mark(key)
+
+    def compute(self, key: Key) -> int:
+        """Compute one cell from its original; whether it has another value."""
+        return self._compute(*key[:2], [key[2]])
+
+    def drop(self, key: Key, why: str) -> None:
+        """The cell is not there any more: no entry acts on it."""
+        self._drop(key, why)
+
+    def seen(self) -> None:
+        """What the cells of the log hold now is what the log wrote."""
+        self._settled |= {k[:2] for k in self._originals}
+
+    def away(self, entry_id: int) -> dict[str, list[int]]:
+        """The places of the snapshots that an entry took away, by sheet."""
+        out: dict[str, list[int]] = {}
+        for r in self._cropped.get(entry_id, []):
+            out.setdefault(r["sheet"], []).append(r["at"])
+        return out
+
+    def close_blank(self, sheets: Iterable[str]) -> None:
+        """Take away series sheets without a value: there was no such sheet before the entries."""
+        for sheet in sheets:
+            if self.rows(sheet) and not any(v is not None for r in self.rows(sheet) or [] for c, v in r.items() if c != series_index_col(list(r))):
+                self.put(sheet, None)
 
     # ── what can be done ────────────────────────────────────────────────────
 
@@ -592,9 +696,7 @@ class Book:
         for entry in sorted(entries, key=lambda e: -e.id):
             if undo := kinds.of(entry.kind).undo:
                 undo(self, entry)
-        for sheet in {e.sheet for e in entries if is_series_sheet_name(e.sheet)}:
-            if self.rows(sheet) and not any(v is not None for r in self.rows(sheet) or [] for c, v in r.items() if c != series_index_col(list(r))):
-                self.put(sheet, None)  # there was no such sheet before the entries
+        self.close_blank({e.sheet for e in entries if is_series_sheet_name(e.sheet)})
         return changed
 
     def _together(self, entries: list[Entry]) -> list[Entry]:
@@ -659,10 +761,7 @@ class Book:
 
     def back_to(self, function: str, entry_id: int | None) -> tuple[list[int], int]:
         """Take out every entry of a function after ``entry_id``, all of them for ``None``; ``(entries, cells with another value)``."""
-        if entry_id is not None:
-            self._of(function, entry_id)
-        ids = [e.id for e in self.entries.values() if e.function == function and (entry_id is None or e.id > entry_id)
-               and not kinds.of(e.kind).automatic and int(e.parameters.get("with", -1)) != entry_id]
+        ids = self.later(function, entry_id)
         return ids, self.remove(function, ids)
 
     def restore(self, sheet: str, column: str, values: Mapping[str, Any]) -> None:
@@ -674,6 +773,8 @@ class Book:
                 self._take_out(entry, [name])
             if key in self._originals and not same(self._play(key, [])[0], value):
                 self._type(key, {0: value})
+            if key not in self._originals:
+                self.stash.add(sheet)
             self._write(key, [value])
 
     def take_back(self, sheet: str, column: str, name: str) -> int:
@@ -808,7 +909,7 @@ class Book:
                 self._originals[key] = Original([r.get("original")], of=None if text(r.get("of")) == "" else int(r["of"]))
             elif key in self._originals and int(r["at"]) < len(self._originals[key].values):
                 self._originals[key].typed[(int(r["after"]), int(r["at"]))] = r.get("original")
-        self._last = max([0, *self.entries, *(after for o in self._originals.values() for after, _at in o.typed)])
+        self._last = max([0, *self.entries, *(after for o in self._originals.values() for after, _at in o.typed), *(int(r["last"] or 0) for r in self._read(TREE) or [])])
         for r in self._read(ROWS) or []:
             self._cropped.setdefault(int(r["entry"]), []).append({"sheet": text(r.get("sheet")), "at": int(r["at"]), "of": int(r["of"]), **{k: json.loads(r.get(k) or "[]") for k in KEPT}})
         # An entry without the original it acts on (a sheet deleted by hand) acts on nothing.
@@ -850,7 +951,7 @@ class Book:
         return {LOG: log, CELLS: cells, ORIGINALS: originals, SERIES: series, ROWS: cropped}
 
     def changes(self) -> dict[str, list[Row]]:
-        """The sheets that are other than when the book was opened, whole."""
+        """The sheets that are other than when the book was opened, whole, without the tree (:mod:`.store`)."""
         if self._dirty & {LOG, CELLS} and (self._had_given or any(e.given for e in self.entries.values())):
             self._dirty.add(SERIES)
         log = self._dump() if self._dirty else {}

@@ -32,12 +32,15 @@ MODULE_SERIES_SHEETS = frozenset({
     "RAGNAROK_ForecastLoad", "RAGNAROK_ForecastAvailability", "RAGNAROK_InflowSeries", "RAGNAROK_LogSeries",
 })
 
+#: The points and branches of the log (:mod:`backend.app.log.tree`). They are stored like a series, so the screen does not hold them, but have no row per snapshot.
+LOG_TREE_SHEETS = frozenset({"RAGNAROK_LogTree", "RAGNAROK_LogBranches", "RAGNAROK_LogChanges"})
+
 
 def is_series_sheet_name(name: str) -> bool:
     """True for a temporal sheet by name: ``<component>-<attribute>`` (not ``-pw``, not ``snapshots``) or a registered module sheet."""
     if name == "snapshots":
         return False
-    if name in MODULE_SERIES_SHEETS:
+    if name in MODULE_SERIES_SHEETS or name in LOG_TREE_SHEETS:
         return True
     return "-" in name and not name.endswith("-pw")  # -pw = piecewise table
 

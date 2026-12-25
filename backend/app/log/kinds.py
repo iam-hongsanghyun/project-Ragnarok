@@ -27,6 +27,9 @@ class Kind:
         effect: on the values of a cell.
         words: its parameters as a line of the log shows them.
         undo: takes back what it did besides values of cells (rows, dates), after its entry was taken out.
+        redo: does that again before its entry is put in, for a point of the tree (:mod:`.changes`): ``(book, entry, what .changes.kept gives)``. It may put the
+            entry in itself. Without it the tree keeps the rows that the operation changed; an operation that moves or removes snapshots needs it.
+        own: parameters that the program changes in an entry that stays as it is, so another value of them is no change of the entry.
         automatic: the program keeps the entry up to date, so nobody takes it out.
         switch: its values are true and false: 1 is written as ``True`` and 0 as ``False``.
         blanks: where its effect gives NaN for a number, the cell becomes blank. Without it such a cell keeps its original.
@@ -35,6 +38,8 @@ class Kind:
     effect: Effect
     words: Callable[[dict[str, Any]], str]
     undo: Callable[[Book, Entry], None] | None = None
+    redo: Callable[[Book, Entry, dict[str, Any]], None] | None = None
+    own: tuple[str, ...] = ()
     automatic: bool = False
     switch: bool = False
     blanks: bool = False
@@ -44,10 +49,10 @@ _kinds: dict[str, Kind] = {}
 followers: list[Follower] = []
 
 
-def register(kind: str, effect: Effect, words: Callable[[dict[str, Any]], str], *, undo: Callable[[Book, Entry], None] | None = None, automatic: bool = False,
-             switch: bool = False, blanks: bool = False) -> None:
+def register(kind: str, effect: Effect, words: Callable[[dict[str, Any]], str], *, undo: Callable[[Book, Entry], None] | None = None,
+             redo: Callable[[Book, Entry, dict[str, Any]], None] | None = None, own: tuple[str, ...] = (), automatic: bool = False, switch: bool = False, blanks: bool = False) -> None:
     """Add an operation (:class:`Kind`)."""
-    _kinds[kind] = Kind(effect, words, undo, automatic, switch, blanks)
+    _kinds[kind] = Kind(effect, words, undo, redo, own, automatic, switch, blanks)
 
 
 def follow(follower: Follower) -> None:

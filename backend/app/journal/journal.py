@@ -6,7 +6,7 @@ embedded agent — lands here by wrapping the mutators of the
 All writers call the facade by attribute access, so coverage is total without
 touching the ~15 call sites. Each successful mutation:
 
-1. captures enough *before*-state to undo it,
+1. becomes a point in the tree of each part it changed (:mod:`backend.app.log.store`), which is what undoes it,
 2. appends one entry to ``backend/data/journal/<session>/journal.jsonl``
    (append-only, monotonic ``version`` — the provenance-log pattern), and
 3. publishes a ``session.version`` event so the GUI repaints live.
@@ -15,19 +15,22 @@ Entries carry the actor (``user`` / ``mcp`` / ``agent``) and originating
 endpoint from :mod:`backend.app.events.actor_context`; multiple writes by one HTTP
 request share a ``requestId`` so the timeline can group them.
 
-Undo strategies (per entry ``kind``):
+Undo strategies (``undo.strategy``):
 
-* ``patch``            — exact inverse ops computed by forward-replaying the
-                          batch against the before-rows (indices shift as ops
-                          apply, so a naive per-op inverse would be wrong).
+* ``log``              — the points of before and after, by part: the undo leads each
+                          part back. Every edit of the model has this one, from a
+                          typed cell to an operation of the log; no copy is made.
+* ``inverse-ops``      — only in journals written before 2026-12-26: the exact inverse
+                          ops of a patch.
 * ``series-transform`` — only in journals written before 2026-12-25: gzip snapshot
                           of the touched sheet, restored whole.
-* ``model-replace``    — full session snapshot (SQLite ``backup()`` /
+* ``model-snapshot``   — full session snapshot (SQLite ``backup()`` /
                           legacy dir copy), restored whole; settings made
-                          after the edit stay.
-* ``clear``            — model snapshot, as above.
-* ``revert``           — written by an undo; its own undo info is the original
-                          change, so redo = undo-the-revert and falls out free.
+                          after the edit stay. For a model that is replaced by
+                          another one, put on other snapshots, or cleared.
+
+An undo writes an entry of kind ``revert`` whose own undo info is the change it took
+back, so redo = undo-the-revert and falls out free.
 
 Journal storage lives OUTSIDE the session store (which ``save_model``/``clear``
 delete wholesale). Best-effort like the provenance log: a journal failure logs a
@@ -445,26 +448,48 @@ def _evict_snapshot(session_id: str, entry: dict[str, Any]) -> bool:
 
 # ── wrapped mutators ────────────────────────────────────────────────────────────
 
+def _tracked(session_id: str, summary: str, sheets: list[str], write: Callable[[], Any], **more: Any) -> tuple[Any, list[str], dict[str, Any]]:
+    """Run ``write`` and keep what it did as points of the log. ``(its result, the sheets that are other than before, the undo)``.
+
+    A failure of the bookkeeping does not lose the edit: it is logged, and the entry has no undo.
+    """
+    result: list[Any] = []
+
+    def once() -> Any:
+        result.append(write())
+        return result[0]
+
+    try:
+        done = use("log_app.store").tracked(session_id, summary, sheets, once, **more)
+    except Exception:  # noqa: BLE001
+        if not result:
+            raise  # the edit itself failed
+        logger.warning("the log could not keep an edit (%s %s)", summary, session_id, exc_info=True)
+        return result[0], sheets, {"strategy": "none"}
+    return done.result, done.sheets, {"strategy": "log", "places": done.places}
+
+
 def _journaled_patch_sheet(session_id: str, sheet: str, ops: list[dict[str, Any]]):
     with _lock(session_id):
         try:
             before = _sheet_rows(session_id, sheet)
         except Exception:  # noqa: BLE001
             before = None
-        result = _orig["patch_sheet"](session_id, sheet, ops)
+        after = use("session.session_store")._apply_ops(before or [], ops)
+        summary = f"edit {sheet}: {_summarize_ops(ops)}"
+
+        def write() -> Any:
+            return _orig["patch_sheet"](session_id, sheet, ops)
+
+        if use("log_app.changes").other_axis(sheet, before, after):
+            return _replaced(session_id, summary, write, edit=True)
+        named = {str(o.get("column")) for o in ops if isinstance(o, dict)} if all(isinstance(o, dict) and o.get("op") == "set" for o in ops) else None
+        result, _changed, undo = _tracked(session_id, summary, [sheet], write, after={sheet: after}, only=named)
         if result is None:
             return None
         try:
             entry_id = _next_id(session_id)
-            inverse, diffs = inverse_patch_ops(before or [], ops)
-            undo: dict[str, Any]
-            payload = json.dumps(inverse, default=str)
-            # For a sheet this edit created, the undo takes its rows out again and leaves the sheet empty.
-            if len(payload) > _INLINE_UNDO_LIMIT:
-                fname = _snapshot_sheet(session_id, entry_id, f"__inverse__{sheet}", inverse)
-                undo = {"strategy": "inverse-ops", "sheet": sheet, "snapshotRef": fname}
-            else:
-                undo = {"strategy": "inverse-ops", "sheet": sheet, "inverseOps": inverse}
+            _inverse, diffs = inverse_patch_ops(before or [], ops)
             _record(
                 session_id,
                 kind="patch",
@@ -472,7 +497,7 @@ def _journaled_patch_sheet(session_id: str, sheet: str, ops: list[dict[str, Any]
                     "name": sheet, "kind": result.get("kind"),
                     "rowsBefore": len(before or []), "rowsAfter": result.get("total"),
                 }],
-                summary=f"edit {sheet}: {_summarize_ops(ops)}",
+                summary=summary,
                 undo=undo,
                 detail=_diff_detail(session_id, entry_id, sheet, diffs),
                 entry_id=entry_id,
@@ -486,88 +511,173 @@ def _meta_sheets(meta: dict[str, Any] | None) -> list[dict[str, Any]]:
     return [s for s in (meta or {}).get("sheets", []) if isinstance(s, dict)]
 
 
-def _model_replace_entry(session_id: str, summary_prefix: str, fn: Callable[[], Any]):
-    """Shared capture→mutate→record shape for save_model / merge_static_model."""
+def _sheets_changed(before: dict[str, Any] | None, after: dict[str, Any] | None, names: list[str] | None = None) -> list[dict[str, Any]]:
+    """The sheets of an entry with their numbers of rows: ``names``, or every one of the model."""
+    old, new = ({s["name"]: s for s in _meta_sheets(meta)} for meta in (before, after))
+    out = []
+    for name in dict.fromkeys([*new, *old]) if names is None else names:
+        b, s = old.get(name), new.get(name)
+        found: dict[str, Any] = {"name": name, "kind": (s or b or {}).get("kind"), "rowsBefore": (b or {}).get("rowCount"), "rowsAfter": (s or {}).get("rowCount")}
+        out.append({**found, "removed": True} if s is None else {**found, "added": b is None})
+    return out
+
+
+def record_log(session_id: str, summary: str, write: Callable[[], Any]) -> Any:
+    """Run a change of the log, which writes the model and its points itself, as one entry. Nothing is recorded when it changed nothing.
+
+    ``write`` returns a :class:`backend.app.log.store.Done`; the answer is its ``result``.
+    """
     with _lock(session_id):
-        before_meta = None
-        before_settings: dict[str, str] = {}
-        entry_id = None
-        undo: dict[str, Any] = {"strategy": "none"}
-        try:
-            before_settings = model_store.get_app_state(session_id) or {}
-            before_meta = _orig["get_meta"](session_id)
-            entry_id = _next_id(session_id)
-            snap = _snapshot_model(session_id, entry_id)
-            if snap is not None:
-                undo = snap
-        except Exception:  # noqa: BLE001
-            logger.warning("journal capture failed (%s %s)", summary_prefix, session_id, exc_info=True)
-        result = fn()
-        if result is None:
-            # Mutation didn't happen (e.g. merge into an empty session) — drop
-            # the pre-taken snapshot so it doesn't leak.
-            if entry_id is not None:
-                shutil.rmtree(_snapshot_dir(session_id, entry_id), ignore_errors=True)
-            return None
-        try:
-            if undo["strategy"] == "model-snapshot" and entry_id is not None:
-                undo["settingsRef"] = _snapshot_settings(session_id, entry_id, before_settings, model_store.get_app_state(session_id) or {})
-            after_meta = result if isinstance(result, dict) and "sheets" in result else _orig["get_meta"](session_id)
-            before_sheets = {s["name"]: s for s in _meta_sheets(before_meta)}
-            after_sheets = {s["name"]: s for s in _meta_sheets(after_meta)}
-            sheets = []
-            for name, s in after_sheets.items():
-                b = before_sheets.get(name)
+        before = model_store.get_meta(session_id)
+        done = write()
+        if done.places or done.sheets:
+            _record(session_id, kind="log", sheets=_sheets_changed(before, model_store.get_meta(session_id), done.sheets), summary=summary,
+                    undo={"strategy": "log", "places": done.places})
+        return done.result
+
+
+def _edited(session_id: str, summary: str, sheets: list[str], write: Callable[[], Any], *, log: bool = False) -> Any:
+    """An edit of some sheets given whole, as one entry with the sheets that are other than before; none where every sheet stays as it was. The caller holds the lock."""
+    settings = model_store.get_app_state(session_id) or {}
+    before = model_store.get_meta(session_id)
+    result, changed, undo = _tracked(session_id, summary, sheets, write, log=log)
+    if result is None:
+        return None
+    now = model_store.get_app_state(session_id) or {}
+    other = {k: [settings.get(k), now.get(k)] for k in sorted({*settings, *now}) if settings.get(k) != now.get(k)}
+    if changed or undo.get("places") or other:
+        if other:
+            undo["settings"] = other
+        _record(session_id, kind="model-replace", sheets=_sheets_changed(before, model_store.get_meta(session_id), changed), summary=f"{summary}: {', '.join(changed)}", undo=undo)
+    return result
+
+
+def _model_replace_entry(session_id: str, summary_prefix: str, fn: Callable[[], Any]):
+    """An entry for a model that is replaced as a whole: a copy of the project of before takes it back."""
+    with _lock(session_id):
+        return _replaced(session_id, summary_prefix, fn)
+
+
+def _replaced(session_id: str, summary_prefix: str, fn: Callable[[], Any], *, edit: bool = False) -> Any:
+    """Copy the project, run ``fn`` and record it. ``edit``: it is the same model made anew, so the points of before stay in its tree. The caller holds the lock."""
+    if edit:
+        log = use("log_app.store")
+        kept, write = log.tree_sheets(session_id), fn
+
+        def fn() -> Any:
+            result = write()
+            if result is not None:
+                log.rebuilt(session_id, summary_prefix, kept)
+            return result
+
+    before_meta = None
+    before_settings: dict[str, str] = {}
+    entry_id = None
+    undo: dict[str, Any] = {"strategy": "none"}
+    try:
+        before_settings = model_store.get_app_state(session_id) or {}
+        before_meta = _orig["get_meta"](session_id)
+        entry_id = _next_id(session_id)
+        snap = _snapshot_model(session_id, entry_id)
+        if snap is not None:
+            undo = snap
+    except Exception:  # noqa: BLE001
+        logger.warning("journal capture failed (%s %s)", summary_prefix, session_id, exc_info=True)
+    result = fn()
+    if result is None:
+        # Mutation didn't happen (e.g. merge into an empty session) — drop
+        # the pre-taken snapshot so it doesn't leak.
+        if entry_id is not None:
+            shutil.rmtree(_snapshot_dir(session_id, entry_id), ignore_errors=True)
+        return None
+    try:
+        if undo["strategy"] == "model-snapshot" and entry_id is not None:
+            undo["settingsRef"] = _snapshot_settings(session_id, entry_id, before_settings, model_store.get_app_state(session_id) or {})
+        after_meta = result if isinstance(result, dict) and "sheets" in result else _orig["get_meta"](session_id)
+        before_sheets = {s["name"]: s for s in _meta_sheets(before_meta)}
+        after_sheets = {s["name"]: s for s in _meta_sheets(after_meta)}
+        sheets = []
+        for name, s in after_sheets.items():
+            b = before_sheets.get(name)
+            sheets.append({
+                "name": name, "kind": s.get("kind"),
+                "rowsBefore": (b or {}).get("rowCount"), "rowsAfter": s.get("rowCount"),
+                "added": b is None,
+            })
+        for name, b in before_sheets.items():
+            if name not in after_sheets:
                 sheets.append({
-                    "name": name, "kind": s.get("kind"),
-                    "rowsBefore": (b or {}).get("rowCount"), "rowsAfter": s.get("rowCount"),
-                    "added": b is None,
+                    "name": name, "kind": b.get("kind"),
+                    "rowsBefore": b.get("rowCount"), "rowsAfter": None, "removed": True,
                 })
-            for name, b in before_sheets.items():
-                if name not in after_sheets:
-                    sheets.append({
-                        "name": name, "kind": b.get("kind"),
-                        "rowsBefore": b.get("rowCount"), "rowsAfter": None, "removed": True,
-                    })
-            n_added = sum(1 for s in sheets if s.get("added"))
-            n_removed = sum(1 for s in sheets if s.get("removed"))
-            bits = [f"{len(after_sheets)} sheet(s)"]
-            if n_added:
-                bits.append(f"{n_added} new")
-            if n_removed:
-                bits.append(f"{n_removed} removed")
-            _record(
-                session_id,
-                kind="model-replace",
-                sheets=sheets,
-                summary=f"{summary_prefix}: {', '.join(bits)}",
-                undo=undo,
-                entry_id=entry_id,
-            )
-        except Exception:  # noqa: BLE001
-            logger.warning("journal record failed (%s %s)", summary_prefix, session_id, exc_info=True)
-        return result
+        n_added = sum(1 for s in sheets if s.get("added"))
+        n_removed = sum(1 for s in sheets if s.get("removed"))
+        bits = [f"{len(after_sheets)} sheet(s)"]
+        if n_added:
+            bits.append(f"{n_added} new")
+        if n_removed:
+            bits.append(f"{n_removed} removed")
+        _record(
+            session_id,
+            kind="model-replace",
+            sheets=sheets,
+            summary=f"{summary_prefix}: {', '.join(bits)}",
+            undo=undo,
+            entry_id=entry_id,
+        )
+    except Exception:  # noqa: BLE001
+        logger.warning("journal record failed (%s %s)", summary_prefix, session_id, exc_info=True)
+    return result
 
 
 def _journaled_save_model(session_id: str, model, *, filename: str = "", scenario_name: str = "", **kwargs):
-    return _model_replace_entry(
-        session_id, "replace model",
-        lambda: _orig["save_model"](session_id, model, filename=filename, scenario_name=scenario_name, **kwargs),
-    )
+    def write(given: Any = model) -> Any:
+        return _orig["save_model"](session_id, given, filename=filename, scenario_name=scenario_name, **kwargs)
+
+    with _lock(session_id):
+        return _saved(session_id, model, write)
+
+
+def _saved(session_id: str, model: dict[str, Any], write: Callable[..., Any]) -> Any:
+    """A whole model: an edit of the one that is there where a tool says so or it carries its tree, else another project. The caller holds the lock."""
+    log, changes = use("log_app.store"), use("log_app.changes")
+    kept = log.tree_sheets(session_id)
+    same = bool(kept) and log.same_tree(kept, model)
+    if not (same or model_store.editing.get()) or not _orig["get_meta"](session_id):
+        return _replaced(session_id, "replace model", write)
+    whole = {**{k: v for k, v in model.items() if k not in kept}, **kept}  # an edit of the model that is there: the tree is the project's own, not what a tool made of it
+    read = {s: _sheet_rows(session_id, s) for s in whole if s == "snapshots" or model_store.is_series_sheet(s)}
+    if any(changes.other_axis(s, read[s], whole[s]) for s in read):
+        return _replaced(session_id, "replace model", lambda: write(whole), edit=True)
+    names = [str(s["name"]) for s in _meta_sheets(_orig["get_meta"](session_id))]
+    return _edited(session_id, "change the model", [*dict.fromkeys([*names, *whole])], lambda: write(whole), log=True)
+
+
+def _merged(session_id: str, what: str, model: dict[str, Any], raw: str, *, series: bool) -> Any:
+    log, changes = use("log_app.store"), use("log_app.changes")
+    if _orig["get_meta"](session_id) is None:
+        return _orig[raw](session_id, model)
+    brings = log.brings_entries(session_id, model)
+    if not brings:  # the log of the project is not older than what a client sends back
+        model = {k: v for k, v in model.items() if k not in log.SHEETS}
+    names = [s for s, rows in model.items() if isinstance(rows, list) and model_store.is_series_sheet(s) == series]
+
+    def write() -> Any:
+        return _orig[raw](session_id, model)
+
+    if any(changes.other_axis(s, _sheet_rows(session_id, s), model[s]) for s in names if s == "snapshots" or series):
+        return _replaced(session_id, what, write, edit=True)
+    return _edited(session_id, what, names, write, log=brings)
 
 
 def _journaled_merge_static_model(session_id: str, model):
-    return _model_replace_entry(
-        session_id, "merge static sheets",
-        lambda: _orig["merge_static_model"](session_id, model),
-    )
+    with _lock(session_id):
+        return _merged(session_id, "merge static sheets", model, "merge_static_model", series=False)
 
 
 def _journaled_merge_series_sheets(session_id: str, model):
-    return _model_replace_entry(
-        session_id, "merge series sheets",
-        lambda: _orig["merge_series_sheets"](session_id, model),
-    )
+    with _lock(session_id):
+        return _merged(session_id, "merge series sheets", model, "merge_series_sheets", series=True)
 
 
 def _journaled_clear(session_id: str) -> bool:
@@ -729,6 +839,15 @@ def _apply_undo(session_id: str, entry: dict[str, Any]) -> dict[str, Any]:
     undo = entry.get("undo") or {}
     strategy = undo.get("strategy")
     entry_id = int(entry["id"])
+    if strategy == "log":
+        done = use("log_app.store").take_back(session_id, undo.get("places") or {}, f"undo v{entry_id}: {entry.get('summary', '')}")
+        out: dict[str, Any] = {"strategy": "log", "places": done.places}
+        if settings := undo.get("settings"):
+            now = model_store.get_app_state(session_id) or {}
+            after = _settings_after_undo({k: v[0] for k, v in settings.items() if v[0] is not None}, {k: v[1] for k, v in settings.items()}, now)
+            model_store.set_app_state(session_id, after)
+            out["settings"] = {k: [now.get(k), after.get(k)] for k in sorted({*now, *after}) if now.get(k) != after.get(k)}
+        return out
     if strategy == "inverse-ops":
         sheet = undo["sheet"]
         inverse = undo.get("inverseOps")
