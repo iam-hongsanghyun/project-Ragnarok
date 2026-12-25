@@ -7,6 +7,11 @@
  */
 import React from 'react';
 import { PpaConfig } from 'app/types';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { defaultPpaConfig } from 'run/scenarios/logic/scenarios';
+
+/** What a field that is left empty stands for. */
+const unset = defaultPpaConfig();
 
 export interface PpaSectionProps {
   ppaConfig: PpaConfig;
@@ -19,7 +24,6 @@ export function PpaSection(props: PpaSectionProps) {
   const cfg = props.ppaConfig;
   const owners = props.merchantOwners;
   const set = (patch: Partial<PpaConfig>) => props.onPpaConfigChange({ ...cfg, ...patch });
-  const num = (v: string, f: (n: number) => void) => { const n = parseFloat(v); if (Number.isFinite(n)) f(n); };
 
   return (
     <section className="constraints-workspace-section">
@@ -89,14 +93,20 @@ export function PpaSection(props: PpaSectionProps) {
           ) : (
             <div className="sg-setting-row">
               <label className="sg-setting-label" htmlFor="rs-ppa-mw">Block size (MW)</label>
-              <input id="rs-ppa-mw" type="number" min={0} step={1} className="sg-num-input" value={cfg.flatMW} onChange={(e) => num(e.target.value, (n) => set({ flatMW: Math.max(0, n) }))} />
+              <NumberDraftInput
+                id="rs-ppa-mw" min={0} step={1} className="sg-num-input" value={cfg.flatMW} whenEmpty={unset.flatMW}
+                onCommit={(flatMW) => set({ flatMW })}
+              />
               <p className="sg-setting-hint">A constant round-the-clock block over every snapshot.</p>
             </div>
           )}
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ppa-strike">Strike price (/MWh)</label>
-            <input id="rs-ppa-strike" type="number" min={0} step={1} className="sg-num-input" value={cfg.strikePrice} onChange={(e) => num(e.target.value, (n) => set({ strikePrice: Math.max(0, n) }))} />
+            <NumberDraftInput
+              id="rs-ppa-strike" min={0} step={1} className="sg-num-input" value={cfg.strikePrice} whenEmpty={unset.strikePrice}
+              onCommit={(strikePrice) => set({ strikePrice })}
+            />
             <p className="sg-setting-hint">The contract price. Compared against the volume-weighted average spot price.</p>
           </div>
         </>

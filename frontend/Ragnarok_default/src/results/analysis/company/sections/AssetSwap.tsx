@@ -20,6 +20,11 @@ import {
 import { stringValue } from 'app/utils/helpers';
 import { SearchableSelect } from 'app/components/SearchableSelect';
 import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { defaultAssetSwapConfig } from 'run/scenarios/logic/scenarios';
+
+/** What a field that is left empty stands for. */
+const unset = defaultAssetSwapConfig();
 
 export interface AssetSwapSectionProps {
   assetSwapConfig: AssetSwapConfig;
@@ -158,15 +163,17 @@ export function AssetSwapSection(props: AssetSwapSectionProps) {
             <>
               <div className="sg-setting-row">
                 <label className="sg-setting-label" htmlFor="rs-swap-capex">Replacement capital cost (/MW/yr)</label>
-                <input id="rs-swap-capex" type="number" min={0} step={1000} className="sg-num-input"
-                  value={cfg.addCapitalCost}
-                  onChange={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) set({ addCapitalCost: Math.max(0, v) }); }} />
+                <NumberDraftInput
+                  id="rs-swap-capex" min={0} step={1000} className="sg-num-input" value={cfg.addCapitalCost}
+                  whenEmpty={unset.addCapitalCost} onCommit={(addCapitalCost) => set({ addCapitalCost })}
+                />
               </div>
               <div className="sg-setting-row">
                 <label className="sg-setting-label" htmlFor="rs-swap-mc">Replacement marginal cost (/MWh)</label>
-                <input id="rs-swap-mc" type="number" min={0} step={1} className="sg-num-input"
-                  value={cfg.addMarginalCost}
-                  onChange={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) set({ addMarginalCost: Math.max(0, v) }); }} />
+                <NumberDraftInput
+                  id="rs-swap-mc" min={0} step={1} className="sg-num-input" value={cfg.addMarginalCost}
+                  whenEmpty={unset.addMarginalCost} onCommit={(addMarginalCost) => set({ addMarginalCost })}
+                />
               </div>
             </>
           )}
@@ -188,9 +195,10 @@ export function AssetSwapSection(props: AssetSwapSectionProps) {
             <label className="sg-setting-label" htmlFor="rs-swap-ratio">
               {cfg.sizeReplacement ? 'Maximum build (×)' : 'Replacement ratio (×)'}
             </label>
-            <input id="rs-swap-ratio" type="number" min={0} step={0.25} className="sg-num-input"
-              value={cfg.replaceRatio}
-              onChange={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) set({ replaceRatio: Math.max(0, v) }); }} />
+            <NumberDraftInput
+              id="rs-swap-ratio" min={0} step={0.25} className="sg-num-input" value={cfg.replaceRatio} whenEmpty={unset.replaceRatio}
+              onCommit={(replaceRatio) => set({ replaceRatio })}
+            />
             <p className="sg-setting-hint">
               {cfg.sizeReplacement
                 ? 'Ceiling: the optimiser may build up to retired MW × this. Leave it at 1 and it can never exceed the retired capacity.'
@@ -201,24 +209,27 @@ export function AssetSwapSection(props: AssetSwapSectionProps) {
           <div className="sg-setting-divider" />
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-swap-ess">Paired storage (MW)</label>
-            <input id="rs-swap-ess" type="number" min={0} step={10} className="sg-num-input"
-              value={cfg.addStorageMW}
-              onChange={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) set({ addStorageMW: Math.max(0, v) }); }} />
+            <NumberDraftInput
+              id="rs-swap-ess" min={0} step={10} className="sg-num-input" value={cfg.addStorageMW} whenEmpty={unset.addStorageMW}
+              onCommit={(addStorageMW) => set({ addStorageMW })}
+            />
             <p className="sg-setting-hint">Add a battery co-located with the replacement (0 = none). Split across the retired buses.</p>
           </div>
-          {cfg.addStorageMW > 0 && (
+          {(cfg.addStorageMW ?? 0) > 0 && (
             <>
               <div className="sg-setting-row">
                 <label className="sg-setting-label" htmlFor="rs-swap-ess-hours">Storage duration (hours)</label>
-                <input id="rs-swap-ess-hours" type="number" min={0.5} step={0.5} className="sg-num-input"
-                  value={cfg.addStorageHours}
-                  onChange={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) set({ addStorageHours: Math.max(0.5, v) }); }} />
+                <NumberDraftInput
+                  id="rs-swap-ess-hours" min={0.5} step={0.5} className="sg-num-input" value={cfg.addStorageHours}
+                  whenEmpty={unset.addStorageHours} onCommit={(addStorageHours) => set({ addStorageHours })}
+                />
               </div>
               <div className="sg-setting-row">
                 <label className="sg-setting-label" htmlFor="rs-swap-ess-capex">Storage capital cost (/MW/yr)</label>
-                <input id="rs-swap-ess-capex" type="number" min={0} step={1000} className="sg-num-input"
-                  value={cfg.addStorageCapexPerMW}
-                  onChange={(e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) set({ addStorageCapexPerMW: Math.max(0, v) }); }} />
+                <NumberDraftInput
+                  id="rs-swap-ess-capex" min={0} step={1000} className="sg-num-input" value={cfg.addStorageCapexPerMW}
+                  whenEmpty={unset.addStorageCapexPerMW} onCommit={(addStorageCapexPerMW) => set({ addStorageCapexPerMW })}
+                />
               </div>
             </>
           )}

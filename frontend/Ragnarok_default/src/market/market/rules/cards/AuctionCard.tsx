@@ -131,7 +131,7 @@ export function AuctionCard({ data }: { data: MarketSimulationResult }) {
         </table>
       )}
       <p className="result-table-card__note">
-        {a.auctions} auction(s){a.settings.hours > 0 ? ` of ${num(a.settings.hours)} hours` : ''}. Prices are found with the accepted blocks and starts fixed, so start-up costs are not in them.
+        {a.auctions} auction(s){(a.settings.hours ?? 0) > 0 ? ` of ${num((a.settings.hours ?? 0))} hours` : ''}. Prices are found with the accepted blocks and starts fixed, so start-up costs are not in them.
         {a.gap > 0 ? ` Largest remaining gap ${(a.gap * 100).toPrecision(2)}%.` : ''}
       </p>
     </div>

@@ -11,6 +11,7 @@ import {
   applyAnnualBudgets, previewAnnualBudgets, setAnnualBudget,
   type BudgetPreview, type BudgetRow,
 } from 'market/policy/limits/annual_budgets/api';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
 const TARGETS: { component: string; attribute: string; label: string }[] = [
   { component: 'generators', attribute: 'e_sum_max', label: 'Generator energy cap (e_sum_max, MWh per year)' },
@@ -21,7 +22,7 @@ const TARGETS: { component: string; attribute: string; label: string }[] = [
 export function AnnualBudgetsSection() {
   const [preview, setPreview] = useState<BudgetPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState<BudgetRow>({ component: 'generators', attribute: 'e_sum_max', name: '', annual: 0 });
+  const [draft, setDraft] = useState<Omit<BudgetRow, 'annual'> & { annual: number | null }>({ component: 'generators', attribute: 'e_sum_max', name: '', annual: null });
   const [applied, setApplied] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -30,7 +31,8 @@ export function AnnualBudgetsSection() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   const save = async () => {
-    try { await setAnnualBudget(draft); setApplied(null); await refresh(); } catch (e) { setError((e as Error).message); }
+    if (draft.annual === null) return;
+    try { await setAnnualBudget({ ...draft, annual: draft.annual }); setApplied(null); await refresh(); } catch (e) { setError((e as Error).message); }
   };
   const apply = async () => {
     try {
@@ -67,9 +69,9 @@ export function AnnualBudgetsSection() {
         </select>
         <input aria-label="Component name" placeholder="component name" value={draft.name}
           onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-        <input aria-label="Annual value" type="number" value={draft.annual}
-          onChange={(e) => setDraft({ ...draft, annual: Number(e.target.value) })} />
-        <button type="button" onClick={() => void save()} disabled={!draft.name}>Save budget</button>
+        <NumberDraftInput aria-label="Annual value" placeholder="value per year" value={draft.annual}
+          onCommit={(annual) => setDraft({ ...draft, annual })} />
+        <button type="button" onClick={() => void save()} disabled={!draft.name || draft.annual === null}>Save budget</button>
       </div>
       {preview && preview.table.length > 0 && (
         <table className="sg-table">

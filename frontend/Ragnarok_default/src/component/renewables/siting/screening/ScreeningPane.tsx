@@ -74,6 +74,8 @@ import { PortfolioPanel } from './PortfolioPanel';
 import { RegionMap } from './RegionMap';
 import { StructurePanel } from './StructurePanel';
 import { UploadPanel } from './UploadPanel';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { useNumberSetting } from 'app/hooks/useNumberSetting';
 
 interface Props {
   buses: Array<{ name: string; x: number; y: number }>;
@@ -166,15 +168,15 @@ export function ScreeningPane({ buses, runName, onPotential }: Props) {
   const [start, setStart] = usePersistedState('ui:screening:start', '');
   const [end, setEnd] = usePersistedState('ui:screening:end', '');
   const [monthsText, setMonthsText] = usePersistedState('ui:screening:months-text', '');
-  const [utcOffset, setUtcOffset] = usePersistedState('ui:screening:utc-offset', 0);
+  const [utcOffset, utcOffsetField] = useNumberSetting('ui:screening:utc-offset', 0);
   const [scope, setScope] = usePersistedState<Scope>('ui:screening:scope', 'all');
-  const [k, setK] = usePersistedState('ui:screening:k', 3);
+  const [k, kField] = useNumberSetting('ui:screening:k', 3);
   const [refChoice, setRefChoice] = usePersistedState<RefChoice>('ui:screening:ref-choice', 'none');
   const [refAlign, setRefAlign] = usePersistedState<'exact' | 'calendar'>('ui:screening:ref-align', 'exact');
-  const [refOffset, setRefOffset] = usePersistedState('ui:screening:ref-offset', 0);
+  const [refOffset, refOffsetField] = useNumberSetting('ui:screening:ref-offset', 0);
   const [colorMode, setColorMode] = usePersistedState<MapColorMode>('ui:screening:color-mode', 'technology');
   const [profileView, setProfileView] = usePersistedState<ProfileView>('ui:screening:profile-view', 'diurnal');
-  const [maxLag, setMaxLag] = usePersistedState('ui:screening:max-lag', 48);
+  const [maxLag, maxLagField] = useNumberSetting('ui:screening:max-lag', 48);
   const [pickedSites, setSelected] = usePersistedState<string[]>('ui:screening:picked-sites', []);
   const [pickedFocus, setFocus] = useState<string | null>(null);
   // Selection and focus are valid only for sites the active dataset has (switching datasets drops the rest).
@@ -450,11 +452,11 @@ export function ScreeningPane({ buses, runName, onPotential }: Props) {
             </div>
             <div className="scr-field">
               <span className="scr-label">Clock = UTC +</span>
-              <input className="scr-input scr-input--short" type="number" step={1} aria-label="Clock offset" value={utcOffset} onChange={(e) => setUtcOffset(Number(e.target.value) || 0)} />
+              <NumberDraftInput className="scr-input scr-input--short" step={1} aria-label="Clock offset" {...utcOffsetField} />
             </div>
             <div className="scr-field">
               <span className="scr-label">Clusters</span>
-              <input className="scr-input scr-input--short" type="number" min={1} max={analysisSites.length || 1} aria-label="Clusters" value={clusterK} onChange={(e) => setK(Math.max(1, Math.round(Number(e.target.value) || 1)))} />
+              <NumberDraftInput className="scr-input scr-input--short" min={1} max={analysisSites.length || 1} integer aria-label="Clusters" {...kField} />
             </div>
           </div>
           <div className="scr-field">
@@ -479,7 +481,7 @@ export function ScreeningPane({ buses, runName, onPotential }: Props) {
               {(refChoice === 'load' || refChoice === 'price') && (
                 <div className="scr-field">
                   <span className="scr-label">Model clock = UTC +</span>
-                  <input className="scr-input scr-input--short" type="number" step={1} aria-label="Reference clock offset" value={refOffset} onChange={(e) => setRefOffset(Number(e.target.value) || 0)} />
+                  <NumberDraftInput className="scr-input scr-input--short" step={1} aria-label="Reference clock offset" {...refOffsetField} />
                 </div>
               )}
             </div>
@@ -603,7 +605,7 @@ export function ScreeningPane({ buses, runName, onPotential }: Props) {
               <h3>Lagged correlation from {focus}</h3>
               <div className="scr-field">
                 <span className="scr-label">Max lag (hours)</span>
-                <input className="scr-input scr-input--short" type="number" min={1} aria-label="Max lag" value={maxLag} onChange={(e) => setMaxLag(Math.max(1, Math.round(Number(e.target.value) || 1)))} />
+                <NumberDraftInput className="scr-input scr-input--short" min={1} integer aria-label="Max lag" {...maxLagField} />
               </div>
             </div>
             <ChartPanel option={lagOption} loading={lagged.loading} error={lagged.error} emptyText="No lagged correlation yet." label="Lagged correlation" />

@@ -11,6 +11,11 @@ import { DemandResponseConfig, WorkbookModel } from 'app/types';
 import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { DemandResponseApply } from './DemandResponseApply';
 import { FlexDemand } from './FlexDemand';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { defaultDemandResponseConfig } from 'run/scenarios/logic/scenarios';
+
+/** What a field that is left empty stands for. */
+const unset = defaultDemandResponseConfig();
 
 export interface DemandResponseSectionProps {
   demandResponseConfig: DemandResponseConfig;
@@ -24,8 +29,6 @@ export interface DemandResponseSectionProps {
 export function DemandResponseSection(props: DemandResponseSectionProps) {
   const cfg = props.demandResponseConfig;
   const set = (patch: Partial<DemandResponseConfig>) => props.onDemandResponseConfigChange({ ...cfg, ...patch });
-  const num = (v: string, f: (n: number) => void) => { const n = parseFloat(v); if (Number.isFinite(n)) f(n); };
-  const pct = Math.round((cfg.shiftFraction || 0) * 100);
   const loadNames = ((props.model.loads ?? []) as Array<{ name?: unknown }>)
     .map((r) => String(r.name ?? '')).filter(Boolean);
 
@@ -75,20 +78,18 @@ export function DemandResponseSection(props: DemandResponseSectionProps) {
         <>
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-dr-frac">Shiftable power (% of peak)</label>
-            <input
-              id="rs-dr-frac" type="number" min={0} max={100} step={5} className="sg-num-input"
-              value={pct}
-              onChange={(e) => num(e.target.value, (n) => set({ shiftFraction: Math.min(1, Math.max(0, n / 100)) }))}
+            <NumberDraftInput
+              id="rs-dr-frac" min={0} max={100} step={5} className="sg-num-input" scale={100} value={cfg.shiftFraction}
+              whenEmpty={unset.shiftFraction} onCommit={(shiftFraction) => set({ shiftFraction })}
             />
             <p className="sg-setting-hint">How much of each load's peak can be pre-consumed or deferred at once.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-dr-hours">Buffer duration (hours)</label>
-            <input
-              id="rs-dr-hours" type="number" min={0.5} step={0.5} className="sg-num-input"
-              value={cfg.maxShiftHours}
-              onChange={(e) => num(e.target.value, (n) => set({ maxShiftHours: Math.max(0.5, n) }))}
+            <NumberDraftInput
+              id="rs-dr-hours" min={0.5} step={0.5} className="sg-num-input" value={cfg.maxShiftHours} whenEmpty={unset.maxShiftHours}
+              onCommit={(maxShiftHours) => set({ maxShiftHours })}
             />
             <p className="sg-setting-hint">
               How far demand can move in time. Shiftable energy = shiftable power × duration.
@@ -114,19 +115,17 @@ export function DemandResponseSection(props: DemandResponseSectionProps) {
         <>
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-dr-elastic-frac">Elastic share (% of demand)</label>
-            <input
-              id="rs-dr-elastic-frac" type="number" min={0} max={100} step={5} className="sg-num-input"
-              value={Math.round((cfg.elasticFraction || 0) * 100)}
-              onChange={(e) => num(e.target.value, (n) => set({ elasticFraction: Math.min(1, Math.max(0, n / 100)) }))}
+            <NumberDraftInput
+              id="rs-dr-elastic-frac" min={0} max={100} step={5} className="sg-num-input" scale={100} value={cfg.elasticFraction}
+              whenEmpty={unset.elasticFraction} onCommit={(elasticFraction) => set({ elasticFraction })}
             />
             <p className="sg-setting-hint">Fraction of each load that is price-responsive.</p>
           </div>
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-dr-wtp">Max willingness-to-pay (/MWh)</label>
-            <input
-              id="rs-dr-wtp" type="number" min={0} step={10} className="sg-num-input"
-              value={cfg.wtpMax}
-              onChange={(e) => num(e.target.value, (n) => set({ wtpMax: Math.max(0, n) }))}
+            <NumberDraftInput
+              id="rs-dr-wtp" min={0} step={10} className="sg-num-input" value={cfg.wtpMax} whenEmpty={unset.wtpMax}
+              onCommit={(wtpMax) => set({ wtpMax })}
             />
             <p className="sg-setting-hint">Top of the demand curve; willingness-to-pay ramps down to ~0 across the elastic share.</p>
           </div>

@@ -75,7 +75,7 @@ _SCENARIO: list[RunOption] = [
     RunOption("scenario.constraints[].enabled", "boolean", "Apply this row.", False, reader="custom_constraints.py"),
     RunOption("scenario.constraints[].metric", "string", "Which constraint (see 'metrics' in the reference for units and whether a carrier is needed).", None, allowed=sorted(["co2_cap", "max_load_shed", "carrier_max_gen", "carrier_min_gen", "carrier_max_share", "carrier_min_share", "carrier_max_cf", "carrier_min_cf", "carrier_max_cap", "carrier_min_cap", "carrier_max_cap_share", "carrier_min_cap_share"]), reader="custom_constraints.py"),
     RunOption("scenario.constraints[].carrier", "string", "Generator carrier the constraint binds to; EXACT, case-sensitive match against generators.carrier (not the carriers sheet). Required for carrier_* metrics. An enabled row whose carrier no generator uses REFUSES the run.", "", reader="custom_constraints.py; pre-run guard backend/run/queue/options/guards.py"),
-    RunOption("scenario.constraints[].value", "number", "Limit, in the metric's unit (MWh, MW, %, tCO2/MWh).", None, reader="custom_constraints.py"),
+    RunOption("scenario.constraints[].value", "number", "Limit, in the metric's unit (MWh, MW, %, tCO2/MWh). 0 is a limit; an enabled constraint without a value is refused.", None, reader="custom_constraints.py"),
     RunOption("scenario.constraints[].label", "string", "Display label used in solver notes.", None, reader="custom_constraints.py"),
     RunOption("scenario.constraints[].id", "string", "Row id (UI only).", None, source="ui", reader="not read by the solver"),
     RunOption("scenario.constraints[].unit", "string", "Display unit (UI only).", None, source="ui", reader="not read by the solver"),
@@ -352,8 +352,8 @@ _FIELDS: dict[str, dict[str, tuple]] = {
     },
     "rampConfig": {
         "enabled": (_B, None, "Fill RAGNAROK_TimeUnits with a default ramp rate for generators that have none of their own; the time-units module converts it for the run's weights and PyPSA's native ramp constraint enforces it."),
-        "rampLimitUp": (_N, "fraction of p_nom per hour", "Max upward ramp, 0.5 = 50%/h."),
-        "rampLimitDown": (_N, "fraction of p_nom per hour", "Max downward ramp."),
+        "rampLimitUp": (_N, "fraction of p_nom per hour", "Max upward ramp, 0.5 = 50%/h; 0 = the output cannot rise, null = no limit."),
+        "rampLimitDown": (_N, "fraction of p_nom per hour", "Max downward ramp; 0 = the output cannot fall, null = no limit."),
         "appliesTo": (_S, None, "thermal excludes variable renewables.", ["all", "thermal"]),
     },
     "elccConfig": {
@@ -667,5 +667,5 @@ def build_reference(key: str | None = None) -> dict[str, Any]:
         "index": index,
         "metrics": {m: {"unit": u, "needsCarrier": nc, "meaning": d} for m, (u, nc, d) in _METRIC_UNITS.items()},
         "notes": NOTES,
-        "howToRead": "Call describe_run_options(key=<key>) for every nested field of one key, e.g. 'options.essConfig' or 'scenario.constraints'.",
+        "howToRead": "Call describe_run_options(key=<key>) for every nested field of one key, e.g. 'options.essConfig' or 'scenario.constraints'. A number given as null is not set, never 0: the run uses its default.",
     }

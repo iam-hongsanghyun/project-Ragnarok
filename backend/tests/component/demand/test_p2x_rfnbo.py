@@ -179,3 +179,12 @@ def test_rfnbo_options_are_documented_for_describe_run_options() -> None:
                 "options.rfnboConfig.designatedGenerators", "options.rfnboConfig.enforceAdditionality",
                 "options.rfnboConfig.enforceGeographic", "options.rfnboConfig.gridAlternatives.intensityThresholdGPerMj"):
         assert key in paths
+
+
+def test_an_emptied_number_takes_the_default_of_the_rule() -> None:
+    from backend.component.demand.p2x import rfnbo
+
+    empty = rfnbo.normalise_config({"additionalityMonths": None, "priceRule": {"thresholdEurPerMwh": None}})
+    assert (empty["additionalityMonths"], empty["priceRule"]["thresholdEurPerMwh"]) == (rfnbo.ADDITIONALITY_MONTHS_DEFAULT, rfnbo.PRICE_RULE_EUR_PER_MWH)
+    zero = rfnbo.normalise_config({"additionalityMonths": 0, "priceRule": {"thresholdEurPerMwh": 0}})
+    assert (zero["additionalityMonths"], zero["priceRule"]["thresholdEurPerMwh"]) == (0, 0)

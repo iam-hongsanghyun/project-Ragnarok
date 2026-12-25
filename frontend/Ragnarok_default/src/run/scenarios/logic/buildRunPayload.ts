@@ -39,15 +39,15 @@ export interface RunUiOptions {
   advancedSolve?: AdvancedSolveOptions;
   /** The project's load shedding, for a scenario that does not state its own. */
   enableLoadShedding?: boolean;
-  loadSheddingCost?: number;
+  loadSheddingCost?: number | null;
 }
 
 export interface RunPayloadBody {
   scenario: {
     constraints: ScenarioPreset['constraints'];
     constraintSpecs: ConstraintSpec[];
-    carbonPrice: number;
-    discountRate: number;
+    carbonPrice: number | null;
+    discountRate: number | null;
   };
   options: Record<string, unknown>;
 }

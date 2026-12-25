@@ -64,7 +64,7 @@ export function PlanningSection({ pathwayConfig, onPathwayConfigChange }: Planni
                     onCommit={(v) => onPathwayConfigChange({
                       ...pathwayConfig,
                       periods: pathwayConfig.periods.map((item, i) =>
-                        i === index ? { ...item, period: v || item.period } : item,
+                        i === index ? { ...item, period: v ?? item.period } : item,
                       ),
                     })}
                   />
@@ -72,10 +72,11 @@ export function PlanningSection({ pathwayConfig, onPathwayConfigChange }: Planni
                     step="0.1"
                     className="sg-pathway-input"
                     value={row.objectiveWeight}
+                    whenEmpty={1}
                     onCommit={(v) => onPathwayConfigChange({
                       ...pathwayConfig,
                       periods: pathwayConfig.periods.map((item, i) =>
-                        i === index ? { ...item, objectiveWeight: v || 1 } : item,
+                        i === index ? { ...item, objectiveWeight: v } : item,
                       ),
                     })}
                   />
@@ -83,10 +84,11 @@ export function PlanningSection({ pathwayConfig, onPathwayConfigChange }: Planni
                     step="0.1"
                     className="sg-pathway-input"
                     value={row.yearsWeight}
+                    whenEmpty={1}
                     onCommit={(v) => onPathwayConfigChange({
                       ...pathwayConfig,
                       periods: pathwayConfig.periods.map((item, i) =>
-                        i === index ? { ...item, yearsWeight: v || 1 } : item,
+                        i === index ? { ...item, yearsWeight: v } : item,
                       ),
                     })}
                   />

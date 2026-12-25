@@ -251,7 +251,7 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
   });
 
   const ready = !!spec.target && !!spec.attribute
-    && (effectiveOp !== 'derive' || !!spec.derive.source_attr);
+    && (effectiveOp === 'derive' ? !!spec.derive.source_attr : spec.amount.trim() !== '');
 
   const runPreview = async () => {
     setBusy(true); setError(null);
@@ -370,7 +370,7 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
         />
         {effectiveOp === 'derive' ? (
           <div className="sg-btn-row" style={{ gap: 6, alignItems: 'center' }}>
-            <NumberDraftInput className="forge-number forge-adjust-amount" value={spec.derive.coefficient} onCommit={(v) => { patch({ derive: { ...spec.derive, coefficient: v } }); setPreview(null); }} />
+            <NumberDraftInput className="forge-number forge-adjust-amount" value={spec.derive.coefficient} whenEmpty={1} onCommit={(v) => { patch({ derive: { ...spec.derive, coefficient: v } }); setPreview(null); }} />
             <span className="forge-adjust-hint">×</span>
             <SearchableSelect
               className="forge-adjust-select"
@@ -380,14 +380,15 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
               onChange={(v) => { patch({ derive: { ...spec.derive, source_attr: v } }); setPreview(null); }}
             />
             <span className="forge-adjust-hint">+</span>
-            <NumberDraftInput className="forge-number forge-adjust-amount" value={spec.derive.constant} onCommit={(v) => { patch({ derive: { ...spec.derive, constant: v } }); setPreview(null); }} />
+            <NumberDraftInput className="forge-number forge-adjust-amount" value={spec.derive.constant} whenEmpty={0} onCommit={(v) => { patch({ derive: { ...spec.derive, constant: v } }); setPreview(null); }} />
           </div>
         ) : (
           <>
             <NumberDraftInput
               className="forge-number forge-adjust-amount"
-              value={Number.isFinite(Number(spec.amount)) ? Number(spec.amount) : 0}
-              onCommit={(v) => { patch({ amount: String(v) }); setPreview(null); }}
+              value={spec.amount.trim() !== '' && Number.isFinite(Number(spec.amount)) ? Number(spec.amount) : null}
+              placeholder="needed"
+              onCommit={(v) => { patch({ amount: v === null ? '' : String(v) }); setPreview(null); }}
             />
             {effectiveOp === 'multiply' && <span className="forge-adjust-hint">%</span>}
             {temporal && effectiveOp === 'set' && <span className="forge-adjust-hint">MW at every snapshot</span>}

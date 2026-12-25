@@ -3,6 +3,11 @@
  */
 import React, { useState } from 'react';
 import { ConvergenceConfig } from 'app/types';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { defaultConvergenceConfig } from 'run/scenarios/logic/scenarios';
+
+/** What a field that is left empty stands for. */
+const unset = defaultConvergenceConfig();
 
 export interface ConvergenceSectionProps {
   convergenceConfig: ConvergenceConfig;
@@ -73,52 +78,35 @@ export function ConvergenceSection(props: ConvergenceSectionProps) {
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Tolerance (%)</label>
-            <input
-              type="number"
-              className="sg-number-input"
-              min={0.5}
-              max={100}
-              step={0.5}
-              value={Math.round(cfg.tolerance * 1000) / 10}
-              onChange={(e) => set({ tolerance: Math.min(1, Math.max(0.005, (Number(e.target.value) || 0) / 100)) })}
+            <NumberDraftInput
+              className="sg-number-input" min={0.5} max={100} step={0.5} scale={100} value={cfg.tolerance} whenEmpty={unset.tolerance}
+              onCommit={(tolerance) => set({ tolerance })}
             />
             <p className="sg-setting-hint">Relative standard error at which sampling stops.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Batch size</label>
-            <input
-              type="number"
-              className="sg-number-input"
-              min={10}
-              step={10}
-              value={cfg.batchSize}
-              onChange={(e) => set({ batchSize: Math.max(10, Number(e.target.value) || 0) })}
+            <NumberDraftInput
+              className="sg-number-input" min={10} step={10} value={cfg.batchSize} whenEmpty={unset.batchSize}
+              onCommit={(batchSize) => set({ batchSize })}
             />
             <p className="sg-setting-hint">Samples drawn per batch before re-checking convergence.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Max members</label>
-            <input
-              type="number"
-              className="sg-number-input"
-              min={50}
-              step={50}
-              value={cfg.maxMembers}
-              onChange={(e) => set({ maxMembers: Math.max(50, Number(e.target.value) || 0) })}
+            <NumberDraftInput
+              className="sg-number-input" min={50} step={50} value={cfg.maxMembers} whenEmpty={unset.maxMembers}
+              onCommit={(maxMembers) => set({ maxMembers })}
             />
             <p className="sg-setting-hint">Hard cap on total samples even if the metric hasn't converged.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Random seed</label>
-            <input
-              type="number"
-              className="sg-number-input"
-              step={1}
-              value={cfg.seed}
-              onChange={(e) => set({ seed: Number(e.target.value) || 0 })}
+            <NumberDraftInput
+              className="sg-number-input" step={1} value={cfg.seed} whenEmpty={unset.seed} onCommit={(seed) => set({ seed })}
             />
             <p className="sg-setting-hint">Fixed seed makes the ensemble reproducible.</p>
           </div>
@@ -126,27 +114,18 @@ export function ConvergenceSection(props: ConvergenceSectionProps) {
           <div className="sg-setting-divider" />
           <div className="sg-setting-row">
             <label className="sg-setting-label">Forced outage rate (%)</label>
-            <input
-              type="number"
-              className="sg-number-input"
-              min={0}
-              max={100}
-              step={0.5}
-              value={Math.round(cfg.forcedOutageRate * 1000) / 10}
-              onChange={(e) => set({ forcedOutageRate: Math.min(1, Math.max(0, (Number(e.target.value) || 0) / 100)) })}
+            <NumberDraftInput
+              className="sg-number-input" min={0} max={100} step={0.5} scale={100} value={cfg.forcedOutageRate}
+              whenEmpty={unset.forcedOutageRate} onCommit={(forcedOutageRate) => set({ forcedOutageRate })}
             />
             <p className="sg-setting-hint">EFOR fallback applied to generators without an explicit forced-outage rate.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Mean time to repair (h)</label>
-            <input
-              type="number"
-              className="sg-number-input"
-              min={0}
-              step={1}
-              value={cfg.mttrHours}
-              onChange={(e) => set({ mttrHours: Math.max(0, Number(e.target.value) || 0) })}
+            <NumberDraftInput
+              className="sg-number-input" min={0} step={1} value={cfg.mttrHours} whenEmpty={unset.mttrHours}
+              onCommit={(mttrHours) => set({ mttrHours })}
             />
             <p className="sg-setting-hint">Average hours a unit stays down once it forces an outage.</p>
           </div>
@@ -175,14 +154,9 @@ export function ConvergenceSection(props: ConvergenceSectionProps) {
             <>
               <div className="sg-setting-row">
                 <label className="sg-setting-label">Maintenance length (weeks)</label>
-                <input
-                  type="number"
-                  className="sg-number-input"
-                  min={1}
-                  max={52}
-                  step={1}
-                  value={cfg.maintenanceWeeks}
-                  onChange={(e) => set({ maintenanceWeeks: Math.min(52, Math.max(1, Number(e.target.value) || 0)) })}
+                <NumberDraftInput
+                  className="sg-number-input" min={1} max={52} step={1} value={cfg.maintenanceWeeks} whenEmpty={unset.maintenanceWeeks}
+                  onCommit={(maintenanceWeeks) => set({ maintenanceWeeks })}
                 />
                 <p className="sg-setting-hint">Duration of each planned maintenance outage.</p>
               </div>

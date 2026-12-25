@@ -3,6 +3,7 @@
  */
 import React from 'react';
 import { RampConfig } from 'app/types';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
 export interface RampSectionProps {
   rampConfig: RampConfig;
@@ -48,28 +49,18 @@ export function RampSection(props: RampSectionProps) {
           <div className="sg-setting-divider" />
           <div className="sg-setting-row">
             <label className="sg-setting-label">Ramp up limit (%/hour)</label>
-            <input
-              type="number"
-              className="sg-number-input"
-              min={0}
-              max={100}
-              step={1}
-              value={Math.round(cfg.rampLimitUp * 100)}
-              onChange={(e) => set({ rampLimitUp: Math.min(1, Math.max(0, (Number(e.target.value) || 0) / 100)) })}
+            <NumberDraftInput
+              className="sg-number-input" min={0} max={100} step={1} scale={100} value={cfg.rampLimitUp} placeholder="no limit"
+              onCommit={(rampLimitUp) => set({ rampLimitUp })}
             />
             <p className="sg-setting-hint">Max upward ramp, as a fraction of capacity per hour.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Ramp down limit (%/hour)</label>
-            <input
-              type="number"
-              className="sg-number-input"
-              min={0}
-              max={100}
-              step={1}
-              value={Math.round(cfg.rampLimitDown * 100)}
-              onChange={(e) => set({ rampLimitDown: Math.min(1, Math.max(0, (Number(e.target.value) || 0) / 100)) })}
+            <NumberDraftInput
+              className="sg-number-input" min={0} max={100} step={1} scale={100} value={cfg.rampLimitDown} placeholder="no limit"
+              onCommit={(rampLimitDown) => set({ rampLimitDown })}
             />
             <p className="sg-setting-hint">Max downward ramp, as a fraction of capacity per hour.</p>
           </div>

@@ -396,17 +396,21 @@ def normalize_rolling_config(config: dict[str, Any]) -> dict[str, Any]:
 def normalize_sampling_config(config: dict[str, Any]) -> dict[str, Any]:
     """Port of ``normalizeSamplingConfig`` (sampling.ts)."""
 
-    def num_or(value: Any, fallback: float) -> float:
-        n = _js_number(value)
-        return n if (_is_finite(n) and n != 0) else fallback
+    def count(key: str, fallback: float, least: int) -> Any:
+        """A field that is stated as ``None`` was emptied and stays empty; the run then takes its default (``fill_unset``)."""
+        raw = config.get(key, _MISSING)
+        if raw is None:
+            return None
+        n = _js_number(raw)
+        return _js_floor(max(least, math.floor(n if (_is_finite(n) and n != 0) else fallback)))
 
     mode = config.get("mode")
     out = {
         "enabled": _truthy(config.get("enabled")),
         "mode": mode if mode in ("gap", "average") else "count",
-        "blockSize": _js_floor(max(1, math.floor(num_or(config.get("blockSize", _MISSING), 168)))),
-        "blockCount": _js_floor(max(1, math.floor(num_or(config.get("blockCount", _MISSING), 4)))),
-        "gapSnapshots": _js_floor(max(0, math.floor(num_or(config.get("gapSnapshots", _MISSING), 0)))),
+        "blockSize": count("blockSize", 168, 1),
+        "blockCount": count("blockCount", 4, 1),
+        "gapSnapshots": count("gapSnapshots", 0, 0),
     }
     # `scaleStartUpCosts` defaults to true in the backend, so a preset carries the key only to turn it OFF (sparse: an
     # untouched preset is byte-identical to one saved before the option existed). Same rule in sampling.ts.
@@ -524,6 +528,39 @@ CONFIG_BLOCKS: dict[str, tuple[Callable[[], dict[str, Any]], Callable[[dict[str,
 }
 
 
+#: Number fields of a mode block where empty says something of its own: a run without a slack is refused, and a ramp
+#: rate that is empty is no limit (0 = the output cannot change).
+_EMPTY_SAYS = {"mgaConfig": ("slack",), "rampConfig": ("rampLimitUp", "rampLimitDown")}
+
+
+def fill_unset(scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, Any]]:
+    """``(scenario, options)`` of a run with every emptied field (``None``) at its default, as if it was never filled in.
+
+    A number field the user empties is stored as ``None``. That is "not set", never 0: the run then uses what a new
+    project holds for it. A field whose default is itself empty stays ``None``, and so do the fields of ``_EMPTY_SAYS``.
+    A key that is absent stays absent: each reader has its own default for it.
+    """
+    from . import run_settings
+
+    def filled(block: dict[str, Any], default: dict[str, Any], keep: tuple[str, ...] = ()) -> dict[str, Any]:
+        out = dict(block)
+        for key, value in block.items():
+            if value is None and key not in keep and default.get(key) is not None:
+                out[key] = default[key]
+            elif isinstance(value, dict) and isinstance(default.get(key), dict):
+                out[key] = filled(value, default[key])
+        return out
+
+    sc, opts = dict(scenario or {}), dict(options or {})
+    for key in ("carbonPrice", "discountRate"):
+        if key in sc and sc[key] is None:
+            sc[key] = run_settings.BY_KEY[key].default
+    for key, (default, _) in CONFIG_BLOCKS.items():
+        if isinstance(opts.get(key), dict):
+            opts[key] = filled(opts[key], default(), _EMPTY_SAYS.get(key, ()))
+    return sc, opts
+
+
 def build_scenario_preset(inp: dict[str, Any]) -> dict[str, Any]:
     """Port of ``buildScenarioPreset``: fill defaults and deep-copy every block."""
     out: dict[str, Any] = {
@@ -592,9 +629,10 @@ def _scenario_from_row(row: dict[str, Any], snapshot_count: int | None) -> dict[
             "snapshotStart": primitive_number(payload.get("snapshotStart"), 0),
             "snapshotEnd": primitive_number(payload.get("snapshotEnd"), snapshot_count),
             "snapshotWeight": primitive_number(payload.get("snapshotWeight"), 1),
-            "carbonPrice": primitive_number(payload.get("carbonPrice"), 0),
+            # An emptied number (null) stays empty; a run takes its default (fill_unset).
+            "carbonPrice": None if payload.get("carbonPrice", 0) is None else primitive_number(payload.get("carbonPrice"), 0),
             "carbonPriceSchedule": payload["carbonPriceSchedule"] if isinstance(payload.get("carbonPriceSchedule"), list) else [],
-            "discountRate": primitive_number(payload.get("discountRate"), 0),
+            "discountRate": None if payload.get("discountRate", 0) is None else primitive_number(payload.get("discountRate"), 0),
             "forceLp": primitive_boolean(payload.get("forceLp"), False),
             # Not stated: None, and the run takes the setting of the project (build_run_payload).
             "enableLoadShedding": None if payload.get("enableLoadShedding") is None else primitive_boolean(payload["enableLoadShedding"], False),

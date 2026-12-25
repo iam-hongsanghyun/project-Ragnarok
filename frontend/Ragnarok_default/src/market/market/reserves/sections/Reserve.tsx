@@ -5,6 +5,11 @@ import React from 'react';
 import { ReserveConfig, StochasticConfig, WorkbookModel } from 'app/types';
 import { FlexDemandHolds, OptionalNumber, ReserveProducts } from './Products';
 import { ReserveRegions } from './Regions';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { defaultReserveConfig } from 'run/scenarios/logic/scenarios';
+
+/** What a field that is left empty stands for. */
+const unset = defaultReserveConfig();
 
 export interface ReserveSectionProps {
   reserveConfig: ReserveConfig;
@@ -105,13 +110,9 @@ export function ReserveSection(props: ReserveSectionProps) {
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">{isFixed ? 'Requirement (MW)' : 'Added fixed requirement (MW)'}</label>
-            <input
-              type="number"
-              className="sg-number-input"
-              min={0}
-              step={100}
-              value={cfg.requirementMw ?? 0}
-              onChange={(e) => set({ requirementMw: Math.max(0, Number(e.target.value) || 0) })}
+            <NumberDraftInput
+              className="sg-number-input" min={0} step={100} value={cfg.requirementMw} placeholder={isFixed ? 'needed' : '0'}
+              onCommit={(requirementMw) => set({ requirementMw })}
             />
             <p className="sg-setting-hint">
               {isFixed
@@ -123,14 +124,9 @@ export function ReserveSection(props: ReserveSectionProps) {
           {showFraction && (
             <div className="sg-setting-row">
               <label className="sg-setting-label">Fraction of demand (%)</label>
-              <input
-                type="number"
-                className="sg-number-input"
-                min={0}
-                max={100}
-                step={1}
-                value={Math.round(cfg.fraction * 100)}
-                onChange={(e) => set({ fraction: Math.min(1, Math.max(0, (Number(e.target.value) || 0) / 100)) })}
+              <NumberDraftInput
+                className="sg-number-input" min={0} max={100} step={1} scale={100} value={cfg.fraction} whenEmpty={unset.fraction}
+                onCommit={(fraction) => set({ fraction })}
               />
               <p className="sg-setting-hint">Share of demand held as spinning reserve.</p>
             </div>
@@ -201,14 +197,9 @@ export function ReserveSection(props: ReserveSectionProps) {
           {spinning && (
             <div className="sg-setting-row">
               <label className="sg-setting-label">Minimum stable load (%)</label>
-              <input
-                type="number"
-                className="sg-number-input"
-                min={1}
-                max={99}
-                step={1}
-                value={Math.round((cfg.minStableLoad ?? 0.4) * 100)}
-                onChange={(e) => set({ minStableLoad: Math.min(0.99, Math.max(0.01, (Number(e.target.value) || 0) / 100)) })}
+              <NumberDraftInput
+                className="sg-number-input" min={1} max={99} step={1} scale={100} value={cfg.minStableLoad} placeholder="needed"
+                onCommit={(minStableLoad) => set({ minStableLoad })}
               />
               <p className="sg-setting-hint">
                 Share of a unit's available output below which it cannot run. The generators column
@@ -245,13 +236,9 @@ export function ReserveSection(props: ReserveSectionProps) {
           {(storage || cfg.includeFlexDemand) && (
             <div className="sg-setting-row">
               <label className="sg-setting-label">Reserve duration (h)</label>
-              <input
-                type="number"
-                className="sg-number-input"
-                min={0.25}
-                step={0.25}
-                value={cfg.reserveDurationHours ?? 1}
-                onChange={(e) => set({ reserveDurationHours: Math.max(0.25, Number(e.target.value) || 1) })}
+              <NumberDraftInput
+                className="sg-number-input" min={0.25} step={0.25} value={cfg.reserveDurationHours} whenEmpty={1}
+                onCommit={(reserveDurationHours) => set({ reserveDurationHours })}
               />
               <p className="sg-setting-hint">Hours a storage unit must be able to sustain the reserve it holds.</p>
             </div>
@@ -259,15 +246,9 @@ export function ReserveSection(props: ReserveSectionProps) {
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="reserve-shortfall-price">Shortfall price (per MW and hour)</label>
-            <input
-              id="reserve-shortfall-price"
-              type="number"
-              className="sg-number-input"
-              min={0}
-              step={100}
-              placeholder="must hold"
-              value={cfg.shortfallPrice ?? ''}
-              onChange={(e) => set({ shortfallPrice: e.target.value === '' ? null : Number(e.target.value) })}
+            <NumberDraftInput
+              id="reserve-shortfall-price" className="sg-number-input" min={0} step={100} placeholder="must hold"
+              value={cfg.shortfallPrice} onCommit={(shortfallPrice) => set({ shortfallPrice })}
             />
             <p className="sg-setting-hint">
               {cfg.shortfallPrice == null
@@ -278,13 +259,9 @@ export function ReserveSection(props: ReserveSectionProps) {
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Reserve cost (per MW and hour)</label>
-            <input
-              type="number"
-              className="sg-number-input"
-              min={0}
-              step={1}
-              value={cfg.reserveCost}
-              onChange={(e) => set({ reserveCost: Math.max(0, Number(e.target.value) || 0) })}
+            <NumberDraftInput
+              className="sg-number-input" min={0} step={1} value={cfg.reserveCost} whenEmpty={unset.reserveCost}
+              onCommit={(reserveCost) => set({ reserveCost })}
             />
             <p className="sg-setting-hint">Advanced: added to the objective per MW of reserve held for one hour. Usually 0.</p>
           </div>

@@ -77,6 +77,7 @@ export function StochasticScenarioRow({ scenario, model, onUpdate, onRemove }: P
             step="0.05"
             min={0}
             value={scenario.weight}
+            placeholder="needed"
             onCommit={(v) => onUpdate({ weight: v })}
           />
         </label>
@@ -182,6 +183,7 @@ export function StochasticScenarioRow({ scenario, model, onUpdate, onRemove }: P
                     <NumberDraftInput
                       className="constraints-cell-input constraints-cell-input--num"
                       value={o.value}
+                      placeholder="needed"
                       step="0.1"
                       onCommit={(v) => updateOverride(o.id, { value: v })}
                     />

@@ -8,6 +8,7 @@ import type { CheckRow, RfnboChecks, RfnboConfig } from 'component/demand/p2x/ap
 import { fetchRfnboChecks, fetchRfnboConfig, saveRfnboConfig } from 'component/demand/p2x/api';
 import type { WorkbookModel } from 'app/types';
 import { stringValue } from 'app/utils/helpers';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
 interface Props { model: WorkbookModel }
 
@@ -37,6 +38,7 @@ function CheckTable({ title, rows, label }: { title: string; rows: CheckRow[]; l
 
 export function RfnboPanel({ model }: Props) {
   const [cfg, setCfg] = React.useState<RfnboConfig | null>(null);
+  const [defaults, setDefaults] = React.useState<RfnboConfig | null>(null);
   const [saved, setSaved] = React.useState<string>('');
   const [checks, setChecks] = React.useState<RfnboChecks | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -44,7 +46,7 @@ export function RfnboPanel({ model }: Props) {
   React.useEffect(() => {
     let live = true;
     fetchRfnboConfig()
-      .then((r) => { if (live) setCfg(r.config ?? r.defaults); })
+      .then((r) => { if (live) { setCfg(r.config ?? r.defaults); setDefaults(r.defaults); } })
       .catch((e) => { if (live) setError(e instanceof Error ? e.message : String(e)); });
     return () => { live = false; };
   }, []);
@@ -97,7 +99,7 @@ export function RfnboPanel({ model }: Props) {
             <div className="p2x-row">
               <label style={{ minWidth: 0 }}><input type="checkbox" checked={cfg.enforceAdditionality} onChange={(e) => set({ enforceAdditionality: e.target.checked })} /> Drop designated generators that fail (candidate filter)</label></div>
             <div className="p2x-row"><label htmlFor="rf-months">Window</label>
-              <input id="rf-months" type="number" min="0" value={cfg.additionalityMonths} onChange={(e) => set({ additionalityMonths: Number(e.target.value) })} /> months before the electrolyser
+              <NumberDraftInput id="rf-months" min={0} value={cfg.additionalityMonths} whenEmpty={defaults?.additionalityMonths} onCommit={(additionalityMonths) => set({ additionalityMonths })} /> months before the electrolyser
               <select aria-label="Unknown build year" value={cfg.unknownBuildYearAs} onChange={(e) => set({ unknownBuildYearAs: e.target.value as 'fail' | 'pass' })}>
                 <option value="fail">no build_year counts as fail</option><option value="pass">no build_year counts as pass</option></select></div>
             <h4>Geographic correlation (Art. 7(1)(a))</h4>
@@ -108,7 +110,7 @@ export function RfnboPanel({ model }: Props) {
             <h4>Art. 6(3) price rule</h4>
             <div className="p2x-row">
               <label style={{ minWidth: 0 }}><input type="checkbox" checked={cfg.priceRule.enabled} onChange={(e) => set({ priceRule: { ...cfg.priceRule, enabled: e.target.checked } })} /> Report hours at or below</label>
-              <input aria-label="Price threshold" type="number" value={cfg.priceRule.thresholdEurPerMwh} onChange={(e) => set({ priceRule: { ...cfg.priceRule, thresholdEurPerMwh: Number(e.target.value) } })} /> EUR/MWh (informational)</div>
+              <NumberDraftInput aria-label="Price threshold" value={cfg.priceRule.thresholdEurPerMwh} whenEmpty={defaults?.priceRule.thresholdEurPerMwh} onCommit={(thresholdEurPerMwh) => set({ priceRule: { ...cfg.priceRule, thresholdEurPerMwh } })} /> EUR/MWh (informational)</div>
             <div className="p2x-row">
               <button type="button" className="p2x-btn p2x-btn--primary" onClick={save}>Save settings</button>
               {saved && <span className="p2x-src" role="status">{saved}</span>}</div>

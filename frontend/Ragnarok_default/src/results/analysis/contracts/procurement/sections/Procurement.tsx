@@ -19,6 +19,13 @@ import {
   ProcurementResult,
   optimizeProcurement,
 } from 'results/analysis/contracts/procurement/api';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+
+/** What the form starts with, and what a field that is left empty stands for. */
+const START = {
+  refMean: 60, refVol: 40, loadMw: 100, growthPct: 0,
+  inst: { ppa: { enabled: true, strike: 60, maxMw: 100 }, forward: { enabled: false, price: 62, maxMw: 100 }, retail: { enabled: false, price: 68 } },
+};
 
 export interface ProcurementSectionProps {
   /** The last run's cleared system price series, if a run has completed. */
@@ -31,9 +38,9 @@ export interface ProcurementSectionProps {
 }
 
 interface InstrumentState {
-  ppa: { enabled: boolean; strike: number; maxMw: number };
-  forward: { enabled: boolean; price: number; maxMw: number };
-  retail: { enabled: boolean; price: number };
+  ppa: { enabled: boolean; strike: number | null; maxMw: number | null };
+  forward: { enabled: boolean; price: number | null; maxMw: number | null };
+  retail: { enabled: boolean; price: number | null };
 }
 
 const LABELS: Record<string, string> = {
@@ -69,10 +76,10 @@ export function ProcurementSection(props: ProcurementSectionProps) {
   const [storedSource, setSource] = usePersistedState<'run' | 'reference'>('ui:procurement:source', haveRun ? 'run' : 'reference');
   // A saved 'run' source falls back to the reference series when no run is loaded.
   const source: 'run' | 'reference' = storedSource === 'run' && !haveRun ? 'reference' : storedSource;
-  const [refMean, setRefMean] = usePersistedState('ui:procurement:ref-mean', 60);
-  const [refVol, setRefVol] = usePersistedState('ui:procurement:ref-vol', 40);
-  const [loadMw, setLoadMw] = usePersistedState('ui:procurement:load-mw', 100);
-  const [growthPct, setGrowthPct] = usePersistedState('ui:procurement:growth-pct', 0);
+  const [refMeanField, setRefMean] = usePersistedState<number | null>('ui:procurement:ref-mean', 60);
+  const [refVolField, setRefVol] = usePersistedState<number | null>('ui:procurement:ref-vol', 40);
+  const [loadMwField, setLoadMw] = usePersistedState<number | null>('ui:procurement:load-mw', 100);
+  const [growthPctField, setGrowthPct] = usePersistedState<number | null>('ui:procurement:growth-pct', 0);
   const [loadShaped, setLoadShaped] = usePersistedState('ui:procurement:load-shaped', false);
 
   // Normalised run load shape (mean 1), aligned to the price series length.
@@ -84,11 +91,9 @@ export function ProcurementSection(props: ProcurementSectionProps) {
   }, [props.loadShape, props.snapshotHours]);
   const canShape = source === 'run' && !!loadShape;
 
-  const [inst, setInst] = usePersistedState<InstrumentState>('ui:procurement:inst', {
-    ppa: { enabled: true, strike: 60, maxMw: 100 },
-    forward: { enabled: false, price: 62, maxMw: 100 },
-    retail: { enabled: false, price: 68 },
-  });
+  const [inst, setInst] = usePersistedState<InstrumentState>('ui:procurement:inst', START.inst);
+  // An empty field stands for the number the form starts with, which it shows in grey.
+  const [refMean, refVol, loadMw, growthPct] = [refMeanField ?? START.refMean, refVolField ?? START.refVol, loadMwField ?? START.loadMw, growthPctField ?? START.growthPct];
   const [alpha, setAlpha] = usePersistedState('ui:procurement:alpha', 0.95);
   const [budgetFrac, setBudgetFrac] = usePersistedState('ui:procurement:budget-frac', 1); // 0 = min risk, 1 = min cost
   const [stress2x, setStress2x] = usePersistedState('ui:procurement:stress2x', true);
@@ -119,9 +124,9 @@ export function ProcurementSection(props: ProcurementSectionProps) {
       const res = await optimizeProcurement({
         prices,
         loadMw: effectiveLoad,
-        ppa: inst.ppa,
-        forward: inst.forward,
-        retail: inst.retail,
+        ppa: { ...inst.ppa, strike: inst.ppa.strike ?? START.inst.ppa.strike, maxMw: inst.ppa.maxMw ?? START.inst.ppa.maxMw },
+        forward: { ...inst.forward, price: inst.forward.price ?? START.inst.forward.price, maxMw: inst.forward.maxMw ?? START.inst.forward.maxMw },
+        retail: { ...inst.retail, price: inst.retail.price ?? START.inst.retail.price },
         alpha,
         cvarBudget,
         bootstrap: 200,
@@ -206,15 +211,17 @@ export function ProcurementSection(props: ProcurementSectionProps) {
         <div className="sg-setting-row">
           <label className="sg-setting-label">Reference price (mean · volatility %)</label>
           <div className="sg-btn-row" style={{ gap: 8 }}>
-            <input
-              type="number" className="sg-number-input" min={0} step={5}
-              value={refMean}
-              onChange={(e) => setRefMean(Math.max(0, Number(e.target.value) || 0))}
+            <NumberDraftInput
+              className="sg-number-input" min={0} step={5}
+              value={refMeanField}
+              whenEmpty={START.refMean}
+              onCommit={setRefMean}
             />
-            <input
-              type="number" className="sg-number-input" min={0} step={5}
-              value={refVol}
-              onChange={(e) => setRefVol(Math.max(0, Number(e.target.value) || 0))}
+            <NumberDraftInput
+              className="sg-number-input" min={0} step={5}
+              value={refVolField}
+              whenEmpty={START.refVol}
+              onCommit={setRefVol}
             />
           </div>
         </div>
@@ -223,15 +230,17 @@ export function ProcurementSection(props: ProcurementSectionProps) {
       <div className="sg-setting-row">
         <label className="sg-setting-label">Load to cover (MW) · demand growth %</label>
         <div className="sg-btn-row" style={{ gap: 8 }}>
-          <input
-            type="number" className="sg-number-input" min={0} step={10}
-            value={loadMw}
-            onChange={(e) => setLoadMw(Math.max(0, Number(e.target.value) || 0))}
+          <NumberDraftInput
+            className="sg-number-input" min={0} step={10}
+            value={loadMwField}
+            whenEmpty={START.loadMw}
+              onCommit={setLoadMw}
           />
-          <input
-            type="number" className="sg-number-input" min={-100} step={5}
-            value={growthPct} title="scale the load up/down (sensitivity)"
-            onChange={(e) => setGrowthPct(Math.max(-100, Number(e.target.value) || 0))}
+          <NumberDraftInput
+            className="sg-number-input" min={-100} step={5}
+            value={growthPctField} title="scale the load up/down (sensitivity)"
+            whenEmpty={START.growthPct}
+              onCommit={setGrowthPct}
           />
         </div>
         <p className="sg-setting-hint">
@@ -286,12 +295,14 @@ export function ProcurementSection(props: ProcurementSectionProps) {
         </label>
         {inst.ppa.enabled && (
           <div className="sg-btn-row" style={{ gap: 8 }}>
-            <input type="number" className="sg-number-input" min={0} step={1}
+            <NumberDraftInput className="sg-number-input" min={0} step={1}
               value={inst.ppa.strike} title="Strike price (per MWh)"
-              onChange={(e) => setInst((s) => ({ ...s, ppa: { ...s.ppa, strike: Math.max(0, Number(e.target.value) || 0) } }))} />
-            <input type="number" className="sg-number-input" min={0} step={10}
+              whenEmpty={START.inst.ppa.strike}
+              onCommit={(strike) => setInst((s) => ({ ...s, ppa: { ...s.ppa, strike } }))} />
+            <NumberDraftInput className="sg-number-input" min={0} step={10}
               value={inst.ppa.maxMw} title="Max contract MW"
-              onChange={(e) => setInst((s) => ({ ...s, ppa: { ...s.ppa, maxMw: Math.max(0, Number(e.target.value) || 0) } }))} />
+              whenEmpty={START.inst.ppa.maxMw}
+              onCommit={(maxMw) => setInst((s) => ({ ...s, ppa: { ...s.ppa, maxMw } }))} />
           </div>
         )}
       </div>
@@ -308,12 +319,14 @@ export function ProcurementSection(props: ProcurementSectionProps) {
         </label>
         {inst.forward.enabled && (
           <div className="sg-btn-row" style={{ gap: 8 }}>
-            <input type="number" className="sg-number-input" min={0} step={1}
+            <NumberDraftInput className="sg-number-input" min={0} step={1}
               value={inst.forward.price} title="Forward price (per MWh)"
-              onChange={(e) => setInst((s) => ({ ...s, forward: { ...s.forward, price: Math.max(0, Number(e.target.value) || 0) } }))} />
-            <input type="number" className="sg-number-input" min={0} step={10}
+              whenEmpty={START.inst.forward.price}
+              onCommit={(price) => setInst((s) => ({ ...s, forward: { ...s.forward, price } }))} />
+            <NumberDraftInput className="sg-number-input" min={0} step={10}
               value={inst.forward.maxMw} title="Max block MW"
-              onChange={(e) => setInst((s) => ({ ...s, forward: { ...s.forward, maxMw: Math.max(0, Number(e.target.value) || 0) } }))} />
+              whenEmpty={START.inst.forward.maxMw}
+              onCommit={(maxMw) => setInst((s) => ({ ...s, forward: { ...s.forward, maxMw } }))} />
           </div>
         )}
       </div>
@@ -330,9 +343,10 @@ export function ProcurementSection(props: ProcurementSectionProps) {
         </label>
         {inst.retail.enabled && (
           <div className="sg-btn-row" style={{ gap: 8 }}>
-            <input type="number" className="sg-number-input" min={0} step={1}
+            <NumberDraftInput className="sg-number-input" min={0} step={1}
               value={inst.retail.price} title="Full-requirements rate (per MWh)"
-              onChange={(e) => setInst((s) => ({ ...s, retail: { ...s.retail, price: Math.max(0, Number(e.target.value) || 0) } }))} />
+              whenEmpty={START.inst.retail.price}
+              onCommit={(price) => setInst((s) => ({ ...s, retail: { ...s.retail, price } }))} />
           </div>
         )}
       </div>

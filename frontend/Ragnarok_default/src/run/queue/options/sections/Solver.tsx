@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { SolveAcceptance, SolverType } from 'app/project_settings/logic/types';
-import { SETTINGS_CONFIG } from 'app/constants';
+import { SETTINGS_CONFIG, SETTINGS_DEFAULTS } from 'app/constants';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import type { AdvancedSolveOptions, CrossoverMode } from 'app/project_settings/logic/advancedSolve';
 import { SolverAdvanced } from './SolverAdvanced';
@@ -22,14 +22,14 @@ export interface SolverSectionProps {
   solverType: SolverType;
   solveAcceptance: SolveAcceptance;
   objectiveAutoScale: boolean;
-  queuePollSeconds: number;
+  queuePollSeconds: number | null;
   advancedSolve?: AdvancedSolveOptions;
   onAdvancedSolveChange: (v: AdvancedSolveOptions) => void;
   onSolverThreadsChange: (v: number) => void;
   onSolverTypeChange: (v: SolverType) => void;
   onSolveAcceptanceChange: (v: SolveAcceptance) => void;
   onObjectiveAutoScaleChange: (v: boolean) => void;
-  onQueuePollSecondsChange: (v: number) => void;
+  onQueuePollSecondsChange: (v: number | null) => void;
 }
 
 export function SolverSection(props: SolverSectionProps) {
@@ -198,8 +198,8 @@ export function SolverSection(props: SolverSectionProps) {
             min={0.5}
             step={0.5}
             value={props.queuePollSeconds}
-            emptyValue={props.queuePollSeconds}
-            onCommit={(v) => props.onQueuePollSecondsChange(v)}
+            whenEmpty={SETTINGS_DEFAULTS.queuePollSeconds}
+            onCommit={props.onQueuePollSecondsChange}
             style={{ width: 90 }}
           />
           <span className="sg-setting-hint" style={{ alignSelf: 'center' }}>seconds</span>

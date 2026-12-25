@@ -75,14 +75,15 @@ export interface RfnboConfig {
   temporal: 'hourly' | 'monthly' | 'auto';
   hourlyFrom: string;
   enforceAdditionality: boolean;
-  additionalityMonths: number;
+  /** Null = emptied: the default of the rule applies. */
+  additionalityMonths: number | null;
   unknownBuildYearAs: 'fail' | 'pass';
   enforceGeographic: boolean;
   zoneColumn: string | null;
   designatedGenerators: string[];
   electrolysers: string[];
   chainId: string | null;
-  priceRule: { enabled: boolean; thresholdEurPerMwh: number; euaEurPerT: number | null };
+  priceRule: { enabled: boolean; thresholdEurPerMwh: number | null; euaEurPerT: number | null };
 }
 export interface CheckRow { generator: string; status: 'pass' | 'fail' | 'unknown'; reason: string; buildYear?: number | null; electrolyserYear?: number | null; bus?: string }
 export interface RfnboChecks {

@@ -54,6 +54,7 @@ from backend.app.hook_registry.table import use
 
 add_limit = use("engine.add_limit")
 share_of = use("engine.share_of")
+number = use("utils.number")
 read_time = use("utils.read_time")
 
 REGISTRY_SHEET = "RAGNAROK_P2X"
@@ -92,16 +93,16 @@ def normalise_config(raw: dict[str, Any] | None) -> dict[str, Any]:
         "electrolysers": [str(x) for x in r.get("electrolysers") or []],
         "designatedGenerators": [str(x) for x in r.get("designatedGenerators") or []],
         "enforceAdditionality": bool(r.get("enforceAdditionality", False)),
-        "additionalityMonths": float(r.get("additionalityMonths", ADDITIONALITY_MONTHS_DEFAULT)),
+        "additionalityMonths": number(r.get("additionalityMonths"), ADDITIONALITY_MONTHS_DEFAULT),
         "unknownBuildYearAs": str(r.get("unknownBuildYearAs") or "fail").lower(),
         "enforceGeographic": bool(r.get("enforceGeographic", False)),
         "zoneColumn": r.get("zoneColumn") or None,
         "priceRule": {"enabled": bool(pr.get("enabled", False)),
-                      "thresholdEurPerMwh": float(pr.get("thresholdEurPerMwh", PRICE_RULE_EUR_PER_MWH)),
+                      "thresholdEurPerMwh": number(pr.get("thresholdEurPerMwh"), PRICE_RULE_EUR_PER_MWH),
                       "euaEurPerT": None if pr.get("euaEurPerT") in (None, "") else float(pr["euaEurPerT"])},
         "gridAlternatives": {
-            "renewableShareThreshold": float(ga.get("renewableShareThreshold", GRID_RES_SHARE)),
-            "intensityThresholdGPerMj": float(ga.get("intensityThresholdGPerMj", GRID_INTENSITY_G_PER_MJ)),
+            "renewableShareThreshold": number(ga.get("renewableShareThreshold"), GRID_RES_SHARE),
+            "intensityThresholdGPerMj": number(ga.get("intensityThresholdGPerMj"), GRID_INTENSITY_G_PER_MJ),
             "renewableCarriers": [str(c) for c in ga.get("renewableCarriers") or RES_CARRIERS_DEFAULT],
         },
     }
@@ -460,7 +461,7 @@ def compliance(
                "unmatchedMonthlyMwh": float(r.short_m), "operatingHours": int(r.op_h)} for k, r in monthly.iterrows()]
     art63: dict[str, Any] = {"enabled": False}
     if price is not None and price_rule and price_rule.get("enabled"):
-        thr = float(price_rule.get("thresholdEurPerMwh", PRICE_RULE_EUR_PER_MWH))
+        thr = number(price_rule.get("thresholdEurPerMwh"), PRICE_RULE_EUR_PER_MWH)
         if price_rule.get("euaEurPerT") is not None:
             thr = max(thr, PRICE_RULE_EUA_FACTOR * float(price_rule["euaEurPerT"]))
         cheap = np.asarray(price, dtype=float) <= thr

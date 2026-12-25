@@ -253,6 +253,7 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
             found.append(f"The run cannot read this setting: {exc}")
         return None
 
+    scenario, options = presets.fill_unset(scenario, options)
     scenario = guards.apply_model_dsl_fallback(model, scenario)
     attempt(_check_types, options)
     modes = attempt(read_run_modes, options)

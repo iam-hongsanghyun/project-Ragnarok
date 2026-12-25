@@ -33,6 +33,9 @@ class RunSettings(Protocol):
     def payload_defaults(self, state: dict[str, str] | None) -> tuple[dict[str, Any], dict[str, Any]]:
         """``(scenario, options)`` of a run from the project's own settings."""
 
+    def fill_unset(self, scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, Any]]:
+        """``(scenario, options)`` of a run with every emptied setting (``None``) at its default."""
+
 
 class _NoSettings:
     """No part has registered: no setting is known."""
@@ -53,6 +56,9 @@ class _NoSettings:
 
     def payload_defaults(self, state: dict[str, str] | None) -> tuple[dict[str, Any], dict[str, Any]]:
         return {}, {}
+
+    def fill_unset(self, scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, Any]]:
+        return dict(scenario or {}), dict(options or {})
 
 
 _reader: RunSettings = _NoSettings()

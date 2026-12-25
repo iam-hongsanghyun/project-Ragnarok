@@ -16,6 +16,11 @@ import {
   SecurityConstrainedConfig,
   StochasticConfig,
 } from 'app/types';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { defaultBidStrategyConfig } from 'run/scenarios/logic/scenarios';
+
+/** What a field that is left empty stands for. */
+const unset = defaultBidStrategyConfig();
 
 export interface BiddingSectionProps {
   bidStrategyConfig: BidStrategyConfig;
@@ -42,7 +47,6 @@ export function BiddingSection(props: BiddingSectionProps) {
     props.contingencyConfig.enabled ? 'N-1 contingency' : '';
   const blocked = blockReason !== '';
   const set = (patch: Partial<BidStrategyConfig>) => props.onBidStrategyConfigChange({ ...cfg, ...patch });
-  const markupPct = Math.round((cfg.markup || 0) * 1000) / 10;
 
   return (
     <section className="constraints-workspace-section">
@@ -129,17 +133,15 @@ export function BiddingSection(props: BiddingSectionProps) {
               <label className="sg-setting-label" htmlFor="rs-bid-markup">
                 {cfg.markupType === 'percent' ? 'Markup (%)' : 'Markup (/MWh)'}
               </label>
-              <input
+              <NumberDraftInput
                 id="rs-bid-markup"
-                type="number"
                 min={0}
                 step={cfg.markupType === 'percent' ? 5 : 1}
                 className="sg-num-input"
-                value={cfg.markupType === 'percent' ? markupPct : cfg.markup}
-                onChange={(e) => {
-                  const v = parseFloat(e.target.value);
-                  if (Number.isFinite(v)) set({ markup: cfg.markupType === 'percent' ? Math.max(0, v / 100) : Math.max(0, v) });
-                }}
+                scale={cfg.markupType === 'percent' ? 100 : 1}
+                value={cfg.markup}
+                whenEmpty={unset.markup}
+                onCommit={(markup) => set({ markup })}
               />
               <p className="sg-setting-hint">
                 {cfg.markupType === 'percent'
@@ -153,33 +155,23 @@ export function BiddingSection(props: BiddingSectionProps) {
                 <label className="sg-setting-label" htmlFor="rs-bid-maxmarkup">
                   {cfg.markupType === 'percent' ? 'Max markup (%)' : 'Max markup (/MWh)'}
                 </label>
-                <input
+                <NumberDraftInput
                   id="rs-bid-maxmarkup"
-                  type="number"
                   min={0}
                   step={cfg.markupType === 'percent' ? 10 : 5}
                   className="sg-num-input"
-                  value={cfg.markupType === 'percent' ? Math.round((cfg.maxMarkup || 0) * 1000) / 10 : cfg.maxMarkup}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value);
-                    if (Number.isFinite(v)) set({ maxMarkup: cfg.markupType === 'percent' ? Math.max(0, v / 100) : Math.max(0, v) });
-                  }}
+                  scale={cfg.markupType === 'percent' ? 100 : 1}
+                  value={cfg.maxMarkup}
+                  whenEmpty={unset.maxMarkup}
+                  onCommit={(maxMarkup) => set({ maxMarkup })}
                 />
                 <p className="sg-setting-hint">Upper bound of the markup sweep.</p>
               </div>
               <div className="sg-setting-row">
                 <label className="sg-setting-label" htmlFor="rs-bid-steps">Sweep steps</label>
-                <input
-                  id="rs-bid-steps"
-                  type="number"
-                  min={2}
-                  step={1}
-                  className="sg-num-input"
-                  value={cfg.steps}
-                  onChange={(e) => {
-                    const v = parseInt(e.target.value, 10);
-                    if (Number.isFinite(v)) set({ steps: Math.max(2, v) });
-                  }}
+                <NumberDraftInput
+                  id="rs-bid-steps" min={2} step={1} className="sg-num-input" integer value={cfg.steps} whenEmpty={unset.steps}
+                  onCommit={(steps) => set({ steps })}
                 />
                 <p className="sg-setting-hint">More steps = finer curve, but one extra solve each.</p>
               </div>

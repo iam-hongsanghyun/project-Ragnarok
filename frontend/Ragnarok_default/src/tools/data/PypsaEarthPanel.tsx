@@ -21,6 +21,8 @@ import {
   type BuildJobStatus,
   type PypsaEarthAvailability,
 } from 'tools/data/api/pypsaEarth';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { useNumberSetting } from 'app/hooks/useNumberSetting';
 
 interface Props {
   selectedCountry: { iso: string; name: string } | null;
@@ -35,8 +37,8 @@ const isActive = (s: BuildJobStatus['status'] | undefined) => s === 'queued' || 
 
 export function PypsaEarthPanel({ selectedCountry, applyFragment }: Props) {
   const [avail, setAvail] = useState<PypsaEarthAvailability | null>(null);
-  const [horizon, setHorizon] = usePersistedState('ui:pypsa-earth:horizon', 2030);
-  const [clusters, setClusters] = usePersistedState('ui:pypsa-earth:clusters', 10);
+  const [horizon, horizonField] = useNumberSetting('ui:pypsa-earth:horizon', 2030);
+  const [clusters, clustersField] = useNumberSetting('ui:pypsa-earth:clusters', 10);
   const [jobId, setJobId] = usePersistedState<string | null>(KEY_JOB, null);
   const [appliedIds, setAppliedIds] = usePersistedState<string[]>(KEY_APPLIED, []);
   const [job, setJob] = useState<BuildJobStatus | null>(null);
@@ -212,14 +214,12 @@ conda env create -f envs/environment.yaml   # ~20-30 min
           <>
             <div className="pe-panel__row">
               <label>Horizon year
-                <input type="number" className="ss-input" min={2020} max={2100} value={horizon}
-                  disabled={active}
-                  onChange={(e) => setHorizon(Math.trunc(Number(e.target.value) || 2030))} />
+                <NumberDraftInput className="ss-input" min={2020} max={2100} integer {...horizonField}
+                  disabled={active} />
               </label>
               <label>Clusters (buses)
-                <input type="number" className="ss-input" min={1} value={clusters}
-                  disabled={active}
-                  onChange={(e) => setClusters(Math.max(1, Math.trunc(Number(e.target.value) || 10)))} />
+                <NumberDraftInput className="ss-input" min={1} integer {...clustersField}
+                  disabled={active} />
               </label>
             </div>
             <div className="pe-panel__actions">

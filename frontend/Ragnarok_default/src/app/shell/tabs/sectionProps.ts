@@ -143,8 +143,8 @@ export interface SectionProps {
    *  workbook: push the working model first (`onSessionSync`), pull it back after a write (`onSessionReload`). */
   onSessionSync?: () => Promise<void>;
   onSessionReload?: () => Promise<void>;
-  carbonPrice: number;
-  onCarbonPriceChange: (v: number) => void;
+  carbonPrice: number | null;
+  onCarbonPriceChange: (v: number | null) => void;
   carbonPriceSchedule: CarbonPriceScheduleEntry[];
   onCarbonPriceScheduleChange: (next: CarbonPriceScheduleEntry[]) => void;
   carbonLibrary: CarbonScheduleProfile[];
@@ -175,15 +175,15 @@ export interface SectionProps {
   onDateFormatChange: (f: DateFormat) => void;
   currencyCode: string;
   onCurrencyChange: (code: string, symbol: string) => void;
-  discountRate: number;
-  onDiscountRateChange: (v: number) => void;
+  discountRate: number | null;
+  onDiscountRateChange: (v: number | null) => void;
   /** Called after a Forge action changed the working model on the server (e.g. Fill discount rate), so the
    *  editor re-reads it. */
   onWorkbookChanged?: () => void;
   enableLoadShedding: boolean;
   onEnableLoadSheddingChange: (v: boolean) => void;
-  loadSheddingCost: number;
-  onLoadSheddingCostChange: (v: number) => void;
+  loadSheddingCost: number | null;
+  onLoadSheddingCostChange: (v: number | null) => void;
   solverThreads: number;
   solverType: SolverType;
   solveAcceptance: SolveAcceptance;
@@ -194,12 +194,12 @@ export interface SectionProps {
   onAdvancedSolveChange: (v: AdvancedSolveOptions) => void;
   limits?: Limits;
   onLimitsChange: (v: Limits) => void;
-  queuePollSeconds: number;
+  queuePollSeconds: number | null;
   onSolverThreadsChange: (v: number) => void;
   onSolverTypeChange: (v: SolverType) => void;
   onSolveAcceptanceChange: (v: SolveAcceptance) => void;
   onObjectiveAutoScaleChange: (v: boolean) => void;
-  onQueuePollSecondsChange: (v: number) => void;
+  onQueuePollSecondsChange: (v: number | null) => void;
   onCarrierColorChange: (rowIndex: number, color: string) => void;
   onCarrierReorder: (fromIndex: number, toIndex: number) => void;
   /** External tab-modules (installed from a directory/.zip) — see

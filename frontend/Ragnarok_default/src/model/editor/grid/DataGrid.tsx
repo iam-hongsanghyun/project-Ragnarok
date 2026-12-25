@@ -18,6 +18,7 @@ import '@glideapps/glide-data-grid/dist/index.css';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { GridRow, Primitive } from 'app/types';
 import { stringValue } from 'app/utils/helpers';
+import { inferInputValue, refusedText, type CellEdit } from 'model/editor/logic/cellInput';
 import { resolvePaste } from 'model/editor/logic/range';
 import { useDialog } from 'app/components/Dialog';
 import { FilterDropdown } from './FilterDropdown';
@@ -42,20 +43,6 @@ const GRID_THEME: Partial<Theme> = {
 };
 
 type Row = GridRow & { __i: number };
-
-function inferInputValue(raw: string, current: Primitive): Primitive {
-  if (raw === '') return '';
-  if (typeof current === 'number') {
-    const parsed = Number(raw);
-    return Number.isFinite(parsed) ? parsed : current;
-  }
-  if (typeof current === 'boolean') return raw.toLowerCase() === 'true';
-  if (raw.toLowerCase() === 'true') return true;
-  if (raw.toLowerCase() === 'false') return false;
-  const parsed = Number(raw);
-  if (Number.isFinite(parsed) && /^-?\d+(\.\d+)?$/.test(raw.trim())) return parsed;
-  return raw;
-}
 
 function isColorColumn(col: string): boolean {
   return col.toLowerCase() === 'color' || col.toLowerCase().endsWith('_color');
@@ -376,6 +363,10 @@ export function DataGrid({
     if (orig != null) onLinkCellClick.handler(orig);
   }, [onLinkCellClick, cols, displayToOrig]);
 
+  // What the last edit or paste put into a number cell that is not a number; the cell kept its value.
+  const [refused, setRefused] = useState('');
+  useEffect(() => { setRefused(''); }, [storageKey]);
+
   const onCellEdited = useCallback(([c, r]: Item, newVal: EditableGridCell) => {
     if (readOnly || !onUpdate) return;
     if (c >= cols.length) return; // trailing "+" column
@@ -387,6 +378,7 @@ export function DataGrid({
     const raw = newVal.data ?? '';
     const current = rows[orig]?.[col];
     const val = coerceEditedValue ? coerceEditedValue(col, raw, current) : inferInputValue(raw, current);
+    setRefused(refusedText([{ col, raw, current, value: val }]));
     onUpdate(orig, col, val);
   }, [readOnly, onUpdate, cols, displayToOrig, rows, coerceEditedValue, readOnlyCols]);
 
@@ -396,13 +388,17 @@ export function DataGrid({
     const [startCol, startRow] = target;
     const matrix = values.map((row) => [...row]);
     const { edits, extraRows } = resolvePaste(matrix, startRow, startCol, cols, displayToOrig, rows.length);
+    const taken: CellEdit[] = [];
     const coerce = (rowIndex: number, col: string, raw: string): Primitive => {
       const current = rowIndex < rows.length ? rows[rowIndex][col] : '';
-      return coerceEditedValue ? coerceEditedValue(col, raw, current) : inferInputValue(raw, current);
+      const value = coerceEditedValue ? coerceEditedValue(col, raw, current) : inferInputValue(raw, current);
+      taken.push({ col, raw, current, value });
+      return value;
     };
     const resolved = edits
       .filter((e) => !readOnlyCols?.includes(e.col))
       .map((e) => ({ rowIndex: e.rowIndex, col: e.col, val: coerce(e.rowIndex, e.col, e.raw) }));
+    setRefused(refusedText(taken));
     if (onPasteEdits) {
       onPasteEdits(resolved, extraRows);
     } else if (onUpdate) {
@@ -596,6 +592,12 @@ export function DataGrid({
         <div className="filter-status-bar">
           <span>Showing <strong>{filtered.length}</strong> of {rows.length} rows</span>
           <button className="ghost-button sm" onClick={() => setColFilters({})}>Clear all filters</button>
+        </div>
+      )}
+      {refused && (
+        <div className="filter-status-bar" role="alert">
+          <span>{refused}</span>
+          <button className="ghost-button sm" onClick={() => setRefused('')}>Close</button>
         </div>
       )}
       <div className="rdg-grid-host" ref={hostRef}>

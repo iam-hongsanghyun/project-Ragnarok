@@ -15,6 +15,11 @@ import {
   SecurityConstrainedConfig,
   StochasticConfig,
 } from 'app/types';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { defaultEssConfig } from 'run/scenarios/logic/scenarios';
+
+/** What a field that is left empty stands for. */
+const unset = defaultEssConfig();
 
 export interface EssSectionProps {
   essConfig: EssConfig;
@@ -40,8 +45,6 @@ export function EssSection(props: EssSectionProps) {
     props.contingencyConfig.enabled ? 'N-1 contingency' : '';
   const blocked = blockReason !== '';
   const set = (patch: Partial<EssConfig>) => props.onEssConfigChange({ ...cfg, ...patch });
-  const num = (v: string, f: (n: number) => void) => { const n = parseFloat(v); if (Number.isFinite(n)) f(n); };
-  const effPct = Math.round((cfg.roundTripEfficiency || 0) * 1000) / 10;
 
   return (
     <section className="constraints-workspace-section">
@@ -94,61 +97,94 @@ export function EssSection(props: EssSectionProps) {
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-hours">Duration (hours)</label>
-            <input id="rs-ess-hours" type="number" min={0.5} step={0.5} className="sg-num-input" value={cfg.maxHours} onChange={(e) => num(e.target.value, (n) => set({ maxHours: Math.max(0.5, n) }))} />
+            <NumberDraftInput
+              id="rs-ess-hours" min={0.5} step={0.5} className="sg-num-input" value={cfg.maxHours} whenEmpty={unset.maxHours}
+              onCommit={(maxHours) => set({ maxHours })}
+            />
             <p className="sg-setting-hint">Energy capacity = power × duration (e.g. 4 h = a 4-hour battery).</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-capex">Capital cost (/MW/yr)</label>
-            <input id="rs-ess-capex" type="number" min={0} step={1000} className="sg-num-input" value={cfg.capitalCostPerMW} onChange={(e) => num(e.target.value, (n) => set({ capitalCostPerMW: Math.max(0, n) }))} />
+            <NumberDraftInput
+              id="rs-ess-capex" min={0} step={1000} className="sg-num-input" value={cfg.capitalCostPerMW}
+              whenEmpty={unset.capitalCostPerMW} onCommit={(capitalCostPerMW) => set({ capitalCostPerMW })}
+            />
             <p className="sg-setting-hint">Annualised (per year), the same basis as every capital cost in the model; the overnight cost is derived from it over the lifetime below.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-capex-mwh">Energy cost (/MWh/yr)</label>
-            <input id="rs-ess-capex-mwh" type="number" min={0} step={500} className="sg-num-input" value={cfg.capitalCostPerMWh ?? 0} onChange={(e) => num(e.target.value, (n) => set({ capitalCostPerMWh: Math.max(0, n) }))} />
+            <NumberDraftInput
+              id="rs-ess-capex-mwh" min={0} step={500} className="sg-num-input" value={cfg.capitalCostPerMWh} whenEmpty={0}
+              onCommit={(capitalCostPerMWh) => set({ capitalCostPerMWh })}
+            />
             <p className="sg-setting-hint">Annualised capital cost of the energy capacity (power × duration), on top of the per-MW cost.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-fom">Fixed O&amp;M (/MW/yr)</label>
-            <input id="rs-ess-fom" type="number" min={0} step={500} className="sg-num-input" value={cfg.fixedOmPerMWYear ?? 0} onChange={(e) => num(e.target.value, (n) => set({ fixedOmPerMWYear: Math.max(0, n) }))} />
+            <NumberDraftInput
+              id="rs-ess-fom" min={0} step={500} className="sg-num-input" value={cfg.fixedOmPerMWYear} whenEmpty={0}
+              onCommit={(fixedOmPerMWYear) => set({ fixedOmPerMWYear })}
+            />
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-vom">Variable cost (/MWh discharged)</label>
-            <input id="rs-ess-vom" type="number" min={0} step={0.5} className="sg-num-input" value={cfg.variableCostPerMWh ?? 0} onChange={(e) => num(e.target.value, (n) => set({ variableCostPerMWh: Math.max(0, n) }))} />
+            <NumberDraftInput
+              id="rs-ess-vom" min={0} step={0.5} className="sg-num-input" value={cfg.variableCostPerMWh} whenEmpty={0}
+              onCommit={(variableCostPerMWh) => set({ variableCostPerMWh })}
+            />
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-life">Lifetime (years)</label>
-            <input id="rs-ess-life" type="number" min={1} step={1} className="sg-num-input" placeholder="15" value={cfg.lifetimeYears ?? ''} onChange={(e) => { const n = parseFloat(e.target.value); set({ lifetimeYears: Number.isFinite(n) && n > 0 ? n : undefined }); }} />
+            <NumberDraftInput
+              id="rs-ess-life" min={1} step={1} className="sg-num-input" placeholder="15" value={cfg.lifetimeYears}
+              onCommit={(lifetimeYears) => set({ lifetimeYears })}
+            />
             <p className="sg-setting-hint">Cash-flow horizon for NPV / IRR / payback. Blank uses 15 years, and the result says so.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-eff">Round-trip efficiency (%)</label>
-            <input id="rs-ess-eff" type="number" min={10} max={100} step={1} className="sg-num-input" value={effPct} onChange={(e) => num(e.target.value, (n) => set({ roundTripEfficiency: Math.min(1, Math.max(0.1, n / 100)) }))} />
+            <NumberDraftInput
+              id="rs-ess-eff" min={10} max={100} step={1} className="sg-num-input" scale={100} value={cfg.roundTripEfficiency}
+              whenEmpty={unset.roundTripEfficiency} onCommit={(roundTripEfficiency) => set({ roundTripEfficiency })}
+            />
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-loss">Standing loss (%/h)</label>
-            <input id="rs-ess-loss" type="number" min={0} max={99} step={0.01} className="sg-num-input" value={Math.round((cfg.standingLoss ?? 0) * 10000) / 100} onChange={(e) => num(e.target.value, (n) => set({ standingLoss: Math.min(0.99, Math.max(0, n / 100)) }))} />
+            <NumberDraftInput
+              id="rs-ess-loss" min={0} max={99} step={0.01} className="sg-num-input" scale={100} value={cfg.standingLoss} whenEmpty={0}
+              onCommit={(standingLoss) => set({ standingLoss })}
+            />
             <p className="sg-setting-hint">Share of stored energy that leaks away each hour (0 for a battery, higher for thermal or tank storage).</p>
           </div>
 
           <div className="sg-setting-divider" />
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-min">Min size (MW)</label>
-            <input id="rs-ess-min" type="number" min={0} step={5} className="sg-num-input" value={cfg.minSizeMW} onChange={(e) => num(e.target.value, (n) => set({ minSizeMW: Math.max(0, n) }))} />
+            <NumberDraftInput
+              id="rs-ess-min" min={0} step={5} className="sg-num-input" value={cfg.minSizeMW} whenEmpty={unset.minSizeMW}
+              onCommit={(minSizeMW) => set({ minSizeMW })}
+            />
           </div>
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-max">Max size (MW)</label>
-            <input id="rs-ess-max" type="number" min={0} step={10} className="sg-num-input" value={cfg.maxSizeMW} onChange={(e) => num(e.target.value, (n) => set({ maxSizeMW: Math.max(0, n) }))} />
+            <NumberDraftInput
+              id="rs-ess-max" min={0} step={10} className="sg-num-input" value={cfg.maxSizeMW} whenEmpty={unset.maxSizeMW}
+              onCommit={(maxSizeMW) => set({ maxSizeMW })}
+            />
           </div>
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-steps">Sweep steps</label>
-            <input id="rs-ess-steps" type="number" min={1} step={1} className="sg-num-input" value={cfg.steps} onChange={(e) => num(e.target.value, (n) => set({ steps: Math.max(1, Math.round(n)) }))} />
+            <NumberDraftInput
+              id="rs-ess-steps" min={1} step={1} className="sg-num-input" integer value={cfg.steps} whenEmpty={unset.steps}
+              onCommit={(steps) => set({ steps })}
+            />
             <p className="sg-setting-hint">Sizes between min and max; one re-solve per step.</p>
           </div>
         </>

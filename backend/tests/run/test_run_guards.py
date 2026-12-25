@@ -162,3 +162,14 @@ def test_enqueue_refuses_a_typod_carrier_cap_without_queueing() -> None:
         asyncio.run(queue_routes.enqueue_run(_payload(_model(), scenario)))
     assert exc.value.status_code == 400 and "coall" in exc.value.detail
     assert len(run_queue._run_queue) == before
+
+
+def test_an_enabled_constraint_without_a_value_refuses_the_run() -> None:
+    row = {"id": "c", "enabled": True, "label": "Cap", "metric": "co2_cap", "carrier": "", "value": None}
+    problem = run_guards.value_problem({"constraints": [row]})
+    assert problem and '"Cap"' in problem
+    assert run_guards.value_problem({"constraints": [{**row, "enabled": False}]}) is None
+    assert run_guards.value_problem({"constraints": [{**row, "value": 0}]}) is None
+    with pytest.raises(HTTPException) as exc:
+        submit._refuse_invalid_model(_payload(_model(), {"constraints": [row]}))
+    assert exc.value.status_code == 400 and "no value" in exc.value.detail

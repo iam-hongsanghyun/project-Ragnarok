@@ -25,6 +25,7 @@ import {
   submitCostBenefitRun,
 } from 'results/analysis/climate_risk/logic/mapAdaptation';
 import { Run } from 'results/analysis/climate_risk/logic/types';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
 const DEFAULT_MEASURES: MeasureSpec[] = [
   { name: 'Retrofit', cost: 1_000_000, damageReduction: 0.3, riskTransfAttach: 0, riskTransfCover: 0 },
@@ -140,12 +141,13 @@ export function AdaptationSection({ portfolio , currencySymbol }: PhysicalRiskSe
   const update = (i: number, patch: Partial<MeasureSpec>) =>
     updateMeasures((ms) => ms.map((m, j) => (j === i ? { ...m, ...patch } : m)));
   const addMeasure = () =>
-    updateMeasures((ms) => [...ms, { name: `Measure ${ms.length + 1}`, cost: 0, damageReduction: 0, riskTransfAttach: 0, riskTransfCover: 0 }]);
+    updateMeasures((ms) => [...ms, { name: `Measure ${ms.length + 1}`, cost: null, damageReduction: null }]);
   const removeMeasure = (i: number) => updateMeasures((ms) => ms.filter((_, j) => j !== i));
 
   const symbol = resultSymbol(run?.result, portfolio, currencySymbol);
   const money = (v: number) => `${symbol}${Math.round(v).toLocaleString()}`;
 
+  const unfilled = measures.some((m) => m.cost === null || m.damageReduction === null);
   const running = run?.status === 'queued' || run?.status === 'running';
   const cb = run?.status === 'done' && run.result ? (run.result as unknown as CostBenefitResult) : null;
 
@@ -174,42 +176,41 @@ export function AdaptationSection({ portfolio , currencySymbol }: PhysicalRiskSe
             </div>
             <div className="sg-setting-row">
               <label className="sg-setting-label">Cost ({currencySymbol})</label>
-              <input
-                type="number"
+              <NumberDraftInput
                 className="sg-number-input"
                 min={0}
                 value={m.cost}
-                onChange={(e) => update(i, { cost: Number(e.target.value) || 0 })}
+                placeholder="needed"
+                onCommit={(cost) => update(i, { cost })}
               />
             </div>
             <div className="sg-setting-row">
               <label className="sg-setting-label">Damage reduction (%)</label>
-              <input
-                type="number"
+              <NumberDraftInput
                 className="sg-number-input"
                 min={0}
                 max={100}
-                value={Math.round(m.damageReduction * 100)}
-                onChange={(e) => update(i, { damageReduction: (Number(e.target.value) || 0) / 100 })}
+                scale={100}
+                value={m.damageReduction}
+                placeholder="needed"
+                onCommit={(damageReduction) => update(i, { damageReduction })}
               />
             </div>
             <div className="sg-setting-row">
               <label className="sg-setting-label">Insurance attach / cover</label>
-              <input
-                type="number"
+              <NumberDraftInput
                 className="sg-number-input"
                 min={0}
                 placeholder="attach"
-                value={m.riskTransfAttach ?? 0}
-                onChange={(e) => update(i, { riskTransfAttach: Number(e.target.value) || 0 })}
+                value={m.riskTransfAttach}
+                onCommit={(v) => update(i, { riskTransfAttach: v ?? undefined })}
               />
-              <input
-                type="number"
+              <NumberDraftInput
                 className="sg-number-input"
                 min={0}
                 placeholder="cover"
-                value={m.riskTransfCover ?? 0}
-                onChange={(e) => update(i, { riskTransfCover: Number(e.target.value) || 0 })}
+                value={m.riskTransfCover}
+                onCommit={(v) => update(i, { riskTransfCover: v ?? undefined })}
               />
             </div>
             {measures.length > 1 && (
@@ -224,7 +225,7 @@ export function AdaptationSection({ portfolio , currencySymbol }: PhysicalRiskSe
           <button
             className="tb-btn tb-btn--primary"
             onClick={() => void runCostBenefit()}
-            disabled={submitting || running || !portfolio || portfolio.assets.length === 0}
+            disabled={submitting || running || unfilled || !portfolio || portfolio.assets.length === 0}
           >
             {running ? 'Running…' : submitting ? 'Submitting…' : 'Run cost-benefit'}
           </button>

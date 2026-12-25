@@ -14,6 +14,7 @@ import {
   TIME_UNITS_SHEET, getTimeUnits, previewTimeUnits,
   type TimeUnitPreviewRow, type TimeUnitsVocabulary,
 } from 'model/time/api/timeUnits';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
 export interface TimeUnitsPanelProps {
   model: WorkbookModel;
@@ -133,19 +134,11 @@ export function TimeUnitsPanel({ model, sheet, onUpdateRow, onDeleteRow, onBulkP
                         <td>{text(row.name)}</td>
                         <td>{attribute}</td>
                         <td>
-                          <input
+                          <NumberDraftInput
                             aria-label={`${text(row.name)} ${attribute} value`}
-                            type="number" min={0} className="sg-num-input"
-                            defaultValue={text(row.value)}
-                            key={`${index}-${text(row.value)}`}
-                            onBlur={(e) => {
-                              const v = Number(e.target.value);
-                              if (e.target.value.trim() !== '' && Number.isFinite(v) && v >= 0 && v !== Number(row.value)) {
-                                onUpdateRow(TIME_UNITS_SHEET, index, 'value', v);
-                              } else {
-                                e.target.value = text(row.value);
-                              }
-                            }}
+                            min={0} className="sg-num-input" placeholder="needed"
+                            value={text(row.value).trim() === '' ? null : Number(row.value)}
+                            onCommit={(v) => onUpdateRow(TIME_UNITS_SHEET, index, 'value', v ?? '')}
                           />
                         </td>
                         <td>

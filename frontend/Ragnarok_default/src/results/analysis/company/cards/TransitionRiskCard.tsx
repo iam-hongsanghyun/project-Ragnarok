@@ -13,6 +13,7 @@ import { CompanyRisk, fetchRunAnalysis, TransitionRiskQuery } from 'results/resu
 import { headOf } from 'app/project_settings/logic/limits';
 import { useAsync } from 'app/hooks/useAsync';
 import { usePersistedState } from 'app/hooks/usePersistedState';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
 interface Props {
   /** The P&L statement: currency and the run's own carbon price (default for the base price). */
@@ -34,6 +35,8 @@ const DEFAULT_PARAMS: TransitionRiskQuery = {
   fuelGrowthPct: 0,
 };
 
+type Params = { [K in keyof TransitionRiskQuery]: number | null };
+
 /** Wait this long after the last edit before asking the server (inputs fire per keystroke). */
 const EDIT_DEBOUNCE_MS = 300;
 
@@ -42,11 +45,12 @@ const money = (v: number, cur: string) => `${v < 0 ? '−' : ''}${cur}${Math.abs
 
 export function TransitionRiskCard({ data, runName, period = null, instanceId = 'default' }: Props) {
   const cur = data.currency || '';
-  const [params, setParams] = usePersistedState<TransitionRiskQuery>(`ui:card:transition-risk:${instanceId}:params`, {
+  const start: TransitionRiskQuery = {
     ...DEFAULT_PARAMS,
     basePrice: Math.max(DEFAULT_PARAMS.basePrice, Math.round(data.carbonPrice) || DEFAULT_PARAMS.basePrice),
-  });
-  const set = (patch: Partial<TransitionRiskQuery>) => setParams((p) => ({ ...p, ...patch }));
+  };
+  const [params, setParams] = usePersistedState<Params>(`ui:card:transition-risk:${instanceId}:params`, start);
+  const set = (patch: Partial<Params>) => setParams((p) => ({ ...p, ...patch }));
 
   const [asked, setAsked] = React.useState(params);
   React.useEffect(() => {
@@ -54,9 +58,12 @@ export function TransitionRiskCard({ data, runName, period = null, instanceId = 
     return () => window.clearTimeout(t);
   }, [params]);
 
+  // An emptied field stands for the number the card starts with, which it shows in grey.
+  const inUse = Object.fromEntries((Object.keys(start) as (keyof TransitionRiskQuery)[]).map((k) => [k, asked[k] ?? start[k]])) as unknown as TransitionRiskQuery;
+
   const { data: result, loading, error } = useAsync(
-    runName ? `${runName}|transition-risk|${period ?? ''}|${JSON.stringify(asked)}` : null,
-    () => fetchRunAnalysis(runName as string, 'transition-risk', { period, ...asked }),
+    runName ? `${runName}|transition-risk|${period ?? ''}|${JSON.stringify(inUse)}` : null,
+    () => fetchRunAnalysis(runName as string, 'transition-risk', { period, ...inUse }),
   );
   const summary = result?.summary;
   const { shown, note } = headOf(result?.companies ?? [], 'limitChartSeries', 'companies');
@@ -66,32 +73,32 @@ export function TransitionRiskCard({ data, runName, period = null, instanceId = 
       {/* Trajectory controls */}
       <div className="tr-controls">
         <label>Base price {cur}
-          <input type="number" min={0} step={5} value={params.basePrice}
-            onChange={(e) => set({ basePrice: Math.max(0, Number(e.target.value) || 0) })} />
+          <NumberDraftInput min={0} step={5} value={params.basePrice} whenEmpty={start.basePrice}
+            onCommit={(basePrice) => set({ basePrice })} />
         </label>
         <label>Escalation %/yr
-          <input type="number" min={0} step={1} value={params.escalationPct}
-            onChange={(e) => set({ escalationPct: Math.max(0, Number(e.target.value) || 0) })} />
+          <NumberDraftInput min={0} step={1} value={params.escalationPct} whenEmpty={start.escalationPct}
+            onCommit={(escalationPct) => set({ escalationPct })} />
         </label>
         <label>Horizon (yr)
-          <input type="number" min={1} step={1} value={params.years}
-            onChange={(e) => set({ years: Math.max(1, Math.round(Number(e.target.value) || 1)) })} />
+          <NumberDraftInput min={1} step={1} integer value={params.years} whenEmpty={start.years}
+            onCommit={(years) => set({ years })} />
         </label>
         <label>Base year
-          <input type="number" min={2000} max={2100} step={1} value={params.baseYear}
-            onChange={(e) => set({ baseYear: Math.round(Number(e.target.value) || 2030) })} />
+          <NumberDraftInput min={2000} max={2100} step={1} integer value={params.baseYear} whenEmpty={start.baseYear}
+            onCommit={(baseYear) => set({ baseYear })} />
         </label>
         <label>Demand %/yr
-          <input type="number" step={1} value={params.demandGrowthPct}
-            onChange={(e) => set({ demandGrowthPct: Number(e.target.value) || 0 })} />
+          <NumberDraftInput step={1} value={params.demandGrowthPct} whenEmpty={start.demandGrowthPct}
+            onCommit={(demandGrowthPct) => set({ demandGrowthPct })} />
         </label>
         <label>Fuel price %/yr
-          <input type="number" step={1} value={params.fuelGrowthPct}
-            onChange={(e) => set({ fuelGrowthPct: Number(e.target.value) || 0 })} />
+          <NumberDraftInput step={1} value={params.fuelGrowthPct} whenEmpty={start.fuelGrowthPct}
+            onCommit={(fuelGrowthPct) => set({ fuelGrowthPct })} />
         </label>
         <label>Stranded ≤ {cur}
-          <input type="number" step={1000} value={params.strandedThreshold}
-            onChange={(e) => set({ strandedThreshold: Number(e.target.value) || 0 })} />
+          <NumberDraftInput step={1000} value={params.strandedThreshold} whenEmpty={start.strandedThreshold}
+            onCommit={(strandedThreshold) => set({ strandedThreshold })} />
         </label>
       </div>
 
@@ -119,7 +126,7 @@ export function TransitionRiskCard({ data, runName, period = null, instanceId = 
             <div className="econ-kpi">
               <div className="econ-kpi-label">Carbon price {result.trajectory[0].year}→{result.trajectory[result.trajectory.length - 1].year}</div>
               <div className="econ-kpi-value">{cur}{Math.round(result.trajectory[0].price)}→{Math.round(result.trajectory[result.trajectory.length - 1].price)}</div>
-              <div className="econ-kpi-unit">/tCO₂ at {asked.escalationPct}%/yr</div>
+              <div className="econ-kpi-unit">/tCO₂ at {inUse.escalationPct}%/yr</div>
             </div>
           </div>
 

@@ -450,11 +450,13 @@ export function ConfigFieldRow({ fieldKey, field, value, onChange, carriers, mod
         <span className="sg-module-config-label" title={labelTitle}>{label}</span>
         <NumberDraftInput
           className="sg-module-config-input"
-          value={typeof resolved === 'number' ? resolved : Number(resolved ?? Number.NaN)}
+          value={value === undefined || value === null || value === '' ? null : Number(value)}
+          whenEmpty={typeof field.default === 'number' ? field.default : undefined}
           step={field.step}
           min={field.min}
           max={field.max}
-          onCommit={onChange}
+          // An emptied field is left out, so the module uses its own default as if it was never filled in.
+          onCommit={(v) => onChange(v ?? undefined)}
         />
         {field.unit && <span className="sg-module-config-unit">{field.unit}</span>}
       </label>

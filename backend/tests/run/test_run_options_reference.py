@@ -118,7 +118,7 @@ def test_inline_demand_bid_fields_and_constraint_terms_are_documented() -> None:
     types = _read("app/types/index.ts")
     documented = ref.documented_paths()
     assert {"options.marketSimConfig.demandBids[].fraction", "options.marketSimConfig.demandBids[].wtp"} <= documented
-    assert re.search(r"demandBids\?: \{ fraction: number; wtp: number \}\[\]", types)
+    assert re.search(r"demandBids\?: \{ fraction: number \| null; wtp: number \| null \}\[\]", types)
     # ConstraintSpec terms are documented on the lhs[] entry's meaning text.
     lhs = next(e for e in ref.all_entries() if e.path == "scenario.constraintSpecs[].lhs[]")
     for field in _interface_fields(types, "ConstraintTerm"):

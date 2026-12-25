@@ -47,13 +47,24 @@ export function defaultSamplingConfig(): SamplingConfig {
   };
 }
 
+/** A count that is null was emptied and stays empty; `withSamplingDefaults` and the run put the default in its place. */
+function count(value: number | null | undefined, fallback: number, least: number): number | null {
+  return value === null ? null : Math.max(least, Math.floor(Number(value) || fallback));
+}
+
+/** The counts a run uses: an empty one is that of a new project (backend `presets.fill_unset`). */
+export function withSamplingDefaults(config: SamplingConfig): SamplingConfig & { blockSize: number; blockCount: number; gapSnapshots: number } {
+  const cfg = normalizeSamplingConfig(config);
+  return { ...cfg, blockSize: cfg.blockSize ?? 168, blockCount: cfg.blockCount ?? 4, gapSnapshots: cfg.gapSnapshots ?? 672 };
+}
+
 export function normalizeSamplingConfig(config: SamplingConfig): SamplingConfig {
   return {
     enabled: Boolean(config.enabled),
     mode: config.mode === 'gap' || config.mode === 'average' ? config.mode : 'count',
-    blockSize: Math.max(1, Math.floor(Number(config.blockSize) || 168)),
-    blockCount: Math.max(1, Math.floor(Number(config.blockCount) || 4)),
-    gapSnapshots: Math.max(0, Math.floor(Number(config.gapSnapshots) || 0)),
+    blockSize: count(config.blockSize, 168, 1),
+    blockCount: count(config.blockCount, 4, 1),
+    gapSnapshots: count(config.gapSnapshots, 0, 0),
     // The backend default is true, so the key is carried only to turn it OFF (sparse). Same rule in
     // backend/run/scenarios/presets.py normalize_sampling_config; the parity fixture pins both.
     ...(config.scaleStartUpCosts === false ? { scaleStartUpCosts: false } : {}),
@@ -70,9 +81,9 @@ export function readSamplingConfigFromModel(model: WorkbookModel): SamplingConfi
   return normalizeSamplingConfig({
     enabled: primitiveBoolean(row.enabled as Primitive, false),
     mode: (rawMode === 'gap' || rawMode === 'average' ? rawMode : 'count'),
-    blockSize: primitiveNumber(row.blockSize as Primitive, 168),
-    blockCount: primitiveNumber(row.blockCount as Primitive, 4),
-    gapSnapshots: primitiveNumber(row.gapSnapshots as Primitive, 672),
+    blockSize: row.blockSize === null ? null : primitiveNumber(row.blockSize as Primitive, 168),
+    blockCount: row.blockCount === null ? null : primitiveNumber(row.blockCount as Primitive, 4),
+    gapSnapshots: row.gapSnapshots === null ? null : primitiveNumber(row.gapSnapshots as Primitive, 672),
     ...(primitiveBoolean(row.scaleStartUpCosts as Primitive, true) ? {} : { scaleStartUpCosts: false }),
   });
 }
@@ -114,7 +125,7 @@ export function computeSamplingPreview(
   windowSteps: number,
   config: SamplingConfig,
 ): SamplingPreview {
-  const cfg = normalizeSamplingConfig(config);
+  const cfg = withSamplingDefaults(config);
   const W = Math.max(0, Math.floor(windowSteps));
   if (W <= 0) return { sampledSnapshots: 0, blockCount: 0, scale: 1 };
   const B = Math.min(cfg.blockSize, W);

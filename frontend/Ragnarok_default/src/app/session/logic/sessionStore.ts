@@ -31,7 +31,7 @@ const DB_VERSION = 1;
 /** Lightweight run controls — cheap to serialise on every change. */
 export interface SessionControls {
   filename: string;
-  carbonPrice: number;
+  carbonPrice: number | null;
   carbonPriceSchedule: CarbonPriceScheduleEntry[];
   snapshotStart: number;
   snapshotEnd: number;

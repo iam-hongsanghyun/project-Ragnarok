@@ -53,8 +53,8 @@ export function useOpenRun({
     label: string;
     results: RunResults;
     model?: WorkbookModel;
-    carbonPrice: number;
-    discountRate?: number;
+    carbonPrice: number | null;
+    discountRate?: number | null;
     /** Year -> price schedule the run solved with (absent = scalar only). */
     carbonPriceSchedule?: CarbonPriceScheduleEntry[];
     snapshotStart: number;
@@ -205,7 +205,7 @@ export function useOpenRun({
         }
         const promoted = (await promoteResp.json()) as {
           meta?: { costBasisMigration?: CostBasisMigration };
-          scenario?: { constraints?: CustomConstraint[]; carbonPrice?: number; discountRate?: number; label?: string };
+          scenario?: { constraints?: CustomConstraint[]; carbonPrice?: number | null; discountRate?: number | null; label?: string };
           snapshotStart?: number; snapshotEnd?: number; snapshotWeight?: number; filename?: string;
         };
         const aResp = await fetch(`${API_BASE}/api/runs/${encodeURIComponent(name)}/analytics`);

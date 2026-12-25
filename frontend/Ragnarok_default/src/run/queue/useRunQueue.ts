@@ -5,7 +5,7 @@ import type { WorkingModel } from 'app/session/useWorkingModel';
 import type { AppSettings } from 'app/project_settings/logic/types';
 import type { RunControls } from 'run/scenarios/useRunControls';
 import type { StoredRuns } from 'results/results/history/useStoredRuns';
-import { API_BASE } from 'app/constants';
+import { API_BASE, SETTINGS_DEFAULTS } from 'app/constants';
 import { CustomConstraint, QueueJob, WorkspaceTab } from 'app/types';
 import { useToast } from 'app/components/Toast';
 import { useServerChange } from 'app/hooks/useServerChange';
@@ -127,7 +127,7 @@ export function useRunQueue({
   // immediately, so idle fast-polling would just be wasted chatter).
   const activeQueueJobs = queueJobs.filter((job) => job.status === 'queued' || job.status === 'running');
   const hasActiveJobs = activeQueueJobs.length > 0;
-  const activePollMs = Math.max(500, settings.queuePollSeconds * 1000);
+  const activePollMs = Math.max(500, (settings.queuePollSeconds ?? SETTINGS_DEFAULTS.queuePollSeconds) * 1000);
   useEffect(() => {
     void refreshQueue();
     // Active: user-configured interval (Run → Queue → Solver). Idle: a slow
@@ -193,8 +193,8 @@ export function useRunQueue({
         snapshotEnd?: number | null;
         snapshotWeight?: number | null;
         scenario?: {
-          carbonPrice?: number;
-          discountRate?: number;
+          carbonPrice?: number | null;
+          discountRate?: number | null;
           constraints?: CustomConstraint[];
         };
       };
@@ -212,8 +212,8 @@ export function useRunQueue({
       if (typeof meta.snapshotEnd === 'number') setSnapshotEnd(meta.snapshotEnd);
       if (typeof meta.snapshotWeight === 'number') setSnapshotWeight(meta.snapshotWeight);
       const queuedScenario = meta.scenario ?? {};
-      if (typeof queuedScenario.carbonPrice === 'number') setCarbonPrice(queuedScenario.carbonPrice);
-      if (typeof queuedScenario.discountRate === 'number') {
+      if (queuedScenario.carbonPrice !== undefined) setCarbonPrice(queuedScenario.carbonPrice);
+      if (queuedScenario.discountRate !== undefined) {
         updateSettings({ discountRate: queuedScenario.discountRate });
       }
       if (Array.isArray(queuedScenario.constraints)) setConstraints(queuedScenario.constraints);
