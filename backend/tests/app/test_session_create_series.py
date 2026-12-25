@@ -101,6 +101,7 @@ def test_importing_a_profile_creates_it_on_the_legacy_store(
     monkeypatch.setattr(model_store, "save_model", session_store.save_model)
     monkeypatch.setattr(model_store, "get_sheet_page", session_store.get_sheet_page)
     monkeypatch.setattr(model_store, "get_meta", session_store.get_meta)
+    monkeypatch.setattr(model_store, "get_app_state", session_store.get_app_state)
 
     _load_model_without_any_series()
     resp = _import_csv_rows()
