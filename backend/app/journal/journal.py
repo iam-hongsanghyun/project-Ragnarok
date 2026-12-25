@@ -48,11 +48,13 @@ import os
 import shutil
 import sqlite3
 import threading
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Protocol
 
 from backend.app.hook_registry.table import use
+
 actor_context = use("events.actor_context")
 events_bus = use("events.events_bus")
 limits = use("project_settings.limits")
@@ -71,6 +73,32 @@ _locks_guard = threading.Lock()
 
 # Originals kept for capture reads + undo application (never re-journaled).
 _orig: dict[str, Callable[..., Any]] = {}
+
+
+class Points(Protocol):
+    """What the journal asks of the log, which keeps every edit as points of its tree. :mod:`backend.app.log.store` is the one there is."""
+
+    SHEETS: tuple[str, ...]
+
+    def tracked(self, session_id: str, summary: str, names: Iterable[str], write: Callable[[], Any], **more: Any) -> Any: ...
+    def other_axis(self, sheet: str, before: Any, after: Any) -> bool: ...
+    def tree_sheets(self, session_id: str) -> dict[str, Any]: ...
+    def same_tree(self, stored: Mapping[str, Any], model: Mapping[str, Any]) -> bool: ...
+    def brings_entries(self, session_id: str, model: Mapping[str, Any]) -> bool: ...
+    def rebuilt(self, session_id: str, summary: str, before: Mapping[str, Any]) -> None: ...
+    def take_back(self, session_id: str, places: Mapping[str, list[int]], text: str) -> Any: ...
+
+
+_kept_by: list[Points] = []
+
+
+def keep_points_with(points: Points) -> None:
+    """The log hands itself in when it is loaded. It uses the journal, so the journal must not import it: that would be a cycle."""
+    _kept_by[:] = [points]
+
+
+def _points() -> Points:
+    return _kept_by[0]
 
 
 def _lock(session_id: str) -> threading.Lock:
@@ -460,7 +488,7 @@ def _tracked(session_id: str, summary: str, sheets: list[str], write: Callable[[
         return result[0]
 
     try:
-        done = use("log_app.store").tracked(session_id, summary, sheets, once, **more)
+        done = _points().tracked(session_id, summary, sheets, once, **more)
     except Exception:  # noqa: BLE001
         if not result:
             raise  # the edit itself failed
@@ -481,7 +509,7 @@ def _journaled_patch_sheet(session_id: str, sheet: str, ops: list[dict[str, Any]
         def write() -> Any:
             return _orig["patch_sheet"](session_id, sheet, ops)
 
-        if use("log_app.changes").other_axis(sheet, before, after):
+        if _points().other_axis(sheet, before, after):
             return _replaced(session_id, summary, write, edit=True)
         named = {str(o.get("column")) for o in ops if isinstance(o, dict)} if all(isinstance(o, dict) and o.get("op") == "set" for o in ops) else None
         result, _changed, undo = _tracked(session_id, summary, [sheet], write, after={sheet: after}, only=named)
@@ -561,7 +589,7 @@ def _model_replace_entry(session_id: str, summary_prefix: str, fn: Callable[[], 
 def _replaced(session_id: str, summary_prefix: str, fn: Callable[[], Any], *, edit: bool = False) -> Any:
     """Copy the project, run ``fn`` and record it. ``edit``: it is the same model made anew, so the points of before stay in its tree. The caller holds the lock."""
     if edit:
-        log = use("log_app.store")
+        log = _points()
         kept, write = log.tree_sheets(session_id), fn
 
         def fn() -> Any:
@@ -640,21 +668,21 @@ def _journaled_save_model(session_id: str, model, *, filename: str = "", scenari
 
 def _saved(session_id: str, model: dict[str, Any], write: Callable[..., Any]) -> Any:
     """A whole model: an edit of the one that is there where a tool says so or it carries its tree, else another project. The caller holds the lock."""
-    log, changes = use("log_app.store"), use("log_app.changes")
+    log = _points()
     kept = log.tree_sheets(session_id)
     same = bool(kept) and log.same_tree(kept, model)
     if not (same or model_store.editing.get()) or not _orig["get_meta"](session_id):
         return _replaced(session_id, "replace model", write)
     whole = {**{k: v for k, v in model.items() if k not in kept}, **kept}  # an edit of the model that is there: the tree is the project's own, not what a tool made of it
     read = {s: _sheet_rows(session_id, s) for s in whole if s == "snapshots" or model_store.is_series_sheet(s)}
-    if any(changes.other_axis(s, read[s], whole[s]) for s in read):
+    if any(log.other_axis(s, read[s], whole[s]) for s in read):
         return _replaced(session_id, "replace model", lambda: write(whole), edit=True)
     names = [str(s["name"]) for s in _meta_sheets(_orig["get_meta"](session_id))]
     return _edited(session_id, "change the model", [*dict.fromkeys([*names, *whole])], lambda: write(whole), log=True)
 
 
 def _merged(session_id: str, what: str, model: dict[str, Any], raw: str, *, series: bool) -> Any:
-    log, changes = use("log_app.store"), use("log_app.changes")
+    log = _points()
     if _orig["get_meta"](session_id) is None:
         return _orig[raw](session_id, model)
     brings = log.brings_entries(session_id, model)
@@ -665,7 +693,7 @@ def _merged(session_id: str, what: str, model: dict[str, Any], raw: str, *, seri
     def write() -> Any:
         return _orig[raw](session_id, model)
 
-    if any(changes.other_axis(s, _sheet_rows(session_id, s), model[s]) for s in names if s == "snapshots" or series):
+    if any(log.other_axis(s, _sheet_rows(session_id, s), model[s]) for s in names if s == "snapshots" or series):
         return _replaced(session_id, what, write, edit=True)
     return _edited(session_id, what, names, write, log=brings)
 
@@ -713,6 +741,8 @@ def wrap_model_store() -> None:
     ``clear``) bypass the facade attributes, so wrapping here journals exactly
     one entry per facade-level mutation.
     """
+    if not _kept_by:
+        raise RuntimeError("Load backend.app.log.store first: the journal keeps the edits as points of the log.")
     if _orig:
         return
     _orig.update({
@@ -840,7 +870,7 @@ def _apply_undo(session_id: str, entry: dict[str, Any]) -> dict[str, Any]:
     strategy = undo.get("strategy")
     entry_id = int(entry["id"])
     if strategy == "log":
-        done = use("log_app.store").take_back(session_id, undo.get("places") or {}, f"undo v{entry_id}: {entry.get('summary', '')}")
+        done = _points().take_back(session_id, undo.get("places") or {}, f"undo v{entry_id}: {entry.get('summary', '')}")
         out: dict[str, Any] = {"strategy": "log", "places": done.places}
         if settings := undo.get("settings"):
             now = model_store.get_app_state(session_id) or {}

@@ -8,10 +8,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from backend.app.events import change_events, events_bus
+from backend.app.events.actor_context import ActorContextMiddleware
 from backend.app.journal import journal
+from backend.app.log import store
 from backend.app.session import model_store
 from backend.app.session import session_store as ss
-from backend.app.events.actor_context import ActorContextMiddleware
 
 
 @pytest.fixture()
@@ -83,6 +84,7 @@ def test_publish_all_reaches_every_open_channel() -> None:
 def sessions_root(tmp_path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(ss, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setenv("RAGNAROK_JOURNAL_DIR", str(tmp_path / "journal"))
+    assert store  # loaded: it hands itself to the journal
     journal.wrap_model_store()
     return tmp_path / "session"
 

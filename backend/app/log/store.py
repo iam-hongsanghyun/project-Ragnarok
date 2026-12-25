@@ -6,6 +6,7 @@ to the points of before (:func:`take_back`). No copy of the project is made.
 """
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -24,6 +25,9 @@ actor_context = use("events.actor_context")
 journal = use("journal.journal")
 model_store = use("session.model_store")
 is_series_sheet_name = use("session.is_series_sheet_name")
+other_axis = changes.other_axis
+
+journal.keep_points_with(sys.modules[__name__])
 
 T = TypeVar("T")
 U = TypeVar("U")

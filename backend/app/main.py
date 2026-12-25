@@ -114,6 +114,7 @@ ChangeEventsMiddleware = use("events.ChangeEventsMiddleware")
 # Inside the actor middleware (added first = inner), so it can read who made the change.
 app.add_middleware(ChangeEventsMiddleware)
 app.add_middleware(ActorContextMiddleware)
+use("log_app.store")  # hands itself to the journal
 _journal.wrap_model_store()
 
 

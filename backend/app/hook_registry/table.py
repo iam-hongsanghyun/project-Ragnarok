@@ -427,7 +427,6 @@ TABLE: dict[str, str] = {
     "log_app.Row": "backend.app.log.book:Row",
     "log_app.SHEETS": "backend.app.log.book:SHEETS",
     "log_app.SNAPSHOTS": "backend.app.log.book:SNAPSHOTS",
-    "log_app.changes": "backend.app.log.changes",
     "log_app.component_of": "backend.app.log.parts:component_of",
     "log_app.kinds": "backend.app.log.kinds",
     "log_app.nth": "backend.app.log.book:nth",
