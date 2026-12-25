@@ -11,7 +11,7 @@
  * The view is presentation + orchestration only; the numeric and spatial
  * logic lives in `tools/forge/logic/` so it is unit-tested independently.
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { GridRow, WorkbookModel } from 'app/types';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { FORGE_CONFIG, VALIDATION_CONFIG } from 'app/constants';
@@ -32,6 +32,7 @@ import { AppliedDemand } from './AppliedDemand';
 import type { LogMode } from './logic/queryEdit';
 import type { QueryApplyResult, QueryEditRequest, QueryPreview } from 'tools/forge/logic/queryEdit';
 import { useNumberSetting } from 'app/hooks/useNumberSetting';
+import { CarrierPickField, carriersInUse, type CarrierPick } from './CarrierPick';
 
 export interface ForgeViewProps extends NetworkToolProps {
   /** Symbol of the project's currency. */
@@ -102,75 +103,6 @@ const ROUND_OPS: Array<{ value: RoundOp; label: string }> = [
   { value: 'ceil', label: 'Ceiling' },
   { value: 'floor', label: 'Floor' },
 ];
-
-/**
- * Searchable multi-select for a (potentially large) list of string options —
- * e.g. picking which carriers are solar vs wind without one row per carrier.
- * Trigger shows a summary; the panel has a search box + checkboxes and closes
- * on outside click or Escape.
- */
-function SearchableMultiSelect({
-  options, selected, onChange, placeholder = 'None selected',
-}: {
-  options: string[];
-  selected: string[];
-  onChange: (v: string[]) => void;
-  placeholder?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const rootRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => { if (!rootRef.current?.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey); };
-  }, [open]);
-  const selectedSet = new Set(selected);
-  const shown = query.trim()
-    ? options.filter((o) => o.toLowerCase().includes(query.trim().toLowerCase()))
-    : options;
-  const summary = selected.length === 0
-    ? placeholder
-    : selected.length <= 3 ? selected.join(', ') : `${selected.length} selected`;
-  const toggle = (o: string) =>
-    onChange(selectedSet.has(o) ? selected.filter((x) => x !== o) : [...selected, o]);
-  return (
-    <div ref={rootRef} className="ss-wrap forge-msel">
-      <button type="button" className="ss-input forge-msel__trigger" onClick={() => setOpen((s) => !s)} aria-expanded={open}>
-        {summary}
-      </button>
-      {open && (
-        <div className="ss-menu forge-msel__panel">
-          <input
-            className="forge-msel__search"
-            placeholder="Search…"
-            value={query}
-            autoFocus
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <div className="forge-msel__head">
-            <button type="button" className="data-import-multiselect__head-btn" onClick={() => onChange(Array.from(new Set([...selected, ...shown])))}>Select shown</button>
-            <button type="button" className="data-import-multiselect__head-btn" onClick={() => onChange(selected.filter((s) => !shown.includes(s)))}>Clear shown</button>
-          </div>
-          <ul className="forge-msel__list" role="listbox" aria-multiselectable="true">
-            {shown.length === 0 && <li className="forge-msel__empty">No matches</li>}
-            {shown.map((o) => (
-              <li key={o} className="ss-option forge-msel__option">
-                <label>
-                  <input type="checkbox" checked={selectedSet.has(o)} onChange={() => toggle(o)} />
-                  <span>{o}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
 
 export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPreview, onQueryEditApply, onClusterPreview, onClusterApply, onTemporalPreview, onTemporalApply, onSetWeightingsFromSpacing, onReplaceModel, backendRuns, onSessionSync, onSessionReload, onScaleCarrierCapacity, onApplySeasonalRating, onAttachRenewableProfiles, onRetargetSnapshots, onForecastSnapshots, onDriverForecast, onEvDemand, onAttachHydroInflow, tool }: ForgeViewProps & { tool?: Operation }) {
   // Persisted so the chosen tool + validation result survive leaving and
@@ -269,29 +201,23 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
   const [renewFrom, setRenewFrom] = usePersistedState('ui:forge:renew-from', '2019-01-01');
   const [renewTo, setRenewTo] = usePersistedState('ui:forge:renew-to', '2019-01-31');
   const [renewPr, renewPrField] = useNumberSetting('ui:forge:renew-pr', 0.9);
-  const [renewOffset, setRenewOffset] = usePersistedState('ui:forge:renew-offset', 0);
+  // Null = not set: the offset suggested from the fleet applies.
+  const [renewOffset, setRenewOffset] = usePersistedState<number | null>('ui:forge:renew-offset', null);
   const [renewBusy, setRenewBusy] = useState(false);
   const [renewResult, setRenewResult] = useState<AttachProfilesResult | null>(null);
   const [renewError, setRenewError] = useState<string | null>(null);
-  // Which carriers are solar / which are wind — seeded from the auto guess, then
-  // freely editable via the searchable multi-selects. Reseed when the model's
-  // carrier set changes.
-  const [solarCarriers, setSolarCarriers] = usePersistedState<string[]>('ui:forge:solar-carriers', []);
-  const [windCarriers, setWindCarriers] = usePersistedState<string[]>('ui:forge:wind-carriers', []);
-  const carrierKey = carrierNames.join('|');
-  useEffect(() => {
-    setSolarCarriers(genCarriers.filter((c) => c.auto === 'solar').map((c) => c.carrier));
-    setWindCarriers(genCarriers.filter((c) => c.auto === 'wind').map((c) => c.carrier));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [carrierKey]);
-  useEffect(() => { setRenewOffset(suggestedOffset); }, [suggestedOffset, setRenewOffset]);
+  // Which carriers are solar and which are wind: the user's pick, saved with the project. The names only suggest one while
+  // nothing is picked, and never write over it. A carrier picked for one technology is not suggested for the other.
+  const [solarPick, setSolarPick] = usePersistedState<CarrierPick>('ui:forge:solar-carriers', null);
+  const [windPick, setWindPick] = usePersistedState<CarrierPick>('ui:forge:wind-carriers', null);
+  const suggest = (tech: 'solar' | 'wind', other: CarrierPick) =>
+    genCarriers.filter((c) => c.auto === tech && !other?.includes(c.carrier)).map((c) => c.carrier);
+  const suggestedSolar = suggest('solar', windPick);
+  const suggestedWind = suggest('wind', solarPick);
+  const solarCarriers = carriersInUse(solarPick, suggestedSolar);
+  const windCarriers = carriersInUse(windPick, suggestedWind);
 
-  const renewableGenCount = useMemo(() => {
-    const picked = new Set([...solarCarriers, ...windCarriers]);
-    let n = 0;
-    picked.forEach((c) => { n += countByCarrier.get(c) ?? 0; });
-    return n;
-  }, [solarCarriers, windCarriers, countByCarrier]);
+  const renewableGenCount = Array.from(new Set([...solarCarriers, ...windCarriers])).reduce((n, c) => n + (countByCarrier.get(c) ?? 0), 0);
 
   const runAttachProfiles = async () => {
     if (!onAttachRenewableProfiles) return;
@@ -301,7 +227,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
     try {
       const res = await onAttachRenewableProfiles({
         dateFrom: renewFrom, dateTo: renewTo, performanceRatio: renewPr, source: renewSource,
-        utcOffset: renewOffset, solarCarriers, windCarriers,
+        utcOffset: renewOffset ?? suggestedOffset, solarCarriers, windCarriers,
       });
       setRenewResult(res);
       setStatus(`Attached weather profiles to ${res.attached.length} generator(s) from ${res.sites} site(s).`);
@@ -347,19 +273,14 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [model]);
-  // The user picks which storage carriers count as hydro (the name-hint
-  // classifier misses non-English / custom names). Seeded with the obvious
-  // hydro-like ones; PHS/pumped excluded from the seed.
-  const [hydroCarriers, setHydroCarriers] = usePersistedState<string[]>('ui:forge:hydro-carriers', []);
-  const storageCarrierKey = storageCarriers.join('|');
-  useEffect(() => {
-    setHydroCarriers(storageCarriers.filter((c) => {
-      const cl = c.toLowerCase();
-      if (cl.includes('phs') || cl.includes('pump')) return false;
-      return ['hydro', 'ror', 'reservoir', 'water'].some((h) => cl.includes(h));
-    }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [storageCarrierKey]);
+  // The user picks which storage carriers count as hydro; hydro-like names are suggested until then (pumped storage is not).
+  const [hydroPick, setHydroPick] = usePersistedState<CarrierPick>('ui:forge:hydro-carriers', null);
+  const suggestedHydro = storageCarriers.filter((c) => {
+    const cl = c.toLowerCase();
+    if (cl.includes('phs') || cl.includes('pump')) return false;
+    return ['hydro', 'ror', 'reservoir', 'water'].some((h) => cl.includes(h));
+  });
+  const hydroCarriers = carriersInUse(hydroPick, suggestedHydro);
 
   const runHydroInflow = async () => {
     if (!onAttachHydroInflow) return;
@@ -367,7 +288,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
     try {
       const r = await onAttachHydroInflow({
         dateFrom: hiFrom, dateTo: hiTo, targetCapacityFactor: hiCf, utcOffset: hiUtc,
-        hydroCarriers: hydroCarriers.length ? hydroCarriers : undefined,
+        hydroCarriers,
       });
       setHiResult(`Attached inflow to ${r.attached.length} unit(s) from ${r.sites} site(s)` +
         (r.skipped.length ? `; skipped ${r.skipped.length} without coordinates` : '') +
@@ -678,11 +599,11 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                 value={renewOffset}
                 integer
                 whenEmpty={suggestedOffset}
-                onCommit={(v) => setRenewOffset(v ?? suggestedOffset)}
+                onCommit={setRenewOffset}
               />
               <p className="sg-setting-hint">
                 Weather is fetched in UTC; this shifts snapshots to local time so the diurnal profile lines up with local demand.
-                {fleetLon != null && ` Suggested from the fleet: ${suggestedOffset >= 0 ? '+' : ''}${suggestedOffset}.`}
+                {fleetLon != null && ` Empty = suggested from the fleet: ${suggestedOffset >= 0 ? '+' : ''}${suggestedOffset}.`}
               </p>
             </div>
 
@@ -701,17 +622,17 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
               <div className="sg-setting-row">
                 <label className="sg-setting-label">Carrier → technology</label>
                 <p className="sg-setting-hint">
-                  Pick which carriers are solar and which are wind (pre-filled from a guess:
-                  <code> wind/onwind/offwind</code> → wind, <code>solar/pv</code> → solar). Carriers in neither list are skipped.
+                  Pick which carriers are solar and which are wind. Names suggest a list until you pick
+                  (<code>wind/onwind/offwind</code> → wind, <code>solar/pv</code> → solar). Carriers in neither list are skipped.
                 </p>
                 <div className="forge-carrier-picker">
                   <div className="forge-carrier-picker__row">
                     <span className="forge-carrier-picker__label">Solar</span>
-                    <SearchableMultiSelect options={carrierNames} selected={solarCarriers} onChange={setSolarCarriers} placeholder="No solar carriers" />
+                    <CarrierPickField options={carrierNames} pick={solarPick} suggested={suggestedSolar} onPick={setSolarPick} placeholder="No solar carriers" />
                   </div>
                   <div className="forge-carrier-picker__row">
                     <span className="forge-carrier-picker__label">Wind</span>
-                    <SearchableMultiSelect options={carrierNames} selected={windCarriers} onChange={setWindCarriers} placeholder="No wind carriers" />
+                    <CarrierPickField options={carrierNames} pick={windPick} suggested={suggestedWind} onPick={setWindPick} placeholder="No wind carriers" />
                   </div>
                 </div>
               </div>
@@ -787,14 +708,9 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                 <p className="sg-setting-hint">No storage units in the model.</p>
               ) : (
                 <>
-                  <SearchableMultiSelect
-                    options={storageCarriers}
-                    selected={hydroCarriers}
-                    onChange={setHydroCarriers}
-                    placeholder="No hydro carriers selected"
-                  />
+                  <CarrierPickField options={storageCarriers} pick={hydroPick} suggested={suggestedHydro} onPick={setHydroPick} placeholder="No hydro carriers selected" />
                   <p className="sg-setting-hint">
-                    Storage units with these carriers get inflow. Auto-seeded from hydro-like names — add yours if it was missed.
+                    Storage units with these carriers get inflow.
                   </p>
                 </>
               )}
@@ -816,7 +732,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
             </div>
             <p className="sg-setting-hint">Attaching again replaces the earlier inflow. The series of before is kept: take the entry out under Storage, Log.</p>
             <div className="forge-actions">
-              <button className="run-button" disabled={tempBusy || !onAttachHydroInflow} onClick={runHydroInflow}>
+              <button className="run-button" disabled={tempBusy || !onAttachHydroInflow || hydroCarriers.length === 0} onClick={runHydroInflow}>
                 {tempBusy ? 'Attaching…' : 'Attach hydro inflow'}
               </button>
             </div>

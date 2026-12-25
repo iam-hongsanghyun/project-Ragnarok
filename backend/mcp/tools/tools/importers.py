@@ -134,7 +134,7 @@ async def source_health(sources: str | None = None) -> Any:
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=False, openWorldHint=True
     ),
-    description="Fetch weather-derived capacity-factor profiles for the model's existing solar/wind fleet and attach them, aligning the snapshot axis to the window. source ∈ open-meteo (default) | pvgis | nasa-power — all keyless; re-run with a second source to cross-validate a profile. Attached again, the new profiles replace the earlier ones; the series and the snapshots of before are kept and come back when the entry is taken out of the log of renewables (get_function_log, remove_log_entry, go_back_in_log). Applied to the session on confirm.",
+    description="Fetch weather-derived capacity-factor profiles for the model's existing solar/wind fleet and attach them, aligning the snapshot axis to the window. source ∈ open-meteo (default) | pvgis | nasa-power — all keyless; re-run with a second source to cross-validate a profile. solar_carriers / wind_carriers are exactly the carriers that get a profile; without them the pick stored in the project (Forge) is used, and without one the names decide: guessedCarriers in the answer lists those, so tell the user. Attached again, the new profiles replace the earlier ones; the series and the snapshots of before are kept and come back when the entry is taken out of the log of renewables (get_function_log, remove_log_entry, go_back_in_log). Applied to the session on confirm.",
 )
 async def attach_renewable_profiles(
     date_from: str = "2019-01-01",
@@ -167,6 +167,7 @@ async def attach_renewable_profiles(
         "status": "applied",
         "attached": resp.get("attached"),
         "skipped": resp.get("skipped"),
+        "guessedCarriers": resp.get("guessedCarriers"),
         "sites": resp.get("sites"),
         "failedSites": resp.get("failedSites"),
         "snapshotCount": len(resp.get("snapshots") or []),
@@ -177,7 +178,7 @@ async def attach_renewable_profiles(
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=False, openWorldHint=True
     ),
-    description="Fetch GloFAS river-discharge-shaped inflow (keyless Open-Meteo Flood API) for the model's hydro storage units and attach it as storage_units-inflow, aligning the snapshot axis to the window. Attached again, the new inflow replaces the earlier one; the series and the snapshots of before are kept and come back when the entry is taken out of the log of storage (get_function_log, remove_log_entry, go_back_in_log). Applied to the session on confirm.",
+    description="Fetch GloFAS river-discharge-shaped inflow (keyless Open-Meteo Flood API) for the model's hydro storage units and attach it as storage_units-inflow, aligning the snapshot axis to the window. hydro_carriers are exactly the carriers that get inflow; without them the pick stored in the project (Forge) is used, and without one the names decide: guessedCarriers in the answer lists those, so tell the user. Attached again, the new inflow replaces the earlier one; the series and the snapshots of before are kept and come back when the entry is taken out of the log of storage (get_function_log, remove_log_entry, go_back_in_log). Applied to the session on confirm.",
 )
 async def attach_hydro_inflow(
     date_from: str = "2019-01-01",
@@ -206,6 +207,7 @@ async def attach_hydro_inflow(
         "status": "applied",
         "attached": resp.get("attached"),
         "skipped": resp.get("skipped"),
+        "guessedCarriers": resp.get("guessedCarriers"),
         "sites": resp.get("sites"),
         "failedSites": resp.get("failedSites"),
         "notes": resp.get("notes"),

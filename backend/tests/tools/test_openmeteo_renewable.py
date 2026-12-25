@@ -280,3 +280,22 @@ def test_cache_snap_and_roundtrip(tmp_path, monkeypatch) -> None:
     assert cache.get(key) is None
     cache.put(key, {"time": ["t"], "ghi": [1.0], "wind_ms": [2.0]})
     assert cache.get(key) == {"time": ["t"], "ghi": [1.0], "wind_ms": [2.0]}
+
+
+def test_a_given_list_is_exactly_the_carriers_of_that_technology() -> None:
+    from backend.tools.data.databases.openmeteo_renewable.attach import (
+        guessed_kinds,
+        resolve_targets,
+    )
+
+    place = {"bus": "b", "x": 1.0, "y": 2.0}
+    model = {"generators": [{"name": c, "carrier": c, **place} for c in ("onwind", "offwind", "solar", "roof", "gas")]}
+
+    def kinds(solar: list[str] | None, wind: list[str] | None) -> dict[str, str]:
+        return {name: kind for name, kind, _, _ in resolve_targets(model, solar, wind)[0]}
+
+    assert kinds(None, None) == {"onwind": "wind", "offwind": "wind", "solar": "solar"}
+    assert kinds(["roof"], ["onwind"]) == {"roof": "solar", "onwind": "wind"}  # offwind and solar were left out, whatever their names
+    assert kinds([], ["onwind"]) == {"onwind": "wind"}
+    assert kinds(["roof"], None) == {"roof": "solar", "onwind": "wind", "offwind": "wind"}
+    assert guessed_kinds(model, ["roof"], None) == {"offwind": "wind", "onwind": "wind"} and guessed_kinds(model, [], []) == {}

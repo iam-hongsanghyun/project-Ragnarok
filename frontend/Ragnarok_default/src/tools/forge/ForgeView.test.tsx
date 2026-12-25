@@ -88,4 +88,45 @@ describe('ForgeView', () => {
       globalThis.fetch = before;
     }
   });
+
+  describe('the carriers and the UTC offset of the weather profiles', () => {
+    const fleet = {
+      buses: [{ name: 'a', x: 127, y: 37 }],
+      generators: [{ name: 'g1', bus: 'a', carrier: 'solar' }, { name: 'g2', bus: 'a', carrier: 'onwind' }, { name: 'g3', bus: 'a', carrier: 'roof' }],
+      storage_units: [{ name: 's', bus: 'a', carrier: 'hydro' }],
+    };
+    const attach = jest.fn(async (_request: unknown) => ({ attached: ['g1'], skipped: [], sites: 1 }));
+    const open = async (tool: Operation, sheets: object = fleet) => {
+      mounted = await mount(<ForgeView currencySymbol="$" tool={tool} model={sheets as never} onApplySheets={jest.fn()} onAttachRenewableProfiles={attach as never} />);
+      return mounted.container;
+    };
+    const stored = (key: string) => JSON.parse(window.localStorage.getItem(key) ?? 'null');
+
+    it('suggests from the names while nothing is picked, and stores no pick', async () => {
+      const root = await open('renewable');
+      expect(root.textContent).toContain('Suggested from the names');
+      await click(button(root, /^Attach to 2/) as HTMLElement);
+      expect(attach.mock.calls[0][0]).toMatchObject({ solarCarriers: ['solar'], windCarriers: ['onwind'], utcOffset: 8 });
+      expect([stored('ui:forge:solar-carriers'), stored('ui:forge:wind-carriers'), stored('ui:forge:renew-offset')]).toEqual([null, null, null]);
+    });
+
+    it('keeps the pick of the user when it opens again and when the model changes', async () => {
+      window.localStorage.setItem('ui:forge:solar-carriers', '["roof"]');
+      window.localStorage.setItem('ui:forge:wind-carriers', '[]');
+      window.localStorage.setItem('ui:forge:renew-offset', '9');
+      window.localStorage.setItem('ui:forge:hydro-carriers', '[]');
+      attach.mockClear();
+      const root = await open('renewable');
+      await mounted?.rerender(
+        <ForgeView currencySymbol="$" tool="renewable" model={{ ...fleet, generators: [...fleet.generators, { name: 'g4', bus: 'a', carrier: 'pv' }] } as never}
+          onApplySheets={jest.fn()} onAttachRenewableProfiles={attach as never} />,
+      );
+      expect(root.textContent).toContain('Your pick. The names suggest: pv, solar.');
+      await click(button(root, /^Attach to 1/) as HTMLElement);
+      expect(attach.mock.calls[0][0]).toMatchObject({ solarCarriers: ['roof'], windCarriers: [], utcOffset: 9 });
+      expect(stored('ui:forge:hydro-carriers')).toEqual([]);
+      await click(button(root, 'Use the suggestion') as HTMLElement);
+      expect(stored('ui:forge:solar-carriers')).toBeNull();
+    });
+  });
 });
