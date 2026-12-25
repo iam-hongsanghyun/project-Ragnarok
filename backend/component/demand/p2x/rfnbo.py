@@ -103,7 +103,7 @@ def normalise_config(raw: dict[str, Any] | None) -> dict[str, Any]:
         "gridAlternatives": {
             "renewableShareThreshold": number(ga.get("renewableShareThreshold"), GRID_RES_SHARE),
             "intensityThresholdGPerMj": number(ga.get("intensityThresholdGPerMj"), GRID_INTENSITY_G_PER_MJ),
-            "renewableCarriers": [str(c) for c in ga.get("renewableCarriers") or RES_CARRIERS_DEFAULT],
+            "renewableCarriers": None if ga.get("renewableCarriers") is None else [str(c) for c in ga["renewableCarriers"]],
         },
     }
 
@@ -479,6 +479,9 @@ def grid_alternatives(
     cfg: dict[str, Any],
     electrolyser_hours: float,
     hours: float,
+    *,
+    not_classified_mwh: float = 0.0,
+    not_classified_carriers: list[str] | None = None,
 ) -> dict[str, Any]:
     """Art. 4(1) / 4(2) grid-electricity alternatives as reported-only checks.
 
@@ -490,16 +493,21 @@ def grid_alternatives(
         cfg: normalised config.
         electrolyser_hours: full-load-equivalent hours used by the electrolysers (for the 4(1) hour cap).
         hours: hours in the horizon.
+        not_classified_mwh: generation (MWh) from carriers without a ``renewable`` classification.
+        not_classified_carriers: sorted carrier names with no ``renewable`` classification.
 
     Returns:
         ``{art41: {...}, art42: {...}}`` with the measured value, threshold and ``pass``.
     """
     ga = cfg["gridAlternatives"]
     share = res_energy_mwh / total_energy_mwh if total_energy_mwh > 0 else 0.0
+    not_cls_share = not_classified_mwh / total_energy_mwh if total_energy_mwh > 0 else 0.0
     intensity = (emissions_t / load_mwh) * G_PER_MJ_PER_T_PER_MWH if load_mwh > 0 else float("nan")
     cap_hours = hours * share
     return {
         "art41": {"article": "Art. 4(1)", "renewableShare": share, "threshold": ga["renewableShareThreshold"],
+                  "notClassifiedShare": not_cls_share,
+                  "notClassifiedCarriers": sorted(set(not_classified_carriers or [])),
                   "pass": bool(share > ga["renewableShareThreshold"]),
                   "maxFullLoadHours": cap_hours, "electrolyserFullLoadHours": electrolyser_hours,
                   "note": "Needs a zone share above 90 % in the previous calendar year; the production-hours cap is share x hours. Reported only."},

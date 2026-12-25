@@ -10,7 +10,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { GridRow, WorkbookModel } from 'app/types';
 import { derivedLines, type PlantCard, type PlantChange } from 'app/composites/logic/plants';
 import { connectionsOf, fragmentComponentRows, isElectricCarrier, isGasCarrier, isH2Carrier, portPhrase } from 'app/composites/logic/connections';
-import { stringValue } from 'app/utils/helpers';
+import { carrierRenewableClass, stringValue } from 'app/utils/helpers';
 import {
   fetchP2XTechnologies, fetchPlantTechnologies, fetchPlantTypes, previewPlant, previewPlantEdit,
   type PlantField, type PlantPreview, type PlantTechnologies, type PlantType, type TechCatalogue, type TechEntry,
@@ -213,17 +213,17 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
     const chosen = String(values[f.key] ?? '');
     return buses.filter((b) => fits(stringValue(b.carrier)) || stringValue(b.name) === chosen);
   };
-  // Zero-emission carriers (wind, solar, hydro ...) first: matching a chain to a fossil generator for RFNBO makes no sense.
-  const zeroCarbon = new Set(((model.carriers ?? []) as GridRow[]).filter((c) => stringValue(c.co2_emissions) !== '' && Number(c.co2_emissions) === 0).map((c) => stringValue(c.name)));
+  const carrierByName = new Map(((model.carriers ?? []) as GridRow[]).map((c) => [stringValue(c.name), c]));
 
   const renderPort = (f: PlantField) => {
     const id = `cmp-${f.key}`;
     if (f.kind === 'generators') {
       const chosen = (values[f.key] as string[]) ?? [];
       const toggle = (name: string) => set(f.key, chosen.includes(name) ? chosen.filter((g) => g !== name) : [...chosen, name]);
-      const isRenewable = (g: GridRow) => zeroCarbon.has(stringValue(g.carrier));
-      const renewable = generators.filter(isRenewable);
-      const other = generators.filter((g) => !isRenewable(g));
+      const clsOf = (g: GridRow) => carrierRenewableClass(carrierByName.get(stringValue(g.carrier)));
+      const renewable = generators.filter((g) => clsOf(g) === 'renewable');
+      const notClassified = generators.filter((g) => clsOf(g) === 'Not classified');
+      const other = generators.filter((g) => clsOf(g) === 'non-renewable');
       const item = (g: GridRow) => {
         const name = stringValue(g.name);
         return (
@@ -236,12 +236,14 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
           <span className="cmp-port__label">{f.label}</span>
           <div className="cmp-gens">
             {generators.length === 0 && <span className="cmp-note">The model has no generators.</span>}
-            {renewable.length > 0 && <span className="cmp-note">Renewable (zero-emission carrier)</span>}
+            {renewable.length > 0 && <span className="cmp-note">Renewable</span>}
             {renewable.map(item)}
+            {notClassified.length > 0 && <span className="cmp-note">Not classified</span>}
+            {notClassified.map(item)}
             {other.length > 0 && (
               <>
                 <label className="cmp-note"><input type="checkbox" checked={showOtherGens || other.some((g) => chosen.includes(stringValue(g.name)))} onChange={(e) => setShowOtherGens(e.target.checked)} />
-                  Show other generators ({other.length}: fossil or carrier without a zero emission factor)</label>
+                  Show non-renewable generators ({other.length})</label>
                 {(showOtherGens || other.some((g) => chosen.includes(stringValue(g.name)))) && other.map(item)}
               </>
             )}

@@ -29,7 +29,6 @@ Model = dict[str, list[Row]]
 Series = dict[str, list[Row]]
 
 _HEX = re.compile(r"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
-_NON_RENEWABLE_ZERO_EF = {"nuclear"}
 
 
 # ── scalar helpers (app/utils/helpers.ts) ────────────────────────────────────

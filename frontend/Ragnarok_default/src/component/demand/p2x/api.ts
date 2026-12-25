@@ -135,7 +135,7 @@ export interface P2XResults {
     matchingEnabled: boolean; designated: string[]; electrolysers: string[]; compliance: Compliance | null;
     checks: { additionality: CheckRow[]; geographic: CheckRow[] };
     gridAlternatives: {
-      art41: { renewableShare: number; threshold: number; pass: boolean; maxFullLoadHours: number; electrolyserFullLoadHours: number; note: string };
+      art41: { renewableShare: number; threshold: number; notClassifiedShare?: number; notClassifiedCarriers?: string[]; pass: boolean; maxFullLoadHours: number; electrolyserFullLoadHours: number; note: string };
       art42: { emissionIntensityGPerMj: number; threshold: number; pass: boolean | null; note: string };
     };
     regulation: string;

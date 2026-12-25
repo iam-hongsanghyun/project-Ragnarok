@@ -308,16 +308,29 @@ def p2x_results(bundle: dict[str, Any], *, period: int | None = None, electricit
     sets = rf.resolve_sets(run.model, {**cfg, "designatedGenerators": cfg["designatedGenerators"] or list(reg.get("designatedGenerators", []))})
     checks = {"additionality": rf.check_additionality(run.model, cfg, sets), "geographic": rf.check_geography(run.model, cfg, sets)}
     # Art. 4 grid alternatives (reported only)
+    from backend.app.utils.renewables import carrier_renewable_class
+
     gens = run.rows.get("generators", {})
     carriers = run.rows.get("carriers", {})
-    res_c = set(cfg["gridAlternatives"]["renewableCarriers"])
-    res_e = tot_e = emis = 0.0
+    explicit_res = cfg["gridAlternatives"]["renewableCarriers"]
+    res_c = set(explicit_res) if explicit_res is not None else None
+    res_e = tot_e = emis = not_cls_e = 0.0
+    not_cls_carriers: list[str] = []
     for g, row in gens.items():
         e = _energy(run, run.col("generators-p", g))
         c = str(row.get("carrier") or "")
         tot_e += e
-        if c in res_c:
-            res_e += e
+        if res_c is not None:
+            if c in res_c:
+                res_e += e
+        else:
+            cls = carrier_renewable_class(carriers.get(c))
+            if cls is True:
+                res_e += e
+            elif cls is None:
+                not_cls_e += e
+                if c:
+                    not_cls_carriers.append(c)
         ef = _f((carriers.get(c) or {}).get("co2_emissions"))
         raw_eff = row.get("efficiency")
         eff = 1.0 if raw_eff is None or raw_eff == "" else _f(raw_eff, 1.0)
@@ -329,7 +342,10 @@ def p2x_results(bundle: dict[str, Any], *, period: int | None = None, electricit
     load_mwh = sum(_energy(run, run.col("loads-p", ln)) for ln, row in run.rows.get("loads", {}).items()
                    if str((buses.get(str(row.get("bus"))) or {}).get("carrier") or "").strip().lower() in
                    {"", "ac", "dc", "electricity", "elec", "power"})
-    grid_alt = rf.grid_alternatives(res_e, tot_e, emis, load_mwh, cfg, costs["electrolyser"]["fullLoadHours"], float(run.w.sum()))
+    grid_alt = rf.grid_alternatives(
+        res_e, tot_e, emis, load_mwh, cfg, costs["electrolyser"]["fullLoadHours"], float(run.w.sum()),
+        not_classified_mwh=not_cls_e, not_classified_carriers=not_cls_carriers,
+    )
     # series for the charts
     soc_name = reg["components"].get("h2_store", {}).get("name")
     soc = run.col("stores-e", soc_name).tolist() if soc_name else []

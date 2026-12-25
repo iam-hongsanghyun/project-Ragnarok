@@ -76,7 +76,9 @@ export interface RunKpis {
   maxPrice: number | null;
   peakLoadMw: number | null;
   loadFactor: number | null;
-  renewableSharePct: number;
+  renewableSharePct: number | null;
+  notClassifiedSharePct?: number;
+  notClassifiedCarriers?: string[];
   emissions: string | null;
   snapshotCount: number | null;
   snapshotWeightHours: number | null;

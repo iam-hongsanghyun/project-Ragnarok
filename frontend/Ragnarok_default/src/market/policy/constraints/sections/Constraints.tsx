@@ -33,7 +33,7 @@ export interface ConstraintsSectionProps {
 // Reserved carrier columns that are metadata, not numeric attributes you can
 // weight a global constraint by. Everything else on the carriers sheet is
 // fair game for `primary_energy` constraints.
-const CARRIER_META_COLS = new Set(['name', 'color', 'nice_name']);
+const CARRIER_META_COLS = new Set(['name', 'color', 'nice_name', 'renewable']);
 
 export function StandardConstraintsSection(props: ConstraintsSectionProps) {
   const carriers = Array.from(

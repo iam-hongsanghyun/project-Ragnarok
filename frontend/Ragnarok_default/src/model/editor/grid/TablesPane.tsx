@@ -972,6 +972,9 @@ export function TablesPane({
                 if (col === 'carrier') {
                   return (model.carriers ?? []).map((r) => stringValue(r.name)).filter(Boolean);
                 }
+                if (sel.sheet === 'carriers' && col === 'renewable') {
+                  return ['true', 'false'];
+                }
                 return null;
               }}
               onFocusRow={onFocusRow}

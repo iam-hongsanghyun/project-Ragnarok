@@ -117,7 +117,10 @@ RESULT = {
     "costBreakdown": [{"label": "Fuel", "value": 1000.4}, {"label": "Carbon", "value": 500.4}],
     "runMeta": {"snapshotCount": 2, "snapshotWeight": 1.0},
 }
-CARRIERS = [{"name": "wind", "co2_emissions": 0}, {"name": "gas", "co2_emissions": 0.2}]
+CARRIERS = [
+    {"name": "wind", "co2_emissions": 0, "renewable": True},
+    {"name": "gas", "co2_emissions": 0.2, "renewable": False},
+]
 
 
 def test_kpis_follow_the_card() -> None:
@@ -141,10 +144,30 @@ def test_kpis_avg_price_is_the_load_weighted_run_average_when_stored() -> None:
     assert (k["minPrice"], k["maxPrice"]) == (10, 30)   # still the series extremes
 
 
-def test_kpis_storage_and_nuclear_are_not_renewable() -> None:
-    result = {**RESULT, "carrierMix": [{"label": "nuclear", "value": 500.0}, {"label": "battery", "value": 500.0}]}
-    carriers = [{"name": "nuclear", "co2_emissions": 0}, {"name": "battery", "co2_emissions": 0}]
-    assert kpi_strip.compute_kpis(result, carriers, {"battery"}, "$")["renewableSharePct"] == 0
+def test_kpis_renewable_is_by_carrier_attribute_and_unclassified_is_not_guessed() -> None:
+    # Negative or zero co2_emissions does NOT make a carrier renewable; blank is Not classified.
+    result = {**RESULT, "carrierMix": [{"label": "dac", "value": 400.0}, {"label": "nuclear", "value": 300.0}, {"label": "battery", "value": 300.0}]}
+    carriers = [
+        {"name": "dac", "co2_emissions": -0.5, "renewable": False},
+        {"name": "nuclear", "co2_emissions": 0, "renewable": False},
+        {"name": "battery", "co2_emissions": 0},
+    ]
+    k = kpi_strip.compute_kpis(result, carriers, {"battery"}, "$")
+    assert k["renewableSharePct"] == 0
+    assert k["notClassifiedSharePct"] == 0
+    assert k["notClassifiedCarriers"] == []
+
+    # Without the renewable attribute on carriers, generation is reported as Not classified (never guessed).
+    unclassified = kpi_strip.compute_kpis(RESULT, [{"name": "wind", "co2_emissions": 0}, {"name": "gas", "co2_emissions": 0.2}], None, "$")
+    assert unclassified["renewableSharePct"] is None
+    assert unclassified["notClassifiedSharePct"] == pytest.approx(100)
+    assert unclassified["notClassifiedCarriers"] == ["gas", "wind"]
+
+    # Partial classification reports both renewable share and Not classified share.
+    partial = kpi_strip.compute_kpis(RESULT, [{"name": "wind", "co2_emissions": 0, "renewable": True}, {"name": "gas", "co2_emissions": 0.2}], None, "$")
+    assert partial["renewableSharePct"] == pytest.approx(60)
+    assert partial["notClassifiedSharePct"] == pytest.approx(40)
+    assert partial["notClassifiedCarriers"] == ["gas"]
 
 
 def test_kpis_peak_fallback_uses_system_load() -> None:
@@ -219,7 +242,7 @@ def stored(tmp_path, monkeypatch):
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
     model = {
-        "buses": [{"name": "b1"}], "carriers": [{"name": "wind", "co2_emissions": 0}, {"name": "gas", "co2_emissions": 0.2}],
+        "buses": [{"name": "b1"}], "carriers": [{"name": "wind", "co2_emissions": 0, "renewable": True}, {"name": "gas", "co2_emissions": 0.2, "renewable": False}],
         "generators": [{"name": "w", "bus": "b1", "carrier": "wind", "p_nom": 10}],
         "loads": [{"name": "l1", "bus": "b1", "p_set": 5}],
     }

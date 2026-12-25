@@ -79,6 +79,7 @@ export function clamp(value: number, min: number, max: number) {
 
 export function getColumns(rows: GridRow[], sheet: SheetName): string[] {
   const ordered = new Set<string>(Object.keys(getDefaultRowForSheet(sheet)));
+  if (sheet === 'carriers') ordered.add('renewable');
   rows.forEach((row) => Object.keys(row).forEach((key) => ordered.add(key)));
   const cols = Array.from(ordered);
   // Pin 'name' as the first data column on every static sheet
@@ -114,17 +115,8 @@ export function resolvedColor(explicitColor: Primitive | undefined, carrier?: Pr
   return carrierColor(String(carrier ?? ''));
 }
 
-// Carrier names to treat as non-renewable even though they carry a zero
-// emission factor (`co2_emissions <= 0`). Nuclear is zero-carbon but not
-// renewable, and has no schema signal distinguishing it from wind/solar/hydro
-// besides its name — the one explicit exclusion this needs. Storage carriers
-// (batteries, pumped hydro, …) are excluded separately in `isRenewableCarrier`,
-// derived from the model itself rather than hardcoded.
-const NON_RENEWABLE_ZERO_EF_CARRIERS = new Set(['nuclear']);
-
 /** Carrier names used by any storage component (storage_units / stores) in the
- *  model. A storage carrier merely re-dispatches energy generated elsewhere,
- *  so even a zero-emission one (e.g. a battery) isn't "renewable" generation. */
+ *  model. A storage carrier merely re-dispatches energy generated elsewhere. */
 export function storageCarrierSet(model: WorkbookModel): Set<string> {
   const out = new Set<string>();
   for (const row of model.storage_units ?? []) {
@@ -138,16 +130,32 @@ export function storageCarrierSet(model: WorkbookModel): Set<string> {
   return out;
 }
 
-/** Whether a carrier counts as "renewable" for a KPI/share tally: zero (or
- *  negative) emission factor, excluding storage carriers (they move energy,
- *  not generate it — see `storageCarrierSet`) and the small explicit
- *  non-renewable-but-zero-EF set above (nuclear). */
-export function isRenewableCarrier(
-  carrier: string, co2Emissions: number, storageCarriers: Set<string>,
-): boolean {
-  if (co2Emissions > 0) return false;
-  if (storageCarriers.has(carrier)) return false;
-  return !NON_RENEWABLE_ZERO_EF_CARRIERS.has(carrier.trim().toLowerCase());
+const TRUE_RENEWABLE = new Set(['true', 'yes', '1', 'renewable']);
+const FALSE_RENEWABLE = new Set(['false', 'no', '0', 'non-renewable', 'non_renewable']);
+
+/** Explicit renewable classification from a carrier's `renewable` attribute.
+ *  Never guesses from `co2_emissions` or the carrier name; blank is `Not classified`. */
+export function carrierRenewableClass(
+  carrierRow: GridRow | undefined,
+): 'renewable' | 'non-renewable' | 'Not classified' {
+  if (!carrierRow) return 'Not classified';
+  const raw = carrierRow.renewable;
+  if (raw === null || raw === undefined || raw === '') return 'Not classified';
+  if (typeof raw === 'boolean') return raw ? 'renewable' : 'non-renewable';
+  if (typeof raw === 'number') {
+    if (raw === 1) return 'renewable';
+    if (raw === 0) return 'non-renewable';
+    return 'Not classified';
+  }
+  const key = String(raw).trim().toLowerCase();
+  if (TRUE_RENEWABLE.has(key)) return 'renewable';
+  if (FALSE_RENEWABLE.has(key)) return 'non-renewable';
+  return 'Not classified';
+}
+
+/** True only when the carrier row explicitly marks `renewable` as true. */
+export function isRenewableCarrier(carrierRow: GridRow | undefined): boolean {
+  return carrierRenewableClass(carrierRow) === 'renewable';
 }
 
 export function orderByCarrierRows(carrierRows: GridRow[], keys: string[]): string[] {

@@ -201,7 +201,7 @@ export function P2XResultsPanel({ runs: runsProp, run: runProp }: Props) {
             <h4>Grid-electricity alternatives (Art. 4, reported only)</h4>
             <table className="p2x-table" aria-label="Grid alternatives">
               <tbody>
-                <tr><td>Art. 4(1) renewable share</td><td className="num">{pct(ga.art41.renewableShare)} (threshold {pct(ga.art41.threshold)})</td><td><span className={`p2x-chip p2x-chip--${ga.art41.pass ? 'pass' : 'fail'}`}>{ga.art41.pass ? 'pass' : 'fail'}</span></td></tr>
+                <tr><td>Art. 4(1) renewable share</td><td className="num">{pct(ga.art41.renewableShare)} (threshold {pct(ga.art41.threshold)}){(ga.art41.notClassifiedShare ?? 0) > 0 ? ` · ${pct(ga.art41.notClassifiedShare ?? 0)} Not classified` : ''}</td><td><span className={`p2x-chip p2x-chip--${ga.art41.pass ? 'pass' : 'fail'}`}>{ga.art41.pass ? 'pass' : 'fail'}</span></td></tr>
                 <tr><td>Art. 4(2) emission intensity</td><td className="num">{fmt(ga.art42.emissionIntensityGPerMj, 1)} g/MJ (threshold {ga.art42.threshold})</td><td><span className={`p2x-chip p2x-chip--${ga.art42.pass ? 'pass' : 'fail'}`}>{ga.art42.pass ? 'pass' : 'fail'}</span></td></tr>
               </tbody>
             </table>
