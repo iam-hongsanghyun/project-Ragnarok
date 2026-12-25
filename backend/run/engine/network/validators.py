@@ -199,7 +199,9 @@ def _check_numeric_sanity(sheet: str, rows: list[dict[str, Any]], warnings: list
             if field == "v_ang_max" and math.isfinite(value) and value <= 0:
                 warnings.append(f"{sheet}: row '{name}' has v_ang_max={value} deg — a non-positive cap forbids all flow.")
             if field == "efficiency" and value <= 0 and sheet == "generators":
-                notes.append(f"{sheet}: row '{name}' has efficiency={value}; its emissions are counted with an efficiency of 1.")
+                warnings.append(f"{sheet}: row '{name}' has efficiency={value:g}; it is used as entered and not replaced with 1.")
+            if field in {"efficiency_store", "efficiency_dispatch"} and value <= 0 and sheet == "storage_units":
+                warnings.append(f"{sheet}: row '{name}' has '{field}'={value:g}; it is used as entered and not replaced with 1.")
             if field == "efficiency" and value > 5:
                 warnings.append(f"{sheet}: row '{name}' has efficiency={value} — check units (ratio/COP, not %).")
             if field == "co2_emissions" and value > 5:
@@ -304,6 +306,9 @@ def _check_ts_sheets(
         for col in cols:
             if col not in component_names:
                 errors.append(f"{sheet}: time-series column '{col}' does not exist in sheet '{list_name}'.")
+        reported_pu: set[str] = set()
+        reported_neg_note: set[str] = set()
+        reported_nonpos_eff: set[str] = set()
         for row in rows:
             for col in cols:
                 raw = row.get(col)
@@ -312,12 +317,21 @@ def _check_ts_sheets(
                 value = number(raw, None)
                 if value is None:
                     continue
-                if attr.endswith("_pu") and (value > 1 or (value < 0 and not _runs_both_ways(list_name, attr))):
+                if attr.endswith("_pu") and col not in reported_pu and (value > 1 or (value < 0 and not _runs_both_ways(list_name, attr))):
                     warnings.append(f"{sheet}: column '{col}' has values outside [0, 1].")
-                    break
-                if attr in {"p_set", "inflow"} and value < 0:
+                    reported_pu.add(col)
+                if attr in {"p_set", "inflow"} and col not in reported_neg_note and value < 0:
                     notes.append(f"{sheet}: column '{col}' has negative values; they are used as entered.")
-                    break
+                    reported_neg_note.add(col)
+                if (
+                    ((list_name == "generators" and attr == "efficiency") or (
+                        list_name == "storage_units" and attr in {"efficiency_store", "efficiency_dispatch"}
+                    ))
+                    and value <= 0
+                    and col not in reported_nonpos_eff
+                ):
+                    warnings.append(f"{sheet}: column '{col}' has {attr}={value:g}; it is used as entered and not replaced with 1.")
+                    reported_nonpos_eff.add(col)
 
 
 def validate_model(payload: RunPayload) -> dict[str, Any]:

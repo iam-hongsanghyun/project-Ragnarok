@@ -25,6 +25,7 @@ Symbols:
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -33,23 +34,25 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-# Guard so a zero/negative efficiency can't produce inf/negative emissions; a
-# real thermal unit is well above this and clean carriers have ef = 0 anyway.
-MIN_EFFICIENCY = 1e-6
+# Kept exported for the pinned hook surface; efficiency is never silently replaced with 1.0.
+MIN_EFFICIENCY = 0.0
+
+
+def _format_unit_values(series: pd.Series) -> str:
+    return ", ".join(f"'{name}' ({float(val):g})" for name, val in series.items())
 
 
 def generator_efficiencies(network: pypsa.Network) -> pd.Series:
     """Per-generator efficiency η (MWh_e out / MWh_thermal in).
 
-    Defaults to 1.0 when the column is absent or a value is missing, and floors
-    at ``MIN_EFFICIENCY`` so downstream division is always finite. Indexed by
-    generator name.
+    Defaults to 1.0 only when the column is absent or a value is missing.
+    Entered values (including 0 or negative) are returned verbatim without
+    replacement. Indexed by generator name.
     """
     gens = network.generators
     if "efficiency" not in gens.columns:
         return pd.Series(1.0, index=gens.index, dtype=float)
-    eta = pd.to_numeric(gens["efficiency"], errors="coerce").fillna(1.0)
-    return eta.where(eta > MIN_EFFICIENCY, 1.0).astype(float)
+    return pd.to_numeric(gens["efficiency"], errors="coerce").fillna(1.0).astype(float)
 
 
 def carrier_emission_factors(network: pypsa.Network) -> dict[str, float]:
@@ -67,24 +70,45 @@ def carrier_emission_factors(network: pypsa.Network) -> dict[str, float]:
     return factors.to_dict()
 
 
-def thermal_basis_factor(co2_per_mwh_fuel: Any, efficiency: Any) -> Any:
+def thermal_basis_factor(co2_per_mwh_fuel: Any, efficiency: Any, *, unit: str | None = None) -> Any:
     """tCO2 per MWh **electrical** = carrier factor / efficiency: the one factor function (scalar or Series).
 
-    A missing, non-positive or sub-:data:`MIN_EFFICIENCY` efficiency counts as 1.0, so the result is always
-    finite. Every emissions figure - the carbon-price term excepted, which reads the same carrier column - goes
-    through this definition: the constraint DSL, the per-generator series, the run statistics and the
-    per-asset detail built from stored rows.
+    A missing efficiency takes PyPSA's default of 1.0. Every entered value (including negative)
+    is used as entered without replacement. An efficiency of 0 is never replaced with 1.0: it
+    yields 0.0 when ``co2_per_mwh_fuel == 0`` and raises :class:`ValueError` only when dividing
+    a non-zero emission factor by 0.
     """
     if isinstance(efficiency, pd.Series):
-        eta = pd.to_numeric(efficiency, errors="coerce").fillna(1.0)
-        eta = eta.where(eta > MIN_EFFICIENCY, 1.0).astype(float)
+        eta = pd.to_numeric(efficiency, errors="coerce").fillna(1.0).astype(float)
+        co2 = (
+            pd.to_numeric(co2_per_mwh_fuel, errors="coerce").fillna(0.0).astype(float)
+            if isinstance(co2_per_mwh_fuel, pd.Series)
+            else float(co2_per_mwh_fuel)
+        )
+        nonzero = (co2 != 0) if isinstance(co2, pd.Series) else pd.Series(co2 != 0, index=eta.index)
+        zero_bad = eta[(eta == 0) & nonzero]
+        if not zero_bad.empty:
+            raise ValueError(
+                f"Cannot divide non-zero emission factor by efficiency=0 for: {_format_unit_values(zero_bad)}."
+            )
+        safe_eta = eta.where(eta != 0, 1.0)
+        return (co2 / safe_eta).where(nonzero, 0.0)
+    co2 = float(co2_per_mwh_fuel)
+    if efficiency is None or efficiency == "":
+        eta = 1.0
     else:
         try:
             eta = float(efficiency)
         except (TypeError, ValueError):
             eta = 1.0
-        eta = eta if eta > MIN_EFFICIENCY else 1.0  # NaN fails the comparison too
-    return co2_per_mwh_fuel / eta
+        if math.isnan(eta):
+            eta = 1.0
+    if eta == 0:
+        if co2 == 0:
+            return 0.0
+        label = unit or "Unit"
+        raise ValueError(f"{label} has efficiency=0 with co2_emissions={co2:g}: cannot divide emissions by 0.")
+    return co2 / eta
 
 
 def per_generator_emission_factor(
@@ -126,12 +150,11 @@ def column_names(columns: pd.Index) -> list[str]:
 
 
 def static_efficiency(network: pypsa.Network) -> pd.Series:
-    """Static efficiency by generator name (1.0 when blank or non-positive)."""
+    """Static efficiency by generator name (1.0 when blank; entered values kept verbatim)."""
     gens = first_scenario(network.generators)
     if "efficiency" not in gens.columns:
         return pd.Series(1.0, index=gens.index, dtype=float)
-    eta = pd.to_numeric(gens["efficiency"], errors="coerce").fillna(1.0)
-    return eta.where(eta > MIN_EFFICIENCY, 1.0).astype(float)
+    return pd.to_numeric(gens["efficiency"], errors="coerce").fillna(1.0).astype(float)
 
 
 def fuel_rate_frame(network: pypsa.Network, factors: Mapping[str, float]) -> pd.DataFrame:
@@ -141,8 +164,8 @@ def fuel_rate_frame(network: pypsa.Network, factors: Mapping[str, float]) -> pd.
         $$ r_{g,t} = \\frac{f_g}{\\eta_{g,t}} $$
         ASCII: r[g,t] = f[g] / eta[g,t]
 
-        r: emission (t per MWh of electricity); f: factor (t per MWh of fuel); eta: efficiency (static, or its time series; a blank or
-        non-positive value falls back to the static one, then to 1).
+        r: emission (t per MWh of electricity); f: factor (t per MWh of fuel); eta: efficiency (static, or its time series; only
+        blank/NaN falls back to the static value, then to 1.0; entered values are used with their sign; 0 with non-zero factor raises).
 
     Args:
         network: the built network.
@@ -154,19 +177,22 @@ def fuel_rate_frame(network: pypsa.Network, factors: Mapping[str, float]) -> pd.
     """
     if network.generators.empty:
         return pd.DataFrame(index=network.snapshots, dtype=float)
-    eta = network.get_switchable_as_dense("Generator", "efficiency")
+    eta = network.get_switchable_as_dense("Generator", "efficiency").astype(float)
     names = np.array(column_names(eta.columns), dtype=object)
     factor = np.array([float(factors.get(n, 0.0)) for n in names])
     keep = factor != 0
     if not keep.any():
         return pd.DataFrame(index=network.snapshots, dtype=float)
-    eta = eta.loc[:, keep].astype(float)
     static = static_efficiency(network)
     static_v = np.array([float(static.get(n, 1.0)) for n in names[keep]])
-    eta_v = eta.to_numpy()
-    eta_v = np.where(eta_v > MIN_EFFICIENCY, eta_v, static_v[None, :])
-    eta_v = np.where(eta_v > MIN_EFFICIENCY, eta_v, 1.0)
-    return pd.DataFrame(factor[keep][None, :] / eta_v, index=eta.index, columns=eta.columns)
+    eta_k = eta.loc[:, keep].copy()
+    eta_v = eta_k.to_numpy()
+    eta_v = np.where(np.isnan(eta_v), static_v[None, :], eta_v)
+    zero_cols = (eta_v == 0).any(axis=0)
+    if zero_cols.any():
+        bad = ", ".join(f"'{col}' (0)" for col in eta_k.columns[zero_cols])
+        raise ValueError(f"Cannot divide non-zero emission factor by efficiency=0 for Generator: {bad}.")
+    return pd.DataFrame(factor[keep][None, :] / eta_v, index=eta.index, columns=eta_k.columns)
 
 
 def accounting_weights(network: pypsa.Network) -> tuple[pd.Series, pd.Series]:
@@ -287,9 +313,14 @@ def primary_energy_emissions(
     p = network.generators_t.p
     cols = [g for g in emitting if g in p.columns]
     if cols:
-        eta = network.get_switchable_as_dense("Generator", "efficiency").reindex(index=snaps, columns=cols)
-        eta = eta.where(eta > MIN_EFFICIENCY, 1.0).fillna(1.0)
-        rate = (p[cols].reindex(snaps) / eta) * pd.Series(
+        eta = network.get_switchable_as_dense("Generator", "efficiency").reindex(index=snaps, columns=cols).astype(float).fillna(1.0)
+        disp = p[cols].reindex(snaps).fillna(0.0)
+        zero_dispatched = ((eta == 0) & (disp != 0)).any(axis=0)
+        if zero_dispatched.any():
+            bad = ", ".join(f"'{g}' (0)" for g in eta.columns[zero_dispatched])
+            raise ValueError(f"Cannot divide dispatch by efficiency=0 for emitting Generator: {bad}.")
+        safe_eta = eta.where(eta != 0, 1.0)
+        rate = (disp / safe_eta).where(disp != 0, 0.0) * pd.Series(
             [ef[str(gens.at[g, "carrier"])] for g in cols], index=cols
         )
         rate = rate.fillna(0.0)

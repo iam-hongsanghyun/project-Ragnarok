@@ -319,8 +319,12 @@ def p2x_results(bundle: dict[str, Any], *, period: int | None = None, electricit
         if c in res_c:
             res_e += e
         ef = _f((carriers.get(c) or {}).get("co2_emissions"))
-        eff = _f(row.get("efficiency"), 1.0) or 1.0
-        emis += e * ef / eff
+        raw_eff = row.get("efficiency")
+        eff = 1.0 if raw_eff is None or raw_eff == "" else _f(raw_eff, 1.0)
+        if ef != 0 and e != 0:
+            if eff == 0:
+                raise P2XResultsError(f"Generator '{g}' has efficiency=0 with co2_emissions={ef:g}: cannot divide emissions by 0.")
+            emis += e * ef / eff
     buses = run.rows.get("buses", {})
     load_mwh = sum(_energy(run, run.col("loads-p", ln)) for ln, row in run.rows.get("loads", {}).items()
                    if str((buses.get(str(row.get("bus"))) or {}).get("carrier") or "").strip().lower() in

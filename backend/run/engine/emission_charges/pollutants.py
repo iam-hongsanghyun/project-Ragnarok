@@ -393,7 +393,8 @@ def with_equipment(model: dict[str, Any]) -> dict[str, Any]:
 
     def lowered(row: dict[str, Any]) -> dict[str, Any]:
         eta = pd.to_numeric(row.get("efficiency"), errors="coerce")
-        return {**row, "efficiency": (float(eta) if eta > 0 else 1.0) * left[_text(row.get("name"))]}
+        base = 1.0 if pd.isna(eta) else float(eta)
+        return {**row, "efficiency": base * left[_text(row.get("name"))]}
 
     return {**model, "generators": [lowered(r) if _text(r.get("name")) in left else r for r in rows]}
 

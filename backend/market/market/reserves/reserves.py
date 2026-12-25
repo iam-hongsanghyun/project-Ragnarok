@@ -959,8 +959,12 @@ def apply_reserve_constraints(
             * _activity(n, "storage_units", snapshots, storage),
             storage, p_dis,
         )
-        eta = n.storage_units.loc[storage, "efficiency_dispatch"].fillna(1.0).clip(lower=1e-6)
-        per_mw = xr.DataArray((hours / eta).to_numpy(dtype=float), coords=[storage], dims=[sudim])
+        eta = n.storage_units.loc[storage, "efficiency_dispatch"].fillna(1.0).astype(float)
+        zero = eta[eta == 0]
+        if not zero.empty and hours > 0:
+            bad = ", ".join(f"'{s}' (0)" for s in zero.index)
+            raise ValueError(f"Cannot compute reserve energy requirement with efficiency_dispatch=0 for StorageUnit: {bad}.")
+        per_mw = xr.DataArray((hours / eta.where(eta != 0, 1.0)).where(hours > 0, 0.0).to_numpy(dtype=float), coords=[storage], dims=[sudim])
         r_storage = n.model.add_variables(
             lower=0, coords=p_dis.sel({sudim: storage}).labels.coords, name="StorageUnit-r"
         )

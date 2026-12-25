@@ -136,6 +136,12 @@ function addStaticValueIssues(sheet: string, rows: Row[], carrierNames: Set<stri
       if (col.endsWith('_pu') && (value < 0 || value > 1)) {
         issues.push({ sheet, rowIndex, col, severity: 'warning', message: `${col}=${value} outside [0, 1]` });
       }
+      if (col === 'efficiency' && value <= 0 && sheet === 'generators') {
+        issues.push({ sheet, rowIndex, col, severity: 'warning', message: `efficiency=${value} is used as entered and not replaced with 1` });
+      }
+      if ((col === 'efficiency_store' || col === 'efficiency_dispatch') && value <= 0 && sheet === 'storage_units') {
+        issues.push({ sheet, rowIndex, col, severity: 'warning', message: `${col}=${value} is used as entered and not replaced with 1` });
+      }
       if (col === 'efficiency' && value > 5) {
         issues.push({ sheet, rowIndex, col, severity: 'warning', message: `efficiency ${value} > 5 — check units (use ratio/COP, not %)` });
       }

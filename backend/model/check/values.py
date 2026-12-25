@@ -75,7 +75,12 @@ def value_problems(model: dict[str, Any]) -> list[tuple[str, str, str]]:
             check(sheet, column, lambda v: abs(v) > 1, "share_above_one", "beyond 1 (100 % of the capacity)",
                   "A per-unit value is a share of the capacity: give 0.4 for 40 %.")
         if "efficiency" in present:
+            if sheet == "generators":
+                check(sheet, "efficiency", lambda v: v <= 0, "efficiency_non_positive", "0 or below", "The entered value is kept and not replaced with 1.")
             check(sheet, "efficiency", lambda v: v > 5, "efficiency_unit", "above 5", "Give a ratio (0.55) or a COP, not percent.")
+        for eff_col in ("efficiency_store", "efficiency_dispatch"):
+            if sheet == "storage_units" and eff_col in present:
+                check(sheet, eff_col, lambda v: v <= 0, "efficiency_non_positive", "0 or below", "The entered value is kept and not replaced with 1.")
     check("carriers", "co2_emissions", lambda v: v > 5, "emission_unit", "above 5 tCO2/MWh", "Give tonnes per MWh of fuel; a value in kg is 1000 times too large.")
     senses = [str(r.get("name", "")) for r in rows_of("global_constraints") if str(r.get("sense") or "").strip() not in ("", *_SENSES)]
     if senses:

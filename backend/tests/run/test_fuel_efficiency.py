@@ -39,20 +39,51 @@ def test_effective_factor_divides_by_efficiency() -> None:
     assert ef["g_lo"] == pytest.approx(0.8)  # 0.4 / 0.5
 
 
-def test_effective_factor_defaults_to_one_and_guards_zero() -> None:
-    """Missing η → 1.0; a zero/blank η is floored (never inf); clean stays 0."""
+def test_effective_factor_keeps_entered_efficiency_and_warns_not_replaces() -> None:
+    """Missing η → 1.0; negative η keeps its sign; η=0 stays 0 (0 for clean, division-by-zero error for emitting)."""
+    from backend.app.session.payloads import RunPayload
+    from backend.results.results.analytics.assets.details import generator_efficiency
+    from backend.run.engine.network.validators import validate_model
+
     n = pypsa.Network()
     n.add("Carrier", "gas", co2_emissions=0.4)
     n.add("Carrier", "wind", co2_emissions=0.0)
     n.add("Bus", "b")
     n.add("Generator", "g", bus="b", carrier="gas")  # PyPSA default η = 1.0
-    n.add("Generator", "w", bus="b", carrier="wind", efficiency=0.9)
-    n.add("Generator", "z", bus="b", carrier="gas", efficiency=0.0)
+    n.add("Generator", "w", bus="b", carrier="wind", efficiency=0.0)
+    n.add("Generator", "neg", bus="b", carrier="gas", efficiency=-0.5)
     ef = per_generator_emission_factor(n, {"gas": 0.4, "wind": 0.0})
     assert ef["g"] == pytest.approx(0.4)
-    assert ef["w"] == pytest.approx(0.0)          # zero carrier factor stays zero
-    assert ef["z"] == pytest.approx(0.4)          # η=0 floored to 1.0, finite
-    assert float(ef["z"]) < float("inf")
+    assert ef["w"] == pytest.approx(0.0)       # clean carrier with η=0 stays 0
+    assert ef["neg"] == pytest.approx(-0.8)    # 0.4 / -0.5, signed value kept verbatim
+
+    n_zero = pypsa.Network()
+    n_zero.add("Carrier", "gas", co2_emissions=0.4)
+    n_zero.add("Bus", "b")
+    n_zero.add("Generator", "z", bus="b", carrier="gas", efficiency=0.0)
+    with pytest.raises(ValueError, match="z"):
+        per_generator_emission_factor(n_zero, {"gas": 0.4})
+
+    assert generator_efficiency({"name": "z", "efficiency": 0.0}) == 0.0
+    assert generator_efficiency({"name": "neg", "efficiency": -0.5}) == -0.5
+    assert generator_efficiency({"name": "blank", "efficiency": ""}) == 1.0
+
+    # Model check warns on efficiency <= 0 and never errors or says it replaces with 1.
+    model = {
+        "snapshots": [{"snapshot": "2030-01-01T00:00:00"}],
+        "buses": [{"name": "b", "carrier": "AC"}],
+        "carriers": [{"name": "gas", "co2_emissions": 0.4}],
+        "loads": [{"name": "L", "bus": "b", "p_set": 10}],
+        "generators": [
+            {"name": "g_zero", "bus": "b", "carrier": "gas", "p_nom": 20, "efficiency": 0},
+            {"name": "g_neg", "bus": "b", "carrier": "gas", "p_nom": 20, "efficiency": -0.5},
+        ],
+    }
+    res = validate_model(RunPayload(model=model))
+    assert res["valid"] is True
+    assert not any("efficiency" in e.lower() for e in res["errors"])
+    assert any("g_zero" in w and "efficiency=0" in w for w in res["warnings"])
+    assert any("g_neg" in w and "efficiency=-0.5" in w for w in res["warnings"])
 
 
 # ── Carbon-price adder ──────────────────────────────────────────────────────
