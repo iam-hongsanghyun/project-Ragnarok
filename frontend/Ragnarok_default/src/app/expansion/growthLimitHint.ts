@@ -1,4 +1,4 @@
-/** Guidance for the growth limits of a carrier (P27): the checks of the server's `validate_model` (`backend/policy/constraints/constraint_checks.py`) while the user types. */
+/** Guidance for the growth limits of a carrier (P27): the checks of the server's `validate_model` (`backend/market/policy/constraints/constraint_checks.py`) while the user types. */
 export interface GrowthHint {
   severity: 'error' | 'warning';
   message: string;

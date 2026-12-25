@@ -42,7 +42,7 @@ export interface PlantType { id: string;
   /** False for a type that belongs to one place (a hydro cascade): it cannot be copied onto other buses. */
   placeable?: boolean }
 
-/** Part-load heat-rate line the backend derived (MW_th, MW_el; see `backend/generation/plants/partload.py`). */
+/** Part-load heat-rate line the backend derived (MW_th, MW_el; see `backend/component/generation/plants/partload.py`). */
 export interface PlantPartLoad {
   route: 'piecewise-link' | 'stand-by-generator';
   pElMw: number; minLoad: number; etaFull: number; etaMin: number;

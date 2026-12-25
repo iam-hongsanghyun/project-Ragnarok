@@ -1,4 +1,4 @@
-/** Choosing the rules of the market and of its companies: `/api/market/rules` (backend/market/rules/market_routes.py, rules_routes.py). Nothing is written there. */
+/** Choosing the rules of the market and of its companies: `/api/market/rules` (backend/market/market/rules/market_routes.py, rules_routes.py). Nothing is written there. */
 import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import type { Row } from './ruleEdits';

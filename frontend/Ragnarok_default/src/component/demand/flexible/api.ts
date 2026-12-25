@@ -1,8 +1,8 @@
 /**
- * Demand-response step (backend/demand/flexible/routes.py): a visible workbook step with a preview.
+ * Demand-response step (backend/component/demand/flexible/routes.py): a visible workbook step with a preview.
  *
  *  - `POST /api/demand-response/preview` and `/apply`: the `dr_*` rows the demand-response module writes.
- *  - `/api/flex-demand` (backend/demand/flexible/routes_flex.py): the flexible demand resources of the project.
+ *  - `/api/flex-demand` (backend/component/demand/flexible/routes_flex.py): the flexible demand resources of the project.
  *
  * It reads the SESSION workbook; the caller pushes the browser's working model first and reloads it after an apply.
  */

@@ -4,7 +4,7 @@
  * shapes in `results/analysis/climate_risk/logic/types`.
  *
  * `POST /session/{sid}/transition` and `POST /session/{sid}/finance` are
- * synchronous REAL-math endpoints (`backend/analysis/climate_risk/{transition,
+ * synchronous REAL-math endpoints (`backend/results/analysis/climate_risk/{transition,
  * finance}.py`) whose response models are richer than anything already typed
  * on this side; `POST /session/{sid}/run` also accepts run kinds
  * ('supply-chain', 'forecast') whose result shapes aren't in the checked-in
@@ -38,7 +38,7 @@ async function asJson<T>(resp: Response): Promise<T> {
   return (await resp.json()) as T;
 }
 
-// ── transition (backend/analysis/climate_risk/transition.py::TransitionResult) ───
+// ── transition (backend/results/analysis/climate_risk/transition.py::TransitionResult) ───
 
 export interface AssetCarbon {
   assetId: string;
@@ -74,7 +74,7 @@ export async function runTransition(
   return asJson<TransitionResult>(resp);
 }
 
-// ── finance (backend/analysis/climate_risk/finance.py::FinanceResult) ────────────
+// ── finance (backend/results/analysis/climate_risk/finance.py::FinanceResult) ────────────
 
 export interface RatingThresholdRow {
   dscrMin: number;
@@ -149,7 +149,7 @@ export async function saveFinancialProfile(
   return asJson<FullPortfolio>(resp);
 }
 
-// ── worker-gated analysis runs (backend/analysis/climate_risk/entities.py) ───────
+// ── worker-gated analysis runs (backend/results/analysis/climate_risk/entities.py) ───────
 // Supply-chain and forecast share the same queued/poll run lifecycle as the
 // Results tab's physical run, but their result shapes aren't in the Phase-0
 // `Run` union — a small parallel `AnalysisRun<T>` carries them instead.
@@ -202,7 +202,7 @@ export interface ForecastResult {
   detail?: string | null;
 }
 
-// ── calibration (backend/analysis/climate_risk/entities.py::CalibrationResult) ───
+// ── calibration (backend/results/analysis/climate_risk/entities.py::CalibrationResult) ───
 // The CLIMADA worker always calibrates TC v_half against the observed annual
 // loss in EM-DAT for the portfolio's country — the run request carries no
 // peril or observed-loss override (see `RunRequest` / `compute_calibration`), so this section submits `{ kind: 'calibration' }`

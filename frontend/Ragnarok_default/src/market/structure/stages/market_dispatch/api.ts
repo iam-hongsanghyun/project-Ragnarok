@@ -1,4 +1,4 @@
-/** One day of the market: `POST /api/market/dispatch` (backend/structure/stages/market_dispatch/routes.py), and the same tables of a stored run. */
+/** One day of the market: `POST /api/market/dispatch` (backend/market/structure/stages/market_dispatch/routes.py), and the same tables of a stored run. */
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 import { API_BASE } from 'app/constants';
 

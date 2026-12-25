@@ -1,4 +1,4 @@
-/** What a user states about a potential, as the server keeps it (`backend/renewables/siting/plan.py`). `null` and '' = not stated. */
+/** What a user states about a potential, as the server keeps it (`backend/component/renewables/siting/plan.py`). `null` and '' = not stated. */
 
 export interface Terms {
   overnightCost: number | null;

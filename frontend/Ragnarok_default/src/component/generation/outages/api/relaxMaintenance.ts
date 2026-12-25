@@ -1,5 +1,5 @@
 /**
- * Relax-maintenance step (backend/generation/outages/routes.py): a visible workbook step with a preview.
+ * Relax-maintenance step (backend/component/generation/outages/routes.py): a visible workbook step with a preview.
  *
  *  - `POST /api/model/relax-maintenance`: `maintainable` False on every generator / link / process (the Force-LP companion).
  *

@@ -1,5 +1,5 @@
 /**
- * Pollutant rules (backend/policy/carbon/emissions/routes.py): SOx, NOx, dust and others next to CO2.
+ * Pollutant rules (backend/market/policy/carbon/emissions/routes.py): SOx, NOx, dust and others next to CO2.
  *
  *  - `POST /api/pollutants/set`: write the rows of the three sheets; a wrong row is refused with its reason.
  *  - `POST /api/pollutants/preview`: per generator the emission a run would use, and who is not counted.

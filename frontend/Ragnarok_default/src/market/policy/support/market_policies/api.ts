@@ -1,9 +1,9 @@
-/** Policy sets: `/api/market/policies` (backend/policy/support/market_policies/routes.py). The list of instruments, what holds and every edit come from there; nothing is written there. */
+/** Policy sets: `/api/market/policies` (backend/market/policy/support/market_policies/routes.py). The list of instruments, what holds and every edit come from there; nothing is written there. */
 import { DEFAULT_SESSION_ID, type SheetEditOp } from 'app/session/api/session';
 import { API_BASE } from 'app/constants';
 import type { Row } from 'market/market/rules/market_rules/ruleEdits';
 
-/** Instruments that only work together are parts of one block (backend/policy/support/policy_instruments.json). */
+/** Instruments that only work together are parts of one block (backend/market/policy/support/policy_instruments.json). */
 export interface Block { block: string; group: string; title: string; about: string }
 export interface Instrument {
   name: string;

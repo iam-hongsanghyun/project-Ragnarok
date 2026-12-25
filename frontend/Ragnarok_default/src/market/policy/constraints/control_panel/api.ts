@@ -1,5 +1,5 @@
 /**
- * Control-panel module (backend/policy/constraints/control_panel/routes.py): switch rules that turn PyPSA attributes off for a
+ * Control-panel module (backend/market/policy/constraints/control_panel/routes.py): switch rules that turn PyPSA attributes off for a
  * filtered set of components while the workbook keeps its values.
  *
  * The rules are a project setting: the tab keeps them in `localStorage` under `CONTROL_PANEL_KEY`, which travels with
@@ -9,7 +9,7 @@
 import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 
-/** The app-state key the rules live under (mirrors `STATE_KEY` of `backend/policy/constraints/control_panel`). */
+/** The app-state key the rules live under (mirrors `STATE_KEY` of `backend/market/policy/constraints/control_panel`). */
 export const CONTROL_PANEL_KEY = 'ragnarok:control-panel:rules';
 
 export interface SwitchRule {

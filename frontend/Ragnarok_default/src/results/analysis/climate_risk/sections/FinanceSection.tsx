@@ -2,7 +2,7 @@
  * Physical Risk — Finance sub-tab.
  *
  * Two panels, ported from the standalone climaterisk app's Finance tab (real
- * math on both — `backend/analysis/climate_risk/{transition,finance}.py`):
+ * math on both — `backend/results/analysis/climate_risk/{transition,finance}.py`):
  *
  *  (a) Transition risk — "Run transition" against the portfolio's stored NGFS
  *      scenario, rendering the NPV KPI, an annual-carbon-cost-by-year chart

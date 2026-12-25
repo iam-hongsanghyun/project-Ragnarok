@@ -1,4 +1,4 @@
-/** Grid finance, tariffs that follow cost and refunds: `/api/market/tariffs` (backend/market/contracts/market_tariffs/routes.py), and what a run found of them. */
+/** Grid finance, tariffs that follow cost and refunds: `/api/market/tariffs` (backend/market/market/contracts/market_tariffs/routes.py), and what a run found of them. */
 import { getMarket } from 'market/structure/stages/market_clock/api';
 import { ask, type Kind, type Plan, type Sheet, type Sheets } from '../market_contracts/api';
 import type { Row } from 'market/market/rules/market_rules/ruleEdits';
