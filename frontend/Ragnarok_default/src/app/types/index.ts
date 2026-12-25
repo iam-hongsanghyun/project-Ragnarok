@@ -2654,6 +2654,8 @@ export interface RunHistoryEntry {
  * Comparison tab renders straight from `GET /api/runs` without a heavy fetch.
  */
 export interface BackendRunMeta {
+  /** The point of the log that each part was at when the run was submitted (File > Log). Absent where nothing was applied, and on older runs. */
+  logPoints?: Record<string, { label: string; point: number; branch: string; text: string; time: string }>;
   name: string;
   savedAt: string;
   /** When the solve started / finished (ISO UTC), and its wall-clock seconds.
