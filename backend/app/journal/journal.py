@@ -688,7 +688,7 @@ def _merged(session_id: str, what: str, model: dict[str, Any], raw: str, *, seri
     brings = log.brings_entries(session_id, model)
     if not brings:  # the log of the project is not older than what a client sends back
         model = {k: v for k, v in model.items() if k not in log.SHEETS}
-    names = [s for s, rows in model.items() if isinstance(rows, list) and model_store.is_series_sheet(s) == series]
+    names = [s for s, rows in model.items() if isinstance(rows, list) and model_store.is_series_sheet(s) == series and s not in model_store.unasked.get()]
 
     def write() -> Any:
         return _orig[raw](session_id, model)

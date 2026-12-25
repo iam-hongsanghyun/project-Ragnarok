@@ -25,6 +25,8 @@ _impl = sqlite_store if USE_SQLITE else session_store
 
 #: Set while :func:`resave_model` writes: the model is an edit of the one that is there, so the journal keeps points and not a copy.
 editing: ContextVar[bool] = ContextVar("ragnarok_editing_model", default=False)
+#: Sheets that the write under way makes without a change of the user: they are stored, and no point or entry tells of them.
+unasked: ContextVar[frozenset[str]] = ContextVar("ragnarok_unasked_sheets", default=frozenset())
 
 # ── delegated public API (identical surface in both backends) ───────────────────
 save_model = _impl.save_model
@@ -115,7 +117,7 @@ __all__ = [
     "USE_SQLITE", "save_model", "merge_static_model", "merge_series_sheets", "get_meta", "get_sheet_page",
     "get_series_window", "load_full_model", "get_app_state", "set_app_state",
     "patch_sheet", "clear", "has_model", "is_series_sheet",
-    "append_rows", "distinct_values", "editing", "resave_model", "get_cost_basis_migration", "acknowledge_cost_basis_migration",
+    "append_rows", "distinct_values", "editing", "resave_model", "unasked", "get_cost_basis_migration", "acknowledge_cost_basis_migration",
 ]
 
 

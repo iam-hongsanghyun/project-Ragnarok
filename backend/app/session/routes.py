@@ -32,10 +32,11 @@ from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
 
-from . import model_store
+from . import model_store, sent_back
 from .payloads import SessionModelPayload
 
 dates = use("project_settings.dates")
+actor_context = use("events.actor_context")
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 sheets_router = APIRouter(prefix="/api/session", tags=["session"])
@@ -69,9 +70,17 @@ def merge_static(payload: SessionModelPayload) -> dict:
     """Merge the static sheets of ``model`` into the session, keeping series.
 
     The thin client calls this to sync its in-memory static edits before a run
-    without clobbering the heavy time-series it doesn't hold.
+    without clobbering the heavy time-series it doesn't hold. A value that only changed its form
+    on the way (:mod:`.sent_back`) stays as it is stored.
     """
-    meta = model_store.merge_static_model(payload.sessionId, payload.model)
+    stored = model_store.load_full_model(payload.sessionId, static_only=True) or {}
+    # The run settings a project does not have yet are written by the screen as it opens; the user did nothing.
+    made = [s for s in sent_back.MADE_BY_SCREEN if payload.model.get(s) and not stored.get(s)] if actor_context.current().actor == "user" else []
+    token = model_store.unasked.set(frozenset(made))
+    try:
+        meta = model_store.merge_static_model(payload.sessionId, sent_back.as_stored(payload.model, stored.get))
+    finally:
+        model_store.unasked.reset(token)
     if meta is not None:
         return meta
     # No session yet (first load, or a run opened with no editor session). Seed it from this

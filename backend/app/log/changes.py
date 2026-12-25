@@ -20,6 +20,7 @@ Algorithm:
 """
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -133,7 +134,7 @@ def rows_changed(sheet: str, before: Rows, after: Rows, explained: Mapping[str, 
     a, b = places_of(sheet, old), places_of(sheet, new)
     if sheet == SNAPSHOTS or not is_component(sheet) or not any(not n.startswith("#") for n in [*a, *b]):
         whole = len(old) != len(new) or any(not _alike(x, y, explained, f"#{i + 1}") for i, (x, y) in enumerate(zip(old, new, strict=False)))
-        return {owner(sheet, {}): {"sheet": sheet, "whole": [before, after]}} if whole or (before is None) != (after is None) else {}
+        return {owner(sheet, {}): {"sheet": sheet, "whole": [before, after]}} if whole else {}
     out: dict[str, dict[str, Any]] = {}
 
     def mine(row: Mapping[str, Any]) -> dict[str, Any]:
@@ -512,6 +513,11 @@ def entries_at(tree: Tree, part: str, now: State) -> Iterable[tuple[int, dict[in
         yield point, dict(entries), clean
 
 
+def _shown(value: Any) -> Any:
+    """A value as an answer can hold it: JSON has no infinity, which would read as a blank cell."""
+    return str(value) if isinstance(value, float) and math.isinf(value) else value
+
+
 def told(change: Change) -> list[dict[str, Any]]:
     """What a change did, one line per entry, cell, row or series. A series is told by the number of its snapshots that changed."""
     out: list[dict[str, Any]] = []
@@ -528,6 +534,6 @@ def told(change: Change) -> list[dict[str, Any]]:
         if "whole" in piece:
             out.append({"what": "sheet", "sheet": sheet, "before": len(piece["whole"][BEFORE] or []), "after": len(piece["whole"][AFTER] or [])})
         out += [{"what": "series", "sheet": sheet, "name": c, "values": len(before)} for c, (_at, before, _after) in piece.get("columns", {}).items()]
-        out += [{"what": "cell", "sheet": sheet, "column": c, "name": n, "before": x, "after": y} for n, c, x, y in piece.get("cells", [])]
-        out += [{"what": what, "sheet": sheet, "name": n, "row": row} for key, what in (("gone", "row removed"), ("new", "row added")) for _at, n, row in piece.get(key, [])]
+        out += [{"what": "cell", "sheet": sheet, "column": c, "name": n, "before": _shown(x), "after": _shown(y)} for n, c, x, y in piece.get("cells", [])]
+        out += [{"what": what, "sheet": sheet, "name": n, "row": {c: _shown(v) for c, v in row.items()}} for key, what in (("gone", "row removed"), ("new", "row added")) for _at, n, row in piece.get(key, [])]
     return out

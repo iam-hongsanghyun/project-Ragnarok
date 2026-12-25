@@ -78,6 +78,11 @@ def tidy(value: float) -> float | int:
     return int(value) if float(value).is_integer() and abs(value) < 1e15 else float(value)
 
 
+def _said(value: Any) -> str:
+    """The text of a cell without a finite number; one that is not a number is blank."""
+    return "" if isinstance(value, float) and math.isnan(value) else text(value)
+
+
 def same(a: Any, b: Any) -> bool:
     """Whether two cells hold the same value; a number keeps its value through a workbook, not its last digit, and a switch may come back as a text."""
     if a == b:
@@ -86,7 +91,7 @@ def same(a: Any, b: Any) -> bool:
         return text(a).lower() == text(b).lower()
     x, y = number(a), number(b)
     if math.isnan(x) and math.isnan(y):
-        return text(a) == text(b)
+        return _said(a) == _said(b)
     return math.isclose(x, y, rel_tol=1e-9)
 
 

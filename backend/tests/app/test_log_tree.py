@@ -333,3 +333,43 @@ def test_a_change_fits_the_cells_of_a_workbook() -> None:
 def test_the_tree_is_not_sent_to_the_screen(s: Session) -> None:
     change(s, 2)
     assert not {TREE, BRANCHES, CHANGES} & set(model_store.load_full_model(s.name, static_only=True))
+
+
+def sent_on_opening(s: Session) -> dict[str, Any]:
+    """What the screen sends when it opens a project: the sheets as the answer gave them, times as ISO, an empty list for each sheet it knows, and its run settings."""
+    sheets = s.api.get("/api/session/model/full", params={"session_id": s.name, "staticOnly": True}).json()["model"]
+    for row in sheets["snapshots"]:
+        row["snapshot"] = str(row["snapshot"]).replace(" ", "T")
+    empty = {sheet: [] for sheet in ("shapes", "sub_networks", "stores", "RAGNAROK_Pathway", "RAGNAROK_CustomDSL") if sheet not in sheets}
+    return {**empty, **sheets, "RAGNAROK_Rolling": [{"enabled": False, "horizonSnapshots": 168}], "RAGNAROK_Scenarios": [{"id": "base", "label": "Base"}]}
+
+
+def test_opening_the_screen_is_no_change(s: Session) -> None:
+    s.api.post("/api/examples/three_bus/load", params={"session_id": s.name}).raise_for_status()
+    before, entries = model_store.load_full_model(s.name), len(journal_entries(s))
+    assert before["generators"][0]["p_nom_max"] == float("inf")  # the case: an answer in JSON shows null
+    sent = sent_on_opening(s)
+    assert sent["generators"][0]["p_nom_max"] is None
+    for _again in range(2):
+        s.post("session/model/static", model=sent)
+        now = model_store.load_full_model(s.name)
+        assert {k: now[k] for k in before} == before
+        assert set(now) - set(before) == {"RAGNAROK_Rolling", "RAGNAROK_Scenarios"}
+        assert not any(p["points"] for p in s.api.get("/api/function-log/tree", params={"session_id": s.name}).json()["parts"])
+        assert len(journal_entries(s)) == entries
+
+
+def test_a_typed_cell_among_the_sheets_of_the_screen(s: Session) -> None:
+    s.api.post("/api/examples/three_bus/load", params={"session_id": s.name}).raise_for_status()
+    sent = sent_on_opening(s)
+    s.post("session/model/static", model=sent)
+    unit = sent["generators"][0]
+    unit["p_nom"], unit["p_nom_max"] = 1234.0, 5000.0
+    sent["RAGNAROK_Rolling"][0]["enabled"] = True
+    s.post("session/model/static", model=sent)
+    points = {p["id"]: p["points"] for p in s.api.get("/api/function-log/tree", params={"session_id": s.name}).json()["parts"] if p["points"]}
+    assert {f: len(found) for f, found in points.items()} == {"generation": 1, "model": 1}
+    did = s.api.get("/api/function-log/tree/point", params={"session_id": s.name, "function": "generation", "point": points["generation"][0]["id"]}).json()["did"]
+    assert sorted((d["column"], d["before"], d["after"]) for d in did) == [("p_nom", 1000.0, 1234.0), ("p_nom_max", "inf", 5000.0)]
+    go(s, generation=0)
+    assert s.cell("generators", unit["name"], "p_nom_max") == float("inf")
