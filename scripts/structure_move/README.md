@@ -19,7 +19,7 @@ The script for checklist item 4 of [docs/structure-map.md](../../docs/structure-
 In a worktree of its own, at the root, on a branch with items 1 to 3 merged. Nothing else may be open. PowerShell; `$py` is the Python of the program.
 
 ```powershell
-$py = "C:/Users/iamho/Documents/GitHub/project-Ragnarok/.venv-pypsa/Scripts/python.exe"
+$py = "./.venv-pypsa/Scripts/python.exe"
 ```
 
 Set `OMP_NUM_THREADS=1` first. `$out` is any folder outside the repository.

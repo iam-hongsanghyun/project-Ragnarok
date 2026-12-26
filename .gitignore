@@ -8,15 +8,27 @@
 # such as src/model/ stay tracked.
 # ─────────────────────────────────────────────────────────────────────────────
 
-# ── Secrets — MUST NOT be committed ──────────────────────────────────────────
-# CRA bakes REACT_APP_* into the bundle at build time, so any committed key
+# ── Secrets & per-user config — MUST NOT be committed ────────────────────────
+# Vite bakes VITE_* into the bundle at build time, so any committed key
 # ships to every browser. Per-user keys belong in the in-app Settings
-# (browser localStorage), never in the repo.
+# (browser localStorage) or backend/data/secrets.json, never in the repo.
 .env
+.env.local
+.env.*.local
 frontend/*/.env.local
 frontend/*/.env.*.local
 frontend/*/src/**/secrets.local.ts
 frontend/*/src/**/secrets.local.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Per-user local MCP / agent state (absolute local paths or machine-only prefs)
+claude_desktop_config.ragnarok.json
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+.claude/worktrees/
 
 # Local plugin-server registry (user-specific absolute paths)
 plugins.env
@@ -44,10 +56,11 @@ __pycache__/
 *.egg-info/
 
 # Frontend production build — anchored to the app root, NOT src/**/build/.
-# The CRA output under frontend/*/build/ stays ignored; the repo-root /build/
+# The Vite output under frontend/*/build/ stays ignored; the repo-root /build/
 # is a COMMITTED deployment copy (the backend serves it, and serve.* uses it so
 # npm-less machines can run the app). Refresh it with scripts/refresh_build.sh.
 frontend/*/build/
+frontend/*/coverage/
 
 # Tooling caches / coverage
 .pytest_cache/
@@ -59,15 +72,27 @@ coverage.xml
 # App runtime cache
 .matplotlib/
 
-# Importer runtime cache (downloaded datasets) + root-level data dumps
+# Importer runtime cache (downloaded datasets) + provenance log + root-level data dumps
 backend/data/cache/
+backend/data/import_cache/
+backend/data/provenance_log.jsonl
 # Self-hosted demand snapshot (D2): downloaded + derived data, rebuilt by the refresh CLI
 backend/data/demand_db/
-# Server-side stored runs (Store-in-backend run option)
+# Server-side stored runs (Store-in-backend run option) & export jobs / LP dumps
 backend/data/runs/
+backend/data/exports/
 # Server-side working-model session + serial run queue (runtime data)
 backend/data/session/
 backend/data/queue/
+# Market simulation & offer-game runtime stores
+backend/data/market_runs/
+backend/data/market_games/
+# Renewable screening & siting uploaded datasets/potentials (runtime data)
+backend/data/screening_datasets/
+backend/data/siting_datasets/
+backend/data/siting_potentials/
+# Legacy per-session P2X RFNBO config store
+backend/data/p2x/
 # Physical-risk portfolio sessions + run results (runtime data)
 backend/data/physical_risk/
 # Installed backend plugins (3rd-party, uploaded at runtime — Ragnarok ships none)
@@ -96,9 +121,14 @@ backend/data/pypsa_earth_run.pid
 # Logs
 *.log
 
-# OS junk & downloaded installers (never source)
+# OS junk, temp files & downloaded installers (never source)
 .DS_Store
 **/.DS_Store
+Thumbs.db
+Desktop.ini
+*.pid
+*.bak
+*.tmp
 /build.tmp/
 Miniforge3-*.sh
 Mambaforge-*.sh
