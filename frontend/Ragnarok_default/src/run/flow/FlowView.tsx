@@ -73,6 +73,8 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
   const [viewMode, setViewMode] = usePersistedState<'selected' | 'all'>('ragnarok:flow:viewMode', 'selected');
   const [activeGroupId, setActiveGroupId] = useState<string | null>('grp-base');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+  const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const [clipboard, setClipboard] = useState<CopiedBox | null>(null);
   const [pasteTargetIds, setPasteTargetIds] = useState<string[]>([]);
   const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null);
@@ -508,19 +510,37 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                           {group.collapsed ? '▸' : '▾'}
                         </button>
                         {group.kind === 'loop' && <span className="flow-loop-tag">↻</span>}
-                        <input
-                          type="text"
-                          className="flow-group-name"
-                          aria-label={`Group name ${group.name}`}
-                          value={group.name}
-                          onFocus={() => handleSelectGroup(group.id)}
-                          onChange={(e) => commitFlow(renameGroup(flow, group.id, e.target.value))}
-                        />
+                        {editingGroupId === group.id ? (
+                          <input
+                            type="text"
+                            autoFocus
+                            className="flow-group-name"
+                            aria-label={`Group name ${group.name}`}
+                            value={group.name}
+                            onClick={(e) => e.stopPropagation()}
+                            onBlur={() => setEditingGroupId(null)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === 'Escape') setEditingGroupId(null);
+                            }}
+                            onChange={(e) => commitFlow(renameGroup(flow, group.id, e.target.value))}
+                          />
+                        ) : (
+                          <span
+                            className="flow-group-name-text"
+                            title="Click to open · double-click to rename"
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              setEditingGroupId(group.id);
+                            }}
+                          >
+                            {group.name}
+                          </span>
+                        )}
                         {group.kind !== 'loop' && <span className="flow-group-count">{count}</span>}
                       </div>
 
                       {group.kind === 'loop' && group.loop && (
-                        <div className="flow-loop-controls">
+                        <div className="flow-loop-controls" onClick={(e) => e.stopPropagation()}>
                           <select
                             className="flow-input flow-input--sm"
                             value={group.loop.mode}
@@ -553,12 +573,20 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                         </div>
                       )}
 
-                      <div className="flow-group-actions" onClick={(e) => e.stopPropagation()}>
+                      <div className="flow-group-actions">
+                        <button
+                          type="button"
+                          className="flow-icon-btn"
+                          title="Rename group"
+                          onClick={(e) => { e.stopPropagation(); setEditingGroupId(group.id); }}
+                        >
+                          ✎
+                        </button>
                         <button
                           type="button"
                           className="flow-icon-btn"
                           title="Insert group below"
-                          onClick={() => commitFlow(insertGroup(flow, idx + 1, { parentLoopId: group.kind === 'loop' ? group.id : group.parentLoopId }))}
+                          onClick={(e) => { e.stopPropagation(); commitFlow(insertGroup(flow, idx + 1, { parentLoopId: group.kind === 'loop' ? group.id : group.parentLoopId })); }}
                         >
                           +
                         </button>
@@ -567,7 +595,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                           className="flow-icon-btn"
                           disabled={idx === 0}
                           title="Move group up"
-                          onClick={() => commitFlow(moveGroup(flow, group.id, -1))}
+                          onClick={(e) => { e.stopPropagation(); commitFlow(moveGroup(flow, group.id, -1)); }}
                         >
                           ↑
                         </button>
@@ -576,7 +604,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                           className="flow-icon-btn"
                           disabled={idx === flow.groups.length - 1}
                           title="Move group down"
-                          onClick={() => commitFlow(moveGroup(flow, group.id, 1))}
+                          onClick={(e) => { e.stopPropagation(); commitFlow(moveGroup(flow, group.id, 1)); }}
                         >
                           ↓
                         </button>
@@ -585,6 +613,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                             className="flow-tiny-select"
                             aria-label="Parent loop"
                             value={group.parentLoopId ?? ''}
+                            onClick={(e) => e.stopPropagation()}
                             onChange={(e) => commitFlow(setGroupParentLoop(flow, group.id, e.target.value || null))}
                           >
                             <option value="">No loop</option>
@@ -595,7 +624,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                           type="button"
                           className="flow-icon-btn is-danger"
                           title="Delete group and all boxes inside it"
-                          onClick={() => handleDeleteGroup(group)}
+                          onClick={(e) => { e.stopPropagation(); handleDeleteGroup(group); }}
                         >
                           ✕
                         </button>
@@ -757,15 +786,32 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                               >
                                 <div className="flow-box-top">
                                   <span className={`flow-status-dot is-${cacheStatus}`} title={cacheStatus} />
-                                  <input
-                                    type="text"
-                                    className="flow-box-name"
-                                    aria-label={`Box name ${node.name}`}
-                                    value={node.name}
-                                    onClick={(e) => e.stopPropagation()}
-                                    onFocus={() => handleSelectNode(node)}
-                                    onChange={(e) => commitFlow(renameNode(flow, node.id, e.target.value))}
-                                  />
+                                  {editingNodeId === node.id ? (
+                                    <input
+                                      type="text"
+                                      autoFocus
+                                      className="flow-box-name"
+                                      aria-label={`Box name ${node.name}`}
+                                      value={node.name}
+                                      onClick={(e) => e.stopPropagation()}
+                                      onBlur={() => setEditingNodeId(null)}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === 'Escape') setEditingNodeId(null);
+                                      }}
+                                      onChange={(e) => commitFlow(renameNode(flow, node.id, e.target.value))}
+                                    />
+                                  ) : (
+                                    <span
+                                      className="flow-box-name-text"
+                                      title="Click to edit · double-click to rename"
+                                      onDoubleClick={(e) => {
+                                        e.stopPropagation();
+                                        setEditingNodeId(node.id);
+                                      }}
+                                    >
+                                      {node.name}
+                                    </span>
+                                  )}
                                   <span className="flow-kind-pill">{node.kind}</span>
                                 </div>
 
@@ -801,12 +847,13 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                   ))}
                                 </div>
 
-                                <div className="flow-box-actions" onClick={(e) => e.stopPropagation()}>
+                                <div className="flow-box-actions">
                                   <button
                                     type="button"
                                     className="flow-icon-btn"
                                     title="Add sibling branch in this group"
-                                    onClick={() => {
+                                    onClick={(e) => {
+                                      e.stopPropagation();
                                       const { flow: next, node: created } = addNodeInGroup(flow, group.id, {
                                         parentId: node.parentId,
                                         kind: node.kind,
@@ -822,7 +869,8 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                     type="button"
                                     className="flow-icon-btn"
                                     title="Add sub-step below inside this group"
-                                    onClick={() => {
+                                    onClick={(e) => {
+                                      e.stopPropagation();
                                       const { flow: next, node: created } = addNodeInGroup(flow, group.id, {
                                         parentId: node.id,
                                         kind: node.kind === 'policy' ? 'solve' : 'edit',
@@ -839,7 +887,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                     className="flow-icon-btn"
                                     disabled={nIdx === 0}
                                     title="Move earlier inside this group"
-                                    onClick={() => commitFlow(reorderNodeInGroup(flow, node.id, -1))}
+                                    onClick={(e) => { e.stopPropagation(); commitFlow(reorderNodeInGroup(flow, node.id, -1)); }}
                                   >
                                     ↑
                                   </button>
@@ -848,7 +896,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                     className="flow-icon-btn"
                                     disabled={nIdx === nodes.length - 1}
                                     title="Move later inside this group"
-                                    onClick={() => commitFlow(reorderNodeInGroup(flow, node.id, 1))}
+                                    onClick={(e) => { e.stopPropagation(); commitFlow(reorderNodeInGroup(flow, node.id, 1)); }}
                                   >
                                     ↓
                                   </button>
@@ -856,7 +904,8 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                     type="button"
                                     className="flow-icon-btn"
                                     title="Copy box to paste into other scenario branches"
-                                    onClick={() => {
+                                    onClick={(e) => {
+                                      e.stopPropagation();
                                       const copied = copyBox(flow, node.id, false);
                                       if (copied) {
                                         setClipboard(copied);
@@ -873,7 +922,8 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                         type="button"
                                         className="flow-icon-btn"
                                         title="Paste copied box onto this branch"
-                                        onClick={() => {
+                                        onClick={(e) => {
+                                          e.stopPropagation();
                                           const { flow: next } = pasteBoxIntoTargets(flow, clipboard, [{ groupId: group.id, parentId: node.id }]);
                                           commitFlow(next);
                                           setNotice(`Pasted "${clipboard.nodes[0].name}" under "${node.name}".`);
@@ -881,7 +931,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                       >
                                         Paste
                                       </button>
-                                      <label className="flow-tiny-check" title="Select for multi-branch paste">
+                                      <label className="flow-tiny-check" title="Select for multi-branch paste" onClick={(e) => e.stopPropagation()}>
                                         <input
                                           type="checkbox"
                                           checked={isPasteTarget}
@@ -897,7 +947,8 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                     type="button"
                                     className="flow-icon-btn is-danger"
                                     title="Delete box"
-                                    onClick={() => {
+                                    onClick={(e) => {
+                                      e.stopPropagation();
                                       commitFlow(deleteNode(flow, node.id));
                                       if (selectedNodeId === node.id) setSelectedNodeId(null);
                                     }}
