@@ -96,10 +96,12 @@ backend/data/pypsa_earth_run.pid
 # Logs
 *.log
 
-# OS junk
+# OS junk & downloaded installers (never source)
 .DS_Store
 **/.DS_Store
 /build.tmp/
+Miniforge3-*.sh
+Mambaforge-*.sh
 
 # Session mutation journal + undo snapshots — runtime data written by
 # `journal.wrap_model_store()` on every session mutation. It was tracked before

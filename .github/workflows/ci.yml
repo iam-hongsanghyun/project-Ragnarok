@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene:
+    name: Repo hygiene & build stamp
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reject large installer binaries in git
+        run: |
+          if git ls-files | grep -E '^(Miniforge3|Mambaforge)-.*\.sh$'; then
+            echo "::error::Installer binary must not be tracked in git."
+            exit 1
+          fi
+
+      - name: Check committed ./build matches frontend sources
+        run: |
+          ACTUAL="$(bash scripts/frontend_src_hash.sh)"
+          STAMPED="$(tr -d '\r\n' < build/.src_hash)"
+          if [ "$ACTUAL" != "$STAMPED" ]; then
+            echo "::error::Committed ./build is stale (expected $ACTUAL, got $STAMPED). Rebuild and sync ./build."
+            exit 1
+          fi
+
+  frontend:
+    name: Frontend typecheck & tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend/Ragnarok_default
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/Ragnarok_default/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Run frontend unit tests
+        run: npm test -- --watchAll=false --ci
+
+  backend:
+    name: Backend tests (PyPSA, MCP, Flow)
+    runs-on: ubuntu-latest
+    env:
+      OMP_NUM_THREADS: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Install Python dependencies
+        env:
+          MAGO_READ_TOKEN: ${{ secrets.MAGO_READ_TOKEN }}
+        run: |
+          python -m pip install --upgrade pip
+          if [ -n "$MAGO_READ_TOKEN" ]; then
+            git config --global url."https://x-access-token:${MAGO_READ_TOKEN}@github.com/".insteadOf "https://github.com/"
+            pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+          else
+            grep -v 'git+https://github.com/iam-hongsanghyun/' backend/requirements.txt > /tmp/requirements-public.txt
+            pip install -r /tmp/requirements-public.txt -r backend/requirements-dev.txt
+          fi
+
+      - name: Run architecture, MCP, and core backend tests
+        run: |
+          pytest \
+            backend/tests/app/test_module_map.py \
+            backend/tests/app/test_module_hooks.py \
+            backend/tests/mcp/ \
+            backend/tests/run/test_flow.py \
+            -q
