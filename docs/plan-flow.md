@@ -66,7 +66,7 @@ The Flow screen is split horizontally into two synchronised panes (`ResizablePan
 | Pane | Owns | Allowed actions | Disallowed |
 |------|------|-----------------|------------|
 | **Left: Process groups (packages)** | Vertical stack of **groups** (each a logical phase holding one or more steps) | • Edit group name<br>• Add group at bottom<br>• **Insert group in the middle** (existing edges pass through)<br>• Reorder groups up / down<br>• **Remove group** (deletes the entire group and every box/branch inside it, with confirmation) | Editing per-branch numeric values |
-| **Right: Individual boxes & branches** | **Individual step boxes and scenario branches** inside each group's horizontal band | • Edit box / branch name<br>• **Add branch** inside an existing group, clone branch, **delete box / branch**<br>• **Reorder individual boxes up / down inside their group** and arrange sibling branches left / right<br>• **Click representative values / box** to edit actual numbers and settings inline or in a drawer (using the underlying Ragnarok module's controls)<br>• Wire dashed side-feed references; inspect run/cache status and outputs | **Adding or removing groups** (groups are managed only in the left pane) |
+| **Right: Individual boxes & branches** | **Individual step boxes and scenario branches** inside each group's horizontal band | • Edit box / branch name<br>• **Add branch** inside an existing group, clone branch, **delete box / branch**<br>• **Copy & paste** a box (or subtree) from one scenario branch into one or more other scenario branches<br>• **Drag & drop / move** a box to another position within its group or attach it onto another scenario branch<br>• **Reorder individual boxes up / down inside their group** and arrange sibling branches left / right<br>• **Click representative values / box** to edit actual numbers and settings inline or in a drawer (using the underlying Ragnarok module's controls)<br>• Wire dashed side-feed references; inspect run/cache status and outputs | **Adding or removing groups** (groups are managed only in the left pane) |
 
 Key visual details on each right-pane box:
 - **Representative value delta**: shows what changed relative to the parent (e.g., `WACC: 6.52% → 5.50%`,
@@ -181,9 +181,10 @@ Each phase delivers working backend calculation, MCP tools, screen, and tests:
    - Register `run/flow` in `backend/data/config/experimental.json` + MCP tools.
 2. **Phase 2 — Visual Flow editor**:
    - Left-pane process-group rail (rename, add, insert in middle, reorder, remove with confirmation).
-   - Right-pane group-banded scenario tree (rename, add/clone/delete branches, reorder individual
-     boxes up/down inside their group, representative value deltas, click-to-edit inline/drawer,
-     dashed side-feed links, live execution status).
+   - Right-pane group-banded scenario tree (rename, add/clone/delete branches, **copy & paste**
+     boxes into one or more target branches, **drag & drop / move** boxes to another position or
+     scenario branch, reorder individual boxes up/down inside their group, representative value
+     deltas, click-to-edit inline/drawer, dashed side-feed links, live execution status).
 3. **Phase 3 — Custom Python hooks & `.flow.zip` packaging**:
    - Support `extra_functionality`, multi-run `evaluate`, and `check` Python blocks inside
      `.flow.zip` with explicit trust confirmation on import.
