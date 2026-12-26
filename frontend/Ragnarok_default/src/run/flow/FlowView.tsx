@@ -122,6 +122,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
   }, []);
 
   const loopGroups = useMemo(() => flow.groups.filter((g) => g.kind === 'loop'), [flow.groups]);
+  const groupById = useMemo(() => new Map(flow.groups.map((g) => [g.id, g])), [flow.groups]);
   const nodeById = useMemo(() => new Map(flow.nodes.map((n) => [n.id, n])), [flow.nodes]);
   const selectedNode = selectedNodeId ? nodeById.get(selectedNodeId) ?? null : null;
 
@@ -141,6 +142,46 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
     }
     return [active];
   }, [flow.groups, viewMode, effectiveActiveGroupId]);
+
+  const visibleGroupIds = useMemo(() => new Set(visibleGroups.map((g) => g.id)), [visibleGroups]);
+
+  // In Selected-group mode, collect outside upstream (parent / side-feed sources) and downstream (children / side-feed consumers) nodes
+  // so we can render compact name pills above and below the selected group with real SVG connector arrows.
+  const { incomingPortals, outgoingPortals } = useMemo(() => {
+    if (viewMode !== 'selected') return { incomingPortals: [] as FlowNode[], outgoingPortals: [] as FlowNode[] };
+    const inVisible = flow.nodes.filter((n) => visibleGroupIds.has(n.groupId));
+    const inVisibleIds = new Set(inVisible.map((n) => n.id));
+    const upMap = new Map<string, FlowNode>();
+    const downMap = new Map<string, FlowNode>();
+
+    for (const n of inVisible) {
+      if (n.parentId && !inVisibleIds.has(n.parentId)) {
+        const p = nodeById.get(n.parentId);
+        if (p) upMap.set(p.id, p);
+      }
+      for (const sf of n.sideFeeds ?? []) {
+        if (!inVisibleIds.has(sf.fromNodeId)) {
+          const src = nodeById.get(sf.fromNodeId);
+          if (src) upMap.set(src.id, src);
+        }
+      }
+    }
+    for (const n of flow.nodes) {
+      if (inVisibleIds.has(n.id)) continue;
+      if (n.parentId && inVisibleIds.has(n.parentId)) {
+        downMap.set(n.id, n);
+      }
+      for (const sf of n.sideFeeds ?? []) {
+        if (inVisibleIds.has(sf.fromNodeId)) {
+          downMap.set(n.id, n);
+        }
+      }
+    }
+    return {
+      incomingPortals: Array.from(upMap.values()),
+      outgoingPortals: Array.from(downMap.values()),
+    };
+  }, [flow.nodes, viewMode, visibleGroupIds, nodeById]);
 
   const handleSelectGroup = useCallback((groupId: string) => {
     setActiveGroupId(groupId);
@@ -188,8 +229,8 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
     if (hostRect.width === 0 || hostRect.height === 0) return;
 
     const rects = new Map<string, { x: number; y: number; w: number; h: number }>();
-    host.querySelectorAll<HTMLElement>('[data-flow-node]').forEach((el) => {
-      const id = el.dataset.flowNode;
+    host.querySelectorAll<HTMLElement>('[data-flow-node], [data-flow-portal]').forEach((el) => {
+      const id = el.dataset.flowNode || el.dataset.flowPortal;
       if (!id) return;
       const r = el.getBoundingClientRect();
       rects.set(id, { x: r.left - hostRect.left, y: r.top - hostRect.top, w: r.width, h: r.height });
@@ -215,7 +256,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
             const y1 = src.y + src.h;
             const x2 = dst.x + dst.w / 2;
             const y2 = dst.y;
-            const dy = Math.max(24, Math.abs(y2 - y1) * 0.45);
+            const dy = Math.max(22, Math.abs(y2 - y1) * 0.45);
             lines.push({ key: `p:${node.parentId}->${node.id}`, d: `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`, dashed: false });
           }
         }
@@ -223,19 +264,36 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
       for (const sf of node.sideFeeds ?? []) {
         const src = rects.get(sf.fromNodeId);
         if (!src) continue;
-        const x1 = src.x + src.w;
-        const y1 = src.y + src.h * 0.45;
-        const x2 = dst.x;
-        const y2 = dst.y + dst.h * 0.45;
-        const dx = Math.max(36, Math.abs(x2 - x1) * 0.4);
-        lines.push({
-          key: `sf:${sf.fromNodeId}->${node.id}:${sf.targetParam}`,
-          d: `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`,
-          dashed: true,
-          label: sf.varName,
-          lx: (x1 + x2) / 2,
-          ly: (y1 + y2) / 2 - 6,
-        });
+        const vertical = Math.abs(src.y - dst.y) >= Math.min(src.h, dst.h) * 0.6;
+        if (vertical) {
+          const x1 = src.x + src.w / 2;
+          const y1 = src.y + src.h;
+          const x2 = dst.x + dst.w / 2;
+          const y2 = dst.y;
+          const dy = Math.max(22, Math.abs(y2 - y1) * 0.45);
+          lines.push({
+            key: `sf:${sf.fromNodeId}->${node.id}:${sf.targetParam}`,
+            d: `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`,
+            dashed: true,
+            label: sf.varName,
+            lx: (x1 + x2) / 2,
+            ly: (y1 + y2) / 2 - 4,
+          });
+        } else {
+          const x1 = src.x + src.w;
+          const y1 = src.y + src.h * 0.45;
+          const x2 = dst.x;
+          const y2 = dst.y + dst.h * 0.45;
+          const dx = Math.max(36, Math.abs(x2 - x1) * 0.4);
+          lines.push({
+            key: `sf:${sf.fromNodeId}->${node.id}:${sf.targetParam}`,
+            d: `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`,
+            dashed: true,
+            label: sf.varName,
+            lx: (x1 + x2) / 2,
+            ly: (y1 + y2) / 2 - 6,
+          });
+        }
       }
     }
     setConnectors({ w: host.scrollWidth, h: host.scrollHeight, lines });
@@ -675,6 +733,30 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                   </svg>
                 )}
 
+                {incomingPortals.length > 0 && (
+                  <div className="flow-portal-row flow-portal-row--in" aria-label="Incoming from previous groups">
+                    {incomingPortals.map((pn) => {
+                      const gName = groupById.get(pn.groupId)?.name ?? '';
+                      return (
+                        <button
+                          key={pn.id}
+                          type="button"
+                          data-flow-portal={pn.id}
+                          className="flow-portal-pill"
+                          title={`Jump to ${gName} → ${pn.name}`}
+                          onClick={() => {
+                            handleSelectGroup(pn.groupId);
+                            setSelectedNodeId(pn.id);
+                          }}
+                        >
+                          <span className="flow-portal-group">{gName}</span>
+                          <span className="flow-portal-name">{pn.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {visibleGroups.map((group) => {
                   const nodes = flow.nodes
                     .filter((n) => n.groupId === group.id)
@@ -749,8 +831,6 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                             </div>
                           )}
                           {nodes.map((node, nIdx) => {
-                            const parent = node.parentId ? nodeById.get(node.parentId) : null;
-                            const parentOutside = Boolean(parent && !visibleGroups.some((vg) => vg.id === parent.groupId));
                             const deltas = summarizeNodeDelta(node);
                             const cacheStatus = node.cache?.[activeIter]?.status
                               ?? stepStatusMap.get(`${node.id}:${activeIter}`)
@@ -814,21 +894,6 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                                   )}
                                   <span className="flow-kind-pill">{node.kind}</span>
                                 </div>
-
-                                {parentOutside && parent && (
-                                  <button
-                                    type="button"
-                                    className="flow-parent-jump"
-                                    title="Jump to upstream parent group"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleSelectGroup(parent.groupId);
-                                      setSelectedNodeId(parent.id);
-                                    }}
-                                  >
-                                    ↖ from {parent.name}
-                                  </button>
-                                )}
 
                                 <div className="flow-box-deltas">
                                   {deltas.map((chip, cIdx) => (
@@ -964,6 +1029,30 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                     </section>
                   );
                 })}
+
+                {outgoingPortals.length > 0 && (
+                  <div className="flow-portal-row flow-portal-row--out" aria-label="Outgoing to next groups">
+                    {outgoingPortals.map((pn) => {
+                      const gName = groupById.get(pn.groupId)?.name ?? '';
+                      return (
+                        <button
+                          key={pn.id}
+                          type="button"
+                          data-flow-portal={pn.id}
+                          className="flow-portal-pill"
+                          title={`Jump to ${gName} → ${pn.name}`}
+                          onClick={() => {
+                            handleSelectGroup(pn.groupId);
+                            setSelectedNodeId(pn.id);
+                          }}
+                        >
+                          <span className="flow-portal-group">{gName}</span>
+                          <span className="flow-portal-name">{pn.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {lastEval.length > 0 && (
                   <section className="flow-eval-panel">

@@ -83,11 +83,13 @@ describe('FlowView UI', () => {
     expect(document.querySelectorAll('[data-flow-band]').length).toBe(1);
     expect(document.querySelector('[data-flow-group="grp-base"]')?.classList.contains('is-active')).toBe(true);
 
-    // Clicking a left group switches the right canvas and moves the highlight.
+    // Clicking a left group switches the right canvas, moves the highlight, and shows incoming/outgoing portal pills.
     await click(document.querySelector('[data-flow-group="grp-policy"]'));
     expect(document.querySelector('[data-flow-group="grp-policy"]')?.classList.contains('is-active')).toBe(true);
     expect(document.querySelector('[data-flow-band="grp-policy"]')).not.toBeNull();
     expect(document.querySelector('[data-flow-band="grp-base"]')).toBeNull();
+    expect(document.querySelector('[data-flow-portal="n-base"]')?.textContent).toContain('Working model');
+    expect(document.querySelector('[data-flow-portal="n-solve-ref"]')?.textContent).toContain('Solve baseline');
 
     // Add a branch inside the selected group -> opens inspector.
     await click(document.querySelector('[data-flow-add-branch="grp-policy"]'));
