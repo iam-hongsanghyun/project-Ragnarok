@@ -103,6 +103,21 @@ describe('Flow pure directory and box operations', () => {
     expect(computeConnectorRoute({ x: 0, y: 192, w: 256, h: 140 }, a).mode).toBe('top-to-bottom');
     // Diagonal side-feed (bottom-left -> top-right) routes right->left through the column gutter.
     expect(computeConnectorRoute({ x: 0, y: 384, w: 256, h: 140 }, { x: 296, y: 0, w: 256, h: 140 }).mode).toBe('right-to-left');
+
+    // Cross-band connector with intermediate cards directly underneath routes through the free channel instead of cutting behind them.
+    const topBox = { x: 14, y: 0, w: 256, h: 140 };
+    const bottomBox = { x: 14, y: 660, w: 256, h: 140 };
+    const middleObstacles = [
+      { x: 34, y: 200, w: 256, h: 140 },
+      { x: 330, y: 200, w: 256, h: 140 },
+      { x: 34, y: 420, w: 256, h: 140 },
+      { x: 330, y: 420, w: 256, h: 140 },
+    ];
+    const avoided = computeConnectorRoute(topBox, bottomBox, { isCrossBand: true, obstacles: middleObstacles });
+    expect(avoided.routedAroundObstacle).toBe(true);
+    // Routes cleanly down the open channel between col 0 (..290) and col 1 (330..).
+    expect(avoided.lane).toBeGreaterThan(290);
+    expect(avoided.lane).toBeLessThan(330);
   });
 
   it('reorders boxes up/down inside a group and formats representative value deltas', () => {

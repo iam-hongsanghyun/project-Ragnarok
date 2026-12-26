@@ -35,6 +35,7 @@ import {
   moveGroup,
   moveNode,
   pasteBoxIntoTargets,
+  pickConnectorAnchorMode,
   renameGroup,
   renameNode,
   reorderNodeInGroup,
@@ -273,7 +274,19 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
       return changed ? { ...prev, ...measuredH } : prev;
     });
 
-    const lines: ConnectorLine[] = [];
+    interface PendingEdge {
+      key: string;
+      srcId: string;
+      dstId: string;
+      src: { x: number; y: number; w: number; h: number; isPortal: boolean };
+      dst: { x: number; y: number; w: number; h: number; isPortal: boolean };
+      isCrossBand: boolean;
+      dashed: boolean;
+      label?: string;
+      mode: ReturnType<typeof pickConnectorAnchorMode>;
+    }
+
+    const edges: PendingEdge[] = [];
     for (const node of flow.nodes) {
       const dst = rects.get(node.id);
       if (!dst) continue;
@@ -282,8 +295,16 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
         const parentNode = nodeById.get(node.parentId);
         if (src) {
           const isCrossBand = src.isPortal || dst.isPortal || (parentNode ? parentNode.groupId !== node.groupId : false);
-          const route = computeConnectorRoute(src, dst, isCrossBand);
-          lines.push({ key: `p:${node.parentId}->${node.id}`, d: route.d, dashed: false });
+          edges.push({
+            key: `p:${node.parentId}->${node.id}`,
+            srcId: node.parentId,
+            dstId: node.id,
+            src,
+            dst,
+            isCrossBand,
+            dashed: false,
+            mode: pickConnectorAnchorMode(src, dst, isCrossBand),
+          });
         }
       }
       for (const sf of node.sideFeeds ?? []) {
@@ -291,18 +312,71 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
         const srcNode = nodeById.get(sf.fromNodeId);
         if (!src) continue;
         const isCrossBand = src.isPortal || dst.isPortal || (srcNode ? srcNode.groupId !== node.groupId : false);
-        const route = computeConnectorRoute(src, dst, isCrossBand);
-        lines.push({
+        edges.push({
           key: `sf:${sf.fromNodeId}->${node.id}:${sf.targetParam}`,
-          d: route.d,
+          srcId: sf.fromNodeId,
+          dstId: node.id,
+          src,
+          dst,
+          isCrossBand,
           dashed: true,
           label: sf.varName,
-          lx: route.lx,
-          ly: route.ly,
+          mode: pickConnectorAnchorMode(src, dst, isCrossBand),
         });
       }
     }
-    setConnectors({ w: host.scrollWidth, h: host.scrollHeight, lines });
+
+    // Spread anchor offsets when multiple edges share the exact same side of a box so arrowheads never overlap.
+    const dstBuckets = new Map<string, PendingEdge[]>();
+    const srcBuckets = new Map<string, PendingEdge[]>();
+    for (const e of edges) {
+      const dKey = `${e.dstId}:${e.mode}`;
+      const sKey = `${e.srcId}:${e.mode}`;
+      dstBuckets.set(dKey, [...(dstBuckets.get(dKey) ?? []), e]);
+      srcBuckets.set(sKey, [...(srcBuckets.get(sKey) ?? []), e]);
+    }
+    const edgeOffset = (bucket: PendingEdge[], edge: PendingEdge): number => {
+      if (bucket.length <= 1) return 0;
+      const idx = bucket.indexOf(edge);
+      return (idx - (bucket.length - 1) / 2) * 24;
+    };
+
+    const allRectEntries = Array.from(rects.entries());
+    const usedVerticalLanes: number[] = [];
+    const usedHorizontalLanes: number[] = [];
+    const lines: ConnectorLine[] = [];
+    let maxSvgW = host.scrollWidth;
+    let maxSvgH = host.scrollHeight;
+
+    for (const e of edges) {
+      const obstacles = allRectEntries
+        .filter(([id]) => id !== e.srcId && id !== e.dstId)
+        .map(([, r]) => r);
+      const route = computeConnectorRoute(e.src, e.dst, {
+        isCrossBand: e.isCrossBand,
+        obstacles,
+        srcOffset: edgeOffset(srcBuckets.get(`${e.srcId}:${e.mode}`) ?? [], e),
+        dstOffset: edgeOffset(dstBuckets.get(`${e.dstId}:${e.mode}`) ?? [], e),
+        usedVerticalLanes,
+        usedHorizontalLanes,
+      });
+      if (route.lane != null) {
+        if (route.mode === 'bottom-to-top' || route.mode === 'top-to-bottom') {
+          maxSvgW = Math.max(maxSvgW, route.lane + 60);
+        } else {
+          maxSvgH = Math.max(maxSvgH, route.lane + 40);
+        }
+      }
+      lines.push({
+        key: e.key,
+        d: route.d,
+        dashed: e.dashed,
+        label: e.label,
+        lx: e.label ? route.lx : undefined,
+        ly: e.label ? route.ly : undefined,
+      });
+    }
+    setConnectors({ w: maxSvgW, h: maxSvgH, lines });
   }, [flow.nodes, nodeById]);
 
   useLayoutEffect(() => {

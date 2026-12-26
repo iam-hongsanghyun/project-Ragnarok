@@ -11759,7 +11759,7 @@ section.data-import-filters__group {
 .flow-canvas {
   flex: 1 1 auto;
   overflow: auto;
-  padding: 14px 18px;
+  padding: 14px 40px 24px 18px;
 }
 
 .flow-canvas-inner {

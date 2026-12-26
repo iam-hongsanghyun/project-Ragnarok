@@ -203,7 +203,7 @@ export function updateNodeSideFeeds(
 
 export const FLOW_BOX_W = 256;
 export const FLOW_BOX_DEFAULT_H = 180;
-export const FLOW_COL_W = 296;
+export const FLOW_COL_W = 304;
 export const FLOW_ROW_H = 220;
 export const FLOW_ROW_GAP = 36;
 export const FLOW_SNAP_GRID = 20;
@@ -289,15 +289,155 @@ export interface BoxRect {
 
 export type ConnectorAnchorMode = 'bottom-to-top' | 'top-to-bottom' | 'right-to-left' | 'left-to-right';
 
+export interface ConnectorRouteOptions {
+  isCrossBand?: boolean;
+  obstacles?: readonly BoxRect[];
+  srcOffset?: number;
+  dstOffset?: number;
+  usedVerticalLanes?: number[];
+  usedHorizontalLanes?: number[];
+}
+
+export interface ConnectorRouteResult {
+  mode: ConnectorAnchorMode;
+  d: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  lx: number;
+  ly: number;
+  routedAroundObstacle: boolean;
+  lane?: number;
+}
+
+interface Pt { x: number; y: number; }
+
+function pointInBox(x: number, y: number, b: BoxRect, pad: number): boolean {
+  return x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad;
+}
+
+function cubicBezierHitsObstacles(
+  p0: Pt,
+  p1: Pt,
+  p2: Pt,
+  p3: Pt,
+  obstacles: readonly BoxRect[],
+  pad = 8,
+): boolean {
+  if (obstacles.length === 0) return false;
+  const steps = 24;
+  for (let i = 1; i < steps; i += 1) {
+    const t = i / steps;
+    const mt = 1 - t;
+    const x = mt * mt * mt * p0.x + 3 * mt * mt * t * p1.x + 3 * mt * t * t * p2.x + t * t * t * p3.x;
+    const y = mt * mt * mt * p0.y + 3 * mt * mt * t * p1.y + 3 * mt * t * t * p2.y + t * t * t * p3.y;
+    for (const ob of obstacles) {
+      if (pointInBox(x, y, ob, pad)) return true;
+    }
+  }
+  return false;
+}
+
+function segmentHitsBox(a: Pt, b: Pt, ob: BoxRect, pad: number): boolean {
+  const minX = Math.min(a.x, b.x);
+  const maxX = Math.max(a.x, b.x);
+  const minY = Math.min(a.y, b.y);
+  const maxY = Math.max(a.y, b.y);
+  return maxX >= ob.x - pad && minX <= ob.x + ob.w + pad && maxY >= ob.y - pad && minY <= ob.y + ob.h + pad;
+}
+
+function countPolylineHits(pts: readonly Pt[], obstacles: readonly BoxRect[], pad = 6): number {
+  let hits = 0;
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    for (const ob of obstacles) {
+      if (segmentHitsBox(pts[i], pts[i + 1], ob, pad)) hits += 1;
+    }
+  }
+  return hits;
+}
+
+function polylineLength(pts: readonly Pt[]): number {
+  let len = 0;
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    len += Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+  }
+  return len;
+}
+
+function buildRoundedOrthoPath(rawPts: readonly Pt[], radius = 10): string {
+  // Remove consecutive duplicate or collinear points.
+  const pts: Pt[] = [];
+  for (const p of rawPts) {
+    const prev = pts[pts.length - 1];
+    if (prev && Math.abs(prev.x - p.x) < 0.5 && Math.abs(prev.y - p.y) < 0.5) continue;
+    pts.push(p);
+  }
+  const clean: Pt[] = [];
+  for (let i = 0; i < pts.length; i += 1) {
+    if (i > 0 && i < pts.length - 1) {
+      const a = clean[clean.length - 1];
+      const b = pts[i];
+      const c = pts[i + 1];
+      const sameX = Math.abs(a.x - b.x) < 0.5 && Math.abs(b.x - c.x) < 0.5;
+      const sameY = Math.abs(a.y - b.y) < 0.5 && Math.abs(b.y - c.y) < 0.5;
+      if (sameX || sameY) continue;
+    }
+    clean.push(pts[i]);
+  }
+  if (clean.length < 2) return '';
+  let d = `M ${clean[0].x} ${clean[0].y}`;
+  for (let i = 1; i < clean.length - 1; i += 1) {
+    const prev = clean[i - 1];
+    const curr = clean[i];
+    const next = clean[i + 1];
+    const d1 = Math.hypot(curr.x - prev.x, curr.y - prev.y);
+    const d2 = Math.hypot(next.x - curr.x, next.y - curr.y);
+    const cr = Math.min(radius, d1 / 2, d2 / 2);
+    const bx = curr.x - ((curr.x - prev.x) / d1) * cr;
+    const by = curr.y - ((curr.y - prev.y) / d1) * cr;
+    const ax = curr.x + ((next.x - curr.x) / d2) * cr;
+    const ay = curr.y + ((next.y - curr.y) / d2) * cr;
+    d += ` L ${bx} ${by} Q ${curr.x} ${curr.y} ${ax} ${ay}`;
+  }
+  const last = clean[clean.length - 1];
+  d += ` L ${last.x} ${last.y}`;
+  return d;
+}
+
+function mergeIntervals(intervals: Array<[number, number]>): Array<[number, number]> {
+  if (intervals.length === 0) return [];
+  const sorted = [...intervals].sort((a, b) => a[0] - b[0]);
+  const out: Array<[number, number]> = [sorted[0]];
+  for (let i = 1; i < sorted.length; i += 1) {
+    const prev = out[out.length - 1];
+    if (sorted[i][0] <= prev[1]) {
+      prev[1] = Math.max(prev[1], sorted[i][1]);
+    } else {
+      out.push([sorted[i][0], sorted[i][1]]);
+    }
+  }
+  return out;
+}
+
+function nudgeLane(base: number, used: readonly number[], minBound: number, maxBound: number): number {
+  const step = 12;
+  for (let k = 0; k <= 8; k += 1) {
+    const offsets = k === 0 ? [0] : [k * step, -k * step];
+    for (const off of offsets) {
+      const c = base + off;
+      if (c < minBound || c > maxBound) continue;
+      if (used.every((u) => Math.abs(u - c) >= 10)) return c;
+    }
+  }
+  return base;
+}
+
 /**
- * Automatically pick connector anchor edges and Bézier curve based on whether
- * the target box sits vertically (above/below) or horizontally (left/right) relative to source.
+ * Pick anchor mode (`bottom-to-top`, `top-to-bottom`, `right-to-left`, `left-to-right`)
+ * based on whether the target sits vertically or horizontally relative to the source.
  */
-export function computeConnectorRoute(
-  src: BoxRect,
-  dst: BoxRect,
-  isCrossBand = false,
-): { mode: ConnectorAnchorMode; d: string; x1: number; y1: number; x2: number; y2: number; lx: number; ly: number } {
+export function pickConnectorAnchorMode(src: BoxRect, dst: BoxRect, isCrossBand = false): ConnectorAnchorMode {
   const srcCx = src.x + src.w / 2;
   const srcCy = src.y + src.h / 2;
   const dstCx = dst.x + dst.w / 2;
@@ -307,55 +447,215 @@ export function computeConnectorRoute(
   const vertGap = dst.y - (src.y + src.h);
   const revVertGap = src.y - (dst.y + dst.h);
 
-  let mode: ConnectorAnchorMode;
   if (isCrossBand) {
-    mode = dstCy >= srcCy ? 'bottom-to-top' : 'top-to-bottom';
-  } else if (horizGap >= 8 && (vertGap < 8 || horizGap >= vertGap)) {
-    mode = 'right-to-left';
-  } else if (revHorizGap >= 8 && (vertGap < 8 || revHorizGap >= vertGap)) {
-    mode = 'left-to-right';
-  } else if (vertGap >= 8) {
-    mode = 'bottom-to-top';
-  } else if (revVertGap >= 8) {
-    mode = 'top-to-bottom';
-  } else if (Math.abs(dstCy - srcCy) >= Math.abs(dstCx - srcCx)) {
-    mode = dstCy >= srcCy ? 'bottom-to-top' : 'top-to-bottom';
-  } else {
-    mode = dstCx >= srcCx ? 'right-to-left' : 'left-to-right';
+    return dstCy >= srcCy ? 'bottom-to-top' : 'top-to-bottom';
   }
+  if (horizGap >= 8 && (vertGap < 8 || horizGap >= vertGap)) return 'right-to-left';
+  if (revHorizGap >= 8 && (vertGap < 8 || revHorizGap >= vertGap)) return 'left-to-right';
+  if (vertGap >= 8) return 'bottom-to-top';
+  if (revVertGap >= 8) return 'top-to-bottom';
+  if (Math.abs(dstCy - srcCy) >= Math.abs(dstCx - srcCx)) {
+    return dstCy >= srcCy ? 'bottom-to-top' : 'top-to-bottom';
+  }
+  return dstCx >= srcCx ? 'right-to-left' : 'left-to-right';
+}
 
-  let x1: number; let y1: number; let x2: number; let y2: number; let d: string;
+/**
+ * Automatically pick connector anchor edges and route around any intermediate cards
+ * so lines never cut behind or overlap unrelated boxes.
+ */
+export function computeConnectorRoute(
+  src: BoxRect,
+  dst: BoxRect,
+  isCrossBandOrOpts: boolean | ConnectorRouteOptions = false,
+): ConnectorRouteResult {
+  const opts: ConnectorRouteOptions = typeof isCrossBandOrOpts === 'boolean'
+    ? { isCrossBand: isCrossBandOrOpts }
+    : isCrossBandOrOpts;
+  const isCrossBand = Boolean(opts.isCrossBand);
+  const obstacles = opts.obstacles ?? [];
+  const srcOff = opts.srcOffset ?? 0;
+  const dstOff = opts.dstOffset ?? 0;
+  const mode = pickConnectorAnchorMode(src, dst, isCrossBand);
+
+  const clampX = (box: BoxRect, x: number) => Math.max(box.x + 18, Math.min(box.x + box.w - 18, x));
+  const clampY = (box: BoxRect, y: number) => Math.max(box.y + 18, Math.min(box.y + box.h - 18, y));
+
+  let p0: Pt; let p1: Pt; let p2: Pt; let p3: Pt;
   if (mode === 'bottom-to-top') {
-    x1 = srcCx;
-    y1 = src.y + src.h;
-    x2 = dstCx;
-    y2 = dst.y;
-    const dy = Math.max(24, Math.abs(y2 - y1) * 0.45);
-    d = `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`;
+    p0 = { x: clampX(src, src.x + src.w / 2 + srcOff), y: src.y + src.h };
+    p3 = { x: clampX(dst, dst.x + dst.w / 2 + dstOff), y: dst.y };
+    const dy = Math.max(24, Math.abs(p3.y - p0.y) * 0.45);
+    p1 = { x: p0.x, y: p0.y + dy };
+    p2 = { x: p3.x, y: p3.y - dy };
   } else if (mode === 'top-to-bottom') {
-    x1 = srcCx;
-    y1 = src.y;
-    x2 = dstCx;
-    y2 = dst.y + dst.h;
-    const dy = Math.max(24, Math.abs(y1 - y2) * 0.45);
-    d = `M ${x1} ${y1} C ${x1} ${y1 - dy}, ${x2} ${y2 + dy}, ${x2} ${y2}`;
+    p0 = { x: clampX(src, src.x + src.w / 2 + srcOff), y: src.y };
+    p3 = { x: clampX(dst, dst.x + dst.w / 2 + dstOff), y: dst.y + dst.h };
+    const dy = Math.max(24, Math.abs(p0.y - p3.y) * 0.45);
+    p1 = { x: p0.x, y: p0.y - dy };
+    p2 = { x: p3.x, y: p3.y + dy };
   } else if (mode === 'right-to-left') {
-    x1 = src.x + src.w;
-    y1 = srcCy;
-    x2 = dst.x;
-    y2 = dstCy;
-    const dx = Math.max(28, Math.abs(x2 - x1) * 0.5);
-    d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+    p0 = { x: src.x + src.w, y: clampY(src, src.y + src.h / 2 + srcOff) };
+    p3 = { x: dst.x, y: clampY(dst, dst.y + dst.h / 2 + dstOff) };
+    const dx = Math.max(28, Math.abs(p3.x - p0.x) * 0.5);
+    p1 = { x: p0.x + dx, y: p0.y };
+    p2 = { x: p3.x - dx, y: p3.y };
   } else {
-    x1 = src.x;
-    y1 = srcCy;
-    x2 = dst.x + dst.w;
-    y2 = dstCy;
-    const dx = Math.max(28, Math.abs(x1 - x2) * 0.5);
-    d = `M ${x1} ${y1} C ${x1 - dx} ${y1}, ${x2 + dx} ${y2}, ${x2} ${y2}`;
+    p0 = { x: src.x, y: clampY(src, src.y + src.h / 2 + srcOff) };
+    p3 = { x: dst.x + dst.w, y: clampY(dst, dst.y + dst.h / 2 + dstOff) };
+    const dx = Math.max(28, Math.abs(p0.x - p3.x) * 0.5);
+    p1 = { x: p0.x - dx, y: p0.y };
+    p2 = { x: p3.x + dx, y: p3.y };
   }
 
-  return { mode, d, x1, y1, x2, y2, lx: (x1 + x2) / 2, ly: (y1 + y2) / 2 };
+  // Fast path: direct smooth Bézier hits no intermediate card.
+  if (!cubicBezierHitsObstacles(p0, p1, p2, p3, obstacles, 8)) {
+    return {
+      mode,
+      d: `M ${p0.x} ${p0.y} C ${p1.x} ${p1.y}, ${p2.x} ${p2.y}, ${p3.x} ${p3.y}`,
+      x1: p0.x,
+      y1: p0.y,
+      x2: p3.x,
+      y2: p3.y,
+      lx: (p0.x + p3.x) / 2,
+      ly: (p0.y + p3.y) / 2,
+      routedAroundObstacle: false,
+    };
+  }
+
+  // Obstacle-avoiding rounded orthogonal corridor routing.
+  const pad = 8;
+  if (mode === 'bottom-to-top' || mode === 'top-to-bottom') {
+    const goingDown = mode === 'bottom-to-top';
+    const minY = Math.min(p0.y, p3.y);
+    const maxY = Math.max(p0.y, p3.y);
+    const inSpan = obstacles.filter((ob) => ob.y + ob.h > minY - 4 && ob.y < maxY + 4);
+    const blocked = mergeIntervals(inSpan.map((ob) => [ob.x - pad, ob.x + ob.w + pad] as [number, number]));
+    const usedV = opts.usedVerticalLanes ?? [];
+
+    const laneCandidates: Array<{ x: number; minB: number; maxB: number; cramped: boolean }> = [];
+    for (let i = 0; i < blocked.length - 1; i += 1) {
+      const gapL = blocked[i][1];
+      const gapR = blocked[i + 1][0];
+      if (gapR - gapL >= 6) {
+        laneCandidates.push({ x: (gapL + gapR) / 2, minB: gapL + 2, maxB: gapR - 2, cramped: false });
+      }
+    }
+    if (blocked.length > 0) {
+      const rightX = blocked[blocked.length - 1][1] + 18;
+      laneCandidates.push({ x: rightX, minB: rightX - 4, maxB: rightX + 200, cramped: false });
+      const leftX = blocked[0][0] - 18;
+      if (leftX >= 6) {
+        laneCandidates.push({ x: leftX, minB: 6, maxB: blocked[0][0] - 4, cramped: leftX < 24 });
+      }
+    } else {
+      laneCandidates.push({ x: Math.max(src.x + src.w, dst.x + dst.w) + 22, minB: 8, maxB: 10000, cramped: false });
+    }
+
+    // Keep exit/entry jogs strictly inside the open vertical margin outside adjacent boxes.
+    let exitY = goingDown ? p0.y + 14 : p0.y - 14;
+    let entryY = goingDown ? p3.y - 14 : p3.y + 14;
+    for (const ob of inSpan) {
+      if (goingDown) {
+        if (ob.y > p0.y && ob.y < exitY + 4) exitY = (p0.y + ob.y) / 2;
+        if (ob.y + ob.h < p3.y && ob.y + ob.h > entryY - 4) entryY = (p3.y + ob.y + ob.h) / 2;
+      } else {
+        if (ob.y + ob.h < p0.y && ob.y + ob.h > exitY - 4) exitY = (p0.y + ob.y + ob.h) / 2;
+        if (ob.y > p3.y && ob.y < entryY + 4) entryY = (p3.y + ob.y) / 2;
+      }
+    }
+
+    let best: { pts: Pt[]; hits: number; score: number; laneX: number } | null = null;
+    for (const cand of laneCandidates) {
+      const laneX = nudgeLane(cand.x, usedV, cand.minB, cand.maxB);
+      const pts: Pt[] = [
+        p0,
+        { x: p0.x, y: exitY },
+        { x: laneX, y: exitY },
+        { x: laneX, y: entryY },
+        { x: p3.x, y: entryY },
+        p3,
+      ];
+      const hits = countPolylineHits(pts, obstacles, 6);
+      const score = hits * 100000 + (cand.cramped ? 450 : 0) + polylineLength(pts);
+      if (!best || score < best.score) {
+        best = { pts, hits, score, laneX };
+      }
+    }
+    const chosen = best!;
+    if (opts.usedVerticalLanes) opts.usedVerticalLanes.push(chosen.laneX);
+    return {
+      mode,
+      d: buildRoundedOrthoPath(chosen.pts, 10),
+      x1: p0.x,
+      y1: p0.y,
+      x2: p3.x,
+      y2: p3.y,
+      lx: chosen.laneX,
+      ly: (exitY + entryY) / 2,
+      routedAroundObstacle: true,
+      lane: chosen.laneX,
+    };
+  }
+
+  // Horizontal mode (`right-to-left` or `left-to-right`) hitting an obstacle in between.
+  const goingRight = mode === 'right-to-left';
+  const minX = Math.min(p0.x, p3.x);
+  const maxX = Math.max(p0.x, p3.x);
+  const inSpan = obstacles.filter((ob) => ob.x + ob.w > minX - 4 && ob.x < maxX + 4);
+  const blocked = mergeIntervals(inSpan.map((ob) => [ob.y - pad, ob.y + ob.h + pad] as [number, number]));
+  const usedH = opts.usedHorizontalLanes ?? [];
+
+  const laneCandidates: Array<{ y: number; minB: number; maxB: number }> = [];
+  for (let i = 0; i < blocked.length - 1; i += 1) {
+    const gapT = blocked[i][1];
+    const gapB = blocked[i + 1][0];
+    if (gapB - gapT >= 6) {
+      laneCandidates.push({ y: (gapT + gapB) / 2, minB: gapT + 2, maxB: gapB - 2 });
+    }
+  }
+  if (blocked.length > 0) {
+    const botY = blocked[blocked.length - 1][1] + 16;
+    laneCandidates.push({ y: botY, minB: botY - 4, maxB: botY + 200 });
+    const topY = blocked[0][0] - 16;
+    if (topY >= 6) laneCandidates.push({ y: topY, minB: 6, maxB: blocked[0][0] - 4 });
+  } else {
+    laneCandidates.push({ y: Math.max(src.y + src.h, dst.y + dst.h) + 20, minB: 8, maxB: 10000 });
+  }
+
+  const exitX = goingRight ? p0.x + 16 : p0.x - 16;
+  const entryX = goingRight ? p3.x - 16 : p3.x + 16;
+  let best: { pts: Pt[]; hits: number; score: number; laneY: number } | null = null;
+  for (const cand of laneCandidates) {
+    const laneY = nudgeLane(cand.y, usedH, cand.minB, cand.maxB);
+    const pts: Pt[] = [
+      p0,
+      { x: exitX, y: p0.y },
+      { x: exitX, y: laneY },
+      { x: entryX, y: laneY },
+      { x: entryX, y: p3.y },
+      p3,
+    ];
+    const hits = countPolylineHits(pts, obstacles, 6);
+    const score = hits * 100000 + polylineLength(pts);
+    if (!best || score < best.score) {
+      best = { pts, hits, score, laneY };
+    }
+  }
+  const chosen = best!;
+  if (opts.usedHorizontalLanes) opts.usedHorizontalLanes.push(chosen.laneY);
+  return {
+    mode,
+    d: buildRoundedOrthoPath(chosen.pts, 10),
+    x1: p0.x,
+    y1: p0.y,
+    x2: p3.x,
+    y2: p3.y,
+    lx: (exitX + entryX) / 2,
+    ly: chosen.laneY,
+    routedAroundObstacle: true,
+    lane: chosen.laneY,
+  };
 }
 
 /**
