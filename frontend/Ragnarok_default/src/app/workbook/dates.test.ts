@@ -1,6 +1,13 @@
 import { describe, test, expect } from '@jest/globals';
-import * as XLSX from 'xlsx';
-import { canonicalizeTemporalRows, excelSerialToIso, parseProjectWorkbook, parseWorkbook, parseDelimitedTextToGridRows } from './workbook';
+import ExcelJS from 'exceljs';
+import {
+  canonicalizeTemporalRows,
+  excelSerialToIso,
+  parseProjectWorkbook,
+  parseWorkbook,
+  parseDelimitedTextToGridRows,
+  writeWorkbookToArrayBuffer,
+} from './workbook';
 import { importCsvFolderZip } from 'model/editor/logic/csvFolder';
 import { inferDateOrder, normalizeDateToIso } from 'app/utils/helpers';
 import type { GridRow } from 'app/types';
@@ -8,17 +15,15 @@ import type { GridRow } from 'app/types';
 const serialOf = (y: number, m: number, d: number, h = 0, mi = 0, s = 0) =>
   (Date.UTC(y, m - 1, d, h, mi, s) - Date.UTC(1899, 11, 30)) / 86400000;
 
-function dateSheetBuffer(stamps: Array<[number, number, number, number]>): ArrayBuffer {
-  const rows: unknown[][] = [['snapshot', 'v']];
-  stamps.forEach(([y, m, d, h], i) => rows.push([serialOf(y, m, d, h), i]));
-  const ws = XLSX.utils.aoa_to_sheet(rows);
-  for (let r = 2; r <= rows.length; r += 1) {
-    ws[`A${r}`].t = 'n';
-    ws[`A${r}`].z = 'yyyy-mm-dd hh:mm:ss';
-  }
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'loads-p_set');
-  return XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+async function dateSheetBuffer(stamps: Array<[number, number, number, number]>): Promise<ArrayBuffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('loads-p_set');
+  ws.addRow(['snapshot', 'v']);
+  stamps.forEach(([y, m, d, h], i) => {
+    const row = ws.addRow([new Date(Date.UTC(y, m - 1, d, h, 0, 0)), i]);
+    row.getCell(1).numFmt = 'yyyy-mm-dd hh:mm:ss';
+  });
+  return writeWorkbookToArrayBuffer(wb);
 }
 
 // DST transition days in Seoul (none), Berlin (2024-03-31, 2024-10-27), New York (2024-03-10, 2024-11-03),
@@ -37,15 +42,15 @@ describe('Excel dates are wall-clock, zone independent', () => {
     expect(excelSerialToIso(0 + 1462 + serialOf(2024, 1, 1) - 1462, false)).toBe('2024-01-01T00:00:00');
   });
 
-  test('project workbook date cells survive any process time zone (no DST duplicate, no -52 s)', () => {
-    const { model } = parseProjectWorkbook(dateSheetBuffer(STAMPS));
+  test('project workbook date cells survive any process time zone (no DST duplicate, no -52 s)', async () => {
+    const { model } = await parseProjectWorkbook(await dateSheetBuffer(STAMPS));
     const rows = canonicalizeTemporalRows(model['loads-p_set'] as GridRow[], 'auto');
     expect(rows.map((r) => r.snapshot)).toEqual(EXPECTED);
     expect(new Set(rows.map((r) => r.snapshot)).size).toBe(STAMPS.length);
   });
 
   test('parseWorkbook (File) yields the same stamps', async () => {
-    const file = new File([dateSheetBuffer(STAMPS)], 'x.xlsx');
+    const file = new File([await dateSheetBuffer(STAMPS)], 'x.xlsx');
     const model = await parseWorkbook(file);
     const rows = canonicalizeTemporalRows(model['loads-p_set'] as GridRow[], 'auto');
     expect(rows.map((r) => r.snapshot)).toEqual(EXPECTED);

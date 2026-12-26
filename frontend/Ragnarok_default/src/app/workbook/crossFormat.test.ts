@@ -20,8 +20,8 @@ function fixtureBuffer(): ArrayBuffer {
 }
 
 describe('backend-built project workbook → frontend parser', () => {
-  it('round-trips model inputs, solved outputs, and metadata', () => {
-    const { model, outputs, metadata } = parseProjectWorkbook(fixtureBuffer());
+  it('round-trips model inputs, solved outputs, and metadata', async () => {
+    const { model, outputs, metadata } = await parseProjectWorkbook(fixtureBuffer());
 
     // Inputs — output-static columns split out, input columns kept.
     expect(model.generators.map((r) => r.name).sort()).toEqual(['gas', 'wind']);

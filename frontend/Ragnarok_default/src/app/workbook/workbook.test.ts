@@ -1,5 +1,5 @@
 import { describe, test, expect } from '@jest/globals';
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import {
   buildProjectWorkbook,
   parseProjectWorkbook,
@@ -10,6 +10,8 @@ import {
   hasSnapshotColumn,
   createEmptyWorkbook,
   workbookToArrayBuffer,
+  writeWorkbookToArrayBuffer,
+  worksheetToRows,
   parseSheets,
   RUN_HISTORY_SHEET,
   type ProjectOutputs,
@@ -20,8 +22,14 @@ import type { AppSettings } from 'app/project_settings/logic/types';
 import type { CustomConstraint, GridRow, WorkbookModel } from '../types';
 
 /** Serialise a workbook to an ArrayBuffer, as the import path expects. */
-function toArrayBuffer(wb: XLSX.WorkBook): ArrayBuffer {
-  return XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+function toArrayBuffer(wb: ExcelJS.Workbook): Promise<ArrayBuffer> {
+  return writeWorkbookToArrayBuffer(wb);
+}
+
+function headerOf(ws: ExcelJS.Worksheet): string[] {
+  const out: string[] = [];
+  ws.getRow(1).eachCell({ includeEmpty: false }, (c) => out.push(String(c.value ?? '')));
+  return out;
 }
 
 /** Build a small hand-made input model: two buses, two generators, snapshots. */
@@ -43,10 +51,10 @@ function makeBaseModel(): WorkbookModel {
 }
 
 describe('workbook project round-trip', () => {
-  test('input static sheets round-trip: rows, columns and values survive', () => {
+  test('input static sheets round-trip: rows, columns and values survive', async () => {
     const model = makeBaseModel();
     const wb = buildProjectWorkbook(model);
-    const { model: parsed } = parseProjectWorkbook(toArrayBuffer(wb));
+    const { model: parsed } = await parseProjectWorkbook(await toArrayBuffer(wb));
 
     expect(parsed.buses).toHaveLength(2);
     expect(parsed.generators).toHaveLength(2);
@@ -64,13 +72,13 @@ describe('workbook project round-trip', () => {
     expect(north?.y).toBe(53.5);
   });
 
-  test('the Build `plant` column and the plant / P2X registry sheets survive a project save and load', () => {
+  test('the Build `plant` column and the plant / P2X registry sheets survive a project save and load', async () => {
     const model = makeBaseModel() as Record<string, unknown>;
     (model.generators as GridRow[])[0] = { ...(model.generators as GridRow[])[0], plant: 'ccgt_1' };
     model.processes = [{ name: 'ccgt_1_syn', bus0: 'bus_north', bus1: 'bus_south', rate0: -1, rate1: 0.7, plant: 'ccgt_1' }];
     model.RAGNAROK_PLANTS = [{ name: 'ccgt_1', json: '{"plantId":"ccgt_1","type":"ccgt"}', plant: 'ccgt_1' }];
     model.RAGNAROK_P2X = [{ name: 'p2x', json: '{"chainId":"p2x"}', plant: 'p2x' }];
-    const { model: parsed } = parseProjectWorkbook(toArrayBuffer(buildProjectWorkbook(model as unknown as WorkbookModel)));
+    const { model: parsed } = await parseProjectWorkbook(await toArrayBuffer(buildProjectWorkbook(model as unknown as WorkbookModel)));
     const out = parsed as unknown as Record<string, GridRow[]>;
     expect(out.generators.find((r) => r.name === 'gen_coal')?.plant).toBe('ccgt_1');
     expect(out.generators.find((r) => r.name === 'gen_wind')?.plant ?? null).toBeNull();
@@ -80,7 +88,7 @@ describe('workbook project round-trip', () => {
     expect(out.RAGNAROK_P2X[0].name).toBe('p2x');
   });
 
-  test('output static + series round-trip without merging destructively into inputs', () => {
+  test('output static + series round-trip without merging destructively into inputs', async () => {
     const model = makeBaseModel();
     const outputs: ProjectOutputs = {
       static: {
@@ -101,7 +109,7 @@ describe('workbook project round-trip', () => {
     };
 
     const wb = buildProjectWorkbook(model, outputs);
-    const { model: parsed, outputs: parsedOut } = parseProjectWorkbook(toArrayBuffer(wb));
+    const { model: parsed, outputs: parsedOut } = await parseProjectWorkbook(await toArrayBuffer(wb));
 
     // Output static attrs are split back into outputs.static, not left on inputs.
     expect(parsedOut.static.generators?.gen_coal?.p_nom_opt).toBe(480);
@@ -124,7 +132,7 @@ describe('workbook project round-trip', () => {
     expect('timestamp' in (series?.[0] ?? {})).toBe(false);
   });
 
-  test('settings round-trip preserves field types', () => {
+  test('settings round-trip preserves field types', async () => {
     const settings: AppSettings = {
       backend: 'mago', // an old project's engine is kept as it was saved
       dateFormat: 'dmy',
@@ -143,7 +151,7 @@ describe('workbook project round-trip', () => {
     const metadata: ProjectMetadata = { settings };
 
     const wb = buildProjectWorkbook(makeBaseModel(), undefined, metadata);
-    const { metadata: parsedMeta } = parseProjectWorkbook(toArrayBuffer(wb));
+    const { metadata: parsedMeta } = await parseProjectWorkbook(await toArrayBuffer(wb));
 
     const parsed = parsedMeta.settings;
     expect(parsed).toBeDefined();
@@ -165,7 +173,7 @@ describe('workbook project round-trip', () => {
     expect(parsed?.enableLoadShedding).toBe(true);
   });
 
-  test('constraints round-trip', () => {
+  test('constraints round-trip', async () => {
     const constraints: CustomConstraint[] = [
       { id: 'c1', enabled: true, label: 'CO2 cap', metric: 'co2_cap', carrier: '', value: 1000, unit: 'tCO2' },
       { id: 'c2', enabled: false, label: 'Wind floor', metric: 'carrier_min_gen', carrier: 'wind', value: 50, unit: 'MWh' },
@@ -173,7 +181,7 @@ describe('workbook project round-trip', () => {
     const metadata: ProjectMetadata = { constraints };
 
     const wb = buildProjectWorkbook(makeBaseModel(), undefined, metadata);
-    const { metadata: parsedMeta } = parseProjectWorkbook(toArrayBuffer(wb));
+    const { metadata: parsedMeta } = await parseProjectWorkbook(await toArrayBuffer(wb));
 
     expect(parsedMeta.constraints).toHaveLength(2);
     const c1 = parsedMeta.constraints?.find((c) => c.id === 'c1');
@@ -188,7 +196,7 @@ describe('workbook project round-trip', () => {
     expect(c2?.carrier).toBe('wind');
   });
 
-  test('large-payload chunking reassembles correctly across multiple cells', () => {
+  test('large-payload chunking reassembles correctly across multiple cells', async () => {
     // A >40k-char JSON string must be split across rows (MAX_CELL_CHARS ~30000).
     const bigTable = Array.from({ length: 4000 }, (_, i) => ({
       asset: `unit_${i}`,
@@ -212,12 +220,12 @@ describe('workbook project round-trip', () => {
     const wb = buildProjectWorkbook(makeBaseModel(), undefined, metadata);
 
     // Confirm chunking actually produced multiple rows for the data field.
-    const sheet = wb.Sheets['RAGNAROK_PluginAnalytics'];
-    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: null });
+    const sheet = wb.getWorksheet('RAGNAROK_PluginAnalytics')!;
+    const rows = worksheetToRows(sheet);
     const dataParts = rows.filter((r) => r.field === 'data');
     expect(dataParts.length).toBeGreaterThan(1);
 
-    const { metadata: parsedMeta } = parseProjectWorkbook(toArrayBuffer(wb));
+    const { metadata: parsedMeta } = await parseProjectWorkbook(await toArrayBuffer(wb));
     const entry = parsedMeta.pluginAnalytics?.['mod.big'];
     expect(entry).toBeDefined();
     expect(entry?.name).toBe('Big Module');
@@ -228,11 +236,11 @@ describe('workbook project round-trip', () => {
     expect(data.table[3999]).toEqual({ asset: 'unit_3999', value: 3999 * 1.5, note: 'lorem-ipsum-padding' });
   });
 
-  test('run history is NOT exported', () => {
+  test('run history is NOT exported', async () => {
     const wb = buildProjectWorkbook(makeBaseModel(), undefined, {});
-    expect(wb.SheetNames).not.toContain(RUN_HISTORY_SHEET);
+    expect(wb.worksheets.map((w) => w.name)).not.toContain(RUN_HISTORY_SHEET);
 
-    const { metadata } = parseProjectWorkbook(toArrayBuffer(wb));
+    const { metadata } = await parseProjectWorkbook(await toArrayBuffer(wb));
     // runHistory is not part of ProjectMetadata (never serialized); guard that
     // parsing also never synthesizes the key at runtime.
     expect((metadata as Record<string, unknown>).runHistory).toBeUndefined();
@@ -336,15 +344,15 @@ describe('export temporal sheet formatting', () => {
     ];
 
     const wb = buildProjectWorkbook(model);
-    const snapHeader = XLSX.utils.sheet_to_json<string[]>(wb.Sheets.snapshots!, { header: 1 })[0];
+    const snapHeader = headerOf(wb.getWorksheet('snapshots')!);
     expect(snapHeader[0]).toBe('snapshot');
 
-    const loadHeader = XLSX.utils.sheet_to_json<string[]>(wb.Sheets['loads-p_set']!, { header: 1 })[0];
+    const loadHeader = headerOf(wb.getWorksheet('loads-p_set')!);
     expect(loadHeader[0]).toBe('snapshot');
 
-    const loadRows = XLSX.utils.sheet_to_json<Record<string, string>>(wb.Sheets['loads-p_set']!);
+    const loadRows = worksheetToRows(wb.getWorksheet('loads-p_set')!);
     expect(loadRows[0].snapshot).toBe('2024-01-01T00:00:00');
-    expect(loadRows[0].snapshot).not.toContain(' ');
+    expect(String(loadRows[0].snapshot)).not.toContain(' ');
   });
 
   test('output series sheets use ISO snapshot in the first column on export', () => {
@@ -357,9 +365,9 @@ describe('export temporal sheet formatting', () => {
       },
     };
     const wb = buildProjectWorkbook(makeBaseModel(), outputs);
-    const header = XLSX.utils.sheet_to_json<string[]>(wb.Sheets['generators-p']!, { header: 1 })[0];
+    const header = headerOf(wb.getWorksheet('generators-p')!);
     expect(header[0]).toBe('snapshot');
-    const rows = XLSX.utils.sheet_to_json<Record<string, string>>(wb.Sheets['generators-p']!);
+    const rows = worksheetToRows(wb.getWorksheet('generators-p')!);
     expect(rows[0].snapshot).toBe('2024-01-01T00:00:00');
   });
 
@@ -374,7 +382,7 @@ describe('export temporal sheet formatting', () => {
       },
     };
     const wb = buildProjectWorkbook(makeBaseModel(), outputs);
-    const header = XLSX.utils.sheet_to_json<string[]>(wb.Sheets['generators-p']!, { header: 1 })[0];
+    const header = headerOf(wb.getWorksheet('generators-p')!);
     expect(header[0]).toBe('snapshot');
     expect(header.slice(1)).toEqual(['2', '10', '101']);
   });
@@ -469,10 +477,12 @@ describe('canonicalizeTemporalSheets (in-memory normalization)', () => {
 });
 
 describe('input-only workbook round-trip', () => {
-  test('workbookToArrayBuffer + parseSheets preserves static sheets', () => {
+  test('workbookToArrayBuffer + parseSheets preserves static sheets', async () => {
     const model = makeBaseModel();
-    const buf = workbookToArrayBuffer(model);
-    const parsed = parseSheets(XLSX.read(buf, { type: 'array' }));
+    const buf = await workbookToArrayBuffer(model);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf);
+    const parsed = parseSheets(wb);
     expect(parsed.buses).toHaveLength(2);
     expect(parsed.generators.find((r) => r.name === 'gen_wind')?.p_nom).toBe(300);
   });

@@ -1,7 +1,7 @@
 import { describe, it, expect } from '@jest/globals';
 import { formatCostBasisMigration } from './costBasisMigration';
-import { needsCostBasisMigration, stampSchema, createEmptyWorkbook, parseSheets } from 'app/workbook/workbook';
-import * as XLSX from 'xlsx';
+import { needsCostBasisMigration, stampSchema, createEmptyWorkbook, parseSheets, appendJsonSheet } from 'app/workbook/workbook';
+import ExcelJS from 'exceljs';
 
 const report = {
   fromVersion: 1, toVersion: 2, discountRate: 0.05, discountRateSource: 'the run / app setting',
@@ -62,9 +62,9 @@ describe('needsCostBasisMigration', () => {
     expect(needsCostBasisMigration(stampSchema(old))).toBe(false);
   });
   it('a parsed file does not inherit the empty workbook stamp', () => {
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{ name: 'g', capital_cost: 5 }]), 'generators');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([{ name: 's' }]), 'RAGNAROK_Scenarios');
+    const wb = new ExcelJS.Workbook();
+    appendJsonSheet(wb, 'generators', [{ name: 'g', capital_cost: 5 }]);
+    appendJsonSheet(wb, 'RAGNAROK_Scenarios', [{ name: 's' }]);
     expect(needsCostBasisMigration(parseSheets(wb))).toBe(true);
   });
 });

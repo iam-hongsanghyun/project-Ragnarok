@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { PYPSA_SCHEMA_META, SHEETS, TS_SHEETS } from 'app/constants';
 import {
   isInputTemporalSheet,
@@ -64,16 +64,20 @@ export const BUNDLE_SHEET = 'RAGNAROK_Bundle';
 export function normalizeCell(value: unknown): Primitive {
   if (value === undefined || value === null) return null;
   if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string') return value;
-  // SheetJS returns Date instances for cells of type 'd' when raw:true. Emit
-  // ISO-`T` directly so downstream canonicalisation is a no-op and the data
-  // table displays the canonical form.
+  // ExcelJS returns UTC Date instances for date-formatted cells (wall-clock,
+  // independent of the host time zone). Emit ISO-`T` directly from UTC parts
+  // rounded to the nearest second to absorb float ms noise.
   if (value instanceof Date) {
-    const d = value as Date;
-    const pad = (n: number) => (n < 10 ? `0${n}` : String(n));
-    return (
-      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
-      `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-    );
+    return isoFromUtcDate(value);
+  }
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    if ('result' in obj) return normalizeCell(obj.result);
+    if (Array.isArray(obj.richText)) {
+      return obj.richText.map((part) => String((part as { text?: unknown })?.text ?? '')).join('');
+    }
+    if (typeof obj.text === 'string') return obj.text;
+    if ('error' in obj) return null;
   }
   return String(value);
 }
@@ -240,6 +244,14 @@ function isoFromDate(d: Date): string {
   );
 }
 
+function isoFromUtcDate(d: Date): string {
+  const rounded = new Date(Math.round(d.getTime() / 1000) * 1000);
+  return (
+    `${rounded.getUTCFullYear()}-${pad2(rounded.getUTCMonth() + 1)}-${pad2(rounded.getUTCDate())}` +
+    `T${pad2(rounded.getUTCHours())}:${pad2(rounded.getUTCMinutes())}:${pad2(rounded.getUTCSeconds())}`
+  );
+}
+
 /**
  * Convert an Excel date serial (days since 1899-12-30, or 1904-01-01 for a
  * date1904 workbook; fractional = time-of-day) to a wall-clock ISO string
@@ -257,44 +269,76 @@ export function excelSerialToIso(serial: number, date1904 = false): string | nul
   );
 }
 
-/**
- * Replace every date-formatted numeric cell of a sheet (read with
- * `cellDates:false, cellNF:true`) by its wall-clock ISO string, in place.
- * Cells with a date number format are detected via SheetJS' `SSF.is_date`.
- */
-function isoizeDateCells(ws: XLSX.WorkSheet, date1904: boolean): void {
-  for (const addr of Object.keys(ws)) {
-    if (addr.charAt(0) === '!') continue;
-    const cell = ws[addr] as XLSX.CellObject | undefined;
-    if (!cell || cell.t !== 'n' || typeof cell.v !== 'number') continue;
-    const fmt = cell.z;
-    if (typeof fmt !== 'string' || fmt === 'General' || !XLSX.SSF.is_date(fmt)) continue;
-    const iso = excelSerialToIso(cell.v, date1904);
-    if (iso === null) continue;
-    cell.t = 's';
-    cell.v = iso;
-    delete cell.w;
-    delete cell.z;
-  }
+/** Read an xlsx buffer with ExcelJS (date cells arrive as wall-clock UTC Dates). */
+async function readWorkbookRaw(arrayBuffer: ArrayBuffer): Promise<ExcelJS.Workbook> {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(arrayBuffer);
+  return wb;
 }
 
-/** Read an xlsx buffer WITHOUT SheetJS' local-time Date conversion: dates stay
- *  numeric serials, flagged via `cellNF`, and are converted by `isoizeDateCells`. */
-function readWorkbookRaw(arrayBuffer: ArrayBuffer): XLSX.WorkBook {
-  const wb = XLSX.read(arrayBuffer, { type: 'array', cellDates: false, cellNF: true });
-  const date1904 = Boolean((wb.Workbook?.WBProps as { date1904?: boolean } | undefined)?.date1904);
-  wb.SheetNames.forEach((name) => {
-    const ws = wb.Sheets[name];
-    if (ws) isoizeDateCells(ws, date1904);
+/** Serialise an ExcelJS workbook into an exact-length ArrayBuffer. */
+export async function writeWorkbookToArrayBuffer(workbook: ExcelJS.Workbook): Promise<ArrayBuffer> {
+  const raw = await workbook.xlsx.writeBuffer();
+  const u8 = new Uint8Array(raw as ArrayBufferLike);
+  return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+}
+
+/** Read an ExcelJS worksheet into plain `{ [header]: Primitive }` rows (with `null` for blanks). */
+export function worksheetToRows(ws: ExcelJS.Worksheet): Record<string, Primitive>[] {
+  const headerRow = ws.getRow(1);
+  const headers: Array<[number, string]> = [];
+  headerRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+    const label = normalizeCell(cell.value);
+    if (label !== null && String(label).trim() !== '') {
+      headers.push([colNumber, String(label)]);
+    }
   });
-  return wb;
+  if (headers.length === 0) return [];
+
+  const rows: Record<string, Primitive>[] = [];
+  for (let r = 2; r <= ws.rowCount; r += 1) {
+    const row = ws.getRow(r);
+    let anyValue = false;
+    const obj: Record<string, Primitive> = {};
+    for (const [colNumber, key] of headers) {
+      const val = normalizeCell(row.getCell(colNumber).value);
+      if (val !== null && val !== '') anyValue = true;
+      obj[key] = val;
+    }
+    if (anyValue) rows.push(obj);
+  }
+  return rows;
+}
+
+/** Append a sheet from row objects to an ExcelJS workbook. */
+export function appendJsonSheet(
+  workbook: ExcelJS.Workbook,
+  sheetName: string,
+  rows: ReadonlyArray<Record<string, unknown>>,
+  explicitHeader?: readonly string[],
+): ExcelJS.Worksheet {
+  const ws = workbook.addWorksheet(sheetName);
+  let headers: string[];
+  if (explicitHeader && explicitHeader.length > 0) {
+    headers = [...explicitHeader];
+  } else {
+    const seen = new Set<string>();
+    rows.forEach((row) => Object.keys(row).forEach((k) => seen.add(k)));
+    headers = Array.from(seen);
+  }
+  if (headers.length === 0) return ws;
+  ws.addRow(headers);
+  rows.forEach((row) => {
+    ws.addRow(headers.map((h) => (row[h] === undefined ? null : row[h])));
+  });
+  return ws;
 }
 
 /** Back-compat alias: every temporal sheet (input, output, or `snapshots`) is
  *  canonicalised by the same `snapshot`-gated transform. */
 export const prepareTemporalRowsForExport = (rows: GridRow[], fmt: DateFormat): GridRow[] => canonicalizeTemporalRows(rows, fmt, '', true);
 
-/** Stable temporal column header for SheetJS export (`period?`, `snapshot`, then data cols). */
+/** Stable temporal column header for Excel export (`period?`, `snapshot`, then data cols). */
 export function temporalHeader(rows: GridRow[]): string[] {
   if (!rows.length) return [];
   const ordered = new Set<string>();
@@ -316,11 +360,9 @@ function temporalSheetRowsForExport(_sheet: string, rows: GridRow[], fmt: DateFo
   return prepareTemporalRowsForExport(rows, fmt);
 }
 
-function temporalSheetToWorksheet(rows: GridRow[]): XLSX.WorkSheet {
+function appendTemporalSheet(workbook: ExcelJS.Workbook, sheetName: string, rows: GridRow[]): void {
   const header = temporalHeader(rows);
-  return header.length > 0
-    ? XLSX.utils.json_to_sheet(rows, { header })
-    : XLSX.utils.json_to_sheet(rows);
+  appendJsonSheet(workbook, sheetName, rows, header.length > 0 ? header : undefined);
 }
 
 /**
@@ -432,18 +474,13 @@ export function createEmptyWorkbook(): WorkbookModel {
   } as WorkbookModel;
 }
 
-export function parseSheets(workbook: ReturnType<typeof XLSX.read>): WorkbookModel {
+export function parseSheets(workbook: ExcelJS.Workbook): WorkbookModel {
   const model = createEmptyWorkbook();
   // A parsed file carries ITS OWN stamp (or none): never inherit the empty workbook's.
   delete (model as any)[SCHEMA_SHEET];
-  workbook.SheetNames.forEach((sheetName) => {
-    const canonical = normalizeSheetName(sheetName);
-    const ws = workbook.Sheets[sheetName];
-    if (!ws) return;
-    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: null });
-    (model as any)[canonical] = rows.map((row) =>
-      Object.fromEntries(Object.entries(row).map(([key, value]) => [key, normalizeCell(value)])),
-    );
+  workbook.worksheets.forEach((ws) => {
+    const canonical = normalizeSheetName(ws.name);
+    (model as any)[canonical] = worksheetToRows(ws);
   });
   return model;
 }
@@ -452,17 +489,14 @@ export function parseWorkbook(file: File): Promise<WorkbookModel> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (event) => {
-      try {
-        const arrayBuffer = event.target?.result;
-        if (!(arrayBuffer instanceof ArrayBuffer)) {
-          reject(new Error('Could not read workbook.'));
-          return;
-        }
-        const wb = readWorkbookRaw(arrayBuffer);
-        resolve(parseSheets(wb));
-      } catch (error) {
-        reject(error instanceof Error ? error : new Error('Workbook import failed.'));
+      const arrayBuffer = event.target?.result;
+      if (!(arrayBuffer instanceof ArrayBuffer)) {
+        reject(new Error('Could not read workbook.'));
+        return;
       }
+      readWorkbookRaw(arrayBuffer)
+        .then((wb) => resolve(parseSheets(wb)))
+        .catch((error) => reject(error instanceof Error ? error : new Error('Workbook import failed.')));
     };
     reader.onerror = () => reject(new Error('Workbook import failed.'));
     reader.readAsArrayBuffer(file);
@@ -481,46 +515,43 @@ function nonEmptyRows(rows: GridRow[]): GridRow[] {
   });
 }
 
-export function buildWorkbook(model: WorkbookModel, dateFormat: DateFormat = 'auto') {
-  const workbook = XLSX.utils.book_new();
+export function buildWorkbook(model: WorkbookModel, dateFormat: DateFormat = 'auto'): ExcelJS.Workbook {
+  const workbook = new ExcelJS.Workbook();
   SHEETS.forEach((sheet) => {
     const raw = nonEmptyRows((model[sheet] ?? []).map((row) => stripOutputStaticAttributes(sheet, row)));
     if (raw.length === 0) return;   // skip empty sheets entirely; PyPSA will treat them as absent
     const rows = temporalSheetRowsForExport(sheet, raw, dateFormat);
-    const ws = XLSX.utils.json_to_sheet(rows);
-    XLSX.utils.book_append_sheet(workbook, ws, sheet);
+    appendJsonSheet(workbook, sheet, rows);
   });
 
   [...TS_SHEETS, ...Object.keys(model).filter((sheet) => isInputTemporalSheet(sheet) && !TS_SHEETS.includes(sheet))].forEach((sheet) => {
     const rows = (model as any)[sheet] as GridRow[] | undefined;
     if (!rows || rows.length === 0) return;
     const prepared = prepareTemporalRowsForExport(rows, dateFormat);
-    const ws = temporalSheetToWorksheet(prepared);
-    XLSX.utils.book_append_sheet(workbook, ws, sheet);
+    appendTemporalSheet(workbook, sheet, prepared);
   });
   appendPiecewiseSheets(workbook, model);
   [PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET, ROLLING_CONFIG_SHEET, SCENARIO_SHEET, CARBON_LIBRARY_SHEET, PLANT_REGISTRY_SHEET, P2X_REGISTRY_SHEET, COMPOSITES_SHEET, COMPOSITE_TEMPLATES_SHEET, SCHEMA_SHEET].forEach((sheet) => {
     const rows = (model as any)[sheet] as GridRow[] | undefined;
     if (!rows || rows.length === 0) return;
-    const ws = XLSX.utils.json_to_sheet(rows);
-    XLSX.utils.book_append_sheet(workbook, ws, sheet);
+    appendJsonSheet(workbook, sheet, rows);
   });
   return workbook;
 }
 
 /** `<list>-<attr>-pw` piecewise-curve sheets (long form, one row per breakpoint) — P10/P40. */
-function appendPiecewiseSheets(workbook: ReturnType<typeof XLSX.utils.book_new>, model: WorkbookModel): void {
+function appendPiecewiseSheets(workbook: ExcelJS.Workbook, model: WorkbookModel): void {
   Object.keys(model)
     .filter(isPiecewiseSheet)
     .forEach((sheet) => {
       const rows = (model as any)[sheet] as GridRow[] | undefined;
       if (!rows || rows.length === 0) return;
-      XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(rows), sheet);
+      appendJsonSheet(workbook, sheet, rows);
     });
 }
 
-export function workbookToArrayBuffer(model: WorkbookModel, dateFormat: DateFormat = 'auto'): ArrayBuffer {
-  return XLSX.write(buildWorkbook(model, dateFormat), { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+export async function workbookToArrayBuffer(model: WorkbookModel, dateFormat: DateFormat = 'auto'): Promise<ArrayBuffer> {
+  return writeWorkbookToArrayBuffer(buildWorkbook(model, dateFormat));
 }
 
 /**
@@ -639,8 +670,8 @@ export function buildProjectWorkbook(
   model: WorkbookModel,
   outputs: ProjectOutputs = EMPTY_OUTPUTS,
   metadata: ProjectMetadata = EMPTY_METADATA,
-): XLSX.WorkBook {
-  const workbook = XLSX.utils.book_new();
+): ExcelJS.Workbook {
+  const workbook = new ExcelJS.Workbook();
   const dateFormat = metadata.settings?.dateFormat ?? 'auto';
 
   // ── Static component sheets: input columns + output columns merged ────
@@ -662,8 +693,7 @@ export function buildProjectWorkbook(
     });
     const rows = temporalSheetRowsForExport(sheet, nonEmptyRows(merged), dateFormat);
     if (rows.length === 0) return;
-    const ws = XLSX.utils.json_to_sheet(rows);
-    XLSX.utils.book_append_sheet(workbook, ws, sheet);
+    appendJsonSheet(workbook, sheet, rows);
   });
 
   // ── Input time-series sheets ─────────────────────────────────────────
@@ -675,8 +705,7 @@ export function buildProjectWorkbook(
     const rows = (model as any)[sheet] as GridRow[] | undefined;
     if (!rows || rows.length === 0) return;
     const prepared = prepareTemporalRowsForExport(rows, dateFormat);
-    const ws = temporalSheetToWorksheet(prepared);
-    XLSX.utils.book_append_sheet(workbook, ws, sheet);
+    appendTemporalSheet(workbook, sheet, prepared);
   });
   appendPiecewiseSheets(workbook, model);
 
@@ -684,15 +713,13 @@ export function buildProjectWorkbook(
   Object.entries(outputs.series).forEach(([sheet, rows]) => {
     if (!rows || rows.length === 0) return;
     const prepared = prepareTemporalRowsForExport(rows, dateFormat);
-    const ws = temporalSheetToWorksheet(prepared);
-    XLSX.utils.book_append_sheet(workbook, ws, sheet);
+    appendTemporalSheet(workbook, sheet, prepared);
   });
 
   [PATHWAY_CONFIG_SHEET, PATHWAY_PERIODS_SHEET, ROLLING_CONFIG_SHEET, SCENARIO_SHEET, CARBON_LIBRARY_SHEET, PLANT_REGISTRY_SHEET, P2X_REGISTRY_SHEET, COMPOSITES_SHEET, COMPOSITE_TEMPLATES_SHEET, SCHEMA_SHEET].forEach((sheet) => {
     const rows = (model as any)[sheet] as GridRow[] | undefined;
     if (!rows || rows.length === 0) return;
-    const ws = XLSX.utils.json_to_sheet(rows);
-    XLSX.utils.book_append_sheet(workbook, ws, sheet);
+    appendJsonSheet(workbook, sheet, rows);
   });
 
   const resultMetaEntries: Array<[string, unknown]> = [];
@@ -706,7 +733,7 @@ export function buildProjectWorkbook(
     chunkText(JSON.stringify(value)).forEach((chunk, part) => resultMetaRows.push({ key, part, json: chunk }));
   });
   if (resultMetaRows.length > 0) {
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(resultMetaRows), RESULT_META_SHEET);
+    appendJsonSheet(workbook, RESULT_META_SHEET, resultMetaRows);
   }
 
   const pluginRows: GridRow[] = [];
@@ -722,7 +749,7 @@ export function buildProjectWorkbook(
     });
   });
   if (pluginRows.length > 0) {
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(pluginRows), PLUGIN_ANALYTICS_SHEET);
+    appendJsonSheet(workbook, PLUGIN_ANALYTICS_SHEET, pluginRows);
   }
 
   // ── Plugin configs ─────────────────────────────────────────────────────
@@ -736,21 +763,21 @@ export function buildProjectWorkbook(
     );
   });
   if (pluginConfigRows.length > 0) {
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(pluginConfigRows), PLUGIN_CONFIGS_SHEET);
+    appendJsonSheet(workbook, PLUGIN_CONFIGS_SHEET, pluginConfigRows);
   }
 
   if (metadata.settings) {
     const settingsRows: GridRow[] = Object.entries(metadata.settings).map(([key, value]) => ({ key, value }));
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(settingsRows), SETTINGS_SHEET);
+    appendJsonSheet(workbook, SETTINGS_SHEET, settingsRows);
   }
 
   if (metadata.constraints && metadata.constraints.length > 0) {
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(metadata.constraints), CONSTRAINTS_SHEET);
+    appendJsonSheet(workbook, CONSTRAINTS_SHEET, metadata.constraints as unknown as Record<string, unknown>[]);
   }
 
   if (metadata.runState) {
     const runStateRows: GridRow[] = Object.entries(metadata.runState).map(([key, value]) => ({ key, value }));
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(runStateRows), RUN_STATE_SHEET);
+    appendJsonSheet(workbook, RUN_STATE_SHEET, runStateRows);
   }
 
   // Run history is intentionally not exported: each entry's full RunResults is
@@ -760,7 +787,7 @@ export function buildProjectWorkbook(
 
   if (metadata.provenance) {
     const provenanceRows: GridRow[] = Object.entries(metadata.provenance).map(([key, value]) => ({ key, value }));
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(provenanceRows), PROVENANCE_SHEET);
+    appendJsonSheet(workbook, PROVENANCE_SHEET, provenanceRows);
   }
 
   return workbook;
@@ -771,20 +798,19 @@ export function buildProjectWorkbook(
  * columns inside component sheets are split out into `outputs.static`;
  * `<list>-<output_attr>` sheets are routed to `outputs.series`.
  */
-export function parseProjectWorkbook(
+export async function parseProjectWorkbook(
   arrayBuffer: ArrayBuffer,
-): { model: WorkbookModel; outputs: ProjectOutputs; metadata: ProjectMetadata } {
-  const wb = readWorkbookRaw(arrayBuffer);
+): Promise<{ model: WorkbookModel; outputs: ProjectOutputs; metadata: ProjectMetadata }> {
+  const wb = await readWorkbookRaw(arrayBuffer);
   const model = createEmptyWorkbook();
   delete (model as any)[SCHEMA_SHEET]; // the file's own stamp, or none: never the empty workbook's
   const outputs: ProjectOutputs = { static: {}, series: {} };
   const metadata: ProjectMetadata = {};
 
-  wb.SheetNames.forEach((sheetName) => {
+  wb.worksheets.forEach((ws) => {
+    const sheetName = ws.name;
     const canonical = normalizeSheetName(sheetName);
-    const ws = wb.Sheets[sheetName];
-    if (!ws) return;
-    const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: null });
+    const rawRows = worksheetToRows(ws);
 
     if (sheetName === RESULT_META_SHEET) {
       const byKey: Record<string, string[]> = {};

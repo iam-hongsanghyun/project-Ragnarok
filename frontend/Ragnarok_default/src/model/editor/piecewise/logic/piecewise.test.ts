@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from '@jest/globals';
 import schemaFixture from 'app/constants/__fixtures__/pypsa_schema.fixture.json';
 import { applyConfigBundle } from 'app/constants/pypsa_schema';
 import { exportModelAsCsvFolderBytes, importCsvFolderZip } from 'model/editor/logic/csvFolder';
-import { buildProjectWorkbook, buildWorkbook, createEmptyWorkbook, parseProjectWorkbook, parseSheets } from 'app/workbook/workbook';
+import { buildProjectWorkbook, buildWorkbook, createEmptyWorkbook, parseProjectWorkbook, parseSheets, writeWorkbookToArrayBuffer } from 'app/workbook/workbook';
 import {
   Breakpoint, baseAttribute, checkCurve, costAt, curveFromRows, curveShape, defaultCurve, longToNativeTable, nativeTableToLong,
   piecewiseSheetName, portAttributes, priceAt, replaceCurve, replaceCurves, rowsFromCurve,
@@ -223,17 +223,16 @@ describe('workbook I/O keeps the curves (P40)', () => {
 
   test('xlsx workbook (inputs only) round-trips the long sheet', () => {
     const wb = buildWorkbook(model());
-    expect(wb.SheetNames).toContain(SHEET);
+    expect(wb.worksheets.map((w) => w.name)).toContain(SHEET);
     const back = parseSheets(wb);
     expect(curveFromRows((back as Record<string, any>)[SHEET], 'g', 'p_pu', 'marginal_cost')).toEqual(NONCONVEX);
   });
 
-  test('project workbook (inputs + outputs) round-trips the long sheet', () => {
+  test('project workbook (inputs + outputs) round-trips the long sheet', async () => {
     const wb = buildProjectWorkbook(model());
-    expect(wb.SheetNames).toContain(SHEET);
-    const XLSX = require('xlsx');
-    const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
-    const { model: back } = parseProjectWorkbook(buf);
+    expect(wb.worksheets.map((w) => w.name)).toContain(SHEET);
+    const buf = await writeWorkbookToArrayBuffer(wb);
+    const { model: back } = await parseProjectWorkbook(buf);
     expect(curveFromRows((back as Record<string, any>)[SHEET], 'g', 'p_pu', 'marginal_cost')).toEqual(NONCONVEX);
   });
 });
