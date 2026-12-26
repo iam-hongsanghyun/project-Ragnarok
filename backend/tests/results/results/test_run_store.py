@@ -451,12 +451,12 @@ def test_export_parts_select_sheet_groups(_runs_dir: Path) -> None:
 
 def test_non_latin_scenario_label_survives_into_run_name() -> None:
     # DENYLIST sanitisation: non-Latin labels are kept, not stripped to nothing.
-    name = run_store._derive_name({"label": "\uc774\ub7f0\uc820\uc7a5 \uc2dc\ub098\ub9ac\uc624"}, {})
-    assert name.startswith("\uc774\ub7f0\uc820\uc7a5-\uc2dc\ub098\ub9ac\uc624_")
+    name = run_store._derive_name({"label": "\ud14c\uc2a4\ud2b8 \uc2dc\ub098\ub9ac\uc624"}, {})
+    assert name.startswith("\ud14c\uc2a4\ud2b8-\uc2dc\ub098\ub9ac\uc624_")
     assert run_store._is_safe_name(name) is True
     # Traversal/path characters are still rejected.
-    assert run_store._is_safe_name("../\uc774\ub7f0\uc820\uc7a5") is False
-    assert run_store._is_safe_name("\uc774\ub7f0/\uc820\uc7a5") is False
+    assert run_store._is_safe_name("../\ud14c\uc2a4\ud2b8") is False
+    assert run_store._is_safe_name("\ud14c\uc2a4/\ud2b8") is False
 
 
 # ── Rename ─────────────────────────────────────────────────────────────────────
