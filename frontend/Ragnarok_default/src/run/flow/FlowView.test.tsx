@@ -73,22 +73,36 @@ describe('Flow pure directory and box operations', () => {
 });
 
 describe('FlowView UI', () => {
-  it('renders left process-group directories, right aligned boxes, and opens inspector on delta click', async () => {
+  it('defaults to Selected-group focus mode, syncs left highlight, and switches to All-groups mode', async () => {
+    window.localStorage.clear();
     m = await mount(<FlowView />);
     await settle();
 
+    // Left shows all 3 process groups; right defaults to only the selected group ('grp-base').
     expect(document.querySelectorAll('[data-flow-group]').length).toBe(3);
-    expect(document.querySelectorAll('[data-flow-node]').length).toBe(3);
+    expect(document.querySelectorAll('[data-flow-band]').length).toBe(1);
+    expect(document.querySelector('[data-flow-group="grp-base"]')?.classList.contains('is-active')).toBe(true);
+
+    // Clicking a left group switches the right canvas and moves the highlight.
+    await click(document.querySelector('[data-flow-group="grp-policy"]'));
+    expect(document.querySelector('[data-flow-group="grp-policy"]')?.classList.contains('is-active')).toBe(true);
+    expect(document.querySelector('[data-flow-band="grp-policy"]')).not.toBeNull();
+    expect(document.querySelector('[data-flow-band="grp-base"]')).toBeNull();
+
+    // Add a branch inside the selected group -> opens inspector.
+    await click(document.querySelector('[data-flow-add-branch="grp-policy"]'));
+    expect(document.querySelectorAll('[data-flow-node]').length).toBe(2);
+    expect(document.querySelector('.flow-inspector')).not.toBeNull();
+
+    // Switch to All-groups mode -> all bands appear on the right.
+    await click(document.querySelector('[data-flow-view-mode="all"]'));
+    expect(document.querySelectorAll('[data-flow-band]').length).toBe(3);
+    expect(document.querySelectorAll('[data-flow-node]').length).toBe(4);
 
     // Add a Loop directory from the left pane.
     await click(document.querySelector('[data-flow-add-loop]'));
     expect(document.querySelectorAll('[data-flow-group]').length).toBe(4);
     expect(document.querySelector('.flow-group-card.is-loop')).not.toBeNull();
-
-    // Add a branch inside an existing group from the right pane.
-    await click(document.querySelector('[data-flow-add-branch="grp-policy"]'));
-    expect(document.querySelectorAll('[data-flow-node]').length).toBe(4);
-    expect(document.querySelector('.flow-inspector')).not.toBeNull();
 
     // Toolbar exposes Import Flow and Export Flow buttons directly.
     const buttons = Array.from(document.querySelectorAll('button')).map((b) => b.textContent?.trim());

@@ -11439,6 +11439,19 @@ section.data-import-filters__group {
   gap: 6px;
 }
 
+.flow-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.flow-mode-btn--active {
+  background: var(--brand-soft, rgba(37, 99, 235, 0.12));
+  color: var(--brand, #1d4ed8);
+  border-color: var(--brand, #2563eb);
+  font-weight: 600;
+}
+
 .flow-run-btn {
   background: var(--brand, #2563eb);
   color: #fff;
@@ -11567,11 +11580,27 @@ section.data-import-filters__group {
   border: 1px solid var(--border, #d0d7de);
   border-radius: 7px;
   background: var(--surface, #fff);
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.flow-group-card:hover {
+  border-color: var(--brand, #2563eb);
+}
+
+.flow-group-card.is-active {
+  border-color: var(--brand, #2563eb);
+  background: var(--brand-soft, rgba(37, 99, 235, 0.1));
+  box-shadow: inset 3px 0 0 var(--brand, #2563eb);
 }
 
 .flow-group-card.is-loop {
   border-color: var(--brand, #2563eb);
   background: rgba(37, 99, 235, 0.05);
+}
+
+.flow-group-card.is-loop.is-active {
+  background: rgba(37, 99, 235, 0.14);
 }
 
 .flow-group-card.is-nested {
@@ -11757,6 +11786,28 @@ section.data-import-filters__group {
   border-radius: 10px;
   background: var(--surface, #fff);
   padding: 10px 14px 12px;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.flow-band.is-active-band {
+  border-color: rgba(37, 99, 235, 0.45);
+  box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.12);
+}
+
+.flow-parent-jump {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border: 1px dashed var(--border-strong, #cbd5e1);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted, #475569);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.flow-parent-jump:hover {
+  border-color: var(--brand, #2563eb);
+  color: var(--brand, #1d4ed8);
 }
 
 .flow-band.is-loop-header {
