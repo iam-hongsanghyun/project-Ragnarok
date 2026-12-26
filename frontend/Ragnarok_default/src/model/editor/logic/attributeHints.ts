@@ -86,6 +86,13 @@ export function getAttributeHint(sheet: string, attribute: string): AttributeHin
         + 'each start/stop by snapshot. Only applies to committable units.',
     };
   }
+  if (sheet === 'carriers' && attribute === 'renewable') {
+    return {
+      note:
+        'Whether generation of this carrier counts as renewable (true or false; leave blank for Not classified). '
+        + 'Never guessed from co2_emissions or the carrier name.',
+    };
+  }
   if (sheet === 'carriers' && (attribute === 'max_growth' || attribute === 'max_relative_growth')) {
     return {
       group: 'Growth limit',

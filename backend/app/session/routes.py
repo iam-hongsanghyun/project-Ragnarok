@@ -55,7 +55,7 @@ def put_model(payload: SessionModelPayload) -> dict:
     try:
         return model_store.save_model(
             payload.sessionId,
-            dates.read_model(payload.model, model_store.get_app_state(payload.sessionId)),
+            dates.with_t(dates.read_model(payload.model, model_store.get_app_state(payload.sessionId))),
             filename=payload.filename,
             scenario_name=payload.scenarioName,
             legacy_origin=payload.origin == "legacy",
@@ -94,7 +94,7 @@ def merge_static(payload: SessionModelPayload) -> dict:
     try:
         return model_store.save_model(
             payload.sessionId,
-            dates.read_model(payload.model, model_store.get_app_state(payload.sessionId)),
+            dates.with_t(dates.read_model(payload.model, model_store.get_app_state(payload.sessionId))),
             filename=payload.filename,
             scenario_name=payload.scenarioName,
         )

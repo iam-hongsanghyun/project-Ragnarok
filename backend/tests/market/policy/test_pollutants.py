@@ -205,7 +205,6 @@ BAD = {
     "typing error": ("RAGNAROK_EmissionFactors", [{**FACTORS[0], "pollutant": "SO"}], "'SO' has no row"),
     "unknown carrier": ("RAGNAROK_EmissionFactors", [{**FACTORS[0], "carrier": "cole"}], "no carrier 'cole'"),
     "co2": ("RAGNAROK_Pollutants", [{"name": "CO2", "price": 5}], "CO2 has its own places"),
-    "negative price": ("RAGNAROK_Pollutants", [{"name": "SOx", "price": -1}], "0 or more"),
     "same year twice": ("RAGNAROK_Pollutants", [{"name": "SOx", "price": 1}, {"name": "SOx", "price": 2}], "already has a row"),
     "bad year": ("RAGNAROK_Pollutants", [{"name": "SOx", "year": "soon", "price": 1}], "is not a year"),
     "percent": ("RAGNAROK_Abatement", [{"equipment": "s", "carrier": "coal", "pollutant": "SOx", "removal": 90}], "0.9 is 90 %"),
@@ -226,6 +225,15 @@ def test_two_costs_for_one_equipment_contradict() -> None:
     rows = [{"equipment": "s", "carrier": "coal", "pollutant": p, "removal": 0.5, "variable_cost": c} for p, c in (("SOx", 1.0), ("dust", 2.0))]
     with pytest.raises(ValueError, match="another row of s on carrier 'coal' says 1"):
         pollutants.read_rules(two(RAGNAROK_Pollutants=[{"name": "SOx"}, {"name": "dust"}], RAGNAROK_Abatement=rows))
+
+
+def test_negative_pollutant_price_and_abatement_cost_are_accepted_with_sign_and_note() -> None:
+    model = two({"price": -50.0}, RAGNAROK_Abatement=[{"equipment": "s", "carrier": "coal", "pollutant": "SOx", "removal": 0.5, "variable_cost": -2.0}])
+    res = run(model)
+    sox = next(p for p in res["pollutants"]["pollutants"] if p["name"] == "SOx")
+    assert sox["cost"] < 0
+    assert any("negative price" in n.lower() for n in res["narrative"])
+    assert any("negative variable cost" in n.lower() for n in res["narrative"])
 
 
 def test_a_limit_is_refused_where_it_could_not_be_kept() -> None:

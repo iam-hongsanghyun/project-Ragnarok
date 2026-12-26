@@ -153,8 +153,10 @@ def diagnose_infeasibility(network: pypsa.Network) -> dict[str, Any]:
         deficit = load - available
         for i in np.argsort(-deficit):
             if deficit[i] > 1e-6:
+                from backend.app.utils.date_text import iso_text
+
                 shortfalls.append({
-                    "snapshot": str(snapshots[i]), "loadMW": round(float(load[i]), 2),
+                    "snapshot": iso_text(snapshots[i]), "loadMW": round(float(load[i]), 2),
                     "availableMW": round(float(available[i]), 2),
                     "deficitMW": round(float(deficit[i]), 2),
                 })

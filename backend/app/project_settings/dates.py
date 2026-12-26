@@ -17,7 +17,12 @@ from . import app_state, run_settings
 
 date_text = use("utils.date_text")
 order_of, to_iso = date_text.order_of, date_text.to_iso
-_SPACED = re.compile(r"^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})(:\d{2})?$", re.ASCII)
+_SPACED = re.compile(r"^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$", re.ASCII)
+
+
+def _to_t(value: Any) -> Any:
+    m = _SPACED.match(value.strip()) if isinstance(value, str) else None
+    return value if m is None else f"{m[1]}T{m[2]}{m[3] or ':00'}{m[4] or ''}{m[5] or ''}"
 
 
 def format_of(state: dict[str, str] | None) -> str:
@@ -49,13 +54,18 @@ def read_ops(ops: list[dict[str, Any]], sheet: str, state: dict[str, str] | None
         return op["values"].get("snapshot") if isinstance(op.get("values"), dict) else None
 
     labels = [label(op) for op in ops]
-    if not any(map(date_text.match, labels)):
+    has_non_iso = any(map(date_text.match, labels))
+    has_spaced = any(isinstance(v, str) and _SPACED.match(v.strip()) for v in labels)
+    if not has_non_iso and not has_spaced:
         return ops
-    order = order_of(labels, format_of(state), f"{sheet}.snapshot")
+    order = order_of(labels, format_of(state), f"{sheet}.snapshot") if has_non_iso else "ymd"
     out = []
     for op, said in zip(ops, labels, strict=True):
         if date_text.match(said):
             iso = to_iso(said, order)
+            op = {**op, "value": iso} if op.get("op") == "set" else {**op, "values": {**op["values"], "snapshot": iso}}
+        elif isinstance(said, str) and _SPACED.match(said.strip()):
+            iso = _to_t(said)
             op = {**op, "value": iso} if op.get("op") == "set" else {**op, "values": {**op["values"], "snapshot": iso}}
         out.append(op)
     return out
@@ -64,8 +74,10 @@ def read_ops(ops: list[dict[str, Any]], sheet: str, state: dict[str, str] | None
 def with_t(model: dict[str, Any]) -> dict[str, Any]:
     """``snapshot`` labels ``2030-01-01 00:00`` as ``2030-01-01T00:00:00``, so that two models are joined on the same text."""
     def written(r: Any) -> Any:
-        m = _SPACED.match(r["snapshot"]) if isinstance(r, dict) and isinstance(r.get("snapshot"), str) else None
-        return r if m is None else {**r, "snapshot": f"{m[1]}T{m[2]}{m[3] or ':00'}"}
+        if not isinstance(r, dict) or not isinstance(r.get("snapshot"), str):
+            return r
+        converted = _to_t(r["snapshot"])
+        return r if converted == r["snapshot"] else {**r, "snapshot": converted}
 
     return {k: [written(r) for r in rows] if isinstance(rows, list) else rows for k, rows in model.items()}
 

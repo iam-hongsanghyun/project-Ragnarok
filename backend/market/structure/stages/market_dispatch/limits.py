@@ -347,7 +347,7 @@ def state(kept: list[Limit], tables: Tables, dispatch: dict[str, pd.DataFrame], 
             continue  # only the look-ahead saw it
         inside = np.asarray((times >= x.start) & (times < x.until))
         amount = use_on(dispatch[x.variable].iloc[:k], x.factors, length, inside) if x.variable in dispatch else 0.0
-        rows[PREFIX + x.name] = {"asset": PREFIX + x.name, "used": round(x.used + x.weight * amount, 6), "until": f"{x.until:%Y-%m-%d %H:%M}"}
+        rows[PREFIX + x.name] = {"asset": PREFIX + x.name, "used": round(x.used + x.weight * amount, 6), "until": f"{x.until:%Y-%m-%dT%H:%M:%S}"}
     old = [dict(r) for r in tables.get("state_operation") or [] if str(r["asset"]).startswith(PREFIX) and str(r["asset"]) not in rows
            and (is_blank(r.get("until")) or pd.Timestamp(str(r["until"])) > times[0])]
     return [*old, *rows.values()]

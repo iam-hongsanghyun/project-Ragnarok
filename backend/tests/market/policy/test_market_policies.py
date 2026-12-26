@@ -704,5 +704,18 @@ def test_the_card_is_tested_with_an_answer_of_the_server() -> None:
     assert json.loads(CARD.read_text(encoding="utf-8")) == card_example(), "run `python -m backend.tests.market.policy.test_market_policies`"
 
 
+def test_emptied_policy_and_finance_number_fields_clear_to_unset_never_zero() -> None:
+    from backend.market.policy.support.market_policies import rules as rule_edits
+
+    sheets = card_example()["sheets"]
+    cleared_limit = rule_edits.limit(sheets, {"policy": "K0", "block": "investment_subsidy", "year": None, "cost": None})
+    assert cleared_limit["changes"][0]["after"]["cost"] is None
+    cleared_bid = rule_edits.apply(
+        {**sheets, "RAGNAROK_SimPolicyRules": [{"policy": "K0", "block": "investment_subsidy", "applies": "chosen", "highest_bid": 50000}]},
+        {"policy": "K0", "block": "investment_subsidy", "highest_bid": None},
+    )
+    assert cleared_bid["changes"][0]["after"]["highest_bid"] is None
+
+
 if __name__ == "__main__":
     CARD.write_text(json.dumps(card_example(), ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")

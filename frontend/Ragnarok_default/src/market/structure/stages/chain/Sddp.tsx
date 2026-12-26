@@ -10,7 +10,7 @@ import { readChartTheme } from 'app/charts/theme';
 import { useEChart } from 'app/charts/echarts/useEChart';
 
 const grouped = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
-const day = (t: string) => t.slice(0, 16).replace('T', ' ');
+const day = (t: string) => t.replace(' ', 'T').slice(0, 16);
 
 function Chart({ option, label }: { option: EChartsCoreOption; label: string }) {
   const host = useEChart<HTMLDivElement>(option);

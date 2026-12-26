@@ -18,6 +18,18 @@ FORMATS = {"dmy": "day-month-year", "mdy": "month-day-year", "ymd": "year-month-
 
 _DATE = re.compile(r"^(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})(?:[ T]+(\S.*))?$", re.ASCII)
 _TIME = re.compile(r"^(\d{1,2}):(\d{1,2})(?::(\d{1,2})(\.\d+)?)?\s*([AaPp][Mm])?\s*(Z|[+-]\d{2}:?\d{2})?$", re.ASCII)
+_SPACED_ISO = re.compile(r"^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?$", re.ASCII)
+
+
+def iso_text(value: Any) -> str:
+    """Format a timestamp, datetime or spaced ISO label as ISO 8601 with ``T``."""
+    if isinstance(value, (datetime, pd.Timestamp)):
+        return value.isoformat()
+    s = str(value)
+    m = _SPACED_ISO.match(s.strip())
+    if m is not None:
+        return f"{m[1]}T{m[2]}{m[3] or ':00'}{m[4] or ''}{m[5] or ''}"
+    return s
 
 
 class UnclearDateError(HTTPException):

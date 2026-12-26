@@ -4,6 +4,7 @@
  */
 import React from 'react';
 import { InfoPopup } from 'app/components/InfoPopup';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import {
   comparePolicies, getFormulas, type CarbonYear, type EquityRisk, type FinanceNumbers, type Formula, type FormulaRegistry, type FromRisk, type PolicyComparison, type PolicyResult, type PolicyStep,
@@ -29,16 +30,23 @@ const inUnit = (v: number, unit: string) => (unit === '0-1' ? pct(v) : unit === 
 
 export function ProjectFinanceCard() {
   const [cfg, setCfg] = usePersistedState<{ year: string; actor: string; against?: string }>('ui:market:project-finance', { year: '', actor: '' });
+  const yearVal = cfg.year.trim() === '' ? null : (Number.isFinite(Number(cfg.year)) ? Number(cfg.year) : null);
   return (
     <section className="constraints-workspace-section">
       <header className="constraints-workspace-section-header">
         <h3>Project finance and policies</h3>
         <p>The price each candidate project needs, its cost of capital, and what each policy changes. A policy that sets another required return of equity says so in its path.</p>
       </header>
-      <ComparePolicies year={Number(cfg.year)} actor={cfg.actor.trim()} against={(cfg.against ?? '').trim()} label="Compare policies">
+      <ComparePolicies year={yearVal} actor={cfg.actor.trim()} against={(cfg.against ?? '').trim()} label="Compare policies">
         <label className="sg-setting-label">
           Year of the decision
-          <input type="number" className="sg-number-input" value={cfg.year} onChange={(e) => setCfg({ ...cfg, year: e.target.value })} />
+          <NumberDraftInput
+            className="sg-number-input"
+            integer
+            min={1}
+            value={yearVal}
+            onCommit={(v) => setCfg({ ...cfg, year: v === null ? '' : String(v) })}
+          />
         </label>
         <label className="sg-setting-label">
           Actor
@@ -54,7 +62,7 @@ export function ProjectFinanceCard() {
 }
 
 interface ComparePoliciesProps {
-  year: number;
+  year: number | null;
   actor: string;
   /** The policy compared with; blank = no policy. */
   against: string;
@@ -81,6 +89,7 @@ export function ComparePolicies({ year, actor, against, policies, label, saved, 
   React.useEffect(() => { setResult(null); setError(null); }, [of]);
 
   const work = async () => {
+    if (year === null) return;
     const from = of;
     setBusy(true);
     setError(null);
@@ -105,7 +114,7 @@ export function ComparePolicies({ year, actor, against, policies, label, saved, 
     <>
       <div className="sg-setting-row">
         {children}
-        <button className="tb-btn tb-btn--active" disabled={busy || !Number.isInteger(year) || year <= 0} onClick={() => void work()}>{busy ? 'Working...' : label}</button>
+        <button className="tb-btn tb-btn--active" disabled={busy || year === null || !Number.isInteger(year) || year <= 0} onClick={() => void work()}>{busy ? 'Working...' : label}</button>
       </div>
       {error && <p className="sg-setting-hint" role="alert" style={{ color: 'var(--danger, #dc2626)' }}>{error}</p>}
       {result?.projects.map((p) => <ProjectResultView key={p.project} result={p} terms={result.money.terms} against={result.against} registry={registry} />)}

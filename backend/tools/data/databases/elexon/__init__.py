@@ -51,9 +51,9 @@ def _win(filters: dict[str, Any]) -> tuple[str, str]:
 
 
 def _snap(iso: str) -> str:
-    """ISO UTC stamp → ``YYYY-MM-DD HH:00`` (the settlement half-hour's hour)."""
+    """ISO UTC stamp → ``YYYY-MM-DDTHH:00:00`` (the settlement half-hour's hour)."""
     s = str(iso)
-    return f"{s[0:10]} {s[11:13]}:00" if len(s) >= 13 else s
+    return f"{s[0:10]}T{s[11:13]}:00:00" if len(s) >= 13 else s
 
 
 def _hourly_mean(pairs: list[tuple[str, float]]) -> list[tuple[str, float]]:

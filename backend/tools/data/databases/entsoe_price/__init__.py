@@ -164,7 +164,7 @@ def _aggregate_hourly(points: list[tuple[datetime, float]]) -> list[tuple[str, f
     """Average sub-hourly prices onto the hourly grid (``YYYY-MM-DD HH:00``)."""
     buckets: dict[str, list[float]] = {}
     for t, price in points:
-        key = t.strftime("%Y-%m-%d %H:00")
+        key = t.strftime("%Y-%m-%dT%H:00:00")
         buckets.setdefault(key, [0.0, 0.0])
         buckets[key][0] += price
         buckets[key][1] += 1

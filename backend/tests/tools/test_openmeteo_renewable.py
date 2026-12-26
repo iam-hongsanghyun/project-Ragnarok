@@ -97,7 +97,7 @@ def test_to_sheets_builds_runnable_renewable_fragment() -> None:
 
     # p_max_pu series match the conversion (solar PR=0.9; wind curve).
     rows = frag.sheets["generators-p_max_pu"]
-    assert [r["snapshot"] for r in rows] == ["2023-01-01 00:00", "2023-01-01 01:00", "2023-01-01 02:00"]
+    assert [r["snapshot"] for r in rows] == ["2023-01-01T00:00:00", "2023-01-01T01:00:00", "2023-01-01T02:00:00"]
     assert [r["solar_USA"] for r in rows] == [0.0, 0.45, 0.9]
     assert [r["wind_USA"] for r in rows] == [0.0, 1.0, 0.0]  # 0<cut-in, 12=rated, 30>cut-out
     assert frag.snapshots == [r["snapshot"] for r in rows]
@@ -132,7 +132,7 @@ def test_to_sheets_applies_utc_offset_to_snapshots() -> None:
     result.filters["utc_offset"] = 9
     frag = build().to_sheets(result, ConvertOptions())
     assert [r["snapshot"] for r in frag.sheets["generators-p_max_pu"]] == [
-        "2023-01-01 09:00", "2023-01-01 10:00", "2023-01-01 11:00"
+        "2023-01-01T09:00:00", "2023-01-01T10:00:00", "2023-01-01T11:00:00"
     ]
 
 
@@ -202,7 +202,7 @@ def test_build_profile_rows_attaches_cf_per_generator() -> None:
     }
     rows, snapshots, attached = build_profile_rows(targets, point_by_key, performance_ratio=0.9)
     assert set(attached) == {"solar1", "wind1"}
-    assert snapshots == ["2022-01-01 00:00", "2022-01-01 01:00"]
+    assert snapshots == ["2022-01-01T00:00:00", "2022-01-01T01:00:00"]
     assert rows[0]["solar1"] == 0.9   # GHI 1000 × PR 0.9
     assert rows[0]["wind1"] == 1.0    # 12 m/s = rated
     assert rows[1]["solar1"] == 0.0 and rows[1]["wind1"] == 0.0
@@ -227,7 +227,7 @@ def test_pvgis_adapter_parses_time_ghi_wind() -> None:
         {"time": "20180101:0110", "Gb(i)": 0.0, "Gd(i)": 0.0, "Gr(i)": 0.0, "WS10m": 0.0},
     ]}}
     r = asyncio.run(pvgis(_FakeHttp(payload), 45.0, 8.0, "2018-01-01", "2018-01-01", None))
-    assert r["time"] == ["2018-01-01 00:00", "2018-01-01 01:00"]
+    assert r["time"] == ["2018-01-01T00:00:00", "2018-01-01T01:00:00"]
     assert r["ghi"] == [150.0, 0.0]                       # Gb + Gd + Gr
     assert r["wind_ms"][0] == pytest.approx(10.0 * (10.0 ** (1 / 7)), rel=1e-3)  # 10m → 100m
 
@@ -247,7 +247,7 @@ def test_pvgis_clamps_out_of_range_year_and_restamps() -> None:
     ]}}
     r = asyncio.run(pvgis(_FakeHttp(payload), 45.0, 8.0, "2022-01-01", "2022-01-31", None))
     # Only the January hour survives the clip; its year is re-stamped to 2022.
-    assert r["time"] == ["2022-01-01 00:00"]
+    assert r["time"] == ["2022-01-01T00:00:00"]
     assert r["ghi"] == [200.0]
 
 
@@ -261,7 +261,7 @@ def test_nasa_power_adapter_parses_and_handles_missing() -> None:
         "WS50M": {"2022010100": 5.0, "2022010101": 5.0},
     }}}
     r = asyncio.run(nasa_power(_FakeHttp(payload), 45.0, 8.0, "2022-01-01", "2022-01-01", None))
-    assert r["time"] == ["2022-01-01 00:00", "2022-01-01 01:00"]
+    assert r["time"] == ["2022-01-01T00:00:00", "2022-01-01T01:00:00"]
     assert r["ghi"] == [800.0, 0.0]                       # -999 → 0
     assert r["wind_ms"][0] == pytest.approx(5.0 * (2.0 ** (1 / 7)), rel=1e-3)  # 50m → 100m
 

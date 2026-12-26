@@ -91,7 +91,7 @@ async def _fetch_temperature(http: Any, lat: float, lon: float, date_from: str, 
     })
     h = (body or {}).get("hourly") or {}
     res = {
-        "time": [str(t).replace("T", " ") for t in (h.get("time") or [])],
+        "time": [f"{s}:00" if len(s) == 16 else s for t in (h.get("time") or []) for s in [str(t).strip().replace(" ", "T")]],
         "temp": [None if v is None else float(v) for v in (h.get("temperature_2m") or [])],
     }
     if res["time"]:

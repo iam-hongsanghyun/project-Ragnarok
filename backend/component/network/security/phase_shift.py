@@ -13,6 +13,8 @@ from typing import Any
 import numpy as np
 import pypsa
 
+from backend.app.utils.date_text import iso_text
+
 
 def optimised_phase_shifters(network: pypsa.Network) -> list[str]:
     """Names of transformers whose phase shift is a decision variable."""
@@ -48,7 +50,7 @@ def build_phase_shifters(network: pypsa.Network, max_points: int = 500) -> dict[
             "maxDeg": round(float(s.max()), 6),
             "shareAtBound": round(at_bound, 4),
             "series": [
-                {"snapshot": str(ts), "phaseShiftDeg": round(float(v), 6)}
+                {"snapshot": iso_text(ts), "phaseShiftDeg": round(float(v), 6)}
                 for ts, v in list(s.items())[::step]
             ],
         })

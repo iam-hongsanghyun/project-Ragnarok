@@ -45,7 +45,14 @@ export function KpiStrip({ kpis }: { kpis: RunKpis }) {
       <KpiCard label="Min · Max"    value={kpis.minPrice !== null && kpis.maxPrice !== null ? `${kpis.minPrice.toFixed(0)} · ${kpis.maxPrice.toFixed(0)}` : '—'} unit={`${cur}/MWh`} />
       <KpiCard label="Peak load"    value={kpis.peakLoadMw !== null ? Math.round(kpis.peakLoadMw).toLocaleString() : '—'} unit="MW" />
       <KpiCard label="Load factor"  value={kpis.loadFactor !== null ? `${(kpis.loadFactor * 100).toFixed(1)}%` : '—'} unit="" />
-      <KpiCard label="Renewables"   value={`${kpis.renewableSharePct.toFixed(1)}%`} unit="" green={kpis.renewableSharePct >= 50} />
+      <KpiCard
+        label="Renewables"
+        value={kpis.renewableSharePct !== null ? `${kpis.renewableSharePct.toFixed(1)}%` : 'Not classified'}
+        unit={kpis.renewableSharePct !== null && (kpis.notClassifiedSharePct ?? 0) > 0
+          ? `${(kpis.notClassifiedSharePct ?? 0).toFixed(1)}% Not classified`
+          : ''}
+        green={kpis.renewableSharePct !== null && kpis.renewableSharePct >= 50 && !(kpis.notClassifiedSharePct ?? 0)}
+      />
       <KpiCard label="Emissions"    value={kpis.emissions ?? '—'} unit="" />
       <KpiCard label="Snapshots"    value={String(kpis.snapshotCount ?? '—')} unit={`× ${Number(weight.toFixed(2))}h`} />
     </div>

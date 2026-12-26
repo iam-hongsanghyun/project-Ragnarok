@@ -436,7 +436,12 @@ class _Rows:
         dim = _dim(dis)
         activity = base._activity(n, "storage_units", self.snapshots, names)
         p_max, p_min = (n.get_switchable_as_dense("StorageUnit", a).reindex(index=self.snapshots, columns=names) * activity for a in ("p_max_pu", "p_min_pu"))
-        eta_dis, eta_sto = (units.loc[names, a].fillna(1.0).clip(lower=1e-6).astype(float) for a in ("efficiency_dispatch", "efficiency_store"))
+        eta_dis, eta_sto = (units.loc[names, a].fillna(1.0).astype(float) for a in ("efficiency_dispatch", "efficiency_store"))
+        for attr, ser in (("efficiency_dispatch", eta_dis), ("efficiency_store", eta_sto)):
+            zero = ser[ser == 0]
+            if not zero.empty:
+                bad = ", ".join(f"'{s}' (0)" for s in zero.index)
+                raise ValueError(f"Cannot compute reserve energy requirement with {attr}=0 for StorageUnit: {bad}.")
         sized = units["p_nom_extendable"].astype(bool)
 
         def capacity(frame: pd.DataFrame, part: list[str]) -> Any:

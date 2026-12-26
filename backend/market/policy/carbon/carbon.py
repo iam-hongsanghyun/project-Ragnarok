@@ -100,8 +100,15 @@ class Terms:
 
     def cost(self, output: float, emissions: float, mw: float = 0.0) -> float:
         """What a year costs the plant, less what it earns with allowances that are left (currency)."""
-        short = emissions - self.free(output, emissions, mw)
-        return self.paid * short if short >= 0 else self.price * short if self.buyer is not None else 0.0
+        if not self.allotted:
+            return self.paid * self.share * emissions
+        free = self.free(output, emissions, mw)
+        short = emissions - free
+        if short >= 0:
+            return self.paid * short
+        removal = self.paid * min(emissions, 0.0)
+        surplus = free - max(emissions, 0.0)
+        return removal - (self.price * surplus if self.buyer is not None else 0.0)
 
     def edge(self, output: float, rate: float) -> float:
         """What one more MWh costs a plant with this output of a year (MWh) and emissions of ``rate`` (t/MWh); the yearly amount decides whether it buys or sells."""
@@ -225,7 +232,7 @@ class Carbon:
                 raise ExchangeError(f"{SHEET}, row {held[FLOOR].number}: {FLOOR} holds for {s} in {year}, and no row of {PRICE} does. State the market price too")
             return Terms()
         price, floor = float(said[PRICE]), None if FLOOR not in said else float(said[FLOOR])
-        gap = max((floor or 0.0) - price, 0.0)
+        gap = 0.0 if floor is None else max(floor - price, 0.0)
         on_top = FLOOR_TO in said
         allotted = BENCHMARK in said or AMOUNT in said
         share = float(said.get(SHARE, 0.0 if allotted else 1.0))

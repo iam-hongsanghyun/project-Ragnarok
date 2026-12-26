@@ -20,7 +20,7 @@ export function RunList({ runs, open, busy, onOpen, onStop, onContinue, onDelete
         {runs.map((r) => (
           <tr key={r.run} className={r.run === open ? 'is-open' : undefined}>
             <td><button type="button" className="msim-link" onClick={() => onOpen(r.run)}>{r.title || r.run}</button></td>
-            <td>{r.created.slice(0, 16).replace('T', ' ')}</td>
+            <td>{r.created.replace(' ', 'T').slice(0, 16)}</td>
             <td>{r.stages.join(', ')}</td>
             <td>{r.settings.policy || 'none'}</td>
             <td>{STATUS[r.status]}</td>

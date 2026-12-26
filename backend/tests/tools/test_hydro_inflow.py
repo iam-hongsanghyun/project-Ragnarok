@@ -69,7 +69,7 @@ def test_inflow_scaled_to_target_cf_and_daily_expansion() -> None:
     assert sum(vals) / len(vals) == pytest.approx(40.0, rel=1e-6)
     assert vals[0] == pytest.approx(20.0, rel=1e-6)   # 40 × 10/20
     assert vals[24] == pytest.approx(60.0, rel=1e-6)  # 40 × 30/20
-    assert rows[0]["snapshot"] == "2019-01-01 00:00"
+    assert rows[0]["snapshot"] == "2019-01-01T00:00:00"
 
 
 def test_dry_series_falls_back_flat_with_note() -> None:
@@ -85,7 +85,7 @@ def test_utc_offset_shifts_labels() -> None:
     targets = [("dam", 10.0, 37.5, 127.5)]
     discharge = {"37.5,127.5": {"time": ["2019-01-01"], "discharge": [5.0]}}
     rows, _, _, _ = build_inflow_rows(targets, discharge, utc_offset=9)
-    assert rows[0]["snapshot"] == "2019-01-01 09:00"  # KST shift
+    assert rows[0]["snapshot"] == "2019-01-01T09:00:00"  # KST shift
 
 
 def test_an_empty_pick_is_no_carrier_and_not_a_guess() -> None:

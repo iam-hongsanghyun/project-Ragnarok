@@ -605,7 +605,7 @@ def _snapshot_label(file_index: int, hour: int, year: int) -> str:
     Format ``YYYY-MM-DD HH:00`` (matches the EIA importer): fixed width, so a lexical sort equals
     chronological order, which is what the frontend's fragment merge relies on.
     """
-    return (datetime(year, 1, 1) + timedelta(days=file_index - 1, hours=hour - 1)).strftime("%Y-%m-%d %H:00")
+    return (datetime(year, 1, 1) + timedelta(days=file_index - 1, hours=hour - 1)).strftime("%Y-%m-%dT%H:00:00")
 
 
 def _build_load_profile(

@@ -89,11 +89,11 @@ def test_the_run_reads_no_label_month_first() -> None:
     assert read_time("2030/4/3").isoformat() == "2030-04-03T00:00:00"
 
 
-def test_other_labels_stay_as_they_are(client: TestClient) -> None:
+def test_other_labels_stay_as_they_are_and_spaced_iso_gets_t(client: TestClient) -> None:
     project(client, "dmy")
     labels = ["2030-04-03 00:00", "31/02/2030", "t1"]
     put(client, text_dates(labels))
-    assert stored() == labels
+    assert stored() == ["2030-04-03T00:00:00", "31/02/2030", "t1"]
 
 
 def test_an_imported_fragment_is_read_before_it_is_merged(client: TestClient) -> None:
@@ -111,3 +111,26 @@ def test_a_file_that_brings_its_own_format_is_read_with_it(client: TestClient) -
     project(client, "mdy")
     put(client, {**text_dates(["03/04/2030"]), app_state.SHEET: app_state.to_rows({SETTINGS_KEY: json.dumps({"dateFormat": "dmy"})})})
     assert stored() == ["2030-04-03"]
+
+
+def test_importers_correlation_and_forge_use_iso_with_t() -> None:
+    import pandas as pd
+    from backend.app.upstream.sources import _nasa_time, _pvgis_time
+    from backend.component.renewables.siting.screening.correlation import index_labels
+    from backend.tools.data.databases.eia_demand import _hour_beginning_label
+    from backend.tools.data.databases.elexon import _snap
+    from backend.tools.data.databases.openmeteo_renewable import _shift_label
+    from backend.tools.forge.resolver import _parse_ts
+
+    assert _pvgis_time("20200101:1210") == "2020-01-01T12:00:00"
+    assert _nasa_time("2020060110") == "2020-06-01T10:00:00"
+    assert _hour_beginning_label("2024-01-01T07") == "2024-01-01T06:00:00"
+    assert _snap("2024-01-01T05:30:00Z") == "2024-01-01T05:00:00"
+    assert _shift_label("2030-01-01 00:00", 2) == "2030-01-01T02:00:00"
+    assert _shift_label("2030-01-01T00:00:00", 0) == "2030-01-01T00:00:00"
+    assert index_labels(pd.DatetimeIndex(["2030-01-01T00:00:00", "2030-01-01T01:00:00"])) == [
+        "2030-01-01T00:00:00",
+        "2030-01-01T01:00:00",
+    ]
+    assert _parse_ts("2030-01-01T06:00:00") == _parse_ts("2030-01-01 06:00:00")
+    assert _parse_ts("2030-01-01T06:00") == _parse_ts("2030-01-01 06:00")

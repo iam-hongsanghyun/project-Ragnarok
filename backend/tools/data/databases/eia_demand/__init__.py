@@ -164,7 +164,7 @@ _HOUR_ENDING_SHIFT = timedelta(hours=1)
 def _hour_beginning_label(period: str) -> str:
     """EIA hour-ending UTC ``period`` (``YYYY-MM-DDTHH``) -> hour-beginning ``YYYY-MM-DD HH:00``."""
     t = datetime.strptime(str(period)[:13], "%Y-%m-%dT%H") - _HOUR_ENDING_SHIFT
-    return t.strftime("%Y-%m-%d %H:00")
+    return t.strftime("%Y-%m-%dT%H:00:00")
 
 
 def _period_window(date_from: str, date_to: str) -> tuple[str, str]:

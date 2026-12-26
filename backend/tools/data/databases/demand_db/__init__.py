@@ -160,7 +160,7 @@ class DemandDb:
         return PreviewSummary(
             counts=counts,
             samples={"hours": [
-                {"snapshot": t.strftime("%Y-%m-%d %H:00"), "value": round(float(v), 1)}
+                {"snapshot": t.strftime("%Y-%m-%dT%H:00:00"), "value": round(float(v), 1)}
                 for t, v in zip(frame["timestamp"].head(24), frame["load_mw"].head(24))
             ]},
             notes=[
@@ -180,7 +180,7 @@ class DemandDb:
         iso = entry.get("iso3") or result.region.country_iso
         frag = WorkbookFragment()
         load_name = _slug(f"{area if source == 'eia930' else iso}_demand")
-        snaps = [t.strftime("%Y-%m-%d %H:00") for t in frame["timestamp"]]
+        snaps = [t.strftime("%Y-%m-%dT%H:00:00") for t in frame["timestamp"]]
         values = [float(v) for v in frame["load_mw"]]
         if snaps:
             bus = _slug(area) if source == "eia930" else (result.region.country_iso or iso)

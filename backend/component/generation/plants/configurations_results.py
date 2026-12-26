@@ -60,8 +60,15 @@ def of_plant(run: Any, reg: dict[str, Any], output: np.ndarray, include_series: 
         return out
     s = _single(run, plan, output) if single else read(_Frames(run, plan.link), plan, slice(None))
     row = run.row("links", plan.link)
-    eta = float(row.get("efficiency") or 1.0)
-    own = float(row.get("marginal_cost") or 0.0) / eta
+    raw_eta = row.get("efficiency")
+    eta = 1.0 if raw_eta is None or raw_eta == "" else float(raw_eta)
+    mc = float(row.get("marginal_cost") or 0.0)
+    if eta == 0:
+        if mc != 0:
+            raise ValueError(f"Link '{plan.link}' has efficiency=0 with marginal_cost={mc:g}: cannot divide marginal_cost by 0.")
+        own = 0.0
+    else:
+        own = mc / eta
     keep = np.ones(run.n) if single else left_of_minimum(run.network(), plan.link)[-run.n:]
     w, step = run.w, run.row_hours
     burnt = run.col("links-p0", plan.link)

@@ -406,3 +406,22 @@ def test_an_optimised_st_settles_the_same_carbon_as_a_simulated_day() -> None:
     settled = settle({**tables, **solved, "demand": []}, step)
     want, got = (sums([r for r in m["ledger"] if r["reason"] in REASONS]) for m in (money, settled))
     assert got == pytest.approx(want) and got and settled["state_carbon"] == money["state_carbon"]
+
+
+def test_negative_emissions_and_negative_carbon_price_keep_their_sign() -> None:
+    # Negative emissions: allowances go below 0 with their sign (not clamped to 0).
+    tables = world(PRICE, TO, ("carbon_paid_share", 0.5, "0-1"), carbon_in_offer="paid")
+    tables["carriers"] = [{"name": "coal", "co2_emissions": -0.5}, {"name": "gas", "co2_emissions": 0.4}, {"name": "AC"}]
+    _, money = play(tables)
+    state = next(r for r in money["state_carbon"] if r["asset"] == "coal")
+    assert state["emissions_t"] == pytest.approx(-100.0)
+    assert state["bought_t"] == pytest.approx(-50.0)  # 0.5 * -100, below 0 with its sign
+    paid_row = next(r for r in money["ledger"] if r["subject"] == "coal" and r["reason"] == "carbon")
+    assert paid_row["payer"] == "State" and paid_row["receiver"] == "Gen"
+    assert paid_row["amount"] == pytest.approx(50.0 * 20.0) and paid_row["quantity"] == pytest.approx(-50.0)
+
+    # Negative carbon_price without a floor is accepted and not clamped to 0.
+    neg_tables = world(("carbon_price", -15.0, "currency/t"), TO)
+    terms = Carbon(neg_tables, "P").terms(Subject("coal", "", "Gen", "generator", "coal", "A"), 2030)
+    assert terms.price == pytest.approx(-15.0) and terms.top_up == pytest.approx(0.0) and terms.paid == pytest.approx(-15.0)
+    assert terms.cost(200.0, 180.0) == pytest.approx(-15.0 * 180.0)

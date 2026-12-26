@@ -1043,7 +1043,6 @@
     "formulas": [
      "carbon_cost"
     ],
-    "least": 0,
     "plants": [
      "generators"
     ]
@@ -1062,7 +1061,6 @@
     "formulas": [
      "carbon_floor"
     ],
-    "least": 0,
     "plants": [
      "generators"
     ]

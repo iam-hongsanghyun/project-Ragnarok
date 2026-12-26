@@ -17,7 +17,8 @@ import re
 from typing import Any, Callable
 
 from backend.app.hook_registry.table import use
-from ..assets.details import _NON_RENEWABLE_ZERO_EF, fmt, Model, number_value, Row, string_value
+from backend.app.utils.renewables import carrier_renewable_class
+from ..assets.details import fmt, Model, number_value, Row, string_value
 
 _is_electricity = use("results_engine.is_electricity")
 
@@ -44,12 +45,14 @@ def _converted_carriers(model: Model) -> set[str]:
     return out
 
 
-def is_renewable_carrier(carrier: str, co2_emissions: float, storage_carriers: set[str]) -> bool:
-    if co2_emissions > 0:
-        return False
+def is_renewable_carrier(carrier: str, carrier_row: Row | None, storage_carriers: set[str]) -> bool:
+    """True only when the carrier row explicitly sets ``renewable`` to true (never guessed from CO2 or name)."""
+    cls = carrier_renewable_class(carrier_row)
+    if cls is not None:
+        return cls
     if carrier in storage_carriers:
         return False
-    return carrier.strip().lower() not in _NON_RENEWABLE_ZERO_EF
+    return False
 
 
 def _summary_value(result: dict[str, Any], *labels: str) -> str | None:
@@ -72,17 +75,18 @@ def compute_kpis(
     """The nine headline metrics of the KPI strip for one run.
 
     ``renewableSharePct`` = 100 x renewable electricity / all electricity supplied to the electricity
-    buses (``carrierMix``). A carrier is renewable when its ``co2_emissions`` is 0 and it is not a storage
-    carrier, nuclear, or one of ``converted_carriers`` (carriers of Links / Processes, e.g. a gas + H2
-    co-fired turbine: its output is not split by hydrogen share and counts as non-renewable).
+    buses (``carrierMix``). Renewable classification comes strictly from each carrier's explicit
+    ``renewable`` attribute (``true`` / ``false``); carriers without it are reported under
+    ``Not classified`` (``notClassifiedSharePct``, ``notClassifiedCarriers``) and never guessed
+    from ``co2_emissions`` or carrier name.
 
     ``electricity_load`` = (peak MW, mean MW) of the load (:func:`electricity_load_mw`); without it both come from the
     summary and the dispatch.
 
-    ``carriers`` are the model's ``carriers`` rows (for ``co2_emissions``);
+    ``carriers`` are the model's ``carriers`` rows (for ``renewable``);
     ``system_load_per_snapshot`` is a lazy fallback used only when the summary
     has no ``Peak demand`` (or ``snapshotCount * snapshotWeight`` is 0).
-    Numeric fields are ``None`` where the TS shows an em dash.
+    Numeric fields are ``None`` where the TS shows an em dash (or ``Not classified``).
     """
     carrier_mix = result.get("carrierMix") or []
     run_meta = result.get("runMeta") or {}
@@ -152,15 +156,32 @@ def compute_kpis(
 
     by_name = {string_value(c.get("name")): c for c in carriers}
     storage = (storage_carriers or set()) | (converted_carriers or set())
-    renewable_mwh = sum(
-        number_value(m.get("value")) for m in carrier_mix
-        if is_renewable_carrier(
-            string_value(m.get("label")),
-            number_value((by_name.get(string_value(m.get("label"))) or {}).get("co2_emissions")),
-            storage,
-        )
-    )
-    renewable_share = renewable_mwh / total_dispatch * 100 if total_dispatch > 0 else 0.0
+    renewable_mwh = 0.0
+    not_classified_mwh = 0.0
+    not_classified_carriers: list[str] = []
+    classified_any = False
+    for m in carrier_mix:
+        label = string_value(m.get("label"))
+        val = number_value(m.get("value"))
+        cls = carrier_renewable_class(by_name.get(label))
+        if cls is True:
+            renewable_mwh += val
+            classified_any = True
+        elif cls is False:
+            classified_any = True
+        elif label in storage:
+            classified_any = True
+        else:
+            not_classified_mwh += val
+            if label and val != 0:
+                not_classified_carriers.append(label)
+    not_classified_share = not_classified_mwh / total_dispatch * 100 if total_dispatch > 0 else 0.0
+    if total_dispatch <= 0:
+        renewable_share: float | None = 0.0
+    elif not classified_any and not_classified_mwh > 0:
+        renewable_share = None
+    else:
+        renewable_share = renewable_mwh / total_dispatch * 100
 
     return {
         "totalCost": total_cost,
@@ -171,6 +192,8 @@ def compute_kpis(
         "peakLoadMw": peak_load,
         "loadFactor": load_factor,
         "renewableSharePct": renewable_share,
+        "notClassifiedSharePct": not_classified_share,
+        "notClassifiedCarriers": sorted(set(not_classified_carriers)),
         "emissions": emissions,
         "snapshotCount": run_meta.get("snapshotCount"),
         "snapshotWeightHours": run_meta.get("snapshotWeight"),

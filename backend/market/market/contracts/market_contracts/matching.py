@@ -120,7 +120,7 @@ def _standing(tables: Tables, year: int, policy: str) -> list[Plant]:
         else:
             plant = find(tables, "generators", "name", name, "state_assets")
             row = {"bus": plant.row.get("bus"), "carrier": plant.row.get("carrier"), "variable_cost": plant.row.get("marginal_cost")}
-            row["co2"] = thermal_basis_factor(factors.get(str(plant.row.get("carrier")), 0.0), _efficiency(tables, plant))
+            row["co2"] = thermal_basis_factor(factors.get(str(plant.row.get("carrier")), 0.0), _efficiency(tables, plant), unit=f"Generator '{name}'")
             row |= {"availability_like": name} if any(name in r for r in series) else {"availability": plant.optional("p_max_pu", 1.0, 0)}
         running = a["status"] == "running"
         if not running and is_blank(a.get("online_year")):

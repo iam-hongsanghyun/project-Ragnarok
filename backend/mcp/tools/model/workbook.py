@@ -62,7 +62,8 @@ _COLUMN_NOTES: dict[str, dict[str, str]] = {
     "transformers": {**_ANGLE_NOTES, "phase_shift": "Fixed angle; ignored when phase_shift_min is below phase_shift_max.",
                      "phase_shift_min": "With phase_shift_max above it, the shift is chosen for every snapshot (degrees)."},
     "carriers": {"max_growth": "New capacity per investment period (MW); binds only in a pathway run (set_carrier_growth_limit).",
-                 "max_relative_growth": "The same as a ratio of the period before."},
+                 "max_relative_growth": "The same as a ratio of the period before.",
+                 "renewable": "Ragnarok column. true | false | blank (Not classified): whether this carrier counts as renewable. Never guessed from co2_emissions or carrier name."},
 }
 
 

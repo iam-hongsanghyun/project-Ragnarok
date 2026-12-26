@@ -509,7 +509,11 @@ def _rule_schedule(network: pypsa.Network, price: np.ndarray, weights: np.ndarra
     su = network.storage_units
     out = np.zeros((len(price), len(su)))
     for i, s in enumerate(su.index):
-        eta = float(su.at[s, "efficiency_store"] or 1.0) * float(su.at[s, "efficiency_dispatch"] or 1.0)
+        raw_sto = su.at[s, "efficiency_store"] if "efficiency_store" in su.columns else None
+        raw_dis = su.at[s, "efficiency_dispatch"] if "efficiency_dispatch" in su.columns else None
+        eta_sto = 1.0 if pd.isna(raw_sto) else float(raw_sto)
+        eta_dis = 1.0 if pd.isna(raw_dis) else float(raw_dis)
+        eta = eta_sto * eta_dis
         power = float(su.at[s, "p_nom"])
         out[:, i] = _storage_schedule(price[:, i], power, power * float(su.at[s, "max_hours"]), eta, float(config.get("chargeQuantile") or 0.25),
                                       float(config.get("dischargeQuantile") or 0.75), weights)

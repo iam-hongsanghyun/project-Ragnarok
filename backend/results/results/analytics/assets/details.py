@@ -29,8 +29,6 @@ Model = dict[str, list[Row]]
 Series = dict[str, list[Row]]
 
 _HEX = re.compile(r"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
-_MIN_EFFICIENCY = 1e-6
-_NON_RENEWABLE_ZERO_EF = {"nuclear"}
 
 
 # ── scalar helpers (app/utils/helpers.ts) ────────────────────────────────────
@@ -276,15 +274,22 @@ def input_averaging_from_sampling(sampling: dict[str, Any] | None, start_stamp: 
 
 
 def generator_efficiency(row: Row) -> float:
-    eta = number_value(row.get("efficiency"))
-    return eta if eta > _MIN_EFFICIENCY else 1.0
+    raw = row.get("efficiency")
+    if raw is None or raw == "":
+        return 1.0
+    return number_value(raw)
 
 
 def generator_emission_factor(row: Row, carrier_static: dict[str, Row]) -> float:
     """Thermal-basis factor, tCO2 per MWh electrical: the emissions module's one factor function
     (:func:`backend.run.engine.emission_charges.thermal_basis_factor`) on the stored row's carrier and efficiency."""
+    name = string_value(row.get("name")) or "<unnamed>"
     carrier = string_value(row.get("carrier")) or "Other"
-    return thermal_basis_factor(number_value((carrier_static.get(carrier) or {}).get("co2_emissions")), number_value(row.get("efficiency")))
+    return thermal_basis_factor(
+        number_value((carrier_static.get(carrier) or {}).get("co2_emissions")),
+        generator_efficiency(row),
+        unit=f"Generator '{name}'",
+    )
 
 
 # ── per-asset builders ───────────────────────────────────────────────────────

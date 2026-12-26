@@ -353,8 +353,10 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
             use_opt = extendable and "p_nom_opt" in su.columns and getattr(network, "is_solved", False)
             power = float(su.at[s, "p_nom_opt" if use_opt else "p_nom"])
             hours = float(su.at[s, "max_hours"]) if "max_hours" in su.columns else 1.0
-            eta_store = float(su.get("efficiency_store", pd.Series(dtype=float)).get(s, 1.0) or 1.0)
-            eta_disp = float(su.get("efficiency_dispatch", pd.Series(dtype=float)).get(s, 1.0) or 1.0)
+            raw_sto = su.at[s, "efficiency_store"] if "efficiency_store" in su.columns else None
+            raw_dis = su.at[s, "efficiency_dispatch"] if "efficiency_dispatch" in su.columns else None
+            eta_store = 1.0 if pd.isna(raw_sto) else float(raw_sto)
+            eta_disp = 1.0 if pd.isna(raw_dis) else float(raw_dis)
             sched = _storage_schedule(price, power, power * hours, eta_store * eta_disp,
                                       q_charge, q_discharge, weights)
             extra_load += np.clip(-sched, 0.0, None)

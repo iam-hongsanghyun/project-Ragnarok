@@ -196,7 +196,7 @@ def read_rules(model: dict[str, Any] | None) -> Rules | None:
         if year in steps.setdefault(name, {}):
             problems.append(f"{where}: {name} already has a row {f'for {year}' if year else 'without a year'}")
             continue
-        steps[name][year] = (problems.number(where, "price", row.get("price")), problems.number(where, "limit", row.get("limit"), lower=-math.inf))
+        steps[name][year] = (problems.number(where, "price", row.get("price"), lower=-math.inf), problems.number(where, "limit", row.get("limit"), lower=-math.inf))
     names = set(steps)
 
     def pollutant(where: str, row: dict[str, Any]) -> str | None:
@@ -245,7 +245,7 @@ def read_rules(model: dict[str, Any] | None) -> Rules | None:
             problems.append(f"{where}: no removal")
         one["removal"][name] = problems.number(where, "removal", row.get("removal"), upper=1.0, hint=fraction)
         for key, column, value in (
-            ("variable_cost", "variable_cost", problems.number(where, "variable_cost", row.get("variable_cost"))),
+            ("variable_cost", "variable_cost", problems.number(where, "variable_cost", row.get("variable_cost"), lower=-math.inf)),
             ("loss", "efficiency_loss", problems.number(where, "efficiency_loss", row.get("efficiency_loss"), upper=1.0, open_end=True, hint=fraction)),
         ):
             if value is not None and one[key] is not None and value != one[key]:
@@ -393,7 +393,8 @@ def with_equipment(model: dict[str, Any]) -> dict[str, Any]:
 
     def lowered(row: dict[str, Any]) -> dict[str, Any]:
         eta = pd.to_numeric(row.get("efficiency"), errors="coerce")
-        return {**row, "efficiency": (float(eta) if eta > 0 else 1.0) * left[_text(row.get("name"))]}
+        base = 1.0 if pd.isna(eta) else float(eta)
+        return {**row, "efficiency": base * left[_text(row.get("name"))]}
 
     return {**model, "generators": [lowered(r) if _text(r.get("name")) in left else r for r in rows]}
 

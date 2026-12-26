@@ -72,7 +72,9 @@ def _co2_limits(network: Any, state: dict[str, Any], prices: limits.LimitPrices 
             inside = network.snapshots.get_level_values(0) == year
             use = float(pe.generator_rate_tph.mul(hours * years, axis=0)[inside].to_numpy().sum())
         solved = bool(getattr(network, "is_solved", False)) and prices is not None and prices.has_duals
-        windows = [{"start": str(network.snapshots[0]), "end": str(network.snapshots[-1]), "price": -float(r.get("mu", 0.0))}] if solved else []
+        from backend.app.utils.date_text import iso_text
+
+        windows = [{"start": iso_text(network.snapshots[0]), "end": iso_text(network.snapshots[-1]), "price": -float(r.get("mu", 0.0))}] if solved else []
         out.append(limits.row(str(name), year, float(r["constant"]), use, windows))
     return out
 
@@ -130,6 +132,10 @@ def notes_of(plan: dict[str, Any], currency: str) -> list[str]:
         text = "; ".join(said) + "."
         if missing:
             text += f" Not counted, no factor given: {', '.join(missing[:6])}{f' and {len(missing) - 6} more' if len(missing) > 6 else ''}."
+        if any(v < 0 for _, v in p["prices"]):
+            text += " Negative price is counted with its sign."
+        if any(v < 0 for v in (*p["fuel"].values(), *p["electric"].values())):
+            text += " Negative emission factor is counted with its sign."
         if not counted and (p["prices"] or p["limits"]):
             text += " No generator has a factor, so its price and limit change nothing."
         out.append(text)
@@ -141,6 +147,8 @@ def notes_of(plan: dict[str, Any], currency: str) -> list[str]:
         )
     if unpriced := [e["equipment"] for e in plan["abatement"] if e["variableCost"] is None]:
         out.append(f"Abatement: no variable cost is stated for {', '.join(dict.fromkeys(unpriced))}, so none is charged.")
+    if neg_var := [e["equipment"] for e in plan["abatement"] if e["variableCost"] is not None and e["variableCost"] < 0]:
+        out.append(f"Abatement: negative variable cost is counted with its sign for {', '.join(dict.fromkeys(neg_var))}.")
     if idle := [f"{e['equipment']} ({e.get('carrier') or e.get('generator')})" for e in plan["abatement"] if not e["generators"]]:
         out.append(f"Abatement: no generator has {', '.join(idle)}.")
     return out
