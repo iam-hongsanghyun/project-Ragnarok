@@ -28,36 +28,53 @@ hooks where core has no block) are wired into one visual, executable, shareable 
 
 ## Core design rules
 
-1. **Left-pane groups (stages) are user-defined, never fixed.**
-   Ragnarok does not prescribe fixed stages or order. The user creates as many process groups
-   (packages/phases) as the project needs, names each group, inserts new groups in the middle,
-   reorders groups up/down, or removes them.
+1. **Left-pane groups (directories) are user-defined, never fixed.**
+   Ragnarok does not prescribe fixed stages or order. Each left-pane process group works like a
+   **user-defined directory (folder)** ordered top to bottom: the user creates as many groups as
+   the project needs, names them, collapses/expands them, inserts new groups in the middle,
+   reorders them up/down, or removes them (removing a directory removes everything inside it).
 2. **Each group holds individual step boxes and branches on the right.**
    A left-pane group acts as a logical process package (e.g., *Data prep*, *Emission policy*,
    *Financing & WACC*, *Solve*, *Evaluation*). Inside that group's horizontal band on the right,
-   the user places individual step boxes — reordering sequential steps up/down **within the group**
-   and adding/removing scenario **branches** cleanly one factor at a time so sibling comparison
-   isolates one causal difference.
+   the user places individual step boxes — reordering sequential steps up/down **within the group**,
+   copying/pasting or dragging boxes across branches, and adding/removing scenario **branches**
+   cleanly one factor at a time so sibling comparison isolates one causal difference.
 3. **Top-to-bottom inheritance with selective branching.**
    Settings, data edits, and results flow downward from parent to child. A leaf node defines one
    complete scenario. A group does not have to branch every parent: untouched branches pass through
    unchanged, and sensitivities attach only under the parent branches that need them.
-4. **Layered tree + two explicit non-tree links.**
+4. **Yearly and iterative feedback loops (`Loop` group + `Feedback / Carry` box).**
+   Instead of arbitrary backward spaghetti arrows across branches, feedback loops use two paired
+   constructs that fit the directory model:
+   - **Left pane — `Loop` group container (`↻`)**: wraps one or more child groups and declares the
+     loop scope and stop rule — either a **year/period sequence** (e.g., `2027 → 2030 → 2035` or
+     `2026..2035`) or a **convergence rule** (e.g., `|Δprice| < 1%`, max `N` iterations).
+   - **Right pane — `Feedback / Carry` box**: sits at the end of a branch inside the loop and maps
+     iteration `t` outputs to iteration `t + 1` inputs (e.g., built capacity `p_nom_opt → p_nom`,
+     expanded grid `xg → lb`, cumulative utility debt & tariff carryover, or expected carbon price).
+     Because it is a normal box on the right, branches can differ in their feedback rules (e.g.,
+     lagged tariff pass-through `ψ = 0.6` vs. immediate cost-reflective `ψ = 1.0`) and be copied,
+     pasted, or edited per branch.
+   - **Per-iteration caching**: each `(branch, year/iteration)` hashes both its branch inputs and
+     the carried state from `t − 1`, so editing a `2035` assumption re-runs `2035` without
+     re-solving `2027` and `2030`.
+5. **Group-banded tree + two explicit cross-branch links.**
    Keeping a strict group-banded tree prevents spaghetti layouts while two explicit link types
    cover real multi-stage studies:
    - **Value side-feed (dashed arrow)**: extracts a value from one branch's solved result (e.g.,
      CO₂ cap `annual_budgets.dual` + baseline price) and binds it to a parameter input on another
      branch (e.g., `carbonPriceSchedule`).
-   - **Collect / Join node**: gathers results from multiple solved branches into one cross-scenario
-     evaluation, comparison table, ledger, or automated check.
-5. **Solve can sit in any group.**
+   - **Collect / Join node**: gathers results from multiple solved branches (or across all years
+     of a completed loop) into one cross-scenario evaluation, comparison table, ledger, or
+     automated check.
+6. **Solve can sit in any group.**
    Branches **above** a Solve group change physical inputs (demand, grid, carbon, investor WACC)
    and produce distinct optimisations. Branches **below** a Solve group (e.g., tariff pass-through,
    refunds, social-WACC re-annuitisation) inherit the parent's solved physical result and run only
    post-processing — zero duplicate solves.
-6. **One Flow shares the whole project or its reusable methodology.**
-   Sharing a project or exporting a Flow transfers every input, edit, group, branch, setting, and
-   wiring in one artefact.
+7. **One Flow shares the whole project or its reusable methodology.**
+   Sharing a project or exporting a Flow transfers every input, edit, group, loop, branch, setting,
+   and wiring in one artefact.
 
 ## Screen layout and interaction rules
 
@@ -65,8 +82,8 @@ The Flow screen is split horizontally into two synchronised panes (`ResizablePan
 
 | Pane | Owns | Allowed actions | Disallowed |
 |------|------|-----------------|------------|
-| **Left: Process groups (packages)** | Vertical stack of **groups** (each a logical phase holding one or more steps) | • Edit group name<br>• Add group at bottom<br>• **Insert group in the middle** (existing edges pass through)<br>• Reorder groups up / down<br>• **Remove group** (deletes the entire group and every box/branch inside it, with confirmation) | Editing per-branch numeric values |
-| **Right: Individual boxes & branches** | **Individual step boxes and scenario branches** inside each group's horizontal band | • Edit box / branch name<br>• **Add branch** inside an existing group, clone branch, **delete box / branch**<br>• **Copy & paste** a box (or subtree) from one scenario branch into one or more other scenario branches<br>• **Drag & drop / move** a box to another position within its group or attach it onto another scenario branch<br>• **Reorder individual boxes up / down inside their group** and arrange sibling branches left / right<br>• **Click representative values / box** to edit actual numbers and settings inline or in a drawer (using the underlying Ragnarok module's controls)<br>• Wire dashed side-feed references; inspect run/cache status and outputs | **Adding or removing groups** (groups are managed only in the left pane) |
+| **Left: Process groups (directories)** | Vertical stack of **groups** and **`↻ Loop` containers** (each a logical phase holding one or more steps) | • Edit group / loop name<br>• Collapse / expand groups<br>• Add group or **`↻ Loop` group** (with year list or convergence stop rule)<br>• **Insert group in the middle** (existing edges pass through)<br>• Reorder groups up / down (or nest inside a `Loop` group)<br>• **Remove group** (deletes the entire group and every box/branch inside it, with confirmation) | Editing per-branch numeric values |
+| **Right: Individual boxes & branches** | **Individual step boxes, `Feedback / Carry` boxes, and scenario branches** inside each group's horizontal band | • Edit box / branch name<br>• **Add branch** inside an existing group, clone branch, **delete box / branch**<br>• **Copy & paste** a box (or subtree) from one scenario branch into one or more other scenario branches<br>• **Drag & drop / move** a box to another position within its group or attach it onto another scenario branch<br>• **Reorder individual boxes up / down inside their group** and arrange sibling branches left / right<br>• **Click representative values / box** to edit actual numbers, settings, or `Feedback / Carry` variable mappings inline or in a drawer<br>• Switch year/iteration tabs (`2027 \| 2030 \| 2035`) on solved boxes inside a loop<br>• Wire dashed side-feed references; inspect run/cache status and outputs | **Adding or removing groups or loops** (groups and loops are managed only in the left pane) |
 
 Key visual details on each right-pane box:
 - **Representative value delta**: shows what changed relative to the parent (e.g., `WACC: 6.52% → 5.50%`,
@@ -112,8 +129,11 @@ A layer chooses one block type from Ragnarok's existing surface or a project-loc
   (reusing stored run results whenever input hash + upstream hash match).
 - **Extract**: pulls structured scalars or series from a solved node (e.g., `annual_budgets.dual`,
   KPIs, `p_nom_opt`) to expose as named variables for dashed side-feed arrows.
+- **Feedback / Carry**: maps outputs from iteration `t` inside a `Loop` group to inputs of
+  iteration `t + 1` (built capacity, grid-expansion lower bounds, cumulative debt/tariffs, lagged
+  price expectations, or convergence metric).
 - **Compare / Report**: cross-branch KPI table, scenario diff, or reporting perspectives over a
-  Collect node.
+  Collect node (including multi-year series aggregated out of a completed `Loop` group).
 
 ### Optional custom Python blocks (for project-specific math)
 For research-specific rules that do not belong in Ragnarok core (such as `monetary`'s tiered
@@ -129,17 +149,20 @@ endogenous grid expansion or social-WACC re-annuitisation):
 ## Worked example (Track B as a user-defined Flow)
 
 ```text
-Left (user-defined layers)     Right (aligned boxes, one factor per layer)
---------------------------     -------------------------------------------
-[1] Base model                 [Korea 17-region · 2027/2030/2035 · 13 rep days]
-[2] Large new demand           [Reference: +0 GW]   [New demand: 75% realised]
-[3] Grid access rule                                [Fixed limit]   [Endogenous tiers]
-[4] Emission policy                                 [None (S1)]  [CO2 cap] --(dual)--> [Common carbon price]
-[5] Contract structure                                                                 [RPS 6.52%]   [Long-term 5.50%]
-[6] Finance / grid funding                                      [K0] [K1] [K2]         [K3] [K4] [K5: 4.5%] [K6]
-[7] Solve                      ======================= PyPSA Batch Solve (cached) =======================
-[8] Tariff & ledger                                                                                         [K6] [K7]
-[9] Collect & evaluate         [Social-WACC re-annuitisation · Actor ledgers · Comparison table · Checks]
+Left (user-defined directories & loops)    Right (aligned boxes & branches inside each group)
+---------------------------------------    --------------------------------------------------
+[1] Base model                             [Korea 17-region · 2027/2030/2035 · 13 rep days]
+[2] Large new demand                       [Reference: +0 GW]   [New demand: 75% realised]
+[3] Grid access rule                                            [Fixed limit]   [Endogenous tiers]
+[4] Emission policy                                             [None (S1)]  [CO2 cap] --(dual)--> [Common carbon]
+┌─ ↻ [Loop: Yearly 2027 → 2030 → 2035] ─┐
+│ [5] Contract structure                │                                                            [RPS 6.52%]  [Long-term 5.50%]
+│ [6] Finance / grid funding            │                                    [K0] [K1] [K2]          [K3] [K4] [K5: 4.5%] [K6]
+│ [7] Solve (year t)                    │  ===================== PyPSA Solve(t) (cached per branch & year) =====================
+│ [8] Tariff & ledger (year t)          │                                                                                 [K6] [K7]
+│ [9] Feedback / Carry (t → t+1)        │  [Carry: p_nom_opt → p_nom · xg → lb · utility debt/tariff(ψ) → year t+1]
+└───────────────────────────────────────┘
+[10] Collect & evaluate (all years)        [Social-WACC re-annuitisation · 2026–35 Actor ledgers · Comparison table · Checks]
 ```
 
 ## Placement, storage, and Experimental gating
@@ -172,19 +195,23 @@ Left (user-defined layers)     Right (aligned boxes, one factor per layer)
 
 Each phase delivers working backend calculation, MCP tools, screen, and tests:
 
-1. **Phase 1 — Flow engine, schema, and Import/Export**:
-   - Flow JSON schema (process groups, individual step/branch nodes within each group, parent links,
-     dashed side-feed bindings, Collect nodes).
-   - Execution engine: topological scheduling, input-hash caching onto History runs, `Extract`
-     (including `annual_budgets.dual` → `carbonPriceSchedule`), reuse of Run Queue concurrency.
+1. **Phase 1 — Flow engine, loops, schema, and Import/Export**:
+   - Flow JSON schema (process groups, `Loop` containers with year-sequence or convergence stop
+     rules, individual step/branch/`Feedback` nodes within each group, parent links, dashed
+     side-feed bindings, Collect nodes).
+   - Execution engine: topological + per-iteration loop scheduling, `(branch, iteration)`
+     input-hash caching onto History runs, `Extract` (including `annual_budgets.dual` →
+     `carbonPriceSchedule`), `Feedback / Carry` state hand-off, reuse of Run Queue concurrency.
    - Import / Export endpoints and UI entry points in **both** `File` and `Flow` (`.flow.json`).
    - Register `run/flow` in `backend/data/config/experimental.json` + MCP tools.
 2. **Phase 2 — Visual Flow editor**:
-   - Left-pane process-group rail (rename, add, insert in middle, reorder, remove with confirmation).
+   - Left-pane process-group directory rail (rename, collapse/expand, add group or `↻ Loop` group,
+     insert in middle, reorder/nest, remove with confirmation).
    - Right-pane group-banded scenario tree (rename, add/clone/delete branches, **copy & paste**
      boxes into one or more target branches, **drag & drop / move** boxes to another position or
-     scenario branch, reorder individual boxes up/down inside their group, representative value
-     deltas, click-to-edit inline/drawer, dashed side-feed links, live execution status).
+     scenario branch, reorder individual boxes up/down inside their group, `Feedback / Carry`
+     mapping editor, year/iteration switcher on solved boxes, representative value deltas,
+     click-to-edit inline/drawer, dashed side-feed links, live execution status).
 3. **Phase 3 — Custom Python hooks & `.flow.zip` packaging**:
    - Support `extra_functionality`, multi-run `evaluate`, and `check` Python blocks inside
      `.flow.zip` with explicit trust confirmation on import.
