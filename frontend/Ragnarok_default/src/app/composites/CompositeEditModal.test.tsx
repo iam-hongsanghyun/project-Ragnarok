@@ -48,7 +48,7 @@ afterEach(async () => { await mounted?.unmount(); mounted = null; jest.useRealTi
 
 describe('composite popup from the Model tab', () => {
   it('opens from the owner cell, applies in place and closes', async () => {
-    const onApply = jest.fn<void, [PlantChange, string]>();
+    const onApply = jest.fn<(change: PlantChange, id: string) => void>();
     mounted = await mount(<Harness onApply={onApply} onOpen={jest.fn()} />);
     expect(mounted.container.textContent).toContain('click a row\'s composite name');
     await click(button(mounted.container, 'Owner cell c'));
@@ -67,7 +67,7 @@ describe('composite popup from the Model tab', () => {
   });
 
   it('Open in Composites closes the popup and hands over the composite id', async () => {
-    const onOpen = jest.fn<void, [string]>();
+    const onOpen = jest.fn<(id: string) => void>();
     mounted = await mount(<Harness onApply={jest.fn()} onOpen={onOpen} />);
     await click(button(mounted.container, 'Owner cell c'));
     await settle();

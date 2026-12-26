@@ -12,8 +12,20 @@
  * checked-in fixture data instead. See
  * `app/constants/__fixtures__/README.md` for how to refresh.
  */
+import { MessageChannel as NodeMessageChannel } from 'node:worker_threads';
+import { TextDecoder as NodeTextDecoder, TextEncoder as NodeTextEncoder } from 'node:util';
 import schemaFixture from 'app/constants/__fixtures__/pypsa_schema.fixture.json';
 import standardTypesFixture from 'app/constants/__fixtures__/pypsa_standard_types.fixture.json';
+
+if (typeof globalThis.MessageChannel === 'undefined') {
+  (globalThis as Record<string, unknown>).MessageChannel = NodeMessageChannel;
+}
+if (typeof globalThis.TextEncoder === 'undefined') {
+  (globalThis as Record<string, unknown>).TextEncoder = NodeTextEncoder;
+}
+if (typeof globalThis.TextDecoder === 'undefined') {
+  (globalThis as Record<string, unknown>).TextDecoder = NodeTextDecoder;
+}
 
 import { applyConfigBundle } from 'app/constants/pypsa_schema';
 import { applyStandardTypesBundle } from 'app/constants/pypsa_standard_types';

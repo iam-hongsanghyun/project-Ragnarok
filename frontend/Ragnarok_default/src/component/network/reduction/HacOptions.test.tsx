@@ -22,7 +22,7 @@ describe('HacOptions', () => {
   });
 
   it('changes linkage and metric and flags ward with a non-euclidean metric', async () => {
-    const onChange = jest.fn<void, [HacOptionsValue]>();
+    const onChange = jest.fn<(v: HacOptionsValue) => void>();
     mounted = await mount(<HacOptions busRows={buses} value={DEFAULT_HAC} onChange={onChange} />);
     await setValue(mounted.container.querySelector('#forge-hac-linkage'), 'average');
     expect(onChange).toHaveBeenLastCalledWith({ features: ['x', 'y'], affinity: 'euclidean', linkage: 'average' });

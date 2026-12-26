@@ -55,7 +55,12 @@ jobs:
         run: npx tsc --noEmit
 
       - name: Run frontend unit tests
-        run: npm test -- --watchAll=false --ci
+        run: npm test -- --watchAll=false --ci --forceExit
+
+      - name: Production Vite build
+        env:
+          GENERATE_SOURCEMAP: 'false'
+        run: npm run build
 
   backend:
     name: Backend tests (PyPSA, MCP, Flow)

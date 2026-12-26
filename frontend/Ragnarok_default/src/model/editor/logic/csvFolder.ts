@@ -101,7 +101,10 @@ export function exportModelAsCsvFolderBytes(model: WorkbookModel, archiveName: s
 }
 
 export function exportModelAsCsvFolderZip(model: WorkbookModel, archiveName: string): Blob {
-  return new Blob([exportModelAsCsvFolderBytes(model, archiveName)], { type: 'application/zip' });
+  const bytes = exportModelAsCsvFolderBytes(model, archiveName);
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return new Blob([copy.buffer], { type: 'application/zip' });
 }
 
 // ── Import: zip → model ──────────────────────────────────────────────────────

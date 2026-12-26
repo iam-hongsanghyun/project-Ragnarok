@@ -54,7 +54,7 @@ describe('CompositeForm', () => {
   it('shows Connections first, previews with the chosen ports, draws the schematic and applies', async () => {
     mockTypes.mockResolvedValue(types);
     mockPreview.mockResolvedValue({ plantId: 'ccgt', type: 'ccgt', label: 'CCGT ccgt', summary: [], warnings: ['Check the gas price.'], rowCounts: { links: 1, RAGNAROK_PLANTS: 1 }, spec: {}, change } as never);
-    const onApply = jest.fn<void, [PlantChange, string]>();
+    const onApply = jest.fn<(change: PlantChange, id: string) => void>();
     mounted = await mount(<CompositeForm model={model} onApply={onApply} />);
     await settle();
     await act(async () => { jest.advanceTimersByTime(300); });
@@ -68,7 +68,7 @@ describe('CompositeForm', () => {
     const gas = root.querySelector('#cmp-gasBus') as HTMLSelectElement;
     expect(Array.from(gas.options).map((o) => o.value)).toEqual(['', 'ng']);               // only gas buses for the gas port
     expect(Array.from((root.querySelector('#cmp-bus') as HTMLSelectElement).options).map((o) => o.value)).toEqual(['', 'KR-1']);
-    expect(text).toContain('Show other generators (1');                              // solar has no zero-emission carrier row here: listed under other
+    expect(text).toContain('Not classified');                                        // solar has no carrier classification row: listed under Not classified
     expect(text).toContain('Creates: 1 links.');
     expect(text).toContain('electricity out to bus');
     expect(text).toContain('gas in from bus');
@@ -80,7 +80,7 @@ describe('CompositeForm', () => {
 
   it('says so when the types cannot be loaded', async () => {
     mockTypes.mockRejectedValue(new Error('backend down'));
-    mounted = await mount(<CompositeForm model={model} onApply={jest.fn()} />);
+    mounted = await mount(<CompositeForm model={model} onApply={jest.fn<() => void>()} />);
     await settle();
     expect(mounted.container.textContent).toContain('backend down');
   });

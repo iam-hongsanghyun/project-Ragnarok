@@ -27,9 +27,10 @@ afterEach(async () => { await mounted?.unmount(); mounted = null; globalThis.fet
 const show = async (element: React.ReactElement) => { mounted = await mount(element); await settle(); await settle(); return mounted.container; };
 
 describe('outages by part', () => {
-  it.each([
+  const cases: Array<[string, typeof NetworkOutages, string]> = [
     ['network', NetworkOutages, 'line 1'], ['generation', GenerationOutages, 'gas'], ['renewables', RenewablesOutages, 'wind'], ['storage', StorageOutages, 'battery'],
-  ] as const)('%s asks for its own assets and shows them', async (part, Section, name) => {
+  ];
+  it.each(cases)('%s asks for its own assets and shows them', async (part, Section, name) => {
     const calls = stubFetch(reply);
     const root = await show(<Section onSessionSync={idle} onSessionReload={idle} />);
     expect(calls.map((c) => new URL(c.url, 'http://x').searchParams.get('part'))).toEqual([part]);

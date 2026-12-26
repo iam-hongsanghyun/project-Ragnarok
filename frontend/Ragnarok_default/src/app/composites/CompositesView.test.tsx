@@ -40,11 +40,12 @@ afterEach(async () => { await mounted?.unmount(); mounted = null; jest.resetAllM
 const plants = (el: HTMLElement) => Array.from(el.querySelectorAll('tr[data-plant]')).map((r) => r.getAttribute('data-plant'));
 
 describe('CompositesView', () => {
-  it.each([
+  const cases: Array<[string, typeof GenerationPlantsView, string, boolean, string[]]> = [
     ['generation', GenerationPlantsView, 'gas_1', true, ['gas_template (template)', 'gas_1 (instance)']],
     ['storage', StoragePlantsView, 'battery_1', false, ['battery_template (template)', 'battery_1 (instance)']],
     ['demand', P2XPlantsView, 'fuel_1', true, ['fuel_1 (instance)']],
-  ] as const)('shows the plants, sources and rules of %s', async (part, View, own, hasRules, sources) => {
+  ];
+  it.each(cases)('shows the plants, sources and rules of %s', async (part, View, own, hasRules, sources) => {
     mounted = await mount(<View {...host} />);
     await settle();
     const el = mounted.container;

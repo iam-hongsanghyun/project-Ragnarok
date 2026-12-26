@@ -280,7 +280,9 @@ async function readWorkbookRaw(arrayBuffer: ArrayBuffer): Promise<ExcelJS.Workbo
 export async function writeWorkbookToArrayBuffer(workbook: ExcelJS.Workbook): Promise<ArrayBuffer> {
   const raw = await workbook.xlsx.writeBuffer();
   const u8 = new Uint8Array(raw as ArrayBufferLike);
-  return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+  const copy = new Uint8Array(u8.byteLength);
+  copy.set(u8);
+  return copy.buffer;
 }
 
 /** Read an ExcelJS worksheet into plain `{ [header]: Primitive }` rows (with `null` for blanks). */

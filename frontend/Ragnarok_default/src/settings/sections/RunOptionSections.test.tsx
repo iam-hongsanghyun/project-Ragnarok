@@ -37,14 +37,14 @@ const twoScenarios = { enabled: true, scenarios: [{ id: 'a' }, { id: 'b' }] } as
 
 describe('RiskTwoStageSection', () => {
   it('turns CVaR on with the default weights, warns without stochastic mode, and edits alpha', async () => {
-    const onChange = jest.fn<void, [AdvancedSolveOptions]>();
+    const onChange = jest.fn<(v: AdvancedSolveOptions) => void>();
     mounted = await mount(<RiskTwoStageSection advancedSolve={{}} onAdvancedSolveChange={onChange} stochasticConfig={emptyStochastic} />);
     expect(mounted.container.textContent).toContain('help for options.riskPreference');
     await click(button(mounted.container, 'CVaR'));
     expect(onChange).toHaveBeenLastCalledWith({ riskPreference: { alpha: 0.95, omega: 0.5 } });
     await mounted.unmount();
 
-    const onChange2 = jest.fn<void, [AdvancedSolveOptions]>();
+    const onChange2 = jest.fn<(v: AdvancedSolveOptions) => void>();
     mounted = await mount(<RiskTwoStageSection advancedSolve={{ riskPreference: { alpha: 0.95, omega: 0.5 } }} onAdvancedSolveChange={onChange2} stochasticConfig={emptyStochastic} />);
     expect(mounted.container.querySelector('[role="alert"]')?.textContent).toContain('at least two weighted scenarios');
     expect(mounted.container.textContent).toContain('Confidence level alpha (probability 0-1)');
@@ -55,7 +55,7 @@ describe('RiskTwoStageSection', () => {
   });
 
   it('shows no warning with two weighted scenarios and toggles two-stage', async () => {
-    const onChange = jest.fn<void, [AdvancedSolveOptions]>();
+    const onChange = jest.fn<(v: AdvancedSolveOptions) => void>();
     mounted = await mount(<RiskTwoStageSection advancedSolve={{ riskPreference: { alpha: 0.9, omega: 0.3 } }} onAdvancedSolveChange={onChange} stochasticConfig={twoScenarios} />);
     expect(mounted.container.querySelector('[role="alert"]')).toBeNull();
     const buttons = Array.from(mounted.container.querySelectorAll('button')).filter((b) => b.textContent === 'On');
@@ -68,14 +68,14 @@ describe('IterativeExpansionSection', () => {
   const model = { links: [{ name: 'hvdc1' }, { name: 'hvdc2' }] } as unknown as WorkbookModel;
 
   it('enables with the PyPSA defaults and edits the unit size, thresholds and a link row', async () => {
-    const onChange = jest.fn<void, [AdvancedSolveOptions]>();
+    const onChange = jest.fn<(v: AdvancedSolveOptions) => void>();
     mounted = await mount(<IterativeExpansionSection advancedSolve={{}} onAdvancedSolveChange={onChange} model={model} />);
     await click(button(mounted.container, 'On'));
     expect(onChange).toHaveBeenLastCalledWith({ iterativeExpansion: { enabled: true, msqThreshold: 0.05, minIterations: 1, maxIterations: 10, fractionalLastUnitSize: false, links: [] } });
     await mounted.unmount();
 
     const base = { enabled: true, msqThreshold: 0.05, minIterations: 1, maxIterations: 10, fractionalLastUnitSize: false, links: [] };
-    const onChange2 = jest.fn<void, [AdvancedSolveOptions]>();
+    const onChange2 = jest.fn<(v: AdvancedSolveOptions) => void>();
     mounted = await mount(<IterativeExpansionSection advancedSolve={{ iterativeExpansion: base }} onAdvancedSolveChange={onChange2} model={model} />);
     expect(mounted.container.textContent).toContain('Convergence threshold (MVA^2)');
     expect(mounted.container.textContent).toContain('Stop below this change.');
@@ -97,7 +97,7 @@ describe('IterativeExpansionSection', () => {
 describe('CofiringSection', () => {
   it('sends nothing for Plant data, and Explicit stores shares as fractions from percent inputs', async () => {
     mockPlants.mockResolvedValue([{ plantId: 'ccgt1', type: 'cofiring_network', label: 'CCGT 1' }, { plantId: 'pv1', type: 'solar', label: 'PV' }]);
-    const onChange = jest.fn<void, [AdvancedSolveOptions]>();
+    const onChange = jest.fn<(v: AdvancedSolveOptions) => void>();
     mounted = await mount(<CofiringSection advancedSolve={{}} onAdvancedSolveChange={onChange} />);
     expect(mounted.container.textContent).toContain('help for options.cofiringConfig');
     await click(button(mounted.container, 'Explicit'));
@@ -105,7 +105,7 @@ describe('CofiringSection', () => {
     await mounted.unmount();
 
     const cfg = { enabled: true, plants: [], minShare: null, maxShare: null, unit: 'energy' as const, scope: 'hourly' as const, perPlant: {} };
-    const onChange2 = jest.fn<void, [AdvancedSolveOptions]>();
+    const onChange2 = jest.fn<(v: AdvancedSolveOptions) => void>();
     mounted = await mount(<CofiringSection advancedSolve={{ cofiringConfig: cfg }} onAdvancedSolveChange={onChange2} />);
     expect(mounted.container.textContent).toContain('Maximum H2 share (% energy (LHV))');
     await setValue(mounted.container.querySelector('#rs-cofire-max'), '30');
@@ -134,7 +134,7 @@ describe('SclopfSection branch outages', () => {
   } as unknown as React.ComponentProps<typeof SclopfSection>;
 
   it('keeps the secured branches when toggling the mode and states the coverage', async () => {
-    const onChange = jest.fn<void, [SecurityConstrainedConfig]>();
+    const onChange = jest.fn<(v: SecurityConstrainedConfig) => void>();
     mounted = await mount(<SclopfSection {...base} sclopfConfig={{ enabled: true, branchOutages: ['L1', 'Transformer:T1'] }} onSclopfConfigChange={onChange} />);
     expect(mounted.container.textContent).toContain('2 of 3 branch(es) secured.');
     await click(button(mounted.container, 'Off'));
@@ -149,7 +149,7 @@ describe('SclopfSection branch outages', () => {
 
 describe('MarketSimulationSection offers of single generators', () => {
   it('adds, edits and removes an offer, and keeps the other rules', async () => {
-    const onChange = jest.fn<void, [Record<string, unknown>]>();
+    const onChange = jest.fn<(v: Record<string, unknown>) => void>();
     const off = { enabled: false };
     const props = {
       model: { generators: [{ name: 'coal' }, { name: 'gas' }] }, onMarketSimConfigChange: onChange, powerFlowConfig: off, rollingConfig: off,

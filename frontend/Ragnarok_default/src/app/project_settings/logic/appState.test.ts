@@ -83,7 +83,7 @@ describe('app state (every setting travels with the project)', () => {
   });
 
   test('boot restores the project settings before render; a project without settings takes the browser ones', async () => {
-    const fetchMock = jest.fn<Promise<Response>, []>().mockResolvedValue(jsonResponse({ state: { 'ui:x': 'project' } }));
+    const fetchMock = jest.fn<() => Promise<Response>>().mockResolvedValue(jsonResponse({ state: { 'ui:x': 'project' } }));
     (global as any).fetch = fetchMock;
     window.localStorage.setItem('ui:x', 'browser');
     await restoreAtBoot();
@@ -98,7 +98,7 @@ describe('app state (every setting travels with the project)', () => {
   test('adopting a project with other settings applies them and reloads; equal settings do nothing', async () => {
     const reload = jest.fn();
     Object.defineProperty(window, 'location', { value: { ...window.location, reload }, writable: true });
-    (global as any).fetch = jest.fn<Promise<Response>, []>().mockResolvedValue(jsonResponse({ state: { 'ui:x': 'other' } }));
+    (global as any).fetch = jest.fn<() => Promise<Response>>().mockResolvedValue(jsonResponse({ state: { 'ui:x': 'other' } }));
     window.localStorage.setItem('ui:x', 'mine');
     expect(await adoptProjectAppState()).toBe(true);
     expect(window.localStorage.getItem('ui:x')).toBe('other');
@@ -110,7 +110,7 @@ describe('app state (every setting travels with the project)', () => {
     expect(await adoptProjectAppState()).toBe(false);
     expect(reload).toHaveBeenCalledTimes(1);
     // An agent changes the project's settings: reload once.
-    (global as any).fetch = jest.fn<Promise<Response>, []>().mockResolvedValue(jsonResponse({ state: { 'ui:x': 'agent' } }));
+    (global as any).fetch = jest.fn<() => Promise<Response>>().mockResolvedValue(jsonResponse({ state: { 'ui:x': 'agent' } }));
     expect(await adoptProjectAppState()).toBe(true);
     expect(reload).toHaveBeenCalledTimes(2);
   });
@@ -120,7 +120,7 @@ describe('app state (every setting travels with the project)', () => {
     const reload = jest.fn();
     Object.defineProperty(window, 'location', { value: { ...window.location, reload }, writable: true });
     const project = { 'ui:x': 'uploaded', 'project_ragnarok_settings': '{"currencyCode":"KRW"}' };
-    (global as any).fetch = jest.fn<Promise<Response>, []>().mockResolvedValue(jsonResponse({ state: project }));
+    (global as any).fetch = jest.fn<() => Promise<Response>>().mockResolvedValue(jsonResponse({ state: project }));
     window.localStorage.setItem('ui:x', 'before');
     expect(await adoptProjectAppState()).toBe(true);
     expect(reload).toHaveBeenCalledTimes(1);
@@ -135,7 +135,7 @@ describe('app state (every setting travels with the project)', () => {
     expect(window.localStorage.getItem('ui:panel-size')).toBe('320');
 
     // A later, real change to the project's settings still reloads once.
-    (global as any).fetch = jest.fn<Promise<Response>, []>().mockResolvedValue(jsonResponse({ state: { ...project, 'ui:x': 'agent' } }));
+    (global as any).fetch = jest.fn<() => Promise<Response>>().mockResolvedValue(jsonResponse({ state: { ...project, 'ui:x': 'agent' } }));
     expect(await fresh.adoptProjectAppState()).toBe(true);
     expect(reload).toHaveBeenCalledTimes(2);
   });
@@ -144,7 +144,7 @@ describe('app state (every setting travels with the project)', () => {
     window.sessionStorage.clear();
     const reload = jest.fn();
     Object.defineProperty(window, 'location', { value: { ...window.location, reload }, writable: true });
-    const fetchMock = jest.fn<Promise<Response>, []>().mockResolvedValue(jsonResponse({ state: { 'ui:x': 'agent' } }));
+    const fetchMock = jest.fn<() => Promise<Response>>().mockResolvedValue(jsonResponse({ state: { 'ui:x': 'agent' } }));
     (global as any).fetch = fetchMock;
     window.localStorage.setItem('ui:x', 'screen');
     expect(await adoptProjectAppState(undefined, { reload: false })).toBe(true);
@@ -158,7 +158,7 @@ describe('app state (every setting travels with the project)', () => {
   });
 
   test('an agent change of only chain settings is taken in by the open tab, without a reload', async () => {
-    const reply = (state: object) => jest.fn<Promise<Response>, []>().mockResolvedValue(jsonResponse({ state }));
+    const reply = (state: object) => jest.fn<() => Promise<Response>>().mockResolvedValue(jsonResponse({ state }));
     armAppStateCapture({ 'ui:x': 'same' });
     window.localStorage.setItem('ui:x', 'same');
     const told: string[][] = [];

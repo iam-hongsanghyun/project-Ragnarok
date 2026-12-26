@@ -27,7 +27,7 @@ const pressed = (group?: string) => buttons(group).filter((b) => b.getAttribute(
 
 describe('SolverSection crossover', () => {
   it('shows On when unset and stores Off beside the other advanced settings', async () => {
-    const onChange = jest.fn<void, [AdvancedSolveOptions]>();
+    const onChange = jest.fn<(v: AdvancedSolveOptions) => void>();
     mounted = await mount(section({ solverName: 'tz-highs' }, onChange));
     expect(pressed()).toEqual(['On']);
     await click(buttons()[1]);
@@ -42,7 +42,7 @@ describe('SolverSection crossover', () => {
 describe('SolverSection fixed limits as bounds', () => {
   const GROUP = 'Fixed limits as bounds';
   it('is off when unset and stores On beside the other advanced settings', async () => {
-    const onChange = jest.fn<void, [AdvancedSolveOptions]>();
+    const onChange = jest.fn<(v: AdvancedSolveOptions) => void>();
     mounted = await mount(section({ crossover: 'off' }, onChange));
     expect(pressed(GROUP)).toEqual(['Off']);
     await click(buttons(GROUP)[1]);
@@ -61,7 +61,7 @@ describe('SolverSection engine of an old project', () => {
     expect(usePypsa()).toBeUndefined();
   });
   it('names an engine that is gone and changes it only on a click', async () => {
-    const onBackendChange = jest.fn<void, [string]>();
+    const onBackendChange = jest.fn<(v: string) => void>();
     mounted = await mount(section(undefined, noop, 'mago', onBackendChange));
     expect(mounted.container.textContent).toContain('"mago"');
     expect(onBackendChange).not.toHaveBeenCalled();

@@ -10,7 +10,7 @@ afterEach(async () => { await mounted?.unmount(); mounted = null; });
 
 describe('SheetTree Ragnarok sheets', () => {
   it('shows the group only for sheets with rows and selects the sheet on click', async () => {
-    const onSel = jest.fn<void, [TableSel]>();
+    const onSel = jest.fn<(s: TableSel) => void>();
     const model = { buses: [{ name: 'a' }], RAGNAROK_Composites: [{ name: 'c', type: 'ccgt' }], RAGNAROK_TimeUnits: [], RAGNAROK_StartCosts: [{ component: 'links', name: 'c' }] } as unknown as WorkbookModel;
     mounted = await mount(<SheetTree model={model} issues={[]} sel={{ kind: 'static', sheet: 'buses' }} onSelChange={onSel} />);
     const group = mounted.container.querySelector('[data-testid="ragnarok-sheets"]') as HTMLElement;
