@@ -95,14 +95,45 @@ describe('Flow pure directory and box operations', () => {
     const reset = layoutGroupBoxes(f.nodes.filter((n) => n.groupId === 'grp-policy')).boxes.find((b) => b.node.id === 'n-common-carbon');
     expect(reset?.y).toBe(0);
 
-    // Connector anchors adapt automatically to vertical vs horizontal relative placement.
+    // Connector anchors adapt automatically to vertical vs horizontal relative placement,
+    // and every direct connector uses 90° orthogonal routing (no cubic Bézier 'C' commands).
     const a = { x: 0, y: 0, w: 256, h: 140 };
-    expect(computeConnectorRoute(a, { x: 0, y: 192, w: 256, h: 140 }).mode).toBe('bottom-to-top');
-    expect(computeConnectorRoute(a, { x: 296, y: 0, w: 256, h: 140 }).mode).toBe('right-to-left');
-    expect(computeConnectorRoute({ x: 296, y: 0, w: 256, h: 140 }, a).mode).toBe('left-to-right');
-    expect(computeConnectorRoute({ x: 0, y: 192, w: 256, h: 140 }, a).mode).toBe('top-to-bottom');
-    // Diagonal side-feed (bottom-left -> top-right) routes right->left through the column gutter.
-    expect(computeConnectorRoute({ x: 0, y: 384, w: 256, h: 140 }, { x: 296, y: 0, w: 256, h: 140 }).mode).toBe('right-to-left');
+    const vertAligned = computeConnectorRoute(a, { x: 0, y: 192, w: 256, h: 140 });
+    expect(vertAligned.mode).toBe('bottom-to-top');
+    expect(vertAligned.routedAroundObstacle).toBe(false);
+    expect(vertAligned.d).toMatch(/^M /);
+    expect(vertAligned.d).toContain(' L ');
+    expect(vertAligned.d).not.toContain(' C ');
+
+    const vertOffset = computeConnectorRoute(a, { x: 180, y: 260, w: 256, h: 140 });
+    expect(vertOffset.mode).toBe('bottom-to-top');
+    expect(vertOffset.routedAroundObstacle).toBe(false);
+    expect(vertOffset.d).toMatch(/^M /);
+    expect(vertOffset.d).toContain(' L ');
+    expect(vertOffset.d).not.toContain(' C ');
+
+    const horizAligned = computeConnectorRoute(a, { x: 296, y: 0, w: 256, h: 140 });
+    expect(horizAligned.mode).toBe('right-to-left');
+    expect(horizAligned.routedAroundObstacle).toBe(false);
+    expect(horizAligned.d).toMatch(/^M /);
+    expect(horizAligned.d).toContain(' L ');
+    expect(horizAligned.d).not.toContain(' C ');
+
+    const revHoriz = computeConnectorRoute({ x: 296, y: 0, w: 256, h: 140 }, a);
+    expect(revHoriz.mode).toBe('left-to-right');
+    expect(revHoriz.d).not.toContain(' C ');
+
+    const revVert = computeConnectorRoute({ x: 0, y: 192, w: 256, h: 140 }, a);
+    expect(revVert.mode).toBe('top-to-bottom');
+    expect(revVert.d).not.toContain(' C ');
+
+    // Diagonal side-feed (bottom-left -> top-right) routes right->left orthogonally through the column gutter.
+    const diag = computeConnectorRoute({ x: 0, y: 384, w: 256, h: 140 }, { x: 296, y: 0, w: 256, h: 140 });
+    expect(diag.mode).toBe('right-to-left');
+    expect(diag.routedAroundObstacle).toBe(false);
+    expect(diag.d).toMatch(/^M /);
+    expect(diag.d).toContain(' L ');
+    expect(diag.d).not.toContain(' C ');
 
     // Cross-band connector with intermediate cards directly underneath routes through the free channel instead of cutting behind them.
     const topBox = { x: 14, y: 0, w: 256, h: 140 };

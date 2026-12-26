@@ -4,7 +4,7 @@
  * Left pane: user-defined process groups (directories) and `↻ Loop` containers
  *   (rename, collapse/expand, add, insert in middle, reorder, delete group).
  * Right pane: individual step boxes, Feedback/Carry boxes, and scenario branches
- *   inside each group's horizontal band, with live SVG connector curves for
+ *   inside each group's horizontal band, with live 90° orthogonal SVG connectors for
  *   parent-child branches and dashed purple arrows for cross-branch side-feeds.
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -245,7 +245,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
   }, [plan]);
 
   // Measure rendered boxes, sync actual box heights so group bands expand to wrap tall/dragged cards,
-  // and draw smooth SVG Bézier connectors whose anchor edges adapt automatically to vertical vs horizontal placement.
+  // and draw 90° orthogonal SVG connectors whose anchor edges adapt automatically to vertical vs horizontal placement.
   const measureConnectors = useCallback(() => {
     const host = canvasInnerRef.current;
     if (!host) return;

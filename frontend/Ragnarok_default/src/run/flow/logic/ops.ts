@@ -311,33 +311,9 @@ export interface ConnectorRouteResult {
   lane?: number;
 }
 
+const FLOW_ORTHO_CORNER_RADIUS = 6;
+
 interface Pt { x: number; y: number; }
-
-function pointInBox(x: number, y: number, b: BoxRect, pad: number): boolean {
-  return x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad;
-}
-
-function cubicBezierHitsObstacles(
-  p0: Pt,
-  p1: Pt,
-  p2: Pt,
-  p3: Pt,
-  obstacles: readonly BoxRect[],
-  pad = 8,
-): boolean {
-  if (obstacles.length === 0) return false;
-  const steps = 24;
-  for (let i = 1; i < steps; i += 1) {
-    const t = i / steps;
-    const mt = 1 - t;
-    const x = mt * mt * mt * p0.x + 3 * mt * mt * t * p1.x + 3 * mt * t * t * p2.x + t * t * t * p3.x;
-    const y = mt * mt * mt * p0.y + 3 * mt * mt * t * p1.y + 3 * mt * t * t * p2.y + t * t * t * p3.y;
-    for (const ob of obstacles) {
-      if (pointInBox(x, y, ob, pad)) return true;
-    }
-  }
-  return false;
-}
 
 function segmentHitsBox(a: Pt, b: Pt, ob: BoxRect, pad: number): boolean {
   const minX = Math.min(a.x, b.x);
@@ -394,6 +370,10 @@ function buildRoundedOrthoPath(rawPts: readonly Pt[], radius = 10): string {
     const d1 = Math.hypot(curr.x - prev.x, curr.y - prev.y);
     const d2 = Math.hypot(next.x - curr.x, next.y - curr.y);
     const cr = Math.min(radius, d1 / 2, d2 / 2);
+    if (radius <= 0 || cr <= 0.1) {
+      d += ` L ${curr.x} ${curr.y}`;
+      continue;
+    }
     const bx = curr.x - ((curr.x - prev.x) / d1) * cr;
     const by = curr.y - ((curr.y - prev.y) / d1) * cr;
     const ax = curr.x + ((next.x - curr.x) / d2) * cr;
@@ -481,38 +461,59 @@ export function computeConnectorRoute(
   const clampX = (box: BoxRect, x: number) => Math.max(box.x + 18, Math.min(box.x + box.w - 18, x));
   const clampY = (box: BoxRect, y: number) => Math.max(box.y + 18, Math.min(box.y + box.h - 18, y));
 
-  let p0: Pt; let p1: Pt; let p2: Pt; let p3: Pt;
+  let p0: Pt; let p3: Pt;
+  let directPts: Pt[] | null = null;
   if (mode === 'bottom-to-top') {
     p0 = { x: clampX(src, src.x + src.w / 2 + srcOff), y: src.y + src.h };
     p3 = { x: clampX(dst, dst.x + dst.w / 2 + dstOff), y: dst.y };
-    const dy = Math.max(24, Math.abs(p3.y - p0.y) * 0.45);
-    p1 = { x: p0.x, y: p0.y + dy };
-    p2 = { x: p3.x, y: p3.y - dy };
+    if (p3.y > p0.y + 8) {
+      if (Math.abs(p0.x - p3.x) < 0.5) {
+        directPts = [p0, p3];
+      } else {
+        const midY = (p0.y + p3.y) / 2;
+        directPts = [p0, { x: p0.x, y: midY }, { x: p3.x, y: midY }, p3];
+      }
+    }
   } else if (mode === 'top-to-bottom') {
     p0 = { x: clampX(src, src.x + src.w / 2 + srcOff), y: src.y };
     p3 = { x: clampX(dst, dst.x + dst.w / 2 + dstOff), y: dst.y + dst.h };
-    const dy = Math.max(24, Math.abs(p0.y - p3.y) * 0.45);
-    p1 = { x: p0.x, y: p0.y - dy };
-    p2 = { x: p3.x, y: p3.y + dy };
+    if (p0.y > p3.y + 8) {
+      if (Math.abs(p0.x - p3.x) < 0.5) {
+        directPts = [p0, p3];
+      } else {
+        const midY = (p0.y + p3.y) / 2;
+        directPts = [p0, { x: p0.x, y: midY }, { x: p3.x, y: midY }, p3];
+      }
+    }
   } else if (mode === 'right-to-left') {
     p0 = { x: src.x + src.w, y: clampY(src, src.y + src.h / 2 + srcOff) };
     p3 = { x: dst.x, y: clampY(dst, dst.y + dst.h / 2 + dstOff) };
-    const dx = Math.max(28, Math.abs(p3.x - p0.x) * 0.5);
-    p1 = { x: p0.x + dx, y: p0.y };
-    p2 = { x: p3.x - dx, y: p3.y };
+    if (p3.x > p0.x + 8) {
+      if (Math.abs(p0.y - p3.y) < 0.5) {
+        directPts = [p0, p3];
+      } else {
+        const midX = (p0.x + p3.x) / 2;
+        directPts = [p0, { x: midX, y: p0.y }, { x: midX, y: p3.y }, p3];
+      }
+    }
   } else {
     p0 = { x: src.x, y: clampY(src, src.y + src.h / 2 + srcOff) };
     p3 = { x: dst.x + dst.w, y: clampY(dst, dst.y + dst.h / 2 + dstOff) };
-    const dx = Math.max(28, Math.abs(p0.x - p3.x) * 0.5);
-    p1 = { x: p0.x - dx, y: p0.y };
-    p2 = { x: p3.x + dx, y: p3.y };
+    if (p0.x > p3.x + 8) {
+      if (Math.abs(p0.y - p3.y) < 0.5) {
+        directPts = [p0, p3];
+      } else {
+        const midX = (p0.x + p3.x) / 2;
+        directPts = [p0, { x: midX, y: p0.y }, { x: midX, y: p3.y }, p3];
+      }
+    }
   }
 
-  // Fast path: direct smooth Bézier hits no intermediate card.
-  if (!cubicBezierHitsObstacles(p0, p1, p2, p3, obstacles, 8)) {
+  // Fast path: direct 90° orthogonal path hits no intermediate card.
+  if (directPts && countPolylineHits(directPts, obstacles, 8) === 0) {
     return {
       mode,
-      d: `M ${p0.x} ${p0.y} C ${p1.x} ${p1.y}, ${p2.x} ${p2.y}, ${p3.x} ${p3.y}`,
+      d: buildRoundedOrthoPath(directPts, FLOW_ORTHO_CORNER_RADIUS),
       x1: p0.x,
       y1: p0.y,
       x2: p3.x,
@@ -586,7 +587,7 @@ export function computeConnectorRoute(
     if (opts.usedVerticalLanes) opts.usedVerticalLanes.push(chosen.laneX);
     return {
       mode,
-      d: buildRoundedOrthoPath(chosen.pts, 10),
+      d: buildRoundedOrthoPath(chosen.pts, FLOW_ORTHO_CORNER_RADIUS),
       x1: p0.x,
       y1: p0.y,
       x2: p3.x,
@@ -646,7 +647,7 @@ export function computeConnectorRoute(
   if (opts.usedHorizontalLanes) opts.usedHorizontalLanes.push(chosen.laneY);
   return {
     mode,
-    d: buildRoundedOrthoPath(chosen.pts, 10),
+    d: buildRoundedOrthoPath(chosen.pts, FLOW_ORTHO_CORNER_RADIUS),
     x1: p0.x,
     y1: p0.y,
     x2: p3.x,
