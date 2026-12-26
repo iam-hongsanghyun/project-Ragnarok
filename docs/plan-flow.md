@@ -28,34 +28,36 @@ hooks where core has no block) are wired into one visual, executable, shareable 
 
 ## Core design rules
 
-1. **Layers are user-defined, never fixed.**
-   Ragnarok does not prescribe fixed layer types or order. The user creates as many layers as the
-   project needs, names each layer, assigns its module/operation, inserts new layers in the middle,
-   reorders layers, or removes them.
-2. **One factor per layer.**
-   Each layer represents a single kind of setting, data edit, or analysis step. Splitting one factor
-   per level keeps the tree legible, prevents combinatorial clutter, and makes sibling comparison
-   isolate exactly one causal difference at a time.
+1. **Left-pane groups (stages) are user-defined, never fixed.**
+   Ragnarok does not prescribe fixed stages or order. The user creates as many process groups
+   (packages/phases) as the project needs, names each group, inserts new groups in the middle,
+   reorders groups up/down, or removes them.
+2. **Each group holds individual step boxes and branches on the right.**
+   A left-pane group acts as a logical process package (e.g., *Data prep*, *Emission policy*,
+   *Financing & WACC*, *Solve*, *Evaluation*). Inside that group's horizontal band on the right,
+   the user places individual step boxes — reordering sequential steps up/down **within the group**
+   and adding/removing scenario **branches** cleanly one factor at a time so sibling comparison
+   isolates one causal difference.
 3. **Top-to-bottom inheritance with selective branching.**
    Settings, data edits, and results flow downward from parent to child. A leaf node defines one
-   complete scenario. A layer does not have to branch every parent: untouched branches pass through
+   complete scenario. A group does not have to branch every parent: untouched branches pass through
    unchanged, and sensitivities attach only under the parent branches that need them.
 4. **Layered tree + two explicit non-tree links.**
-   Keeping a strict layered tree prevents spaghetti layouts while two explicit link types cover
-   real multi-stage studies:
+   Keeping a strict group-banded tree prevents spaghetti layouts while two explicit link types
+   cover real multi-stage studies:
    - **Value side-feed (dashed arrow)**: extracts a value from one branch's solved result (e.g.,
      CO₂ cap `annual_budgets.dual` + baseline price) and binds it to a parameter input on another
      branch (e.g., `carbonPriceSchedule`).
    - **Collect / Join node**: gathers results from multiple solved branches into one cross-scenario
      evaluation, comparison table, ledger, or automated check.
-5. **Solve can sit anywhere in the layers.**
-   Branches **above** a Solve layer change physical inputs (demand, grid, carbon, investor WACC)
-   and produce distinct optimisations. Branches **below** a Solve layer (e.g., tariff pass-through,
+5. **Solve can sit in any group.**
+   Branches **above** a Solve group change physical inputs (demand, grid, carbon, investor WACC)
+   and produce distinct optimisations. Branches **below** a Solve group (e.g., tariff pass-through,
    refunds, social-WACC re-annuitisation) inherit the parent's solved physical result and run only
    post-processing — zero duplicate solves.
 6. **One Flow shares the whole project or its reusable methodology.**
-   Sharing a project or exporting a Flow transfers every input, edit, branch, setting, and wiring
-   in one artefact.
+   Sharing a project or exporting a Flow transfers every input, edit, group, branch, setting, and
+   wiring in one artefact.
 
 ## Screen layout and interaction rules
 
@@ -63,8 +65,8 @@ The Flow screen is split horizontally into two synchronised panes (`ResizablePan
 
 | Pane | Owns | Allowed actions | Disallowed |
 |------|------|-----------------|------------|
-| **Left: Layer flow** | Vertical stack of **layers** (the process skeleton) | • Edit layer name<br>• Add layer at bottom<br>• **Insert layer in the middle** (existing edges pass through)<br>• Reorder layers up / down<br>• **Remove layer** (deletes the entire layer and all nodes/branches in it, with confirmation) | Editing per-branch numeric values |
-| **Right: Scenario tree** | **Boxes (branches)** horizontally aligned 1:1 with each left-pane layer | • Edit box / branch name<br>• **Add branch** inside an existing layer, clone branch, **delete branch**<br>• Adjust box order / vertical-branch alignment and parent link<br>• **Click representative values / box** to edit actual numbers and settings inline or in a drawer (using the underlying Ragnarok module's controls)<br>• Wire dashed side-feed references; inspect run/cache status and outputs | **Adding or removing layers** (layers are managed only in the left pane) |
+| **Left: Process groups (packages)** | Vertical stack of **groups** (each a logical phase holding one or more steps) | • Edit group name<br>• Add group at bottom<br>• **Insert group in the middle** (existing edges pass through)<br>• Reorder groups up / down<br>• **Remove group** (deletes the entire group and every box/branch inside it, with confirmation) | Editing per-branch numeric values |
+| **Right: Individual boxes & branches** | **Individual step boxes and scenario branches** inside each group's horizontal band | • Edit box / branch name<br>• **Add branch** inside an existing group, clone branch, **delete box / branch**<br>• **Reorder individual boxes up / down inside their group** and arrange sibling branches left / right<br>• **Click representative values / box** to edit actual numbers and settings inline or in a drawer (using the underlying Ragnarok module's controls)<br>• Wire dashed side-feed references; inspect run/cache status and outputs | **Adding or removing groups** (groups are managed only in the left pane) |
 
 Key visual details on each right-pane box:
 - **Representative value delta**: shows what changed relative to the parent (e.g., `WACC: 6.52% → 5.50%`,
@@ -157,9 +159,10 @@ Left (user-defined layers)     Right (aligned boxes, one factor per layer)
 
 ## Open decisions (to settle before Phase 1)
 
-1. **Layer deletion when downstream branches exist**: removing a middle layer deletes every node in
-   that layer. Confirm whether downstream children re-attach to the deleted layer's parent (keeping
-   downstream edits) or whether deleting a branching layer prunes its divergent sub-branches too.
+1. **Group deletion when downstream branches exist**: removing a middle group deletes every box and
+   branch inside that group. Confirm whether downstream children re-attach to the deleted group's
+   parent (keeping downstream edits) or whether deleting a branching group prunes its divergent
+   sub-branches too.
 2. **Flow storage format inside `project.db`**: dedicated `_flow` / `RAGNAROK_Flow` sheet (travels
    in workbook export too) vs. `_app_state` JSON key (lighter, stays in `project.db` / `RAGNAROK_AppState`).
 3. **Cache key strictness**: whether changing a global Setting (e.g., solver acceptance) marks all
@@ -170,16 +173,17 @@ Left (user-defined layers)     Right (aligned boxes, one factor per layer)
 Each phase delivers working backend calculation, MCP tools, screen, and tests:
 
 1. **Phase 1 — Flow engine, schema, and Import/Export**:
-   - Flow JSON schema (layers, nodes, parent links, dashed side-feed bindings, Collect nodes).
+   - Flow JSON schema (process groups, individual step/branch nodes within each group, parent links,
+     dashed side-feed bindings, Collect nodes).
    - Execution engine: topological scheduling, input-hash caching onto History runs, `Extract`
      (including `annual_budgets.dual` → `carbonPriceSchedule`), reuse of Run Queue concurrency.
    - Import / Export endpoints and UI entry points in **both** `File` and `Flow` (`.flow.json`).
    - Register `run/flow` in `backend/data/config/experimental.json` + MCP tools.
 2. **Phase 2 — Visual Flow editor**:
-   - Left-pane layer rail (rename, add, insert in middle, reorder, remove with confirmation).
-   - Right-pane horizontally aligned scenario tree (rename, add/clone/delete/reorder branches within
-     a layer, representative value deltas, click-to-edit inline/drawer, dashed side-feed links,
-     live execution status).
+   - Left-pane process-group rail (rename, add, insert in middle, reorder, remove with confirmation).
+   - Right-pane group-banded scenario tree (rename, add/clone/delete branches, reorder individual
+     boxes up/down inside their group, representative value deltas, click-to-edit inline/drawer,
+     dashed side-feed links, live execution status).
 3. **Phase 3 — Custom Python hooks & `.flow.zip` packaging**:
    - Support `extra_functionality`, multi-run `evaluate`, and `check` Python blocks inside
      `.flow.zip` with explicit trust confirmation on import.
