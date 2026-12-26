@@ -10,6 +10,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.app.hook_registry.table import use
 _install_log_capture = use("server.install")
 _export_sweeper = use("history._export_sweeper")
+_cors_kwargs = use("app.cors_kwargs")
+_install_auth_middleware = use("app.install_auth_middleware")
 run_queue = use("queue.queue")
 _network_to_model_json = use("network_engine.network_to_model")  # (docs/plugin.md names it here)
 
@@ -94,12 +96,6 @@ async def _lifespan(_app: "FastAPI"):
 
 
 app = FastAPI(title="Ragnarok Backend", version="0.1.0", lifespan=_lifespan)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 
 # Actor context (who is editing: user / mcp / agent) + the mutation journal.
@@ -111,9 +107,14 @@ _journal = use("journal.journal")
 ActorContextMiddleware = use("events.ActorContextMiddleware")
 ChangeEventsMiddleware = use("events.ChangeEventsMiddleware")
 
-# Inside the actor middleware (added first = inner), so it can read who made the change.
+# Middleware stack (added innermost -> outermost):
+# ChangeEvents -> ActorContext -> BearerAuth -> CORS.
+# Putting CORS outermost ensures preflight OPTIONS and 401 auth responses carry
+# the appropriate CORS headers, and unauthorized requests never reach inner hooks.
 app.add_middleware(ChangeEventsMiddleware)
 app.add_middleware(ActorContextMiddleware)
+_install_auth_middleware(app)
+app.add_middleware(CORSMiddleware, **_cors_kwargs())
 use("log_app.store")  # hands itself to the journal
 _journal.wrap_model_store()
 

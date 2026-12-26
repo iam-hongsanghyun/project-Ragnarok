@@ -41,7 +41,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
@@ -49,6 +49,7 @@ limits = use("project_settings.limits")
 model_store = use("session.model_store")
 dates = use("project_settings.dates")
 plugins = use("plugins.plugins")
+require_plugin_install_allowed = use("app.require_plugin_install_allowed")
 
 router = APIRouter(prefix="/api/plugins", tags=["plugins"])
 
@@ -229,7 +230,7 @@ def _safe_extract_zip(data: bytes, dest_root: Path) -> str:
     return plugin_id
 
 
-@router.post("/install")
+@router.post("/install", dependencies=[Depends(require_plugin_install_allowed)])
 async def install_plugin(file: UploadFile = File(...)) -> dict[str, Any]:
     """Install a backend plugin from an uploaded ``.zip`` (manifest.json + plugin.py)."""
     data = await read_upload(file, "Plugin .zip")

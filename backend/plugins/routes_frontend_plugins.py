@@ -6,12 +6,13 @@
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 
 from backend.app.hook_registry.table import use
 model_store = use("session.model_store")
 frontend_plugins = use("plugins.frontend_plugins")
 read_upload = use("plugins.read_upload")
+require_plugin_install_allowed = use("app.require_plugin_install_allowed")
 
 router = APIRouter(prefix="/api/session", tags=["session"])
 
@@ -42,7 +43,7 @@ def list_frontend_plugins(session_id: str = Query("default", alias="session_id")
     return {"plugin": package}
 
 
-@router.post("/frontend-plugins")
+@router.post("/frontend-plugins", dependencies=[Depends(require_plugin_install_allowed)])
 async def install_frontend_plugin(
     file: UploadFile = File(...), session_id: str = Query("default", alias="session_id"), dry_run: bool = False
 ) -> dict:

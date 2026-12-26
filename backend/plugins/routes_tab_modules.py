@@ -10,13 +10,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
 
 tab_modules = use("plugins.tab_modules")
 read_upload = use("plugins.read_upload")
+require_plugin_install_allowed = use("app.require_plugin_install_allowed")
 
 router = APIRouter(prefix="/api/modules", tags=["modules"])
 
@@ -36,7 +37,7 @@ def list_installed() -> dict[str, Any]:
     return {"modules": tab_modules.list_modules()}
 
 
-@router.post("/install")
+@router.post("/install", dependencies=[Depends(require_plugin_install_allowed)])
 async def install(file: UploadFile = File(...)) -> dict[str, Any]:
     """Install (or update in place) a module from an uploaded ``.zip``."""
     data = await read_upload(file, "Module .zip")
@@ -46,7 +47,7 @@ async def install(file: UploadFile = File(...)) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.post("/install-path")
+@router.post("/install-path", dependencies=[Depends(require_plugin_install_allowed)])
 def install_path(body: InstallFromPathRequest) -> dict[str, Any]:
     """Install from a server-side directory — the path form an agent/CLI uses."""
     try:

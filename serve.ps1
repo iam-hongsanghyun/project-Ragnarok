@@ -11,6 +11,14 @@
 # Output goes to the console AND to logs\serve.log (next to this script).
 # pandapower needs nothing here: the backend builds its own environment in the
 # background on the first pandapower import (backend\model\files\pypsa_io\pandapower_env.py).
+#
+# Optional security environment variables:
+#   RAGNAROK_AUTH_TOKEN           - require Bearer / X-Ragnarok-Token / cookie on /api/*
+#                                   (strongly recommended in server mode on shared LANs)
+#   RAGNAROK_ALLOW_PLUGIN_INSTALL - 1/true to allow remote plugin/module uploads,
+#                                   0/false to disable all (default: loopback only)
+#   RAGNAROK_CORS_ORIGINS         - comma-separated allowed CORS origins, or *
+#                                   (default: loopback origins only; same-origin LAN works as-is)
 param([ValidateSet('local','server')][string]$Mode = 'server')
 
 # Native commands (pip, python, npm) write progress to stderr. Under 'Stop' that
@@ -176,6 +184,9 @@ function Main {
     }
 
     # -- Announce URL(s) -------------------------------------------------------------
+    $hasAuth       = -not [string]::IsNullOrWhiteSpace($env:RAGNAROK_AUTH_TOKEN)
+    $pluginInstall = if ($env:RAGNAROK_ALLOW_PLUGIN_INSTALL) { $env:RAGNAROK_ALLOW_PLUGIN_INSTALL } else { 'loopback-only (default)' }
+    $corsOrigins   = if ($env:RAGNAROK_CORS_ORIGINS) { $env:RAGNAROK_CORS_ORIGINS } else { 'loopback-only (default)' }
     Write-Host ''
     if ($Mode -eq 'server') {
         Write-Host 'Server mode - open from any machine on this network:'
@@ -187,14 +198,22 @@ function Main {
         }
         Write-Host "  app:  http://$($env:COMPUTERNAME).local:$Port"
         Write-Host ''
-        Write-Host 'WARNING: no authentication - trusted networks only (plugin install runs'
-        Write-Host 'uploaded Python by design; the mcp port drives the model too). Do not expose'
         $fwPorts = if ($script:McpProc) { "$Port and $McpPort" } else { "$Port" }
-        Write-Host "to the internet. Allow inbound TCP $fwPorts on the firewall."
+        if ($hasAuth) {
+            Write-Host 'Auth:     RAGNAROK_AUTH_TOKEN is ACTIVE (/api/* requires Bearer token).'
+        } else {
+            Write-Host 'WARNING:  Open LAN mode - RAGNAROK_AUTH_TOKEN is not set (trusted networks only).'
+            Write-Host '          Set $env:RAGNAROK_AUTH_TOKEN = "<secret>" before launching to protect /api/*.'
+        }
+        Write-Host "Security: plugin/module install = $pluginInstall | CORS = $corsOrigins"
+        Write-Host '          (Override with RAGNAROK_ALLOW_PLUGIN_INSTALL=1|0 and RAGNAROK_CORS_ORIGINS)'
+        Write-Host "Notice:   Do not expose directly to the internet (the MCP port drives the model too)."
+        Write-Host "          Allow inbound TCP $fwPorts on the firewall."
     } else {
         Write-Host 'Local mode - open on this machine:'
         Write-Host "  app:  http://127.0.0.1:$Port"
         if ($script:McpProc) { Write-Host "  mcp:  http://127.0.0.1:$McpPort/mcp" }
+        if ($hasAuth) { Write-Host '  auth: RAGNAROK_AUTH_TOKEN is ACTIVE (/api/* requires Bearer token).' }
     }
     Write-Host ''
 

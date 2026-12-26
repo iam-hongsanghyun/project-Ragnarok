@@ -29,6 +29,7 @@ import { useWorkbookFile } from 'file/files/project_file/useWorkbookFile';
 import { PypsaIoDialog } from 'file/files/pypsa_io/PypsaIoDialog';
 import { usePypsaFiles } from 'file/files/pypsa_io/usePypsaFiles';
 import { WelcomeView } from 'file/files/WelcomeView';
+import type { WizardBuildResult } from 'file/files/wizard/GuidedModelWizard';
 import { BuildView } from 'model/build/BuildView';
 import { ModelView } from 'model/editor/ModelView';
 import { useModelFacts } from 'model/editor/useModelFacts';
@@ -129,6 +130,35 @@ function AppInner() {
   const { modelIssues } = useWorkingModelIssues({ workingModel });
   const importedFragments = useImportedFragments({ workingModel, setStatus, setTab });
   const { handleApplyImportedFragment, handleLoadStarterPack } = importedFragments;
+  const handleCompleteWizard = async (result: WizardBuildResult) => {
+    const { build, plan } = result;
+    const patch = plan.runControlsPatch;
+    await handleApplyImportedFragment(
+      build.fragment,
+      build.label || `${result.state.iso3} wizard model`,
+      build.countryIso || result.state.iso3,
+    );
+    const snapCount = Array.isArray(build.fragment?.sheets?.snapshots)
+      ? build.fragment.sheets.snapshots.length
+      : 0;
+    const effectiveEnd = snapCount > 0 ? Math.min(snapCount, patch.snapshotEnd) : patch.snapshotEnd;
+    setSnapshotStart(patch.snapshotStart);
+    setSnapshotEnd(effectiveEnd);
+    setSnapshotWeight(patch.snapshotWeight);
+    setCarbonPrice(patch.carbonPrice);
+    setForceLp(patch.forceLp);
+    setConstraints(patch.constraints);
+    setPathwayConfig(patch.pathwayConfig);
+    updateSettings({
+      discountRate: patch.discountRate,
+      enableLoadShedding: patch.enableLoadShedding,
+      loadSheddingCost: patch.loadSheddingCost,
+    });
+    const summary = `Guided model ready: ${plan.summaryChips.join(' · ')}`;
+    setStatus(summary);
+    showToast(summary, 'success');
+    setTab('Model');
+  };
   const composites = useComposites({ workingModel, setStatus });
   const { compositeFocus, setCompositeFocus, compositePopup, setCompositePopup, handleApplyConversion, handleApplyPlantChange } = composites;
   const {
@@ -526,6 +556,7 @@ function AppInner() {
               onStartScratch={handleStartFromScratch}
               onLoadExample={handleLoadExample}
               onLoadStarterPack={handleLoadStarterPack}
+              onCompleteWizard={handleCompleteWizard}
             />
           )}
 

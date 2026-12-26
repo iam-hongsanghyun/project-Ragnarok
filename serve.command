@@ -10,6 +10,14 @@
 # uvicorn worker serves the committed web build at ./build together with the API
 # — no reload (a reload mid-solve kills the worker), single worker (the SQLite
 # stores are single-writer). The web build is committed, so no Node.js is needed.
+#
+# Optional security environment variables:
+#   RAGNAROK_AUTH_TOKEN           - require Bearer / X-Ragnarok-Token / cookie on /api/*
+#                                   (strongly recommended in server mode on shared LANs)
+#   RAGNAROK_ALLOW_PLUGIN_INSTALL - 1/true to allow remote plugin/module uploads,
+#                                   0/false to disable all (default: loopback only)
+#   RAGNAROK_CORS_ORIGINS         - comma-separated allowed CORS origins, or *
+#                                   (default: loopback origins only; same-origin LAN works as-is)
 cd "$(dirname "$0")" || exit 1
 # A double-clicked .command gets a minimal PATH: no Homebrew, and no /sbin or /usr/sbin
 # (md5, lsof and ipconfig live there). Put the usual locations back first.
@@ -128,6 +136,8 @@ if [ "${RAGNAROK_MCP:-on}" != "off" ]; then
 fi
 
 # ── Announce URL(s) ───────────────────────────────────────────────────────────
+PLUGIN_INSTALL_MODE="${RAGNAROK_ALLOW_PLUGIN_INSTALL:-loopback-only (default)}"
+CORS_MODE="${RAGNAROK_CORS_ORIGINS:-loopback-only (default)}"
 echo ""
 if [ "$MODE" = "server" ]; then
   echo "Server mode — open from any machine on this network:"
@@ -139,13 +149,21 @@ if [ "$MODE" = "server" ]; then
   done
   echo "  app:  http://$(hostname -s).local:$PORT"
   echo ""
-  echo "WARNING: no authentication — trusted networks only (plugin install runs"
-  echo "uploaded Python by design; the mcp port drives the model too). Do not"
-  echo "expose to the internet. Open TCP $PORT${MCP_PID:+ and $MCP_PORT} on the firewall."
+  if [ -n "${RAGNAROK_AUTH_TOKEN:-}" ]; then
+    echo "Auth:     RAGNAROK_AUTH_TOKEN is ACTIVE (/api/* requires Bearer token)."
+  else
+    echo "WARNING:  Open LAN mode — RAGNAROK_AUTH_TOKEN is not set (trusted networks only)."
+    echo "          Export RAGNAROK_AUTH_TOKEN=\"<secret>\" before launching to protect /api/*."
+  fi
+  echo "Security: plugin/module install = $PLUGIN_INSTALL_MODE | CORS = $CORS_MODE"
+  echo "          (Override with RAGNAROK_ALLOW_PLUGIN_INSTALL=1|0 and RAGNAROK_CORS_ORIGINS)"
+  echo "Notice:   Do not expose directly to the internet (the MCP port drives the model too)."
+  echo "          Open TCP $PORT${MCP_PID:+ and $MCP_PORT} on the firewall."
 else
   echo "Local mode — open on this machine:"
   echo "  app:  http://127.0.0.1:$PORT"
   [ -n "$MCP_PID" ] && echo "  mcp:  http://127.0.0.1:$MCP_PORT/mcp"
+  [ -n "${RAGNAROK_AUTH_TOKEN:-}" ] && echo "  auth: RAGNAROK_AUTH_TOKEN is ACTIVE (/api/* requires Bearer token)."
 fi
 echo ""
 

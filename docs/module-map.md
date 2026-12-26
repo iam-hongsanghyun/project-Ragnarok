@@ -209,6 +209,8 @@ src/
     styles/                  tokens and shared styles
     testing/                 helpers of the tests
   file/                      File menu
+    files/
+      wizard/                guided model-builder wizard (W1) on the Welcome screen
     log/                     File / Log: the log of every part and the journal on one page
   model/
     editor/                  the Model view
@@ -278,6 +280,7 @@ Their files are directly in the folder of the part.
 | `backend/env_file.py` | `app` | reads `.env`; needs only the standard library, so the light MCP install can import it |
 | `backend/paths.py` | `app` | the folders of the program and the list of parts; never moves |
 | `backend/app/main.py` | `app` | starts the app: middleware, list of routes, web client. `backend.app.main:app` is its published address |
+| `backend/app/security.py` | `app` | HTTP security guards: loopback-default CORS, optional bearer-token auth middleware, and plugin/module install guard |
 | `backend/app/_pandas_compat.py` | `app` | the pandas option itself: it must run before anything else |
 | `backend/app/run_store.py` | `results/history` | forwards: an example plugin imports this address |
 | `backend/app/sqlite_store.py` | `app/session` | forwards: a script in another repository imports this address |

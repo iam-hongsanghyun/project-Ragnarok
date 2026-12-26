@@ -13,19 +13,19 @@ Single living todo for Ragnarok. **Open work lists only what is not yet done.** 
 
 ## North star — a fully-available PyPSA frontend
 
-Where Ragnarok stands against "the GUI for *any* PyPSA model": the **modeling core is ~80–90 % complete**. The grid schema is generated at runtime from PyPSA's own component registry (`backend/run/engine/pypsa_schema_builder.build_pypsa_schema`), so **every component and attribute is already editable** — committable / ramp / min-up-down, storage inflow / spillage / cyclic, multi-port Links, global constraints, line & transformer types. All major `optimize()` modes are wired (LOPF / capacity-expansion, unit commitment, multi-investment pathways, stochastic, rolling-horizon, SCLOPF, MGA) plus AC/DC power flow, and I/O (netCDF / CSV-folder / HDF5 / Excel / JSON) round-trips.
+Where Ragnarok stands against "the GUI for *any* PyPSA model": the **modeling core and PyPSA 1.4 coverage (`P1–P49`) are shipped**. The grid schema is generated at runtime from PyPSA's own component registry (`backend/run/engine/pypsa_schema_builder.build_pypsa_schema`), so **every PyPSA 1.4 component and attribute is editable** — committable / ramp / min-up-down, storage inflow / spillage / cyclic, multi-port Links and Processes (`P8`, `P9`), piecewise-linear curves (`P10`, `P40`), maintenance (`P11`), phase-shifting transformers (`P12`), global constraints, and standard line/transformer types. All major `optimize()` modes are wired (LOPF / capacity-expansion, unit commitment, multi-investment pathways, stochastic + CVaR, rolling-horizon, SCLOPF, iterative transmission expansion, MGA, AC/DC power flow) with multi-solver support (`P20`) and lossless I/O (netCDF / CSV-folder / HDF5 / Excel / JSON / MATPOWER / pandapower).
 
-So the gap is **not** "expose more of PyPSA" — it is the five layers *around* the core:
+Status across the five layers *around* the core:
 
-| Layer | Gap → items | Status |
+| Layer | Items | Status |
 |---|---|---|
-| **1. Data-in for arbitrary regions** (highest leverage) | fuel & carbon prices (**I5**), day-ahead price half (**I6**), driver-based demand (**I3**), calibration history (**I7**), one-click location→model (**I1**), self-hosted demand cache (**D2**, done 2026-10-28), data-layer health/provenance (**D1**) | weather→renewable **done** (Open-Meteo/PVGIS/NASA + measured ENTSO-E/OpenElectricity/Elexon, multi-point, cached); any-country network **done** (PyPSA-Earth builder incl. per-request config); the price/demand/driver importers remain |
-| **2. Feature-exposure polish** | full `n.statistics()` family + more duals, non-CO₂ global-constraint UI, chart-based **quadratic cost** authoring (**T4**), optional extra solvers | small gaps on a shipped core |
-| **3. Usability for any user** | guided model wizard (**W1**), country starter framework (**W2**), in-app tour (**W3**), infeasibility / solver diagnostics (**Q2**) | demo networks + Build wizard shipped; these remain |
-| **4. Scale & robustness** | thin-client for 1000s-of-bus networks — port analytics derivation server-side (**X1** / **X2**) | session-store backbone shipped; derivation port open |
-| **5. Correctness & trust** | PyPSA reference-parity test suite (**Q1**) | round-trip I/O tested; end-to-end result parity not systematically pinned |
+| **1. Data-in for arbitrary regions** | weather→renewable (`I4`), any-country network (`I9`), fuel & carbon prices (`I5`), day-ahead prices (`I6`), driver-based demand (`I3`), calibration history (`I7`), one-click location→model (`I1`), multi-source cache/health/provenance (`D1`), self-hosted hourly demand cache (`D2`) | **Shipped** — all planned data-in items are done |
+| **2. Feature-exposure polish** | full `n.statistics()` migration & server-side analytics (`P28`), Process analytics (`P29`), chart-based quadratic & piecewise cost editors (`T4`, `P10`), multi-solver picker (`P20`), full PyPSA 1.4 coverage (`P1–P49`) | **Shipped** — core cleanup and PyPSA 1.4 parity complete |
+| **3. Usability for any user** | guided model-builder wizard (`W1`), country starter framework (`W2`), in-app guided tour (`W3`), training course modules 16–19 (`W4`, `W5`), infeasibility / solver diagnostics (`Q2`), Bifrost AI builder (`L1`, `L2`) | **Shipped** — wizard, starter packs, tour, and training course complete |
+| **4. Scale & robustness** | SQLite session store + thin-client server-side analytics derivation (`X1`, `X2`), 1,000-bus scale regression tests, opt-in Bearer auth / loopback CORS / remote plugin-install security guards (`backend/app/security.py`); **open:** frontend-plugin Web Worker sandbox (**`X5`**) | **Core shipped** — **`X5`** remains deferred/low-priority |
+| **5. Correctness & trust** | PyPSA 1.4 reference-parity test suite (`Q1` — dispatch, capacity expansion, storage, UC + ramps, multi-investment + storage, multi-port Process + CO₂ cap, SCLOPF, piecewise curves), solver diagnostics (`Q2`), model-check (`Q3`) | **Shipped** — end-to-end native PyPSA 1.4 result parity pinned |
 
-**Critical path** to "any PyPSA model, trusted, at scale": **X1 / X2** (handle large networks) → **W2** (get users to a runnable model fast) → **Q1** (prove parity with native PyPSA). The data-in layer's highest-leverage first cut (weather→renewable, any-country network) has shipped; fuel/price/demand importers are breadth on top. The per-group tables below hold the full remaining backlog; the *Suggested execution order* sequences it.
+**Remaining open backlog** (outside the shipped PyPSA-frontend backbone): **`R1`** (CLIMADA physical-climate-risk module; transition risk `R2` is shipped) and **`X5`** (frontend-plugin Web Worker sandbox, low priority). The *Suggested execution order* below sequences these remaining items.
 
 ## Open work
 
@@ -93,7 +93,7 @@ Top-down surfaces that build a runnable workbook from high-level intent, and the
 | ID | Status | Pri | Surface | Task | Why | Cost |
 |---|---|---|---|---|---|---:|
 | `W2` | `Done` | `High` | `Both` | **Country starter models** — **Shipped 2026-07-02** (recipe framework `backend/tools/data/starter_packs/recipes/<ISO3>/<year>/recipe.json` + executor `build_from_recipe`; endpoints list/build; KOR/2023 recipe; Welcome "country pack" picker). *Was:* — three-question landing (Country → Year → What to do) emitting a curated, immediately-runnable workbook. **Done:** the **KPG193 pack** (KOR) loadable from Welcome. **Remaining:** the per-country **recipe framework** (`starter_packs/<ISO3>/<year>/recipe.json`) that picks the best source per slot for arbitrary countries. | Top-down complement to the Data view. KPG193 proves the shape; generalising to any country is the work. | 18,000 |
-| `W1` | `Open` | `High` | `Both` | **Guided model-builder wizard** — a stepped flow (Region → Question → Time horizon → Scope → Constraints → Confidence-defaults) that composes the existing importers + transforms into a fully-populated, immediately-runnable workbook, with provenance flagging wizard-filled vs user-edited cells. | State your goal in plain language, get a model. The Data view is bottom-up; non-modellers can't navigate that. Zero new data-source code — it sequences what exists. | 32,000 |
+| `W1` | `Done` | `High` | `Both` | **Guided model-builder wizard** — **Shipped** (`src/file/files/wizard/`: 6-step flow Region → Modelling Question → Time Horizon & Resolution → Scope & Technology Focus → Policy & Economics Defaults → Review & Provenance Summary, composing `starter-packs` / `location-model/{iso3}` with run-control presets and `Wizard default` vs `User edited` provenance badges; 9 Jest tests). | State your goal in plain language, get a model. The Data view is bottom-up; non-modellers can't navigate that. Zero new data-source code — it sequences what exists. | 32,000 |
 | `W3` | `Done` | `Med` | `Frontend` | **Interactive in-app tutorial / guided tour** — **Shipped 2026-10-28** (`src/training/tour/`: declarative `steps.ts` over 11 steps, pure `engine.ts` that waits on app state for action steps, spotlight + card overlay reusing the Training `.spotlight-*` styles, progress in versioned localStorage, Esc pauses and the top-bar button resumes, arrow keys move; offered once on the Welcome page of an empty editor; targets are `data-tour` attributes on the real controls; 15 jest tests). *Was:* a skippable, resumable coach-mark walkthrough of the core loop (build → edit → run → analyse), driven by a declarative step script, auto-offered on first run. Runs against the bundled demo/example networks (shipped). | New users land in a dense multi-view app with no guided path. Teaches the workflow in-context. Distinct from W1/W2 (build a model). | 16,000 |
 | `W4` | `Done` | `Med` | `Both` | **Training course: module 16 (multi-year pathway) and module 17 (batteries in depth), and a catalog that takes more** — **Shipped 2026-10-28** (`training/logic/course/module16Pathway.ts`, `module17Bess.ts`: 13 and 11 steps; five new bundled examples `training_m16_start`, `training_m16`, `training_m17_start`, `training_m17`, `training_m17_store` authored in `backend/scripts/make_examples.py`; `course/index.ts` now holds one `COURSE_MODULES` list pairing each module's catalog card with its steps, so adding a module is one file plus one entry; `catalog.test.ts` gained the module/section join, numbering and example-id checks. Every number the lessons state is pinned by `test_module_16_*` (14 tests) and `test_module_17_*` (13 tests) in `backend/tests/training/test_training_checkpoints.py`.) Findings while pinning: the user manual said the pathway `Years` weight annuitises capital — it does not (PyPSA uses `years` only to multiply energy-sum constraints such as a CO2 cap; cost is carried by the objective weight), corrected in §5; the pathway Settings pre-fills 2030 with Years 5; terminal state of charge for rolling horizon (RE7) is API/MCP-only, with no Settings switch; Ragnarok has no myopic (period-by-period) pathway mode. *Was:* the course stopped at module 15 and could not teach multi-period investment or storage beyond a three-snapshot battery. | The two features with the most settings that fail silently (a cap ten times off its years weight, a round trip typed into both legs). P2X and gas + H2 co-firing modules: `W5`. | 60,000 |
 | `W5` | `Done` | `Med` | `Both` | **Training course: module 18 (Power-to-X) and module 19 (gas + H2 co-firing and CCGT operations)** — **Done 2026-10-29** (`training/logic/course/module18P2X.ts`, `module19Cofiring.ts`: 9 and 10 steps; four new bundled examples `training_m18_start`, `training_m18`, `training_m19_start`, `training_m19` authored in `backend/scripts/make_examples.py`, the finished ones by the plant picker's own builder (`plants.catalog.build_plant` + fragment merge) and probed through `run_pypsa`. Module 18: P2X chain from Build > Generators, technology data and sources in P2X > Chain designer, LCOH / LCOA in P2X > Results, RFNBO none / monthly / hourly (hourly: electrolyser 51.30 -> 66.43 MW, CF 94.0 % -> 72.6 %, 651.5 MWh tank, LCOH 4.34 -> 4.87; emissions unchanged). Module 19: CCGT, co-firing (fuel network), vol% vs energy% (30 vol% = 11.43 %), cap vs mandate, hourly vs period with a short pipeline, unit commitment with times in hours, part-load efficiency, a warm-start tier. Every number pinned by `test_module_18_*` (9 tests) and `test_module_19_*` (12 tests) in `backend/tests/training/test_training_checkpoints.py`.) Plant results (H2 share, CO2 avoided) have no Analytics card, so module 19 reads them from `/api/build/plant/results/{run}`. | P2X and co-firing shipped (M5, M7, M8, M10) without a lesson; both have unit traps (an LHV basis, a vol / energy share, a period limit on a physical cap) that solve without a warning. | — |
@@ -340,38 +340,22 @@ modelled horizon (as is), `overnight_cost` is annuitised by PyPSA (`annuity(r, L
 
 ## Suggested execution order
 
-Forward plan from 2026-07-02 (re-sequenced after the full status re-audit). Respecting cross-group dependencies.
+All backbone milestones (`Q1`–`Q3`, `X1`–`X2`, `I1`/`I3`/`I5`/`I6`/`I7`/`D1`/`D2`, `T4`, `M4`–`M10`, `R2`, `A1`–`A2`, `W1`–`W5`, `L1`–`L2`, `H2′`, `X3`/`X6`, `RB*`/`RF*`/`RE*`/`RS*`/`RI*`/`RA*`, `WA1`–`WA12`, `P1`–`P49`, and the core-cleanup `D*`/`A*`/`S*`/`U1`–`U10` passes) have **shipped**. Only two genuinely open items remain:
 
-> **If the goal is "a fully-available PyPSA frontend"**, follow the *North star* critical path first: **X1/X2 → W2 → Q1**. The data-in first cut (weather→renewable, any-country network) has shipped; the theme-ordered list below is the fuller backlog.
+**Next up (genuinely open):**
 
-**Scale & trust (the "frontend-of-PyPSA" backbone — next on the critical path):**
+1. **`R1`** (High, Both) — **Physical-climate-risk module** — integrate CLIMADA (via `iam-hongsanghyun/climaterisk`) for heat / drought / flood / storm / wildfire hazard footprints and map impact outputs onto per-asset availability/derate time series.
 
-1. **Q1** — PyPSA reference-parity test suite · **Q2** — infeasibility & solver diagnostics.
-2. **X1 / X2** — thin-client: port analytics derivation server-side so 1000s-of-bus networks don't choke the browser (session store shipped).
+**Opportunistic / deferred:**
 
-**Data & model-assembly layer:**
+2. **`X5`** (Low, Frontend) — **Frontend-plugin Web Worker sandbox** — move in-browser JS plugin execution from `new Function` to a Web Worker with `worker.terminate()` timeouts (low priority while backend Python plugins handle heavy workloads).
 
-3. **I6** — day-ahead price half (Elexon makes GB price nearly free; ENTSO-E A44 reuses the existing client).
-4. **I5** — fuel & commodity prices · **I1** — one-location → one-model bootstrap orchestration.
-5. **I3** — driver-based demand forecast · **I7** — calibration history · **D1** remaining (health/provenance/general cache).
+**Completed backbone (archived in tables above):**
 
-**Authoring & modelling:**
-
-6. **T4** — chart-based quadratic marginal-cost editor (the near-term ask, 2026-07-02).
-7. **M4** — EV / spatially-mobile storage (scope a/b/c first).
-
-**Risk & adequacy:**
-
-8. **R1** — physical-climate-risk · **R2** — transition-risk (depends on F2 ✓).
-9. **A1** — stochastic renewable ensemble → **A2** — LOLE calculator.
-
-**Guided & conversational surfaces:**
-
-10. **W2** — country starter-pack framework (KPG193 prototype shipped).
-11. **W1** — guided model-builder wizard · **W3** — in-app tutorial.
-12. **L1** — Bifrost AI model builder → **L2** — data-ask loop.
-
-**Off the linear path** (opportunistic, non-blocking): **I7** calibration importer · **H2′** result-mapper registry · **X3** / **X5** / **X6** architecture & plugin-sandbox items.
+- **Scale & trust:** `Q1` (PyPSA 1.4 reference-parity suite), `Q2` (infeasibility & solver diagnostics), `Q3` (`check_model`), `X1` / `X2` (thin-client SQLite session store + server-side analytics & sheet stats/derive).
+- **Data & model-assembly:** `I1` (location→model bootstrap), `I3` (driver-based demand forecast), `I5` (fuel & commodity prices), `I6` (day-ahead price importer), `I7` (Ember calibration history), `D1` (multi-source cache/health/provenance), `D2` (self-hosted hourly demand database).
+- **Authoring, modelling & PyPSA 1.4 parity:** `T4` (quadratic cost editor), `M4`–`M10` (EV movement, P2X + RFNBO, Screening + region screening, CCGT/OCGT + co-firing + plant extras, Process annualisation), `P1`–`P49` (full PyPSA 1.4 coverage, `P44` Not Needed).
+- **Risk, adequacy & guided surfaces:** `R2` (transition risk), `A1`–`A2` (stochastic renewable ensemble + LOLE calculator), `W2`–`W5` (country starter packs, in-app tour, training modules 16–19), `L1`–`L2` (Bifrost AI model builder + data-ask loop), `H2′` / `X3` / `X6`.
 
 ## Already shipped
 
