@@ -11,6 +11,8 @@ import { useOutsideChanges } from 'app/session/useOutsideChanges';
 import { useSessionRestore } from 'app/session/useSessionRestore';
 import { useWorkingModel } from 'app/session/useWorkingModel';
 import { reloadPage } from 'app/project_settings/logic/reload';
+import { experimentalEntriesUsedByProject } from 'app/project_settings/logic/experimental';
+import { ExperimentalProjectBanner } from 'app/project_settings/ExperimentalBanner';
 import { SettingProblemsBanner } from 'app/project_settings/SettingProblems';
 import { useSettings } from 'settings/useSettings';
 import { ForgeView } from 'tools/forge/ForgeView';
@@ -80,7 +82,7 @@ function AppInner() {
   const [settings, updateSettings] = useSettings();
   const [status, setStatus] = useState('Ready. Open a workbook or import a project.');
   const [runDialogOpen, setRunDialogOpen] = useState(false);
-  const views = useViews();
+  const views = useViews(settings.showExperimental);
   const { tab, setTab, externalModules, activeExternalModule, openItem, openFunction } = views;
   const training = useTraining({ setTab, setRunDialogOpen });
   const {
@@ -355,6 +357,8 @@ function AppInner() {
     onEnableLoadSheddingChange: (v) => updateSettings({ enableLoadShedding: v }),
     loadSheddingCost: settings.loadSheddingCost,
     onLoadSheddingCostChange: (v) => updateSettings({ loadSheddingCost: v }),
+    showExperimental: settings.showExperimental,
+    onShowExperimentalChange: (v) => updateSettings({ showExperimental: v }),
     solverThreads: settings.solverThreads,
     solverType: settings.solverType,
     solveAcceptance: settings.solveAcceptance,
@@ -382,10 +386,33 @@ function AppInner() {
     queue,
   };
 
+  const usedExperimental = settings.showExperimental
+    ? []
+    : experimentalEntriesUsedByProject(
+        model as unknown as Record<string, unknown>,
+        {
+          marketSimConfig,
+          bidStrategyConfig,
+          outageMcConfig,
+          correlatedSamplingConfig,
+          elccConfig,
+          convergenceConfig,
+          assetSwapConfig,
+          essConfig,
+        },
+        tab,
+      );
+
   return (
     <div className="studio-shell">
       {!settingsPendingReload && !pageOfTab(tab) && (
         <SettingProblemsBanner onOpen={openItem} />
+      )}
+      {!settingsPendingReload && !settings.showExperimental && usedExperimental.length > 0 && (
+        <ExperimentalProjectBanner
+          entries={usedExperimental}
+          onEnable={() => updateSettings({ showExperimental: true })}
+        />
       )}
       {settingsPendingReload && (
         <div className="settings-reload-banner" role="status">

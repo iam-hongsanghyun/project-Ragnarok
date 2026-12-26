@@ -51,6 +51,18 @@ def _network_import_policy_path() -> Path:
     return _backend_config_dir() / "network_import_policy.json"
 
 
+def _experimental_config_path() -> Path:
+    return _backend_config_dir() / "experimental.json"
+
+
+def load_experimental_config() -> dict[str, Any]:
+    """Read ``backend/data/config/experimental.json`` (single source of truth for experimental functions)."""
+    path = _experimental_config_path()
+    if not path.is_file():
+        return {"version": 1, "entries": [], "confirmed": []}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 # ── Bundle dataclass ────────────────────────────────────────────────────────
 
 
@@ -78,6 +90,7 @@ class ConfigBundle:
     schema: dict[str, Any]
     standard_types: dict[str, Any]
     network_import_policy: dict[str, Any]
+    experimental: dict[str, Any]
     capabilities: list[dict[str, Any]]
     simulation_defaults: dict[str, Any]
     build_id: str
@@ -88,6 +101,7 @@ class ConfigBundle:
             "schema": self.schema,
             "standard_types": self.standard_types,
             "network_import_policy": self.network_import_policy,
+            "experimental": self.experimental,
             "capabilities": self.capabilities,
             "simulation_defaults": self.simulation_defaults,
             "build_id": self.build_id,
@@ -118,18 +132,20 @@ def _build_id(
     network_import_policy: dict[str, Any],
     backend_version: str,
     simulation_defaults: dict[str, Any] | None = None,
+    experimental: dict[str, Any] | None = None,
 ) -> str:
     """Deterministic short id over the bundle's content.
 
     The frontend keys its cache by this value, so any change in the
-    schema / types / policy / simulation defaults / backend version flips
-    the id and triggers a fresh fetch on next page load.
+    schema / types / policy / experimental registry / simulation defaults /
+    backend version flips the id and triggers a fresh fetch on next page load.
     """
     payload = json.dumps(
         {
             "schema": schema,
             "standard_types": standard_types,
             "network_import_policy": network_import_policy,
+            "experimental": experimental or {},
             "backend_version": backend_version,
             "simulation_defaults": simulation_defaults or {},
         },
@@ -191,6 +207,7 @@ def build_bundle(progress: ProgressCallback | None = None) -> ConfigBundle:
     standard_types = build_standard_types()
     tick("policy")
     network_import_policy = json.loads(_network_import_policy_path().read_text(encoding="utf-8"))
+    experimental = load_experimental_config()
     tick("capabilities")
     capabilities = available_backends()
     tick("finalize")
@@ -204,11 +221,12 @@ def build_bundle(progress: ProgressCallback | None = None) -> ConfigBundle:
         schema=schema,
         standard_types=standard_types,
         network_import_policy=network_import_policy,
+        experimental=experimental,
         capabilities=capabilities,
         simulation_defaults=simulation_defaults,
         build_id=_build_id(
             schema, standard_types, network_import_policy, backend_version,
-            simulation_defaults,
+            simulation_defaults, experimental,
         ),
         backend_version=backend_version,
     )

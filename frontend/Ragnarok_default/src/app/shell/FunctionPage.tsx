@@ -7,6 +7,8 @@
 import React, { useEffect } from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { LeftRail } from 'app/components/primitives';
+import { ExperimentalFunctionNotice } from 'app/project_settings/ExperimentalBanner';
+import { experimentalEntryForItem, isExperimentalItem } from 'app/project_settings/logic/experimental';
 import { SettingProblemsNote } from 'app/project_settings/SettingProblems';
 import { ResizablePanels } from './ResizablePanels';
 import { functionLabel, functionOfTab, placeOf, storageKeyOf } from './tabs/registry';
@@ -22,31 +24,65 @@ export function pageOfTab(tab: string): FunctionMenu | null {
 
 export function FunctionPage({ views, sections, children }: { views: Views; sections: SectionProps; children: React.ReactNode }) {
   const fn = pageOfTab(views.tab);
-  return fn ? <Page key={fn.id} fn={fn} views={views} sections={sections}>{children}</Page> : <>{children}</>;
+  if (fn) {
+    return <Page key={fn.id} fn={fn} views={views} sections={sections}>{children}</Page>;
+  }
+  const wholeFn = functionOfTab(views.tab);
+  const wholeItem = wholeFn?.items.find((i) => isView(i) && i.tab === views.tab) ?? wholeFn?.items[0];
+  const expEntry = wholeFn && wholeItem ? experimentalEntryForItem(wholeFn.id, wholeItem.id) : undefined;
+  if (!expEntry) return <>{children}</>;
+  return (
+    <div className="function-page">
+      <ExperimentalFunctionNotice
+        entry={expEntry}
+        showExperimental={views.showExperimental}
+        onEnable={sections.onShowExperimentalChange ? () => sections.onShowExperimentalChange(true) : undefined}
+      />
+      <div className="function-page-main">{children}</div>
+    </div>
+  );
 }
 
 function Page({ fn, views, sections, children }: { fn: FunctionMenu; views: Views; sections: SectionProps; children: React.ReactNode }) {
-  const { tab, openItem } = views;
-  const [last, setLast] = usePersistedState<string>(storageKeyOf(fn), fn.items[0].id);
+  const { tab, openItem, showExperimental } = views;
+  const visible = showExperimental ? fn.items : fn.items.filter((i) => !isExperimentalItem(fn.id, i.id));
+  // Saved projects that already opened a fully-experimental function keep working even when the switch is off.
+  const shownItems = visible.length > 0 ? visible : fn.items;
+  const [last, setLast] = usePersistedState<string>(storageKeyOf(fn), shownItems[0].id);
   // The tab says which whole view is open; the tab of the function itself shows the last section.
-  const open: MenuItem = fn.items.find((i) => isView(i) && i.tab === tab)
-    ?? fn.items.find((i) => !isView(i) && i.id === last)
-    ?? fn.items.find((i) => !isView(i))!;
+  const open: MenuItem = shownItems.find((i) => isView(i) && i.tab === tab)
+    ?? shownItems.find((i) => !isView(i) && i.id === last)
+    ?? shownItems.find((i) => !isView(i))
+    ?? shownItems[0];
   useEffect(() => { setLast(open.id); }, [open.id, setLast]);
 
   const title = functionLabel(fn);
-  const buttons = (className: string, active: string) => fn.items.map((i) => (
-    <button
-      key={i.id}
-      type="button"
-      data-settings-section={i.id}
-      aria-current={i.id === open.id ? 'page' : undefined}
-      className={`${className}${i.id === open.id ? ` ${active}` : ''}`}
-      onClick={() => openItem(i.id, fn.id)}
-    >
-      {i.label}
-    </button>
-  ));
+  const buttons = (className: string, active: string) => shownItems.map((i) => {
+    const isExp = isExperimentalItem(fn.id, i.id);
+    return (
+      <button
+        key={i.id}
+        type="button"
+        data-settings-section={i.id}
+        data-experimental={isExp ? 'true' : undefined}
+        aria-current={i.id === open.id ? 'page' : undefined}
+        className={`${className}${i.id === open.id ? ` ${active}` : ''}${isExp ? ' is-experimental' : ''}`}
+        onClick={() => openItem(i.id, fn.id)}
+      >
+        <span>{i.label}</span>
+        {isExp && <span className="experimental-badge">Experimental</span>}
+      </button>
+    );
+  });
+
+  const expEntry = experimentalEntryForItem(fn.id, open.id);
+  const expNotice = expEntry ? (
+    <ExperimentalFunctionNotice
+      entry={expEntry}
+      showExperimental={showExperimental}
+      onEnable={sections.onShowExperimentalChange ? () => sections.onShowExperimentalChange(true) : undefined}
+    />
+  ) : null;
 
   const note = (
     <SettingProblemsNote
@@ -55,10 +91,13 @@ function Page({ fn, views, sections, children }: { fn: FunctionMenu; views: View
       onOpen={(id) => (fn.items.some((i) => i.id === id) ? openItem(id, fn.id) : openItem(id))}
     />
   );
-  const content = isView(open) ? children : open.plain ? (
-    <>{note}{open.render(sections)}</>
+  const content = isView(open) ? (
+    <>{expNotice}{children}</>
+  ) : open.plain ? (
+    <>{expNotice}{note}{open.render(sections)}</>
   ) : (
     <main className="settings-section-main">
+      {expNotice}
       {note}
       {open.withNextRun && <p className="sg-setting-hint">This study is carried out by the next run: state it here, then press Run. Its result is in Results → Results → Analytics.</p>}
       {open.render(sections)}

@@ -16,6 +16,7 @@ here imports ``backend.app``.
 
 from __future__ import annotations
 
+import functools
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -26,6 +27,14 @@ from mcp.types import ToolAnnotations
 
 from .catalogue import build_instructions
 from .client import RagnarokClient
+from .experimental import (
+    attach_warning,
+    disabled_response,
+    enabled_experimental_options,
+    entry_for_study,
+    entry_for_tool,
+    is_experimental_enabled,
+)
 from .tool_order import TOOL_ORDER
 
 _INSTRUCTIONS = build_instructions()  # routing map + recipes, generated from catalogue.AREAS
@@ -213,6 +222,76 @@ from .tools.results import reporting  # noqa: F401
 from .tools.app import log  # noqa: F401
 
 
+def _wrap_experimental_tool(name: str, orig_fn: Any, entry: dict[str, Any]) -> Any:
+    @functools.wraps(orig_fn)
+    async def wrapped(*args: Any, **kwargs: Any) -> Any:
+        if not await is_experimental_enabled(get_client()):
+            return disabled_response(tool=name, entries=[entry])
+        result = await orig_fn(*args, **kwargs)
+        return attach_warning(result, [entry])
+
+    return wrapped
+
+
+def _wrap_submit_solve(orig_fn: Any) -> Any:
+    @functools.wraps(orig_fn)
+    async def wrapped(*args: Any, **kwargs: Any) -> Any:
+        opts = kwargs.get("options") if "options" in kwargs else (args[1] if len(args) > 1 else None)
+        exp_opts = enabled_experimental_options(opts)
+        if not exp_opts:
+            return await orig_fn(*args, **kwargs)
+        entries = [entry for _, entry in exp_opts]
+        if not await is_experimental_enabled(get_client()):
+            names = ", ".join(k for k, _ in exp_opts)
+            return disabled_response(
+                tool="submit_solve",
+                entries=entries,
+                subject=f"Experimental run option(s) {names}",
+            )
+        result = await orig_fn(*args, **kwargs)
+        return attach_warning(result, entries)
+
+    return wrapped
+
+
+def _wrap_get_study_result(orig_fn: Any) -> Any:
+    @functools.wraps(orig_fn)
+    async def wrapped(*args: Any, **kwargs: Any) -> Any:
+        study = kwargs.get("study") if "study" in kwargs else (args[1] if len(args) > 1 else None)
+        entry = entry_for_study(study) if isinstance(study, str) else None
+        if entry is None:
+            return await orig_fn(*args, **kwargs)
+        if not await is_experimental_enabled(get_client()):
+            return disabled_response(
+                tool="get_study_result",
+                entries=[entry],
+                subject=f"Experimental study '{study}'",
+            )
+        result = await orig_fn(*args, **kwargs)
+        return attach_warning(result, [entry])
+
+    return wrapped
+
+
+def _apply_experimental_guards() -> None:
+    """Gate experimental tools (and experimental options/studies) behind ``showExperimental``."""
+    tools = mcp._tool_manager._tools
+    for name, tool in tools.items():
+        if getattr(tool.fn, "_ragnarok_exp_guarded", False):
+            continue
+        entry = entry_for_tool(name)
+        if entry is not None:
+            wrapped = _wrap_experimental_tool(name, tool.fn, entry)
+        elif name == "submit_solve":
+            wrapped = _wrap_submit_solve(tool.fn)
+        elif name == "get_study_result":
+            wrapped = _wrap_get_study_result(tool.fn)
+        else:
+            continue
+        wrapped._ragnarok_exp_guarded = True
+        tool.fn = wrapped
+
+
 def _put_in_list_order() -> None:
     """List the tools in the order of :data:`TOOL_ORDER`, whatever file they come from; tools it does not name come last."""
     tools = mcp._tool_manager._tools
@@ -222,4 +301,5 @@ def _put_in_list_order() -> None:
     tools.update(ordered)
 
 
+_apply_experimental_guards()
 _put_in_list_order()

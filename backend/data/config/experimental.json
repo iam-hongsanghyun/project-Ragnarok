@@ -1,0 +1,309 @@
+{
+  "version": 1,
+  "description": "Single source of truth for experimental (unconfirmed) functions across the UI, backend config bundle, and MCP server. Moving a function out of `entries` and adding a record to `confirmed` promotes it to Core.",
+  "entries": [
+    {
+      "id": "actor-market-stages",
+      "function": "structure/stages",
+      "items": ["MarketSim"],
+      "label": "Actor market",
+      "reason": "Multi-stage actor market simulation (clock, dispatch, game, baseline, price outlook) is not yet user-confirmed.",
+      "sheets": [
+        "RAGNAROK_SimActors",
+        "RAGNAROK_SimProjects",
+        "RAGNAROK_SimSites",
+        "RAGNAROK_SimDemands",
+        "RAGNAROK_SimShapes",
+        "RAGNAROK_SimOutlooks",
+        "RAGNAROK_SimOutlookValues",
+        "RAGNAROK_SimOutlookDays",
+        "RAGNAROK_SimMustRun",
+        "RAGNAROK_SimDemandPath",
+        "RAGNAROK_SimBaseline",
+        "RAGNAROK_SimBaselinePeriods",
+        "RAGNAROK_SimMoves"
+      ],
+      "options": [],
+      "studies": [],
+      "mcp_tools": [
+        "check_market_inputs",
+        "continue_market_run",
+        "delete_market_run",
+        "get_market_run",
+        "get_market_settings",
+        "get_market_state",
+        "get_market_table",
+        "list_market_runs",
+        "set_market_settings",
+        "start_market_run",
+        "stop_market_run",
+        "check_market_game",
+        "continue_market_game",
+        "delete_market_game",
+        "get_market_game",
+        "set_market_game_settings",
+        "start_market_game",
+        "stop_market_game",
+        "compare_market_runs",
+        "compare_market_ways",
+        "decide_market_baseline",
+        "try_market_day",
+        "get_price_outlook"
+      ]
+    },
+    {
+      "id": "actor-market-rules",
+      "function": "market/rules",
+      "items": ["actorRules"],
+      "label": "Rules of the actor market",
+      "reason": "Actor market clearing and settlement rules are not yet user-confirmed.",
+      "sheets": ["RAGNAROK_SimMarket"],
+      "options": [],
+      "studies": [],
+      "mcp_tools": [
+        "list_market_rules",
+        "set_market_rule"
+      ]
+    },
+    {
+      "id": "actor-market-companies",
+      "function": "market/companies",
+      "items": ["actorCompanies"],
+      "label": "Companies of the actor market",
+      "reason": "Actor market company decision rules, project finance, build limits, and ledger are not yet user-confirmed.",
+      "sheets": [
+        "RAGNAROK_SimRules",
+        "RAGNAROK_SimRuleValues",
+        "RAGNAROK_SimRuleDocuments",
+        "RAGNAROK_SimFinance",
+        "RAGNAROK_SimBuildLimits"
+      ],
+      "options": [],
+      "studies": [],
+      "mcp_tools": [
+        "list_company_rules",
+        "set_company_rule",
+        "set_company_rule_values",
+        "get_market_ledger",
+        "get_market_statement",
+        "get_capacity_limits",
+        "set_capacity_limit",
+        "compare_project_policies",
+        "get_finance_formulas",
+        "get_project_finance"
+      ]
+    },
+    {
+      "id": "actor-market-contracts",
+      "function": "market/contracts",
+      "items": ["actorContracts"],
+      "label": "Contracts of the actor market",
+      "reason": "Actor market PPAs, tariffs, grid finance, and refunds are not yet user-confirmed.",
+      "sheets": [
+        "RAGNAROK_SimContracts",
+        "RAGNAROK_SimTariffs",
+        "RAGNAROK_SimPpaOffers",
+        "RAGNAROK_SimObligations",
+        "RAGNAROK_SimCertificates",
+        "RAGNAROK_SimLines",
+        "RAGNAROK_SimLinePlan",
+        "RAGNAROK_SimGridFinance",
+        "RAGNAROK_SimGridAssets",
+        "RAGNAROK_SimDebtLimits",
+        "RAGNAROK_SimTariffRules",
+        "RAGNAROK_SimTariffGroups",
+        "RAGNAROK_SimRefunds"
+      ],
+      "options": [],
+      "studies": [],
+      "mcp_tools": [
+        "add_ppa_contracts",
+        "find_ppa_partners",
+        "list_market_contracts",
+        "remove_market_contract",
+        "set_market_contract",
+        "list_market_tariffs",
+        "remove_market_tariff",
+        "set_market_tariff"
+      ]
+    },
+    {
+      "id": "actor-market-policies",
+      "function": "policy/support",
+      "items": ["actorPolicies"],
+      "label": "Policies of the actor market",
+      "reason": "Actor market policy sets, rules, pairs, and yearly limits are not yet user-confirmed.",
+      "sheets": [
+        "RAGNAROK_SimPolicies",
+        "RAGNAROK_SimPolicyRules",
+        "RAGNAROK_SimPolicyPairs",
+        "RAGNAROK_SimPolicyLimits"
+      ],
+      "options": [],
+      "studies": [],
+      "mcp_tools": [
+        "change_policy_set",
+        "get_policy_results",
+        "list_policy_options",
+        "list_policy_sets",
+        "move_policy_instrument",
+        "order_policies",
+        "set_policy_limit",
+        "set_policy_pair",
+        "set_policy_rules",
+        "set_policy_values",
+        "switch_policy_instrument"
+      ]
+    },
+    {
+      "id": "market-sim-engine",
+      "function": "market/rules",
+      "items": ["marketsim"],
+      "label": "Market simulation (merit order / auction)",
+      "reason": "Non-PyPSA custom merit-order stack and day-ahead auction engine is not yet user-confirmed.",
+      "sheets": [
+        "RAGNAROK_AuctionOffers",
+        "RAGNAROK_AuctionBlocks",
+        "RAGNAROK_AuctionLimits",
+        "RAGNAROK_AuctionReserves"
+      ],
+      "options": ["marketSimConfig"],
+      "studies": ["market-simulation"],
+      "mcp_tools": [
+        "get_auction_inputs",
+        "set_auction_inputs"
+      ]
+    },
+    {
+      "id": "chain-stages",
+      "function": "structure/stages",
+      "items": ["Chain"],
+      "label": "Stage chain (LT → PASA → MT/SDDP → ST)",
+      "reason": "Multi-stage chain orchestration, SDDP water cuts, and rolling plan-following are not yet user-confirmed.",
+      "sheets": [
+        "RAGNAROK_ChainPaths",
+        "RAGNAROK_WaterCuts",
+        "RAGNAROK_InflowScenarios",
+        "RAGNAROK_InflowSeries",
+        "RAGNAROK_OutageSamples"
+      ],
+      "options": [],
+      "studies": [
+        "chain-mt-plan",
+        "chain-lt-capacities",
+        "chain-follow",
+        "chain-updates",
+        "chain-hand-over"
+      ],
+      "mcp_tools": [
+        "apply_chain_capacities",
+        "apply_chain_paths",
+        "build_chain_paths",
+        "delete_chain_path",
+        "get_built_chain_paths",
+        "get_chain_definition",
+        "get_chain_paths",
+        "get_chain_run",
+        "get_inflow_scenarios",
+        "get_pasa_regions",
+        "get_water_values",
+        "list_chain_runs",
+        "preview_chain",
+        "rerun_chain_st",
+        "set_chain_definition",
+        "set_chain_path",
+        "set_chain_settings",
+        "set_inflow_scenarios",
+        "submit_chain"
+      ]
+    },
+    {
+      "id": "physical-risk",
+      "function": "analysis/climate_risk",
+      "items": ["PhysicalRisk"],
+      "label": "Physical risk",
+      "reason": "External climate-risk worker integration (CLIMADA) is not yet user-confirmed.",
+      "sheets": [],
+      "options": [],
+      "studies": [],
+      "mcp_tools": [
+        "physical_risk_edit_assets",
+        "physical_risk_finance",
+        "physical_risk_get_portfolio",
+        "physical_risk_get_run",
+        "physical_risk_libraries",
+        "physical_risk_report",
+        "physical_risk_run",
+        "physical_risk_seed",
+        "physical_risk_set_scenario",
+        "physical_risk_transition"
+      ]
+    },
+    {
+      "id": "bidding-analysis",
+      "function": "analysis/bidding",
+      "items": ["bidding"],
+      "label": "Bid strategy (market power)",
+      "reason": "Strategic mark-up and optimal bid analysis is not yet user-confirmed.",
+      "sheets": [],
+      "options": ["bidStrategyConfig"],
+      "studies": ["bid-strategy", "optimal-bid"],
+      "mcp_tools": []
+    },
+    {
+      "id": "reliability-analysis",
+      "function": "analysis/reliability",
+      "items": ["outageMc", "correlatedSampling", "elcc", "convergence"],
+      "label": "Reliability studies (Outage MC, ELCC, sampling)",
+      "reason": "Monte Carlo outage sampling, correlated sampling, ELCC capacity credit, and convergence studies are not yet user-confirmed.",
+      "sheets": [],
+      "options": [
+        "outageMcConfig",
+        "correlatedSamplingConfig",
+        "elccConfig",
+        "convergenceConfig"
+      ],
+      "studies": [
+        "outage-mc",
+        "correlated-sampling",
+        "elcc",
+        "convergence"
+      ],
+      "mcp_tools": []
+    },
+    {
+      "id": "company-asset-swap",
+      "function": "analysis/company",
+      "items": ["assetSwap"],
+      "label": "Asset swap (repowering)",
+      "reason": "Asset swap / repowering study is not yet user-confirmed.",
+      "sheets": [],
+      "options": ["assetSwapConfig"],
+      "studies": ["asset-swap"],
+      "mcp_tools": []
+    },
+    {
+      "id": "company-ess",
+      "function": "analysis/company",
+      "items": ["ess"],
+      "label": "ESS business case",
+      "reason": "Energy-storage business case study is not yet user-confirmed.",
+      "sheets": [],
+      "options": ["essConfig"],
+      "studies": ["ess"],
+      "mcp_tools": []
+    },
+    {
+      "id": "contracts-procurement",
+      "function": "analysis/contracts",
+      "items": ["procurement"],
+      "label": "Procurement strategy",
+      "reason": "CVaR-constrained power procurement hedging optimisation is not yet user-confirmed.",
+      "sheets": [],
+      "options": [],
+      "studies": [],
+      "mcp_tools": ["optimize_procurement"]
+    }
+  ],
+  "confirmed": []
+}

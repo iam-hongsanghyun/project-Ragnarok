@@ -184,6 +184,8 @@ export interface SectionProps {
   onEnableLoadSheddingChange: (v: boolean) => void;
   loadSheddingCost: number | null;
   onLoadSheddingCostChange: (v: number | null) => void;
+  showExperimental: boolean;
+  onShowExperimentalChange: (v: boolean) => void;
   solverThreads: number;
   solverType: SolverType;
   solveAcceptance: SolveAcceptance;

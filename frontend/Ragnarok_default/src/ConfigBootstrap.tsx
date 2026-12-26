@@ -35,6 +35,7 @@ import {
   type StandardTypesCatalogue,
 } from 'app/constants/pypsa_standard_types';
 import { applySimulationDefaults } from 'app/constants/config';
+import { applyExperimentalConfig } from 'app/project_settings/logic/experimental';
 import { RagnarokLogo } from 'app/shell/RagnarokLogo';
 
 type Phase = 'connecting' | 'warming' | 'fetching_config' | 'ready' | 'error';
@@ -70,6 +71,7 @@ export function ConfigBootstrap({ children }: Props) {
         bundle.standard_types as unknown as StandardTypesCatalogue,
       );
       applySimulationDefaults(bundle.simulation_defaults);
+      applyExperimentalConfig(bundle.experimental);
       if (cancelledRef.current) return;
       setPhase('ready');
     };

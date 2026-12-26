@@ -20,6 +20,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
+from .experimental import experimental_tool_names
+
 # A recipe is (request in words, ordered steps). A step is a tool name, optionally followed by "(args)"
 # such as "add_plant(confirm=true)". The first word of every step must be a registered tool (tested).
 Recipe = tuple[str, tuple[str, ...]]
@@ -1039,14 +1041,18 @@ def _recipe_text(recipe: Recipe) -> str:
 def render_catalogue(tools: Iterable[Any], area: str | None = None) -> str:
     """Text of the ``tool_catalogue`` tool: the area overview, or one area's tools and recipes."""
     groups = tools_by_area(tools)
+    exp_tools = experimental_tool_names()
     if area is None:
         lines = [
             ("Ragnarok tool areas (call tool_catalogue(area=<id>) for one area's tools and recipes). "
-            "R = read-only, W+confirm = writes, preview first then confirm=true, W = writes without a confirm argument."),
+            "R = read-only, W+confirm = writes, preview first then confirm=true, W = writes without a confirm argument, "
+            "experimental = disabled until Experimental functions are enabled in Settings."),
         ]
         for a in AREAS.values():
+            exp_count = sum(1 for t in groups[a.id] if t.name in exp_tools)
+            exp_note = f", {exp_count} experimental" if exp_count else ""
             lines.append(
-                f"- {a.id} ({len(groups[a.id])} tools): {a.purpose} Start with: {', '.join(a.entry_points)}."
+                f"- {a.id} ({len(groups[a.id])} tools{exp_note}): {a.purpose} Start with: {', '.join(a.entry_points)}."
             )
         return "\n".join(lines)
     key = area.strip().lower().replace("-", "_").replace(" ", "_")
@@ -1062,10 +1068,11 @@ def render_catalogue(tools: Iterable[Any], area: str | None = None) -> str:
     ]
     for t in sorted(groups[key], key=lambda t: (t.name not in a.entry_points, t.name)):
         star = "*" if t.name in a.entry_points else " "
+        mode = f"{_mode(t)}, experimental" if t.name in exp_tools else _mode(t)
         lines.append(
-            f"{star} [{_mode(t)}] {t.name}: {_first_sentence(t.description or '')}"
+            f"{star} [{mode}] {t.name}: {_first_sentence(t.description or '')}"
         )
-    lines.append("(* = entry point)")
+    lines.append("(* = entry point; experimental tools require Experimental functions to be on in Settings)")
     lines.append("Recipes:")
     lines.extend(f"- {_recipe_text(r)}" for r in a.recipes)
     return "\n".join(lines)

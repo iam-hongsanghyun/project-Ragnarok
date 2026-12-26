@@ -23,6 +23,8 @@ export interface ProjectDefaultsSectionProps {
   onEnableLoadSheddingChange: (v: boolean) => void;
   loadSheddingCost: number | null;
   onLoadSheddingCostChange: (v: number | null) => void;
+  showExperimental: boolean;
+  onShowExperimentalChange: (v: boolean) => void;
 }
 
 export function ProjectDefaultsSection(props: ProjectDefaultsSectionProps) {
@@ -161,6 +163,36 @@ export function ProjectDefaultsSection(props: ProjectDefaultsSectionProps) {
             </div>
           </>
         )}
+      </div>
+
+      <div className="sg-setting-divider" />
+
+      <div className="sg-setting-row">
+        <label className="sg-setting-label">
+          Experimental functions
+          <span className="experimental-badge" style={{ marginLeft: 8 }}>Experimental</span>
+        </label>
+        <div className="sg-btn-row">
+          {[
+            { value: false, label: 'Off' },
+            { value: true, label: 'On' },
+          ].map(({ value, label }) => (
+            <button
+              key={String(value)}
+              type="button"
+              data-experimental-toggle={String(value)}
+              className={`tb-btn sg-solver-btn${props.showExperimental === value ? '' : ' tb-btn--muted'}`}
+              onClick={() => props.onShowExperimentalChange(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="sg-setting-hint">
+          When off, unconfirmed functions are hidden from menus and disabled for MCP agents. Saved projects that
+          already use them still open and run. When on, experimental functions appear in place with an Experimental
+          mark.
+        </p>
       </div>
     </section>
   );

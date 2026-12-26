@@ -11345,3 +11345,63 @@ section.data-import-filters__group {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
   font-size: 13px;
 }
+
+/* Experimental functions: clear mark in menus, side rails, subnavs, and notices. */
+.experimental-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  line-height: 1.4;
+  color: #b91c1c;
+  background: rgba(220, 38, 38, 0.12);
+  border: 1px solid rgba(220, 38, 38, 0.32);
+}
+
+.popup-menu-item.is-experimental {
+  border-left: 2px solid rgba(220, 38, 38, 0.55);
+}
+
+.popup-menu-item.is-experimental .popup-menu-name {
+  color: #991b1b;
+}
+
+.settings-nav-item.is-experimental,
+.subnav-btn.is-experimental {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.settings-nav-item.is-experimental {
+  width: 100%;
+  border-left: 2px solid rgba(220, 38, 38, 0.5);
+}
+
+.experimental-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  border-radius: 6px;
+  background: rgba(220, 38, 38, 0.06);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.experimental-notice-text {
+  flex: 1 1 240px;
+}
+
+.experimental-project-banner {
+  border-color: rgba(220, 38, 38, 0.45);
+}

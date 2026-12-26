@@ -41,6 +41,7 @@ function loadSettings(): AppSettings {
         loadSheddingCost: parsed.loadSheddingCost === undefined ? SETTINGS_DEFAULTS.loadSheddingCost : parsed.loadSheddingCost,
         discountRate: parsed.discountRate === undefined ? SETTINGS_DEFAULTS.discountRate : parsed.discountRate,
         queuePollSeconds: parsed.queuePollSeconds === undefined ? SETTINGS_DEFAULTS.queuePollSeconds : parsed.queuePollSeconds,
+        showExperimental: parsed.showExperimental ?? SETTINGS_DEFAULTS.showExperimental,
       };
       // Persist only when the migration actually changed the value, so the
       // run payload (which reads from here) sends 'auto' even if the user

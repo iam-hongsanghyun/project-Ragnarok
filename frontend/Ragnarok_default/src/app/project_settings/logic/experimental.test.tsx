@@ -1,0 +1,179 @@
+/** Experimental functions: single-source sync, Settings default off, menu hiding/marking, and saved-project access. */
+import fs from 'fs';
+import path from 'path';
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { SETTINGS_DEFAULTS } from 'app/constants';
+import { click, mount, settle, stubFetch, type Mounted } from 'app/testing/dom';
+import { FunctionPage } from 'app/shell/FunctionPage';
+import { GroupMenus } from 'app/shell/MenuBar';
+import { viewsOf, viewsOnOffer } from 'app/shell/tabs/viewsOnOffer';
+import type { SectionProps } from 'app/shell/tabs/sectionProps';
+import { useViews } from 'app/shell/useViews';
+import { ExperimentalProjectBanner } from '../ExperimentalBanner';
+import {
+  experimentalEntriesUsedByProject,
+  getExperimentalEntries,
+  isExperimentalItem,
+  resetExperimentalConfig,
+  type ExperimentalConfig,
+} from './experimental';
+
+jest.mock('app/charts/echarts/useEChart', () => ({ useEChart: () => ({ current: null }) }));
+
+const BACKEND_JSON = path.resolve(process.cwd(), '../../backend/data/config/experimental.json');
+
+let m: Mounted | null = null;
+beforeEach(() => {
+  window.localStorage.clear();
+  resetExperimentalConfig();
+  stubFetch(() => ({ json: { modules: [] } }));
+});
+afterEach(async () => {
+  await m?.unmount();
+  m = null;
+});
+
+describe('experimental registry and defaults', () => {
+  it('defaults showExperimental to false for new projects', () => {
+    expect(SETTINGS_DEFAULTS.showExperimental).toBe(false);
+  });
+
+  it('keeps the frontend fallback in sync with backend/data/config/experimental.json', () => {
+    const disk = JSON.parse(fs.readFileSync(BACKEND_JSON, 'utf8')) as ExperimentalConfig;
+    const summary = (entries: ExperimentalConfig['entries']) => entries.map((e) => ({
+      id: e.id,
+      function: e.function,
+      items: e.items,
+      options: e.options ?? [],
+      sheets: e.sheets ?? [],
+    }));
+    expect(summary(Array.from(getExperimentalEntries()))).toEqual(summary(disk.entries));
+  });
+});
+
+describe('menu bar and function page visibility', () => {
+  const FULLY_EXPERIMENTAL = [
+    'structure/stages',
+    'market/rules',
+    'market/companies',
+    'market/contracts',
+    'policy/support',
+    'analysis/climate_risk',
+    'analysis/reliability',
+  ];
+
+  it('hides fully experimental functions when off and marks them when on', async () => {
+    const offIds = viewsOnOffer([], { showExperimental: false }).groups.flatMap(viewsOf).map((v) => v.id);
+    for (const id of FULLY_EXPERIMENTAL) expect(offIds).not.toContain(id);
+    // Mixed functions stay visible so their Core items remain accessible.
+    expect(offIds).toContain('analysis/bidding');
+    expect(offIds).toContain('analysis/company');
+    expect(offIds).toContain('analysis/contracts');
+
+    const onViews = viewsOnOffer([], { showExperimental: true }).groups.flatMap(viewsOf);
+    for (const id of FULLY_EXPERIMENTAL) {
+      expect(onViews.find((v) => v.id === id)?.experimental).toBe(true);
+    }
+    expect(onViews.find((v) => v.id === 'analysis/bidding')?.experimental).toBeUndefined();
+    expect(onViews.find((v) => v.id === 'policy/carbon')?.experimental).toBeUndefined();
+
+    // MenuBar renders Experimental badge on experimental entries when enabled.
+    const { groups } = viewsOnOffer([], { showExperimental: true });
+    m = await mount(
+      <GroupMenus groups={groups} tab="Welcome" onOpen={() => {}} validateResult={null} pluginCount={0} />,
+    );
+    await settle();
+    await click(document.querySelector('[data-tour="area-results"]'));
+    await click(document.querySelector('[role="menu"] [data-tour="part-analysis"]'));
+    const expMenu = document.querySelector('[role="menu"] [data-tour="nav-analysis-reliability"]');
+    expect(expMenu?.classList.contains('is-experimental')).toBe(true);
+    expect(expMenu?.querySelector('.experimental-badge')?.textContent).toBe('Experimental');
+  });
+
+  it('hides experimental items in mixed functions when off, and marks them when on', async () => {
+    window.localStorage.setItem('ui:app:tab', JSON.stringify('analysis/bidding'));
+    window.localStorage.setItem('ui:menu:analysis/bidding', JSON.stringify('bidding'));
+
+    const sections = {
+      model: { generators: [], buses: [], carriers: [], loads: [], lines: [], transformers: [], links: [], storage_units: [], stores: [], snapshots: [], global_constraints: [] },
+      merchantConfig: { enabled: false, owner: '', priceSource: 'lmp' },
+      onMerchantConfigChange: () => {},
+      bidStrategyConfig: { enabled: false, mode: 'fixed', owner: '', markupType: 'pct', markup: 0 },
+      onBidStrategyConfigChange: () => {},
+      rollingConfig: { enabled: false },
+      stochasticConfig: { enabled: false },
+      sclopfConfig: { enabled: false },
+      samplingConfig: { enabled: false },
+      powerFlowConfig: { enabled: false },
+      contingencyConfig: { enabled: false },
+      merchantOwners: [],
+      ownerColumn: 'owner',
+      onOwnerColumnChange: () => {},
+      currencySymbol: '$',
+    } as unknown as SectionProps;
+
+    function Probe({ showExperimental }: { showExperimental: boolean }) {
+      const views = useViews(showExperimental);
+      return <FunctionPage views={views} sections={sections}><div /></FunctionPage>;
+    }
+
+    m = await mount(<Probe showExperimental={false} />);
+    await settle();
+    const offItems = Array.from(document.querySelectorAll('[data-settings-section]'))
+      .map((el) => el.getAttribute('data-settings-section'));
+    expect(offItems).toEqual(['merchant']);
+
+    await m.rerender(<Probe showExperimental />);
+    await settle();
+    const onItems = Array.from(document.querySelectorAll('[data-settings-section]'))
+      .map((el) => el.getAttribute('data-settings-section'));
+    expect(onItems).toEqual(['merchant', 'bidding']);
+    const bidBtn = document.querySelector('[data-settings-section="bidding"]');
+    expect(bidBtn?.classList.contains('is-experimental')).toBe(true);
+    expect(bidBtn?.querySelector('.experimental-badge')?.textContent).toBe('Experimental');
+    expect(isExperimentalItem('analysis/bidding', 'bidding')).toBe(true);
+    expect(isExperimentalItem('analysis/bidding', 'merchant')).toBe(false);
+  });
+
+  it('keeps a saved project open on an experimental tab runnable when off and offers to enable', async () => {
+    window.localStorage.setItem('ui:app:tab', JSON.stringify('PhysicalRisk'));
+    let enabled = false;
+    const sections = {
+      showExperimental: false,
+      onShowExperimentalChange: (v: boolean) => { enabled = v; },
+    } as unknown as SectionProps;
+
+    function Probe() {
+      const views = useViews(false);
+      return <FunctionPage views={views} sections={sections}><output>risk-view</output></FunctionPage>;
+    }
+
+    m = await mount(<Probe />);
+    await settle();
+    expect(document.querySelector('output')?.textContent).toBe('risk-view');
+    const notice = document.querySelector('.experimental-notice');
+    expect(notice?.textContent).toContain('Physical risk');
+    const btn = notice?.querySelector('button') ?? null;
+    expect(btn?.textContent).toContain('Enable experimental functions');
+    await click(btn);
+    expect(enabled).toBe(true);
+  });
+
+  it('detects experimental features used by a saved project and renders the project banner', async () => {
+    const used = experimentalEntriesUsedByProject(
+      { RAGNAROK_SimActors: [{ name: 'A' }] },
+      { outageMcConfig: { enabled: true } },
+      'Welcome',
+    );
+    expect(used.map((e) => e.id)).toEqual(['actor-market-stages', 'reliability-analysis']);
+
+    let clicked = false;
+    m = await mount(<ExperimentalProjectBanner entries={used} onEnable={() => { clicked = true; }} />);
+    await settle();
+    const banner = document.querySelector('.experimental-project-banner');
+    expect(banner?.textContent).toContain('Actor market');
+    await click(banner?.querySelector('button') ?? null);
+    expect(clicked).toBe(true);
+  });
+});

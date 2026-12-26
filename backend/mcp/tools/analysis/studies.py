@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 from backend.mcp.catalogue import declare_areas
+from backend.mcp.experimental import experimental_study_ids
 from backend.mcp.server import _RO, get_client, mcp
 from ..results.results import ROW_CAP, cap_lists
 
@@ -136,8 +137,15 @@ async def describe_studies(study: str | None = None) -> Any:
         rows = [_BY_ID[study]]
     else:
         rows = list(STUDIES)
+    exp_ids = experimental_study_ids()
     return {
-        "studies": [{k: v for k, v in s.items() if k != "hook"} for s in rows],
+        "studies": [
+            {
+                **{k: v for k, v in s.items() if k != "hook"},
+                **({"experimental": True} if s["id"] in exp_ids else {}),
+            }
+            for s in rows
+        ],
         "howTo": "Enable with submit_solve(options={...}); then get_study_result(run_name, study). describe_run_options(key='options.<key>') has every field.",
     }
 

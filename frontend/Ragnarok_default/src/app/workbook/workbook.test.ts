@@ -138,6 +138,7 @@ describe('workbook project round-trip', () => {
       loadSheddingCost: 9000,
       discountRate: 0.07,
       queuePollSeconds: 2.5,
+      showExperimental: true,
     };
     const metadata: ProjectMetadata = { settings };
 

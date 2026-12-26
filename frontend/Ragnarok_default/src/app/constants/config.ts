@@ -23,6 +23,7 @@ export interface SettingsDefaultsConfig {
   loadSheddingCost: number;
   discountRate: number;
   queuePollSeconds: number;
+  showExperimental: boolean;
 }
 
 export const APP_CONFIG: AppConfig = appConfigJson;

@@ -19,7 +19,7 @@ function store(place: Place) {
 }
 
 /** The open view, the menus and the ways to switch between views. */
-export function useViews() {
+export function useViews(showExperimental = true) {
   // The workspace tab is part of the project's saved state. A URL carrying
   // `?view=<tab id>` (host embedding) wins over the stored tab.
   const [tab, setStoredTab] = usePersistedState<WorkspaceTab>('ui:app:tab', 'Welcome', tabFromUrl());
@@ -53,7 +53,10 @@ export function useViews() {
     );
     if (!isKnownTab(tab) && !knownExternal) setTab('Welcome');
   }, [tab, externalModules.installed, setTab, setStoredTab]);
-  const viewGroups = useMemo(() => viewsOnOffer(externalModules.installed), [externalModules.installed]);
+  const viewGroups = useMemo(
+    () => viewsOnOffer(externalModules.installed, { showExperimental }),
+    [externalModules.installed, showExperimental],
+  );
 
   // A tab module installed, enabled or removed over MCP appears in the top bar without a reload.
   useServerChange(['modules'], () => { void externalModules.refresh(); });
@@ -85,7 +88,7 @@ export function useViews() {
   }, [goTo]);
 
   return {
-    tab, setTab, openItem, openFunction, openEntry, externalModules, activeExternalModule, viewGroups,
+    tab, setTab, openItem, openFunction, openEntry, externalModules, activeExternalModule, viewGroups, showExperimental,
   };
 }
 

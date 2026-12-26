@@ -1,4 +1,5 @@
 import { API_BASE } from 'app/constants/config';
+import type { ExperimentalConfig } from 'app/project_settings/logic/experimental';
 /**
  * Boot-bundle client.
  *
@@ -100,6 +101,7 @@ export interface ConfigBundle {
   schema: PypsaSchemaBundle;
   standard_types: PypsaStandardTypesBundle;
   network_import_policy: NetworkImportPolicyBundle;
+  experimental?: ExperimentalConfig;
   capabilities: Array<Record<string, unknown>>;
   simulation_defaults: SimulationDefaults;
   build_id: string;

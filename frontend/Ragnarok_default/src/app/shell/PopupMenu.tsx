@@ -16,6 +16,8 @@ export interface MenuEntry {
   badge?: React.ReactNode;
   /** The view that is open now. */
   current?: boolean;
+  /** Marked as an unconfirmed experimental function. */
+  experimental?: boolean;
   /** `data-tour` name. */
   tourId?: string;
   /** What the entry unfolds. Without it the entry does `onSelect`. */
@@ -145,8 +147,9 @@ export function PopupMenu({ id, anchor, label, entries, focus, onClose, onStep, 
         type="button"
         role="menuitem"
         tabIndex={-1}
-        className={`popup-menu-item${entry.current && !(entry.entries && isOpen) ? ' is-current' : ''}`}
+        className={`popup-menu-item${entry.current && !(entry.entries && isOpen) ? ' is-current' : ''}${entry.experimental ? ' is-experimental' : ''}`}
         data-tour={entry.tourId}
+        data-experimental={entry.experimental ? 'true' : undefined}
         data-unfolds={entry.entries ? entry.id : undefined}
         aria-expanded={entry.entries ? isOpen : undefined}
         aria-labelledby={`${name}-name`}
@@ -159,7 +162,11 @@ export function PopupMenu({ id, anchor, label, entries, focus, onClose, onStep, 
       >
         {entry.icon && <span className="popup-menu-icon">{entry.icon}</span>}
         <span className="popup-menu-text">
-          <span className="popup-menu-name" id={`${name}-name`}>{entry.label}{entry.badge}</span>
+          <span className="popup-menu-name" id={`${name}-name`}>
+            {entry.label}
+            {entry.experimental && <span className="experimental-badge">Experimental</span>}
+            {entry.badge}
+          </span>
           {entry.hint && !(entry.entries && isOpen) && <span className="popup-menu-hint" id={`${name}-hint`}>{entry.hint}</span>}
         </span>
         {entry.entries && <span className="popup-menu-caret" aria-hidden="true" />}

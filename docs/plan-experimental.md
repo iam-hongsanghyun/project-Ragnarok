@@ -1,6 +1,27 @@
 # Plan: experimental functions are marked and can be hidden
 
-Status: **way B decided by the user on 2026-12-26 (in place, marked, with a switch in Settings); not started.** Nothing here is built.
+Status: **built (way B: in place, marked, with a switch in Settings).**
+
+## Implemented design
+
+1. **Single source of truth**: `backend/data/config/experimental.json` holds both `entries` (experimental functions, their UI items, project sheets, run options, study ids, and MCP tools) and `confirmed` (confirmation log: who, date, project, note). Served to the screen inside `GET /api/config` (`bundle.experimental`) and read directly by `backend/mcp/experimental.py`.
+2. **Project setting**: `showExperimental` in Settings → Project defaults (`project_ragnarok_settings`), default `false` for new projects, persisted in `project.db` `_app_state` like every setting (`docs/project-file.md`).
+3. **Screen (way B — in place, marked)**:
+   - **Off**: fully experimental functions are hidden from the menu bar; experimental items inside mixed functions (`analysis/bidding`, `analysis/company`, `analysis/contracts`) are hidden from the function page.
+   - **Saved projects**: projects that already contain experimental sheets, enabled experimental options, or an open experimental tab still open and run without data loss. A dismissible project banner and an inline notice explain this and offer one-click enabling.
+   - **On**: every function stays in place, marked with an `Experimental` badge, a red accent border, and an inline confirmation notice on its page.
+4. **MCP**:
+   - **Off**: experimental tools — and `submit_solve` experimental options / `get_study_result` experimental studies — refuse cleanly with `status: "disabled"` and instructions pointing to Settings. `tool_catalogue` marks them with `experimental`.
+   - **On**: calls run normally and attach `experimental: true` and `experimentalWarning`.
+   - REST API routes remain callable so saved projects continue to open and run.
+5. **Initial experimental list (confirmed by user, 2026-12-26)**:
+   - Actor market (Mago): `structure/stages` (`MarketSim`), `market/rules` (`actorRules`), `market/companies` (`actorCompanies`), `market/contracts` (`actorContracts`), `policy/support` (`actorPolicies`).
+   - Non-PyPSA market simulation: `market/rules` (`marketsim`, auction / merit-order stack).
+   - Stage chain: `structure/stages` (`Chain`, LT → PASA → MT/SDDP → ST).
+   - External physical risk worker: `analysis/climate_risk` (`PhysicalRisk`).
+   - Unconfirmed analysis modules: `analysis/bidding` (`bidding`), `analysis/reliability` (`outageMc`, `correlatedSampling`, `elcc`, `convergence`), `analysis/company` (`assetSwap`, `ess`), `analysis/contracts` (`procurement`).
+
+To promote a function to Core: remove its entry from `entries` and add a confirmation record to `confirmed` in `backend/data/config/experimental.json`.
 
 ## Why
 
