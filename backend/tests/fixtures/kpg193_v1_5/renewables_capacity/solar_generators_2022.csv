@@ -1,0 +1,5 @@
+﻿bus_ID,Type,Pmax [MW],Pmin [MW]
+1,Solar,187.406,0
+2,Solar,153.819,0
+3,Solar,111.938,0
+4,Solar,10.32,0

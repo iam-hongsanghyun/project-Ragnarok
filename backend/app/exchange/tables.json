@@ -1,0 +1,5052 @@
+[
+ {
+  "name": "RAGNAROK_SimActors",
+  "part": "input",
+  "row": "One actor that decides",
+  "key": [
+   "actor"
+  ],
+  "columns": [
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name. The same as the value in owner columns such as `generators.owner`"
+   },
+   {
+    "name": "type",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Type: generation company, new entrant, company with demand, transmission, retail, market operator, government, bank, consumer. The user can add more"
+   },
+   {
+    "name": "parent",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Actor that is the parent company. Used to put ledgers together"
+   },
+   {
+    "name": "number",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Number of real companies this row stands for. Blank = 1"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimRules",
+  "part": "input",
+  "row": "By which rule one actor (or type) takes one decision",
+  "key": [
+   "applies_to",
+   "stage",
+   "decision"
+  ],
+  "columns": [
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name or type of an actor. A name wins over a type"
+   },
+   {
+    "name": "stage",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`LT`, `MT`, `ST`"
+   },
+   {
+    "name": "decision",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Kind of decision: `kind` in the list of decisions below"
+   },
+   {
+    "name": "rule",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of a rule of the pack"
+   },
+   {
+    "name": "order",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Order of deciding. A smaller number decides first. With the same number or blank, they do not know each other's decision of this step"
+   },
+   {
+    "name": "active",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Off = it does not decide. Blank = on"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimRuleValues",
+  "part": "input",
+  "row": "One value that a rule uses",
+  "key": [
+   "applies_to",
+   "decision",
+   "name"
+  ],
+  "columns": [
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "As in `RAGNAROK_SimRules`"
+   },
+   {
+    "name": "decision",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Kind of decision"
+   },
+   {
+    "name": "name",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the value the rule asks for. Several values get numbers, one in each row, such as `markup/1`, `markup/2`"
+   },
+   {
+    "name": "value",
+    "unit": "column unit",
+    "need": "yes",
+    "meaning": "Value"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Unit"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Official data, real case, assumption or calculation, and the source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimSites",
+  "part": "input",
+  "row": "One site of one company",
+  "key": [
+   "site"
+  ],
+  "columns": [
+   {
+    "name": "site",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that owns it"
+   },
+   {
+    "name": "bus",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Bus"
+   },
+   {
+    "name": "capacity_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "Capacity of the equipment there. Blank = no limit"
+   },
+   {
+    "name": "connection_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "Connection capacity. Blank = no limit"
+   },
+   {
+    "name": "customers",
+    "unit": "customers",
+    "need": "no",
+    "meaning": "Number of customers. Needed when a refund is paid for each customer. 0 = none"
+   },
+   {
+    "name": "open_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Exists from this year on"
+   },
+   {
+    "name": "close_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "No longer exists from this year on"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimDemands",
+  "part": "input",
+  "row": "One use at one site",
+  "key": [
+   "demand"
+  ],
+  "columns": [
+   {
+    "name": "demand",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name"
+   },
+   {
+    "name": "site",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Site where it is at first"
+   },
+   {
+    "name": "use",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Use"
+   },
+   {
+    "name": "annual_mwh",
+    "unit": "MWh/year",
+    "need": "yes",
+    "meaning": "Energy used in a year, in the first year"
+   },
+   {
+    "name": "shape",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of a column of `RAGNAROK_SimShapes`"
+   },
+   {
+    "name": "move_share",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Share that can be moved. Blank = 0"
+   },
+   {
+    "name": "shift_hours",
+    "unit": "h",
+    "need": "no",
+    "meaning": "Hours by which it can be delayed or brought forward. Blank = 0"
+   },
+   {
+    "name": "shift_cost",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Cost of moving it in time. Blank = 0"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimShapes",
+  "part": "input",
+  "row": "Shape of each use in one snapshot (time series: `snapshot` and one column for each shape)",
+  "key": [
+   "snapshot"
+  ],
+  "columns": [
+   {
+    "name": "snapshot",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Snapshot"
+   },
+   {
+    "name": "<shape>",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Relative value, divided so that the mean is 1. MW = energy used in a year / hours in a year x shape / mean of the shape over the year"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimMoves",
+  "part": "input",
+  "row": "Another site to which a demand can be moved",
+  "key": [
+   "demand",
+   "to_site"
+  ],
+  "columns": [
+   {
+    "name": "demand",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Demand"
+   },
+   {
+    "name": "to_site",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Another site of the same actor"
+   },
+   {
+    "name": "max_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Most that can be moved in one snapshot. Measured at the site it leaves, before `factor` is applied"
+   },
+   {
+    "name": "cost",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Cost of moving. Blank = 0"
+   },
+   {
+    "name": "factor",
+    "unit": "MWh/MWh",
+    "need": "no",
+    "meaning": "Power it takes there. Blank = 1"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimProjects",
+  "part": "input",
+  "row": "One candidate project that can be built",
+  "key": [
+   "project"
+  ],
+  "columns": [
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name. It becomes the name of the generator once built"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Actor or type that can build it. Blank = all"
+   },
+   {
+    "name": "carrier",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Carrier of PyPSA"
+   },
+   {
+    "name": "bus",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Bus"
+   },
+   {
+    "name": "max_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Largest capacity that can be built"
+   },
+   {
+    "name": "capex",
+    "unit": "currency/MW",
+    "need": "yes",
+    "meaning": "Investment cost, without the connection cost"
+   },
+   {
+    "name": "connection_cost",
+    "unit": "currency/MW",
+    "need": "no",
+    "meaning": "Connection equipment paid by the company. Blank = 0"
+   },
+   {
+    "name": "fixed_cost",
+    "unit": "currency/MW/year",
+    "need": "yes",
+    "meaning": "Fixed operating cost"
+   },
+   {
+    "name": "variable_cost",
+    "unit": "currency/MWh",
+    "need": "yes",
+    "meaning": "Variable cost"
+   },
+   {
+    "name": "availability",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Fixed availability"
+   },
+   {
+    "name": "availability_like",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Uses the `p_max_pu` of this generator, snapshot by snapshot"
+   },
+   {
+    "name": "lead_years",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Years from decision to operation"
+   },
+   {
+    "name": "life_years",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Life of the project"
+   },
+   {
+    "name": "finance",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name in `RAGNAROK_SimFinance`"
+   },
+   {
+    "name": "building_years",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Number of years over which the investment cost is paid (a whole number, at most `lead_years`). The same share is paid in the middle of each year before the start-up day. Blank = all is paid on the start-up day and there is no interest during building"
+   },
+   {
+    "name": "debt_energy",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Energy sold in the case that sets the size of the loan (such as P90) ÷ expected energy sold. Needed when there is debt"
+   },
+   {
+    "name": "co2",
+    "unit": "t/MWh",
+    "need": "no",
+    "meaning": "Emissions of 1 MWh of energy sold. Needed when a `carbon_price` holds for this project. `variable_cost` does not contain that carbon cost"
+   },
+   {
+    "name": "priority",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Order when the limit of a policy is shared out by `priority`. A smaller number comes first. Needed when there is such a policy"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimBuildLimits",
+  "part": "input",
+  "row": "One limit on capacity: how much can begin to be built in a year, or the total that can stand in one place. No row = no limit",
+  "key": [
+   "kind",
+   "applies_to",
+   "bus",
+   "region",
+   "from_year"
+  ],
+  "columns": [
+   {
+    "name": "kind",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`building`: limit on building of a carrier. `connection`: limit on connection at a bus. `total`: limit on the total"
+   },
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "For `building` a carrier, for `connection` a bus, for `total` a carrier. `all` counts everything together. Every row that fits must be kept"
+   },
+   {
+    "name": "bus",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Only for `total`: this bus. Not together with `region`. Both blank = the whole system"
+   },
+   {
+    "name": "region",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Only for `total`: this region (several, with commas between, are counted together). The names are those of `region` in `RAGNAROK_SimPolicies`"
+   },
+   {
+    "name": "mw",
+    "unit": "MW/year. MW for `total`",
+    "need": "yes",
+    "meaning": "Capacity that can begin to be built in that year. What is above it waits for the next year, in the order of the decisions. For `total`, the largest sum of what stands, what is being built and what is decided and waits. Room becomes free from the year of retirement on. If the sum is already above it, nothing is torn down and nothing new is built"
+   },
+   {
+    "name": "from_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Begin. Blank = from the start"
+   },
+   {
+    "name": "to_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Last year. Blank = to the end"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimFinance",
+  "part": "input",
+  "row": "One set of finance terms",
+  "key": [
+   "finance"
+  ],
+  "columns": [
+   {
+    "name": "finance",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name"
+   },
+   {
+    "name": "base_rate",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "Base rate"
+   },
+   {
+    "name": "spread",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Spread. Needed when `loan_terms` is `stated`. Not used with `from_risk`"
+   },
+   {
+    "name": "max_debt_share",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "Largest debt share"
+   },
+   {
+    "name": "dscr",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Debt service cover ratio. Needed when `loan_terms` or `dscr_rule` is `stated`. Not used with `from_shortfall`"
+   },
+   {
+    "name": "tenor_years",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Tenor of the loan"
+   },
+   {
+    "name": "equity_return",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Required return of equity. Any value above -1. Needed when `equity_return_rule` is `stated`. A policy that has `equity_return` replaces it for the projects it reaches"
+   },
+   {
+    "name": "tax_rate",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "Tax rate"
+   },
+   {
+    "name": "terms",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`real` or `nominal`"
+   },
+   {
+    "name": "contract_spread",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Spread of the share whose price is fixed by contract. Needed when `loan_terms` is `stated` and a project with debt has a contract"
+   },
+   {
+    "name": "contract_dscr",
+    "unit": "-",
+    "need": "no",
+    "meaning": "DSCR of the share whose price is fixed by contract. Needed when `loan_terms` is `stated` and a project with debt has a contract. Blank with `from_risk` = the same as `dscr`"
+   },
+   {
+    "name": "return_basis",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Basis of `equity_return`. Only `after_tax` (after corporate tax) is accepted. Needed when the tax rate is above 0"
+   },
+   {
+    "name": "depreciation_years",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Years of straight-line depreciation for tax. If the life is shorter, all that is left is written off in the last year. Needed when the tax rate is above 0"
+   },
+   {
+    "name": "tax_losses",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Tax in a year with a loss. `carry`: taken off the profits of later years. `refund`: taken off other profit of that year, so the tax comes back. `none`: lost. Needed when the tax rate is above 0"
+   },
+   {
+    "name": "inflation",
+    "unit": "0-1/year",
+    "need": "no",
+    "meaning": "Inflation rate. Needed with `nominal`, blank with `real`"
+   },
+   {
+    "name": "money_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "The year at whose beginning the costs of the project are valued (money of that year). Needed with `nominal`"
+   },
+   {
+    "name": "lender",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Actor that lends. Blank = `outside`"
+   },
+   {
+    "name": "loan_terms",
+    "unit": "-",
+    "need": "no",
+    "meaning": "How the spread and the DSCR are set. `stated`: as typed. `from_risk`: worked out from the volatility of the cash flow. Blank = `stated`"
+   },
+   {
+    "name": "volatility",
+    "unit": "-",
+    "need": "no",
+    "meaning": "How the volatility of CFADS (standard deviation ÷ mean) is found. `stated`: the two `cv_` columns below are given. `from_market`: worked out from the volatility of price and energy sold. Needed with `from_risk` of the loan or of the equity"
+   },
+   {
+    "name": "cv_uncontracted",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Volatility of the CFADS of a year without any contract. It is that of CFADS, not of revenue. Needed when `volatility` is `stated`"
+   },
+   {
+    "name": "cv_contracted",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Volatility of the CFADS of a year when all energy is under contract. At most `cv_uncontracted`. Needed when `volatility` is `stated`"
+   },
+   {
+    "name": "price_cv",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Volatility of the mean market price of a year (with REC income, of the price with it added). Needed when `volatility` is `from_market`"
+   },
+   {
+    "name": "output_cv",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Volatility of the energy sold in a year. Needed when `volatility` is `from_market`"
+   },
+   {
+    "name": "price_output_correlation",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Correlation of the mean price and the energy sold in a year (-1 to 1). Needed with `from_market`; with `stated`, needed when a contract covers only a part of the energy"
+   },
+   {
+    "name": "default_calibration",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Calibration factor k. Chance of default = k × chance of a year in which the debt service cannot be paid. That chance is not a chance of default, so the user sets k to fit real default rates or spreads. Needed with `from_risk`"
+   },
+   {
+    "name": "loss_given_default",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Share lost in a default (LGD). Needed with `from_risk`"
+   },
+   {
+    "name": "lender_margin",
+    "unit": "0-1/year",
+    "need": "no",
+    "meaning": "Margin of the bank on top of the mean loss. Needed with `from_risk`"
+   },
+   {
+    "name": "dscr_rule",
+    "unit": "-",
+    "need": "no",
+    "meaning": "How the required DSCR is set. `stated`: `dscr`. `from_shortfall`: worked out from the chance the bank accepts; `debt_energy` is not used. Needed with `from_risk`"
+   },
+   {
+    "name": "accepted_shortfall",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Chance the bank accepts that the CFADS of a year is less than the debt service. Between 0 and 0.5. Needed when `dscr_rule` is `from_shortfall`"
+   },
+   {
+    "name": "payer_discount_rate",
+    "unit": "0-1/year",
+    "need": "no",
+    "meaning": "Discount rate of those who bear the cost. Blank = who pays how much (`who_pays`) is not worked out"
+   },
+   {
+    "name": "equity_return_rule",
+    "unit": "-",
+    "need": "no",
+    "meaning": "How the required return of equity is found. `stated`: `equity_return`. `from_risk`: r_e = `risk_free_rate` + `equity_risk_price` × volatility of the equity cash flow (standard deviation ÷ what is left after debt service). It is found together with the needed price and needs `volatility` and its columns. Blank = `stated`"
+   },
+   {
+    "name": "risk_free_rate",
+    "unit": "0-1/year",
+    "need": "no",
+    "meaning": "Risk-free rate r_f the owners start from, such as a long government bond yield in their currency. It is not the base rate of the loan (`base_rate`), and neither is read for the other. Needed when `equity_return_rule` is `from_risk`. A policy that has `risk_free_rate` replaces it for the projects it reaches"
+   },
+   {
+    "name": "equity_risk_price",
+    "unit": "0-1/year",
+    "need": "no",
+    "meaning": "Price λ of one unit of volatility of the equity cash flow. Needed when `equity_return_rule` is `from_risk`"
+   },
+   {
+    "name": "equity_risk_years",
+    "unit": "-",
+    "need": "no",
+    "meaning": "The years over which the volatility of the equity cash flow is taken. `operating`: mean of all operating years. `first`: the first operating year. `loan`: mean of the years in which a loan is paid back. Needed when `equity_return_rule` is `from_risk`"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source. It can be given value by value"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimOutlooks",
+  "part": "input",
+  "row": "One way in which a company looks ahead to the price and the energy sold in the start-up year",
+  "key": [
+   "applies_to"
+  ],
+  "columns": [
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Project, actor, type, carrier, `all`. An earlier one in this list wins over a later one"
+   },
+   {
+    "name": "price",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`last_year`: mean price received last year. `mean_years`: mean of the past few years. `stated`: the value for the start-up year in `RAGNAROK_SimOutlookValues`"
+   },
+   {
+    "name": "years",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Number of years that `mean_years` takes the mean of"
+   },
+   {
+    "name": "sells",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`available`: sells all the power it can give. `in_merit`: sells only in snapshots in which the price is at least the variable cost"
+   },
+   {
+    "name": "curtailment",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Share that cannot be sold because of the grid. `ignored`: not looked at. `bus`: the share that plants at the bus had. `bus_carrier`: the share that plants of the same carrier at the bus had"
+   },
+   {
+    "name": "building",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Plants that are being built. `ignored`: not looked at. `counted`: the price is lowered for the MW of the same carrier that come in by the start-up year. With one price for the whole market all buses are counted, with zonal prices the same bus"
+   },
+   {
+    "name": "building_effect",
+    "unit": "currency/MWh/MW",
+    "need": "no",
+    "meaning": "Fall of the price for 1 MW that comes in. Needed with `counted`"
+   },
+   {
+    "name": "terms",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Whether prices in `RAGNAROK_SimOutlookValues` are `real` (money of `money_year`) or `nominal` (money of each year). Blank = taken to be as in the finance terms. If they differ, the run stops"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimOutlookValues",
+  "part": "input",
+  "row": "Price and energy sold of one year, given by the user. Past years that were not simulated (last year, seen from the first year) are read here too",
+  "key": [
+   "applies_to",
+   "year"
+  ],
+  "columns": [
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Project, bus, carrier, `all`. An earlier one in this list wins over a later one"
+   },
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year"
+   },
+   {
+    "name": "price",
+    "unit": "currency/MWh",
+    "need": "yes",
+    "meaning": "Mean price received for the energy sold"
+   },
+   {
+    "name": "sold_share",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Of the energy it can give, the share for which the price is at least the variable cost. Needed with `in_merit`"
+   },
+   {
+    "name": "curtailed_share",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Of the energy it would sell, the share that is not let out because of the grid. Needed when `curtailment` is not `ignored`"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimOutlookDays",
+  "part": "input",
+  "row": "One period that is dispatched to look ahead to the price from costs and market structure, where no day-ahead market is run",
+  "key": [
+   "from"
+  ],
+  "columns": [
+   {
+    "name": "from",
+    "unit": "-",
+    "need": "no",
+    "meaning": "First day `MM-DD`. One row with both `from` and `to` blank = every day in `snapshots`"
+   },
+   {
+    "name": "to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Last day `MM-DD`"
+   },
+   {
+    "name": "weight",
+    "unit": "day",
+    "need": "yes",
+    "meaning": "Number of days that a day of the period stands for. 1 when all days are solved"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimContracts",
+  "part": "input",
+  "row": "One contract",
+  "key": [
+   "contract"
+  ],
+  "columns": [
+   {
+    "name": "contract",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name"
+   },
+   {
+    "name": "kind",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`tariff`, `ppa`, `cfd`, `capacity`, `reduction`"
+   },
+   {
+    "name": "seller",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that sells"
+   },
+   {
+    "name": "buyer",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor or type that buys"
+   },
+   {
+    "name": "subject",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Generator, project or demand. Blank = all"
+   },
+   {
+    "name": "price",
+    "unit": "column price_unit",
+    "need": "yes",
+    "meaning": "Price"
+   },
+   {
+    "name": "price_unit",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`currency/MWh` or `currency/MW/year`"
+   },
+   {
+    "name": "quantity",
+    "unit": "column quantity_unit",
+    "need": "no",
+    "meaning": "Quantity. Blank = the real quantity"
+   },
+   {
+    "name": "quantity_unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`MW`, `MWh/year`"
+   },
+   {
+    "name": "from_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Begin"
+   },
+   {
+    "name": "to_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Last year"
+   },
+   {
+    "name": "years",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Number of years from the start-up of the project. Together with `to_year`, the one that ends first counts"
+   },
+   {
+    "name": "terms",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`real` (a price that rises with inflation) or `nominal` (a fixed amount). Blank = taken to be as in the finance terms. If they differ, the run stops"
+   },
+   {
+    "name": "status",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`offered`: it begins only with a `sign` decision. Blank = already signed"
+   },
+   {
+    "name": "take_or_pay",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Take-or-pay share. In a settlement period the buyer pays for at least this share of the contract quantity, even if it uses less. It does not pay for energy the seller did not offer. Blank = only what is used"
+   },
+   {
+    "name": "min_supply",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Minimum supply share. In a settlement period the seller must supply at least this share of `quantity`. Blank = no obligation"
+   },
+   {
+    "name": "shortfall_rule",
+    "unit": "-",
+    "need": "no",
+    "meaning": "What happens when the supply is below the minimum. `penalty` (a shortfall payment), `replace` (the seller buys in the market to fill it). Needed when there is a `min_supply`"
+   },
+   {
+    "name": "shortfall_price",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Shortfall payment for each MWh that is missing. Needed with `penalty`"
+   },
+   {
+    "name": "settlement",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Settlement period: `hour`, `month`, `year`. Needed when there is a `take_or_pay` or a `min_supply`"
+   },
+   {
+    "name": "untaken",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Income from selling in the market the energy that was paid for but not used: `seller`, `buyer`, `carry_over` (the seller keeps it, and the buyer can use as much more without paying in the next period). Needed when there is a `take_or_pay`"
+   },
+   {
+    "name": "curtailment_counts",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Whether curtailed energy (kept back because of the grid) counts as supplied: `yes`, `no`. Needed when there is a `min_supply`"
+   },
+   {
+    "name": "quantity_form",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`as_produced` (as much as is produced, with the quantity as the upper limit), `fixed` (the fixed quantity is the basis of take-or-pay). Blank = `as_produced`"
+   },
+   {
+    "name": "min_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "Smallest size that can be signed. Blank = none"
+   },
+   {
+    "name": "grid_charge",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Grid charge the buyer pays, only for energy that passed the grid. Blank = none"
+   },
+   {
+    "name": "grid_charge_to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Actor that gets the grid charge, or `outside`. Needed when there is a `grid_charge`"
+   },
+   {
+    "name": "other_charge",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Other charges the buyer pays, for all energy it receives. Blank = none"
+   },
+   {
+    "name": "other_charge_to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Actor that gets these charges, or `outside`. Needed when there is an `other_charge`"
+   },
+   {
+    "name": "on_site",
+    "unit": "-",
+    "need": "no",
+    "meaning": "For an on-site PPA, the site (`RAGNAROK_SimSites`) where the plant is. That site uses the energy first and pays no grid charge; only the rest goes to the grid. Blank = not on site"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimPolicies",
+  "part": "input",
+  "row": "One instrument of a policy set",
+  "key": [
+   "policy",
+   "instrument",
+   "applies_to",
+   "region",
+   "from_year"
+  ],
+  "columns": [
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the policy set. The settings of the run choose one"
+   },
+   {
+    "name": "instrument",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the instrument, from the list of policy instruments below"
+   },
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Standing plant, project, actor, type, carrier, `all`. An earlier one in this list wins over a later one"
+   },
+   {
+    "name": "value",
+    "unit": "column unit",
+    "need": "yes",
+    "meaning": "Value. For `long_contract` the name of a contract, for `policy_loan_lender` and `rec_payer` the name of an actor"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Unit"
+   },
+   {
+    "name": "from_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Begin"
+   },
+   {
+    "name": "to_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Last year"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   },
+   {
+    "name": "terms",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Basis of instruments that change a rate: `real` or `nominal`. Blank = taken to be as in the finance terms. If they differ, the run stops"
+   },
+   {
+    "name": "active",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Off = the value stays and does nothing, and a contract that the row opens is closed too. Blank = on"
+   },
+   {
+    "name": "region",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Region that must fit together with `applies_to`. Commas between several. Blank = anywhere. With the same `applies_to`, a row with a region wins"
+   },
+   {
+    "name": "leave_out",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Names of projects and standing plants for which this row does not hold. Commas between several. Blank = none"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimMarket",
+  "part": "input",
+  "row": "One rule of the market",
+  "key": [
+   "name",
+   "from_date"
+  ],
+  "columns": [
+   {
+    "name": "name",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name, from the list of market rules below"
+   },
+   {
+    "name": "value",
+    "unit": "column unit",
+    "need": "yes",
+    "meaning": "A value, or the name of a way"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Unit"
+   },
+   {
+    "name": "from_date",
+    "unit": "-",
+    "need": "no",
+    "meaning": "From this day on. Blank = from the start"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimMustRun",
+  "part": "input",
+  "row": "One dispatch rule that must be kept for a reason outside the market. Used only in the actual dispatch",
+  "key": [
+   "rule"
+  ],
+  "columns": [
+   {
+    "name": "rule",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name"
+   },
+   {
+    "name": "reason",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Reason: voltage, heat supply, seasonal limit and so on"
+   },
+   {
+    "name": "owner",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that owns the rule"
+   },
+   {
+    "name": "units",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Condition that picks the generators: `column=value\\|value&column2=value`. Columns of the generators are read first, and those of the bus where they are blank. Without `=` it is a carrier name"
+   },
+   {
+    "name": "kind",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`min_units` (least number of units kept on), `min_mw` (least total output), `max_mw` (largest total output), `max_share` (largest total output as a share of the total capacity)"
+   },
+   {
+    "name": "value",
+    "unit": "units, MW, 0-1",
+    "need": "yes",
+    "meaning": "Value of `kind`"
+   },
+   {
+    "name": "miss_cost",
+    "unit": "currency/unit/h or currency/MWh",
+    "need": "no",
+    "meaning": "Cost of what is not kept. Blank = it must be kept, and the run stops if it cannot be"
+   },
+   {
+    "name": "months",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Months, such as `12,1-3`. Blank = every month"
+   },
+   {
+    "name": "hours",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Hours (0-23), such as `22-23,0-5`. Blank = every hour"
+   },
+   {
+    "name": "from_date",
+    "unit": "-",
+    "need": "no",
+    "meaning": "From this day on. Blank = from the start"
+   },
+   {
+    "name": "to_date",
+    "unit": "-",
+    "need": "no",
+    "meaning": "To this day. Blank = to the end"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "state_assets",
+  "part": "state",
+  "row": "State of one asset now",
+  "key": [
+   "asset"
+  ],
+  "columns": [
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Generator, storage, line, or project being built"
+   },
+   {
+    "name": "component",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the PyPSA sheet"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Owner"
+   },
+   {
+    "name": "status",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`waiting` (for a connection), `building`, `running`, `mothballed`, `retired`. One that was decided but ended unbuilt for lack of room is `retired` too; then `online_year` is blank and `note` holds the reason"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Capacity"
+   },
+   {
+    "name": "decided_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Year of the decision"
+   },
+   {
+    "name": "online_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Start-up year"
+   },
+   {
+    "name": "retire_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Year of retirement. For a decision that was not built, the year in which it ended"
+   },
+   {
+    "name": "retire_rule",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Why `retire_year` is set: `economics` (decided by its owner or by the least-cost plan), `age` or `stated`. Blank = read from its row: `age` where `build_year` + `lifetime` is that year, else `stated`"
+   },
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Project of `RAGNAROK_SimProjects` that built this asset. When one project is built in parts, the asset names differ. For a line being widened, the name of the line in `lines` or `links`; when it is finished, it is added to the `mw` of that line and this row is removed"
+   },
+   {
+    "name": "note",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Year and reason of waiting because of a limit on the total, or the reason why it ended unbuilt. `debt limit: ...`: its owner would owe more than it may, so it has not begun this year"
+   }
+  ]
+ },
+ {
+  "name": "state_accounts",
+  "part": "state",
+  "row": "One balance of one actor",
+  "key": [
+   "actor",
+   "account"
+  ],
+  "columns": [
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor"
+   },
+   {
+    "name": "account",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`cash`, `debt`, `guarantee` and so on"
+   },
+   {
+    "name": "value",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Balance"
+   },
+   {
+    "name": "rate",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Interest rate of the `debt` account. If there is debt and this is blank, the run stops"
+   }
+  ]
+ },
+ {
+  "name": "state_loans",
+  "part": "state",
+  "row": "One loan",
+  "key": [
+   "loan"
+  ],
+  "columns": [
+   {
+    "name": "loan",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name"
+   },
+   {
+    "name": "borrower",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that borrowed"
+   },
+   {
+    "name": "lender",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that lent"
+   },
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Project"
+   },
+   {
+    "name": "balance",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Principal left on the first day of this year, with what was borrowed on that day"
+   },
+   {
+    "name": "rate",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "Interest rate"
+   },
+   {
+    "name": "end_year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Last year of repayment"
+   }
+  ]
+ },
+ {
+  "name": "state_loan_payments",
+  "part": "state",
+  "row": "One year of one loan. All years to the end of the tenor are set when it is borrowed, and do not change",
+  "key": [
+   "loan",
+   "year"
+  ],
+  "columns": [
+   {
+    "name": "loan",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Loan"
+   },
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year"
+   },
+   {
+    "name": "drawn",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Newly borrowed in that year, with the interest added to the principal during building"
+   },
+   {
+    "name": "interest",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Interest of that year"
+   },
+   {
+    "name": "repaid",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Principal repaid in that year"
+   },
+   {
+    "name": "balance",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Principal at the end of the year"
+   }
+  ]
+ },
+ {
+  "name": "state_balances",
+  "part": "state",
+  "row": "What is left of an obligation or limit of this year",
+  "key": [
+   "contract"
+  ],
+  "columns": [
+   {
+    "name": "contract",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of a contract, a budget or an allowance"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that has the obligation"
+   },
+   {
+    "name": "left",
+    "unit": "column unit",
+    "need": "yes",
+    "meaning": "Amount left"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Unit"
+   },
+   {
+    "name": "until",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Deadline"
+   }
+  ]
+ },
+ {
+  "name": "state_memory",
+  "part": "state",
+  "row": "One value that one rule of one actor remembers",
+  "key": [
+   "actor",
+   "decision",
+   "name",
+   "item"
+  ],
+  "columns": [
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor"
+   },
+   {
+    "name": "decision",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Kind of decision"
+   },
+   {
+    "name": "name",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the memory"
+   },
+   {
+    "name": "item",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Plant, site and so on. Blank if there is only one"
+   },
+   {
+    "name": "value",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Value. Ragnarok does not know its meaning; it keeps it as it is and gives it back"
+   }
+  ]
+ },
+ {
+  "name": "state_operation",
+  "part": "state",
+  "row": "One operating state at the end of a day",
+  "key": [
+   "asset"
+  ],
+  "columns": [
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Generator or storage. `limit: <name>` is a limit over a longer period that follows a plan"
+   },
+   {
+    "name": "on",
+    "unit": "0/1",
+    "need": "no",
+    "meaning": "Whether it is on"
+   },
+   {
+    "name": "hours",
+    "unit": "h",
+    "need": "no",
+    "meaning": "Hours it has been in that state"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "Last output"
+   },
+   {
+    "name": "mwh",
+    "unit": "MWh",
+    "need": "no",
+    "meaning": "Energy in store"
+   },
+   {
+    "name": "used",
+    "unit": "unit of the limit",
+    "need": "no",
+    "meaning": "Amount used so far under that limit"
+   },
+   {
+    "name": "until",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Time at which the period of the limit ends. After it, the amount used is counted from 0 again"
+   }
+  ]
+ },
+ {
+  "name": "step",
+  "part": "request",
+  "row": "What is to be decided now (one row)",
+  "key": [
+   "step"
+  ],
+  "columns": [
+   {
+    "name": "step",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Number of the step. The answer repeats it as it is"
+   },
+   {
+    "name": "stage",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`LT`, `MT`, `ST`"
+   },
+   {
+    "name": "start",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "First snapshot"
+   },
+   {
+    "name": "end",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Last snapshot"
+   },
+   {
+    "name": "run",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the run"
+   },
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Policy set"
+   },
+   {
+    "name": "seed",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Seed of random numbers. It follows from the value of the run and the step number. It can be blank in a run in which nobody decides"
+   },
+   {
+    "name": "weight",
+    "unit": "day",
+    "need": "no",
+    "meaning": "Number of days that each day of this step stands for. Amounts and quantities in the ledger are multiplied by it. Blank = 1"
+   },
+   {
+    "name": "stages",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Stages this run has (such as `LT, ST`). Blank when all four run. Nobody works out the values of a stage that is missing"
+   },
+   {
+    "name": "optimised",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Those of them that are optimised (such as `LT, PASA`). No company decides in them. Blank when there is none"
+   },
+   {
+    "name": "look_to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Last snapshot looked at beyond `end` (for LT a day). Results after `end` are not kept. Blank when it does not look further"
+   },
+   {
+    "name": "like",
+    "unit": "-",
+    "need": "no",
+    "meaning": "At the end of a year whose days are not run, the year that stood for it. The payments of those days are already booked"
+   }
+  ]
+ },
+ {
+  "name": "seen",
+  "part": "request",
+  "row": "One value that one actor can see",
+  "key": [
+   "actor",
+   "name",
+   "item",
+   "time"
+  ],
+  "columns": [
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that sees it. `all` = public"
+   },
+   {
+    "name": "name",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the value, from the list below"
+   },
+   {
+    "name": "item",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Plant, project, bus or demand"
+   },
+   {
+    "name": "time",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Year, month or snapshot"
+   },
+   {
+    "name": "value",
+    "unit": "column unit",
+    "need": "yes",
+    "meaning": "Value"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Unit"
+   }
+  ]
+ },
+ {
+  "name": "decisions",
+  "part": "answer",
+  "row": "One decision",
+  "key": [
+   "step",
+   "actor",
+   "kind",
+   "subject",
+   "place",
+   "time",
+   "rank"
+  ],
+  "columns": [
+   {
+    "name": "step",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Number of the step that asked"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that decided"
+   },
+   {
+    "name": "kind",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Kind of decision, from the list below"
+   },
+   {
+    "name": "subject",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Plant, project, demand or contract"
+   },
+   {
+    "name": "place",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Site or bus"
+   },
+   {
+    "name": "time",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Snapshot, month or year"
+   },
+   {
+    "name": "quantity",
+    "unit": "column unit",
+    "need": "yes",
+    "meaning": "Quantity"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Unit"
+   },
+   {
+    "name": "price",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Offer price. For `apply`, the bid for the policy in `needs_bid` (a lower one comes first), in the unit `policy_options.bid_unit`. If `pays` of that policy is `own_bid` or `last_bid`, it is the value it wants to receive"
+   },
+   {
+    "name": "reason",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Reason written by the rule"
+   },
+   {
+    "name": "combination",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`apply`: policy combination it applies for, a value of `policy_options.combination`"
+   },
+   {
+    "name": "rank",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`apply`: which choice this is for the same project. A smaller number comes first. Blank if there is only one"
+   },
+   {
+    "name": "least_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "`apply`: smallest capacity it accepts. Blank = it takes any reduced amount"
+   }
+  ]
+ },
+ {
+  "name": "dispatch",
+  "part": "result",
+  "row": "One plant in one snapshot",
+  "key": [
+   "asset",
+   "snapshot"
+  ],
+  "columns": [
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Plant"
+   },
+   {
+    "name": "snapshot",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Snapshot"
+   },
+   {
+    "name": "market_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "Output set without the limits of the grid. Missing in results where that dispatch is not solved separately (an optimised ST)"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Real output, with the limits of the grid"
+   },
+   {
+    "name": "available_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Output it could have given"
+   },
+   {
+    "name": "cost",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Evaluated variable cost, with carbon and pollution cost and without start-up and no-load cost"
+   },
+   {
+    "name": "commitment_cost",
+    "unit": "currency",
+    "need": "no",
+    "meaning": "Start-up and no-load cost of the actual dispatch, spent in that snapshot"
+   },
+   {
+    "name": "offer_price",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Price at which this plant was dispatched. With `offer_rule` = `offer` the price it offered, with `cost` the evaluated variable cost"
+   },
+   {
+    "name": "offer_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "Quantity offered. Without an `offer` decision, the output it could have given"
+   },
+   {
+    "name": "refused_price_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "Output it could have given but did not sell, as its price was too high in the order"
+   },
+   {
+    "name": "refused_grid_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "Output whose price was accepted but that was not let out because of the limits of the grid"
+   },
+   {
+    "name": "rule",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Rule that kept this plant on or limited it in the actual dispatch: a name in `RAGNAROK_SimMustRun`"
+   },
+   {
+    "name": "carbon_cost",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "the part of `cost` that is carbon. Only for plants with a carbon instrument beside `carbon_price`; the ledger books that money by itself"
+   },
+   {
+    "name": "co2",
+    "unit": "t/MWh",
+    "need": "no",
+    "meaning": "emissions of a MWh of output. Comes with `carbon_cost`"
+   }
+  ]
+ },
+ {
+  "name": "prices",
+  "part": "result",
+  "row": "One price in one snapshot",
+  "key": [
+   "name",
+   "place",
+   "snapshot"
+  ],
+  "columns": [
+   {
+    "name": "name",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`smp`, `zone`, `reserve`, `capacity`"
+   },
+   {
+    "name": "place",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Bus or region. Blank for one price for the whole market"
+   },
+   {
+    "name": "snapshot",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Snapshot"
+   },
+   {
+    "name": "value",
+    "unit": "currency/MWh",
+    "need": "yes",
+    "meaning": "Price"
+   },
+   {
+    "name": "set_by",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Plant that set `smp`. `shortage` if a shortage set it"
+   }
+  ]
+ },
+ {
+  "name": "shortage",
+  "part": "result",
+  "row": "One thing that could not be met, in one snapshot. Only snapshots with a shortage have a row",
+  "key": [
+   "what",
+   "name",
+   "snapshot"
+  ],
+  "columns": [
+   {
+    "name": "what",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`load` (demand not served), `reserve` (reserve not held), `rule` (rule not kept)"
+   },
+   {
+    "name": "name",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Bus, reserve product or rule"
+   },
+   {
+    "name": "snapshot",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Snapshot"
+   },
+   {
+    "name": "market",
+    "unit": "column unit",
+    "need": "no",
+    "meaning": "Shortage when dispatched without the limits of the grid. Missing in results where that dispatch is not solved separately"
+   },
+   {
+    "name": "actual",
+    "unit": "column unit",
+    "need": "yes",
+    "meaning": "Shortage with the limits of the grid"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`MW` or `units`"
+   },
+   {
+    "name": "value",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Value of one unit that is missing"
+   }
+  ]
+ },
+ {
+  "name": "pasa",
+  "part": "result",
+  "row": "One month of one region. Months PASA looked at have a row even without a shortage",
+  "key": [
+   "asked",
+   "time",
+   "item"
+  ],
+  "columns": [
+   {
+    "name": "asked",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "1: after the decisions of all. 2: after the market operator was asked again because of a shortage"
+   },
+   {
+    "name": "time",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Month (`2031-01`)"
+   },
+   {
+    "name": "item",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Region. A bus when there is neither `pasa_region_column` nor `pasa_regions`"
+   },
+   {
+    "name": "value",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Shortage in the worst snapshot of the month. 0 = no shortage"
+   },
+   {
+    "name": "mwh",
+    "unit": "MWh",
+    "need": "no",
+    "meaning": "Shortage added over the snapshots of the month. Only the length of a snapshot is multiplied in, not the number of days that a day stands for"
+   },
+   {
+    "name": "snapshot",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Snapshot with the largest shortage"
+   },
+   {
+    "name": "limits",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Lines and links used up to their limit in that snapshot. Blank = the whole system is short"
+   }
+  ]
+ },
+ {
+  "name": "ledger",
+  "part": "result",
+  "row": "One movement of money",
+  "key": [
+   "time",
+   "payer",
+   "receiver",
+   "reason",
+   "subject"
+  ],
+  "columns": [
+   {
+    "name": "time",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Date or year. The first date when one ST step has several days; the month for payments of a year whose days are not run"
+   },
+   {
+    "name": "payer",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that paid"
+   },
+   {
+    "name": "receiver",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that received"
+   },
+   {
+    "name": "reason",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Reason"
+   },
+   {
+    "name": "subject",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Plant, demand, contract or loan"
+   },
+   {
+    "name": "amount",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "0 or more"
+   },
+   {
+    "name": "quantity",
+    "unit": "column unit",
+    "need": "no",
+    "meaning": "Quantity it is based on"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Unit"
+   }
+  ]
+ },
+ {
+  "name": "retirements",
+  "part": "result",
+  "row": "One plant that closed in a year. One that never came into service is not here",
+  "key": [
+   "time",
+   "asset"
+  ],
+  "columns": [
+   {
+    "name": "time",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year of closing. The plant is gone from its first day"
+   },
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Plant"
+   },
+   {
+    "name": "component",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the PyPSA sheet"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Owner"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Capacity that closed"
+   },
+   {
+    "name": "rule",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`economics` (decided by its owner or by the least-cost plan), `age` (`build_year` + `lifetime` is reached) or `stated` (its `retire_year` was given with the fleet)"
+   },
+   {
+    "name": "fixed_cost",
+    "unit": "currency/MW/yr",
+    "need": "yes",
+    "meaning": "Its fixed cost: `fom_cost`, or `fixed_cost` of its project"
+   },
+   {
+    "name": "fixed_cost_ends",
+    "unit": "currency/yr",
+    "need": "yes",
+    "meaning": "Fixed cost that ends: `fixed_cost` * `mw`. The same figure is the `quantity` of the entry `retirement_<rule>` in `ledger`, whose `amount` is 0"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimLines",
+  "part": "input",
+  "row": "One line of the grid that can be widened",
+  "key": [
+   "line"
+  ],
+  "columns": [
+   {
+    "name": "line",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name in `lines` or `links`"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that decides to widen it and builds it"
+   },
+   {
+    "name": "max_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Most that can be added to the capacity given in `lines` or `links`. The plan is within it too"
+   },
+   {
+    "name": "capex",
+    "unit": "currency/MW",
+    "need": "yes",
+    "meaning": "Investment cost, without the connection cost that companies pay. Money of the same year as the costs of the projects"
+   },
+   {
+    "name": "fixed_cost",
+    "unit": "currency/MW/year",
+    "need": "yes",
+    "meaning": "Fixed operating cost"
+   },
+   {
+    "name": "rate",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "Discount rate that turns the investment cost into a yearly cost. Without inflation"
+   },
+   {
+    "name": "life_years",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Years over which the investment cost is spread"
+   },
+   {
+    "name": "lead_years",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Years from decision to operation. 1 or more"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimLinePlan",
+  "part": "input",
+  "row": "One year of a stated line plan. Begun in time by the owner of the line (`line_rule`), and the least that an optimisation widens",
+  "key": [
+   "line",
+   "year"
+  ],
+  "columns": [
+   {
+    "name": "line",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Line of `RAGNAROK_SimLines`"
+   },
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Start-up year"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Capacity newly added in that year"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimDemandPath",
+  "part": "input",
+  "row": "Energy that one demand uses in one year. A demand without any row stays at `annual_mwh`. A demand with rows needs one for every year that is solved",
+  "key": [
+   "demand",
+   "year",
+   "known_from"
+  ],
+  "columns": [
+   {
+    "name": "demand",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Demand of `RAGNAROK_SimDemands`"
+   },
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year of the use"
+   },
+   {
+    "name": "annual_mwh",
+    "unit": "MWh/year",
+    "need": "yes",
+    "meaning": "Energy used in that year"
+   },
+   {
+    "name": "known_from",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Year in which this value becomes known. Decisions use the latest value known by the year of the decision, and the latest of all is what really happens. Blank = known from the start"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimBaseline",
+  "part": "input",
+  "row": "One setting of the baseline optimisation",
+  "key": [
+   "name"
+  ],
+  "columns": [
+   {
+    "name": "name",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name, from the list of settings of the baseline optimisation below"
+   },
+   {
+    "name": "value",
+    "unit": "column unit",
+    "need": "yes",
+    "meaning": "Value"
+   },
+   {
+    "name": "unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Unit"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimBaselinePeriods",
+  "part": "input",
+  "row": "One representative period that the investment optimisation solves",
+  "key": [
+   "from"
+  ],
+  "columns": [
+   {
+    "name": "from",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "First day `MM-DD`"
+   },
+   {
+    "name": "to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Last day `MM-DD`"
+   },
+   {
+    "name": "weight",
+    "unit": "day",
+    "need": "yes",
+    "meaning": "Number of days that a day of the period stands for. All together they must make the days of a year"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimRuleDocuments",
+  "part": "input",
+  "row": "One rule made by the user. The sheet is optional",
+  "key": [
+   "rule"
+  ],
+  "columns": [
+   {
+    "name": "rule",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the rule, used in `rule` of `RAGNAROK_SimRules`. It cannot be the name of a rule of the pack"
+   },
+   {
+    "name": "document",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "The rule document (JSON). How to write one: `docs/exchange.md` of mago-ragnarok"
+   }
+  ]
+ },
+ {
+  "name": "demand",
+  "part": "result",
+  "row": "Power that one demand is set to use at one site in one snapshot. Demands without a decision are here too",
+  "key": [
+   "demand",
+   "site",
+   "snapshot"
+  ],
+  "columns": [
+   {
+    "name": "demand",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Demand"
+   },
+   {
+    "name": "site",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Site where it is used"
+   },
+   {
+    "name": "snapshot",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Snapshot"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Power used there. The load of a bus is the sum over the sites at that bus"
+   },
+   {
+    "name": "base_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Power used there before anything was moved"
+   }
+  ]
+ },
+ {
+  "name": "project_finance",
+  "part": "result",
+  "row": "Finance of one project as one actor saw it before deciding in a year. Only when LT runs",
+  "key": [
+   "time",
+   "project",
+   "actor"
+  ],
+  "columns": [
+   {
+    "name": "time",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year of the decision"
+   },
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Project of `RAGNAROK_SimProjects`"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that can build it"
+   },
+   {
+    "name": "start_year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Start-up year if decided this year"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Capacity that can still be built"
+   },
+   {
+    "name": "needed_price",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Needed price. Blank = it cannot be built at any price (`note`)"
+   },
+   {
+    "name": "expected_price",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Expected price. Blank = no price can be known"
+   },
+   {
+    "name": "wacc_after_tax",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "WACC after tax"
+   },
+   {
+    "name": "wacc_before_tax",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "WACC before tax"
+   },
+   {
+    "name": "debt_share",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Debt share"
+   },
+   {
+    "name": "loan_rate",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Interest rate of the loan"
+   },
+   {
+    "name": "dscr",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Lowest DSCR over the tenor of the loan"
+   },
+   {
+    "name": "note",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Reason why it could not be worked out"
+   }
+  ]
+ },
+ {
+  "name": "fleet",
+  "part": "result",
+  "row": "One plant after the LT decisions of a year were carried out. Only when LT runs",
+  "key": [
+   "time",
+   "asset"
+  ],
+  "columns": [
+   {
+    "name": "time",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year"
+   },
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Plant"
+   },
+   {
+    "name": "component",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the PyPSA sheet"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Owner"
+   },
+   {
+    "name": "status",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Status as in `state_assets`"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Capacity"
+   },
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Project that built it"
+   },
+   {
+    "name": "decided_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Year of the decision"
+   },
+   {
+    "name": "online_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Start-up year"
+   },
+   {
+    "name": "retire_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Year of retirement"
+   }
+  ]
+ },
+ {
+  "name": "loans",
+  "part": "result",
+  "row": "One loan after the LT decisions of a year were carried out, with its repayment in that year. Only when LT runs",
+  "key": [
+   "time",
+   "loan"
+  ],
+  "columns": [
+   {
+    "name": "time",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year"
+   },
+   {
+    "name": "loan",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Loan"
+   },
+   {
+    "name": "borrower",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that borrowed"
+   },
+   {
+    "name": "lender",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that lent"
+   },
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Project"
+   },
+   {
+    "name": "rate",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "Interest rate"
+   },
+   {
+    "name": "end_year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Last year of repayment"
+   },
+   {
+    "name": "balance",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Principal left on the first day of this year"
+   },
+   {
+    "name": "drawn",
+    "unit": "currency",
+    "need": "no",
+    "meaning": "Newly borrowed this year"
+   },
+   {
+    "name": "interest",
+    "unit": "currency",
+    "need": "no",
+    "meaning": "Interest of this year"
+   },
+   {
+    "name": "repaid",
+    "unit": "currency",
+    "need": "no",
+    "meaning": "Principal repaid this year"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimTariffs",
+  "part": "input",
+  "row": "Price of one time band of a supply tariff contract. In a contract with rows, every snapshot must be in exactly one row. A contract without rows uses `price` of `RAGNAROK_SimContracts`",
+  "key": [
+   "contract",
+   "from_year",
+   "to_year",
+   "months",
+   "weekdays",
+   "hours"
+  ],
+  "columns": [
+   {
+    "name": "contract",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of a `tariff` contract"
+   },
+   {
+    "name": "from_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "From this year on. Blank = from the start"
+   },
+   {
+    "name": "to_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "To this year. Blank = to the end"
+   },
+   {
+    "name": "months",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Months, such as `12,1-3`. Blank = every month"
+   },
+   {
+    "name": "weekdays",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Days of the week, 1 (Monday) to 7 (Sunday). Blank = every day"
+   },
+   {
+    "name": "hours",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Hours (0-23), such as `22-23,0-5`. Blank = every hour"
+   },
+   {
+    "name": "price",
+    "unit": "currency/MWh",
+    "need": "yes",
+    "meaning": "Price for each MWh"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimPpaOffers",
+  "part": "input",
+  "row": "Sellers and buyers that can sign a PPA, and its terms. Price and quantity are not here: the price range and the pairs are worked out from this table",
+  "key": [
+   "offer"
+  ],
+  "columns": [
+   {
+    "name": "offer",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name"
+   },
+   {
+    "name": "seller",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Actor or type that can sell. Blank = every actor"
+   },
+   {
+    "name": "buyer",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Actor or type that can buy. Blank = every actor with demand"
+   },
+   {
+    "name": "subject",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Plants or projects. Commas between several. Blank = all projects and generators of the seller"
+   },
+   {
+    "name": "years",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Length of the contract. For a project from the start-up year, for a standing plant from the year of signing"
+   },
+   {
+    "name": "from_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Can be signed from this year on"
+   },
+   {
+    "name": "to_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Can be signed up to this year"
+   },
+   {
+    "name": "renewable_value",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Value the buyer puts on using renewable energy. Blank = 0"
+   },
+   {
+    "name": "discount_rate",
+    "unit": "1/year",
+    "need": "no",
+    "meaning": "Discount rate of the buyer. Needed only when the values differ between the years of the contract"
+   },
+   {
+    "name": "take_or_pay",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Take-or-pay share. In a settlement period the buyer pays for at least this share of the contract quantity, even if it uses less. It does not pay for energy the seller did not offer. Blank = only what is used"
+   },
+   {
+    "name": "min_supply",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Minimum supply share. In a settlement period the seller must supply at least this share of the quantity signed. Blank = no obligation"
+   },
+   {
+    "name": "shortfall_rule",
+    "unit": "-",
+    "need": "no",
+    "meaning": "What happens when the supply is below the minimum. `penalty` (a shortfall payment), `replace` (the seller buys in the market to fill it). Needed when there is a `min_supply`"
+   },
+   {
+    "name": "shortfall_price",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Shortfall payment for each MWh that is missing. Needed with `penalty`"
+   },
+   {
+    "name": "settlement",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Settlement period: `hour`, `month`, `year`. Needed when there is a `take_or_pay` or a `min_supply`"
+   },
+   {
+    "name": "untaken",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Income from selling in the market the energy that was paid for but not used: `seller`, `buyer`, `carry_over` (the seller keeps it, and the buyer can use as much more without paying in the next period). Needed when there is a `take_or_pay`"
+   },
+   {
+    "name": "curtailment_counts",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Whether curtailed energy (kept back because of the grid) counts as supplied: `yes`, `no`. Needed when there is a `min_supply`"
+   },
+   {
+    "name": "min_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "Smallest size that can be signed. Blank = none"
+   },
+   {
+    "name": "grid_charge",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Grid charge the buyer pays, only for energy that passed the grid. Blank = none"
+   },
+   {
+    "name": "grid_charge_to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Actor that gets the grid charge, or `outside`. Needed when there is a `grid_charge`"
+   },
+   {
+    "name": "other_charge",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Other charges the buyer pays, for all energy it receives. Blank = none"
+   },
+   {
+    "name": "other_charge_to",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Actor that gets these charges, or `outside`. Needed when there is an `other_charge`"
+   },
+   {
+    "name": "on_site",
+    "unit": "-",
+    "need": "no",
+    "meaning": "For an on-site PPA, the site (`RAGNAROK_SimSites`) where the plant is. That site uses the energy first and pays no grid charge; only the rest goes to the grid. Blank = not on site"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimObligations",
+  "part": "input",
+  "row": "One renewable obligation (RPS)",
+  "key": [
+   "obligation"
+  ],
+  "columns": [
+   {
+    "name": "obligation",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name"
+   },
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor or type that has the obligation"
+   },
+   {
+    "name": "share",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "Share of the obligation"
+   },
+   {
+    "name": "base",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "What the share is multiplied by: `generation` (energy generated), `use` (energy used), `sales` (energy sold under supply tariff contracts)"
+   },
+   {
+    "name": "left_out",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Carriers left out of `generation`. Commas between several. Blank = all are counted"
+   },
+   {
+    "name": "from_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "From this year on"
+   },
+   {
+    "name": "to_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "To this year"
+   },
+   {
+    "name": "penalty_price",
+    "unit": "currency/certificate",
+    "need": "yes",
+    "meaning": "Penalty for each certificate that is missing. It is the upper limit of the certificate price"
+   },
+   {
+    "name": "penalty_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that gets the penalty, or `outside`"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimCertificates",
+  "part": "input",
+  "row": "Plants that get certificates. A narrower row wins",
+  "key": [
+   "applies_to",
+   "from_year"
+  ],
+  "columns": [
+   {
+    "name": "applies_to",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Plant, project, actor, type, carrier, `all`"
+   },
+   {
+    "name": "weight",
+    "unit": "certificate/MWh",
+    "need": "yes",
+    "meaning": "Weight"
+   },
+   {
+    "name": "ask_price",
+    "unit": "currency/certificate",
+    "need": "no",
+    "meaning": "Lowest price at which the owner sells. Needed when `certificate_price_rule` is `found`"
+   },
+   {
+    "name": "valid_years",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Number of years after the year of issue in which it can still be used. 0 or blank = only in the year of issue"
+   },
+   {
+    "name": "under_ppa",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Certificates of energy sold under a `ppa`: `none`, `seller`, `buyer`. Needed when there is such a contract"
+   },
+   {
+    "name": "under_long_contract",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Certificates of energy sold under a `cfd`: `none`, `seller`, `buyer`. Needed when there is such a contract"
+   },
+   {
+    "name": "from_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "From this year on"
+   },
+   {
+    "name": "to_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "To this year"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimPolicyRules",
+  "part": "input",
+  "row": "How one policy of a policy set is applied. Without this table all are mandatory",
+  "key": [
+   "policy",
+   "block"
+  ],
+  "columns": [
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the policy set"
+   },
+   {
+    "name": "block",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Policy: the name of the block that instruments of `RAGNAROK_SimPolicies` belong to (`investment_subsidy`, `policy_loan`, `guarantee` ...). `all` = a row for the whole set, which uses only `max_policies`"
+   },
+   {
+    "name": "applies",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`mandatory`: applied to every project it is for. `automatic`: received if allowed. `chosen`: the company applies for it. Blank = `mandatory`"
+   },
+   {
+    "name": "order",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Order when automatic policies clash. A smaller number comes first. Blank = after the policies with a number, in the order of the list of policies"
+   },
+   {
+    "name": "allocation",
+    "unit": "-",
+    "need": "no",
+    "meaning": "How the limit is shared out when the requests are above it: `bids` (lowest bid first), `priority` (smallest `RAGNAROK_SimProjects.priority` first), `pro_rata` (all reduced by the same share). Needed when there is a limit"
+   },
+   {
+    "name": "budget_counts",
+    "unit": "-",
+    "need": "no",
+    "meaning": "What the limit on cost counts: `spending` (money paid out in that year) or `commitment` (total promised to what was selected in that year). Needed when there is a limit on cost"
+   },
+   {
+    "name": "carry_over",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Whether what is left of the limit goes over to the next year (`yes`, `no`). Needed when there is a limit"
+   },
+   {
+    "name": "pays",
+    "unit": "-",
+    "need": "no",
+    "meaning": "What a project selected by bids receives: `stated` (the value in the policy), `own_bid` (its own bid), `last_bid` (the last bid selected, the same for all). Blank = `stated`. `own_bid` and `last_bid` need a limit whose allocation is `bids`, and are only for policies whose value is money (`investment_subsidy`, `public_connection`, `long_contract`, `rec_income`)"
+   },
+   {
+    "name": "highest_bid",
+    "unit": "unit of the bid",
+    "need": "no",
+    "meaning": "Highest bid allowed. A higher bid is refused. Blank = none"
+   },
+   {
+    "name": "max_policies",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Most policies one project can have. Only in the row where `block` is `all`. Mandatory policies are not counted. Blank = no limit"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimPolicyPairs",
+  "part": "input",
+  "row": "One pair of policies that cannot be used together. A pair without a row can be",
+  "key": [
+   "policy",
+   "first",
+   "second"
+  ],
+  "columns": [
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the policy set"
+   },
+   {
+    "name": "first",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Policy"
+   },
+   {
+    "name": "second",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Another policy"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimPolicyLimits",
+  "part": "input",
+  "row": "Limit of one policy in one year. With several, it stops at the one reached first",
+  "key": [
+   "policy",
+   "block",
+   "year"
+  ],
+  "columns": [
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the policy set"
+   },
+   {
+    "name": "block",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Policy"
+   },
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Year of the limit. Blank = every year without a row of its own"
+   },
+   {
+    "name": "cost",
+    "unit": "currency",
+    "need": "no",
+    "meaning": "Cost. Blank = no limit on cost"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "Capacity newly selected in that year. Blank = none"
+   },
+   {
+    "name": "mwh",
+    "unit": "MWh",
+    "need": "no",
+    "meaning": "Energy in a year that this policy covers, from the plants newly selected in that year (as in their first year of operation). Blank = none"
+   }
+  ]
+ },
+ {
+  "name": "state_contract_periods",
+  "part": "state",
+  "row": "One settlement period of a ppa in the year that goes on, open or charged, and the energy carried over",
+  "key": [
+   "contract",
+   "period"
+  ],
+  "columns": [
+   {
+    "name": "contract",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Contract"
+   },
+   {
+    "name": "period",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Settlement period: `2030-01` or `2030`"
+   },
+   {
+    "name": "stated",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "Contract quantity for the hours simulated"
+   },
+   {
+    "name": "offered",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "Energy offered under the contract"
+   },
+   {
+    "name": "curtailed",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "Energy kept back because of the grid that counts as supplied"
+   },
+   {
+    "name": "taken",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "Energy the buyer used"
+   },
+   {
+    "name": "untaken_value",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Income from selling in the market the energy that was not used"
+   },
+   {
+    "name": "short",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "Energy below the contract quantity, snapshot by snapshot"
+   },
+   {
+    "name": "short_value",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Market price of that energy"
+   },
+   {
+    "name": "credit",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "Energy paid for in an earlier period but not used"
+   },
+   {
+    "name": "charged",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`yes`: the period is over and its payments are booked; the row stays until the year is closed. Blank: it is still open"
+   }
+  ]
+ },
+ {
+  "name": "state_obligations",
+  "part": "state",
+  "row": "What one actor has gathered so far this year for one obligation",
+  "key": [
+   "obligation",
+   "actor"
+  ],
+  "columns": [
+   {
+    "name": "obligation",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Obligation"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor"
+   },
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year"
+   },
+   {
+    "name": "mwh",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "Quantity the share is multiplied by"
+   }
+  ]
+ },
+ {
+  "name": "state_certificates",
+  "part": "state",
+  "row": "Certificates that one actor has",
+  "key": [
+   "actor",
+   "plant",
+   "issued"
+  ],
+  "columns": [
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that has them"
+   },
+   {
+    "name": "plant",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Plant they were issued to"
+   },
+   {
+    "name": "issued",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year of issue"
+   },
+   {
+    "name": "number",
+    "unit": "certificate",
+    "need": "yes",
+    "meaning": "Number"
+   },
+   {
+    "name": "ask_price",
+    "unit": "currency/certificate",
+    "need": "no",
+    "meaning": "Lowest price at which it sells"
+   },
+   {
+    "name": "until",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Last year in which they can be used"
+   }
+  ]
+ },
+ {
+  "name": "state_certificate_years",
+  "part": "state",
+  "row": "Trade in certificates in one year",
+  "key": [
+   "year"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year"
+   },
+   {
+    "name": "price",
+    "unit": "currency/certificate",
+    "need": "yes",
+    "meaning": "Price. 0 when no actor wants to buy"
+   },
+   {
+    "name": "rule",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`stated` (the price given), `found` (the price where the obligation meets the supply)"
+   },
+   {
+    "name": "obliged",
+    "unit": "certificate",
+    "need": "yes",
+    "meaning": "Certificates needed for the obligations"
+   },
+   {
+    "name": "own",
+    "unit": "certificate",
+    "need": "yes",
+    "meaning": "Met with certificates of one's own"
+   },
+   {
+    "name": "traded",
+    "unit": "certificate",
+    "need": "yes",
+    "meaning": "Bought and sold"
+   },
+   {
+    "name": "short",
+    "unit": "certificate",
+    "need": "yes",
+    "meaning": "Missing, with a penalty paid"
+   },
+   {
+    "name": "left",
+    "unit": "certificate",
+    "need": "yes",
+    "meaning": "Carried over to the next year"
+   }
+  ]
+ },
+ {
+  "name": "state_awards",
+  "part": "state",
+  "row": "Policies that one built project received, where it is stated how policies apply. These terms hold to the end",
+  "key": [
+   "project",
+   "actor",
+   "year"
+  ],
+  "columns": [
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Project"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor"
+   },
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year of selection. The same as `state_assets.decided_year`"
+   },
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the policy set"
+   },
+   {
+    "name": "combination",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Policies received, joined by ` + `. Mandatory policies are not in it. `none` if there is none"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Capacity selected"
+   },
+   {
+    "name": "paid_policy",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Policy that pays by the bid. Blank = all pay the value in the policy"
+   },
+   {
+    "name": "paid",
+    "unit": "`paid_unit`",
+    "need": "no",
+    "meaning": "What it receives from that policy: a contract price, a REC price or a grant for each MW. It holds to the end"
+   },
+   {
+    "name": "paid_unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Its unit: `currency/MWh`, `currency/MW`, `currency/MW/year`"
+   }
+  ]
+ },
+ {
+  "name": "state_award_costs",
+  "part": "state",
+  "row": "What one policy spends on a selected project in one year. Estimated at the selection and not corrected later",
+  "key": [
+   "project",
+   "actor",
+   "decided_year",
+   "block",
+   "year"
+  ],
+  "columns": [
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Project"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor"
+   },
+   {
+    "name": "decided_year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year of selection"
+   },
+   {
+    "name": "block",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Policy"
+   },
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year in which the money is paid"
+   },
+   {
+    "name": "cost",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Money of that year"
+   }
+  ]
+ },
+ {
+  "name": "state_policy_left",
+  "part": "state",
+  "row": "What is left of a limit at the end of a year. Only for policies whose `carry_over` is `yes`",
+  "key": [
+   "policy",
+   "block",
+   "limit"
+  ],
+  "columns": [
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the policy set"
+   },
+   {
+    "name": "block",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Policy"
+   },
+   {
+    "name": "limit",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`cost`, `mw`, `mwh`"
+   },
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "At the end of this year"
+   },
+   {
+    "name": "left",
+    "unit": "unit of limit",
+    "need": "yes",
+    "meaning": "Amount that goes over to the next year"
+   }
+  ]
+ },
+ {
+  "name": "policy_options",
+  "part": "result",
+  "row": "One policy combination that an actor can choose for a project, and its finance. The actor sees it",
+  "key": [
+   "year",
+   "actor",
+   "project",
+   "combination",
+   "if_refused"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year of the decision"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that can build it"
+   },
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Project"
+   },
+   {
+    "name": "combination",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Policies joined by ` + `. Mandatory policies are always included and not named. `none` if there is none"
+   },
+   {
+    "name": "if_refused",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Can be chosen only after this automatic policy was refused because of a limit"
+   },
+   {
+    "name": "available",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`yes`, `no`"
+   },
+   {
+    "name": "why",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Reason why it cannot be chosen"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Capacity evaluated: the MW that can still be built"
+   },
+   {
+    "name": "buildable_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "MW that can be built with this combination. 0 if the finance terms cannot be met. `buildable_mw` in `seen` is counted without the policies that are chosen"
+   },
+   {
+    "name": "needed_price",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Needed price, in money of the start-up day"
+   },
+   {
+    "name": "expected_price",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Expected price, in money of the start-up day"
+   },
+   {
+    "name": "equity_profit",
+    "unit": "currency/MW",
+    "need": "no",
+    "meaning": "Net present value of equity at the expected price, valued on the start-up day"
+   },
+   {
+    "name": "equity_profit_at_decision",
+    "unit": "currency/MW",
+    "need": "no",
+    "meaning": "`equity_profit` discounted at the required return of equity to the first day of the year of the decision. Projects with different building times are compared by this"
+   },
+   {
+    "name": "invested",
+    "unit": "currency/MW",
+    "need": "no",
+    "meaning": "Investment and connection cost less grants. Moved to the start-up day at the required return of equity, so it is the same money of the same day as `equity_profit`"
+   },
+   {
+    "name": "equity_invested",
+    "unit": "currency/MW",
+    "need": "no",
+    "meaning": "The equity in it: `invested` × (1 - `debt_share`)"
+   },
+   {
+    "name": "debt_share",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Debt share"
+   },
+   {
+    "name": "loan_rate",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Interest rate of the loan"
+   },
+   {
+    "name": "tenor",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Tenor of the market loan"
+   },
+   {
+    "name": "dscr",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Lowest DSCR"
+   },
+   {
+    "name": "energy",
+    "unit": "MWh/MW/year",
+    "need": "no",
+    "meaning": "Energy to be sold"
+   },
+   {
+    "name": "needs_bid",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Policies that need a bid price. Commas between several"
+   },
+   {
+    "name": "break_even_bid",
+    "unit": "`bid_unit`",
+    "need": "no",
+    "meaning": "Break-even bid: the value at which equity earns just its required return, with the rest of the combination as stated. For every policy a lower bid wins"
+   },
+   {
+    "name": "bid_unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Unit of the bid. For a policy that gives money, the unit of its value; for one that gives a rate or a share, `currency/MWh`. The latter only sets the order, by the needed price"
+   },
+   {
+    "name": "highest_bid",
+    "unit": "`bid_unit`",
+    "need": "no",
+    "meaning": "Highest bid allowed. Blank = none"
+   },
+   {
+    "name": "bid_why",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Reason why there is no break-even bid"
+   },
+   {
+    "name": "pays",
+    "unit": "-",
+    "need": "no",
+    "meaning": "What the policy that takes bids pays to a selected project: `stated` (the value in the policy), `own_bid` (its own bid), `last_bid` (the last bid selected, never less than its own bid). Blank when there is no bid, or when two or more policies take bids"
+   },
+   {
+    "name": "break_even_profit",
+    "unit": "currency/MW",
+    "need": "no",
+    "meaning": "Profit of equity in the year of the decision when it receives `break_even_bid`. It is 0, or, if there is a profit even at the lowest value it can receive, that profit. Only with `own_bid` and `last_bid`"
+   },
+   {
+    "name": "profit_per_bid_unit",
+    "unit": "currency/MW per `bid_unit`",
+    "need": "no",
+    "meaning": "Increase of the profit of equity in the year of the decision when the value received rises by 1, just above `break_even_bid`. Only with `own_bid` and `last_bid`"
+   },
+   {
+    "name": "bid_profit_linear",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`yes`: this one slope is right up to the last value in `policy_bid_points`. `no`: tax or the loan changes the slope, so join the points of `policy_bid_points` by straight lines"
+   },
+   {
+    "name": "lowest_price",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "For a policy that finds and signs a contract (`ppa`), the lowest price of the seller"
+   },
+   {
+    "name": "highest_price",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "Highest price of the buyer"
+   },
+   {
+    "name": "buyer",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`ppa`: consumers it signs with. Commas between several"
+   },
+   {
+    "name": "contract_price",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "`ppa`: contract price. With several contracts, the mean by energy"
+   },
+   {
+    "name": "contract_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "`ppa`: largest output the contracts take"
+   },
+   {
+    "name": "contract_mwh",
+    "unit": "MWh",
+    "need": "no",
+    "meaning": "`ppa`: energy the contracts take in the first year"
+   },
+   {
+    "name": "certificate_price",
+    "unit": "currency/certificate",
+    "need": "no",
+    "meaning": "Price of a certificate of the obligation (RPS) used for the decision: the stated price, or the last one found in past years. If none was found yet, `certificate_price`. Blank when there is no income from certificates"
+   }
+  ]
+ },
+ {
+  "name": "policy_bid_points",
+  "part": "result",
+  "row": "Profit of one combination when it receives a certain value. Only for combinations whose `pays` is `own_bid` or `last_bid`; the actor sees it. Join two points by a straight line",
+  "key": [
+   "year",
+   "actor",
+   "project",
+   "combination",
+   "bid"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year of the decision"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that can build it"
+   },
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Project"
+   },
+   {
+    "name": "combination",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Policies joined by ` + `. Mandatory policies are always included and not named. `none` if there is none"
+   },
+   {
+    "name": "bid",
+    "unit": "`bid_unit`",
+    "need": "yes",
+    "meaning": "Value received. The first row is `break_even_bid`. The last row is `highest_bid`; without it the largest value the policy can give; without that too, the larger of the value in the policy and twice the break-even bid"
+   },
+   {
+    "name": "equity_profit_at_decision",
+    "unit": "currency/MW",
+    "need": "no",
+    "meaning": "Profit of equity in the year of the decision when it receives that value. Blank = it cannot be financed at that value"
+   },
+   {
+    "name": "invested",
+    "unit": "currency/MW",
+    "need": "no",
+    "meaning": "`policy_options.invested` when it receives that value. A larger grant makes it smaller"
+   },
+   {
+    "name": "equity_invested",
+    "unit": "currency/MW",
+    "need": "no",
+    "meaning": "`policy_options.equity_invested` when it receives that value"
+   }
+  ]
+ },
+ {
+  "name": "policy_requests",
+  "part": "result",
+  "row": "One request of one project and its result",
+  "key": [
+   "year",
+   "actor",
+   "project",
+   "rank"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year of the request"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor"
+   },
+   {
+    "name": "project",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Project"
+   },
+   {
+    "name": "rank",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Which choice it is. 1 = wanted most"
+   },
+   {
+    "name": "combination",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Combination it applied for"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Capacity it applied for"
+   },
+   {
+    "name": "price",
+    "unit": "currency/MWh. For a policy that pays by the bid, the unit of its value",
+    "need": "no",
+    "meaning": "Bid price"
+   },
+   {
+    "name": "paid",
+    "unit": "`paid_unit`",
+    "need": "no",
+    "meaning": "What the selected project receives from the policy that pays by the bid. Blank = the value in the policy"
+   },
+   {
+    "name": "paid_unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Its unit"
+   },
+   {
+    "name": "outcome",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`selected`, `refused`, `not_used` (an earlier choice was selected)"
+   },
+   {
+    "name": "given_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Capacity selected"
+   },
+   {
+    "name": "why",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Reason why it was refused or reduced"
+   },
+   {
+    "name": "buyer",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`ppa`: consumers it signs with. Commas between several"
+   },
+   {
+    "name": "contract_price",
+    "unit": "currency/MWh",
+    "need": "no",
+    "meaning": "`ppa`: contract price. With several contracts, the mean by energy"
+   },
+   {
+    "name": "contract_mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "`ppa`: largest output the contracts take"
+   },
+   {
+    "name": "contract_mwh",
+    "unit": "MWh",
+    "need": "no",
+    "meaning": "`ppa`: energy the contracts take in the first year"
+   }
+  ]
+ },
+ {
+  "name": "policy_years",
+  "part": "result",
+  "row": "Result of one policy in one year",
+  "key": [
+   "year",
+   "block"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year"
+   },
+   {
+    "name": "block",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Policy"
+   },
+   {
+    "name": "applies",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "How it applies"
+   },
+   {
+    "name": "requests",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Number of projects that applied. For a mandatory policy, the projects it was for"
+   },
+   {
+    "name": "requested_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Capacity it applied for"
+   },
+   {
+    "name": "selected",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Number of projects selected"
+   },
+   {
+    "name": "selected_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Capacity selected"
+   },
+   {
+    "name": "cost",
+    "unit": "currency",
+    "need": "no",
+    "meaning": "Cost counted in that year. Blank for a policy whose cost cannot be known"
+   },
+   {
+    "name": "counts",
+    "unit": "-",
+    "need": "no",
+    "meaning": "`spending`, `commitment`. `spending` where it is not stated"
+   },
+   {
+    "name": "mwh",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "Energy in a year from the plants newly selected"
+   },
+   {
+    "name": "paid",
+    "unit": "`paid_unit`",
+    "need": "no",
+    "meaning": "Mean of what the projects selected in that year receive by their bids (weighted by MW). Blank = the value in the policy"
+   },
+   {
+    "name": "paid_unit",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Its unit"
+   },
+   {
+    "name": "cost_limit",
+    "unit": "currency",
+    "need": "no",
+    "meaning": "Limit, with what was carried over"
+   },
+   {
+    "name": "mw_limit",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "Limit, with what was carried over"
+   },
+   {
+    "name": "mwh_limit",
+    "unit": "MWh",
+    "need": "no",
+    "meaning": "Limit, with what was carried over"
+   },
+   {
+    "name": "limited_by",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Limit that stopped or reduced requests. For cost, its year too. Blank = nothing was stopped"
+   }
+  ]
+ },
+ {
+  "name": "state_carbon",
+  "part": "state",
+  "row": "what a plant emitted and bought this year so far",
+  "key": [
+   "asset"
+  ],
+  "columns": [
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "plant"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "its owner"
+   },
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "year of the sums"
+   },
+   {
+    "name": "emissions_t",
+    "unit": "t",
+    "need": "yes",
+    "meaning": "emissions"
+   },
+   {
+    "name": "free_t",
+    "unit": "t",
+    "need": "yes",
+    "meaning": "free allowances that follow output or emissions; a yearly amount is counted at the end of the year"
+   },
+   {
+    "name": "bought_t",
+    "unit": "t",
+    "need": "yes",
+    "meaning": "allowances bought"
+   },
+   {
+    "name": "hours",
+    "unit": "h",
+    "need": "yes",
+    "meaning": "simulated hours, times the days that a day stands for"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimTariffRules",
+  "part": "input",
+  "row": "Rule that makes the tariff of one seller follow its cost. In the first year it is the stated tariff; from the next year on it follows the cost of the year before",
+  "key": [
+   "seller",
+   "policy"
+  ],
+  "columns": [
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Only with this policy set. Blank = with any. A row that names a set wins"
+   },
+   {
+    "name": "seller",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Seller of the `tariff` contracts"
+   },
+   {
+    "name": "costs",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Costs the tariff has to cover. Commas between them. `purchases` (market purchases and payments because of the grid), `capacity` (capacity and reductions), `contracts` (PPA and contracts for difference), `certificates` (certificates and penalties), `grid` (cost of the grid), `charges` (charges), or a reason in the ledger. Money paid less money received"
+   },
+   {
+    "name": "line_owners",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Actors whose lines the tariff covers, with commas between. Needed when `costs` names `grid`. Each one that is not the seller gets a `grid_fee` every year; sellers that name the same owner share its cost by their sales"
+   },
+   {
+    "name": "margin",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Share added to the cost. 0 = none"
+   },
+   {
+    "name": "energy_share",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "Share of the cost that is collected by energy (MWh). The rest is collected by the highest MW of the year"
+   },
+   {
+    "name": "follow",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "Share of the difference from cost that is followed each year. 0: the stated tariff stays. 1: all of it"
+   },
+   {
+    "name": "recover_years",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Number of following years over which the deficit or surplus of a year is made good. Blank = it is not made good and stays with the seller"
+   },
+   {
+    "name": "most_change",
+    "unit": "1/year",
+    "need": "no",
+    "meaning": "Largest share by which it can change in a year. Blank = none"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimTariffGroups",
+  "part": "input",
+  "row": "One group of users that shares the cost. If a seller has no row, all are one group",
+  "key": [
+   "seller",
+   "group",
+   "by",
+   "value"
+  ],
+  "columns": [
+   {
+    "name": "seller",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Seller"
+   },
+   {
+    "name": "group",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the group"
+   },
+   {
+    "name": "by",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`use`, `voltage`, `site`, `actor`, `type`, `all`"
+   },
+   {
+    "name": "value",
+    "unit": "-",
+    "need": "no",
+    "meaning": "The names. For voltage, `v_nom` of the bus (kV). Commas between several. Blank with `all`"
+   },
+   {
+    "name": "weight",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Relative cost that 1 MWh or 1 MW of this group bears. If all are equal, all pay the same price"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimRefunds",
+  "part": "input",
+  "row": "One refund: paid back to one group of consumers in one way",
+  "key": [
+   "refund",
+   "policy"
+  ],
+  "columns": [
+   {
+    "name": "policy",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Only with this policy set. Blank = with any. A row that names a set wins"
+   },
+   {
+    "name": "refund",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name"
+   },
+   {
+    "name": "payer",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that pays it back. It is the one that received the income below"
+   },
+   {
+    "name": "incomes",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Income to be shared out: reasons in the ledger. Commas between several. It can be blank only with `amount` and `rest_payer`"
+   },
+   {
+    "name": "share",
+    "unit": "0-1",
+    "need": "no",
+    "meaning": "Share of that income that is paid back. Either this or `amount`"
+   },
+   {
+    "name": "amount",
+    "unit": "currency/year",
+    "need": "no",
+    "meaning": "Amount paid back. If it is more than what came in, only what came in"
+   },
+   {
+    "name": "rest_payer",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Actor that pays what is missing, or `outside`. Blank = nobody pays it"
+   },
+   {
+    "name": "by",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Group that receives it: `use`, `voltage`, `site`, `actor`, `type`, `all`"
+   },
+   {
+    "name": "value",
+    "unit": "-",
+    "need": "no",
+    "meaning": "The names. For voltage, kV. Commas between several. Blank with `all`"
+   },
+   {
+    "name": "way",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`customer` (the same amount for each customer, `customers` of `RAGNAROK_SimSites`), `site` (the same amount for each site), `mwh` (by the energy bought), `bill` (by the bill, and at most the bill)"
+   },
+   {
+    "name": "pay",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`year_end` (at the end of that year), `next_year` (in the next year; by energy, at a fixed price for each MWh until the money is used up)"
+   },
+   {
+    "name": "from_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "First year of the income. Blank = from the start"
+   },
+   {
+    "name": "to_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Last year of the income. Blank = to the end"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "state_grid",
+  "part": "state",
+  "row": "One investment in the grid. Only when there is a `RAGNAROK_SimGridFinance`",
+  "key": [
+   "investment",
+   "begun"
+  ],
+  "columns": [
+   {
+    "name": "investment",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name. For a widened line, the line and the year it was begun"
+   },
+   {
+    "name": "line",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Line"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that owns it"
+   },
+   {
+    "name": "status",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`standing` (was there), `added` (widened), `held` (not begun because of the debt limit)"
+   },
+   {
+    "name": "mw",
+    "unit": "MW",
+    "need": "no",
+    "meaning": "Capacity added"
+   },
+   {
+    "name": "begun",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year it was begun. For what was there, the year of its value"
+   },
+   {
+    "name": "online",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Start-up year"
+   },
+   {
+    "name": "life_years",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Number of years over which it is recovered"
+   },
+   {
+    "name": "cost",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Investment cost, or the value left"
+   },
+   {
+    "name": "grant",
+    "unit": "currency",
+    "need": "no",
+    "meaning": "Amount granted by the public"
+   },
+   {
+    "name": "granter",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Actor that granted it"
+   },
+   {
+    "name": "recovery",
+    "unit": "currency/year",
+    "need": "no",
+    "meaning": "Amount of each year of recovery"
+   },
+   {
+    "name": "fixed_cost",
+    "unit": "currency/year",
+    "need": "no",
+    "meaning": "Operating cost once it runs"
+   },
+   {
+    "name": "note",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Reason why it was not begun"
+   }
+  ]
+ },
+ {
+  "name": "state_grid_years",
+  "part": "state",
+  "row": "One year of one grid owner",
+  "key": [
+   "year",
+   "actor"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Grid owner"
+   },
+   {
+    "name": "recovery",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Recovery of the investment cost"
+   },
+   {
+    "name": "operation",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Operating cost"
+   },
+   {
+    "name": "cost",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Cost of the grid: the sum of the two. It is the value that enters the cost of the tariff"
+   },
+   {
+    "name": "invested",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Money spent on building in that year"
+   },
+   {
+    "name": "granted",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "The public grant in it"
+   },
+   {
+    "name": "drawn",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Money received from loans for the grid"
+   },
+   {
+    "name": "interest",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Interest on them"
+   },
+   {
+    "name": "repaid",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Principal repaid"
+   },
+   {
+    "name": "debt",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Loans for the grid at the end of the year"
+   }
+  ]
+ },
+ {
+  "name": "state_tariff_years",
+  "part": "state",
+  "row": "One year of a seller with a tariff rule",
+  "key": [
+   "year",
+   "seller"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year"
+   },
+   {
+    "name": "seller",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Seller"
+   },
+   {
+    "name": "cost",
+    "unit": "currency",
+    "need": "no",
+    "meaning": "Cost and margin"
+   },
+   {
+    "name": "grid",
+    "unit": "currency",
+    "need": "no",
+    "meaning": "The cost of the grid in it"
+   },
+   {
+    "name": "due",
+    "unit": "currency",
+    "need": "no",
+    "meaning": "Earlier deficit that is due to be made good in that year"
+   },
+   {
+    "name": "income",
+    "unit": "currency",
+    "need": "no",
+    "meaning": "Money received by the tariff"
+   },
+   {
+    "name": "deficit",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Cost + deficit due − money received. A surplus is negative. A deficit from before the run is stated as an opening state"
+   },
+   {
+    "name": "next_due",
+    "unit": "currency",
+    "need": "no",
+    "meaning": "Deficit to be made good in the next year"
+   }
+  ]
+ },
+ {
+  "name": "state_tariff_prices",
+  "part": "state",
+  "row": "Tariff of one group in one year",
+  "key": [
+   "year",
+   "seller",
+   "group"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year in which this tariff is used"
+   },
+   {
+    "name": "seller",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Seller"
+   },
+   {
+    "name": "group",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Group"
+   },
+   {
+    "name": "stated",
+    "unit": "currency/MWh",
+    "need": "yes",
+    "meaning": "Mean of the stated tariff"
+   },
+   {
+    "name": "adder",
+    "unit": "currency/MWh",
+    "need": "yes",
+    "meaning": "Amount added to the stated tariff. Negative = taken off"
+   },
+   {
+    "name": "capacity_price",
+    "unit": "currency/MW/year",
+    "need": "yes",
+    "meaning": "Charge on the highest MW of the year"
+   },
+   {
+    "name": "level",
+    "unit": "currency/MWh",
+    "need": "yes",
+    "meaning": "Mean of both together for 1 MWh"
+   },
+   {
+    "name": "cost_level",
+    "unit": "currency/MWh",
+    "need": "yes",
+    "meaning": "Tariff that would cover the whole cost"
+   }
+  ]
+ },
+ {
+  "name": "state_refunds",
+  "part": "state",
+  "row": "One refund from the income of one year",
+  "key": [
+   "year",
+   "refund"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year of the income"
+   },
+   {
+    "name": "refund",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Refund"
+   },
+   {
+    "name": "payer",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that pays it back"
+   },
+   {
+    "name": "income",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Income of that year"
+   },
+   {
+    "name": "fund",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "The money in it that is paid back"
+   },
+   {
+    "name": "rest_payer",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Actor that pays what is missing"
+   },
+   {
+    "name": "rest",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Money that it pays"
+   },
+   {
+    "name": "way",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Way of sharing it out"
+   },
+   {
+    "name": "pay",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "When it is paid"
+   },
+   {
+    "name": "by",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "What the group is chosen by"
+   },
+   {
+    "name": "value",
+    "unit": "-",
+    "need": "no",
+    "meaning": "The names"
+   },
+   {
+    "name": "to_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Last year of the income"
+   },
+   {
+    "name": "base",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Number it is divided by: customers, sites, MWh or bills"
+   },
+   {
+    "name": "rate",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Amount for each one of them. For `mwh` currency/MWh, for `bill` a share of the bill"
+   },
+   {
+    "name": "paid",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Money paid so far"
+   },
+   {
+    "name": "note",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Reason why less was paid"
+   }
+  ]
+ },
+ {
+  "name": "state_refund_shares",
+  "part": "state",
+  "row": "Refund of one site",
+  "key": [
+   "year",
+   "refund",
+   "site"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year of the income"
+   },
+   {
+    "name": "refund",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Refund"
+   },
+   {
+    "name": "site",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Site"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that receives it"
+   },
+   {
+    "name": "base",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "The part of this site in the number it is divided by"
+   },
+   {
+    "name": "amount",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Amount"
+   },
+   {
+    "name": "paid",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Whether it was paid"
+   }
+  ]
+ },
+ {
+  "name": "state_year_money",
+  "part": "state",
+  "row": "Money that moved for one reason so far this year. Only when there is a tariff rule or a refund",
+  "key": [
+   "year",
+   "payer",
+   "receiver",
+   "reason"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year"
+   },
+   {
+    "name": "payer",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that paid"
+   },
+   {
+    "name": "receiver",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that received"
+   },
+   {
+    "name": "reason",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Reason in the ledger"
+   },
+   {
+    "name": "amount",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Amount"
+   }
+  ]
+ },
+ {
+  "name": "state_year_use",
+  "part": "state",
+  "row": "Energy that one use took under a tariff or from the market so far this year. Only when there is a tariff rule or a refund",
+  "key": [
+   "year",
+   "seller",
+   "contract",
+   "demand",
+   "site"
+  ],
+  "columns": [
+   {
+    "name": "year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year"
+   },
+   {
+    "name": "seller",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Seller"
+   },
+   {
+    "name": "contract",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Tariff contract. Blank = bought directly in the market"
+   },
+   {
+    "name": "demand",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Demand"
+   },
+   {
+    "name": "site",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Site"
+   },
+   {
+    "name": "mwh",
+    "unit": "MWh",
+    "need": "yes",
+    "meaning": "Energy used"
+   },
+   {
+    "name": "bill",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Energy part of the bill"
+   },
+   {
+    "name": "next_bill",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "The same energy at the stated tariff of the next year"
+   },
+   {
+    "name": "peak_mw",
+    "unit": "MW",
+    "need": "yes",
+    "meaning": "Highest MW"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimGridFinance",
+  "part": "input",
+  "row": "One source of money for the investment cost of lines. Without a row the finance and the cost of the grid are not worked out. The shares of one line add up to 1",
+  "key": [
+   "line",
+   "from_year",
+   "source"
+  ],
+  "columns": [
+   {
+    "name": "line",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "A name in `RAGNAROK_SimLines` or `RAGNAROK_SimGridAssets`, or `all`. A row with a name wins"
+   },
+   {
+    "name": "from_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "For investments begun in this year or later. With several years, the latest that has passed. Blank = from the start"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name of the source"
+   },
+   {
+    "name": "kind",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "`loan` (a loan of the grid owner), `own` (its own money). Public grants and loans are `grid_grant_*` and `grid_loan_*` in the policy set"
+   },
+   {
+    "name": "share",
+    "unit": "0-1",
+    "need": "yes",
+    "meaning": "Share of the investment cost that is left after the public part"
+   },
+   {
+    "name": "rate",
+    "unit": "1/year",
+    "need": "yes",
+    "meaning": "Interest rate of the loan, or the return its own money must earn. Without inflation, as costs are used as stated"
+   },
+   {
+    "name": "years",
+    "unit": "year",
+    "need": "no",
+    "meaning": "Tenor of the loan. It is repaid in equal amounts from the start-up year on. Needed with `loan`"
+   },
+   {
+    "name": "provider",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Actor that lends, or `outside`. Needed with `loan`"
+   },
+   {
+    "name": "note",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimGridAssets",
+  "part": "input",
+  "row": "One part of the grid that already stands. It can be a line, or a distribution grid that is not in the model",
+  "key": [
+   "asset"
+  ],
+  "columns": [
+   {
+    "name": "asset",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Name in `lines` or `links`, or a new name"
+   },
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Actor that owns it"
+   },
+   {
+    "name": "value",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Value not yet recovered on the first day of `value_year`"
+   },
+   {
+    "name": "value_year",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Year of that value. Not later than the first year of the run"
+   },
+   {
+    "name": "life_years",
+    "unit": "year",
+    "need": "yes",
+    "meaning": "Number of years of recovery left from that year on"
+   },
+   {
+    "name": "fixed_cost",
+    "unit": "currency/year",
+    "need": "no",
+    "meaning": "Operating cost. Blank = `fom_cost` × capacity of the line. Needed for a name that is not in `lines` or `links`"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ },
+ {
+  "name": "RAGNAROK_SimDebtLimits",
+  "part": "input",
+  "row": "Limit on the debt that one actor can have",
+  "key": [
+   "actor",
+   "from_year"
+  ],
+  "columns": [
+   {
+    "name": "actor",
+    "unit": "-",
+    "need": "yes",
+    "meaning": "Any actor"
+   },
+   {
+    "name": "from_year",
+    "unit": "year",
+    "need": "no",
+    "meaning": "From this year on. Blank = from the start"
+   },
+   {
+    "name": "debt_limit",
+    "unit": "currency",
+    "need": "yes",
+    "meaning": "Most of the `debt` account, the principal of the loans and what is still to be drawn on them. A plant or line that would exceed it is not begun, with the reason in a note"
+   },
+   {
+    "name": "source",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Source"
+   }
+  ]
+ }
+]

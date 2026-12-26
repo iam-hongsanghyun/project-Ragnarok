@@ -1,0 +1,38 @@
+/* Actor market tab. Tokens only (see app/styles/_tokens.css). */
+.market-sim-view { display: flex; flex-direction: column; min-height: 0; }
+.msim-header { display: flex; align-items: baseline; gap: 12px; padding: 6px 4px; font-size: var(--fs-sm); color: var(--text); }
+.msim-scroll { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px 40px; display: flex; flex-direction: column; gap: 12px; max-width: 1200px; }
+.msim-section { flex: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; overflow-x: auto; }
+.msim-section h4 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-secondary); }
+.msim-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; font-size: var(--fs-sm); }
+.msim-field { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); }
+.msim-field > span { color: var(--muted); }
+.msim-field input { width: 120px; }
+.msim-note, .msim-error, .msim-warning { margin: 0; font-size: var(--fs-sm); line-height: 1.45; }
+.msim-note { color: var(--muted); }
+.msim-error, .msim-warning { border-radius: var(--radius-sm); padding: 6px 9px; white-space: pre-line; }
+.msim-error { background: var(--danger-soft); color: var(--danger-strong); }
+.msim-warning { background: var(--warn-soft); color: var(--warn-text); }
+.msim-list { margin: 0; padding-left: 18px; font-size: var(--fs-sm); line-height: 1.45; }
+.msim-table-block { display: flex; flex-direction: column; gap: 8px; }
+.msim-scroll-x { overflow-x: auto; }
+.msim-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.msim-table--narrow { width: auto; }
+.msim-table th { text-align: left; font-weight: 600; color: var(--text-secondary); border-bottom: 1px solid var(--border-strong); padding: 4px 8px; }
+.msim-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: top; line-height: 1.45; }
+.msim-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.msim-table tr.is-open { background: var(--panel-strong); }
+.msim-actions { white-space: nowrap; text-align: right; }
+.msim-actions button + button { margin-left: 6px; }
+.msim-link { border: 0; background: none; padding: 0; font: inherit; color: var(--brand); cursor: pointer; text-align: left; }
+.msim-summary { cursor: pointer; font-size: var(--fs-sm); padding: 4px 0; }
+.msim-sub { margin: 6px 0 0; font-size: var(--fs-sm); font-weight: 600; }
+.msim-decision { border-top: 1px solid var(--border); padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+.msim-cell { display: inline-flex; flex-direction: column; gap: 3px; }
+.msim-cell input { width: 150px; }
+.msim-cell input.msim-number { width: 90px; }
+.msim-cell input.msim-short { width: 120px; }
+.msim-check { display: inline-flex; gap: 5px; align-items: center; font-size: var(--fs-sm); }
+.msim-wrong { color: var(--danger-strong); font-size: var(--fs-sm); line-height: 1.45; }
+.msim-stage { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; font-size: var(--fs-sm); }
+.msim-stage strong { min-width: 44px; }

@@ -1,0 +1,23 @@
+{
+  "about": "Default values of the EV fleet module. Every value here is an ASSUMPTION (verified: assumption) meant to be replaced by the user's own fleet data; none is read from a cited source.",
+  "parameters": {
+    "chargeEfficiency": {"value": 0.9, "unit": "-", "verified": "assumption", "note": "grid to battery"},
+    "dischargeEfficiency": {"value": 0.9, "unit": "-", "verified": "assumption", "note": "battery to grid"},
+    "v2gShare": {"value": 0.0, "unit": "-", "verified": "assumption", "note": "share of chargers that can discharge; 0 = one-way smart charging"},
+    "initialSoc": {"value": 0.5, "unit": "-", "verified": "assumption", "note": "state of charge before the first snapshot of a non-cyclic run"},
+    "degradationCost": {"value": 0.0, "unit": "currency/MWh delivered to the grid by V2G", "verified": "assumption"},
+    "cyclic": {"value": true, "unit": "-", "verified": "assumption", "note": "battery ends the horizon where it started"}
+  },
+  "profiles": {
+    "availability": {
+      "about": "Share of the fleet plugged in, by hour of day (0-23).",
+      "verified": "assumption",
+      "values": [0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.9, 0.7, 0.5, 0.6, 0.65, 0.65, 0.65, 0.65, 0.65, 0.65, 0.6, 0.5, 0.6, 0.75, 0.85, 0.9, 0.95, 0.95]
+    },
+    "driving": {
+      "about": "Share of a day's driving energy used in each hour of day (0-23); normalised to sum 1.",
+      "verified": "assumption",
+      "values": [0.005, 0.005, 0.005, 0.005, 0.01, 0.02, 0.05, 0.1, 0.105, 0.06, 0.045, 0.045, 0.05, 0.045, 0.045, 0.05, 0.07, 0.1, 0.09, 0.05, 0.025, 0.01, 0.005, 0.005]
+    }
+  }
+}

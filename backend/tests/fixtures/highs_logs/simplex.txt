@@ -1,0 +1,26 @@
+LP has 217508 rows; 96009 cols; 360008 nonzeros
+Coefficient ranges:
+  Matrix  [3e-05, 1e+04]
+  Cost    [1e+00, 9e+01]
+  Bound   [1e+05, 1e+05]
+  RHS     [3e+01, 2e+02]
+Presolving model
+37500 rows, 96008 cols, 180000 nonzeros 0s
+Dependent equations search running on 25500 equations with time limit of 1000.00s
+Dependent equations search removed 0 rows and 0 nonzeros in 0.00s (limit = 1000.00s)
+37500 rows, 96008 cols, 180000 nonzeros 0s
+Presolve reductions: rows 37500(-180008); columns 96008(-1); nonzeros 180000(-180008) 
+Solving the presolved LP
+Using dual simplex solver
+  Iteration        Objective     Infeasibilities num(sum)
+          0    -1.0020037322e+05 Pr: 13500(4.70062e+06) 0.4s
+      30123     3.1751125677e+05 Pr: 0(0) 1.1s
+
+Performed postsolve
+Solving the original LP from the solution after postsolve
+
+Model status        : Optimal
+Simplex   iterations: 30123
+Objective value     :  3.1751125677e+05
+P-D objective error :  1.3749332034e-15
+HiGHS run time      :          1.23

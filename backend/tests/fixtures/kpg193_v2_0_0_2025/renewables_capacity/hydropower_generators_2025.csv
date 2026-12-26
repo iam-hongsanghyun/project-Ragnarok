@@ -1,0 +1,13 @@
+﻿bus_ID,Type,Pmax [MW],Pmin [MW]
+1,hydro,0,0
+2,hydro,0,0
+3,hydro,0,0
+5,hydro,140.6,0
+51,hydro,0,0
+53,hydro,0,0
+1,psh,0,0
+2,psh,0,0
+3,psh,0,0
+5,psh,400,-400
+51,psh,0,0
+53,psh,0,0

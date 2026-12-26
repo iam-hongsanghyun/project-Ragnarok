@@ -1,0 +1,8 @@
+﻿bus_id,gen_type,pmax_mw,Pmin [MW]
+1,Hydro,0,0
+2,Hydro,0,0
+3,Hydro,0,0
+5,Hydro,500,0
+26,Hydro,0,0
+51,Hydro,0,0
+53,Hydro,0,0

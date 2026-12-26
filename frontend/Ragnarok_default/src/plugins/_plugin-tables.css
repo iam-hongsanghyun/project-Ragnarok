@@ -1,0 +1,117 @@
+/* ── Plugin result cards ─────────────────────────────────────────────────
+   Plugin result tables match .data-table: mono font, 0.78rem cells /
+   0.72rem header, --bg-hover header background, uppercase headers,
+   --bg-hover row separator, 5/6px × 10px padding. The plugin-result-table
+   variant is for two-column "label : value [unit]" rows (no thead). The
+   subtable variant is for full N-column data with a thead.
+   ────────────────────────────────────────────────────────────────────── */
+
+.plugin-result-table,
+.plugin-result-subtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+
+/* Label-value pair table (one row per metric) */
+.plugin-result-table tr + tr td {
+  border-top: 1px solid var(--bg-hover);
+}
+.plugin-result-label {
+  color: var(--muted);
+  padding: 5px 10px 5px 0;
+  white-space: nowrap;
+  width: 40%;
+}
+.plugin-result-value {
+  color: var(--text);
+  padding: 5px 10px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.plugin-result-unit {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: var(--fs-xs);
+}
+
+/* Multi-column subtable with thead */
+.plugin-result-subtable th {
+  text-align: left;
+  padding: 6px 10px;
+  background: var(--bg-hover);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.plugin-result-subtable td {
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--bg-hover);
+  color: var(--muted);
+}
+.plugin-result-subtable td:last-child {
+  color: var(--text);
+  font-weight: 500;
+  text-align: right;
+}
+
+/* Export buttons */
+.chart-export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-left: 1px solid var(--border);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s, background 0.15s;
+}
+.chart-export-btn:hover {
+  color: var(--accent, var(--brand));
+  background: rgba(15, 118, 110, 0.05);
+}
+
+
+/* ── Plugin chart output (format: 'chart') ───────────────────────────────
+   A chart spans the full width of the result table (both columns of the
+   label/value grid). The embedded .chart-card sizes itself to this cell
+   via its ResizeObserver, so give it a definite block to measure. */
+.plugin-result-chart-cell {
+  padding: 8px 0;
+}
+.plugin-result-chart-cell .chart-card {
+  width: 100%;
+}
+/* Pin the chart to a fixed height. The time-series card measures .chart-main
+   and sizes the SVG to it (height:auto); inside the flexible result-table cell
+   that feeds back and grows unbounded ("the chart keeps getting taller"). A
+   fixed .chart-main height makes the measured height constant, and forcing the
+   SVG to fill it (height:100%, viewBox scales the content) stops the loop. */
+.plugin-result-chart-cell .chart-card-wide {
+  min-height: 0;
+}
+.plugin-result-chart-cell .chart-main {
+  height: 320px;        /* pin HEIGHT only (stops the vertical growth loop) */
+  flex: 1 1 auto;       /* full WIDTH — .chart-shell is a row flexbox, so a
+                           fixed flex-basis here would shrink the chart's width */
+  min-width: 0;
+  overflow: hidden;
+}
+.plugin-result-chart-cell .chart-svg {
+  height: 100%;
+}
+/* Node pie markers on a plugin map: no default leaflet div-icon box. */
+.plugin-map-pie {
+  background: transparent;
+  border: none;
+}

@@ -1,0 +1,59 @@
+/**
+ * Banners for experimental functions:
+ * - `ExperimentalProjectBanner`: shown when experimental functions are off in Settings
+ *   but the open project already uses one or more of them (saved projects keep working).
+ * - `ExperimentalFunctionNotice`: shown at the top of an experimental function page.
+ */
+import React, { useState } from 'react';
+import type { ExperimentalEntry } from './logic/experimental';
+
+export function ExperimentalProjectBanner({
+  entries,
+  onEnable,
+}: {
+  entries: readonly ExperimentalEntry[];
+  onEnable: () => void;
+}) {
+  const [dismissedKey, setDismissedKey] = useState('');
+  const key = entries.map((e) => e.id).join(',');
+  if (entries.length === 0 || dismissedKey === key) return null;
+
+  const names = entries.map((e) => e.label);
+  const summary = names.length <= 3
+    ? names.join(', ')
+    : `${names.slice(0, 3).join(', ')} (+${names.length - 3} more)`;
+
+  return (
+    <div className="settings-reload-banner experimental-project-banner" role="status">
+      <span className="experimental-badge">Experimental</span>
+      <span>
+        This project uses experimental functions ({summary}). They still run while Experimental functions are off in Settings.
+      </span>
+      <button type="button" className="tb-btn" onClick={onEnable}>Enable experimental functions</button>
+      <button type="button" className="tb-btn tb-btn--muted" onClick={() => setDismissedKey(key)}>Later</button>
+    </div>
+  );
+}
+
+export function ExperimentalFunctionNotice({
+  entry,
+  showExperimental,
+  onEnable,
+}: {
+  entry: ExperimentalEntry;
+  showExperimental: boolean;
+  onEnable?: () => void;
+}) {
+  return (
+    <div className="experimental-notice" role="status">
+      <span className="experimental-badge">Experimental</span>
+      <span className="experimental-notice-text">
+        <strong>{entry.label}:</strong> {entry.reason} Verify outputs before relying on them.
+        {!showExperimental && ' Experimental functions are off in Settings, but this saved view stays runnable.'}
+      </span>
+      {!showExperimental && onEnable && (
+        <button type="button" className="tb-btn" onClick={onEnable}>Enable experimental functions</button>
+      )}
+    </div>
+  );
+}

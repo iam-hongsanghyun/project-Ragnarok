@@ -1,0 +1,144 @@
+"""EV movement → per-region demand reshaping (M4, minimal first cut).
+
+The user-scoped simplification of "EV energy physically moves between regions":
+rather than modelling a migrating state of charge (a new component class), we
+reshape each region's demand series BEFORE the solve. Vehicles charge where
+they are: the home-charging share lands on each region's **home** share with an
+overnight shape, the rest lands on the **work** share with a workday shape — so
+home-heavy regions gain overnight load and work-heavy regions gain daytime
+load. The energy follows the fleet's location by time of day, which is exactly
+the region-to-region shift, without new PyPSA components.
+
+Algorithm (per snapshot t, load column c):
+    $$ d'_{c,t} = d_{c,t} + E \\left[ \\alpha\\,h_c\\,n_t + (1-\\alpha)\\,w_c\\,m_t \\right] $$
+    ASCII: new = base + E*(alpha*home_share*night_shape + (1-alpha)*work_share*day_shape)
+
+Symbols: E = fleet charging energy over the window [MWh] = vehicles ×
+kWh/vehicle/day × window_days / 1000; α = home-charging share [-]; h_c, w_c =
+region c's share of homes / workplaces (default: ∝ base energy); n_t, m_t =
+unit-sum overnight (22–06) / workday (09–17) charging shapes.
+
+Pure over the ``loads-p_set`` row shape; unit-tested analytically.
+"""
+from __future__ import annotations
+
+import functools
+from typing import Any
+
+import numpy as np
+
+from backend.app.hook_registry.table import use
+
+series_index_col = use("session.series_index_col")
+
+energy_shares = use("forecast.energy_shares")
+
+HOURS_PER_DAY = 24.0
+
+
+def _hour(stamp: str) -> int:
+    for sep in ("T", " "):
+        if sep in stamp:
+            try:
+                return max(0, min(23, int(stamp.split(sep, 1)[1][:2])))
+            except (ValueError, IndexError):
+                return 0
+    return 0
+
+
+def overnight_weight(hour: int) -> float:
+    """Home charging: overnight plug-in (22:00–06:00), light shoulder."""
+    return 1.0 if (hour >= 22 or hour < 6) else 0.1
+
+
+def workday_weight(hour: int) -> float:
+    """Workplace charging: office hours (09:00–17:00)."""
+    return 1.0 if 9 <= hour <= 17 else 0.05
+
+
+def ev_demand_adjustment(
+    rows: list[dict[str, Any]],
+    *,
+    fleet_size: float,
+    kwh_per_vehicle_day: float,
+    home_charging_share: float = 0.7,
+    home_shares: dict[str, float] | None = None,
+    work_shares: dict[str, float] | None = None,
+    snapshot_weight: float = 1.0,
+    electric: list[str] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Add the EV fleet's charging load onto the demand series, region-aware.
+
+    Args:
+        rows: ``loads-p_set`` rows.
+        fleet_size: Number of vehicles.
+        kwh_per_vehicle_day: Average charging energy per vehicle per day (kWh).
+        home_charging_share: α — share of energy charged at home (0–1).
+        home_shares / work_shares: Region (column) shares of homes / workplaces;
+            each normalised over the demand columns. Default: ∝ base energy of the ``electric`` ones.
+        snapshot_weight: Hours represented per row.
+        electric: Columns that take the energy when no shares are given; ``None`` = all.
+
+    Returns:
+        ``(new_rows, meta)`` with the added energy split reported.
+    """
+    if not rows:
+        return [], {"addedMwh": 0.0}
+    index_col = series_index_col(list(rows[0].keys()))
+    cols = [c for c in rows[0].keys() if c != index_col]
+
+    h_share, w_share = charging_shares(rows, cols, home_shares, work_shares, electric)
+    alpha = min(1.0, max(0.0, home_charging_share))
+    window_days = len(rows) * max(snapshot_weight, 1e-9) / HOURS_PER_DAY
+    night, day, energy_mwh = charging_mw(tuple(str(r.get(index_col, "")) for r in rows), fleet_size, kwh_per_vehicle_day, alpha, snapshot_weight)
+
+    new_rows: list[dict[str, Any]] = []
+    for i, r in enumerate(rows):
+        nr: dict[str, Any] = {index_col: r.get(index_col)}
+        for c in cols:
+            try:
+                base = float(r.get(c) or 0.0)
+            except (TypeError, ValueError):
+                base = 0.0
+            nr[c] = round(base + h_share[c] * float(night[i]) + w_share[c] * float(day[i]), 6)
+        new_rows.append(nr)
+
+    return new_rows, {
+        "addedMwh": round(energy_mwh, 3),
+        "homeMwh": round(energy_mwh * alpha, 3),
+        "workMwh": round(energy_mwh * (1.0 - alpha), 3),
+        "windowDays": round(window_days, 4),
+        "columns": len(cols),
+    }
+
+
+def charging_shares(
+    rows: list[dict[str, Any]], cols: list[str], home: dict[str, float] | None, work: dict[str, float] | None, electric: list[str] | None = None,
+) -> tuple[dict[str, float], dict[str, float]]:
+    """The share of each column in the home and in the workplace charging: as given, else by the energy of the ``electric`` columns."""
+    taking = [c for c in cols if electric is None or c in electric]
+
+    def shares(given: dict[str, float] | None) -> dict[str, float]:
+        if not given:
+            return energy_shares(rows, cols, electric)
+        picked = {c: max(0.0, float(given.get(c, 0.0))) for c in cols}
+        total = sum(picked.values())
+        return {c: v / total if total > 0 else float(c in taking) / max(1, len(taking)) for c, v in picked.items()}
+
+    return shares(home), shares(work)
+
+
+@functools.lru_cache(maxsize=8)
+def charging_mw(stamps: tuple[str, ...], fleet_size: float, kwh_per_vehicle_day: float, alpha: float, snapshot_weight: float) -> tuple[np.ndarray, np.ndarray, float]:
+    """Home and workplace charging of the whole fleet at each snapshot (MW), and the energy of both together (MWh)."""
+    window_days = len(stamps) * max(snapshot_weight, 1e-9) / HOURS_PER_DAY
+    energy_mwh = fleet_size * kwh_per_vehicle_day * window_days / 1000.0
+    hours = [_hour(s) for s in stamps]
+    night = np.array([overnight_weight(h) for h in hours])
+    day = np.array([workday_weight(h) for h in hours])
+    # The norms carry snapshot_weight (MWh per unit shape weight), so dividing by them alone yields MW that integrate to the energy.
+    night = energy_mwh * alpha * night / (float(night.sum()) * snapshot_weight or 1.0)
+    day = energy_mwh * (1.0 - alpha) * day / (float(day.sum()) * snapshot_weight or 1.0)
+    night.setflags(write=False)
+    day.setflags(write=False)
+    return night, day, energy_mwh

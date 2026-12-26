@@ -1,0 +1,3 @@
+﻿group_id,gen_type,bus_id,plant_name,unit_count,unit_pmax_mw,total_pmax_mw,unit_pmin_mw,total_pmin_mw,efficiency_ratio,available_energy_mwh
+1,psh,5,name in Korean,2,200,400,60,120,0.723,2511.3
+8,hydro,5,name in Korean,4,35.15,140.6,0,0,,

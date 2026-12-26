@@ -1,0 +1,95 @@
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { WorkspaceTab } from 'app/types';
+import { usePersistedState } from 'app/hooks/usePersistedState';
+import { useServerChange } from 'app/hooks/useServerChange';
+import { APP_STATE_LIVE_EVENT } from 'app/project_settings/logic/appState';
+import { isEmbedded, listenForShowRequests } from './embedHost';
+import { useExternalModules } from './tabs/external/useExternalModules';
+import { isKnownTab, placeOfFunction, placeOfItem, savedPlace, type Place } from './tabs/savedPlace';
+import { viewsOnOffer, type ViewEntry } from './tabs/viewsOnOffer';
+
+/** `?view=model` (any case) opens that view on load; undefined without one. Navigation only: the session's model stays. */
+const tabFromUrl = (): WorkspaceTab | undefined => new URLSearchParams(window.location.search).get('view')?.trim() || undefined;
+
+/** Store what the place needs before it is drawn; a page that is open now takes it in at once. */
+function store(place: Place) {
+  if (place.set.length === 0) return;
+  try { place.set.forEach(([key, value]) => window.localStorage.setItem(key, JSON.stringify(value))); } catch { /* the view opens on its first item */ }
+  window.dispatchEvent(new CustomEvent<string[]>(APP_STATE_LIVE_EVENT, { detail: place.set.map(([key]) => key) }));
+}
+
+/** The open view, the menus and the ways to switch between views. */
+export function useViews(showExperimental = true) {
+  // The workspace tab is part of the project's saved state. A URL carrying
+  // `?view=<tab id>` (host embedding) wins over the stored tab.
+  const [tab, setStoredTab] = usePersistedState<WorkspaceTab>('ui:app:tab', 'Welcome', tabFromUrl());
+  /** The tab this screen itself opened last. Any other value came from outside and may be an old one. */
+  const opened = useRef<WorkspaceTab | null>(null);
+  const setTab = useCallback((next: WorkspaceTab) => { opened.current = next; setStoredTab(next); }, [setStoredTab]);
+  const goTo = useCallback((place: Place | null) => {
+    if (!place) return;
+    store(place);
+    setTab(place.tab);
+  }, [setTab]);
+
+  // External tab-modules (Plugins → External modules): third-party MODULES — a
+  // whole tab from a user-picked directory or .zip. Distinct from plugins.
+  const externalModules = useExternalModules();
+  const activeExternalModule = externalModules.installed.find(
+    (m) => m.enabled && m.manifest.id === tab,
+  ) ?? null;
+  useEffect(() => {
+    if (opened.current !== tab) {
+      const place = savedPlace(tab);
+      store(place);
+      opened.current = place.tab;
+      if (place.tab !== tab) { setStoredTab(place.tab); return; }
+    }
+    // The tab of an external module that was removed or switched off must be unreachable
+    // even when something navigates there: go to Welcome rather than render a tab the bar
+    // doesn't show.
+    const knownExternal = externalModules.installed.some(
+      (m) => m.enabled && m.manifest.id === tab,
+    );
+    if (!isKnownTab(tab) && !knownExternal) setTab('Welcome');
+  }, [tab, externalModules.installed, setTab, setStoredTab]);
+  const viewGroups = useMemo(
+    () => viewsOnOffer(externalModules.installed, { showExperimental }),
+    [externalModules.installed, showExperimental],
+  );
+
+  // A tab module installed, enabled or removed over MCP appears in the top bar without a reload.
+  useServerChange(['modules'], () => { void externalModules.refresh(); });
+
+  /** Open a section or view wherever it is; `fnId` when several functions show it. */
+  const openItem = useCallback((id: string, fnId?: string) => goTo(placeOfItem(id, fnId)), [goTo]);
+  /** Open a menu entry: the item of the function that was open last. An external module opens under its own id. */
+  const openEntry = useCallback((entry: ViewEntry) => goTo(placeOfFunction(entry.id) ?? { tab: entry.tabs[0], set: [] }), [goTo]);
+
+  /** Open a function of the menu by its id. */
+  const openFunction = useCallback((id: string) => goTo(placeOfFunction(id)), [goTo]);
+  // An embedding host (Bifrost's Ragnarok tab) asking us to show something. The
+  // agent can then point at the map instead of describing where to look. The
+  // listener validates origin and whitelists the tab; `select` is data the view
+  // interprets, never a selector or a URL. See app/shell/embedHost.
+  useEffect(() => {
+    if (!isEmbedded()) return undefined;
+    return listenForShowRequests(({ tab: dest, select, view }) => {
+      if (select) {
+        // Seeded the same way `store` seeds a section: the
+        // destination view reads it on mount rather than us reaching into it.
+        try { window.localStorage.setItem('ui:embed-select', JSON.stringify(select)); } catch { /* ignore */ }
+      }
+      if (view && dest === 'Model') {
+        try { window.localStorage.setItem('ui:model-subtab', JSON.stringify(view)); } catch { /* ignore */ }
+      }
+      goTo(savedPlace(dest));
+    });
+  }, [goTo]);
+
+  return {
+    tab, setTab, openItem, openFunction, openEntry, externalModules, activeExternalModule, viewGroups, showExperimental,
+  };
+}
+
+export type Views = ReturnType<typeof useViews>;

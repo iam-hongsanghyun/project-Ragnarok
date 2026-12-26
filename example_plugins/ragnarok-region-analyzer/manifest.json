@@ -1,0 +1,409 @@
+{
+  "id": "ragnarok-region-analyzer",
+  "name": "Region & Carrier Analyzer",
+  "version": "7.3.0",
+  "kind": "backend",
+  "analyzeOnDemand": true,
+  "description": "Aggregates a solved run to REGIONAL output and charts it: a system carrier-mix donut, generation-by-region stacked bar, a per-region carrier-mix donut + hourly stacked-area (pick the region), an inter-region net-flow bar and a flow MAP — plus the underlying tables. Runs ENTIRELY in the Ragnarok backend and reads the run from the server-side run store, so it works on any STORED run (View result) without shipping time-series to the browser. Blank run = the most recent stored run.",
+  "capabilities": [
+    "analytics-pack"
+  ],
+  "panel": {
+    "inputLayout": "2x1"
+  },
+  "config": {
+    "sec_left": {
+      "type": "group",
+      "label": "Run & aggregation"
+    },
+    "run_name": {
+      "type": "select",
+      "label": "Stored run",
+      "default": "",
+      "clearable": true,
+      "emptyLabel": "— latest stored run —",
+      "description": "Which backend-stored run to analyze. Blank = the most recent one. Runs are stored when 'Store run in backend' is on.",
+      "optionsFrom": {
+        "source": "plugin",
+        "name": "/runs",
+        "column": "name",
+        "labelColumn": "display"
+      },
+      "options": [
+        {
+          "value": "",
+          "label": "— latest stored run —"
+        }
+      ]
+    },
+    "aggregate_by_region": {
+      "type": "boolean",
+      "label": "Aggregate by region",
+      "default": true,
+      "description": "Collapse nodal (per-bus) output into regions. Off = per-bus."
+    },
+    "region_column": {
+      "type": "select",
+      "label": "Region column",
+      "default": "province",
+      "visibleWhen": {
+        "field": "aggregate_by_region",
+        "equals": true
+      },
+      "options": [
+        {
+          "value": "province",
+          "label": "province"
+        },
+        {
+          "value": "group1",
+          "label": "group1"
+        },
+        {
+          "value": "group2",
+          "label": "group2"
+        },
+        {
+          "value": "group3",
+          "label": "group3"
+        },
+        {
+          "value": "singlenode",
+          "label": "singlenode"
+        }
+      ],
+      "description": "Bus attribute used for region grouping."
+    },
+    "aggregate_by_carrier": {
+      "type": "boolean",
+      "label": "Split by carrier",
+      "default": true,
+      "description": "Split generation by carrier (solar, wind, coal, …) for the mix charts. Off = total only."
+    },
+    "energy_unit": {
+      "type": "select",
+      "label": "Energy unit",
+      "default": "GWh",
+      "options": [
+        {
+          "value": "MWh",
+          "label": "MWh"
+        },
+        {
+          "value": "GWh",
+          "label": "GWh"
+        },
+        {
+          "value": "TWh",
+          "label": "TWh"
+        }
+      ],
+      "description": "Unit for energy totals (charts + tables)."
+    },
+    "chart_region_province": {
+      "type": "select",
+      "label": "Chart region",
+      "default": "",
+      "clearable": true,
+      "emptyLabel": "— top region —",
+      "description": "Region for the per-region mix (donut) + hourly (stacked area) charts. Blank = highest-generation region.",
+      "visibleWhen": {
+        "field": "region_column",
+        "equals": "province"
+      },
+      "optionsFrom": {
+        "source": "config",
+        "field": "province_mapping",
+        "column": "short"
+      },
+      "options": [
+        {
+          "value": "",
+          "label": "— top region —"
+        }
+      ]
+    },
+    "chart_region_group1": {
+      "type": "select",
+      "label": "Chart region",
+      "default": "",
+      "clearable": true,
+      "emptyLabel": "— top region —",
+      "description": "Region for the per-region mix (donut) + hourly (stacked area) charts. Blank = highest-generation region.",
+      "visibleWhen": {
+        "field": "region_column",
+        "equals": "group1"
+      },
+      "optionsFrom": {
+        "source": "config",
+        "field": "province_mapping",
+        "column": "group1"
+      },
+      "options": [
+        {
+          "value": "",
+          "label": "— top region —"
+        }
+      ]
+    },
+    "chart_region_group2": {
+      "type": "select",
+      "label": "Chart region",
+      "default": "",
+      "clearable": true,
+      "emptyLabel": "— top region —",
+      "description": "Region for the per-region mix (donut) + hourly (stacked area) charts. Blank = highest-generation region.",
+      "visibleWhen": {
+        "field": "region_column",
+        "equals": "group2"
+      },
+      "optionsFrom": {
+        "source": "config",
+        "field": "province_mapping",
+        "column": "group2"
+      },
+      "options": [
+        {
+          "value": "",
+          "label": "— top region —"
+        }
+      ]
+    },
+    "chart_region_group3": {
+      "type": "select",
+      "label": "Chart region",
+      "default": "",
+      "clearable": true,
+      "emptyLabel": "— top region —",
+      "description": "Region for the per-region mix (donut) + hourly (stacked area) charts. Blank = highest-generation region.",
+      "visibleWhen": {
+        "field": "region_column",
+        "equals": "group3"
+      },
+      "optionsFrom": {
+        "source": "config",
+        "field": "province_mapping",
+        "column": "group3"
+      },
+      "options": [
+        {
+          "value": "",
+          "label": "— top region —"
+        }
+      ]
+    },
+    "chart_region_singlenode": {
+      "type": "select",
+      "label": "Chart region",
+      "default": "",
+      "clearable": true,
+      "emptyLabel": "— top region —",
+      "description": "Region for the per-region mix (donut) + hourly (stacked area) charts. Blank = highest-generation region.",
+      "visibleWhen": {
+        "field": "region_column",
+        "equals": "singlenode"
+      },
+      "optionsFrom": {
+        "source": "config",
+        "field": "province_mapping",
+        "column": "singlenode"
+      },
+      "options": [
+        {
+          "value": "",
+          "label": "— top region —"
+        }
+      ]
+    },
+    "max_hours": {
+      "type": "number",
+      "label": "Hourly chart length (snapshots)",
+      "default": 168,
+      "description": "How many snapshots to plot in the hourly stacked-area chart (from the start). Raise for a longer window; the full year can be heavy."
+    },
+    "sec_right": {
+      "type": "group",
+      "label": "Region mapping"
+    },
+    "province_mapping": {
+      "type": "table",
+      "label": "Province → region mapping",
+      "visibleWhen": {
+        "field": "aggregate_by_region",
+        "equals": true
+      },
+      "maxHeight": 400,
+      "columns": [
+        {
+          "key": "short",
+          "label": "short",
+          "width": 60
+        },
+        {
+          "key": "official",
+          "label": "official",
+          "width": 120
+        },
+        {
+          "key": "group1",
+          "label": "group1",
+          "width": 60
+        },
+        {
+          "key": "group2",
+          "label": "group2",
+          "width": 60
+        },
+        {
+          "key": "group3",
+          "label": "group3",
+          "width": 60
+        },
+        {
+          "key": "singlenode",
+          "label": "singlenode",
+          "width": 70
+        }
+      ],
+      "default": [
+        {
+          "short": "Gangwon",
+          "official": "Gangwon-do",
+          "group1": "Mainland",
+          "group2": "Mainland",
+          "group3": "Gangwon",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Gyeonggi",
+          "official": "Gyeonggi-do",
+          "group1": "Mainland",
+          "group2": "Capital area",
+          "group3": "Capital area",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Gyeongnam",
+          "official": "Gyeongsangnam-do",
+          "group1": "Mainland",
+          "group2": "Mainland",
+          "group3": "Gyeongsang",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Gyeongbuk",
+          "official": "Gyeongsangbuk-do",
+          "group1": "Mainland",
+          "group2": "Mainland",
+          "group3": "Gyeongsang",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Gwangju",
+          "official": "Gwangju",
+          "group1": "Mainland",
+          "group2": "Mainland",
+          "group3": "Jeolla",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Daegu",
+          "official": "Daegu",
+          "group1": "Mainland",
+          "group2": "Mainland",
+          "group3": "Gyeongsang",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Daejeon",
+          "official": "Daejeon",
+          "group1": "Mainland",
+          "group2": "Mainland",
+          "group3": "Chungcheong",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Busan",
+          "official": "Busan",
+          "group1": "Mainland",
+          "group2": "Mainland",
+          "group3": "Gyeongsang",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Seoul",
+          "official": "Seoul",
+          "group1": "Mainland",
+          "group2": "Capital area",
+          "group3": "Capital area",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Sejong",
+          "official": "Sejong",
+          "group1": "Mainland",
+          "group2": "Mainland",
+          "group3": "Chungcheong",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Ulsan",
+          "official": "Ulsan",
+          "group1": "Mainland",
+          "group2": "Mainland",
+          "group3": "Gyeongsang",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Incheon",
+          "official": "Incheon",
+          "group1": "Mainland",
+          "group2": "Capital area",
+          "group3": "Capital area",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Jeonnam",
+          "official": "Jeollanam-do",
+          "group1": "Mainland",
+          "group2": "Mainland",
+          "group3": "Jeolla",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Jeonbuk",
+          "official": "Jeonbuk-do",
+          "group1": "Mainland",
+          "group2": "Mainland",
+          "group3": "Jeolla",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Jeju",
+          "official": "Jeju-do",
+          "group1": "Jeju",
+          "group2": "Jeju",
+          "group3": "Jeju",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Chungnam",
+          "official": "Chungcheongnam-do",
+          "group1": "Mainland",
+          "group2": "Mainland",
+          "group3": "Chungcheong",
+          "singlenode": "KR"
+        },
+        {
+          "short": "Chungbuk",
+          "official": "Chungcheongbuk-do",
+          "group1": "Mainland",
+          "group2": "Mainland",
+          "group3": "Chungcheong",
+          "singlenode": "KR"
+        }
+      ],
+      "description": "Required: short, official. The Region column selector picks which column becomes the region."
+    }
+  }
+}

@@ -1,0 +1,5 @@
+bus_ID,Type,Pmax [MW],Pmin [MW]
+1,Wind,0,0
+2,Wind,0,0
+3,Wind,0,0
+4,Wind,0,0

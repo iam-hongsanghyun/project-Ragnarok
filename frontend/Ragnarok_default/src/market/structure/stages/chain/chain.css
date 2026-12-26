@@ -1,0 +1,19 @@
+/* Chain tab: plans a rolling run follows, and the module's settings. Tokens only (see app/styles/_tokens.css). */
+.chain-view { display: flex; flex-direction: column; min-height: 0; }
+.chain-header { display: flex; align-items: baseline; gap: 12px; padding: 6px 4px; font-size: var(--fs-sm); color: var(--text); }
+.chain-scroll { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px 40px; display: flex; flex-direction: column; gap: 12px; max-width: 1200px; }
+.chain-effect { margin: 4px 0 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--text-secondary); border-left: 2px solid var(--border-strong); padding-left: 8px; }
+.chain-number { display: inline-flex; flex-direction: column; gap: 2px; }
+.chain-number input { width: 110px; }
+.chain-problem { color: var(--danger-strong); font-size: var(--fs-xs); }
+.chain-link { display: block; border: 0; background: none; padding: 2px 0; font: inherit; font-size: var(--fs-xs); color: var(--brand); cursor: pointer; white-space: nowrap; }
+.chain-editor { display: flex; flex-direction: column; gap: 10px; background: var(--panel-strong); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; }
+.chain-field { display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-sm); }
+.chain-field > span { color: var(--muted); }
+.chain-field textarea { width: 100%; font-family: var(--font-mono, monospace); font-size: var(--fs-sm); resize: vertical; }
+
+.chain-cards { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+.chain-card { flex: 1 1 220px; max-width: 360px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel-strong); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); }
+.chain-card.is-wrong { border-color: var(--danger-strong); }
+.chain-card-head { display: flex; align-items: baseline; gap: 8px; }
+.chain-card details > .chain-field { margin-top: 6px; }

@@ -1,0 +1,36 @@
+LP has 43508 rows; 19209 cols; 72008 nonzeros
+Coefficient ranges:
+  Matrix  [2e-04, 1e+04]
+  Cost    [1e+00, 9e+01]
+  Bound   [1e+05, 1e+05]
+  RHS     [3e+01, 2e+02]
+Presolving model
+7500 rows, 19208 cols, 36000 nonzeros 0s
+Dependent equations search running on 5100 equations with time limit of 1000.00s
+Dependent equations search removed 0 rows and 0 nonzeros in 0.00s (limit = 1000.00s)
+7500 rows, 19208 cols, 36000 nonzeros 0s
+Presolve reductions: rows 7500(-36008); columns 19208(-1); nonzeros 36000(-36008) 
+Solving the presolved LP
+WARNING: Solution optimality conditions: Before postsolve
+num/max     38 / 2.27e-06 (relative      0 / 1.25e-08) primal infeasibilities     (tolerance = 1e-07)
+num/max    128 / 1.87e-05 (relative      6 / 2.13e-07)   dual infeasibilities     (tolerance = 1e-07)
+num/max      0 / 3.09e-10 (relative      0 /  1.7e-12) primal residual errors     (tolerance = 1e-07)
+num/max      2 / 4.63e-07 (relative      0 / 5.26e-09)   dual residual errors     (tolerance = 1e-07)
+                                         0 / 2.74e-11  P-D objective error        (tolerance = 1e-07)
+WARNING: LP solver claims optimality, but with
+WARNING:    num/max      6 / 2.13e-07 relative   dual infeasibilities (tolerance = 1e-07)
+Model status is "Optimal" since relative violation of tolerances is no more than     2.13
+
+Performed postsolve
+WARNING: Solution optimality conditions
+num/max     38 / 2.27e-06 (relative      0 / 2.27e-11) primal infeasibilities     (tolerance = 1e-07)
+num/max      0 / 9.12e-08 (relative      0 / 1.04e-09)   dual infeasibilities     (tolerance = 1e-07)
+num/max      0 / 1.03e-10 (relative      0 / 1.03e-15) primal residual errors     (tolerance = 1e-07)
+num/max      2 / 4.63e-07 (relative      0 / 5.26e-09)   dual residual errors     (tolerance = 1e-07)
+                                         0 / 9.75e-08  P-D objective error        (tolerance = 1e-07)
+
+Model status        : Optimal
+PDLP      iterations: 735480
+Objective value     :  1.7107054489e+05
+P-D objective error :  9.7471041845e-08
+HiGHS run time      :        113.04

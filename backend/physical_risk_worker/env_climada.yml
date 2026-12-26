@@ -1,0 +1,42 @@
+# Conda environment for the CLIMADA worker — created as a PROJECT-LOCAL prefix env
+# (never a global/named env), so CLIMADA lives inside this repo and travels with it.
+#
+# CLIMADA's geospatial stack (GDAL/PROJ/rasterio/geopandas) cannot be installed
+# with pip alone — use conda-forge. Build the env into ./.climada-env:
+#
+#   conda env create -f backend/physical_risk_worker/env_climada.yml --prefix ./.climada-env
+#   ./.climada-env/bin/python -c "import climada; print('ok')"
+#
+# (or run scripts/setup_climada_worker.sh, which does exactly that.)
+#
+# The backend resolves the worker interpreter from RAGNAROK_CLIMADA_WORKER_ENV
+# (default .climada-env) — see backend/results/analysis/climate_risk/worker.py. No
+# `conda activate` needed.
+#
+# climada (conda-forge) pulls in the full geospatial dependency set and covers the
+# Phase-2 first peril (tropical cyclone — core CLIMADA, Data API future sets, Emanuel
+# impact function). climada_petals (river flood, wildfire, drought, …) is added later
+# via pip once the core env is proven:  pip install "climada_petals>=6.1"
+#
+# NB: intentionally no top-level `name:` — this env is always built with --prefix.
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.11
+  - climada>=6.1
+  # climada_petals SupplyChain (input-output) optional deps:
+  - pymrio
+  - country_converter
+  - progressbar2
+  # climada_petals TCForecast reads the live storm tracks with it (not declared by petals).
+  - lxml
+  # To run the engine regression test (tests/test_physical_regression.py) in this env.
+  - pytest>=8.0
+  - pip
+  # climada_petals is NOT on conda-forge (pip-only, per the note above) — installing
+  # it as a conda dep makes `conda env create` fail with PackagesNotFound. Its heavy
+  # geo deps are already satisfied by the conda climada above, so pip only adds the
+  # petals layer (coastal flood, TC surge/rain, landslide, supply-chain, forecast, …).
+  - pip:
+      - climada_petals>=6.1

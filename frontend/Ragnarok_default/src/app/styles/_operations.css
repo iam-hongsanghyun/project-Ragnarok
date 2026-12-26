@@ -1,0 +1,118 @@
+/* Operations UI: the generic `.sg-table`, the Build time-units editor, model-check findings and the
+   result cards of the pathway and annual-budget views. Colours and sizes come from _tokens.css only. */
+
+.sg-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.sg-table th,
+.sg-table td {
+  padding: 4px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.sg-table th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: var(--fs-xs);
+}
+.sg-table td.sg-table__num,
+.sg-table th.sg-table__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sg-table tr.sg-table__total td {
+  font-weight: 600;
+  border-top: 1px solid var(--border-strong);
+}
+
+/* Build: time-units editor, a drawer over the right of the step (the step's own right column is too crowded to host it) */
+.time-units-drawer {
+  position: fixed;
+  top: 96px;
+  right: 0;
+  bottom: 0;
+  width: min(760px, 92vw);
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel-strong);
+  border-left: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-pop);
+  overflow-y: auto;
+}
+.time-units-drawer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.time-units { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; overflow-x: auto; }
+.time-units__table input.sg-num-input { width: 84px; }
+.time-units__table select { max-width: 130px; }
+.time-units__add,
+.time-units__preview { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
+.time-units__add input.sg-num-input { width: 150px; }
+.time-units__notes { margin: 0; padding-left: 16px; }
+
+/* Model check */
+.model-check-panel {
+  margin: 8px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--warn);
+  background: var(--warn-soft);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+.model-check-panel__head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.model-check-panel__list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.model-check-finding { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.placeholder-bounds { display: flex; flex-direction: column; gap: 8px; }
+
+/* Result cards: pathway periods and annual budgets */
+.result-table-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; overflow: auto; }
+.result-table-card__note { margin: 0; font-size: var(--fs-xs); color: var(--muted); line-height: 1.5; }
+.result-table-card .budget-status--binding { color: var(--warn-text); font-weight: 600; }
+.result-table-card .budget-status--slack { color: var(--muted); }
+
+/* Fields of the module sections, wherever a section is shown: Settings gives its fields a look of its own (.settings-section-main in
+   index.css), Market & Policy does not. :where keeps these rules below every other one. */
+:where(.sg-text-input, .sg-num-input, .sg-number-input) {
+  font-size: var(--fs-md);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 5px 8px;
+  line-height: 1.3;
+  box-sizing: border-box;
+}
+:where(.sg-text-input, .sg-num-input, .sg-number-input):focus { border-color: var(--brand); }
+:where(.sg-table) :where(.sg-text-input) { width: 130px; }
+:where(.sg-table) :where(.sg-num-input) { width: 100px; }
+:where(.sg-setting-row) > :where(input.sg-text-input) { max-width: 420px; }
+/* The row is a column, which would stretch a number box or a button of its own over the whole page. */
+:where(.sg-setting-row) > :where(input.sg-number-input) { max-width: 240px; }
+:where(.sg-setting-row) > :where(button) { align-self: flex-start; }
+/* A box written inside its label stands under the text, at one width. */
+label.sg-setting-label > :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { display: block; margin-top: 4px; min-width: 240px; }
+.flex-demand-editor { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
+/* A chart fills the height of what it stands in, and a card with tables has none of its own to give. */
+.auction-chart { height: 280px; }
+.sg-table td.auction-holders { white-space: normal; min-width: 260px; }
+/* A wide table of rows to edit: its buttons stay in view while the table scrolls sideways. */
+.rows-scroll .sg-table td:last-child:has(button) { position: sticky; right: 0; background: var(--surface); }
+.flex-demand .rows-scroll .sg-table th { white-space: normal; }
+
+/* What a number field says when it did not take what was typed. */
+.sg-number-note {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--danger, #dc2626);
+}

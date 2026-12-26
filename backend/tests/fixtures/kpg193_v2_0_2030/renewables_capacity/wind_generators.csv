@@ -1,0 +1,8 @@
+﻿bus_id,gen_type,pmax_mw,Pmin [MW]
+1,Wind,0,0
+2,Wind,0,0
+3,Wind,0,0
+5,Wind,0.033329059052531721,0
+26,Wind,0,0
+51,Wind,0,0
+53,Wind,0,0

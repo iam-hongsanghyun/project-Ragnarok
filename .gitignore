@@ -1,0 +1,155 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Ragnarok .gitignore — intentionally minimal.
+# Only two kinds of things belong here:
+#   1. Secrets / per-user config that MUST NOT reach GitHub (API keys, env).
+#   2. Regenerable artifacts that are never source (deps, build output, caches).
+# Nothing inside a source directory is excluded unless it is a secret/env file.
+# Patterns that could collide with the code tree are anchored, so source dirs
+# such as src/model/ stay tracked.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ── Secrets & per-user config — MUST NOT be committed ────────────────────────
+# Vite bakes VITE_* into the bundle at build time, so any committed key
+# ships to every browser. Per-user keys belong in the in-app Settings
+# (browser localStorage) or backend/data/secrets.json, never in the repo.
+.env
+.env.local
+.env.*.local
+frontend/*/.env.local
+frontend/*/.env.*.local
+frontend/*/src/**/secrets.local.ts
+frontend/*/src/**/secrets.local.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Per-user local MCP / agent state (absolute local paths or machine-only prefs)
+claude_desktop_config.ragnarok.json
+.claude/
+.codex/
+
+# Local plugin-server registry (user-specific absolute paths)
+plugins.env
+
+# Installed plugins — user-specific, may embed user API keys
+.ragnarok/
+
+# ── Regenerable artifacts (never source) ─────────────────────────────────────
+# JS dependencies
+node_modules/
+
+# Python virtual environments
+.venv/
+.venv-pypsa/
+.venv-pandapower/
+venv/
+# Launcher / setup logs (pandapower-setup.log, lock) written next to the app
+/logs/
+# CLIMADA worker conda prefix env (built by scripts/setup_climada_worker.sh)
+.climada-env/
+
+# Python bytecode + packaging output
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Frontend production build — anchored to the app root, NOT src/**/build/.
+# The Vite output under frontend/*/build/ stays ignored; the repo-root /build/
+# is a COMMITTED deployment copy (the backend serves it, and serve.* uses it so
+# npm-less machines can run the app). Refresh it with scripts/refresh_build.sh.
+frontend/*/build/
+frontend/*/coverage/
+
+# Tooling caches / coverage
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+
+# App runtime cache
+.matplotlib/
+
+# Importer runtime cache (downloaded datasets) + provenance log + root-level data dumps
+backend/data/cache/
+backend/data/import_cache/
+backend/data/provenance_log.jsonl
+# Self-hosted demand snapshot (D2): downloaded + derived data, rebuilt by the refresh CLI
+backend/data/demand_db/
+# Server-side stored runs (Store-in-backend run option) & export jobs / LP dumps
+backend/data/runs/
+backend/data/exports/
+# Server-side working-model session + serial run queue (runtime data)
+backend/data/session/
+backend/data/queue/
+# Market simulation & offer-game runtime stores
+backend/data/market_runs/
+backend/data/market_games/
+# Renewable screening & siting uploaded datasets/potentials (runtime data)
+backend/data/screening_datasets/
+backend/data/siting_datasets/
+backend/data/siting_potentials/
+# Legacy per-session P2X RFNBO config store
+backend/data/p2x/
+# Physical-risk portfolio sessions + run results (runtime data)
+backend/data/physical_risk/
+# Installed backend plugins (3rd-party, uploaded at runtime — Ragnarok ships none)
+backend/data/plugins/
+# Per-plugin server-side file store (heavy model workbooks uploaded at runtime)
+backend/data/plugin_files/
+# Installed third-party tab-modules (a whole tab; added at runtime — see
+# docs/module.md). Server-side on purpose: a module must survive a browser cache
+# clear and an app update, so it can't live in localStorage.
+backend/data/modules/
+# Server-recorded importer API keys (credentials — never commit)
+backend/data/secrets.json
+# PyPSA-Earth (I9): the workflow checkout installed by scripts/setup_pypsa_earth.sh
+# and the runtime override pointing Ragnarok at it — installed locally, never committed
+/pypsa-earth/
+backend/data/pypsa_earth.json
+backend/data/pypsa_earth_run.pid
+# stray clone that can land here if the setup script gets a '#' arg (escaped —
+# a bare # is a gitignore comment)
+/\#/
+/data
+
+# Local scratch output (sample/exported workbooks — not source)
+/output/
+
+# Logs
+*.log
+
+# OS junk, temp files & downloaded installers (never source)
+.DS_Store
+**/.DS_Store
+Thumbs.db
+Desktop.ini
+*.pid
+*.bak
+*.tmp
+/build.tmp/
+Miniforge3-*.sh
+Mambaforge-*.sh
+
+# Session mutation journal + undo snapshots — runtime data written by
+# `journal.wrap_model_store()` on every session mutation. It was tracked before
+# the journal moved here, so the 30 files it held are untracked by this commit;
+# they are regenerated as the app is used.
+backend/data/journal/
+
+# SQLite runtime sidecars. A tracked project.db is a shipped example session, but
+# its write-ahead log and shared-memory files are per-process state — a committed
+# copy is a stale mid-transaction snapshot of whoever ran the app last.
+*.db-wal
+*.db-shm
+*.db-journal
+
+# FUSE leaves these behind when a file is deleted while still held open
+# (network/synced mounts). Never source.
+.fuse_hidden*
+
+# Claude Desktop connector (connector/): build output and the per-checkout runtime
+# state the connector writes (logs, dependency stamp, owned-backend record).
+dist/
+.connector/

@@ -1,0 +1,121 @@
+{
+  "api": {
+    "baseUrl": ""
+  },
+  "runPolling": {
+    "initialDelayMs": 1000,
+    "runningDelayMs": 1500,
+    "retryDelayMs": 2000
+  },
+  "runWindow": {
+    "initialMaxSnapshots": 1,
+    "initialSnapshotStart": 0,
+    "defaultSnapshotEnd": 24,
+    "defaultSnapshotWeight": 1,
+    "weightOptions": [
+      1,
+      2,
+      3,
+      4,
+      6,
+      8,
+      12,
+      24
+    ]
+  },
+  "forge": {
+    "defaultBufferKm": 50,
+    "defaultRoundDecimals": 2
+  },
+  "validation": {
+    "magnitudeMax": 10000000,
+    "magnitudeMin": 1e-06
+  },
+  "carbonChart": {
+    "defaultStartYear": 2020,
+    "defaultEndYear": 2050
+  },
+  "settings": {
+    "storageKey": "project_ragnarok_settings",
+    "defaults": {
+      "backend": "pypsa",
+      "dateFormat": "auto",
+      "solverThreads": 0,
+      "solverType": "auto",
+      "objectiveAutoScale": true,
+      "currencyCode": "USD",
+      "currencySymbol": "$",
+      "enableLoadShedding": false,
+      "loadSheddingCost": 2000,
+      "discountRate": 0.05,
+      "queuePollSeconds": 30,
+      "solveAcceptance": "lenient",
+      "showExperimental": false
+    },
+    "ranges": {
+      "carbonPrice": {
+        "min": 0,
+        "step": 1
+      },
+      "discountRate": {
+        "min": 0,
+        "step": 0.005
+      },
+      "loadSheddingCost": {
+        "min": 0,
+        "step": 1
+      }
+    },
+    "solverThreads": {
+      "options": [
+        0,
+        1,
+        2,
+        4,
+        8
+      ]
+    },
+    "solverTypes": [
+      {
+        "value": "auto",
+        "label": "Auto (HiGHS chooses)"
+      },
+      {
+        "value": "simplex",
+        "label": "Simplex"
+      },
+      {
+        "value": "ipm",
+        "label": "IPM"
+      },
+      {
+        "value": "pdlp",
+        "label": "PDLP"
+      },
+      {
+        "value": "hipo",
+        "label": "HiPO"
+      }
+    ],
+    "loadSheddingOptions": [
+      {
+        "value": false,
+        "label": "Off"
+      },
+      {
+        "value": true,
+        "label": "On"
+      }
+    ],
+    "solveAcceptanceOptions": [
+      {
+        "value": "lenient",
+        "label": "Lenient"
+      },
+      {
+        "value": "strict",
+        "label": "Strict"
+      }
+    ]
+  }
+}

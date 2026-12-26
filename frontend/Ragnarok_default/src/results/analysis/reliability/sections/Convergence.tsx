@@ -1,0 +1,184 @@
+/**
+ * Convergence-controlled sampling + maintenance placement section — reliability run mode.
+ */
+import React, { useState } from 'react';
+import { ConvergenceConfig } from 'app/types';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { defaultConvergenceConfig } from 'run/scenarios/logic/scenarios';
+
+/** What a field that is left empty stands for. */
+const unset = defaultConvergenceConfig();
+
+export interface ConvergenceSectionProps {
+  convergenceConfig: ConvergenceConfig;
+  onConvergenceConfigChange: (config: ConvergenceConfig) => void;
+}
+
+export function ConvergenceSection(props: ConvergenceSectionProps) {
+  const cfg = props.convergenceConfig;
+  const set = (patch: Partial<ConvergenceConfig>) => props.onConvergenceConfigChange({ ...cfg, ...patch });
+  const [carriersText, setCarriersText] = useState(() => cfg.maintenanceCarriers.join(', '));
+
+  const commitMaintenanceCarriers = (text: string) => {
+    const maintenanceCarriers = text.split(',').map((c) => c.trim()).filter((c) => c.length > 0);
+    set({ maintenanceCarriers });
+  };
+
+  return (
+    <section className="constraints-workspace-section">
+      <header className="constraints-workspace-section-header">
+        <h3>Convergence sampling</h3>
+        <p>
+          Draws the forced-outage Monte Carlo in batches until the target
+          reliability metric's standard error converges — a defensible sample
+          count instead of a fixed guess. Optional maintenance placement
+          schedules planned outages into low-load windows and folds them into
+          the risk.
+        </p>
+      </header>
+      <div className="sg-setting-row">
+        <label className="sg-setting-label">Mode</label>
+        <div className="sg-btn-row">
+          <button
+            className={`tb-btn sg-solver-btn${!cfg.enabled ? '' : ' tb-btn--muted'}`}
+            onClick={() => set({ enabled: false })}
+          >
+            Off
+          </button>
+          <button
+            className={`tb-btn sg-solver-btn${cfg.enabled ? '' : ' tb-btn--muted'}`}
+            onClick={() => set({ enabled: true })}
+          >
+            On
+          </button>
+        </div>
+      </div>
+
+      {cfg.enabled && (
+        <>
+          <div className="sg-setting-divider" />
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Target metric</label>
+            <div className="sg-btn-row">
+              <button
+                className={`tb-btn sg-solver-btn${cfg.targetMetric === 'eue' ? '' : ' tb-btn--muted'}`}
+                onClick={() => set({ targetMetric: 'eue' })}
+              >
+                EUE
+              </button>
+              <button
+                className={`tb-btn sg-solver-btn${cfg.targetMetric === 'lole' ? '' : ' tb-btn--muted'}`}
+                onClick={() => set({ targetMetric: 'lole' })}
+              >
+                LOLE
+              </button>
+            </div>
+            <p className="sg-setting-hint">Reliability metric whose standard error drives the stopping rule.</p>
+          </div>
+
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Tolerance (%)</label>
+            <NumberDraftInput
+              className="sg-number-input" min={0.5} max={100} step={0.5} scale={100} value={cfg.tolerance} whenEmpty={unset.tolerance}
+              onCommit={(tolerance) => set({ tolerance })}
+            />
+            <p className="sg-setting-hint">Relative standard error at which sampling stops.</p>
+          </div>
+
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Batch size</label>
+            <NumberDraftInput
+              className="sg-number-input" min={10} step={10} value={cfg.batchSize} whenEmpty={unset.batchSize}
+              onCommit={(batchSize) => set({ batchSize })}
+            />
+            <p className="sg-setting-hint">Samples drawn per batch before re-checking convergence.</p>
+          </div>
+
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Max members</label>
+            <NumberDraftInput
+              className="sg-number-input" min={50} step={50} value={cfg.maxMembers} whenEmpty={unset.maxMembers}
+              onCommit={(maxMembers) => set({ maxMembers })}
+            />
+            <p className="sg-setting-hint">Hard cap on total samples even if the metric hasn't converged.</p>
+          </div>
+
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Random seed</label>
+            <NumberDraftInput
+              className="sg-number-input" step={1} value={cfg.seed} whenEmpty={unset.seed} onCommit={(seed) => set({ seed })}
+            />
+            <p className="sg-setting-hint">Fixed seed makes the ensemble reproducible.</p>
+          </div>
+
+          <div className="sg-setting-divider" />
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Forced outage rate (%)</label>
+            <NumberDraftInput
+              className="sg-number-input" min={0} max={100} step={0.5} scale={100} value={cfg.forcedOutageRate}
+              whenEmpty={unset.forcedOutageRate} onCommit={(forcedOutageRate) => set({ forcedOutageRate })}
+            />
+            <p className="sg-setting-hint">EFOR fallback applied to generators without an explicit forced-outage rate.</p>
+          </div>
+
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Mean time to repair (h)</label>
+            <NumberDraftInput
+              className="sg-number-input" min={0} step={1} value={cfg.mttrHours} whenEmpty={unset.mttrHours}
+              onCommit={(mttrHours) => set({ mttrHours })}
+            />
+            <p className="sg-setting-hint">Average hours a unit stays down once it forces an outage.</p>
+          </div>
+
+          <div className="sg-setting-divider" />
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Maintenance placement</label>
+            <div className="sg-btn-row">
+              <button
+                className={`tb-btn sg-solver-btn${!cfg.maintenanceEnabled ? '' : ' tb-btn--muted'}`}
+                onClick={() => set({ maintenanceEnabled: false })}
+              >
+                Off
+              </button>
+              <button
+                className={`tb-btn sg-solver-btn${cfg.maintenanceEnabled ? '' : ' tb-btn--muted'}`}
+                onClick={() => set({ maintenanceEnabled: true })}
+              >
+                On
+              </button>
+            </div>
+            <p className="sg-setting-hint">Schedules planned outages into low-load windows and folds them into the risk. A unit that already has maintenance dates gets no second outage.</p>
+          </div>
+
+          {cfg.maintenanceEnabled && (
+            <>
+              <div className="sg-setting-row">
+                <label className="sg-setting-label">Maintenance length (weeks)</label>
+                <NumberDraftInput
+                  className="sg-number-input" min={1} max={52} step={1} value={cfg.maintenanceWeeks} whenEmpty={unset.maintenanceWeeks}
+                  onCommit={(maintenanceWeeks) => set({ maintenanceWeeks })}
+                />
+                <p className="sg-setting-hint">Duration of each planned maintenance outage.</p>
+              </div>
+
+              <div className="sg-setting-row">
+                <label className="sg-setting-label">Maintenance carriers</label>
+                <input
+                  type="text"
+                  className="sg-text-input"
+                  value={carriersText}
+                  placeholder="Auto"
+                  onChange={(e) => setCarriersText(e.target.value)}
+                  onBlur={(e) => commitMaintenanceCarriers(e.target.value)}
+                />
+                <p className="sg-setting-hint">
+                  Comma-separated carrier names to schedule maintenance for. Empty = auto.
+                </p>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
