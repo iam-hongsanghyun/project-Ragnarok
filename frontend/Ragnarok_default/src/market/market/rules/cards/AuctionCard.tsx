@@ -18,7 +18,7 @@ const STATUS: Record<AuctionBlockStatus, string> = {
 };
 
 const num = (v: number): string => v.toLocaleString(undefined, { maximumFractionDigits: 2 });
-const when = (iso: string): string => iso.replace('T', ' ').slice(0, 16);
+const when = (iso: string): string => iso.replace(' ', 'T').slice(0, 16);
 
 export function AuctionCard({ data }: { data: MarketSimulationResult }) {
   const a = data.auction;

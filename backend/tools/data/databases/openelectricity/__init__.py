@@ -77,7 +77,7 @@ def _snapshot(ts: str, default_offset_h: int = 10) -> str:
         return f"{s[0:10]} {s[11:13]}:00" if len(s) >= 13 else s
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone(timedelta(hours=default_offset_h)))
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:00")
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:00:00")
 
 
 def _results_by_label(

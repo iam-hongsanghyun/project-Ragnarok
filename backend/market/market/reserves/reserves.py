@@ -165,13 +165,15 @@ LARGEST = "reserve_largest_unit"
 
 def _snapshot_label(snapshot: Any) -> str:
     """ISO-format a snapshot, handling multi-investment-period tuples."""
+    from backend.app.utils.date_text import iso_text
+
     if isinstance(snapshot, tuple) and len(snapshot) == 2:
         _period, timestep = snapshot
-        return pd.Timestamp(timestep).isoformat() if not isinstance(timestep, str) else timestep
+        return iso_text(timestep)
     try:
         return pd.Timestamp(snapshot).isoformat()
     except Exception:
-        return str(snapshot)
+        return iso_text(snapshot)
 
 
 def _eligible_generators(

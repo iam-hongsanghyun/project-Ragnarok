@@ -1193,9 +1193,12 @@ def _build_solved_payload(
                     "values": dict(zip(bus_cols, vals)),
                 })
             else:
+                from backend.app.utils.date_text import iso_text
+
+                stamp = iso_text(ts)
                 nodal_price_series.append({
-                    "label": str(ts),
-                    "timestamp": str(ts),
+                    "label": stamp,
+                    "timestamp": stamp,
                     "values": dict(zip(bus_cols, vals)),
                 })
 

@@ -227,7 +227,7 @@ def index_labels(index: pd.Index) -> list[str]:
     if isinstance(index, pd.MultiIndex):
         return [f"{int(m):02d}-{int(h):02d}" for m, h in index]
     if isinstance(index, pd.DatetimeIndex):
-        return [t.strftime("%Y-%m-%d %H:%M") for t in index]
+        return [t.isoformat() for t in index]
     return [str(v) for v in index]
 
 

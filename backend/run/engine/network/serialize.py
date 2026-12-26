@@ -66,14 +66,16 @@ def _snapshot_cells(ts: Any) -> dict[str, Any]:
     ``snapshot`` column pair the ``snapshots`` sheet and
     ``_snapshots_index`` both expect instead.
     """
+    from backend.app.utils.date_text import iso_text
+
     if isinstance(ts, tuple):
         if len(ts) == 2:
             period, timestep = ts
-            return {"period": _period_cell(period), "snapshot": str(timestep)}
+            return {"period": _period_cell(period), "snapshot": iso_text(timestep)}
         # Deeper index than PyPSA's (period, timestep) — keep the last level as
         # the timestamp and the first as the period rather than guess.
-        return {"period": _period_cell(ts[0]), "snapshot": str(ts[-1])}
-    return {"snapshot": str(ts)}
+        return {"period": _period_cell(ts[0]), "snapshot": iso_text(ts[-1])}
+    return {"snapshot": iso_text(ts)}
 
 
 def _period_cell(period: Any) -> Any:

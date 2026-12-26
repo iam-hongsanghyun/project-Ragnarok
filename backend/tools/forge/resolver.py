@@ -273,22 +273,27 @@ def series_sheet_name(target: str, attribute: str) -> str:
 # preview can show MWh before → after and apply emits exact per-column steps.
 
 _TS_FORMATS = (
-    "%Y-%m-%d %H:%M",
-    "%Y-%m-%d %H:%M:%S",
-    "%Y-%m-%dT%H:%M",
     "%Y-%m-%dT%H:%M:%S",
+    "%Y-%m-%dT%H:%M",
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%d %H:%M",
     "%Y-%m-%d",
 )
 
 
 def _parse_ts(value: Any) -> datetime | None:
     s = _s(value)
+    if not s:
+        return None
     for fmt in _TS_FORMATS:
         try:
             return datetime.strptime(s, fmt)
         except ValueError:
             continue
-    return None
+    try:
+        return datetime.fromisoformat(s.replace("Z", "+00:00")).replace(tzinfo=None)
+    except ValueError:
+        return None
 
 
 def _step_hours(rows: list[dict], index_col: str) -> float:

@@ -48,7 +48,7 @@ async def open_meteo(http: Any, lat: float, lon: float, date_from: str, date_to:
     })
     h = (body or {}).get("hourly") or {}
     return {
-        "time": [str(t).replace("T", " ") for t in (h.get("time") or [])],
+        "time": [f"{s}:00" if len(s) == 16 else s for t in (h.get("time") or []) for s in [str(t).strip().replace(" ", "T")]],
         "ghi": combined_ghi(h.get("shortwave_radiation"), h.get("direct_radiation"), h.get("diffuse_radiation")),
         "wind_ms": [None if v is None else float(v) for v in (h.get("wind_speed_100m") or [])],
     }
@@ -63,9 +63,9 @@ _PVGIS_MIN_YEAR, _PVGIS_MAX_YEAR = 2005, 2020
 
 
 def _pvgis_time(t: str) -> str:
-    # "20200101:1210" → "2020-01-01 12:00" (snap the satellite :10 to the hour)
+    # "20200101:1210" → "2020-01-01T12:00:00" (snap the satellite :10 to the hour)
     s = str(t)
-    return f"{s[0:4]}-{s[4:6]}-{s[6:8]} {s[9:11]}:00"
+    return f"{s[0:4]}-{s[4:6]}-{s[6:8]}T{s[9:11]}:00:00"
 
 
 def _is_leap(year: int) -> bool:
@@ -113,8 +113,8 @@ _NASA_URL = "https://power.larc.nasa.gov/api/temporal/hourly/point"
 
 
 def _nasa_time(k: str) -> str:
-    # "2020060110" → "2020-06-01 10:00"
-    return f"{k[0:4]}-{k[4:6]}-{k[6:8]} {k[8:10]}:00"
+    # "2020060110" → "2020-06-01T10:00:00"
+    return f"{k[0:4]}-{k[4:6]}-{k[6:8]}T{k[8:10]}:00:00"
 
 
 async def nasa_power(http: Any, lat: float, lon: float, date_from: str, date_to: str, secret: str | None) -> dict[str, Any]:

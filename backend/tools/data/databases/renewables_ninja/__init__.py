@@ -56,7 +56,7 @@ def _stamp(key: Any) -> str:
     k = str(key).strip()
     if k.isdigit() and len(k) >= 10:
         secs = int(k) / 1000.0 if len(k) >= 13 else float(int(k))
-        return datetime.fromtimestamp(secs, tz=timezone.utc).strftime("%Y-%m-%d %H:%M")
+        return datetime.fromtimestamp(secs, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
     return k[:16].replace("T", " ")
 
 

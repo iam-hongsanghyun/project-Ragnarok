@@ -135,7 +135,7 @@ def build_inflow_rows(
     rows: list[dict[str, Any]] = []
     for i, day in enumerate(days):
         for hour in range(24):
-            label = _shift_label(f"{day} {hour:02d}:00", utc_offset)
+            label = _shift_label(f"{day}T{hour:02d}:00:00", utc_offset)
             snapshots.append(label)
             row: dict[str, Any] = {"snapshot": label}
             for name, vals in series.items():

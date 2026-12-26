@@ -16,13 +16,15 @@ def emissions_text(tonnes: float) -> str:
 
 
 def _snapshot_label(snapshot: Any) -> str:
+    from backend.app.utils.date_text import iso_text
+
     if isinstance(snapshot, tuple) and len(snapshot) == 2:
         period, timestep = snapshot
-        return f"{int(period)}|{pd.Timestamp(timestep).isoformat() if not isinstance(timestep, str) else timestep}"
+        return f"{int(period)}|{iso_text(timestep)}"
     try:
         return pd.Timestamp(snapshot).isoformat()
     except Exception:
-        return str(snapshot)
+        return iso_text(snapshot)
 
 
 def _rolling_window_summaries(

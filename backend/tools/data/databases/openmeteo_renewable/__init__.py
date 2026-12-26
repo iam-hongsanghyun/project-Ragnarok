@@ -150,14 +150,17 @@ def _iso(region: Region) -> str:
 
 
 def _shift_label(label: str, offset_hours: int) -> str:
-    """Shift a ``"YYYY-MM-DD HH:MM"`` snapshot label from UTC to local time."""
-    if not offset_hours:
+    """Shift an ISO snapshot label (with ``T`` or space) from UTC to local time, formatted with ``T``."""
+    dt: datetime | None = None
+    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+        try:
+            dt = datetime.strptime(label.strip(), fmt)
+            break
+        except ValueError:
+            continue
+    if dt is None:
         return label
-    try:
-        dt = datetime.strptime(label, "%Y-%m-%d %H:%M")
-    except ValueError:
-        return label
-    return (dt + timedelta(hours=offset_hours)).strftime("%Y-%m-%d %H:%M")
+    return (dt + timedelta(hours=offset_hours)).strftime("%Y-%m-%dT%H:%M:%S")
 
 
 def _techs(filters: dict[str, Any]) -> list[str]:

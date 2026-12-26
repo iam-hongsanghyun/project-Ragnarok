@@ -674,8 +674,8 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
             <div className="sg-setting-row">
               <label className="sg-setting-label">Window</label>
               <div className="sg-btn-row" style={{ gap: 8 }}>
-                <input type="datetime-local" className="forge-number" value={tStart.replace(' ', 'T')} onChange={(e) => setTStart(e.target.value.replace('T', ' '))} />
-                <input type="datetime-local" className="forge-number" value={tEnd.replace(' ', 'T')} onChange={(e) => setTEnd(e.target.value.replace('T', ' '))} />
+                <input type="datetime-local" className="forge-number" value={tStart.replace(' ', 'T')} onChange={(e) => setTStart(e.target.value)} />
+                <input type="datetime-local" className="forge-number" value={tEnd.replace(' ', 'T')} onChange={(e) => setTEnd(e.target.value)} />
               </div>
             </div>
             <div className="sg-setting-row">

@@ -74,7 +74,7 @@ def year_of(snapshot: Any) -> int:
 
 def _moment(snapshot: Any) -> str:
     """A snapshot to the minute in one spelling, with or without ``T`` and seconds."""
-    return str(snapshot).replace("T", " ")[:16]
+    return str(snapshot).replace(" ", "T")[:16]
 
 
 def market_rule(tables: Tables, name: str, date: str) -> str:
