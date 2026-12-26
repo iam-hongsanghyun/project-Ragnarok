@@ -1,0 +1,156 @@
+"""Flow tools: graphical project process, layered scenario tree, yearly feedback loops, and Import / Export.
+
+Thin wrappers over ``/api/flow*`` via :class:`RagnarokClient`; nothing here imports ``backend.app``.
+All tools in this module are marked **experimental** in ``backend/data/config/experimental.json``:
+refused when ``showExperimental`` is off in Settings, and executed with a warning when on.
+"""
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from backend.mcp.catalogue import declare_areas
+from backend.mcp.server import (
+    _EDIT,
+    _EXPORT_ANN,
+    _MUT,
+    _RO,
+    _SUBMIT,
+    _needs_confirm,
+    _preview,
+    _resolve_in,
+    _resolve_out,
+    get_client,
+    mcp,
+)
+
+
+@mcp.tool(
+    annotations=_RO,
+    description=(
+        "Read the working project's Flow (experimental): user-defined process groups (directories and yearly/convergence "
+        "Loop containers), individual step/branch/Feedback boxes inside each group, dashed side-feed bindings, "
+        "representative value deltas, and the current cached vs. stale execution plan."
+    ),
+)
+async def get_flow() -> Any:
+    return await get_client().get_flow()
+
+
+@mcp.tool(
+    annotations=_EDIT,
+    description=(
+        "Save or replace the working project's Flow definition (experimental) in project.db (_app_state). "
+        "flow holds {name, description, groups: [{id, name, kind: group|loop, collapsed, parentLoopId, loop}], "
+        "nodes: [{id, groupId, parentId, order, name, kind: base|edit|policy|solve|extract|feedback|evaluate, "
+        "params, sideFeeds}]}. Open Flow screens refresh live."
+    ),
+)
+async def save_flow(flow: dict[str, Any], confirm: bool = False) -> Any:
+    if _needs_confirm(cheap=True) and not confirm:
+        return _preview(
+            f"Save Flow {flow.get('name', 'Untitled')!r} ({len(flow.get('groups') or [])} groups, {len(flow.get('nodes') or [])} boxes).",
+            {"name": flow.get("name"), "groups": len(flow.get("groups") or []), "nodes": len(flow.get("nodes") or [])},
+        )
+    return await get_client().save_flow(flow)
+
+
+@mcp.tool(
+    annotations=_RO,
+    description=(
+        "Preview the Flow execution plan without solving (experimental): resolves top-to-bottom branch inheritance, "
+        "loop iterations (years or convergence steps), side-feed variable bindings, representative deltas, and which "
+        "boxes are already cached vs. stale. Optional flow previews an unsaved Flow; target_node_ids narrows to one branch."
+    ),
+)
+async def plan_flow(
+    flow: dict[str, Any] | None = None,
+    target_node_ids: list[str] | None = None,
+    force: bool = False,
+) -> Any:
+    return await get_client().plan_flow(flow=flow, target_node_ids=target_node_ids, force=force)
+
+
+@mcp.tool(
+    annotations=_SUBMIT,
+    description=(
+        "Run stale boxes of the saved Flow (experimental): queues PyPSA solves for solve boxes, extracts duals/KPIs "
+        "for side-feed arrows, carries loop state from year t to t+1 via Feedback boxes, and evaluates Collect/Compare "
+        "boxes (including social-WACC re-annuitisation and checks). dry_run=true checks without queueing solves; "
+        "force=true ignores cached hashes. Re-call with confirm=true to run."
+    ),
+)
+async def run_flow(
+    target_node_ids: list[str] | None = None,
+    force: bool = False,
+    dry_run: bool = False,
+    confirm: bool = False,
+) -> Any:
+    if _needs_confirm(cheap=False) and not confirm:
+        return _preview(
+            "Run the project Flow (queues PyPSA solves for stale solve boxes).",
+            {"targetNodeIds": target_node_ids, "force": force, "dryRun": dry_run},
+        )
+    return await get_client().run_flow(target_node_ids=target_node_ids, force=force, dry_run=dry_run)
+
+
+@mcp.tool(
+    annotations=_EXPORT_ANN,
+    description=(
+        "Export the working project's Flow to a portable .flow.json file (experimental). include_model=false (default) "
+        "exports a reusable Flow template without the workbook data; include_model=true bundles the working model for "
+        "self-contained sharing. dest sets the output path (default <name>.flow.json)."
+    ),
+)
+async def export_flow(dest: str | None = None, include_model: bool = False) -> Any:
+    pkg = await get_client().export_flow(include_model=include_model)
+    flow_name = str((pkg.get("flow") or {}).get("name") or "project").strip() or "project"
+    safe = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in flow_name).strip("_") or "project"
+    out = _resolve_out(dest, f"{safe}.flow.json")
+    out.write_text(json.dumps(pkg, indent=2, ensure_ascii=False), encoding="utf-8")
+    return {
+        "status": "exported",
+        "path": str(out),
+        "mode": pkg.get("mode"),
+        "groups": len((pkg.get("flow") or {}).get("groups") or []),
+        "nodes": len((pkg.get("flow") or {}).get("nodes") or []),
+    }
+
+
+@mcp.tool(
+    annotations=_MUT,
+    description=(
+        "Import a .flow.json file into the working project (experimental). Replaces the project's Flow definition; "
+        "set load_model=true to also load the bundled model when the file is a self-contained package. "
+        "Re-call with confirm=true to apply."
+    ),
+)
+async def import_flow(path: str, load_model: bool = False, confirm: bool = False) -> Any:
+    src = _resolve_in(path)
+    if not src.is_file():
+        return {"error": f"Flow file not found: {src}"}
+    try:
+        package = json.loads(src.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        return {"error": f"Invalid Flow JSON in {src}: {exc}"}
+    if _needs_confirm(cheap=False) and not confirm:
+        flow_meta = package.get("flow") if isinstance(package, dict) and isinstance(package.get("flow"), dict) else package
+        return _preview(
+            f"Import Flow from {src.name} (load_model={load_model}).",
+            {
+                "path": str(src),
+                "name": flow_meta.get("name") if isinstance(flow_meta, dict) else None,
+                "loadModel": load_model,
+            },
+        )
+    return await get_client().import_flow(package, load_model=load_model)
+
+
+declare_areas({
+    "get_flow": "run",
+    "save_flow": "run",
+    "plan_flow": "run",
+    "run_flow": "run",
+    "export_flow": "run",
+    "import_flow": "run",
+})

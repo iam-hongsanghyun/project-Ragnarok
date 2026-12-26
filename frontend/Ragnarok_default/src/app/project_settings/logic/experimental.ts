@@ -171,6 +171,13 @@ const DEFAULT_EXPERIMENTAL_CONFIG: ExperimentalConfig = {
       label: 'Procurement strategy',
       reason: 'CVaR-constrained power procurement hedging optimisation is not yet user-confirmed.',
     },
+    {
+      id: 'run-flow',
+      function: 'run/flow',
+      items: ['Flow'],
+      label: 'Flow (graphical scenario tree)',
+      reason: 'Graphical project process, layered scenario tree, and yearly feedback loops are not yet user-confirmed.',
+    },
   ],
   confirmed: [],
 };

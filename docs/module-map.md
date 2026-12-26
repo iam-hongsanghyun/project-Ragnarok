@@ -143,6 +143,7 @@ backend/
     day_ahead/               day-ahead plan on a forecast, then real time with the actual values
   run/                       send, follow and keep runs
     scenarios/               saved scenarios, their overrides, carbon library, constraint sheet, run settings
+    flow/                    graphical project process, layered scenario tree, yearly feedback loops, import/export
     engine/                  build, solve, read
       engines/               the solve engine behind one interface (PyPSA)
       network/               the workbook as a PyPSA network
@@ -370,6 +371,7 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `results/history` | `file/files` | export of a run |
 | `run/queue` | `structure/stages` | the solve worker runs the chain |
 | `run/queue` | `results/history` | a finished run is stored; the time estimate reads past runs |
+| `run/flow` | `results/history` | Flow reads stored runs to extract duals/KPIs and cache solved branches |
 | `results/history` | `run/queue` | the files of the queue |
 | `run/scenarios` | `market/reserves`, `policy/constraints` | which run modes fit together; the constraint sheet |
 | `structure/day_ahead` | `market/reserves` | the reserve payments of both stages |

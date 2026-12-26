@@ -382,6 +382,7 @@ TABLE: dict[str, str] = {
     "flexible.routes": "backend.component.demand.flexible.routes",
     "flexible.routes_flex": "backend.component.demand.flexible.routes_flex",
     "flexible.routes_value": "backend.component.demand.flexible.routes_value",
+    "flow.routes": "backend.run.flow.routes",
     "forecast.electric_columns": "backend.component.demand.forecast.routes:electric_columns",
     "forecast.energy_shares": "backend.component.demand.forecast.drivers:energy_shares",
     "forecast.on_log": "backend.component.demand.forecast.on_log",

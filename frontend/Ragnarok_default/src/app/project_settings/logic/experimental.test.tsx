@@ -61,6 +61,7 @@ describe('menu bar and function page visibility', () => {
     'policy/support',
     'analysis/climate_risk',
     'analysis/reliability',
+    'run/flow',
   ];
 
   it('hides fully experimental functions when off and marks them when on', async () => {

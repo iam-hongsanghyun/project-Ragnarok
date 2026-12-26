@@ -303,6 +303,24 @@
       "options": [],
       "studies": [],
       "mcp_tools": ["optimize_procurement"]
+    },
+    {
+      "id": "run-flow",
+      "function": "run/flow",
+      "items": ["Flow"],
+      "label": "Flow (graphical scenario tree)",
+      "reason": "Graphical project process, layered scenario tree, and yearly feedback loops are not yet user-confirmed.",
+      "sheets": [],
+      "options": [],
+      "studies": [],
+      "mcp_tools": [
+        "get_flow",
+        "save_flow",
+        "plan_flow",
+        "run_flow",
+        "export_flow",
+        "import_flow"
+      ]
     }
   ],
   "confirmed": []

@@ -24,6 +24,9 @@ export interface FileToolbarProps {
   onExportHdf5: () => void;
   /** PyPSA Excel / CSV / MATPOWER / pandapower import and PyPSA Excel / CSV export. */
   onOpenPypsaIo: () => void;
+  /** Import / export a Flow definition (.flow.json), also available in the Flow view. */
+  onImportFlow?: () => void;
+  onExportFlow?: () => void;
 }
 
 export function FileToolbar(props: FileToolbarProps) {
@@ -73,6 +76,21 @@ export function FileToolbar(props: FileToolbarProps) {
           <button className="tb-btn" onClick={props.onExportHdf5}>Export HDF5</button>
           <div className="view-toolbar-more-sep" />
           <button className="tb-btn" onClick={props.onOpenPypsaIo} title="Import PyPSA Excel, PyPSA CSV, MATPOWER or pandapower files; export PyPSA Excel or CSV">PyPSA I/O…</button>
+          {(props.onImportFlow || props.onExportFlow) && (
+            <>
+              <div className="view-toolbar-more-sep" />
+              {props.onImportFlow && (
+                <button className="tb-btn" onClick={props.onImportFlow} title="Import a Flow (.flow.json) into this project">
+                  Import Flow (.flow.json)
+                </button>
+              )}
+              {props.onExportFlow && (
+                <button className="tb-btn" onClick={props.onExportFlow} title="Export this project's Flow (.flow.json)">
+                  Export Flow (.flow.json)
+                </button>
+              )}
+            </>
+          )}
           <div className="view-toolbar-more-sep" />
           <a
             className="tb-btn"

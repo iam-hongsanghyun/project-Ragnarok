@@ -69,7 +69,7 @@ export function isProjectKey(key: string): boolean {
 
 /** Settings that their screen takes in while it is open: an agent's change of only these needs no reload. The fields that hold
  *  them must listen to `APP_STATE_LIVE_EVENT` (`usePersistedState` does). */
-const LIVE_PREFIXES = ['ragnarok:chain:', 'ragnarok:market:', INSTALLED_KEY];
+const LIVE_PREFIXES = ['ragnarok:chain:', 'ragnarok:market:', 'ragnarok:flow:', INSTALLED_KEY];
 
 /** Window event after such a change; `detail` = the changed keys. */
 export const APP_STATE_LIVE_EVENT = 'ragnarok-app-state-live';

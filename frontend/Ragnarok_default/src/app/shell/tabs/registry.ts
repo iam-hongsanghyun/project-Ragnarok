@@ -51,6 +51,7 @@ import { menu as toolsForge } from 'tools/forge/menu';
 import { menu as toolsMaster } from 'tools/master/menu';
 import { menu as runQueue } from 'run/queue/menu';
 import { menu as runScenarios } from 'run/scenarios/menu';
+import { menu as runFlow } from 'run/flow/menu';
 import { menu as resultsHistory } from 'results/results/history/menu';
 import { menu as resultsAnalytics } from 'results/results/analytics/menu';
 import { menu as resultsReporting } from 'results/results/reporting/menu';
@@ -79,7 +80,7 @@ export const FUNCTIONS: readonly FunctionMenu[] = [
   policyCarbon, policyLimits, policySupport, policyConstraints,
   structureHorizon, structureStages, structureDayAhead,
   toolsData, toolsForge, toolsMaster,
-  runQueue, runScenarios,
+  runQueue, runScenarios, runFlow,
   resultsHistory, resultsAnalytics, resultsReporting,
   analysisReliability, analysisPrices, analysisCompany, analysisBidding, analysisContracts, analysisClimateRisk,
   training,

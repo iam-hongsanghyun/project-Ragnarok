@@ -1590,6 +1590,43 @@ class RagnarokClient:
         return await self._post(f"{self._SCREEN}/{route}", {**(_clean(body) or {}), "sessionId": self.session_id})
     # ── END siting-screening block ──────────────────────────────────────────────
 
+    # ── Flow (graphical scenario tree, experimental) ────────────────────────────
+    async def get_flow(self) -> Any:
+        return await self._get("/api/flow", {"session_id": self.session_id})
+
+    async def save_flow(self, flow: dict[str, Any]) -> Any:
+        return await self._put("/api/flow", {"sessionId": self.session_id, "flow": flow})
+
+    async def plan_flow(
+        self,
+        flow: dict[str, Any] | None = None,
+        target_node_ids: list[str] | None = None,
+        force: bool = False,
+    ) -> Any:
+        body: dict[str, Any] = {"sessionId": self.session_id, "force": force}
+        if flow is not None:
+            body["flow"] = flow
+        if target_node_ids is not None:
+            body["targetNodeIds"] = target_node_ids
+        return await self._post("/api/flow/plan", body)
+
+    async def run_flow(
+        self,
+        target_node_ids: list[str] | None = None,
+        force: bool = False,
+        dry_run: bool = False,
+    ) -> Any:
+        body: dict[str, Any] = {"sessionId": self.session_id, "force": force, "dryRun": dry_run}
+        if target_node_ids is not None:
+            body["targetNodeIds"] = target_node_ids
+        return await self._post("/api/flow/run", body)
+
+    async def export_flow(self, include_model: bool = False) -> Any:
+        return await self._post("/api/flow/export", {"sessionId": self.session_id, "includeModel": include_model})
+
+    async def import_flow(self, package: dict[str, Any], load_model: bool = False) -> Any:
+        return await self._post("/api/flow/import", {"sessionId": self.session_id, "package": package, "loadModel": load_model})
+
 
 def _clean(params: dict[str, Any] | None) -> dict[str, Any] | None:
     """Drop ``None`` values so they don't serialize as the string ``"None"``."""

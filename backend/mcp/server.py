@@ -201,7 +201,7 @@ from .tools.analysis import studies  # noqa: F401
 from .tools.analysis import physical_risk  # noqa: F401
 from .tools.renewables import siting, siting_screening  # noqa: F401
 from .tools.structure import chain  # noqa: F401
-from .tools.run import live, options, queue, scenarios  # noqa: F401
+from .tools.run import flow as run_flow_tools, live, options, queue, scenarios  # noqa: F401
 from .tools.results import store  # noqa: F401
 from .tools.app import outages as chain_outages  # noqa: F401
 from .tools.app import retirement  # noqa: F401

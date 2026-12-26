@@ -94,7 +94,7 @@ Backend:
 - [backend/run/engine/results/__init__.py](backend/run/engine/results/__init__.py): solve + analytics result assembly
 - [backend/run/engine/results/full_outputs.py](backend/run/engine/results/full_outputs.py): schema-driven solved output extraction
 - [backend/run/engine/pypsa_schema.py](backend/run/engine/pypsa_schema.py): backend schema helpers
-- [backend/mcp/](backend/mcp): MCP server (366 tools) for AI agents; see [docs/bifrost-agent.md](docs/bifrost-agent.md)
+- [backend/mcp/](backend/mcp): MCP server (372 tools) for AI agents; see [docs/bifrost-agent.md](docs/bifrost-agent.md)
 
 ## Current User Flows
 

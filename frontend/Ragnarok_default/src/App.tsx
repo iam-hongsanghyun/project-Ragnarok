@@ -45,6 +45,8 @@ import { normalizeRollingConfig } from 'market/structure/horizon/logic/rolling';
 import { normalizeSamplingConfig } from 'market/structure/horizon/logic/sampling';
 import { useTimeAxisActions } from 'model/time/useTimeAxisActions';
 import { RunDialog } from 'run/queue/RunDialog';
+import { FlowView } from 'run/flow/FlowView';
+import { useFlowFile } from 'run/flow/useFlowFile';
 import { useRunQueue } from 'run/queue/useRunQueue';
 import { useRunSubmit } from 'run/queue/useRunSubmit';
 import { useConfigSheets } from 'run/scenarios/useConfigSheets';
@@ -155,6 +157,11 @@ function AppInner() {
     pypsaIoOpen, setPypsaIoOpen, csvFolderImportInputRef, netcdfImportInputRef, hdf5ImportInputRef, handlePypsaIoImported, handlePypsaIoExport,
     handleExportNetcdf, handleExportHdf5, handleImportNetcdf, handleImportHdf5, handleExportCsvFolder, handleImportCsvFolder,
   } = usePypsaFiles({ settings, workingModel, runControls, scenarios, shownRun, modelLoad, storedRuns, openRun, setStatus, setTab });
+  const { flowImportInputRef, handleImportFlow, handleExportFlow } = useFlowFile({
+    setStatus,
+    setTab,
+    onModelReload: reloadSessionModel,
+  });
   const {
     handleClusterPreview, handleClusterApply, handleTemporalPreview, handleTemporalApply, handleScaleCarrierCapacity, handleQueryEditPreview,
     handleQueryEditApply, handleRetargetSnapshots, handleForecastSnapshots, handleDriverForecast, handleEvDemand, handleReplaceModel,
@@ -228,6 +235,8 @@ function AppInner() {
     onImportHdf5: () => hdf5ImportInputRef.current?.click(),
     onExportHdf5: handleExportHdf5,
     onOpenPypsaIo: () => setPypsaIoOpen(true),
+    onImportFlow: () => flowImportInputRef.current?.click(),
+    onExportFlow: () => { void handleExportFlow(false); },
   };
   const queue: SectionProps['queue'] = {
     jobs: queueJobs,
@@ -427,6 +436,7 @@ function AppInner() {
       <input ref={csvFolderImportInputRef} type="file" accept=".zip,application/zip" hidden onChange={handleImportCsvFolder} />
       <input ref={netcdfImportInputRef} type="file" accept=".nc" hidden onChange={handleImportNetcdf} />
       <input ref={hdf5ImportInputRef} type="file" accept=".h5,.hdf5" hidden onChange={handleImportHdf5} />
+      <input ref={flowImportInputRef} type="file" accept=".json,.flow.json,application/json" hidden onChange={(e) => { void handleImportFlow(e); }} />
 
       <TopBar
         views={views}
@@ -625,6 +635,13 @@ function AppInner() {
           )}
 
           {tab === 'MarketSim' && <MarketSimView {...market} />}
+
+          {tab === 'Flow' && (
+            <FlowView
+              onModelReload={reloadSessionModel}
+              onQueueChanged={refreshQueue}
+            />
+          )}
 
           {tab === 'History' && (
             <HistoryTab

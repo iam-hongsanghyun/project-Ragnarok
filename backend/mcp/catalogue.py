@@ -560,6 +560,16 @@ AREAS: dict[str, Area] = {
                         "get_kpis",
                     ),
                 ),
+                (
+                    "build, branch, run and export a multi-stage project Flow (experimental)",
+                    (
+                        "get_flow",
+                        "save_flow",
+                        "plan_flow",
+                        "run_flow(confirm=true)",
+                        "export_flow",
+                    ),
+                ),
             ),
         ),
         Area(
