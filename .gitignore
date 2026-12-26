@@ -26,9 +26,8 @@ frontend/*/src/**/secrets.local.json
 
 # Per-user local MCP / agent state (absolute local paths or machine-only prefs)
 claude_desktop_config.ragnarok.json
-.claude/settings.local.json
-.claude/scheduled_tasks.lock
-.claude/worktrees/
+.claude/
+.codex/
 
 # Local plugin-server registry (user-specific absolute paths)
 plugins.env
