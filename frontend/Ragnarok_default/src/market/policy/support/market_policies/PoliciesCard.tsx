@@ -3,6 +3,7 @@
  * for each project. The server says which instruments there are, resolves what holds and turns every choice into the edits; nothing is filled in here.
  */
 import React from 'react';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { setsOf, withSets, type MarketSettings } from 'market/structure/stages/market_clock/api';
 import { Fold, OtherRows } from 'market/market/rules/market_rules/MarketRulesCard';
@@ -57,7 +58,8 @@ export function PoliciesCard({ model, onEdit, settings, onSettings, saved }: Pol
 
   const sets = React.useMemo(() => Array.from(new Set(sheets[POLICIES].filter((r) => text(r.policy)).map((r) => String(r.policy)))), [sheets]);
   const policy = sets.includes(cfg.policy) || (cfg.made && cfg.made === cfg.policy) ? cfg.policy : sets[0] ?? '';
-  const year = cfg.year ? Number(cfg.year) : settings.fromYear ?? null;
+  const typedYear = cfg.year && cfg.year.trim() !== '' && Number.isFinite(Number(cfg.year)) ? Number(cfg.year) : null;
+  const year = typedYear ?? settings.fromYear ?? null;
 
   React.useEffect(() => { getFormulas().then(setRegistry).catch(() => setRegistry(null)); }, []);
   React.useEffect(() => {
@@ -130,7 +132,14 @@ export function PoliciesCard({ model, onEdit, settings, onSettings, saved }: Pol
           </select>
         </label>
         <label className="msim-field"><span>Year of the decision</span>
-          <input type="number" aria-label="Year of the decision" value={cfg.year ?? ''} placeholder={settings.fromYear ? String(settings.fromYear) : ''} onChange={(e) => setCfg({ ...cfg, year: e.target.value })} />
+          <NumberDraftInput
+            aria-label="Year of the decision"
+            integer
+            min={1}
+            value={typedYear}
+            whenEmpty={settings.fromYear ?? null}
+            onCommit={(v) => setCfg({ ...cfg, year: v === null ? '' : String(v) })}
+          />
         </label>
         {stated && (setsOf(settings).includes(policy)
           ? <span className="msim-note">The run uses this set.</span>
@@ -179,7 +188,7 @@ export function PoliciesCard({ model, onEdit, settings, onSettings, saved }: Pol
           {stated && <Fold key={`${policy}/holds`} title="What holds for each project and plant" note={shown.year === null ? '' : `projects decided and plants run in ${shown.year}`} open><Holding said={shown} /></Fold>}
           {stated && (
             <Fold key={`${policy}/compare`} title="WACC and needed price" note={`${policy} against ${cfg.against || 'no policy'}`} open={false}>
-              <ComparePolicies year={year ?? NaN} actor={cfg.actor ?? ''} against={cfg.against ?? ''} policies={[policy]} label={`Compare ${policy}`} saved={saved} of={comparing}>
+              <ComparePolicies year={year} actor={cfg.actor ?? ''} against={cfg.against ?? ''} policies={[policy]} label={`Compare ${policy}`} saved={saved} of={comparing}>
                 <label className="msim-field"><span>Compare with</span>
                   <select aria-label="Compare with" value={cfg.against ?? ''} onChange={(e) => setCfg({ ...cfg, against: e.target.value })}>
                     <option value="">No policy</option>

@@ -1,5 +1,6 @@
 /** How the policies of a set apply, which go together, their yearly limits, and the combinations a project may have. The server checks and plans every change. */
 import React from 'react';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { Fold } from 'market/market/rules/market_rules/MarketRulesCard';
 import { text } from 'market/market/rules/market_rules/ruleEdits';
 import { getOptions, type BlockRule, type Policies, type PolicyOption, type Sheets } from './api';
@@ -12,13 +13,39 @@ const PAID: Record<string, string> = { stated: 'The value stated in the policy',
 const MEASURES = [['cost', 'Cost (currency)'], ['mw', 'MW'], ['mwh', 'MWh a year']] as const;
 type Send = (kind: Parameters<Choose>[0], choice: Record<string, unknown>) => Promise<boolean>;
 
-/** A number that is sent when the field is left. One that was refused stays to be corrected. */
+/** A number that is sent when the field is left. An emptied field sends blank (not set, never 0); non-numeric text keeps the stored value and says so. */
 function NumberCell({ label, value, whole, disabled, blank = 'no limit', onSend }: { label: string; value: number | null; whole?: boolean; disabled?: boolean; blank?: string; onSend: (value: string) => Promise<boolean> }) {
   const [draft, setDraft] = React.useState(text(value));
-  React.useEffect(() => { setDraft(text(value)); }, [value]);
+  const [note, setNote] = React.useState('');
+  React.useEffect(() => { setDraft(text(value)); setNote(''); }, [value]);
   return (
-    <input type="number" min={0} step={whole ? 1 : 'any'} aria-label={label} value={draft} placeholder={blank} disabled={disabled} onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => { if (draft !== text(value)) void onSend(draft); }} />
+    <>
+      <input
+        type="number"
+        min={0}
+        step={whole ? 1 : 'any'}
+        aria-label={label}
+        value={draft}
+        placeholder={blank}
+        disabled={disabled}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          if (!e.target.validity?.badInput) setNote('');
+        }}
+        onBlur={(e) => {
+          const raw = e.target.value.trim();
+          if (e.target.validity?.badInput || (raw !== '' && !Number.isFinite(Number(raw)))) {
+            const kept = text(value);
+            setNote(kept === '' ? 'Not a number, so the field stays empty.' : `Not a number, so ${kept} is kept.`);
+            e.target.value = '';
+            setDraft(kept);
+            return;
+          }
+          if (raw !== text(value)) void onSend(raw);
+        }}
+      />
+      {note && <span role="alert" className="sg-number-note">{note}</span>}
+    </>
   );
 }
 
@@ -111,7 +138,7 @@ function Pairs({ blocks, said, title, send }: { blocks: BlockRule[]; said: Polic
 }
 
 function Limits({ rule: b, said, title, send }: { rule: BlockRule; said: Policies; title: string; send: Send }) {
-  const [year, setYear] = React.useState('');
+  const [year, setYear] = React.useState<number | null>(null);
   const { rules } = said;
   const every = b.limits.some((l) => l.year === null);
   const rows = every ? b.limits : [{ year: null, cost: null, mw: null, mwh: null }, ...b.limits];
@@ -164,8 +191,10 @@ function Limits({ rule: b, said, title, send }: { rule: BlockRule; said: Policie
       {b.pays === 'last_bid' && b.limits.some((l) => l.cost !== null) && <p className="msim-note">A higher bid that is selected raises the price of all before it, and the budget counts that. It is refused where the budget then does not hold.</p>}
       {!b.costed && <p className="msim-note">What this policy costs is not known, so it can be limited by MW and MWh only.</p>}
       <div className="msim-row">
-        <label className="msim-field"><span>Another year</span><input type="number" aria-label={`Another year of ${title}`} value={year} onChange={(e) => setYear(e.target.value)} /></label>
-        <button type="button" className="ghost-button sm" disabled={!year} onClick={() => { void send('limit', { block: b.block, year, cost: '', mw: '', mwh: '' }).then((ok) => { if (ok) setYear(''); }); }}>Add {title} in a year</button>
+        <label className="msim-field"><span>Another year</span>
+          <NumberDraftInput aria-label={`Another year of ${title}`} integer min={1} value={year} onCommit={setYear} />
+        </label>
+        <button type="button" className="ghost-button sm" disabled={year === null} onClick={() => { if (year === null) return; void send('limit', { block: b.block, year: String(year), cost: '', mw: '', mwh: '' }).then((ok) => { if (ok) setYear(null); }); }}>Add {title} in a year</button>
       </div>
     </div>
   );

@@ -136,3 +136,15 @@ it('shows what carbon costs by year where the policy has more than a price', asy
   expect(root.textContent).toContain('203120.00-0.005.02.550');
   expect(root.textContent).toContain('Free allowances that are left lapse.');
 });
+
+it('treats an emptied year field as not set, never 0', async () => {
+  mounted = await mount(<ProjectFinanceCard />);
+  const root = mounted.container;
+  const input = root.querySelector<HTMLInputElement>('input[type="number"]');
+  await setValue(input, '2030');
+  expect(button(root, 'Compare policies')?.disabled).toBe(false);
+  await setValue(input, '');
+  expect(input?.value).toBe('');
+  expect(button(root, 'Compare policies')?.disabled).toBe(true);
+  expect(JSON.parse(localStorage.getItem('ui:market:project-finance') ?? '{}').year).toBe('');
+});

@@ -154,7 +154,7 @@ def apply(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
         if word and word not in words:
             raise _refuse(RULES, f"{column} is {given[column]!r}; it can be {', '.join(words)}")
         cells[column] = word or None
-    if given.get("highest_bid") is not None:
+    if "highest_bid" in given:
         cells["highest_bid"] = _number(RULES, "highest_bid", given["highest_bid"])
     if cells.get("pays") not in (None, STATED) and bid_for(block := _block(RULES, given.get("block"))) is None:
         raise _refuse(RULES, f"pays is {cells['pays']}, and a bid has no meaning for {block}: it states a rate, a share or terms of a loan, not an amount of money. "
@@ -217,7 +217,7 @@ def limit(sheets: Tables, given: dict[str, Any]) -> dict[str, Any]:
         for i in there:
             plan.remove(i)
         return _checked(sheets, plan, policy)
-    cells = {m: _number(LIMITS, m, given[m]) for m in MEASURES if given.get(m) is not None}
+    cells = {m: _number(LIMITS, m, given[m]) for m in MEASURES if m in given}
     if not cells:
         raise _refuse(LIMITS, f"state {', '.join(MEASURES)}")
     if there:

@@ -14,6 +14,7 @@ from .inputs import PROJECTS
 from .project import compare, describe
 
 model_store = use("session.model_store")
+run_settings = use("market_clock.settings")
 is_blank = use("exchange.is_blank")
 registry = use("finance.registry")
 
@@ -25,7 +26,7 @@ _ALL_ROWS = 10_000_000
 
 class _Request(BaseModel):
     sessionId: str = "default"
-    year: int = Field(..., description="Year of the decision.")
+    year: int | None = Field(None, description="Year of the decision; blank = the first year of the run settings.")
     actor: str | None = Field(None, description="Who would build it; needed when more than one may.")
     tables: Tables = Field({}, description="Tables used instead of the sheets of the same name, to try values without saving them.")
 
@@ -65,18 +66,27 @@ def _answer(work: Callable[[], dict[str, Any]]) -> dict[str, Any]:
         raise HTTPException(422, str(exc)) from exc
 
 
+def _year(req: _Request) -> int:
+    year = req.year if req.year is not None else run_settings.stored(model_store.get_app_state(req.sessionId)).get("fromYear")
+    if year is None:
+        raise HTTPException(422, "year: state the year of the decision; the run settings have no first year")
+    return int(year)
+
+
 @router.post("")
 def project_finance(req: FinanceRequest) -> dict[str, Any]:
     """Needed price, WACC, loan and yearly cash flow of one project under one policy."""
     tables = _tables(req)
-    return _answer(lambda: describe(tables, req.project, req.year, req.policy, req.actor, req.mw))
+    year = _year(req)
+    return _answer(lambda: describe(tables, req.project, year, req.policy, req.actor, req.mw))
 
 
 @router.post("/compare")
 def compare_policies(req: CompareRequest) -> dict[str, Any]:
     """Each policy against no policy, or against another one: the items each instrument moves, and what that does to WACC and needed price."""
     tables = _tables(req)
-    return _answer(lambda: compare(tables, req.projects, req.policies, req.year, req.actor, req.against))
+    year = _year(req)
+    return _answer(lambda: compare(tables, req.projects, req.policies, year, req.actor, req.against))
 
 
 @router.get("/formulas")
