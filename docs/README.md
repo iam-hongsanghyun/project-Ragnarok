@@ -17,8 +17,11 @@ The manual is six documents:
 Supporting material:
 
 - [module-map.md](./module-map.md) — where every file goes, and where a new feature goes. A test checks it.
-- [ALGORITHM.md](./ALGORITHM.md) — the equations behind a feature, with their assumptions (so far: the hydro cascade).
+- [hook-tree.md](./hook-tree.md) — the cross-unit import table (`backend/app/hook_registry/table.py`) and its scripts/guards.
+- [mcp-coverage.md](./mcp-coverage.md) — every feature with its screen, `/api` routes, and MCP tools.
+- [ALGORITHM.md](./ALGORITHM.md) — the equations behind a feature, with their assumptions.
 - [project-file.md](./project-file.md) — the SQLite project (`project.db`) and run (`<run>.db`) file format: what an input model holds, what a run stores, and how to build one by script.
+- [plan-experimental.md](./plan-experimental.md) & [plan-flow.md](./plan-flow.md) — design plans for Experimental function gating and the graphical Flow scenario tree.
 - [SUPPORT_MATRIX.md](./SUPPORT_MATRIX.md) — generated PyPSA feature/attribute support matrix.
 - [TODO.md](./TODO.md) — living project task log and roadmap.
 

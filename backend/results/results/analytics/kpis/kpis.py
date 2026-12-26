@@ -17,9 +17,9 @@ import re
 from typing import Any, Callable
 
 from backend.app.hook_registry.table import use
-from backend.app.utils.renewables import carrier_renewable_class
 from ..assets.details import fmt, Model, number_value, Row, string_value
 
+carrier_renewable_class = use("utils.carrier_renewable_class")
 _is_electricity = use("results_engine.is_electricity")
 
 

@@ -63,7 +63,12 @@ From the project root, run:
 bash run.command
 ```
 
-On macOS you can also double-click `run.command` in Finder.
+On macOS you can also double-click `run.command` in Finder; on Windows use `run.ps1` / `run.bat` for local development, or `serve.ps1` / `serve.bat` (`serve.command` on macOS) to serve the committed production web build (`./build`) plus the MCP server without needing Node/npm.
+
+When serving on a LAN (`serve.ps1` / `serve.command` server mode), optional security environment variables harden access:
+- `RAGNAROK_AUTH_TOKEN=<secret>` — requires `Authorization: Bearer <secret>` (or `X-Ragnarok-Token` / `ragnarok_token` cookie) on all `/api/*` requests.
+- `RAGNAROK_CORS_ORIGINS=<origins>` — overrides the default loopback-only CORS allow-list.
+- `RAGNAROK_ALLOW_PLUGIN_INSTALL=1` — required to allow uploading plugins or tab-modules from non-loopback clients (loopback is allowed by default; remote uploads return HTTP 403 unless opted in).
 
 The script performs the following steps in order:
 
@@ -126,7 +131,7 @@ above it, and opens the one that was open last.
 | | Policy | Carbon (price, SOx, NOx and dust), Limits (annual budgets), Support, Constraints (standard, advanced, Control Panel) |
 | | Structure | Horizon (window, multi-year, rolling, stochastic, risk, near-optimal), Stages (Chain, Actor market), Day-ahead |
 | Tools | | Data (import), Forge (bulk changes of numbers), Master model |
-| Run | | Queue (with the solver settings), Scenarios |
+| Run | | Queue (with the solver settings), Scenarios, Flow *(Experimental — shown when Experimental functions is enabled)* |
 | Results | Results | History, Analytics (dashboard, validation, comparison), Reporting (printable reports) |
 | | Analysis | Reliability, Prices, Company, Bidding, Contracts, Climate risk |
 
@@ -136,6 +141,8 @@ Expansion also holds the growth limits of the carriers (new MW per investment pe
 A project or a link from an older menu opens the same page at its new place.
 **Settings** holds the settings of the app itself: API keys, appearance, project defaults, limits and sessions.
 Every function is always in its menu. A tab module you install under **Plugins > External modules** appears in the part it names, otherwise under **Tools**.
+
+**Welcome screen — Guided Model Wizard:** On the Welcome page, click **Guided Model Wizard** to walk through six steps (Region & Year → Modelling Question → Time Horizon & Resolution → Scope & Technology Focus → Policy & Economics Defaults → Review & Provenance). Every parameter is tagged as **Wizard default** or **User edited** before building a ready-to-run workbook and applying the chosen run controls.
 
 Analytics, and the Results menu with it, shows a badge with the number of validation errors and warnings after a
 validation. Plugins shows the number of installed plugins.
@@ -1002,6 +1009,7 @@ Settings that affect parsing and display across all sessions.
 | Discount rate | Fraction (0–1) | 0.05 | The project discount rate (0.05 = 5% WACC). It changes no cost at run time: the buttons beneath it (a Forge action) write it into the `discount_rate` column of every row that has an `overnight_cost`; PyPSA annuitises with the row's own rate, and a run is refused if such a row has none. |
 | Load shedding | Off / On | Off | When On, PyPSA's `add_load_shedding` puts a VOLL (value of lost load) generator (`<bus> load shedding`, carrier `LoadShedding`) at each bus, sized by the system peak of static and time-series loads, rather than causing solver infeasibility. |
 | Value of lost load | Currency/MWh | 2000 | Visible only when load shedding is On. Sets the penalty cost for unserved energy. |
+| Show experimental functions | Off / On | Off | Hides unconfirmed experimental features (such as Actor market, Stage chain, Physical risk, Bid strategy, Reliability studies, Procurement, and Flow) from menus and blocks their MCP tools when Off. When On, shows them with a red **Experimental** badge and returns a warning from experimental MCP tools. Saved projects that already use an experimental feature remain runnable with an on-screen notice. |
 
 #### Limits
 
@@ -1067,6 +1075,21 @@ seconds) and a **Cancel** button. The backend job runs independently; a brief
 network interruption retries polling silently and does not kill the solve. If the
 backend restarts during a solve, Ragnarok reports "Run disconnected — server
 restarted" and you must run again.
+
+### Managing the Run Queue (`Run > Queue`)
+
+Each queued, running, paused, or finished job renders on a single horizontal-scroll row (checkbox, status, job name, timing/progress, and chips aligned flush left; a `⋮` menu button pinned to the right edge).
+
+- **Single actions:** right-click any row (or click its `⋮` button) to **Run** (paused), **Rerun**, **Cancel**, **Import project**, or **Delete**.
+- **Batch actions:** check rows, use **Select all**, or **Shift+click / Ctrl(Cmd)+click** to select multiple rows, then right-click any selected row to apply **Run**, **Rerun**, **Cancel**, or **Delete** across all matching selected items at once.
+
+### Graphical project flows (`Run > Flow`, Experimental)
+
+When **Settings → Project defaults → Show experimental functions** is enabled, **Run > Flow** opens a two-pane graphical scenario-tree editor:
+
+- **Left pane (Process groups):** user-defined directory groups and `↻ Loop` containers (yearly or convergence feedback loops) that can be added, inserted in the middle, renamed (double-click or `✎`), reordered, collapsed, or deleted.
+- **Right pane (Scenario tree):** switches between **Selected group** (default, with clickable upstream/downstream portal pills and arrows) and **All groups**. Sequential steps stack vertically downward and sibling branches sit side-by-side horizontally. Boxes can be dragged within their group with 20 px grid & column/row magnetic snapping (**Auto-layout** resets manual positions), copied and pasted onto one or multiple branches, and connected via dashed side-feed arrows (e.g. extracting a CO₂ cap dual price into another branch) that route around intermediate cards.
+- **Sharing:** **Import Flow** / **Export Flow** (and **Export + Model**) write portable `.flow.json` packages from either **Run > Flow** or **File > Files**.
 
 When the solve completes, open **Results > Results > Analytics**.
 

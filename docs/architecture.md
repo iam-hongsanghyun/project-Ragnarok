@@ -54,14 +54,14 @@ and tables display the outputs without any round-trips to a remote server.
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19, TypeScript, Create React App (react-scripts 5) |
+| Frontend | React 19, TypeScript 5.8, Vite 6 (Jest 29 + ts-jest for unit tests) |
 | Mapping | react-leaflet / Leaflet |
-| Charting | Recharts |
-| Workbook I/O | SheetJS (xlsx) |
+| Charting | ECharts |
+| Workbook I/O | ExcelJS |
 | Backend | Python 3.11+, FastAPI, Uvicorn |
-| Power model | PyPSA |
-| Solver | HiGHS (via PyPSA default linopt interface) |
-| Transport | REST JSON over `http://127.0.0.1:8000` |
+| Power model | PyPSA 1.4.0 |
+| Solver | HiGHS (default; other linopy-supported solvers selectable) |
+| Transport & security | REST JSON over `http://127.0.0.1:8000` (optional Bearer auth via `RAGNAROK_AUTH_TOKEN`, loopback-default CORS, remote plugin-install guard in `backend/app/security.py`) |
 
 ---
 
@@ -79,9 +79,10 @@ pypsa_gui/
 ├── backend/
 │   ├── app/                         what no part owns; engine-agnostic FastAPI host
 │   │   ├── main.py                  FastAPI app: middleware, start-up, list of routes, web client
-│   │   ├── session/                 working model: stores, series windows, RunPayload (payloads.py)
+│   │   ├── security.py              opt-in Bearer auth, loopback-default CORS, remote plugin-install guard
+│   │   ├── session/                 working model: stores, series windows, sheet statistics, RunPayload (payloads.py)
 │   │   ├── project_settings/        saved settings, limits, config files, data folder
-│   │   ├── hook_registry/           how a part plugs into a run (module_hooks.py)
+│   │   ├── hook_registry/           cross-unit import table (`table.py`) and run hooks (`module_hooks.py`)
 │   │   ├── exchange/ composites/ retirement/ outages/ expansion/ finance/ discounting/   calculations several parts use
 │   │   ├── utils/                   coerce.py, workbook.py, series.py: small readers of a network and of sheets
 │   │   └── journal/ events/ server/ selectors/ units/ upstream/
@@ -92,7 +93,7 @@ pypsa_gui/
 │   ├── market/                      fuel, rules, companies, reserves, capacity, contracts
 │   ├── policy/                      carbon, limits, support, constraints
 │   ├── structure/                   horizon, stages (the chain and the market simulation), day_ahead
-│   ├── run/                         scenarios, queue
+│   ├── run/                         scenarios, queue, flow (experimental graphical scenario tree)
 │   │   └── engine/                  PyPSA reference engine (the only backend today)
 │   │       ├── adapter.py           PypsaBackend — implements the Backend protocol
 │   │       ├── engines/             pluggable-backend seam: base.py (Backend protocol), registry.py
@@ -125,16 +126,20 @@ pypsa_gui/
 │   └── tests/                       pytest suite
 │
 └── frontend/
-    └── Ragnarok_default/            default React/TypeScript UI (its own npm package)
-        ├── package.json             npm project root (proxy → 127.0.0.1:8000)
-        ├── public/                  CRA static root (index.html)
-        ├── scripts/                 build and docs generators (build.mjs, generate-support-matrix.mjs)
+    └── Ragnarok_default/            default React/TypeScript UI (Vite 6 + TypeScript 5.8 + Jest 29)
+        ├── package.json             npm project root
+        ├── index.html               Vite HTML entry point
+        ├── vite.config.ts           Vite dev proxy (`/api` → `127.0.0.1:8000`), production `build/` output, ExcelJS browser alias
+        ├── jest.config.cjs          Jest 29 + `ts-jest` test configuration (`jest.polyfills.cjs` for jsdom)
+        ├── public/                  static assets (`favicon.svg`)
+        ├── scripts/                 build and docs generators (`build.mjs`, `generate-support-matrix.mjs`)
         └── src/
             ├── App.tsx              Root component: calls the hooks of the features, wires them to the views
             ├── index.tsx            ReactDOM entry point
-            ├── index.css            All CSS (scoped by component prefix)
+            ├── index.css            Core CSS (design tokens in `:root`, scoped by component prefix)
             ├── app/                 what many functions use: shell/ (top bar, panels, tab registry), components/, hooks/,
-            │                          charts/, map/, constants/, config/, workbook/, utils/, types/
+            │                          charts/, map/, constants/, config/, workbook/ (ExcelJS), utils/, types/
+            ├── file/files/wizard/   Guided Model Wizard (W1) on the Welcome screen
             └── <part>/<function>/   screens, hooks, API client and logic of one function; the parts of the backend, and training/
 ```
 

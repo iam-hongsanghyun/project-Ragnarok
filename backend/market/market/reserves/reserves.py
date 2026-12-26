@@ -165,7 +165,7 @@ LARGEST = "reserve_largest_unit"
 
 def _snapshot_label(snapshot: Any) -> str:
     """ISO-format a snapshot, handling multi-investment-period tuples."""
-    from backend.app.utils.date_text import iso_text
+    iso_text = use("utils.iso_text")
 
     if isinstance(snapshot, tuple) and len(snapshot) == 2:
         _period, timestep = snapshot

@@ -882,13 +882,43 @@ The primary button label switches to `'Validate'` when `dryRun` is true.
 
 #### `QueueView`
 
-The run queue (`run/queue/QueueView.tsx`), fed by `queueJobs`. One row per `QueueJob` with its
-status (`staged`, `queued`, `running`, `done`, `error`, `cancelled`), position, cores and
-elapsed time. A running row shows the phase and solver progress (`RunProgressStatus`), and active
-rows how long similar stored runs took (`app/utils/runProgress.ts`). Per-row actions are Cancel (`POST /api/queue/{id}/cancel`), Rerun
-(`POST /api/queue/{id}/rerun`), Import (`POST /api/queue/{id}/import`, loads the item's
-model into the session) and Delete (`DELETE /api/queue/{id}`). A concurrency control posts
-`POST /api/queue/concurrency`.
+The run queue (`run/queue/QueueView.tsx`), fed by `queueJobs`. Each `QueueJob` renders on a single
+horizontal-scroll row (`.queue-list-scroll` / `.queue-row-main`) with a leading selection checkbox,
+status (`staged`, `queued`, `running`, `done`, `error`, `cancelled`), position, cores, elapsed time,
+and chips flush left, plus a right-pinned `⋮` menu button. A running row shows the phase and solver
+progress (`RunProgressStatus`), and active rows show how long similar stored runs took
+(`app/utils/runProgress.ts`). Selection supports checkboxes, **Select all**, click, **Ctrl/Cmd+click**,
+and **Shift+click** range selection in a fixed-height `.queue-selection-bar`. Right-clicking a row
+(or clicking `⋮`) opens a floating context menu supporting single and batch **Run** (staged),
+**Rerun** (`POST /api/queue/{id}/rerun`), **Cancel** (`POST /api/queue/{id}/cancel`), single-row
+**Import project** (`POST /api/queue/{id}/import`), and **Delete** (`DELETE /api/queue/{id}`).
+A concurrency control posts `POST /api/queue/concurrency`.
+
+#### `FlowView` (Experimental)
+
+Graphical scenario-tree and yearly feedback-loop editor (`run/flow/FlowView.tsx`,
+`FlowNodeInspector.tsx`, `logic/ops.ts`, `logic/types.ts`, `api/flowApi.ts`). Left pane lists
+user-defined process directories and `↻ Loop` containers; right pane renders **Selected group**
+(with upstream/downstream portal pills) or **All groups** bands with automatic vertical-step /
+horizontal-branch layout (`layoutGroupBoxes`), pointer-drag repositioning inside each group with
+20 px grid & magnetic column/row snapping (`snapNodePosition`), auto-expanding band dimensions,
+and obstacle-avoiding SVG Bézier/rounded-orthogonal connectors (`computeConnectorRoute`).
+Backed by `/api/flow*` and persisted in `project.db` `_app_state`.
+
+#### `GuidedModelWizard` (W1)
+
+Six-step onboarding wizard launched from `WelcomeView` (`file/files/wizard/GuidedModelWizard.tsx`,
+`logic/guidedWizardLogic.ts`, `guided-wizard.css`). Pure logic builds a run plan targeting existing
+`POST /api/import/starter-packs/{iso3}/{year}/build` or `POST /api/import/location-model/{iso3}`
+endpoints and computes per-field provenance (`'wizard-default'` vs `'user-edited'`).
+
+#### Experimental function gating
+
+`app/project_settings/logic/experimental.ts` consumes `ConfigBundle.experimental` (served from
+`backend/data/config/experimental.json`) and `settings.showExperimental` (default `false`): hides
+experimental menu items and mixed-view tabs when off, marks them with red **Experimental** badges
+when on, and displays non-blocking notices when opening saved projects that reference experimental
+features.
 
 #### `HistoryView`
 
@@ -1319,7 +1349,7 @@ sheet is canonicalised on entry (ISO-8601 `T`-separated snapshot values, with
 
 | Function | Signature | Effect |
 |---|---|---|
-| `normalizeCell` | `(value) -> Primitive` | Converts a raw SheetJS cell value to `Primitive`; JS `Date` objects become ISO strings |
+| `normalizeCell` | `(value) -> Primitive` | Converts a raw ExcelJS cell value (primitive, UTC `Date`, formula result, richText, hyperlink) to `Primitive`; `Date` objects become wall-clock UTC ISO-`T` strings |
 | `hasSnapshotColumn` | `(rows) -> boolean` | True if any row has a `'snapshot'` key |
 | `orderTemporalRow` | `(row) -> GridRow` | Returns a copy with `period?` then `snapshot` as the first two keys |
 | `canonicalizeTemporalRows` | `(rows, fmt) -> GridRow[]` | Converts `snapshot` to ISO; re-orders columns. Idempotent |
@@ -1330,32 +1360,32 @@ sheet is canonicalised on entry (ISO-8601 `T`-separated snapshot values, with
 `prepareTemporalRowsForExport` is an alias for `canonicalizeTemporalRows`,
 exported for back-compat.
 
-**Workbook construction and parsing:**
+**Workbook construction and parsing (ExcelJS):**
 
 | Function | Signature | Effect |
 |---|---|---|
 | `createEmptyWorkbook` | `() -> WorkbookModel` | Returns a model with every known sheet initialised to `[]` |
-| `parseSheets` | `(workbook) -> WorkbookModel` | Converts a SheetJS workbook to `WorkbookModel` |
-| `parseWorkbook` | `(file) -> Promise<WorkbookModel>` | Reads a `File`, calls `XLSX.read`, delegates to `parseSheets` |
-| `buildWorkbook` | `(model, dateFormat?) -> XLSX.WorkBook` | Constructs a SheetJS workbook from the model |
-| `workbookToArrayBuffer` | `(model, dateFormat?) -> ArrayBuffer` | Calls `buildWorkbook` then `XLSX.write`; used for file saves |
-| `exportWorkbook` | `(model, filename?, dateFormat?) -> void` | Calls `buildWorkbook` then `XLSX.writeFile`; triggers browser download |
+| `worksheetToRows` | `(ws) -> Record<string, Primitive>[]` | Reads an `ExcelJS.Worksheet` into plain row objects (`null` for blank cells) |
+| `appendJsonSheet` | `(wb, name, rows, header?) -> ExcelJS.Worksheet` | Appends a sheet of row objects to an `ExcelJS.Workbook` |
+| `parseSheets` | `(workbook) -> WorkbookModel` | Converts an `ExcelJS.Workbook` to `WorkbookModel` |
+| `parseWorkbook` | `(file) -> Promise<WorkbookModel>` | Reads a `File`, loads it with `ExcelJS`, delegates to `parseSheets` |
+| `buildWorkbook` | `(model, dateFormat?) -> ExcelJS.Workbook` | Constructs an `ExcelJS.Workbook` from the model |
+| `writeWorkbookToArrayBuffer` | `(workbook) -> Promise<ArrayBuffer>` | Serialises an `ExcelJS.Workbook` to an exact-length `ArrayBuffer` |
+| `workbookToArrayBuffer` | `(model, dateFormat?) -> Promise<ArrayBuffer>` | Calls `buildWorkbook` then `writeWorkbookToArrayBuffer` |
 
 **CSV parsing:**
 
 | Function | Signature | Effect |
 |---|---|---|
-| `parseDelimitedTextToGridRows` | `(text) -> GridRow[]` | Parses CSV or TSV; column 0 stays as string, others cast to number where parseable |
+| `parseDelimitedTextToGridRows` | `(text) -> GridRow[]` | Parses CSV or TSV via RFC-4180 `parseCsvText`; column 0 stays as literal text, others cast to number where parseable |
 | `parseCsvToGridRows` | `(file) -> Promise<GridRow[]>` | Reads a `File` as text and calls `parseDelimitedTextToGridRows` |
 
 **Project workbook (round-trip with outputs and metadata):**
 
 | Function | Signature | Effect |
 |---|---|---|
-| `buildProjectWorkbook` | `(model, outputs?, metadata?) -> XLSX.WorkBook` | Full project `.xlsx`: input sheets, output sheets, internal config sheets, metadata sheets |
-| `projectWorkbookToArrayBuffer` | `(model, outputs, metadata) -> ArrayBuffer` | Calls `buildProjectWorkbook` and serialises |
-| `parseProjectWorkbook` | `(arrayBuffer) -> {model, outputs, metadata}` | Reverses `buildProjectWorkbook` |
-| `parseProjectFile` | `(file) -> Promise<{model, outputs, metadata}>` | Async wrapper using `FileReader` |
+| `buildProjectWorkbook` | `(model, outputs?, metadata?) -> ExcelJS.Workbook` | Full project `.xlsx`: input sheets, output sheets, internal config sheets, metadata sheets |
+| `parseProjectWorkbook` | `(arrayBuffer) -> Promise<{model, outputs, metadata}>` | Async ExcelJS reader reversing `buildProjectWorkbook` |
 
 `buildProjectWorkbook` chunks long JSON values across rows to respect Excel's
 32 767-character cell limit. `parseProjectWorkbook` reassembles multi-chunk
@@ -1364,7 +1394,7 @@ values in `part` order.
 **Temporal header helper:**
 
 `temporalHeader(rows) -> string[]` — returns `['period'?, 'snapshot', ...rest]`;
-used by `temporalSheetToWorksheet` to fix column order before SheetJS export.
+used by `appendTemporalSheet` to fix column order before ExcelJS export.
 
 ### 7.2 Result export
 
@@ -1381,7 +1411,7 @@ is `<archiveName>/<sheetName>.csv`.
 |---|---|---|
 | `exportModelAsCsvFolderBytes` | `(model, archiveName) -> Uint8Array` | Converts known non-empty model sheets to CSV; packs into a deflated zip via `fflate.zipSync` |
 | `exportModelAsCsvFolderZip` | `(model, archiveName) -> Blob` | Wraps bytes as `application/zip` |
-| `importCsvFolderZip` | `(file) -> Promise<CsvFolderImportResult>` | Decompresses via `fflate.unzipSync`; parses known PyPSA sheet names via SheetJS; returns `{model, unknownFiles, importedSheets}` |
+| `importCsvFolderZip` | `(file) -> Promise<CsvFolderImportResult>` | Decompresses via `fflate.unzipSync`; parses known PyPSA CSV files via RFC-4180 `parseCsvText` (preserving leading-zero string IDs and piecewise wide tables); returns `{model, unknownFiles, importedSheets}` |
 
 ### 7.4 helpers.ts
 

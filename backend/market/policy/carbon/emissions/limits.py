@@ -118,7 +118,7 @@ class LimitPrices:
                     except Exception:  # noqa: BLE001 - a window without a solution has no dual
                         dual = math.nan
             if name in model.constraints and math.isfinite(dual):
-                from backend.app.utils.date_text import iso_text
+                iso_text = from_table("utils.iso_text")
 
                 start = iso_text(snapshots[0])  # real time replaces its day-ahead solve, which starts at the same hour
                 kept = [w for w in self._found.get(name, []) if w["start"] != start]

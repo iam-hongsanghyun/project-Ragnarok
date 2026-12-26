@@ -70,6 +70,9 @@ integrating with the backend. It does not cover end-user steps (see
 13. [Project workbook](#13-project-workbook)
 14. [External-data importers — /api/import/*](#14-external-data-importers--apiimport) (incl. [14.2 Screening](#142-screening--apiscreening), [14.1 Demand database](#141-demand-database--apidemand-db-d2))
 15. [Boot config — /api/config](#15-boot-config--apiconfig)
+16. [Tab-modules — /api/modules/*](#16-tab-modules--apimodules)
+17. [Security guards — backend/app/security.py](#17-security-guards--backendappsecuritypy)
+18. [Flow — /api/flow* (Experimental)](#18-flow--apiflow-experimental)
 
 ---
 
@@ -2560,6 +2563,7 @@ from the live backend registry — and memoised for the life of the process.
 | `network_import_policy` | Curated rule table, read from disk |
 | `capabilities` | Solver-backend capability list from the backend registry |
 | `simulation_defaults` | `{defaultSnapshotCount, defaultSnapshotWeight}` from `system_defaults.json` → `simulation` |
+| `experimental` | Experimental registry from `backend/data/config/experimental.json` (shared by UI and MCP server) |
 | `build_id` / `backend_version` | The frontend's cache key |
 
 ---
@@ -2603,3 +2607,46 @@ Rules the store enforces (all surfaced as HTTP 400):
 The same four operations are exposed over MCP (`list_tab_modules`,
 `install_tab_module`, `set_tab_module_enabled`, `remove_tab_module`), with the
 mutating three behind the autonomy guard.
+
+---
+
+## 17. Security guards — `backend/app/security.py`
+
+Registered in `backend/app/hook_registry/table.py` (`app.cors_kwargs`,
+`app.install_auth_middleware`, `app.require_plugin_install_allowed`) and wired
+into `backend/app/main.py` and the plugin/module install routers:
+
+- **CORS (`cors_kwargs`)**: Defaults to loopback-only cross-origin requests
+  (`^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$`). Same-origin LAN access
+  to the served UI needs no CORS header. Set `RAGNAROK_CORS_ORIGINS` (comma-separated
+  origins or `*`) to override.
+- **Bearer auth (`BearerAuthMiddleware`)**: Pure ASGI middleware (SSE-safe for
+  `/api/events`). No-op when `RAGNAROK_AUTH_TOKEN` is unset. When set, every
+  `/api/*` request except `OPTIONS` preflight and `/api/health` must match via
+  constant-time `hmac.compare_digest` in `Authorization: Bearer <token>`,
+  `X-Ragnarok-Token`, or the `ragnarok_token` cookie (else HTTP 401 with
+  `WWW-Authenticate: Bearer`). Static SPA routes stay accessible.
+- **Remote plugin/module install guard (`require_plugin_install_allowed`)**:
+  Attached via `Depends(...)` to `POST /api/plugins/install`,
+  `POST /api/session/frontend-plugins`, `POST /api/modules/install`, and
+  `POST /api/modules/install-path`. Defaults to allowing loopback clients
+  (`127.0.0.1`, `::1`, `localhost`, `testclient`) and returning HTTP 403 for
+  remote clients (ignoring spoofable `X-Forwarded-For`). Override explicitly
+  with `RAGNAROK_ALLOW_PLUGIN_INSTALL=1` (allow all) or `=0` (deny all).
+
+---
+
+## 18. Flow — `/api/flow*` (Experimental)
+
+**Modules:** `backend/run/flow/{schema,store,engine,routes}.py`; MCP wrappers in
+`backend/mcp/tools/run/flow.py` (`get_flow`, `save_flow`, `plan_flow`, `run_flow`,
+`export_flow`, `import_flow`). Registered as experimental (`run-flow`) in
+`backend/data/config/experimental.json`.
+
+- Persists the project's Flow definition (process groups, `↻ Loop` containers,
+  step/branch/feedback/evaluate nodes, side-feeds, and optional canvas `pos: {x, y}`)
+  in `project.db` `_app_state` (`ragnarok:flow:definition`).
+- `GET /api/flow`, `PUT /api/flow`, `POST /api/flow/plan`, `POST /api/flow/run`,
+  `GET /api/flow/export`, `POST /api/flow/import`.
+- All 6 MCP tools are gated by `backend/mcp/experimental.py`: refused when
+  `showExperimental` is off, and executed with an `experimentalWarning` when on.

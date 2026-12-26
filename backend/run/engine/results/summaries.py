@@ -16,7 +16,7 @@ def emissions_text(tonnes: float) -> str:
 
 
 def _snapshot_label(snapshot: Any) -> str:
-    from backend.app.utils.date_text import iso_text
+    iso_text = use("utils.iso_text")
 
     if isinstance(snapshot, tuple) and len(snapshot) == 2:
         period, timestep = snapshot

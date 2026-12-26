@@ -13,7 +13,8 @@ from typing import Any
 import numpy as np
 import pypsa
 
-from backend.app.utils.date_text import iso_text
+from backend.app.hook_registry.table import use
+iso_text = use("utils.iso_text")
 
 
 def optimised_phase_shifters(network: pypsa.Network) -> list[str]:

@@ -66,7 +66,7 @@ def _snapshot_cells(ts: Any) -> dict[str, Any]:
     ``snapshot`` column pair the ``snapshots`` sheet and
     ``_snapshots_index`` both expect instead.
     """
-    from backend.app.utils.date_text import iso_text
+    iso_text = use("utils.iso_text")
 
     if isinstance(ts, tuple):
         if len(ts) == 2:

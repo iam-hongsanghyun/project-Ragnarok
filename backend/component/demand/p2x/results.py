@@ -308,7 +308,7 @@ def p2x_results(bundle: dict[str, Any], *, period: int | None = None, electricit
     sets = rf.resolve_sets(run.model, {**cfg, "designatedGenerators": cfg["designatedGenerators"] or list(reg.get("designatedGenerators", []))})
     checks = {"additionality": rf.check_additionality(run.model, cfg, sets), "geographic": rf.check_geography(run.model, cfg, sets)}
     # Art. 4 grid alternatives (reported only)
-    from backend.app.utils.renewables import carrier_renewable_class
+    carrier_renewable_class = use("utils.carrier_renewable_class")
 
     gens = run.rows.get("generators", {})
     carriers = run.rows.get("carriers", {})

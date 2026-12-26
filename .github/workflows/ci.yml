@@ -92,11 +92,16 @@ jobs:
             pip install -r /tmp/requirements-public.txt -r backend/requirements-dev.txt
           fi
 
-      - name: Run architecture, MCP, and core backend tests
+      - name: Run architecture, registry, MCP, and core backend tests
         run: |
           pytest \
             backend/tests/app/test_module_map.py \
             backend/tests/app/test_module_hooks.py \
+            backend/tests/app/test_hook_table.py \
+            backend/tests/app/test_import_cycles.py \
+            backend/tests/app/test_route_list.py \
+            backend/tests/app/test_security_guards.py \
+            backend/tests/app/test_large_network_scale.py \
             backend/tests/mcp/ \
             backend/tests/run/test_flow.py \
             -q

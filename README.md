@@ -64,15 +64,15 @@ Support levels used below:
 
 The repository is split into a pluggable **frontend** and a pluggable **backend** so either side can be swapped independently:
 
-- `frontend/Ragnarok_default/` — the default React/TypeScript UI (its own npm package: `package.json`, `public/`, `src/`, `scripts/`). A second frontend would live as a sibling, e.g. `frontend/<name>/`.
-- `backend/app/` — the engine-agnostic FastAPI host (run lifecycle, request/response models, config, module host, and the `Backend` protocol + registry).
+- `frontend/Ragnarok_default/` — the default React 19 / TypeScript 5.8 UI built with Vite 6 and tested with Jest 29 (`package.json`, `vite.config.ts`, `index.html`, `public/`, `src/`, `scripts/`). A second frontend would live as a sibling, e.g. `frontend/<name>/`.
+- `backend/app/` — the engine-agnostic FastAPI host (run lifecycle, security guards in `security.py`, request/response models, config, hook table in `hook_registry/table.py`, module host, and the `Backend` protocol + registry).
 - `backend/run/engine/` — the reference optimisation engine (PyPSA network builder, solve, result extraction). A second backend would live as a sibling, e.g. `backend/<engine>/`.
 
 Frontend (paths below are relative to `frontend/Ragnarok_default/`):
 
-- [src/App.tsx](frontend/Ragnarok_default/src/App.tsx): app shell; calls the hooks of the functions (`src/<part>/<function>/use*.ts`) and wires them to the views. The run flow (`POST /api/queue`) is in `run/queue`, open / save / import / export in `model/files/project_file`, run history in `results/history`
+- [src/App.tsx](frontend/Ragnarok_default/src/App.tsx): app shell; calls the hooks of the functions (`src/<part>/<function>/use*.ts`) and wires them to the views. The run queue (`POST /api/queue`) is in `run/queue`, graphical scenario flows in `run/flow` (Experimental), open / save / import / export and the W1 Guided Model Wizard in `file/files`, run history in `results/results/history`
 - [src/app/constants/pypsa_schema.ts](frontend/Ragnarok_default/src/app/constants/pypsa_schema.ts): PyPSA schema adapter; filled from `GET /api/config` at boot
-- [src/app/workbook/workbook.ts](frontend/Ragnarok_default/src/app/workbook/workbook.ts): workbook parse/save/project round-trip
+- [src/app/workbook/workbook.ts](frontend/Ragnarok_default/src/app/workbook/workbook.ts): ExcelJS-backed workbook parse/save/project round-trip
 - [src/results/results/analytics/api/resultsDerived.ts](frontend/Ragnarok_default/src/results/results/analytics/api/resultsDerived.ts): clients of the server result routes (period views, KPIs, companies, per-asset details); the browser derives no metric
 - [src/app/utils/helpers.ts](frontend/Ragnarok_default/src/app/utils/helpers.ts): `normalizeDateToIso` (input date parser), `isoDate`/`isoTime` (canonical display helpers), `formatTimestamp`
 
@@ -87,6 +87,9 @@ Time-series chart x-axis labels adapt to the visible span: `HH:MM` (≤ 24 h), `
 Backend:
 
 - [backend/app/main.py](backend/app/main.py): FastAPI app and run queue (`POST /api/queue`)
+- [backend/app/security.py](backend/app/security.py): optional Bearer auth (`RAGNAROK_AUTH_TOKEN`), loopback-default CORS (`RAGNAROK_CORS_ORIGINS`), and remote plugin/tab-module install guard (`RAGNAROK_ALLOW_PLUGIN_INSTALL`)
+- [backend/data/config/experimental.json](backend/data/config/experimental.json): single registry of experimental (unconfirmed) UI functions, options, studies, and MCP tools
+- [backend/run/flow/](backend/run/flow): graphical project process, layered scenario tree, yearly feedback loops, and `.flow.json` import/export (Experimental)
 - [backend/run/engine/pypsa_schema_builder.py](backend/run/engine/pypsa_schema_builder.py): builds the component schema and standard types from the installed PyPSA
 - [backend/run/queue/options/reference.py](backend/run/queue/options/reference.py): documents every run-option key (`GET /api/run-options`)
 - [backend/run/engine/engines/](backend/run/engine/engines): pluggable backend seam — `Backend` protocol, registry, and the PyPSA reference adapter (run selected by `options.backend`)

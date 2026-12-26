@@ -393,6 +393,9 @@ def _enqueue_payload(payload: RunPayload) -> tuple[_QueueItem, int]:
     return item, _queue_position()
 
 
+enqueue_payload = _enqueue_payload
+
+
 def _find_queue_item(item_id: str) -> _QueueItem | None:
     return next((it for it in _run_queue if it.id == item_id), None)
 

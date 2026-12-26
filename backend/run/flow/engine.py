@@ -549,8 +549,8 @@ def execute_flow(
                     scenario=resolved["scenario"],
                     options={**resolved["options"], "runLabel": label},
                 )
-                payload = queue_submit._resolve_payload_model(payload)
-                item, pos = run_queue._enqueue_payload(payload)
+                payload = queue_submit.resolve_payload_model(payload)
+                item, pos = run_queue.enqueue_payload(payload)
                 submitted_jobs.append({"nodeId": node["id"], "iteration": it, "jobId": item.id, "position": pos, "label": label})
                 node["cache"][it] = {
                     "inputHash": resolved["inputHash"],

@@ -100,6 +100,11 @@ def _session_series_only(
     return out
 
 
+def resolve_payload_model(payload: RunPayload) -> RunPayload:
+    """Public entry point for cross-unit callers (e.g. ``run/flow``) to materialise a RunPayload."""
+    return _resolve_payload_model(payload)
+
+
 def _resolve_payload_model(payload: RunPayload) -> RunPayload:
     """Materialise the model a run will solve.
 

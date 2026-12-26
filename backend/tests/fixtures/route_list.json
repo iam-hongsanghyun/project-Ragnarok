@@ -235,6 +235,12 @@
   "POST /api/model/set-weightings-from-spacing",
   "POST /api/transform/sample",
   "POST /api/model/make-noncyclic",
+  "GET /api/flow",
+  "PUT /api/flow",
+  "POST /api/flow/plan",
+  "POST /api/flow/run",
+  "POST /api/flow/export",
+  "POST /api/flow/import",
   "GET /api/outages",
   "POST /api/outages",
   "POST /api/model/relax-maintenance",
@@ -733,6 +739,12 @@
   "get_log_tree",
   "get_log_point",
   "go_to_log_point",
-  "name_log_branch"
+  "name_log_branch",
+  "get_flow",
+  "save_flow",
+  "plan_flow",
+  "run_flow",
+  "export_flow",
+  "import_flow"
  ]
 }

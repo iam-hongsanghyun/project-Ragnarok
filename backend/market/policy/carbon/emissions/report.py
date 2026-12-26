@@ -72,7 +72,7 @@ def _co2_limits(network: Any, state: dict[str, Any], prices: limits.LimitPrices 
             inside = network.snapshots.get_level_values(0) == year
             use = float(pe.generator_rate_tph.mul(hours * years, axis=0)[inside].to_numpy().sum())
         solved = bool(getattr(network, "is_solved", False)) and prices is not None and prices.has_duals
-        from backend.app.utils.date_text import iso_text
+        iso_text = from_table("utils.iso_text")
 
         windows = [{"start": iso_text(network.snapshots[0]), "end": iso_text(network.snapshots[-1]), "price": -float(r.get("mu", 0.0))}] if solved else []
         out.append(limits.row(str(name), year, float(r["constant"]), use, windows))

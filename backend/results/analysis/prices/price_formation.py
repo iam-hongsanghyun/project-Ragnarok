@@ -90,7 +90,7 @@ def build_price_formation(network: pypsa.Network, *, currency: str) -> dict[str,
             price_wsum[marg_carrier] = (
                 price_wsum.get(marg_carrier, 0.0) + w * float(price.get(ts, 0.0))
             )
-        from backend.app.utils.date_text import iso_text
+        iso_text = use("utils.iso_text")
 
         # Pathway snapshots are (period, timestep) tuples: label by the ISO
         # timestep and carry the period, rather than stringifying the tuple.
