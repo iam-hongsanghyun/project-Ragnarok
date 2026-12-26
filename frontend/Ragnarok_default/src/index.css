@@ -3101,60 +3101,84 @@ path.leaflet-interactive:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: nowrap;
   gap: 12px;
-  padding: 2px 6px 4px;
+  min-height: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 6px;
   font-size: var(--fs-sm);
   color: var(--muted);
+  overflow: hidden;
 }
 
 .queue-selection-info {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .queue-clear-sel-btn {
-  padding: 1px 7px;
+  flex-shrink: 0;
+  height: 20px;
+  padding: 0 7px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   color: var(--text);
   font-size: var(--fs-xs);
+  line-height: 1;
   cursor: pointer;
 }
 .queue-clear-sel-btn:hover { background: var(--bg-hover); }
 
-.queue-row {
+.queue-list-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.history-list.queue-list {
+  min-width: 100%;
+  width: max-content;
+}
+
+.history-row.queue-row {
+  display: flex;
   flex-direction: column;
   align-items: stretch;
+  flex-wrap: nowrap;
   gap: 4px;
+  width: 100%;
   user-select: none;
   cursor: pointer;
 }
 
-.queue-row.is-running:not(.is-selected) {
+.history-row.queue-row.is-running:not(.is-selected) {
   background: rgba(15, 118, 110, 0.05);
 }
 
 .queue-row-main {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 10px;
   flex-wrap: nowrap;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
+  width: 100%;
 }
 
 .queue-row-main > * {
   flex-shrink: 0;
 }
 
-.queue-row-name {
-  flex-shrink: 1;
-  min-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.history-row-name.queue-row-name {
+  flex: 0 0 auto;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
   white-space: nowrap;
 }
 
@@ -3167,12 +3191,16 @@ path.leaflet-interactive:focus {
 }
 
 .queue-row-menu-btn {
+  margin-left: auto;
+  position: sticky;
+  right: 0;
   width: 24px;
   height: 24px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius);
   background: transparent;
+  backdrop-filter: blur(4px);
   color: var(--muted);
   font-size: 15px;
   line-height: 1;

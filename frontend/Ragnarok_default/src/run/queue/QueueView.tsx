@@ -238,29 +238,31 @@ export function QueueView({
             )}
           </div>
 
-          <div className="history-list">
-            {jobs.map((job) => {
-              if (job.status === 'queued') queuePos += 1;
-              return (
-                <QueueRow
-                  key={job.id}
-                  job={job}
-                  position={job.status === 'queued' ? queuePos : null}
-                  selected={selectedSet.has(job.id)}
-                  onToggleCheckbox={(shiftKey) => toggleSelectId(job.id, shiftKey)}
-                  onRowClick={(e) => handleRowClick(job.id, e)}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    openMenuForJob(job.id, e.clientX, e.clientY);
-                  }}
-                  onOpenMenuButton={(e) => {
-                    e.stopPropagation();
-                    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                    openMenuForJob(job.id, r.right - 180, r.bottom + 4);
-                  }}
-                />
-              );
-            })}
+          <div className="queue-list-scroll">
+            <div className="history-list queue-list">
+              {jobs.map((job) => {
+                if (job.status === 'queued') queuePos += 1;
+                return (
+                  <QueueRow
+                    key={job.id}
+                    job={job}
+                    position={job.status === 'queued' ? queuePos : null}
+                    selected={selectedSet.has(job.id)}
+                    onToggleCheckbox={(shiftKey) => toggleSelectId(job.id, shiftKey)}
+                    onRowClick={(e) => handleRowClick(job.id, e)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      openMenuForJob(job.id, e.clientX, e.clientY);
+                    }}
+                    onOpenMenuButton={(e) => {
+                      e.stopPropagation();
+                      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                      openMenuForJob(job.id, r.right - 180, r.bottom + 4);
+                    }}
+                  />
+                );
+              })}
+            </div>
           </div>
         </>
       )}
