@@ -4,13 +4,10 @@
  * Left pane: user-defined process groups (directories) and `↻ Loop` containers
  *   (rename, collapse/expand, add, insert in middle, reorder, delete group).
  * Right pane: individual step boxes, Feedback/Carry boxes, and scenario branches
- *   inside each group's horizontal band (rename, add branch/sub-step, copy & paste
- *   into one or multiple branches, drag & drop move, reorder inside group, click
- *   representative value deltas to edit live numbers).
- * Toolbar: Import / Export `.flow.json` (also accessible from `File → Files`),
- *   template loader, plan preview, and run.
+ *   inside each group's horizontal band, with live SVG connector curves for
+ *   parent-child branches and dashed purple arrows for cross-branch side-feeds.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ViewPaneHeader, ViewPanel } from 'app/components/primitives';
 import { ResizablePanels } from 'app/shell/ResizablePanels';
 import { APP_STATE_LIVE_EVENT } from 'app/project_settings/logic/appState';
@@ -60,6 +57,15 @@ export interface FlowViewProps {
   onQueueChanged?: () => Promise<void>;
 }
 
+interface ConnectorLine {
+  key: string;
+  d: string;
+  dashed: boolean;
+  label?: string;
+  lx?: number;
+  ly?: number;
+}
+
 export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
   const [flow, setFlow] = useState<FlowDefinition>(createDefaultFlow);
   const [plan, setPlan] = useState<FlowPlan | null>(null);
@@ -71,8 +77,11 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
   const [notice, setNotice] = useState<string>('');
   const [busy, setBusy] = useState(false);
   const [lastEval, setLastEval] = useState<Array<Record<string, unknown>>>([]);
+  const [connectors, setConnectors] = useState<{ w: number; h: number; lines: ConnectorLine[] }>({ w: 0, h: 0, lines: [] });
+
   const importRef = useRef<HTMLInputElement | null>(null);
   const saveTimerRef = useRef<number | null>(null);
+  const canvasInnerRef = useRef<HTMLDivElement | null>(null);
 
   const loadFromServer = useCallback(async () => {
     try {
@@ -117,6 +126,80 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
     }
     return map;
   }, [plan]);
+
+  // Measure rendered boxes and draw smooth SVG Bézier connectors (parent→child + dashed side-feeds).
+  const measureConnectors = useCallback(() => {
+    const host = canvasInnerRef.current;
+    if (!host) return;
+    const hostRect = host.getBoundingClientRect();
+    if (hostRect.width === 0 || hostRect.height === 0) return;
+
+    const rects = new Map<string, { x: number; y: number; w: number; h: number }>();
+    host.querySelectorAll<HTMLElement>('[data-flow-node]').forEach((el) => {
+      const id = el.dataset.flowNode;
+      if (!id) return;
+      const r = el.getBoundingClientRect();
+      rects.set(id, { x: r.left - hostRect.left, y: r.top - hostRect.top, w: r.width, h: r.height });
+    });
+
+    const lines: ConnectorLine[] = [];
+    for (const node of flow.nodes) {
+      const dst = rects.get(node.id);
+      if (!dst) continue;
+      if (node.parentId) {
+        const src = rects.get(node.parentId);
+        if (src) {
+          const sameRow = Math.abs(src.y - dst.y) < Math.min(src.h, dst.h) * 0.6;
+          if (sameRow) {
+            const x1 = src.x + src.w;
+            const y1 = src.y + src.h / 2;
+            const x2 = dst.x;
+            const y2 = dst.y + dst.h / 2;
+            const mx = (x1 + x2) / 2;
+            lines.push({ key: `p:${node.parentId}->${node.id}`, d: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`, dashed: false });
+          } else {
+            const x1 = src.x + src.w / 2;
+            const y1 = src.y + src.h;
+            const x2 = dst.x + dst.w / 2;
+            const y2 = dst.y;
+            const dy = Math.max(24, Math.abs(y2 - y1) * 0.45);
+            lines.push({ key: `p:${node.parentId}->${node.id}`, d: `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`, dashed: false });
+          }
+        }
+      }
+      for (const sf of node.sideFeeds ?? []) {
+        const src = rects.get(sf.fromNodeId);
+        if (!src) continue;
+        const x1 = src.x + src.w;
+        const y1 = src.y + src.h * 0.45;
+        const x2 = dst.x;
+        const y2 = dst.y + dst.h * 0.45;
+        const dx = Math.max(36, Math.abs(x2 - x1) * 0.4);
+        lines.push({
+          key: `sf:${sf.fromNodeId}->${node.id}:${sf.targetParam}`,
+          d: `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`,
+          dashed: true,
+          label: sf.varName,
+          lx: (x1 + x2) / 2,
+          ly: (y1 + y2) / 2 - 6,
+        });
+      }
+    }
+    setConnectors({ w: host.scrollWidth, h: host.scrollHeight, lines });
+  }, [flow.nodes]);
+
+  useLayoutEffect(() => {
+    measureConnectors();
+    const host = canvasInnerRef.current;
+    if (!host || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => measureConnectors());
+    ro.observe(host);
+    window.addEventListener('resize', measureConnectors);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measureConnectors);
+    };
+  }, [measureConnectors, flow.groups, selectedNodeId]);
 
   const handleDeleteGroup = (group: FlowGroup) => {
     const childCount = flow.nodes.filter((n) => n.groupId === group.id).length;
@@ -221,7 +304,8 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
         hidden
         onChange={(e) => { void handleImportFile(e); }}
       />
-      <ViewPaneHeader variant="toolbar">
+
+      <ViewPaneHeader variant="toolbar" className="flow-toolbar">
         <input
           type="text"
           className="flow-title-input"
@@ -261,39 +345,41 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
         <button type="button" className="tb-btn tb-btn--muted" disabled={busy} onClick={() => { void handlePreviewPlan(); }}>
           Preview Plan
         </button>
-        <button type="button" className="tb-btn tb-btn--muted" disabled={busy} onClick={() => { void handleRun(true); }}>
-          Dry Run
-        </button>
-        <button type="button" className="tb-btn" disabled={busy} onClick={() => { void handleRun(false); }}>
-          Run Flow
-        </button>
-        {clipboard && (
-          <span className="flow-clipboard-pill">
-            Copied: <strong>{clipboard.nodes[0].name}</strong>
-            {pasteTargetIds.length > 0 && (
-              <button type="button" className="tb-btn" onClick={handlePasteMulti}>
-                Paste into {pasteTargetIds.length} branch(es)
+        <div className="flow-toolbar-right">
+          {clipboard && (
+            <span className="flow-clipboard-pill">
+              Copied: <strong>{clipboard.nodes[0].name}</strong>
+              {pasteTargetIds.length > 0 && (
+                <button type="button" className="tb-btn" onClick={handlePasteMulti}>
+                  Paste ({pasteTargetIds.length})
+                </button>
+              )}
+              <button type="button" className="tb-btn tb-btn--muted" onClick={() => { setClipboard(null); setPasteTargetIds([]); }}>
+                Clear
               </button>
-            )}
-            <button type="button" className="tb-btn tb-btn--muted" onClick={() => { setClipboard(null); setPasteTargetIds([]); }}>
-              Clear
-            </button>
-          </span>
-        )}
+            </span>
+          )}
+          <button type="button" className="tb-btn tb-btn--muted" disabled={busy} onClick={() => { void handleRun(true); }}>
+            Dry Run
+          </button>
+          <button type="button" className="tb-btn flow-run-btn" disabled={busy} onClick={() => { void handleRun(false); }}>
+            Run Flow
+          </button>
+        </div>
       </ViewPaneHeader>
 
       {notice && <div className="flow-status-bar" role="status">{notice}</div>}
 
       <div className="flow-workspace">
-        <ResizablePanels id="flow-split" direction="horizontal" className="flow-panels" initialSizes={[28, 72]} minSize={220}>
+        <ResizablePanels id="flow-split-v2" direction="horizontal" className="flow-panels" initialSizes={[22, 78]} minSize={240}>
           {/* ── Left pane: Process groups (user-defined directories & Loop containers) ── */}
           <div className="flow-left-pane" aria-label="Process groups">
             <div className="flow-pane-header">
-              <span>Process groups (directories)</span>
+              <span className="flow-pane-title">Process groups</span>
               <div className="flow-pane-actions">
                 <button
                   type="button"
-                  className="tb-btn"
+                  className="flow-tiny-btn"
                   data-flow-add-group
                   onClick={() => commitFlow(insertGroup(flow, flow.groups.length))}
                 >
@@ -301,7 +387,7 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                 </button>
                 <button
                   type="button"
-                  className="tb-btn tb-btn--muted"
+                  className="flow-tiny-btn"
                   data-flow-add-loop
                   onClick={() => commitFlow(insertGroup(flow, flow.groups.length, { kind: 'loop', name: 'Yearly loop' }))}
                 >
@@ -315,420 +401,458 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                 const count = flow.nodes.filter((n) => n.groupId === group.id).length;
                 const nested = Boolean(group.parentLoopId);
                 return (
-                  <div
-                    key={group.id}
-                    data-flow-group={group.id}
-                    className={`flow-group-card${group.kind === 'loop' ? ' is-loop' : ''}${nested ? ' is-nested' : ''}`}
-                  >
-                    <div className="flow-group-top">
-                      <button
-                        type="button"
-                        className="flow-collapse-btn"
-                        aria-label={group.collapsed ? 'Expand group' : 'Collapse group'}
-                        onClick={() => commitFlow(toggleCollapseGroup(flow, group.id))}
-                      >
-                        {group.collapsed ? '▸' : '▾'}
-                      </button>
-                      {group.kind === 'loop' && <span className="flow-loop-tag">↻ Loop</span>}
-                      <input
-                        type="text"
-                        className="flow-group-name"
-                        aria-label={`Group name ${group.name}`}
-                        value={group.name}
-                        onChange={(e) => commitFlow(renameGroup(flow, group.id, e.target.value))}
-                      />
-                      <span className="flow-group-count">{count}</span>
-                    </div>
-
-                    {group.kind === 'loop' && group.loop && (
-                      <div className="flow-loop-controls">
-                        <select
-                          className="flow-input flow-input--sm"
-                          value={group.loop.mode}
-                          onChange={(e) => commitFlow(updateGroupLoop(flow, group.id, { mode: e.target.value as 'years' | 'convergence' }))}
+                  <React.Fragment key={group.id}>
+                    {idx > 0 && (
+                      <div className="flow-group-spine">
+                        <span className="flow-spine-arrow" aria-hidden="true">↓</span>
+                        <button
+                          type="button"
+                          className="flow-spine-insert"
+                          title="Insert a group here"
+                          onClick={() => commitFlow(insertGroup(flow, idx, { parentLoopId: group.parentLoopId }))}
                         >
-                          <option value="years">Years</option>
-                          <option value="convergence">Convergence</option>
-                        </select>
-                        {group.loop.mode === 'years' ? (
-                          <input
-                            type="text"
-                            className="flow-input flow-input--sm"
-                            aria-label="Loop years"
-                            value={group.loop.years.join(', ')}
-                            onChange={(e) => {
-                              const yrs = e.target.value.split(/[,\s]+/).map((s) => Number(s)).filter((n) => Number.isInteger(n) && n > 0);
-                              if (yrs.length > 0) commitFlow(updateGroupLoop(flow, group.id, { years: yrs }));
-                            }}
-                          />
-                        ) : (
-                          <input
-                            type="number"
-                            step="0.005"
-                            className="flow-input flow-input--sm"
-                            aria-label="Convergence tolerance"
-                            value={group.loop.tolerance}
-                            onChange={(e) => commitFlow(updateGroupLoop(flow, group.id, { tolerance: Number(e.target.value) || 0.01 }))}
-                          />
-                        )}
+                          + insert
+                        </button>
                       </div>
                     )}
-
-                    <div className="flow-group-actions">
-                      <button
-                        type="button"
-                        className="flow-tiny-btn"
-                        title="Insert group above"
-                        onClick={() => commitFlow(insertGroup(flow, idx, { parentLoopId: group.parentLoopId }))}
-                      >
-                        +Above
-                      </button>
-                      <button
-                        type="button"
-                        className="flow-tiny-btn"
-                        title="Insert group below"
-                        onClick={() => commitFlow(insertGroup(flow, idx + 1, { parentLoopId: group.kind === 'loop' ? group.id : group.parentLoopId }))}
-                      >
-                        +Below
-                      </button>
-                      <button
-                        type="button"
-                        className="flow-tiny-btn"
-                        disabled={idx === 0}
-                        title="Move group up"
-                        onClick={() => commitFlow(moveGroup(flow, group.id, -1))}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        className="flow-tiny-btn"
-                        disabled={idx === flow.groups.length - 1}
-                        title="Move group down"
-                        onClick={() => commitFlow(moveGroup(flow, group.id, 1))}
-                      >
-                        ↓
-                      </button>
-                      {group.kind === 'group' && loopGroups.length > 0 && (
-                        <select
-                          className="flow-tiny-select"
-                          aria-label="Parent loop"
-                          value={group.parentLoopId ?? ''}
-                          onChange={(e) => commitFlow(setGroupParentLoop(flow, group.id, e.target.value || null))}
+                    <div
+                      data-flow-group={group.id}
+                      className={`flow-group-card${group.kind === 'loop' ? ' is-loop' : ''}${nested ? ' is-nested' : ''}`}
+                    >
+                      <div className="flow-group-top">
+                        <button
+                          type="button"
+                          className="flow-collapse-btn"
+                          aria-label={group.collapsed ? 'Expand group' : 'Collapse group'}
+                          onClick={() => commitFlow(toggleCollapseGroup(flow, group.id))}
                         >
-                          <option value="">Outside loop</option>
-                          {loopGroups.map((lg) => <option key={lg.id} value={lg.id}>In ↻ {lg.name}</option>)}
-                        </select>
+                          {group.collapsed ? '▸' : '▾'}
+                        </button>
+                        {group.kind === 'loop' && <span className="flow-loop-tag">↻</span>}
+                        <input
+                          type="text"
+                          className="flow-group-name"
+                          aria-label={`Group name ${group.name}`}
+                          value={group.name}
+                          onChange={(e) => commitFlow(renameGroup(flow, group.id, e.target.value))}
+                        />
+                        {group.kind !== 'loop' && <span className="flow-group-count">{count}</span>}
+                      </div>
+
+                      {group.kind === 'loop' && group.loop && (
+                        <div className="flow-loop-controls">
+                          <select
+                            className="flow-input flow-input--sm"
+                            value={group.loop.mode}
+                            onChange={(e) => commitFlow(updateGroupLoop(flow, group.id, { mode: e.target.value as 'years' | 'convergence' }))}
+                          >
+                            <option value="years">Years</option>
+                            <option value="convergence">Convergence</option>
+                          </select>
+                          {group.loop.mode === 'years' ? (
+                            <input
+                              type="text"
+                              className="flow-input flow-input--sm"
+                              aria-label="Loop years"
+                              value={group.loop.years.join(', ')}
+                              onChange={(e) => {
+                                const yrs = e.target.value.split(/[,\s]+/).map((s) => Number(s)).filter((n) => Number.isInteger(n) && n > 0);
+                                if (yrs.length > 0) commitFlow(updateGroupLoop(flow, group.id, { years: yrs }));
+                              }}
+                            />
+                          ) : (
+                            <input
+                              type="number"
+                              step="0.005"
+                              className="flow-input flow-input--sm"
+                              aria-label="Convergence tolerance"
+                              value={group.loop.tolerance}
+                              onChange={(e) => commitFlow(updateGroupLoop(flow, group.id, { tolerance: Number(e.target.value) || 0.01 }))}
+                            />
+                          )}
+                        </div>
                       )}
-                      <button
-                        type="button"
-                        className="flow-tiny-btn is-danger"
-                        title="Delete group and all boxes inside it"
-                        onClick={() => handleDeleteGroup(group)}
-                      >
-                        ✕
-                      </button>
+
+                      <div className="flow-group-actions">
+                        <button
+                          type="button"
+                          className="flow-icon-btn"
+                          title="Insert group below"
+                          onClick={() => commitFlow(insertGroup(flow, idx + 1, { parentLoopId: group.kind === 'loop' ? group.id : group.parentLoopId }))}
+                        >
+                          +
+                        </button>
+                        <button
+                          type="button"
+                          className="flow-icon-btn"
+                          disabled={idx === 0}
+                          title="Move group up"
+                          onClick={() => commitFlow(moveGroup(flow, group.id, -1))}
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          className="flow-icon-btn"
+                          disabled={idx === flow.groups.length - 1}
+                          title="Move group down"
+                          onClick={() => commitFlow(moveGroup(flow, group.id, 1))}
+                        >
+                          ↓
+                        </button>
+                        {group.kind === 'group' && loopGroups.length > 0 && (
+                          <select
+                            className="flow-tiny-select"
+                            aria-label="Parent loop"
+                            value={group.parentLoopId ?? ''}
+                            onChange={(e) => commitFlow(setGroupParentLoop(flow, group.id, e.target.value || null))}
+                          >
+                            <option value="">No loop</option>
+                            {loopGroups.map((lg) => <option key={lg.id} value={lg.id}>↻ {lg.name}</option>)}
+                          </select>
+                        )}
+                        <button
+                          type="button"
+                          className="flow-icon-btn is-danger"
+                          title="Delete group and all boxes inside it"
+                          onClick={() => handleDeleteGroup(group)}
+                        >
+                          ✕
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  </React.Fragment>
                 );
               })}
             </div>
           </div>
 
-          {/* ── Right pane: Group-banded scenario tree + inspector ── */}
+          {/* ── Right pane: Group-banded flowchart canvas + Inspector drawer ── */}
           <div className="flow-right-pane">
             <div className="flow-canvas" aria-label="Scenario tree canvas">
-              {flow.groups.map((group) => {
-                const nodes = flow.nodes
-                  .filter((n) => n.groupId === group.id)
-                  .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
-                const loop = loopOfGroup(group);
-                const loopYears = loop?.loop?.mode === 'years' ? loop.loop.years.map(String) : [];
-                const activeIter = (loop ? activeYearByLoop[loop.id] : undefined) ?? loopYears[0] ?? 'default';
-
-                return (
-                  <section
-                    key={group.id}
-                    data-flow-band={group.id}
-                    className={`flow-band${group.kind === 'loop' ? ' is-loop-header' : ''}${group.parentLoopId ? ' is-in-loop' : ''}`}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      const dragged = draggingNodeId || e.dataTransfer.getData('text/plain');
-                      if (dragged) {
-                        commitFlow(moveNode(flow, dragged, { groupId: group.id }));
-                        setDraggingNodeId(null);
-                      }
-                    }}
+              <div ref={canvasInnerRef} className="flow-canvas-inner">
+                {connectors.lines.length > 0 && (
+                  <svg
+                    className="flow-connectors-svg"
+                    width={connectors.w}
+                    height={connectors.h}
+                    aria-hidden="true"
                   >
-                    <header className="flow-band-header">
-                      <span className="flow-band-title">
-                        {group.kind === 'loop' && <span className="flow-loop-tag">↻</span>}
-                        {group.name}
-                      </span>
-                      {loop && loopYears.length > 0 && group.kind === 'loop' && (
-                        <div className="flow-year-tabs" role="tablist" aria-label="Loop years">
-                          {loopYears.map((yr) => (
-                            <button
-                              key={yr}
-                              type="button"
-                              role="tab"
-                              aria-selected={activeIter === yr}
-                              className={`flow-tiny-btn${activeIter === yr ? ' is-active' : ''}`}
-                              onClick={() => setActiveYearByLoop((prev) => ({ ...prev, [loop.id]: yr }))}
-                            >
-                              {yr}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      {group.kind !== 'loop' && (
-                        <button
-                          type="button"
-                          className="flow-tiny-btn"
-                          data-flow-add-branch={group.id}
-                          onClick={() => {
-                            const defaultParent = nodes[0]?.parentId ?? flow.nodes[0]?.id ?? null;
-                            const { flow: next, node } = addNodeInGroup(flow, group.id, {
-                              parentId: defaultParent,
-                              kind: group.name.toLowerCase().includes('solve') ? 'solve' : 'edit',
-                            });
-                            commitFlow(next);
-                            setSelectedNodeId(node.id);
-                          }}
-                        >
-                          + Branch
-                        </button>
-                      )}
-                    </header>
+                    <defs>
+                      <marker id="flow-arrow-solid" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                        <path d="M0,1 L7,4 L0,7 Z" fill="#94a3b8" />
+                      </marker>
+                      <marker id="flow-arrow-dashed" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                        <path d="M0,1 L7,4 L0,7 Z" fill="#7c3aed" />
+                      </marker>
+                    </defs>
+                    {connectors.lines.map((ln) => (
+                      <g key={ln.key}>
+                        <path
+                          d={ln.d}
+                          fill="none"
+                          stroke={ln.dashed ? '#7c3aed' : '#94a3b8'}
+                          strokeWidth={ln.dashed ? 1.75 : 1.6}
+                          strokeDasharray={ln.dashed ? '5 4' : undefined}
+                          markerEnd={ln.dashed ? 'url(#flow-arrow-dashed)' : 'url(#flow-arrow-solid)'}
+                        />
+                        {ln.label && ln.lx != null && ln.ly != null && (
+                          <text x={ln.lx} y={ln.ly} textAnchor="middle" className="flow-connector-label">
+                            {ln.label}
+                          </text>
+                        )}
+                      </g>
+                    ))}
+                  </svg>
+                )}
 
-                    {!group.collapsed && group.kind !== 'loop' && (
-                      <div className="flow-band-boxes">
-                        {nodes.length === 0 && (
-                          <div className="flow-band-empty">
-                            No boxes in this directory yet. Click <strong>+ Branch</strong> or drag a box here.
+                {flow.groups.map((group) => {
+                  const nodes = flow.nodes
+                    .filter((n) => n.groupId === group.id)
+                    .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+                  const loop = loopOfGroup(group);
+                  const loopYears = loop?.loop?.mode === 'years' ? loop.loop.years.map(String) : [];
+                  const activeIter = (loop ? activeYearByLoop[loop.id] : undefined) ?? loopYears[0] ?? 'default';
+
+                  return (
+                    <section
+                      key={group.id}
+                      data-flow-band={group.id}
+                      className={`flow-band${group.kind === 'loop' ? ' is-loop-header' : ''}${group.parentLoopId ? ' is-in-loop' : ''}`}
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const dragged = draggingNodeId || e.dataTransfer.getData('text/plain');
+                        if (dragged) {
+                          commitFlow(moveNode(flow, dragged, { groupId: group.id }));
+                          setDraggingNodeId(null);
+                        }
+                      }}
+                    >
+                      <header className="flow-band-header">
+                        <span className="flow-band-title">
+                          {group.kind === 'loop' && <span className="flow-loop-tag">↻ Loop</span>}
+                          {group.name}
+                        </span>
+                        {loop && loopYears.length > 0 && group.kind === 'loop' && (
+                          <div className="flow-year-tabs" role="tablist" aria-label="Loop years">
+                            {loopYears.map((yr) => (
+                              <button
+                                key={yr}
+                                type="button"
+                                role="tab"
+                                aria-selected={activeIter === yr}
+                                className={`flow-tiny-btn${activeIter === yr ? ' is-active' : ''}`}
+                                onClick={() => setActiveYearByLoop((prev) => ({ ...prev, [loop.id]: yr }))}
+                              >
+                                {yr}
+                              </button>
+                            ))}
                           </div>
                         )}
-                        {nodes.map((node, nIdx) => {
-                          const parent = node.parentId ? nodeById.get(node.parentId) : null;
-                          const deltas = summarizeNodeDelta(node);
-                          const cacheStatus = node.cache?.[activeIter]?.status
-                            ?? stepStatusMap.get(`${node.id}:${activeIter}`)
-                            ?? 'stale';
-                          const isSelected = node.id === selectedNodeId;
-                          const isPasteTarget = pasteTargetIds.includes(node.id);
+                        {group.kind !== 'loop' && (
+                          <button
+                            type="button"
+                            className="flow-tiny-btn"
+                            data-flow-add-branch={group.id}
+                            onClick={() => {
+                              const defaultParent = nodes[0]?.parentId ?? flow.nodes[0]?.id ?? null;
+                              const { flow: next, node } = addNodeInGroup(flow, group.id, {
+                                parentId: defaultParent,
+                                kind: group.name.toLowerCase().includes('solve') ? 'solve' : 'edit',
+                              });
+                              commitFlow(next);
+                              setSelectedNodeId(node.id);
+                            }}
+                          >
+                            + Branch
+                          </button>
+                        )}
+                      </header>
 
-                          return (
-                            <div
-                              key={node.id}
-                              data-flow-node={node.id}
-                              draggable
-                              onDragStart={(e) => {
-                                setDraggingNodeId(node.id);
-                                e.dataTransfer.setData('text/plain', node.id);
-                              }}
-                              onDragOver={(e) => e.preventDefault()}
-                              onDrop={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                const dragged = draggingNodeId || e.dataTransfer.getData('text/plain');
-                                if (dragged && dragged !== node.id) {
-                                  commitFlow(moveNode(flow, dragged, { parentId: node.id }));
-                                  setDraggingNodeId(null);
-                                  setNotice(`Attached box onto branch "${node.name}".`);
-                                }
-                              }}
-                              className={`flow-box flow-box--${node.kind}${isSelected ? ' is-selected' : ''}`}
-                              onClick={() => setSelectedNodeId(node.id)}
-                            >
-                              <div className="flow-box-top">
-                                <span className={`flow-status-dot is-${cacheStatus}`} title={cacheStatus} />
-                                <input
-                                  type="text"
-                                  className="flow-box-name"
-                                  aria-label={`Box name ${node.name}`}
-                                  value={node.name}
-                                  onClick={(e) => e.stopPropagation()}
-                                  onChange={(e) => commitFlow(renameNode(flow, node.id, e.target.value))}
-                                />
-                                <span className="flow-kind-pill">{node.kind}</span>
-                              </div>
+                      {!group.collapsed && group.kind !== 'loop' && (
+                        <div className="flow-band-boxes">
+                          {nodes.length === 0 && (
+                            <div className="flow-band-empty">
+                              Empty directory — click <strong>+ Branch</strong> or drag a box here.
+                            </div>
+                          )}
+                          {nodes.map((node, nIdx) => {
+                            const deltas = summarizeNodeDelta(node);
+                            const cacheStatus = node.cache?.[activeIter]?.status
+                              ?? stepStatusMap.get(`${node.id}:${activeIter}`)
+                              ?? 'stale';
+                            const isSelected = node.id === selectedNodeId;
+                            const isPasteTarget = pasteTargetIds.includes(node.id);
 
-                              {parent && (
-                                <div className="flow-box-parent">↳ from {parent.name}</div>
-                              )}
+                            return (
+                              <div
+                                key={node.id}
+                                data-flow-node={node.id}
+                                draggable
+                                onDragStart={(e) => {
+                                  setDraggingNodeId(node.id);
+                                  e.dataTransfer.setData('text/plain', node.id);
+                                }}
+                                onDragOver={(e) => e.preventDefault()}
+                                onDrop={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  const dragged = draggingNodeId || e.dataTransfer.getData('text/plain');
+                                  if (dragged && dragged !== node.id) {
+                                    commitFlow(moveNode(flow, dragged, { parentId: node.id }));
+                                    setDraggingNodeId(null);
+                                    setNotice(`Attached box onto branch "${node.name}".`);
+                                  }
+                                }}
+                                className={`flow-box flow-box--${node.kind}${isSelected ? ' is-selected' : ''}`}
+                                onClick={() => setSelectedNodeId(node.id)}
+                              >
+                                <div className="flow-box-top">
+                                  <span className={`flow-status-dot is-${cacheStatus}`} title={cacheStatus} />
+                                  <input
+                                    type="text"
+                                    className="flow-box-name"
+                                    aria-label={`Box name ${node.name}`}
+                                    value={node.name}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onChange={(e) => commitFlow(renameNode(flow, node.id, e.target.value))}
+                                  />
+                                  <span className="flow-kind-pill">{node.kind}</span>
+                                </div>
 
-                              <div className="flow-box-deltas">
-                                {deltas.map((chip, cIdx) => (
-                                  <button
-                                    key={cIdx}
-                                    type="button"
-                                    className={`flow-delta-chip${chip.startsWith('⇠') ? ' is-sidefeed' : ''}`}
-                                    title="Click to edit values"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setSelectedNodeId(node.id);
-                                    }}
-                                  >
-                                    {chip}
-                                  </button>
-                                ))}
-                              </div>
-
-                              <div className="flow-box-actions" onClick={(e) => e.stopPropagation()}>
-                                <button
-                                  type="button"
-                                  className="flow-tiny-btn"
-                                  title="Add sibling branch in this group"
-                                  onClick={() => {
-                                    const { flow: next, node: created } = addNodeInGroup(flow, group.id, {
-                                      parentId: node.parentId,
-                                      kind: node.kind,
-                                      name: `${node.name} alt`,
-                                    });
-                                    commitFlow(next);
-                                    setSelectedNodeId(created.id);
-                                  }}
-                                >
-                                  +Branch
-                                </button>
-                                <button
-                                  type="button"
-                                  className="flow-tiny-btn"
-                                  title="Add sub-step below inside this group"
-                                  onClick={() => {
-                                    const { flow: next, node: created } = addNodeInGroup(flow, group.id, {
-                                      parentId: node.id,
-                                      kind: node.kind === 'policy' ? 'solve' : 'edit',
-                                      name: `${node.name} step`,
-                                    });
-                                    commitFlow(next);
-                                    setSelectedNodeId(created.id);
-                                  }}
-                                >
-                                  +Step
-                                </button>
-                                <button
-                                  type="button"
-                                  className="flow-tiny-btn"
-                                  disabled={nIdx === 0}
-                                  title="Move box up inside this group"
-                                  onClick={() => commitFlow(reorderNodeInGroup(flow, node.id, -1))}
-                                >
-                                  ↑
-                                </button>
-                                <button
-                                  type="button"
-                                  className="flow-tiny-btn"
-                                  disabled={nIdx === nodes.length - 1}
-                                  title="Move box down inside this group"
-                                  onClick={() => commitFlow(reorderNodeInGroup(flow, node.id, 1))}
-                                >
-                                  ↓
-                                </button>
-                                <button
-                                  type="button"
-                                  className="flow-tiny-btn"
-                                  title="Copy box to paste into other scenario branches"
-                                  onClick={() => {
-                                    const copied = copyBox(flow, node.id, false);
-                                    if (copied) {
-                                      setClipboard(copied);
-                                      setPasteTargetIds([]);
-                                      setNotice(`Copied "${node.name}". Click Paste or select multiple branches.`);
-                                    }
-                                  }}
-                                >
-                                  Copy
-                                </button>
-                                {clipboard && (
-                                  <>
+                                <div className="flow-box-deltas">
+                                  {deltas.map((chip, cIdx) => (
                                     <button
+                                      key={cIdx}
                                       type="button"
-                                      className="flow-tiny-btn"
-                                      title="Paste copied box onto this branch"
-                                      onClick={() => {
-                                        const { flow: next } = pasteBoxIntoTargets(flow, clipboard, [{ groupId: group.id, parentId: node.id }]);
-                                        commitFlow(next);
-                                        setNotice(`Pasted "${clipboard.nodes[0].name}" under "${node.name}".`);
+                                      className={`flow-delta-chip${chip.startsWith('⇠') ? ' is-sidefeed' : ''}`}
+                                      title="Click to edit values"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setSelectedNodeId(node.id);
                                       }}
                                     >
-                                      Paste
+                                      {chip}
                                     </button>
-                                    <label className="flow-tiny-check" title="Select for multi-branch paste">
-                                      <input
-                                        type="checkbox"
-                                        checked={isPasteTarget}
-                                        onChange={(e) => setPasteTargetIds((prev) => (
-                                          e.target.checked ? [...prev, node.id] : prev.filter((x) => x !== node.id)
-                                        ))}
-                                      />
-                                      Multi
-                                    </label>
-                                  </>
-                                )}
-                                <button
-                                  type="button"
-                                  className="flow-tiny-btn is-danger"
-                                  title="Delete box"
-                                  onClick={() => {
-                                    commitFlow(deleteNode(flow, node.id));
-                                    if (selectedNodeId === node.id) setSelectedNodeId(null);
-                                  }}
-                                >
-                                  ✕
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </section>
-                );
-              })}
+                                  ))}
+                                </div>
 
-              {lastEval.length > 0 && (
-                <section className="flow-eval-panel">
-                  <h4>Evaluation summary</h4>
-                  {lastEval.map((ev, i) => {
-                    const rows = (Array.isArray(ev.rows) ? ev.rows : []) as Array<Record<string, unknown>>;
-                    return (
-                      <div key={i} className="flow-eval-card">
-                        <strong>{String(ev.name ?? 'Evaluation')}</strong>
-                        {rows.length === 0 ? (
-                          <p className="sg-setting-hint">No solved runs collected yet.</p>
-                        ) : (
-                          <table className="flow-eval-table">
-                            <thead>
-                              <tr>
-                                <th>Branch</th>
-                                <th>Year</th>
-                                <th>Status</th>
-                                <th>Total cost</th>
-                                <th>Social cost</th>
-                                <th>CO₂</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {rows.map((r, rIdx) => (
-                                <tr key={rIdx}>
-                                  <td>{String(r.name ?? '')}</td>
-                                  <td>{String(r.iteration ?? '')}</td>
-                                  <td>{String(r.status ?? '')}</td>
-                                  <td>{r.totalCost != null ? Number(r.totalCost).toLocaleString() : '—'}</td>
-                                  <td>{r.socialCost != null ? Number(r.socialCost).toLocaleString() : '—'}</td>
-                                  <td>{r.co2Emissions != null ? Number(r.co2Emissions).toLocaleString() : '—'}</td>
+                                <div className="flow-box-actions" onClick={(e) => e.stopPropagation()}>
+                                  <button
+                                    type="button"
+                                    className="flow-icon-btn"
+                                    title="Add sibling branch in this group"
+                                    onClick={() => {
+                                      const { flow: next, node: created } = addNodeInGroup(flow, group.id, {
+                                        parentId: node.parentId,
+                                        kind: node.kind,
+                                        name: `${node.name} alt`,
+                                      });
+                                      commitFlow(next);
+                                      setSelectedNodeId(created.id);
+                                    }}
+                                  >
+                                    +Branch
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="flow-icon-btn"
+                                    title="Add sub-step below inside this group"
+                                    onClick={() => {
+                                      const { flow: next, node: created } = addNodeInGroup(flow, group.id, {
+                                        parentId: node.id,
+                                        kind: node.kind === 'policy' ? 'solve' : 'edit',
+                                        name: `${node.name} step`,
+                                      });
+                                      commitFlow(next);
+                                      setSelectedNodeId(created.id);
+                                    }}
+                                  >
+                                    +Step
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="flow-icon-btn"
+                                    disabled={nIdx === 0}
+                                    title="Move earlier inside this group"
+                                    onClick={() => commitFlow(reorderNodeInGroup(flow, node.id, -1))}
+                                  >
+                                    ↑
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="flow-icon-btn"
+                                    disabled={nIdx === nodes.length - 1}
+                                    title="Move later inside this group"
+                                    onClick={() => commitFlow(reorderNodeInGroup(flow, node.id, 1))}
+                                  >
+                                    ↓
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="flow-icon-btn"
+                                    title="Copy box to paste into other scenario branches"
+                                    onClick={() => {
+                                      const copied = copyBox(flow, node.id, false);
+                                      if (copied) {
+                                        setClipboard(copied);
+                                        setPasteTargetIds([]);
+                                        setNotice(`Copied "${node.name}". Click Paste on target branch(es).`);
+                                      }
+                                    }}
+                                  >
+                                    Copy
+                                  </button>
+                                  {clipboard && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="flow-icon-btn"
+                                        title="Paste copied box onto this branch"
+                                        onClick={() => {
+                                          const { flow: next } = pasteBoxIntoTargets(flow, clipboard, [{ groupId: group.id, parentId: node.id }]);
+                                          commitFlow(next);
+                                          setNotice(`Pasted "${clipboard.nodes[0].name}" under "${node.name}".`);
+                                        }}
+                                      >
+                                        Paste
+                                      </button>
+                                      <label className="flow-tiny-check" title="Select for multi-branch paste">
+                                        <input
+                                          type="checkbox"
+                                          checked={isPasteTarget}
+                                          onChange={(e) => setPasteTargetIds((prev) => (
+                                            e.target.checked ? [...prev, node.id] : prev.filter((x) => x !== node.id)
+                                          ))}
+                                        />
+                                        Multi
+                                      </label>
+                                    </>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="flow-icon-btn is-danger"
+                                    title="Delete box"
+                                    onClick={() => {
+                                      commitFlow(deleteNode(flow, node.id));
+                                      if (selectedNodeId === node.id) setSelectedNodeId(null);
+                                    }}
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
+
+                {lastEval.length > 0 && (
+                  <section className="flow-eval-panel">
+                    <h4>Evaluation summary</h4>
+                    {lastEval.map((ev, i) => {
+                      const rows = (Array.isArray(ev.rows) ? ev.rows : []) as Array<Record<string, unknown>>;
+                      return (
+                        <div key={i} className="flow-eval-card">
+                          <strong>{String(ev.name ?? 'Evaluation')}</strong>
+                          {rows.length === 0 ? (
+                            <p className="sg-setting-hint">No solved runs collected yet.</p>
+                          ) : (
+                            <table className="flow-eval-table">
+                              <thead>
+                                <tr>
+                                  <th>Branch</th>
+                                  <th>Year</th>
+                                  <th>Status</th>
+                                  <th>Total cost</th>
+                                  <th>Social cost</th>
+                                  <th>CO₂</th>
                                 </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        )}
-                      </div>
-                    );
-                  })}
-                </section>
-              )}
+                              </thead>
+                              <tbody>
+                                {rows.map((r, rIdx) => (
+                                  <tr key={rIdx}>
+                                    <td>{String(r.name ?? '')}</td>
+                                    <td>{String(r.iteration ?? '')}</td>
+                                    <td>{String(r.status ?? '')}</td>
+                                    <td>{r.totalCost != null ? Number(r.totalCost).toLocaleString() : '—'}</td>
+                                    <td>{r.socialCost != null ? Number(r.socialCost).toLocaleString() : '—'}</td>
+                                    <td>{r.co2Emissions != null ? Number(r.co2Emissions).toLocaleString() : '—'}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </section>
+                )}
+              </div>
             </div>
 
             {selectedNode && (
