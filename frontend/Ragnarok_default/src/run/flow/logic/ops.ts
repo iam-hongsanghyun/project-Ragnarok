@@ -201,6 +201,242 @@ export function updateNodeSideFeeds(
   };
 }
 
+export const FLOW_BOX_W = 256;
+export const FLOW_BOX_DEFAULT_H = 180;
+export const FLOW_COL_W = 296;
+export const FLOW_ROW_H = 220;
+export const FLOW_ROW_GAP = 36;
+export const FLOW_SNAP_GRID = 20;
+export const FLOW_MAGNET_PX = 14;
+export const FLOW_STAGE_PAD = 18;
+
+/**
+ * Snap a box `(x, y)` coordinate inside its group band:
+ * - Strictly clamped to `x >= 0, y >= 0` so boxes stay inside their own group.
+ * - Magnetically aligns within `FLOW_MAGNET_PX` to canonical column/row slots or
+ *   sibling box `x`/`y` edges; otherwise snaps cleanly to the `FLOW_SNAP_GRID` (20px) grid.
+ */
+export function snapNodePosition(
+  pos: { x: number; y: number },
+  peers: ReadonlyArray<{ x: number; y: number }> = [],
+): { x: number; y: number } {
+  const rawX = Math.max(0, pos.x);
+  const rawY = Math.max(0, pos.y);
+
+  const snapAxis = (raw: number, slotStep: number, peerVals: number[]): number => {
+    let best: number | null = null;
+    let bestDist = FLOW_MAGNET_PX + 1;
+    const slot = Math.max(0, Math.round(raw / slotStep) * slotStep);
+    const candidates = [slot, ...peerVals];
+    for (const c of candidates) {
+      const d = Math.abs(raw - c);
+      if (d <= FLOW_MAGNET_PX && d < bestDist) {
+        best = c;
+        bestDist = d;
+      }
+    }
+    if (best !== null) return Math.max(0, Math.round(best));
+    return Math.max(0, Math.round(raw / FLOW_SNAP_GRID) * FLOW_SNAP_GRID);
+  };
+
+  return {
+    x: snapAxis(rawX, FLOW_COL_W, peers.map((p) => p.x)),
+    y: snapAxis(rawY, FLOW_ROW_H, peers.map((p) => p.y)),
+  };
+}
+
+/** Save a user-dragged `(x, y)` position for a box inside its group band with grid/slot snapping. */
+export function setNodePosition(
+  flow: FlowDefinition,
+  nodeId: string,
+  pos: { x: number; y: number },
+  peers?: ReadonlyArray<{ x: number; y: number }>,
+): FlowDefinition {
+  const snapped = snapNodePosition(pos, peers);
+  return {
+    ...flow,
+    nodes: flow.nodes.map((n) => (n.id === nodeId ? { ...n, pos: snapped } : n)),
+  };
+}
+
+/** Clear manual positions inside one group so automatic top-to-bottom branch layout takes over. */
+export function resetGroupPositions(flow: FlowDefinition, groupId: string): FlowDefinition {
+  return {
+    ...flow,
+    nodes: flow.nodes.map((n) => {
+      if (n.groupId !== groupId || !n.pos) return n;
+      const copy = { ...n };
+      delete copy.pos;
+      return copy;
+    }),
+  };
+}
+
+export interface PositionedBox {
+  node: FlowNode;
+  x: number;
+  y: number;
+  col: number;
+  row: number;
+}
+
+export interface BoxRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export type ConnectorAnchorMode = 'bottom-to-top' | 'top-to-bottom' | 'right-to-left' | 'left-to-right';
+
+/**
+ * Automatically pick connector anchor edges and Bézier curve based on whether
+ * the target box sits vertically (above/below) or horizontally (left/right) relative to source.
+ */
+export function computeConnectorRoute(
+  src: BoxRect,
+  dst: BoxRect,
+  isCrossBand = false,
+): { mode: ConnectorAnchorMode; d: string; x1: number; y1: number; x2: number; y2: number; lx: number; ly: number } {
+  const srcCx = src.x + src.w / 2;
+  const srcCy = src.y + src.h / 2;
+  const dstCx = dst.x + dst.w / 2;
+  const dstCy = dst.y + dst.h / 2;
+  const horizGap = dst.x - (src.x + src.w);
+  const revHorizGap = src.x - (dst.x + dst.w);
+  const vertGap = dst.y - (src.y + src.h);
+  const revVertGap = src.y - (dst.y + dst.h);
+
+  let mode: ConnectorAnchorMode;
+  if (isCrossBand) {
+    mode = dstCy >= srcCy ? 'bottom-to-top' : 'top-to-bottom';
+  } else if (horizGap >= 8 && (vertGap < 8 || horizGap >= vertGap)) {
+    mode = 'right-to-left';
+  } else if (revHorizGap >= 8 && (vertGap < 8 || revHorizGap >= vertGap)) {
+    mode = 'left-to-right';
+  } else if (vertGap >= 8) {
+    mode = 'bottom-to-top';
+  } else if (revVertGap >= 8) {
+    mode = 'top-to-bottom';
+  } else if (Math.abs(dstCy - srcCy) >= Math.abs(dstCx - srcCx)) {
+    mode = dstCy >= srcCy ? 'bottom-to-top' : 'top-to-bottom';
+  } else {
+    mode = dstCx >= srcCx ? 'right-to-left' : 'left-to-right';
+  }
+
+  let x1: number; let y1: number; let x2: number; let y2: number; let d: string;
+  if (mode === 'bottom-to-top') {
+    x1 = srcCx;
+    y1 = src.y + src.h;
+    x2 = dstCx;
+    y2 = dst.y;
+    const dy = Math.max(24, Math.abs(y2 - y1) * 0.45);
+    d = `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`;
+  } else if (mode === 'top-to-bottom') {
+    x1 = srcCx;
+    y1 = src.y;
+    x2 = dstCx;
+    y2 = dst.y + dst.h;
+    const dy = Math.max(24, Math.abs(y1 - y2) * 0.45);
+    d = `M ${x1} ${y1} C ${x1} ${y1 - dy}, ${x2} ${y2 + dy}, ${x2} ${y2}`;
+  } else if (mode === 'right-to-left') {
+    x1 = src.x + src.w;
+    y1 = srcCy;
+    x2 = dst.x;
+    y2 = dstCy;
+    const dx = Math.max(28, Math.abs(x2 - x1) * 0.5);
+    d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+  } else {
+    x1 = src.x;
+    y1 = srcCy;
+    x2 = dst.x + dst.w;
+    y2 = dstCy;
+    const dx = Math.max(28, Math.abs(x1 - x2) * 0.5);
+    d = `M ${x1} ${y1} C ${x1 - dx} ${y1}, ${x2 + dx} ${y2}, ${x2} ${y2}`;
+  }
+
+  return { mode, d, x1, y1, x2, y2, lx: (x1 + x2) / 2, ly: (y1 + y2) / 2 };
+}
+
+/**
+ * Automatic layout of boxes inside a single group band:
+ * - Same-level sibling branches sit side-by-side horizontally (increasing `col` -> `x`).
+ * - Sequential child steps inside the same group stack vertically below their parent (increasing `row` -> `y`).
+ * - If a node has a user-dragged `node.pos`, that explicit `(x, y)` wins.
+ */
+export function layoutGroupBoxes(
+  groupNodes: readonly FlowNode[],
+  measuredHeights?: Readonly<Record<string, number>>,
+): { boxes: PositionedBox[]; width: number; height: number } {
+  const sorted = [...groupNodes].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  const inGroup = new Set(sorted.map((n) => n.id));
+  const childrenOf = new Map<string, FlowNode[]>();
+  const roots: FlowNode[] = [];
+
+  for (const n of sorted) {
+    if (n.parentId && inGroup.has(n.parentId)) {
+      const list = childrenOf.get(n.parentId) ?? [];
+      list.push(n);
+      childrenOf.set(n.parentId, list);
+    } else {
+      roots.push(n);
+    }
+  }
+
+  const placed: PositionedBox[] = [];
+  let nextCol = 0;
+
+  const visit = (node: FlowNode, row: number): number => {
+    const kids = childrenOf.get(node.id) ?? [];
+    let col: number;
+    if (kids.length === 0) {
+      col = nextCol;
+      nextCol += 1;
+    } else {
+      const childCols = kids.map((k) => visit(k, row + 1));
+      col = childCols[0];
+    }
+    placed.push({ node, col, row, x: 0, y: 0 });
+    return col;
+  };
+
+  for (const r of roots) {
+    visit(r, 0);
+  }
+  // Safety net if a disconnected cycle ever existed: place any unvisited nodes.
+  const placedIds = new Set(placed.map((p) => p.node.id));
+  for (const n of sorted) {
+    if (!placedIds.has(n.id)) {
+      const col = nextCol++;
+      placed.push({ node: n, col, row: 0, x: 0, y: 0 });
+    }
+  }
+
+  // Compute row Y offsets from actual measured card heights when available so tall cards never collide.
+  const maxRow = placed.reduce((m, p) => Math.max(m, p.row), 0);
+  const rowOffsets: number[] = [0];
+  for (let r = 0; r < maxRow; r += 1) {
+    const inRow = placed.filter((p) => p.row === r);
+    const hasMeasured = Boolean(measuredHeights && inRow.some((p) => measuredHeights[p.node.id] != null));
+    const step = hasMeasured
+      ? Math.max(...inRow.map((p) => measuredHeights?.[p.node.id] ?? FLOW_BOX_DEFAULT_H)) + FLOW_ROW_GAP
+      : FLOW_ROW_H;
+    rowOffsets[r + 1] = rowOffsets[r] + step;
+  }
+
+  for (const p of placed) {
+    p.x = p.node.pos ? p.node.pos.x : p.col * FLOW_COL_W;
+    p.y = p.node.pos ? p.node.pos.y : (rowOffsets[p.row] ?? p.row * FLOW_ROW_H);
+  }
+
+  const width = placed.reduce((m, p) => Math.max(m, p.x + FLOW_BOX_W + FLOW_STAGE_PAD), FLOW_BOX_W + FLOW_STAGE_PAD);
+  const height = placed.reduce((m, p) => {
+    const h = measuredHeights?.[p.node.id] ?? FLOW_BOX_DEFAULT_H;
+    return Math.max(m, p.y + h + FLOW_STAGE_PAD);
+  }, FLOW_BOX_DEFAULT_H + FLOW_STAGE_PAD);
+  return { boxes: placed, width, height };
+}
+
 /** Delete a single box; its direct children re-attach to its parent. */
 export function deleteNode(flow: FlowDefinition, nodeId: string): FlowDefinition {
   const target = flow.nodes.find((n) => n.id === nodeId);

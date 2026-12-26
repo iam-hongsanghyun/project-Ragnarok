@@ -269,6 +269,12 @@ def normalize_flow(raw: dict[str, Any]) -> dict[str, Any]:
                     "offset": float(sf.get("offset") or 0.0),
                     "multiplier": float(sf.get("multiplier") if sf.get("multiplier") is not None else 1.0),
                 })
+        raw_pos = n.get("pos")
+        pos = (
+            {"x": float(raw_pos["x"]), "y": float(raw_pos["y"])}
+            if isinstance(raw_pos, dict) and isinstance(raw_pos.get("x"), (int, float)) and isinstance(raw_pos.get("y"), (int, float))
+            else None
+        )
         node_ids.add(nid)
         nodes.append({
             "id": nid,
@@ -279,6 +285,7 @@ def normalize_flow(raw: dict[str, Any]) -> dict[str, Any]:
             "kind": kind,
             "params": copy.deepcopy(n.get("params") if isinstance(n.get("params"), dict) else {}),
             "sideFeeds": side_feeds,
+            **({"pos": pos} if pos is not None else {}),
             "cache": copy.deepcopy(n.get("cache") if isinstance(n.get("cache"), dict) else {}),
         })
 

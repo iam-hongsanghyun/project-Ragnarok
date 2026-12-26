@@ -11767,6 +11767,7 @@ section.data-import-filters__group {
   display: flex;
   flex-direction: column;
   gap: 20px;
+  width: max-content;
   min-width: 100%;
 }
 
@@ -11779,6 +11780,12 @@ section.data-import-filters__group {
   overflow: visible;
 }
 
+.flow-connector-label-bg {
+  fill: var(--surface, #fff);
+  stroke: rgba(124, 58, 237, 0.35);
+  stroke-width: 1;
+}
+
 .flow-connector-label {
   font-size: 10px;
   font-family: var(--font-mono, monospace);
@@ -11788,7 +11795,7 @@ section.data-import-filters__group {
 
 .flow-band {
   position: relative;
-  z-index: 1;
+  min-width: fit-content;
   border: 1px solid var(--border, #e2e8f0);
   border-radius: 10px;
   background: var(--surface, #fff);
@@ -11884,11 +11891,20 @@ section.data-import-filters__group {
   gap: 4px;
 }
 
-.flow-band-boxes {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 24px;
+.flow-band-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.flow-band-stage {
+  position: relative;
+  border-radius: 6px;
+}
+
+.flow-band-stage.is-stage-dragging {
+  background-image: radial-gradient(rgba(37, 99, 235, 0.22) 1.2px, transparent 1.2px);
+  background-size: 20px 20px;
 }
 
 .flow-band-empty {
@@ -11898,10 +11914,9 @@ section.data-import-filters__group {
 }
 
 .flow-box {
-  position: relative;
+  position: absolute;
   z-index: 3;
-  min-width: 220px;
-  max-width: 270px;
+  width: 256px;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -11910,8 +11925,15 @@ section.data-import-filters__group {
   border-radius: 8px;
   background: var(--surface, #fff);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
-  cursor: pointer;
+  cursor: grab;
   transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.flow-box.is-dragging {
+  cursor: grabbing;
+  z-index: 5;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+  user-select: none;
 }
 
 .flow-box:hover {

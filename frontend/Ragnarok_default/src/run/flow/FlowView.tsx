@@ -22,18 +22,26 @@ import {
   saveFlowRemote,
 } from './api/flowApi';
 import {
+  FLOW_BOX_DEFAULT_H,
+  FLOW_BOX_W,
+  FLOW_STAGE_PAD,
   addNodeInGroup,
+  computeConnectorRoute,
   copyBox,
   deleteGroup,
   deleteNode,
   insertGroup,
+  layoutGroupBoxes,
   moveGroup,
   moveNode,
   pasteBoxIntoTargets,
   renameGroup,
   renameNode,
   reorderNodeInGroup,
+  resetGroupPositions,
   setGroupParentLoop,
+  setNodePosition,
+  snapNodePosition,
   summarizeNodeDelta,
   toggleCollapseGroup,
   updateGroupLoop,
@@ -77,7 +85,21 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const [clipboard, setClipboard] = useState<CopiedBox | null>(null);
   const [pasteTargetIds, setPasteTargetIds] = useState<string[]>([]);
-  const [draggingNodeId, setDraggingNodeId] = useState<string | null>(null);
+  const [dragPos, setDragPos] = useState<{ id: string; groupId: string; x: number; y: number } | null>(null);
+  const dragMetaRef = useRef<{
+    id: string;
+    groupId: string;
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+    latestX: number;
+    latestY: number;
+    peers: Array<{ x: number; y: number }>;
+    moved: boolean;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+  const [boxHeights, setBoxHeights] = useState<Record<string, number>>({});
   const [activeYearByLoop, setActiveYearByLoop] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string>('');
   const [busy, setBusy] = useState(false);
@@ -221,19 +243,34 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
     return map;
   }, [plan]);
 
-  // Measure rendered boxes and draw smooth SVG Bézier connectors (parent→child + dashed side-feeds).
+  // Measure rendered boxes, sync actual box heights so group bands expand to wrap tall/dragged cards,
+  // and draw smooth SVG Bézier connectors whose anchor edges adapt automatically to vertical vs horizontal placement.
   const measureConnectors = useCallback(() => {
     const host = canvasInnerRef.current;
     if (!host) return;
     const hostRect = host.getBoundingClientRect();
     if (hostRect.width === 0 || hostRect.height === 0) return;
 
-    const rects = new Map<string, { x: number; y: number; w: number; h: number }>();
+    const rects = new Map<string, { x: number; y: number; w: number; h: number; isPortal: boolean }>();
+    const measuredH: Record<string, number> = {};
     host.querySelectorAll<HTMLElement>('[data-flow-node], [data-flow-portal]').forEach((el) => {
+      const isPortal = Boolean(el.dataset.flowPortal);
       const id = el.dataset.flowNode || el.dataset.flowPortal;
       if (!id) return;
       const r = el.getBoundingClientRect();
-      rects.set(id, { x: r.left - hostRect.left, y: r.top - hostRect.top, w: r.width, h: r.height });
+      rects.set(id, { x: r.left - hostRect.left, y: r.top - hostRect.top, w: r.width, h: r.height, isPortal });
+      if (!isPortal && r.height > 0) measuredH[id] = Math.ceil(r.height);
+    });
+
+    setBoxHeights((prev) => {
+      let changed = false;
+      for (const [id, h] of Object.entries(measuredH)) {
+        if (Math.abs((prev[id] ?? 0) - h) > 2) {
+          changed = true;
+          break;
+        }
+      }
+      return changed ? { ...prev, ...measuredH } : prev;
     });
 
     const lines: ConnectorLine[] = [];
@@ -242,62 +279,31 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
       if (!dst) continue;
       if (node.parentId) {
         const src = rects.get(node.parentId);
+        const parentNode = nodeById.get(node.parentId);
         if (src) {
-          const sameRow = Math.abs(src.y - dst.y) < Math.min(src.h, dst.h) * 0.6;
-          if (sameRow) {
-            const x1 = src.x + src.w;
-            const y1 = src.y + src.h / 2;
-            const x2 = dst.x;
-            const y2 = dst.y + dst.h / 2;
-            const mx = (x1 + x2) / 2;
-            lines.push({ key: `p:${node.parentId}->${node.id}`, d: `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`, dashed: false });
-          } else {
-            const x1 = src.x + src.w / 2;
-            const y1 = src.y + src.h;
-            const x2 = dst.x + dst.w / 2;
-            const y2 = dst.y;
-            const dy = Math.max(22, Math.abs(y2 - y1) * 0.45);
-            lines.push({ key: `p:${node.parentId}->${node.id}`, d: `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`, dashed: false });
-          }
+          const isCrossBand = src.isPortal || dst.isPortal || (parentNode ? parentNode.groupId !== node.groupId : false);
+          const route = computeConnectorRoute(src, dst, isCrossBand);
+          lines.push({ key: `p:${node.parentId}->${node.id}`, d: route.d, dashed: false });
         }
       }
       for (const sf of node.sideFeeds ?? []) {
         const src = rects.get(sf.fromNodeId);
+        const srcNode = nodeById.get(sf.fromNodeId);
         if (!src) continue;
-        const vertical = Math.abs(src.y - dst.y) >= Math.min(src.h, dst.h) * 0.6;
-        if (vertical) {
-          const x1 = src.x + src.w / 2;
-          const y1 = src.y + src.h;
-          const x2 = dst.x + dst.w / 2;
-          const y2 = dst.y;
-          const dy = Math.max(22, Math.abs(y2 - y1) * 0.45);
-          lines.push({
-            key: `sf:${sf.fromNodeId}->${node.id}:${sf.targetParam}`,
-            d: `M ${x1} ${y1} C ${x1} ${y1 + dy}, ${x2} ${y2 - dy}, ${x2} ${y2}`,
-            dashed: true,
-            label: sf.varName,
-            lx: (x1 + x2) / 2,
-            ly: (y1 + y2) / 2 - 4,
-          });
-        } else {
-          const x1 = src.x + src.w;
-          const y1 = src.y + src.h * 0.45;
-          const x2 = dst.x;
-          const y2 = dst.y + dst.h * 0.45;
-          const dx = Math.max(36, Math.abs(x2 - x1) * 0.4);
-          lines.push({
-            key: `sf:${sf.fromNodeId}->${node.id}:${sf.targetParam}`,
-            d: `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`,
-            dashed: true,
-            label: sf.varName,
-            lx: (x1 + x2) / 2,
-            ly: (y1 + y2) / 2 - 6,
-          });
-        }
+        const isCrossBand = src.isPortal || dst.isPortal || (srcNode ? srcNode.groupId !== node.groupId : false);
+        const route = computeConnectorRoute(src, dst, isCrossBand);
+        lines.push({
+          key: `sf:${sf.fromNodeId}->${node.id}:${sf.targetParam}`,
+          d: route.d,
+          dashed: true,
+          label: sf.varName,
+          lx: route.lx,
+          ly: route.ly,
+        });
       }
     }
     setConnectors({ w: host.scrollWidth, h: host.scrollHeight, lines });
-  }, [flow.nodes]);
+  }, [flow.nodes, nodeById]);
 
   useLayoutEffect(() => {
     measureConnectors();
@@ -310,7 +316,40 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
       ro.disconnect();
       window.removeEventListener('resize', measureConnectors);
     };
-  }, [measureConnectors, flow.groups, selectedNodeId, viewMode, effectiveActiveGroupId]);
+  }, [measureConnectors, flow.groups, selectedNodeId, viewMode, effectiveActiveGroupId, dragPos, boxHeights]);
+
+  // Smooth snapping pointer drag for repositioning boxes inside their own group band.
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      const meta = dragMetaRef.current;
+      if (!meta) return;
+      const dx = e.clientX - meta.startClientX;
+      const dy = e.clientY - meta.startClientY;
+      if (!meta.moved && Math.hypot(dx, dy) < 5) return;
+      meta.moved = true;
+      const snapped = snapNodePosition({ x: meta.origX + dx, y: meta.origY + dy }, meta.peers);
+      meta.latestX = snapped.x;
+      meta.latestY = snapped.y;
+      setDragPos({ id: meta.id, groupId: meta.groupId, x: snapped.x, y: snapped.y });
+    };
+    const onUp = () => {
+      const meta = dragMetaRef.current;
+      if (!meta) return;
+      dragMetaRef.current = null;
+      setDragPos(null);
+      if (meta.moved) {
+        suppressClickRef.current = true;
+        commitFlow(setNodePosition(flow, meta.id, { x: meta.latestX, y: meta.latestY }, meta.peers));
+        window.setTimeout(() => { suppressClickRef.current = false; }, 0);
+      }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [commitFlow, flow]);
 
   const handleDeleteGroup = (group: FlowGroup) => {
     const childCount = flow.nodes.filter((n) => n.groupId === group.id).length;
@@ -724,9 +763,19 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                           markerEnd={ln.dashed ? 'url(#flow-arrow-dashed)' : 'url(#flow-arrow-solid)'}
                         />
                         {ln.label && ln.lx != null && ln.ly != null && (
-                          <text x={ln.lx} y={ln.ly} textAnchor="middle" className="flow-connector-label">
-                            {ln.label}
-                          </text>
+                          <g>
+                            <rect
+                              x={ln.lx - ln.label.length * 3.4 - 6}
+                              y={ln.ly - 9}
+                              width={ln.label.length * 6.8 + 12}
+                              height={16}
+                              rx={8}
+                              className="flow-connector-label-bg"
+                            />
+                            <text x={ln.lx} y={ln.ly + 3} textAnchor="middle" className="flow-connector-label">
+                              {ln.label}
+                            </text>
+                          </g>
                         )}
                       </g>
                     ))}
@@ -761,6 +810,18 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                   const nodes = flow.nodes
                     .filter((n) => n.groupId === group.id)
                     .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+                  const layout = layoutGroupBoxes(nodes, boxHeights);
+                  const hasCustomPos = nodes.some((n) => Boolean(n.pos));
+                  const isGroupDragging = dragPos?.groupId === group.id;
+                  const stageWidth = layout.boxes.reduce((m, b) => {
+                    const bx = dragPos?.id === b.node.id ? dragPos.x : b.x;
+                    return Math.max(m, bx + FLOW_BOX_W + FLOW_STAGE_PAD);
+                  }, FLOW_BOX_W + FLOW_STAGE_PAD);
+                  const stageHeight = layout.boxes.reduce((m, b) => {
+                    const by = dragPos?.id === b.node.id ? dragPos.y : b.y;
+                    const bh = boxHeights[b.node.id] ?? FLOW_BOX_DEFAULT_H;
+                    return Math.max(m, by + bh + FLOW_STAGE_PAD);
+                  }, FLOW_BOX_DEFAULT_H + FLOW_STAGE_PAD);
                   const loop = loopOfGroup(group);
                   const loopYears = loop?.loop?.mode === 'years' ? loop.loop.years.map(String) : [];
                   const activeIter = (loop ? activeYearByLoop[loop.id] : undefined) ?? loopYears[0] ?? 'default';
@@ -772,15 +833,6 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                       data-flow-band={group.id}
                       className={`flow-band${group.kind === 'loop' ? ' is-loop-header' : ''}${group.parentLoopId ? ' is-in-loop' : ''}${isBandActive ? ' is-active-band' : ''}`}
                       onClick={() => setActiveGroupId(group.id)}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        const dragged = draggingNodeId || e.dataTransfer.getData('text/plain');
-                        if (dragged) {
-                          commitFlow(moveNode(flow, dragged, { groupId: group.id }));
-                          setDraggingNodeId(null);
-                        }
-                      }}
                     >
                       <header className="flow-band-header">
                         <span className="flow-band-title">
@@ -804,66 +856,95 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                           </div>
                         )}
                         {group.kind !== 'loop' && (
-                          <button
-                            type="button"
-                            className="flow-tiny-btn"
-                            data-flow-add-branch={group.id}
-                            onClick={() => {
-                              const defaultParent = nodes[0]?.parentId ?? flow.nodes[0]?.id ?? null;
-                              const { flow: next, node } = addNodeInGroup(flow, group.id, {
-                                parentId: defaultParent,
-                                kind: group.name.toLowerCase().includes('solve') ? 'solve' : 'edit',
-                              });
-                              commitFlow(next);
-                              setSelectedNodeId(node.id);
-                            }}
-                          >
-                            + Branch
-                          </button>
+                          <div className="flow-band-header-actions">
+                            {hasCustomPos && (
+                              <button
+                                type="button"
+                                className="flow-tiny-btn"
+                                title="Reset manually dragged cards back to automatic tree layout"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  commitFlow(resetGroupPositions(flow, group.id));
+                                }}
+                              >
+                                Auto-layout
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="flow-tiny-btn"
+                              data-flow-add-branch={group.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const defaultParent = nodes[0]?.parentId ?? flow.nodes[0]?.id ?? null;
+                                const { flow: next, node } = addNodeInGroup(flow, group.id, {
+                                  parentId: defaultParent,
+                                  kind: group.name.toLowerCase().includes('solve') ? 'solve' : 'edit',
+                                });
+                                commitFlow(next);
+                                setSelectedNodeId(node.id);
+                              }}
+                            >
+                              + Branch
+                            </button>
+                          </div>
                         )}
                       </header>
 
                       {!group.collapsed && group.kind !== 'loop' && (
-                        <div className="flow-band-boxes">
-                          {nodes.length === 0 && (
-                            <div className="flow-band-empty">
-                              Empty directory — click <strong>+ Branch</strong> or drag a box here.
-                            </div>
-                          )}
-                          {nodes.map((node, nIdx) => {
-                            const deltas = summarizeNodeDelta(node);
-                            const cacheStatus = node.cache?.[activeIter]?.status
-                              ?? stepStatusMap.get(`${node.id}:${activeIter}`)
-                              ?? 'stale';
-                            const isSelected = node.id === selectedNodeId;
-                            const isPasteTarget = pasteTargetIds.includes(node.id);
+                        nodes.length === 0 ? (
+                          <div className="flow-band-empty">
+                            Empty directory — click <strong>+ Branch</strong> to add a scenario box here.
+                          </div>
+                        ) : (
+                          <div
+                            className={`flow-band-stage${isGroupDragging ? ' is-stage-dragging' : ''}`}
+                            style={{ width: stageWidth, minWidth: stageWidth, height: stageHeight }}
+                          >
+                            {layout.boxes.map((placed, nIdx) => {
+                              const { node } = placed;
+                              const isDragging = dragPos?.id === node.id;
+                              const x = isDragging ? dragPos.x : placed.x;
+                              const y = isDragging ? dragPos.y : placed.y;
+                              const deltas = summarizeNodeDelta(node);
+                              const cacheStatus = node.cache?.[activeIter]?.status
+                                ?? stepStatusMap.get(`${node.id}:${activeIter}`)
+                                ?? 'stale';
+                              const isSelected = node.id === selectedNodeId;
+                              const isPasteTarget = pasteTargetIds.includes(node.id);
 
-                            return (
-                              <div
-                                key={node.id}
-                                data-flow-node={node.id}
-                                draggable
-                                onDragStart={(e) => {
-                                  setDraggingNodeId(node.id);
-                                  e.dataTransfer.setData('text/plain', node.id);
-                                }}
-                                onDragOver={(e) => e.preventDefault()}
-                                onDrop={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  const dragged = draggingNodeId || e.dataTransfer.getData('text/plain');
-                                  if (dragged && dragged !== node.id) {
-                                    commitFlow(moveNode(flow, dragged, { parentId: node.id }));
-                                    setDraggingNodeId(null);
-                                    setNotice(`Attached box onto branch "${node.name}".`);
-                                  }
-                                }}
-                                className={`flow-box flow-box--${node.kind}${isSelected ? ' is-selected' : ''}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleSelectNode(node);
-                                }}
-                              >
+                              return (
+                                <div
+                                  key={node.id}
+                                  data-flow-node={node.id}
+                                  style={{ left: x, top: y }}
+                                  onPointerDown={(e) => {
+                                    if (e.button !== 0) return;
+                                    const tag = (e.target as HTMLElement).tagName;
+                                    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'BUTTON' || tag === 'TEXTAREA') return;
+                                    const peers = layout.boxes
+                                      .filter((b) => b.node.id !== node.id)
+                                      .map((b) => ({ x: b.x, y: b.y }));
+                                    dragMetaRef.current = {
+                                      id: node.id,
+                                      groupId: group.id,
+                                      startClientX: e.clientX,
+                                      startClientY: e.clientY,
+                                      origX: x,
+                                      origY: y,
+                                      latestX: x,
+                                      latestY: y,
+                                      peers,
+                                      moved: false,
+                                    };
+                                  }}
+                                  className={`flow-box flow-box--${node.kind}${isSelected ? ' is-selected' : ''}${isDragging ? ' is-dragging' : ''}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (suppressClickRef.current) return;
+                                    handleSelectNode(node);
+                                  }}
+                                >
                                 <div className="flow-box-top">
                                   <span className={`flow-status-dot is-${cacheStatus}`} title={cacheStatus} />
                                   {editingNodeId === node.id ? (
@@ -1024,7 +1105,8 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                               </div>
                             );
                           })}
-                        </div>
+                          </div>
+                        )
                       )}
                     </section>
                   );

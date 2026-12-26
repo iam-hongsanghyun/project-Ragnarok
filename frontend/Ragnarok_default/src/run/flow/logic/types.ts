@@ -69,6 +69,8 @@ export interface FlowNode {
   kind: FlowNodeKind;
   params: Record<string, unknown>;
   sideFeeds: FlowSideFeed[];
+  /** Optional user-dragged offset `{x, y}` within its group band; omitted = automatic tree layout. */
+  pos?: { x: number; y: number };
   cache: Record<string, FlowNodeCacheEntry>;
 }
 

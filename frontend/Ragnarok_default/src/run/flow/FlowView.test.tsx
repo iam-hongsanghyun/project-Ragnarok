@@ -3,13 +3,20 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { click, mount, settle, stubFetch, type Mounted } from 'app/testing/dom';
 import {
+  FLOW_COL_W,
+  FLOW_ROW_H,
   addNodeInGroup,
+  computeConnectorRoute,
   copyBox,
   deleteGroup,
   insertGroup,
+  layoutGroupBoxes,
   moveNode,
   pasteBoxIntoTargets,
   reorderNodeInGroup,
+  resetGroupPositions,
+  setNodePosition,
+  snapNodePosition,
   summarizeNodeDelta,
 } from './logic/ops';
 import { createDefaultFlow, createTrackBTemplateFlow } from './logic/types';
@@ -60,6 +67,42 @@ describe('Flow pure directory and box operations', () => {
     expect(moved.nodes.find((n) => n.id === createdIds[0])?.parentId).toBe('n-common-carbon');
     const cyclicAttempt = moveNode(moved, 'n-base', { parentId: 'n-k0' });
     expect(cyclicAttempt.nodes.find((n) => n.id === 'n-base')?.parentId).toBeNull();
+  });
+
+  it('lays out sequential steps vertically and sibling branches horizontally, while respecting manual drag positions', () => {
+    let f = createTrackBTemplateFlow();
+    const policyNodes = f.nodes.filter((n) => n.groupId === 'grp-policy');
+    const { boxes } = layoutGroupBoxes(policyNodes);
+    const byId = new Map(boxes.map((b) => [b.node.id, b]));
+    // K0 cap and Common carbon price are sibling branches -> same top row (0), different columns (0 vs 1).
+    expect([byId.get('n-k0-cap')?.row, byId.get('n-k0-cap')?.col]).toEqual([0, 0]);
+    expect([byId.get('n-common-carbon')?.row, byId.get('n-common-carbon')?.col]).toEqual([0, 1]);
+    // Sequential execution K0 -> Solve -> Extract stacks vertically downward in column 0.
+    expect([byId.get('n-k0-cap-solve')?.row, byId.get('n-k0-cap-solve')?.col]).toEqual([1, 0]);
+    expect([byId.get('n-extract-dual')?.row, byId.get('n-extract-dual')?.col]).toEqual([2, 0]);
+
+    // Manual drag position snaps to 20px grid / magnetic column-row slots, clamps >= 0, and expands group stage bounds.
+    expect(snapNodePosition({ x: -12, y: FLOW_ROW_H + 8 })).toEqual({ x: 0, y: FLOW_ROW_H });
+    expect(snapNodePosition({ x: FLOW_COL_W - 6, y: 83 })).toEqual({ x: FLOW_COL_W, y: 80 });
+
+    f = setNodePosition(f, 'n-common-carbon', { x: 423, y: 83 });
+    const afterDrag = layoutGroupBoxes(f.nodes.filter((n) => n.groupId === 'grp-policy'));
+    const dragged = afterDrag.boxes.find((b) => b.node.id === 'n-common-carbon');
+    expect([dragged?.x, dragged?.y]).toEqual([420, 80]);
+    expect(afterDrag.width).toBeGreaterThanOrEqual(420 + 256);
+
+    f = resetGroupPositions(f, 'grp-policy');
+    const reset = layoutGroupBoxes(f.nodes.filter((n) => n.groupId === 'grp-policy')).boxes.find((b) => b.node.id === 'n-common-carbon');
+    expect(reset?.y).toBe(0);
+
+    // Connector anchors adapt automatically to vertical vs horizontal relative placement.
+    const a = { x: 0, y: 0, w: 256, h: 140 };
+    expect(computeConnectorRoute(a, { x: 0, y: 192, w: 256, h: 140 }).mode).toBe('bottom-to-top');
+    expect(computeConnectorRoute(a, { x: 296, y: 0, w: 256, h: 140 }).mode).toBe('right-to-left');
+    expect(computeConnectorRoute({ x: 296, y: 0, w: 256, h: 140 }, a).mode).toBe('left-to-right');
+    expect(computeConnectorRoute({ x: 0, y: 192, w: 256, h: 140 }, a).mode).toBe('top-to-bottom');
+    // Diagonal side-feed (bottom-left -> top-right) routes right->left through the column gutter.
+    expect(computeConnectorRoute({ x: 0, y: 384, w: 256, h: 140 }, { x: 296, y: 0, w: 256, h: 140 }).mode).toBe('right-to-left');
   });
 
   it('reorders boxes up/down inside a group and formats representative value deltas', () => {
