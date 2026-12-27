@@ -6,10 +6,13 @@ from collections.abc import Callable
 
 import numpy as np
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.lookups import Cells
-from backend.market.market.companies.build_limits import building, lines  # the modules, not their names: they may be half loaded here
+from backend.app.hook_registry.table import use
+from backend.market.market.companies.build_limits import (  # the modules, not their names: they may be half loaded here
+    building,
+    lines,
+)
 
 from .debt import HELD, debt_limit, over, position, total
 from .grid import Grid

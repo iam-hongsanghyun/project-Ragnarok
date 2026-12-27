@@ -15,13 +15,13 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app.session import payloads
-from backend.run.queue import files as queue_files, queue as run_queue, worker
-from backend.app.session import model_store
-from backend.results.results.history import run_store
-from backend.market.structure.stages.chain import report
 from backend.app.main import app
-from backend.market.structure.stages.chain import paths, settings
+from backend.app.session import model_store, payloads
+from backend.market.structure.stages.chain import paths, report, settings
+from backend.results.results.history import run_store
+from backend.run.queue import files as queue_files
+from backend.run.queue import queue as run_queue
+from backend.run.queue import worker
 from backend.tests.market.structure.test_chain_paths import _limit_plan, _model
 from backend.tests.market.structure.test_chain_run import _chain, _work, store  # noqa: F401 - store is a fixture
 

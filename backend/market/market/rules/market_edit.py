@@ -7,8 +7,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Tables
+from backend.app.hook_registry.table import use
+
 from . import market_view as view
 from .market_view import text
 

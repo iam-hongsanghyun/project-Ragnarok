@@ -12,9 +12,10 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 from backend.market.structure.stages.chain import paths, water_cuts
+from backend.market.structure.stages.chain import settings as chain_settings
 
 from . import (  # noqa: F401 - register the hooks of the LT and MT runs and of the chain in one run, and the operations on the log
     adequacy_loop,
@@ -25,7 +26,6 @@ from . import (  # noqa: F401 - register the hooks of the LT and MT runs and of 
     runner,
     stages,
 )
-from backend.market.structure.stages.chain import settings as chain_settings
 
 outage_parts = use("outages_app.parts")
 operating_cost_range = use("engine.operating_cost_range")

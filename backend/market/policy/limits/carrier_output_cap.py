@@ -39,8 +39,8 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 from backend.market.policy.limits.period_budgets import refused_modes
 
 group_members = use("selectors.group_members")

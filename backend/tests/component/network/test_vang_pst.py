@@ -8,9 +8,9 @@ import pandas as pd
 import pypsa
 import pytest
 
+from backend.component.network.security.phase_shift import build_phase_shifters, optimised_phase_shifters
 from backend.run.engine.network import build_network
 from backend.run.engine.network.serialize import network_to_model
-from backend.component.network.security.phase_shift import build_phase_shifters, optimised_phase_shifters
 
 
 def _ring(**line_kw) -> pypsa.Network:

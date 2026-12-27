@@ -48,7 +48,9 @@ import numpy as np
 import pandas as pd
 
 from backend.app.hook_registry.table import use
-from ..tables import CF_TOLERANCE, TableError as DatasetError, find_column, is_blank, is_safe, read_table, to_wide
+
+from ..tables import CF_TOLERANCE, find_column, is_blank, is_safe, to_wide
+from ..tables import TableError as DatasetError
 
 limits = use("project_settings.limits")
 data_root = use("project_settings.data_root")

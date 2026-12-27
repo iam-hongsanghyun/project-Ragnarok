@@ -22,6 +22,7 @@ import math
 from typing import Any
 
 from backend.app.hook_registry.table import use
+
 from ..market_clock.settings import SettingsError
 
 is_blank = use("exchange.is_blank")

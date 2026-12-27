@@ -11,8 +11,8 @@ from typing import Any
 import numpy as np
 import pytest
 
-from backend.market.market.companies import market_ledger
 from backend.app.exchange import ExchangeError, Row, Tables
+from backend.market.market.companies import market_ledger
 from backend.market.structure.stages.market_clock import seen
 from backend.market.structure.stages.market_clock.calendar import days_of, plan, step_seed
 from backend.market.structure.stages.market_clock.parts import TABLE, Parts, resolve, table_actors
@@ -188,7 +188,7 @@ def test_a_stated_period_stands_for_its_days() -> None:
     ten, one = ({(r["payer"], r["reason"], r["subject"]): r["amount"] for r in d[2].results["ledger"]} for d in (done, plain))
     assert ten == pytest.approx({k: 10 * v for k, v in one.items()})
     assert sim.state["past"]["months"]["2030-01"]["hours"] == 240
-    with pytest.raises(ExchangeError, match="period 1 .* has 2 of its 3 days"):
+    with pytest.raises(ExchangeError, match=r"period 1 .* has 2 of its 3 days"):
         days_of(sheets(), 2030, SETTINGS | {"days": "periods", "periods": [{"from": "01-01", "to": "01-03", "weight": 1}]})
 
 
@@ -333,7 +333,7 @@ def test_decisions_written_in_a_sheet() -> None:
 def test_connections_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RAGNAROK_MARKET_PARTS", "actors.example=backend.tests._market_example:actors, dispatch=backend.tests._market_example:dispatch")
     assert resolve(sheets(), "example").actors is actors and resolve(sheets(), TABLE).dispatch is dispatch
-    with pytest.raises(ExchangeError, match="'other' is not connected; connected: example, (mago, )?table"):
+    with pytest.raises(ExchangeError, match=r"'other' is not connected; connected: example, (mago, )?table"):
         resolve(sheets(), "other")
 
 

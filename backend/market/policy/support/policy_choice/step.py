@@ -11,8 +11,11 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from backend.app.hook_registry.table import use as from_table
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use as from_table
+from backend.market.market.companies.project_finance.inputs import Case
+from backend.market.market.companies.project_finance.outlook import History
+
 from ..policy_bids import (
     Paid,
     bid_for,
@@ -41,8 +44,6 @@ from ..policy_rules import (
     blocks_in,
     name_combination,
 )
-from backend.market.market.companies.project_finance.inputs import Case
-from backend.market.market.companies.project_finance.outlook import History
 from .allocate import Limit, Request, Tried, Wish, allocate
 from .options import (
     Option,
@@ -413,7 +414,7 @@ def settle(tables: Tables, step: Row, decisions: list[Row], matcher: Matcher | N
     for r in decisions:
         if r["kind"] not in ("build", APPLY) or float(r["quantity"]) <= 0:
             out.append(r)
-    for a, t in chosen:
+    for a, _t in chosen:
         kept = {k: a.row[k] for k in ("step", "actor", "subject", "place", "time", "unit", "reason") if k in a.row}
         out.append(kept | {"kind": "build", "quantity": built[a.case.actor, a.case.name]})
 

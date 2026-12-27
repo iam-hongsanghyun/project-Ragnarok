@@ -15,12 +15,11 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from backend.app.hook_registry import module_hooks
-from backend.app.session import model_store, session_store
 from backend.app.main import app
-from backend.run.engine.emission_charges import pollutants
+from backend.app.session import model_store, session_store
+from backend.market.structure.stages.chain import paths, plans
 from backend.results.results.analytics.assets.details import derive_asset_details
-from backend.market.structure.stages.chain import plans
-from backend.market.structure.stages.chain import paths
+from backend.run.engine.emission_charges import pollutants
 from backend.run.engine.results import run_pypsa
 from backend.run.engine.results.from_outputs import derive_imported_result
 from backend.run.engine.results.run_statistics import run_statistics

@@ -13,50 +13,58 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
-from ..rolling import WindowFailure
+
 from ..progress import Progress
-from .stat_metrics import generator_operating_cost
+from ..rolling import WindowFailure
+from .commitment import build_commitment, build_maintenance
+from .cost_breakdown import MIN_TERM, other_operating_costs
 from .dispatch import (
     build_curtailment_series,
-    curtailment_mw_by_generator,
-    metric_definitions,
-    system_average_price,
     build_dispatch_series,
     build_price_emissions_series,
     build_storage_series,
     build_storage_soc_series,
-    electricity_bus_scope,
-    is_electricity,
     carrier_supply_mwh,
+    curtailment_mw_by_generator,
+    electricity_bus_scope,
     electricity_dispatch_by_carrier,
     electricity_dispatch_by_unit,
+    is_electricity,
+    metric_definitions,
+    system_average_price,
     system_price_series,
     unit_dispatch_energy,
     weighted_mean,
 )
-from .cost_breakdown import MIN_TERM, other_operating_costs
-from .pathway_periods import (
-    capacity_by_period,
-    is_pathway,
-    period_objective_weights,
-    periods as pathway_periods,
-    snapshot_active_mask,
-)
 from .energy_balance import build_energy_balance
-from .statistics import build_statistics
-from .mga import build_mga, check as check_mga
-from .commitment import build_commitment, build_maintenance
 from .expansion import expansion_results_and_cost
 from .full_outputs import build_full_outputs
 from .market import (
     build_applied_constraints,
     build_co2_shadow,
-    commitment_cost_by_component,
     build_generator_economics,
     build_merit_order,
+    commitment_cost_by_component,
     installed_capacity_series,
 )
-from .summaries import _month_window_summaries, _rolling_window_summaries, _pathway_period_summaries, emissions_text
+from .mga import build_mga
+from .mga import check as check_mga
+from .pathway_periods import (
+    capacity_by_period,
+    is_pathway,
+)
+from .pathway_periods import (
+    period_objective_weights as period_objective_weights,
+)
+from .pathway_periods import (
+    periods as pathway_periods,
+)
+from .pathway_periods import (
+    snapshot_active_mask as snapshot_active_mask,
+)
+from .stat_metrics import generator_operating_cost
+from .statistics import build_statistics
+from .summaries import _month_window_summaries, _pathway_period_summaries, _rolling_window_summaries, emissions_text
 
 run_currency = use("utils.currency")
 carrier_color = use("engine.carrier_color")
@@ -212,7 +220,7 @@ def _supply_gap(network: Any) -> tuple[int, int, Any, Any, float] | None:
         return None
     idx = load.index[suspect]
     served = float((supply[suspect] / load[suspect]).min())
-    return count, int(len(load)), idx[0], idx[-1], served
+    return count, len(load), idx[0], idx[-1], served
 
 
 def _rolling_unsupported(network: Any) -> str | None:
@@ -579,18 +587,36 @@ def run_pypsa(
             # adding N-1 line-loading constraints for each branch in
             # `branch_outages` (default: all passive branches in the
             # network).
+            # PyPSA's optimize_security_constrained splits create_model kwargs
+            # (passed via `model_kwargs`) from solve_model kwargs (**kwargs);
+            # putting `include_objective_constant` at top level leaks it into
+            # HiGHS solver options and emits a FutureWarning.
+            _sclopf_opt = oo.optimize_kwargs()
+            _sclopf_model_kwargs: dict[str, Any] = dict(_sclopf_opt.pop("model_kwargs", None) or {})
+            for _mk in (
+                "transmission_losses",
+                "linearized_unit_commitment",
+                "committable_big_m",
+                "cycle_basis_method",
+                "meshed_thresholds",
+                "piecewise_options",
+                "reformulate_sos",
+            ):
+                if _mk in _sclopf_opt:
+                    _sclopf_model_kwargs[_mk] = _sclopf_opt.pop(_mk)
+            # Explicit like every other solve: PyPSA 1.4 warns when unset and
+            # flips the default to False in v2.0.
+            _sclopf_model_kwargs["include_objective_constant"] = False
             result = network.optimize.optimize_security_constrained(
                 branch_outages=build_branch_outages(network, oo),  # P23: None = every passive branch
                 multi_investment_periods=pathway.enabled,
+                model_kwargs=_sclopf_model_kwargs,
                 solver_name=oo.solver_name,
                 solver_options=solve_options if solve_options else {},
                 extra_functionality=ctx.last_step(extra_functionality),
                 io_api=oo.io_api(_SOLVER_IO_API),
                 assign_all_duals=True,
-                **oo.optimize_kwargs(),
-                # Explicit like every other solve: PyPSA 1.4 warns when unset and
-                # flips the default to False in v2.0.
-                include_objective_constant=False,
+                **_sclopf_opt,
             )
             solve_status, solve_condition = _coerce_solve_status(result)
         else:
@@ -1377,7 +1403,7 @@ def _build_solved_payload(
     # full-window scaling, so W (represented window rows) is recoverable.
     sampling_meta = None
     if sampling.enabled:
-        represented_rows = int(round(snapshot_count * snapshot_weight))
+        represented_rows = round(snapshot_count * snapshot_weight)
         store_w = float(store_weights.iloc[0]) if len(store_weights) else 1.0
         if sampling.mode == "average":
             # blockCount = periods folded into the average profile.
@@ -1540,7 +1566,11 @@ def _build_solved_payload(
             {
                 "enabled": True,
                 "branchCount": (
-                    len(network.lines)
+                    len(oo.branch_outages)
+                    if oo is not None and oo.branch_outages
+                    else len((options.get("securityConstrainedConfig") or {}).get("branchOutages"))
+                    if oo is None and (options.get("securityConstrainedConfig") or {}).get("branchOutages")
+                    else len(network.lines)
                     + (len(network.transformers) if "transformers" in network.components.keys() else 0)
                 ),
             }

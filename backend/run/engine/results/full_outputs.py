@@ -36,6 +36,7 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 is_module_series = use("engine.is_module_series")
 component_schema = use("engine.component_schema")
 load_pypsa_schema = use("engine.load_pypsa_schema")
@@ -196,7 +197,7 @@ def build_full_outputs(network: pypsa.Network, model: dict[str, list[dict[str, A
     series_out: dict[str, list[dict[str, Any]]] = {}
     added_out: dict[str, dict[str, dict[str, str]]] = {}
 
-    for list_name in schema.get("components", {}).keys():
+    for list_name in schema.get("components", {}):
         if list_name in skip:
             continue
         if list_name not in network.components.keys():

@@ -12,8 +12,9 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from .assets import opening
 from .costs import lines
 from .demand import hourly_decisions, monthly_decisions, yearly_decisions

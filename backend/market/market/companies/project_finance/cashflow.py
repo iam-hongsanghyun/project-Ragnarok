@@ -26,7 +26,6 @@ import numpy as np
 from scipy.optimize import brentq
 
 from backend.app.hook_registry.table import use
-
 from backend.market.policy.carbon.carbon import Terms as Carbon
 
 capital_recovery_factor = use("discounting.capital_recovery_factor")

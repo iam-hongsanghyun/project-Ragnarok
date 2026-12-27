@@ -10,8 +10,10 @@ A size is MW of electric output everywhere the user sees it. PyPSA counts a Link
 """
 from __future__ import annotations
 
+import functools
 import json
 import multiprocessing
+import operator
 import os
 import queue
 import threading
@@ -581,7 +583,7 @@ def test_plants_17(desk: Desk) -> None:
     assert run["cost"] == money(W * (390 * 10 + 80 * 17 + 30 * 20) + 60 + 40)
     assert desk.doors("ccgt", STOP, "links")[0]["shut_down_cost"] == 40
     for cost in (0, None):
-        free = STOP["transitions"][:1] + [STOP["transitions"][1] | {"cost": cost}]
+        free = [*STOP["transitions"][:1], STOP["transitions"][1] | {"cost": cost}]
         assert desk.look("ccgt", STOP, transitions=free)["links"][0].get("shut_down_cost", 0) == 0
 
 
@@ -1353,7 +1355,7 @@ def test_plants_95(desk: Desk) -> None:
     assert desk.part.client.get(run, params={"part": "storage"}).status_code == 400
     parts = {p: desk.plants(session, part=p) for p in ("generation", "storage", "demand")}
     assert parts == {"generation": ["cc"], "storage": ["bat"], "demand": []}
-    assert sorted(sum(parts.values(), [])) == sorted(desk.plants(session))
+    assert sorted(functools.reduce(operator.iadd, parts.values(), [])) == sorted(desk.plants(session))
     for each in (session, desk.opened(session)):
         assert [p["plantId"] for p in desk.part.api("GET", "/api/build/plants", params={"session_id": each, "part": "storage"})["plants"]] == ["bat"]
 

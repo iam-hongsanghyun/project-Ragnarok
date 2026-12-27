@@ -23,14 +23,23 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app.session import model_store
 from backend.app.main import app
-from backend.market.structure.stages.chain import inflow_scenarios, mt_update, plans, report
-from backend.results.results.history import run_store
+from backend.app.session import model_store
+from backend.market.structure.stages.chain import (
+    inflow_scenarios,
+    mt_update,
+    paths,
+    plans,
+    report,
+    sddp,
+    sddp_model,
+    settings,
+    water_cuts,
+)
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.structure import chain as chain_tools
-from backend.market.structure.stages.chain import paths, sddp, sddp_model, settings, water_cuts
+from backend.results.results.history import run_store
 from backend.run.engine.results import run_pypsa
 from backend.tests.market.structure.test_chain_cascade_values import RUN, _river
 from backend.tests.market.structure.test_chain_paths import SCENARIO, STAMPS, _energy, _model, _run

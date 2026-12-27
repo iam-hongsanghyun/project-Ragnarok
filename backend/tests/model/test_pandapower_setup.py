@@ -6,13 +6,13 @@ The real build code path (build_now, the lock file, the stamp, the log) still ru
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import shlex
 import subprocess
 import sys
 import threading
 import time
-import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -22,11 +22,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
+from backend.file.files.pypsa_io import pandapower_env, pypsa_io
 from backend.mcp import server  # noqa: F401  (registers the tools)
 from backend.mcp.client import Config, RagnarokClient, RagnarokSettingUp
 from backend.mcp.tools.model import pypsa_io as pypsa_io_tools
 from backend.paths import BACKEND_DIR, REPO_ROOT
-from backend.file.files.pypsa_io import pandapower_env, pypsa_io
 
 FIXTURE = BACKEND_DIR / "tests" / "fixtures" / "pandapower_example_simple.json"
 
@@ -195,7 +195,7 @@ def test_failed_build_reports_error_then_retries_after_window(env: Path, tools: 
 
 def test_wrong_pandas_major_fails_the_build(env: Path, tools: FakeTools) -> None:
     tools.probe_out = "3.5.6\n3.0.5\n"
-    with pytest.raises(RuntimeError, match="expected pandas 2.x"):
+    with pytest.raises(RuntimeError, match=r"expected pandas 2.x"):
         pandapower_env.build_now(_null_log())
 
 

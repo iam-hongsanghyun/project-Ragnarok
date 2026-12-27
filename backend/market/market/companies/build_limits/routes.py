@@ -7,8 +7,9 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Tables
+from backend.app.hook_registry.table import use
+
 from . import edit, view
 
 model_store = use("session.model_store")

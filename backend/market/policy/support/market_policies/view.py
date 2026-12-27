@@ -5,9 +5,11 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from backend.app.hook_registry.table import use as from_table
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.lookups import Cells
+from backend.app.hook_registry.table import use as from_table
+from backend.market.market.companies.project_finance.inputs import Case
+
 from .. import policy_instruments as listed
 from ..policy_reach import (
     Fit,
@@ -22,7 +24,6 @@ from ..policy_reach import (
     ties,
     year_for,
 )
-from backend.market.market.companies.project_finance.inputs import Case
 from .rules import rules
 
 OUTSIDE = from_table("exchange.OUTSIDE")

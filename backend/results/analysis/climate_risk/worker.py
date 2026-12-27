@@ -32,8 +32,9 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-from backend.app.hook_registry.table import use
 from typing import Any
+
+from backend.app.hook_registry.table import use
 
 from .entities import (
     AssetImpact,

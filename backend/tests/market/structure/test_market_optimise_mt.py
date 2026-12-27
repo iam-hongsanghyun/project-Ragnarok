@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from backend.market.structure.stages import market_dispatch
 from backend.app.exchange import ExchangeError, Tables
+from backend.market.structure.stages import market_dispatch
 from backend.market.structure.stages.market_optimise import mt, notes
 from backend.market.structure.stages.market_optimise.mt import _left_out
 from backend.tests._market_dispatch_case import by, case, labels, smp, step_of
@@ -146,7 +146,7 @@ def test_a_storage_keeps_for_later_what_the_plan_says():
 def test_a_plan_that_ends_too_early_names_what_is_missing():
     tables = case({"A": [50.0] * 96}, MODEL, {"price_rule": "zonal"}, **CAP)
     short = mt(tables, step_of(hours=48), 0, {"stepHours": 1})[PATHS]
-    with pytest.raises(ExchangeError, match="the plan of coal cap ends at 2030-01-03.*look as far ahead"):
+    with pytest.raises(ExchangeError, match=r"the plan of coal cap ends at 2030-01-03.*look as far ahead"):
         market_dispatch.run({**tables, PATHS: short}, step_of(2))
 
 

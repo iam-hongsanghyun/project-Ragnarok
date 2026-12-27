@@ -495,7 +495,7 @@ def test_day_with_a_reserve_rule(part: check.Part, need: float, providers: str, 
 
 def test_reserve_of_nothing_is_refused(part: check.Part) -> None:
     rules = {"price_rule": "zonal", "reserve.requirementType": "fixed", "reserve.requirementMw": 0}
-    with pytest.raises(RuntimeError, match="422.*needs requirementMw > 0"):
+    with pytest.raises(RuntimeError, match=r"422.*needs requirementMw > 0"):
         part.api("POST", "/api/market/dispatch", {"sessionId": "base", **day(rules)})
 
 

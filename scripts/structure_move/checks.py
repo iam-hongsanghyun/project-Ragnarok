@@ -160,7 +160,7 @@ def old() -> int:
                 if isinstance(node, ast.ImportFrom) and all(f"{name}.{a.name}" in modules for a in node.names):
                     continue  # the names are modules, and they are there
                 published = name.startswith("backend.pypsa") and "backend.run.engine" in modules and not path.startswith("backend/pypsa/")
-                if name not in modules or published and name in forwards:
+                if name not in modules or (published and name in forwards):
                     bad += 1
                     print("OLD", f"{path}:{node.lineno}", name)
     print(len(files), "files,", bad, "imports of an old address")

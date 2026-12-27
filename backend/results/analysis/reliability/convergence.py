@@ -449,7 +449,7 @@ def build_convergence(
             # margin impact of the schedule, evaluated at solved (no forced
             # outage) availability so it isolates the maintenance effect.
             planned_outage_mw = already_out_mw.copy()
-            for row, i in enumerate(eligible_idx):
+            for row, _i in enumerate(eligible_idx):
                 planned_outage_mw += eligible_caps[row] * (~eligible_mask[row, :])
             peak_net_load_before = float(net_load.max()) if T else 0.0
             peak_net_load_after = float((net_load + planned_outage_mw).max()) if T else 0.0

@@ -14,8 +14,10 @@ from typing import Any
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 from .components import _is_extra_port_attr
 from .piecewise import network_piecewise_rows
+
 component_schema = use("engine.component_schema")
 component_sheets = use("engine.component_sheets")
 input_static_attributes = use("engine.input_static_attributes")

@@ -18,7 +18,6 @@ from backend.app.composites import results as pr
 from backend.app.composites import technologies as tech
 from backend.component.generation.plants import cofiring as cf
 from backend.run.engine.results import run_pypsa
-
 from backend.tests._plants_fixtures import SCENARIO, add_plant, bundle, grid, series, with_h2_window
 
 RTOL = 1e-9
@@ -53,7 +52,7 @@ def test_constants_carry_a_source_and_a_verified_flag() -> None:
 
 
 def test_simple_mode_cost_and_emission_factors_against_a_hand_calculation() -> None:
-    model, built = add_plant(grid(), "cofiring_simple", {"turbine": "ccgt", "pNom": 150, "h2Share": 0.30, "h2ShareUnit": "vol",
+    model, _built = add_plant(grid(), "cofiring_simple", {"turbine": "ccgt", "pNom": 150, "h2Share": 0.30, "h2ShareUnit": "vol",
                                                            "gasPrice": 30.0, "h2Price": 100.0})
     P = tech.parameter_defaults()
     eta, vom, ef = P["ccgt"]["efficiency"], P["ccgt"]["vom"], P["fuels"]["gas_co2"]
@@ -115,7 +114,7 @@ def test_period_cap_is_looser_than_the_hourly_cap_and_binds_on_the_total() -> No
     h_model, h_built = _network_case({"blendMax": 0.30, "blendUnit": "vol", "blendScope": "hourly"})
     p_model, p_built = _network_case({"blendMax": 0.30, "blendUnit": "vol", "blendScope": "period"})
     h_res, p_res = run_pypsa(h_model, SCENARIO, {}), run_pypsa(p_model, SCENARIO, {})
-    hh, hg = _flows(h_res, h_built)
+    hh, _hg = _flows(h_res, h_built)
     ph, pg = _flows(p_res, p_built)
     assert ph.sum() > hh.sum() * 1.5                                # the same limit on a weighted total lets H2 pile into its 12 hours
     assert_allclose(ph.sum() / (ph + pg).sum(), S_MAX, rtol=1e-6)   # and the total share binds exactly
@@ -128,7 +127,7 @@ def test_period_cap_is_looser_than_the_hourly_cap_and_binds_on_the_total() -> No
 def test_explicit_run_option_overrides_and_min_share_is_enforced() -> None:
     model, built = _network_case({"blendMax": 0.30, "blendUnit": "vol"})
     off = run_pypsa(model, SCENARIO, {"cofiringConfig": {"enabled": False}})
-    h, g = _flows(off, built)
+    h, _g = _flows(off, built)
     assert_allclose(h[:12], 100.0 / 0.58, rtol=1e-6)                # explicit {enabled: false} beats the stored limit
     # a MINIMUM in the hours with no H2 available is infeasible; limit the min to the plant and the cheap-H2 hours: use energy basis 5 %
     base = grid()
@@ -172,7 +171,7 @@ def test_derate_is_off_by_default_and_flagged_as_an_assumption_when_on() -> None
     _, b0 = _network_case({"blendMax": 0.3, "blendUnit": "vol"})
     assert b0["registry"]["derate"]["applied"] is False
     assert not any("derate" in w.lower() for w in b0["warnings"])
-    model, on = _network_case({"blendMax": 0.3, "blendUnit": "vol", "params": {"fuels.h2_derate_efficiency_per_share": 0.1}})
+    _model, on = _network_case({"blendMax": 0.3, "blendUnit": "vol", "params": {"fuels.h2_derate_efficiency_per_share": 0.1}})
     d = on["registry"]["derate"]
     assert d["applied"] is True and "assumption" in d["basis"]
     eta = tech.parameter_defaults()["ccgt"]["efficiency"]
@@ -183,7 +182,7 @@ def test_derate_is_off_by_default_and_flagged_as_an_assumption_when_on() -> None
 def test_a_shared_gas_supplier_is_not_booked_on_the_plant_that_owns_the_row() -> None:
     """Plant `a` (idle CCGT) created the gas bus and supplier; plant `b` (co-firing) burns the gas. Fuel is valued at the bus price per plant."""
     base = with_h2_window(grid(), price=10.0)
-    model, a = add_plant(base, "ccgt", {"plantId": "a", "pNom": 20, "gasPrice": 30.0, "efficiency": 0.3})
+    model, _a = add_plant(base, "ccgt", {"plantId": "a", "pNom": 20, "gasPrice": 30.0, "efficiency": 0.3})
     model, b = add_plant(model, "cofiring_network", {"plantId": "b", "pNom": 150, "h2Bus": "h2", "blendMax": 0.3, "blendUnit": "vol"})
     assert b["registry"]["gasBus"] == "a_bus_gas"                                    # b reuses a's gas bus and supplier
     res = run_pypsa(model, SCENARIO, {})
@@ -200,7 +199,7 @@ def test_a_shared_gas_supplier_is_not_booked_on_the_plant_that_owns_the_row() ->
 def test_fuel_is_valued_at_the_supplier_cost_when_a_committable_unit_makes_the_run_a_milp() -> None:
     """A committable plant makes the solve a MILP: no duals, every nodal price reads 0. The fuel cost must not collapse to 0."""
     base = with_h2_window(grid(), price=10.0)
-    model, a = add_plant(base, "ccgt", {"plantId": "u", "pNom": 200, "committable": True, "gasPrice": 30.0, "efficiency": 0.3})
+    model, _a = add_plant(base, "ccgt", {"plantId": "u", "pNom": 200, "committable": True, "gasPrice": 30.0, "efficiency": 0.3})
     model, b = add_plant(model, "cofiring_network", {"plantId": "b", "pNom": 150, "h2Bus": "h2", "blendMax": 0.3, "blendUnit": "vol"})
     res = run_pypsa(model, SCENARIO, {})
     prices = np.array([[v for k, v in r.items() if k != "snapshot"] for r in res["outputs"]["series"]["buses-marginal_price"]])

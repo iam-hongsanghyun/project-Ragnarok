@@ -61,7 +61,7 @@ def test_inflow_scaled_to_target_cf_and_daily_expansion() -> None:
     })
     key = "37.5,127.5"
     discharge = {key: {"time": ["2019-01-01", "2019-01-02"], "discharge": [10.0, 30.0]}}
-    rows, snapshots, attached, notes = build_inflow_rows(targets, discharge, target_cf=0.4)
+    rows, _snapshots, attached, notes = build_inflow_rows(targets, discharge, target_cf=0.4)
     assert attached == ["dam"] and notes == []
     assert len(rows) == 48                      # 2 days × 24 h
     # Window mean == cf × p_nom = 40 MW; day-2 (3× day-1 discharge) = 60 MW.

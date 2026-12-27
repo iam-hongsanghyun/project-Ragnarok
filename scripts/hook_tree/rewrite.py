@@ -74,7 +74,7 @@ def kind_of(place: str, depth: int = 0) -> str:
     if isinstance(found, ast.ClassDef):
         bases = [b.id for b in found.bases if isinstance(b, ast.Name)]
         known = [b for b in bases if b in _defined(tuple(module.split('.')))]
-        model = 'BaseModel' in bases or depth < 20 and any(kind_of(f'{module}:{b}', depth + 1) == 'pydantic model' for b in known)
+        model = 'BaseModel' in bases or (depth < 20 and any(kind_of(f'{module}:{b}', depth + 1) == 'pydantic model' for b in known))
         return 'pydantic model' if model else 'class'
     if isinstance(found, ast.Call):
         return {'getLogger': 'logger', 'APIRouter': 'router'}.get(getattr(found.func, 'attr', getattr(found.func, 'id', '')), 'constant')
@@ -101,7 +101,7 @@ def _names_in_type(node: ast.AST) -> set[str]:
             return _names_in_type(ast.parse(node.value, mode='eval').body)
         except SyntaxError:
             return set()
-    if isinstance(node, ast.Call) or isinstance(node, ast.Subscript) and ast.unparse(node.value).endswith('Literal'):
+    if isinstance(node, ast.Call) or (isinstance(node, ast.Subscript) and ast.unparse(node.value).endswith('Literal')):
         return set()
     return set().union(*map(_names_in_type, ast.iter_child_nodes(node)))
 
@@ -199,7 +199,7 @@ def new_text(path: str, text: str, wanted: list[tree.Use], counts: Counts) -> st
         own = {line: c for line, c in comments.items() if first <= line <= last}
         before, after = rows[first - 1][:node.col_offset], rows[last - 1].encode()[node.end_col_offset:].decode().strip()
         why = ''
-        if before.strip() or after and not after.startswith('#'):
+        if before.strip() or (after and not after.startswith('#')):
             why = 'shares its line with another statement'
         elif isinstance(node, ast.Import) and (rest or any(not a.asname for a, _ in fits)):
             why = 'import a.b without a name of its own'
@@ -268,7 +268,7 @@ def gather(text: str) -> str:
         chunks += [rows[n - 1] for n in lines]
         gone |= set(lines)
     kept = [rows[n - 1] for n in range(start, end + 1) if n not in gone]
-    kept = [row for n, row in enumerate(kept) if row.strip() or n and kept[n - 1].strip()]
+    kept = [row for n, row in enumerate(kept) if row.strip() or (n and kept[n - 1].strip())]
     after = rows[end:]
     if any(by_name(n) for n in top[len(run):len(run) + 1]):  # one block with the lines that stand there already
         after = after[next(i for i, row in enumerate(after) if row.strip()):]

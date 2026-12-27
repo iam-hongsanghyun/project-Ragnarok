@@ -20,6 +20,7 @@ from pypsa.clustering.spatial import DEFAULT_BUS_STRATEGIES as _DEFAULT_BUS_STRA
 from pypsa.clustering.spatial import DEFAULT_LINE_STRATEGIES as _DEFAULT_LINE_STRATEGIES
 
 from backend.app.hook_registry.table import use
+
 from .extras import (
     _NUMERIC_STRATEGIES,
     _ONEPORT_ATTRS,
@@ -91,7 +92,7 @@ def _snapshot_label_set(rows: list[dict[str, Any]]) -> set[str]:
 def _restore_shapes(
     reduced: dict[str, list[dict[str, Any]]],
     source: dict[str, list[dict[str, Any]]],
-    busmap: "pd.Series",
+    busmap: pd.Series,
 ) -> None:
     """Put the workbook's ``shapes`` sheet back after clustering, in place.
 
@@ -123,7 +124,7 @@ def _restore_shapes(
         reduced["shapes"] = restored
 
 
-def _require_cluster_count(busmap: "pd.Series", n_clusters: int) -> None:
+def _require_cluster_count(busmap: pd.Series, n_clusters: int) -> None:
     """Fail loudly when clustering could not reach the requested cluster count.
 
     Greedy modularity communities cannot always merge down to ``n_clusters``

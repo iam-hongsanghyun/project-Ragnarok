@@ -11,11 +11,11 @@ from typing import Any
 
 import pytest
 
-from backend.market.structure.stages import market_dispatch
 from backend.app.exchange import Row, Tables
-from backend.market.structure.stages.market_clock.runner import Done, Simulation
 from backend.market.market.companies.market_ledger.allowances import REASONS
 from backend.market.market.companies.market_ledger.book import net_payments
+from backend.market.structure.stages import market_dispatch
+from backend.market.structure.stages.market_clock.runner import Done, Simulation
 from backend.tests._market_example import sheets
 from backend.tests.market.structure.test_market_stages import _run
 from backend.tests.market.structure.test_market_timing import NOBODY, _with_days

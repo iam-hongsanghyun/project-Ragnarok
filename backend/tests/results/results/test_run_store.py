@@ -187,8 +187,8 @@ def test_solve_worker_always_stores(_runs_dir: Path, monkeypatch: pytest.MonkeyP
     """The worker persists every successful solve (no opt-in gate)."""
     import queue as _queue
 
-    from backend.run.queue import worker
     from backend.app.session.payloads import RunPayload
+    from backend.run.queue import worker
 
     result = _sample_result()
 
@@ -203,7 +203,7 @@ def test_solve_worker_always_stores(_runs_dir: Path, monkeypatch: pytest.MonkeyP
         scenario={"label": "Worker scenario"},
         options={},  # note: no storeInBackend flag — auto-store now
     )
-    q: "_queue.Queue" = _queue.Queue()
+    q: _queue.Queue = _queue.Queue()
     worker._solve_worker(payload, q)
 
     status, data = q.get_nowait()

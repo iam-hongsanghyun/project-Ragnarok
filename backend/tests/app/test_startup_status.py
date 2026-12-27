@@ -9,9 +9,9 @@ import time
 
 from fastapi.testclient import TestClient
 
-from backend.app.server import startup_status
-from backend.app.project_settings.config_provider import BUILD_STEPS
 from backend.app.main import app
+from backend.app.project_settings.config_provider import BUILD_STEPS
+from backend.app.server import startup_status
 
 
 def test_status_reaches_ready_under_lifespan():

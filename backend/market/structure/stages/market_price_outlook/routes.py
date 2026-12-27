@@ -8,8 +8,9 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from ..market_clock.calendar import year_sheets
 from ..market_clock.settings import stored
 from ..market_clock.state import opening

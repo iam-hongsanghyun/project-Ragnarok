@@ -9,6 +9,8 @@ from typing import Any
 import pytest
 
 from backend.app.exchange import ExchangeError, Row, Tables, run_part
+from backend.market.market.companies.project_finance import describe, run
+from backend.market.market.companies.project_finance import outlook as reading
 from backend.market.structure.stages.market_clock.parts import resolve
 from backend.market.structure.stages.market_clock.runner import Simulation
 from backend.market.structure.stages.market_clock.store import RunStore
@@ -22,8 +24,6 @@ from backend.market.structure.stages.market_price_outlook import (
 )
 from backend.market.structure.stages.market_price_outlook.ahead import fleets
 from backend.market.structure.stages.market_price_outlook.figures import figures
-from backend.market.market.companies.project_finance import describe, run
-from backend.market.market.companies.project_finance import outlook as reading
 
 DAYS = "RAGNAROK_SimOutlookDays"
 TIMES = ("2031-01-01 00:00", "2031-01-01 12:00", "2031-01-02 00:00", "2031-01-02 12:00")
@@ -244,7 +244,7 @@ def test_a_plant_in_the_outlook_is_not_counted_again() -> None:
 def test_offers_at_cost_keep_to_the_cap() -> None:
     tables = small()
     tables["RAGNAROK_SimMarket"] += [{"name": "offer_rule", "value": "offer"}, {"name": "price_cap", "value": 50}]
-    with pytest.raises(ExchangeError, match="price outlook of 2032 for decisions in 2031: gas offers its cost.*State offer_above_cap"):
+    with pytest.raises(ExchangeError, match=r"price outlook of 2032 for decisions in 2031: gas offers its cost.*State offer_above_cap"):
         outlook(tables, step(2031))
     tables["RAGNAROK_SimMarket"].append({"name": "offer_above_cap", "value": "at_cost"})
     assert prices(outlook(tables, step(2031))) == pytest.approx([30, 70, 30, 30])
@@ -262,7 +262,7 @@ def test_pay_as_offered_is_said_in_a_note() -> None:
 
 def test_a_shortage_needs_a_stated_price() -> None:
     tables = small((80, 250, 80, 80))
-    with pytest.raises(ExchangeError, match="price outlook of 2032 for decisions in 2031.*shortage_value"):
+    with pytest.raises(ExchangeError, match=r"price outlook of 2032 for decisions in 2031.*shortage_value"):
         outlook(tables, step(2031))
     tables["RAGNAROK_SimMarket"].append({"name": "shortage_value", "value": 3000})
     found = look_ahead(tables, step(2031))
@@ -345,8 +345,8 @@ def test_the_yearly_finance_step_reads_it_before_and_after_the_decisions() -> No
 def test_the_api_shows_prices_and_names_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi.testclient import TestClient
 
-    from backend.app.session import model_store
     from backend.app.main import app
+    from backend.app.session import model_store
 
     sheets = {k: v for k, v in small().items() if k != "state_assets"}
     monkeypatch.setattr(model_store, "load_full_model", lambda session: sheets)

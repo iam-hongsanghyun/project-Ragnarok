@@ -11,20 +11,21 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app.session import model_store, session_store
 from backend.app.main import app
-from backend.component.demand import flexible as demand_response, ev as ev_fleet
+from backend.app.session import model_store, session_store
+from backend.component.demand import ev as ev_fleet
+from backend.component.demand import flexible as demand_response
 from backend.market.market.reserves import products, reserves
 from backend.market.market.rules.auction import run_auction
 from backend.market.market.rules.auction_inputs import RESERVES
 from backend.run.engine.results import run_pypsa
 from backend.tests.component.demand import test_ev_fleet
-from backend.tests.market.market import test_fuel_contracts
-from backend.tests.market.policy import test_pollutants
-from backend.tests.market.market.test_auction import DAY, at, by_name, cfg, model, network, prices
 from backend.tests.component.demand.test_demand_response_rows import ELASTIC, SHIFT
 from backend.tests.component.demand.test_demand_response_rows import _model as dr_model
 from backend.tests.component.demand.test_flex_demand import _model as flex_model
+from backend.tests.market.market import test_fuel_contracts
+from backend.tests.market.market.test_auction import DAY, at, by_name, cfg, model, network, prices
+from backend.tests.market.policy import test_pollutants
 
 ONLY_A = {"enabled": True, "requirementType": "fixed", "requirementMw": 20, "providerSelector": "carrier=a"}
 

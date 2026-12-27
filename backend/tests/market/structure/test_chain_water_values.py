@@ -24,12 +24,11 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app.session import model_store
 from backend.app.main import app
-from backend.market.structure.stages.chain import inflow_scenarios, mt_update, report
-from backend.results.results.history import run_store
-from backend.market.structure.stages.chain import paths, settings
+from backend.app.session import model_store
+from backend.market.structure.stages.chain import inflow_scenarios, mt_update, paths, report, settings
 from backend.market.structure.stages.chain.water_values import Solved, expected, over_time, table
+from backend.results.results.history import run_store
 from backend.run.engine.results import run_pypsa
 from backend.tests.market.structure.test_chain_paths import END, SCENARIO, STAMPS, _energy, _model, _run
 from backend.tests.market.structure.test_chain_run import _chain, _work, store  # noqa: F401 - fixture

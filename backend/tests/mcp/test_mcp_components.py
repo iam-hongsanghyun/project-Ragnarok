@@ -8,13 +8,14 @@ from pathlib import Path
 import httpx
 import pytest
 
-from backend.app.session import session_store
 from backend.app.main import app
+from backend.app.session import session_store
 from backend.mcp import server  # noqa: F401  (registers the tools)
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.generation import maintenance as maintenance_tools
+from backend.mcp.tools.model import pypsa_io as pypsa_io_tools
+from backend.mcp.tools.model import workbook as workbook_tools
 from backend.mcp.tools.network import line_rating as line_rating_tools
-from backend.mcp.tools.model import pypsa_io as pypsa_io_tools, workbook as workbook_tools
 from backend.tests.model.test_pypsa_io import CASE_M
 
 

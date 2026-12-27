@@ -37,13 +37,22 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 from backend.market.structure.stages.chain import periods, water_cuts
+from backend.market.structure.stages.chain import settings as chain_settings
 from backend.market.structure.stages.chain.paths import SHEET, STORAGE, Settings
 
-from . import adequacy_loop, capacities, figures, inflow_scenarios
-from . import mt_update
-from . import pasa_network, pathway, plans, ranking, stages
+from . import (
+    adequacy_loop,
+    capacities,
+    figures,
+    inflow_scenarios,
+    mt_update,
+    pasa_network,
+    pathway,
+    plans,
+    ranking,
+    stages,
+)
 from . import definition as chain_definition
-from backend.market.structure.stages.chain import settings as chain_settings
 
 app_state = use("project_settings.app_state")
 capacity_market = use("capacity.config")

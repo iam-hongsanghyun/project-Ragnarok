@@ -7,7 +7,9 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
-from .pathway_periods import is_pathway, periods as pathway_periods, snapshot_active_mask
+
+from .pathway_periods import is_pathway, snapshot_active_mask
+from .pathway_periods import periods as pathway_periods
 
 primary_energy_emissions = use("emission_charges.accounting_primary_energy_emissions")
 carrier_color = use("engine.carrier_color")
@@ -401,10 +403,7 @@ def _add_conversion_link_injections(
         p0 = dyn["p0"]
         # Output ports: bus1 plus any multi-port columns (bus2, bus3, … — a blank
         # port cell = port unused). Mirrors energy_balance.py's discovery.
-        ports = ["1"] + sorted(
-            c[3:] for c in links.columns
-            if c.startswith("bus") and c[3:].isdigit() and c not in ("bus0", "bus1")
-        )
+        ports = ["1", *sorted(c[3:] for c in links.columns if c.startswith("bus") and c[3:].isdigit() and c not in ("bus0", "bus1"))]
         for link in links.index:
             if link not in p0.columns:
                 continue
@@ -424,7 +423,7 @@ def _add_conversion_link_injections(
                 out_bus = links.at[link, bus_col]
                 if not isinstance(out_bus, str) or out_bus not in elec_buses:
                     continue
-                pn = dyn[f"p{port}"] if f"p{port}" in dyn else None
+                pn = dyn.get(f"p{port}", None)
                 if pn is not None and link in pn.columns:
                     # Solved flow: -p{N} is the injection into bus{N}.
                     inj = (-pn[link].reindex(snapshots).fillna(0.0)).clip(lower=0.0)

@@ -20,10 +20,11 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from backend.app.hook_registry.table import use as from_table
 from backend.app.exchange import Row, Tables
-from backend.market.market.contracts.contract_terms import Due, Sums, Terms
 from backend.app.exchange.lookups import Cells
+from backend.app.hook_registry.table import use as from_table
+from backend.market.market.contracts.contract_terms import Due, Sums, Terms
+
 from .inputs import CONTRACTS, HOURS, MARKET, PROJECTS, Case, find
 from .inputs import unit_of as money_unit
 from .outlook import History

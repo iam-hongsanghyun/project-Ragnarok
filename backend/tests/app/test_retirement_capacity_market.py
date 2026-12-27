@@ -12,10 +12,10 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.run.queue import submit
 from backend.app.session.payloads import RunPayload
 from backend.run.engine.results import run_pypsa
 from backend.run.engine.results.derive_outputs import derive_results_from_outputs
+from backend.run.queue import submit
 
 Y = 100 / 8760
 RETIRE = {"enabled": True, "units": "selected"}

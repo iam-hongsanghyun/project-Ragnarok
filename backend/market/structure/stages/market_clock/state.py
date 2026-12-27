@@ -10,9 +10,9 @@ import copy
 import math
 from typing import Any
 
+from backend.app.exchange import Row, Tables
 from backend.app.hook_registry.table import use
 
-from backend.app.exchange import Row, Tables
 from .seen import empty_past
 
 electric_names = use("utils.electric_names")

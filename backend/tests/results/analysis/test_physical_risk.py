@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.session import session_store
 from backend.app.main import app
+from backend.app.session import session_store
 from backend.results.analysis.climate_risk import store as physical_risk_store
 from backend.tests import _fake_climada
 

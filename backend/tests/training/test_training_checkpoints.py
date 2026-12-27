@@ -1556,8 +1556,9 @@ def test_module_16_period_views_mask_inactive_assets_and_weight_money(tmp_path: 
 
 def test_module_16_capital_is_an_annuity_charged_in_every_active_period(tmp_path: Path) -> None:
     """Step 7: overnight 1.3M -> 92,238/yr; wind_2040 is active 2040 AND 2050, so it is paid twice."""
-    from backend.run.engine.results import run_pypsa
     from pypsa.costs import annuity
+
+    from backend.run.engine.results import run_pypsa
 
     af25, af15 = annuity(0.05, 25.0), annuity(0.05, 15.0)
     assert af25 == pytest.approx(0.0709525, abs=1e-7)
@@ -1848,7 +1849,7 @@ def test_module_17_efficiency_applies_to_each_leg_and_splitting_wrongly_double_c
     discharged, drawn = _m17_flows(n)
     assert discharged / drawn == pytest.approx(0.9025 ** 2, rel=1e-9)       # 0.8145
     # What the learner meant by "90% round trip": sqrt(0.9) = 0.9487 on each leg.
-    assert 0.9 ** 0.5 == pytest.approx(0.94868, abs=1e-5)
+    assert pytest.approx(0.94868, abs=1e-5) == 0.9 ** 0.5
 
 
 def test_module_17_standing_loss_is_a_fraction_of_the_stock_lost_every_hour(tmp_path: Path) -> None:
@@ -1858,7 +1859,7 @@ def test_module_17_standing_loss_is_a_fraction_of_the_stock_lost_every_hour(tmp_
     assert objective[0.002] == pytest.approx(873_718.0, rel=1e-6)
     assert objective[0.01] == pytest.approx(876_703.9, rel=1e-6)
     assert objective[0.02] == pytest.approx(879_928.8, rel=1e-6)
-    assert 1 - 0.99 ** 24 == pytest.approx(0.2143, abs=1e-4)
+    assert pytest.approx(0.2143, abs=1e-4) == 1 - 0.99 ** 24
     n = _m17_solve(_m17_model(tmp_path, standing_loss=0.01))
     soc, su = n.storage_units_t.state_of_charge["batt"], n.storage_units_t
     idle = [i for i in range(1, len(soc))
@@ -2110,7 +2111,7 @@ _M18_MATCHING = {
 }
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _m18_example(example_id: str) -> str:
     """A bundled example read once per session (the model as JSON so the cache hands out fresh copies)."""
     return json.dumps(_model_from_example(example_id, Path(tempfile.mkdtemp(prefix="m18_"))))
@@ -2122,14 +2123,13 @@ def _m18_model(example_id: str = "training_m18") -> dict:
 
 def _m18_product(product: str) -> dict:
     """The checkpoint with its P2X plant re-derived for ``product`` (Build -> Generators -> plant card -> Edit)."""
-    from backend.app.composites import catalog
-    from backend.app.composites import registry
+    from backend.app.composites import catalog, registry
 
     model = _m18_model()
     return registry.apply_change(model, catalog.edit_plant(model, "p2x", {"product": product}))
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _m18_run(matching: str = "none", product: str = "H2", example_id: str = "training_m18") -> tuple[str, str]:
     """(model, result) of one module-18 solve through ``run_pypsa``, cached: several tests read the same run."""
     from backend.run.engine.results import run_pypsa
@@ -2219,8 +2219,8 @@ def test_module_18_start_grid_prices_every_hour_at_gas() -> None:
 
 def test_module_18_the_plant_picker_builds_the_chain_the_checkpoint_holds() -> None:
     """Step 3: P2X chain, solver-sized, tank, 30 MW offtake, solar and wind designated: what Apply merges."""
-    from backend.app.session import fragment_merge
     from backend.app.composites import catalog
+    from backend.app.session import fragment_merge
 
     start = _m18_model("training_m18_start")
     built = catalog.build_plant("p2x", {"extendable": True, "offtakeMw": 30,
@@ -2244,7 +2244,7 @@ def test_module_18_the_plant_picker_builds_the_chain_the_checkpoint_holds() -> N
 
 def test_module_18_without_matching_the_electrolyser_runs_flat_on_gas_power() -> None:
     """Step 4: the cheapest hydrogen here runs the electrolyser at its availability every hour, no store."""
-    model, res, p2x = _m18("none")
+    _model, res, p2x = _m18("none")
     assert _total(res) == pytest.approx(1_819_359.0, abs=1.0)
     assert _total(res) - 1_163_072.0 == pytest.approx(656_287.0, abs=1.0)
     e = p2x["electrolyser"]
@@ -2253,8 +2253,8 @@ def test_module_18_without_matching_the_electrolyser_runs_flat_on_gas_power() ->
     assert e["fullLoadHoursPerYear"] == pytest.approx(8_233.2, abs=0.1)
     assert e["electricityMwh"] == pytest.approx(8_099.97, abs=0.01)
     assert e["h2Tonnes"] == pytest.approx(151.215, abs=0.001)                               # 30 MW x 168 h / 33.33
-    assert 30.0 * 168.0 / 33.33 == pytest.approx(e["h2Tonnes"], rel=1e-9)
-    assert 30.0 / 33.33 == pytest.approx(0.90, abs=0.001)                                    # t of hydrogen an hour
+    assert pytest.approx(e["h2Tonnes"], rel=1e-9) == 30.0 * 168.0 / 33.33
+    assert pytest.approx(0.90, abs=0.001) == 30.0 / 33.33                                    # t of hydrogen an hour
     assert e["electricityMwh"] / 168.0 == pytest.approx(48.2, abs=0.05)                      # MW drawn in every hour
     assert max(_series(res, "stores-e", "p2x_h2_store")) == pytest.approx(0.0, abs=1e-6)
     assert p2x["lcoh"]["perKg"] == pytest.approx(4.340, abs=0.0005)
@@ -2299,8 +2299,8 @@ def test_module_18_hourly_matching_buys_electrolyser_and_storage() -> None:
     assert e["fullLoadHoursPerYear"] == pytest.approx(6_357.6, abs=0.1)
     assert e["electricityMwh"] == pytest.approx(8_099.97, abs=0.01)                         # same energy, more MW
     assert max(_series(res, "stores-e", "p2x_h2_store")) == pytest.approx(651.5, abs=0.05)
-    assert 651.49 / 30.0 == pytest.approx(21.7, abs=0.05)                                   # hours of offtake held
-    assert 651.49 / 33.33 == pytest.approx(19.5, abs=0.05)                                  # tonnes of hydrogen held
+    assert pytest.approx(21.7, abs=0.05) == 651.49 / 30.0                                   # hours of offtake held
+    assert pytest.approx(19.5, abs=0.05) == 651.49 / 33.33                                  # tonnes of hydrogen held
     soc = _series(res, "stores-e", "p2x_h2_store")
     assert soc.index(max(soc)) // 24 == 1                                                   # peaks on day 2
     assert min(soc[72:96]) == pytest.approx(0.0, abs=1e-6)                                  # empty on day 4
@@ -2368,8 +2368,7 @@ def test_module_18_ammonia_is_two_processes_and_moves_the_storage_to_the_product
     assert (nh3_tank, h2_tank) == pytest.approx((211.8256, 60_046.9), abs=1e-6)                # per MWh stored
     assert h2_tank / nh3_tank == pytest.approx(283.5, abs=0.05)
     # Switching the product back re-derives exactly the checkpoint's H2 chain.
-    from backend.app.composites import catalog
-    from backend.app.composites import registry
+    from backend.app.composites import catalog, registry
 
     back = registry.apply_change(model, catalog.edit_plant(model, "p2x", {"product": "H2"}))
     checkpoint = _m18_model()
@@ -2416,11 +2415,10 @@ def _m19_start() -> dict:
     return json.loads(_m18_example("training_m19_start"))
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _m19_model_json(step: str, pipeline_mw: float = 50.0, min_down_h: float | None = None) -> str:
+    from backend.app.composites import catalog, registry
     from backend.app.session import fragment_merge
-    from backend.app.composites import catalog
-    from backend.app.composites import registry
 
     if step == "ccgt":
         start = _m19_start()
@@ -2444,7 +2442,7 @@ def _m19_model_json(step: str, pipeline_mw: float = 50.0, min_down_h: float | No
     return json.dumps(model)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _m19_run(step: str, pipeline_mw: float = 50.0, min_down_h: float | None = None) -> str:
     from backend.run.engine.results import run_pypsa
 
@@ -2471,8 +2469,8 @@ def _m19_off_hours_by_day(res: dict) -> list[int]:
 
 def test_module_19_vol_to_energy_share_comes_from_the_lhvs_in_the_data_file() -> None:
     """Steps 2 and 5: 30 vol% H2 is 11.43% of the energy; 30% of the energy is 58.7 vol%."""
-    from backend.component.generation.plants import cofiring as cf
     from backend.app.composites import technologies as tech
+    from backend.component.generation.plants import cofiring as cf
 
     cat = tech.catalogue()["constants"]
     lh, lg = cat["h2_lhv_mj_per_nm3"]["value"], cat["ch4_lhv_mj_per_nm3"]["value"]
@@ -2544,12 +2542,12 @@ def test_module_19_a_blend_cap_alone_burns_no_hydrogen() -> None:
     assert _total(res) == pytest.approx(720_242.0, abs=1.0)                                  # the gas-only CCGT's answer
     assert plant["fuel"]["h2MwhTh"] == pytest.approx(0.0, abs=1e-6)
     assert float(res["emissionsBreakdown"]["totalTco2"]) == pytest.approx(4_234.15, abs=0.01)
-    assert (100.0 - 28.4158) / 0.198 == pytest.approx(361.5, abs=0.05)                         # the CO2 price that would close the gap
+    assert pytest.approx(361.5, abs=0.05) == (100.0 - 28.4158) / 0.198                         # the CO2 price that would close the gap
 
 
 def test_module_19_a_30_vol_mandate_is_11_4_percent_of_the_energy_every_hour() -> None:
     """Step 4: minimum = maximum = 30 vol%, hourly. CO2 avoided = 0.198 x the hydrogen burned; 361.5 per tonne."""
-    model, res, plant = _m19("mandate")
+    _model, res, plant = _m19("mandate")
     assert _total(res) == pytest.approx(857_775.0, abs=1.0)
     fuel = plant["fuel"]
     assert fuel["h2EnergyShare"] == pytest.approx(0.1143, abs=0.00005) and fuel["h2VolShare"] == pytest.approx(0.30, abs=1e-9)
@@ -2584,7 +2582,7 @@ def test_module_19_the_same_number_on_the_energy_basis_is_twice_the_hydrogen() -
     assert max(_series(res, "generators-p", "h2_pipeline")) == pytest.approx(50.0, abs=1e-6)
     assert plant["generationMwh"] == pytest.approx(5_559.6, abs=0.05)
     assert plant["capacityFactor"] == pytest.approx(0.386, abs=0.0005)
-    assert 50.0 / 0.3 * 0.58 == pytest.approx(96.7, abs=0.05)                                 # MW_el the pipeline allows
+    assert pytest.approx(96.7, abs=0.05) == 50.0 / 0.3 * 0.58                                 # MW_el the pipeline allows
 
 
 def test_module_19_hourly_or_period_with_a_short_pipeline() -> None:
@@ -2592,8 +2590,8 @@ def test_module_19_hourly_or_period_with_a_short_pipeline() -> None:
     _, res_h, plant_h = _m19("mandate", pipeline_mw=25.0)
     assert _total(res_h) == pytest.approx(1_108_100.0, abs=1.0)
     assert max(-p for p in _series(res_h, "links-p1", "cofire")) == pytest.approx(126.86, abs=0.005)
-    assert 25.0 / 0.11429985 * 0.58 == pytest.approx(126.86, abs=0.005)
-    assert 200 / 0.58 * 0.11429985 == pytest.approx(39.4, abs=0.05)                            # H2 needed at full load
+    assert pytest.approx(126.86, abs=0.005) == 25.0 / 0.11429985 * 0.58
+    assert pytest.approx(39.4, abs=0.05) == 200 / 0.58 * 0.11429985                            # H2 needed at full load
     assert plant_h["generationMwh"] == pytest.approx(7_007.2, abs=0.05)
     assert plant_h["emissions"]["avoidedT"] == pytest.approx(273.42, abs=0.005)
     system_h = float(res_h["emissionsBreakdown"]["totalTco2"])
@@ -2707,8 +2705,7 @@ def test_module_19_a_paid_warm_start_is_in_the_reported_total() -> None:
 
     Before the fix the breakdown summed to 921,415 against an objective of 925,415.7 (the module's tier term was missing).
     """
-    from backend.app.composites import catalog
-    from backend.app.composites import registry
+    from backend.app.composites import catalog, registry
     from backend.app.composites import results as plant_results
     from backend.run.engine.results import run_pypsa
 

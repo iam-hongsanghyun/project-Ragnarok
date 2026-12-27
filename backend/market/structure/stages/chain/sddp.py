@@ -606,7 +606,7 @@ def tree(problem: Sddp, *, border: int | None = None, outcome: int = 0, state: n
     parts: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
     row_low, row_high = [], []
     count = 0
-    for v, (k, j, chance, parent) in enumerate(nodes):
+    for v, (k, j, chance, _parent) in enumerate(nodes):
         here = slice(offsets[v], offsets[v] + len(problem.columns[k]))
         cost[here], low[here], high[here] = chance * problem.lps[0].c[problem.columns[k]], problem.lower[j][problem.columns[k]], problem.upper[j][problem.columns[k]]
         rows = problem.rows[k]

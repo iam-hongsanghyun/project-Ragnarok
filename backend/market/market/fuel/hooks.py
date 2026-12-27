@@ -6,8 +6,8 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 
 from . import (
     SHEET_PRICE_SCENARIOS,
@@ -16,6 +16,9 @@ from . import (
     apply_stochastic_plans,
     build_plan,
     build_stochastic_plans,
+    contract_solve,
+    contracts,
+    inputs,
     is_enabled,
     raise_on_efficiency_problems,
     raise_on_marginal_cost_overrides,
@@ -25,7 +28,6 @@ from . import (
     stochastic_price_changes,
     stochastic_results,
 )
-from . import contract_solve, contracts, inputs
 from .plan import PLAN_ATTR
 
 limits = use("project_settings.limits")

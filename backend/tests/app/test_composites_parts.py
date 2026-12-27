@@ -137,7 +137,7 @@ def test_pumped_hydro_takes_every_number_from_the_user() -> None:
     for key in _PUMPED:
         with pytest.raises(types.PlantError):
             catalog.build_plant("pumped_hydro", {k: v for k, v in _PUMPED.items() if k != key}, model)
-    with pytest.raises(types.PlantError, match="overnight cost.*lifetime.*discount rate"):
+    with pytest.raises(types.PlantError, match=r"overnight cost.*lifetime.*discount rate"):
         catalog.build_plant("pumped_hydro", {**_PUMPED, "extendable": True}, model)
     row = catalog.build_plant("pumped_hydro", _PUMPED, model)["fragment"]["sheets"]["storage_units"][0]
     assert (row["p_nom"], row["p_min_pu"], row["max_hours"]) == (40, -0.8, 5.0)  # 4 h of output need 5 h x 40 MW in store

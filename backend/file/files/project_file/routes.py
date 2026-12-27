@@ -15,12 +15,13 @@ from __future__ import annotations
 import logging
 import tempfile
 from pathlib import Path
-from backend.app.hook_registry.table import use
 from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
+
+from backend.app.hook_registry.table import use
 
 REPO_ROOT = use("paths.REPO_ROOT")
 model_store = use("session.model_store")

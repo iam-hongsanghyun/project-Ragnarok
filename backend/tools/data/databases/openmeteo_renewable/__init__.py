@@ -17,7 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from shapely.geometry import Point
@@ -35,6 +35,7 @@ from backend.tools.data.protocol import (
     Region,
     WorkbookFragment,
 )
+
 mean_cf = use("upstream.mean_cf")
 solar_cf = use("upstream.solar_cf")
 wind_cf = use("upstream.wind_cf")
@@ -183,7 +184,7 @@ def _sample_points(polygon: Any, n: int) -> list[tuple[float, float]]:
         c = polygon.centroid
         return [(round(float(c.y), 4), round(float(c.x), 4))]
     minx, miny, maxx, maxy = polygon.bounds
-    side = int(math.ceil(math.sqrt(n)))
+    side = math.ceil(math.sqrt(n))
     pts: list[tuple[float, float]] = []
     for i in range(side):
         for j in range(side):
@@ -306,7 +307,7 @@ class OpenMeteoRenewable:
             self.meta.id, result.region.country_iso, result.region.country_name,
             json.dumps(result.filters, sort_keys=True, default=str),
             json.dumps(options.__dict__, sort_keys=True, default=str),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            datetime.now(UTC).isoformat(timespec="seconds"),
             json.dumps({s: len(r) for s, r in frag.sheets.items()}, sort_keys=True),
         )
         return frag

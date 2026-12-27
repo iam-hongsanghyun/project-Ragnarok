@@ -59,6 +59,7 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 from .accounting import column_names, first_scenario, fuel_rate_frame, static_efficiency
 
 shedding_names = use("utils.shedding_names")

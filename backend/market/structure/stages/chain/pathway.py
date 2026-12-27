@@ -13,9 +13,9 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use as from_table
 from backend.market.structure.stages.chain import paths, periods, water_cuts
+from backend.market.structure.stages.chain import settings as chain_settings
 
 from . import plans
-from backend.market.structure.stages.chain import settings as chain_settings
 
 annual_budgets = from_table("annual_budgets.package")
 emission_charges = from_table("emission_charges.package")

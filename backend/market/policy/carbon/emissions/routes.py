@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
+
 from . import limits, report
 
 project_currency = use("project_settings.currency")

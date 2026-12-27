@@ -8,8 +8,9 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
+
 refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
 day_ahead_config = use("engine.day_ahead_config")
 

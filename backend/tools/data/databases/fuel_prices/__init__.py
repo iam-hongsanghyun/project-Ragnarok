@@ -25,11 +25,10 @@ Conversions (thermal energy content, documented constants):
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from backend.app.hook_registry.table import use
-
 from backend.tools.data.context import ImportContext
 from backend.tools.data.protocol import (
     ConvertOptions,
@@ -150,7 +149,7 @@ class FuelPrices:
 
     def to_sheets(self, result: FetchResult, options: ConvertOptions) -> WorkbookFragment:
         frag = WorkbookFragment()
-        ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        ts = datetime.now(UTC).isoformat(timespec="seconds")
         carriers = result.payload["carriers"]
         if carriers:
             frag.sheets["carriers"] = carriers

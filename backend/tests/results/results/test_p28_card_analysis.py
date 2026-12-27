@@ -17,11 +17,11 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.results.results.analytics.analysis import analysis as card_analysis
-from backend.results.results.history import run_store
 from backend.app.main import app
 from backend.app.project_settings import limits
+from backend.results.results.analytics.analysis import analysis as card_analysis
 from backend.results.results.analytics.stored_run import stored_run
+from backend.results.results.history import run_store
 from backend.run.engine.results.statistics_query import network_from_outputs
 from backend.tests.results.results.test_p28_period_views import OPTIONS, SCENARIO, solved  # noqa: F401  (fixture)
 

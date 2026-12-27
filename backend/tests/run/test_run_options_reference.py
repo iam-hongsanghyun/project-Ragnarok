@@ -13,10 +13,10 @@ import re
 
 import pytest
 
-from backend.run.queue.options import reference as ref
 from backend.app import main as _app  # noqa: F401 - importing the app imports every router, which registers its options
-from backend.run.scenarios import presets as sp
 from backend.paths import REPO_ROOT
+from backend.run.queue.options import reference as ref
+from backend.run.scenarios import presets as sp
 
 SRC = REPO_ROOT / "frontend" / "Ragnarok_default" / "src"
 
@@ -219,7 +219,7 @@ def test_metric_table_equals_metric_defs() -> None:
     assert len(defs) == 12
     metrics = ref.build_reference()["metrics"]
     assert {m: v["needsCarrier"] for m, v in metrics.items()} == {m: d == "true" for m, d in defs.items()}
-    assert sp.CARRIER_METRICS == {m for m, d in defs.items() if d == "true"}
+    assert {m for m, d in defs.items() if d == "true"} == sp.CARRIER_METRICS
     by_path = {e.path: e for e in ref.all_entries()}
     assert by_path["scenario.constraints[].metric"].allowed == sorted(defs)
 

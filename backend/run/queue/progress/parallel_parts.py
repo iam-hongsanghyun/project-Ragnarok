@@ -22,8 +22,9 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
-from backend.app.hook_registry.table import use
 from typing import Any
+
+from backend.app.hook_registry.table import use
 
 from . import solve_progress
 

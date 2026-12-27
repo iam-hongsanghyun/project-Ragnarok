@@ -36,7 +36,6 @@ def compute_calibration(request: dict[str, Any]) -> dict[str, Any]:
         from climada.engine.impact_data import emdat_to_impact
         from climada.entity import ImpactFuncSet
         from climada.entity.impact_funcs.trop_cyclone import ImpfTropCyclone
-
         from physical_risk_worker.cost_benefit import _tc_hazard
         from physical_risk_worker.physical import (
             _build_exposures,

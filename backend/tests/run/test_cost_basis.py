@@ -156,8 +156,8 @@ def test_d20_build_components_snaps_no_placeholder_and_keeps_v_ang_min() -> None
 
 def test_d20_netcdf_export_is_one_to_one() -> None:
     """The export builds with build_components: the costs and the e_sum caps are the workbook's own."""
-    from backend.file.files.pypsa_io.network_files import _model_payload_to_network
     from backend.app.session.payloads import RunPayload
+    from backend.file.files.pypsa_io.network_files import _model_payload_to_network
 
     model = _gen_model(capital_cost=1000.0)
     model["generators"][1]["e_sum_max"] = 1000.0
@@ -170,8 +170,8 @@ def test_d20_netcdf_export_is_one_to_one() -> None:
 
 def test_d17_an_imported_extendable_pypsa_network_resolves_to_the_same_objective(tmp_path: Path) -> None:
     """A PyPSA file's capital_cost is already per horizon; the session must not annuitise it a second time."""
-    from backend.file.files.pypsa_io.network_files import _read_network_file
     from backend.app.main import _network_to_model_json
+    from backend.file.files.pypsa_io.network_files import _read_network_file
 
     n = pypsa.Network()
     n.set_snapshots(pd.date_range("2030-01-01", periods=48, freq="h"))
@@ -529,7 +529,7 @@ def test_a_stamped_run_is_not_migrated_and_a_new_run_is_stamped(tmp_path: Path, 
     assert current is model and report is None
     legacy, report = cb.model_for_stored_run(model, {"discountRate": 0.07}, {})
     assert legacy["generators"][0]["overnight_cost"] == 3000.0 and report.discount_rate == 0.07
-    n, notes = build_stored_network(model, SCENARIO, {"buildVersion": 2})
+    n, _notes = build_stored_network(model, SCENARIO, {"buildVersion": 2})
     assert float(n.generators.at["w", "capital_cost"]) == 3000.0
 
     from backend.results.results.history import run_store

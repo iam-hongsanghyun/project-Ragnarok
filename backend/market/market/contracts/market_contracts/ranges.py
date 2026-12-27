@@ -29,19 +29,19 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.hook_registry.table import use as from_table
-
 from backend.app.exchange import Row, Tables
-from backend.market.policy.carbon.carbon import Carbon
-from ..contract_terms import COLUMNS
 from backend.app.exchange.lookups import Cells
-from backend.market.policy.support.policy_reach import Subject
-from ..refund_rules import Worth
-from ..tariff_rules import Found
-from ..tariffs import Tariffs
+from backend.app.hook_registry.table import use as from_table
 from backend.market.market.companies.project_finance.coverage import Kept, Year
 from backend.market.market.companies.project_finance.inputs import Case
 from backend.market.market.companies.project_finance.outlook import Expected, History
+from backend.market.policy.carbon.carbon import Carbon
+from backend.market.policy.support.policy_reach import Subject
+
+from ..contract_terms import COLUMNS
+from ..refund_rules import Worth
+from ..tariff_rules import Found
+from ..tariffs import Tariffs
 
 discount_factors = from_table("discounting.discount_factors")
 ExchangeError = from_table("exchange.ExchangeError")

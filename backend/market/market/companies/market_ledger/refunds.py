@@ -14,9 +14,10 @@ until the money is used up; what is not used stays with the payer. MWh under a p
 
 from __future__ import annotations
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
 from backend.market.market.contracts.tariff_rules import Users
+
 from .book import Book
 from .year_sums import USE, received
 

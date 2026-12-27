@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Tables
+from backend.app.hook_registry.table import use
 from backend.market.market.companies.project_finance.inputs import LIMITS
+
 from .total_limits import TOTAL, faults
 
 ExchangeError = use("exchange.ExchangeError")

@@ -10,8 +10,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.session import model_store, session_store
 from backend.app.main import app
+from backend.app.session import model_store, session_store
 from backend.market.market.companies import market_ledger
 from backend.market.structure.stages.market_clock import jobs, worker
 from backend.market.structure.stages.market_clock.inputs import check_inputs

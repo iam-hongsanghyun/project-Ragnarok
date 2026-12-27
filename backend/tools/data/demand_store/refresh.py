@@ -26,6 +26,7 @@ Not idempotent by design: ``retrieved_at`` / ``refresh_log.jsonl`` advance when 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import logging
@@ -33,9 +34,10 @@ import os
 import random
 import sys
 import time
-from datetime import date, datetime, timedelta, timezone
+from collections.abc import Callable, Iterable
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any
 
 import httpx
 import pandas as pd
@@ -160,10 +162,8 @@ class Downloader:
             digest = store.sha256_file(part)
             os.replace(part, dest)
         except BaseException:
-            try:
+            with contextlib.suppress(OSError):
                 part.unlink()
-            except OSError:
-                pass
             raise
         if self.pause_seconds:
             self._sleep(self.pause_seconds)
@@ -201,7 +201,7 @@ def fetch_raw(
             return side, True
         if max_age is not None:
             fetched = datetime.fromisoformat(side["fetched_at"])
-            if datetime.now(timezone.utc) - fetched < max_age:
+            if datetime.now(UTC) - fetched < max_age:
                 return side, True  # fetched recently: do not even HEAD
         head = dl.head(url)
         if head is None:
@@ -339,7 +339,7 @@ def refresh_eia930(
     dl: Downloader, base: Path, countries: list[str] | None, years: list[int], *,
     force: bool = False, dry_run: bool = False, today: date | None = None,
 ) -> list[dict[str, Any]]:
-    today = today or datetime.now(timezone.utc).date()
+    today = today or datetime.now(UTC).date()
     per_area: dict[str, list[pd.DataFrame]] = {}
     raws: list[dict[str, Any]] = []
     plan: list[dict[str, Any]] = []
@@ -382,7 +382,7 @@ def refresh_entsoe(
 ) -> list[dict[str, Any]]:
     from ..databases.entsoe_load import _EIC_BY_ISO
 
-    today = today or datetime.now(timezone.utc).date()
+    today = today or datetime.now(UTC).date()
     isos = match_areas("entsoe", _EIC_BY_ISO.keys(), countries)
     out: list[dict[str, Any]] = []
     for iso in isos:
@@ -423,7 +423,7 @@ def _fetch_entsoe_xml(
     side_path = _sidecar(dest)
     if dest.is_file() and side_path.is_file() and not force:
         side = json.loads(side_path.read_text(encoding="utf-8"))
-        age = datetime.now(timezone.utc) - datetime.fromisoformat(side["fetched_at"])
+        age = datetime.now(UTC) - datetime.fromisoformat(side["fetched_at"])
         if dest.stat().st_size == side.get("bytes") and (sealed or age < OPEN_FILE_MAX_AGE):
             return dest.read_text(encoding="utf-8")
     try:
@@ -449,7 +449,7 @@ ALL_SOURCES = ("opsd", "eia930", "entsoe")
 
 
 def default_years(today: date | None = None) -> list[int]:
-    y = (today or datetime.now(timezone.utc).date()).year
+    y = (today or datetime.now(UTC).date()).year
     return [y - 2, y - 1, y]
 
 

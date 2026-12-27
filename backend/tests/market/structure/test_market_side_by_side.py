@@ -9,9 +9,9 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.exchange import ExchangeError, Row, Tables
 from backend.app.session import model_store
 from backend.market.market.companies import market_ledger, project_finance
-from backend.app.exchange import ExchangeError, Row, Tables
 from backend.market.structure.stages.market_baseline.side_by_side import compare_runs
 from backend.market.structure.stages.market_clock import in_turn, jobs
 from backend.market.structure.stages.market_clock.parts import Parts

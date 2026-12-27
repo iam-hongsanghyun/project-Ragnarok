@@ -23,6 +23,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
+
 from .. import fuel as fuel_costs
 from . import contracts as fuel_contracts
 from . import edit as fuel_edit

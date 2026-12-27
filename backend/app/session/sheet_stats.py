@@ -165,4 +165,4 @@ def column_statistics(rows: list[dict[str, Any]], columns: list[str] | None = No
         s = df[col]
         stats = _numeric_stats(s) if _is_numeric_column(s) else _categorical_stats(s, top)
         out.append({"name": col, **stats})
-    return {"total": int(len(df)), "columns": out}
+    return {"total": len(df), "columns": out}

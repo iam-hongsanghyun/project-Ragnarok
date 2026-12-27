@@ -760,7 +760,6 @@ def _run_tc_surge(
     import numpy as np
     from climada.entity import ImpactFunc, ImpactFuncSet
     from climada_petals.hazard import TCSurgeBathtub
-
     from physical_risk_worker.cost_benefit import _tc_hazard  # TC wind resolver (catalog-first)
 
     ref_year = _nearest(_TC_REF_YEARS, max(anchor_years) if anchor_years else _TC_REF_YEARS[0])

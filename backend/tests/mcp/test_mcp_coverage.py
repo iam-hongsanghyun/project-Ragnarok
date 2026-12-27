@@ -25,14 +25,15 @@ import httpx
 import pytest
 
 from backend.app.hook_registry import module_hooks as mh
-from backend.run.queue.options import reference as ref
 from backend.app.main import app
-from backend.paths import BACKEND_DIR
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.server import mcp
 from backend.mcp.tools.analysis import studies as study_tools
-from backend.mcp.tools.model import project_file as project_file_tools, pypsa_io as pypsa_io_tools
+from backend.mcp.tools.model import project_file as project_file_tools
+from backend.mcp.tools.model import pypsa_io as pypsa_io_tools
+from backend.paths import BACKEND_DIR
+from backend.run.queue.options import reference as ref
 from backend.tests import _mcp_reach as reach
 
 Op = tuple[str, str]
@@ -89,7 +90,7 @@ MODULES: dict[str, dict[str, tuple[str, ...]]] = {
     "ev": {"inputs": ("apply_ev_fleets",), "reads": ("get_ev_fleets", "get_study_result")},
     "fuel": {"inputs": ("set_fuel_price", "set_vom", "set_fuel_price_scenario", "set_fuel_contracts"), "reads": ("get_fuel_inputs", "get_fuel_costs", "get_fuel_contracts", "get_study_result")},
     "expansion": {"inputs": ("set_run_settings", "submit_solve"), "reads": ("list_expansion_room", "get_run_settings", "describe_optimise_options", "get_analytics")},
-    **dict.fromkeys(("bidding", "contracts", "prices", "rules"), {"inputs": ("submit_solve", "set_auction_inputs"), "reads": ("get_auction_inputs", "get_study_result", "describe_studies", "optimize_procurement")}),
+    **{key: {"inputs": ("submit_solve", "set_auction_inputs"), "reads": ("get_auction_inputs", "get_study_result", "describe_studies", "optimize_procurement")} for key in ("bidding", "contracts", "prices", "rules")},
     "check": {"inputs": ("fill_discount_rate", "clean_placeholder_bounds"), "reads": ("check_model", "validate_model")},
     "security": {"inputs": ("set_run_settings", "submit_solve"), "reads": ("get_run_settings", "describe_optimise_options", "get_study_result")},
     "p2x": {"inputs": ("build_p2x_chain", "set_rfnbo_config"), "reads": ("preview_p2x_chain", "check_rfnbo", "get_p2x_results")},

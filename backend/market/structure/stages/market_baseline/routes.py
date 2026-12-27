@@ -8,8 +8,9 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Tables
+from backend.app.hook_registry.table import use
+
 from .compare import compare
 from .inputs import SETTINGS
 from .results import Stored

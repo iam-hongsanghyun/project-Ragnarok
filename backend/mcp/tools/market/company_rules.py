@@ -9,6 +9,7 @@ from typing import Any
 
 from backend.mcp.catalogue import declare_areas
 from backend.mcp.server import _EDIT, _RO, get_client, mcp
+
 from .market_rules import choose
 
 

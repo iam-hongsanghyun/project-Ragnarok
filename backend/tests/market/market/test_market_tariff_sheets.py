@@ -9,13 +9,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.session.session_store import _apply_ops
-from backend.app.main import app
 from backend.app.exchange import ExchangeError, Row, Tables, definitions
+from backend.app.finance.formulas import registry
+from backend.app.main import app
+from backend.app.session.session_store import _apply_ops
 from backend.market.market.contracts import refund_rules, tariff_rules
 from backend.market.market.contracts.market_contracts import edit
 from backend.market.market.contracts.market_tariffs import view
-from backend.app.finance.formulas import registry
 from backend.paths import REPO_ROOT
 from backend.tests.market.market.test_market_grid_finance import BANK, OWN, grid
 

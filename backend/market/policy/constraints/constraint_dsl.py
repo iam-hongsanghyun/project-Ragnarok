@@ -50,6 +50,7 @@ from backend.market.policy.constraints.custom_constraints import (
     modelled_generators,
     raise_on_compile_failures,
 )
+
 per_generator_emission_factor = use("emission_charges.per_generator_emission_factor")
 add_limit = use("engine.add_limit")
 total_mw = use("utils.total_mw")
@@ -161,10 +162,10 @@ def _parse_linexpr(tokens: list[tuple[str, str]], line_no: int) -> list[Term]:
             if has_paren:
                 i += 1  # (
 
-                def _value(what: str) -> str:
+                def _value(what: str, _name: str = name) -> str:
                     nonlocal i
                     if i >= n or tokens[i][0] not in ("ident", "str"):
-                        raise DslParseError(line_no, f"expected {what} in '{name}(...)'")
+                        raise DslParseError(line_no, f"expected {what} in '{_name}(...)'")
                     v = tokens[i][1].strip('"')
                     i += 1
                     return v

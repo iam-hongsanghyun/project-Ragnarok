@@ -12,7 +12,6 @@ from backend.app.hook_registry import module_hooks as mh
 from backend.component.generation.plants import configurations_solve as cs
 from backend.run.engine import day_ahead
 from backend.run.engine.results import run_pypsa
-
 from backend.tests._configurations_enumeration import OFF, Case, best
 from backend.tests._plants_fixtures import SCENARIO, series, stamps
 from backend.tests.component.generation.test_plants_configurations import ALL_FREE, LARGE, SMALL, solve
@@ -215,7 +214,6 @@ def test_a_link_changed_outside_the_plant_is_refused() -> None:
 
 def _results(model: dict[str, Any], res: dict[str, Any]) -> dict[str, Any]:
     from backend.app.composites import results
-
     from backend.tests._plants_fixtures import bundle
 
     return results.plant_results(bundle(model, res), plant_id="ccgt")["plants"][0]

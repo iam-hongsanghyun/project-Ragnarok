@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from backend.app.hook_registry.table import use
-from ..assets.details import fmt, Model, number_value, Row, string_value
+
+from ..assets.details import Model, Row, fmt, number_value, string_value
 
 carrier_renewable_class = use("utils.carrier_renewable_class")
 _is_electricity = use("results_engine.is_electricity")
@@ -135,10 +137,7 @@ def compute_kpis(
         return system_load
 
     peak_load: float | None
-    if math.isfinite(peak_from_summary):
-        peak_load = peak_from_summary
-    else:
-        peak_load = max(load()) if load() else None
+    peak_load = peak_from_summary if math.isfinite(peak_from_summary) else max(load()) if load() else None
 
     # Modelled hours = the sum of PyPSA's snapshot weightings (``runMeta.modeledHours``); a run stored before
     # the field existed falls back to count x the run's uniform hours-per-snapshot.
@@ -167,9 +166,7 @@ def compute_kpis(
         if cls is True:
             renewable_mwh += val
             classified_any = True
-        elif cls is False:
-            classified_any = True
-        elif label in storage:
+        elif cls is False or label in storage:
             classified_any = True
         else:
             not_classified_mwh += val

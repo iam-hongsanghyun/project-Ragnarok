@@ -6,8 +6,9 @@ Tested against small captured fixtures (``backend/tests/fixtures/demand_db``).
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 import pandas as pd
 
@@ -129,7 +130,7 @@ def summary_stats(df: pd.DataFrame) -> dict[str, Any]:
     if df.empty:
         return {"hours": 0}
     return {
-        "hours": int(len(df)),
+        "hours": len(df),
         "energy_twh": round(float(df["load_mw"].sum()) / 1e6, 3),
         "peak_mw": round(float(df["load_mw"].max()), 1),
         "mean_mw": round(float(df["load_mw"].mean()), 1),

@@ -13,9 +13,10 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass, field
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Tables
+from backend.app.hook_registry.table import use
 from backend.market.policy.support.policy_reach import Subject
+
 from .inputs import PROJECTS, Case, Sale, actors_of
 
 ExchangeError = use("exchange.ExchangeError")

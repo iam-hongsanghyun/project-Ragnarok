@@ -8,13 +8,13 @@ from __future__ import annotations
 import pytest
 from shapely.geometry import box
 
-from backend.tools.data.databases.openmeteo_renewable import build
 from backend.app.upstream.conversion import (
     combined_ghi,
     mean_cf,
     solar_cf,
     wind_cf,
 )
+from backend.tools.data.databases.openmeteo_renewable import build
 from backend.tools.data.protocol import ConvertOptions, Database, FetchResult, Region
 
 

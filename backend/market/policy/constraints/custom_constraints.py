@@ -8,6 +8,7 @@ import pypsa
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
+
 per_generator_emission_factor = use("emission_charges.per_generator_emission_factor")
 add_limit = use("engine.add_limit")
 share_of = use("engine.share_of")
@@ -120,7 +121,7 @@ def build_model_context(
     """
     gen_p = n.model["Generator-p"]
     # PyPSA/linopy uses 'name' as the generator dimension, not 'Generator'
-    dim = [d for d in gen_p.dims if d != "snapshot"][0]
+    dim = next(d for d in gen_p.dims if d != "snapshot")
     full_weights = n.snapshot_weightings["generators"]
     weights = full_weights
     if snapshots is not None:

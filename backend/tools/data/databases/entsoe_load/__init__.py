@@ -28,7 +28,7 @@ from __future__ import annotations
 import json
 import re
 import xml.etree.ElementTree as ET
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from backend.tools.data.context import ImportContext
@@ -376,8 +376,8 @@ class EntsoeLoad:
         vals = [mw for _, mw in hourly]
         counts: dict[str, int] = {"loads": 1 if hourly else 0, "hours": len(hourly)}
         if vals:
-            counts["peak_mw"] = int(round(max(vals)))
-            counts["mean_mw"] = int(round(sum(vals) / len(vals)))
+            counts["peak_mw"] = round(max(vals))
+            counts["mean_mw"] = round(sum(vals) / len(vals))
         span = f"{hourly[0][0]} → {hourly[-1][0]}" if hourly else (
             f"{result.payload['date_from']} → {result.payload['date_to']}"
         )
@@ -396,7 +396,7 @@ class EntsoeLoad:
         eic = result.payload["eic"]
         zone_name = result.payload["zone_name"]
         frag = WorkbookFragment()
-        ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        ts = datetime.now(UTC).isoformat(timespec="seconds")
         load_name = _slug(f"{iso}_demand", "load")
 
         snapshots = [snap for snap, _ in hourly]

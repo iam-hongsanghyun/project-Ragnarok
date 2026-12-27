@@ -20,10 +20,9 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.main import app
 from backend.file.files.project_file import workbook as pw
 from backend.results.results.history import run_store
-from backend.app.main import app
-
 
 _XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 

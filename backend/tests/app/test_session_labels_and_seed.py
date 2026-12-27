@@ -9,8 +9,8 @@ MODEL = {"buses": [{"name": "b1"}], "generators": [{"name": "g1", "bus": "b1", "
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
-    from backend.app.session import session_store
     from backend.app.main import app
+    from backend.app.session import session_store
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     return TestClient(app)

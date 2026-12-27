@@ -27,14 +27,14 @@ from typing import Any
 import numpy as np
 from fastapi import HTTPException
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
-from backend.market.structure.stages.market_dispatch import settings as day_rules
-from backend.market.structure.stages.market_dispatch.supply import sheets_of
-from backend.market.structure.stages.market_dispatch.window import Window, of_step
+from backend.app.hook_registry.table import use
 from backend.market.structure.stages.chain import pasa_network
 from backend.market.structure.stages.chain.adequacy_loop import System
 from backend.market.structure.stages.chain.paths import Settings
+from backend.market.structure.stages.market_dispatch import settings as day_rules
+from backend.market.structure.stages.market_dispatch.supply import sheets_of
+from backend.market.structure.stages.market_dispatch.window import Window, of_step
 
 ExchangeError = use("exchange.ExchangeError")
 is_blank = use("exchange.is_blank")

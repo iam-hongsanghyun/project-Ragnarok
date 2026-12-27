@@ -34,8 +34,8 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.hook_registry.table import use
 from backend.app.composites.stored_run import StoredRun
+from backend.app.hook_registry.table import use
 from backend.component.demand.p2x import rfnbo as rf
 
 from . import technologies as tech
@@ -168,10 +168,11 @@ def _chain_costs(run: _Run, reg: dict[str, Any], mode: str, cfg: dict[str, Any])
         cost = 0.0
         for g in designated:
             row = run.row("generators", g)
-            if run.active("generators", g):
-                if _f(row.get("p_nom_extendable")) or str(row.get("p_nom_extendable")).lower() in ("true", "1"):
-                    cap_g = run.capacity("generators", g)
-                    cost += cap_g * (run.effective_capital("generators", g) + (run.effective_fom("generators", g) if _native(row) else 0.0))
+            if run.active("generators", g) and (
+                _f(row.get("p_nom_extendable")) or str(row.get("p_nom_extendable")).lower() in ("true", "1")
+            ):
+                cap_g = run.capacity("generators", g)
+                cost += cap_g * (run.effective_capital("generators", g) + (run.effective_fom("generators", g) if _native(row) else 0.0))
             cost += _f(row.get("marginal_cost")) * _energy(run, run.col("generators-p", g))
         e_des = _energy(run, des_mw)
         pi = cost / e_des if e_des > 0 else float("nan")

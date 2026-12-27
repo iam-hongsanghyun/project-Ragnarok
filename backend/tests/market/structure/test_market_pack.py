@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-from backend.market.market.companies import market_ledger
 from backend.app.exchange import ExchangeError, Row, Tables
+from backend.market.market.companies import market_ledger
 from backend.market.structure.stages.market_clock import pack
 from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.market.structure.stages.market_clock.parts import Parts, resolve

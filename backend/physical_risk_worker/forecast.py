@@ -25,7 +25,6 @@ def compute_forecast(request: dict[str, Any]) -> dict[str, Any]:
         from climada.entity.impact_funcs.trop_cyclone import ImpfTropCyclone
         from climada.hazard import Centroids, TropCyclone
         from climada_petals.hazard import TCForecast
-
         from physical_risk_worker.physical import (
             _build_exposures,
             _eai_by_asset,

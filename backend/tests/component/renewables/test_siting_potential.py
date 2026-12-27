@@ -12,11 +12,21 @@ import pandas as pd
 import pytest
 from shapely.geometry import Polygon, box
 
-from backend.component.renewables.siting import files, entry, sphere
+from backend.component.renewables.siting import entry, files, sphere
 from backend.component.renewables.siting.availability import align
 from backend.component.renewables.siting.cut import Slice, cut
 from backend.component.renewables.siting.plan import Plan, Series, compute
-from backend.component.renewables.siting.potential import Mapping, Place, Places, PotentialError, Source, fingerprint, places_of, propose, read
+from backend.component.renewables.siting.potential import (
+    Mapping,
+    Place,
+    Places,
+    PotentialError,
+    Source,
+    fingerprint,
+    places_of,
+    propose,
+    read,
+)
 from backend.component.renewables.siting.share import Bus, Sharing, share
 
 R = 6371.0
@@ -257,7 +267,7 @@ def test_areas_from_geojson_geopackage_and_zipped_shapefile(tmp_path: Path) -> N
     assert all([p.name for p in s.places] == ["x", "y"] and "1 area(s) had an outline that crosses itself" in s.notes[0] for s in seen)
     np.testing.assert_allclose([sphere.area(s.places[0].shape).surface_km2() for s in seen], band_km2(1, 36, 37), rtol=1e-6)
     assert read(tmp_path, ["a.gpkg"]).layers == ["one", "two"]
-    with pytest.raises(PotentialError, match="2 layers. Choose one: one, two"):
+    with pytest.raises(PotentialError, match=r"2 layers. Choose one: one, two"):
         places_of(read(tmp_path, ["a.gpkg"]), how)
     with pytest.raises(PotentialError, match="no coordinate system"):
         places_of(kept(tmp_path, "a.zip", "b"), how)
@@ -330,8 +340,8 @@ PATHWAY = {"enableLoadShedding": False, "pathwayConfig": {"enabled": True, "snap
 def solve(sheets: dict[str, Any], options: dict[str, Any]) -> dict[str, float]:
     """The way of the app: the payload as a client sends it, then the run. Returns the size of each generator that the run could choose."""
     from backend.app.session.payloads import RunPayload
-    from backend.run.queue import submit
     from backend.run.engine.results import run_pypsa
+    from backend.run.queue import submit
 
     data = submit._resolve_payload_model(RunPayload(model=sheets, scenario={"carbonPrice": 0.0, "discountRate": 0.05}, options=options))
     result = run_pypsa(data.model, data.scenario, data.options)
@@ -409,8 +419,8 @@ def test_the_market_builds_from_the_projects_and_keeps_the_total() -> None:
 
     A MW costs 180,485 a year and saves 876,000, so both projects are built; the same total then leaves no room.
     """
-    from backend.market.structure.stages.market_baseline.ways import run_yearly
     from backend.market.market.companies.build_limits.total_limits import Totals
+    from backend.market.structure.stages.market_baseline.ways import run_yearly
     from backend.tests.market.structure.test_market_baseline import play, system
 
     on = system(buses=[{"name": "A", "x": 1, "y": 0}], RAGNAROK_SimProjects=[])

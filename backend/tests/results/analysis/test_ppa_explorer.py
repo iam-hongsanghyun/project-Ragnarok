@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.run.engine.network import build_network
 from backend.results.analysis.contracts.ppa_explorer import build_ppa_explorer
+from backend.run.engine.network import build_network
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 OPTIONS = {"snapshotStart": 0, "snapshotCount": 2, "snapshotWeight": 1.0}

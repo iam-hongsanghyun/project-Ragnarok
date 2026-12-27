@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row
+from backend.app.hook_registry.table import use
+
 from .compare import MEASURES, figures, other_sheets, total
 from .inputs import settings_of
 from .results import Stored

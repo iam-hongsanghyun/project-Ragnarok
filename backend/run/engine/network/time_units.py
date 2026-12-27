@@ -195,7 +195,7 @@ def convert(row: TimeRow, w: float, p_min_pu: float = 0.0) -> tuple[float, str]:
     base = row.per_base()
     if row.attribute in TIME_ATTRS:
         raw = base / w
-        count = int(math.ceil(raw - _EPS))
+        count = math.ceil(raw - _EPS)
         note = ""
         if abs(raw - round(raw)) > 1e-6:
             note = (f"{row.attribute} {row.name}: {base:g} h is {raw:.3g} snapshots of {w:g} h, rounded UP to {count} "

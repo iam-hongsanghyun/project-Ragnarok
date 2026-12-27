@@ -9,17 +9,17 @@ from typing import Any
 import httpx
 import pytest
 
-from backend.app.session import session_store
 from backend.app.main import app
+from backend.app.session import session_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
-from backend.mcp.tools.run import run_settings as run_settings_tools
 from backend.mcp.tools.app import session as session_tools
-from backend.mcp.tools.settings import settings as settings_tools
-from backend.mcp.tools.tools import importers as importers_tools
 from backend.mcp.tools.model import project_file as project_file_tools
 from backend.mcp.tools.model import pypsa_io as pypsa_io_tools
 from backend.mcp.tools.run import live as live_tools
+from backend.mcp.tools.run import run_settings as run_settings_tools
+from backend.mcp.tools.settings import settings as settings_tools
+from backend.mcp.tools.tools import importers as importers_tools
 
 SNAPS = [f"2030-01-01T{h:02d}:00:00" for h in range(4)]
 

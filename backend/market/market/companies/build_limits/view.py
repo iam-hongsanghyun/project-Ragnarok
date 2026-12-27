@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.hook_registry.table import use as from_table
 from backend.app.exchange import Row, Tables
-from backend.market.market.companies.project_finance.inputs import LIMITS
+from backend.app.hook_registry.table import use as from_table
 from backend.market.market.companies.project_finance.assets import name_projects
+from backend.market.market.companies.project_finance.inputs import LIMITS
+
 from .building import waiting_in_order
 from .total_limits import Totals, carriers, faults
 

@@ -15,16 +15,14 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.market.structure.stages.chain import adequacy_loop
 from backend.app.outages import maintenance
-from backend.market.structure.stages.chain import ranking, report
-from backend.results.results.history import run_store
-from backend.results.analysis.reliability.adequacy import StorageFleet, StorageReserve, storage_dispatch
 from backend.app.outages import samples as outages
-from backend.market.structure.stages.chain import settings
+from backend.market.structure.stages.chain import adequacy_loop, ranking, report, settings
+from backend.results.analysis.reliability.adequacy import StorageFleet, StorageReserve, storage_dispatch
+from backend.results.results.history import run_store
+from backend.tests.app.test_chain_maintenance import WEEK, _dates, _weeks
 from backend.tests.market.structure.test_chain_adequacy import LOOP, _units
 from backend.tests.market.structure.test_chain_invest import START
-from backend.tests.app.test_chain_maintenance import WEEK, _dates, _weeks
 from backend.tests.market.structure.test_chain_run import _work, store  # noqa: F401 - store is a fixture
 
 HOURS = 10

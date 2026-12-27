@@ -20,8 +20,9 @@ from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
 from backend.app.hook_registry.table import use
+
 from . import run_store
-from .export_jobs import _discard_export_job, _export_jobs, _EXPORT_PARTS, _ExportJob, _run_export_job
+from .export_jobs import _EXPORT_PARTS, _discard_export_job, _export_jobs, _ExportJob, _run_export_job
 from .import_results import _content_hash, _store_bundle_as_run
 from .media_types import _XLSX_MEDIA_TYPE, _ZIP_MEDIA_TYPE
 
@@ -33,6 +34,7 @@ router = APIRouter()
 series_router = APIRouter()
 manage_router = APIRouter()
 files_router = APIRouter()
+_export_tasks: set[asyncio.Task[Any]] = set()
 
 
 @router.get("/api/runs")
@@ -205,7 +207,9 @@ async def create_export_job(payload: dict[str, Any]) -> dict[str, Any]:
         created_mono=time.monotonic(),
     )
     _export_jobs[job.id] = job
-    asyncio.ensure_future(_run_export_job(job))
+    task = asyncio.create_task(_run_export_job(job))
+    _export_tasks.add(task)
+    task.add_done_callback(_export_tasks.discard)
     return {"jobId": job.id, **job.to_dict()}
 
 

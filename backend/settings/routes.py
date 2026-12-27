@@ -21,6 +21,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from backend.app.hook_registry.table import use
+
 startup_status = use("server.startup_status")
 load_bundle = use("project_settings.load_bundle")
 reset_cache = use("project_settings.reset_cache")

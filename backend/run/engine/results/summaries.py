@@ -6,6 +6,7 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 primary_energy_emissions = use("emission_charges.accounting_primary_energy_emissions")
 is_shedding = use("utils.is_shedding")
 
@@ -49,8 +50,8 @@ def _rolling_window_summaries(
             "solvedEnd": _snapshot_label(solved[-1]),
             "acceptedStart": _snapshot_label(accepted[0]),
             "acceptedEnd": _snapshot_label(accepted[-1]),
-            "solvedCount": int(len(solved)),
-            "acceptedCount": int(len(accepted)),
+            "solvedCount": len(solved),
+            "acceptedCount": len(accepted),
             "periods": periods,
         })
     return windows
@@ -71,8 +72,8 @@ def _month_window_summaries(
             "solvedEnd": _snapshot_label(solved[-1]),
             "acceptedStart": _snapshot_label(accepted[0]),
             "acceptedEnd": _snapshot_label(accepted[-1]),
-            "solvedCount": int(len(solved)),
-            "acceptedCount": int(len(accepted)),
+            "solvedCount": len(solved),
+            "acceptedCount": len(accepted),
             "periods": [],
         })
     return out
@@ -122,7 +123,7 @@ def _pathway_period_summaries(
         total_emissions = float(rate.reindex(period_index).mul(weight, axis=0).sum().sum()) if rate.shape[1] else 0.0
         summaries.append({
             "period": int(period),
-            "snapshotCount": int(len(period_index)),
+            "snapshotCount": len(period_index),
             "modeledHours": float(weight.sum()),
             "totalDispatch": total_dispatch,
             "totalEmissions": total_emissions,

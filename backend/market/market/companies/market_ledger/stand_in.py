@@ -22,8 +22,9 @@ Algorithm:
 
 from __future__ import annotations
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from . import refunds
 from .allowances import REASONS as CARBON
 from .book import Book, accounts_after

@@ -60,7 +60,6 @@ def compute_uncertainty(request: dict[str, Any]) -> dict[str, Any]:
     present_haz = None
     try:
         from climada.util.api_client import Client
-
         from physical_risk_worker._dataapi import resilient_get_hazard
 
         client = Client()

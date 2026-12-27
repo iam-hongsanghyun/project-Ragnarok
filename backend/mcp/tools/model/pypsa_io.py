@@ -29,6 +29,7 @@ from backend.mcp.server import (
     get_client,
     mcp,
 )
+
 from .project_file import has_components
 
 _KIND_BY_SUFFIX = {".xlsx": "pypsa-excel", ".xls": "pypsa-excel", ".zip": "pypsa-csv",

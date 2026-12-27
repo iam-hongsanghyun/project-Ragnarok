@@ -7,12 +7,12 @@ from typing import Any
 import pytest
 
 from backend.market.market.companies import market_ledger
+from backend.market.structure.stages.chain import settings as chain_settings
 from backend.market.structure.stages.market_clock import routes
 from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.market.structure.stages.market_clock.parts import Parts
 from backend.market.structure.stages.market_clock.runner import Simulation
 from backend.market.structure.stages.market_optimise.sheets import chain_values
-from backend.market.structure.stages.chain import settings as chain_settings
 from backend.tests._market_example import actors, dispatch, sheets
 
 SETTINGS = {"fromYear": 2030, "toYear": 2030, "days": "all", "seed": 7, "actors": "table"}

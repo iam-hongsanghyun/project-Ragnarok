@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
 from backend.app.session.loaded import TransformBody
+
 from .cluster_model import cluster_model
 from .slice_model import slice_model
 

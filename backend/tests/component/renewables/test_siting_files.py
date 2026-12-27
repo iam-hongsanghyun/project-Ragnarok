@@ -140,7 +140,7 @@ def test_layers_and_files_beside_a_map(tmp_path: Path) -> None:
     kept = keep(tmp_path, zipped(tmp_path, "b.zip", tmp_path / "a.gpkg", tmp_path / "now.geojson", tmp_path / "readme.txt"))
     seen = read(*kept)
     assert seen.layers == ["now", "later", "now.geojson:now"] and not seen.columns
-    with pytest.raises(PotentialError, match="has 3 layers. Choose one"):
+    with pytest.raises(PotentialError, match=r"has 3 layers. Choose one"):
         places_of(seen, Mapping())
     assert [len(read(*kept, layer=x).table) for x in seen.layers] == [3, 1, 2]
     with pytest.raises(PotentialError, match="There is no layer 'x'"):

@@ -150,7 +150,7 @@ def test_a_requested_carrier_that_cannot_expand_is_named() -> None:
     note = next(t for t in res["narrative"] if "left out" in t)
     assert "'solar' (none of its generators is extendable" in note and "'tidal' (no generator has this carrier)" in note
     options["mgaConfig"]["carriers"] = ["solar", "tidal"]
-    with pytest.raises(HTTPException, match="none of the requested carriers can expand.*'solar'.*'tidal'.*Carriers that can: gas, wind"):
+    with pytest.raises(HTTPException, match=r"none of the requested carriers can expand.*'solar'.*'tidal'.*Carriers that can: gas, wind"):
         run_pypsa(model, SCENARIO, options)
 
 

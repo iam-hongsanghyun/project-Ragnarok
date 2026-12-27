@@ -12,8 +12,9 @@ Algorithm:
 
 from __future__ import annotations
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from .book import Book
 
 OUTSIDE = use("exchange.OUTSIDE")

@@ -22,6 +22,7 @@ use this module.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -29,7 +30,9 @@ import os
 import time
 from pathlib import Path
 from typing import Any
+
 from backend.app.hook_registry.table import use
+
 data_root = use("project_settings.data_root")
 
 logger = logging.getLogger(__name__)
@@ -65,10 +68,8 @@ def cache_get(source_id: str, key: dict[str, Any]) -> Any | None:
     if ttl_days is not None:
         age_days = (time.time() - float(envelope.get("cachedAt", 0.0))) / 86400.0
         if age_days > float(ttl_days):
-            try:
+            with contextlib.suppress(OSError):
                 path.unlink()
-            except OSError:
-                pass
             return None
     return envelope.get("payload")
 

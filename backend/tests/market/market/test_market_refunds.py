@@ -11,8 +11,8 @@ from backend.market.market.contracts.refund_rules import Worth, lacking
 from backend.market.structure.stages.market_clock import seen
 from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.tests._market_example import sheets
-from backend.tests.market.structure.test_market_clock import SETTINGS, _go, _rows
 from backend.tests.market.market.test_market_supply_tariff import RULE, paid, town, year
+from backend.tests.market.structure.test_market_clock import SETTINGS, _go, _rows
 
 ALL: Row = {"refund": "back", "payer": "State", "incomes": "charge", "share": 0.5, "by": "all", "way": "mwh", "pay": "year_end"}
 

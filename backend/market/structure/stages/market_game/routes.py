@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
+
 from ..market_clock import settings as run_settings
 from ..market_clock.files import RunError
 from ..market_clock.store import RunStore
@@ -22,7 +23,6 @@ events_bus = use("events.events_bus")
 model_store = use("session.model_store")
 
 router = APIRouter(prefix="/api/market/games", tags=["market"])
-T = TypeVar("T")
 
 
 class GameRequest(BaseModel):
@@ -38,7 +38,7 @@ class SettingsRequest(BaseModel):
     settings: dict[str, Any] = Field(..., description="Settings to change; null removes one.")
 
 
-def _answer(work: Callable[[], T]) -> T:
+def _answer[T](work: Callable[[], T]) -> T:
     """The result; a game or run that is not there is 404, and a value that does not fit 422 with its table, row and column."""
     try:
         return work()

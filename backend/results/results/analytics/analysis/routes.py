@@ -6,6 +6,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 
 from backend.app.hook_registry.table import use
+
 from ..assets import details as rd
 from ..stored_run import stored_run
 from . import analysis as card_analysis

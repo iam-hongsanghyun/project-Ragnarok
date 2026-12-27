@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 from .snapshots import parse_snapshot_labels
 
 number = use("utils.number")

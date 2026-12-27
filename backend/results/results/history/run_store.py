@@ -26,13 +26,15 @@ import os
 import re
 import secrets
 import sqlite3
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from backend.app.hook_registry.table import use
-from typing import Any, Callable, Iterator
+from typing import Any
 
 import pandas as pd
+
+from backend.app.hook_registry.table import use
 
 REPO_ROOT = use("paths.REPO_ROOT")
 timeseries = use("session.timeseries")
@@ -120,7 +122,7 @@ def _derive_name(scenario: dict[str, Any], options: dict[str, Any]) -> str:
     A generic default filename (``ragnarok_case.xlsx`` etc.) contributes no name,
     so such a run is just the clean timestamp.
     """
-    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%S")
+    stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%S")
     raw_label = (
         ((options.get("runLabel") or options.get("scenarioLabel")) if isinstance(options, dict) else None)
         or (scenario.get("label") if isinstance(scenario, dict) else None)
@@ -940,7 +942,7 @@ def store_run(
         RUNS_DIR.mkdir(parents=True, exist_ok=True)
 
         name = _reserve_name(_derive_name(scenario, options))
-        saved_at = datetime.now(timezone.utc).isoformat()
+        saved_at = datetime.now(UTC).isoformat()
         filename = str(options.get("filename") or "")
         label = _label_for_bundle(scenario, options, filename)
 

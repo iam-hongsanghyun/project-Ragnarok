@@ -99,7 +99,9 @@ def test_run_option_key_is_validated_and_normalised(wired: RagnarokClient) -> No
                 {"component": "Generator", "attribute": "marginal_cost", "sign": ">=", "method": "sos2", "name": ["g1"]}
             ]
         }
-        with pytest.raises(Exception):  # 400 from the backend surfaces as RagnarokAPIError
+        from backend.mcp.client import RagnarokAPIError
+
+        with pytest.raises(RagnarokAPIError):  # 400 from the backend surfaces as RagnarokAPIError
             await tp.check_piecewise_options([{"component": "Generator", "attribute": "bogus"}])
 
     run(go())

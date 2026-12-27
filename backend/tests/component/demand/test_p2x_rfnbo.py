@@ -14,10 +14,9 @@ import pytest
 from fastapi import HTTPException
 from numpy.testing import assert_allclose
 
-from backend.run.queue.options.reference import documented_paths
 from backend.component.demand.p2x import rfnbo as rf
 from backend.run.engine.results import run_pypsa
-
+from backend.run.queue.options.reference import documented_paths
 from backend.tests._p2x_fixtures import H2_SPEC, SCENARIO, night_gas_network, series, with_chain
 
 HOURLY = {"rfnboConfig": {"enabled": True, "temporal": "hourly"}}

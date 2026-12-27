@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from backend.run.queue.progress import estimate as run_estimate
 from backend.results.results.history import run_store
+from backend.run.queue.progress import estimate as run_estimate
 
 MODEL = {
     "buses": [{"name": f"b{i}"} for i in range(10)],

@@ -14,16 +14,14 @@ from fastapi.testclient import TestClient
 from numpy.testing import assert_allclose
 
 from backend.app import main
-from backend.app.session import session_store
-from backend.results.results.history import run_store
-from backend.app.composites import catalog
-from backend.app.composites import registry
+from backend.app.composites import catalog, registry
 from backend.app.composites.results import plant_results
+from backend.app.session import session_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.app import composites as plants_tools
+from backend.results.results.history import run_store
 from backend.run.engine.results import run_pypsa
-
 from backend.tests._plants_fixtures import SCENARIO, add_plant, bundle, grid, series
 
 RTOL, ATOL = 1e-6, 1e-5
@@ -80,10 +78,7 @@ def _one_dam(**dam) -> dict:
 @pytest.mark.parametrize("rolling", [False, True])
 def test_reservoir_moves_water_to_the_dear_hours(dam: dict, early: float, late: float, rolling: bool) -> None:
     model = _one_dam(**dam)
-    if rolling:
-        options = {"rollingConfig": {"enabled": True, "horizonSnapshots": 8, "overlapSnapshots": 4}}
-    else:
-        options = {}
+    options = {"rollingConfig": {"enabled": True, "horizonSnapshots": 8, "overlapSnapshots": 4}} if rolling else {}
     turbined = np.array(series(run_pypsa(model, SCENARIO, options), "links-p0", "c_top_turbine"))
     assert_allclose([turbined[:4].sum(), turbined[4:].sum()], [early, late], rtol=RTOL, atol=1e-4)
 

@@ -8,9 +8,10 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.sheet_plan import SheetPlan
+from backend.app.hook_registry.table import use
+
 from . import rules_view as view
 from .rules_view import RULES, VALUES
 

@@ -9,11 +9,11 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.session.session_store import _apply_ops
-from backend.app.main import app
 from backend.app.exchange import ExchangeError, Row, Tables, definitions
-from backend.market.structure.stages.market_clock.state import opening
+from backend.app.main import app
+from backend.app.session.session_store import _apply_ops
 from backend.market.market.contracts.market_contracts import edit, match, view
+from backend.market.structure.stages.market_clock.state import opening
 from backend.paths import REPO_ROOT
 from backend.tests._contract_example import match_tables, offer
 

@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from backend.app.exchange import Tables
 from backend.app.hook_registry.table import use
 from backend.market.structure.stages.chain import settings as chain_settings
-from backend.app.exchange import Tables
+
 from ..market_optimise.sheets import chain_settings_used
 from . import jobs
 from . import settings as run_settings
@@ -25,12 +26,11 @@ default_page_size = use("session.default_page_size")
 app_state = use("project_settings.app_state")
 
 router = APIRouter(prefix="/api/market", tags=["market"])
-T = TypeVar("T")
 #: Query names of the table reader; every other one is a column.
 _READER = ("table", "offset", "limit", "since", "until")
 
 
-def _answer(work: Callable[[], T]) -> T:
+def _answer[T](work: Callable[[], T]) -> T:
     """The result; a run that is not there is 404, and a value that does not fit 422 with its table, row and column."""
     try:
         return work()

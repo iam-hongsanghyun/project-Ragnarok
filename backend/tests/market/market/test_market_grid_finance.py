@@ -6,13 +6,13 @@ from typing import Any
 
 import pytest
 
-from backend.market.market.companies import market_ledger, project_finance
 from backend.app.exchange import OUTSIDE, ExchangeError, Row, Tables, run_part
+from backend.market.market.companies import market_ledger, project_finance
+from backend.market.market.companies.market_ledger.book import net_payments
+from backend.market.market.companies.project_finance.grid import Source, recovery
 from backend.market.structure.stages.market_baseline import line_answer
 from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.market.structure.stages.market_clock.parts import Parts
-from backend.market.market.companies.market_ledger.book import net_payments
-from backend.market.market.companies.project_finance.grid import Source, recovery
 from backend.tests._market_example import dispatch, sheets
 from backend.tests.market.structure.test_market_clock import SETTINGS, _go, _rows
 

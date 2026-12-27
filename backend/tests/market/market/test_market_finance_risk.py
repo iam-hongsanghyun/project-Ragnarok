@@ -12,9 +12,6 @@ import pytest
 
 from backend.app.exchange import ExchangeError, Tables
 from backend.app.exchange.lookups import rows_of
-from backend.market.structure.stages.market_baseline.costs import project_cost
-from backend.market.market.companies.project_finance import compare, describe
-from backend.market.market.companies.project_finance.cashflow import Loan, Terms, cash_flow
 from backend.app.finance.formulas import (
     FORMULAS,
     OPENED,
@@ -22,6 +19,8 @@ from backend.app.finance.formulas import (
     SOURCES,
     registry,
 )
+from backend.market.market.companies.project_finance import compare, describe
+from backend.market.market.companies.project_finance.cashflow import Loan, Terms, cash_flow
 from backend.market.market.companies.project_finance.risk import (
     EquityRisk,
     LoanTermsError,
@@ -36,6 +35,7 @@ from backend.market.market.companies.project_finance.risk import (
     shortfall_chance,
 )
 from backend.market.policy.support.market_policies import view as policies_view
+from backend.market.structure.stages.market_baseline.costs import project_cost
 from backend.paths import REPO_ROOT
 from backend.tests.market.market.test_market_project_finance import (
     POLICIES,
@@ -479,7 +479,7 @@ def test_a_return_that_does_not_settle_says_its_last_values(monkeypatch: pytest.
     from backend.market.market.companies.project_finance import risk
 
     monkeypatch.setattr(risk, "root", lambda f, middle, width: 150.0)
-    with pytest.raises(ExchangeError, match="one: the required return of equity and the needed price do not settle: the last values are a price of 150 per MWh, a return of 0.13"):
+    with pytest.raises(ExchangeError, match=r"one: the required return of equity and the needed price do not settle: the last values are a price of 150 per MWh, a return of 0.13"):
         describe(equity(), "one", 2030)
 
 

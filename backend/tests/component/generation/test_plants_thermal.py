@@ -11,7 +11,6 @@ from backend.app.composites import results as pr
 from backend.app.composites import technologies as tech
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
-
 from backend.tests._plants_fixtures import SCENARIO, add_plant, bundle, grid, series
 
 P = tech.parameter_defaults()
@@ -96,7 +95,7 @@ def test_committable_and_extendable_is_refused_with_a_warning() -> None:
 
 
 def test_second_plant_reuses_the_gas_bus_and_supplier() -> None:
-    model, a = add_plant(grid(), "ccgt", {"pNom": 100})
+    model, _a = add_plant(grid(), "ccgt", {"pNom": 100})
     model, b = add_plant(model, "ocgt", {"pNom": 50})
     assert [x["name"] for x in model["buses"]].count("ccgt_bus_gas") == 1
     assert "buses" not in b["fragment"]["sheets"] and "generators" not in b["fragment"]["sheets"]
@@ -104,7 +103,7 @@ def test_second_plant_reuses_the_gas_bus_and_supplier() -> None:
 
 
 def test_the_extendable_plant_is_charged_its_annuitised_capex_in_the_solve() -> None:
-    model, built = add_plant(grid(hours=24), "ccgt", {"extendable": True})
+    model, _built = add_plant(grid(hours=24), "ccgt", {"extendable": True})
     net, _ = build_network(model, SCENARIO, {})
     a = 0.05 / (1 - 1.05 ** -25)
     overnight = P["ccgt"]["capex"] * 1000 * P["ccgt"]["efficiency"]
@@ -125,7 +124,7 @@ def test_unit_commitment_case_starts_once_and_respects_the_minimum_load() -> Non
     base["loads"] = [{"name": "demand", "bus": "grid"}]
     base["loads-p_set"] = [{"snapshot": r["snapshot"], "demand": 300.0 if 6 <= i < 18 else 0.0} for i, r in enumerate(base["snapshots"])]
     base["generators"] = [{"name": "sink", "bus": "grid", "carrier": "AC", "p_nom": 1000, "p_min_pu": -1, "p_max_pu": 0, "marginal_cost": 0}]
-    model, built = add_plant(base, "ccgt", {"pNom": 400, "committable": True})
+    model, _built = add_plant(base, "ccgt", {"pNom": 400, "committable": True})
     res = run_pypsa(model, SCENARIO, {})
     el = [-v for v in series(res, "links-p1", "ccgt")]
     on = [v for v in el if v > 1e-6]
@@ -138,7 +137,7 @@ def test_unit_commitment_case_starts_once_and_respects_the_minimum_load() -> Non
 
 
 def test_bess_extendable_cost_restates_the_inverter_at_the_storage_lifetime() -> None:
-    model, built = add_plant(grid(), "bess", {"extendable": True})
+    model, _built = add_plant(grid(), "bess", {"extendable": True})
     su = model["storage_units"][0]
     from pypsa.costs import annuity as annuity_factor
 

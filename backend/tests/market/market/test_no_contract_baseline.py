@@ -12,8 +12,8 @@ from typing import Any
 import pytest
 
 from backend.app.hook_registry import module_hooks
-from backend.paths import BACKEND_DIR
 from backend.market.structure.stages.chain import paths
+from backend.paths import BACKEND_DIR
 from backend.run.engine.results import run_pypsa
 from backend.tests.market.policy.test_co2_only_baseline import SCENARIO, _run, compare, kept, model
 

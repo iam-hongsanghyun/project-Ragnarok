@@ -380,7 +380,7 @@ def build_elcc(
         thermal_contrib = np.zeros((n_members, T))
 
     renewable_contrib_by_carrier: dict[str, np.ndarray] = {}
-    for name, cap, base, carrier in zip(renewable_names, renewable_caps, renewable_base_cf, renewable_carrier_list):
+    for _name, cap, base, carrier in zip(renewable_names, renewable_caps, renewable_base_cf, renewable_carrier_list):
         contrib = cap * np.broadcast_to(base, (n_members, T))
         renewable_contrib_by_carrier.setdefault(carrier, np.zeros((n_members, T)))
         renewable_contrib_by_carrier[carrier] = renewable_contrib_by_carrier[carrier] + contrib

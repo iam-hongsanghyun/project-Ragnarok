@@ -17,9 +17,10 @@ empty (PyPSA's default), never guessed. Carrier comes from
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from backend.tools.data.context import ImportContext
@@ -34,10 +35,11 @@ from backend.tools.data.protocol import (
     Region,
     WorkbookFragment,
 )
+
 from ..osm import (
+    _DEFAULT_TIMEOUT_S,
     OSM_SOURCE_ID,
     OSM_SOURCE_LABEL,
-    _DEFAULT_TIMEOUT_S,
     _dedupe,
     _element_center,
     _overpass_url,
@@ -188,10 +190,9 @@ class OsmPowerPlants:
         for p in plants:
             if wanted and p["carrier"] not in wanted:
                 continue
-            if min_mw > 0:
-                # Can only honour the floor for plants whose capacity is known.
-                if p["p_nom"] is None or p["p_nom"] < min_mw:
-                    continue
+            # Can only honour the floor for plants whose capacity is known.
+            if min_mw > 0 and (p["p_nom"] is None or p["p_nom"] < min_mw):
+                continue
             kept.append(p)
 
         return FetchResult(
@@ -239,14 +240,12 @@ class OsmPowerPlants:
         for g in gens:
             c = g.get("carrier") or "(untagged)"
             by_carrier[c] = by_carrier.get(c, 0) + 1
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 total += float(g.get("p_nom") or 0)
-            except (TypeError, ValueError):
-                pass
         counts: dict[str, int] = {
             "generators": len(gens),
             "buses": len(sheets.get("buses", [])),
-            "capacity_mw": int(round(total)),
+            "capacity_mw": round(total),
         }
         for c in sorted(by_carrier):
             counts[f"carrier:{c}"] = by_carrier[c]
@@ -282,7 +281,7 @@ class OsmPowerPlants:
             META.id, result.region.country_iso, result.region.country_name,
             json.dumps(result.filters, sort_keys=True, default=str),
             json.dumps(options.__dict__, sort_keys=True, default=str),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            datetime.now(UTC).isoformat(timespec="seconds"),
             json.dumps(row_counts, sort_keys=True),
         )
         return frag

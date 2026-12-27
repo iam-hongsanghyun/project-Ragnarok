@@ -10,11 +10,11 @@ import pandas as pd
 import pypsa
 import pytest
 
+from backend.app.exchange.lookups import Cells
 from backend.app.expansion import rules
 from backend.app.utils.capacity import fixed_mw, split_mw, total_mw
 from backend.market.market.companies.build_limits import building, lines
 from backend.market.market.companies.build_limits.total_limits import Totals
-from backend.app.exchange.lookups import Cells
 from backend.market.market.companies.project_finance.inputs import PROJECTS
 
 

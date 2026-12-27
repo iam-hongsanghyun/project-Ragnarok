@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from backend.tools.data.context import ImportContext
@@ -114,7 +114,7 @@ class WorldBankDemand:
 
     def _latest_year(self, kwh: dict[int, float], pop: dict[int, float]) -> int:
         overlap = set(kwh) & set(pop)
-        return max(overlap) if overlap else datetime.now(timezone.utc).year - 3
+        return max(overlap) if overlap else datetime.now(UTC).year - 3
 
     def preview(self, result: FetchResult) -> PreviewSummary:
         kwh = result.payload["kwh"]
@@ -135,7 +135,7 @@ class WorldBankDemand:
         mw = _annual_avg_mw(kwh, pop, year)
         counts: dict[str, int] = {"loads": 1 if mw else 0}
         if mw is not None:
-            counts[f"annual_avg_mw_{year}"] = int(round(mw))
+            counts[f"annual_avg_mw_{year}"] = round(mw)
         note = (f"{year}: {round(mw, 1)} MW average load" if mw is not None
                 else f"No data for {year} (latest = {years[-1] if years else 'n/a'})")
         return PreviewSummary(counts=counts, samples={"history": history}, notes=[note])
@@ -143,7 +143,7 @@ class WorldBankDemand:
     def to_sheets(self, result: FetchResult, options: ConvertOptions) -> WorkbookFragment:
         kwh = result.payload["kwh"]
         pop = result.payload["pop"]
-        ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        ts = datetime.now(UTC).isoformat(timespec="seconds")
         frag = WorkbookFragment()
 
         def prov(rows: dict[str, int]) -> Provenance:

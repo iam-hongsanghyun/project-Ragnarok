@@ -29,9 +29,8 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
-from backend.market.structure.stages.chain.paths import LIMIT, METHODS, STORAGE
-
 from backend.market.structure.stages.chain import settings as chain_settings
+from backend.market.structure.stages.chain.paths import LIMIT, METHODS, STORAGE
 from backend.market.structure.stages.chain.settings import BY_KEY, SPECS, Spec
 
 WINDOW_SNAPSHOTS = use("engine.WINDOW_SNAPSHOTS")

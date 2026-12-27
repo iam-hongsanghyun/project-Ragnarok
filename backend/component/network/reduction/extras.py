@@ -37,7 +37,7 @@ _ONEPORT_ATTRS = {
 _LINK_SUM_ATTRS = {"p_nom", "p_nom_max", "p_nom_min", "p_nom_opt", "p_set"}
 
 
-def _majority(x: "pd.Series") -> Any:
+def _majority(x: pd.Series) -> Any:
     """Keep the most common non-null value (ties → first). For text attributes."""
     s = x.dropna()
     if s.empty:
@@ -56,7 +56,7 @@ def _numeric_strategy(kind: str, default_value: Any) -> Any:
     return lambda _x, _d=default_value: _d
 
 
-def _component_defaults(component: str) -> "pd.Series":
+def _component_defaults(component: str) -> pd.Series:
     """Schema default values for a component's attributes (from a fresh add)."""
     probe = pypsa.Network()
     static_attr = {"Bus": "buses", "Line": "lines", **_ONEPORT_ATTRS}[component]
@@ -71,7 +71,7 @@ def _component_defaults(component: str) -> "pd.Series":
 
 
 def _conflict_strategies(
-    df: "pd.DataFrame", defaults_keys: set[str], component: str, numeric_kind: str
+    df: pd.DataFrame, defaults_keys: set[str], component: str, numeric_kind: str
 ) -> dict[str, Any]:
     """Aggregation strategies for attributes PyPSA has no default for (which
     otherwise raise on disagreement): the chosen strategy for numeric columns,
@@ -107,7 +107,7 @@ def _conflict_strategies(
 
 
 def _conflicting_attrs(
-    df: "pd.DataFrame", groups: "pd.Series", defaults_keys: set[str]
+    df: pd.DataFrame, groups: pd.Series, defaults_keys: set[str]
 ) -> list[str]:
     """Attributes (outside PyPSA's defaults) that disagree within a cluster."""
     out: list[str] = []
@@ -121,7 +121,7 @@ def _conflicting_attrs(
 
 def _busmap_by_column(
     model: dict[str, list[dict[str, Any]]], column: str
-) -> "pd.Series":
+) -> pd.Series:
     """Group buses by a workbook column (e.g. "province"). Buses sharing a value
     map to that value; a blank/missing value keeps the bus on its own (maps to
     its own name). Read from the raw model because ``build_network`` drops custom

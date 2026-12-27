@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 ExchangeError = use("exchange.ExchangeError")
 pack = use("market_clock.pack")
 KINDS = use("market_clock.KINDS")

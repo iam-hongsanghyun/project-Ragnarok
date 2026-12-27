@@ -30,10 +30,9 @@ def compute_hazard_preview(request: dict[str, Any]) -> dict[str, Any]:
     matplotlib.use("Agg")
     import matplotlib as mpl
     import numpy as np
+    from physical_risk_worker import catalog
     from PIL import Image
     from scipy.interpolate import griddata
-
-    from physical_risk_worker import catalog
 
     peril = request["peril"]
     scenario = request.get("scenario", "historical")

@@ -128,8 +128,8 @@ def test_health_endpoint_filters_sources(monkeypatch) -> None:
 
     from fastapi.testclient import TestClient
 
-    from backend.tools.data import health
     from backend.app.main import app
+    from backend.tools.data import health
 
     async def fake_check(ids=None):
         return {i: {"ok": True} for i in (ids or ["all"])}

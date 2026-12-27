@@ -7,8 +7,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
-from . import model_store
-from . import fragment_merge
+
+from . import fragment_merge, model_store
 
 dates = use("project_settings.dates")
 

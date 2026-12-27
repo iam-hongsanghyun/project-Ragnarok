@@ -11,10 +11,10 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app.session import model_store, session_store
-from backend.run.scenarios import run_settings as rs
 from backend.app.main import app
+from backend.app.session import model_store, session_store
 from backend.run.scenarios import presets
+from backend.run.scenarios import run_settings as rs
 
 MODEL: dict[str, Any] = {
     "snapshots": [{"snapshot": f"2030-01-01T0{h}:00:00", "period": y} for y in (2030, 2040) for h in range(2)],

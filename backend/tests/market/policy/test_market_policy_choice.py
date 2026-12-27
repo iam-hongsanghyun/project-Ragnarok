@@ -14,8 +14,6 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.main import app
-from backend.market.market.companies import market_ledger
 from backend.app.exchange import (
     ExchangeError,
     Row,
@@ -23,12 +21,11 @@ from backend.app.exchange import (
     run_part,
 )
 from backend.app.exchange.lookups import rows_of
-from backend.market.policy.support.policy_reach import Certificates, Reach, Subject
-from backend.market.policy.support.policy_rules import blocks_in, rules_of
-from backend.market.structure.stages.market_clock.inputs import check_inputs
-from backend.market.structure.stages.market_clock.parts import Parts
-from backend.market.structure.stages.market_clock.runner import Simulation
-from backend.market.structure.stages.market_clock.store import RunStore, run_path
+from backend.app.main import app
+from backend.market.market.companies import market_ledger
+from backend.market.market.companies.project_finance import compare, run
+from backend.market.market.companies.project_finance.inputs import Case
+from backend.market.market.companies.project_finance.outlook import History
 from backend.market.policy.support.market_policies import edit, view
 from backend.market.policy.support.policy_choice import (
     Match,
@@ -40,12 +37,15 @@ from backend.market.policy.support.policy_choice import (
     settle,
 )
 from backend.market.policy.support.policy_choice.allocate import Request, Wish, allocate
-from backend.market.market.companies.project_finance import compare, run
-from backend.market.market.companies.project_finance.inputs import Case
-from backend.market.market.companies.project_finance.outlook import History
+from backend.market.policy.support.policy_reach import Certificates, Reach, Subject
+from backend.market.policy.support.policy_rules import blocks_in, rules_of
+from backend.market.structure.stages.market_clock.inputs import check_inputs
+from backend.market.structure.stages.market_clock.parts import Parts
+from backend.market.structure.stages.market_clock.runner import Simulation
+from backend.market.structure.stages.market_clock.store import RunStore, run_path
 from backend.tests._market_example import actors, dispatch, sheets
-from backend.tests.market.policy.test_market_policies import choose
 from backend.tests.market.market.test_market_project_finance import LOAN, rule, step, world
+from backend.tests.market.policy.test_market_policies import choose
 
 RULES, PAIRS, LIMITS = "RAGNAROK_SimPolicyRules", "RAGNAROK_SimPolicyPairs", "RAGNAROK_SimPolicyLimits"
 SUBSIDY, SUPPORT, LOANS = "investment_subsidy", "interest_support", "policy_loan"

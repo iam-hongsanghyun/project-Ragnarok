@@ -24,8 +24,8 @@ from typing import Any
 
 from backend.mcp.catalogue import declare_areas
 from backend.mcp.server import _EDIT, _RO, _SUBMIT, _needs_confirm, _preview, get_client, mcp
-from ..run.queue import follow_job, submit_solve
 
+from ..run.queue import follow_job, submit_solve
 
 _WHAT = (
     "A chain path is a plan for a rolling-horizon run, whose windows cannot see the rest of the year: how much of a yearly limit may "

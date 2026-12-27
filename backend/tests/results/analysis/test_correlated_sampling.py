@@ -11,12 +11,12 @@ from typing import Any
 import numpy as np
 from scipy.stats import spearmanr
 
-from backend.run.engine.network import build_network
-from backend.run.engine.results import run_pypsa
 from backend.results.analysis.reliability.correlated_sampling import (
     build_correlated_sampling,
     sample_driver_multipliers,
 )
+from backend.run.engine.network import build_network
+from backend.run.engine.results import run_pypsa
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 

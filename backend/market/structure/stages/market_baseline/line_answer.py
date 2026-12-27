@@ -25,9 +25,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.lookups import Cells
+from backend.app.hook_registry.table import use
+
 from .costs import lines
 from .inputs import PERIODS, PLAN, SETTINGS, settings_of
 from .solve import Choice, Task, solve

@@ -31,8 +31,8 @@ KEEP_KV = {"meta", "tables", "example"}
 
 def restamp(example_id: str) -> str:
     """Migrate one example in a scratch session and copy it back; returns a one-line summary."""
-    from backend.app.session import session_store, sqlite_store
     from backend.app.composites import routes as plants_router
+    from backend.app.session import session_store, sqlite_store
     from backend.run.engine.network import cost_basis as cb
 
     src = EXAMPLES / example_id / "project.db"

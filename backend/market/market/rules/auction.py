@@ -11,8 +11,8 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-
 import pypsa
+
 from backend.app.hook_registry.table import use
 
 from . import auction_engine as engine

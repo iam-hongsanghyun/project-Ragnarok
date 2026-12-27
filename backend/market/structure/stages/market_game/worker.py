@@ -6,6 +6,7 @@ import logging
 import sys
 
 from backend.app.hook_registry.table import use
+
 from .day import Day
 from .game import play
 from .store import GameStore

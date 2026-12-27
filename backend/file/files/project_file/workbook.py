@@ -33,6 +33,7 @@ the two implementations cannot drift apart.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 from io import BytesIO
@@ -43,6 +44,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from backend.app.hook_registry.table import use
+
 run_currency = use("utils.currency")
 ps = use("engine.pypsa_schema")
 SCHEMA_SHEET = use("network_engine.SCHEMA_SHEET")
@@ -132,7 +134,7 @@ def _ordered_columns(rows: list[dict[str, Any]]) -> list[str]:
     cols: list[str] = []
     seen: set[str] = set()
     for row in rows:
-        for key in row.keys():
+        for key in row:
             if key not in seen:
                 seen.add(key)
                 cols.append(key)
@@ -140,7 +142,7 @@ def _ordered_columns(rows: list[dict[str, Any]]) -> list[str]:
 
 
 def _write_rows(
-    writer: "pd.ExcelWriter",
+    writer: pd.ExcelWriter,
     name: str,
     rows: list[dict[str, Any]] | None,
     used: set[str],
@@ -618,10 +620,8 @@ def _reassemble_plugin(rows: list[dict[str, Any]]) -> dict[str, Any]:
             parts = entry.get(f"_{field}_parts", {})
             joined = "".join(parts[i] for i in sorted(parts))
             if joined.strip():
-                try:
+                with contextlib.suppress(json.JSONDecodeError):
                     result_entry[field] = json.loads(joined)
-                except json.JSONDecodeError:
-                    pass
         plugin[module_id] = result_entry
     return plugin
 

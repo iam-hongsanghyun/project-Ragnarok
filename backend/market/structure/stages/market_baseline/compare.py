@@ -22,10 +22,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.app.hook_registry.table import use as from_table
-
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.lookups import Cells
+from backend.app.hook_registry.table import use as from_table
+
 from ..market_clock.settings import STAGES
 from .assets import PLANTS, opening
 from .costs import Cost, fixed_cost, line_cost, lines, project_cost

@@ -11,8 +11,8 @@ import pypsa
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.session import session_store
 from backend.app.main import app
+from backend.app.session import session_store
 from backend.file.files.pypsa_io import pypsa_io
 
 client = TestClient(app)
@@ -85,7 +85,7 @@ def test_excel_and_csv_roundtrip_fidelity():
 
 def test_netcdf_options_compression_float32_standard_types(tmp_path):
     n = _net()
-    plain, _, _ = pypsa_io.export_network_bytes(n, "netcdf")
+    _plain, _, _ = pypsa_io.export_network_bytes(n, "netcdf")
     kw = pypsa_io.netcdf_export_kwargs(
         {"netcdfCompression": 5, "netcdfFloat32": True, "exportStandardTypes": True}
     )

@@ -11,14 +11,14 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.market.market import fuel as fc
+from backend.app.main import app
 from backend.app.session import model_store
 from backend.app.units.fuel import (
     MMBTU_PER_MWH,
     native_unit,
     to_thermal,
 )
-from backend.app.main import app
+from backend.market.market import fuel as fc
 from backend.tests.market.market.test_fuel_costs import ETA_COAL, STAMPS, _model
 
 SID = "test-fuel-costs-edit"

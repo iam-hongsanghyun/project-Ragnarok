@@ -57,7 +57,6 @@ def compute_litpop_exposure(request: dict[str, Any]) -> dict[str, Any]:
     ``peril`` (default tropical_cyclone) selects which physical peril runs on the grid.
     """
     import numpy as np
-
     from physical_risk_worker.exposures import EXPOSURE_SOURCES, ExposureUnavailable, build_exposure
     from physical_risk_worker.physical import _RUNNERS, _interpret_result
 

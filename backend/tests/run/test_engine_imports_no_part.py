@@ -13,8 +13,9 @@ from pathlib import Path
 
 import pytest
 
+from backend.app.hook_registry import engine_hooks
+from backend.app.hook_registry import module_hooks as mh
 from backend.paths import PART_FOLDERS, REPO_ROOT
-from backend.app.hook_registry import engine_hooks, module_hooks as mh
 from backend.tests import _import_graph as graph
 
 ROOT = REPO_ROOT

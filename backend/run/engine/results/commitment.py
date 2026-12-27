@@ -74,10 +74,7 @@ def build_commitment(network: pypsa.Network, *, currency: str) -> dict[str, Any]
                 if start_up_df is not None and not start_up_df.empty and g in start_up_df.columns
                 else int((st.diff() == 1).sum())
             )
-            if not cost_frame.empty and g in cost_frame.columns:
-                start_cost_total = float(cost_frame[g].sum())
-            else:
-                start_cost_total = 0.0
+            start_cost_total = float(cost_frame[g].sum()) if not cost_frame.empty and g in cost_frame.columns else 0.0
             if cost_dense is not None and g in cost_dense.columns and len(cost_dense):
                 suc = float(cost_dense[g].mean())  # mean over the horizon when time-varying
             else:

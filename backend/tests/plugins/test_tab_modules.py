@@ -119,7 +119,7 @@ def test_missing_manifest_is_refused() -> None:
 
 
 def test_missing_entry_file_is_refused() -> None:
-    with pytest.raises(tab_modules.ModuleError, match="index.js"):
+    with pytest.raises(tab_modules.ModuleError, match=r"index.js"):
         tab_modules.install_from_zip(_zip({tab_modules.MANIFEST_NAME: json.dumps(MANIFEST)}))
 
 

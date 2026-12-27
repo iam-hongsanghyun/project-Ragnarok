@@ -16,13 +16,12 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app.session import model_store
-from backend.results.results.history import run_store
-from backend.run.queue.progress import parallel_parts
-from backend.market.structure.stages.chain import adequacy_loop, pathway, report
 from backend.app.main import app
 from backend.app.outages import maintenance_schedule as ms
-from backend.market.structure.stages.chain import paths, periods, settings
+from backend.app.session import model_store
+from backend.market.structure.stages.chain import adequacy_loop, paths, pathway, periods, report, settings
+from backend.results.results.history import run_store
+from backend.run.queue.progress import parallel_parts
 from backend.tests.market.structure.test_chain_invest import _sized
 from backend.tests.market.structure.test_chain_paths import SCENARIO, STAMPS, _limit_plan, _model
 from backend.tests.market.structure.test_chain_run import BASE, STEP4, _chain, _work, store  # noqa: F401

@@ -47,8 +47,8 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-
 import pypsa
+
 from backend.app.hook_registry.table import use
 
 from . import auction_inputs
@@ -374,10 +374,7 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
             dispatch, price, unserved, curtailed, marginal = _clear(net_load)
 
     # Settlement + per-unit economics.
-    if pricing == "payAsBid":
-        revenue_per_unit = dispatch * bids
-    else:
-        revenue_per_unit = dispatch * price[:, None]
+    revenue_per_unit = dispatch * bids if pricing == "payAsBid" else dispatch * price[:, None]
     cost_per_unit = dispatch * mc
 
     # (period, timestep) snapshots of a pathway run labelled like dispatch.py.

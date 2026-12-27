@@ -16,16 +16,14 @@ import pytest
 from fastapi import HTTPException
 from numpy.testing import assert_allclose
 
-from backend.app.session import fragment_merge
+from backend.app.composites import catalog, registry
+from backend.app.composites import technologies as tech
 from backend.app.hook_registry import module_hooks as mh
-from backend.app.composites import catalog
-from backend.app.composites import registry
+from backend.app.session import fragment_merge
 from backend.component.generation.plants import partload as pl
 from backend.component.generation.plants import startcosts as sc
-from backend.app.composites import technologies as tech
 from backend.run.engine.network import build_network
 from backend.run.engine.network import time_units as tu
-
 from backend.tests._plants_fixtures import SCENARIO, add_plant, grid, stamps
 
 RTOL = 1e-9
@@ -346,7 +344,6 @@ def test_time_units_convert_is_the_single_conversion() -> None:
 def test_plant_results_report_the_start_tier_and_its_cost() -> None:
     from backend.app.composites import results as pr
     from backend.run.engine.results import run_pypsa
-
     from backend.tests._plants_fixtures import bundle
 
     for n_off, tier, per_mw in ((1, "hot", 60.0), (3, "warm", 120.0), (5, "cold", 200.0)):
@@ -366,7 +363,6 @@ def test_plant_results_report_the_start_tier_and_its_cost() -> None:
 def test_plant_results_report_the_stand_by_cost_of_the_generator_route() -> None:
     from backend.app.composites import results as pr
     from backend.run.engine.results import run_pypsa
-
     from backend.tests._plants_fixtures import bundle
 
     spec = {"h2Share": 0.0, "h2ShareUnit": "energy", "minLoadEfficiency": 0.52}

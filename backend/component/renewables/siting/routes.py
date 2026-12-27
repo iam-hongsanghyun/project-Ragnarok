@@ -13,6 +13,7 @@ from fastapi import APIRouter, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
+
 from . import entry, potential, store, weather
 from .plan import EXPANSION, Plan, Result, compute, find_series, locate
 from .potential import Places, PotentialError

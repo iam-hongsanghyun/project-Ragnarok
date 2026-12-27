@@ -16,6 +16,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from backend.market.market.companies.project_finance.project import Finance
+
 from ..policy_bids import (
     Paid,
     least_bid,
@@ -23,7 +25,6 @@ from ..policy_bids import (
     stated_value,
     unit_asked,
 )
-from backend.market.market.companies.project_finance.project import Finance
 from .outlay import most_payable
 
 #: What counts as 0, as a share of the money invested, and how close the two sides of the answer come.

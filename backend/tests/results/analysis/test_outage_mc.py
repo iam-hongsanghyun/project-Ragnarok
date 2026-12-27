@@ -11,14 +11,14 @@ from typing import Any
 import numpy as np
 import pytest
 
-from backend.run.engine.network import build_network
-from backend.run.engine.results import run_pypsa
+from backend.app.outages.sampler import sample_outage_masks
 from backend.results.analysis.reliability.outage_mc import (
     _distribution,
     _per_member_metrics,
     build_outage_mc,
 )
-from backend.app.outages.sampler import sample_outage_masks
+from backend.run.engine.network import build_network
+from backend.run.engine.results import run_pypsa
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 

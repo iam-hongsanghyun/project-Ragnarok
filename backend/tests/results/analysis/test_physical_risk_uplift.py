@@ -22,8 +22,8 @@ import numpy as np
 import pytest
 
 from backend.results.analysis.climate_risk import store as physical_risk_store
-from backend.results.analysis.climate_risk.entities import Portfolio, Scenario
 from backend.results.analysis.climate_risk.entities import Asset as PhysicalRiskAsset
+from backend.results.analysis.climate_risk.entities import Portfolio, Scenario
 from backend.results.analysis.climate_risk.store import PhysicalRiskStore
 from backend.results.analysis.climate_risk.uplift import (
     _PHYSICAL_RUN_KIND,
@@ -31,9 +31,9 @@ from backend.results.analysis.climate_risk.uplift import (
     apply_physical_risk_uplift,
     compute_for_rate_uplift,
 )
+from backend.results.analysis.reliability.outage_mc import build_outage_mc
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
-from backend.results.analysis.reliability.outage_mc import build_outage_mc
 from backend.tests import _fake_climada
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
@@ -84,7 +84,7 @@ _RF_FACTOR = _fake_climada.FACTOR["river_flood"]
 
 
 def test_compute_uplift_matches_eai_over_value() -> None:
-    store, session_id, run_id = _make_store_with_done_run(
+    store, session_id, _run_id = _make_store_with_done_run(
         asset_name="g0", asset_value=1_000_000.0, perils=["tropical_cyclone"],
     )
     uplift, note = compute_for_rate_uplift(store, session_id)

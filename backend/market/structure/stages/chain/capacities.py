@@ -12,8 +12,8 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 from backend.market.structure.stages.chain.periods import NOMINAL
 
 from . import pathway

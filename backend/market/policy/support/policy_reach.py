@@ -25,8 +25,9 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import cached_property
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from .policy_bids import Paid, paid_of
 from .policy_instruments import SHEET, acting, blocks, cell, entries
 from .policy_rules import MANDATORY, PolicyRules, awards, rules_of

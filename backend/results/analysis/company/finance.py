@@ -41,7 +41,9 @@ from typing import Any
 
 import numpy as np
 import pypsa
+
 from backend.app.hook_registry.table import use
+
 carbon_pricing = use("carbon_pricing.package")
 limits = use("project_settings.limits")
 
@@ -414,19 +416,19 @@ def build_company_finance(
 
     # Units with capacity income whose energy these results do not count (links).
     owners = {sheet: _owner(sheet) for sheet in {sheet for sheet, _ in income}}
-    for (sheet, name), paid in list(income.items()):
+    for (sheet, name), _paid in list(income.items()):
         if company := owners[sheet].get(name):
             _add(company, 0.0, 0.0, _lifetime(network.components[sheet].static, name), 0.0, key=(sheet, name))
 
     companies: list[dict[str, Any]] = []
     notes: list[str] = []
-    longest = max((int(round(life)) for rows in assets.values() for _, _, life in rows), default=0)
+    longest = max((round(life) for rows in assets.values() for _, _, life in rows), default=0)
     if max_years is not None and longest > max_years:
         notes.append(f"Cash flows stop after {max_years} years (longest asset lifetime {longest}): {limits.name_of('limitFinanceYears')} is {max_years}.")
     for company, rows in assets.items():
         capex_total = sum(c for c, _, _ in rows)
         margin_total = sum(m for _, m, _ in rows)
-        horizon = max((int(round(life)) for _, _, life in rows), default=0)
+        horizon = max((round(life) for _, _, life in rows), default=0)
         if max_years is not None:
             horizon = min(horizon, max_years)
         if horizon <= 0:
@@ -434,7 +436,7 @@ def build_company_finance(
         cashflows = [0.0] * (horizon + 1)
         for c, m, life in rows:
             cashflows[0] -= c
-            for t in range(1, int(round(life)) + 1):
+            for t in range(1, round(life) + 1):
                 if t <= horizon:
                     cashflows[t] += m
 

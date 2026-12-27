@@ -28,7 +28,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pypsa
+
 from backend.app.hook_registry.table import use
+
 is_shedding = use("utils.is_shedding")
 
 
@@ -247,9 +249,9 @@ def diagnose_infeasibility(network: pypsa.Network) -> dict[str, Any]:
         )
 
     headline = (
-        shortfalls and f"Capacity shortfall of {shortfalls[0]['deficitMW']:,.0f} MW at peak"
-        or suspects and f"{len(suspects)} extreme coefficient(s)"
-        or starved and f"{len(starved)} generator(s) starved by an e_sum_max budget"
+        (shortfalls and f"Capacity shortfall of {shortfalls[0]['deficitMW']:,.0f} MW at peak")
+        or (suspects and f"{len(suspects)} extreme coefficient(s)")
+        or (starved and f"{len(starved)} generator(s) starved by an e_sum_max budget")
         or "No single structural cause identified"
     )
     return {

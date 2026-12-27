@@ -21,6 +21,7 @@ from typing import Any
 from backend.mcp.catalogue import declare_areas
 from backend.mcp.client import RagnarokAPIError
 from backend.mcp.server import _MUT, _needs_confirm, _preview, _resolve_in, get_client, mcp
+
 from ..app.session import read_sheet
 
 #: Columns that say which row it is: the time axis of a series, the name of a component. They cannot be renamed or deleted.

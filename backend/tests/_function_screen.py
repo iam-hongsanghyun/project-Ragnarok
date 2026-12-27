@@ -80,7 +80,7 @@ def served(address: str, routes: list[str]) -> list[str]:
     pattern = re.compile("".join("[^/]*" if part == "{}" else re.escape(part) for part in re.split(r"(\{\})", address)) + "$")
     out = [r for r in routes if pattern.match(re.sub(r"\{[^}]*\}", "x", r.split(" ", 1)[1]))]
     begins = re.sub(r"(\{\})+$", "", address)
-    if out or begins == address and address.count("/") > 2:
+    if out or (begins == address and address.count("/") > 2):
         return out
     return [r for r in routes if re.sub(r"\{[^}]*\}", "x", r.split(" ", 1)[1]).startswith(begins)]
 

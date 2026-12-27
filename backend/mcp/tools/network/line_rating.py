@@ -11,7 +11,6 @@ from typing import Any, Literal
 from backend.mcp.catalogue import declare_areas
 from backend.mcp.server import _MUT, _needs_confirm, _preview, get_client, mcp
 
-
 _SEASONAL_DOC = (
     "Write per-snapshot line limits (lines-s_max_pu) from summer/winter MVA ratings, by the rule of PyPSA's "
     "Lines.apply_seasonal_rating. ratings = {line: {summer: MVA, winter: MVA}}; s_nom is unchanged "

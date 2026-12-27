@@ -10,11 +10,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row
-from backend.market.market.contracts.market_contracts import Pair
+from backend.app.hook_registry.table import use
 from backend.market.market.companies.project_finance.inputs import Case
 from backend.market.market.companies.project_finance.outlook import History
+from backend.market.market.contracts.market_contracts import Pair
 
 ExchangeError = use("exchange.ExchangeError")
 is_blank = use("exchange.is_blank")

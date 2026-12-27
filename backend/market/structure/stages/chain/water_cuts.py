@@ -44,6 +44,7 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
+
 from .paths import CUTS, STORAGE, Path, Settings, _path, period_of, window_end
 
 parse_snapshot_labels = use("network_engine.parse_snapshot_labels")

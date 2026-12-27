@@ -6,8 +6,9 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Tables
+from backend.app.hook_registry.table import use
+
 from . import market_view
 
 model_store = use("session.model_store")

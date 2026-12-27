@@ -20,8 +20,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
-from backend.run.scenarios import run_modes
-from backend.run.scenarios import presets
+from backend.run.scenarios import presets, run_modes
 
 project_currency = use("project_settings.currency")
 run_currency = use("utils.currency")

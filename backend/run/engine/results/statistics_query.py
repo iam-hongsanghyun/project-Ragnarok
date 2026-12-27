@@ -22,6 +22,7 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 from .from_outputs import _series_to_frame
 
 limits = use("project_settings.limits")
@@ -185,10 +186,7 @@ def run_statistic(
                     raise
                 dropped.append(bad)
                 kwargs.pop(bad)
-    if isinstance(result, pd.Series):
-        frame = result.to_frame(metric)
-    else:
-        frame = result.copy()
+    frame = result.to_frame(metric) if isinstance(result, pd.Series) else result.copy()
     if isinstance(frame.columns, pd.MultiIndex):
         frame.columns = [" | ".join(str(p) for p in c if str(p) != "") for c in frame.columns]
     if agg is False:

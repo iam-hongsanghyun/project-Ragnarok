@@ -26,8 +26,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+from backend.market.structure.stages.chain import settings as chain_settings
 from backend.market.structure.stages.market_dispatch import day
 from backend.market.structure.stages.market_dispatch import rules as must_run
 from backend.market.structure.stages.market_dispatch import settings as day_rules
@@ -35,7 +36,6 @@ from backend.market.structure.stages.market_dispatch.problem import Problem, Val
 from backend.market.structure.stages.market_dispatch.supply import Supply, build, prepare
 from backend.market.structure.stages.market_dispatch.units import fleet, output
 from backend.market.structure.stages.market_dispatch.window import Window, of_step
-from backend.market.structure.stages.chain import settings as chain_settings
 
 from . import notes, policy
 from .sheets import chain_values

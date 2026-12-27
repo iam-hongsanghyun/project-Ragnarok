@@ -161,8 +161,8 @@ def sampled_run() -> dict[str, Any]:
 
 @pytest.fixture()
 def stored_sampled(client, tmp_path, monkeypatch, sampled_run) -> str:
-    from backend.results.results.history import run_store
     from backend.results.results.analytics.stored_run import stored_run
+    from backend.results.results.history import run_store
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
     stored_run._BUNDLE_CACHE.clear()
@@ -236,9 +236,9 @@ def test_old_run_without_weights_is_backfilled_from_pypsa_and_persisted(client, 
 # ── A9: piecewise money is n.statistics.opex / capex ──────────────────────────────────
 
 def test_piecewise_totals_are_statistics_opex_and_capex() -> None:
-    from backend.tests.model.test_piecewise import CONVEX, _model as pw_model
-
     from backend.run.engine.results import run_pypsa
+    from backend.tests.model.test_piecewise import CONVEX
+    from backend.tests.model.test_piecewise import _model as pw_model
 
     res = run_pypsa(pw_model(CONVEX), {"carbonPrice": 0}, {})
     n, _ = build_network(pw_model(CONVEX), {"carbonPrice": 0}, {})

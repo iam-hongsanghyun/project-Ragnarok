@@ -14,12 +14,12 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
+from backend.app.exchange import Row, Tables
 from backend.app.hook_registry.table import use
 from backend.market.structure.stages import market_pasa
-from backend.app.exchange import Row, Tables
+from backend.market.structure.stages.chain import settings as chain_settings
 from backend.market.structure.stages.market_dispatch import settings as day_rules
 from backend.market.structure.stages.market_dispatch.window import Window, of_step
-from backend.market.structure.stages.chain import settings as chain_settings
 
 from . import notes
 from .sheets import COMPONENTS, chain_values, solved

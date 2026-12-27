@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from backend.app.hook_registry.table import use
+
 from . import files, potential, tables
 from .plan import Plan, Series
 from .potential import Mapping, PotentialError, Source
@@ -221,4 +222,4 @@ def first_plan(session: str, potential_id: str) -> Plan:
         found = source(session, potential_id, Mapping())
     except PotentialError:
         return Plan()
-    return Plan(mapping=Mapping(**{k: v for k, v in potential.propose(found.columns).items() if found.shapes is None and found.raster is None or k not in ("lat", "lon")}))
+    return Plan(mapping=Mapping(**{k: v for k, v in potential.propose(found.columns).items() if (found.shapes is None and found.raster is None) or k not in ("lat", "lon")}))

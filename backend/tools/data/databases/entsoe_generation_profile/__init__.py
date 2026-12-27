@@ -24,10 +24,9 @@ attach cleanly) on the shared national bus, plus its ``generators-p_max_pu``.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
-from typing import Any
-
 import xml.etree.ElementTree as ET
+from datetime import UTC, datetime
+from typing import Any
 
 from backend.tools.data.context import ImportContext
 from backend.tools.data.protocol import (
@@ -41,15 +40,16 @@ from backend.tools.data.protocol import (
     Region,
     WorkbookFragment,
 )
+
 from ..entsoe_capacity import _parse_capacity_xml
 from ..entsoe_load import (
+    _API_URL,
+    _EIC_BY_ISO,
     ENTSOE_SOURCE_ID,
     ENTSOE_SOURCE_LABEL,
     PSRTYPE_CARRIER,
     _aggregate_hourly,
-    _API_URL,
     _children,
-    _EIC_BY_ISO,
     _first_reason_text,
     _local,
     _period_points,
@@ -252,7 +252,7 @@ class EntsoeGenerationProfile:
             META.id, result.region.country_iso, result.region.country_name,
             json.dumps(result.filters, sort_keys=True, default=str),
             json.dumps(options.__dict__, sort_keys=True, default=str),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            datetime.now(UTC).isoformat(timespec="seconds"),
             json.dumps(row_counts, sort_keys=True),
         )
         return frag

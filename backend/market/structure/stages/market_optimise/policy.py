@@ -5,8 +5,9 @@ A planner that minimises cost sees costs. What a policy adds to a cost or takes 
 
 from __future__ import annotations
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from ..market_baseline.inputs import SETTINGS, settings_of
 
 acting = use("support.acting")

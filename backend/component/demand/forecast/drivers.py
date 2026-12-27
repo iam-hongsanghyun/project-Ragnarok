@@ -28,6 +28,7 @@ Pure over list-of-row dicts (the session sheet shape); unit-tested analytically.
 """
 from __future__ import annotations
 
+import contextlib
 import functools
 import math
 from typing import Any
@@ -113,7 +114,7 @@ def driver_demand_forecast(
     index_col = series_index_col(list(rows[0].keys()))
     delta = int(to_year) - int(from_year)
     g = macro_factor(delta, pop_growth_pct, gdp_growth_pct, gdp_elasticity)
-    cols = [c for c in rows[0].keys() if c != index_col]
+    cols = [c for c in rows[0] if c != index_col]
     shares = energy_shares(rows, cols, electric)
 
     # Window-scaled added energy + unit-sum shapes over the actual snapshots.
@@ -154,10 +155,8 @@ def energy_shares(rows: list[dict[str, Any]], cols: list[str], electric: list[st
     sums = {c: 0.0 for c in cols}
     for r in rows:
         for c in taking:
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 sums[c] += float(r.get(c) or 0.0)
-            except (TypeError, ValueError):
-                pass
     total = sum(sums.values())
     return {c: (sums[c] / total if total > 0 else float(c in taking) / max(1, len(taking))) for c in cols}
 

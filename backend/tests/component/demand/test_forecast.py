@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.session import session_store
 from backend.app.main import app
+from backend.app.session import session_store
 from backend.component.demand.forecast import growth
 
 client = TestClient(app)

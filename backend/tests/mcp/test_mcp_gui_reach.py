@@ -14,11 +14,11 @@ import zipfile
 from typing import Any
 
 from backend.mcp import server
+from backend.mcp.tools.model import project_file as project_file_tools
 from backend.mcp.tools.plugins import extensions as extensions_tools
+from backend.mcp.tools.run import queue as queue_tools
 from backend.mcp.tools.settings import settings as settings_tools
 from backend.mcp.tools.tools import importers as importers_tools
-from backend.mcp.tools.model import project_file as project_file_tools
-from backend.mcp.tools.run import queue as queue_tools
 
 
 class FakeClient:

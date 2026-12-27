@@ -20,10 +20,10 @@ import pytest
 from backend.results.analysis.company.asset_swap import _emissions
 from backend.results.analysis.company.company import build_company_breakdown
 from backend.results.analysis.company.company_statement import build_company_statement
+from backend.run.engine.emission_charges.accounting import primary_energy_emissions
 from backend.run.engine.results.expansion import build_expansion_results
 from backend.run.engine.results.market import build_generator_economics
 from backend.run.engine.results.summaries import _pathway_period_summaries
-from backend.run.engine.emission_charges.accounting import primary_energy_emissions
 
 RTOL = 1e-9
 ATOL = 1e-6

@@ -29,11 +29,24 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
-from . import paths, periods, water_cuts
-from . import adequacy_loop, capacities, inflow_scenarios, on_log
-from . import pasa_network, plans, report, runner, stages, templates
-from . import definition as chain_definition
 from backend.market.structure.stages.chain import settings as chain_settings
+
+from . import (
+    adequacy_loop,
+    capacities,
+    inflow_scenarios,
+    on_log,
+    pasa_network,
+    paths,
+    periods,
+    plans,
+    report,
+    runner,
+    stages,
+    templates,
+    water_cuts,
+)
+from . import definition as chain_definition
 
 maintenance_schedule = use("outages_app.maintenance_schedule")
 outage_samples = use("outages_app.samples")

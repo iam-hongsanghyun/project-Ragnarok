@@ -8,7 +8,7 @@ complement to the measured hourly-demand importers (ENTSO-E / EIA / KPG193).
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from backend.app.hook_registry.table import use
@@ -24,6 +24,7 @@ from backend.tools.data.protocol import (
     Region,
     WorkbookFragment,
 )
+
 from ..openmeteo_renewable import _shift_label
 from .demand import demand_shape, scale_to_annual
 
@@ -156,7 +157,7 @@ class OpenMeteoDemand:
             META.id, result.region.country_iso, result.region.country_name,
             json.dumps(result.filters, sort_keys=True, default=str),
             json.dumps(options.__dict__, sort_keys=True, default=str),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            datetime.now(UTC).isoformat(timespec="seconds"),
             json.dumps({s: len(r) for s, r in frag.sheets.items()}, sort_keys=True),
         )
         return frag

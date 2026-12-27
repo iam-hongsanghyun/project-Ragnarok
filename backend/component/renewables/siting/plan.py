@@ -318,9 +318,8 @@ def _asked(out: Result, plan: Plan, rate: float | None) -> None:
                     out.missing.append(f"The {name} of {c}.")
     if way == EXPANSION and rate is None:
         out.missing.append("The discount rate: PyPSA turns an overnight cost into a yearly one with it. State it here or in the settings of the project.")
-    if plan.cut.wholeUnits and way == EXPANSION:
-        if short := [c for c in carriers if not plan.cut.sizeMw.get(c)]:
-            out.missing.append(f"The size of a plant (MW) of {', '.join(short)}: whole units need one.")
+    if plan.cut.wholeUnits and way == EXPANSION and (short := [c for c in carriers if not plan.cut.sizeMw.get(c)]):
+        out.missing.append(f"The size of a plant (MW) of {', '.join(short)}: whole units need one.")
 
 
 def _say(out: Result, plan: Plan, grow: dict[tuple[str, str], int], periods: list[int]) -> None:

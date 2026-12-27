@@ -4,8 +4,8 @@ from __future__ import annotations
 from shapely.geometry import box
 
 from backend.tools.data.databases.entsoe_generation_profile import (
-    _parse_generation_xml,
     EntsoeGenerationProfile,
+    _parse_generation_xml,
 )
 from backend.tools.data.protocol import ConvertOptions, FetchResult, Region
 

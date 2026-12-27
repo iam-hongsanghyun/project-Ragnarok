@@ -278,12 +278,20 @@ def _shared(raster: RasterFile, rule: str, carrier: str, buses: tuple[Any, ...],
                 middle = u.mean(axis=1)
                 middle /= np.linalg.norm(middle, axis=1, keepdims=True)
 
-                def give(which: np.ndarray, bus: np.ndarray, part: np.ndarray) -> None:
+                def give(
+                    which: np.ndarray,
+                    bus: np.ndarray,
+                    part: np.ndarray,
+                    _middle: np.ndarray = middle,
+                    _mw: np.ndarray = mw,
+                    _klass: np.ndarray = klass,
+                    _quality: np.ndarray = quality,
+                ) -> None:
                     some = part > 0
                     which, bus, part = which[some], bus[some], part[some]
                     if len(which):
-                        km = sphere.distance_km(middle[which], v[bus]) if len(own) else np.zeros(len(which))
-                        keep(bus, part, mw[which], np.where(bus == _NONE, 0.0, km), middle[which], np.where(bus == _NONE, np.nan, klass[which]), np.where(bus == _NONE, np.nan, quality[which]))
+                        km = sphere.distance_km(_middle[which], v[bus]) if len(own) else np.zeros(len(which))
+                        keep(bus, part, _mw[which], np.where(bus == _NONE, 0.0, km), _middle[which], np.where(bus == _NONE, np.nan, _klass[which]), np.where(bus == _NONE, np.nan, _quality[which]))
 
                 every = np.arange(n)
                 if why or tree is None:

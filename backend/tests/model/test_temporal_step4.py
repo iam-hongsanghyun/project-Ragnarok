@@ -10,13 +10,14 @@ from typing import Any
 
 import pandas as pd
 import pytest
+from fastapi import HTTPException
 
 from backend.app.session import model_store
-from backend.model.time import routes as temporal_routes
-from backend.model.check.checks import check_model
-from backend.run.engine.network import build_network
-from backend.model.time.temporal_cluster import temporal_cluster
 from backend.app.utils.weightings import set_weightings_from_spacing, spacing_weights
+from backend.model.check.checks import check_model
+from backend.model.time import routes as temporal_routes
+from backend.model.time.temporal_cluster import temporal_cluster
+from backend.run.engine.network import build_network
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 
@@ -143,5 +144,5 @@ def test_time_units_endpoints_round_trip_and_preview(monkeypatch: pytest.MonkeyP
     assert prev["stepHours"] == 0.25
     by_attr = {t["attribute"]: t for t in prev["table"]}
     assert by_attr["min_up_time"]["pypsaValue"] == 16 and by_attr["ramp_limit_up"]["pypsaValue"] == pytest.approx(0.3)
-    with pytest.raises(Exception):
+    with pytest.raises(HTTPException):
         temporal_routes.time_units_set(temporal_routes.TimeUnitsSet(rows=[{"component": "generators", "name": "G", "attribute": "p_nom", "value": 1, "unit": "hours"}]))

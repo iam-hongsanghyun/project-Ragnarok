@@ -18,8 +18,8 @@ Algorithm:
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from typing import Any
 
 import numpy as np

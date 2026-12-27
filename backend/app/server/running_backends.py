@@ -18,6 +18,7 @@ read from its data folder plus ``GET /api/session/meta``). A candidate that does
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -27,10 +28,11 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from backend.app.hook_registry.table import use
 from typing import Any
 
 import httpx
+
+from backend.app.hook_registry.table import use
 
 BACKEND_DIR = use("paths.BACKEND_DIR")
 REPO_ROOT = use("paths.REPO_ROOT")
@@ -109,10 +111,8 @@ def register_self() -> Path | None:
 
 
 def unregister_self() -> None:
-    try:
+    with contextlib.suppress(OSError):
         (registry_dir() / f"{os.getpid()}.json").unlink(missing_ok=True)
-    except OSError:
-        pass
 
 
 def _from_registry() -> list[dict[str, Any]]:
@@ -358,10 +358,8 @@ def stop_backend(port: int) -> dict[str, Any]:
             raise FolderError("This is the backend this screen talks to; it cannot stop itself.")
         if not entry.get("startedBy"):
             raise FolderError(f"The backend on port {port} was not started from Ragnarok; stop it where it was started.")
-        try:
+        with contextlib.suppress(ProcessLookupError):
             os.kill(pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
         path.unlink(missing_ok=True)
         return {"port": int(port), "pid": pid, "stopped": True}
     raise FolderError(f"No backend started from Ragnarok runs on port {port}.")

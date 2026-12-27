@@ -10,9 +10,11 @@ from typing import Any
 
 import pytest
 
-from backend.market.structure.stages import market_dispatch
 from backend.app.exchange import ExchangeError, Row, Tables
 from backend.app.exchange.lookups import days_in
+from backend.market.market.companies.market_ledger.book import net_payments
+from backend.market.market.companies.market_ledger.routes import read_statement
+from backend.market.structure.stages import market_dispatch
 from backend.market.structure.stages.market_baseline.results import Stored
 from backend.market.structure.stages.market_clock.calendar import END, OPEN, plan, step_row
 from backend.market.structure.stages.market_clock.inputs import check_inputs
@@ -27,8 +29,6 @@ from backend.market.structure.stages.market_clock.settings import (
     period,
 )
 from backend.market.structure.stages.market_clock.store import RunStore
-from backend.market.market.companies.market_ledger.book import net_payments
-from backend.market.market.companies.market_ledger.routes import read_statement
 from backend.tests._market_example import actors, sheets
 from backend.tests.market.structure.test_market_stages import (
     BASE,
@@ -405,7 +405,7 @@ def test_the_mean_of_a_block_is_weighted_by_hours_and_its_ramps_are_longer() -> 
     out = coarser(tables | {"snapshots": tables["snapshots"][:4], "generators-p_max_pu": tables["generators-p_max_pu"][:4]}, 4)
     assert [(r["snapshot"][11:], r["generators"]) for r in out["snapshots"]] == [("00:00", 4), ("04:00", 4)]
     assert [r["a"] for r in out["generators-p_max_pu"]] == [None, 5.0]  # a block with a blank hour stays blank
-    full = tables["generators-p_max_pu"][:2] + [tables["generators-p_max_pu"][2] | {"a": 20.0}] + tables["generators-p_max_pu"][3:4]
+    full = [*tables["generators-p_max_pu"][:2], tables["generators-p_max_pu"][2] | {"a": 20.0}, *tables["generators-p_max_pu"][3:4]]
     out = coarser(tables | {"snapshots": tables["snapshots"][:4], "generators-p_max_pu": full}, 4)
     assert out["generators-p_max_pu"][0]["a"] == pytest.approx((10 * 1 + 40 * 2 + 20 * 1) / 4)
     assert out["generators"][0]["ramp_limit_up"] == pytest.approx(0.1 * 4 / 2)  # four rows became two

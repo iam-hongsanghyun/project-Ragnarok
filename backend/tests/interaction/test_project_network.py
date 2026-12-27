@@ -371,7 +371,8 @@ def test_undo_of_a_model_edit_keeps_settings_made_after_it(app: App, tool: str, 
 
 def second_bus(app: App, session: str, load: float, limit: float, lines: int = 1) -> None:
     """The change of the base for the network: a bus ``far`` with a village, a 45 MW diesel at 90 per MWh, and equal lines from ``grid``."""
-    add = lambda kind, name, **values: app.tool(session, "add_component", component=kind, name=name, attributes=values)
+    def add(kind, name, **values):
+        return app.tool(session, "add_component", component=kind, name=name, attributes=values)
     add("Bus", "far", carrier="AC", v_nom=380, x=128, y=36)
     add("Load", "village", bus="far", p_set=load)
     add("Generator", "diesel", bus="far", carrier="oil", p_nom=45.0, marginal_cost=90.0)

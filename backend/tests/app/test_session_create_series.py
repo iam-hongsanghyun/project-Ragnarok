@@ -16,8 +16,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.session import session_store
 from backend.app.main import app
+from backend.app.session import session_store
 
 client = TestClient(app)
 
@@ -47,7 +47,7 @@ def _load_model_without_any_series() -> None:
     assert "loads-p_set" not in sheets
 
 
-def _import_csv_rows() -> "object":
+def _import_csv_rows() -> object:
     """What `handleCsvFile` sends for a sheet with no current rows."""
     return client.patch(
         "/api/session/sheet/loads-p_set",

@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
+
 model_store = use("session.model_store")
 snapshot_labels = use("session.snapshot_labels")
 step_hours_of = use("session.step_hours_of")

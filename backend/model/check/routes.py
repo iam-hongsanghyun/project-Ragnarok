@@ -12,7 +12,9 @@ from pydantic import BaseModel, Field
 from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
 from backend.app.session.payloads import RunPayload
-from . import network_analysis as analysis, on_log
+
+from . import network_analysis as analysis
+from . import on_log
 
 store = use("log_app.store")
 validate_model = use("network_engine.validate_model")

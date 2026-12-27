@@ -11,16 +11,16 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app.session import model_store, session_store
 from backend.app.main import app
-from backend.results.results.analytics.kpis.kpis import compute_kpis
-from backend.run.scenarios import presets
+from backend.app.session import model_store, session_store
 from backend.market.market.rules import auction_engine as engine
 from backend.market.market.rules import auction_inputs
 from backend.market.market.rules.auction import run_auction
 from backend.market.market.rules.auction_inputs import BLOCKS, LIMITS, OFFERS
 from backend.market.market.rules.simulation import run_market_simulation
+from backend.results.results.analytics.kpis.kpis import compute_kpis
 from backend.run.engine.results import run_pypsa
+from backend.run.scenarios import presets
 
 DAY = "2030-01-01"
 

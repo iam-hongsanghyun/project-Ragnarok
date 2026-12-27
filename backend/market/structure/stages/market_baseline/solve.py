@@ -32,11 +32,11 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from backend.app.hook_registry.table import use
-
 from backend.app.exchange import Tables
 from backend.app.exchange.lookups import Cells
+from backend.app.hook_registry.table import use
 from backend.market.market.companies.build_limits.total_limits import Held, Totals
+
 from .assets import PLANTS, Fleet, fleet
 from .costs import Cost, avoidable, line_cost, lines, project_costs
 from .inputs import PLAN, SETTINGS, Settings, settings_of

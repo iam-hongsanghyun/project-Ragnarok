@@ -30,6 +30,7 @@ from backend.mcp.server import (
     get_client,
     mcp,
 )
+
 from .live import FIELDS, load_into_controls, read_controls
 from .queue import submit_solve
 

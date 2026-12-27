@@ -111,7 +111,6 @@ capacity; pmax (dimensionless, 0-1) solved availability signal; hydro_out
    draw across both dimensions in v1.
 """
 from __future__ import annotations
-from backend.app.hook_registry.table import use
 
 import logging
 from typing import Any
@@ -120,6 +119,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
+from backend.app.hook_registry.table import use
 from backend.results.analysis.reliability.adequacy import compute_adequacy, maintenance_available_pmax
 from backend.results.analysis.reliability.outage_mc import _distribution, _eue_histogram
 

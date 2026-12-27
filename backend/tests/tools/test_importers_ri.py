@@ -7,7 +7,6 @@ from shapely.geometry import box
 from backend.tools.data.combine import combine_fragments
 from backend.tools.data.protocol import ConvertOptions, FetchResult, Region, WorkbookFragment
 
-
 # ── RI1: KPG193 transformer per-unit on s_nom, status-0 dropped ────────────────
 
 def test_kpg193_transformer_pu_on_snom_and_status_zero_dropped() -> None:

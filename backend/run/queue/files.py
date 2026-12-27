@@ -7,12 +7,13 @@ until the user deletes them.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
+
 data_root = use("project_settings.data_root")
 
 _QUEUE_DIR = data_root() / "queue"
@@ -30,7 +31,7 @@ _QUEUE_SETTINGS = "settings.json"
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _payload_to_dict(payload: RunPayload) -> dict[str, Any]:

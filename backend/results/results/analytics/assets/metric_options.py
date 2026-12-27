@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .details import carrier_color, hash_color, Model, number_value, Row, string_value
+from .details import Model, Row, carrier_color, hash_color, number_value, string_value
 
 FOCUS_KINDS: dict[str, str] = {
     "generator": "generators", "bus": "buses", "storageUnit": "storageUnits", "store": "stores",

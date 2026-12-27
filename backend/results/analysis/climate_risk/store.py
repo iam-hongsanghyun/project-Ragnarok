@@ -54,10 +54,11 @@ import threading
 import weakref
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from backend.app.hook_registry.table import use
 from typing import Any
 
 from pydantic import BaseModel, Field
+
+from backend.app.hook_registry.table import use
 
 from .engine import run_kind
 from .entities import PhysicalRunOutput, Portfolio, Run, RunStatus, Scenario, SupplyChainResult

@@ -73,9 +73,9 @@ def test_launcher_defaults_agree_with_the_manifest() -> None:
 
 def test_generated_tools_are_the_registry_tools() -> None:
     gen = _load_generator()
-    from backend.mcp.server import mcp
-
     import asyncio
+
+    from backend.mcp.server import mcp
 
     registered = {t.name for t in asyncio.run(mcp.list_tools())}
     generated = [t["name"] for t in gen.registry_tools()]

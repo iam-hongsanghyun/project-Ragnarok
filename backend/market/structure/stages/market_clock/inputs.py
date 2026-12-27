@@ -12,9 +12,9 @@ from typing import Any
 
 import pandas as pd
 
+from backend.app.exchange import Tables
 from backend.app.hook_registry.table import use as from_table
 
-from backend.app.exchange import Tables
 from ..market_baseline.inputs import settings_of
 from ..market_baseline.line_answer import lacking as lines_lack
 from ..market_dispatch import settings as day_rules

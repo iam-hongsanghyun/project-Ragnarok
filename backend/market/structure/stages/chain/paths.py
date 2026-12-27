@@ -46,6 +46,7 @@ import numpy as np
 import pandas as pd
 
 from backend.app.hook_registry.table import use as from_table
+
 # What the engine itself needs of a plan lives there, and is used from here as before.
 from backend.run.engine.rolling import Path
 

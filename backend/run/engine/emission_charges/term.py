@@ -59,7 +59,6 @@ from .price import (
     price_series,
 )
 
-
 # ── the plan a built network carries ──────────────────────────────────────────────
 
 def set_plan(network: pypsa.Network, config: CarbonPriceConfig | None) -> None:

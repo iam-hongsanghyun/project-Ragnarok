@@ -5,10 +5,11 @@ import copy
 import hashlib
 import json
 import math
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from backend.app.hook_registry.table import use
+
 from .schema import summarize_node_delta
 
 model_store = use("session.model_store")
@@ -19,7 +20,7 @@ RunPayload = use("session.RunPayload")
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def _hash_payload(payload: Any) -> str:

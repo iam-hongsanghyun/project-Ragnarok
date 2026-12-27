@@ -22,9 +22,10 @@ from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
 from backend.component.demand.p2x import rfnbo
+from backend.run.queue.options.reference import RunOption
+
 from . import chains, config_store, technologies
 from . import results as p2x_results
-from backend.run.queue.options.reference import RunOption
 
 fragment_merge = use("session.fragment_merge")
 model_store = use("session.model_store")

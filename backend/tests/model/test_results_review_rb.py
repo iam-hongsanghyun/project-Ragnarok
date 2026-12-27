@@ -14,11 +14,11 @@ import pypsa
 import pytest
 from fastapi import HTTPException
 
+from backend.run.engine.network.serialize import network_to_model
 from backend.run.engine.results import run_pypsa
 from backend.run.engine.results.derived_series import derive_series
 from backend.run.engine.results.dispatch import system_price_series, weighted_mean
 from backend.run.engine.results.expansion import build_expansion_results
-from backend.run.engine.network.serialize import network_to_model
 
 logging.disable(logging.WARNING)
 

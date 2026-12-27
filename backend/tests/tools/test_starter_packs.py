@@ -18,7 +18,7 @@ def test_list_recipes_finds_kor() -> None:
 def test_load_recipe_and_missing() -> None:
     r = starter_packs.load_recipe("KOR", 2023)
     assert r is not None and r["iso3"] == "KOR"
-    assert [s["datasets"][0] for s in r["steps"]][0] == "kpg193_network"
+    assert next(s["datasets"][0] for s in r["steps"]) == "kpg193_network"
     assert starter_packs.load_recipe("ZZZ", 1999) is None
 
 
@@ -74,7 +74,7 @@ def test_build_from_recipe_unknown_dataset_raises() -> None:
         asyncio.run(starter_packs.build_from_recipe(
             recipe, dbs={}, region=region, ctx=None, options=None, combine=lambda *a, **k: None,
         ))
-        assert False, "expected KeyError"
+        raise AssertionError("expected KeyError")
     except KeyError as e:
         assert "missing" in str(e)
 
@@ -107,7 +107,7 @@ def test_auto_recipe_drops_absent_datasets() -> None:
 def test_auto_recipe_respects_country_coverage() -> None:
     class _Meta:
         available = True
-        country_coverage = ["KOR"]  # only Korea
+        country_coverage = ("KOR",)  # only Korea
 
     class _DB:
         meta = _Meta()

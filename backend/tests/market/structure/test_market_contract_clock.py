@@ -8,9 +8,9 @@ from typing import Any
 import pytest
 
 from backend.app.exchange import ExchangeError, Row, Tables
+from backend.market.market.companies.market_ledger.book import net_payments
 from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.market.structure.stages.market_clock.runner import Simulation
-from backend.market.market.companies.market_ledger.book import net_payments
 from backend.tests._market_example import sheets
 from backend.tests.market.structure.test_market_clock import PARTS, SETTINGS, _deciding, _go, _rows
 

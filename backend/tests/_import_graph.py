@@ -176,7 +176,7 @@ def function_of(module: tuple[str, ...], files, layout: Layout = LAYOUT) -> str 
     below = layout.below_top(module)
     if not below or below[0] == layout.shared or layout.in_engine(module):
         return None
-    is_folder = len(below) > 2 or len(below) == 2 and module in files and files[module].name == '__init__.py'
+    is_folder = len(below) > 2 or (len(below) == 2 and module in files and files[module].name == '__init__.py')
     return '/'.join(below[:2]) if is_folder else below[0]
 
 

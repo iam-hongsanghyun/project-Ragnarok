@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 from enum import StrEnum
-from typing import Annotated, Any, Literal, Union
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -434,14 +434,7 @@ class ForecastResult(BaseModel):
 
 
 RunResult = Annotated[
-    Union[
-        PhysicalRunOutput,
-        UncertaintyResult,
-        CostBenefitResult,
-        SupplyChainResult,
-        CalibrationResult,
-        ForecastResult,
-    ],
+    PhysicalRunOutput | UncertaintyResult | CostBenefitResult | SupplyChainResult | CalibrationResult | ForecastResult,
     Field(discriminator="kind"),
 ]
 

@@ -15,8 +15,8 @@ import pandas as pd
 import pypsa
 import pytest
 
-from backend.run.engine.results.energy_balance import _bus_carriers, build_energy_balance
 from backend.app.utils.series import weighted_sum
+from backend.run.engine.results.energy_balance import _bus_carriers, build_energy_balance
 
 logging.getLogger("linopy").setLevel(logging.ERROR)
 logging.getLogger("pypsa").setLevel(logging.ERROR)

@@ -12,11 +12,10 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.results.results.history import run_store
-from backend.app.outages import units as chain_outages
-from backend.market.structure.stages.chain import ranking, report
 from backend.app.outages import samples as outages
-from backend.market.structure.stages.chain import settings
+from backend.app.outages import units as chain_outages
+from backend.market.structure.stages.chain import ranking, report, settings
+from backend.results.results.history import run_store
 from backend.run.engine.network.snapshots import run_times
 from backend.tests.app.test_chain_outages import ON, _system
 from backend.tests.market.structure.test_chain_report import _solve_again
@@ -108,7 +107,8 @@ def test_a_chain_solves_the_samples_that_were_ranked(store: Path) -> None:  # no
     stored = run_store.get_run(name)
     used, numbers = settings.of_run(stored["options"]), [s["sample"] for s in drawn["samples"]]
     units, times = chain_outages.units(stored["model"], used), run_times(stored["model"], stored["options"])
-    key = lambda r: (r["sample"], r["component"], r["name"], r["start"], r["end"])
+    def key(r):
+        return (r["sample"], r["component"], r["name"], r["start"], r["end"])
     assert sorted(map(key, stored["model"][outages.SHEET])) == sorted(key(r) for k in numbers for r in outages.draw(units, times, seed=5, sample=k))
     assert [p["sample"] for p in ranking.choose(stored["model"], stored["options"], used)[0]] == numbers
     assert drawn["shown"] in numbers

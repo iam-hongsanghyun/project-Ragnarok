@@ -50,7 +50,6 @@ import numpy as np
 import pypsa
 
 from backend.app.hook_registry.table import use
-
 from backend.results.analysis.company.finance import storage_assets
 
 emission_charges = use("emission_charges.package")

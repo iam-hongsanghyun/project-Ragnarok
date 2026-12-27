@@ -116,7 +116,7 @@ def sample_block_indices(
             spacing = (W - B) / (N - 1)  # >= B because N * B <= W
             prev_end = start
             for i in range(N):
-                s = start + int(round(i * spacing))
+                s = start + round(i * spacing)
                 s = max(s, prev_end)  # guard against rounding overlap
                 e = min(s + B, stop)
                 blocks.append((s, e))
@@ -254,7 +254,7 @@ def apply_test_run_sampling(
                 f"Test-run sampling: start_up_cost / shut_down_cost of {scaled} committable unit(s) multiplied by x{factor:.4g}: "
                 "PyPSA charges them per event, so the sampled blocks' events stand for the whole window's."
             )
-    return {"blocks": blocks, "kept": int(len(windowed)), "window": int(stop - start), "factor": factor, "averaged": averaged}
+    return {"blocks": blocks, "kept": len(windowed), "window": int(stop - start), "factor": factor, "averaged": averaged}
 
 
 def sample_model(model: dict[str, Any], options: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -271,7 +271,7 @@ def sample_model(model: dict[str, Any], options: dict[str, Any] | None = None) -
     cfg = parse_sampling_config(options.get("samplingConfig"))
     if not cfg.enabled:
         raise ValueError("samplingConfig.enabled must be true to sample a workbook.")
-    network, notes = build_components(model, options)
+    network, _notes = build_components(model, options)
     if isinstance(network.snapshots, __import__("pandas").MultiIndex):
         raise ValueError("Sampling is not available for a multi-period (pathway) workbook.")
     n_all = len(network.snapshots)

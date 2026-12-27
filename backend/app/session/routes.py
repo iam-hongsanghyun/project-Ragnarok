@@ -221,7 +221,7 @@ def derive_sheet_series(
     if page is None:
         raise HTTPException(status_code=404, detail=f"Sheet {name!r} not found in session.")
     rows = page.get("rows", [])
-    index_col = "snapshot" if rows and "snapshot" in rows[0] else (list(rows[0].keys())[0] if rows else "")
+    index_col = "snapshot" if rows and "snapshot" in rows[0] else (next(iter(rows[0].keys())) if rows else "")
 
     if mode == "duration":
         if not column:

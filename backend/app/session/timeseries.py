@@ -102,7 +102,7 @@ def generate_snapshots(start: str, end: str, step_hours: float = 1.0) -> list[st
     """
     step = max(step_hours, 1e-6)
     # pandas freq wants an integer-ish alias; minutes keep sub-hourly steps exact.
-    freq = f"{int(round(step * 60))}min"
+    freq = f"{round(step * 60)}min"
     idx = pd.date_range(start=read_time(start, "start"), end=read_time(end, "end"), freq=freq)
     return [ts.strftime("%Y-%m-%dT%H:%M:%S") for ts in idx]
 

@@ -241,7 +241,7 @@ def build_ess_business_case(
         overnight = annualised_capex / capital_recovery_factor(r, life) if annualised_capex > 0 else 0.0
         annual_revenue = revenue * annualize
         margin = annual_revenue - fixed_om * size
-        cashflows = [-overnight] + [margin] * int(round(life))
+        cashflows = [-overnight] + [margin] * round(life)
         npv = present_value(r, cashflows)
         irr = project_irr(cashflows)
         sizes.append({

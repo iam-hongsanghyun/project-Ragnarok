@@ -11,8 +11,8 @@ import numpy as np
 import pytest
 from fastapi import HTTPException
 
-from backend.component.demand.flexible import flex
 from backend.component.demand.ev import fleet
+from backend.component.demand.flexible import flex
 from backend.run.engine.network import build_network
 from backend.tests.component.demand.test_flex_demand import CUT, JOB, MOVE, PRICES, SNAPS, _model
 from backend.tests.component.demand.test_flex_demand_time import _resource, _run, _series

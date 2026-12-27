@@ -162,7 +162,7 @@ def validate(cfg: dict[str, Any]) -> None:
                 raise ValueError(f"region {name}: {key} must be a number of 0 or more, got {r[key]!r}. Blank = the value of the product.")
         merged, here = _of_region(cfg, r)
         asks = asks or here
-        if here or not _blank(r.get("requirementType")) and r["requirementType"] != NONE:
+        if here or (not _blank(r.get("requirementType")) and r["requirementType"] != NONE):
             if cfg.get("direction") == "down" and merged.get("requirementType") in ("largestUnit", "both"):
                 raise ValueError(f"region {name}: the largest unit is an upward requirement. Use fraction or fixed for a downward product.")
             if merged.get("requirementType") in ("fraction", "both") and "direction" in cfg and _blank(merged.get("fraction")):

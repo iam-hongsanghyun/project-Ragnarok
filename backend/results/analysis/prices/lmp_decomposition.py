@@ -100,6 +100,7 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 run_currency = use("utils.currency")
 limits = use("project_settings.limits")
 _snapshot_label = use("reliability._snapshot_label")
@@ -399,7 +400,7 @@ def build_lmp_decomposition(
     total_congestion_rent = 0.0
 
     rent_by_branch, rent_per_t = _branch_congestion_rent(network)
-    for name, kind, bus_from, bus_to, flow_series, p1_series, cap in branches:
+    for name, kind, bus_from, bus_to, flow_series, _p1_series, cap in branches:
         if bus_from not in bus_index or bus_to not in bus_index:
             continue  # an unpriced end: not a branch of this decomposition
         # Merchandising surplus (congestion rent): n.statistics.revenue of the branch (see
@@ -473,10 +474,7 @@ def build_lmp_decomposition(
 
     # ── Summary KPIs ─────────────────────────────────────────────────────────
     n_congested_lines = sum(1 for row in line_rows if row["hoursCongested"] > 0)
-    if bus_rows:
-        peak_bus_row = max(bus_rows, key=lambda row: row["congestion"])
-    else:
-        peak_bus_row = {"bus": "-", "congestion": 0.0}
+    peak_bus_row = max(bus_rows, key=lambda row: row["congestion"]) if bus_rows else {"bus": "-", "congestion": 0.0}
 
     summary = [
         {

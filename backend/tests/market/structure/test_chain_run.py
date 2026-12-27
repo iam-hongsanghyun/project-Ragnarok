@@ -11,18 +11,19 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.run.queue import files as queue_files, queue as run_queue, worker
 from backend.app.hook_registry import module_hooks
-from backend.app.session import model_store, session_store
-from backend.results.results.history import run_store
-from backend.run.queue.progress import solve_progress
-from backend.market.structure.stages.chain import definition, plans, report
-from backend.app.session.payloads import RunPayload
-from backend.run.queue.submit import _resolve_payload_model
 from backend.app.main import app
 from backend.app.outages import maintenance_schedule
-from backend.market.structure.stages.chain import paths, settings
+from backend.app.session import model_store, session_store
+from backend.app.session.payloads import RunPayload
+from backend.market.structure.stages.chain import definition, paths, plans, report, settings
+from backend.results.results.history import run_store
 from backend.run.engine.results import run_pypsa
+from backend.run.queue import files as queue_files
+from backend.run.queue import queue as run_queue
+from backend.run.queue import worker
+from backend.run.queue.progress import solve_progress
+from backend.run.queue.submit import _resolve_payload_model
 from backend.tests.market.structure.test_chain_paths import SCENARIO, _cost, _limit_plan, _model, _run
 from backend.tests.market.structure.test_chain_stages import ROLLING, STEP4, _mt
 
@@ -305,7 +306,7 @@ def test_dates_of_the_project_stay_and_a_chain_without_pasa_refuses_the_need(sto
     without = _chain()
     without["stages"] = [s for s in without["stages"] if s["kind"] != "adequacy"]
     without["links"] = definition.plan_links(without)
-    with pytest.raises(HTTPException, match="generators M.*Place maintenance"):
+    with pytest.raises(HTTPException, match=r"generators M.*Place maintenance"):
         _work(store, _with_need(), without)
     for chain in (True, without):
         st = _work(store, _with_need(**{maintenance_schedule.SHEET: [placed]}), chain)[1]["runName"]

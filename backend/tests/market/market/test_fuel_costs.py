@@ -19,10 +19,10 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.run.engine import emission_charges as cp
-from backend.market.market import fuel as fc
 from backend.app.hook_registry import module_hooks as mh
+from backend.market.market import fuel as fc
 from backend.market.market.fuel import hooks as fc_hooks
+from backend.run.engine import emission_charges as cp
 from backend.run.engine.network import build_network
 
 COAL_P = [20.0, 20.0, 40.0, 40.0]
@@ -342,8 +342,8 @@ def test_hooks_are_registered_under_the_module() -> None:
 def test_preview_endpoint_reads_the_session_sheets_including_the_stored_series_sheet() -> None:
     from fastapi.testclient import TestClient
 
-    from backend.app.session import model_store, timeseries
     from backend.app.main import app
+    from backend.app.session import model_store, timeseries
 
     assert timeseries.is_series_sheet_name(fc.SHEET_PRICES) and not timeseries.is_series_sheet_name(fc.SHEET_VOM)
     c = TestClient(app)
@@ -552,8 +552,8 @@ def test_deterministic_path_does_not_touch_the_stochastic_machinery() -> None:
 def test_preview_endpoint_shows_per_scenario_mean_marginal_cost_when_stochastic() -> None:
     from fastapi.testclient import TestClient
 
-    from backend.app.session import model_store
     from backend.app.main import app
+    from backend.app.session import model_store
 
     c = TestClient(app)
     sid = "test-fuel-costs-preview-stoch"

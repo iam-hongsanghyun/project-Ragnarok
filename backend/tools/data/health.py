@@ -19,7 +19,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -58,7 +58,7 @@ REQUIRED_FILES: dict[str, Callable[[], list[str]]] = {
 async def _probe_files(client: httpx.AsyncClient, source_id: str, urls: list[str]) -> tuple[str, dict[str, Any]]:
     """Ask for the headers of every file; the first problem is the answer."""
     started = time.perf_counter()
-    checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    checked_at = datetime.now(UTC).isoformat(timespec="seconds")
 
     async def head(url: str) -> tuple[int | None, str | None]:
         try:
@@ -84,7 +84,7 @@ async def _probe_files(client: httpx.AsyncClient, source_id: str, urls: list[str
 
 async def _probe(client: httpx.AsyncClient, source_id: str, url: str) -> tuple[str, dict[str, Any]]:
     started = time.perf_counter()
-    checked_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    checked_at = datetime.now(UTC).isoformat(timespec="seconds")
     try:
         resp = await client.get(url, follow_redirects=True)
         latency = round((time.perf_counter() - started) * 1000.0, 1)

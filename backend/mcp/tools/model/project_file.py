@@ -20,8 +20,9 @@ from backend.mcp.server import (
     get_client,
     mcp,
 )
-from ..run.run_settings import project_setting
+
 from ..run.live import fields_of_run, load_into_controls
+from ..run.run_settings import project_setting
 
 
 def has_components(model: dict[str, Any]) -> bool:

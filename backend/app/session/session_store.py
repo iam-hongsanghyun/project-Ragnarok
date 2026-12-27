@@ -36,12 +36,13 @@ import json
 import logging
 import re
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from backend.app.hook_registry.table import use
 from typing import Any
 
 import pandas as pd
+
+from backend.app.hook_registry.table import use
 
 from . import timeseries
 
@@ -243,7 +244,7 @@ def save_model(
         "sessionId": session_id,
         "filename": filename,
         "scenarioName": scenario_name,
-        "savedAt": datetime.now(timezone.utc).isoformat(),
+        "savedAt": datetime.now(UTC).isoformat(),
         "sheets": sheets_meta,
         "snapshotCount": len(labels),
         "snapshotStart": labels[0] if labels else None,
@@ -434,7 +435,7 @@ def get_series_window(
     read_cols: list[str] | None
     if columns:
         wanted = [c for c in columns if c in all_columns and c != index_col]
-        read_cols = [index_col] + wanted if index_col in all_columns else wanted
+        read_cols = [index_col, *wanted] if index_col in all_columns else wanted
     else:
         read_cols = None
     df = pd.read_parquet(path, columns=read_cols)

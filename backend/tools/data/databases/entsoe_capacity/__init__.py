@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from backend.tools.data.context import ImportContext
@@ -32,12 +32,13 @@ from backend.tools.data.protocol import (
     Region,
     WorkbookFragment,
 )
+
 from ..entsoe_load import (
+    _API_URL,
+    _EIC_BY_ISO,
     ENTSOE_SOURCE_ID,
     ENTSOE_SOURCE_LABEL,
     PSRTYPE_CARRIER,
-    _API_URL,
-    _EIC_BY_ISO,
     _children,
     _first_reason_text,
     _local,
@@ -189,8 +190,8 @@ class EntsoeCapacity:
         gens = self._generators(result)
         counts: dict[str, int] = {"generators": len(gens)}
         for g in gens:
-            counts[f"carrier:{g['carrier']}"] = int(round(float(g["p_nom"])))
-        total = int(round(sum(float(g["p_nom"]) for g in gens)))
+            counts[f"carrier:{g['carrier']}"] = round(float(g["p_nom"]))
+        total = round(sum(float(g["p_nom"]) for g in gens))
         note = (
             f"{result.payload['zone_name']} ({result.payload['eic']}): "
             f"{len(gens)} carriers, {total} MW installed "
@@ -218,7 +219,7 @@ class EntsoeCapacity:
             META.id, result.region.country_iso, result.region.country_name,
             json.dumps(result.filters, sort_keys=True, default=str),
             json.dumps({"year": result.payload["year"]}, sort_keys=True, default=str),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            datetime.now(UTC).isoformat(timespec="seconds"),
             json.dumps(row_counts, sort_keys=True),
         )
         return frag

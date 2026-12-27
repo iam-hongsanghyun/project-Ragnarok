@@ -18,8 +18,8 @@ from typing import Any
 from backend.mcp.catalogue import declare_areas
 from backend.mcp.experimental import experimental_study_ids
 from backend.mcp.server import _RO, get_client, mcp
-from ..results.results import ROW_CAP, cap_lists
 
+from ..results.results import ROW_CAP, cap_lists
 
 # id, title, option key (None = always computed / input-sheet driven), result keys in the run payload, how to turn it on.
 # ``hook`` is the registered study-hook id (None for a core run mode); the coverage test compares them with the registry.

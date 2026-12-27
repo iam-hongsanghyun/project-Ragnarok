@@ -7,12 +7,12 @@ from typing import Any
 import pytest
 
 from backend.app.exchange import ExchangeError
-from backend.market.policy.support.obligations import check_year
-from backend.market.policy.support.policy_reach import Subject
-from backend.market.market.contracts.market_contracts import ranges
 from backend.market.market.companies.market_ledger.book import net_payments
 from backend.market.market.companies.market_ledger.certificates import Obliged
 from backend.market.market.companies.project_finance import describe
+from backend.market.market.contracts.market_contracts import ranges
+from backend.market.policy.support.obligations import check_year
+from backend.market.policy.support.policy_reach import Subject
 from backend.tests._contract_example import (
     day,
     finance_tables,

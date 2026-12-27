@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import json
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from ..market_baseline import ways
 from ..market_baseline.demand import yearly_decisions
 from ..market_baseline.inputs import settings_of

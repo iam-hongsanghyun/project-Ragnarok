@@ -14,15 +14,15 @@ function and appending it to ``EXAMPLES``.
 from __future__ import annotations
 
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 import numpy as np
 import pandas as pd
 import pypsa
 
-from backend.app.session import model_store, session_store, sqlite_store
 from backend.app.main import _network_to_model_json
+from backend.app.session import model_store, session_store, sqlite_store
 
 AUTHOR_SESSION = "__example_author__"
 #: Cost columns follow PyPSA: overnight_cost + discount_rate + lifetime, annuitised by PyPSA itself.
@@ -350,8 +350,8 @@ def build_bess_system(battery: str = "none") -> pypsa.Network:
 
 def _add_plant(model: dict, type_id: str, spec: dict) -> None:
     """Merge one plant (the plant picker's fragment, registry row included) into ``model`` in place."""
-    from backend.app.session import fragment_merge
     from backend.app.composites import catalog
+    from backend.app.session import fragment_merge
 
     built = catalog.build_plant(type_id, spec, model)
     merged = fragment_merge.merge_fragment(model, built["fragment"])
@@ -364,9 +364,19 @@ def _add_plant(model: dict, type_id: str, spec: dict) -> None:
 P2X_HOURS = 168
 P2X_SUN_DAYS = (1.0, 0.8, 0.3, 0.9, 1.0, 0.6, 0.95)
 P2X_WIND_DAYS = (0.55, 0.35, 0.15, 0.1, 0.45, 0.7, 0.5)
+#: Explicit ``renewable`` flags for the base carriers (PyPSA's converter omits custom carrier attrs).
+P2X_CARRIER_RENEWABLE = {"AC": False, "gas": False, "solar": True, "wind": True}
 #: The P2X plant the module has the learner add from Build -> Generators (blank plant name = ``p2x``).
 P2X_PLANT_SPEC = {"plantId": "p2x", "extendable": True, "product": "H2", "storage": "tank", "offtakeMw": 30.0,
                   "discountRate": EXAMPLE_DISCOUNT, "chain": {"designatedGenerators": ["solar", "wind"]}}
+
+
+def _tag_carrier_renewable(model: dict, flags: dict[str, bool]) -> None:
+    """Write explicit ``renewable`` flags on the base carriers."""
+    for row in model.get("carriers", []):
+        name = str(row.get("name", ""))
+        if name in flags:
+            row["renewable"] = flags[name]
 
 
 def build_p2x_grid() -> pypsa.Network:
@@ -394,14 +404,22 @@ def build_p2x_grid() -> pypsa.Network:
     return n
 
 
+def tag_p2x_carriers(model: dict) -> None:
+    """Write explicit ``renewable`` flags on the module 18 start network's base carriers."""
+    _tag_carrier_renewable(model, P2X_CARRIER_RENEWABLE)
+
+
 def tag_p2x_plant(model: dict) -> None:
     """The module 18 checkpoint: the grid plus the P2X plant (electrolyser, H2 bus, tank, 30 MW offtake)."""
+    _tag_carrier_renewable(model, P2X_CARRIER_RENEWABLE)
     _add_plant(model, "p2x", P2X_PLANT_SPEC)
 
 
 # Module 19 — three June days, a solar surplus at noon, an oil peaker and an H2 pipeline.
 COFIRE_HOURS = 72
 COFIRE_SUN_DAYS = (1.0, 0.7, 0.95)
+#: Explicit ``renewable`` flags for the base carriers (PyPSA's converter omits custom carrier attrs).
+COFIRE_CARRIER_RENEWABLE = {"AC": False, "oil": False, "solar": True, "H2": False}
 #: The co-firing plant the module ends with (Build -> Generators -> Gas + H2 co-firing (fuel network)).
 COFIRE_PLANT_SPEC = {"plantId": "cofire", "pNom": 200.0, "h2Bus": "h2", "blendMax": 0.3, "blendMin": 0.3,
                      "blendUnit": "vol", "blendScope": "hourly", "committable": True, "minLoadEfficiency": 0.52,
@@ -432,8 +450,14 @@ def build_cofiring_system() -> pypsa.Network:
     return n
 
 
+def tag_cofiring_carriers(model: dict) -> None:
+    """Write explicit ``renewable`` flags on the module 19 start network's base carriers."""
+    _tag_carrier_renewable(model, COFIRE_CARRIER_RENEWABLE)
+
+
 def tag_cofiring_plant(model: dict) -> None:
     """The module 19 checkpoint: the system plus a 200 MW co-firing CCGT at a fixed 30 vol% H2 blend, committed."""
+    _tag_carrier_renewable(model, COFIRE_CARRIER_RENEWABLE)
     _add_plant(model, "cofiring_network", COFIRE_PLANT_SPEC)
 
 
@@ -519,6 +543,7 @@ EXAMPLES: list[Example] = [
                     "in every hour. No P2X chain yet.",
         order=107,
         build=build_p2x_grid,
+        tag=tag_p2x_carriers,
     ),
     Example(
         id="training_m18",
@@ -539,6 +564,7 @@ EXAMPLES: list[Example] = [
                     "No gas turbine yet.",
         order=109,
         build=build_cofiring_system,
+        tag=tag_cofiring_carriers,
     ),
     Example(
         id="training_m19",
@@ -566,7 +592,7 @@ def author(ex: Example) -> None:
     for drop in DROP_SHEETS:
         model.pop(drop, None)
     for required in ("buses", "generators", "loads", "carriers", "snapshots"):
-        assert required in model and model[required], f"{ex.id}: converter dropped {required}"
+        assert model.get(required), f"{ex.id}: converter dropped {required}"
 
     if ex.tag is not None:
         ex.tag(model)

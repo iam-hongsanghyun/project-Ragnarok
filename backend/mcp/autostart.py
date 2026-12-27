@@ -33,6 +33,7 @@ never carry anything else. The backend's own output goes to ``backend.log``.
 from __future__ import annotations
 
 import atexit
+import contextlib
 import json
 import logging
 import os
@@ -255,10 +256,8 @@ def _terminate(pid: int, proc: subprocess.Popen[bytes] | None) -> None:
     except ProcessLookupError:
         return
     if not gone(_STOP_GRACE_SECONDS):
-        try:
+        with contextlib.suppress(ProcessLookupError):
             os.killpg(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
         gone(5.0)
 
 
@@ -481,10 +480,8 @@ def _install_signal_handlers() -> None:
     for name in ("SIGTERM", "SIGINT", "SIGHUP"):
         sig = getattr(signal, name, None)
         if sig is not None:
-            try:
+            with contextlib.suppress(ValueError, OSError):
                 signal.signal(sig, _on_signal)
-            except (ValueError, OSError):
-                pass
 
 
 def _configure_logging() -> None:

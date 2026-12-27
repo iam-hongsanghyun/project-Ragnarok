@@ -14,6 +14,7 @@ import numpy as np
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 iso_text = use("utils.iso_text")
 
 

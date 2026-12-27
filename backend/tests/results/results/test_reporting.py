@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from backend.results.results.history import run_store
 from backend.results.results import reporting
+from backend.results.results.history import run_store
 
 
 @pytest.fixture()

@@ -12,8 +12,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 
 from backend.app.hook_registry.table import use
+
 from ..stored_run import stored_run
-from . import details as rd, metric_options, time_window
+from . import details as rd
+from . import metric_options, time_window
 
 run_currency = use("utils.currency")
 
@@ -57,7 +59,7 @@ def get_run_assets(
     with_series = series or wanted is not None
     items: list[dict[str, Any]] = []
     for k, group in details.items():
-        for asset_name, detail in group.items():
+        for _asset_name, detail in group.items():
             row = {"kind": k, **detail}
             if not with_series:
                 row = {key: v for key, v in row.items() if not key.endswith("Series")}

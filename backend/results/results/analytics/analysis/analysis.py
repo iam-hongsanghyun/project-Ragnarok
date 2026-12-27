@@ -7,7 +7,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from backend.app.hook_registry.table import use
-from ..assets.details import carrier_color, number_value, Row, Series, string_value
+
+from ..assets.details import Row, Series, carrier_color, number_value, string_value
 
 row_exists_in = use("retirement_app.row_exists_in")
 is_on = use("utils.is_on")

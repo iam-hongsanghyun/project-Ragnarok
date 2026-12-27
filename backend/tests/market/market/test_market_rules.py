@@ -11,17 +11,17 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.session.session_store import _apply_ops
-from backend.app.main import app
 from backend.app.exchange import ExchangeError, Tables
 from backend.app.exchange import market_names as names
-from backend.market.structure.stages.market_clock import pack
-from backend.market.structure.stages.market_clock.inputs import check_inputs
-from backend.market.structure.stages.market_dispatch.settings import reserve_items
-from backend.market.market.rules import market_edit, market_view
+from backend.app.main import app
+from backend.app.session.session_store import _apply_ops
 from backend.market.market.companies import rules_edit, rules_routes, rules_view
 from backend.market.market.reserves.products import DIRECTIONS
 from backend.market.market.reserves.reserves import REQUIREMENT_TYPES
+from backend.market.market.rules import market_edit, market_view
+from backend.market.structure.stages.market_clock import pack
+from backend.market.structure.stages.market_clock.inputs import check_inputs
+from backend.market.structure.stages.market_dispatch.settings import reserve_items
 from backend.paths import REPO_ROOT
 from backend.tests._market_example import EXAMPLE, sheets
 
@@ -248,7 +248,8 @@ class _Client:
 @needs_pack
 def test_the_tools_show_choose_and_ask_first(monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.mcp import server
-    from backend.mcp.tools.market import company_rules, market_rules as tools
+    from backend.mcp.tools.market import company_rules
+    from backend.mcp.tools.market import market_rules as tools
 
     client = _Client()
     monkeypatch.setattr(server, "_client", client)

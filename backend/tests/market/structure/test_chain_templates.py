@@ -9,8 +9,8 @@ from typing import Any
 import pytest
 
 from backend.app.events import events_bus
-from backend.app.session import model_store
 from backend.app.hook_registry import module_hooks
+from backend.app.session import model_store
 from backend.market.structure.stages.chain import definition, stages, templates
 from backend.run.engine import rolling
 from backend.tests.market.structure.test_chain_paths import SCENARIO, _model

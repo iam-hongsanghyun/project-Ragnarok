@@ -24,7 +24,6 @@ from typing import Any, Protocol, runtime_checkable
 
 from .context import ImportContext  # noqa: F401  (re-exported for modules)
 
-
 # ── Filter schema ────────────────────────────────────────────────────────────
 
 # Kinds the frontend FilterPanel renders. Adding a kind is one branch on

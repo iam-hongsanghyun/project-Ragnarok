@@ -13,12 +13,12 @@ import pypsa
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.app.project_settings import limits
 from backend.app.session import model_store, session_store
 from backend.app.session.payloads import RunPayload
-from backend.app.project_settings import limits
-from backend.run.scenarios import run_settings
 from backend.paths import REPO_ROOT
 from backend.run.engine.results import run_pypsa
+from backend.run.scenarios import run_settings
 
 SID = "default"
 SNAPS = [f"2030-01-01T{h:02d}:00:00" for h in range(4)]

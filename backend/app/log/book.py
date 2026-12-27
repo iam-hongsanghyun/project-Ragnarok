@@ -54,7 +54,7 @@ def text(value: Any) -> str:
 
 def number(value: Any) -> float:
     """The number of a cell; NaN where it has none."""
-    if value is None or isinstance(value, str) and not value.strip():
+    if value is None or (isinstance(value, str) and not value.strip()):
         return math.nan
     try:
         found = float(value)

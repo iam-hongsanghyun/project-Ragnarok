@@ -8,7 +8,6 @@ import pytest
 
 from backend.app.composites import catalog
 from backend.app.composites.registry import PlantError
-
 from backend.tests._plants_fixtures import grid
 
 Model = dict[str, list[dict[str, Any]]]

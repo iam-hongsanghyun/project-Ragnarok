@@ -14,9 +14,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.tools.master import derive as model_derive
-from backend.app.session import model_store, session_store
 from backend.app.main import app
+from backend.app.session import model_store, session_store
+from backend.tools.master import derive as model_derive
 from backend.tools.master.routes import master_id
 
 client = TestClient(app)
@@ -128,7 +128,7 @@ def test_derive_preserves_existing_inactive_rows() -> None:
 
 def test_derive_numeric_value_matching() -> None:
     flt = [{"sheet": "buses", "column": "v_nom", "values": ["380.0"]}]
-    derived, report = model_derive.derive_model(_master_model(), filters=flt)
+    derived, _report = model_derive.derive_model(_master_model(), filters=flt)
     # B2 (220 kV) is excluded → its generators are deactivated via the cascade.
     gens = derived["generators"]
     assert _by_name(gens, "g_gas")["active"] is False

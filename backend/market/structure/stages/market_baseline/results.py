@@ -10,8 +10,9 @@ from urllib.parse import quote
 
 import pandas as pd
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from ..market_clock.calendar import moved
 from ..market_clock.resolution import coarser
 from ..market_clock.settings import stand_in, step_hours

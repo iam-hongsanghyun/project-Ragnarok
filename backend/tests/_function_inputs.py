@@ -758,7 +758,7 @@ def session_of(part: Part, item: str) -> Callable[[Part], str]:
     """What a route or a tool works in: a market of offers, the two regions or the grid."""
     if item.startswith("/api/market/games") or "market_game" in item:
         return game_market
-    if item.startswith("/api/market/") and "auction" not in item or item in MARKET_TOOLS or ("market" in item and not item.startswith("/")):
+    if (item.startswith("/api/market/") and "auction" not in item) or item in MARKET_TOOLS or ("market" in item and not item.startswith("/")):
         return market
     return chain_grid if item in ("submit_chain", "/api/chain/runs/st-again", "rerun_chain_st") else grid
 

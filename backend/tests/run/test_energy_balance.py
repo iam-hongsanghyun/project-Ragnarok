@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from backend.run.engine.network import build_network
 from backend.run.engine.emission_charges.breakdown import build_emissions_breakdown
+from backend.run.engine.network import build_network
 from backend.run.engine.results.energy_balance import build_energy_balance
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}

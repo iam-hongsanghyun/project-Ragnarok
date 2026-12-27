@@ -10,8 +10,10 @@ from fastapi.testclient import TestClient
 
 from backend.app import main
 from backend.app.session import model_store, session_store
+from backend.run.queue import files as queue_files
+from backend.run.queue import queue as run_queue
+from backend.run.queue import routes as queue_routes
 from backend.run.scenarios import run_settings as rs
-from backend.run.queue import files as queue_files, queue as run_queue, routes as queue_routes
 
 SID = "dry"
 HOURS = [f"2030-01-01 {h:02d}:00:00" for h in range(4)]

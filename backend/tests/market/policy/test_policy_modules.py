@@ -14,9 +14,9 @@ import pandas as pd
 import pytest
 
 from backend.market.policy.limits import annual_budgets as ab
+from backend.model.check.checks import check_model
 from backend.paths import BACKEND_DIR
 from backend.run.engine import emission_charges as cp
-from backend.model.check.checks import check_model
 from backend.run.engine.network import build_network, build_stored_network
 from backend.run.engine.network import cost_basis as cb
 from backend.run.engine.results import run_pypsa
@@ -164,8 +164,8 @@ def test_the_run_option_switches_the_term_off() -> None:
 def test_old_stored_run_rederives_its_numbers_and_stamps_version_3(tmp_path: Path) -> None:
     """A run stored before build version 3 (no stamp / 2) holds the raw workbook, scenario price and outputs; its analytics are
     re-derived through the module and agree with what the old code reported (fixture: fuel+carbon of the m8 100/t case)."""
-    from backend.tests.training import test_training_checkpoints as T
     from backend.run.engine.results.derive_outputs import derive_results_from_outputs
+    from backend.tests.training import test_training_checkpoints as T
 
     model = T._model_from_example("training_m7", tmp_path)
     scenario = {"carbonPrice": 100.0, "discountRate": 0.05}
@@ -198,7 +198,7 @@ def test_168h_run_gets_annual_times_hours_over_8760() -> None:
 
 def test_two_year_single_period_run_gets_200000() -> None:
     m = _budget_model(2, 100_000.0, weight=8760.0)
-    n, notes = build_network(m, {}, {})
+    n, _notes = build_network(m, {}, {})
     assert float(n.generators.at["oil", "e_sum_max"]) == pytest.approx(200_000.0, rel=1e-12)
 
 
@@ -237,7 +237,7 @@ def test_pathway_e_sum_is_one_whole_horizon_total() -> None:
     m["generators"][1]["marginal_cost"] = 10
     m["RAGNAROK_AnnualBudgets"] = [{"component": "generators", "name": "oil", "attribute": "e_sum_max", "annual": 50_000.0}]
     opts = {"pathwayConfig": {"enabled": True, "periods": [{"period": y, "objectiveWeight": 1.0, "yearsWeight": 10.0} for y in (2030, 2040, 2050)]}}
-    n, notes = build_network(m, {}, opts)
+    n, _notes = build_network(m, {}, opts)
     assert float(n.generators.at["oil", "e_sum_max"]) == pytest.approx(150_000.0)       # 50,000 x 3 modelled years, whole horizon
     t = n.meta[ab.META_KEY][0]
     assert "one whole-horizon total" in t["scope"] and t["horizonYears"] == pytest.approx(3.0)

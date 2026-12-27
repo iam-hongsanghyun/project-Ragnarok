@@ -7,11 +7,11 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.results.results.analytics.assets import details as rd
-from backend.results.results.analytics.comparison import comparison as run_comparison
 from backend.results.analysis.company import comparison as company_comparison
-from backend.results.results.analytics.kpis import kpis as kpi_strip
+from backend.results.results.analytics.assets import details as rd
 from backend.results.results.analytics.assets import metric_options
+from backend.results.results.analytics.comparison import comparison as run_comparison
+from backend.results.results.analytics.kpis import kpis as kpi_strip
 
 # ── assetDetails.test.ts fixtures ────────────────────────────────────────────
 
@@ -237,8 +237,8 @@ def test_installed_capacity_prefers_solved_p_nom_opt() -> None:
 
 @pytest.fixture()
 def stored(tmp_path, monkeypatch):
-    from backend.results.results.history import run_store
     from backend.app.main import app
+    from backend.results.results.history import run_store
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
     model = {
@@ -302,8 +302,8 @@ def test_asset_summary_totals_are_the_runs_statistics(stored_with_snapshots) -> 
 @pytest.fixture()
 def stored_with_snapshots(tmp_path, monkeypatch):
     """Two stored runs whose model carries a snapshots sheet, so a network can be rebuilt from them."""
-    from backend.results.results.history import run_store
     from backend.app.main import app
+    from backend.results.results.history import run_store
 
     monkeypatch.setattr(run_store, "RUNS_DIR", tmp_path / "runs")
     snaps = ["2030-01-01T00:00:00", "2030-01-01T01:00:00"]
@@ -390,7 +390,7 @@ def test_collection_statistics_matches_single_network() -> None:
         importlib.reload(run_collection)
     for i, n in enumerate(nets):
         native = float(n.statistics.supply(groupby="carrier", drop_zero=False).loc[("Generator", "wind")])
-        got = [r for r in out["runs"][f"r{i}"]["supply"] if r["carrier"] == "wind"][0]["value"]
+        got = next(r for r in out["runs"][f"r{i}"]["supply"] if r["carrier"] == "wind")["value"]
         assert got == native == 6.0
 
 

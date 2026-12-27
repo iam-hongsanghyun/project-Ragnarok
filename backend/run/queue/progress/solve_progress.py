@@ -379,7 +379,5 @@ def clear(job_dir: Path) -> None:
     """Remove a job's progress files (before a run starts and after it ends)."""
     shutil.rmtree(job_dir / PARTS_DIR, ignore_errors=True)
     for name in (PROGRESS_FILE, f"{PROGRESS_FILE}.tmp", SOLVER_LOG_FILE, PARTS_FILE):
-        try:
+        with contextlib.suppress(OSError):  # a killed worker may hold the log for a moment; the next run or delete removes it
             (job_dir / name).unlink(missing_ok=True)
-        except OSError:  # a killed worker may hold the log for a moment; the next run or delete removes it
-            pass

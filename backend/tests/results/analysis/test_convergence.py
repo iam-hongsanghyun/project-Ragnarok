@@ -11,14 +11,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backend.run.engine.network import build_network
-from backend.run.engine.results import run_pypsa
+from backend.app.outages.placement_study import _maintenance_window_length, place_maintenance
 from backend.results.analysis.reliability.convergence import (
     _running_se,
     build_convergence,
     run_convergence_sampling,
 )
-from backend.app.outages.placement_study import _maintenance_window_length, place_maintenance
+from backend.run.engine.network import build_network
+from backend.run.engine.results import run_pypsa
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 
@@ -335,7 +335,7 @@ def test_place_maintenance_start_is_valid_index() -> None:
     caps = np.array([50.0, 50.0])
     _mask, schedule = place_maintenance(names, caps, net_load, weights, maintenance_weeks=1.0)
     for _name, start, length in schedule:
-        assert 0 <= start
+        assert start >= 0
         assert start + length <= n_snaps
 
 

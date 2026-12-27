@@ -18,7 +18,6 @@ from mcp.types import ToolAnnotations
 from backend.mcp.catalogue import declare_areas
 from backend.mcp.server import _MUT, _autonomy, _gated_preview, _needs_confirm, _outcome, get_client, mcp
 
-
 _ADJUSTMENT_DOC = (
     "'adjustments' is a list of {sheet, attribute, action: multiply|add|set, amount, filters: [{column, value}]} "
     "(filters are ANDed equality matches; multiply amount is a percent, 100 = unchanged)."

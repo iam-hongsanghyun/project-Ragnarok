@@ -15,12 +15,12 @@ from typing import Any
 
 import pytest
 
-from backend.run.scenarios import run_settings
 from backend.mcp import catalogue, server
 from backend.mcp.catalogue import AREAS, TOOL_AREA, render_catalogue, render_doc_block, tools_by_area
 from backend.mcp.server import mcp
 from backend.mcp.tools import catalogue as catalogue_tools
 from backend.paths import BACKEND_DIR, REPO_ROOT
+from backend.run.scenarios import run_settings
 from backend.tests._layout import LAYOUT
 
 _ROOT = REPO_ROOT

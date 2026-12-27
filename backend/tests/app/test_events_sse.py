@@ -38,7 +38,7 @@ def test_subscribe_receives_live_events() -> None:
         await gen.aclose()
         return item
 
-    event_id, event, data = asyncio.run(run())
+    _event_id, event, data = asyncio.run(run())
     assert event == "session.version"
     assert data["version"] == 7
 
@@ -64,9 +64,10 @@ def test_sse_frame_format() -> None:
 
 def test_mutation_via_api_lands_on_event_stream(tmp_path, monkeypatch) -> None:
     """PATCH through the REST API → journal → bus: the event is in the ring."""
-    from backend.app.session import session_store as ss
-    from backend.app.main import app
     from fastapi.testclient import TestClient
+
+    from backend.app.main import app
+    from backend.app.session import session_store as ss
 
     monkeypatch.setattr(ss, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setenv("RAGNAROK_JOURNAL_DIR", str(tmp_path / "journal"))
@@ -134,8 +135,9 @@ def test_sse_endpoint_routing_and_headers(monkeypatch) -> None:
     """HTTP wiring only — an infinite stream would hang TestClient on close, so
     the endpoint is exercised with a finite fake stream; the real generator is
     covered above."""
-    from backend.app.main import app
     from fastapi.testclient import TestClient
+
+    from backend.app.main import app
 
     seen: dict = {}
 

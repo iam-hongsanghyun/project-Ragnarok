@@ -50,6 +50,7 @@ A limit whose rest fits into one window gets no new plan, nor does a new MT with
 """
 from __future__ import annotations
 
+import itertools
 import logging
 import time
 from dataclasses import dataclass, field
@@ -58,10 +59,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from backend.app.hook_registry.table import use as from_table
 from backend.app.hook_registry import module_hooks as mh
-from backend.app.outages import maintenance_schedule
-from backend.app.outages import samples
+from backend.app.hook_registry.table import use as from_table
+from backend.app.outages import maintenance_schedule, samples
 from backend.market.structure.stages.chain import paths, water_cuts
 
 from . import stages
@@ -262,7 +262,7 @@ class _Updates:
         for u, line in zip(self.units, after):
             moving = np.flatnonzero(np.abs(line - u.mean_out) > _SETTLED)
             settled = int(moving[-1]) + 1 if len(moving) else 0
-            parts = [(a, b) for a, b in zip(edges[:-1], edges[1:]) if a < settled]
+            parts = [(a, b) for a, b in itertools.pairwise(edges) if a < settled]
             rest = parts[-1][1] if parts else 0
             for a, b in [*parts, *([(rest, len(later))] if rest < len(later) else [])]:
                 share = float(line[a:b] @ hours[a:b] / hours[a:b].sum()) if a < settled else u.mean_out

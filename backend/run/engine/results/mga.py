@@ -265,7 +265,7 @@ def build_mga_directions(
             try:
                 work = _priced_copy(network)
                 with pypsa.option_context("params.optimize.include_objective_constant", True):
-                    status, condition, coords = work.optimize.optimize_mga_in_direction(
+                    status, _condition, coords = work.optimize.optimize_mga_in_direction(
                         direction=direction,
                         dimensions=dimensions,
                         multi_investment_periods=multi_investment_periods,

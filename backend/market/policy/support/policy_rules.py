@@ -19,8 +19,9 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from .policy_instruments import blocks, pays_lines
 
 ExchangeError = use("exchange.ExchangeError")

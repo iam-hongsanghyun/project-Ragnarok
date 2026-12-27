@@ -14,11 +14,12 @@ standard-type name (from ``line_types.json``) for common voltages.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import os
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -1059,10 +1060,8 @@ class Osm:
                 v = 0
             key = f"{v} kV"
             voltages[key] = voltages.get(key, 0) + 1
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 total_length += float(row.get("length") or 0)
-            except (TypeError, ValueError):
-                pass
 
         # Map overlay draws raw OSM geometry so the user can compare to OSM on
         # the tile basemap underneath. Geometry stored as (lat, lon); GeoJSON
@@ -1102,7 +1101,7 @@ class Osm:
             "buses": len(bus_rows),
             "lines": len(line_rows),
             "transformers": len(transformer_rows),
-            "length_km": int(round(total_length)),
+            "length_km": round(total_length),
         }
         for k in sorted(voltages.keys()):
             counts[f"voltage:{k}"] = voltages[k]
@@ -1169,7 +1168,7 @@ class Osm:
             country_name=region.country_name,
             filters_json=json.dumps(result.filters, sort_keys=True, default=str),
             convert_options_json=json.dumps(resolved_options, sort_keys=True, default=str),
-            fetch_timestamp=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            fetch_timestamp=datetime.now(UTC).isoformat(timespec="seconds"),
             row_counts_json=json.dumps(row_counts, sort_keys=True),
         )
         return frag

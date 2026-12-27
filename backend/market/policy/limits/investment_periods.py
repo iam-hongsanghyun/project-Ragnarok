@@ -26,8 +26,8 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use as from_table
 
-from . import carrier_output_cap, period_budgets
 from ..constraints.constraint_dsl import ParsedConstraint, Term
+from . import carrier_output_cap, period_budgets
 
 per_generator_emission_factor = from_table("emission_charges.per_generator_emission_factor")
 periods = from_table("chain.periods")

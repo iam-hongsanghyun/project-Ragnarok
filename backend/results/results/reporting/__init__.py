@@ -23,10 +23,11 @@ documents via the MCP surface; it never replaces the numbers.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from backend.app.hook_registry.table import use
+
 run_currency = use("utils.currency")
 run_store = use("history.run_store")
 
@@ -950,7 +951,7 @@ def build_report(run_name: str, perspective: str) -> dict[str, Any] | None:
         window = f"{analytics['snapshotStart']} – {analytics['snapshotEnd']}"
     return {
         "runName": resolved,
-        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "generatedAt": datetime.now(UTC).isoformat(),
         "perspective": perspective,
         "perspectiveLabel": spec["label"],
         "audience": spec["audience"],

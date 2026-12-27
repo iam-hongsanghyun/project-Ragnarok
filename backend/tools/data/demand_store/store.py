@@ -19,11 +19,12 @@ Rules this module enforces:
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,7 @@ import numpy as np
 import pandas as pd
 
 from backend.app.hook_registry.table import use
+
 from . import catalogue
 
 data_root = use("project_settings.data_root")
@@ -54,7 +56,7 @@ def root() -> Path:
 
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def sha256_file(path: Path) -> str:
@@ -79,10 +81,8 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
         os.chmod(tmp, 0o644)  # mkstemp creates 0600; the snapshot is meant to be shared
         os.replace(tmp, path)
     except BaseException:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp)
-        except OSError:
-            pass
         raise
 
 
@@ -248,10 +248,8 @@ def write_slice(
             os.chmod(tmp, 0o644)
             os.replace(tmp, path)
         except BaseException:
-            try:
+            with contextlib.suppress(OSError):
                 os.unlink(tmp)
-            except OSError:
-                pass
             raise
 
     ts = merged["timestamp"]
@@ -275,7 +273,7 @@ def write_slice(
         # Years with >= 4 weeks of rows: EIA half-year files are cut in local time, so a refresh
         # of one year spills a few hours into the neighbouring UTC year - not a covered year.
         "years": sorted(int(y) for y, n in ts.dt.year.value_counts().items() if n >= MIN_YEAR_ROWS),
-        "rows": int(len(merged)),
+        "rows": len(merged),
         "sha256": sha256_file(path),
         "bytes": path.stat().st_size,
         "retrieved_at": (prev_entry or {}).get("retrieved_at") if unchanged_file else (retrieved_at or now_iso()),

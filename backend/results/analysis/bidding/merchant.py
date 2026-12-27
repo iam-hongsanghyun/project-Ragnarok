@@ -30,6 +30,7 @@ import numpy as np
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 emission_charges = use("emission_charges.package")
 electricity_buses = use("utils.electricity_buses")
 store_link_pairs = use("utils.store_link_pairs")

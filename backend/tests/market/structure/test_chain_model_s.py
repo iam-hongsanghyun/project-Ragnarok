@@ -18,12 +18,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from backend.results.results.history import run_store
-from backend.market.structure.stages.chain import adequacy_loop, figures
-from backend.app.outages import units as outages
-from backend.market.structure.stages.chain import report
 from backend.app.outages import samples
-from backend.market.structure.stages.chain import settings
+from backend.app.outages import units as outages
+from backend.market.structure.stages.chain import adequacy_loop, figures, report, settings
+from backend.results.results.history import run_store
 from backend.run.engine.network import build_network
 from backend.run.engine.network.snapshots import run_times
 from backend.run.engine.results import run_pypsa

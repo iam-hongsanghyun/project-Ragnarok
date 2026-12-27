@@ -1,6 +1,7 @@
 """A run submitted with ``options.dryRun``: built and checked as the run would be, not solved and not put in the queue."""
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
 from fastapi import HTTPException
@@ -57,8 +58,6 @@ def _first_stage(backend: Any, model: dict[str, Any], scenario: dict[str, Any], 
         built.update(backend.prepare(*stage))
         raise _FirstStage
 
-    try:
+    with contextlib.suppress(_FirstStage):
         runner.solve(stop, model, scenario, options)
-    except _FirstStage:
-        pass
     return built

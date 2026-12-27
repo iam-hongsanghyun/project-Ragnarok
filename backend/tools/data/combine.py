@@ -9,7 +9,7 @@ combined output is internally consistent — PyPSA-ready — by construction.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from .protocol import PreviewSummary, Provenance, WorkbookFragment
@@ -103,7 +103,7 @@ def combine_fragments(
         convert_options_json=json.dumps(
             {"datasets": dataset_ids}, sort_keys=True, default=str
         ),
-        fetch_timestamp=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        fetch_timestamp=datetime.now(UTC).isoformat(timespec="seconds"),
         row_counts_json=json.dumps(row_counts, sort_keys=True, default=str),
     )
     return out
@@ -125,9 +125,8 @@ def combine_previews(
 
     for p in previews:
         for k, v in p.counts.items():
-            if k.startswith("carrier:") or k.startswith("voltage:"):
-                if isinstance(v, (int, float)):
-                    counts[k] = counts.get(k, 0) + int(v)
+            if (k.startswith("carrier:") or k.startswith("voltage:")) and isinstance(v, (int, float)):
+                counts[k] = counts.get(k, 0) + int(v)
 
     notes: list[str] = []
     samples: dict[str, list[dict[str, Any]]] = {}

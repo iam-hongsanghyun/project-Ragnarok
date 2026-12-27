@@ -11,14 +11,18 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.session.session_store import _apply_ops
-from backend.app.main import app
-from backend.market.market.companies import market_ledger
-from backend.app.exchange import ExchangeError, Tables
+from backend.app.exchange import ExchangeError, Tables, definitions
 from backend.app.exchange.lookups import rows_of
+from backend.app.finance.formulas import FORMULAS
+from backend.app.main import app
+from backend.app.session.session_store import _apply_ops
+from backend.market.market.companies import market_ledger
+from backend.market.market.companies.market_ledger.contracts import in_force
+from backend.market.market.companies.project_finance import compare, describe
+from backend.market.market.companies.project_finance.inputs import Case, policy_rows
 from backend.market.policy.carbon import carbon
-from backend.app.exchange import definitions
 from backend.market.policy.support import policy_instruments as listed
+from backend.market.policy.support.market_policies import edit, view
 from backend.market.policy.support.policy_reach import Reach, standing
 from backend.market.structure.stages.market_baseline.costs import project_cost
 from backend.market.structure.stages.market_baseline.system import charge_of, policy_charge
@@ -26,17 +30,10 @@ from backend.market.structure.stages.market_baseline.ways import decide_year
 from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.market.structure.stages.market_clock.runner import Simulation
 from backend.market.structure.stages.market_dispatch import run as dispatch_run
-from backend.market.market.companies.market_ledger.contracts import in_force
-from backend.market.policy.support.market_policies import edit, view
-from backend.market.market.companies.project_finance import compare, describe
-from backend.app.finance.formulas import FORMULAS
-from backend.market.market.companies.project_finance.inputs import Case, policy_rows
 from backend.paths import REPO_ROOT
 from backend.tests._market_dispatch_case import case, smp, step_of
 from backend.tests._market_example import day_step, day_tables
 from backend.tests._market_example import sheets as example
-from backend.tests.market.structure.test_market_baseline import FULL, annuity, path, project, system
-from backend.tests.market.structure.test_market_clock import PARTS, SETTINGS
 from backend.tests.market.market.test_market_finance_risk import RISK
 from backend.tests.market.market.test_market_project_finance import (
     GUARANTEE,
@@ -46,6 +43,8 @@ from backend.tests.market.market.test_market_project_finance import (
     with_policies,
     world,
 )
+from backend.tests.market.structure.test_market_baseline import FULL, annuity, path, project, system
+from backend.tests.market.structure.test_market_clock import PARTS, SETTINGS
 
 SHEET = listed.SHEET
 MARKET = [REPO_ROOT / "backend" / name for name in (
@@ -283,7 +282,7 @@ def test_a_plant_is_a_target_only_of_what_acts_on_it() -> None:
     tables = world() | {"generators": [{"name": "old", "carrier": "coal"}]}
     made = choose(tables, "values", policy="p", applies_to="old", values={"carbon_price": 30})
     assert view.policies(made, "p", 2030)["rows"][0]["wrong"] is None and view.policies(made, "p", 2030)["rows"][0]["target"] == "plant"
-    with pytest.raises(ExchangeError, match="base_rate acts only when something is built or financed, so it does not reach old, which already stands. What can: long_contract, rec_price, rec_weight, rec_payer, carbon_price"):
+    with pytest.raises(ExchangeError, match=r"base_rate acts only when something is built or financed, so it does not reach old, which already stands. What can: long_contract, rec_price, rec_weight, rec_payer, carbon_price"):
         edit.values(tables, {"policy": "p", "applies_to": "old", "values": {"base_rate": 0.01}})
 
 
@@ -490,7 +489,7 @@ def test_what_does_not_fit_is_refused(given: dict[str, Any], said: str) -> None:
 
 def test_two_rows_for_the_same_target_in_one_year_are_not_made() -> None:
     tables = world() | {SHEET: [rule("p", "base_rate", 0.02, "0-1", from_year=2030)]}
-    with pytest.raises(ExchangeError, match="two rows in the same year .the other is row 1."):
+    with pytest.raises(ExchangeError, match=r"two rows in the same year .the other is row 1."):
         edit.values(tables, {"policy": "p", "from_year": 2035, "values": {"base_rate": 0.01}})
     tables = choose(tables, "move", policy="p", instrument="base_rate", from_year=2030, to={"to_year": 2034})
     tables = choose(tables, "values", policy="p", from_year=2035, values={"base_rate": 0.01})

@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Collection
 from dataclasses import replace
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Tables
 from backend.app.exchange.lookups import Cells
+from backend.app.hook_registry.table import use
+from backend.market.market.companies.project_finance.inputs import Case, Need
+from backend.market.market.companies.project_finance.outlook import History
+
 from ..policy_instruments import acting
 from ..policy_reach import Reach
 from ..policy_rules import PRIORITY, RULES
-from backend.market.market.companies.project_finance.inputs import Case, Need
-from backend.market.market.companies.project_finance.outlook import History
 from .options import allowed
 from .partners import PPA, stands
 from .step import active, faults
@@ -77,20 +79,14 @@ def _needs(case: Case, finance: Cells, history: History) -> list[Need]:
     except ExchangeError:
         return []
     out: list[Need] = []
-    try:
+    with contextlib.suppress(ExchangeError):
         out += [n] if (n := co2_need(case, rows)) else []
-    except ExchangeError:
-        pass
     covered = ""
     if not (finance.has("contract_dscr") and finance.has("contract_spread")):
-        try:
+        with contextlib.suppress(ExchangeError, ValueError):
             covered = _covered(case, rows, finance, history)
-        except (ExchangeError, ValueError):
-            pass
-    try:
+    with contextlib.suppress(ExchangeError):
         out += loan_needs(case, covered).values()
-    except ExchangeError:
-        pass
     return out
 
 

@@ -9,15 +9,15 @@ from typing import Any
 
 import pytest
 
-from backend.market.structure.stages import market_dispatch
-from backend.market.market.companies import market_ledger
 from backend.app.exchange import ExchangeError, Row, Tables
+from backend.market.market.companies import market_ledger
+from backend.market.market.companies.market_ledger.book import net_payments
+from backend.market.market.companies.project_finance import run as finance
+from backend.market.policy.support.policy_choice import describe, problems, settle
+from backend.market.structure.stages import market_dispatch
 from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.market.structure.stages.market_clock.parts import Parts
 from backend.market.structure.stages.market_clock.runner import Simulation
-from backend.market.market.companies.market_ledger.book import net_payments
-from backend.market.policy.support.policy_choice import describe, problems, settle
-from backend.market.market.companies.project_finance import run as finance
 from backend.tests._contract_example import match_tables, offer, step
 
 DAYS = 365

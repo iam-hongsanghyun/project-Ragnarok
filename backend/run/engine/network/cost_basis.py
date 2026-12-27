@@ -199,10 +199,7 @@ def _fallback_lifetime() -> float:
 
 
 def _is_pathway(model: dict[str, Any]) -> bool:
-    for row in model.get("RAGNAROK_Pathway") or []:
-        if isinstance(row, dict) and _truthy(row.get("enabled")):
-            return True
-    return False
+    return any(isinstance(row, dict) and _truthy(row.get("enabled")) for row in model.get("RAGNAROK_Pathway") or [])
 
 
 def _retarget_scenario_overrides(out: dict[str, Any], report: MigrationReport, rate: float) -> None:

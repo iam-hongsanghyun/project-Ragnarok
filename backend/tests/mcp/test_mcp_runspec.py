@@ -16,12 +16,13 @@ import httpx
 import pytest
 
 from backend.app import main
-from backend.run.queue import queue as run_queue
 from backend.app.session import model_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
 from backend.mcp.tools.model import model_check as model_check_tools
-from backend.mcp.tools.run import options as options_tools, scenarios as scenarios_tools
+from backend.mcp.tools.run import options as options_tools
+from backend.mcp.tools.run import scenarios as scenarios_tools
+from backend.run.queue import queue as run_queue
 
 SNAPS = [f"2030-01-01T{h:02d}:00:00" for h in range(24)]
 

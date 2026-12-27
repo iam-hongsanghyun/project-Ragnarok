@@ -13,7 +13,7 @@ import io
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -191,7 +191,7 @@ class WriGppd:
         for p in plants:
             by_carrier[p["carrier"]] = by_carrier.get(p["carrier"], 0) + 1
             total += p["capacity_mw"]
-        counts: dict[str, int] = {"generators": len(plants), "total_capacity_mw": int(round(total))}
+        counts: dict[str, int] = {"generators": len(plants), "total_capacity_mw": round(total)}
         for k, v in by_carrier.items():
             counts[f"carrier:{k}"] = v
         overlay = {
@@ -255,7 +255,7 @@ class WriGppd:
             META.id, result.region.country_iso, result.region.country_name,
             json.dumps(result.filters, sort_keys=True, default=str),
             json.dumps(options.__dict__, sort_keys=True, default=str),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            datetime.now(UTC).isoformat(timespec="seconds"),
             json.dumps(row_counts, sort_keys=True),
         )
         return frag

@@ -229,7 +229,7 @@ def _by_carrier_lost_load(
     """
     if not thermal_names or not short_flag.any():
         return []
-    M, G, T = mask.shape
+    M, _G, _T = mask.shape
     down = 1.0 - mask  # (M, G, T) share that is out
     outaged_mw = thermal_cap[None, :, None] * down  # (M, G, T) MW out, per unit
     total_outaged = outaged_mw.sum(axis=1)  # (M, T)
@@ -374,7 +374,7 @@ def build_outage_mc(
     available = np.einsum("g,tg,mgt->mt", thermal_cap, thermal_pmax, mask)
 
     if include_renewable_ensemble and renewable_names:
-        for i, (name, cap, base) in enumerate(zip(renewable_names, renewable_caps, renewable_base_cf)):
+        for i, (_name, cap, base) in enumerate(zip(renewable_names, renewable_caps, renewable_base_cf)):
             ens = generate_renewable_ensemble(base, n_members=n_members, seed=seed + 1000 + i)
             available += cap * ens
     else:

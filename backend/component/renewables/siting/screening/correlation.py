@@ -731,8 +731,7 @@ def optimise_portfolio(
         if portfolio_variance(w_maxmean, cov) <= variance_cap:
             w = w_maxmean
         else:
-            cons = list(cons0) + [{"type": "ineq", "fun": lambda w: scale * (variance_cap - float(w @ cov @ w)),
-                                   "jac": lambda w: -2 * scale * (cov @ w)}]
+            cons = [*list(cons0), {"type": "ineq", "fun": lambda w: scale * (variance_cap - float(w @ cov @ w)), "jac": lambda w: -2 * scale * (cov @ w)}]
             res = minimize(lambda w: -float(mu @ w), w_min, jac=lambda w: -mu, bounds=bounds, constraints=cons,
                            method="SLSQP", options={"ftol": 1e-14, "maxiter": 1000})
             w = np.clip(res.x, 0.0, None)

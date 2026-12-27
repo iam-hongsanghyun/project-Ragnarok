@@ -6,10 +6,10 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
-from backend.market.market.contracts.contract_terms import Terms
 from backend.app.exchange.lookups import Plants
+from backend.app.hook_registry.table import use
+from backend.market.market.contracts.contract_terms import Terms
 from backend.market.policy.support.policy_reach import Subject
 
 OUTSIDE = use("exchange.OUTSIDE")

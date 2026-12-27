@@ -14,7 +14,7 @@ UTC. No API key required.
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from backend.tools.data.context import ImportContext
@@ -124,8 +124,8 @@ class ElexonDemand:
         vals = [v for _, v in hourly]
         counts = {"loads": 1 if hourly else 0, "hours": len(hourly)}
         if vals:
-            counts["peak_mw"] = int(round(max(vals)))
-            counts["mean_mw"] = int(round(sum(vals) / len(vals)))
+            counts["peak_mw"] = round(max(vals))
+            counts["mean_mw"] = round(sum(vals) / len(vals))
         return PreviewSummary(
             counts=counts,
             samples={"hours": [{"snapshot": s, "mw": round(v, 1)} for s, v in hourly[:24]]},
@@ -242,7 +242,7 @@ def _prov(db_id: str, result: FetchResult, options: ConvertOptions, frag: Workbo
         db_id, result.region.country_iso, result.region.country_name,
         json.dumps(result.filters, sort_keys=True, default=str),
         json.dumps(options.__dict__, sort_keys=True, default=str),
-        datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        datetime.now(UTC).isoformat(timespec="seconds"),
         json.dumps({s: len(r) for s, r in frag.sheets.items()}, sort_keys=True),
     )
 

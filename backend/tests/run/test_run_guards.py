@@ -6,9 +6,11 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from backend.run.queue import queue as run_queue, routes as queue_routes, submit
-from backend.run.queue.options import guards as run_guards
 from backend.app.session.payloads import RunPayload
+from backend.run.queue import queue as run_queue
+from backend.run.queue import routes as queue_routes
+from backend.run.queue import submit
+from backend.run.queue.options import guards as run_guards
 
 
 def _model(dsl: str | None = None, carriers: tuple[str, ...] = ("gas", "backup")) -> dict[str, list[dict[str, Any]]]:

@@ -17,14 +17,14 @@ from fastapi import HTTPException
 from backend.app.exchange import run_part
 from backend.app.retirement import age, closings, fixed_cost, units
 from backend.component.demand.p2x.results import _Run
-from backend.market.market.companies import market_ledger
 from backend.component.renewables.siting.mix_plan import Mix, _around
+from backend.market.market.companies import market_ledger
+from backend.market.structure.stages.market_baseline.costs import avoidable
+from backend.market.structure.stages.market_baseline.ways import decide_year
 from backend.results.results.analytics.analysis.analysis import _active_in_period
 from backend.run.engine.network import build_network, build_stored_network
 from backend.run.engine.network import cost_basis as cb
 from backend.run.engine.results.pathway_periods import active_assets
-from backend.market.structure.stages.market_baseline.costs import avoidable
-from backend.market.structure.stages.market_baseline.ways import decide_year
 from backend.tests.app.test_retirement_capacity_market import _run
 from backend.tests.market.structure.test_market_baseline import settings, step, system
 from backend.tools.master.derive import derive_model
@@ -172,8 +172,8 @@ def test_a_closing_is_an_entry_of_the_ledger(state: dict[str, Any], row: dict[st
 
 
 def test_a_decided_closing_keeps_its_rule_until_its_year() -> None:
-    from backend.market.market.companies.project_finance.assets import advance
     from backend.market.market.companies import project_finance
+    from backend.market.market.companies.project_finance.assets import advance
 
     sheets = _sheets(fom_cost=120_000.0, build_year=1992, lifetime=40)
     state = [{"asset": "old", "component": "generators", "actor": "G", "status": "running", "mw": 100}]

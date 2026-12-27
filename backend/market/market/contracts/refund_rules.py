@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from .tariff_rules import Found, Users, between, check_group, of_policy, words
 
 ExchangeError = use("exchange.ExchangeError")

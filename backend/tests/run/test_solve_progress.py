@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from backend.run.queue.progress import solve_progress
 from backend.paths import BACKEND_DIR
 from backend.run.engine.results import run_pypsa
+from backend.run.queue.progress import solve_progress
 
 LOGS = BACKEND_DIR / "tests" / "fixtures" / "highs_logs"
 

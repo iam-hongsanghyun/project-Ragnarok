@@ -10,10 +10,10 @@ from typing import Any
 
 import pandas as pd
 
+from backend.app.exchange import Row, Tables
 from backend.app.hook_registry.table import use
 from backend.market.structure.stages.chain import paths
 
-from backend.app.exchange import Row, Tables
 from ..market_baseline.inputs import SETTINGS as BASELINE
 from ..market_dispatch import settings as day_rules
 from ..market_optimise import lt, mt, notes, of_year, pasa, st

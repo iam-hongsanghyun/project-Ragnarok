@@ -115,6 +115,7 @@ def test_a_file_that_brings_its_own_format_is_read_with_it(client: TestClient) -
 
 def test_importers_correlation_and_forge_use_iso_with_t() -> None:
     import pandas as pd
+
     from backend.app.upstream.sources import _nasa_time, _pvgis_time
     from backend.component.renewables.siting.screening.correlation import index_labels
     from backend.tools.data.databases.eia_demand import _hour_beginning_label

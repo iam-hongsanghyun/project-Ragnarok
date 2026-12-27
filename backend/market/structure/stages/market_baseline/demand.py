@@ -16,9 +16,10 @@ import calendar
 
 import numpy as np
 
-from backend.app.hook_registry.table import use as from_table
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.lookups import Cells
+from backend.app.hook_registry.table import use as from_table
+
 from .hours import lengths
 from .inputs import (
     DEMANDS,

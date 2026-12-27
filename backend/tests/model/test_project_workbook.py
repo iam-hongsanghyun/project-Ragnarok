@@ -101,9 +101,9 @@ def test_reconstruction_fallback_splits_inputs_and_outputs() -> None:
 
 
 def test_workbook_never_uses_out_prefix_or_truncates() -> None:
-    import openpyxl
-
     from io import BytesIO
+
+    import openpyxl
 
     # The package's xlsx is the CLEAN, readable workbook — no embedded JSON sheet.
     data = pw.bundle_to_workbook(_sample_bundle())
@@ -120,9 +120,9 @@ def test_workbook_never_uses_out_prefix_or_truncates() -> None:
 
 
 def test_summary_sheet_is_first_and_skipped_on_import() -> None:
-    import openpyxl
-
     from io import BytesIO
+
+    import openpyxl
 
     data = pw.bundle_to_workbook(_sample_bundle())
     wb = openpyxl.load_workbook(BytesIO(data))
@@ -150,7 +150,6 @@ def test_project_package_has_three_files_and_round_trips_verbatim() -> None:
     # A Ragnarok Project .zip carries ALL THREE files (bundle JSON + meta JSON +
     # xlsx); reading the bundle back is exact (every derived field intact).
     import zipfile
-
     from io import BytesIO
 
     bundle = _sample_bundle()

@@ -23,6 +23,7 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 from backend.component.demand.p2x import rfnbo as rf
+
 data_root = use("project_settings.data_root")
 
 _SAFE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")

@@ -175,7 +175,7 @@ def make(rows: list[Row], tracked: list[str], sources: dict[str, str], leave_spl
 
 
 def _only_docstring(source: str) -> bool:
-    return all(isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant) or isinstance(n, ast.ImportFrom) and n.module == "__future__"
+    return all((isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)) or (isinstance(n, ast.ImportFrom) and n.module == "__future__")
                for n in ast.parse(source).body)
 
 

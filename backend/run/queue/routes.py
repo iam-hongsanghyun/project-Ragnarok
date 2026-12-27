@@ -10,7 +10,9 @@ from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
-from . import dry_run, queue as run_queue, submit
+
+from . import dry_run, submit
+from . import queue as run_queue
 from .files import _now_iso, _read_queue_payload
 
 BackendError = use("engines.BackendError")
@@ -68,8 +70,8 @@ def set_queue_concurrency(body: dict[str, Any]) -> dict[str, Any]:
     """
     try:
         n = int(body.get("value"))
-    except (TypeError, ValueError):
-        raise HTTPException(status_code=400, detail="`value` must be an integer.")
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="`value` must be an integer.") from exc
     run_queue._queue_concurrency = max(1, min(n, run_queue._CPU_COUNT))
     run_queue._save_queue_concurrency()
     return {"concurrency": run_queue._queue_concurrency, "maxConcurrency": run_queue._CPU_COUNT, "cpuCount": run_queue._CPU_COUNT}

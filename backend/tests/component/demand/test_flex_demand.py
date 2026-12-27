@@ -14,9 +14,9 @@ from fastapi import HTTPException
 
 from backend.app.session import model_store
 from backend.app.session.timeseries import is_series_sheet_name
-from backend.model.check import checks
 from backend.component.demand import flexible as dr
 from backend.component.demand.flexible import flex, flex_network, hooks, routes_flex
+from backend.model.check import checks
 from backend.run.engine.network import build_network
 
 SNAPS = [f"2030-01-01T{h:02d}:00:00" for h in range(4)]

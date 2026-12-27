@@ -10,9 +10,10 @@ from __future__ import annotations
 
 from dataclasses import fields
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
 from backend.market.market.contracts.contract_terms import Due, Sums
+
 from .book import Book
 from .contracts import Contract
 

@@ -17,7 +17,7 @@ so the cap matches a power-system model's scope), converted MtCO₂ → tCO₂.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from backend.tools.data.context import ImportContext
@@ -231,7 +231,7 @@ class ClimateWatchPolicy:
             META.id, result.region.country_iso, result.region.country_name,
             json.dumps(result.filters, sort_keys=True, default=str),
             json.dumps(options.__dict__, sort_keys=True, default=str),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            datetime.now(UTC).isoformat(timespec="seconds"),
             json.dumps({s: len(r) for s, r in frag.sheets.items()}, sort_keys=True),
         )
         return frag

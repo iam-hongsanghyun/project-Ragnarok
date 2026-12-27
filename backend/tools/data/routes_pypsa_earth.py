@@ -34,17 +34,19 @@ import subprocess
 import uuid
 from collections import deque
 from pathlib import Path
-from backend.app.hook_registry.table import use
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+
+from backend.app.hook_registry.table import use
 
 environ_for_other_python = use("env_file.environ_for_other_python")
 REPO_ROOT = use("paths.REPO_ROOT")
 data_root = use("project_settings.data_root")
 
 router = APIRouter(prefix="/api/pypsa-earth", tags=["pypsa-earth"])
+_build_tasks: set[asyncio.Task[Any]] = set()
 log = logging.getLogger(__name__)
 
 # Snakemake prints coarse progress like "12 of 45 steps (27%) done".
@@ -180,7 +182,7 @@ _SIMPL, _LL, _OPTS = "", "copt", "Co2L-3h"
 
 def _snap_cost_year(year: int) -> int:
     """Snap to the 5-year grid technology-data ships cost files for (2020–2050)."""
-    return min(2050, max(2020, int(round(year / 5.0)) * 5))
+    return min(2050, max(2020, round(year / 5.0) * 5))
 
 
 def _build_overlay(req: BuildRequest, iso2: str) -> dict[str, Any]:
@@ -625,7 +627,9 @@ async def start_build(req: BuildRequest) -> dict[str, Any]:
         "error": None, "countryIso": req.countryIso,
         "countryName": req.countryName or req.countryIso, "clusters": req.clusters,
     }
-    asyncio.create_task(_run(job_id, req))
+    task = asyncio.create_task(_run(job_id, req))
+    _build_tasks.add(task)
+    task.add_done_callback(_build_tasks.discard)
     return _snapshot(_JOBS[job_id])
 
 

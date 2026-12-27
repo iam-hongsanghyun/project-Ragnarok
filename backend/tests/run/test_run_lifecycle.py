@@ -12,9 +12,11 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
-from backend.paths import BACKEND_DIR
-from backend.run.queue import queue as run_queue, routes as queue_routes, submit
 from backend.app.session.payloads import RunPayload
+from backend.paths import BACKEND_DIR
+from backend.run.queue import queue as run_queue
+from backend.run.queue import routes as queue_routes
+from backend.run.queue import submit
 
 
 def _valid_model() -> dict:

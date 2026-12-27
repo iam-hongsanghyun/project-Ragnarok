@@ -16,15 +16,15 @@ import httpx
 import pytest
 
 from backend.app.session.payloads import RunPayload
+from backend.app.upstream.http import AsyncClientWrapper, UpstreamNotFound
+from backend.paths import BACKEND_DIR
+from backend.run.engine.network import build_network, validate_model
 from backend.tools.data import health
 from backend.tools.data.context import ImportContext
 from backend.tools.data.databases.kpg193 import family
-from backend.app.upstream.http import AsyncClientWrapper, UpstreamNotFound
 from backend.tools.data.protocol import ConvertOptions
 from backend.tools.data.registry import available_sources, get_database
 from backend.tools.data.starter_packs import load_recipe
-from backend.paths import BACKEND_DIR
-from backend.run.engine.network import build_network, validate_model
 
 FIXTURES = BACKEND_DIR / "tests" / "fixtures"
 RAW = "https://raw.githubusercontent.com/agm-center/"
@@ -135,7 +135,7 @@ def test_a_missing_file_is_named(dataset: str, path: str) -> None:
 
 def test_a_missing_day_ends_the_import() -> None:
     # The sample has day 1 only.
-    with pytest.raises(UpstreamNotFound, match="daily_demand_2.csv"):
+    with pytest.raises(UpstreamNotFound, match=r"daily_demand_2.csv"):
         _fetch(Source(), "demand", profile_start="2024-01-01", profile_days=2, **V1_5)
 
 

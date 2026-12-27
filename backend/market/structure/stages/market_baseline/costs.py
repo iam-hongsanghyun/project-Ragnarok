@@ -16,10 +16,10 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, replace
 
-from backend.app.hook_registry.table import use
-
 from backend.app.exchange import Tables
 from backend.app.exchange.lookups import Cells
+from backend.app.hook_registry.table import use
+
 from .assets import PLANTS
 
 capital_recovery_factor = use("discounting.capital_recovery_factor")

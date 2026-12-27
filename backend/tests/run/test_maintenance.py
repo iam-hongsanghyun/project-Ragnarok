@@ -6,9 +6,9 @@ import pandas as pd
 import pypsa
 import pytest
 
+from backend.results.analysis.reliability.adequacy import maintenance_available_pmax
 from backend.run.engine.network import build_network
 from backend.run.engine.network.serialize import network_to_model
-from backend.results.analysis.reliability.adequacy import maintenance_available_pmax
 from backend.run.engine.results.commitment import build_maintenance
 from backend.run.engine.results.full_outputs import build_full_outputs
 
@@ -62,8 +62,8 @@ def test_relax_maintenance_endpoint_previews_without_writing_then_applies(tmp_pa
     """``apply: false`` lists the rows and leaves the session workbook alone; the default still writes (MCP relies on it)."""
     from fastapi.testclient import TestClient
 
-    from backend.app.session import session_store
     from backend.app.main import app
+    from backend.app.session import session_store
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     monkeypatch.setenv("RAGNAROK_DATA_DIR", str(tmp_path))

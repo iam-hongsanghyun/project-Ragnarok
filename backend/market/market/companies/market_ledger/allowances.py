@@ -16,10 +16,11 @@ Algorithm:
 
 from __future__ import annotations
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
 from backend.market.policy.carbon.carbon import Terms
 from backend.market.policy.support.policy_reach import Subject
+
 from .book import Book
 from .contracts import Covered
 

@@ -7,6 +7,7 @@ import pandas as pd
 
 from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
+
 from .references import missing_references
 
 parse_pathway_config = use("engine.parse_pathway_config")
@@ -214,7 +215,7 @@ def _check_output_columns(sheet: str, rows: list[dict[str, Any]], notes: list[st
     output_cols = output_attributes(sheet)
     if not output_cols:
         return
-    present = sorted({col for row in rows for col in row.keys() if col in output_cols})
+    present = sorted({col for row in rows for col in row if col in output_cols})
     if present:
         notes.append(
             f"{sheet}: output-only columns will be ignored on run ({', '.join(present[:6])}{' …' if len(present) > 6 else ''})."
@@ -245,7 +246,7 @@ def _check_ts_sheets(
         if sheet not in known_input_ts:
             continue
         list_name, _, attr = sheet.partition("-")
-        label_candidates = [key for key in rows[0].keys() if key.lower() in TS_INDEX_KEYS]
+        label_candidates = [key for key in rows[0] if key.lower() in TS_INDEX_KEYS]
         if not label_candidates:
             errors.append(f"{sheet}: time-series sheet is missing a snapshot label column.")
             continue
@@ -299,7 +300,7 @@ def _check_ts_sheets(
         if duplicates:
             notes.append(f"{sheet}: found {duplicates} duplicated snapshot label(s); single-period runs dedupe them by first occurrence.")
         component_names = static_names.get(list_name, set())
-        cols = [key for key in rows[0].keys() if key.lower() not in TS_INDEX_KEYS]
+        cols = [key for key in rows[0] if key.lower() not in TS_INDEX_KEYS]
         if not cols:
             warnings.append(f"{sheet}: time-series sheet has no component columns.")
             continue
@@ -440,7 +441,7 @@ def validate_model(payload: RunPayload) -> dict[str, Any]:
     loads_ts_rows = model.get("loads-p_set") or []
     ts_load_names: set[str] = set()
     if loads_ts_rows and loads_ts_rows[0]:
-        ts_load_names = {k for k in loads_ts_rows[0].keys() if k.lower() not in TS_INDEX_KEYS}
+        ts_load_names = {k for k in loads_ts_rows[0] if k.lower() not in TS_INDEX_KEYS}
     for row in loads:
         name = _row_name(row)
         if not name:

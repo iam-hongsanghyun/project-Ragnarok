@@ -10,9 +10,9 @@ from typing import Any
 import pytest
 from fastapi import HTTPException
 
-from backend.run.engine.network import build_network
 from backend.market.policy.constraints.constraint_dsl import apply_dsl_constraints
 from backend.market.policy.constraints.custom_constraints import apply_custom_constraints
+from backend.run.engine.network import build_network
 
 logging.disable(logging.WARNING)
 
@@ -95,7 +95,7 @@ def test_structured_and_dsl_budgets_never_exceed_the_cap_with_overlap() -> None:
     for kind in ("structured", "dsl"):
         notes: list[str] = []
 
-        def hook(nn, sns, kind=kind):
+        def hook(nn, sns, kind=kind, notes=notes):
             if kind == "structured":
                 apply_custom_constraints(
                     nn, [{"enabled": True, "metric": "carrier_max_gen", "carrier": "gas", "value": 200}],
@@ -232,7 +232,7 @@ def _commit_model() -> dict[str, Any]:
 
 def test_force_lp_keeps_floors_and_commitment_and_relaxes_the_binaries_natively() -> None:
     """Force-LP = PyPSA's linearized unit commitment: nothing is cleared, the status variables are continuous."""
-    n, notes = build_network(_commit_model(), {}, {"forceLp": True})
+    n, _notes = build_network(_commit_model(), {}, {"forceLp": True})
     assert n.generators_t.p_min_pu["g"].tolist() != [0.0] * 4  # the floor is still there (a floor WHILE RUNNING)
     assert bool(n.links.at["lk", "committable"])
     n.optimize(solver_name="highs", linearized_unit_commitment=True)
@@ -291,7 +291,7 @@ def test_carbon_adder_follows_time_varying_efficiency() -> None:
 
 def test_carbon_schedule_notes_snapshots_before_the_first_year() -> None:
     m = _dispatch_model(2)
-    n, notes = build_network(
+    _n, notes = build_network(
         m, {"carbonPrice": 0.0}, {"carbonPriceSchedule": [{"year": 2030, "price": 10}, {"year": 2040, "price": 20}]}
     )
     assert any("precede the first carbon-price schedule year" in x for x in notes)

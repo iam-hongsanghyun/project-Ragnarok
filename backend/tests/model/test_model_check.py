@@ -107,8 +107,7 @@ def test_extendable_without_capital_cost_builds_free() -> None:
 
 def test_a_composite_fuel_supplier_is_not_flagged_as_free_expansion() -> None:
     """A CCGT composite's gas supplier is extendable at zero capital cost on purpose (a fuel market priced by marginal cost)."""
-    from backend.app.composites import catalog
-    from backend.app.composites import registry
+    from backend.app.composites import catalog, registry
 
     model = _base()
     built = catalog.build_plant("ccgt", {"bus": model["buses"][0]["name"], "p_nom": 100}, model)
@@ -153,8 +152,8 @@ def test_the_endpoint_checks_the_model_a_session_holds_and_an_inline_one() -> No
     on every call. Both ways a model reaches it are answered with the back-brief."""
     from fastapi.testclient import TestClient
 
-    from backend.app.session import model_store
     from backend.app.main import app
+    from backend.app.session import model_store
 
     c = TestClient(app)
     inline = c.post("/api/model-check", json={"model": _base()})

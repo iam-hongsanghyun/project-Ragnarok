@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import logging
 import shutil
-from backend.app.hook_registry.table import use
 
 from fastapi import APIRouter, HTTPException, Query
+
+from backend.app.hook_registry.table import use
 
 BACKEND_DIR = use("paths.BACKEND_DIR")
 model_store = use("session.model_store")

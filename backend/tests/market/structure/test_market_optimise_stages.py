@@ -7,11 +7,11 @@ from collections.abc import Callable
 import pandas as pd
 import pytest
 
-from backend.market.structure.stages import market_dispatch
 from backend.app.exchange import Row, Tables, run_part
+from backend.market.market.companies.project_finance import run as finance
+from backend.market.structure.stages import market_dispatch
 from backend.market.structure.stages.market_clock.apply import due, standing
 from backend.market.structure.stages.market_optimise import lt, mt, pasa, settle, st
-from backend.market.market.companies.project_finance import run as finance
 from backend.tests._market_dispatch_case import by
 from backend.tests.market.structure.test_market_baseline import play, step, system
 

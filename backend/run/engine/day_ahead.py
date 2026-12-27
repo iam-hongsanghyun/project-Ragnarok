@@ -49,6 +49,7 @@ import numpy as np
 import pandas as pd
 
 from backend.app.hook_registry.table import use
+
 from .day_ahead_config import Config  # the settings belong to this module
 from .rolling import Path, WindowFailure
 

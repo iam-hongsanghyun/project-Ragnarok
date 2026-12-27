@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from backend.app.exchange import Row, Tables
+from backend.market.market.companies.project_finance import run
 from backend.market.policy.support.policy_choice import (
     asked,
     describe,
@@ -16,7 +17,7 @@ from backend.market.policy.support.policy_choice import (
     settle,
 )
 from backend.market.policy.support.policy_choice.break_even import _search
-from backend.market.market.companies.project_finance import run
+from backend.tests.market.market.test_market_project_finance import rule, step
 from backend.tests.market.policy.test_market_policy_bids import CONTRACT, REC, auction
 from backend.tests.market.policy.test_market_policy_choice import (
     LOANS,
@@ -28,7 +29,6 @@ from backend.tests.market.policy.test_market_policy_choice import (
     limit,
     said,
 )
-from backend.tests.market.market.test_market_project_finance import rule, step
 
 #: No loan and no tax: the value of the equity is what comes in less what is spent. 0.2 x 8760 = 1752 MWh/MW, 10 000 a year of fixed cost, 1 000 000 invested, 9 %.
 PLAIN = {"max_debt_share": 0, "tax_rate": 0}

@@ -11,8 +11,13 @@ from __future__ import annotations
 
 import logging
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+from backend.market.market.companies.build_limits import (  # the modules, not their names: they may be half loaded here
+    building,
+    total_limits,
+)
+
 from .assets import (
     ASSETS,
     LOANS,
@@ -42,7 +47,6 @@ from .inputs import (
 from .outlook import History, NoPrice, year_of
 from .project import Finance, compare, describe, work_out
 from .risk import LoanTermsError
-from backend.market.market.companies.build_limits import building, total_limits  # the modules, not their names: they may be half loaded here
 
 ExchangeError = use("exchange.ExchangeError")
 is_blank = use("exchange.is_blank")

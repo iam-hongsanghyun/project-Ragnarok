@@ -5,7 +5,6 @@ from fastapi import HTTPException
 
 from . import module_hooks as mh
 
-
 _MODES = "rolling horizon, stochastic, security-constrained, sampled-block, power-flow, or contingency modes."
 
 

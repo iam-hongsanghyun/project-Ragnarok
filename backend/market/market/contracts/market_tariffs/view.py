@@ -5,8 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from .. import refund_rules, tariff_rules
 from ..market_contracts.edit import Forms
 from ..market_contracts.view import fields_of, unfit

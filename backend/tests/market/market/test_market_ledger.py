@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from backend.market.market.companies import market_ledger
 from backend.app.exchange import ExchangeError, run_part
+from backend.market.market.companies import market_ledger
 from backend.market.market.companies.market_ledger.book import net_payments
 from backend.market.market.companies.market_ledger.statement import groups, statements
 from backend.tests._market_example import EXAMPLE, day_step, day_tables

@@ -6,7 +6,7 @@ One place for both callers: :func:`backend.run.engine.results.run_pypsa` before 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from fastapi import HTTPException
@@ -37,7 +37,7 @@ class RunModes:
     pf_enabled: bool
     contingency_enabled: bool
     mga_enabled: bool
-    day_ahead: day_ahead_config.Config = day_ahead_config.Config()
+    day_ahead: day_ahead_config.Config = field(default_factory=day_ahead_config.Config)
 
 
 def _enabled(options: dict[str, Any], block: str) -> bool:

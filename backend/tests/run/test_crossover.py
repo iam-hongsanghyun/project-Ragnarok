@@ -8,14 +8,14 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app import main as _app  # noqa: F401 - importing the app registers every router's run options
-from backend.run.scenarios import run_settings as rs
-from backend.run.queue.options.reference import all_entries
 from backend.run.engine.optimise_options import (
     crossover_note,
     merge_solver_options,
     parse_optimise_options,
 )
 from backend.run.engine.results import _build_solver_options, run_pypsa
+from backend.run.queue.options.reference import all_entries
+from backend.run.scenarios import run_settings as rs
 
 NOTE = "not a vertex solution"
 

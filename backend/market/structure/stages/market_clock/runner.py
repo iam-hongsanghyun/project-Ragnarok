@@ -25,13 +25,14 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.demands import Shapes
+from backend.app.hook_registry.table import use
+from backend.market.market.companies.market_ledger import stand_in as books
+
 from ..market_baseline import line_answer
 from ..market_dispatch.limits import RUN_DAYS
 from ..market_dispatch.supply import unheld
-from backend.market.market.companies.market_ledger import stand_in as books
 from ..market_optimise import settle
 from . import answer, apply, optimised, seen
 from .calendar import END, OPEN, Entry, moved, plan, step_row, year_sheets

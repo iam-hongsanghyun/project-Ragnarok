@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import json
 import xml.etree.ElementTree as ET
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from backend.tools.data.context import ImportContext
@@ -37,10 +37,11 @@ from backend.tools.data.protocol import (
     Region,
     WorkbookFragment,
 )
+
 from ..entsoe_load import (
+    _EIC_BY_ISO,
     ENTSOE_SOURCE_ID,
     ENTSOE_SOURCE_LABEL,
-    _EIC_BY_ISO,
     _children,
     _first_reason_text,
     _local,
@@ -264,8 +265,8 @@ class EntsoePrice:
         vals = [p for _, p in hourly]
         counts: dict[str, int] = {"hours": len(hourly)}
         if vals:
-            counts["mean_price"] = int(round(sum(vals) / len(vals)))
-            counts["peak_price"] = int(round(max(vals)))
+            counts["mean_price"] = round(sum(vals) / len(vals))
+            counts["peak_price"] = round(max(vals))
         span = f"{hourly[0][0]} → {hourly[-1][0]}" if hourly else (
             f"{result.payload['date_from']} → {result.payload['date_to']}"
         )
@@ -281,7 +282,7 @@ class EntsoePrice:
         hourly = result.payload["hourly"]
         iso = result.payload["iso"]
         frag = WorkbookFragment()
-        ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        ts = datetime.now(UTC).isoformat(timespec="seconds")
         if hourly:
             frag.sheets["electricity_price"] = [
                 {"snapshot": snap, "price": round(price, 4), "zone": iso,

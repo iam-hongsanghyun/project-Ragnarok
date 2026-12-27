@@ -15,7 +15,9 @@ from __future__ import annotations
 from typing import Any
 
 from backend.app.hook_registry.table import use
+
 from . import _shift_label
+
 snap = use("upstream.snap")
 solar_cf = use("upstream.solar_cf")
 wind_cf = use("upstream.wind_cf")

@@ -22,13 +22,14 @@ Endpoints::
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
+
 from .entities import (
     RUN_KINDS,
     MeasureSpec,
@@ -338,7 +339,7 @@ def report(sid: str) -> dict[str, Any]:
 
     return {
         "sessionId": sid,
-        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "generatedAt": datetime.now(UTC).isoformat(),
         "portfolio": portfolio,
         "summary": {
             "assetCount": len(portfolio.assets),

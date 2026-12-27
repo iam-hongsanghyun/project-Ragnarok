@@ -12,9 +12,8 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
+from backend.market.structure.stages.chain import adequacy_loop, definition, report, reserve_share, settings
 from backend.results.results.history import run_store
-from backend.market.structure.stages.chain import adequacy_loop, definition, report, reserve_share
-from backend.market.structure.stages.chain import settings
 from backend.tests.market.structure.test_chain_invest import START, _sized
 from backend.tests.market.structure.test_chain_paths import _model
 from backend.tests.market.structure.test_chain_run import STEP4, _chain, _work, store  # noqa: F401 - store is a fixture

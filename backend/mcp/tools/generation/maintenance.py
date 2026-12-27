@@ -9,7 +9,6 @@ from typing import Any
 from backend.mcp.catalogue import declare_areas
 from backend.mcp.server import _BUILD_ANN, _needs_confirm, _preview, get_client, mcp
 
-
 _MAINT_SHEETS = {"generator": "generators", "generators": "generators", "link": "links",
                  "links": "links", "process": "processes", "processes": "processes"}
 

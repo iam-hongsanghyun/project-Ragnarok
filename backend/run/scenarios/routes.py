@@ -28,6 +28,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
+
 from . import presets as sp
 
 project_currency = use("project_settings.currency")

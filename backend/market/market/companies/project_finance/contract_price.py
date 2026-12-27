@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 from backend.app.exchange import Row
+
 from .cashflow import NoAnswer, root
 from .inputs import CONTRACTS, OUTLOOKS, Case, Setup
 from .outlook import History

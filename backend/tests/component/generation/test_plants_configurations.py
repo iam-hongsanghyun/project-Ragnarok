@@ -10,12 +10,11 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose
 
-from backend.app.hook_registry import module_hooks as mh
 from backend.app.composites import catalog
+from backend.app.hook_registry import module_hooks as mh
 from backend.component.generation.plants import configurations as cc
 from backend.component.generation.plants import configurations_solve as cs
 from backend.run.engine.network import build_network
-
 from backend.tests._configurations_enumeration import OFF, Case, best
 from backend.tests._plants_fixtures import SCENARIO, add_plant, grid, stamps
 

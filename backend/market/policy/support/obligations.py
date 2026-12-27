@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from .certificate_rows import SHEET as CERTIFICATES
 
 OUTSIDE = use("exchange.OUTSIDE")

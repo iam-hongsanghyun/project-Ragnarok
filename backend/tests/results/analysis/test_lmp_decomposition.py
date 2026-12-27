@@ -13,9 +13,9 @@ from typing import Any
 import numpy as np
 import pytest
 
+from backend.results.analysis.prices.lmp_decomposition import build_lmp_decomposition
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
-from backend.results.analysis.prices.lmp_decomposition import build_lmp_decomposition
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 

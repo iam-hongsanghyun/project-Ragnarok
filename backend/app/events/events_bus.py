@@ -19,8 +19,9 @@ import json
 import logging
 import threading
 from collections import deque
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator
+from typing import Any
 
 logger = logging.getLogger("pypsa_gui.events_bus")
 
@@ -147,7 +148,7 @@ async def sse_stream(session_id: str, last_id: int | None) -> AsyncIterator[str]
         while True:
             try:
                 item = await asyncio.wait_for(queue.get(), timeout=HEARTBEAT_SECONDS)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 yield ": hb\n\n"
                 continue
             yield sse_frame(*item)

@@ -24,10 +24,12 @@ from __future__ import annotations
 import hashlib
 import importlib.metadata
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+
 from backend.app.hook_registry.table import use
-from typing import Any, Callable
 
 BACKEND_DIR = use("paths.BACKEND_DIR")
 

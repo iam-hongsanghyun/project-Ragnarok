@@ -18,8 +18,9 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
-from ..sampling import SamplingConfig
+
 from ..pathway import PathwayConfig
+from ..sampling import SamplingConfig
 from .snapshots import WEIGHTING_COLUMNS, _normalize_dynamic_snapshot_index_names
 
 average_window_frames = use("engine.average_window_frames")
@@ -147,10 +148,7 @@ def apply_legacy_window(
         # recursion stays an hours-true integration inside each block.
         #   w = W / M   (window rows / modelled snapshots; == step when not sampling)
         sampling_active = sampling.enabled and not pathway.enabled
-        if sampling_active:
-            represented = float(stop - start)
-        else:
-            represented = float(len(windowed) * step)
+        represented = float(stop - start) if sampling_active else float(len(windowed) * step)
         weight = represented / max(1, len(windowed))
         if authored_weights is not None:
             rescaled = rescale_weightings(

@@ -11,9 +11,11 @@ from typing import Any
 from fastapi import APIRouter, Request
 
 from backend.app.hook_registry.table import use
+
 from . import startup_status
 from .client_dist import _FRONTEND_DIST
-from .log_capture import clear_buffer as _log_clear, get_snapshot as _log_snapshot
+from .log_capture import clear_buffer as _log_clear
+from .log_capture import get_snapshot as _log_snapshot
 
 REPO_ROOT = use("paths.REPO_ROOT")
 mh = use("hook_registry.module_hooks")

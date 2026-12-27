@@ -12,18 +12,17 @@ import numpy as np
 import pytest
 from fastapi import HTTPException
 
-from backend.run.scenarios import run_modes
-from backend.market.policy.limits import period_budgets
+from backend.app.outages import samples as outages
 from backend.component.demand.flexible import flex
 from backend.market.market.fuel import contracts
-from backend.market.structure.stages.chain import mt_update
+from backend.market.policy.limits import period_budgets
+from backend.market.structure.stages.chain import mt_update, paths
 from backend.run.engine import day_ahead
-from backend.app.outages import samples as outages
-from backend.market.structure.stages.chain import paths
 from backend.run.engine.results import run_pypsa
+from backend.run.scenarios import run_modes
 from backend.tests._p2x_fixtures import H2_SPEC, night_gas_network, with_chain
-from backend.tests.market.structure.test_chain_mt_update import _eight_days
 from backend.tests.component.generation.test_plants_cofiring import _flows, _network_case
+from backend.tests.market.structure.test_chain_mt_update import _eight_days
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 VOLL = 3000.0

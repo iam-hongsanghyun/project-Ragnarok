@@ -19,8 +19,8 @@ from fastapi.testclient import TestClient
 from numpy.testing import assert_allclose
 
 from backend.app.session import model_store, session_store
-from backend.component.renewables.siting.screening import routes as screening_router
 from backend.component.renewables.siting.screening import datasets as ds
+from backend.component.renewables.siting.screening import routes as screening_router
 
 HOURS = 24 * 30  # a month keeps the suite fast
 

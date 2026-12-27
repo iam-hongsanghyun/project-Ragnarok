@@ -5,6 +5,7 @@ from collections.abc import Collection, Mapping
 from typing import Any
 
 from backend.app.hook_registry.table import use
+
 number = use("exchange.number")
 Part = use("expansion_app.Part")
 between_electric = use("expansion_app.between_electric")

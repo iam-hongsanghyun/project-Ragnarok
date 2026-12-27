@@ -13,15 +13,15 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.run.scenarios import run_settings
-from backend.file.files.project_file import workbook as pw
 from backend.component.demand.flexible import flex
+from backend.file.files.project_file import workbook as pw
 from backend.market.market.reserves import regions, reserves
 from backend.market.structure.stages.chain import adequacy_loop
-from backend.run.scenarios import presets
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
 from backend.run.engine.results.derive_outputs import derive_results_from_outputs
+from backend.run.scenarios import presets, run_settings
+from backend.tests.market.market.test_reserves import SCENARIO
 from backend.tests.market.structure.test_chain_invest import _capacity
 from backend.tests.market.structure.test_chain_invest import _total as _chain_total
 from backend.tests.market.structure.test_chain_paths import STAMPS
@@ -29,7 +29,6 @@ from backend.tests.market.structure.test_chain_reserve_share import _model as _p
 from backend.tests.market.structure.test_chain_reserve_share import _set
 from backend.tests.market.structure.test_chain_reserves import RESERVE, _runs
 from backend.tests.market.structure.test_chain_run import store  # noqa: F401 - a fixture
-from backend.tests.market.market.test_reserves import SCENARIO
 
 HOLD = "carrier=main"
 ONE = {"enabled": True, "requirementType": "fixed", "providerSelector": HOLD, "regionColumn": "region"}
@@ -398,7 +397,7 @@ def test_pasa_adds_the_regions_up_and_refuses_them_with_transmission() -> None:
                                  "regionSharing": [{"to": "south", "mostMw": 25}]}}
     about = adequacy_loop.System(model, options, _set(), [{}]).share.about()
     assert about["peakMw"] == 45 and "added up" in about["note"]
-    with pytest.raises(HTTPException, match="requirement by region.*pasaNetwork"):
+    with pytest.raises(HTTPException, match=r"requirement by region.*pasaNetwork"):
         adequacy_loop.System(model, options, _set(pasaNetwork="column", pasaRegionColumn="region"), [{}])
     with pytest.raises(HTTPException, match="no bus has west"):
         adequacy_loop.System(model, {"reserveConfig": {**options["reserveConfig"], "regions": [{"region": "west"}]}}, _set(), [{}])
@@ -443,12 +442,12 @@ def test_a_bus_without_a_region_stops_the_run() -> None:
 
 def test_a_downward_product_has_no_largest_unit_in_a_region_either() -> None:
     down = _named("down", direction="down", requirementMw=5, regionColumn="region", regions=[{"region": "north", "requirementType": "largestUnit"}])
-    with pytest.raises(HTTPException, match="down.*region north: the largest unit is an upward requirement"):
+    with pytest.raises(HTTPException, match=r"down.*region north: the largest unit is an upward requirement"):
         _run(requirementMw=5, products=[down])
 
 
 def test_the_auction_refuses_regions_and_says_what_to_do() -> None:
-    with pytest.raises(HTTPException, match="cannot clear one by region.*regionColumn"):
+    with pytest.raises(HTTPException, match=r"cannot clear one by region.*regionColumn"):
         _run(requirementMw=5, options={"marketSimConfig": {"enabled": True, "engine": "auction"}})
 
 

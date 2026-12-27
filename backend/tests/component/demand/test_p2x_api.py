@@ -10,16 +10,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import main
-from backend.app.session import payloads
-from backend.run.queue import submit
-from backend.app.session import session_store
-from backend.results.results.history import run_store
-from backend.results.results.analytics.stored_run import stored_run
+from backend.app.session import payloads, session_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.demand import p2x as p2x_tools
+from backend.results.results.analytics.stored_run import stored_run
+from backend.results.results.history import run_store
 from backend.run.engine.results import run_pypsa
-
+from backend.run.queue import submit
 from backend.tests._p2x_fixtures import H2_SPEC, SCENARIO, night_gas_network, with_chain
 
 

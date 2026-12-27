@@ -12,12 +12,12 @@ import httpx
 import pytest
 from fastapi import HTTPException
 
-from backend.plugins import frontend_plugins as fp
-from backend.app.session import model_store, session_store
 from backend.app.main import app
+from backend.app.session import model_store, session_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
 from backend.mcp.tools.plugins import extensions as tools
+from backend.plugins import frontend_plugins as fp
 
 MANIFEST = {"id": "demo", "name": "Demo", "version": "1.0"}
 
@@ -60,7 +60,7 @@ def test_a_package_is_stored_as_the_browser_stores_it(folder: str) -> None:
     ({"module.json": json.dumps(MANIFEST), "plugin.py": ""}, "backend plug-in"),
 ])
 def test_a_package_that_could_not_run_is_refused(files: dict[str, str | bytes], word: str) -> None:
-    with pytest.raises(HTTPException, match=".") as err:
+    with pytest.raises(HTTPException, match=r".") as err:
         fp.parse_package(package(files))
     assert err.value.status_code == 400 and word in err.value.detail
     with pytest.raises(HTTPException):

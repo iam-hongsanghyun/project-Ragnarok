@@ -11,11 +11,10 @@ from fastapi.testclient import TestClient
 
 from backend.app import main
 from backend.app.session import session_store
-from backend.results.results.history import run_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.app import composites as plants_tools
-
+from backend.results.results.history import run_store
 from backend.tests._plants_fixtures import grid
 
 SID = "composites-mcp"

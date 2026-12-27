@@ -5,8 +5,8 @@ from __future__ import annotations
 import pytest
 
 from backend.app.exchange import ExchangeError
-from backend.market.market.contracts.contract_terms import Sums, Terms, charge, read
 from backend.market.market.companies.market_ledger.book import net_payments
+from backend.market.market.contracts.contract_terms import Sums, Terms, charge, read
 from backend.tests._contract_example import day, paid, ppa, settle
 
 ONE = [("2030-01-10", {})]

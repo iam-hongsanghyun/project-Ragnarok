@@ -13,9 +13,10 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Part, Row, Tables
+from backend.app.hook_registry.table import use
 from backend.market.policy.support.policy_choice import Matcher
+
 from . import pack
 from .settings import DECIDING, STAGES
 from .state import opening_rows

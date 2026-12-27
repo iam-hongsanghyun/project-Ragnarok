@@ -38,7 +38,7 @@ def empirical_cvar(costs: np.ndarray, alpha: float) -> float:
     """CVaR_alpha = mean of the worst ``(1 − alpha)`` share of scenario costs."""
     if len(costs) == 0:
         return 0.0
-    k = max(1, int(round((1.0 - alpha) * len(costs))))
+    k = max(1, round((1.0 - alpha) * len(costs)))
     worst = np.sort(costs)[-k:]
     return float(worst.mean())
 
@@ -179,7 +179,7 @@ def optimize_portfolio(
     and the efficient frontier from the minimum-CVaR portfolio to the
     unconstrained optimum.
     """
-    S, T = scenario_prices.shape
+    _S, T = scenario_prices.shape
     load = np.asarray(load, dtype=float)[:T]
     spot_cost, coeff, names, uppers = _cost_coefficients(scenario_prices, load, instruments)
 

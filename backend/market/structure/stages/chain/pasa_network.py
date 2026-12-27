@@ -27,9 +27,9 @@ import pandas as pd
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
+from backend.market.structure.stages.chain.paths import Settings
 from backend.results.analysis.reliability.adequacy import StorageFleet
 from backend.results.analysis.reliability.region_cuts import Shortfall, Ties
-from backend.market.structure.stages.chain.paths import Settings
 
 EPS_MW = use("reliability.EPS_MW")
 ms = use("outages_app.maintenance_schedule")

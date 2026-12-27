@@ -3,12 +3,11 @@ from __future__ import annotations
 
 import pytest
 from numpy.testing import assert_allclose
+from pypsa.costs import annuity as annuity_factor
 
 from backend.component.demand.p2x import chains
 from backend.component.demand.p2x import results as pr
 from backend.run.engine.results import run_pypsa
-from pypsa.costs import annuity as annuity_factor
-
 from backend.tests._p2x_fixtures import H2_SPEC, SCENARIO, night_gas_network, stamps, with_chain
 
 R = 0.05

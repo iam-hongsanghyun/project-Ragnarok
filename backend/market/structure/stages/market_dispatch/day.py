@@ -110,7 +110,7 @@ def _rule_names(s: Supply, f: Fleet, rules: list[must_run.Rule], market: Values,
             here = binds & kept.to_numpy()
             if here.any():
                 names = out.setdefault(g, np.full(len(p), None, dtype=object))
-                names[here & (names == None)] = rule.name
+                names[here & (names == None)] = rule.name  # noqa: E711 — elementwise NumPy comparison on object array
     return out
 
 
@@ -370,7 +370,7 @@ def solve_day(tables: Tables, step: Row, *, compare_rules: bool = False, at_cost
     capped = {g for r in rules if not r.least for g in r.units}
     held = {(g, t) for g, names in rule_names.items() if g in capped for t in range(window.days) if names[t]}
     refused = _refused(
-        s, f, market, bool(rules) or bool(market.reserve) and not market.reserve_in_market, output(s, f, planned), output(s, f, actual), paid.iloc[: window.days], flows, held,
+        s, f, market, bool(rules) or (bool(market.reserve) and not market.reserve_in_market), output(s, f, planned), output(s, f, actual), paid.iloc[: window.days], flows, held,
     )
     out: Tables = {
         "dispatch": _dispatch(s, f, planned, actual, rule_names, refused), "prices": prices, "shortage": _shortage(s, problem, market, planned, actual),

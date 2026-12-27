@@ -6,7 +6,9 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 from ..pathway import PathwayConfig
+
 number = use("utils.number")
 parse_snapshot_labels = use("utils.parse_snapshot_labels")
 UnclearDateError = use("utils.UnclearDateError")

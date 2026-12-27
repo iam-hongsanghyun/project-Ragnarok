@@ -99,7 +99,8 @@ def test_legacy_loader_reads_same_live_schema():
     """``backend.run.engine.pypsa_schema.load_pypsa_schema`` and the bundle's
     ``schema`` field must agree — they share the same builder.
     """
-    from backend.run.engine.pypsa_schema import load_pypsa_schema, reset_cache as _legacy_reset
+    from backend.run.engine.pypsa_schema import load_pypsa_schema
+    from backend.run.engine.pypsa_schema import reset_cache as _legacy_reset
 
     _legacy_reset()
     reset_cache()

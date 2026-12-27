@@ -4,6 +4,7 @@ attached + left out = given; no plant is above the size; no bus gets more than i
 """
 from __future__ import annotations
 
+import itertools
 from typing import Any
 
 import numpy as np
@@ -116,7 +117,7 @@ def checked(out: Result, plan: Plan) -> dict[tuple[str, str], float]:
             assert sum(p.bus == b and p.carrier == c for p in out.pieces) == int(np.ceil((mw - min(1e-8 * mw, 1e-6 * size)) / size))
         best = [p.mean("availability") for p in out.pieces if (p.bus, p.carrier) == (b, c)]
         if not plan.cut.byClass:
-            assert all(x >= y - 1e-9 for x, y in zip(best, best[1:]))
+            assert all(x >= y - 1e-9 for x, y in itertools.pairwise(best))
     return total
 
 
@@ -126,8 +127,8 @@ ROUND = 0.051
 
 def solve(sheets: dict[str, Any]) -> dict[str, float]:
     from backend.app.session.payloads import RunPayload
-    from backend.run.queue import submit
     from backend.run.engine.results import run_pypsa
+    from backend.run.queue import submit
 
     data = submit._resolve_payload_model(RunPayload(model=sheets, scenario={"carbonPrice": 0.0, "discountRate": 0.05}, options=PATHWAY))
     return {e["name"]: e["p_nom_opt_mw"] for e in run_pypsa(data.model, data.scenario, data.options)["expansionResults"]}
@@ -248,8 +249,8 @@ def test_random_runs(seed: int) -> None:
 @pytest.mark.parametrize(("mw", "size", "stands"), [([50], 30, 0), ([12.5, 7.5, 30], 20, 10), ([80], 200, 5), ([33.3, 33.3], 33.3, 0), ([0.5, 60], 7, 20)])
 def test_market_runs(mw: list[float], size: float, stands: float) -> None:
     """Flat use of 100 MW and gas at 100 per MWh, so every project pays: each is built once at its size, and the total at the bus is then used up in every later year."""
-    from backend.market.structure.stages.market_baseline.ways import run_yearly
     from backend.market.market.companies.build_limits.total_limits import Totals
+    from backend.market.structure.stages.market_baseline.ways import run_yearly
     from backend.tests.market.structure.test_market_baseline import play, system
 
     on = system(buses=[bus("A", 127, 37)], RAGNAROK_SimProjects=[])

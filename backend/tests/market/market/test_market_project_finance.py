@@ -290,7 +290,8 @@ def test_the_last_year_the_mean_and_plants_being_built_are_choices() -> None:
     tables = world()
     outlook = tables["RAGNAROK_SimOutlooks"][0]
     tables["RAGNAROK_SimOutlookValues"] = [{"applies_to": "N", "year": y, "price": p} for y, p in ((2028, 50.0), (2029, 80.0), (2032, 66.0))]
-    price = lambda: describe(tables, "pv", 2030)["numbers"]["expected_price"]
+    def price():
+        return describe(tables, "pv", 2030)["numbers"]["expected_price"]
     assert price() == pytest.approx(66)
     outlook.update(price="last_year")
     assert price() == pytest.approx(80)
@@ -351,7 +352,7 @@ def test_a_contract_needs_its_loan_terms_and_the_narrower_row_wins() -> None:
     tables = with_policies()
     del tables["RAGNAROK_SimFinance"][0]["contract_dscr"]
     describe(tables, "pv", 2030)  # the contract is only in force under its policy
-    with pytest.raises(ExchangeError, match="contract_dscr is blank .contract auction covers pv"):
+    with pytest.raises(ExchangeError, match=r"contract_dscr is blank .contract auction covers pv"):
         describe(tables, "pv", 2030, "contract")
     tables["RAGNAROK_SimPolicies"].append(rule("base", "base_rate", 0.01, "0-1", "solar"))
     assert describe(tables, "pv", 2030, "base")["items"]["base_rate"]["value"] == 0.01

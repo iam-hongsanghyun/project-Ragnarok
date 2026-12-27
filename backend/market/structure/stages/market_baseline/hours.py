@@ -17,8 +17,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Tables
+from backend.app.hook_registry.table import use
+
 from .inputs import PERIODS, Settings, hours_in_year
 
 ExchangeError = use("exchange.ExchangeError")

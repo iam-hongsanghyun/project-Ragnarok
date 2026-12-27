@@ -69,8 +69,8 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.hook_registry.table import use as from_table
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use as from_table
 from backend.market.structure.stages.chain import paths as chain_paths
 from backend.run.engine.rolling import Share
 

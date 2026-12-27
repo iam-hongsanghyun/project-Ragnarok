@@ -11,10 +11,10 @@ from typing import Any
 import pandas as pd
 import pytest
 
+from backend.app.utils.shedding import is_shedding, shed_carrier, shedding_mask, shedding_names
 from backend.run.engine.network import build_network
 from backend.run.engine.network.load_shedding import system_peak_load
 from backend.run.engine.results import run_pypsa
-from backend.app.utils.shedding import is_shedding, shed_carrier, shedding_mask, shedding_names
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 
@@ -76,8 +76,8 @@ def test_legacy_names_still_read_as_shedding() -> None:
 
 def test_a_stored_run_with_the_old_names_rebuilds_and_analytics_exclude_them() -> None:
     """A run stored before build version 4 has ``load_shedding_<bus>`` outputs; the compat reader keeps them out of supply."""
-    from backend.run.engine.emission_charges.breakdown import build_emissions_breakdown  # noqa: F401  (the emissions module imports)
     from backend.app.utils.shedding import is_shedding as reader
+    from backend.run.engine.emission_charges.breakdown import build_emissions_breakdown  # noqa: F401  (the emissions module imports)
 
     stored = {"load_shedding_b": [0.0, 12.0], "G": [300.0, 300.0]}
     supply = [k for k in stored if not reader(k)]

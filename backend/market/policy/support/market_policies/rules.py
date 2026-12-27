@@ -5,10 +5,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import ExchangeError, Row, Tables
+from backend.app.exchange.sheet_plan import SheetPlan
+from backend.app.hook_registry.table import use
+
 from .. import policy_instruments as listed
 from ..policy_bids import bid_for, unit_asked, with_bids
+from ..policy_choice import problems
+from ..policy_choice.outlay import COSTED
 from ..policy_rules import (
     ALLOCATIONS,
     COUNTS,
@@ -23,9 +27,6 @@ from ..policy_rules import (
     WHOLE,
     rules_of,
 )
-from backend.app.exchange.sheet_plan import SheetPlan
-from ..policy_choice import problems
-from ..policy_choice.outlay import COSTED
 
 is_blank = use("exchange.is_blank")
 name_of = use("exchange.name_of")

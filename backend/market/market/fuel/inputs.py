@@ -261,7 +261,7 @@ def read_price_scenarios(model: dict[str, Any] | None) -> list[PriceChange]:
             problems.append(f"row {i + 1}: give a price or a multiplier")
         elif mult is not None and mult < 0:
             problems.append(f"row {i + 1}: multiplier must be >= 0")
-        elif not _blank(r.get("price")) and price is None or not _blank(r.get("multiplier")) and mult is None:
+        elif (not _blank(r.get("price")) and price is None) or (not _blank(r.get("multiplier")) and mult is None):
             problems.append(f"row {i + 1}: price / multiplier is not a finite number")
         else:
             snap: Any = None

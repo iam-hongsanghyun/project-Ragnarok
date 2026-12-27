@@ -114,10 +114,27 @@ def distinct_values(session_id: str, sheet: str, column: str) -> list[str] | Non
 
 
 __all__ = [
-    "USE_SQLITE", "save_model", "merge_static_model", "merge_series_sheets", "get_meta", "get_sheet_page",
-    "get_series_window", "load_full_model", "get_app_state", "set_app_state",
-    "patch_sheet", "clear", "has_model", "is_series_sheet",
-    "append_rows", "distinct_values", "editing", "resave_model", "unasked", "get_cost_basis_migration", "acknowledge_cost_basis_migration",
+    "USE_SQLITE",
+    "acknowledge_cost_basis_migration",
+    "append_rows",
+    "clear",
+    "distinct_values",
+    "editing",
+    "get_app_state",
+    "get_cost_basis_migration",
+    "get_meta",
+    "get_series_window",
+    "get_sheet_page",
+    "has_model",
+    "is_series_sheet",
+    "load_full_model",
+    "merge_series_sheets",
+    "merge_static_model",
+    "patch_sheet",
+    "resave_model",
+    "save_model",
+    "set_app_state",
+    "unasked",
 ]
 
 

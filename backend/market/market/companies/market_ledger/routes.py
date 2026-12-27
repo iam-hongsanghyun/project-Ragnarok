@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 
 from backend.app.hook_registry.table import use
+
 from .statement import statements
 
 END = use("market_clock.END")

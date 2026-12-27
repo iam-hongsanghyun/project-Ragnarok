@@ -19,7 +19,9 @@ from shapely.geometry import shape
 from shapely.geometry.base import BaseGeometry
 
 from backend.app.hook_registry.table import use
+
 from .protocol import Region
+
 data_root = use("project_settings.data_root")
 
 

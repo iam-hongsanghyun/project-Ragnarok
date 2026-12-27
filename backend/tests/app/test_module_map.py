@@ -16,8 +16,9 @@ import ast
 import posixpath
 import re
 import subprocess
+from collections.abc import Iterator
 from functools import lru_cache
-from typing import Iterator, NamedTuple
+from typing import NamedTuple
 
 import pytest
 
@@ -242,7 +243,7 @@ def test_the_tests_are_in_the_folder_of_their_part() -> None:
     for path in (p for p in _all_files() if p.startswith(f"{TESTS}/") and not p.startswith(data)):
         *folders, name = path[len(TESTS) + 1:].split("/")
         if not (name == "__init__.py" or name == "conftest.py" or name.startswith("_") if not folders
-                else "/".join(folders) in known or name == "__init__.py" and "/".join(folders) in MENU_FOLDERS):
+                else "/".join(folders) in known or (name == "__init__.py" and "/".join(folders) in MENU_FOLDERS)):
             wrong.append(path)
     assert not wrong, f"a test is in {TESTS}/<part>/, with the folder of the menu above it as in {APP}/; helpers (_*.py) are directly in {TESTS}: {wrong}"
 

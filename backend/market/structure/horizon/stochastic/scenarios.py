@@ -32,7 +32,11 @@ import pypsa
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
-from backend.run.engine.stochastic_config import ScenarioOverride, StochasticConfig, StochasticScenario  # the reader of the settings belongs to the engine
+from backend.run.engine.stochastic_config import (  # the reader of the settings belongs to the engine
+    ScenarioOverride,
+    StochasticConfig,
+    StochasticScenario,
+)
 
 emission_charges = use("emission_charges.package")
 is_scenario_invariant = use("engine.is_scenario_invariant")

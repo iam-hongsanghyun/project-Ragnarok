@@ -3,11 +3,11 @@ from __future__ import annotations
 import asyncio
 import logging
 
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.app.hook_registry.table import use
+
 _install_log_capture = use("server.install")
 _export_sweeper = use("history._export_sweeper")
 _cors_kwargs = use("app.cors_kwargs")
@@ -50,11 +50,12 @@ logging.getLogger("uvicorn.access").addFilter(_SuppressPollLogs())
 # ── FastAPI app ───────────────────────────────────────────────────────────────
 
 from contextlib import asynccontextmanager  # noqa: E402
+
 startup_status = use("server.startup_status")
 
 
 @asynccontextmanager
-async def _lifespan(_app: "FastAPI"):
+async def _lifespan(_app: FastAPI):
     """Warm the config bundle in the background as soon as the server is up.
 
     Kicking the build off as a task (rather than awaiting it here) means

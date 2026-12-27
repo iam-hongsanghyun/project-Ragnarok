@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
+
 from . import auction_inputs as sheets
 
 model_store = use("session.model_store")

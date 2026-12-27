@@ -24,12 +24,11 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from backend.app.hook_registry.table import use
-
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.lookups import Cells
-from backend.market.policy.support.policy_reach import Reach
+from backend.app.hook_registry.table import use
 from backend.market.market.companies.project_finance.inputs import LIMITS, PROJECTS
+from backend.market.policy.support.policy_reach import Reach
 
 electric_names = use("utils.electric_names")
 ExchangeError = use("exchange.ExchangeError")

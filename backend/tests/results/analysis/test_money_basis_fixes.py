@@ -30,12 +30,12 @@ import pandas as pd
 import pypsa
 import pytest
 
-from backend.run.engine.network import build_network
+from backend.results.analysis.bidding.merchant import build_merchant
 from backend.results.analysis.company.asset_swap import build_asset_swap
 from backend.results.analysis.company.company_statement import build_company_statement
 from backend.results.analysis.company.ess import build_ess_business_case
 from backend.results.analysis.company.finance import build_company_finance, project_irr
-from backend.results.analysis.bidding.merchant import build_merchant
+from backend.run.engine.network import build_network
 
 H_HALF_YEAR = 4380.0  # 2 snapshots × 2190 h → annualise = 8760/4380 = 2
 

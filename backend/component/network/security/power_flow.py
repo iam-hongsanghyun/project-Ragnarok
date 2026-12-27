@@ -25,6 +25,7 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 from .phase_shift import optimised_phase_shifters
 
 weighted_sum = use("utils.weighted_sum")

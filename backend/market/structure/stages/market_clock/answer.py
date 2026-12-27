@@ -6,9 +6,9 @@ from collections import defaultdict
 from functools import cached_property
 from typing import Any
 
-from backend.app.hook_registry.table import use as from_table
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.demands import MonthlyUse, Shapes
+from backend.app.hook_registry.table import use as from_table
 
 ExchangeError = from_table("exchange.ExchangeError")
 is_blank = from_table("exchange.is_blank")

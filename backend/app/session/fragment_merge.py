@@ -304,6 +304,6 @@ def merge_fragment(model: Model, fragment: dict[str, Any]) -> Model:
             )
         }
         row["kind"] = "data-import"
-        out[PROVENANCE_SHEET] = list(out.get(PROVENANCE_SHEET) or []) + [row]
+        out[PROVENANCE_SHEET] = [*list(out.get(PROVENANCE_SHEET) or []), row]
 
     return out

@@ -297,8 +297,8 @@ def test_time_units_endpoints_serve_the_editor_and_its_preview() -> None:
     upserts a row into the session sheet, POST preview returns the converted per-snapshot table at the run's step."""
     from fastapi.testclient import TestClient
 
-    from backend.app.session import model_store
     from backend.app.main import app
+    from backend.app.session import model_store
 
     c = TestClient(app)
     sid = "test-time-units-editor"

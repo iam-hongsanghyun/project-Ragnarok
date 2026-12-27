@@ -8,8 +8,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row
+from backend.app.hook_registry.table import use
+
 from ..market_clock import pack
 from .day import Day, rounded
 from .settings import options

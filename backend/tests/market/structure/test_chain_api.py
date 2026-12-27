@@ -10,12 +10,11 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app.project_settings import app_state
-from backend.run.scenarios import run_settings
-from backend.app.session import model_store, session_store
-from backend.market.structure.stages.chain import plans
 from backend.app.main import app
-from backend.market.structure.stages.chain import paths, settings
+from backend.app.project_settings import app_state
+from backend.app.session import model_store, session_store
+from backend.market.structure.stages.chain import paths, plans, settings
+from backend.run.scenarios import run_settings
 from backend.tests.market.structure.test_chain_paths import (
     END,
     MID,
@@ -208,13 +207,13 @@ def test_candidates_cover_every_source_of_a_limit() -> None:
 
 
 def test_the_stamps_of_the_models_are_the_ones_used_here() -> None:
-    assert MID == STAMPS[100].isoformat()
+    assert STAMPS[100].isoformat() == MID
 
 
 def test_place_maintenance_preview_apply_and_the_two_sheets() -> None:
     from backend.mcp import server
-    from backend.mcp.tools.structure import chain as chain_tools
     from backend.mcp.tools.app import outages as outage_tools
+    from backend.mcp.tools.structure import chain as chain_tools
 
     model = _model(limit=True)
     model["generators"][0] |= {"maintainable": True, "maintenance_duration": 48.0}

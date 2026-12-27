@@ -26,32 +26,33 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
-from .load_shedding import add_load_shedding
-from .validators import validate_model  # re-export for backend.app.main
+
 from . import time_units
-from .cost_basis import horizon_years, schema_version
-from .legacy_window import apply_legacy_window
-from .snapshots import (
-    WEIGHTING_COLUMNS,
-    imported_weightings,
-    _snapshots_index,
-    _apply_pathway_config,
-    _normalize_dynamic_snapshot_index_names,
-)
 from .components import (
-    _has_name,
-    _strip_blank_columns,
-    _ordered_component_sheets,
-    refuse_unknown_buses,
-    _ensure_carriers,
     _apply_ts_sheet,
+    _ensure_carriers,
     _extra_port_columns,
+    _has_name,
     _is_extra_port_attr,
     _normalize_extra_port_columns,
+    _ordered_component_sheets,
+    _strip_blank_columns,
+    refuse_unknown_buses,
 )
+from .cost_basis import horizon_years, schema_version
+from .legacy_window import apply_legacy_window
+from .load_shedding import add_load_shedding
 from .network_sheet import _apply_network_sheet, _peak_load_per_bus
-from .serialize import ANNOTATION_COLUMNS
 from .piecewise import apply_piecewise_sheets
+from .serialize import ANNOTATION_COLUMNS
+from .snapshots import (
+    WEIGHTING_COLUMNS,
+    _apply_pathway_config,
+    _normalize_dynamic_snapshot_index_names,
+    _snapshots_index,
+    imported_weightings,
+)
+from .validators import validate_model  # re-export for backend.app.main
 
 run_currency = use("utils.currency")
 carbon_notes = use("emission_charges.build_notes")
@@ -101,8 +102,8 @@ def _as_bool(value: Any, default: bool) -> bool:
 
 
 def _coerce_numeric_columns(
-    df: "pd.DataFrame", network: pypsa.Network, list_name: str
-) -> "pd.DataFrame":
+    df: pd.DataFrame, network: pypsa.Network, list_name: str
+) -> pd.DataFrame:
     """Coerce numeric / boolean columns; blanks/junk → the PyPSA default.
 
     A re-imported workbook can carry empty-string cells in numeric columns

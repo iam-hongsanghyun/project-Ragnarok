@@ -199,9 +199,8 @@ def ingest_aqueduct(request: dict[str, Any]) -> dict[str, Any]:
     """Build a CLIMADA flood ``Hazard`` (riverine or coastal) from Aqueduct RP GeoTIFFs."""
     import numpy as np
     from climada.hazard import Hazard
-    from scipy import sparse
-
     from physical_risk_worker.hazard_convert import _centroids
+    from scipy import sparse
 
     points = request["points"]
     scenario = request["scenario"]

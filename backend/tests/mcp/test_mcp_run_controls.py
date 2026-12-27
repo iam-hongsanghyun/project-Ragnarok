@@ -7,16 +7,16 @@ from typing import Any
 
 import pytest
 
-from backend.run.scenarios import run_settings
-from backend.run.scenarios import presets as scenario_presets
 from backend.mcp import server
 from backend.mcp.tools.model import model_check as model_check_tools
 from backend.mcp.tools.policy import carbon_pricing as carbon_tools
+from backend.mcp.tools.results import store as store_tools
 from backend.mcp.tools.run import live
 from backend.mcp.tools.run import options as options_tools
 from backend.mcp.tools.run import queue as queue_tools
 from backend.mcp.tools.run import scenarios as scenarios_tools
-from backend.mcp.tools.results import store as store_tools
+from backend.run.scenarios import presets as scenario_presets
+from backend.run.scenarios import run_settings
 
 
 def _preset(sid: str, **fields: Any) -> dict[str, Any]:
@@ -105,7 +105,7 @@ def _run(coro: Any) -> Any:
 
 def test_the_live_fields_are_the_fields_of_a_saved_scenario() -> None:
     assert set(live.FIELDS) == scenario_presets.SCENARIO_FIELDS - {"label", "notes", "modelOverrides"}
-    assert live.NO_PATHWAY == scenario_presets.default_pathway_config() and live.NO_ROLLING == scenario_presets.default_rolling_config()
+    assert scenario_presets.default_pathway_config() == live.NO_PATHWAY and scenario_presets.default_rolling_config() == live.NO_ROLLING
     assert (live.CONTROLS_KEY, live.SETTINGS_KEY) == (run_settings.CONTROLS_KEY, run_settings.SETTINGS_KEY)
 
 

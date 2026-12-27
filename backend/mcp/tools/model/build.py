@@ -15,6 +15,7 @@ from typing import Any
 
 from backend.mcp.catalogue import declare_areas
 from backend.mcp.server import _MUT, _RO, _apply_model, _gated_preview, _needs_confirm, _outcome, get_client, mcp
+
 from ..run.run_settings import project_setting
 
 

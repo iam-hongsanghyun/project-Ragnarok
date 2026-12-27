@@ -7,8 +7,8 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 from backend.run.engine import day_ahead
 
 from . import flex, flex_alone, flex_forecast, flex_network, flex_reserve, flex_rest, flex_windows

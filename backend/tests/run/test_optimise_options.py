@@ -11,9 +11,9 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app.session import session_store
 from backend.app.main import app
-from backend.run.engine.network import build_network
+from backend.app.session import session_store
+from backend.component.network.reduction.slice_model import slice_model
 from backend.market.policy.constraints.constraint_checks import (
     check_global_constraints,
     check_growth_limits,
@@ -22,7 +22,7 @@ from backend.market.policy.constraints.constraint_checks import (
 from backend.model.build.merge_models import merge_models
 from backend.model.check.network_analysis import network_analysis
 from backend.model.time.temporal_cluster import temporal_cluster
-from backend.component.network.reduction.slice_model import slice_model
+from backend.run.engine.network import build_network
 from backend.run.engine.network.serialize import network_to_model
 from backend.run.engine.optimise_options import (
     optimise_option_catalogue,
@@ -31,8 +31,9 @@ from backend.run.engine.optimise_options import (
     solver_capabilities,
 )
 from backend.run.engine.results import run_pypsa
-from backend.tests.run.test_mga import SCENARIO as MGA_SCENARIO, _model as mga_model
 from backend.tests.component.network.test_sclopf import _three_bus_model
+from backend.tests.run.test_mga import SCENARIO as MGA_SCENARIO
+from backend.tests.run.test_mga import _model as mga_model
 
 logging.getLogger("linopy").setLevel(logging.ERROR)
 logging.getLogger("pypsa").setLevel(logging.ERROR)
@@ -384,12 +385,12 @@ def test_statistics_query_from_stored_outputs_equals_live() -> None:
     rebuilt = network_from_outputs(mga_model(), MGA_SCENARIO, {}, res["outputs"])
     # The payload's own n.statistics() table was computed on the live solved network.
     table = {(r["component"], r["carrier"]): r["values"] for r in res["statistics"]["rows"]}
-    got = {tuple(r["key"].values()): list(r["values"].values())[0]
+    got = {tuple(r["key"].values()): next(iter(r["values"].values()))
            for r in run_statistic(rebuilt, "supply", groupby=["carrier"])["rows"]}
     for (comp, carrier), values in table.items():
         if comp == "Generator" and values.get("Supply"):
             assert got[(comp, carrier)] == pytest.approx(values["Supply"], rel=1e-6, abs=1e-6)
-    cap = {tuple(r["key"].values()): list(r["values"].values())[0]
+    cap = {tuple(r["key"].values()): next(iter(r["values"].values()))
            for r in run_statistic(rebuilt, "optimal_capacity", groupby=["carrier"])["rows"]}
     for (comp, carrier), values in table.items():
         if comp == "Generator" and values.get("Optimal Capacity"):

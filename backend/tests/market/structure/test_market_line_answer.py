@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from backend.market.market.companies import project_finance
 from backend.app.exchange import ExchangeError, Row, Tables, run_part
+from backend.market.market.companies import project_finance
 from backend.market.structure.stages.market_baseline.line_answer import answer, lacking
 from backend.market.structure.stages.market_clock.parts import resolve
 from backend.market.structure.stages.market_clock.runner import Done, Simulation

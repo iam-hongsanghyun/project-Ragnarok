@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
+
 from .quadratic import fit_quadratic_cost
 
 curve_shape = use("network_engine.curve_shape")

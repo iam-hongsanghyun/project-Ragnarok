@@ -25,23 +25,23 @@ from typing import Any
 import pandas as pd
 
 from backend.app.hook_registry.table import use
+
 from .dispatch import (
     build_curtailment_series,
-    curtailment_mwh_by_generator,
-    metric_definitions,
-    system_average_price,
     build_dispatch_series,
     build_price_emissions_series,
     build_storage_series,
     build_storage_soc_series,
+    curtailment_mwh_by_generator,
     electricity_bus_scope,
     electricity_dispatch_by_carrier,
     electricity_dispatch_by_unit,
+    metric_definitions,
+    system_average_price,
     system_price_series,
     unit_dispatch_energy,
 )
 from .expansion import build_expansion_results
-from .summaries import emissions_text
 from .market import (
     build_applied_constraints,
     build_co2_shadow,
@@ -49,6 +49,7 @@ from .market import (
     build_merit_order,
     installed_capacity_series,
 )
+from .summaries import emissions_text
 
 run_currency = use("utils.currency")
 emission_charges = use("emission_charges.package")

@@ -3,14 +3,16 @@ from __future__ import annotations
 
 import logging
 import multiprocessing as mp
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
-from .progress import estimate as run_estimate, solve_progress
+
 from .files import _QUEUE_OUTCOME, _read_queue_payload, _write_json_atomic
+from .progress import estimate as run_estimate
+from .progress import solve_progress
 
 get_backend = use("engines.get_backend")
 run_store = use("history.run_store")
@@ -29,7 +31,7 @@ def log_to_terminal() -> None:
 
 def _solve_worker(
     payload: RunPayload | str,
-    result_queue: "mp.Queue[tuple[str, Any]]",
+    result_queue: mp.Queue[tuple[str, Any]],
     thread_override: int | None = None,
 ) -> None:
     """Run in a child process. Puts ("ok", result) or ("err", message) on the queue.
@@ -67,7 +69,7 @@ def _solve_worker(
                     "status": status,
                     "runName": run_name,
                     "error": error,
-                    "finishedAt": datetime.now(timezone.utc).isoformat(),
+                    "finishedAt": datetime.now(UTC).isoformat(),
                 },
             )
         except Exception:  # noqa: BLE001
@@ -86,14 +88,14 @@ def _solve_worker(
         # Queue runs report their phase into the job folder; a backend that announces nothing shows no progress.
         solve_progress.activate(outcome_path.parent if outcome_path is not None else None)
         run = solve_progress.reporting(backend.run)
-        started_at = datetime.now(timezone.utc).isoformat()
+        started_at = datetime.now(UTC).isoformat()
         if options.get("chainRun"):  # MT, then ST on its plans: two solves, one queue item
             chain_runner = use("chain.runner")
 
             payload.model, options, result, started_at = chain_runner.solve(run, payload.model or {}, payload.scenario or {}, options)
         else:
             result = run(payload.model, payload.scenario, options)
-        finished_at = datetime.now(timezone.utc).isoformat()
+        finished_at = datetime.now(UTC).isoformat()
         timing = {
             "started_at": started_at,
             "finished_at": finished_at,

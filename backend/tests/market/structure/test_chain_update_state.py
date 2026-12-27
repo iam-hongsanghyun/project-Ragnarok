@@ -12,13 +12,12 @@ import pandas as pd
 import pytest
 
 from backend.app.hook_registry import module_hooks
-from backend.market.structure.stages.chain import mt_update, stages
-from backend.market.structure.stages.chain import paths
+from backend.market.structure.stages.chain import mt_update, paths, stages
 from backend.run.engine.results import run_pypsa
-from backend.tests.market.policy.test_co2_only_baseline import SCENARIO as OWN_SCENARIO
 from backend.tests.component.demand.test_flex_demand_time import SCENARIO, _days, _resource, _series
 from backend.tests.market.market.test_fuel_contracts import DAY, costs, one
 from backend.tests.market.market.test_no_contract_baseline import priced
+from backend.tests.market.policy.test_co2_only_baseline import SCENARIO as OWN_SCENARIO
 
 #: Day 2 is the cheapest, day 4 the dearest; inside a day the price rises by the hour.
 PRICES = [base + h for base in (40, 10, 60, 100) for h in range(24)]
@@ -93,7 +92,7 @@ def test_the_new_mt_reduces_what_is_left(monkeypatch: pytest.MonkeyPatch, row: d
     st, mts = _chain(monkeypatch, _model(row), **EVERY)
     done = np.array(_series(st, "generators-p", "load_shedding_elastic_cut"))
     whole = 700 if "per" not in row else 250 * 96 / 36
-    assert 0 < done[:24].sum() and done.sum() <= whole + 1e-3
+    assert done[:24].sum() > 0 and done.sum() <= whole + 1e-3
     for first, mt in mts:
         assert _resource(mt, "cut")["energyMWh"] <= whole - done[:first].sum() + 1e-2
 

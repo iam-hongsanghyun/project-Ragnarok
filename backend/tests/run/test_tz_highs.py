@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 
-from backend.run.scenarios.run_settings import CONTROLS_KEY, SETTINGS_KEY, payload_defaults
 from backend.paths import REPO_ROOT
 from backend.run.engine import tz_highs
 from backend.run.engine.optimise_options import (
@@ -20,6 +19,7 @@ from backend.run.engine.optimise_options import (
     solver_capabilities,
     solver_label,
 )
+from backend.run.scenarios.run_settings import CONTROLS_KEY, SETTINGS_KEY, payload_defaults
 
 REPO = REPO_ROOT
 needs_tz = pytest.mark.skipif(not tz_highs.is_installed(), reason=f"TZ-HiGHS not installed ({tz_highs.INSTALL_COMMAND})")

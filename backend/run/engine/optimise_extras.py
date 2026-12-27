@@ -124,7 +124,7 @@ def export_lp_file(
 
 
 __all__ = [
-    "write_lp_file",
     "export_lp_file",
     "run_two_stage",
+    "write_lp_file",
 ]

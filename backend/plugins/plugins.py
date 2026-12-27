@@ -49,11 +49,13 @@ import json
 import logging
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from backend.app.hook_registry.table import use
 from types import ModuleType
-from typing import Any, Callable
+from typing import Any
+
+from backend.app.hook_registry.table import use
 
 BACKEND_DIR = use("paths.BACKEND_DIR")
 data_root = use("project_settings.data_root")

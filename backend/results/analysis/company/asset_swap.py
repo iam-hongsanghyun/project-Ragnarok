@@ -30,6 +30,7 @@ from typing import Any
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 capital_recovery_factor = use("discounting.capital_recovery_factor")
 emission_charges = use("emission_charges.package")
 

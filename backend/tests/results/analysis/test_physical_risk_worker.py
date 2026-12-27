@@ -14,6 +14,7 @@ import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import ClassVar
 from unittest.mock import MagicMock
 
 import pytest
@@ -397,7 +398,7 @@ def test_missing_env_is_refused_with_the_install_hint(
 ) -> None:
     monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER_ENV", str(tmp_path / "nonexistent"))
     monkeypatch.setenv("RAGNAROK_CLIMADA_WORKER", gate)
-    with pytest.raises(pr_worker.WorkerError, match="CLIMADA is not installed.*setup_climada_worker"):
+    with pytest.raises(pr_worker.WorkerError, match=r"CLIMADA is not installed.*setup_climada_worker"):
         engine.run_kind("physical", _portfolio(), ["tropical_cyclone"], _SCENARIO, {})
 
 
@@ -416,7 +417,7 @@ def _forecast(monkeypatch: pytest.MonkeyPatch, fetch: Callable[[], None]) -> dic
     from backend.physical_risk_worker import forecast
 
     class _Feed:
-        data: list = []
+        data: ClassVar[list] = []
 
         def fetch_ecmwf(self) -> None:
             fetch()

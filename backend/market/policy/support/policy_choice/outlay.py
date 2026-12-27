@@ -21,7 +21,6 @@ from collections.abc import Callable
 import numpy as np
 
 from backend.app.hook_registry.table import use
-
 from backend.market.market.companies.project_finance.cashflow import Array
 from backend.market.market.companies.project_finance.project import Finance
 

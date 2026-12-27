@@ -12,6 +12,7 @@ from typing import Any
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 from .accounting import primary_energy_emissions
 
 weighted_sum = use("utils.weighted_sum")

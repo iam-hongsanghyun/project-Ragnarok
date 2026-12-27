@@ -16,9 +16,9 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.session import model_store, session_store
-from backend.app.main import app
 from backend.app.exchange import ExchangeError, Row, Tables
+from backend.app.main import app
+from backend.app.session import model_store, session_store
 from backend.market.structure.stages.market_clock import pack, worker
 from backend.market.structure.stages.market_clock.parts import resolve
 from backend.market.structure.stages.market_clock.runner import Simulation

@@ -17,9 +17,9 @@ from .registry import (
 )
 
 __all__ = [
+    "DEFAULT_BACKEND",
     "Backend",
     "BackendError",
-    "DEFAULT_BACKEND",
     "available_backends",
     "engine_problem",
     "get_backend",

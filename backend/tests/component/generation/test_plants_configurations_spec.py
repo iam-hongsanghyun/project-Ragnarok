@@ -7,7 +7,6 @@ import pytest
 
 from backend.app.composites import catalog
 from backend.app.composites.registry import registry_map
-
 from backend.tests._plants_fixtures import add_plant, grid
 
 GT = {"name": "1 GT", "minMw": 20, "maxMw": 60, "efficiency": 0.36}

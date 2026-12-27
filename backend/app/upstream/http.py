@@ -17,7 +17,6 @@ from typing import Any
 
 import httpx
 
-
 DEFAULT_UA = "Ragnarok/0.1 (+https://github.com/PyPSA/PyPSA)"
 DEFAULT_TIMEOUT = 180.0
 DEFAULT_RETRIES = 3

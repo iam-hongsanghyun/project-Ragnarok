@@ -86,7 +86,7 @@ def test_a_wrong_line_is_refused(table, said):
 
 
 def test_an_unknown_name_says_where_the_table_is():
-    with pytest.raises(KeyError, match='hook_registry/table.py'):
+    with pytest.raises(KeyError, match=r'hook_registry/table.py'):
         use('no.such_name')
 
 

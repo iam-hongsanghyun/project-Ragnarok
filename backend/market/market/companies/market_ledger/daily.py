@@ -19,9 +19,10 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 
-from backend.app.hook_registry.table import use as from_table
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use as from_table
 from backend.market.market.contracts.contract_terms import Sums
+
 from .allowances import Allowances
 from .book import Book, accounts_after
 from .certificates import Obliged

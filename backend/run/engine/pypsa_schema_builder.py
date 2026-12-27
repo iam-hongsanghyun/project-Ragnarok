@@ -30,10 +30,11 @@ once at startup and caches the result for the life of the process.
 from __future__ import annotations
 
 import csv
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
-from backend.app.hook_registry.table import use
+from typing import Any
 
+from backend.app.hook_registry.table import use
 
 # ── Configuration ────────────────────────────────────────────────────────────
 

@@ -14,8 +14,8 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.project_settings.config import load_system_defaults
-from backend.run.engine.network import build_network
 from backend.market.policy.constraints.constraint_dsl import apply_dsl_constraints
+from backend.run.engine.network import build_network
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 

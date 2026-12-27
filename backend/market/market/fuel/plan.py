@@ -54,6 +54,7 @@ import pypsa
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
+
 from .inputs import (
     PriceSet,
     VomTable,

@@ -22,10 +22,11 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
 from backend.market.policy.support.obligations import Obligation
 from backend.market.policy.support.policy_reach import Subject
+
 from .book import Book
 
 is_blank = use("exchange.is_blank")

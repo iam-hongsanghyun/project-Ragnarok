@@ -6,7 +6,8 @@ import re
 from typing import Any
 
 from backend.app.hook_registry.table import use
-from ..assets.details import fmt, number_value, Row, string_value
+
+from ..assets.details import Row, fmt, number_value, string_value
 
 is_shedding = use("utils.is_shedding")
 

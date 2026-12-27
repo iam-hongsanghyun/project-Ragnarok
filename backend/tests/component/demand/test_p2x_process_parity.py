@@ -22,7 +22,6 @@ from numpy.testing import assert_allclose
 from backend.component.demand.p2x import chains
 from backend.component.demand.p2x import results as pr
 from backend.run.engine.results import run_pypsa
-
 from backend.tests._p2x_fixtures import SCENARIO, night_gas_network, with_chain
 
 RTOL = 1e-9
@@ -43,7 +42,7 @@ def _solve(kind: str) -> tuple[dict, dict]:
 
 
 def test_process_is_the_default_for_the_conversion_steps() -> None:
-    model, res = _solve("process")
+    model, _res = _solve("process")
     procs = {r["name"] for r in model["processes"]}
     assert procs == {"x_synth_NH3", "x_synth_MeOH", "x_synth_eFuel", "x_asu", "x_co2_supply"}
     assert {r["name"] for r in model["links"]} == {"x_electrolyser"}
@@ -159,11 +158,11 @@ def test_process_chain_survives_a_pypsa_export_import_round_trip(fmt: str, tmp_p
     """Workbook -> PyPSA file -> workbook keeps the Process ports, sizing flags and (un-annuitised) capital cost."""
     import pypsa
 
-    from backend.run.engine.network import build_components
     from backend.file.files.pypsa_io.pypsa_io import (
         export_network_bytes,
         network_from_csv_zip,
     )
+    from backend.run.engine.network import build_components
     from backend.run.engine.network.serialize import network_to_model
 
     model, _ = _solve("process")

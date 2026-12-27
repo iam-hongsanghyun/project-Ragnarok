@@ -18,7 +18,6 @@ import pypsa
 import pytest
 from fastapi import HTTPException
 
-from backend.run.engine.pypsa_schema_builder import build_pypsa_schema
 from backend.file.files.project_file.workbook import bundle_to_workbook, workbook_to_bundle
 from backend.run.engine.network import build_network
 from backend.run.engine.network.piecewise import (
@@ -31,6 +30,7 @@ from backend.run.engine.network.piecewise import (
 )
 from backend.run.engine.network.serialize import network_to_model
 from backend.run.engine.optimise_options import parse_optimise_options
+from backend.run.engine.pypsa_schema_builder import build_pypsa_schema
 from backend.run.engine.results import run_pypsa
 
 warnings.filterwarnings("ignore")
@@ -344,7 +344,7 @@ def test_native_file_round_trip_keeps_the_curve(tmp_path: Path, fmt: str) -> Non
     net, _ = build_network(_model(NONCONVEX), {}, {})
     path = tmp_path / ("net.nc" if fmt == "netcdf" else "net.h5" if fmt == "hdf5" else "csvdir")
     {"netcdf": net.export_to_netcdf, "hdf5": net.export_to_hdf5, "csv": net.export_to_csv_folder}[fmt](str(path))
-    back = pypsa.Network(str(path)) if fmt != "csv" else pypsa.Network(str(path))
+    back = pypsa.Network(str(path))
     model = network_to_model(back)
     assert sheet in model, f"{fmt} import dropped the piecewise sheet"
     assert _rows(model, sheet) == _rows(_model(NONCONVEX), sheet)

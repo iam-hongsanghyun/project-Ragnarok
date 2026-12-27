@@ -14,9 +14,10 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.lookups import Cells
+from backend.app.hook_registry.table import use
+
 from .inputs import PROJECTS
 
 is_blank = use("exchange.is_blank")

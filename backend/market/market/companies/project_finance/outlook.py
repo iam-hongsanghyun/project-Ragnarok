@@ -13,10 +13,13 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import ExchangeError, Row, Tables
 from backend.app.exchange.lookups import Cells
-from backend.market.market.companies.build_limits import building  # the module, not its names: it may be half loaded here
+from backend.app.hook_registry.table import use
+from backend.market.market.companies.build_limits import (
+    building,  # the module, not its names: it may be half loaded here
+)
+
 from .inputs import (
     GRID,
     HOURS,

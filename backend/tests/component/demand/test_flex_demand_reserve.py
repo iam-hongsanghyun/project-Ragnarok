@@ -12,13 +12,13 @@ import pytest
 from fastapi import HTTPException
 from scipy.optimize import linprog
 
-from backend.file.files.project_file import workbook as pw
 from backend.component.demand.flexible import flex_reserve
+from backend.file.files.project_file import workbook as pw
 from backend.run.engine.results.derive_outputs import derive_results_from_outputs
-from backend.tests.market.structure.test_chain_run import store  # noqa: F401 - a fixture
 from backend.tests.component.demand.test_flex_demand import SNAPS, _model
 from backend.tests.component.demand.test_flex_demand_time import _days, _run
 from backend.tests.component.demand.test_flex_demand_time import _series as _any_series
+from backend.tests.market.structure.test_chain_run import store  # noqa: F401 - a fixture
 
 WORK = {"name": "job", "kind": "serve", "bus": "b", "p_max_mw": 20, "energy_mwh": 40}
 MOVES = {"name": "move", "kind": "shift", "load": "L", "p_min_mw": 85, "p_max_mw": 115, "energy_mwh": 20}
@@ -275,7 +275,7 @@ def test_without_providers_the_problem_is_the_same(monkeypatch: pytest.MonkeyPat
 def test_a_name_that_holds_nothing_stops_the_run() -> None:
     with pytest.raises(HTTPException, match="nobody is no shift"):
         _run(_units(_model(WORK)), **_reserve(flexDemandNames="job, nobody"))
-    with pytest.raises(HTTPException, match="this run has none|it has none"):
+    with pytest.raises(HTTPException, match=r"this run has none|it has none"):
         _run(_units(_model()), **_reserve(flexDemandNames="job"))
     got = _run(_units(_model(WORK, CUTS)), **_reserve(1000, shortfallPrice=10, flexDemandNames="cut"))
     assert "links-r_flex" not in got["outputs"]["series"] or max(_series(got, "links-r_flex", "flexlink_job")) == 0

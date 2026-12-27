@@ -36,9 +36,7 @@ _PERIOD_SENSITIVE = ("primary_energy", "operational_limit")
 def _has_value(raw: Any) -> bool:
     if raw in (None, ""):
         return False
-    if isinstance(raw, float) and math.isnan(raw):
-        return False
-    return True
+    return not (isinstance(raw, float) and math.isnan(raw))
 
 
 def check_global_constraints(

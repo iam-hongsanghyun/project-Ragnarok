@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
+
 from .databases.openmeteo_renewable import on_log
 from .databases.openmeteo_renewable.attach import (
     build_profile_rows,

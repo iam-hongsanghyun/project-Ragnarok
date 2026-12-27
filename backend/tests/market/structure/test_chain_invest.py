@@ -15,11 +15,10 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app.session import model_store
-from backend.results.results.history import run_store
-from backend.market.structure.stages.chain import capacities, definition, report
 from backend.app.main import app
-from backend.market.structure.stages.chain import settings
+from backend.app.session import model_store
+from backend.market.structure.stages.chain import capacities, definition, report, settings
+from backend.results.results.history import run_store
 from backend.run.engine.results import run_pypsa
 from backend.tests.market.structure.test_chain_paths import SCENARIO, _energy, _model
 from backend.tests.market.structure.test_chain_run import _chain, _work, store  # noqa: F401
@@ -105,7 +104,7 @@ def test_a_fixed_model_skips_lt_and_a_chain_without_lt_refuses_a_free_one(store:
     without = _chain()
     without["stages"] = [s for s in without["stages"] if s["kind"] != "invest"]
     without["links"] = definition.plan_links(without)
-    with pytest.raises(HTTPException, match="Extendable: generators base.*chain with LT"):
+    with pytest.raises(HTTPException, match=r"Extendable: generators base.*chain with LT"):
         _work(store, _sized(), without)
     with pytest.raises(HTTPException, match="nothing to choose"):
         _lt(_model(), 4)

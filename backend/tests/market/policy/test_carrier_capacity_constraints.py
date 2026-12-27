@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from backend.run.engine.network import build_network
 from backend.market.policy.constraints.custom_constraints import apply_custom_constraints
+from backend.run.engine.network import build_network
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 OPTIONS = {"snapshotStart": 0, "snapshotCount": 6, "snapshotWeight": 1.0}

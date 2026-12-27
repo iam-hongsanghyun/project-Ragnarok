@@ -31,7 +31,6 @@ import pypsa
 from backend.app.hook_registry.table import use
 
 from . import pandapower_env
-from .pandapower_env import PandapowerSettingUp, PandapowerUnavailable
 
 environ_for_other_python = use("env_file.environ_for_other_python")
 BACKEND_DIR = use("paths.BACKEND_DIR")

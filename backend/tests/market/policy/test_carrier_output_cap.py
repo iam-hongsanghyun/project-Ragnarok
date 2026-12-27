@@ -12,9 +12,9 @@ import pandas as pd
 import pytest
 from fastapi import HTTPException
 
-from backend.app.session import model_store, session_store
 from backend.app.hook_registry import module_hooks
 from backend.app.selectors.generators import group_members, model_frames
+from backend.app.session import model_store, session_store
 from backend.market.policy.limits import carrier_output_cap as coc
 from backend.model.check.checks import check_model
 from backend.run.engine.network import build_network

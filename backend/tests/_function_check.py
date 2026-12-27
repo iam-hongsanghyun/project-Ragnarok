@@ -247,7 +247,7 @@ _SOURCE = re.compile(r"(?:backend|frontend|features|src|app|pypsa|lib|component|
 
 def settle(value: Any, folder: str, key: str = "") -> Any:
     """``value`` without what differs between two runs of the same code: clocks, ids, sizes, folders, names of source files."""
-    if key == "seconds" and value is not None or key and _VOLATILE_KEYS.search(key) and isinstance(value, (int, float, str)) and not isinstance(value, bool):
+    if (key == "seconds" and value is not None) or (key and _VOLATILE_KEYS.search(key) and isinstance(value, (int, float, str)) and not isinstance(value, bool)):
         return "<varies>"
     if isinstance(value, dict):
         return {settle(str(k), folder): settle(v, folder, str(k)) for k, v in sorted(value.items(), key=lambda kv: str(kv[0]))}

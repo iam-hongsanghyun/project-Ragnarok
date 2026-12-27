@@ -6,10 +6,9 @@ from numpy.testing import assert_allclose
 
 from backend.app.session import fragment_merge
 from backend.component.demand.p2x import chains
-from backend.component.demand.p2x import technologies as tech
 from backend.component.demand.p2x import rfnbo as rf
+from backend.component.demand.p2x import technologies as tech
 from backend.run.engine.results import run_pypsa
-
 from backend.tests._p2x_fixtures import H2_SPEC, SCENARIO, night_gas_network, series, with_chain
 
 ALL = {"chainId": "x", "products": ["H2", "NH3", "MeOH", "eFuel"],

@@ -17,9 +17,12 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Callable
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any, Callable
+from typing import Any
+
 from backend.app.hook_registry.table import use
+
 filter_series_by_period = use("utils.filter_series_by_period")
 pollutants = use("emission_charges.pollutants")
 thermal_basis_factor = use("emission_charges.thermal_basis_factor")

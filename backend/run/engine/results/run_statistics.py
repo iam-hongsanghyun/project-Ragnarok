@@ -25,6 +25,7 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 from .dispatch import curtailment_mw_by_generator
 from .stat_metrics import asset_statistic, combine_periods, generator_operating_cost
 

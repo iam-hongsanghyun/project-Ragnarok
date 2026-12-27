@@ -7,12 +7,13 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import ExchangeError, Tables
 from backend.app.exchange.lookups import Cells
+from backend.app.hook_registry.table import use
 from backend.market.policy.carbon.carbon import Carbon
 from backend.market.policy.carbon.carbon import Terms as CarbonTerms
 from backend.market.policy.support.policy_reach import Reach, Subject
+
 from .cashflow import Loan, Terms
 from .risk import EquityRisk, Rate, Risk, Volatility
 

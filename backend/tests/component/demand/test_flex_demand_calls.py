@@ -47,7 +47,7 @@ def _calls(p: list[float]) -> list[tuple[int, int]]:
 
 def _kept(p: list[float], most: int | None = None, shortest: int = 1, longest: int = 10**6, rest: int = 0, energy: float = np.inf) -> bool:
     calls = _calls(p)
-    apart = all(b - (a + n) >= rest for (a, n), (b, _) in zip(calls, calls[1:]))
+    apart = all(b - (a + n) >= rest for (a, n), (b, _) in itertools.pairwise(calls))
     return (most is None or len(calls) <= most) and all(shortest <= n <= longest for _, n in calls) and apart and sum(p) <= energy + 1e-6
 
 
@@ -129,7 +129,7 @@ def test_rolling_windows_keep_every_limit(limits: dict[str, Any], window: int, o
     row = {**CALL, "ramp_mw_per_h": 8, **{names[k]: v for k, v in limits.items()}}
     p = _cut(_run(_days(prices, row, hours=1), window, overlap))
     assert _kept(p, **limits) and sum(p) > 0
-    inside = [(a, b) for a, b in zip(p, p[1:]) if a > 1e-6 and b > 1e-6]
+    inside = [(a, b) for a, b in itertools.pairwise(p) if a > 1e-6 and b > 1e-6]
     assert all(abs(a - b) <= 8 + 1e-6 for a, b in inside) and all(10 - 1e-6 <= x <= 30 + 1e-6 for x in p if x > 1e-6)
 
 

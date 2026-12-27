@@ -39,10 +39,11 @@ import re
 import shutil
 import sqlite3
 import threading
+from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 import pandas as pd
 
@@ -504,7 +505,7 @@ def _build_db(
             "sessionId": session_id,
             "filename": filename,
             "scenarioName": scenario_name,
-            "savedAt": datetime.now(timezone.utc).isoformat(),
+            "savedAt": datetime.now(UTC).isoformat(),
             "sheets": sheets_meta,
             "snapshotCount": len(labels),
             "snapshotStart": labels[0] if labels else None,

@@ -130,7 +130,7 @@ def test_rules_by_time_and_kind_and_what_missing_one_costs() -> None:
     assert by(out["dispatch"], "rule")["coal"] == [None, None, None, "season"]
     assert out["shortage"] == [{"what": "rule", "name": "too much", "snapshot": "2030-01-01 00:00", "market": 0, "actual": 3, "unit": "units", "value": 10}]
     hard = case(TWO, FLEET, lines=WIRE, RAGNAROK_SimMustRun=[{**VOLTAGE, "value": 3}])
-    with pytest.raises(ExchangeError, match="actual schedule has no solution.*voltage.*miss_cost"):
+    with pytest.raises(ExchangeError, match=r"actual schedule has no solution.*voltage.*miss_cost"):
         run(hard, step_of(0, hours=4))
 
 
@@ -185,7 +185,7 @@ def test_a_sold_reduction_is_supply_at_its_bus_and_may_set_the_price() -> None:
     assert by(out["dispatch"], "mw") == {"base": pytest.approx([100] * 2), "peak": pytest.approx([10] * 2), "use A": pytest.approx([20] * 2)}
     out = run({**tables, "decisions": [{**sold, "quantity": 40}]}, step_of(0, hours=2))
     assert smp(out) == [45] * 2 and out["prices"][0]["set_by"] == "use A"
-    with pytest.raises(ExchangeError, match="decisions, row 1 .*sells 131 MW.*uses 130 MW"):
+    with pytest.raises(ExchangeError, match=r"decisions, row 1 .*sells 131 MW.*uses 130 MW"):
         run({**tables, "decisions": [{**sold, "quantity": 131}]}, step_of(0, hours=2))
 
 
@@ -208,7 +208,7 @@ def test_start_and_no_load_costs_in_the_price() -> None:
     for how, price in {"none": 20, "no_load": 25, "no_load_and_start": 30}.items():
         out = run(case({"A": [150.0] * 4}, units, {"commitment_in_price": how}), step_of(0, hours=4))
         assert smp(out) == pytest.approx([price] * 4)
-    with pytest.raises(ExchangeError, match="state commitment_in_price.*slow"):
+    with pytest.raises(ExchangeError, match=r"state commitment_in_price.*slow"):
         run(case({"A": [150.0] * 4}, units), step_of(0, hours=4))
 
 
@@ -216,7 +216,7 @@ def test_who_may_set_the_price() -> None:
     tables = case({"A": [130.0] * 2}, [FLAT[0], {**FLAT[1], "carrier": "oil"}], {"price_setters": "gas, coal"})
     out = run(tables, step_of(0, hours=2))
     assert smp(out) == [10] * 2 and out["prices"][0]["set_by"] == "base"
-    with pytest.raises(ExchangeError, match="price_setters.*wind"):
+    with pytest.raises(ExchangeError, match=r"price_setters.*wind"):
         run(case({"A": [130.0]}, FLAT, {"price_setters": "wind"}), step_of(0, hours=1))
 
 

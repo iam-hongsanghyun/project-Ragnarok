@@ -15,6 +15,7 @@ from typing import Any
 import pandas as pd
 
 from backend.app.hook_registry.table import use
+
 run_currency = use("utils.currency")
 snapshot_labels = use("session.snapshot_labels")
 step_hours_of = use("session.step_hours_of")

@@ -73,7 +73,7 @@ class Config:
     timeout: float
 
     @classmethod
-    def from_env(cls) -> "Config":
+    def from_env(cls) -> Config:
         return cls(
             api_base=os.environ.get(
                 "RAGNAROK_API_BASE", "http://127.0.0.1:8000"

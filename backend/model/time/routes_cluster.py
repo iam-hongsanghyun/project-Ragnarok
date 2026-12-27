@@ -7,6 +7,7 @@ from fastapi import APIRouter
 
 from backend.app.hook_registry.table import use
 from backend.app.session.loaded import TransformBody
+
 from . import temporal_cluster as clustering
 
 loaded_model = use("session.loaded_model")

@@ -12,8 +12,8 @@ from typing import Any
 
 import pytest
 
-from backend.run.engine.network import build_network
 from backend.component.demand.flexible.shift import build_demand_response, build_price_elastic
+from backend.run.engine.network import build_network
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 OPTIONS = {"snapshotStart": 0, "snapshotCount": 2, "snapshotWeight": 1.0}

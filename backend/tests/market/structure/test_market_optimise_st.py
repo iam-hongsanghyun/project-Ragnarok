@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from backend.market.structure.stages import market_dispatch
-from backend.market.market.companies import market_ledger
 from backend.app.exchange import ExchangeError, Tables, check
-from backend.market.structure.stages.market_optimise import mt, settle, st
+from backend.market.market.companies import market_ledger
+from backend.market.structure.stages import market_dispatch
 from backend.market.structure.stages.chain import stages
+from backend.market.structure.stages.market_optimise import mt, settle, st
 from backend.tests._market_dispatch_case import by, case, smp, step_of
 
 PATHS = "RAGNAROK_ChainPaths"
@@ -100,7 +100,7 @@ def _with_actors(tables: Tables) -> Tables:
 
 
 def test_the_books_of_a_period_are_those_of_its_days():
-    tables = _with_actors(case({"A": LOAD}, UNITS[1:] + [{"name": "base", "p_nom": 80, "marginal_cost": 10}], {"price_rule": "zonal"}))
+    tables = _with_actors(case({"A": LOAD}, [*UNITS[1:], {"name": "base", "p_nom": 80, "marginal_cost": 10}], {"price_rule": "zonal"}))
     step = step_of(hours=72, weight=2)
     out = st(tables, step, 24, 0)
     books = settle({**tables, **out}, step)

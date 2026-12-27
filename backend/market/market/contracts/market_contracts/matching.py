@@ -15,12 +15,12 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 
-from backend.app.hook_registry.table import use
-
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.lookups import Cells
+from backend.app.hook_registry.table import use
 from backend.market.market.companies.project_finance.inputs import Case
 from backend.market.market.companies.project_finance.outlook import History
+
 from .ranges import OFFERS, Pair, Plant, judge, names, offers_in
 
 thermal_basis_factor = use("emission_charges.thermal_basis_factor")

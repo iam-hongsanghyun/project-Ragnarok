@@ -13,12 +13,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import main
+from backend.app.session import model_store
+from backend.paths import BACKEND_DIR
 from backend.run.engine.network import build_network
 from backend.run.queue import submit
 from backend.run.queue.options.guards import window_problem
-from backend.app.session import model_store
 from backend.run.scenarios import presets as sp
-from backend.paths import BACKEND_DIR
 from backend.tests import _base_model
 
 FIXTURE = BACKEND_DIR / "tests" / "fixtures" / "scenario_parity.json"

@@ -157,7 +157,6 @@ def _yearly_direct_loss(
     from climada.engine import ImpactCalc
     from climada.entity import ImpactFuncSet
     from climada.entity.impact_funcs.trop_cyclone import ImpfTropCyclone
-
     from physical_risk_worker.cost_benefit import _tc_hazard
     from physical_risk_worker.physical import _build_exposures, _eai_by_asset
 
@@ -198,7 +197,6 @@ def compute_supplychain(request: dict[str, Any]) -> dict[str, Any]:
     try:
         import country_converter as coco
         from climada_petals.engine import get_mriot
-
         from physical_risk_worker.physical import _TC_REF_YEARS, _nearest, _per_asset_iso3
     except Exception as exc:  # petals / optional deps missing
         return {"status": "error", "detail": f"supply-chain engine unavailable: {exc}"}

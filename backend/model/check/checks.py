@@ -32,11 +32,11 @@ and explains rather than blocking. It reads the model only; it changes nothing.
 """
 from __future__ import annotations
 
-from backend.app.hook_registry.table import use
-
 import math
 from collections import Counter
 from typing import Any
+
+from backend.app.hook_registry.table import use
 
 is_shedding = use("utils.is_shedding")
 _norm_snapshot = use("network_engine._norm_snapshot")  # the same reading as the run

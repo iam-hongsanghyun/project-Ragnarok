@@ -556,7 +556,7 @@ def _m7_sheets(*, extendable: bool) -> list:
             {"name": "bus_2", "v_nom": 380.0, "x": 129.0, "y": 35.2, "carrier": "AC"},
             {"name": "bus_gas", "v_nom": 0.0, "x": 128.0, "y": 36.4, "carrier": "gas"},
         ]),
-        ("generators", "static", gens[:2] + [wind, solar] + gens[2:]),
+        ("generators", "static", [*gens[:2], wind, solar, *gens[2:]]),
         ("loads", "static", [{"name": "load_1", "bus": "bus_2", "carrier": "AC", "p_set": 80.0}]),
         ("lines", "static", [line]),
         ("links", "static", [{"name": "ccgt_1", "bus0": "bus_gas", "bus1": "bus_2",

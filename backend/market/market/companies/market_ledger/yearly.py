@@ -11,9 +11,10 @@ Algorithm:
 
 from __future__ import annotations
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
 from backend.market.market.companies.build_limits.building import NEVER
+
 from . import stand_in
 from .allowances import Allowances
 from .book import Book, accounts_after, debt_of

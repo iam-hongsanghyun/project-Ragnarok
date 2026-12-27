@@ -1,7 +1,6 @@
 """P14: start-up / shut-down costs priced per snapshot for Generator, Link, Process."""
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
 import pypsa
 import pytest

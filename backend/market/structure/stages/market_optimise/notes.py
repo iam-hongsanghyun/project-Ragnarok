@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 from backend.app.exchange import Row
+
 from ..market_baseline.inputs import OWNER
 
 DECISION = "notes"

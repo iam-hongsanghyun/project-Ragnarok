@@ -18,10 +18,12 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
 from backend.app.hook_registry.table import use
+
 data_root = use("project_settings.data_root")
 
 logger = logging.getLogger(__name__)
@@ -53,7 +55,7 @@ def record_import(
     try:
         entry = {
             "version": _next_version(path),
-            "recordedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "recordedAt": datetime.now(UTC).isoformat(timespec="seconds"),
             "sourceId": source_id,
             "datasetIds": list(dataset_ids or []),
             "databaseId": getattr(provenance, "database_id", ""),

@@ -37,6 +37,7 @@ import pypsa
 from scipy.signal import lfilter
 
 from backend.app.hook_registry.table import use
+
 before_outages = use("outages_app.before_outages")
 limits = use("project_settings.limits")
 _snapshot_label = use("results_engine._snapshot_label")
@@ -662,7 +663,7 @@ def build_adequacy(
     # Available generation per member = firm + Σ renewable capacity · ensemble CF.
     available = np.tile(firm, (members, 1))
     total_renewable_cap = 0.0
-    for i, (name, cap, base) in enumerate(renewables):
+    for i, (_name, cap, base) in enumerate(renewables):
         ens = generate_renewable_ensemble(
             base, n_members=members, variability=variability, seed=seed + i,
         )

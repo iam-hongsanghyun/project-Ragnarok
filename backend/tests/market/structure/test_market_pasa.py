@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-from backend.market.structure.stages import market_pasa
 from backend.app.exchange import ExchangeError, Row, Tables, check
+from backend.market.structure.stages import market_pasa
 from backend.tests._market_example import EXAMPLE, sheets
 
 NIGHT, DAY = "2030-01-01 00:00", "2030-01-01 12:00"
@@ -123,5 +123,5 @@ def test_a_rule_that_cannot_be_used_is_named(rules: dict[str, Any], said: str) -
 
 def test_more_regions_than_memory_can_hold_stop_with_the_way_out(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(market_pasa, "_free_memory", lambda: 100)
-    with pytest.raises(ExchangeError, match="2 regions have 3 cuts.*State pasa_region_column"):
+    with pytest.raises(ExchangeError, match=r"2 regions have 3 cuts.*State pasa_region_column"):
         market_pasa.run(_tables(), MT)

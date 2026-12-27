@@ -12,10 +12,13 @@ import os
 
 import pytest
 
-from backend.run.queue import files as queue_files, queue as run_queue, routes as queue_routes, submit
 from backend.app.session import model_store, session_store
 from backend.app.session.payloads import RunPayload
 from backend.paths import REPO_ROOT
+from backend.run.queue import files as queue_files
+from backend.run.queue import queue as run_queue
+from backend.run.queue import routes as queue_routes
+from backend.run.queue import submit
 
 
 @pytest.fixture(autouse=True)
@@ -395,7 +398,8 @@ def test_run_queue_item_finalizer_frees_slot_on_dispatch_failure(monkeypatch) ->
 
 
 def test_running_job_shows_progress_and_every_active_job_an_estimate(monkeypatch) -> None:
-    from backend.run.queue.progress import estimate as run_estimate, solve_progress
+    from backend.run.queue.progress import estimate as run_estimate
+    from backend.run.queue.progress import solve_progress
 
     monkeypatch.setattr(run_estimate, "_history", lambda: [(item.summary["solveProfile"], 720.0, "2026-01-01")])
     r = asyncio.run(queue_routes.enqueue_run(_payload("A")))

@@ -9,18 +9,18 @@ from typing import Any
 
 import pytest
 
-from backend.market.market.companies import market_ledger
 from backend.app.exchange import ExchangeError, Row, Tables, run_part
+from backend.market.market.companies import market_ledger
+from backend.market.market.companies.market_ledger.book import net_payments
+from backend.market.market.companies.project_finance.project import describe
 from backend.market.structure.stages.market_clock import seen
 from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.market.structure.stages.market_clock.parts import resolve
 from backend.market.structure.stages.market_clock.runner import Simulation
-from backend.market.market.companies.market_ledger.book import net_payments
-from backend.market.market.companies.project_finance.project import describe
 from backend.tests._market_example import EXAMPLE, day_step, day_tables
 from backend.tests._market_example import sheets as example_sheets
-from backend.tests.market.policy.test_market_policies import SETTINGS
 from backend.tests.market.market.test_market_project_finance import example
+from backend.tests.market.policy.test_market_policies import SETTINGS
 
 SHEET = "RAGNAROK_SimPolicies"
 #: 20 currency/MWh x 1.5

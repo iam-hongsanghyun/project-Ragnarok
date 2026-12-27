@@ -16,10 +16,10 @@ from typing import Any
 
 import pytest
 
-from backend.market.market.companies import market_ledger
-from backend.market.structure.stages import market_pasa
-from backend.market.market.companies import project_finance
 from backend.app.exchange import ExchangeError, Row, Tables
+from backend.market.market.companies import market_ledger, project_finance
+from backend.market.market.companies.market_ledger.routes import read_statement
+from backend.market.structure.stages import market_pasa
 from backend.market.structure.stages.market_baseline.compare import compare
 from backend.market.structure.stages.market_baseline.results import Stored
 from backend.market.structure.stages.market_clock import pack
@@ -39,7 +39,6 @@ from backend.market.structure.stages.market_clock.settings import (
 )
 from backend.market.structure.stages.market_clock.store import RunStore
 from backend.market.structure.stages.market_game.day import from_opening
-from backend.market.market.companies.market_ledger.routes import read_statement
 from backend.paths import BACKEND_DIR
 from backend.tests._market_example import actors, dispatch, sheets
 

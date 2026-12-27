@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any
 
 from backend.app.exchange import Row
+
 from ..market_clock.files import ACTIVE, RunError, Workers
 from .day import Day, Source
 from .game import Valued, key_of, look

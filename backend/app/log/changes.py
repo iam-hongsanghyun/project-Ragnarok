@@ -103,7 +103,7 @@ def log_changed(before: State, after: State, owner: Callable[[Key], str]) -> dic
             out.setdefault((now or was or {})["function"], {}).setdefault("entries", {})[str(i)] = [was, now]
     for key in dict.fromkeys([*before.originals, *after.originals]):
         old, new = before.originals.get(key), after.originals.get(key)
-        if old == new or old is None and new is not None and not new[1]:
+        if old == new or (old is None and new is not None and not new[1]):
             continue  # an original that came with an entry is kept for good
         a, b = _original(old), _original(new)
         if a and b and a["values"] == b["values"]:

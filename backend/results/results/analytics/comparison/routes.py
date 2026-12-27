@@ -6,8 +6,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 
 from backend.app.hook_registry.table import use
+
 from ..stored_run import stored_run
-from . import collection as run_collection, comparison as run_comparison
+from . import collection as run_collection
+from . import comparison as run_comparison
 
 limits = use("project_settings.limits")
 run_store = use("history.run_store")

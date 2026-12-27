@@ -5,8 +5,9 @@ from __future__ import annotations
 import calendar
 from collections.abc import Collection
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Tables
+from backend.app.hook_registry.table import use
+
 from ..market_clock.calendar import days_of
 from ..market_clock.settings import SettingsError, clean
 

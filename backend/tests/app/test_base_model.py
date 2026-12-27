@@ -28,7 +28,7 @@ def test_the_hand_rule_gives_the_stated_answers() -> None:
     by_unit, cost = base.dispatch(base.units())
     assert cost == base.TOTAL
     assert {k: base.WEIGHT * sum(v) for k, v in by_unit.items()} == base.ENERGY
-    assert base.TONNES == pytest.approx({"coal": 585, "gas": 80, "oil": 12})
+    assert pytest.approx({"coal": 585, "gas": 80, "oil": 12}) == base.TONNES
 
 
 def test_a_change_leaves_the_base_as_it_is() -> None:

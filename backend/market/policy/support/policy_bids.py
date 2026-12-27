@@ -11,8 +11,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from .policy_instruments import SHEET, acting, blocks, entries, limits, unit_of
 from .policy_rules import AWARDS
 

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from backend.market.structure.stages import market_dispatch
 from backend.app.exchange import Tables
+from backend.market.structure.stages import market_dispatch
 from backend.market.structure.stages.market_dispatch.limits import RUN_DAYS
 from backend.market.structure.stages.market_dispatch.supply import unheld
 from backend.market.structure.stages.market_optimise import st

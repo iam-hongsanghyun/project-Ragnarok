@@ -13,16 +13,17 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from typing import ClassVar
 
 import httpx
 import numpy as np
 import pandas as pd
 import pytest
 
-from backend.tools.data.demand_store import catalogue, parsers, refresh, store
-from backend.tools.data.databases import demand_db as importer
-from backend.tools.data.protocol import ConvertOptions
 from backend.paths import BACKEND_DIR
+from backend.tools.data.databases import demand_db as importer
+from backend.tools.data.demand_store import catalogue, parsers, refresh, store
+from backend.tools.data.protocol import ConvertOptions
 
 FIX = BACKEND_DIR / "tests" / "fixtures" / "demand_db"
 OPSD_URL = "https://example.test/opsd.csv"
@@ -457,7 +458,7 @@ def test_mcp_tools_registered_gated_and_truncating(monkeypatch):
     assert by_name["import_demand_db"].annotations.readOnlyHint is False
 
     class Fake:
-        calls: list = []
+        calls: ClassVar[list] = []
 
         async def demand_db_slice(self, series, country, year_from, year_to):
             return {"timestamps": [str(i) for i in range(10)], "load_mw": list(range(10)), "stats": {"hours": 10}}

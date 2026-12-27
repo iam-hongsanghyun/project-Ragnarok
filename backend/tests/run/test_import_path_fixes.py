@@ -157,4 +157,4 @@ def test_derive_retains_load_shedding() -> None:
     gen_p = derived["outputs"]["series"]["generators-p"]
     from backend.app.utils.shedding import is_shedding
 
-    assert any(is_shedding(k) for k in gen_p[0].keys())  # "<bus> load shedding" (PyPSA's add_load_shedding)
+    assert any(is_shedding(k) for k in gen_p[0])  # "<bus> load shedding" (PyPSA's add_load_shedding)

@@ -12,10 +12,12 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Iterable
 from typing import Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.lookups import Cells
-from backend.market.market.companies.build_limits import total_limits  # the module, not its names: it may be half loaded here
+from backend.app.hook_registry.table import use
+from backend.market.market.companies.build_limits import (
+    total_limits,  # the module, not its names: it may be half loaded here
+)
 from backend.market.market.companies.project_finance.inputs import PROJECTS, in_years
 
 ExchangeError = use("exchange.ExchangeError")

@@ -48,10 +48,10 @@ import os
 import shutil
 import sqlite3
 import threading
-from collections.abc import Iterable, Mapping
-from datetime import datetime, timezone
+from collections.abc import Callable, Iterable, Mapping
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable, Protocol
+from typing import Any, Protocol
 
 from backend.app.hook_registry.table import use
 
@@ -386,7 +386,7 @@ def _record(
     entry = {
         "id": entry_id if entry_id is not None else _next_id(session_id),
         "version": entry_id if entry_id is not None else _next_id(session_id),
-        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "ts": datetime.now(UTC).isoformat(timespec="seconds"),
         "actor": ctx.actor,
         "origin": {
             "endpoint": ctx.endpoint,

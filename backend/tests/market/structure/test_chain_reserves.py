@@ -15,12 +15,11 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from backend.results.results.history import run_store
-from backend.market.structure.stages.chain import definition, report
-from backend.market.market.reserves import reserves
 from backend.app.outages import maintenance_schedule
 from backend.app.outages import samples as outages
-from backend.market.structure.stages.chain import settings
+from backend.market.market.reserves import reserves
+from backend.market.structure.stages.chain import definition, report, settings
+from backend.results.results.history import run_store
 from backend.tests.market.structure.test_chain_invest import _capacity, _lt, _sized, _total
 from backend.tests.market.structure.test_chain_paths import STAMPS, _cost, _model
 from backend.tests.market.structure.test_chain_periods import TWO, _built, _years

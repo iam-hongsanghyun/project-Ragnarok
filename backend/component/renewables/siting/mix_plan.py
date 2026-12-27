@@ -211,7 +211,7 @@ def choose(slices: list[Slice], hourly: np.ndarray | None, column: dict[int, int
             missing.append(f"Snapshots that are times: the weights of the {name} by month and hour need them.")
         elif counts and not (w * hours > 0).any():
             missing.append(f"A weight above 0 for the {name} in a month and hour that the snapshots have.")
-    names = [plan.scope == "region" and region[s.bus] or "" for s in slices]
+    names = [(plan.scope == "region" and region[s.bus]) or "" for s in slices]
     here = sorted(set(names))
     own = {bus: here.index(r) if plan.scope == "region" and r in here else len(here) if plan.scope == "region" else 0 for bus, r in region.items()}
     short: list[str] = []

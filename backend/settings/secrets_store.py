@@ -13,10 +13,13 @@ the same store without importing the whole importer router.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
+
 from backend.app.hook_registry.table import use
+
 REPO_ROOT = use("paths.REPO_ROOT")
 
 _SERVER_SECRET_PREFIX = "RAGNAROK_SECRET_"
@@ -46,10 +49,8 @@ def stored_secrets() -> dict[str, str]:
 def write_stored_secrets(secrets: dict[str, str]) -> None:
     SECRETS_PATH.parent.mkdir(parents=True, exist_ok=True)
     SECRETS_PATH.write_text(json.dumps(secrets, indent=2), encoding="utf-8")
-    try:
+    with contextlib.suppress(OSError):
         os.chmod(SECRETS_PATH, 0o600)  # owner-only — these are credentials
-    except OSError:
-        pass
 
 
 def server_secrets() -> dict[str, str]:

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Collection
 
 from backend.app.exchange import Row, Tables
+
 from .ahead import look_ahead
 from .days import SHEET
 from .remarks import remarks

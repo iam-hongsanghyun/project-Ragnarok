@@ -31,9 +31,11 @@ import logging
 import os
 import re
 import shutil
+from datetime import UTC
 from pathlib import Path
-from backend.app.hook_registry.table import use
 from typing import Any
+
+from backend.app.hook_registry.table import use
 
 BACKEND_DIR = use("paths.BACKEND_DIR")
 
@@ -189,10 +191,10 @@ def _read_module_dir(directory: Path, state: dict[str, dict[str, Any]]) -> dict[
 
 
 def _installed_at(directory: Path) -> str:
-    from datetime import datetime, timezone
+    from datetime import datetime
     try:
         ts = directory.stat().st_mtime
-        return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
+        return datetime.fromtimestamp(ts, tz=UTC).isoformat()
     except OSError:
         return ""
 

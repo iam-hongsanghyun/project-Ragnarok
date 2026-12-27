@@ -28,6 +28,7 @@ import asyncio
 from typing import Any
 
 from backend.app.hook_registry.table import use
+
 BUILD_STEPS = use("project_settings.BUILD_STEPS")
 load_bundle = use("project_settings.load_bundle")
 

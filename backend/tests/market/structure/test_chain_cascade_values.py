@@ -12,11 +12,9 @@ from typing import Any
 import pytest
 
 from backend.component.generation.plants import hydro_solve
-from backend.market.structure.stages.chain import inflow_scenarios, mt_update, plans
-from backend.market.structure.stages.chain import paths
+from backend.market.structure.stages.chain import inflow_scenarios, mt_update, paths, plans
 from backend.run.engine.network import build_network
 from backend.run.engine.results import run_pypsa
-
 from backend.tests._plants_fixtures import SCENARIO, add_plant, grid, series
 from backend.tests.market.structure.test_chain_stages import _mt, _plan
 

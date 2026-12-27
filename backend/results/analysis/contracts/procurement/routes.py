@@ -19,6 +19,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
+
 from . import generate_scenarios, optimize_portfolio
 
 project_currency = use("project_settings.currency")

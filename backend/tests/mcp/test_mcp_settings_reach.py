@@ -7,11 +7,11 @@ import re
 import pytest
 from fastapi import HTTPException
 
-from backend.run.scenarios import run_settings as rs
-from backend.run.queue.options import reference as ref
-from backend.run.scenarios import presets as sp
 from backend.mcp.tools.analysis import studies as study_tools
 from backend.paths import REPO_ROOT
+from backend.run.queue.options import reference as ref
+from backend.run.scenarios import presets as sp
+from backend.run.scenarios import run_settings as rs
 
 ROOT = REPO_ROOT
 SRC = ROOT / "frontend" / "Ragnarok_default" / "src"

@@ -8,14 +8,14 @@ each module, the voltage parser, and the MATPOWER parser.
 """
 from __future__ import annotations
 
+from backend.tools.data.combine import combine_fragments, combine_previews
+from backend.tools.data.protocol import Database, WorkbookFragment
 from backend.tools.data.registry import (
     available_databases,
     available_sources,
     get_database,
     registered_databases,
 )
-from backend.tools.data.protocol import Database, WorkbookFragment
-from backend.tools.data.combine import combine_fragments, combine_previews
 
 
 def test_registry_lists_expected_modules():
@@ -97,8 +97,8 @@ def test_demand_sources_are_self_contained():
     standalone demand fetch is PyPSA-ready (a Load requires a bus)."""
     from shapely.geometry import box
 
-    from backend.tools.data.protocol import ConvertOptions, FetchResult, Region
     from backend.tools.data.databases import eia_demand, entsoe_load
+    from backend.tools.data.protocol import ConvertOptions, FetchResult, Region
 
     reg_us = Region("USA", "United States", box(-125, 25, -66, 49))
     eia_res = FetchResult(
@@ -489,8 +489,8 @@ def test_sources_lists_server_secret_names_not_values(monkeypatch) -> None:
 def test_server_recorded_secrets_roundtrip(tmp_path, monkeypatch) -> None:
     from fastapi.testclient import TestClient
 
-    from backend.settings import secrets_store
     from backend.app.main import app
+    from backend.settings import secrets_store
     from backend.tools.data import routes as imp
 
     # The store moved to backend/settings/secrets_store.py (shared with the agent);
@@ -550,11 +550,11 @@ def test_location_model_threads_secrets_without_crashing(monkeypatch):
     from fastapi.testclient import TestClient
     from shapely.geometry import box
 
+    from backend.app.main import app
+    from backend.tools.data import region as region_mod
+    from backend.tools.data import routes as imp_router
     from backend.tools.data import starter_packs
     from backend.tools.data.protocol import Region, WorkbookFragment
-    from backend.tools.data import region as region_mod
-    from backend.app.main import app
-    from backend.tools.data import routes as imp_router
 
     captured = {}
 

@@ -449,7 +449,7 @@ def test_an_error_while_the_reserve_is_added_stops_the_run(monkeypatch: pytest.M
         raise RuntimeError("caused on purpose")
 
     monkeypatch.setattr(reserves, "requirement_series", boom)
-    with pytest.raises(HTTPException, match="could not be added.*stopped rather than solved without it: caused on purpose"):
+    with pytest.raises(HTTPException, match=r"could not be added.*stopped rather than solved without it: caused on purpose"):
         run_pypsa(_two_gen_model(load_mw=90.0), SCENARIO, {**_fixed(), **options})
 
 

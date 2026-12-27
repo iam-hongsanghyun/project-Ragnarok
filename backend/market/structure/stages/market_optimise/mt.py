@@ -22,8 +22,10 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+from backend.market.structure.stages.chain import paths, stages
+from backend.market.structure.stages.chain import settings as chain_settings
 from backend.market.structure.stages.market_dispatch import limits
 from backend.market.structure.stages.market_dispatch import settings as day_rules
 from backend.market.structure.stages.market_dispatch.supply import (
@@ -35,9 +37,6 @@ from backend.market.structure.stages.market_dispatch.supply import (
     options_of,
 )
 from backend.market.structure.stages.market_dispatch.window import of_step
-from backend.market.structure.stages.chain import settings as chain_settings
-from backend.market.structure.stages.chain import stages
-from backend.market.structure.stages.chain import paths
 
 from . import notes, policy
 from .sheets import chain_values, levels, solved

@@ -17,9 +17,9 @@ import pytest
 from fastapi import HTTPException, UploadFile
 
 from backend.app.session import model_store, session_store
+from backend.paths import REPO_ROOT
 from backend.plugins import plugins
 from backend.plugins import routes_plugins as plugins_router
-from backend.paths import REPO_ROOT
 
 GOOD = "def transform(model, config):\n    return {'buses': [{'name': 'b'}]}\n"
 
@@ -768,7 +768,7 @@ def test_dashboard_carbon_price_folds_into_marginal_cost(_plugins_dir) -> None:
     engine = plugin.module._load_engine()
     settings_mod = engine._lib("settings")
 
-    def _network() -> "pypsa.Network":
+    def _network() -> pypsa.Network:
         n = pypsa.Network()
         n.add("Bus", "B1")
         n.add("Generator", "coal1", bus="B1", carrier="coal", p_nom=100, marginal_cost=50.0)

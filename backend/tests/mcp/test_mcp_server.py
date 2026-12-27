@@ -13,18 +13,24 @@ from typing import Any
 
 from backend.mcp import server
 from backend.mcp.server import mcp
-from backend.mcp.tools.network import reduction as reduction_tools
-from backend.mcp.tools.demand import ev_demand as ev_demand_tools
-from backend.mcp.tools.plugins import extensions as extensions_tools
-from backend.mcp.tools.app import journal as journal_tools, session as session_tools
-from backend.mcp.tools.settings import settings as settings_tools
-from backend.mcp.tools.demand import demand_forecast as demand_forecast_tools
-from backend.mcp.tools.tools import forge as forge_tools, importers as importers_tools, master as master_tools
-from backend.mcp.tools.model import model_check as model_check_tools, project_file as project_file_tools, pypsa_io as pypsa_io_tools, workbook as workbook_tools
-from backend.mcp.tools.run import queue as queue_tools
-from backend.mcp.tools.results import store as store_tools
 from backend.mcp.tools.analysis import procurement as procurement_tools
+from backend.mcp.tools.app import journal as journal_tools
+from backend.mcp.tools.app import session as session_tools
+from backend.mcp.tools.demand import demand_forecast as demand_forecast_tools
+from backend.mcp.tools.demand import ev_demand as ev_demand_tools
+from backend.mcp.tools.model import model_check as model_check_tools
+from backend.mcp.tools.model import project_file as project_file_tools
+from backend.mcp.tools.model import pypsa_io as pypsa_io_tools
+from backend.mcp.tools.model import workbook as workbook_tools
+from backend.mcp.tools.network import reduction as reduction_tools
+from backend.mcp.tools.plugins import extensions as extensions_tools
 from backend.mcp.tools.results import reporting as reporting_tools
+from backend.mcp.tools.results import store as store_tools
+from backend.mcp.tools.run import queue as queue_tools
+from backend.mcp.tools.settings import settings as settings_tools
+from backend.mcp.tools.tools import forge as forge_tools
+from backend.mcp.tools.tools import importers as importers_tools
+from backend.mcp.tools.tools import master as master_tools
 
 
 class FakeClient:
@@ -349,7 +355,7 @@ def test_tool_catalog_and_annotations() -> None:
         "optimize_procurement", "value_flexible_demand",
         "get_project_finance", "compare_project_policies",
         "get_finance_formulas", "try_market_day", "get_price_outlook",
-        "get_project_finance", "compare_project_policies", "decide_market_baseline", "compare_market_ways", "compare_market_runs",
+        "decide_market_baseline", "compare_market_ways", "compare_market_runs",
         # Tab-modules (a whole tab, not a plugin — docs/module.md). Only the
         # listing is read-only; install/enable/remove are gated writes.
         "list_tab_modules",

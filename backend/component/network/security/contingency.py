@@ -19,6 +19,7 @@ import pypsa
 from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
+
 from .power_flow import EMPTY_OPTIMISE_FIELDS
 
 build_full_outputs = use("results_engine.build_full_outputs")
@@ -110,7 +111,7 @@ def run_contingency(
         base_max = line_loading[0]["value"] if line_loading else 0.0
 
         for col in outage_cols:
-            out_comp, out_name = col
+            _out_comp, out_name = col
             series = df[col]
             worst_pct = 0.0
             worst_branch: str | None = None

@@ -10,9 +10,9 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.results.results.history import run_store
-from backend.results.results.analytics.assets.time_window import window_metric_rows
 from backend.paths import BACKEND_DIR
+from backend.results.results.analytics.assets.time_window import window_metric_rows
+from backend.results.results.history import run_store
 
 FIXTURES = BACKEND_DIR / "tests" / "fixtures"
 WINDOWS = json.loads((FIXTURES / "metric_window_parity.json").read_text(encoding="utf-8"))

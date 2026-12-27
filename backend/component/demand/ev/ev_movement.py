@@ -85,7 +85,7 @@ def ev_demand_adjustment(
     if not rows:
         return [], {"addedMwh": 0.0}
     index_col = series_index_col(list(rows[0].keys()))
-    cols = [c for c in rows[0].keys() if c != index_col]
+    cols = [c for c in rows[0] if c != index_col]
 
     h_share, w_share = charging_shares(rows, cols, home_shares, work_shares, electric)
     alpha = min(1.0, max(0.0, home_charging_share))

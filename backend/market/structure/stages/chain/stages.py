@@ -28,15 +28,14 @@ from typing import Any
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.hook_registry.table import use
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 from backend.market.policy.limits import period_budgets
 from backend.market.structure.stages.chain import handoff, periods, sddp, sddp_model, water_cuts, water_values
+from backend.market.structure.stages.chain import settings as chain_settings
 from backend.market.structure.stages.chain.paths import SHEET, STATE_PLAN_MAKERS, STORAGE, Settings, storage_unit
 
-from . import capacities, figures, inflow_scenarios
-from . import pathway
-from backend.market.structure.stages.chain import settings as chain_settings
+from . import capacities, figures, inflow_scenarios, pathway
 from .capacities import is_on
 
 app_state = use("project_settings.app_state")

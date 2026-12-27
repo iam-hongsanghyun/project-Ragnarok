@@ -21,23 +21,22 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from backend.app.session import model_store
 from backend.app.main import app
-from backend.market.structure.stages.chain import adequacy_loop, ranking, report
+from backend.app.outages import samples as outages
 from backend.app.outages import units as chain_outages
-from backend.results.results.history import run_store
-from backend.results.analysis.reliability.convergence import run_convergence_sampling
-from backend.app.outages.sampler import sample_outage_masks
 from backend.app.outages.outage_rates import PartialOutages
 from backend.app.outages.partial_outages import check, guard
-from backend.app.outages import samples as outages
-from backend.market.structure.stages.chain import settings
+from backend.app.outages.sampler import sample_outage_masks
+from backend.app.session import model_store
+from backend.market.structure.stages.chain import adequacy_loop, ranking, report, settings
+from backend.results.analysis.reliability.convergence import run_convergence_sampling
+from backend.results.results.history import run_store
 from backend.run.engine.results import run_pypsa
-from backend.tests.market.structure.test_chain_adequacy import WINDOW, _settings, _two
 from backend.tests.app.test_chain_outages import ON, _system
-from backend.tests.market.structure.test_chain_run import _work, store  # noqa: F401 - store is a fixture
 from backend.tests.app.test_outage_rates import OPTIONS, SCENARIO, _studies
 from backend.tests.app.test_outage_rates import _model as _small
+from backend.tests.market.structure.test_chain_adequacy import WINDOW, _settings, _two
+from backend.tests.market.structure.test_chain_run import _work, store  # noqa: F401 - store is a fixture
 
 client = TestClient(app)
 Unit = outages.Unit
@@ -241,7 +240,7 @@ def test_the_rate_a_study_gives_counts_too() -> None:
     model = _small(partial_outage_rate={"a": 0.6}, partial_outage_capacity_pu={"a": 0.5})
     cfg = {"enabled": True, "nMembers": 10, "forcedOutageRate": 0.5}
     run_pypsa(model, SCENARIO, OPTIONS)
-    with pytest.raises(HTTPException, match="add up to 1.1 of the time"):
+    with pytest.raises(HTTPException, match=r"add up to 1.1 of the time"):
         run_pypsa(model, SCENARIO, {**OPTIONS, "outageMcConfig": cfg})
 
 
@@ -252,7 +251,7 @@ def test_a_model_without_partial_outages_is_not_checked() -> None:
 
 
 def test_a_sheet_whose_rows_never_fail_is_refused() -> None:
-    with pytest.raises(ValueError, match="storage_units s: .* work only on generators and links"):
+    with pytest.raises(ValueError, match=r"storage_units s: .* work only on generators and links"):
         check({"storage_units": [{"name": "s", **PARTIAL}]})
 
 

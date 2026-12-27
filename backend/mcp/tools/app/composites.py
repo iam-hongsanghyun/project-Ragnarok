@@ -27,6 +27,7 @@ from urllib.parse import quote
 
 from backend.mcp.catalogue import declare_areas
 from backend.mcp.server import _MUT, _RO, _needs_confirm, _preview, get_client, mcp
+
 from ..run.run_settings import project_setting
 
 

@@ -36,8 +36,7 @@ import logging
 import threading
 from collections import deque
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Deque
+from datetime import UTC, datetime
 
 
 @dataclass(frozen=True)
@@ -57,7 +56,7 @@ class MemoryLogHandler(logging.Handler):
         super().__init__()
         self.capacity = capacity
         self._lock = threading.Lock()
-        self._buf: Deque[LogEntry] = deque(maxlen=capacity)
+        self._buf: deque[LogEntry] = deque(maxlen=capacity)
         # Monotonic count of *every* entry ever added (not capped by
         # capacity). Clients use this to detect drop-on-overflow.
         self._cursor: int = 0
@@ -96,7 +95,7 @@ class MemoryLogHandler(logging.Handler):
 
 def _iso_utc(epoch_seconds: float) -> str:
     return (
-        datetime.fromtimestamp(epoch_seconds, tz=timezone.utc)
+        datetime.fromtimestamp(epoch_seconds, tz=UTC)
         .isoformat(timespec="milliseconds")
         .replace("+00:00", "Z")
     )

@@ -14,10 +14,10 @@ import pypsa
 import pytest
 
 from backend.app.discounting import capital_recovery_factor
+from backend.results.analysis.bidding.merchant import build_merchant
 from backend.results.analysis.company.company import build_company_breakdown
 from backend.results.analysis.company.company_statement import build_company_statement
 from backend.results.analysis.company.finance import build_company_finance
-from backend.results.analysis.bidding.merchant import build_merchant
 
 logging.disable(logging.CRITICAL)
 LOAD = [60, 200, 60, 200, 60, 200, 60, 200]

@@ -46,7 +46,7 @@ def to_workbook(
 def counts(network: pypsa.Network) -> dict[str, Any]:
     weights = network.snapshot_weightings["objective"]
     return {
-        "snapshots": int(len(network.snapshots)),
-        "buses": int(len(network.buses)),
+        "snapshots": len(network.snapshots),
+        "buses": len(network.buses),
         "weightedHours": float(weights.sum()),
     }

@@ -43,9 +43,11 @@ the run).
 """
 from __future__ import annotations
 
+import itertools
 import math
+from collections.abc import Iterable
 from functools import lru_cache
-from typing import Any, Iterable
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -162,7 +164,7 @@ def curve_shape(kind: str, xs: Iterable[float], ys: Iterable[float], *, invert: 
         slopes = [y for _, y in pts[1:]]
         if all(abs(s - slopes[0]) <= tol for s in slopes):
             return "linear"
-        return "convex" if all(b >= a - tol for a, b in zip(slopes, slopes[1:])) else "nonconvex"
+        return "convex" if all(b >= a - tol for a, b in itertools.pairwise(slopes)) else "nonconvex"
     values = []
     for x, y in pts:
         if invert:

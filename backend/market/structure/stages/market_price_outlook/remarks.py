@@ -8,8 +8,9 @@ from itertools import pairwise
 
 import pandas as pd
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from ..market_dispatch.settings import read
 from .ahead import OutlookFound
 

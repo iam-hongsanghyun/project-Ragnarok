@@ -37,8 +37,9 @@ import time
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from ..market_clock.calendar import year_sheets
 from ..market_dispatch import solve_day
 from .days import chosen_days, in_year

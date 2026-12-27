@@ -12,11 +12,17 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pypsa
+
 from backend.app.hook_registry.table import use
 
 from .pathway_periods import is_pathway, period_objective_weights
 from .stat_metrics import (
-    COMPONENT_LISTS, asset_statistic, asset_value, combine_periods, fixed_cost_of, fixed_cost_table,
+    COMPONENT_LISTS,
+    asset_statistic,
+    asset_value,
+    combine_periods,
+    fixed_cost_of,
+    fixed_cost_table,
     period_hours_mean,
 )
 
@@ -304,7 +310,7 @@ def _linopy_dual(network: pypsa.Network, cname: str) -> float:
         dual = model.constraints[cname].dual
         # dual is a DataArray; for a scalar constraint squeeze to a float
         val = float(dual.values.squeeze())
-        return val if not (val != val) else 0.0  # guard NaN
+        return val if val == val else 0.0  # guard NaN
     except Exception:
         return 0.0
 
@@ -723,7 +729,6 @@ def build_generator_economics(
             row = network.generators.loc[name]
             bus = str(row.get("bus", ""))
             p = gen_p[name]
-            price = price_at(bus)
             mc = mc_dense[name] if name in mc_dense.columns else zero
 
             energy = asset_value(supply, "Generator", name)
@@ -793,7 +798,6 @@ def build_generator_economics(
             row = su.loc[name]
             bus = str(row.get("bus", ""))
             p = su_t.p[name]  # +discharge, -charge
-            price = price_at(bus)
             mc = mc_dense_su[name] if name in mc_dense_su.columns else zero
 
             discharged = asset_value(supply, "StorageUnit", name)

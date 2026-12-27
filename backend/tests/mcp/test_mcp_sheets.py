@@ -8,16 +8,15 @@ from typing import Any
 import httpx
 import pytest
 
-from backend.app.session import session_store
 from backend.app.main import app
+from backend.app.session import session_store
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
-from backend.mcp.tools.network import reduction as reduction_tools
+from backend.mcp.tools.app import composites as plants_tools
 from backend.mcp.tools.app import session as session_tools
 from backend.mcp.tools.model import (
     piecewise as piecewise_tools,
 )
-from backend.mcp.tools.app import composites as plants_tools
 from backend.mcp.tools.model import (
     sheets as sheets_tools,
 )
@@ -27,6 +26,7 @@ from backend.mcp.tools.model import (
 from backend.mcp.tools.model import (
     workbook as workbook_tools,
 )
+from backend.mcp.tools.network import reduction as reduction_tools
 
 SNAPS = [f"2030-01-01T{h:02d}:00:00" for h in range(4)]
 MODEL: dict[str, list[dict[str, Any]]] = {

@@ -17,10 +17,10 @@ import pandas as pd
 import pypsa
 import pytest
 
-from backend.run.engine import emission_charges as cp
 from backend.market.market import fuel as fc
 from backend.market.market.rules.simulation import run_market_simulation
 from backend.results.analysis.bidding.strategic import build_strategic_bidding
+from backend.run.engine import emission_charges as cp
 from backend.run.engine.results import run_pypsa
 
 GAS = [60.0, 20.0]

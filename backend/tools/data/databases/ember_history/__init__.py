@@ -24,7 +24,7 @@ ember-energy.org/data/api, then paste the key in Settings → API keys.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from backend.tools.data.context import ImportContext
@@ -177,7 +177,7 @@ class EmberHistory:
         total_gwh = sum(r["generation_gwh"] for r in rows)
         return PreviewSummary(
             counts={"months": len(months), "carriers": len(carriers),
-                    "total_gwh": int(round(total_gwh))},
+                    "total_gwh": round(total_gwh)},
             samples={"generation_history": rows[:24]},
             notes=[
                 f"{result.region.country_name}: {len(rows)} month×fuel records "
@@ -188,7 +188,7 @@ class EmberHistory:
 
     def to_sheets(self, result: FetchResult, options: ConvertOptions) -> WorkbookFragment:
         frag = WorkbookFragment()
-        ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        ts = datetime.now(UTC).isoformat(timespec="seconds")
         rows = result.payload["rows"]
         if rows:
             frag.sheets["generation_history"] = rows

@@ -25,11 +25,11 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 
-from backend.app.hook_registry.table import use
-
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.lookups import Cells
+from backend.app.hook_registry.table import use
 from backend.market.policy.support.policy_reach import Subject
+
 from .debt import LIMITS, over, position, total
 from .inputs import LINES, POLICIES
 

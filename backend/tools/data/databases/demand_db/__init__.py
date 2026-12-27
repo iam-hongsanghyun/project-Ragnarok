@@ -14,13 +14,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import pandas as pd
 
-from backend.tools.data.context import ImportContext
 from backend.tools.data import demand_store
+from backend.tools.data.context import ImportContext
 from backend.tools.data.demand_store import catalogue, parsers, store
 from backend.tools.data.protocol import (
     ConvertOptions,
@@ -143,7 +143,7 @@ class DemandDb:
         frame, filled = regularise(raw, fill)
         return FetchResult(
             meta.id, region, dict(filters),
-            {"key": key, "entry": entry, "frame": frame, "stored_hours": int(len(raw)), "filled_hours": filled,
+            {"key": key, "entry": entry, "frame": frame, "stored_hours": len(raw), "filled_hours": filled,
              "year_from": y0, "year_to": y1},
             notes=[f"{filled} gap hour(s) interpolated"] if filled else [],
         )
@@ -152,10 +152,10 @@ class DemandDb:
         p = result.payload
         frame: pd.DataFrame = p["frame"]
         stats = parsers.summary_stats(frame)
-        counts: dict[str, int] = {"loads": 1, "hours": int(len(frame)), "filled_hours": int(p["filled_hours"])}
+        counts: dict[str, int] = {"loads": 1, "hours": len(frame), "filled_hours": int(p["filled_hours"])}
         if stats.get("hours"):
-            counts["peak_mw"] = int(round(stats["peak_mw"]))
-            counts["mean_mw"] = int(round(stats["mean_mw"]))
+            counts["peak_mw"] = round(stats["peak_mw"])
+            counts["mean_mw"] = round(stats["mean_mw"])
         e = p["entry"]
         return PreviewSummary(
             counts=counts,
@@ -206,7 +206,7 @@ class DemandDb:
             "demand_db", result.region.country_iso, result.region.country_name,
             json.dumps({**result.filters, "resolved_series": key, "slice_sha256": entry.get("sha256")}, sort_keys=True, default=str),
             json.dumps(options.__dict__, sort_keys=True, default=str),
-            datetime.now(timezone.utc).isoformat(timespec="seconds"), json.dumps(row_counts, sort_keys=True),
+            datetime.now(UTC).isoformat(timespec="seconds"), json.dumps(row_counts, sort_keys=True),
         )
         return frag
 

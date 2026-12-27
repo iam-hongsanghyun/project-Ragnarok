@@ -13,8 +13,8 @@ from typing import Any
 
 import pytest
 
-from backend.market.market.companies import project_finance
 from backend.app.exchange import ExchangeError, Row, Tables
+from backend.market.market.companies import project_finance
 from backend.market.structure.stages.market_clock.inputs import check_inputs
 from backend.market.structure.stages.market_clock.parts import resolve
 from backend.market.structure.stages.market_clock.runner import Simulation

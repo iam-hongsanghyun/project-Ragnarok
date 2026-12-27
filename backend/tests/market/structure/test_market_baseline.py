@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from backend.app.exchange import ExchangeError, Row, Tables, run_part
+from backend.market.market.companies.project_finance import run as finance
 from backend.market.structure.stages.market_baseline.compare import compare
 from backend.market.structure.stages.market_baseline.results import InMemory
 from backend.market.structure.stages.market_baseline.solve import Task, check_hours, solve
@@ -17,7 +18,6 @@ from backend.market.structure.stages.market_baseline.ways import (
     run_whole,
     run_yearly,
 )
-from backend.market.market.companies.project_finance import run as finance
 
 
 def annuity(rate: float, years: int) -> float:
@@ -362,8 +362,8 @@ def test_days_that_were_not_simulated_are_filled_up_and_said() -> None:
 def test_the_api_decides_and_names_what_is_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi.testclient import TestClient
 
-    from backend.app.session import model_store
     from backend.app.main import app
+    from backend.app.session import model_store
 
     sheets = system(RAGNAROK_SimBaseline=settings(last_year=2032))
     monkeypatch.setattr(model_store, "load_full_model", lambda session: sheets)

@@ -4,6 +4,7 @@ One bus, one day of 6 h. Coal: 100 MW at 10/MWh, 40 MW at least when on, 1000 pe
 """
 from __future__ import annotations
 
+import itertools
 import json
 from typing import Any
 
@@ -58,7 +59,7 @@ def _p(res: dict[str, Any], name: str, sheet: str = "generators-p") -> list[floa
 def _cost(res: dict[str, Any]) -> float:
     """Energy, starts and lost load of the operation."""
     on = [0.0, *_p(res, "coal", "generators-status")]
-    starts = sum(max(0.0, b - a) for a, b in zip(on, on[1:]))
+    starts = sum(max(0.0, b - a) for a, b in itertools.pairwise(on))
     shed = sum(v for r in res["outputs"]["series"]["generators-p"] for k, v in r.items() if "shedding" in k)
     return 10 * sum(_p(res, "coal")) + 50 * sum(_p(res, "gas")) + 1000 * starts + VOLL * shed
 

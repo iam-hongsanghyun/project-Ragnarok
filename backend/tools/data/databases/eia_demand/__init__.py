@@ -20,7 +20,7 @@ from __future__ import annotations
 import itertools
 import json
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from backend.tools.data.context import ImportContext
@@ -247,8 +247,8 @@ class EiaDemand:
         vals = [float(r["value"]) for r in rows if r.get("value") not in (None, "")]
         counts: dict[str, int] = {"loads": 1 if rows else 0, "hours": len(rows)}
         if vals:
-            counts["peak_mw"] = int(round(max(vals)))
-            counts["mean_mw"] = int(round(sum(vals) / len(vals)))
+            counts["peak_mw"] = round(max(vals))
+            counts["mean_mw"] = round(sum(vals) / len(vals))
         return PreviewSummary(
             counts=counts,
             samples={"hours": [
@@ -264,7 +264,7 @@ class EiaDemand:
         respondent = result.payload["respondent"]
         level, name = _RESPONDENT_INFO.get(respondent, ("balancing authority", respondent))
         frag = WorkbookFragment()
-        ts = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        ts = datetime.now(UTC).isoformat(timespec="seconds")
         load_name = _slug(f"{respondent}_demand", "load")
 
         snapshots: list[str] = []

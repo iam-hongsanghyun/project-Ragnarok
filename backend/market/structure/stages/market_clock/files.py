@@ -21,6 +21,7 @@ from typing import Any, ClassVar
 import numpy as np
 
 from backend.app.hook_registry.table import use
+
 REPO_ROOT = use("paths.REPO_ROOT")
 
 data_root = use("project_settings.data_root")

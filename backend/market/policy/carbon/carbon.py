@@ -32,8 +32,9 @@ from typing import Any
 
 import numpy as np
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from ..support.policy_reach import Fit, Subject
 
 OUTSIDE = use("exchange.OUTSIDE")

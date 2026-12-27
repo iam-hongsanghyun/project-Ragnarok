@@ -10,7 +10,7 @@ import sys
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, TypeVar
+from typing import Any
 
 from fastapi import HTTPException
 
@@ -29,8 +29,6 @@ other_axis = changes.other_axis
 
 journal.keep_points_with(sys.modules[__name__])
 
-T = TypeVar("T")
-U = TypeVar("U")
 ALL = 10_000_000  # rows of a page: every row of a sheet
 Reader = Callable[[str], list[Row] | None]
 #: Part -> ``[the point before, the point after]``.
@@ -213,7 +211,7 @@ def _run(session_id: str, summary: str, fn: Callable[[Book, Tree], tuple[Any, Pl
     return journal.record_log(session_id, summary, write)
 
 
-def change(session_id: str, summary: str, fn: Callable[[Book], T], answer: Callable[[Book, T], U] | None = None, *, kind: str = "applied") -> Any:
+def change[T, U](session_id: str, summary: str, fn: Callable[[Book], T], answer: Callable[[Book, T], U] | None = None, *, kind: str = "applied") -> Any:
     """Run ``fn`` on the book of a session and write what it changed, as a point of each part it touched. Nothing is written when it changes nothing or raises.
 
     ``answer``: makes the answer out of the result, after the values that follow others were brought up to date.
@@ -221,7 +219,7 @@ def change(session_id: str, summary: str, fn: Callable[[Book], T], answer: Calla
     return _run(session_id, summary, _change(session_id, summary, fn, answer, kind))
 
 
-def _change(session_id: str, summary: str, fn: Callable[[Book], T], answer: Callable[[Book, T], U] | None, kind: str) -> Callable[[Book, Tree], tuple[Any, Places]]:
+def _change[T, U](session_id: str, summary: str, fn: Callable[[Book], T], answer: Callable[[Book, T], U] | None, kind: str) -> Callable[[Book, Tree], tuple[Any, Places]]:
     def run(book: Book, tree: Tree) -> tuple[Any, Places]:
         before = changes.state(book)
         book.stash.clear()
@@ -274,7 +272,7 @@ def _lead(book: Book, tree: Tree, wanted: Mapping[str, int]) -> tuple[int, list[
     return changed, absent, places
 
 
-def go(session_id: str, wanted: Mapping[str, int], answer: Callable[[Book, Tree], T]) -> dict[str, Any]:
+def go[T](session_id: str, wanted: Mapping[str, int], answer: Callable[[Book, Tree], T]) -> dict[str, Any]:
     """Bring each part to a point of its own tree. The other parts stay where they are."""
     def run(book: Book, tree: Tree) -> tuple[Any, Places]:
         changed, absent, places = _lead(book, tree, wanted)
@@ -284,7 +282,7 @@ def go(session_id: str, wanted: Mapping[str, int], answer: Callable[[Book, Tree]
     return _run(session_id, f"log: {said}", run)
 
 
-def take_out(session_id: str, function: str, summary: str, ids: Callable[[Book], list[int]], answer: Callable[[Book, tuple[list[int], int]], T]) -> T:
+def take_out[T](session_id: str, function: str, summary: str, ids: Callable[[Book], list[int]], answer: Callable[[Book, tuple[list[int], int]], T]) -> T:
     """Take entries out of the log of a part. Where an earlier point of the part has just the entries that are left, the part goes there and no point is made."""
     def by_point(book: Book, tree: Tree) -> tuple[Any, Places]:
         gone = ids(book)
@@ -316,7 +314,7 @@ def _acting(entries: Mapping[int, dict[str, Any]]) -> dict[int, dict[str, Any] |
     return {i: changes.plain(e) for i, e in entries.items() if e["kind"] not in kinds.automatic()}
 
 
-def rename(session_id: str, part: str, branch: int, name: str, answer: Callable[[Book, Tree], T]) -> T:
+def rename[T](session_id: str, part: str, branch: int, name: str, answer: Callable[[Book, Tree], T]) -> T:
     """Name a branch."""
     def run(book: Book, tree: Tree) -> tuple[Any, Places]:
         tree.rename(part, branch, name)
@@ -335,7 +333,7 @@ def _logged_names(read: Reader, meta: Mapping[str, Any] | None) -> set[tuple[str
     return found | {(p[0], p[1]) for c in series.get("columns") or [] if len(p := str(c).split(":", 1)) == 2}
 
 
-def tracked(session_id: str, summary: str, names: Iterable[str], write: Callable[[], T], *, after: Mapping[str, list[Row]] | None = None, only: set[str] | None = None,
+def tracked[T](session_id: str, summary: str, names: Iterable[str], write: Callable[[], T], *, after: Mapping[str, list[Row]] | None = None, only: set[str] | None = None,
             kind: str = "typed", log: bool = False) -> Done:
     """Run ``write``, which changes the sheets ``names`` in the store, and keep what it did as points. The caller holds the lock of the journal.
 

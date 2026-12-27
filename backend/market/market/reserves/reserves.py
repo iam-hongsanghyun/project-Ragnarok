@@ -852,7 +852,7 @@ def apply_reserve_constraints(
 
     gens = n.generators
     gen_p = n.model["Generator-p"]
-    dim = [d for d in gen_p.dims if d != "snapshot"][0]
+    dim = next(d for d in gen_p.dims if d != "snapshot")
     others = products.ask(n, snapshots, reserve_cfg, notes, providers_of_others or [])
     eligible, storage = who_can_hold(n, reserve_cfg, model, bool(others.get(1)))
 

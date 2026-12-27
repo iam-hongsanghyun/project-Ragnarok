@@ -21,20 +21,22 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 from backend.app.session.payloads import RunPayload
-from .progress import estimate as run_estimate, parallel_parts, solve_progress
+
 from . import files as queue_files
 from .files import (
+    _QUEUE_META,
+    _QUEUE_PAYLOAD,
     _now_iso,
     _queue_item_dir,
-    _QUEUE_META,
     _queue_meta_path,
     _queue_outcome_path,
-    _QUEUE_PAYLOAD,
     _queue_settings_path,
     _read_queue_outcome,
     _write_json_atomic,
     _write_queue_payload,
 )
+from .progress import estimate as run_estimate
+from .progress import parallel_parts, solve_progress
 from .worker import _solve_worker
 
 solver_label = use("engine.solver_label")
@@ -116,7 +118,7 @@ class _QueueItem:
     started_at: str | None = None
     finished_at: str | None = None
     error: str | None = None
-    proc: "mp.Process | None" = field(default=None, repr=False)
+    proc: mp.Process | None = field(default=None, repr=False)
     result_queue: Any = field(default=None, repr=False)
     # OS pid of the worker, persisted in meta.json. After a backend restart the
     # mp.Process handle is gone, but the pid lets the new process check whether
@@ -545,10 +547,10 @@ _PUMP_HEARTBEAT: float | None = None
 # tasks created with ensure_future, so without this a job task could be
 # garbage-collected mid-run ("Task was destroyed but it is pending"). Discarded
 # in the done-callback.
-_inflight_tasks: "set[asyncio.Task]" = set()
+_inflight_tasks: set[asyncio.Task] = set()
 
 
-def _on_queue_task_done(task: "asyncio.Task") -> None:
+def _on_queue_task_done(task: asyncio.Task) -> None:
     _inflight_tasks.discard(task)
     if task.cancelled():
         return

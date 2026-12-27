@@ -34,6 +34,7 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 from .plan import (
     GENERATOR,
     LINK,

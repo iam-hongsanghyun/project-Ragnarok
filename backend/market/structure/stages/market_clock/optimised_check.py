@@ -11,8 +11,9 @@ from typing import Any, Protocol
 
 import pandas as pd
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from ..market_baseline.demand import yearly_use
 from ..market_baseline.inputs import (
     DEMANDS,

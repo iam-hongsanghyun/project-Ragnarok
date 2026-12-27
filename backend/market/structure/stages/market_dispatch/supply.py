@@ -30,12 +30,12 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
-from backend.app.hook_registry.table import use
-from backend.app.hook_registry import module_hooks as mh
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 from backend.market.policy.support.policy_reach import Subject
-from backend.market.structure.stages.chain import settings as chain_settings
 from backend.market.structure.stages.chain import paths
+from backend.market.structure.stages.chain import settings as chain_settings
 
 from . import limits
 from .demand import Demand, mw_quantity, of_kind

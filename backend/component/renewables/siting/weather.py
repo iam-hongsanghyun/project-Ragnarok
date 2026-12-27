@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 
 from backend.app.hook_registry.table import use
+
 from . import sphere
 from .plan import Weather
 from .potential import Place, PotentialError

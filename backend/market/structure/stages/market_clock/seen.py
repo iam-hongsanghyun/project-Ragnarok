@@ -9,9 +9,10 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from backend.app.hook_registry.table import use as from_table
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.demands import MonthlyUse, Shapes
+from backend.app.hook_registry.table import use as from_table
+
 from ..market_dispatch.supply import evaluated_costs
 
 ExchangeError = from_table("exchange.ExchangeError")

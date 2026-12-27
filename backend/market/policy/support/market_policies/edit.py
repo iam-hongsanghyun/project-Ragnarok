@@ -5,11 +5,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import ExchangeError, Row, Tables
+from backend.app.exchange.sheet_plan import SheetPlan
+from backend.app.hook_registry.table import use
+
 from .. import policy_instruments as listed
 from ..policy_reach import Reach, faults, not_on_plants
-from backend.app.exchange.sheet_plan import SheetPlan
 from .rules import KIND as OF_RULES
 from .rules import with_set
 from .view import ACTORS, CONTRACTS, OFFERS, POLICIES, suits, targets, text

@@ -9,8 +9,9 @@ Adding a database = drop a new ``databases/<id>/`` package and add its
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from functools import lru_cache
-from typing import Any, Callable
+from typing import Any
 
 from .protocol import Database
 
@@ -18,35 +19,35 @@ from .protocol import Database
 def _factories() -> list[Callable[[], Database]]:
     # Local imports so a broken module surfaces lazily (and tests can
     # import the registry without every dataset's deps loaded).
-    from .databases.osm import build as build_osm
-    from .databases.osm_powerplants import build as build_osm_pp
-    from .databases.wri_gppd import build as build_wri
-    from .databases.worldbank_demand import build as build_wb
-    from .databases.kpg193 import build as build_kpg_network
-    from .databases.kpg193_renewable_capacity import build as build_kpg_rencap
-    from .databases.kpg193_demand_profile import build as build_kpg_demand
-    from .databases.kpg193_renewable_profile import build as build_kpg_renprof
-    from .databases.kpg193 import build_bpesd11 as build_bpesd11_network
-    from .databases.kpg193_renewable_capacity import build_bpesd11 as build_bpesd11_rencap
-    from .databases.kpg193_demand_profile import build_bpesd11 as build_bpesd11_demand
-    from .databases.kpg193_renewable_profile import build_bpesd11 as build_bpesd11_renprof
+    from .databases.climatewatch_policy import build as build_cw_policy
+    from .databases.demand_db import build as build_demand_db
     from .databases.eia_demand import build as build_eia
-    from .databases.entsoe_load import build as build_entsoe
-    from .databases.entsoe_capacity import build as build_entsoe_cap
-    from .databases.entsoe_generation_profile import build as build_entsoe_genprof
-    from .databases.entsoe_price import build as build_entsoe_price
-    from .databases.openelectricity import build as build_oe_demand
-    from .databases.openelectricity import build_renewable as build_oe_renewable
     from .databases.elexon import build as build_elexon_demand
     from .databases.elexon import build_renewable as build_elexon_renewable
-    from .databases.renewables_ninja import build as build_ninja
-    from .databases.climatewatch_policy import build as build_cw_policy
-    from .databases.openmeteo_renewable import build as build_openmeteo
-    from .databases.openmeteo_renewable import build_pvgis, build_nasa_power
-    from .databases.openmeteo_demand import build as build_openmeteo_demand
-    from .databases.fuel_prices import build as build_fuel_prices
     from .databases.ember_history import build as build_ember
-    from .databases.demand_db import build as build_demand_db
+    from .databases.entsoe_capacity import build as build_entsoe_cap
+    from .databases.entsoe_generation_profile import build as build_entsoe_genprof
+    from .databases.entsoe_load import build as build_entsoe
+    from .databases.entsoe_price import build as build_entsoe_price
+    from .databases.fuel_prices import build as build_fuel_prices
+    from .databases.kpg193 import build as build_kpg_network
+    from .databases.kpg193 import build_bpesd11 as build_bpesd11_network
+    from .databases.kpg193_demand_profile import build as build_kpg_demand
+    from .databases.kpg193_demand_profile import build_bpesd11 as build_bpesd11_demand
+    from .databases.kpg193_renewable_capacity import build as build_kpg_rencap
+    from .databases.kpg193_renewable_capacity import build_bpesd11 as build_bpesd11_rencap
+    from .databases.kpg193_renewable_profile import build as build_kpg_renprof
+    from .databases.kpg193_renewable_profile import build_bpesd11 as build_bpesd11_renprof
+    from .databases.openelectricity import build as build_oe_demand
+    from .databases.openelectricity import build_renewable as build_oe_renewable
+    from .databases.openmeteo_demand import build as build_openmeteo_demand
+    from .databases.openmeteo_renewable import build as build_openmeteo
+    from .databases.openmeteo_renewable import build_nasa_power, build_pvgis
+    from .databases.osm import build as build_osm
+    from .databases.osm_powerplants import build as build_osm_pp
+    from .databases.renewables_ninja import build as build_ninja
+    from .databases.worldbank_demand import build as build_wb
+    from .databases.wri_gppd import build as build_wri
 
     return [
         build_osm, build_osm_pp, build_wri, build_wb,

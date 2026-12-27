@@ -7,8 +7,8 @@ from typing import Any
 import pytest
 
 from backend.app.exchange import ExchangeError
-from backend.market.market.contracts.market_contracts import match, ranges
 from backend.market.market.companies.project_finance import describe
+from backend.market.market.contracts.market_contracts import match, ranges
 from backend.tests._contract_example import match_tables, offer, standing
 
 DEAR = 2_000_000  # currency/MW: more than the market pays back

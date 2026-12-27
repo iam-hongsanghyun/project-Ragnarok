@@ -17,8 +17,9 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
+
 from .ahead import OutlookFound
 
 is_blank = use("exchange.is_blank")

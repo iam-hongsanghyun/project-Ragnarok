@@ -14,11 +14,11 @@ import pandas as pd
 import pypsa
 from fastapi import HTTPException
 
-from backend.app.hook_registry.table import use
-
 from backend.app.exchange import Row, Tables
 from backend.app.exchange.lookups import Cells
+from backend.app.hook_registry.table import use
 from backend.market.policy.support.policy_reach import Reach, Subject
+
 from .assets import PLANTS, Fleet
 from .demand import loads
 from .hours import Hours, choose

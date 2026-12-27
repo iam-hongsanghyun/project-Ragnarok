@@ -23,8 +23,8 @@ import pandas as pd
 import xarray as xr
 from fastapi import HTTPException
 
-from backend.app.hook_registry.table import use as from_table
 from backend.app.exchange import Row
+from backend.app.hook_registry.table import use as from_table
 
 from .settings import date_of, number
 from .supply import Supply

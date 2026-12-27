@@ -8,10 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.composites import catalog
-from backend.model.build import conversions
+from backend.model.build import conversions, snap
 from backend.tools.forge import helpers as fh
-from backend.model.build import snap
-
 
 # ── snap (forge.test.ts) ─────────────────────────────────────────────────────
 
@@ -233,8 +231,8 @@ def test_revert_without_baseline_is_noop() -> None:
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
-    from backend.app.session import session_store
     from backend.app.main import app
+    from backend.app.session import session_store
 
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
 
@@ -251,7 +249,7 @@ def test_snap_endpoint_apply_writes_session(client) -> None:
                         "generators": [{"name": "g1", "x": 0.1, "y": 0, "bus": ""}]})
     r = client.post("/api/forge/snap", json={"sessionId": sid, "sheet": "generators", "bufferKm": 50, "apply": True}).json()
     assert r["assigned"] == 1 and r["applied"] is True
-    page = client.get(f"/api/session/sheet/generators", params={"session_id": sid}).json()
+    page = client.get("/api/session/sheet/generators", params={"session_id": sid}).json()
     assert page["rows"][0]["bus"] == "A"
 
 

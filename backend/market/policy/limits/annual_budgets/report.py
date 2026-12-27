@@ -20,6 +20,7 @@ from typing import Any
 import pypsa
 
 from backend.app.hook_registry.table import use
+
 asset_statistic = use("results_engine.asset_statistic")
 combine_periods = use("results_engine.combine_periods")
 primary_energy_emissions = use("emission_charges.primary_energy_emissions")

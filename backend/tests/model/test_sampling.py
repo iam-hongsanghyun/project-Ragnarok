@@ -404,7 +404,7 @@ def test_legacy_stride_is_reproduced_only_for_stored_runs_before_version_4() -> 
     from backend.run.engine.network import build_stored_network
 
     opts = {"snapshotCount": 48, "snapshotWeight": 4}
-    old, notes = build_stored_network(_model(48), SCENARIO, opts)  # no buildVersion = a run from before the stamp
+    old, _notes = build_stored_network(_model(48), SCENARIO, opts)  # no buildVersion = a run from before the stamp
     assert len(old.snapshots) == 12
     for col in ("objective", "generators", "stores"):
         assert float(old.snapshot_weightings[col].iloc[0]) == pytest.approx(4.0)

@@ -40,8 +40,8 @@ import numpy as np
 import pandas as pd
 from fastapi import HTTPException
 
-from backend.app.hook_registry.table import use
 from backend.app.exchange import Row, Tables
+from backend.app.hook_registry.table import use
 from backend.market.policy.limits import period_budgets as budgets
 from backend.market.structure.stages.chain import paths
 

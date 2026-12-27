@@ -62,7 +62,7 @@ def test_a_part_reads_the_common_value_where_it_states_none(own: dict[str, Any] 
 def test_one_part_alone_and_its_own_rule() -> None:
     sun = {"component": "generators", "column": "carrier", "values": ["solar"]}
     assert _retired({"enabled": False, "parts": {"renewables": {"enabled": True, "rules": [sun]}}}) == {"sun": "renewables"}
-    with pytest.raises(HTTPException, match="belongs to storage|rules\\[0\\].component"):
+    with pytest.raises(HTTPException, match=r"belongs to storage|rules\[0\].component"):
         _run(_model(), retire={**ALL, "parts": {"storage": {"rules": [sun]}}})
     with pytest.raises(HTTPException, match="that belongs to generation"):
         _run(_model(), retire={**ALL, "parts": {"generation": {"rules": [sun]}}})

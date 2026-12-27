@@ -40,7 +40,7 @@ def test_an_outage_decision_takes_its_mw_out_in_its_month() -> None:
     tables = case({"A": [90.0] * 3}, FLAT)
     out = run({**tables, "decisions": [decision("outage", "base", 60, time="2030-01"), decision("outage", "peak", 100, time="2030-02")]}, step_of(0, hours=3))
     assert by(out["dispatch"], "mw") == {"base": pytest.approx([40] * 3), "peak": pytest.approx([50] * 3)}
-    with pytest.raises(ExchangeError, match="decisions, row 1 .*110 MW is more than its size of 100 MW"):
+    with pytest.raises(ExchangeError, match=r"decisions, row 1 .*110 MW is more than its size of 100 MW"):
         run({**tables, "decisions": [decision("outage", "base", 110, time="2030-01")]}, step_of(0, hours=3))
 
 

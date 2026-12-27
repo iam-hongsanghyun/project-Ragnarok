@@ -15,13 +15,12 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from scipy.optimize import linprog
 
-from backend.app.session import model_store, session_store
 from backend.app.main import app
-from backend.market.structure.stages.chain import adequacy_loop, ranking, report
-from backend.results.results.history import run_store
+from backend.app.session import model_store, session_store
+from backend.market.structure.stages.chain import adequacy_loop, ranking, report, settings
 from backend.results.analysis.reliability.adequacy import StorageFleet, StorageReserve, storage_dispatch
 from backend.results.analysis.reliability.region_cuts import RegionCuts, Ties
-from backend.market.structure.stages.chain import settings
+from backend.results.results.history import run_store
 from backend.tests.market.structure.test_chain_adequacy import LOOP, _units
 from backend.tests.market.structure.test_chain_invest import START
 from backend.tests.market.structure.test_chain_run import _work, store  # noqa: F401 - store is a fixture
@@ -289,7 +288,7 @@ def test_automatic_regions_are_cut_at_the_weakest_ties() -> None:
 
 def test_regions_that_cannot_be_made() -> None:
     apart = _chain_of([500, 0, 300])
-    with pytest.raises(HTTPException, match="2 parts with nothing between them.*at least 2"):
+    with pytest.raises(HTTPException, match=r"2 parts with nothing between them.*at least 2"):
         _system(apart, [{}], pasaNetwork="auto", pasaRegions=1)
     with pytest.raises(HTTPException, match="Columns with values: zone"):
         _system(pasaRegionColumn="")
@@ -297,7 +296,7 @@ def test_regions_that_cannot_be_made() -> None:
         _system(pasaRegionColumn="province")
     model = _model()
     del model["buses"][1]["zone"]
-    with pytest.raises(HTTPException, match="1 electric bus.*: s"):
+    with pytest.raises(HTTPException, match=r"1 electric bus.*: s"):
         _system(model)
 
 

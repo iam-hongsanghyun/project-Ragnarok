@@ -6,14 +6,15 @@ from typing import Any
 
 import pytest
 
-from backend.market.market.companies import market_ledger
 from backend.app.exchange import ExchangeError, Row, Tables, run_part
+from backend.market.market.companies import market_ledger
+from backend.market.market.companies.project_finance import run
 from backend.market.policy.support.market_policies import edit, view
 from backend.market.policy.support.policy_choice import describe, problems, settle
 from backend.market.policy.support.policy_choice.allocate import Request, Wish, allocate
-from backend.market.market.companies.project_finance import run
-from backend.tests.market.policy import test_market_policy_choice as choice
 from backend.tests._market_example import day_step, day_tables, sheets
+from backend.tests.market.market.test_market_project_finance import rule, step
+from backend.tests.market.policy import test_market_policy_choice as choice
 from backend.tests.market.policy.test_market_policies import choose
 from backend.tests.market.policy.test_market_policy_choice import (
     LIMITS,
@@ -29,7 +30,6 @@ from backend.tests.market.policy.test_market_policy_choice import (
     said,
     settled,
 )
-from backend.tests.market.market.test_market_project_finance import rule, step
 
 CONTRACT, REC = "long_contract", "rec_income"
 #: What a contract at one currency/MWh above the market costs for 100 MW over 20 years: 0.2 x 8760 h x 100 MW x 20.
