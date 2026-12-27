@@ -30,6 +30,7 @@
     "start:frontend": "cross-env REACT_APP_BUILD_ID=dev vite",
     "build": "node scripts/build.mjs",
     "test": "jest",
+    "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit"
   },
   "eslintConfig": {
@@ -134,6 +135,7 @@
   },
   "devDependencies": {
     "@jest/globals": "^29.7.0",
+    "@playwright/test": "^1.66.1",
     "@vitejs/plugin-react": "^4.5.0",
     "cross-env": "^7.0.3",
     "identity-obj-proxy": "^3.0.0",

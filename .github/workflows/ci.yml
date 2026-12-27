@@ -92,6 +92,9 @@ jobs:
             pip install -r /tmp/requirements-public.txt -r backend/requirements-dev.txt
           fi
 
+      - name: Ruff lint
+        run: ruff check backend/ scripts/
+
       - name: Run architecture, registry, MCP, and core backend tests
         run: |
           pytest \
@@ -101,7 +104,15 @@ jobs:
             backend/tests/app/test_import_cycles.py \
             backend/tests/app/test_route_list.py \
             backend/tests/app/test_security_guards.py \
+            backend/tests/app/test_english_only.py \
+            backend/tests/app/test_env_file.py \
+            backend/tests/app/test_paths.py \
+            backend/tests/app/test_full_e2e_workflow.py \
             backend/tests/app/test_large_network_scale.py \
             backend/tests/mcp/ \
             backend/tests/run/test_flow.py \
+            backend/tests/run/test_pypsa_parity.py \
+            backend/tests/market/market/test_reserves.py \
+            backend/tests/run/test_edge_combinations.py \
+            backend/tests/run/test_conservation_invariants.py \
             -q

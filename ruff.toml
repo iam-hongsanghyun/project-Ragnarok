@@ -1,0 +1,38 @@
+target-version = "py312"
+line-length = 120
+extend-exclude = [
+    ".venv*",
+    "build",
+    "frontend",
+    "node_modules",
+    "backend/data",
+]
+
+[lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = [
+    # FastAPI uses File(...)/Query(...)/Depends(...) in route signatures by design.
+    "B008",
+    # Keep existing zip() calls untouched rather than blindly rewriting 300+ call sites to strict=False/True.
+    "B905",
+    # Scientific modelling code intentionally uses Unicode math/punctuation symbols (x, -, en/em dash, <=, >=).
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    # Preserve existing # noqa directives documenting intentional patterns for rule families not enabled here (e.g. BLE001, S603, ANN001).
+    "RUF100",
+    # PyPSA 1.x `network.components` iterates component objects rather than string keys; `.components.keys()` is required.
+    "SIM118",
+]
+
+[lint.per-file-ignores]
+# Load .env before importing server modules.
+"backend/mcp/__main__.py" = ["E402"]
+# Tool modules import shared objects defined above and register at the bottom; import order defines MCP tool order.
+"backend/mcp/server.py" = ["E402", "I001"]
+# Pin pandas string-dtype option before importing PyPSA and pandas.
+"backend/run/engine/__init__.py" = ["E402"]
+# Doc generator scripts add the repository root to sys.path before importing backend.
+"scripts/gen_finance_formulas_doc.py" = ["E402"]
+"scripts/gen_market_exchange_doc.py" = ["E402"]
+"scripts/gen_mcp_catalogue_doc.py" = ["E402"]
