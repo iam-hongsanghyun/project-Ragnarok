@@ -1173,10 +1173,16 @@ extensions:
 
 ### Unified single-tool mode (`RAGNAROK_MCP_MODE`)
 
-In addition to exposing every individual tool (`full`, default), the MCP server
-can run as a single unrestricted read/write `call` gateway (`unified`) or expose
-both the individual tools and `call` together (`both`). CLI shorthands
-`--unified`, `--both`, and `--mode <full|unified|both>` override the env var.
+By default, the MCP server runs in `unified` mode: it exposes a single
+unrestricted read/write `call` tool to keep client context compact, and
+advertises `capabilities.tools.listChanged = True` so individual tools can be
+expanded or collapsed dynamically at runtime without restarting.
+
+Set `RAGNAROK_MCP_MODE` (or pass `--unified`, `--both`, `--full`, or
+`--mode <unified|both|full>`) to choose the startup mode:
+- `unified` (default) — single `call` tool only (with runtime exposure switching).
+- `both` — all 372 individual tools plus `call`.
+- `full` — all 372 individual tools without `call`.
 
 ```json
 {
@@ -1201,6 +1207,20 @@ you explicitly pass `preview=true` or `arguments={"confirm": false}`:
 - Execute one tool (read or write): `call(tool="adjust_carrier_capacity", arguments={"carrier": "solar", "target_mw": 150})`
 - Dry-run preview: `call(tool="adjust_carrier_capacity", arguments={"carrier": "solar", "target_mw": 150}, preview=true)`
 - Batch pipeline: `call(steps=[{"tool": "load_example", "arguments": {"example_id": "three_bus"}}, {"tool": "submit_solve", "arguments": {"wait": true}}])`
+
+Runtime exposure switching (emits `notifications/tools/list_changed` when supported by the client):
+- Inspect current mode and exposed tools: `call(action="mode")`
+- Expand all individual tools alongside `call`: `call(action="expose", mode="both")`
+- Expose one area (comma-separated allowed): `call(action="expose", area="run")`
+- Expose specific tools (pass `arguments={"replace": true}` to replace existing selective tools): `call(action="expose", tools=["submit_solve", "get_analytics"])`
+- Hide specific tools or an area (always keeps `call`): `call(action="hide", area="run")`
+- Collapse back to `call` only: `call(action="expose", mode="unified")`
+- Switch to individual tools only (removes `call`; reconnect to return to `unified`/`both`): `call(action="expose", mode="full")`
+
+Clients that handle `notifications/tools/list_changed` refresh their tool list
+immediately. Clients that cache `tools/list` at connect time may need a manual
+reconnect to show newly exposed tools, while `call` itself always remains able
+to invoke all 372 tools.
 
 ### Networked client — LibreChat (the near-term GUI)
 

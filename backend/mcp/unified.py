@@ -1,12 +1,18 @@
 """Unified single-tool ``call`` gateway for the Ragnarok MCP server (Option A).
 
 Supports three exposure modes controlled by ``RAGNAROK_MCP_MODE`` (or CLI flags
-``--mode`` / ``--unified`` / ``--both`` in :mod:`backend.mcp.__main__`):
+``--mode`` / ``--full`` / ``--unified`` / ``--both`` in :mod:`backend.mcp.__main__`):
 
-* ``full`` (default) — exposes all 372 individual tools unchanged.
-* ``unified`` — exposes a single ``call`` tool capable of discovering,
-  describing, invoking (read AND write unrestricted), and batching every tool.
+* ``unified`` (default) — exposes a single ``call`` tool capable of discovering,
+  describing, invoking (read AND write unrestricted), batching every tool, and
+  dynamically switching which individual tools are exposed at runtime.
 * ``both`` — exposes all 372 individual tools alongside ``call``.
+* ``full`` — exposes all 372 individual tools without ``call``.
+
+Runtime exposure switching (``action="mode"`` / ``action="expose"`` /
+``action="hide"``) mutates the active server's tool registry, advertises
+``capabilities.tools.listChanged = True``, and emits
+``notifications/tools/list_changed`` when supported by the connected client.
 
 Never imports ``backend.app`` (keeps the light MCP dependency boundary intact).
 """
@@ -18,14 +24,16 @@ import os
 import re
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.lowlevel.server import NotificationOptions
 from mcp.types import ToolAnnotations
 
 from . import server
 from .catalogue import AREAS, TOOL_AREA
 from .experimental import entry_for_tool
 
-VALID_MODES: tuple[str, ...] = ("full", "unified", "both")
+DEFAULT_MODE: str = "unified"
+VALID_MODES: tuple[str, ...] = ("unified", "both", "full")
 
 _MODE_ALIASES: dict[str, str] = {
     "full": "full",
@@ -37,6 +45,9 @@ _MODE_ALIASES: dict[str, str] = {
     "hybrid": "both",
 }
 
+_EXPOSURE_ACTIONS = frozenset(
+    {"mode", "expose", "switch_mode", "expand", "collapse", "hide", "unexpose"}
+)
 _STOP_STATUSES = frozenset({"error", "disabled", "preview"})
 _TOKEN_RE = re.compile(r"[a-z0-9_]+")
 
@@ -49,25 +60,236 @@ _CALL_ANN = ToolAnnotations(
 
 
 def parse_mcp_mode(raw: str | None) -> str:
-    """Normalize ``RAGNAROK_MCP_MODE`` (or CLI ``--mode``) to ``full`` | ``unified`` | ``both``.
+    """Normalize ``RAGNAROK_MCP_MODE`` (or CLI ``--mode``) to ``unified`` | ``both`` | ``full``.
 
     Args:
-        raw: Raw mode string or ``None`` / blank (defaults to ``"full"``).
+        raw: Raw mode string or ``None`` / blank (defaults to ``"unified"``).
 
     Returns:
-        Canonical mode name: ``"full"``, ``"unified"``, or ``"both"``.
+        Canonical mode name: ``"unified"``, ``"both"``, or ``"full"``.
 
     Raises:
         ValueError: If ``raw`` is not a recognized mode or alias.
     """
     value = (raw or "").strip().lower()
     if not value:
-        return "full"
+        return DEFAULT_MODE
     canonical = _MODE_ALIASES.get(value)
     if canonical is None:
         allowed = ", ".join(VALID_MODES)
         raise ValueError(f"Unknown RAGNAROK_MCP_MODE {raw!r}. Expected one of: {allowed}.")
     return canonical
+
+
+def _enable_tools_list_changed(target: FastMCP) -> None:
+    """Advertise ``capabilities.tools.listChanged = True`` on server initialization."""
+    lowlevel = target._mcp_server  # noqa: SLF001 — FastMCP exposes no init-options hook
+    orig_create = lowlevel.create_initialization_options
+
+    def _create_init_options(
+        notification_options: NotificationOptions | None = None,
+        experimental_capabilities: dict[str, dict[str, Any]] | None = None,
+    ) -> Any:
+        if notification_options is None:
+            opts = NotificationOptions(tools_changed=True)
+        else:
+            opts = NotificationOptions(
+                prompts_changed=notification_options.prompts_changed,
+                resources_changed=notification_options.resources_changed,
+                tools_changed=True,
+            )
+        return orig_create(opts, experimental_capabilities)
+
+    lowlevel.create_initialization_options = _create_init_options  # type: ignore[method-assign]
+
+
+def _exposure_mode(target_tools: dict[str, Any], source_tools: dict[str, Any]) -> str:
+    """Classify the current tool exposure state of a unified/hybrid server."""
+    has_call = "call" in target_tools
+    individual = {name for name in target_tools if name != "call"}
+    all_source = set(source_tools.keys())
+    if not individual and has_call:
+        return "unified"
+    if individual == all_source:
+        return "both" if has_call else "full"
+    return "partial"
+
+
+def _exposed_areas(target_tools: dict[str, Any]) -> list[str]:
+    """Return sorted area identifiers represented by currently exposed individual tools."""
+    areas = {
+        TOOL_AREA[name]
+        for name in target_tools
+        if name != "call" and name in TOOL_AREA
+    }
+    return sorted(areas)
+
+
+def _exposure_status(target_server: FastMCP) -> dict[str, Any]:
+    """Return a summary of the server's currently exposed tools and mode."""
+    source_tools = server.mcp._tool_manager._tools  # noqa: SLF001
+    target_tools = target_server._tool_manager._tools  # noqa: SLF001
+    individual_names = sorted(name for name in target_tools if name != "call")
+    return {
+        "status": "ok",
+        "mode": _exposure_mode(target_tools, source_tools),
+        "callExposed": "call" in target_tools,
+        "exposedCount": len(target_tools),
+        "individualExposedCount": len(individual_names),
+        "totalAvailable": len(source_tools),
+        "exposedTools": individual_names if len(individual_names) <= 50 else None,
+        "exposedAreas": _exposed_areas(target_tools),
+        "listChangedSupported": True,
+    }
+
+
+async def _notify_tool_list_changed(ctx: Any) -> tuple[bool, str | None]:
+    """Best-effort ``notifications/tools/list_changed`` emission to the MCP client."""
+    if ctx is None:
+        return False, None
+    session = getattr(ctx, "session", None)
+    sender = getattr(session, "send_tool_list_changed", None)
+    if not callable(sender):
+        return False, None
+    try:
+        await sender()
+        return True, None
+    except Exception as exc:  # noqa: BLE001 — tool mutation succeeded; notification is best-effort
+        return False, str(exc)
+
+
+async def _apply_exposure(
+    target_server: FastMCP,
+    call_tool_obj: Any,
+    *,
+    mode: str | None = None,
+    area: str | None = None,
+    tools: list[str] | None = None,
+    hide: bool = False,
+    replace: bool = False,
+    ctx: Any = None,
+) -> dict[str, Any]:
+    """Mutate ``target_server``'s exposed tool registry and notify the client."""
+    source_tools = server.mcp._tool_manager._tools  # noqa: SLF001
+    target_tools = target_server._tool_manager._tools  # noqa: SLF001
+    previous_mode = _exposure_mode(target_tools, source_tools)
+    before_names = set(target_tools.keys())
+
+    if mode is not None:
+        try:
+            requested_mode = parse_mcp_mode(mode)
+        except ValueError as exc:
+            return {
+                "status": "error",
+                "error": str(exc),
+                "validModes": list(VALID_MODES),
+            }
+        if requested_mode == "unified":
+            desired: dict[str, Any] = {"call": call_tool_obj}
+        elif requested_mode == "both":
+            desired = {**source_tools, "call": call_tool_obj}
+        else:
+            desired = dict(source_tools)
+    else:
+        matched_names: set[str] = set()
+        if area is not None and area.strip():
+            area_ids = [part.strip().lower() for part in area.split(",") if part.strip()]
+            valid_map = {k.lower(): k for k in AREAS}
+            unknown_areas = [a for a in area_ids if a not in valid_map]
+            if unknown_areas:
+                return {
+                    "status": "error",
+                    "error": f"Unknown area(s): {', '.join(unknown_areas)}.",
+                    "validAreas": sorted(AREAS.keys()),
+                }
+            selected_areas = {valid_map[a] for a in area_ids}
+            for name in source_tools:
+                if TOOL_AREA.get(name) in selected_areas:
+                    matched_names.add(name)
+
+        if tools is not None:
+            if not isinstance(tools, list) or not all(isinstance(t, str) for t in tools):
+                return {
+                    "status": "error",
+                    "error": "'tools' must be a list of tool name strings.",
+                }
+            requested_tools = [t.strip() for t in tools if t.strip()]
+            unknown_tools = [t for t in requested_tools if t not in source_tools and not (hide and t == "call")]
+            if unknown_tools:
+                return {
+                    "status": "error",
+                    "error": f"Unknown tool(s): {', '.join(unknown_tools)}.",
+                    "unknownTools": unknown_tools,
+                    "suggestions": {t: _suggest_tools(t) for t in unknown_tools},
+                }
+            for t in requested_tools:
+                if t in source_tools:
+                    matched_names.add(t)
+
+        if not matched_names:
+            return {
+                "status": "error",
+                "error": "No tools matched. Specify mode, area, or tools.",
+                "validModes": list(VALID_MODES),
+                "validAreas": sorted(AREAS.keys()),
+            }
+
+        if hide:
+            desired = {k: v for k, v in target_tools.items() if k not in matched_names}
+            desired["call"] = call_tool_obj
+        else:
+            desired = {} if replace else {k: v for k, v in target_tools.items() if k != "call"}
+            for name in matched_names:
+                desired[name] = source_tools[name]
+            desired["call"] = call_tool_obj
+
+    target_tools.clear()
+    target_tools.update(desired)
+
+    after_names = set(target_tools.keys())
+    added = sorted(after_names - before_names)
+    removed = sorted(before_names - after_names)
+    changed = bool(added or removed)
+    new_mode = _exposure_mode(target_tools, source_tools)
+
+    notified = False
+    notify_error: str | None = None
+    if changed:
+        notified, notify_error = await _notify_tool_list_changed(ctx)
+
+    if new_mode == "full":
+        note = (
+            "Switched to 'full' mode and removed 'call'. "
+            "To return to 'unified' or 'both', reconnect or restart with RAGNAROK_MCP_MODE=unified|both."
+        )
+    elif changed and notified:
+        note = "Tool list updated and notifications/tools/list_changed sent."
+    elif changed:
+        note = (
+            "Tool list updated on the server. If your client caches tools/list and does not "
+            "refresh automatically, reconnect/reload the MCP server (all tools remain callable via 'call')."
+        )
+    else:
+        note = "Tool exposure is already in the requested state."
+
+    payload: dict[str, Any] = {
+        "status": "ok",
+        "mode": new_mode,
+        "previousMode": previous_mode,
+        "changed": changed,
+        "notified": notified,
+        "callExposed": "call" in target_tools,
+        "exposedCount": len(target_tools),
+        "individualExposedCount": len(after_names - {"call"}),
+        "totalAvailable": len(source_tools),
+        "added": added if len(added) <= 50 else added[:50],
+        "removed": removed if len(removed) <= 50 else removed[:50],
+        "exposedAreas": _exposed_areas(target_tools),
+        "note": note,
+    }
+    if notify_error:
+        payload["notifyError"] = notify_error
+    return payload
 
 
 def _first_line(text: str | None) -> str:
@@ -266,26 +488,88 @@ async def dispatch_call(
     steps: list[dict[str, Any]] | None = None,
     preview: bool = False,
     stop_on_error: bool = True,
+    mode: str | None = None,
+    tools: list[str] | None = None,
+    *,
+    target_server: FastMCP | None = None,
+    call_tool_obj: Any = None,
+    ctx: Any = None,
 ) -> Any:
-    """Unified gateway dispatching discovery, inspection, single, and batch tool calls.
+    """Unified gateway dispatching discovery, inspection, exposure switching, single, and batch tool calls.
 
     Args:
         tool: Registered Ragnarok tool name to run (or target tool for ``action="describe"``).
         arguments: Keyword arguments forwarded to ``tool``.
-        action: Optional meta-action: ``"catalogue"`` | ``"help"`` | ``"search"`` | ``"describe"``.
+        action: Optional meta-action: ``"catalogue"`` | ``"help"`` | ``"search"`` | ``"describe"`` |
+            ``"mode"`` | ``"expose"`` | ``"expand"`` | ``"collapse"`` | ``"hide"``.
         query: Search keywords when discovering tools.
-        area: Optional area id filter for ``catalogue`` / ``search`` (or ``"sheets"``).
+        area: Optional area id filter for ``catalogue`` / ``search`` / ``expose`` / ``hide``
+            (or ``"sheets"`` for catalogue).
         steps: Optional list of ``{"tool": str, "arguments": dict?, "preview": bool?}``
             executed sequentially in one MCP call.
         preview: When ``True``, forces ``confirm=False`` for gated tools to dry-run.
         stop_on_error: In batch mode, stop on the first error/disabled/preview result.
+        mode: Target exposure mode for ``action="mode"`` / ``action="expose"``:
+            ``"unified"`` | ``"both"`` | ``"full"``.
+        tools: Individual tool names to expose/hide for ``action="expose"`` / ``action="hide"``.
+        target_server: Active unified/hybrid ``FastMCP`` instance mutated by exposure actions.
+        call_tool_obj: Registered ``call`` tool object preserved when mutating exposure.
+        ctx: Optional FastMCP request ``Context`` used to send ``notifications/tools/list_changed``.
 
     Returns:
-        Tool payload (single call), discovery/schema dict, or batch summary dict.
+        Tool payload (single call), discovery/schema/exposure dict, or batch summary dict.
     """
     act = (action or "").strip().lower()
     tool_clean = (tool or "").strip()
     tool_lower = tool_clean.lower()
+
+    # Runtime MCP exposure switching mode.
+    if act in _EXPOSURE_ACTIONS or tool_lower in _EXPOSURE_ACTIONS:
+        effective_act = act if act in _EXPOSURE_ACTIONS else tool_lower
+        if target_server is None:
+            return {
+                "status": "error",
+                "error": "Runtime exposure switching requires an active unified/hybrid MCP server instance.",
+            }
+        args_dict = arguments if isinstance(arguments, dict) else {}
+        eff_mode = mode if mode is not None else args_dict.get("mode")
+        eff_area = area if area is not None else args_dict.get("area")
+        eff_tools = tools if tools is not None else args_dict.get("tools")
+        eff_replace = bool(args_dict.get("replace", False))
+        active_call_obj = (
+            call_tool_obj
+            if call_tool_obj is not None
+            else target_server._tool_manager._tools.get("call")  # noqa: SLF001
+        )
+        if effective_act == "mode" and eff_mode is None and eff_area is None and eff_tools is None:
+            return _exposure_status(target_server)
+        if effective_act == "collapse" and eff_mode is None:
+            eff_mode = "unified"
+        elif effective_act == "expand" and eff_mode is None and eff_area is None and eff_tools is None:
+            eff_mode = "both"
+        if effective_act in ("hide", "unexpose"):
+            if eff_area is None and eff_tools is None:
+                return {
+                    "status": "error",
+                    "error": "Specify 'area' or 'tools' to hide.",
+                }
+            return await _apply_exposure(
+                target_server,
+                active_call_obj,
+                area=eff_area,
+                tools=eff_tools,
+                hide=True,
+                ctx=ctx,
+            )
+        return await _apply_exposure(
+            target_server,
+            active_call_obj,
+            mode=eff_mode,
+            area=eff_area,
+            tools=eff_tools,
+            replace=eff_replace,
+            ctx=ctx,
+        )
 
     # Batch execution mode.
     if steps is not None:
@@ -361,9 +645,10 @@ async def dispatch_call(
 
 def _unified_instructions() -> str:
     area_lines = "\n".join(f"- `{a.id}` ({a.title}): {a.purpose}" for a in AREAS.values())
-    total = len(server.mcp._tool_manager._tools)
+    total = len(server.mcp._tool_manager._tools)  # noqa: SLF001
     return (
-        f"Ragnarok unified MCP gateway exposing all {total} read and write tools through one `call` tool.\n\n"
+        f"Ragnarok unified MCP gateway (default mode) exposing all {total} read and write tools "
+        "through one `call` tool.\n\n"
         "Unrestricted read & write execution: gated tools auto-apply (`confirm=true`) when invoked via `call`. "
         "Pass `preview=true` (or `arguments={'confirm': false}`) when you explicitly want a dry-run preview.\n\n"
         "Usage:\n"
@@ -375,22 +660,32 @@ def _unified_instructions() -> str:
         "- Run a pipeline in one call: "
         "`call(steps=[{'tool': 'load_example', 'arguments': {'example_id': 'three_bus'}}, "
         "{'tool': 'submit_solve', 'arguments': {'wait': true}}])`\n\n"
+        "Runtime exposure switching (sends `notifications/tools/list_changed`):\n"
+        "- Check mode: `call(action='mode')`\n"
+        "- Expose all individual tools + `call`: `call(action='expose', mode='both')`\n"
+        "- Expose one area: `call(action='expose', area='run')`\n"
+        "- Expose specific tools: `call(action='expose', tools=['submit_solve', 'get_analytics'])`\n"
+        "- Hide specific tools/area: `call(action='hide', area='run')`\n"
+        "- Collapse back to `call` only: `call(action='expose', mode='unified')`\n"
+        "- Switch to individual tools only (removes `call`): `call(action='expose', mode='full')`\n\n"
         f"Areas:\n{area_lines}"
     )
 
 
 def _register_call_tool(target: FastMCP) -> None:
-    total = len(server.mcp._tool_manager._tools)
+    total = len(server.mcp._tool_manager._tools)  # noqa: SLF001
 
     @target.tool(
         name="call",
         annotations=_CALL_ANN,
         description=(
-            f"Unified gateway for all {total} Ragnarok tools (full unrestricted read and write). "
+            f"Unified gateway for all {total} Ragnarok tools (default mode, full unrestricted read and write). "
             "Discover with action='catalogue' (optional area) or action='search' (query), "
             "inspect parameters with action='describe' (tool), run any tool with tool+arguments "
             "(auto-applies confirm=true unless preview=true or arguments.confirm=false), "
-            "or run multiple tools sequentially with steps=[{tool, arguments?, preview?}]."
+            "run batches with steps=[{tool, arguments?, preview?}], or dynamically switch MCP tool exposure "
+            "at runtime with action='mode', action='expose' (mode='both'|'unified'|'full', area, or tools), "
+            "or action='hide' (area/tools)."
         ),
     )
     async def call(
@@ -402,6 +697,9 @@ def _register_call_tool(target: FastMCP) -> None:
         steps: list[dict[str, Any]] | None = None,
         preview: bool = False,
         stop_on_error: bool = True,
+        mode: str | None = None,
+        tools: list[str] | None = None,
+        ctx: Context | None = None,
     ) -> Any:
         return await dispatch_call(
             tool=tool,
@@ -412,12 +710,20 @@ def _register_call_tool(target: FastMCP) -> None:
             steps=steps,
             preview=preview,
             stop_on_error=stop_on_error,
+            mode=mode,
+            tools=tools,
+            target_server=target,
+            call_tool_obj=call_tool_obj,
+            ctx=ctx,
         )
+
+    call_tool_obj = target._tool_manager._tools["call"]  # noqa: SLF001
 
 
 def build_unified_server() -> FastMCP:
     """Create a FastMCP server exposing only the single unrestricted ``call`` tool."""
-    unified = FastMCP("ragnarok", instructions=_unified_instructions(), lifespan=server._lifespan)
+    unified = FastMCP("ragnarok", instructions=_unified_instructions(), lifespan=server._lifespan)  # noqa: SLF001
+    _enable_tools_list_changed(unified)
     _register_call_tool(unified)
     return unified
 
@@ -425,14 +731,17 @@ def build_unified_server() -> FastMCP:
 def build_hybrid_server() -> FastMCP:
     """Create a FastMCP server exposing all individual tools plus ``call``."""
     instructions = (
-        f"{server._INSTRUCTIONS}\n\n"
-        "## Unified `call` gateway\n"
+        f"{server._INSTRUCTIONS}\n\n"  # noqa: SLF001
+        "## Unified `call` gateway & runtime exposure switching\n"
         "This server also exposes `call` for searching/describing tools, running any read/write tool "
-        "with auto-confirm (pass `preview=true` for dry-run), or executing multi-step `steps` batches "
-        "in a single MCP call."
+        "with auto-confirm (pass `preview=true` for dry-run), executing multi-step `steps` batches "
+        "in a single MCP call, and switching exposed tools at runtime "
+        "(`call(action='mode')`, `call(action='expose', mode='unified'|'both'|'full', area=..., tools=...)`, "
+        "`call(action='hide', ...)`)."
     )
-    hybrid = FastMCP("ragnarok", instructions=instructions, lifespan=server._lifespan)
-    hybrid._tool_manager._tools.update(server.mcp._tool_manager._tools)
+    hybrid = FastMCP("ragnarok", instructions=instructions, lifespan=server._lifespan)  # noqa: SLF001
+    _enable_tools_list_changed(hybrid)
+    hybrid._tool_manager._tools.update(server.mcp._tool_manager._tools)  # noqa: SLF001
     _register_call_tool(hybrid)
     return hybrid
 

@@ -10,11 +10,11 @@ Transport is chosen by ``RAGNAROK_MCP_TRANSPORT``:
   Defaults to ``127.0.0.1:8765/mcp`` — **not** 8000, which the Ragnarok backend
   already uses.
 
-Exposure mode is chosen by ``RAGNAROK_MCP_MODE`` (or ``--mode`` / ``--unified`` / ``--both``):
+Exposure mode is chosen by ``RAGNAROK_MCP_MODE`` (or ``--mode`` / ``--unified`` / ``--both`` / ``--full``):
 
-* ``full`` (default) — all 372 individual tools.
-* ``unified`` — single unrestricted read/write ``call`` tool.
+* ``unified`` (default) — single unrestricted read/write ``call`` tool with runtime exposure switching.
 * ``both`` — all individual tools plus ``call``.
+* ``full`` — all 372 individual tools without ``call``.
 
 Backend connection + guard config (see :mod:`backend.mcp.client` /
 :mod:`backend.mcp.server`): ``RAGNAROK_API_BASE``, ``RAGNAROK_SESSION_ID``,
@@ -55,6 +55,11 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Tool exposure mode (overrides RAGNAROK_MCP_MODE).",
     )
     group.add_argument(
+        "--full",
+        action="store_true",
+        help="Shorthand for --mode full (expose all individual tools without 'call').",
+    )
+    group.add_argument(
         "--unified",
         action="store_true",
         help="Shorthand for --mode unified (expose only the unrestricted 'call' tool).",
@@ -68,6 +73,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def _selected_mode(args: argparse.Namespace) -> str:
+    if args.full:
+        return "full"
     if args.unified:
         return "unified"
     if args.both:
