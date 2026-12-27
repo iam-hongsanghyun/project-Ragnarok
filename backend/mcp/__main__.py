@@ -10,6 +10,12 @@ Transport is chosen by ``RAGNAROK_MCP_TRANSPORT``:
   Defaults to ``127.0.0.1:8765/mcp`` — **not** 8000, which the Ragnarok backend
   already uses.
 
+Exposure mode is chosen by ``RAGNAROK_MCP_MODE`` (or ``--mode`` / ``--unified`` / ``--both``):
+
+* ``full`` (default) — all 372 individual tools.
+* ``unified`` — single unrestricted read/write ``call`` tool.
+* ``both`` — all individual tools plus ``call``.
+
 Backend connection + guard config (see :mod:`backend.mcp.client` /
 :mod:`backend.mcp.server`): ``RAGNAROK_API_BASE``, ``RAGNAROK_SESSION_ID``,
 ``RAGNAROK_MCP_AUTONOMY``.
@@ -21,7 +27,9 @@ Off by default. The Claude Desktop connector turns it on.
 
 from __future__ import annotations
 
+import argparse
 import os
+from typing import Any
 
 from ..env_file import load_env_file
 
@@ -29,30 +37,68 @@ from ..env_file import load_env_file
 load_env_file()
 
 from . import autostart
-from .server import mcp
+from .unified import parse_mcp_mode, resolve_server
 
 _HTTP_ALIASES = {"http", "streamable-http", "streamable_http", "shttp"}
 
 
-def main() -> None:
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="python -m backend.mcp",
+        description="Run the Ragnarok MCP server in full, unified (single call), or both modes.",
+    )
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--mode",
+        choices=("full", "unified", "both", "single", "compact", "call", "hybrid"),
+        default=None,
+        help="Tool exposure mode (overrides RAGNAROK_MCP_MODE).",
+    )
+    group.add_argument(
+        "--unified",
+        action="store_true",
+        help="Shorthand for --mode unified (expose only the unrestricted 'call' tool).",
+    )
+    group.add_argument(
+        "--both",
+        action="store_true",
+        help="Shorthand for --mode both (expose all individual tools plus 'call').",
+    )
+    return parser.parse_args(argv)
+
+
+def _selected_mode(args: argparse.Namespace) -> str:
+    if args.unified:
+        return "unified"
+    if args.both:
+        return "both"
+    if args.mode is not None:
+        return parse_mcp_mode(args.mode)
+    return parse_mcp_mode(os.environ.get("RAGNAROK_MCP_MODE"))
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = _parse_args(argv)
+    mode = _selected_mode(args)
+    active_mcp = resolve_server(mode)
     try:
         autostart.start_from_env()
     except autostart.AutostartError:
         # The reason has already been written to stderr with the failure marker.
         raise SystemExit(autostart.EXIT_CODE_FAILED) from None
     try:
-        _serve()
+        _serve(active_mcp)
     finally:
         autostart.stop_owned()
 
 
-def _serve() -> None:
+def _serve(active_mcp: Any) -> None:
     transport = os.environ.get("RAGNAROK_MCP_TRANSPORT", "stdio").strip().lower()
     if transport in _HTTP_ALIASES:
         host = os.environ.get("RAGNAROK_MCP_HOST", "127.0.0.1")
-        mcp.settings.host = host
-        mcp.settings.port = int(os.environ.get("RAGNAROK_MCP_PORT", "8765"))
-        mcp.settings.streamable_http_path = os.environ.get("RAGNAROK_MCP_PATH", "/mcp")
+        active_mcp.settings.host = host
+        active_mcp.settings.port = int(os.environ.get("RAGNAROK_MCP_PORT", "8765"))
+        active_mcp.settings.streamable_http_path = os.environ.get("RAGNAROK_MCP_PATH", "/mcp")
 
         # DNS-rebinding protection is auto-configured by FastMCP from the *default*
         # host (127.0.0.1) at construction time, so its Host allowlist is
@@ -66,20 +112,20 @@ def _serve() -> None:
         allowed = os.environ.get("RAGNAROK_MCP_ALLOWED_HOSTS", "").strip()
         if allowed:
             hosts = [h.strip() for h in allowed.split(",") if h.strip()]
-            mcp.settings.transport_security = TransportSecuritySettings(
+            active_mcp.settings.transport_security = TransportSecuritySettings(
                 enable_dns_rebinding_protection=True,
                 allowed_hosts=hosts,
                 allowed_origins=[f"http://{h}" for h in hosts]
                 + [f"https://{h}" for h in hosts],
             )
         elif host not in ("127.0.0.1", "localhost", "::1"):
-            mcp.settings.transport_security = TransportSecuritySettings(
+            active_mcp.settings.transport_security = TransportSecuritySettings(
                 enable_dns_rebinding_protection=False,
             )
 
-        mcp.run(transport="streamable-http")
+        active_mcp.run(transport="streamable-http")
     else:
-        mcp.run(transport="stdio")
+        active_mcp.run(transport="stdio")
 
 
 if __name__ == "__main__":

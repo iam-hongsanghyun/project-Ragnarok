@@ -1171,6 +1171,37 @@ extensions:
       RAGNAROK_MCP_AUTONOMY: guided
 ```
 
+### Unified single-tool mode (`RAGNAROK_MCP_MODE`)
+
+In addition to exposing every individual tool (`full`, default), the MCP server
+can run as a single unrestricted read/write `call` gateway (`unified`) or expose
+both the individual tools and `call` together (`both`). CLI shorthands
+`--unified`, `--both`, and `--mode <full|unified|both>` override the env var.
+
+```json
+{
+  "mcpServers": {
+    "ragnarok": {
+      "command": "<repo>/.venv-pypsa/bin/python",
+      "args": ["-m", "backend.mcp"],
+      "env": {
+        "PYTHONPATH": "<repo>",
+        "RAGNAROK_API_BASE": "http://127.0.0.1:8000",
+        "RAGNAROK_MCP_MODE": "unified"
+      }
+    }
+  }
+}
+```
+
+Inside `call`, gated write/import/solve tools auto-apply (`confirm=true`) unless
+you explicitly pass `preview=true` or `arguments={"confirm": false}`:
+- Discover: `call(action="catalogue", area="run")` or `call(action="search", query="carbon")`
+- Describe schema: `call(action="describe", tool="submit_solve")`
+- Execute one tool (read or write): `call(tool="adjust_carrier_capacity", arguments={"carrier": "solar", "target_mw": 150})`
+- Dry-run preview: `call(tool="adjust_carrier_capacity", arguments={"carrier": "solar", "target_mw": 150}, preview=true)`
+- Batch pipeline: `call(steps=[{"tool": "load_example", "arguments": {"example_id": "three_bus"}}, {"tool": "submit_solve", "arguments": {"wait": true}}])`
+
 ### Networked client — LibreChat (the near-term GUI)
 
 Run the server in HTTP mode (still pointing at the backend):
