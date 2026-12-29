@@ -5,10 +5,10 @@ authoritative hourly data comes from Elexon's keyless BMRS "Insights" API
 (``data.elexon.co.uk``). Two datasets share the source:
 
   • demand — Initial National Demand Outturn (INDO, MW) → a Load + loads-p_set.
-  • renewable profiles — actual generation per fuel type (MW), peak-normalised
-    into ``generators-p_max_pu`` for solar / onshore wind / offshore wind.
+  • renewable profiles — actual generation per fuel type (MW) over the
+    capacity the user states, as ``generators-p_max_pu`` for solar / onshore wind / offshore wind.
 
-Half-hourly settlement periods are averaged onto an hourly grid; timestamps are
+Half-hourly settlement periods come as published or as hourly means; timestamps are
 UTC. No API key required.
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from backend.tools.data.context import ImportContext
-from backend.tools.data.entries import RESOLUTION_FILTER, by_step, number, pairs, step_note
+from backend.tools.data.entries import OWN_CAPACITY, RESOLUTION_FILTER, by_step, capacities, check, pairs, step_note
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -39,9 +39,9 @@ _SOURCE_LABEL = "Elexon — Great Britain (BMRS)"
 _VRE_PSRTYPE = {"Solar": "solar", "Wind Onshore": "onwind", "Wind Offshore": "offwind"}
 
 _DATE_FILTERS = [
-    Filter(id="date_from", label="From", kind="date", default="2024-01-01",
+    Filter(id="date_from", label="From", kind="date", required=True,
            description="Start of the hourly window (inclusive, UTC)."),
-    Filter(id="date_to", label="To", kind="date", default="2024-01-07",
+    Filter(id="date_to", label="To", kind="date", required=True,
            description="End of the hourly window (inclusive, UTC). Keep it short — "
                        "half-hourly settlement data is large."),
     RESOLUTION_FILTER,
@@ -49,7 +49,7 @@ _DATE_FILTERS = [
 
 
 def _win(filters: dict[str, Any]) -> tuple[str, str]:
-    return (str(filters.get("date_from") or "2024-01-01"), str(filters.get("date_to") or "2024-01-07"))
+    return str(filters["date_from"]), str(filters["date_to"])
 
 
 def _snap(iso: str) -> str:
@@ -60,7 +60,7 @@ def _snap(iso: str) -> str:
 
 def _hourly_mean(pairs: list[tuple[str, float]]) -> list[tuple[str, float]]:
     """Average (usually two) half-hourly points onto the hourly grid, sorted."""
-    return _stepped(pairs, {})
+    return _stepped(pairs, {"resolution": "hour"})
 
 
 def _stepped(points: list[tuple[str, float]], filters: dict[str, Any]) -> list[tuple[str, float]]:
@@ -69,11 +69,8 @@ def _stepped(points: list[tuple[str, float]], filters: dict[str, Any]) -> list[t
 
 
 def _gb_bus(region: Region) -> dict[str, Any]:
-    try:
-        c = region.polygon.centroid
-        x, y = float(c.x), float(c.y)
-    except Exception:
-        x, y = -1.5, 53.0
+    c = region.polygon.centroid
+    x, y = float(c.x), float(c.y)
     return {"name": "GBR", "x": x, "y": y, "carrier": "AC", "country": "GBR", "source": "Elexon BMRS"}
 
 
@@ -97,7 +94,7 @@ _DEMAND_META = DatabaseMeta(
     description=(
         "Great Britain's hourly electricity demand (Initial National Demand "
         "Outturn) from Elexon's keyless BMRS API. Lands one GB bus + a Load + "
-        "hourly loads-p_set (UTC; half-hourly periods averaged to hourly)."
+        "hourly loads-p_set (UTC; half hours as published, or hourly means)."
     ),
     targets=["buses", "loads", "loads-p_set", "carriers"],
     country_coverage=["GBR"], requires_secrets=[],
@@ -109,6 +106,7 @@ class ElexonDemand:
     meta = _DEMAND_META
 
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
+        check(self.meta, filters)
         df, dt = _win(filters)
         body = await _get(ctx, "/demand/outturn",
                           {"settlementDateFrom": df, "settlementDateTo": dt}, "demand")
@@ -163,7 +161,7 @@ _GEN_META = DatabaseMeta(
     version_hint="Elexon BMRS Insights API v1",
     description=(
         "Measured hourly solar & wind (on/offshore) capacity-factor profiles for "
-        "Great Britain — actual generation per fuel type, peak-normalised into "
+        "Great Britain — actual generation per fuel type over the capacity you state, as "
         "generators-p_max_pu on the GB bus. Keyless (Elexon BMRS)."
     ),
     targets=["buses", "carriers", "generators", "generators-p_max_pu"],
@@ -172,8 +170,7 @@ _GEN_META = DatabaseMeta(
         *_DATE_FILTERS,
         Filter(id="carrier_map", label="Further fuel types", kind="text", default="",
                description="Elexon type = carrier, such as Hydro Run-of-river and poundage = ror. Solar, Wind Onshore and Wind Offshore are there as solar, onwind and offwind."),
-        Filter(id="own_capacity", label="Capacity by carrier (MW)", kind="text", default="",
-               description="Carrier = MW, such as onwind = 14000. Without an entry the peak of the window counts as the capacity."),
+        OWN_CAPACITY,
     ],
 )
 
@@ -182,6 +179,7 @@ class ElexonRenewable:
     meta = _GEN_META
 
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
+        check(self.meta, filters)
         df, dt = _win(filters)
         # per-type takes an ISO datetime range; +1 day so the last day is included.
         to_excl = (date.fromisoformat(dt) + timedelta(days=1)).isoformat()
@@ -209,22 +207,18 @@ class ElexonRenewable:
         snaps = sorted({s for series in gen.values() for s, _ in series})
         gen_rows: list[dict] = []
         cf_by_gen: dict[str, dict[str, float]] = {}
-        own = pairs(result.filters, "own_capacity")
-        notes: list[str] = []
-        for carrier, series in gen.items():
-            peak = number(own, carrier, max((v for _, v in series), default=0.0))
-            if peak <= 0:
-                notes.append(f"{carrier}: no generation in the window, so no profile.")
-                continue
-            if over := sum(v > peak for _, v in series):
-                notes.append(f"{carrier}: {over} value(s) above the capacity of {peak:g} MW, cut to 1.")
+        found, notes = capacities(_GEN_META, result.filters, list(gen))
+        for carrier, capacity in found.items():
+            series = gen[carrier]
+            if over := sum(v > capacity for _, v in series):
+                notes.append(f"{carrier}: {over} value(s) above the capacity of {capacity:g} MW, cut to 1.")
             name = f"GBR_{carrier}"
-            cf_by_gen[name] = {s: max(0.0, min(1.0, v / peak)) for s, v in series}
+            cf_by_gen[name] = {s: max(0.0, min(1.0, v / capacity)) for s, v in series}
             gen_rows.append({"name": name, "bus": "GBR", "carrier": carrier,
-                             "p_nom": round(peak, 3), "p_min_pu": 0, "p_max_pu": 1,
-                             "source": "Elexon (measured generation, peak-normalised)"})
+                             "p_nom": capacity,
+                             "source": "Elexon (measured generation over the stated capacity)"})
             mean = sum(cf_by_gen[name].values()) / len(cf_by_gen[name]) if cf_by_gen[name] else 0.0
-            notes.append(f"{carrier}: mean CF ≈ {mean:.2f} (÷ {'the capacity you state' if carrier in own else 'window peak'}).")
+            notes.append(f"{carrier}: mean CF ≈ {mean:.2f} (÷ the capacity you state).")
         rows = [
             {"snapshot": s, **{n: round(cf[s], 4) for n, cf in cf_by_gen.items() if s in cf}}
             for s in snaps

@@ -12,10 +12,9 @@ from pydantic import BaseModel
 
 from backend.app.hook_registry.table import use
 
-from .databases.openmeteo_renewable import on_log, weather_notes
+from .databases.openmeteo_renewable import on_log, turbine_gaps, weather_notes
 from .databases.openmeteo_renewable.attach import (
     build_profile_rows,
-    guessed_kinds,
     point_key,
     resolve_targets,
 )
@@ -29,20 +28,26 @@ AsyncClientWrapper = use("upstream.AsyncClientWrapper")
 
 router = APIRouter(prefix="/api/transform", tags=["transform"])
 
-#: What becomes of the snapshots of the model: the fetched period is added to them (the screen), or takes their place (MCP).
+#: What becomes of the snapshots of the model: the fetched period is added to them, or takes their place.
 Snapshots = Literal["union", "window"]
 
 
-def _picked(session_id: str, given: list[str] | None, technology: str) -> list[str] | None:
-    """The carriers of a technology: those of the call, else the user's pick stored in the project (Forge), else ``None``."""
+def _picked(session_id: str, given: list[str] | None, technology: str) -> list[str]:
+    """The carriers of a technology: those of the call, else the user's pick stored in the project (Forge), else none."""
     if given is not None:
         return given
     raw = (model_store.get_app_state(session_id) or {}).get(f"ui:forge:{technology}-carriers")
     try:
         stored = json.loads(raw) if raw else None
     except ValueError:
-        return None
-    return [str(c) for c in stored] if isinstance(stored, list) else None
+        return []
+    return [str(c) for c in stored] if isinstance(stored, list) else []
+
+
+def _refuse_gaps(what: str, tool: str, missing: list[str]) -> None:
+    """Refuse the call when an input is not given: the message names each one and where to enter it."""
+    if missing:
+        raise HTTPException(status_code=400, detail=f"{what}: not given: {'; '.join(missing)}. Enter it in Tools > Forge, {what} (over MCP: {tool}).")
 
 
 async def _write(session_id: str, kind: str, rows: list[dict[str, Any]], assets: list[str], parameters: dict[str, Any], snapshots: str) -> dict[str, Any]:
@@ -55,23 +60,19 @@ async def _write(session_id: str, kind: str, rows: list[dict[str, Any]], assets:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-#: A turbine value is in the entry of the log only where it differs from these, so earlier entries read the same.
-_TURBINE = {"hub_height": 100.0, "wind_shear": None, "cut_in": 3.0, "rated_speed": 12.0, "cut_out": 25.0}
-
-
-def _said(carriers: list[str] | None) -> str:
-    return "by name" if carriers is None else ", ".join(carriers) or "none picked"
+def _said(carriers: list[str]) -> str:
+    return ", ".join(carriers) or "none picked"
 
 
 class HydroInflowRequest(BaseModel):
     sessionId: str
-    dateFrom: str = "2019-01-01"
-    dateTo: str = "2019-12-31"
+    # The first three have no default: a call without one is refused by name.
+    dateFrom: str | None = None
+    dateTo: str | None = None
     # Window-mean inflow per unit = targetCapacityFactor × p_nom.
-    targetCapacityFactor: float = 0.35
+    targetCapacityFactor: float | None = None
     utcOffset: float = 0
-    # The hydro carriers, exactly. Not given: the pick stored in the project, else by name
-    # (hydro/ror/reservoir/water; PHS/pumped excluded), and the answer names those.
+    # The hydro carriers, exactly. Not given: the pick stored in the project.
     hydroCarriers: list[str] | None = None
     snapshots: Snapshots = "union"
 
@@ -86,7 +87,6 @@ async def attach_hydro_inflow(req: HydroInflowRequest) -> dict[str, Any]:
     from .databases.openmeteo_renewable.inflow import (
         build_inflow_rows,
         fetch_discharge,
-        is_hydro_carrier,
         resolve_hydro_targets,
     )
 
@@ -94,6 +94,12 @@ async def attach_hydro_inflow(req: HydroInflowRequest) -> dict[str, Any]:
     if not model:
         raise HTTPException(status_code=400, detail="No working model in this session.")
     hydro = _picked(req.sessionId, req.hydroCarriers, "hydro")
+    _refuse_gaps("Attach hydro inflow", "attach_hydro_inflow", [
+        *(["the first day (dateFrom)"] if not req.dateFrom else []),
+        *(["the last day (dateTo)"] if not req.dateTo else []),
+        *(["the target capacity factor (targetCapacityFactor)"] if req.targetCapacityFactor is None else []),
+        *(["the hydro carriers (hydroCarriers)"] if not hydro else []),
+    ])
     targets, skipped = resolve_hydro_targets(model, hydro)
     if not targets:
         raise HTTPException(
@@ -138,7 +144,7 @@ async def attach_hydro_inflow(req: HydroInflowRequest) -> dict[str, Any]:
         utc_offset=req.utcOffset,
     )
     if not attached:
-        raise HTTPException(status_code=502, detail="No inflow series could be built.")
+        raise HTTPException(status_code=502, detail=" ".join(["No inflow series could be built.", *notes]))
 
     written = await _write(
         req.sessionId, on_log.INFLOW, rows, attached,
@@ -151,27 +157,37 @@ async def attach_hydro_inflow(req: HydroInflowRequest) -> dict[str, Any]:
         "skipped": skipped,
         "sites": len(discharge_by_key),
         "failedSites": failed,
-        "guessedCarriers": sorted({str(u.get("carrier") or "") for u in model.get("storage_units") or [] if is_hydro_carrier(str(u.get("carrier") or ""))}) if hydro is None else [],
         "notes": notes,
     }
 
 
+#: What an input of the turbine is called in the message that asks for it.
+_TURBINE = {
+    "wind_shear": "the wind shear exponent (windShear), as the hub is not at the height of the source",
+    "cut_in": "the cut-in wind speed (cutIn, m/s)",
+    "rated_speed": "the rated wind speed (ratedSpeed, m/s)",
+    "cut_out": "the cut-out wind speed (cutOut, m/s)",
+}
+
+
 class RenewableProfilesRequest(BaseModel):
     sessionId: str
-    dateFrom: str = "2019-01-01"
-    dateTo: str = "2019-01-31"
-    performanceRatio: float = 0.9
-    source: str = "open-meteo"
+    # The window, the source and, for wind, the turbine have no default: a call without one is refused by name.
+    dateFrom: str | None = None
+    dateTo: str | None = None
+    source: str | None = None
+    # Losses of the solar installation; not given: 1, no loss.
+    performanceRatio: float = 1.0
     # Shift snapshot labels from UTC to local time (e.g. 9 for UTC+9).
     utcOffset: float = 0
-    # The turbine: hub height (m), shear exponent (-; None: 1/7), and the breaks of the power curve (m/s).
-    hubHeight: float = 100.0
+    # The turbine: hub height (m; not given: the height of the source), shear exponent (-; needed at another height),
+    # and the breaks of the power curve (m/s).
+    hubHeight: float | None = None
     windShear: float | None = None
-    cutIn: float = 3.0
-    ratedSpeed: float = 12.0
-    cutOut: float = 25.0
-    # The carriers of each technology, exactly. Not given: the pick stored in the project, else by name,
-    # and the answer names those.
+    cutIn: float | None = None
+    ratedSpeed: float | None = None
+    cutOut: float | None = None
+    # The carriers of each technology, exactly. Not given: the pick stored in the project.
     solarCarriers: list[str] | None = None
     windCarriers: list[str] | None = None
     snapshots: Snapshots = "union"
@@ -185,13 +201,19 @@ async def attach_renewable_profiles(req: RenewableProfilesRequest) -> dict[str, 
     attached again it replaces the earlier profiles. The answer has the complete
     sheet and a summary.
     """
-    if req.source not in WIND_HEIGHT:
+    if req.source and req.source not in WIND_HEIGHT:
         raise HTTPException(status_code=400, detail=f"The weather source {req.source!r} is not known. Choose from: {', '.join(WIND_HEIGHT)}.")
     model = model_store.load_full_model(req.sessionId)
     if not model:
         raise HTTPException(status_code=400, detail="No working model in this session.")
 
     solar, wind = _picked(req.sessionId, req.solarCarriers, "solar"), _picked(req.sessionId, req.windCarriers, "wind")
+    _refuse_gaps("Attach renewable profiles", "attach_renewable_profiles", [
+        *([f"the weather source (source: {', '.join(WIND_HEIGHT)})"] if not req.source else []),
+        *(["the first day (dateFrom)"] if not req.dateFrom else []),
+        *(["the last day (dateTo)"] if not req.dateTo else []),
+        *(["the solar or the wind carriers (solarCarriers, windCarriers)"] if not solar and not wind else []),
+    ])
     targets, skipped = resolve_targets(model, solar, wind)
     if not targets:
         raise HTTPException(
@@ -199,6 +221,10 @@ async def attach_renewable_profiles(req: RenewableProfilesRequest) -> dict[str, 
             detail="No renewable generators with a resolvable coordinate found "
             f"(need a solar/wind carrier and x/y on the generator or its bus). Solar carriers: {_said(solar)}; wind carriers: {_said(wind)}.",
         )
+
+    turbine = {"hub_height": req.hubHeight, "wind_shear": req.windShear, "cut_in": req.cutIn, "rated_speed": req.ratedSpeed, "cut_out": req.cutOut}
+    if any(kind == "wind" for _name, kind, _lat, _lon in targets):
+        _refuse_gaps("Attach renewable profiles", "attach_renewable_profiles", [_TURBINE[k] for k in turbine_gaps(turbine, req.source)])
 
     # Dedup fetches by grid cell — many generators can share one weather point.
     uniq: dict[str, tuple[float, float]] = {}
@@ -230,7 +256,6 @@ async def attach_renewable_profiles(req: RenewableProfilesRequest) -> dict[str, 
             status_code=502, detail="Weather fetch failed for every point."
         )
 
-    turbine = {"hub_height": req.hubHeight, "wind_shear": req.windShear, "cut_in": req.cutIn, "rated_speed": req.ratedSpeed, "cut_out": req.cutOut}
     try:
         rows, snapshots, attached = build_profile_rows(targets, point_by_key, req.performanceRatio, req.utcOffset, req.source, turbine)
     except ValueError as exc:
@@ -242,13 +267,12 @@ async def attach_renewable_profiles(req: RenewableProfilesRequest) -> dict[str, 
 
     written = await _write(
         req.sessionId, on_log.WEATHER, rows, attached,
-        {"from": req.dateFrom, "to": req.dateTo, "source": req.source, "performance_ratio": req.performanceRatio, "utc_offset": req.utcOffset, **{k: v for k, v in turbine.items() if v != _TURBINE[k]}}, req.snapshots,
+        {"from": req.dateFrom, "to": req.dateTo, "source": req.source, "performance_ratio": req.performanceRatio, "utc_offset": req.utcOffset, **{k: v for k, v in turbine.items() if v is not None}}, req.snapshots,
     )
     return {
         **written,
         "snapshots": snapshots,
         "attached": attached,
-        "guessedCarriers": guessed_kinds(model, solar, wind),
         "skipped": skipped,
         "sites": len(point_by_key),
         "failedSites": failed,

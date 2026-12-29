@@ -32,7 +32,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from backend.tools.data.context import ImportContext
-from backend.tools.data.entries import RESOLUTION_FILTER, by_step, step_note, text
+from backend.tools.data.entries import RESOLUTION_FILTER, by_step, check, step_note, text
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -182,15 +182,11 @@ def _to_period(date_str: str, *, end: bool) -> str:
 
 def _resolution_minutes(text: str | None) -> int:
     """Parse an ISO-8601 duration (``PT60M`` / ``PT15M`` / ``PT1H``) to minutes."""
-    if not text:
-        return 60
-    m = re.search(r"PT(?:(\d+)H)?(?:(\d+)M)?", text)
-    if not m:
-        return 60
-    hours = int(m.group(1) or 0)
-    minutes = int(m.group(2) or 0)
-    total = hours * 60 + minutes
-    return total or 60
+    m = re.search(r"PT(?:(\d+)H)?(?:(\d+)M)?", text or "")
+    total = int(m.group(1) or 0) * 60 + int(m.group(2) or 0) if m else 0
+    if not total:
+        raise RuntimeError(f"ENTSO-E sent a series without a time step that can be read ({text or 'none stated'}).")
+    return total
 
 
 def _parse_dt(text: str | None) -> datetime | None:
@@ -234,7 +230,6 @@ def _period_points(
     """
     start: datetime | None = None
     end: datetime | None = None
-    res_min = 60
     interval = _children(period, "timeInterval")
     if interval:
         starts = _children(interval[0], "start")
@@ -244,10 +239,9 @@ def _period_points(
         if ends:
             end = _parse_dt(ends[0].text)
     resolutions = _children(period, "resolution")
-    if resolutions:
-        res_min = _resolution_minutes(resolutions[0].text)
     if start is None:
         return []
+    res_min = _resolution_minutes(resolutions[0].text if resolutions else None)
     listed: list[tuple[int, float]] = []
     for pt in _children(period, "Point"):
         pos_el = _children(pt, "position")
@@ -294,7 +288,7 @@ def _parse_load_xml(xml_text: str) -> list[tuple[datetime, float]]:
 def _aggregate_hourly(points: list[tuple[datetime, float]]) -> list[tuple[str, float]]:
     """Average sub-hourly points onto an hourly grid. Snapshots are
     ``YYYY-MM-DD HH:00`` (fixed-width → lexical sort == chronological)."""
-    return by_step(points, {})
+    return by_step(points, {"resolution": "hour"})
 
 
 META = DatabaseMeta(
@@ -313,16 +307,16 @@ META = DatabaseMeta(
         "ENTSO-E Transparency Platform (Actual Total Load, 6.1.A). The country "
         "you pick on the map selects the bidding zone; choose the date window. "
         "Lands as one national bus + a Load on it + an hourly loads-p_set "
-        "series (UTC; sub-hourly zones are averaged to hourly). Needs a free "
+        "series (UTC; as published, or hourly means). Needs a free "
         "ENTSO-E API token (Settings → API keys)."
     ),
     targets=["buses", "loads", "loads-p_set", "carriers"],
     country_coverage=ENTSOE_COVERAGE,
     requires_secrets=["entsoe_key"],
     filters=[
-        Filter(id="date_from", label="From", kind="date", default="2023-01-01",
+        Filter(id="date_from", label="From", kind="date", required=True,
                description="Start of the hourly window (inclusive, UTC)."),
-        Filter(id="date_to", label="To", kind="date", default="2023-01-07",
+        Filter(id="date_to", label="To", kind="date", required=True,
                description="End of the hourly window (inclusive, UTC). Keep it "
                            "short — hourly load is large; ENTSO-E caps a single "
                            "request at one year."),
@@ -336,11 +330,11 @@ class EntsoeLoad:
     meta = META
 
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
+        check(META, filters)
         # BYOK: raises PermissionError (→ HTTP 400) when the user has no token.
         token = ctx.require_secret("entsoe_key")
         eic, zone_name = zone_of(region.country_iso, filters)
-        date_from = str(filters.get("date_from") or "2023-01-01")
-        date_to = str(filters.get("date_to") or "2023-01-07")
+        date_from, date_to = str(filters["date_from"]), str(filters["date_to"])
         params = {
             "securityToken": token,
             "documentType": "A65",

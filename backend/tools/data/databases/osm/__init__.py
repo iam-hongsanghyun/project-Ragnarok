@@ -4,13 +4,13 @@ Faithful port of the former browser-side OSM importer (``frontend/.../lib/import
 osm/*.ts``). The Overpass query is built from the selected region polygon,
 POSTed to the public mirror, and parsed into substations + lines. A
 PyPSA-Earth-style topology cleanup pipeline (every step gated by a per-step
-toggle in the right rail) turns the raw OSM ways into buses + lines +
+toggle, off unless the user turns it on) turns the raw OSM ways into buses + lines +
 transformers.
 
 Output rows preserve every OSM tag verbatim as ``osm_*`` columns. Optional
 PyPSA attributes (r / x / b / s_nom / carrier / ...) are never fabricated;
-empty cells fall through to PyPSA defaults. Lines set ``type`` to a PyPSA
-standard-type name (from ``line_types.json``) for common voltages.
+empty cells fall through to PyPSA defaults. Lines set ``type`` only for the
+voltages the user names a line type for.
 """
 from __future__ import annotations
 
@@ -21,11 +21,10 @@ import os
 import re
 from collections import Counter
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 from backend.tools.data.context import ImportContext
-from backend.tools.data.entries import number, pairs
+from backend.tools.data.entries import number, pairs, require
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -52,7 +51,6 @@ _EARTH_KM = 6371.0
 _NAME_RE = re.compile(r"[^A-Za-z0-9_]+")
 _NUM_RE = re.compile(r"-?\d+(?:[.,]\d+)?")
 _VOLTS_THRESHOLD = 1000.0
-_LINE_TYPES_PATH = Path(__file__).resolve().parent / "line_types.json"
 
 
 def _overpass_url() -> str:
@@ -152,17 +150,9 @@ def _polyline_length_km(points: list[tuple[float, float]]) -> float:
     return total
 
 
-def _line_type_mapping() -> dict[int, str]:
-    raw = json.loads(_LINE_TYPES_PATH.read_text(encoding="utf-8")).get("voltage_kv_to_type", {})
-    return {int(k): str(v) for k, v in raw.items()}
-
-
 def own_line_types(filters: dict[str, Any]) -> dict[int, str]:
-    """The table of the program with the user's ``kV = type`` pairs over it."""
-    table = _line_type_mapping()
-    for said, line_type in pairs(filters, "line_types").items():
-        table[round(number({"line_types": said}, "line_types", 0.0))] = line_type
-    return table
+    """The user's ``kV = type`` pairs. A voltage without an entry gets no type."""
+    return {round(number({"line_types": said}, "line_types", math.nan)): line_type for said, line_type in pairs(filters, "line_types").items()}
 
 
 def _line_type_for(voltage_kv: float, mapping: dict[int, str]) -> str:
@@ -191,28 +181,28 @@ def _element_center(el: dict[str, Any]) -> tuple[float, float] | None:
     return None
 
 
-def _int_tag(tags: dict[str, Any], key: str, default: int = 1) -> int:
+def _int_tag(tags: dict[str, Any], key: str) -> int | None:
     raw = tags.get(key)
     if raw is None or raw == "":
-        return default
+        return None
     head = str(raw).split(";")[0]
     try:
         v = int(head)
     except (TypeError, ValueError):
-        return default
-    return v if v > 0 else default
+        return None
+    return v if v > 0 else None
 
 
-def _float_tag(tags: dict[str, Any], key: str, default: float) -> float:
+def _float_tag(tags: dict[str, Any], key: str) -> float | None:
     raw = tags.get(key)
     if raw is None or raw == "":
-        return default
+        return None
     head = str(raw).split(";")[0]
     try:
         v = float(head)
     except (TypeError, ValueError):
-        return default
-    return v if math.isfinite(v) else default
+        return None
+    return v if math.isfinite(v) else None
 
 
 # ── Overpass query builder (port of fetch.ts) ─────────────────────────────────
@@ -254,8 +244,8 @@ def _poly_filters(geom: Any, every_part: bool) -> list[str]:
 
 
 REGION_FILTER = Filter(
-    id="region_parts", label="Parts of the country", kind="select", default="largest",
-    options=[{"value": "largest", "label": "The largest one"}, {"value": "all", "label": "All, islands and exclaves too"}],
+    id="region_parts", label="Parts of the country", kind="select", default="all",
+    options=[{"value": "all", "label": "All, islands and exclaves too"}, {"value": "largest", "label": "The largest one"}],
     description="Every part is one more area in the query, so a country of many islands takes longer.",
 )
 
@@ -263,7 +253,7 @@ REGION_FILTER = Filter(
 def region_note(geom: Any, filters: dict[str, Any]) -> list[str]:
     """Said when a country of several parts is read from its largest one only."""
     others = len(getattr(geom, "geoms", [geom])) - 1
-    if not others or filters.get("region_parts") == "all":
+    if not others or filters.get("region_parts") != "largest":
         return []
     return [f"Read in the largest part of the country; {others} other part(s), such as islands, are left out (setting: Parts of the country)."]
 
@@ -354,8 +344,8 @@ def _parse_response(payload: dict[str, Any], min_voltage_kv: float) -> dict[str,
                     "nodes": nodes,
                     "length_km": length_km,
                     "voltage_kv": v_max,
-                    "frequency_hz": _float_tag(tags, "frequency", 50.0),
-                    "circuits": _int_tag(tags, "circuits", 1),
+                    "frequency_hz": _float_tag(tags, "frequency"),
+                    "circuits": _int_tag(tags, "circuits"),
                     "is_cable": power == "cable",
                     "tags": tags_as_str,
                 }
@@ -366,41 +356,25 @@ def _parse_response(payload: dict[str, Any], min_voltage_kv: float) -> dict[str,
 # ── Topology options (port of resolveTopologyOptions) ─────────────────────────
 
 
-def _as_bool(v: Any, default: bool) -> bool:
-    if v is None:
-        return default
-    if isinstance(v, bool):
-        return v
-    return default
-
-
-def _as_number(v: Any, default: float) -> float:
-    if v is None or v == "":
-        return default
-    try:
-        n = float(v)
-    except (TypeError, ValueError):
-        return default
-    return n if math.isfinite(n) else default
-
-
 def resolve_topology_options(filters: dict[str, Any]) -> dict[str, Any]:
-    """Resolve cleanup options from the user's filter blob.
+    """The clean-up steps the user switched on, each off unless stated.
 
-    Each step has its own toggle; defaults are all ON (= the full-cleanup
-    pipeline modelled on PyPSA-Earth's ``build_osm_network``).
+    Raises:
+        ValueError: a step is on and its distance is not given.
     """
+    steps = ("merge_fragments", "cluster_substations", "add_line_endings", "snap_endpoints", "split_at_substations", "emit_transformers", "collapse_parallels")
+    opts: dict[str, Any] = {step: filters.get(step) is True for step in steps}
+    needed = [
+        *(["cluster_eps_km"] if opts["cluster_substations"] or opts["add_line_endings"] else []),
+        *([] if opts["snap_endpoints"] else ["snap_max_km"]),
+        *(["split_tolerance_m"] if opts["split_at_substations"] else []),
+    ]
+    require(META, filters, *needed, why="The clean-up steps that are on need these distances; the longest snap is needed unless line ends snap without a cap.")
     return {
-        "merge_fragments": _as_bool(filters.get("merge_fragments"), True),
-        "cluster_substations": _as_bool(filters.get("cluster_substations"), True),
-        "cluster_eps_km": _as_number(filters.get("cluster_eps_km"), 5),
-        "add_line_endings": _as_bool(filters.get("add_line_endings"), True),
-        "snap_endpoints": _as_bool(filters.get("snap_endpoints"), True),
-        "snap_max_km": number(filters, "snap_max_km", 5.0),
-        "split_at_substations": _as_bool(filters.get("split_at_substations"), True),
-        "split_tolerance_km": _as_number(filters.get("split_tolerance_m"), 100) / 1000,
-        "emit_transformers": _as_bool(filters.get("emit_transformers"), True),
-        "collapse_parallels": _as_bool(filters.get("collapse_parallels"), True),
+        **opts,
+        "cluster_eps_km": number(filters, "cluster_eps_km", 0.0),
+        "snap_max_km": number(filters, "snap_max_km", math.inf),
+        "split_tolerance_km": number(filters, "split_tolerance_m", 0.0) / 1000,
     }
 
 
@@ -408,7 +382,8 @@ def resolve_topology_options(filters: dict[str, Any]) -> dict[str, Any]:
 
 
 def _group_key(line: dict[str, Any]) -> str:
-    dc_mark = "DC" if abs(line["frequency_hz"]) <= 0.1 else "AC"
+    hz = line["frequency_hz"]
+    dc_mark = "DC" if hz is not None and abs(hz) <= 0.1 else "AC"
     return f"{round(line['voltage_kv'])}|{dc_mark}"
 
 
@@ -438,7 +413,7 @@ def _concat_lines(a: dict[str, Any], b: dict[str, Any], mode: str) -> dict[str, 
     out["geometry"] = coords
     out["nodes"] = nodes
     out["length_km"] = _polyline_length_km(coords)
-    out["circuits"] = max(a["circuits"], b["circuits"])
+    out["circuits"] = max((n for n in (a["circuits"], b["circuits"]) if n is not None), default=None)
     out["is_cable"] = a["is_cable"] and b["is_cable"]  # overhead wins
     out["tags"] = {**a["tags"], "osm_merged_ids": ",".join(merged)}
     return out
@@ -796,7 +771,7 @@ def build_pypsa_earth_style_sheets(
     # snap endpoints. When snap_endpoints is on, the snap has NO distance cap;
     # when off, ``snap_max_km`` limits it (a line with nothing within that
     # distance of an end is dropped and counted in ``left_out``).
-    snap_max_km = math.inf if opts["snap_endpoints"] else opts.get("snap_max_km", 5.0)
+    snap_max_km = math.inf if opts["snap_endpoints"] else opts["snap_max_km"]
     line_rows: list[dict[str, Any]] = []
     line_names: set[str] = set()
     for line in merged_lines:
@@ -838,7 +813,7 @@ def build_pypsa_earth_style_sheets(
                 "bus1": bus1,
                 "length": part["length_km"],
                 "v_nom": part["voltage_kv"],
-                "num_parallel": part["circuits"],
+                "num_parallel": "" if part["circuits"] is None else part["circuits"],
                 "osm_id": part["osm_id"],
                 "is_cable": part["is_cable"],
             }
@@ -876,17 +851,9 @@ def build_pypsa_earth_style_sheets(
                 collapsed_line_rows.append(group[0])
                 continue
             head = group[0]
-            np_val = 0
             length = 0.0
             osm_ids: set[str] = set()
             for r in group:
-                npv = r.get("num_parallel") or 1
-                try:
-                    npv = float(npv)
-                except (TypeError, ValueError):
-                    npv = 1
-                if npv > np_val:
-                    np_val = npv
                 lv = r.get("length") or 0
                 try:
                     lv = float(lv)
@@ -901,7 +868,7 @@ def build_pypsa_earth_style_sheets(
                     for mid in merged.split(","):
                         osm_ids.add(mid)
             collapsed = dict(head)
-            collapsed["num_parallel"] = np_val
+            collapsed["num_parallel"] = max((float(r["num_parallel"]) for r in group if r["num_parallel"] != ""), default="")
             collapsed["length"] = length
             collapsed["osm_merged_ids"] = ",".join(osm_ids)
             collapsed["osm_collapsed_count"] = len(group)
@@ -945,12 +912,12 @@ META = DatabaseMeta(
     filters=[
         Filter(
             id="min_voltage_kv", label="Min voltage", kind="number",
-            default=110, min=0, step=10, unit="kV",
+            min=0, step=10, unit="kV", description="Empty: every voltage that is tagged.",
         ),
         REGION_FILTER,
         Filter(
             id="line_types", label="Line types by voltage", kind="text", default="",
-            description="kV = line type, such as 154 = Al/St 240/40 4-bundle 380.0. A type of the line_types sheet or of PyPSA; it comes before the table of the program.",
+            description="kV = line type, such as 154 = Al/St 240/40 4-bundle 380.0. A type of the line_types sheet or of PyPSA. A voltage without an entry gets no type.",
         ),
         Filter(
             id="include_cables", label="Include cables", kind="toggle",
@@ -962,7 +929,7 @@ META = DatabaseMeta(
         ),
         Filter(
             id="merge_fragments", label="Merge OSM fragments by shared node",
-            kind="toggle", default=True,
+            kind="toggle", default=False,
             description=(
                 "Stitch OSM ways that share an endpoint node into a single "
                 "logical line. Off then one row per OSM way."
@@ -971,7 +938,7 @@ META = DatabaseMeta(
         Filter(
             id="cluster_substations",
             label="Cluster nearby substations into stations", kind="toggle",
-            default=True,
+            default=False,
             description=(
                 "DBSCAN-cluster substations within \"Cluster radius\" then one "
                 "station_id per cluster, one bus per (station, voltage)."
@@ -979,15 +946,16 @@ META = DatabaseMeta(
         ),
         Filter(
             id="cluster_eps_km", label="Cluster radius", kind="number",
-            default=5, min=0, step=0.5, unit="km",
+            min=0, step=0.5, unit="km",
             description=(
                 "Two OSM substations within this distance collapse to the same "
-                "station. Only used when \"Cluster nearby substations\" is on."
+                "station. Needed when \"Cluster nearby substations\" or "
+                "\"Synthesize endpoint substations\" is on."
             ),
         ),
         Filter(
             id="add_line_endings", label="Synthesize endpoint substations",
-            kind="toggle", default=True,
+            kind="toggle", default=False,
             description=(
                 "Create a substation at every line endpoint that doesn't fall "
                 "near a real one."
@@ -996,20 +964,20 @@ META = DatabaseMeta(
         Filter(
             id="snap_endpoints",
             label="Snap line endpoints to nearest bus (no cap)", kind="toggle",
-            default=True,
+            default=False,
             description=(
                 "Force every line endpoint to its nearest cluster bus, with no "
                 "distance ceiling. Off then the distance below."
             ),
         ),
         Filter(
-            id="snap_max_km", label="Longest snap", kind="number", default=5, min=0, step=1, unit="km",
-            description="Used when the snap has a cap: a line with no bus within this distance of an end is left out.",
+            id="snap_max_km", label="Longest snap", kind="number", min=0, step=1, unit="km",
+            description="Needed when the snap above is off: a line with no bus within this distance of an end is left out.",
         ),
         Filter(
             id="split_at_substations",
             label="Split lines at intermediate substations", kind="toggle",
-            default=True,
+            default=False,
             description=(
                 "When a line passes near a substation operating at the same "
                 "voltage, break the line there. Off then through-lines stay "
@@ -1018,16 +986,16 @@ META = DatabaseMeta(
         ),
         Filter(
             id="split_tolerance_m", label="Split tolerance", kind="number",
-            default=100, min=0, step=10, unit="m",
+            min=0, step=10, unit="m",
             description=(
                 "A substation must lie within this distance of a line's path to "
-                "trigger a split."
+                "trigger a split. Needed when the split is on."
             ),
         ),
         Filter(
             id="emit_transformers",
             label="Emit transformers at multi-voltage stations", kind="toggle",
-            default=True,
+            default=False,
             description=(
                 "Add a Transformer row between consecutive voltage levels at "
                 "each station that has more than one voltage."
@@ -1035,7 +1003,7 @@ META = DatabaseMeta(
         ),
         Filter(
             id="collapse_parallels", label="Collapse parallel lines by bus pair",
-            kind="toggle", default=True,
+            kind="toggle", default=False,
             description=(
                 "Group all lines connecting the same (bus0, bus1, voltage) into "
                 "one row with num_parallel = max. Off then keep every parallel "
@@ -1062,10 +1030,12 @@ class Osm:
     async def fetch(
         self, region: Region, filters: dict[str, Any], ctx: ImportContext
     ) -> FetchResult:
-        min_kv = float(filters.get("min_voltage_kv") or 0)
+        opts = resolve_topology_options(filters)
+        type_map = own_line_types(filters)
+        min_kv = number(filters, "min_voltage_kv", 0.0)
         include_cables = filters.get("include_cables") is not False
         include_dc = filters.get("include_dc") is not False
-        query = build_query(region.polygon, include_cables, include_dc, every_part=filters.get("region_parts") == "all")
+        query = build_query(region.polygon, include_cables, include_dc, every_part=filters.get("region_parts") != "largest")
         text = await ctx.http.post_text(
             _overpass_url(), data={"data": query}
         )
@@ -1073,8 +1043,6 @@ class Osm:
         parsed = _parse_response(payload, min_kv)
 
         # Build the sheets ONCE here so preview and to_sheets agree on counts.
-        opts = resolve_topology_options(filters)
-        type_map = own_line_types(filters)
         left_out: Counter[str] = Counter()
         sheets = build_pypsa_earth_style_sheets(parsed, region, type_map, opts, left_out)
 

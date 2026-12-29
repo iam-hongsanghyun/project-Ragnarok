@@ -20,6 +20,7 @@ def _factories() -> list[Callable[[], Database]]:
     # Local imports so a broken module surfaces lazily (and tests can
     # import the registry without every dataset's deps loaded).
     from .databases.climatewatch_policy import build as build_cw_policy
+    from .databases.climatewatch_policy import build_limit as build_cw_limit
     from .databases.demand_db import build as build_demand_db
     from .databases.eia_demand import build as build_eia
     from .databases.elexon import build as build_elexon_demand
@@ -56,7 +57,7 @@ def _factories() -> list[Callable[[], Database]]:
         build_eia, build_entsoe, build_entsoe_cap, build_entsoe_genprof, build_entsoe_price,
         build_oe_demand, build_oe_renewable,
         build_elexon_demand, build_elexon_renewable,
-        build_ninja, build_cw_policy,
+        build_ninja, build_cw_policy, build_cw_limit,
         build_openmeteo, build_pvgis, build_nasa_power, build_openmeteo_demand,
         build_fuel_prices, build_ember, build_demand_db,
     ]

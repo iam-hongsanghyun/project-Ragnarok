@@ -4,8 +4,8 @@ OpenElectricity (the platform formerly served at OpenNEM) exposes Australia's
 NEM and WEM market data through a keyed REST API. Two datasets share the source:
 
   • demand  — the network's hourly operational demand → a Load + loads-p_set.
-  • renewable profiles — hourly generation per fuel-tech group, peak-normalised
-    into ``generators-p_max_pu`` for the variable-renewable techs (solar, wind).
+  • renewable profiles — hourly generation per fuel-tech group over the capacity
+    the user states, as ``generators-p_max_pu`` for the variable-renewable techs (solar, wind).
 
 Both call ``GET /v4/data/network/{network}`` with a Bearer token
 (``openelectricity_key``). The request window is network-local time (NEM
@@ -19,6 +19,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Any
 
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import OWN_CAPACITY, capacities, check
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -40,7 +41,7 @@ _SECRET = "openelectricity_key"
 _VRE_FUELTECH = {"solar": "solar", "wind": "wind"}
 
 _NETWORK_FILTER = Filter(
-    id="network", label="Market", kind="select", default="NEM",
+    id="network", label="Market", kind="select", required=True,
     options=[
         {"value": "NEM", "label": "NEM — National Electricity Market (east)"},
         {"value": "WEM", "label": "WEM — Wholesale Electricity Market (WA)"},
@@ -49,16 +50,18 @@ _NETWORK_FILTER = Filter(
                 "the WEM covers south-west Western Australia.",
 )
 _DATE_FILTERS = [
-    Filter(id="date_from", label="From", kind="date", default="2024-01-01",
+    Filter(id="date_from", label="From", kind="date", required=True,
            description="Start of the hourly window (inclusive, network-local time; snapshots are returned in UTC)."),
-    Filter(id="date_to", label="To", kind="date", default="2024-01-07",
+    Filter(id="date_to", label="To", kind="date", required=True,
            description="End of the hourly window (inclusive). Keep it short — hourly data is large."),
 ]
 
 
 def _network(filters: dict[str, Any]) -> str:
-    net = str(filters.get("network") or "NEM").upper()
-    return net if net in ("NEM", "WEM") else "NEM"
+    net = str(filters["network"]).upper()
+    if net not in _NETWORK_UTC_OFFSET_H:
+        raise ValueError(f"network: {net!r} is not a market of this source. Choose from: {', '.join(_NETWORK_UTC_OFFSET_H)}.")
+    return net
 
 
 # Fixed network offsets (neither the NEM, AEST, nor the WEM, AWST, observes DST
@@ -138,11 +141,8 @@ async def _fetch(ctx: ImportContext, network: str, metrics: str, date_from: str,
 
 
 def _au_bus(region: Region, network: str) -> dict[str, Any]:
-    try:
-        c = region.polygon.centroid
-        x, y = float(c.x), float(c.y)
-    except Exception:
-        x, y = 134.0, -25.0  # roughly central Australia
+    c = region.polygon.centroid
+    x, y = float(c.x), float(c.y)
     return {"name": network, "x": x, "y": y, "carrier": "AC", "country": "AUS",
             "source": "OpenElectricity"}
 
@@ -172,8 +172,9 @@ class OpenElectricityDemand:
     meta = _DEMAND_META
 
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
+        check(self.meta, filters)
         net = _network(filters)
-        df, dt = str(filters.get("date_from") or "2024-01-01"), str(filters.get("date_to") or "2024-01-07")
+        df, dt = str(filters["date_from"]), str(filters["date_to"])
         body = await _fetch(ctx, net, "demand", df, dt, {"primary_grouping": "network"})
         series = _results_by_label(body, "demand", None, _NETWORK_UTC_OFFSET_H[net])
         hourly = next(iter(series.values()), [])
@@ -222,13 +223,13 @@ _GEN_META = DatabaseMeta(
     version_hint="OpenElectricity API v4",
     description=(
         "Measured hourly solar & wind capacity-factor profiles for the Australian "
-        "NEM/WEM — actual generation per fuel-tech group, peak-normalised into "
+        "NEM/WEM — actual generation per fuel-tech group over the capacity you state, as "
         "generators-p_max_pu. Lands aggregate solar/wind generators on the network "
         "bus. Needs a free OpenElectricity API key (Settings → API keys)."
     ),
     targets=["buses", "carriers", "generators", "generators-p_max_pu"],
     country_coverage=["AUS"], requires_secrets=[_SECRET],
-    filters=[_NETWORK_FILTER, *_DATE_FILTERS],
+    filters=[_NETWORK_FILTER, *_DATE_FILTERS, OWN_CAPACITY],
 )
 
 
@@ -236,8 +237,9 @@ class OpenElectricityRenewable:
     meta = _GEN_META
 
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
+        check(self.meta, filters)
         net = _network(filters)
-        df, dt = str(filters.get("date_from") or "2024-01-01"), str(filters.get("date_to") or "2024-01-07")
+        df, dt = str(filters["date_from"]), str(filters["date_to"])
         body = await _fetch(ctx, net, "power", df, dt, {"secondary_grouping": "fueltech_group"})
         series = _results_by_label(body, "power", "fueltech_group", _NETWORK_UTC_OFFSET_H[net])
         gen = {carrier: sorted(series[grp]) for grp, carrier in _VRE_FUELTECH.items() if series.get(grp)}
@@ -249,18 +251,18 @@ class OpenElectricityRenewable:
         snaps = sorted({s for series in gen.values() for s, _ in series})
         gen_rows: list[dict] = []
         cf_by_gen: dict[str, dict[str, float]] = {}
-        notes: list[str] = []
-        for carrier, series in gen.items():
-            peak = max((v for _, v in series), default=0.0)
-            if peak <= 0:
-                continue
+        found, notes = capacities(_GEN_META, result.filters, list(gen))
+        for carrier, capacity in found.items():
+            series = gen[carrier]
+            if over := sum(v > capacity for _, v in series):
+                notes.append(f"{carrier}: {over} value(s) above the capacity of {capacity:g} MW, cut to 1.")
             name = f"{net}_{carrier}"
-            cf_by_gen[name] = {s: max(0.0, min(1.0, v / peak)) for s, v in series}
+            cf_by_gen[name] = {s: max(0.0, min(1.0, v / capacity)) for s, v in series}
             gen_rows.append({"name": name, "bus": net, "carrier": carrier,
-                             "p_nom": round(peak, 3), "p_min_pu": 0, "p_max_pu": 1,
-                             "source": "OpenElectricity (measured generation, peak-normalised)"})
+                             "p_nom": capacity,
+                             "source": "OpenElectricity (measured generation over the stated capacity)"})
             mean = sum(cf_by_gen[name].values()) / len(cf_by_gen[name]) if cf_by_gen[name] else 0.0
-            notes.append(f"{carrier}: mean CF ≈ {mean:.2f} (÷ window peak).")
+            notes.append(f"{carrier}: mean CF ≈ {mean:.2f} (÷ the capacity you state).")
         rows = [
             {"snapshot": s, **{n: round(cf[s], 4) for n, cf in cf_by_gen.items() if s in cf}}
             for s in snaps

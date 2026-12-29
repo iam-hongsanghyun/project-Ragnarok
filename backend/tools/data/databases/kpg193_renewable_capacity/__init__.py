@@ -47,9 +47,9 @@ class Kpg193RenewableCapacity:
             targets=["generators", "storage_units", "carriers"],
             filters=[
                 source.edition_filter,
-                Filter(id="storage_losses", label="Pumped-storage losses", kind="select", default="pump",
+                Filter(id="storage_losses", label="Pumped-storage losses", kind="select",
                        options=[{"value": "pump", "label": "All on pumping"}, {"value": "both", "label": "Half each way"}],
-                       description="The source states one round-trip efficiency."),
+                       description="The source states one round-trip efficiency. Needed for the datasets that have pumped storage (not v1.5)."),
             ],
             depends_on=("network",),
         )
@@ -58,7 +58,11 @@ class Kpg193RenewableCapacity:
         self, region: Region, filters: dict[str, Any], ctx: ImportContext
     ) -> FetchResult:
         edition = self.source.resolve(filters)
-        fleet = await fetch_fleet(ctx, edition, filters)
+        if edition.operating_point_case:
+            self.source.refuse_empty(filters, *(f for f in self.meta.filters if f.id == "storage_losses"))
+            if filters["storage_losses"] not in ("pump", "both"):
+                raise ValueError(f"storage_losses: {filters['storage_losses']!r} is not a choice; pump or both.")
+        fleet = await fetch_fleet(ctx, edition, filters.get("storage_losses"))
         by_carrier = Counter(r["carrier"] for r in (*fleet.generators, *fleet.storage_units))
         sheets: dict[str, list[dict[str, Any]]] = {
             "carriers": [{"name": c} for c in sorted(by_carrier)],

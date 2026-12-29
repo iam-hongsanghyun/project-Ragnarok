@@ -3,31 +3,28 @@
 Measured hourly demand only exists for a few regions (ENTSO-E, EIA, KPG193). For
 *any* location this builds a plausible hourly demand SHAPE from Open-Meteo
 temperature — a flat base plus cooling (above a comfort temperature) and heating
-(below it) response — then scales it to a target annual demand. It is a heuristic
-(no weekday/holiday calendar, no sector detail), meant to give a runnable, weather-
-consistent load profile where no measured series is available.
+(below it) response, with the coefficients the user states — then scales it to the
+annual demand the user states. It has no weekday/holiday calendar and no sector detail.
 
 Algorithm:
     $$ s_t = b + k_c\\max(0, T_t - T_c) + k_h\\max(0, T_c - T_t) $$
     ASCII: shape[t] = base + cool*max(0, T-Tc) + heat*max(0, Tc-T)
-    then p_set[t] = shape_normalised[t] · (annual_MWh / 8760)
+    then p_set[t] = shape_normalised[t] · (annual_MWh / H_y)
 
 Symbols: T_t temperature (°C), T_c comfort temperature (°C), b base fraction,
-k_c/k_h cooling/heating sensitivity (per °C), p_set[t] load (MW).
+k_c/k_h cooling/heating sensitivity (per °C), p_set[t] load (MW), H_y hours of the year (h).
 """
 from __future__ import annotations
 
 from collections.abc import Sequence
 
-_HOURS_PER_YEAR = 8760.0
-
 
 def demand_shape(
     temps: Sequence[float],
-    base_fraction: float = 0.5,
-    cool_coef: float = 0.03,
-    heat_coef: float = 0.02,
-    t_comfort: float = 18.0,
+    base_fraction: float,
+    cool_coef: float,
+    heat_coef: float,
+    t_comfort: float,
 ) -> list[float]:
     """Normalised hourly demand shape (mean ≈ 1) from temperature (°C)."""
     return _to_mean_one(_response(temps, base_fraction, cool_coef, heat_coef, t_comfort))
@@ -57,10 +54,10 @@ def _to_mean_one(raw: list[float]) -> list[float]:
 
 def mean_shape(
     temps: Sequence[Sequence[float]],
-    base_fraction: float = 0.5,
-    cool_coef: float = 0.03,
-    heat_coef: float = 0.02,
-    t_comfort: float = 18.0,
+    base_fraction: float,
+    cool_coef: float,
+    heat_coef: float,
+    t_comfort: float,
 ) -> list[float]:
     """Demand shape (mean ≈ 1) of the mean response over several weather points.
 
@@ -72,11 +69,11 @@ def mean_shape(
     return _to_mean_one([sum(v) / len(v) for v in zip(*rows, strict=True)])
 
 
-def scale_to_annual(shape: Sequence[float], annual_mwh: float) -> list[float]:
+def scale_to_annual(shape: Sequence[float], annual_mwh: float, year_hours: float) -> list[float]:
     """Scale a mean-1 shape to MW per hour so a full year totals ``annual_mwh``.
 
-    Uses the mean-power basis (``annual_mwh / 8760``) so a partial window yields a
+    Uses the mean-power basis (``annual_mwh / year_hours``, the hours of the calendar year) so a partial window yields a
     consistent MW level rather than cramming a year into the window.
     """
-    mean_power = float(annual_mwh) / _HOURS_PER_YEAR
+    mean_power = float(annual_mwh) / year_hours
     return [max(0.0, s * mean_power) for s in shape]

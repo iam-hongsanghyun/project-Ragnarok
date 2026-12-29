@@ -32,11 +32,13 @@ def demand_db_coverage() -> dict[str, Any]:
 def demand_db_slice(
     series: str | None = Query(None, description="'<source>/<area>' key from /coverage, e.g. 'opsd/DE'"),
     country: str | None = Query(None, description="ISO-3 country; picks the best national series when 'series' is omitted"),
-    year_from: int = Query(2019, ge=1990, le=2100),
+    year_from: int | None = Query(None, ge=1990, le=2100, description="First UTC calendar year; required."),
     year_to: int | None = Query(None, ge=1990, le=2100),
     session_id: str = Query("default", description="Session whose Settings > Limits apply."),
 ) -> dict[str, Any]:
     """Hourly load of one series for ``year_from..year_to`` (UTC years): MW, UTC, hour-beginning."""
+    if year_from is None:
+        raise HTTPException(status_code=400, detail="Demand database: the first year is not given. State it as year_from.")
     y1 = year_from if year_to is None else year_to
     if y1 < year_from:
         raise HTTPException(status_code=400, detail="year_to is before year_from")

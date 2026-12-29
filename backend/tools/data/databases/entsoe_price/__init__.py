@@ -26,7 +26,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from backend.tools.data.context import ImportContext
-from backend.tools.data.entries import RESOLUTION_FILTER, by_step, step_note, text
+from backend.tools.data.entries import RESOLUTION_FILTER, by_step, check, step_note, text
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -108,10 +108,12 @@ _PRICE_ZONES: dict[str, tuple[str, str]] = {
     "IE-SEM": ("10Y1001A1001A59C", "Ireland (SEM)"),
 }
 # Countries whose national bidding zone is a single price zone: the load map's
-# EIC is right for them. Multi-zone countries default to the zone named here
-# (the user can pick another via the ``zone`` filter).
-_DEFAULT_ZONE_BY_ISO = {
-    "DNK": "DK1", "ITA": "IT-NORD", "NOR": "NO1", "SWE": "SE3", "IRL": "IE-SEM",
+# EIC is right for them. For these the price clears in zones of their own, and
+# the user picks one.
+_ZONES_BY_ISO = {
+    "DNK": ("DK1", "DK2"), "ITA": ("IT-NORD", "IT-CNOR", "IT-CSUD", "IT-SUD", "IT-SICI", "IT-SARD"),
+    "NOR": ("NO1", "NO2", "NO3", "NO4", "NO5"), "SWE": ("SE1", "SE2", "SE3", "SE4"),
+    "IRL": ("IE-SEM",),
 }
 # 2018-10-01: the DE-AT-LU zone split into DE-LU and AT (Austria then has its
 # own zone; Luxembourg stays with Germany).
@@ -120,7 +122,7 @@ _SPLIT_ISOS = ("DEU", "AUT", "LUX")
 
 
 def _zone_options() -> list[dict[str, str]]:
-    out = [{"value": "auto", "label": "Country default (auto)"}]
+    out = [{"value": "auto", "label": "The zone of the country"}]
     out += [{"value": k, "label": f"{k} — {name}"} for k, (_e, name) in _PRICE_ZONES.items()]
     return out
 
@@ -151,8 +153,13 @@ def price_segments(
         last_before = (DE_AT_LU_SPLIT - timedelta(days=1)).isoformat()
         return [(*_DE_AT_LU, date_from, last_before),
                 (*after, DE_AT_LU_SPLIT.isoformat(), date_to)]
-    if iso in _DEFAULT_ZONE_BY_ISO:
-        eic, label = _PRICE_ZONES[_DEFAULT_ZONE_BY_ISO[iso]]
+    if zones := _ZONES_BY_ISO.get(iso):
+        if len(zones) > 1:
+            raise ValueError(
+                f"Day-ahead price: {iso} has several price zones ({', '.join(zones)}). Pick one as Price zone [zone] in Data import, "
+                f"in the settings of {ENTSOE_SOURCE_LABEL} (over MCP: import_dataset, filters)."
+            )
+        eic, label = _PRICE_ZONES[zones[0]]
         return [(eic, label, date_from, date_to)]
     mapped = _EIC_BY_ISO.get(iso)
     if not mapped:
@@ -162,7 +169,7 @@ def price_segments(
 
 def _aggregate_hourly(points: list[tuple[datetime, float]]) -> list[tuple[str, float]]:
     """Average sub-hourly prices onto the hourly grid (``YYYY-MM-DD HH:00``)."""
-    return by_step(points, {})
+    return by_step(points, {"resolution": "hour"})
 
 
 META = DatabaseMeta(
@@ -179,8 +186,8 @@ META = DatabaseMeta(
     description=(
         "National hourly day-ahead electricity price for a European bidding zone "
         "(Day-ahead Prices, 12.1.D). Pick the country and window; lands an "
-        "electricity_price sheet keyed by snapshot (currency/MWh, UTC; sub-hourly "
-        "zones averaged to hourly) for retrospective settlement / PPA valuation "
+        "electricity_price sheet keyed by snapshot (currency/MWh, UTC; as published, "
+        "or hourly means) for retrospective settlement / PPA valuation "
         "against real spot prices. Needs the same free ENTSO-E API token."
     ),
     targets=["electricity_price"],
@@ -189,15 +196,15 @@ META = DatabaseMeta(
     filters=[
         Filter(id="zone", label="Price zone", kind="select", default="auto",
                options=_zone_options(),
-               description="Day-ahead prices clear per bidding zone. 'auto' uses the "
-                           "country's zone (DE/LU: DE-LU from 2018-10-01, DE-AT-LU "
-                           "before; AT likewise); pick an explicit zone for "
-                           "DK, IT, NO, SE or IE (default DK1 / IT-NORD / NO1 / SE3 / IE-SEM)."),
+               description="Day-ahead prices clear per bidding zone. Empty uses the "
+                           "zone of the country (DE/LU: DE-LU from 2018-10-01, DE-AT-LU "
+                           "before; AT likewise); DK, IT, NO and SE "
+                           "have several zones: pick one."),
         Filter(id="price_zone_eic", label="Price zone EIC code", kind="text", default="",
                description="Any bidding zone by its EIC code; used in place of the zone above."),
-        Filter(id="date_from", label="From", kind="date", default="2023-01-01",
+        Filter(id="date_from", label="From", kind="date", required=True,
                description="Start of the hourly window (inclusive, UTC)."),
-        Filter(id="date_to", label="To", kind="date", default="2023-01-07",
+        Filter(id="date_to", label="To", kind="date", required=True,
                description="End of the hourly window (inclusive, UTC). ENTSO-E caps "
                            "a single request at one year."),
         RESOLUTION_FILTER,
@@ -209,9 +216,9 @@ class EntsoePrice:
     meta = META
 
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
+        check(META, filters)
         token = ctx.require_secret("entsoe_key")
-        date_from = str(filters.get("date_from") or "2023-01-01")
-        date_to = str(filters.get("date_to") or "2023-01-07")
+        date_from, date_to = str(filters["date_from"]), str(filters["date_to"])
         own = text(filters, "price_zone_eic")
         segments = [(own, own, date_from, date_to)] if own else price_segments(
             region.country_iso, str(filters.get("zone") or "auto"), date_from, date_to

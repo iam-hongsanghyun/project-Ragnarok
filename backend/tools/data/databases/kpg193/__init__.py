@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from backend.tools.data.context import ImportContext
-from backend.tools.data.entries import number, pairs
+from backend.tools.data.entries import check, number, pairs
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -65,12 +65,12 @@ DC_LINKS_FILTER = Filter(
 )
 
 COST_FILTERS = [
-    Filter(id="cost_factor", label="Currency factor", kind="number", default=1, step=0.01,
+    Filter(id="cost_factor", label="Currency factor", kind="number", step=0.01, required=True,
            description="Your currency per unit of the source's costs (1000 KRW): marginal, start-up and shut-down costs are multiplied by it."),
     Filter(id="quadratic_costs", label="Quadratic cost term", kind="toggle", default=False,
            description="Also writes c2 of the case as marginal_cost_quadratic. The problem becomes quadratic, which HiGHS does not solve together with commitment."),
-    Filter(id="committable", label="Unit commitment", kind="toggle", default=True,
-           description="Off: the units have no on/off decision, so the run is a linear problem."),
+    Filter(id="committable", label="Unit commitment", kind="toggle", default=False,
+           description="On: the units have an on/off decision (mixed-integer run). Off: the units have no on/off decision, so the run is a linear problem."),
     Filter(id="co2_factors", label="CO2 by carrier (t/MWh thermal)", kind="text", default="",
            description="Carrier = factor, such as coal = 0.34, gas = 0.2. The source has none; without them the carriers have no emissions."),
 ]
@@ -105,6 +105,7 @@ class Kpg193Network:
         self, region: Region, filters: dict[str, Any], ctx: ImportContext
     ) -> FetchResult:
         edition = self.source.resolve(filters)
+        check(self.meta, filters)
         name = edition.source
         case = await fetch_text(ctx, edition, "case")
         locations = _parse_bus_location(await fetch_text(ctx, edition, "buses"))
@@ -167,7 +168,10 @@ class Kpg193Network:
             notes.append(f"In the source but not imported: {edition.left_out}.")
         else:
             loads = _build_loads(bus_rows)
-            generators = _in_service_generators(generators, None, name)
+            stopped = {f"gen_{i + 1}" for i, g in enumerate(gen_rows) if _num(g.get("status")) == 0}
+            generators = [{**g, "active": False} if g["name"] in stopped else g for g in _in_service_generators(generators, None, name)]
+            if n := sum(g["name"] in stopped for g in generators):
+                notes.append(f"{n} unit(s) are out of service in the case (status 0): active is false.")
 
         # Renewable carriers come with the renewable-capacity dataset.
         carriers = {"AC", "load", *(g["carrier"] for g in generators if g["carrier"])}

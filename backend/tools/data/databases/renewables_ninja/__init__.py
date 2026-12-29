@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import check, number, require, stated, text
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -32,6 +33,8 @@ from backend.tools.data.protocol import (
     Region,
     WorkbookFragment,
 )
+
+from ..openmeteo_renewable import NO_CAPACITY
 
 _PV_URL = "https://www.renewables.ninja/api/data/pv"
 _WIND_URL = "https://www.renewables.ninja/api/data/wind"
@@ -97,7 +100,7 @@ META = DatabaseMeta(
         "Validated, bias-corrected hourly wind & solar capacity factors for the "
         "region centroid from renewables.ninja (Pfenninger & Staffell). The "
         "validated complement to the keyless Open-Meteo/PVGIS/NASA profiles. "
-        "Lands a bus + solar/wind generator(s) with p_max_pu. Needs a free "
+        "Lands p_max_pu profiles, and with the capacity you state a bus + solar/wind generator(s). Needs a free "
         "renewables.ninja token (Settings → API keys); fetched live per request "
         "(the licence forbids caching)."
     ),
@@ -105,18 +108,30 @@ META = DatabaseMeta(
     country_coverage="global",
     requires_secrets=[_SECRET],
     filters=[
-        Filter(id="date_from", label="From", kind="date", default="2019-01-01",
+        Filter(id="date_from", label="From", kind="date", required=True,
                description="Window start. MERRA-2 covers 2000–2019 (ERA5 to ~2023); a "
                            "single request must stay within one calendar year."),
-        Filter(id="date_to", label="To", kind="date", default="2019-01-31",
+        Filter(id="date_to", label="To", kind="date", required=True,
                description="Window end (same calendar year as From)."),
         Filter(id="technologies", label="Technologies", kind="multiselect",
-               default=["solar", "wind"], options=_TECHS),
-        Filter(id="dataset", label="Reanalysis", kind="select", default="merra2",
+               options=_TECHS, description="None picked: both."),
+        Filter(id="dataset", label="Reanalysis", kind="select", required=True,
                options=[{"value": "merra2", "label": "MERRA-2 (2000–2019)"},
                         {"value": "era5", "label": "ERA5 (2000–2023)"}]),
         Filter(id="capacity_mw", label="Capacity per generator (MW)", kind="number",
-               default=100.0, min=0.0, step=10.0, unit="MW"),
+               min=0.0, step=10.0, unit="MW",
+               description="Needed to add plants. Empty: only the profiles are written, no bus and no generator."),
+        Filter(id="system_loss", label="Solar system loss", kind="number", min=0.0, max=1.0, step=0.01,
+               description="Part of the solar output that is lost (0.1 = 10 %). Empty: 0, no loss."),
+        Filter(id="tilt", label="Solar tilt", kind="number", min=0.0, max=90.0, step=1.0, unit="°",
+               description="Angle of the panels to the ground. Needed for solar, except with two-axis tracking."),
+        Filter(id="azimuth", label="Solar azimuth", kind="number", min=0.0, max=360.0, step=1.0, unit="°",
+               description="Direction the panels face: 180 = south, 0 = north. Needed for solar, except with two-axis tracking."),
+        Filter(id="tracking", label="Solar tracking", kind="select", default="0",
+               options=[{"value": "0", "label": "None (fixed)"}, {"value": "1", "label": "One axis"}, {"value": "2", "label": "Two axes"}]),
+        Filter(id="hub_height", label="Hub height", kind="number", min=0.0, step=10.0, unit="m", description="Needed for wind."),
+        Filter(id="turbine", label="Wind turbine", kind="text",
+               description="Turbine model as Renewables.ninja names it, such as Vestas V90 2000. Needed for wind."),
     ],
 )
 
@@ -146,20 +161,23 @@ class RenewablesNinja:
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
         c = region.polygon.centroid
         lat, lon = round(float(c.y), 4), round(float(c.x), 4)
-        date_from = str(filters.get("date_from") or "2019-01-01")
-        date_to = str(filters.get("date_to") or "2019-01-31")
-        dataset = str(filters.get("dataset") or "merra2")
+        check(META, filters)
         techs = _techs(filters)
+        tracking = int(number(filters, "tracking", 0))
+        require(META, filters, *(["tilt", "azimuth"] if "solar" in techs and tracking < 2 else []), *(["hub_height", "turbine"] if "wind" in techs else []),
+                why="Pick one technology to leave the other out.")
+        date_from, date_to = str(filters["date_from"]), str(filters["date_to"])
+        dataset = str(filters["dataset"])
         common = {"lat": lat, "lon": lon, "date_from": date_from, "date_to": date_to,
                   "dataset": dataset, "capacity": 1, "format": "json", "metadata": "false", "header": "false"}
 
         tasks = {}
         if "solar" in techs:
-            tasks["solar"] = self._fetch_cf(ctx, _PV_URL, {**common, "system_loss": 0.1, "tracking": 0, "tilt": 35,
-                                                  # panels face the equator: south (180) in the northern hemisphere, north (0) in the southern
-                                                  "azim": 180 if lat >= 0 else 0})
+            tasks["solar"] = self._fetch_cf(ctx, _PV_URL, {**common, "system_loss": number(filters, "system_loss", 0.0), "tracking": tracking,
+                                                  # with two axes the panels follow the sun, and the source takes no notice of these
+                                                  "tilt": number(filters, "tilt", 0.0), "azim": number(filters, "azimuth", 0.0)})
         if "wind" in techs:
-            tasks["wind"] = self._fetch_cf(ctx, _WIND_URL, {**common, "height": 100, "turbine": "Vestas V90 2000"})
+            tasks["wind"] = self._fetch_cf(ctx, _WIND_URL, {**common, "height": number(filters, "hub_height", 0.0), "turbine": text(filters, "turbine")})
         results = await asyncio.gather(*tasks.values())
         cf_by_tech = dict(zip(tasks.keys(), results))
         return FetchResult(META.id, region, dict(filters),
@@ -172,8 +190,11 @@ class RenewablesNinja:
         for tech, series in cf.items():
             if series:
                 notes.append(f"{tech} mean CF ≈ {sum(v for _, v in series) / len(series):.2f}.")
+        plants = stated(result.filters, "capacity_mw") is not None
+        if not plants:
+            notes.append(NO_CAPACITY)
         return PreviewSummary(
-            counts={"generators": len([t for t, s in cf.items() if s]), "hours": hours},
+            counts={"generators" if plants else "profiles": len([t for t, s in cf.items() if s]), "hours": hours},
             samples={"site": [{"lat": result.payload["lat"], "lon": result.payload["lon"]}]},
             notes=notes,
         )
@@ -182,7 +203,7 @@ class RenewablesNinja:
         cf: dict[str, list[tuple[str, float]]] = result.payload["cf"]
         iso = result.payload["iso"]
         lat, lon = result.payload["lat"], result.payload["lon"]
-        capacity = max(0.0, float(result.filters.get("capacity_mw") or 100.0))
+        capacity = stated(result.filters, "capacity_mw")
         bus = f"re_ninja_{iso}"
 
         snaps = sorted({s for series in cf.values() for s, _ in series})
@@ -195,14 +216,15 @@ class RenewablesNinja:
             name = f"{tech}_ninja_{iso}"
             cf_by_gen[name] = {s: max(0.0, min(1.0, v)) for s, v in series}
             gen_rows.append({"name": name, "bus": bus, "carrier": tech,
-                             "p_nom": capacity, "marginal_cost": 0.0, "x": lon, "y": lat})
-            carriers.append({"name": tech, "co2_emissions": 0.0})
+                             "p_nom": capacity, "x": lon, "y": lat})
+            carriers.append({"name": tech})
 
         frag = WorkbookFragment()
         if gen_rows and snaps:
-            frag.sheets["carriers"] = carriers
-            frag.sheets["buses"] = [{"name": bus, "carrier": "AC", "x": lon, "y": lat}]
-            frag.sheets["generators"] = gen_rows
+            if capacity is not None:
+                frag.sheets["carriers"] = carriers
+                frag.sheets["buses"] = [{"name": bus, "carrier": "AC", "x": lon, "y": lat}]
+                frag.sheets["generators"] = gen_rows
             frag.sheets["generators-p_max_pu"] = [
                 {"snapshot": s, **{n: round(cf_by_gen[n][s], 4) for n in cf_by_gen if s in cf_by_gen[n]}}
                 for s in snaps

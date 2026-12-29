@@ -4,7 +4,7 @@ A starter pack is a **recipe** — ``recipes/<ISO3>/<year>/recipe.json`` —
 that names, per model slot (network, demand, renewable capacity, renewable
 profile, …), which importer dataset(s) assemble it and with what filters. The
 executor runs each step's importer(s) for the chosen country and folds every
-fragment into one runnable workbook — generalising one hand-wired
+fragment into one workbook — generalising one hand-wired
 pack to "state a country + year, get a model" for any recipe.
 
 Zero new data-source code: it sequences the shipped importer registry. The
@@ -42,6 +42,7 @@ def list_recipes() -> list[dict[str, Any]]:
             "label": r.get("label", ""),
             "description": r.get("description", ""),
             "slots": [s.get("slot") for s in r.get("steps", [])],
+            "steps": r.get("steps", []),
         })
     return out
 
@@ -110,17 +111,7 @@ def new_request_id() -> str:
     return str(uuid.uuid4())[:8]
 
 
-# ── I1: auto-recipe for an arbitrary location ────────────────────────────────
-
-# Keyless, broad-coverage datasets composed for a one-click "pick a location →
-# runnable model", in slot order. Each is included only if it's registered,
-# available, and covers the requested country.
-_AUTO_SLOTS = [
-    ("network", "osm"),
-    ("power_plants", "osm_powerplants"),
-    ("fleet", "wri_gppd"),
-    ("demand", "worldbank_demand"),
-]
+# ── I1: a model for a country from datasets the user names ───────────────────
 
 
 def _covers(meta: Any, iso3: str) -> bool:
@@ -128,21 +119,18 @@ def _covers(meta: Any, iso3: str) -> bool:
     return cov == "global" or iso3.upper() in {str(c).upper() for c in cov}
 
 
-def auto_recipe(iso3: str, dbs: dict[str, Any]) -> dict[str, Any]:
-    """Assemble a recipe for any country from the keyless global importers.
+def own_recipe(iso3: str, dbs: dict[str, Any], datasets: list[str], filters: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """The recipe of the datasets the user names, each with the settings the user states for it.
 
-    Selects the network / plants / fleet / demand datasets that are registered,
-    available, and cover ``iso3`` — the reliable no-API-key first cut of a
-    runnable model. Steps referencing an absent/uncovered dataset are dropped.
+    Raises:
+        ValueError: no dataset is named, one is not available for the country, or settings are given for one that is not named.
     """
     iso = iso3.upper()
-    steps: list[dict[str, Any]] = []
-    for slot, did in _AUTO_SLOTS:
-        db = dbs.get(did)
-        if db is None:
-            continue
-        meta = db.meta
-        if not getattr(meta, "available", True) or not _covers(meta, iso):
-            continue
-        steps.append({"slot": slot, "datasets": [did], "filters": {}})
-    return {"iso3": iso, "year": "auto", "label": f"{iso} — one-click model", "steps": steps}
+    there = [did for did, db in dbs.items() if getattr(db.meta, "available", True) and _covers(db.meta, iso)]
+    if not datasets:
+        raise ValueError(f"Model of {iso}: no dataset is named. Choose them in Data import (over MCP: one_click_model, datasets). Available: {', '.join(there)}.")
+    if wrong := [did for did in datasets if did not in there]:
+        raise ValueError(f"Model of {iso}: not available for this country: {', '.join(wrong)}. Available: {', '.join(there)}.")
+    if loose := sorted(filters.keys() - set(datasets)):
+        raise ValueError(f"Model of {iso}: settings are given for a dataset that is not named: {', '.join(loose)}.")
+    return {"iso3": iso, "label": f"{iso} model", "steps": [{"datasets": [did], "filters": dict(filters.get(did) or {})} for did in datasets]}

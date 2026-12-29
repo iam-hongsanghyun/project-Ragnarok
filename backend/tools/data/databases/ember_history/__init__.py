@@ -28,7 +28,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from backend.tools.data.context import ImportContext
-from backend.tools.data.entries import pairs
+from backend.tools.data.entries import check, pairs
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -51,7 +51,6 @@ FUEL_CARRIER: dict[str, str] = {
     "gas": "gas",
     "hydro": "hydro",
     "nuclear": "nuclear",
-    "other fossil": "oil",
     "other renewables": "other_renewable",
     "solar": "solar",
     "wind": "wind",
@@ -118,28 +117,28 @@ META = DatabaseMeta(
     country_coverage="global",
     requires_secrets=["ember_key"],
     filters=[
-        Filter(id="date_from", label="From (month)", kind="date", default="2023-01-01",
+        Filter(id="date_from", label="From (month)", kind="date", required=True,
                description="Start month (inclusive)."),
-        Filter(id="date_to", label="To (month)", kind="date", default="2023-12-31",
+        Filter(id="date_to", label="To (month)", kind="date", required=True,
                description="End month (inclusive)."),
         Filter(id="carrier_map", label="Fuels under your own carrier names", kind="text", default="",
-               description="Ember fuel = carrier, such as other fossil = gas, bioenergy = waste. Without an entry 'other fossil' is written as oil."),
+               description="Ember fuel = carrier, such as other fossil = gas, bioenergy = waste."),
     ],
 )
 
 
-def _month(value: Any, fallback: str) -> str:
-    s = str(value or fallback)
-    return s[:7]  # YYYY-MM from an ISO date
+def _month(value: Any) -> str:
+    return str(value)[:7]  # YYYY-MM from an ISO date
 
 
 class EmberHistory:
     meta = META
 
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
+        check(META, filters)
         api_key = ctx.require_secret("ember_key")
-        date_from = _month(filters.get("date_from"), "2023-01")
-        date_to = _month(filters.get("date_to"), "2023-12")
+        date_from = _month(filters["date_from"])
+        date_to = _month(filters["date_to"])
         params = {
             "entity_code": region.country_iso,
             "is_aggregate_series": "false",
@@ -185,8 +184,6 @@ class EmberHistory:
                 f"{result.region.country_name}: {len(rows)} month×fuel records "
                 f"({months[0]} → {months[-1]}) totalling {total_gwh:,.0f} GWh."
                 if rows else "No records for that range.",
-                *(["Ember's 'other fossil' is written as oil; name another carrier for it in the settings."]
-                  if any(r["carrier"] == "oil" for r in rows) and "other fossil" not in {k.lower() for k in pairs(result.filters, "carrier_map")} else []),
             ],
         )
 
