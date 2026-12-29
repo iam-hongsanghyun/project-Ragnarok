@@ -35,7 +35,6 @@ from . import results as plant_results
 from .stored_run import open_run
 
 model_store = use("session.model_store")
-project_currency = use("project_settings.currency")
 run_settings = use("project_settings.run_settings")
 
 router = APIRouter(tags=["plants"])
