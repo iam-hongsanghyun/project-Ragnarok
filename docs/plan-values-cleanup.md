@@ -1,6 +1,8 @@
-# Plan: no values of the tool's own (clean-up after the first pass)
+# Plan: no values of the tool's own (fixes after the first pass)
 
-Status: planned 2026-12-30. The first pass is on seven branches, not merged yet.
+Status: 2026-12-30. The first pass (seven sessions) is merged on the branch
+`no-shipped-values`, NOT on `main`. It goes to `main` only when the five checks
+below pass.
 
 ## The rule
 
@@ -11,128 +13,140 @@ Ragnarok is a tool. It holds formulas and empty inputs, not values.
 2. Markets, policies, technologies, analyses, builders and importers have no default
    of their own. A value a calculation needs and the user did not give is an error
    that names the input and where to enter it.
-3. An input is required only while its module is in use. A model that does not use
-   the module never asks for it.
+3. An input is required only while its module is in use.
 4. A value that is not required is not needed: empty means the neutral meaning
    (efficiency 1, lifetime infinite, no limit, 0, off).
 5. A wrong choice (an unknown name of a method, a source or a mode) is an error.
    Nothing falls back to another choice silently.
 6. No label of trust on a value. A formula states its reference.
 7. Training content and examples state their own values.
-8. A function that no person has confirmed is experimental; with the switch off no
-   path starts it.
+8. A function no person has confirmed is experimental; with the switch off no path
+   starts it.
+9. A test that fails is fixed at its cause, also when it failed before the change.
 
-## Step 0. Merge the first pass
+## The five checks (in this order; a model is at most 24 hours)
 
-Branches: `claude/values-market-208698`, `claude/values-component-3e0546`,
-`claude/values-results-3ebc7d`, `claude/values-import-921e00`,
-`claude/values-run-f559f9`, `claude/exp-register-d6f853`.
+| # | Check | Model |
+|---|---|---|
+| 1 | No module selected: the model solves, nothing asks for a module's input | 1 bus, 1 generator, 1 load, 24 hours |
+| 2 | Module selected, a required value missing: stops with the message that names the input and where to enter it; no crash, no silent value | the same |
+| 3 | Module selected, required values given: runs and gives its result | the same (2 buses where the module needs a line) |
+| 4 | Module selected, each optional value: empty gives the neutral meaning or the Settings default; given, it changes the result in the stated direction | the same |
+| 5 | All modules that can be on together, on together: no error | at most 3 buses, 24 hours |
 
-- Merge in an integration worktree, resolve the shared files (hook table, settings
-  registry, tool order, `App.tsx`, presets, run settings, docs).
-- Regenerate `backend/tests/fixtures/route_list.json`, `REGISTERED_SURFACE_ANCHOR`,
-  the MCP tool count (374 to 373) and the tool list in `docs/bifrost-agent.md`.
-- Run the full backend suite and Jest once. Sort every failure: relied on a removed
-  default (give the test its inputs), failed before on `main` (list), new bug (fix).
-- Rebuild `./build`, push.
+One table drives the checks: for every module its switch, its required inputs (and
+when), its optional inputs with the neutral meaning. The same table is the required
+/ optional table of step 3 below. A module missing from the table fails the check.
 
-## Step 1. What the first pass left (one session per group, after step 0)
+What exists after the first pass (checks 2, part of 1 and 4, on 1 hour):
+`backend/tests/market/test_market_needs_its_values.py` (25),
+`backend/tests/component/test_values_component.py` (34),
+`backend/tests/results/analysis/test_stated_inputs.py` (41),
+`backend/tests/tools/test_missing_inputs.py` (78),
+`backend/tests/run/test_no_own_values.py` (39). Missing: check 3 as a real run for
+capacity market, contracts, fuel price and build limits (only their input reading
+was checked); check 4 'given changes the result'; check 5 entirely.
 
-### 1a. Run, presets and scenarios (the screen still prefills)
+## Step 1. Fixes (from the reports of all sessions)
 
-- `backend/run/scenarios/presets.py` and `src/**/scenarios.ts`: outage rate, repair
-  time, markup, strike, costs and the storage quantiles 0.25 / 0.75 are still
-  prefilled, so the new errors are never reached from the screen. Blank them
-  (list of keys: `values-results-handover.md`).
-- `fill_unset` fills an empty lost-load price of the market from `loadSheddingCost`.
-  Remove: it hides the missing-value message.
-- `partial_outages.guard` still reads the removed `defaultOutageRate`.
-- `optimise_options.py`: an empty CVaR alpha means off (fine), an empty omega is
-  taken as 0.5 (not fine: required while CVaR is on).
-- `backend/run/queue/options/reference.py` lines 480 and 483 describe old defaults.
-- Whatever the run session reports as not done.
+### 1a. Bugs the merge leaves (first)
 
-### 1b. MCP and the client
+- `backend/component/renewables/siting/weather.py:102` calls `wind_cf` without a
+  turbine curve and now raises: pass cut-in, rated, cut-out from the user's input.
+- `Ramp.tsx` still describes an empty rate as 'no limit' while the option is on.
+- `DEFAULT_RISK_PREFERENCE` (both null): remove now that `RiskTwoStage.tsx` is in.
+- `scenario_parity.json`: regenerate after the merge (`elasticTiers`).
+- `MarketSimulation.tsx` must require `maxAdder` and `maxWithholdPct`.
+- `/api/build/conversion` reads the project's discount rate from Settings (a test
+  still passes 0.05 by hand).
+- Jest and `tsc` on the merged screen; the MCP catalogue in `docs/bifrost-agent.md`;
+  `./build`.
 
-- `backend/mcp/client.py:44` `DEFAULT_DISCOUNT_RATE = 0.05`: delete. Format-conversion
-  exports read the project's discount rate from Settings through the server; with no
-  project they stop and name the setting.
-- Every default of an MCP tool argument that is a value: remove; the tool passes
-  what the caller gave and the server decides (Settings or error).
-- Tool descriptions that still quote a removed default.
+### 1b. Tests that fail (fix at the cause, none left as 'failed before')
 
-### 1c. Model, Forge, conversions
+| Test | What it shows | Fix |
+|---|---|---|
+| interaction `test_fuel_02` | a variable O&M of -3 is accepted, the test expects a refusal | the tool does not refuse a negative cost (owner's rule: no refusal by the builder's choice): the test is wrong, change it to expect -3 applied |
+| interaction `test_demand_08` | not read yet | read, fix the cause |
+| app `test_full_e2e_user_lifecycle` | queue wait of 25 s runs out | cut its model to 24 hours; if it still waits, it is a queue bug |
+| run `test_engine_parts_baseline` (8) | the captured notes lack a newer note | the baseline is stale: recapture after checking the new note is right |
+| training `test_module_15_scarcity` | 2373 against 2379 hours | find which side changed; the lesson states its values (step 2) |
+| training `test_module_18_the_plant_picker`, `_ammonia` | `RAGNAROK_PLANTS` | the lesson states the plant values (step 2) |
+| app `test_function_check` | 55 lines on the component branch, failed before as well | give the check its inputs, fix what is a real break |
+| training module 12 and 14 checks | full-year solves, ran out of time | cut to 24 hours |
+| edited and not re-run | market: 20 files; component: 10 files (376 tests); climate risk: 4 files; contracts card Jest | run once on the merged branch |
 
-- Forge screen still prefills values and has no field for inputs that are required
-  now: `arimaOrder`, heat / EV / home / work profiles, heat months, from and to year
-  (`values-component-needs-of-forge-screen.md`).
-- `backend/model/build/conversions.py` holds its own template values;
-  `/api/build/conversion` does not read the project's discount rate.
-- Saved siting plans with a blank fill rule: now ask for the rule (state it in the
-  message how to enter it once for the plan).
+### 1c. Values still there
 
-### 1d. Results and climate risk
-
-- Merchant study: an unknown `priceSource` is used as the solved run's prices
-  silently (`backend/results/analysis/bidding/hooks.py:60`, `merchant.py:78`). An
-  unknown source is an error; `priceSource` itself is required, no `"lmp"` default.
-  Same check for every other choice that falls back: `strategy`, `structure`,
-  `settlement`, `volumeType`, `referenceMode`, `financialModel`, rating `method`,
-  `repayment`, `valueBasis`.
-- Market simulation screen does not require `maxAdder` and `maxWithholdPct`.
+- MCP client `backend/mcp/client.py:44` `DEFAULT_DISCOUNT_RATE = 0.05`: delete; a
+  format export reads the project's rate through the server, and stops naming the
+  setting when there is no project.
+- MCP tool arguments that default to a value; tool descriptions and
+  `backend/run/queue/options/reference.py` (l. 480, 483, `essConfig.capitalCostPerMWh`
+  'absent = 0', `lifetimeYears` 'absent = 15 years') that quote removed defaults.
+- Forge screen: still prefills, and lacks fields for `arimaOrder`, heat / EV / home /
+  work profiles, heat months, from and to year.
 - CLIMADA worker: 100-year sampling and seed 1789
   (`backend/physical_risk_worker/physical.py:249`) become settings.
-- `region_cuts.py` not checked yet.
-- `docs/ALGORITHM.md` not updated for the removed libraries.
+- Fixed map centre in `BuildNetworkMap.tsx`, `MapPane.tsx`, `PluginMap.tsx`.
+- `adequacyReadout` is on when absent: a switch that is on by itself. Off.
+- Numbers left with the reason 'numerical zero / advice text' (run session):
+  `_STARVED_BUDGET_FRACTION`, `_BIG`, the day-ahead tolerances 1e-6 / 0.5,
+  `MIN_TERM`, Flow `zero_unserved` 1e-6; `_fallback_lifetime` 20 for old projects;
+  8760 mirrored from PyPSA `n.nyears`. Owner decides: setting or stays.
+- Settings with non-neutral defaults: the list is
+  `run-app-model-settings-defaults.md` (46 lines). Allowed by rule 1; shown to the
+  owner once.
+- Not reached by the search: screen folders `src/app`, `src/component`, `src/file`,
+  `src/market`, `src/model`, `src/plugins`, `src/settings` (searched by pattern
+  only); backend `market/structure`, `run`, `app`, `file`, `plugins`, `settings`,
+  `tools`, `mcp` (numbers scanned only); 106 rows with an unconfirmed line;
+  `region_cuts.py`.
+
+### 1d. Silent fallbacks (rule 5)
+
+- Merchant study: `priceSource` defaults to the solved run's prices and an unknown
+  name is used as that too (`bidding/hooks.py:60`, `merchant.py:78`): required, and
+  an unknown name is an error.
+- The same for every other choice with a fallback: `strategy`, `structure`,
+  `settlement`, `volumeType`, `referenceMode`, `financialModel`, rating `method`,
+  `repayment`, `valueBasis`.
+- Existing fallbacks between user inputs (a blank partial-outage length uses the
+  unit's repair time; a blank `unused_price` uses the contract price; a missing
+  asset lifetime leaves the company out with a note): say in the result what was
+  applied; owner decides whether they stay.
 
 ### 1e. Experimental switch
 
-- `submit_scenario`, `submit_scenarios` and options already saved in the project
-  settings must be refused with the switch off (in work on `exp-register`).
-- REST routes stay open by design (`docs/plan-experimental.md`): decide whether the
-  server refuses them too.
-
-### 1f. Rows of the search not reached
-
-- Screen folders that were only searched by pattern: `src/app`, `src/component`,
-  `src/file`, `src/market`, `src/model`, `src/plugins`, `src/settings`. Read them
-  through for prefilled fields (`useState(<number>)`, `defaultValue`, first option
-  applied).
-- Backend folders only scanned for numbers: `backend/market/structure`,
-  `backend/run`, `backend/app`, `backend/file`, `backend/plugins`,
-  `backend/settings`, `backend/tools`, `backend/mcp`.
-- The 106 rows of the list whose line was not confirmed.
-- Kind 4 (245 rows: tolerances, iteration limits, seeds, windows, caps): each is a
-  Setting or is listed with the reason it is part of the method. The market session
-  turned none into a setting; check its 'already settings' claim.
-- 8760 h written as a constant where the snapshots give the hours.
+- Closed on the branch: `submit_solve`, `submit_scenario(s)`, `export_lp`,
+  `rerun_queue_item`, saved options.
+- Open: `run_plugin_*` tools; queue items queued before the change; a registered
+  sheet that already holds data does not block a run; REST routes (open by design:
+  owner decides whether the server refuses them too).
 
 ## Step 2. Training and examples state their own values
 
-Put the value that was the tool's default into the lesson itself, so each lesson
-gives the same result as before.
-
 | Module | Value it relied on |
 |---|---|
+| 1, 6 | text says a year is 8760 h; a '1 year' axis is 8784 h in a leap year |
 | 12 | forced outage rate 5 %, repair time 48 h ('leave at their defaults'), ELCC the same |
 | 13 | built-in heat and EV day shapes, heat months, from / to year (result 220.4 MW) |
 | 15 | storage quantiles 0.25 / 0.75 |
 | 16 step 2 | prefilled 2030 and 2040 rows (weight 1, years 5 and 10), 'Add period' giving 2050 |
-| 18 | P2X technology file (alkaline electrolyser, tank, water price) |
-| 19 | plant technology file (CCGT values, gas price 28.4158, H2 price 100) |
-| 2, 5, 6, 8, 11, 14 | mention these tools: run each lesson and fix what stops |
+| 17 | storage 4 h, round trip 0.9 |
+| 18 | P2X technology values (alkaline electrolyser, tank, water price) |
+| 19 | plant technology values (CCGT, gas price 28.4158, H2 price 100) |
+| 2, 5, 8, 11, 14 | mention these tools: run each lesson, fix what stops |
 
 Examples: `docs/market-exchange/two_regions.json` (market words missing),
-`training_m18`, `training_m19` (old plant spec, blank technology values),
-`training_m7`, `company_view` (asset lifetimes for company finance: check).
-
-Run every lesson's check once at the end.
+`training_m18`, `training_m19` (old plant spec), `training_m7`, `company_view`
+(asset lifetimes). Every lesson's check runs once, on at most 24 hours.
 
 ## Step 3. Required and optional, shown
 
-- One table per function: input, required when (always / while feature X is on),
-  neutral meaning when optional. Error messages, the screen and MCP `describe` read
-  it.
+- The table of the five checks is the source: error messages, the screen and MCP
+  `describe` read it (`backend/run/engine/required_inputs.py` `NEEDS` is the start;
+  the other parts wrote their messages by hand).
 - Screen: a mark on required fields, a red outline while empty, a count on the menu
   and tab; an optional field shows its neutral meaning in grey.
 - Before a run: one list of every required input that is empty, each a link to its
@@ -140,33 +154,24 @@ Run every lesson's check once at the end.
 
 ## Step 4. Formulas state their reference
 
-- Project finance: 14 of 36 formulas have none (`backend/app/finance/formulas.py`):
-  `default_rate`, `fixed_point`, `equity_return`, `certificate_income`, `ppa_price`,
-  `avoided_rec`, `line_widening`, `public_connection`, `carbon_cost`,
-  `present_value`, `policy_loan_cost`, `tariff_deficit`, `refund`, `debt_limit`.
-  A reference is found and read, never invented; a formula that is Ragnarok's own
-  says so in one plain line.
-- The same registry for the other modules that compute (market settlement,
-  reliability, climate risk, P2X levelised cost, Flow's annuity and extract steps):
-  none has one today.
+- Project finance: 14 of 36 have none: `default_rate`, `fixed_point`,
+  `equity_return`, `certificate_income`, `ppa_price`, `avoided_rec`,
+  `line_widening`, `public_connection`, `carbon_cost`, `present_value`,
+  `policy_loan_cost`, `tariff_deficit`, `refund`, `debt_limit`. A reference is found
+  and read, never invented; Ragnarok's own formula says so in one line.
+- No registry at all: market settlement, reliability, climate risk, P2X levelised
+  cost, Flow.
 
-## Step 5. Open bugs found on the way
+## Step 5. Other open bugs
 
-- Flow evaluate step never runs on real results: a queued solve stores no summary
-  (`backend/run/flow/engine.py:706-716`); `docs/plan-flow.md` says it works.
-- `test_function_check` fails (55 lines on the component branch; it failed on `main`
-  before as well).
-- `test_engine_parts_baseline` 8 cases; `test_fuel_02` (a variable cost of -3 is
-  accepted): find out whether they fail on `main`.
-- Module 14 training checks ran out of time at 15 minutes.
-- `backend/market/structure/stages/chain/stages.py:170-171` still calls the old
-  window functions, so `rollingWindowAnchor` and `rollingMonthStartDay` have no
-  effect in the stages chain.
+- Flow evaluate step never runs on real results (`backend/run/flow/engine.py:706-716`).
+- An unknown merchant `priceSource`: see 1d.
+- `backend/market/structure/stages/chain/stages.py:170-171`: `rollingWindowAnchor`
+  and `rollingMonthStartDay` have no effect in the stages chain.
 - `backend/run/run_modes.py:125-145` still refuses constraints in stochastic runs.
 
 ## Order
 
-0 merge, then 1a to 1f in parallel (no shared files between groups), then 2, then 3,
-then 4 and 5. Each step ends usable: screen, MCP and one check on the smallest model
-(1 bus, 1 generator, 1 load, 1 hour): missing value gives the named error; module
-not in use gives no error; only required values given runs with neutral defaults.
+1a and 1b first (the branch must run), then the five checks written from one table,
+then 1c to 1e, step 2, the five checks again, and only then `main`. Steps 3, 4 and 5
+after that.
