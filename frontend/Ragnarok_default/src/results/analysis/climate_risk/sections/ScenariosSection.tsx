@@ -20,6 +20,8 @@ import { useToast } from 'app/components/Toast';
 import { saveFullSession, getFullLibraries, FullLibraries, FullPortfolio, ScenarioConfig } from 'results/analysis/climate_risk/logic/configViews';
 import { PhysicalRiskSectionProps } from 'results/analysis/climate_risk/logic/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { HazardOptionsCard } from '../HazardOptionsCard';
+import { KeyNumberRows } from '../KeyNumberRows';
 
 /** The rate the server uses for a scenario without one (`entities.py`). */
 const DISCOUNT_RATE_NOT_SET = 0.05;
@@ -156,8 +158,6 @@ export function ScenariosSection({ portfolio, onPortfolioChange }: PhysicalRiskS
           <label className="sg-setting-label">Discount rate</label>
           <NumberDraftInput
             className="sg-number-input"
-            min={0}
-            max={1}
             step={0.005}
             value={scenario.discountRate}
             whenEmpty={DISCOUNT_RATE_NOT_SET}
@@ -175,14 +175,56 @@ export function ScenariosSection({ portfolio, onPortfolioChange }: PhysicalRiskS
         </div>
       </div>
 
+      <div className="chart-card" style={{ marginBottom: 16 }}>
+        <h3>Transition — prices, factors and years</h3>
+        <div className="sg-setting-row">
+          <label className="sg-setting-label">{full.currency} per USD</label>
+          <NumberDraftInput
+            className="sg-number-input"
+            aria-label={`${full.currency} per USD`}
+            value={scenario.usdRate}
+            whenEmpty={1}
+            onCommit={(v) => patchScenario({ usdRate: v !== null && v > 0 ? v : null })}
+          />
+          <p className="sg-setting-hint">The NGFS prices are in USD of 2010 and the sector factors per million USD. State the rate that belongs to that price year.</p>
+        </div>
+        <div className="sg-setting-row">
+          <label className="sg-setting-label">First and last year</label>
+          <NumberDraftInput
+            className="sg-number-input" integer aria-label="First year" placeholder="as the prices"
+            value={scenario.transitionFromYear} onCommit={(v) => patchScenario({ transitionFromYear: v })}
+          />
+          <NumberDraftInput
+            className="sg-number-input" integer aria-label="Last year" placeholder="as the prices"
+            value={scenario.transitionToYear} onCommit={(v) => patchScenario({ transitionToYear: v })}
+          />
+        </div>
+        <p className="econ-section-label">Own carbon-price path (used in place of the NGFS scenario; straight lines between the years)</p>
+        <KeyNumberRows
+          values={scenario.carbonPrices}
+          onChange={(next) => patchScenario({ carbonPrices: next })}
+          keyLabel="Year"
+          valueLabel={`${full.currency} per tCO2`}
+          checkKey={(k) => (/^\d{1,4}$/.test(k) ? null : 'A year is a whole number.')}
+        />
+        <p className="econ-section-label">Own emission factors (over the library&apos;s)</p>
+        <KeyNumberRows
+          values={scenario.sectorFactors}
+          onChange={(next) => patchScenario({ sectorFactors: next })}
+          keyLabel="Sector"
+          valueLabel={`tCO2e per million ${full.currency}`}
+          suggestions={sectorOptions.map((s) => s.value)}
+        />
+      </div>
+
+      <HazardOptionsCard options={scenario.hazard} onChange={(hazard) => patchScenario({ hazard })} />
+
       <div className="chart-card">
         <h3>Horizon — target year and anchor years</h3>
         <div className="sg-setting-row">
           <label className="sg-setting-label">Horizon year</label>
           <NumberDraftInput
             className="sg-number-input"
-            min={2020}
-            max={2100}
             step={5}
             value={scenario.horizonYear}
             whenEmpty={scenario.horizonYear}

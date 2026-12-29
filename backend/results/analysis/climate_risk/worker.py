@@ -179,11 +179,24 @@ def _resolve_asset_specs(portfolio: Portfolio) -> list[dict[str, Any]]:
     fallback = impf["classes"][0]
 
     overrides = portfolio.scenario.vulnerabilityOverrides
+    hazard = portfolio.scenario.hazard
+    footprint = {
+        k: v for k, v in (("footprint_res_deg", hazard.lineResolutionDeg), ("footprint_max_points", hazard.linePoints)) if v is not None
+    } if hazard else {}
     specs: list[dict[str, Any]] = []
     for a in portfolio.assets:
         vc_id = a.vulnerabilityClass or sector_default.get(a.sector, fallback["id"])
-        base_id = _ENERGY_CLASS_BASE.get(vc_id, (vc_id, ""))[0]
-        vc = classes.get(base_id, fallback)
+        own = overrides.get(vc_id)
+        known = vc_id in classes or vc_id in _ENERGY_CLASS_BASE
+        if not known and own is None:
+            raise WorkerError(f"asset '{a.name}' has the vulnerability class '{vc_id}', which has no curves: state them under Vulnerability")
+        if not known and own.basedOn is None and None in (own.tcVHalf, own.wfMaxMdd, own.floodMdr, own.eqMdr):
+            raise WorkerError(f"the own vulnerability class '{vc_id}' does not state every curve and names no class it is based on")
+        origin = vc_id if known else own.basedOn or fallback["id"]
+        base_id = _ENERGY_CLASS_BASE.get(origin, (origin, ""))[0]
+        if base_id not in classes:
+            raise WorkerError(f"the vulnerability class '{vc_id}' is based on '{origin}', which is not in the library")
+        vc = classes[base_id]
         ov = overrides.get(vc_id) or overrides.get(vc["id"])
         tc_v_half = float(ov.tcVHalf) if ov and ov.tcVHalf is not None else float(vc["tc_v_half"])
         wf = float(ov.wfMaxMdd) if ov and ov.wfMaxMdd is not None else float(vc["wf_max_mdd"])
@@ -198,14 +211,15 @@ def _resolve_asset_specs(portfolio: Portfolio) -> list[dict[str, Any]]:
                 "sector": a.sector,
                 "value": a.value,
                 "currency": portfolio.currency,
-                "vulnerability_class": vc["id"],
+                "vulnerability_class": vc["id"] if known else vc_id,
                 "tc_v_half": tc_v_half,
                 "wf_max_mdd": wf,
                 "flood_depth_m": flood_depth_m,
                 "flood_mdr": fmdr,
                 "eq_mmi": eq_mmi,
                 "eq_mdr": emdr,
-                "geometry": None,
+                "geometry": a.geometry,
+                **(footprint if a.geometry else {}),
             }
         )
     return specs
@@ -240,6 +254,24 @@ def _measures_snake(measures: list[Any]) -> list[dict[str, Any]]:
     return out
 
 
+def hazard_options(portfolio: Portfolio) -> dict[str, Any]:
+    """The worker's ``options``: only what the user states."""
+    h = portfolio.scenario.hazard
+    if h is None:
+        return {}
+    stated = {
+        "return_periods": h.returnPeriods, "tc_future_method": h.tcFutureMethod, "tc_ref_year": h.tcRefYear, "rf_scenario": h.rfScenario,
+        "rf_year_range": h.rfYearRange, "windstorm_impf": h.windstormImpf, "windstorm_gcm": h.windstormGcm, "sea_level_rise_m": h.seaLevelRiseM,
+    }
+    return {k: v for k, v in stated.items() if v not in (None, "", [])}
+
+
+def _uncertainty_ranges(portfolio: Portfolio) -> dict[str, float]:
+    h = portfolio.scenario.hazard
+    pairs = (("exposure_value", h.exposureRange), ("vulnerability", h.vulnerabilityRange), ("hazard_frequency", h.frequencyRange)) if h else ()
+    return {k: v for k, v in pairs if v is not None}
+
+
 def build_request(
     kind: str,
     portfolio: Portfolio,
@@ -260,13 +292,16 @@ def build_request(
             perils=list(perils),
             climate_scenario=scenario.rcp,
             anchor_years=anchor_years,
-            options={},
+            options=hazard_options(portfolio),
         )
     elif kind == "uncertainty":
         request.update(
             climate_scenario=scenario.rcp,
             anchor_years=anchor_years,
             n_samples=int(options.get("nSamples", 50)),
+            perils=list(perils),
+            options=hazard_options(portfolio),
+            ranges=_uncertainty_ranges(portfolio),
         )
     elif kind == "cost-benefit":
         request.update(
@@ -275,6 +310,7 @@ def build_request(
             anchor_years=anchor_years,
             discount_rate=float(options.get("discountRate", 0.05)),
             discount_schedule=None,
+            options=hazard_options(portfolio),
             measures=_measures_snake(list(options.get("measures") or [])),
         )
     elif kind == "supply-chain":
@@ -283,6 +319,7 @@ def build_request(
             anchor_years=anchor_years,
             mriot_type=str(options.get("mriotType", "WIOD16")),
             mriot_year=int(options.get("mriotYear", 2010)),
+            options=hazard_options(portfolio),
             max_sectors=limits.of_run(options, "limitResultRows"),
             limit_names={k: limits.name_of(k) for k in ("limitResultRows",)},
         )
@@ -366,6 +403,7 @@ def _parse_physical(data: dict[str, Any], portfolio: Portfolio) -> PhysicalRunOu
                 deltaPct=(
                     float(r["delta_pct"]) if r.get("delta_pct") is not None else None
                 ),
+                note=r.get("detail"),
             )
         )
     detail = data.get("detail")
@@ -412,7 +450,7 @@ def _parse_cost_benefit(data: dict[str, Any], portfolio: Portfolio) -> CostBenef
         status=str(data.get("status", "ok")),
         peril=str(data.get("peril", "tropical_cyclone")),
         futureYear=data.get("future_year"),
-        discountRate=float(data.get("discount_rate") or 0.05),
+        discountRate=0.05 if data.get("discount_rate") is None else float(data["discount_rate"]),
         currency=portfolio.currency,
         totClimateRisk=_number(data, "tot_climate_risk"),
         measures=[

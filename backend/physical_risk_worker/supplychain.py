@@ -151,7 +151,7 @@ def place_losses(
 
 
 def _yearly_direct_loss(
-    assets: list[dict[str, Any]], countries: list[str | None], scenario: str, ref_year: int
+    assets: list[dict[str, Any]], countries: list[str | None], scenario: str, ref_year: int, notes: list[str] | None = None
 ) -> list[float]:
     """Expected yearly tropical-cyclone loss per asset, with each country's own hazard set."""
     from climada.engine import ImpactCalc
@@ -172,7 +172,7 @@ def _yearly_direct_loss(
         exp, source = _build_exposures(
             [assets[i] for i in rows], "impf_TC", [id_by[v_half[i]] for i in rows]
         )
-        haz = _tc_hazard(iso3, scenario, ref_year)
+        haz = _tc_hazard(iso3, scenario, ref_year, notes)
         imp = ImpactCalc(exp, impf_set, haz).impact(save_mat=False, assign_centroids=True)
         for i, loss in zip(rows, _eai_by_asset(imp, source, len(rows)), strict=True):
             eai[i] = loss
@@ -197,13 +197,15 @@ def compute_supplychain(request: dict[str, Any]) -> dict[str, Any]:
     try:
         import country_converter as coco
         from climada_petals.engine import get_mriot
-        from physical_risk_worker.physical import _TC_REF_YEARS, _nearest, _per_asset_iso3
+        from physical_risk_worker._params import tc_year
+        from physical_risk_worker.physical import _TC_REF_YEARS, _per_asset_iso3
     except Exception as exc:  # petals / optional deps missing
         return {"status": "error", "detail": f"supply-chain engine unavailable: {exc}"}
 
-    ref_year = _nearest(_TC_REF_YEARS, max(anchor_years) if anchor_years else _TC_REF_YEARS[0])
+    hazard_notes: list[str] = []
+    ref_year = tc_year(max(anchor_years) if anchor_years else _TC_REF_YEARS[0], request.get("options"), hazard_notes)
     countries = _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
-    eai = _yearly_direct_loss(assets, countries, scenario, ref_year)
+    eai = _yearly_direct_loss(assets, countries, scenario, ref_year, hazard_notes)
 
     # --- MRIO table (large; network on first use) --------------------------------
     try:
@@ -225,6 +227,7 @@ def compute_supplychain(request: dict[str, Any]) -> dict[str, Any]:
         mriot.x.iloc[:, 0],
         lambda iso3: coco.convert(iso3, src="ISO3", to=_COUNTRY_CODES[mriot_type], not_found=None),
     )
+    notes = [*(n[0].upper() + n[1:] for n in dict.fromkeys(hazard_notes)), *notes]
     total_direct = float(sum(eai))
     placed = float(dy.sum())
     if total_direct > 0 and placed == 0:

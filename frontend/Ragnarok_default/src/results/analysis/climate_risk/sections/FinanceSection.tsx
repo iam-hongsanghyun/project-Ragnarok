@@ -34,6 +34,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from 'app/components/Toast';
+import { KeyNumberRows } from '../KeyNumberRows';
 import { TransitionCostChart } from '../TransitionCostChart';
 import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { PhysicalRiskSectionProps } from 'results/analysis/climate_risk/logic/types';
@@ -203,16 +204,18 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
   const profile = fullPortfolio?.scenario.financialProfile ?? {};
   const money = (v: number) => formatMoney(v, currencySymbol);
   const isPower = profile.financialModel === 'power_gen';
-  const genReady = !!profile.capacityMw && !!profile.powerPrice && (!!profile.capacityFactor || !!profile.plantFuel);
-  const financeReady = physicalRunDone && !!profile.capex && (isPower ? genReady : !!profile.annualEbitda);
+  const genReady = profile.capacityMw != null && profile.powerPrice != null && (profile.capacityFactor != null || !!profile.plantFuel);
+  const financeReady = physicalRunDone && profile.capex != null && (isPower ? genReady : profile.annualEbitda != null);
 
-  const numField = (label: string, key: string, step: string) => (
+  const defaults = (libraries?.financeChannels.reference.financingDefaults ?? {}) as Record<string, { value?: number }>;
+  const numField = (label: string, key: string, step: string, whenEmpty?: number) => (
     <div className="sg-setting-row" key={key}>
       <label className="sg-setting-label">{label}</label>
       <input
         type="number"
         step={step}
         className="sg-number-input"
+        placeholder={whenEmpty === undefined ? undefined : String(whenEmpty)}
         value={(profile as Record<string, unknown>)[key] as number | undefined ?? ''}
         onChange={(e) => patchProfile({ [key]: e.target.value === '' ? null : Number(e.target.value) })}
       />
@@ -226,7 +229,7 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
   // client-side so narrowing the selection updates the display before the next re-run.
   const ratingMethodOptions = useMemo(() => {
     const catalog = libraries?.financeChannels.reference.ratingMethods ?? {};
-    return Object.entries(catalog).map(([id, m]) => ({ value: id, label: m.label }));
+    return [...Object.entries(catalog).map(([id, m]) => ({ value: id, label: m.label })), { value: 'custom', label: 'Own grid (below)' }];
   }, [libraries]);
   const selectedMethodIds = useMemo(() => profile.ratingMethods ?? [], [profile.ratingMethods]);
   const visibleMethods = useMemo(() => {
@@ -327,6 +330,7 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
                   </div>
                 </div>
                 <p className="sg-setting-hint">{transition.method}</p>
+                {transition.detail && <p className="sg-setting-hint">{transition.detail}</p>}
               </>
             )}
           </div>
@@ -404,6 +408,44 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
                 {numField('Outage rate (wildfire/storm)', 'outageRate', '0.01')}
               </>
             )}
+
+            <p className="econ-section-label" style={{ marginTop: 12 }}>Financing, tax and rating (an empty field uses the grey value)</p>
+            {numField('Years of the project', 'horizonYears', '1', defaults.horizonYears?.value)}
+            {numField('Debt share of CAPEX', 'debtFraction', '0.05', defaults.debtFraction?.value)}
+            {numField('Loan tenor (years)', 'debtTenorYears', '1', defaults.debtTenorYears?.value)}
+            <div className="sg-setting-row">
+              <label className="sg-setting-label">Repayment</label>
+              <select
+                aria-label="Repayment"
+                value={profile.repayment ?? 'annuity'}
+                onChange={(e) => patchProfile({ repayment: e.target.value === 'annuity' ? null : e.target.value })}
+              >
+                <option value="annuity">Level payment (annuity)</option>
+                <option value="equal">Equal parts of the principal</option>
+              </select>
+            </div>
+            {numField('Risk-free rate', 'riskFreeRate', '0.005', defaults.riskFreeRate?.value)}
+            {numField('Credit spread today (bps)', 'baselineSpreadBps', '10', defaults.baselineSpreadBps?.value)}
+            {numField('Return on equity', 'baselineEquityRate', '0.005', defaults.baselineEquityRate?.value)}
+            {numField('Tax rate', 'taxRate', '0.01', 0)}
+            {numField('Depreciation (years, empty = years of the project)', 'depreciationYears', '1')}
+            {numField('EBITDA growth per year', 'ebitdaGrowth', '0.005', 0)}
+            <p className="econ-section-label">Own rating grid (method &quot;Own grid&quot;): the lowest DSCR of each rating</p>
+            <KeyNumberRows
+              values={Object.fromEntries((profile.customRatingThresholds ?? []).map((t) => [t.rating, t.dscrMin]))}
+              onChange={(next) => patchProfile({
+                customRatingThresholds: next ? Object.entries(next).map(([rating, dscrMin]) => ({ rating, dscrMin })) : null,
+              })}
+              keyLabel="Rating"
+              valueLabel="Lowest DSCR"
+            />
+            <p className="econ-section-label">Credit spread by rating (over the library&apos;s; needed for a rating it does not have)</p>
+            <KeyNumberRows
+              values={profile.ratingSpreads}
+              onChange={(next) => patchProfile({ ratingSpreads: next })}
+              keyLabel="Rating"
+              valueLabel="Spread (bps)"
+            />
 
             {finance && (
               <>

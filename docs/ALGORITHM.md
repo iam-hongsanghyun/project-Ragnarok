@@ -3154,3 +3154,15 @@ $$ A_{m,t} = \sum_{g} P_g\, a_{g,t}\, u_{m,g,t} + \sum_{l} P_l\, a_{l,t}\, u_{m,
 ASCII: `A[m,t] = sum_g P[g]*a[g,t]*u[m,g,t] + sum_l P[l]*a[l,t]*u[m,l,t]*sum_b eta[l,b]`; `LOLE = H / sum(w) * sum_t w[t]*Pr(A[m,t] < D[t])`
 
 Symbols: `A` available power (MW), `P` capacity (MW), `a` availability (per unit), `u` share of the unit that is up in member `m` (1 without a stated rate for links), `eta` efficiency to electricity bus `b` (per unit), `D` demand that counts (MW), `w` hours of snapshot `t`, `H` hours of a year (`hoursPerYear`, 8760 when blank).
+
+## Climate risk: carbon cost in the project's currency, tax and loan
+
+Code: `backend/results/analysis/climate_risk/transition.py`, `finance.py`, `backend/physical_risk_worker/_params.py`. Settings: Climate risk, Scenarios and Finance (`scenario.usdRate`, `carbonPrices`, `sectorFactors`, `financialProfile`), MCP `physical_risk_set_scenario`.
+
+$$ C_i(t) = E_i\, p(t)\, x, \quad E_i = \frac{V_i}{x\,10^6} f_s \text{ (not reported)}; \qquad T_t = \tau \max(E_t - D_t, 0), \quad E_t = E (1+g)^{t-1}, \quad \mathrm{DSCR} = \min_{t \le n} \frac{E_t - T_t}{DS_t} $$
+
+ASCII: `C[i,t] = E[i]*p[t]*x; E[i] = V[i]/x/1e6*f[s]`; `T[t] = tau*max(E[t]-D[t],0); E[t] = E*(1+g)^(t-1); DSCR = min over t<=n of (E[t]-T[t])/DS[t]`
+
+Symbols: `C` carbon cost (project currency/yr), `E_i` emissions (tCO2e/yr), `p` price (USD2010/t), `x` project currency per USD (1 when not stated), `V` asset value (project currency), `f_s` sector factor (tCO2e per million USD), `E_t` EBITDA and `T` tax (currency/yr), `tau` tax rate (-), `D` straight-line depreciation (currency/yr), `g` growth (1/yr), `DS` debt service (currency/yr), `n` tenor (yr).
+
+Losses of several countries, whose events are independent, are read from one curve: events sorted by loss, `nu(x) = sum of f[e] with loss >= x`, loss at return period `T` where `1/nu = T`.

@@ -1,12 +1,14 @@
 """Seed a physical-risk :class:`Portfolio` from a Ragnarok PyPSA model dict.
 
-Pure and testable: no I/O, no store access. One :class:`Asset` per generator and
-per storage_unit, located at its bus ``x`` (lon) / ``y`` (lat). Units whose bus
+Pure and testable: no I/O, no store access. One :class:`Asset` per unit of the components asked for (generators and
+storage units unless stated), located at its bus ``x`` (lon) / ``y`` (lat); a branch is the line between its two buses. Units whose bus
 lacks coordinates are skipped (flagged in the returned notes).
 """
 from __future__ import annotations
 
 import math
+from collections import Counter
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from pydantic import ValidationError
@@ -38,8 +40,26 @@ _CARRIER_CLASS_RULES: tuple[tuple[str, str], ...] = (
 )
 
 
-def vulnerability_class_for(carrier: str) -> str:
-    """Map a PyPSA carrier to a vulnerability-class id (DEFAULT when unmatched)."""
+# Component sheet -> (kind of its assets, size column).
+COMPONENTS: dict[str, tuple[str, str]] = {
+    "generators": ("generator", "p_nom"),
+    "storage_units": ("storage", "p_nom"),
+    "stores": ("store", "e_nom"),
+    "links": ("link", "p_nom"),
+    "lines": ("line", "s_nom"),
+    "transformers": ("transformer", "s_nom"),
+}
+SEEDED = ("generators", "storage_units")
+# Where the value of an asset comes from: the column that is read; "" = the value per MW alone, None = the first of the two that is filled.
+VALUE_BASES: dict[str, tuple[str, ...]] = {
+    "auto": ("overnight_cost", "capital_cost"), "overnight_cost": ("overnight_cost",), "capital_cost": ("capital_cost",), "per_mw": (),
+}
+
+
+def vulnerability_class_for(carrier: str, of_carrier: Mapping[str, str] | None = None) -> str:
+    """The class of a carrier: the one stated in ``of_carrier``, else by the words in its name (DEFAULT when unmatched)."""
+    if of_carrier and carrier in of_carrier:
+        return of_carrier[carrier]
     c = (carrier or "").strip().lower()
     for needle, vclass in _CARRIER_CLASS_RULES:
         if needle in c:
@@ -81,54 +101,62 @@ def _bus_coords(model: dict[str, list[dict[str, Any]]]) -> dict[str, tuple[float
     return coords
 
 
-def _asset_value(row: dict[str, Any], default_value_per_mw: float) -> float:
-    """Asset value at risk.
+def _asset_value(row: dict[str, Any], default_value_per_mw: float, basis: str = "auto", size: str = "p_nom") -> tuple[float, str]:
+    """``(value at risk, where it comes from)``.
 
-    ``overnight_cost * p_nom`` (the upfront price, PyPSA's own column) when present and > 0, else
+    With ``auto`` it is ``overnight_cost * p_nom`` (the upfront price, PyPSA's own column) when present and > 0, else
     ``capital_cost * p_nom``, else ``default_value_per_mw * p_nom``. Falls back to 0 when p_nom is missing or
     negative (a negative rating is meaningless for value-at-risk, and a negative
     value would violate ``Asset.value``'s ``ge=0`` bound).
     """
-    p_nom = max(0.0, _num(row.get("p_nom")) or 0.0)
-    capital_cost = _num(row.get("overnight_cost"))
-    if not capital_cost:
-        capital_cost = _num(row.get("capital_cost"))
-    if capital_cost is not None and capital_cost > 0 and p_nom > 0:
-        return round(capital_cost * p_nom, 2)
-    return round(max(0.0, default_value_per_mw) * p_nom, 2)
+    nominal = max(0.0, _num(row.get(size)) or 0.0)
+    if nominal == 0:
+        return 0.0, "no size"
+    for column in VALUE_BASES[basis]:
+        cost = _num(row.get(column))
+        if cost is not None and cost > 0:
+            return round(cost * nominal, 2), column
+    return round(max(0.0, default_value_per_mw) * nominal, 2), "per_mw"
 
 
 def _assets_from_sheet(
     model: dict[str, list[dict[str, Any]]],
     sheet: str,
-    kind: str,
     coords: dict[str, tuple[float, float]],
     *,
     default_value_per_mw: float,
+    basis: str,
+    of_carrier: Mapping[str, str] | None,
+    used: Counter[str],
     notes: list[str],
 ) -> list[Asset]:
     """Build one Asset per row of ``sheet`` that has a resolvable bus location."""
     assets: list[Asset] = []
+    kind, size = COMPONENTS[sheet]
     for row in model.get(sheet, []) or []:
         name = str(row.get("name", "")).strip()
         if not name:
             continue
-        bus = str(row.get("bus", "")).strip()
-        loc = coords.get(bus)
-        if loc is None:
-            notes.append(f"{kind} '{name}' skipped: bus '{bus}' has no x/y coordinates.")
+        buses = [str(row.get(c, "")).strip() for c in (("bus",) if "bus" in row or sheet in SEEDED else ("bus0", "bus1"))]
+        ends = [coords[b] for b in buses if b in coords]
+        if len(ends) < len(buses):
+            missing = next(b for b in buses if b not in coords)
+            notes.append(f"{kind} '{name}' skipped: bus '{missing}' has no x/y coordinates.")
             continue
-        lon, lat = loc
+        lon, lat = (sum(e[i] for e in ends) / len(ends) for i in (0, 1))
+        line = {"type": "LineString", "coordinates": [list(e) for e in ends]} if len(set(ends)) > 1 else None
         carrier = str(row.get("carrier", "")).strip()
+        value, source = _asset_value(row, default_value_per_mw, basis, size)
         try:
             asset = Asset(
                 name=name,
                 kind=kind,
                 lat=lat,
                 lon=lon,
-                value=_asset_value(row, default_value_per_mw),
-                vulnerabilityClass=vulnerability_class_for(carrier),
+                value=value,
+                vulnerabilityClass=vulnerability_class_for(carrier, of_carrier),
                 carrier=carrier,
+                geometry=line,
             )
         except ValidationError:
             # Belt-and-suspenders: one malformed row must never 500 the whole
@@ -136,6 +164,7 @@ def _assets_from_sheet(
             notes.append(f"{kind} '{name}' skipped: could not build a valid asset from its row.")
             continue
         assets.append(asset)
+        used[source] += 1
     return assets
 
 
@@ -144,21 +173,31 @@ def portfolio_from_model(
     *,
     default_value_per_mw: float,
     currency: str,
+    basis: str = "auto",
+    of_carrier: Mapping[str, str] | None = None,
+    components: Sequence[str] = SEEDED,
 ) -> tuple[Portfolio, list[str]]:
     """Map a Ragnarok PyPSA model dict onto a physical-risk :class:`Portfolio`.
 
-    One :class:`Asset` per generator and per storage_unit. Returns the portfolio
-    plus a list of human-readable notes for units that could not be placed.
+    One :class:`Asset` per unit of ``components``. Returns the portfolio plus a list of human-readable notes: what each
+    value was read from, and the units that could not be placed.
     """
+    if wrong := [c for c in components if c not in COMPONENTS]:
+        raise ValueError(f"{', '.join(wrong)} cannot be assets; use {', '.join(COMPONENTS)}")
+    if basis not in VALUE_BASES:
+        raise ValueError(f"value basis '{basis}' is not one of {', '.join(VALUE_BASES)}")
     coords = _bus_coords(model)
     notes: list[str] = []
     assets: list[Asset] = []
-    assets += _assets_from_sheet(
-        model, "generators", "generator", coords,
-        default_value_per_mw=default_value_per_mw, notes=notes,
-    )
-    assets += _assets_from_sheet(
-        model, "storage_units", "storage", coords,
-        default_value_per_mw=default_value_per_mw, notes=notes,
-    )
-    return Portfolio(currency=currency, assets=assets), notes
+    used: Counter[str] = Counter()
+    for sheet in components:
+        assets += _assets_from_sheet(
+            model, sheet, coords,
+            default_value_per_mw=default_value_per_mw, basis=basis, of_carrier=of_carrier, used=used, notes=notes,
+        )
+    said = {
+        "overnight_cost": "overnight_cost x size", "capital_cost": "capital_cost x size, which is a yearly cost and not a value",
+        "per_mw": f"{default_value_per_mw:,.0f} {currency} per MW (or MWh of a store)", "no size": "0, because the sheet gives no size",
+    }
+    notes[:0] = [f"Value of {n} asset(s): {said[source]}." for source, n in used.items()]
+    return Portfolio(currency=currency, assets=assets, notes=notes), notes

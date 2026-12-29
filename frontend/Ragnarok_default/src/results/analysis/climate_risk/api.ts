@@ -30,6 +30,14 @@ async function asJson<T>(resp: Response): Promise<T> {
 export interface SeedFromModelRequest {
   defaultValuePerMw?: number;
   sessionId?: string;
+  /** auto | overnight_cost | capital_cost | per_mw */
+  valueBasis?: string;
+  /** Vulnerability class by carrier. */
+  classOfCarrier?: Record<string, string>;
+  /** Sheets whose rows become assets. */
+  components?: string[];
+  /** Physical-risk session whose scenario, classes and financial profile are kept. */
+  scenarioOf?: string;
 }
 
 /** Build a portfolio from the current Ragnarok model and open a physical-risk session. */

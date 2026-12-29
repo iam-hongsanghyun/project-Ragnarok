@@ -836,6 +836,7 @@ class RagnarokClient:
     async def physical_risk_seed(
         self,
         default_value_per_mw: float | None = None,
+        **stated: Any,
     ) -> Any:
         """Seed a physical-risk portfolio from the CURRENT model session.
 
@@ -845,6 +846,7 @@ class RagnarokClient:
         body: dict[str, Any] = {"sessionId": self.session_id}
         if default_value_per_mw is not None:
             body["defaultValuePerMw"] = default_value_per_mw
+        body.update({k: v for k, v in stated.items() if v is not None})
         out = await self._post("/api/physical-risk/seed-from-model", body)
         sid = out.get("sessionId") if isinstance(out, dict) else None
         if sid:

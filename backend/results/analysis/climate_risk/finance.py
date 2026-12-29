@@ -6,16 +6,21 @@ functions, no I/O, no CLIMADA. The reference grids (DSCR-to-rating, rating-to-sp
 financing defaults come from the vendored ``finance_reference.json`` / ``finance_channels.json``
 so every number is citable and overridable. Discounting, IRR, annuity and WACC are in ``backend/app/discounting``.
 
-Algorithm (annual, constant-EBITDA project — the standard project-finance skeleton):
-    $$NPV = \\sum_{t=1}^{N} \\frac{EBITDA}{(1+wacc)^t} - CAPEX$$
-    $$DSCR = CFADS / DS, \\quad DS = \\text{annuity}(debt, r_d, tenor)$$
+Algorithm (annual project, the standard project-finance skeleton):
+    $$NPV = \\sum_{t=1}^{N} \\frac{E_t - T_t}{(1+wacc)^t} - CAPEX, \\quad E_t = EBITDA (1+g)^{t-1}, \\quad
+      T_t = \\tau \\max(E_t - D_t, 0)$$
+    $$DSCR = \\min_{t \\le tenor} \\frac{E_t - T_t}{DS_t}, \\quad DS_t = \\text{annuity}(debt, r_d, tenor)
+      \\text{ or } \\frac{debt}{n} + r_d\\, debt (1 - \\tfrac{t-1}{n})$$
     $$CRP_{bps} = spread(\\text{stressed}) - spread(\\text{baseline})$$
-    ASCII: discount EBITDA at WACC minus capex; debt-service coverage sets the rating; the
+    ASCII: E[t] = EBITDA*(1+g)^(t-1); T[t] = tau*max(E[t] - D[t], 0); discount E - T at WACC minus capex;
+    DSCR = min (E[t] - T[t]) / DS[t] over the tenor; debt-service coverage sets the rating; the
     Climate Risk Premium is the extra credit spread the climate cashflow shock costs.
 
 where ``EBITDA`` is annual operating cashflow (currency/yr), ``CAPEX`` total capital outlay
 (currency), ``wacc`` the weighted average cost of capital (1/yr), ``DS`` annual debt service
-(currency/yr), ``r_d`` the cost of debt (1/yr) and spreads are in basis points. A stressed
+(currency/yr), ``r_d`` the cost of debt (1/yr), ``n`` the tenor (yr), ``g`` the yearly growth of the EBITDA (1/yr), ``tau`` the
+tax rate (-), ``D`` straight-line depreciation (currency/yr) and spreads are in basis points. Interest lowers the tax through
+the WACC (``r_d (1 - tau)``), so it is not deducted in ``T``. ``g`` and ``tau`` are 0 when not stated. A stressed
 run reduces EBITDA by the expected annual climate loss (physical AAI + carbon cost); the
 ``power_gen`` model instead rebuilds EBITDA from generation with a stressed capacity factor:
     $$CF_{eff} = CF_0 (1-d)(1-o)(1-c)(1-e)$$
@@ -131,27 +136,42 @@ class ResolvedProfile:
     risk_free_rate: float = 0.03
     baseline_spread_bps: float = 150.0
     baseline_equity_rate: float = 0.12
+    tax_rate: float = 0.0
+    depreciation_years: float | None = None
+    ebitda_growth: float = 0.0
+    repayment: str = "annuity"
 
 
 def _irr(cashflows: list[float]) -> float | None:
-    """Rate of return looked for from -95 % to 100 %; None above that. It stops within 1e-6 currency of a present value of 0."""
-    if not any(cashflows):  # an asset with neither CAPEX nor EBITDA shows the lower end
-        return -0.95
-    return internal_rate_of_return(cashflows, lowest=-0.95, highest=1.0, tolerance=1e-6)
+    """Rate of return from -95 % up to 100,000 %; None where the flows have none. It stops within 1e-6 currency of a present value of 0."""
+    return internal_rate_of_return(cashflows, lowest=-0.95, highest=1.0, highest_tried=1000.0, tolerance=1e-6)
 
 
 def rating_from_dscr(dscr: float, thresholds: list[dict[str, Any]]) -> str:
-    """Map a DSCR to a credit rating using the descending ``dscr_min`` grid."""
+    """Map a DSCR to a credit rating using the descending ``dscr_min`` grid; below the grid it is the lowest rating."""
     for entry in sorted(thresholds, key=lambda e: e["dscr_min"], reverse=True):
         if dscr >= entry["dscr_min"]:
             return str(entry["rating"])
-    return str(thresholds[-1]["rating"])
+    return str(min(thresholds, key=lambda e: e["dscr_min"])["rating"])
 
 
 def spread_from_rating(rating: str, spreads: list[dict[str, Any]]) -> float:
     """Credit spread (bps) for a rating from the ``rating_spreads_bps`` table."""
     table = {row["rating"]: float(row["spread_bps"]) for row in spreads}
-    return table.get(rating, 250.0)
+    if rating not in table:
+        raise ValueError(f"The rating '{rating}' has no credit spread: state it in the financial profile (ratingSpreads, in bps).")
+    return table[rating]
+
+
+def _after_tax(p: ResolvedProfile, annual_ebitda: float, years: int) -> list[float]:
+    """EBITDA less tax of the years 1..``years`` (formula in the module docstring); the last, part year of depreciation takes the rest."""
+    life = p.depreciation_years or float(p.horizon_years)
+    flows = []
+    for t in range(years):
+        ebitda = annual_ebitda * (1.0 + p.ebitda_growth) ** t
+        depreciation = p.capex / life * min(1.0, max(0.0, life - t))
+        flows.append(ebitda - (p.tax_rate * max(ebitda - depreciation, 0.0) if p.tax_rate else 0.0))
+    return flows
 
 
 def _scenario(p: ResolvedProfile, annual_ebitda: float, ref: dict[str, Any]) -> FinanceOutcome:
@@ -159,13 +179,19 @@ def _scenario(p: ResolvedProfile, annual_ebitda: float, ref: dict[str, Any]) -> 
     debt = p.capex * p.debt_fraction
     debt_rate = p.risk_free_rate + p.baseline_spread_bps / 1e4
     wacc = (
-        weighted_cost_of_capital(debt / p.capex, debt_rate, p.baseline_equity_rate, tax_rate=0.0)
+        weighted_cost_of_capital(debt / p.capex, debt_rate, p.baseline_equity_rate, tax_rate=p.tax_rate)
         if p.capex > 0
         else p.baseline_equity_rate
     )
-    cashflows = [-p.capex] + [annual_ebitda] * p.horizon_years
-    debt_service = debt * capital_recovery_factor(debt_rate, p.debt_tenor_years)
-    min_dscr = (annual_ebitda / debt_service) if debt_service > 0 else math.inf
+    years = max(p.horizon_years, p.debt_tenor_years)
+    after_tax = _after_tax(p, annual_ebitda, years)
+    cashflows = [-p.capex, *after_tax[: p.horizon_years]]
+    n = p.debt_tenor_years
+    if p.repayment == "equal":
+        service = [debt / n + debt_rate * debt * (1.0 - t / n) for t in range(n)]
+    else:
+        service = [debt * capital_recovery_factor(debt_rate, n)] * n
+    min_dscr = min((f / s for f, s in zip(after_tax, service) if s > 0), default=math.inf)
     rating = rating_from_dscr(min_dscr, ref["rating_dscr_thresholds"])
     spread = spread_from_rating(rating, ref["rating_spreads_bps"])
     return FinanceOutcome(
@@ -301,7 +327,7 @@ class EbitdaPair:
 
 def generic_pair(annual_ebitda: float, annual_climate_loss: float) -> EbitdaPair:
     """Generic model: stressed EBITDA = baseline - expected annual climate loss."""
-    loss = max(0.0, annual_climate_loss)
+    loss = annual_climate_loss
     return EbitdaPair(
         baseline=annual_ebitda,
         stressed=annual_ebitda - loss,
@@ -337,7 +363,7 @@ def power_gen_pair(
     opex0 = gen.fixed_opex + gen.opex_per_mwh * gen0
     opex1 = gen.fixed_opex + gen.opex_per_mwh * gen1
     ebitda0 = rev0 - opex0
-    ebitda1 = rev1 - opex1 - max(0.0, carbon_cost) - max(0.0, annual_aai)
+    ebitda1 = rev1 - opex1 - carbon_cost - annual_aai
     return EbitdaPair(
         baseline=ebitda0,
         stressed=ebitda1,
@@ -349,8 +375,8 @@ def power_gen_pair(
             "generationMwhStressed": gen1,
             "revenueBaseline": rev0,
             "revenueStressed": rev1,
-            "carbonCost": max(0.0, carbon_cost),
-            "annualAai": max(0.0, annual_aai),
+            "carbonCost": carbon_cost,
+            "annualAai": annual_aai,
             "channels": {
                 "dispatchPenalty": ch.dispatch_penalty,
                 "outageRate": ch.outage_rate,
@@ -398,6 +424,10 @@ def resolve_profile(
         risk_free_rate=pick("riskFreeRate", d["risk_free_rate"]),
         baseline_spread_bps=pick("baselineSpreadBps", d["baseline_spread_bps"]),
         baseline_equity_rate=pick("baselineEquityRate", d["baseline_equity_rate"]),
+        tax_rate=pick("taxRate", 0.0),
+        depreciation_years=_pick("depreciationYears", primary, fallback),
+        ebitda_growth=pick("ebitdaGrowth", 0.0),
+        repayment=_pick("repayment", primary, fallback) or "annuity",
     )
 
 
@@ -462,11 +492,13 @@ def ebitda_pair(
     annual_aai: float,
     carbon_cost: float,
     channels_ref: dict[str, Any],
+    notes: list[str] | None = None,
+    whose: str = "The portfolio",
 ) -> EbitdaPair:
     """Produce the (baseline, stressed) EBITDA pair via the selected asset financial model.
 
     ``power_gen`` builds EBITDA from generation and stresses the capacity factor; any other
-    model (or incomplete generation inputs) falls back to ``generic``.
+    model (or incomplete generation inputs, said in ``notes``) is ``generic``.
     """
     model = _pick("financialModel", primary, fallback) or GENERIC
     if model == POWER_GEN:
@@ -474,6 +506,10 @@ def ebitda_pair(
         if gen is not None:
             ch = resolve_channels(primary, fallback, channels_ref)
             return power_gen_pair(gen, ch, annual_aai=annual_aai, carbon_cost=carbon_cost)
+        if notes is not None:
+            notes.append(f"{whose} asks for the power-generation model but states no capacity, price or capacity factor: the generic one is used.")
+    elif model != GENERIC:
+        raise ValueError(f"The financial model '{model}' is not one of {GENERIC}, {POWER_GEN}.")
     return generic_pair(core_profile.annual_ebitda, annual_aai + carbon_cost)
 
 
@@ -494,12 +530,9 @@ def resolve_rating_method(
 ) -> dict[str, Any]:
     """Resolve one methodology id to its DSCR-to-rating grid plus display metadata.
 
-    'custom' uses the profile's editable grid; an unknown id falls back to the library
-    default.
+    'custom' uses the profile's editable grid; an unknown id is refused.
     """
     methods: dict[str, Any] = ref.get("rating_methods", {})
-    default_id = str(ref.get("default_rating_method", "moodys_sp"))
-
     if method_id == "custom":
         thresholds = (
             [{"dscr_min": t.dscrMin, "rating": t.rating} for t in profile.customRatingThresholds]
@@ -514,9 +547,11 @@ def resolve_rating_method(
             "thresholds": thresholds,
         }
 
-    method = methods.get(method_id) or methods.get(default_id)
+    if methods and method_id not in methods:
+        raise ValueError(f"The rating method '{method_id}' is not known: use one of {', '.join([*methods, 'custom'])}.")
+    method = methods.get(method_id)
     if method is not None:
-        resolved_id = method_id if method_id in methods else default_id
+        resolved_id = method_id
         return {
             "method": resolved_id,
             "label": method.get("label", resolved_id),
@@ -572,13 +607,16 @@ def compute_finance(
     aai = per_asset_aai(run_output)
     total_physical = sum(aai.values())
     port_ep = portfolio.scenario.financialProfile
-    transition = max(0.0, transition_annual_cost)
+    transition = transition_annual_cost
+    notes: list[str] = []
+    if port_ep and port_ep.ratingSpreads:
+        ref = {**ref, "rating_spreads_bps": [*ref["rating_spreads_bps"], *({"rating": r, "spread_bps": s} for r, s in port_ep.ratingSpreads.items())]}
     port_profile = resolve_profile(port_ep, None, ref)
 
     # The asset financial model decides the (baseline, stressed) EBITDA pair — generic
     # (EBITDA - AAI - carbon) or power_gen (generation through the operational channels).
     # Compute it once; the rating methodology only changes the DSCR-to-rating grid downstream.
-    port_pair = ebitda_pair(port_ep, None, port_profile, total_physical, transition, channels_ref)
+    port_pair = ebitda_pair(port_ep, None, port_profile, total_physical, transition, channels_ref, notes)
 
     # The user may select several DSCR-to-rating "house views" to compare. Assess the
     # portfolio under each (swapping the grid into an effective ref); the first selected
@@ -622,7 +660,7 @@ def compute_finance(
         a_profile = resolve_profile(a.financialProfile, port_ep, ref)
         # Per-asset carbon is not split out of the portfolio total yet -> 0 here.
         a_pair = ebitda_pair(
-            a.financialProfile, port_ep, a_profile, aai[a.id], 0.0, channels_ref
+            a.financialProfile, port_ep, a_profile, aai[a.id], 0.0, channels_ref, notes, a.name
         )
         res = assess_ebitda(a_profile, a_pair.baseline, a_pair.stressed, eff_ref)
         per_asset.append(
@@ -630,6 +668,15 @@ def compute_finance(
                 assetId=a.id, name=a.name, model=a_pair.breakdown.get("model"), assessment=res
             )
         )
+
+    lowest = min(primary["thresholds"], key=lambda e: e["dscr_min"])
+    for word, outcome in (("baseline", portfolio_result.baseline), ("stressed", portfolio_result.stressed)):
+        if outcome.minDscr < lowest["dscr_min"]:
+            notes.append(f"The {word} DSCR {outcome.minDscr:.2f} is below the grid: the lowest rating, {lowest['rating']}, is used.")
+    if port_profile.tax_rate or port_profile.ebitda_growth or port_profile.repayment != "annuity":
+        repaid = "equal parts of the principal" if port_profile.repayment == "equal" else "a level payment"
+        notes.append(f"Tax {port_profile.tax_rate:.4g}, EBITDA growth {port_profile.ebitda_growth:.4g} per year, debt repaid by {repaid}.")
+    missing += "".join(f" {n}" for n in notes)
 
     return FinanceResult(
         currency=portfolio.currency,

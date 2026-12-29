@@ -28,7 +28,7 @@ import { Run } from 'results/analysis/climate_risk/logic/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
 const DEFAULT_MEASURES: MeasureSpec[] = [
-  { name: 'Retrofit', cost: 1_000_000, damageReduction: 0.3, riskTransfAttach: 0, riskTransfCover: 0 },
+  { name: 'Retrofit', cost: null, damageReduction: null, riskTransfAttach: 0, riskTransfCover: 0 },
 ];
 
 // Module-level cache keyed by session id: survives this section unmounting on
@@ -166,7 +166,7 @@ export function AdaptationSection({ portfolio , currencySymbol }: PhysicalRiskSe
       <div className="chart-card" style={{ marginBottom: 16 }}>
         <p className="sg-setting-hint">
           Damage reduction scales the vulnerability curve; insurance attach/cover models a
-          risk-transfer layer. Peril defaults to the portfolio's primary selected peril.
+          risk-transfer layer. Benefits are calculated for tropical cyclones.
         </p>
         {measures.map((m, i) => (
           <div key={i} className="subcard" style={{ marginBottom: 10 }}>
@@ -178,7 +178,6 @@ export function AdaptationSection({ portfolio , currencySymbol }: PhysicalRiskSe
               <label className="sg-setting-label">Cost ({currencySymbol})</label>
               <NumberDraftInput
                 className="sg-number-input"
-                min={0}
                 value={m.cost}
                 placeholder="needed"
                 onCommit={(cost) => update(i, { cost })}
@@ -188,7 +187,6 @@ export function AdaptationSection({ portfolio , currencySymbol }: PhysicalRiskSe
               <label className="sg-setting-label">Damage reduction (%)</label>
               <NumberDraftInput
                 className="sg-number-input"
-                min={0}
                 max={100}
                 scale={100}
                 value={m.damageReduction}

@@ -25,7 +25,7 @@ _DEFAULT_VULN: dict[str, Any] = {
 }
 
 
-def _grid_to_assets(exp: Any, currency: str) -> list[dict[str, Any]]:
+def _grid_to_assets(exp: Any, currency: str, vulnerability: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """Turn a CLIMADA Exposures grid into the asset-dict list the peril runners consume."""
     import numpy as np
 
@@ -45,6 +45,7 @@ def _grid_to_assets(exp: Any, currency: str) -> list[dict[str, Any]]:
             "value": float(val[i]),
             "currency": currency,
             **_DEFAULT_VULN,
+            **(vulnerability or {}),
         }
         for i in range(len(val))
     ]
@@ -82,9 +83,9 @@ def compute_litpop_exposure(request: dict[str, Any]) -> dict[str, Any]:
     except ExposureUnavailable as exc:
         return {"status": "error", "source": source, "detail": exc.detail}
 
-    currency = exp.value_unit or "USD"
+    currency = exp.value_unit or str(request.get("currency") or "USD")
     total_value = float(np.nansum(np.asarray(exp.gdf["value"], dtype=float)))
-    grid_assets = _grid_to_assets(exp, currency)
+    grid_assets = _grid_to_assets(exp, currency, request.get("vulnerability"))
     if not grid_assets:
         return {"status": "error", "source": source, "detail": "modeled exposure produced no cells"}
 
@@ -120,5 +121,7 @@ def compute_litpop_exposure(request: dict[str, Any]) -> dict[str, Any]:
         "yearset": res.get("yearset"),
         "warn_levels": res.get("warn_levels"),
         "freq_curve": res.get("freq_curve"),
-        "detail": f"{source_label} {country}: {len(grid_assets)} cells × {peril}",
+        "detail": f"{source_label} {country}: {len(grid_assets)} cells × {peril}; "
+        + ("own damage curves" if request.get("vulnerability") else "residential damage curves for every cell")
+        + (f"; {res['detail']}" if res.get("detail") else ""),
     }

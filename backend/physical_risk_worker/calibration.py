@@ -78,7 +78,8 @@ def compute_calibration(request: dict[str, Any]) -> dict[str, Any]:
         # Present-day hazard + exposure; fit v_half so modelled AAI matches observed.
         impf_ids = [1] * len(assets)
         exp, _ = _build_exposures(assets, "impf_TC", impf_ids)
-        haz = _tc_hazard(iso3, "None", None)
+        notes: list[str] = []
+        haz = _tc_hazard(iso3, "None", None, notes)
 
         def modelled_aai(v_half: float) -> float:
             impf_set = ImpactFuncSet([ImpfTropCyclone.from_emanuel_usa(impf_id=1, v_half=v_half)])
@@ -104,7 +105,7 @@ def compute_calibration(request: dict[str, Any]) -> dict[str, Any]:
             "observed_annual_loss": target,
             "detail": (
                 f"{iso3} TC v_half calibrated to EM-DAT (observed ~{target:,.0f}/yr): "
-                f"{initial:.1f} → {calibrated:.1f} m/s"
+                f"{initial:.1f} → {calibrated:.1f} m/s" + "".join(f"; {n}" for n in notes)
             ),
         }
     except Exception as exc:

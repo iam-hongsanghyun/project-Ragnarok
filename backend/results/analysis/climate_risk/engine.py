@@ -64,4 +64,8 @@ def run_kind(
     options = dict(options)
     if kind == "cost-benefit" and not options.get("measures"):
         options["measures"] = _default_measure_specs(portfolio)  # the worker has no default
+        result = worker.run(kind, portfolio, perils, scenario, options)
+        named = ", ".join(f"{m.name} ({m.cost:,.0f} {portfolio.currency}, {m.damageReduction:.0%} less damage)" for m in options["measures"])
+        note = f"No measures were given: four built-in examples are calculated, priced as shares of the portfolio value: {named}."
+        return result.model_copy(update={"detail": f"{result.detail}. {note}" if result.detail else note})
     return worker.run(kind, portfolio, perils, scenario, options)

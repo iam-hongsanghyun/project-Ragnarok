@@ -120,7 +120,7 @@ def test_libraries_serves_all_eight_keys_with_vendored_content(_session_dir: Pat
     assert tc["engineHazardType"] == "TC"
 
     # scenarios: RCP list + NGFS transition list + anchor years.
-    assert {s["id"] for s in body["scenarios"]["climate"]} == {"rcp26", "rcp45", "rcp60", "rcp85"}
+    assert {s["id"] for s in body["scenarios"]["climate"]} == {"rcp26", "rcp45", "rcp60", "rcp85", "ssp126", "ssp245", "ssp370", "ssp585"}
     assert "net_zero_2050" in {s["id"] for s in body["scenarios"]["transition"]}
     assert body["scenarios"]["anchorYears"] == [2030, 2040, 2050, 2060]
 
