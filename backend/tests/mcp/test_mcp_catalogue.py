@@ -87,7 +87,7 @@ def test_tool_catalogue_overview_and_area() -> None:
         assert f"- {area} (" in overview
     comp = asyncio.run(catalogue_tools.tool_catalogue("composites"))
     assert (
-        "add_plant" in comp and "[W+confirm]" in comp and "[R] list_plant_types" in comp
+        "[W+confirm, experimental] add_plant" in comp and "[R, experimental] list_plant_types" in comp
     )
     assert "Recipes:" in comp and "submit_solve" in comp
 
