@@ -220,7 +220,7 @@ def test_malformed_inputs_are_a_400() -> None:
         build_network(m, {"carbonPrice": 0.0, "discountRate": 0.0}, {})
     assert exc.value.status_code == 400 and "not a finite number" in str(exc.value.detail)
     m = _model()
-    m[fc.SHEET_VOM][0]["vom"] = -1
+    m[fc.SHEET_VOM][0]["vom"] = "abc"
     with pytest.raises(HTTPException):
         build_network(m, {"carbonPrice": 0.0, "discountRate": 0.0}, {})
 

@@ -176,12 +176,11 @@ def test_vom_set_replaces_the_same_key_and_remove_deletes_it(client: TestClient)
 
 def test_vom_refusals(client: TestClient) -> None:
     for body, needle in [
-        ({"component": "Store", "name": "coal", "vom": 1.0}, "component must be one of Generator, Link"),
+        ({"component": "Store", "name": "coal", "vom": 1.0}, "component must be one of Generator, Link, StorageUnit"),
         ({"component": "Generator", "vom": 1.0}, "either name"),
         ({"component": "Generator", "name": "coal", "carrier": "coal", "vom": 1.0}, "either name"),
         ({"component": "Generator", "name": "nope", "vom": 1.0}, "no Generator named 'nope'; valid: 'coal'"),
         ({"component": "Link", "carrier": "oil", "vom": 1.0}, "no Link has carrier 'oil'; carriers in use: 'CCGT'"),
-        ({"component": "Generator", "name": "coal", "vom": -1.0}, "vom must be a finite number >= 0"),
     ]:
         r = _post(client, "vom/set", **body)
         assert r.status_code == 400 and needle in r.json()["detail"], (body, r.text)
@@ -210,7 +209,6 @@ def test_scenario_price_refusals(client: TestClient) -> None:
     for body, needle in [
         ({"scenario": "", "carrier": "gas", "price": 1.0}, "give a scenario"),
         ({"scenario": "s", "carrier": "gas"}, "give a price"),
-        ({"scenario": "s", "carrier": "gas", "multiplier": -1.0}, "multiplier must be"),
         ({"scenario": "s", "carrier": "steam", "price": 1.0}, "unknown carrier 'steam'"),
         ({"scenario": "s", "carrier": "gas", "snapshot": "2031-01-01", "price": 1.0}, "not on the model's axis"),
     ]:

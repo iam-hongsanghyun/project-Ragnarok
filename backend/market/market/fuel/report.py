@@ -38,6 +38,7 @@ from backend.app.hook_registry.table import use
 from .plan import (
     GENERATOR,
     LINK,
+    LISTS,
     ROLE_GENERATOR,
     ROLE_LINK_DIRECT,
     ROLE_LINK_SUPPLIED,
@@ -83,6 +84,8 @@ def _flat(frame: pd.DataFrame) -> pd.DataFrame:
 def _carbon_source(network: pypsa.Network, plan: FuelPlan, unit: AppliedUnit, adder: pd.DataFrame) -> str | None:
     """The generator whose carbon adder this unit pays: itself, or for a Link the emitting supplier on ``bus0``."""
     s = unit.spec
+    if s.component not in (GENERATOR, LINK):
+        return None
     if s.component == GENERATOR:
         return s.name if s.name in adder.columns else None
     for name in s.suppliers:
@@ -142,14 +145,16 @@ def components(
 
 
 def _output_mw(network: pypsa.Network, unit: AppliedUnit, scenario: str | None = None) -> pd.Series:
-    """The unit's output (MW): Generator ``p``; Link electric output ``-p1``; zero when it has no solution.
+    """The unit's output (MW): Generator ``p``; StorageUnit discharge (``p`` above 0); Link electric output ``-p1``; zero when it has no solution.
     ``scenario`` picks the ``(scenario, name)`` column of a stochastic network."""
     idx = unit.mc_new.index
     s = unit.spec
     key: Any = (scenario, s.name) if scenario is not None else s.name
-    if s.component == GENERATOR:
-        frame = network.generators_t.p
+    if s.component != LINK:
+        frame = getattr(network, LISTS[s.component] + "_t").p
         col = frame[key] if key in frame.columns else None
+        if col is not None and s.component != GENERATOR:
+            col = col.clip(lower=0.0)
         return col.reindex(idx).fillna(0.0).astype(float) if col is not None else pd.Series(0.0, index=idx)
     frame = network.links_t.p1
     col = frame[key] if key in frame.columns else None
@@ -171,7 +176,7 @@ def _fixed_costs(network: pypsa.Network, scenario: str | None = None) -> pd.Data
     fixed_cost_table = use("results_engine.fixed_cost_table")
 
     try:
-        table = fixed_cost_table(network, ["Generator", "Link"])
+        table = fixed_cost_table(network, list(LISTS))
     except Exception:  # noqa: BLE001 - an unsolved network has no statistics: no fixed cost to add
         return pd.DataFrame()
     if scenario is not None and isinstance(table.index, pd.MultiIndex) and table.index.nlevels == 3:
