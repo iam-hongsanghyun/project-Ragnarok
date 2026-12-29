@@ -797,8 +797,8 @@ compiles the DSL text into a `constraintSpecs` JSON array via `dslToSpecs()` in
 `scenario.constraintSpecs` in the `RunPayload`. The backend applies them via
 `apply_constraint_specs()` in `backend/market/policy/constraints/constraint_dsl.py` inside
 `extra_functionality`. Older payloads that still contain raw DSL text in
-`scenario.customDsl` are accepted as a fallback; the backend prefers `constraintSpecs`
-when both are present.
+`scenario.customDsl` are accepted; when both are present both are applied, a line that a
+spec already states once.
 
 ### Plugin-contributed constraints
 

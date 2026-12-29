@@ -27,7 +27,7 @@ router = APIRouter(tags=["policy-modules"])
 
 register_options([
     RunOption("options.annualBudgets", "object", "Annual-budgets module switch. The annual values live in the model sheet RAGNAROK_AnnualBudgets "
-              "(component, name, attribute, annual); the module writes annual x sum(w)/8760 into e_sum_min/e_sum_max and the GlobalConstraint constant.", None,
+              "(component, name, attribute, annual, year_hours); the module writes annual x sum(w)/8760 (or the row's year_hours: a number or 'calendar') into e_sum_min/e_sum_max and the GlobalConstraint constant.", None,
               None, None, "backend/market/policy/limits/annual_budgets", "api", "annualBudgets"),
     RunOption("options.annualBudgets.enabled", "boolean", "false leaves e_sum / constant as the workbook states them (no horizon value written).", True,
               None, None, "backend/run/engine/network/__init__.py (build_network)", "api", "annualBudgets"),
@@ -78,6 +78,8 @@ class BudgetSet(BaseModel):
     name: str
     attribute: str
     annual: float
+    #: Hours of the year the value is for: a number, "calendar", or "" for 8760. Not given: what the row states stays.
+    yearHours: float | str | None = None
 
 
 @router.post("/api/annual-budgets/set")
@@ -85,8 +87,11 @@ def budgets_set(body: BudgetSet) -> dict[str, Any]:
     model = _model(body.sessionId)
     rows = [dict(r) for r in model.get(annual_budgets.SHEET) or [] if isinstance(r, dict)]
     key = (body.component, body.name, body.attribute)
+    before = next((r for r in rows if (r.get("component"), r.get("name"), r.get("attribute")) == key), {})
+    year_hours = before.get("year_hours") if body.yearHours is None else body.yearHours
     rows = [r for r in rows if (r.get("component"), r.get("name"), r.get("attribute")) != key]
-    rows.append({"component": body.component, "name": body.name, "attribute": body.attribute, "annual": body.annual})
+    rows.append({"component": body.component, "name": body.name, "attribute": body.attribute, "annual": body.annual,
+                 **({} if year_hours in (None, "") else {"year_hours": year_hours})})
     try:
         annual_budgets.read_rows({annual_budgets.SHEET: rows})
     except ValueError as exc:

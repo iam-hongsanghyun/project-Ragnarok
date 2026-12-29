@@ -3083,3 +3083,26 @@ the best places first, or off all in proportion).
 
 **Example.** An area of 100 MW lies half on each side of the line between buses A and B: 50 MW each. At A a point of 60 MW (availability 0.30) and the half area (0.20) are cut at 100 MW: plant 1 holds
 60 + 40 MW with (60 x 0.30 + 40 x 0.20) / 100 = 0.26, plant 2 holds 10 MW with 0.20.
+
+## Limits as the user writes them
+
+`backend/market/policy/constraints/constraint_dsl.py`, `scenario_view.py`, `backend/market/policy/limits/`.
+
+**A term on any component.** For the elements $i$ of a component whose columns fulfil every condition of the selector,
+
+$$ T = \sum_i \sum_t w_t\, x_{i,t} \quad\text{(a series)} \qquad\text{or}\qquad T = \sum_i X_i \quad\text{(a size or a fixed value)} $$
+
+ASCII: `T = sum_i sum_t w[t] x[i,t]`, or `T = sum_i X[i]`
+
+with $w_t$ the hours a snapshot stands for (h), $x_{i,t}$ the attribute (MW; so $T$ is in MWh) and $X_i$ in the unit of the attribute. Where the solve decides the attribute it is the variable, elsewhere the input. A line of the
+language is $\sum_k a_k T_k \le b$ (also $\ge$, $=$).
+
+**In a stochastic run** each limit holds in every scenario $s$ by itself: $\sum_k a_k T_{k,s} \le b$ for all $s$ (not on the average).
+
+**The year of a yearly amount.** A yearly amount $A$ over a run of $H$ hours is
+
+$$ B = A\, H / H_y $$
+
+ASCII: `B = A * H / Hy`
+
+with $H_y$ the hours of a year: 8760 when nothing is stated, the hours the user states, or those of the calendar year of each snapshot (`calendar`), so a run of a whole leap year gets $B = A$.

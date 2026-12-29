@@ -23,6 +23,7 @@ export function AnnualBudgetsSection() {
   const [preview, setPreview] = useState<BudgetPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Omit<BudgetRow, 'annual'> & { annual: number | null }>({ component: 'generators', attribute: 'e_sum_max', name: '', annual: null });
+  const [yearHours, setYearHours] = useState('');
   const [applied, setApplied] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -32,7 +33,7 @@ export function AnnualBudgetsSection() {
 
   const save = async () => {
     if (draft.annual === null) return;
-    try { await setAnnualBudget({ ...draft, annual: draft.annual }); setApplied(null); await refresh(); } catch (e) { setError((e as Error).message); }
+    try { await setAnnualBudget({ ...draft, annual: draft.annual, yearHours: yearHours.trim() }); setApplied(null); await refresh(); } catch (e) { setError((e as Error).message); }
   };
   const apply = async () => {
     try {
@@ -49,7 +50,7 @@ export function AnnualBudgetsSection() {
         <p>
           PyPSA's <code>e_sum_min/max</code> and a GlobalConstraint <code>constant</code> are totals over the modelled horizon;
           they are not scaled to it. Enter the <b>yearly</b> value; the module writes <code>annual x sum(w) / 8760</code> with the
-          <code> generators</code> snapshot weighting (hours each snapshot represents). A 168 h run gets 168/8760 of it.
+          <code> generators</code> snapshot weighting (hours each snapshot represents). A 168 h run gets 168/8760 of it. A budget may state another year: its hours, or <code>calendar</code> (a leap year has 8784 h, so a full one gets exactly the yearly value).
         </p>
         <p>
           <b>Pathways:</b> an <code>e_sum</code> is one whole-horizon total over all periods (energy may move between periods).
@@ -71,6 +72,8 @@ export function AnnualBudgetsSection() {
           onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
         <NumberDraftInput aria-label="Annual value" placeholder="value per year" value={draft.annual}
           onCommit={(annual) => setDraft({ ...draft, annual })} />
+        <input aria-label="Hours of the year" placeholder="year of 8760 h (or: calendar, hours)" value={yearHours} title="Hours of the year the value is for: a number, or calendar for the hours of each year (8784 in a leap year). Blank: 8760."
+          onChange={(e) => setYearHours(e.target.value)} />
         <button type="button" onClick={() => void save()} disabled={!draft.name || draft.annual === null}>Save budget</button>
       </div>
       {preview && preview.table.length > 0 && (

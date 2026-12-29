@@ -19,7 +19,8 @@ Rule (one entry of the app-state value under :data:`STATE_KEY`, ``{"version": 1,
 What "off" writes, per matched row and attribute:
 
 * the static cell, when the row has it, becomes PyPSA's own default for the attribute (blank for a ``NaN`` default
-  such as ``ramp_limit_up``; ``False`` for ``committable``; ``0`` for ``p_min_pu`` or ``min_up_time``);
+  such as ``ramp_limit_up``; ``False`` for ``committable``; ``0`` for ``p_min_pu`` or ``min_up_time``), or the value
+  that the rule states for it: ``"offValues": {"p_min_pu": 0.2}`` (it is then written to every matched row);
 * the row's column in the time-series sheet ``<component>-<attribute>`` is dropped (the static value applies);
 * rows of ``RAGNAROK_TimeUnits`` for that component, name and attribute are dropped (they would otherwise write
   the attribute again at build time).
@@ -66,6 +67,7 @@ class Rule(RowRule):
     attributes: tuple[str, ...]
     on: bool = True
     label: str = ""
+    off_values: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -82,11 +84,13 @@ class RuleEffect:
     cells: int = 0
     series_columns: int = 0
     time_unit_rows: int = 0
+    off_values: dict[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         return {"id": self.id, "label": self.label, "component": self.component, "attributes": self.attributes,
                 "column": self.column, "values": self.values, "matched": len(self.names), "names": self.names,
-                "cells": self.cells, "seriesColumns": self.series_columns, "timeUnitRows": self.time_unit_rows}
+                "cells": self.cells, "seriesColumns": self.series_columns, "timeUnitRows": self.time_unit_rows,
+                **({"offValues": self.off_values} if self.off_values else {})}
 
 
 def input_attributes(component: str) -> set[str]:
@@ -163,9 +167,14 @@ def parse_rules(raw: Any) -> list[Rule]:
         if not column:
             problems.append(f"{where}: no filter column")
             continue
+        stated = item.get("offValues") or {}
+        if not isinstance(stated, dict) or [a for a in stated if a not in attrs]:
+            problems.append(f"{where}: offValues must be {{attribute: value}} for the attributes of the rule ({', '.join(attrs)})")
+            continue
+        off_values = {a: v for a, v in stated.items() if v not in (None, "")}
         values = tuple(dict.fromkeys(cell_text(v) for v in (item.get("values") or [])))
         rules.append(Rule(id=rid, component=component, attributes=attrs, column=column, values=values,
-                          on=bool(item.get("on", True)), label=str(item.get("label") or "")))
+                          on=bool(item.get("on", True)), label=str(item.get("label") or ""), off_values=off_values))
     if problems:
         raise ValueError("; ".join(problems))
     return rules
@@ -179,7 +188,7 @@ def apply_rules(model: dict[str, Any], rules: list[Rule]) -> tuple[dict[str, Any
     Algorithm:
         For a rule :math:`r` that is off, with filter set :math:`V_r` on column :math:`c_r` and attributes
         :math:`A_r`, let :math:`G_r = \\{g : V_r = \\emptyset \\lor c_r(g) \\in V_r\\}`. Then for every
-        :math:`g \\in G_r, a \\in A_r`: :math:`a_g \\leftarrow d_a` (PyPSA's default :math:`d_a`), the series
+        :math:`g \\in G_r, a \\in A_r`: :math:`a_g \\leftarrow d_a` (the value the rule states, else PyPSA's default :math:`d_a`), the series
         :math:`a_{g,t}` is removed and the time-unit row :math:`(g, a)` is removed.
 
         ASCII: for g in matches(r), a in attrs(r): static[g][a] = default(a); drop series[a][g]; drop timeunits(g, a)
@@ -191,7 +200,7 @@ def apply_rules(model: dict[str, Any], rules: list[Rule]) -> tuple[dict[str, Any
             continue
         names = matching_names(out, rule)
         effect = RuleEffect(id=rule.id, label=rule.label, component=rule.component, attributes=list(rule.attributes),
-                            column=rule.column, values=list(rule.values), names=names)
+                            column=rule.column, values=list(rule.values), names=names, off_values=dict(rule.off_values))
         effects.append(effect)
         if not names:
             continue
@@ -201,9 +210,9 @@ def apply_rules(model: dict[str, Any], rules: list[Rule]) -> tuple[dict[str, Any
             if isinstance(row, dict) and cell_text(row.get("name")) in chosen:
                 row = dict(row)
                 for attr in rule.attributes:
-                    if attr in row:
-                        new = off_value(rule.component, attr)
-                        if cell_text(row[attr]) != cell_text(new):
+                    if attr in row or attr in rule.off_values:
+                        new = rule.off_values.get(attr, off_value(rule.component, attr))
+                        if cell_text(row.get(attr)) != cell_text(new):
                             effect.cells += 1
                         row[attr] = new
             static_rows.append(row)
@@ -232,6 +241,8 @@ def describe(effect: dict[str, Any]) -> str:
     """One line for the run's notes: what a switched-off rule did."""
     where = f"{effect['column']} in {', '.join(effect['values'])}" if effect.get("values") else "all rows"
     head = f"Control panel: {', '.join(effect['attributes'])} OFF for {effect['matched']} {effect['component']} ({where})"
+    if effect.get("offValues"):
+        head += "; " + ", ".join(f"{a} = {v}" for a, v in effect["offValues"].items()) + " instead"
     return f"{head} - '{effect['label']}'" if effect.get("label") else head
 
 

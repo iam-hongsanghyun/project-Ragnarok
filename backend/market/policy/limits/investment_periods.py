@@ -17,7 +17,7 @@ Algorithm:
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import SimpleNamespace
 from typing import Any
 
@@ -38,6 +38,7 @@ DslParseError = from_table("constraints.DslParseError")
 _selected_gens = from_table("constraints._selected_gens")
 _spec_to_parsed = from_table("constraints._spec_to_parsed")
 parse_line = from_table("constraints.parse_line")
+text_beside_specs = from_table("constraints.text_beside_specs")
 
 #: Option of a single year of a pathway: ``{"scenario": the constraints of this year or None, "notes": [text]}``.
 OPTION_KEY = "chainYearLimits"
@@ -127,19 +128,19 @@ class Custom:
 
 def _from_parsed(pc: ParsedConstraint, index: int) -> Custom:
     out = Custom("constraintSpecs", index, pc.raw, "other")
-    both = [*pc.lhs, *(Term(-t.coef, t.kind, t.carrier, t.column, t.values) for t in pc.rhs)]
+    both = [*pc.lhs, *(replace(t, coef=-t.coef) for t in pc.rhs)]
     terms, bound = [t for t in both if t.kind != "const"], -sum(t.coef for t in both if t.kind == "const")
-    if terms and all(t.kind == "cap" for t in terms):
+    if terms and all(t.kind == "cap" or (t.kind == "of" and str(t.attribute).endswith("_nom")) for t in terms):
         out.kind = "capacity"
     elif terms and all(t.kind in _ENERGY_KINDS for t in terms) and (all(t.coef > 0 for t in terms) or all(t.coef < 0 for t in terms)):
         sign = 1.0 if terms[0].coef > 0 else -1.0
         out.kind, out.sense, out.value = "total", pc.sense if sign > 0 else _FLIP[pc.sense], sign * bound
-        out.terms = [Term(sign * t.coef, t.kind, t.carrier, t.column, t.values) for t in terms]
+        out.terms = [replace(t, coef=sign * t.coef) for t in terms]
     return out
 
 
 def custom(scenario: dict[str, Any]) -> list[Custom]:
-    """The active constraints of a scenario, with the precedence of the constraints module: ``constraintSpecs`` over ``customDsl``."""
+    """The active constraints of a scenario, as the constraints module reads them: ``constraintSpecs`` and the lines of ``customDsl`` beside them."""
     out = []
     for i, c in enumerate(scenario.get("constraints") or []):
         if not isinstance(c, dict) or not c.get("enabled"):
@@ -155,12 +156,11 @@ def custom(scenario: dict[str, Any]) -> list[Custom]:
                 one.kind, one.why = "other", f"has no number as value ({c.get('value')!r})"
         out.append(one)
     specs = scenario.get("constraintSpecs") or []
-    lines = [] if specs else [
-        (n, line) for n, raw in enumerate(str(scenario.get("customDsl") or "").splitlines(), start=1) if (line := raw.split("#", 1)[0].strip())
-    ]
+    text = text_beside_specs(specs, str(scenario.get("customDsl") or ""))
+    lines = [(n, line) for n, raw in enumerate(text.splitlines(), start=1) if (line := raw.split("#", 1)[0].strip())]
     for index, (n, raw) in enumerate([*enumerate(specs, start=1), *lines]):
         try:
-            out.append(_from_parsed(_spec_to_parsed(raw, n) if specs else parse_line(raw, n), index))
+            out.append(_from_parsed(parse_line(raw, n) if isinstance(raw, str) else _spec_to_parsed(raw, n), index))
         except (DslParseError, TypeError, ValueError, AttributeError) as exc:
             label = str(raw.get("id") or f"spec {n}") if isinstance(raw, dict) else str(raw)
             out.append(Custom("constraintSpecs", index, label, "other", why=f"cannot be read ({exc})"))
@@ -177,13 +177,13 @@ def check_custom(scenario: dict[str, Any], found: list[int]) -> None:
         )
 
 
-def _factors(n: Any, c: Custom, emissions_factors: dict[str, float]) -> pd.Series:
+def _factors(n: Any, c: Custom, emissions_factors: dict[str, float], model: dict[str, Any] | None = None) -> pd.Series:
     """What one MWh of each generator counts in the total (1, or tCO2/MWh with its sign, times the factor of its term)."""
     gens = n.generators
     shed = shedding_names(gens)
     if c.key == "constraints":
         return pd.Series(1.0, index=shed if c.metric == "max_load_shed" else gens.index[gens["carrier"].astype(str) == c.carrier], dtype=float)
-    context: Any = SimpleNamespace(network=n, supply_gens=[g for g in gens.index if g not in set(shed)])
+    context: Any = SimpleNamespace(network=n, workbook=model, supply_gens=[g for g in gens.index if g not in set(shed)])
     out = pd.Series(0.0, index=gens.index)
     for t in c.terms:
         names = shed if t.kind == "load_shed" else _selected_gens(context, t)
@@ -242,7 +242,7 @@ def divide(
     for c in active_constraints:
         parts = {}
         if c.kind == "total":
-            factors = _factors(n, c, emissions_factors)
+            factors = _factors(n, c, emissions_factors, model)
             active = where_active("generators", list(factors.index), list(years))
             use = periods.use_by_period(n, factors) if solved else {}
             # It counts one modelled year of every period, as e_sum_max does.

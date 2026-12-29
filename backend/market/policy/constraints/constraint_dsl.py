@@ -1,4 +1,4 @@
-"""Safe free-text DSL for custom linopy constraints.
+r"""Safe free-text DSL for custom linopy constraints.
 
 A small, **non-eval** mini-language so users can author linear caps/floors the
 structured constraint table can't express. One constraint per line; ``#`` starts
@@ -12,9 +12,11 @@ Grammar (flat, linear)::
     atom     := ("gen" | "cap" | "emissions") ["(" selector ")"]
               | "cf" "(" selector ")"       # only as  cf(S) <op> NUMBER
               | "load_shed"
+              | COMPONENT "." ATTRIBUTE ["(" selector ")"]
               | NUMBER
     selector := VALUE ("&" VALUE)*          # carrier ∈ {values}
               | COLUMN "," VALUE ("&" VALUE)*   # generator column ∈ {values}
+              | COLUMN "=" VALUE ("|" VALUE)* ("&" COLUMN "=" VALUE ("|" VALUE)*)*   # every condition holds
 
 Atoms (units), all linear in the dispatch variable ``Generator-p``:
 
@@ -25,11 +27,25 @@ Atoms (units), all linear in the dispatch variable ``Generator-p``:
 * ``cf(S)``         — capacity factor of S; only ``cf(S) <op> number`` (fraction 0–1),
                       rewritten to the linear bound ``gen(S) <op> k·cap(S)·hours``.
 
-A selector picks generators. ``gen(solar)`` matches carrier ``solar`` (legacy),
+* ``COMPONENT.ATTRIBUTE[(S)]`` — any variable or input of any component: ``link.p`` (MWh at bus0), ``line.s``,
+  ``storage_unit.p_store``, ``store.e_nom``, ``load.p_set`` (demand, MWh). What varies over time is summed with the hours of
+  each snapshot; a size (``p_nom``, ``e_nom``, ``s_nom``) is a stock. Load shedding is not counted in ``generator.*``.
+  So a share of demand is ``gen(solar) >= 0.3 * load.p_set``.
+
+Algorithm (``COMPONENT.ATTRIBUTE``):
+    $$ X_a(S) = \sum_{i \in S} \sum_t w_t\, a_{i,t} \quad\text{(over time)}, \qquad X_a(S) = \sum_{i \in S} a_i \quad\text{(a size)} $$
+    ASCII: X = sum_i sum_t w[t] * a[i,t]  (over time);  X = sum_i a[i]  (a size)
+
+    :math:`a`: the variable, or the input where the run has no variable for it (MW, MVA, or MWh for a level); :math:`w_t`: the ``generators``
+    weighting of a snapshot (h); :math:`S`: the selected components.
+
+A selector picks generators, or the named component. ``gen(solar)`` matches carrier ``solar`` (legacy),
 ``gen(solar & wind)`` matches carrier ∈ {solar, wind}, and
 ``cap(type, solar & wind)`` matches any generator column — here rows whose
 ``type`` is ``solar`` or ``wind``. ``&`` unions values (set membership, not
-arithmetic AND).
+arithmetic AND). Conditions written with ``=`` are joined instead: ``gen(carrier=solar & region=north)`` is what is
+both, ``|`` separates the alternatives of one condition. A column that the component does not have, or leaves blank,
+is read from its bus; ``name`` is the component's own name.
 
 Values are bare ``[A-Za-z0-9_]+`` tokens or ``"quoted strings"`` (for names with
 spaces). Compilation reuses :func:`build_model_context` so the math matches the
@@ -39,7 +55,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Any
 
+import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
@@ -76,12 +94,17 @@ class DslParseError(ValueError):
 @dataclass
 class Term:
     coef: float
-    kind: str            # gen | cap | cf | emissions | load_shed | const
+    kind: str            # gen | cap | cf | emissions | load_shed | of | const
     carrier: str | None  # legacy single-carrier selector; None ⇒ aggregate
     # Column selector: generators whose `column` value ∈ `values`. When set it
     # takes precedence over `carrier`; column=None with values ⇒ carrier column.
     column: str | None = None
     values: list[str] | None = None
+    # Conditions that must all hold: ``[{"column": str, "values": [str, ...]}, ...]``. Replaces the selectors above.
+    where: list[dict[str, Any]] | None = None
+    # kind "of": any component's variable or input, e.g. "link" and "p".
+    component: str | None = None
+    attribute: str | None = None
 
 
 @dataclass
@@ -108,6 +131,9 @@ _TOKEN_RE = re.compile(
       | (?P<minus>-)
       | (?P<comma>,)
       | (?P<amp>&)
+      | (?P<bar>\|)
+      | (?P<eq>=)
+      | (?P<dot>\.)
     )
     """,
     re.VERBOSE,
@@ -158,6 +184,14 @@ def _parse_linexpr(tokens: list[tuple[str, str]], line_no: int) -> list[Term]:
             carrier: str | None = None
             column: str | None = None
             values: list[str] | None = None
+            where: list[dict[str, Any]] | None = None
+            attribute: str | None = None
+            if i < n and tokens[i][0] == "dot":
+                i += 1  # .
+                if i >= n or tokens[i][0] != "ident":
+                    raise DslParseError(line_no, f"expected an attribute after '{name}.'")
+                attribute = tokens[i][1]
+                i += 1
             has_paren = i < n and tokens[i][0] == "lparen"
             if has_paren:
                 i += 1  # (
@@ -175,6 +209,22 @@ def _parse_linexpr(tokens: list[tuple[str, str]], line_no: int) -> list[Term]:
                     i += 1  # ,
                     column = first
                     values = [_value("value")]
+                elif i < n and tokens[i][0] == "eq":
+                    where = []
+                    col = first
+                    while True:
+                        if i >= n or tokens[i][0] != "eq":
+                            raise DslParseError(line_no, f"expected '=' after '{col}' in '{name}(...)'")
+                        i += 1  # =
+                        any_of = [_value("value")]
+                        while i < n and tokens[i][0] == "bar":
+                            i += 1  # |
+                            any_of.append(_value("value"))
+                        where.append({"column": col, "values": any_of})
+                        if i >= n or tokens[i][0] != "amp":
+                            break
+                        i += 1  # &
+                        col = _value("column name")
                 elif i < n and tokens[i][0] == "amp":
                     values = [first]
                 else:
@@ -185,15 +235,17 @@ def _parse_linexpr(tokens: list[tuple[str, str]], line_no: int) -> list[Term]:
                 if i >= n or tokens[i][0] != "rparen":
                     raise DslParseError(line_no, f"missing ')' in '{name}(...)'")
                 i += 1
-            if has_paren:
+            if attribute is not None:
+                terms.append(Term(coef, "of", carrier, column, values, where, name, attribute))
+            elif has_paren:
                 if name not in _FUNC_ATOMS:
                     raise DslParseError(line_no, f"'{name}(...)' is not a valid term")
-                terms.append(Term(coef, name, carrier, column, values))
+                terms.append(Term(coef, name, carrier, column, values, where))
             else:
                 if name not in _BARE_ATOMS:
                     raise DslParseError(
                         line_no,
-                        f"unknown term '{name}' (expected gen, cap, emissions, load_shed, cf(carrier))",
+                        f"unknown term '{name}' (expected gen, cap, emissions, load_shed, cf(carrier), component.attribute)",
                     )
                 terms.append(Term(coef, name, None))
         else:
@@ -241,7 +293,9 @@ def parse_dsl(text: str) -> list[ParsedConstraint]:
 
 # ── Compilation to linopy ─────────────────────────────────────────────────────
 def _selector_desc(term: Term) -> str:
-    """Human-readable description of a term's generator selection (for notes)."""
+    """Human-readable description of a term's selection (for notes)."""
+    if term.where is not None:
+        return " and ".join(f"{c['column']} in ({', '.join(c['values'])})" for c in term.where)
     if term.values is not None:
         return f"{term.column or 'carrier'} in ({', '.join(term.values)})"
     if term.carrier is not None:
@@ -249,23 +303,104 @@ def _selector_desc(term: Term) -> str:
     return "all supply"
 
 
+def _column(static: pd.DataFrame, model: dict[str, Any] | None, sheet: str, column: str) -> pd.Series | None:
+    """A column of a component table. The network keeps PyPSA's own columns only; the user's (``region``, ``owner``) are read from the workbook."""
+    if column in static.columns:
+        return static[column].astype(object)
+    stated = {str(r.get("name")): r[column] for r in (model or {}).get(sheet) or [] if isinstance(r, dict) and r.get(column) not in (None, "")}
+    return pd.Series([stated.get(str(i)) for i in static.index], index=static.index, dtype=object) if stated else None
+
+
+def _matching(static: pd.DataFrame, buses: pd.DataFrame, term: Term, plural: str, model: dict[str, Any] | None = None) -> list[str]:
+    """Names of the rows of one component table that a selector picks."""
+    if term.where is None and term.values is None and term.carrier is None:
+        return static.index.tolist()
+
+    def held(column: str) -> pd.Series:
+        if column == "name":
+            return pd.Series(static.index.astype(str), index=static.index)
+        own = _column(static, model, plural, column)
+        side = next((c for c in ("bus", "bus0") if c in static.columns), None)
+        of_bus = _column(buses, model, "buses", column) if term.where is not None and side is not None else None
+        if of_bus is not None:
+            on_bus = static[side].map(of_bus).astype(object)
+            own = on_bus if own is None else own.where(own.notna() & (own.astype(str).str.strip() != ""), on_bus)
+        if own is None:
+            raise ValueError(f"{plural} have no column '{column}'")
+        return own.astype(str)
+
+    if term.where is not None:
+        keep = pd.Series(True, index=static.index)
+        for condition in term.where:
+            keep &= held(condition["column"]).isin([str(v) for v in condition["values"]])
+        return static.index[keep].tolist()
+    wanted = term.values if term.values is not None else [term.carrier]
+    return static.index[held(term.column or "carrier").isin([str(v) for v in wanted])].tolist()
+
+
 def _selected_gens(ctx: ModelContext, term: Term) -> list[str]:
     n = ctx.network
-    if term.values is None and term.carrier is None:
+    if term.where is None and term.values is None and term.carrier is None:
         return ctx.supply_gens
-    col = term.column or "carrier"
-    if col not in n.generators.columns:
-        raise ValueError(f"generators have no column '{col}'")
-    wanted = term.values if term.values is not None else [term.carrier]
-    matched = n.generators.index[
-        n.generators[col].astype(str).isin([str(v) for v in wanted])
-    ]
     shed = set(shedding_names(n.generators))
-    found = [g for g in matched.tolist() if g not in shed]
+    found = [g for g in _matching(n.generators, getattr(n, "buses", pd.DataFrame()), term, "generators", getattr(ctx, "workbook", None)) if g not in shed]
     if getattr(ctx, "gen_p", None) is None:  # only the names are asked for
         return found
     modelled = modelled_generators(ctx.gen_p, ctx.dim)
     return [g for g in found if g in modelled]
+
+
+def _component_of(n: pypsa.Network, name: str) -> Any:
+    """The component a term names: ``link``, ``links`` or ``Link``."""
+    known = {}
+    for c in n.components:
+        for spelling in (c.name, c.list_name, c.list_name[:-2] if c.list_name.endswith("sses") else c.list_name[:-1]):
+            known[spelling.lower()] = c
+    if name.lower() not in known:
+        raise ValueError(f"there is no component '{name}' (use one of {', '.join(sorted({c.list_name for c in known.values()}))})")
+    return known[name.lower()]
+
+
+def _of_expr(ctx: ModelContext, term: Term) -> tuple[Any, float]:
+    """``(linear part or None, constant)`` of ``component.attribute(selector)``; the equation is in the module docstring."""
+    n, attribute = ctx.network, str(term.attribute)
+    c = _component_of(n, str(term.component))
+    names = _matching(c.static, n.buses, term, c.list_name, ctx.workbook)
+    if c.name == "Generator":
+        shed = set(shedding_names(n.generators))
+        names = [g for g in names if g not in shed]
+    if not names:
+        raise ConstraintSkipped(f"no {c.list_name} with {_selector_desc(term) if term.where or term.values or term.carrier else 'any name'}")
+    variables = n.model.variables
+    over_time = c.name + "-" + attribute
+    if over_time in variables:
+        var = variables[over_time]
+        dim = next(d for d in var.dims if d not in ("snapshot", "scenario"))
+        free = [g for g in names if g in set(var.coords[dim].to_index())]
+        if "snapshot" in var.dims:
+            if not free:
+                raise ConstraintSkipped(f"none of the selected {c.list_name} is active in this run")
+            done = 0.0
+            if ctx.known_rows is not None and attribute in c.dynamic:
+                past = c.dynamic[attribute].reindex(columns=free).fillna(0.0)[ctx.known_rows]
+                done = float(past.mul(n.snapshot_weightings["generators"][ctx.known_rows], axis=0).to_numpy().sum())
+            return (var.sel({dim: free}) * ctx.weights).sum(), done
+        fixed = [g for g in names if g not in set(free)]
+        stated = float(pd.to_numeric(c.static.loc[fixed, attribute], errors="coerce").fillna(0.0).sum())
+        return (var.sel({dim: free}).sum() if free else None), stated
+    # A size that this run does not choose, or an input.
+    if attribute in c.dynamic and attribute not in c.static.columns:
+        raise ValueError(f"'{attribute}' of {c.list_name} is a result that this run has no variable for")
+    if attribute not in c.static.columns:
+        raise ValueError(f"{c.list_name} have no variable or input '{attribute}'")
+    if attribute not in c.dynamic:
+        return None, float(pd.to_numeric(c.static.loc[names, attribute]).sum())
+    dense = n.get_switchable_as_dense(c.name, attribute)[names]
+    weights = n.snapshot_weightings["generators"]
+    rows = weights.index.isin(ctx.weights.index)
+    if ctx.known_rows is not None:
+        rows = rows | ctx.known_rows
+    return None, float(dense[rows].mul(weights[rows], axis=0).to_numpy().sum())
 
 
 def _gen_expr(ctx: ModelContext, term: Term):
@@ -309,6 +444,9 @@ def _term_expr(ctx: ModelContext, term: Term):
     """Return (linear_expr_or_None, constant_float) contribution of a term."""
     if term.kind == "const":
         return None, term.coef
+    if term.kind == "of":
+        lin, const = _of_expr(ctx, term)
+        return (None if lin is None else term.coef * lin), term.coef * const
     if term.kind == "gen":
         return term.coef * _gen_expr(ctx, term), 0.0
     if term.kind == "emissions":
@@ -332,6 +470,13 @@ def _combine(ctx: ModelContext, terms: list[Term]):
         if e is not None:
             lin = e if lin is None else lin + e
     return lin, const
+
+
+def _over_time(ctx: ModelContext, term: Term) -> bool:
+    """Whether a term is a total over the run (MWh, tCO2), so that a number beside it is one too."""
+    if term.kind != "of":
+        return term.kind in _ENERGY_KINDS
+    return str(term.attribute) in _component_of(ctx.network, str(term.component)).dynamic
 
 
 def _is_cf_line(pc: ParsedConstraint) -> bool:
@@ -378,7 +523,7 @@ def _apply_parsed(ctx: ModelContext, pc: ParsedConstraint, model, name: str) -> 
     # absolute whole-run budget (MWh, tCO2). Under rolling horizon each window may
     # only spend its share of it — the same apportioning as the structured path.
     # Capacity (MW) is a stock and scale-free; shares have no literal to scale.
-    energy = any(t.kind in _ENERGY_KINDS for t in (*pc.lhs, *pc.rhs))
+    energy = any(_over_time(ctx, t) for t in (*pc.lhs, *pc.rhs))
     if energy and ctx.window_fraction != 1.0:
         literal = sum(t.coef for t in pc.rhs if t.kind == "const") - sum(
             t.coef for t in pc.lhs if t.kind == "const"
@@ -401,7 +546,7 @@ def _apply_parsed(ctx: ModelContext, pc: ParsedConstraint, model, name: str) -> 
 def _spec_to_parsed(spec: dict, idx: int) -> ParsedConstraint:
     """Convert a JSON constraint spec into a ParsedConstraint.
 
-    Spec shape: ``{lhs: [{coef, kind, carrier?, column?, values?}], sense, rhs: [...]}``.
+    Spec shape: ``{lhs: [{coef, kind, carrier?, column?, values?, where?, component?, attribute?}], sense, rhs: [...]}``.
     """
     sense = spec.get("sense")
     if sense not in _SENSES:
@@ -411,7 +556,7 @@ def _spec_to_parsed(spec: dict, idx: int) -> ParsedConstraint:
         out: list[Term] = []
         for t in (side or []):  # type: ignore[union-attr]
             kind = t.get("kind")
-            if kind not in ("gen", "cap", "cf", "emissions", "load_shed", "const"):
+            if kind not in ("gen", "cap", "cf", "emissions", "load_shed", "of", "const"):
                 raise DslParseError(idx, f"unknown term kind '{kind}'")
             values = t.get("values")
             if values is not None:
@@ -421,7 +566,14 @@ def _spec_to_parsed(spec: dict, idx: int) -> ParsedConstraint:
             column = t.get("column")
             if column is not None and values is None:
                 raise DslParseError(idx, "term with 'column' must also provide 'values'")
-            out.append(Term(float(t.get("coef", 1.0)), kind, t.get("carrier"), column, values))
+            where = t.get("where")
+            if where is not None:
+                if not where or not all(isinstance(w, dict) and w.get("column") and w.get("values") for w in where):
+                    raise DslParseError(idx, "'where' must be a list of {column, values}, each with a value")
+                where = [{"column": str(w["column"]), "values": [str(v) for v in w["values"]]} for w in where]
+            if kind == "of" and not (t.get("component") and t.get("attribute")):
+                raise DslParseError(idx, "a term of kind 'of' needs 'component' and 'attribute'")
+            out.append(Term(float(t.get("coef", 1.0)), kind, t.get("carrier"), column, values, where, t.get("component"), t.get("attribute")))
         return out
 
     return ParsedConstraint(
@@ -433,6 +585,28 @@ def _spec_to_parsed(spec: dict, idx: int) -> ParsedConstraint:
     )
 
 
+def text_beside_specs(specs: list[dict], text: str) -> str:
+    """The lines of the text that no spec states already, each on its own line number. A run that carries both applies both, once."""
+
+    def key(pc: ParsedConstraint) -> str:
+        return repr((pc.lhs, pc.sense, pc.rhs))
+
+    stated = set()
+    for idx, spec in enumerate(specs, start=1):
+        try:
+            stated.add(key(_spec_to_parsed(spec, idx)))
+        except (DslParseError, TypeError, ValueError, AttributeError):
+            continue  # reported where the specs are applied
+    out = []
+    for n0, raw in enumerate(text.splitlines(), start=1):
+        try:
+            known = bool(stated) and key(parse_line(raw.split("#", 1)[0].strip(), n0)) in stated
+        except DslParseError:
+            known = False
+        out.append("" if known else raw)
+    return "\n".join(out)
+
+
 def apply_dsl_constraints(
     n: pypsa.Network,
     text: str,
@@ -440,6 +614,7 @@ def apply_dsl_constraints(
     notes: list[str],
     snapshots: object | None = None,
     skip: frozenset[int] = frozenset(),
+    workbook: dict[str, Any] | None = None,
 ) -> None:
     """Parse and apply the DSL text to ``n.model``.
 
@@ -454,6 +629,7 @@ def apply_dsl_constraints(
     if not text or not text.strip():
         return
     ctx = build_model_context(n, emissions_factors, snapshots)
+    ctx.workbook = workbook  # the columns of the user, for the selectors
     failures: list[str] = []
     for n0, raw in enumerate(text.splitlines(), start=1):
         line = raw.split("#", 1)[0].strip()
@@ -482,6 +658,7 @@ def apply_constraint_specs(
     notes: list[str],
     snapshots: object | None = None,
     skip: frozenset[int] = frozenset(),
+    workbook: dict[str, Any] | None = None,
 ) -> None:
     """Apply a structured JSON constraint spec list to ``n.model``.
 
@@ -495,6 +672,7 @@ def apply_constraint_specs(
     if not specs:
         return
     ctx = build_model_context(n, emissions_factors, snapshots)
+    ctx.workbook = workbook  # the columns of the user, for the selectors
     failures: list[str] = []
     for idx, spec in enumerate(specs, start=1):
         if idx in skip:

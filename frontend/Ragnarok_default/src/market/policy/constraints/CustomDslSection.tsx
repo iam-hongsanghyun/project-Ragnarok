@@ -47,6 +47,8 @@ export function CustomDslSection({ customDsl, onCustomDslChange, appliedConstrai
           <li><code>cf(carrier) &lt;= 0.8</code> — capacity factor (fraction 0–1)</li>
           <li>Group carriers with <code>&amp;</code>: <code>cap(solar &amp; wind) &lt;= 100000</code> caps their combined capacity</li>
           <li>Select by any generator column: <code>cap(type, solar &amp; wind) &lt;= 100000</code> — rows whose <code>type</code> is solar or wind; works in <code>gen</code>/<code>cap</code>/<code>cf</code>/<code>emissions</code></li>
+          <li>Conditions that must all hold: <code>gen(carrier=solar &amp; region=north)</code>, alternatives with <code>|</code>. A column that is blank is read from the bus; <code>name</code> is the component itself</li>
+          <li>Any component: <code>link.p(name=HVDC)</code>, <code>line.s</code>, <code>storage_unit.p_store</code>, <code>store.e_nom</code>, <code>load.p_set</code> (demand). Over time in MWh, a size in MW. A share of demand: <code>gen(solar) &gt;= 0.3 * load.p_set</code></li>
           <li>Combine with <code>+ - *</code> and a constant, e.g. <code>gen(solar) + gen(wind) &gt;= 5000</code></li>
           <li>Intensity cap: <code>emissions &lt;= 0.5 * gen</code> (tCO₂/MWh)</li>
         </ul>

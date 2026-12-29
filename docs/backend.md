@@ -394,7 +394,7 @@ first on `sys.path` before the first solve. For another solver only its thread k
 
 **`extra_functionality(n, snapshots)`** is composed by `module_hooks.compose_constraints` from the modules' `constraints` hooks (§5.14). It is called by
 PyPSA/linopy after the LP model is assembled but before it is solved, and applies, in the declared order: the carbon-pricing term (10), the annual-budgets
-window share (20), the constraints module (30: `scenario.constraints`, then `constraintSpecs`, or `customDsl` when there are no specs), operating reserves (40),
+window share (20), the constraints module (30: `scenario.constraints`, then `constraintSpecs` and `customDsl`), operating reserves (40),
 RFNBO matching (50), co-firing (60) and the hydro cascade (62).
 
 **Stage 4 — Status check.**
@@ -1594,12 +1594,13 @@ rule are in the module docstring; [project-file.md](./project-file.md) §3 lists
   window without carry-over, so the same limit can end lower there: 1500 MWh of coal in three windows gave 1500 as `carrier_max_gen` and 1401.5 as
   `gen(coal) <= 1500` (`test_limits_over_a_period.py`).
 * **Shared rules** (`market/policy/limits/shares.py`): `annual_to_run` (yearly amount x hours / 8760), `window_share` (share of what is left) and `use_on` (use so far),
-  taken by the period budgets, the annual budgets, the pollutant limits, the fuel contracts and the market simulation.
+  taken by the period budgets, the annual budgets (their `year_hours` column states the hours of a year: a number, or `calendar`; blank = 8760), the pollutant limits, the fuel contracts and the market simulation.
 * **With a plan** (`RAGNAROK_ChainPaths`): the window follows the plan instead of the hour share
   ([optimisation-chain.md](./optimisation-chain.md) §1.6, `backend/market/structure/stages/chain/paths.py`). Storage plans are added by
   `backend/market/structure/stages/chain/hooks.py`.
 * **Chain over investment periods**: LT applies the rows, and each single year gets its part (`market/policy/limits/investment_periods.py`, [optimisation-chain.md](./optimisation-chain.md) step d).
-* **Refused** (400): other pathway runs, stochastic, power-flow, contingency; a row that cannot be read.
+* **Investment periods and scenarios**: in a pathway run a row holds in each investment period whose hours it covers; in a stochastic run it holds in every scenario.
+* **Refused** (400): power-flow and contingency (neither has the rows of a dispatch to limit); a row that cannot be read.
 * **Cost of the build:** a year of daily budgets is thousands of rows. Each row holds only the snapshots of its period (`_budget_row`), is frozen to
   linopy's sparse form, and the run's index is read once per solve (`_Window`). Written over the whole year per row, 3,423 budgets took 243 s of a
   270 s full-year build; now 17 s. The LP is the same, and every budget keeps its own name and dual in `appliedConstraints`.
@@ -1610,7 +1611,7 @@ CO2 cap and `e_sum` tracked under rolling; emissions by month; malformed rows; t
 ### 8.2 `apply_constraint_specs` — JSON spec wire format
 
 Reads `scenario["constraintSpecs"]` — the canonical wire format the frontend
-sends. Overrides the DSL path when non-empty.
+sends. DSL text in the same run is applied too; a line that a spec already states is applied once.
 
 Each spec dict:
 
@@ -1623,7 +1624,8 @@ Each spec dict:
 }
 ```
 
-Valid `kind` values: `gen`, `cap`, `cf`, `emissions`, `load_shed`, `const`.
+Valid `kind` values: `gen`, `cap`, `cf`, `emissions`, `load_shed`, `of`, `const`. `of` is a variable or input of any component
+(`component`, `attribute`); `where` is a list of `{column, values}` that must all hold.
 
 Constraint names in the linopy model: `spec_<i>` (1-based).
 
@@ -1631,7 +1633,7 @@ Bad specs are skipped with a note; the solve continues.
 
 ### 8.3 `apply_dsl_constraints` — free-text DSL
 
-Used when `scenario["constraintSpecs"]` is absent. Parses the text line by line;
+Parses the text line by line;
 `#` starts a comment; blank lines are ignored. Bad lines fail the solve (HTTP 400).
 
 **Which DSL a run uses (precedence).** At submit time (`_resolve_payload_model`,
@@ -1663,10 +1665,13 @@ Constraint names in the linopy model: `dsl_<line_number>` (1-based).
 line    := linexpr ("<=" | ">=" | "==") linexpr
 linexpr := term (("+" | "-") term)*
 term    := [NUMBER "*"] atom
-atom    := ("gen" | "cap" | "emissions") ["(" CARRIER ")"]
+atom    := ("gen" | "cap" | "emissions") ["(" SELECTOR ")"]
+         | COMPONENT "." ATTRIBUTE ["(" SELECTOR ")"]
          | "cf" "(" CARRIER ")"
          | "load_shed"
          | NUMBER
+SELECTOR := CARRIER (("&" | ",") CARRIER)*               any of the carriers
+          | COLUMN "=" VALUE ("|" VALUE)* ("&" COLUMN "=" VALUE ("|" VALUE)*)*   every condition holds
 ```
 
 Atom semantics:
@@ -1680,6 +1685,8 @@ Atom semantics:
 | `emissions` | tCO2 | Σ(ef·dispatch) over all emitting generators |
 | `emissions(C)` | tCO2 | Same, restricted to carrier `C` |
 | `load_shed` | MWh | Total load-shedding dispatch |
+| `link.p`, `line.s`, `store.e_nom`, `load.p_set`, ... | MWh for a flow over time, else the unit of the attribute | Sum over the elements of any component: the decision where the solve has one, else the input value. `load.p_set` makes a share of demand; a link has `p` (what it takes at bus0) |
+| `gen(carrier=solar & region=north)` | | Any column of the sheet, the user's own columns included |
 | `cf(C)` | fraction | Capacity factor shorthand; rewrites to `gen(C) <op> k·cap(C)·hours` |
 | `NUMBER` | — | Numeric literal (scientific notation supported) |
 

@@ -74,6 +74,9 @@ class ModelContext:
     # Real time only: MWh of each generator in the rows of the day-ahead window that are not solved now (:class:`backend.run.engine.rolling.Share`).
     # ``modeled_hours`` and ``committed_hours`` are those of that window then, so a limit holds over it and not over every interval by itself.
     known: pd.Series | None = None
+    #: The same rows (bool, one per snapshot of the run), for terms on other components.
+    known_rows: Any | None = None
+    workbook: dict[str, Any] | None = None
 
     def energy(self, names: list[str]) -> Any:
         """Weighted energy (MWh) of ``names`` over the window: a linear expression."""
@@ -133,11 +136,13 @@ def build_model_context(
     full_horizon_hours = float((n.meta or {}).get(META_RUN_HOURS) or full_weights.sum())
     committed_hours: float | None = None
     known: pd.Series | None = None
+    known_rows = None
     if snapshots is not None and isinstance(n.meta, dict) and n.meta.get("ragnarok_rolling_step"):
         window = share_of(n, pd.Index(snapshots))
         committed_hours = float(full_weights.iloc[window.first:window.committed].sum())
         if window.has():
             modeled_hours = float(full_weights.iloc[window.rows].sum())
+            known_rows = window.known
             known = n.generators_t.p[window.known].mul(full_weights[window.known], axis=0).sum()
     try:
         cap_var = n.model["Generator-p_nom"]
@@ -159,6 +164,7 @@ def build_model_context(
         emissions_factors=emissions_factors,
         committed_hours=committed_hours,
         known=known,
+        known_rows=known_rows,
     )
 
 
@@ -197,6 +203,8 @@ def apply_custom_constraints(
 
     failures: list[str] = []
     for i, c in enumerate(constraints):
+        if "enabled" not in c:
+            notes.append(f"Constraint '{c.get('label', c.get('metric', ''))}' does not say 'enabled', so it is off.")
         if not c.get("enabled", False) or i in skip:
             continue
 

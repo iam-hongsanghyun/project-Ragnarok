@@ -119,6 +119,8 @@ def structured_candidates(constraints: list[dict[str, Any]]) -> list[Candidate]:
 
 def _single_carrier(term: Any) -> str | None:
     """The one carrier a DSL selector names, or None (several values, other column, bare)."""
+    if term.where is not None:
+        return None
     if term.values is not None:
         if (term.column or "carrier") == "carrier" and len(term.values) == 1:
             return str(term.values[0])
@@ -152,7 +154,7 @@ def parsed_candidate(pc: ParsedConstraint, source: str, key: int, name: str) -> 
     elif atom.kind == "load_shed":
         carrier = None
     elif atom.kind == "emissions":
-        if atom.values is not None or atom.carrier is not None:
+        if atom.where is not None or atom.values is not None or atom.carrier is not None:
             return None
         carrier = None
     else:

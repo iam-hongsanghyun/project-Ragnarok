@@ -106,7 +106,7 @@ PyPSA's default.
 | `RAGNAROK_InflowScenarios` | Inflows MT is solved for (chain setting `inflowScenarios`): `name` (without `:`), `probability` (a weight, blank in every row = equal), `source` (`model`, `year`, `series`), `year` (the rows of that year in `storage_units-inflow` may lie outside the time axis), `factor` (blank = 1) |
 | `RAGNAROK_WaterCuts` | Future cost of stored water from SDDP, one row per cut and storage: `time`, `group`, `probability` of the group, `cut`, `cost` (currency, of everything after `time` at the levels of the row), `name`, `level` (MWh, or 1000 m3 in a cascade), `value` (currency per unit), `unit`, `period`. Used by storage plans with the method `cuts`; made by MT |
 | `RAGNAROK_InflowSeries` | Inflow of the scenarios with source `series`: one column `<scenario>:<asset>` per storage unit (MW) or inflow generator of a dam (1000 m3/h) |
-| `RAGNAROK_AnnualBudgets` | Annual budgets |
+| `RAGNAROK_AnnualBudgets` | Annual budgets (`year_hours`: hours of the year the yearly amount is for; a number, `calendar`, or blank = 8760) |
 | `RAGNAROK_FlexDemand`, `RAGNAROK_FlexDemandMin`, `RAGNAROK_FlexDemandMax` | Flexible demand resources, one row each, and their power limits by hour in MW ([flexible-demand.md](./flexible-demand.md)) |
 | `RAGNAROK_Pollutants` | SOx, NOx, dust ...: `name`, `year` (holds from this year on, blank = always), `price` (currency/t), `limit` (t per year, all generators) |
 | `RAGNAROK_EmissionFactors` | `pollutant`, `carrier` or `generator`, `factor` (before abatement), `unit` (`g`, `kg` or `t` followed by `/MWh_fuel` or `/MWh_electric`). No row or a blank factor: not counted |

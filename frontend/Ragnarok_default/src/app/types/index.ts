@@ -2378,7 +2378,7 @@ export interface AppliedConstraint {
   bindingHours?: number;
 }
 
-export type ConstraintTermKind = 'gen' | 'cap' | 'cf' | 'emissions' | 'load_shed' | 'const';
+export type ConstraintTermKind = 'gen' | 'cap' | 'cf' | 'emissions' | 'load_shed' | 'of' | 'const';
 
 export interface ConstraintTerm {
   coef: number;
@@ -2389,6 +2389,11 @@ export interface ConstraintTerm {
    * Omitted column with `values` set means the carrier column. */
   column?: string;
   values?: string[];
+  /** Conditions that must all hold, e.g. gen(carrier=solar & region=north). */
+  where?: { column: string; values: string[] }[];
+  /** Kind 'of': a variable or input of any component, e.g. link.p. */
+  component?: string;
+  attribute?: string;
 }
 
 /** Structured constraint spec — the wire format the frontend sends to the backend. */

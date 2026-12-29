@@ -31,7 +31,8 @@ def _guard(ctx: mh.RunContext) -> None:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     limited = [p.name for p in rules.pollutants if p.limits] if rules else []
-    modes = [label for key, label in mh.STUDIES_WITHOUT_RUN_LIMITS.items() if (ctx.options.get(key) or {}).get("enabled")]
+    # A stochastic run keeps the limit in every scenario; the other studies solve without the rows of a run.
+    modes = [label for key, label in mh.STUDIES_WITHOUT_RUN_LIMITS.items() if key != "stochasticConfig" and (ctx.options.get(key) or {}).get("enabled")]
     if limited and modes:
         raise HTTPException(
             status_code=400,

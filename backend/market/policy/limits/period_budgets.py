@@ -24,7 +24,7 @@ Sheet columns (one row per budget):
 ``end``        end of the period (exclusive); blank = end of the run
 ``sense``      ``<=`` (default), ``>=`` or ``==``
 ``value``      the period TOTAL: MWh for ``energy`` and ``dispatch``, tCO2 for ``emissions``
-``investment_period`` a chain over investment periods only: the period(s) the row limits, comma separated; blank = every
+``investment_period`` a run over investment periods only: the period(s) the row limits, comma separated; blank = every
                period with snapshots in its dates (:mod:`.investment_periods`)
 =============  ===================================================================================
 
@@ -47,14 +47,15 @@ Algorithm:
     Under rolling horizon each window gets what is LEFT of the budget in proportion to the hours of the period it
     sees, so what a window under-spends carries over to the next and the run never overspends; a period that lies
     inside one window (monthly windows, monthly budgets) is constrained exactly as in a single solve. A ``<=`` share
-    is never below 0. Overlapping rows are re-solved by the next window and counted only once they are committed.
+    is never below 0, unless a unit takes emissions back (a factor below 0): then what earlier windows used too much has to
+    come back. Overlapping rows are re-solved by the next window and counted only once they are committed.
 
     A limit that has a plan in ``RAGNAROK_ChainPaths`` follows it instead of the hour share, with the same running total
     ``U`` (:mod:`backend.market.structure.stages.chain.paths`).
 
-Pathway (multi-period) runs, except the LT stage of a chain, and stochastic runs are refused (the dispatch carries a
-period / scenario index), as are
-power-flow and contingency modes, which solve no LP.
+In a pathway (multi-period) run a row holds for the periods with snapshots in its dates, narrowed by ``investment_period``
+(:mod:`.investment_periods` has the equation); a stochastic run keeps every limit in each scenario
+(:mod:`backend.market.policy.constraints.scenario_view`). Power-flow and contingency modes, which solve no LP, are refused.
 """
 from __future__ import annotations
 
@@ -82,6 +83,7 @@ pollutants = from_table("emission_charges.pollutants")
 carrier_emission_factors = from_table("emission_charges.accounting_carrier_emission_factors")
 thermal_basis_factor = from_table("emission_charges.accounting_thermal_basis_factor")
 parse_snapshot_labels = from_table("network_engine.parse_snapshot_labels")
+scenario_view = from_table("constraints.scenario_view")
 missed = from_table("engine.missed")
 share_of = from_table("engine.share_of")
 shedding_names = from_table("utils.shedding_names")
@@ -258,11 +260,8 @@ def is_lt(ctx: mh.RunContext) -> bool:
 
 
 def refused_modes(ctx: mh.RunContext) -> list[str]:
+    """Modes that optimise no dispatch, so that a limit on it would do nothing."""
     modes = []
-    if not is_lt(ctx) and ctx.pathway is not None and bool(getattr(ctx.pathway, "enabled", False)):
-        modes.append("multi-investment-period pathway")
-    if ctx.stochastic is not None and bool(getattr(ctx.stochastic, "enabled", False)):
-        modes.append("stochastic")
     if ctx.pf_enabled:
         modes.append("power-flow")
     if ctx.contingency_enabled:
@@ -278,7 +277,7 @@ def guard(ctx: mh.RunContext) -> None:
         raise HTTPException(
             status_code=400,
             detail=f"{SHEET} holds period budgets, which cannot be applied in {', '.join(modes)} mode. "
-            "Clear the sheet or run single-period / rolling-horizon.",
+            "They optimise no dispatch, so nothing could be limited. Clear the sheet or run an optimisation.",
         )
     read_sheet(ctx.model)  # a malformed row is a 400 before anything is built
 
@@ -549,7 +548,7 @@ def window_rhs(n: Any, budget: Budget, window: _Window, factors: pd.Series) -> t
     part = window_share(w * full_mask, share.rows, slice(share.first, None))  # not None: the window has hours of the period
     used = used_before(n, budget, window, factors, full_mask, share.first)
     rhs = (budget.value - used) * part - _used_in(n, budget, window, factors, full_mask & share.known)
-    if budget.sense == "<=":
+    if budget.sense == "<=" and not (factors < 0).any():
         rhs = max(rhs, 0.0)
     return rhs, h_window
 
@@ -598,6 +597,13 @@ def _plan_deviation(net: Any, rows: int, *, plan: chain_paths.Path, budget: Budg
     use = p @ factors.to_numpy(dtype=float) * net.snapshot_weightings["generators"].to_numpy(dtype=float)
     used = (use * in_period(_times(net.snapshots), budget)).cumsum()
     return chain_paths.deviation(plan, pd.Series(used[:rows], index=ends[:rows]), unit)
+
+
+def _on_periods(n: Any, b: Budget) -> Budget:
+    """The budget with the investment periods it holds in: those it states, or all, that have snapshots in its dates."""
+    own = n.snapshots.get_level_values(0)
+    hit = sorted({int(p) for p in own[in_period(_times(n.snapshots), b)]})
+    return replace(b, investment_periods=tuple(p for p in b.investment_periods or hit if p in hit))
 
 
 def limit_plans(ctx: mh.RunContext, budgets: list[Budget]) -> dict[int, chain_paths.Path]:
@@ -655,6 +661,8 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     n = ctx.network
     if n is None:
         return None
+    views = scenario_view.views_of(n)
+    n = views[0] if views else n
     budgets = [from_meta(d) for d in (n.meta.get(META_KEY, []) if isinstance(n.meta, dict) else [])]
     if has_rows(ctx.model):
         if refused_modes(ctx):
@@ -662,6 +670,8 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
         sheet = read_sheet(ctx.model, n.generators, n.storage_units)
         run_times = _times(n.snapshots) if sheet else None
         for b in sheet:
+            if isinstance(n.snapshots, pd.MultiIndex):
+                b = _on_periods(n, b)
             if not b.generators:
                 ctx.notes.append(f"{SHEET}: {b.label} - no {'storage unit' if b.component == 'StorageUnit' else 'generator'} matches, not applied.")
                 continue
@@ -682,6 +692,10 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     ctx.state[STATE_BUDGETS] = dict(zip(names, budgets, strict=True))
 
     def contribute(net: Any, snapshots: Any) -> None:
+        for one in scenario_view.each(net, views):
+            _write(one)
+
+    def _write(net: Any) -> None:
         variables = net.model.variables
         blocks: dict[str, tuple[Any, ...]] = {}  # per variable, what every budget on it reads
         for i, b in enumerate(budgets):
@@ -692,8 +706,6 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
             if var not in blocks:
                 p = net.model[var]
                 index = p.coords["snapshot"].to_index()
-                if "scenario" in p.dims:
-                    raise HTTPException(status_code=400, detail="Period budgets cannot be applied to a stochastic model.")
                 dim = next(d for d in p.dims if d != "snapshot")
                 blocks[var] = (
                     p.labels.transpose("snapshot", dim).to_numpy(),
@@ -711,7 +723,7 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
             if isinstance(net.snapshots, pd.MultiIndex):  # LT over investment periods: one solve, so the whole budget
                 counts = weights_over_periods(net, b)
                 rows = np.flatnonzero(counts)
-                row = _budget_row(net.model, labels[np.ix_(rows, columns)], factors.to_numpy(), counts[rows], b.sense, b.value)
+                row = _budget_row(getattr(net.model, "whole", net.model), labels[np.ix_(rows, columns)], factors.to_numpy(), counts[rows], b.sense, b.value)
                 net.model.add_constraints(row, name=names[i], freeze=True)
                 continue
             share = window_rhs(net, b, window, factors)
@@ -724,7 +736,7 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
                 _follow_plan(net, b, plans[i], cap_share, var, rows, factors, w, window, name)
                 continue
             more = missed(net, name, b.sense, label=b.name, per_mwh=float(factors.abs().max()))
-            row = _budget_row(net.model, labels[np.ix_(rows, columns)], factors.to_numpy(), w[rows], b.sense, rhs, more)
+            row = _budget_row(getattr(net.model, "whole", net.model), labels[np.ix_(rows, columns)], factors.to_numpy(), w[rows], b.sense, rhs, more)
             # freeze: kept as a sparse row, so linopy's clean-up before the solve does not walk it through xarray.
             net.model.add_constraints(row, name=name, freeze=True)
 

@@ -21,10 +21,10 @@ Algorithm:
     ``appliedConstraints``.
 
 Run paths: single period (plain optimise, security-constrained) and rolling horizon - the hook is called once per
-window and the sheets are read at the window's own snapshots, so nothing is apportioned. The LT stage of a chain over
-investment periods: every snapshot belongs to one period, so nothing is divided; with a ``period`` column a row holds for
-that period, without one for every period. Other multi-investment-period (pathway) runs and stochastic runs are refused
-(the dispatch variable carries a period / scenario index), as are power-flow and contingency modes, which solve no LP
+window and the sheets are read at the window's own snapshots, so nothing is apportioned. A run over investment periods
+(pathway, or the LT stage of a chain): every snapshot belongs to one period, so nothing is divided; with a ``period``
+column a row holds for that period, without one for every period. A stochastic run keeps the limit in every scenario
+(:mod:`backend.market.policy.constraints.scenario_view`). Power-flow and contingency modes are refused: they solve no LP
 and would silently ignore the limits.
 A floor the group cannot reach (above what its generators can give that hour) makes the LP infeasible: it is the
 sheet's to respect.
@@ -48,6 +48,7 @@ model_frames = use("selectors.model_frames")
 periods = use("chain.periods")
 parse_snapshot_labels = use("utils.parse_snapshot_labels")
 read_snapshot_table = use("utils.read_snapshot_table")
+scenario_view = use("constraints.scenario_view")
 
 SHEET = "RAGNAROK_CarrierOutputCap"
 FLOOR_SHEET = "RAGNAROK_CarrierOutputFloor"
@@ -87,8 +88,7 @@ def guard(ctx: mh.RunContext) -> None:
             status_code=400,
             detail=(
                 f"{SHEET} / {FLOOR_SHEET} hold fleet output limits, which cannot be applied in {', '.join(modes)} mode "
-                "(the dispatch variable carries a period / scenario index the sheet has no column for, or no LP is solved). "
-                "Clear the sheets or run single-period / rolling-horizon."
+                "(no dispatch is optimised there, so nothing could be limited). Clear the sheets or run an optimisation."
             ),
         )
 
@@ -125,6 +125,8 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
     if n is None:
         return None
     notes = ctx.notes
+    views = scenario_view.views_of(n)
+    n = views[0] if views else n
     gens, buses = model_frames(ctx.model, n)
     plan: list[tuple[str, str, list[str], pd.Series]] = []  # (sheet, column, generators, MW by snapshot)
     for sheet in SHEETS:
@@ -155,11 +157,13 @@ def prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
         return None
 
     def contribute(net: Any, snapshots: Any) -> None:
+        for one in scenario_view.each(net, views):
+            _write(one)
+
+    def _write(net: Any) -> None:
         p = net.model["Generator-p"]
         dim = next(d for d in p.dims if d != "snapshot")
         index = p.coords["snapshot"].to_index()
-        if "scenario" in p.dims:
-            raise HTTPException(status_code=400, detail=f"{SHEET} / {FLOOR_SHEET} cannot be applied to a stochastic model.")
         import xarray as xr
 
         modelled = set(p.coords[dim].to_index())  # PyPSA makes no variable for a generator that is not active
