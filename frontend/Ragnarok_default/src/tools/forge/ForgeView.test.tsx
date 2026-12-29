@@ -108,6 +108,16 @@ describe('ForgeView', () => {
     expect((await show(tool as Operation)).textContent).toContain(message);
   });
 
+  it.each([
+    ['evDemand', { 'ev-fleet': 100, 'ev-kwh': 7, 'ev-home': 0.5, 'ev-home-profile': '1, 2' }, 'Not given: charging at home by hour; charging at work by hour.'],
+    ['evDemand', { 'ev-fleet': 100, 'ev-kwh': 7, 'ev-home': 1 }, 'Not given: charging at home by hour.'],
+    ['driverForecast', { 'demand-heat': 5, 'demand-ev': 3 }, 'heat by hour; heat by month; EV charging by hour.'],
+    ['forecast', { 'forecast-method': 'arima' }, 'ARIMA order.'],
+  ])('%s asks for a shape only where it is used', async (tool, given, message) => {
+    for (const [key, value] of Object.entries(given)) window.localStorage.setItem(`ui:forge:${key}`, JSON.stringify(value));
+    expect((await show(tool as Operation)).textContent).toContain(message);
+  });
+
   describe('the carriers and the UTC offset of the weather profiles', () => {
     const fleet = {
       buses: [{ name: 'a', x: 127, y: 37 }],

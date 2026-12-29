@@ -181,7 +181,7 @@ export function useForgeActions({
 
   // Forge → T1(b) multi-year forecast (grow demand + re-date to a future year).
   const handleForecastSnapshots = useCallback(
-    async (opts: { fromYear: number; toYear: number; growthPct: number; method: string; mode: LogMode }) => {
+    async (opts: { fromYear: number; toYear: number; growthPct: number; method: string; mode: LogMode; arimaOrder?: number[] }) => {
       await putStaticModel(prepareModelForBackend(model));
       const resp = await fetch(`${API_BASE}/api/session/snapshots/forecast`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -202,6 +202,7 @@ export function useForgeActions({
     async (opts: {
       fromYear: number; toYear: number; popGrowthPct: number; gdpGrowthPct: number;
       gdpElasticity: number; heatAddedGWh: number; evAddedGWh: number; mode: LogMode;
+      heatProfile?: number[]; heatMonths?: number[]; evProfile?: number[];
     }) => {
       await putStaticModel(prepareModelForBackend(model));
       const resp = await fetch(`${API_BASE}/api/session/snapshots/driver-forecast`, {
@@ -219,7 +220,7 @@ export function useForgeActions({
 
   // Forge → M4 EV-fleet demand reshaping (home overnight / work daytime).
   const handleEvDemand = useCallback(
-    async (opts: { fleetSize: number; kwhPerVehicleDay: number; homeChargingShare: number; mode: LogMode }) => {
+    async (opts: { fleetSize: number; kwhPerVehicleDay: number; homeChargingShare: number; mode: LogMode; homeProfile?: number[]; workProfile?: number[] }) => {
       await putStaticModel(prepareModelForBackend(model));
       const resp = await fetch(`${API_BASE}/api/session/snapshots/ev-demand`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },

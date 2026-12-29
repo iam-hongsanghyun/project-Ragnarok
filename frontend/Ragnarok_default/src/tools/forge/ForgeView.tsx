@@ -33,7 +33,7 @@ import type { LogMode } from './logic/queryEdit';
 import type { QueryApplyResult, QueryEditRequest, QueryPreview } from 'tools/forge/logic/queryEdit';
 import { useNumberSetting } from 'app/hooks/useNumberSetting';
 import { CarrierPickField, type CarrierPick } from './CarrierPick';
-import { Missing, missingOf, useGivenNumber } from './given';
+import { Missing, missingOf, useGivenNumber, NumberRow, useGivenNumbers } from './given';
 
 export interface ForgeViewProps extends NetworkToolProps {
   /** Symbol of the project's currency. */
@@ -77,16 +77,17 @@ export interface ForgeViewProps extends NetworkToolProps {
   }) => Promise<{ snapshots: number; retargeted: string[] }>;
   /** T1(b) — project the series to a future year (grow demand, re-date). */
   onForecastSnapshots?: (opts: {
-    fromYear: number; toYear: number; growthPct: number; method: string; mode: LogMode;
+    fromYear: number; toYear: number; growthPct: number; method: string; mode: LogMode; arimaOrder?: number[];
   }) => Promise<{ fromYear: number; toYear: number; growthFactor: number; grown: string[]; note?: string }>;
   /** I3 — driver-based demand forecast (evolve the demand SHAPE from drivers). */
   onDriverForecast?: (opts: {
     fromYear: number; toYear: number; popGrowthPct: number; gdpGrowthPct: number;
     gdpElasticity: number; heatAddedGWh: number; evAddedGWh: number; mode: LogMode;
+    heatProfile?: number[]; heatMonths?: number[]; evProfile?: number[];
   }) => Promise<{ fromYear: number; toYear: number; snapshots: number; macroFactor: number; heatAddedMwh: number; evAddedMwh: number }>;
   /** M4 — EV-fleet demand reshaping (home overnight / work daytime charging). */
   onEvDemand?: (opts: {
-    fleetSize: number; kwhPerVehicleDay: number; homeChargingShare: number; mode: LogMode;
+    fleetSize: number; kwhPerVehicleDay: number; homeChargingShare: number; mode: LogMode; homeProfile?: number[]; workProfile?: number[];
   }) => Promise<{ rows: number; addedMwh: number; homeMwh: number; workMwh: number }>;
   /** I4 — attach GloFAS discharge-shaped hydro inflow to storage units. */
   onAttachHydroInflow?: (opts: {
@@ -328,12 +329,22 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
   const [evKwh, evKwhField] = useGivenNumber('ui:forge:ev-kwh');
   const [evHome, evHomeField] = useGivenNumber('ui:forge:ev-home');
 
-  const evMissing = missingOf({ 'fleet size': evFleet, 'kWh per vehicle and day': evKwh, 'home-charging share': evHome });
+  const [evHomeHours, evHomeHoursField] = useGivenNumbers('ui:forge:ev-home-profile', 24);
+  const [evWorkHours, evWorkHoursField] = useGivenNumbers('ui:forge:ev-work-profile', 24);
+  // A profile is needed only where a share of the fleet charges.
+  const atHome = evHome !== null && evHome > 0;
+  const atWork = evHome !== null && evHome < 1;
+
+  const evMissing = missingOf({
+    'fleet size': evFleet, 'kWh per vehicle and day': evKwh, 'home-charging share': evHome,
+    ...(atHome ? { 'charging at home by hour': evHomeHours } : {}), ...(atWork ? { 'charging at work by hour': evWorkHours } : {}),
+  });
   const runEvDemand = async () => {
     if (!onEvDemand || evFleet === null || evKwh === null || evHome === null) return;
     setTempBusy(true); setTempError(null);
     try {
-      await onEvDemand({ fleetSize: evFleet, kwhPerVehicleDay: evKwh, homeChargingShare: evHome, mode: evMode });
+      await onEvDemand({ fleetSize: evFleet, kwhPerVehicleDay: evKwh, homeChargingShare: evHome, mode: evMode,
+        ...(atHome && evHomeHours ? { homeProfile: evHomeHours } : {}), ...(atWork && evWorkHours ? { workProfile: evWorkHours } : {}) });
     } catch (e) {
       setTempError(e instanceof Error ? e.message : 'EV demand failed.');
     } finally { setTempBusy(false); }
@@ -342,7 +353,13 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
   // The elasticity acts on the growth of GDP alone, so it is needed only with one.
   const years = fFrom !== null && fTo !== null ? Math.max(0, fTo - fFrom) : null;
   const yearsMissing = { 'from year': fFrom, 'to year': fTo };
-  const driverMissing = missingOf({ ...yearsMissing, ...(dGdp !== 0 ? { 'GDP elasticity': dElas } : {}) });
+  const [heatHours, heatHoursField] = useGivenNumbers('ui:forge:heat-profile', 24);
+  const [heatMonths, heatMonthsField] = useGivenNumbers('ui:forge:heat-months', 12);
+  const [evHours, evHoursField] = useGivenNumbers('ui:forge:driver-ev-profile', 24);
+  const driverMissing = missingOf({
+    ...yearsMissing, ...(dGdp !== 0 ? { 'GDP elasticity': dElas } : {}),
+    ...(dHeat !== 0 ? { 'heat by hour': heatHours, 'heat by month': heatMonths } : {}), ...(dEv !== 0 ? { 'EV charging by hour': evHours } : {}),
+  });
   const macroFactor = years === null ? null : ((1 + dPop / 100) ** years) * ((1 + ((dElas ?? 0) * dGdp) / 100) ** years);
   const runDriverForecast = async () => {
     if (!onDriverForecast || fFrom === null || fTo === null) return;
@@ -351,6 +368,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
       const r = await onDriverForecast({
         fromYear: fFrom, toYear: fTo, popGrowthPct: dPop, gdpGrowthPct: dGdp,
         gdpElasticity: dElas ?? 0, heatAddedGWh: dHeat, evAddedGWh: dEv, mode: fMode,
+        ...(dHeat !== 0 && heatHours && heatMonths ? { heatProfile: heatHours, heatMonths } : {}), ...(dEv !== 0 && evHours ? { evProfile: evHours } : {}),
       });
       setStatus(`Demand evolved from ${r.fromYear} to ${r.toYear}: macro factor ×${r.macroFactor}.`);
     } catch (e) {
@@ -371,12 +389,15 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
   };
 
   const byRate = fMethod === 'cagr' || fMethod === 'linear';
-  const forecastMissing = missingOf({ ...yearsMissing, method: fMethod, ...(byRate ? { 'demand growth': fGrowth } : {}) });
+  const [arimaOrder, arimaOrderField] = useGivenNumbers('ui:forge:arima-order', 3);
+  const forecastMissing = missingOf({
+    ...yearsMissing, method: fMethod, ...(byRate ? { 'demand growth': fGrowth } : {}), ...(fMethod === 'arima' ? { 'ARIMA order': arimaOrder } : {}),
+  });
   const runForecast = async () => {
     if (!onForecastSnapshots || fFrom === null || fTo === null) return;
     setTempBusy(true); setTempError(null);
     try {
-      const r = await onForecastSnapshots({ fromYear: fFrom, toYear: fTo, growthPct: fGrowth ?? 0, method: fMethod, mode: fMode });
+      const r = await onForecastSnapshots({ fromYear: fFrom, toYear: fTo, growthPct: fGrowth ?? 0, method: fMethod, mode: fMode, ...(fMethod === 'arima' && arimaOrder ? { arimaOrder } : {}) });
       const how = r.note ? ` (${r.note})` : '';
       setStatus(`Projected from ${r.fromYear} to ${r.toYear}: demand ×${r.growthFactor} on ${r.grown.length} sheet(s)${how}.`);
     } catch (e) {
@@ -788,7 +809,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
           <section className="forge-section">
             <header className="forge-section-header">
               <h3>EV fleet demand</h3>
-              <p>Add an EV fleet's charging load onto the demand series, region-aware: the home-charging share lands <em>overnight</em> on home-heavy regions, workplace charging lands in <em>office hours</em> — the energy follows the fleet's location by time of day. Region home/work shares default to each load's size (per-region shares via the API).</p>
+              <p>Add an EV fleet's charging load onto the demand series, region-aware: the home-charging share lands on home-heavy regions, the rest at the workplaces, each in the hours you give. Region home/work shares default to each load's size (per-region shares via the API).</p>
             </header>
             <div className="sg-setting-row">
               <label className="sg-setting-label">Fleet size · kWh/vehicle/day · home-charging share</label>
@@ -798,9 +819,11 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                 <NumberDraftInput className="forge-number" min={0} max={1} step={0.05} {...evHomeField} />
               </div>
               {evFleet !== null && evKwh !== null && evHome !== null && <p className="sg-setting-hint">
-                ≈{Math.round((evFleet * evKwh) / 1000).toLocaleString()} MWh/day of charging; {Math.round(evHome * 100)}% overnight at home, the rest at work.
+                ≈{Math.round((evFleet * evKwh) / 1000).toLocaleString()} MWh/day of charging; {Math.round(evHome * 100)}% at home, the rest at work.
               </p>}
             </div>
+            {atHome && <NumberRow label="Charging at home by hour" hint="24 weights, from 00:00. Only their proportions count." {...evHomeHoursField} />}
+            {atWork && <NumberRow label="Charging at work by hour" hint="24 weights, from 00:00. Only their proportions count." {...evWorkHoursField} />}
             <AppliedDemand model={model} kind="ev_load" mode={evMode} onMode={setEvMode} />
             <div className="forge-actions">
               <button className="run-button" disabled={tempBusy || !onEvDemand || evMissing.length > 0} onClick={runEvDemand}>
@@ -814,7 +837,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
           <section className="forge-section">
             <header className="forge-section-header">
               <h3>Driver-based demand forecast</h3>
-              <p>Evolve the demand <em>shape</em>, not just its level: population and GDP scale the base profile, while electrified heat (winter-peaking, morning/evening) and EV charging (overnight + midday work) add load with their own hourly patterns. A decade out the peak can move to a winter evening — which uniform growth can't produce. A load with one number instead of a series grows with population and GDP only.</p>
+              <p>Evolve the demand <em>shape</em>, not just its level: population and GDP scale the base profile, while electrified heat and EV charging add load with the hourly patterns you give. The peak can move to another hour or season, which uniform growth can't produce. A load with one number instead of a series grows with population and GDP only.</p>
             </header>
             <div className="sg-setting-row">
               <label className="sg-setting-label">From year → to year</label>
@@ -840,8 +863,11 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                 <NumberDraftInput className="forge-number" step={10} {...dHeatField} />
                 <NumberDraftInput className="forge-number" step={10} {...dEvField} />
               </div>
-              <p className="sg-setting-hint">Heat lands winter-heavy on morning/evening hours; EV lands overnight with a midday work bump — split across loads by their size.</p>
+              <p className="sg-setting-hint">0 adds nothing. The energy is spread over the hours by the weights you give and split across loads by their size.</p>
             </div>
+            {dHeat !== 0 && <NumberRow label="Heat by hour" hint="24 weights, from 00:00. Only their proportions count." {...heatHoursField} />}
+            {dHeat !== 0 && <NumberRow label="Heat by month" hint="12 weights, from January. Only their proportions count." {...heatMonthsField} />}
+            {dEv !== 0 && <NumberRow label="EV charging by hour" hint="24 weights, from 00:00. Only their proportions count." {...evHoursField} />}
             <AppliedDemand model={model} kind="forecast" mode={fMode} onMode={setFMode} />
             <div className="forge-actions">
               <button className="run-button" disabled={tempBusy || driverMissing.length > 0 || (fTo ?? 0) < (fFrom ?? 0) || !onDriverForecast} onClick={runDriverForecast}>
@@ -878,6 +904,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                   : 'Growth is estimated from your series’ annual history — no rate needed.'}
               </p>}
             </div>
+            {fMethod === 'arima' && <NumberRow label="ARIMA order" hint="p, d, q: terms of the past values, differences, terms of the past errors." {...arimaOrderField} />}
             {byRate && (
               <div className="sg-setting-row">
                 <label className="sg-setting-label">Demand growth (%/yr)</label>

@@ -38,7 +38,7 @@ def demand_db_slice(
 ) -> dict[str, Any]:
     """Hourly load of one series for ``year_from..year_to`` (UTC years): MW, UTC, hour-beginning."""
     if year_from is None:
-        raise HTTPException(status_code=400, detail="Demand database: the first year is not given. State it as year_from.")
+        raise HTTPException(status_code=400, detail="Demand database: not given: From year [year_from]. Enter it in Data import, in the settings of the demand database (over MCP: import_demand_db, get_demand_db_slice).")
     y1 = year_from if year_to is None else year_to
     if y1 < year_from:
         raise HTTPException(status_code=400, detail="year_to is before year_from")

@@ -532,7 +532,7 @@ def of_file(name: str) -> dict[str, Any]:
 
 #: More than the names give: ``path`` / ``params`` / ``json`` / ``data`` / ``files`` of a route.
 ROUTES: dict[str, dict[str, Any]] = {
-    "GET /api/demand-db/slice": {"params": {"country": "KOR"}},
+    "GET /api/demand-db/slice": {"params": {"country": "KOR", "year_from": 2020}},
     "GET /api/runs/{name}/series/{sheet}": {"path": {"sheet": "generators-p"}},
     "GET /api/runs/{name}/metrics": {"params": {"focus": "generator"}},
     "GET /api/runs/{name}/model/sheet/{sheet}": {"path": {"sheet": "generators"}},
@@ -679,7 +679,7 @@ TOOLS: dict[str, dict[str, Any]] = {
     "set_app_state": {"state": {"ragnarok:check": "7"}}, "set_run_settings": {"values": {"discountRate": 0.07}}, "build_project_file": {"model": {"buses": [{"name": "grid"}]}},
     "submit_solve": {"staged": True}, "submit_scenario": {"staged": True}, "submit_scenarios": {"scenario_ids": lambda part, session: [a_scenario(part, session)], "staged": True},
     "submit_chain": {"staged": True}, "revert_session": {"to_version": an_edit_to_go_back}, "set_queue_concurrency": {"value": 1},
-    "rename_run": {"name": RUN, "new_name": "second"}, "delete_run": {"name": "second"}, "get_demand_db_slice": {"country": "KOR"}, "import_dataset": {"dataset_ids": ["worldbank_demand"], "filters": {"year": 2020}},
+    "rename_run": {"name": RUN, "new_name": "second"}, "delete_run": {"name": "second"}, "get_demand_db_slice": {"country": "KOR", "year_from": 2020}, "import_demand_db": {"country_iso": "KOR", "year_from": 2020}, "import_dataset": {"dataset_ids": ["worldbank_demand"], "filters": {"year": 2020}},
     "import_network": {"path": path_of("model.nc")}, "import_project": {"path": path_of("project.db")}, "import_result": {"path": path_of("run.xlsx")}, "import_master": {"path": path_of("model.xlsx")},
     "derive_from_master": a_master, "import_pypsa_native": {"path": path_of("pypsa.xlsx"), "kind": "pypsa-excel"},  # type: ignore[dict-item]
     "install_plugin": {"path": path_of("plugin.zip")}, "install_frontend_plugin": {"path": path_of("screen.zip")}, "uninstall_frontend_plugin": {"plugin_id": a_screen_plugin},
