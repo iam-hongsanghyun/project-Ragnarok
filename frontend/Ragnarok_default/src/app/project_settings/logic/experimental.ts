@@ -405,6 +405,7 @@ const DEFAULT_EXPERIMENTAL_CONFIG: ExperimentalConfig = {
       items: ['ControlPanel'],
       label: 'Control switches',
       reason: 'The control panel and its switches are not yet user-confirmed.',
+      options: ['controlSwitches'],
     },
   ],
   confirmed: [],

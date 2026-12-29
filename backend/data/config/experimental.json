@@ -733,7 +733,7 @@
       "label": "Control switches",
       "reason": "The control panel and its switches are not yet user-confirmed.",
       "sheets": [],
-      "options": [],
+      "options": ["controlSwitches"],
       "studies": [],
       "mcp_tools": [
         "get_control_switches",

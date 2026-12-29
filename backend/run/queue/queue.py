@@ -348,6 +348,24 @@ def _queue_label(payload: RunPayload) -> str:
     )
 
 
+def _options_on(options: dict[str, Any]) -> list[str]:
+    """The run options that are switched on, by name: what a re-run of the item would use (the MCP's experimental check reads it)."""
+
+    def on(key: str, value: Any) -> bool:
+        if not isinstance(value, dict):
+            return bool(value)
+        parts = value.get("parts")
+        if value.get("enabled") is True or (
+            isinstance(parts, dict) and any(isinstance(p, dict) and p.get("enabled") is True for p in parts.values())
+        ):
+            return True
+        return bool(value) and "enabled" not in value and not key.endswith("Config")
+
+    # What the control switches took out is recorded as applied, whether the run stated them or the project did.
+    names = {k for k, v in options.items() if k not in ("controlSwitches", "controlSwitchesApplied") and on(k, v)}
+    return sorted(names | ({"controlSwitches"} if options.get("controlSwitchesApplied") else set()))
+
+
 def _queue_summary(payload: RunPayload) -> dict[str, Any]:
     """Small, display-only run settings for the Queue card."""
     opts = payload.options or {}
@@ -372,6 +390,8 @@ def _queue_summary(payload: RunPayload) -> dict[str, Any]:
         "backend": opts.get("backend"),
         "filename": opts.get("filename"),
         "chain": bool(opts.get("chainRun")),
+        "optionsOn": _options_on(opts),
+        "overrideSheets": sorted({str(o.get("sheet")) for o in opts.get("modelOverrides") or [] if isinstance(o, dict)}),
         # A chain solves twice, so a stored run of either kind says nothing about its time.
         "solveProfile": None if opts.get("chainRun") else run_estimate.run_profile(payload.model or {}, opts),
     }

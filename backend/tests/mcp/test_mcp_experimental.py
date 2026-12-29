@@ -8,11 +8,16 @@ from typing import Any
 import pytest
 
 from backend.app.project_settings import config_provider
+from backend.app.session.payloads import RunPayload
+from backend.component.demand.p2x import config_store
+from backend.market.policy.constraints import control_panel
 from backend.mcp import experimental as mcp_exp
 from backend.mcp import server as mcp_server
 from backend.mcp import unified as mcp_unified
 from backend.mcp.catalogue import render_catalogue
 from backend.mcp.tools.analysis import studies as study_tools
+from backend.run.queue import queue as run_queue
+from backend.run.scenarios import run_settings
 
 
 def _run(coro: Any) -> Any:
@@ -22,19 +27,40 @@ def _run(coro: Any) -> Any:
 class _StubClient:
     """Minimal MCP client stub with configurable ``showExperimental`` app state."""
 
-    def __init__(self, *, show_experimental: bool | None = None) -> None:
+    def __init__(self, *, show_experimental: bool | None = None, saved: dict[str, Any] | None = None,
+                 scenarios: dict[str, dict[str, Any]] | None = None, jobs: list[dict[str, Any]] | None = None) -> None:
         self.show_experimental = show_experimental
+        self.saved = saved or {}  # app-state key -> value (stored as JSON text)
+        self.scenarios = scenarios or {}  # id -> the options its run body carries
+        self.jobs = jobs or []
         self.calls: list[str] = []
         self.session_id = "s"
 
     async def get_app_state(self) -> dict[str, Any]:
         if self.show_experimental is None:
             return {"state": {}}
-        return {
-            "state": {
-                mcp_exp.SETTINGS_KEY: json.dumps({"showExperimental": self.show_experimental}),
-            }
-        }
+        state = {**self.saved, mcp_exp.SETTINGS_KEY: {**self.saved.get(mcp_exp.SETTINGS_KEY, {}), "showExperimental": self.show_experimental}}
+        return {"state": {key: json.dumps(value) for key, value in state.items()}}
+
+    async def list_scenarios(self) -> dict[str, Any]:
+        return {"scenarios": [{"id": i, "label": i} for i in self.scenarios]}
+
+    async def resolve_scenario(self, scenario_id: str, *, options_patch: dict[str, Any] | None = None, **_: Any) -> dict[str, Any]:
+        return {"scenario": {}, "options": {**self.scenarios[scenario_id], **(options_patch or {})}, "scenarioLabel": scenario_id}
+
+    async def validate_run(self, scenario: Any, options: Any) -> dict[str, Any]:
+        return {"valid": True}
+
+    async def export_lp(self, file_name: str, scenario: Any, options: Any) -> dict[str, Any]:
+        self.calls.append("export_lp")
+        return {"path": file_name}
+
+    async def get_queue(self) -> dict[str, Any]:
+        return {"jobs": self.jobs}
+
+    async def rerun_queue_item(self, item_id: str) -> dict[str, Any]:
+        self.calls.append("rerun_queue_item")
+        return {"id": item_id}
 
     async def physical_risk_libraries(self) -> dict[str, Any]:
         self.calls.append("physical_risk_libraries")
@@ -222,6 +248,143 @@ def test_switched_off_and_open_options_pass_when_off(monkeypatch: pytest.MonkeyP
     _patch_client(monkeypatch, stub)
     out = _run(mcp_server.mcp._tool_manager.call_tool("submit_solve", {"options": option, "confirm": True}))
     assert out["status"] == "checked" and "experimentalWarning" not in out
+
+
+# ── Every way to start a run passes the same check ────────────────────────────
+
+_ROLLING = {"rollingConfig": {"enabled": True}}
+_SCENARIOS = {"plain": {}, "rolling": _ROLLING, "fuel": {"modelOverrides": [{"sheet": "RAGNAROK_SimMarket", "name": "a", "column": "b", "value": 1}]}}
+
+
+def _call(tool: str, arguments: dict[str, Any], unified: bool = False) -> Any:
+    if unified:
+        return _run(mcp_unified.dispatch_call(tool=tool, arguments=arguments))
+    return _run(mcp_server.mcp._tool_manager.call_tool(tool, arguments))
+
+
+@pytest.mark.parametrize("unified", [False, True])
+@pytest.mark.parametrize(("tool", "arguments", "named"), [
+    ("submit_scenario", {"scenario_id": "rolling", "confirm": True}, "rollingConfig"),
+    ("submit_scenario", {"scenario_id": "plain", "options_patch": _ROLLING, "confirm": True}, "rollingConfig"),
+    ("submit_scenario", {"scenario_id": "fuel", "confirm": True}, "RAGNAROK_SimMarket"),
+    ("submit_scenarios", {"scenario_ids": ["plain", "rolling"], "confirm": True}, "scenario 'rolling'"),
+    ("submit_scenarios", {"confirm": True}, "RAGNAROK_SimMarket"),
+    ("export_lp", {"options": _ROLLING}, "rollingConfig"),
+    ("export_lp", {"scenario_id": "rolling"}, "rollingConfig"),
+    ("rerun_queue_item", {"item_id": "new", "confirm": True}, "mgaConfig"),
+    ("rerun_queue_item", {"item_id": "patched", "confirm": True}, "RAGNAROK_SimMarket"),
+    ("rerun_queue_item", {"item_id": "old", "confirm": True}, "rollingConfig"),
+])
+def test_every_run_path_is_refused_when_off(monkeypatch: pytest.MonkeyPatch, tool: str, arguments: dict[str, Any], named: str, unified: bool) -> None:
+    jobs = [{"id": "new", "optionsOn": ["chainSettings", "mgaConfig"]}, {"id": "old", "rolling": True},
+            {"id": "patched", "optionsOn": ["modelOverrides"], "overrideSheets": ["RAGNAROK_SimMarket"]}]
+    off = _StubClient(show_experimental=False, scenarios=_SCENARIOS, jobs=jobs)
+    _patch_client(monkeypatch, off)
+    refused = _call(tool, arguments, unified)
+    assert refused["status"] == "disabled" and refused["tool"] == tool
+    assert named in refused["detail"] and "howToEnable" in refused
+    assert off.calls == []
+
+    on = _StubClient(show_experimental=True, scenarios=_SCENARIOS, jobs=jobs)
+    _patch_client(monkeypatch, on)
+    assert "experimentalWarning" in _call(tool, arguments, unified)
+    assert on.calls
+
+
+@pytest.mark.parametrize(("tool", "arguments"), [
+    ("submit_scenario", {"scenario_id": "plain", "confirm": True}),
+    ("submit_scenario", {"scenario_id": "rolling", "options_patch": {"rollingConfig": {"enabled": False}}, "confirm": True}),
+    ("submit_scenarios", {"scenario_ids": ["plain"], "confirm": True}),
+    ("export_lp", {}),
+    ("rerun_queue_item", {"item_id": "plain", "confirm": True}),
+])
+def test_core_runs_pass_on_every_path_when_off(monkeypatch: pytest.MonkeyPatch, tool: str, arguments: dict[str, Any]) -> None:
+    stub = _StubClient(show_experimental=False, scenarios=_SCENARIOS, jobs=[{"id": "plain", "optionsOn": ["chainSettings", "reserveConfig"]}])
+    _patch_client(monkeypatch, stub)
+    out = _call(tool, arguments)
+    assert out.get("status") != "disabled" and "experimentalWarning" not in out
+    assert stub.calls
+
+
+_SAVED = [
+    ({mcp_exp.CONTROLS_KEY: _ROLLING}, "rollingConfig", {"enabled": False}),
+    ({mcp_exp.CONTROLS_KEY: {"scenario": {"mgaConfig": {"enabled": True}}}}, "mgaConfig", {"enabled": False}),
+    ({mcp_exp.SETTINGS_KEY: {"advancedSolve": {"twoStage": True}}}, "twoStage", {"enabled": False}),
+    ({mcp_exp.SETTINGS_KEY: {"advancedSolve": {"riskPreference": {"alpha": 0.9, "omega": 0.5}}}}, "riskPreference", None),
+    ({mcp_exp.RFNBO_KEY: {"enabled": True}}, "rfnboConfig", {"enabled": False}),
+    ({mcp_exp.CONTROL_SWITCHES_KEY: {"version": 1, "rules": [{"id": "r", "on": False}]}}, "controlSwitches", []),
+]
+
+
+@pytest.mark.parametrize(("saved", "key", "off_value"), _SAVED)
+@pytest.mark.parametrize(("tool", "arguments", "field"), [
+    ("submit_solve", {"confirm": True}, "options"),
+    ("submit_scenario", {"scenario_id": "plain", "confirm": True}, "options_patch"),
+    ("submit_scenarios", {"scenario_ids": ["plain"], "confirm": True}, "options_patch"),
+    ("export_lp", {}, "options"),
+])
+def test_saved_experimental_options_are_refused_when_off(
+    monkeypatch: pytest.MonkeyPatch, saved: dict[str, Any], key: str, off_value: Any, tool: str, arguments: dict[str, Any], field: str,
+) -> None:
+    """A run that states nothing takes the project's saved options, so those are checked too; stating one off clears it."""
+    stub = _StubClient(show_experimental=False, saved=saved, scenarios=_SCENARIOS)
+    _patch_client(monkeypatch, stub)
+    refused = _call(tool, arguments)
+    assert refused["status"] == "disabled" and refused["savedOptions"] == [key]
+    assert key in refused["detail"] and "clear the saved option" in refused["detail"]
+    assert json.dumps({key: off_value}) in refused["howToClear"]
+    assert stub.calls == []
+
+    assert _call(tool, {**arguments, field: {key: off_value}}).get("status") != "disabled"
+    assert stub.calls
+
+
+def test_saved_options_that_change_no_run_pass_when_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    stub = _StubClient(show_experimental=False, saved={
+        mcp_exp.CONTROLS_KEY: {"rollingConfig": {"enabled": False}, "scenario": _ROLLING}, mcp_exp.RFNBO_KEY: {"enabled": False},
+        mcp_exp.CONTROL_SWITCHES_KEY: {"version": 1, "rules": [{"id": "r", "on": True}]}, "ragnarok:chain:settings": {"method": "sddp"},
+    })
+    _patch_client(monkeypatch, stub)
+    assert _call("submit_solve", {"confirm": True})["status"] == "checked"
+
+
+def test_saved_settings_that_cannot_be_read_do_not_let_a_run_through(monkeypatch: pytest.MonkeyPatch) -> None:
+    stub = _StubClient(show_experimental=False)
+
+    async def broken() -> dict[str, Any]:
+        raise RuntimeError("no answer")
+
+    stub.get_app_state = broken  # type: ignore[method-assign]
+    _patch_client(monkeypatch, stub)
+    with pytest.raises(Exception, match="no answer"):
+        _call("submit_solve", {"confirm": True})
+    assert stub.calls == []
+
+
+def test_the_saved_keys_and_the_completed_run_match_the_backend() -> None:
+    """The MCP reads the settings by itself: hold it to what the server really adds to a run."""
+    assert mcp_exp.CONTROLS_KEY == run_settings.CONTROLS_KEY and mcp_exp.SETTINGS_KEY == run_settings.SETTINGS_KEY
+    assert mcp_exp.RFNBO_KEY == config_store.APP_STATE_KEY and mcp_exp.CONTROL_SWITCHES_KEY == control_panel.STATE_KEY
+    registered = [k for e in mcp_exp.load_experimental_config()["entries"] for k in e.get("options") or []]
+    advanced = {"flexDemandFixed": True, "twoStage": True, "riskPreference": {"alpha": 0.9, "omega": 0.5},
+                "iterativeExpansion": {"enabled": True}, "cofiringConfig": {"enabled": True}}
+    state = {
+        run_settings.CONTROLS_KEY: json.dumps({"scenario": {k: {"enabled": True} for k in registered if k.endswith("Config")}}),
+        run_settings.SETTINGS_KEY: json.dumps({"advancedSolve": advanced}),
+    }
+    _, completed = run_settings.payload_defaults(state)
+    server_side = {k for k, _ in mcp_exp.enabled_experimental_options(completed)}
+    assert server_side and server_side <= {k for k, _ in mcp_exp.enabled_experimental_options(mcp_exp.saved_run_options(state))}
+
+
+def test_a_queue_item_records_the_options_a_rerun_would_use() -> None:
+    options = {"mgaConfig": {"enabled": True}, "rollingConfig": {"enabled": False}, "retirementConfig": {"parts": {"a": {"enabled": True}}},
+               "chainRun": "path", "outageMcConfig": {"samples": 5}, "riskPreference": {"alpha": 0.9}, "controlSwitchesApplied": [{"id": "r"}],
+               "modelOverrides": [{"sheet": "generators", "name": "g", "column": "p_nom", "value": 1}]}
+    summary = run_queue._queue_summary(RunPayload(model={}, scenario={}, options=options))
+    used = {k for k, _ in mcp_exp.enabled_experimental_options(dict.fromkeys(summary["optionsOn"], True))}
+    assert used == {k for k, _ in mcp_exp.enabled_experimental_options(options)} | {"controlSwitches"}
+    assert summary["overrideSheets"] == ["generators"]
 
 
 # ── The four market and policy functions that are not experimental ────────────
