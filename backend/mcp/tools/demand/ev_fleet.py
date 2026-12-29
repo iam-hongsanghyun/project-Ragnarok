@@ -3,7 +3,6 @@
 Thin wrappers over ``/api/ev-fleet/*``; nothing here imports ``backend.app``.
 
 * ``get_ev_fleets``   - read-only: the fleets as entered and in the workbook and, with a config, the rows it would write.
-* ``load_ev_fleet_data`` - read-only: the shipped example values as fields of a fleet, to pass on to apply_ev_fleets.
 * ``apply_ev_fleets`` - WRITE (gated, confirm=true): write those rows into the workbook (no fleets removes them).
 """
 from __future__ import annotations
@@ -54,14 +53,6 @@ async def get_ev_fleets(config: dict[str, Any] | None = None) -> Any:
     return await _post("/api/ev-fleet/preview", {"config": config})
 
 
-@mcp.tool(annotations=_RO, description=(
-    "Load the example data for an electric-vehicle fleet shipped with Ragnarok (EV, V2G): efficiencies, V2G share, starting charge, cyclic, and the availability and "
-    "driving profiles by hour of day, as fields of a fleet. No run uses them by itself: put the ones you want in the fleet you pass to apply_ev_fleets, and change them. Read-only."))
-async def load_ev_fleet_data() -> Any:
-    client = get_client()
-    return (await client._get("/api/ev-fleet/defaults", {"session_id": client.session_id, "load": "true"}))["example"]
-
-
 @mcp.tool(annotations=_MUT, description=(
     "Add electric-vehicle fleets with smart charging and vehicle-to-grid (EV, V2G) to the working model as storage units: writes one storage_units row per fleet, "
     "the EV carrier and the storage_units-p_max_pu / -p_min_pu / -inflow columns, replacing ALL the fleets it wrote before: to add or change one, take config from get_ev_fleets and pass every fleet; the run (single "
@@ -80,6 +71,5 @@ async def apply_ev_fleets(config: dict[str, Any] | None = None, confirm: bool = 
 # Tool areas (see catalogue.py).
 declare_areas({
     "get_ev_fleets": "policy",
-    "load_ev_fleet_data": "policy",
     "apply_ev_fleets": "policy",
 })

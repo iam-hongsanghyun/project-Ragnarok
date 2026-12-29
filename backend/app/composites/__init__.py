@@ -7,6 +7,6 @@ A plant is a *group of ordinary PyPSA components* that share a ``plant`` id (a c
 * :mod:`.catalog`        build, edit, place, detach, sync, templates
 * :mod:`.registry`       plant ids, registry rows, list and delete as change sets (shared buses and carriers are kept); :mod:`.registry_rows` for a run
 * :mod:`.fields`         what the types share: fields, size, cost
-* :mod:`.technologies`   the technology data file, every value with its source
+* :mod:`.technologies`   the technology values a plant takes, and what a blank one means
 * :mod:`.results`        results of a stored run by plant id, on :mod:`.stored_run`
 """

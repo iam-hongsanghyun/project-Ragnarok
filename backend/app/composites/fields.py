@@ -98,11 +98,6 @@ def size(spec: dict[str, Any]) -> tuple[bool, float, float | None]:
     return ext, num(spec.get("pNom")), bound(spec.get("pNomMax"))
 
 
-def entry_matters(entry: dict[str, Any], spec: dict[str, Any]) -> bool:
-    """Whether a technology value counts for ``spec``: every field its ``when`` names has one of the values."""
-    return all(spec.get(key) in values for key, values in (entry.get("when") or {}).items())
-
-
 def stated(value: Any) -> bool:
     """Whether the user gave a value (a 0 is one)."""
     return value is not None and value != ""

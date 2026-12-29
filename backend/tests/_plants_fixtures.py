@@ -5,8 +5,9 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.composites import catalog, technologies
+from backend.app.composites import catalog
 from backend.app.session import fragment_merge
+from backend.tests._technology_values import PLANTS, plant_inputs
 
 Model = dict[str, list[dict[str, Any]]]
 SCENARIO = {"discountRate": 0.05, "carbonPrice": 0.0}
@@ -38,10 +39,8 @@ def with_h2_window(model: Model, available_hours: int = 12, price: float = 10.0)
 
 
 def file_values() -> dict[str, dict[str, float]]:
-    """``{technology: {parameter: value}}`` of the plant technology file, with ``fuels``."""
-    data = technologies.load()
-    groups = {**{t: body["parameters"] for t, body in data["technologies"].items()}, "fuels": data["fuels"]}
-    return {t: {n: float(p["value"]) for n, p in group.items()} for t, group in groups.items()}
+    """``{technology: {parameter: value}}`` of the inputs the tests state, with ``fuels``."""
+    return PLANTS
 
 
 #: The choices the types ask for, as the tests of the plants make them where a case is not about them.
@@ -54,14 +53,14 @@ CHOICES: dict[str, dict[str, Any]] = {
 
 
 def stated(type_id: str, spec: dict[str, Any] | None = None) -> dict[str, Any]:
-    """``spec`` with every input the type takes stated: the technology data loaded into it, the choices above and a discount rate of 5 %; what ``spec`` says wins."""
+    """``spec`` with every input the type takes stated: the values of the test data, the choices above and a discount rate of 5 %; what ``spec`` says wins."""
     kind = catalog.types.get(type_id)
     given = {**CHOICES.get(type_id, {}), **(spec or {})}
     if type_id != "hydro_cascade" and not {"pNom", "extendable", "configurations"} & set(given):
         given["pNom"] = 100.0
     if type_id == "generator":
         given.setdefault("marginalCost", 0.0)
-    loaded = kind.load(catalog.merge_spec(kind.spec(), given), 1.0) if kind.load else {}
+    loaded = plant_inputs(type_id, given)
     keys = {f["key"] for f in kind.fields}
     return catalog.merge_spec({k: v for k, v in {"discountRate": 0.05, **loaded}.items() if k in keys}, given)
 

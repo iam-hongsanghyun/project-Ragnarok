@@ -117,12 +117,8 @@ def _build_bess(spec: dict[str, Any], ctx: Ctx, bus: str, r: float | None) -> di
             "feeders": None, "powerSeries": ["storage_units", "p"], "fuelSeries": None}
 
 
-def _load(_: dict[str, Any], rate: float) -> dict[str, Any]:
-    return tech.load_values(["bess"], rate)
-
-
 def _upgrade(reg: dict[str, Any], _: dict[str, Any]) -> dict[str, Any]:
-    """What a battery of version 1 took from the technology data, as values of its spec."""
+    """What a battery of version 1 took from the former technology data, as values of its spec."""
     P = {k: v for k, v in (reg.get("parameters") or {}).items() if v is not None}
     return {"params": {f"bess.{k}": v for k, v in P.items() if k in tech.PARAMETERS["bess"] and k not in tech.OWN_FIELDS},
             **{tech.OWN_FIELDS[k]: P[k] for k in ("efficiency_one_way", "max_hours") if k in P}}
@@ -145,10 +141,9 @@ BESS = PlantType(
         field("storageFom", "Fixed O&M of the storage part", "number", None, unit="% of its cost per year", advanced=True,
            blank="none"),
         field("params", "Technology values", "params", {}, entries=tech.form_entries("bess"),
-           help="Costs and lifetimes of the two parts. State what you know, or load the technology data and edit it."),
+           help="Costs and lifetimes of the two parts. A value the battery needs and does not have is refused by name."),
     ],
     build=_build_bess,
-    load=_load,
     upgrade=_upgrade,
     read=results.read_storage_unit,
 )

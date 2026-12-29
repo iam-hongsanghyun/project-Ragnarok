@@ -32,12 +32,10 @@ the workbook holds. Applying again replaces the module's previous rows; an empty
 """
 from __future__ import annotations
 
-import json
 import logging
 import math
 import re
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 _log = logging.getLogger(__name__)
@@ -54,12 +52,6 @@ _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\- ]*$")
 HOURS_PER_DAY = 24
 HOURS_PER_WEEK = 168
 KW_PER_MW = 1000.0
-
-
-def example_fleet() -> dict[str, Any]:
-    """The example values of ``defaults.json`` as fields of a fleet. Only for a user who asks to load them; no calculation reads them."""
-    data = json.loads((Path(__file__).with_name("defaults.json")).read_text(encoding="utf-8"))
-    return {**{k: p["value"] for k, p in data["parameters"].items()}, **{k: p["values"] for k, p in data["profiles"].items()}}
 
 
 # ── a fleet's spec, validated ────────────────────────────────────────────────────

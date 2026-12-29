@@ -366,8 +366,7 @@ lines, links, transformers).
 On the **Generators** step the right-hand panel starts with **Add a plant**: one picker for every kind of plant.
 Pick a type, a **bus** and a **capacity** (a fixed MW, or *Let the solver size it*), fill the few key fields, and press
 **Add**. No number is filled in for you: a value the plant needs and does not have (a fuel price, a cost when the solver sizes it) is named in
-red, a blank efficiency means no loss, a blank lifetime means no end, and every other blank switches its feature off. **Load technology data**
-writes the values of the data file into the fields, in the currency of the project, where you see and edit them. A live preview says what
+red, a blank efficiency means no loss, a blank lifetime means no end, and every other blank switches its feature off. A live preview says what
 will be created ("Creates: 1 links, 1 generators, ...") and lists warnings before anything changes.
 
 | Type | What it makes | Key fields |
@@ -476,9 +475,7 @@ and the vol % equivalent)**, the CO2 emitted and the **CO2 avoided against the s
 (`e_g x H2 energy`). Fuel is valued at the nodal price of the plant's fuel bus, so a supplier shared by two plants is not booked
 on the one that created it. Results can be grouped by plant for any run with plants.
 
-**Data and sources.** `GET /api/build/plant/technologies` lists every parameter with its value, unit, and source
-(PyPSA technology-data v0.15.0 and its DEA workbooks). They reach a plant only through **Load technology data**, or the MCP tool
-`load_plant_technology_data`.
+**Data and sources.** Ragnarok ships no technology values: efficiencies, costs, lifetimes and fuel prices are yours to state, in the currency of the project.
 
 ---
 
@@ -1741,8 +1738,7 @@ working model as ordinary components and reads the results from the P2X angle; t
 6. **Offtake**: tonnes per year (flat) or an uploaded profile (one value per snapshot, normalised to a mean of 1). A
    chain only runs for what is asked of it.
 7. **Designated renewable generators**: the RES the electrolyser is matched to (the PPA).
-8. **Technology values**: the inputs of the technologies you chose, blank until you state them or press **Load technology
-   data**. LCOH, LCOA and LCOM need the cost of every component; one that is missing is named in the results.
+8. **Technology values**: the inputs of the technologies you chose, blank until you state them. LCOH, LCOA and LCOM need the cost of every component; one that is missing is named in the results.
 
 **Preview** shows the components that would be added, with sizes, efficiencies and overnight costs. **Apply to model**
 merges them (it is enabled only for the inputs you previewed). Costs use PyPSA's own split: each priced component carries an
@@ -1790,8 +1786,8 @@ or not matching was on in the solve), the additionality and geographic checks an
 - Additionality is tested on calendar years (the model's resolution). Storage behind the connection point (Art. 6) and
   the day-ahead price conditions of Art. 7(1)(b)/(c) are not modelled.
 - With rolling horizon, monthly periods are cut at the window edge.
-- Costs are in the model's currency; the data file is EUR2025 and no exchange rate is applied.
-- Agents reach the same functions through the MCP tools `list_p2x_technologies`, `preview_p2x_chain`, `get_p2x_results`
+- Costs are in the model's currency, as you state them.
+- Agents reach the same functions through the MCP tools `get_p2x_chain_defaults`, `preview_p2x_chain`, `get_p2x_results`
   (read-only) and `build_p2x_chain` (gated by `confirm`). RFNBO options go through `submit_solve` as
   `options.rfnboConfig` (see `describe_run_options`).
 
@@ -2059,7 +2055,7 @@ one-day-per-year) sample scaled up.
 
 One bus over one March week of 2030: 120 MW of solar and 100 MW of wind (built 2029) and 400 MW of gas at 70 against
 150–205 MW of demand, so gas sets the price in every hour and no renewable output is spare. You read the alkaline
-electrolyser's data after **Load technology data** in the plant form, add a **P2X chain** from **Build > Generators > Add a plant** (solver-sized electrolyser, tank, a flat
+electrolyser's data, add a **P2X chain** from **Build > Generators > Add a plant** (solver-sized electrolyser, tank, a flat
 30 MW hydrogen offtake, solar and wind designated through *Chain spec overrides*), and read **P2X > Results** for three
 runs: no matching, **P2X > RFNBO** monthly, and hourly.
 
@@ -2075,7 +2071,7 @@ What it establishes, each pinned by a test:
   so every electrolyser MWh is gas at the margin (21.4 kg CO2 per kg H2). Additionality is checked as a date test
   (36 months), which these plants pass.
 
-Money in the P2X results is in the currency of the project: the technology data was loaded at 1 EUR = 1 unit of it. The RFNBO settings are a session setting and are not in the checkpoint.
+Money in the P2X results is in the currency of the project. The RFNBO settings are a session setting and are not in the checkpoint.
 
 ### Module 19 — gas + H2 co-firing and CCGT operations
 

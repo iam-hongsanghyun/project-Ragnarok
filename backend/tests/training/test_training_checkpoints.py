@@ -2120,11 +2120,11 @@ def _m18_example(example_id: str) -> str:
 
 
 def _loaded(type_id: str, spec: dict) -> dict:
-    """``spec`` after the module's click on Load technology data (1 EUR = 1 of the project's currency)."""
+    """``spec`` with the values the module works with stated."""
     from backend.app.composites import catalog
+    from backend.tests._technology_values import plant_inputs
 
-    kind = catalog.types.get(type_id)
-    return catalog.merge_spec(kind.load(catalog.merge_spec(kind.spec(), spec), 1.0), spec)
+    return catalog.merge_spec(plant_inputs(type_id, spec), spec)
 
 
 def _m18_model(example_id: str = "training_m18") -> dict:
@@ -2182,19 +2182,18 @@ def _kpis(model: dict, res: dict) -> dict:
 def test_module_18_technology_data_is_what_the_electrolyser_is_built_from() -> None:
     """Step 2: the P2X tab's Technology parameters, and the Link the chain writes from them."""
     from backend.component.demand.p2x import technologies as tech
+    from backend.tests._technology_values import P2X
 
-    cat = tech.catalogue()
-    aec = cat["technologies"]["electrolyser_aec"]["parameters"]
-    values = {k: aec[k]["value"] for k in ("specific_energy", "capex", "fom", "lifetime", "stack_capex",
+    aec = P2X["electrolyser_aec"]
+    values = {k: aec[k] for k in ("specific_energy", "capex", "fom", "lifetime", "stack_capex",
                                            "stack_lifetime_hours", "water_use", "availability", "min_load")}
     assert values == pytest.approx({"specific_energy": 53.565843, "capex": 691.534046, "fom": 4.0, "lifetime": 25.0,
                                     "stack_capex": 145.159019, "stack_lifetime_hours": 92_500.0,
                                     "water_use": 185.169748, "availability": 0.939863, "min_load": 15.0}, rel=1e-12)
-    assert "technology-data v0.15.0" in aec["capex"]["source"]["document"]
-    assert (aec["forced_outage"]["value"], aec["planned_outage"]["value"]) == (3.0, 11.0)       # what availability is derived from
-    tank = cat["technologies"]["h2_storage_tank"]["parameters"]
-    assert (tank["capex"]["value"], tank["fom"]["value"], tank["lifetime"]["value"]) == pytest.approx((60.0469, 1.1133, 30.0))
-    water = cat["technologies"]["water"]["parameters"]["supply_cost"]["value"]
+    assert (aec["forced_outage"], aec["planned_outage"]) == (3.0, 11.0)       # what availability is derived from
+    tank = P2X["h2_storage_tank"]
+    assert (tank["capex"], tank["fom"], tank["lifetime"]) == pytest.approx((60.0469, 1.1133, 30.0))
+    water = P2X["water"]["supply_cost"]
     assert water == pytest.approx(0.7285, rel=1e-12)
     lhv = tech.constants()["h2_lhv_kwh_per_kg"]
     assert lhv == pytest.approx(33.33)
@@ -2488,10 +2487,9 @@ def test_module_19_vol_to_energy_share_comes_from_the_lhvs_in_the_data_file() ->
     from backend.app.composites import technologies as tech
     from backend.component.generation.plants import cofiring as cf
 
-    cat = tech.catalogue()["constants"]
-    lh, lg = cat["h2_lhv_mj_per_nm3"]["value"], cat["ch4_lhv_mj_per_nm3"]["value"]
+    cat = tech.constants()
+    lh, lg = cat["h2_lhv_mj_per_nm3"], cat["ch4_lhv_mj_per_nm3"]
     assert (lh, lg) == (10.78, 35.8)
-    assert (cat["h2_lhv_mj_per_nm3"]["verified"], cat["ch4_lhv_mj_per_nm3"]["verified"]) == ("derived", "literature")
     assert 0.3 * lh == pytest.approx(3.234) and 0.7 * lg == pytest.approx(25.06)
     s = cf.vol_to_energy_share(0.3, lh, lg)
     assert s == pytest.approx(3.234 / (3.234 + 25.06), rel=1e-12)
@@ -2516,10 +2514,8 @@ def test_module_19_start_system_is_solar_and_a_peaker() -> None:
 
 def test_module_19_gas_only_ccgt_from_the_plant_picker() -> None:
     """Step 2: the CCGT plant is a gas bus, a gas supplier and a gas -> grid Link with the data file's numbers."""
-    from backend.app.composites import technologies as tech
+    from backend.tests._technology_values import PLANTS as P
 
-    data = tech.catalogue()
-    P = {"ccgt": {k: p["value"] for k, p in data["technologies"]["ccgt"]["parameters"].items()}, "fuels": {k: p["value"] for k, p in data["fuels"].items()}}
     assert (P["ccgt"]["efficiency"], P["ccgt"]["capex"], P["ccgt"]["vom"], P["ccgt"]["min_load"]) == (0.58, 1108.7166, 5.6104, 0.4)
     assert (P["fuels"]["gas_price"], P["fuels"]["gas_co2"], P["fuels"]["h2_price"]) == (28.4158, 0.198, 100.0)
     assert (P["ccgt"]["fom"], P["ccgt"]["lifetime"], P["ccgt"]["ramp_rate"]) == (3.3494, 25.0, 15.0)

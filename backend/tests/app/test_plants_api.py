@@ -56,16 +56,8 @@ def test_types_technologies_and_defaults(client: TestClient) -> None:
     ccgt = next(t for t in types if t["id"] == "ccgt")
     keys = {f["key"]: f for f in ccgt["fields"]}
     assert {"bus", "pNom", "extendable", "committable"} <= set(keys) and keys["params"]["kind"] == "params"
-    assert keys["pNom"]["advanced"] is False and ccgt["defaults"]["pNom"] is None and ccgt["loadable"] is True
-    tech = client.get("/api/build/plant/technologies").json()
-    assert tech["sources"]["technology-data"]["version"] == "v0.15.0"
-    p = tech["technologies"]["ccgt"]["parameters"]["min_load"]
-    assert "verified" not in p and "default" not in p and "row 19" in p["source"]["locator"] and "spec" not in tech
-    # the values are inputs only when they are asked for, in the project's currency
-    asked = {"type": "cofiring_network", "choices": json.dumps({"turbine": "ocgt"}), "currency_per_eur": 2}
-    spec = client.get("/api/build/plant/technologies", params=asked).json()["spec"]
-    assert spec["gasPrice"] == pytest.approx(2 * tech["fuels"]["gas_price"]["value"]) and "ocgt.capex" in spec["params"] and "ccgt.capex" not in spec["params"]
-    assert client.get("/api/build/plant/technologies", params={"type": "generator", "currency_per_eur": 1}).status_code == 400
+    assert keys["pNom"]["advanced"] is False and ccgt["defaults"]["pNom"] is None
+    assert client.get("/api/build/plant/technologies").status_code == 404                 # the app ships no values
     refused = client.post("/api/build/plant", json={"type": "ccgt", "spec": {"pNom": 100}, "model": grid()})
     assert refused.status_code == 400 and "State the gas price (gasPrice" in refused.json()["detail"]
 
@@ -241,7 +233,7 @@ def wired(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> RagnarokClient
 
 def test_mcp_tools_registered_with_read_only_flags() -> None:
     tools = {t.name: t for t in asyncio.run(server.mcp.list_tools())}
-    expected = {"list_plant_types": True, "get_plant_results": True, "add_plant": False, "edit_plant": False, "remove_plant": False, "load_plant_technology_data": False}
+    expected = {"list_plant_types": True, "get_plant_results": True, "add_plant": False, "edit_plant": False, "remove_plant": False}
     for name, read_only in expected.items():
         assert name in tools and tools[name].annotations.readOnlyHint is read_only
     assert "add_conversion" in tools                                                # the existing conversion tool keeps working
@@ -257,13 +249,7 @@ def test_mcp_add_edit_remove_are_gated_and_write_one_plant(wired: RagnarokClient
         assert gated["status"] == "preview" and _names(client, "links", sid) == set()
         done = await plants_tools.add_plant("ocgt", {"pNom": 80, "plantId": "peaker", "gasPrice": 30}, confirm=True)
         assert done["applied"] is True and done["plantId"] == "peaker"
-        refused = await plants_tools.load_plant_technology_data()
-        assert "error" in refused
-        values = await plants_tools.load_plant_technology_data("ocgt", currency_per_eur=1.0)
-        assert values["spec"]["efficiency"] == pytest.approx(0.41)
-        shown = await plants_tools.load_plant_technology_data(plant_id="peaker", currency_per_eur=1.0)
-        assert shown["status"] == "preview" and next(r for r in _rows(client, "links", sid) if r["name"] == "peaker")["p_nom"] == 80
-        await plants_tools.load_plant_technology_data(plant_id="peaker", currency_per_eur=1.0, confirm=True)
+        await plants_tools.edit_plant("peaker", {"efficiency": 0.41}, confirm=True)
         g2 = await plants_tools.edit_plant("peaker", {"pNom": 120})
         assert g2["status"] == "preview"
         assert next(r for r in _rows(client, "links", sid) if r["name"] == "peaker")["p_nom"] == pytest.approx(80 / 0.41, rel=1e-6)

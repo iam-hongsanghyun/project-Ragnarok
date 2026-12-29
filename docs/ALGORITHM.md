@@ -3165,8 +3165,7 @@ $f_b$ [MW] after the outage, $S_b$ = `s_nom` [MVA] and $\rho$ = `contingencyConf
 **Line rating by month** (`backend/component/network/line_rating/on_log.py`). $\bar f_{l,t} = R_{l,m(t)} / S_l$, times the existing `s_max_pu` when
 composed; $R_{l,m}$ [MVA] the rating of month $m$. ASCII: `s_max_pu[l,t] = R[l, month of t] / s_nom[l]`.
 
-**Power-to-X costs in the currency of the project** (`backend/component/demand/p2x/technologies.py`). A cost in `params` is taken as it is. Loading the technology data writes
-$c = x\, c_\mathrm{EUR}$ there, $x$ = the project's currency for 1 EUR. ASCII: `cost = currencyPerEur * cost_eur`.
+**Power-to-X costs in the currency of the project** (`backend/component/demand/p2x/technologies.py`). A cost in `params` is taken as it is. Nothing is converted.
 
 ## Limits as the user writes them
 

@@ -661,24 +661,19 @@ Equations: [ALGORITHM.md](ALGORITHM.md#transmission-limits-in-pasa).
 ### 5.9 `p2x` — power-to-X routes, chains, RFNBO, results
 
 A use-case surface over the core model; no separate engine. Code: `backend/component/demand/p2x/`
-(`technologies.json` + `technologies.py`, `chains.py`, `config_store.py`, `results.py`), the router
+(`technologies.py`, `chains.py`, `config_store.py`, `results.py`), the router
 `backend/component/demand/p2x/routes.py` and the solve fragment `backend/component/demand/p2x/rfnbo.py` (a `constraints` hook, §5.14).
 
 | Route | Purpose |
 |---|---|
-| `GET /api/p2x/technologies` | the technology data file: every parameter with value, unit, source (document, locator, year), cost year and currency; nothing of it is used by a build. With `technology` and `currency_per_eur` also `params`: the values of those technologies in the currency of the project, as inputs of a chain |
 | `GET /api/p2x/chain/defaults` | the empty chain spec, the technology values a chain takes (`parameters`), the products and the model's anchor bus |
 | `POST /api/p2x/chain` | build a chain from a spec; `apply=false` previews (fragment, component summary, warnings, row counts), `apply=true` merges the fragment into the session. `model` takes an inline model (UI mirror) for a preview |
 | `GET` / `PUT /api/p2x/rfnbo/config` | the session's RFNBO matching settings, stored outside the workbook (`<RAGNAROK_DATA_DIR>/p2x/rfnbo_<session>.json`) |
 | `POST /api/p2x/rfnbo/checks` | pre-solve additionality and geographic checks and what each candidate filter would drop |
 | `GET /api/p2x/results/{run}` | LCOH, LCOA, LCOM, e-fuel cost, cost waterfall, electrolyser CF and full-load hours, H2 SoC, compliance table, checks, Art. 4 alternatives. Query: `period` (pathway investment period), `electricity_cost` (`nodal` or `ppa`), `chain_id` |
 
-**Technology data.** No value has a default: sizes, choices and costs the chain needs are stated in its spec, and one that is missing is named in the error;
-a blank efficiency or input ratio is 1, a blank lifetime infinite, a blank consumption or loss 0. `technologies.json` (or the file of
-`RAGNAROK_P2X_TECHNOLOGIES_FILE`) is read only by **Load technology data** on the form and by the MCP tool `load_p2x_technology_data`: PyPSA/technology-data `v0.15.0` (commit `07e43575`, `outputs/costs_2030.csv` and
-`inputs/data_sheets_for_renewable_fuels.xlsx`, the Danish Energy Agency renewable-fuels catalogue), 2030 values,
-EUR2025 (the 100 MW electrolyser sheets are EUR2020 in the source and carry the converted value plus `rawValue`,
-`rawCostYear` and `priceIndex`). Constants: H2 33.33, NH3 5.17, MeOH 5.54 kWh/kg LHV.
+**Technology values.** No value has a default and the app ships none: sizes, choices and costs the chain needs are stated in its spec, and one that is missing is named in the error;
+a blank efficiency or input ratio is 1, a blank lifetime infinite, a blank consumption or loss 0. Constants: H2 33.33, NH3 5.17, MeOH 5.54 kWh/kg LHV.
 
 **Chain components.** The electrolyser, compressor and H2 discharge are `Link`s; the synthesis steps, the ASU and the CO2 capture are
 PyPSA 1.4 `Process`es (`conversion_row` in `chains.py`; `spec.componentType` = `process` (default) or `link`). A synthesis
@@ -718,7 +713,7 @@ The fixed charge is read from PyPSA, not recomputed: the results rebuild the net
 ### 5.10 `plants` — Build plant picker, co-firing, results by plant
 
 One plant-type picker over the core model; no separate engine. Code: the builder `backend/app/composites/` (`types.py` the register,
-`catalog.py`, `registry.py`, `results.py`, `technologies.py` + `technologies.json`, `routes.py`) and the parts that register their types with it: `backend/component/generation/plants/` (`catalog.py`,
+`catalog.py`, `registry.py`, `results.py`, `technologies.py`, `routes.py`) and the parts that register their types with it: `backend/component/generation/plants/` (`catalog.py`,
 `thermal.py`, `partload.py`, `startcosts.py`, hydro and configurations), `backend/component/storage/plants/` and `backend/component/demand/p2x/plant_type.py`; the MCP tools
 `backend/mcp/tools/app/composites.py` and the solve fragment `backend/component/generation/plants/cofiring.py` (a `constraints` hook, §5.14). The P2X chain is built by
 `component/demand/p2x/chains.py` (not duplicated).
@@ -726,7 +721,6 @@ One plant-type picker over the core model; no separate engine. Code: the builder
 | Route | Purpose |
 |---|---|
 | `GET /api/build/plant/types` | the plant types (`generator`, `bess`, `pumped_hydro`, `ccgt`, `ocgt`, `cofiring_simple`, `cofiring_network`, `p2x`, `hydro_cascade`) with their fields (key, label, kind, unit, default, `advanced`; a `table` field lists its `columns`), `part`, `placeable` and defaults. Query `part` (`generation`, `storage`, `demand`; also on the plants, templates and results, and in the body of a build or place): only that part's types |
-| `GET /api/build/plant/technologies` | the technology data file: every parameter with value, unit, source, cost year / currency, the fuels and the LHV constants; nothing of it is used by a build. With `type`, `choices` (JSON) and `currency_per_eur` also `spec`: the values as fields of that plant type, in the currency of the project |
 | `GET /api/build/plants` | the plants of the session model (cards: type, bus, capacity, components) |
 | `POST /api/build/plant` | build a plant from `{type, spec}`; `apply=false` previews, `apply=true` merges into the session. `model` = inline model (UI mirror, stateless) |
 | `POST /api/build/plant/edit` | re-derive a plant from its stored spec + a patch: old rows removed, new ones merged, under the same id |
@@ -740,15 +734,8 @@ of rows whose `plant` column equals its id plus one `RAGNAROK_PLANTS` row (type,
 `build_network` copies `ANNOTATION_COLUMNS` onto the PyPSA frames, `export_to_netcdf` / `csv` / `excel`; the registry is Ragnarok-only
 (an imported plant is listed and deletable, not editable).
 
-**Technology data.** No plant type has a default for a number: a needed one that is missing (size, fuel price, a cost when the solver sizes the plant) is named in the error; a blank
-efficiency is 1, a blank lifetime infinite, every other blank switches its feature off. The file (`RAGNAROK_PLANTS_TECHNOLOGIES_FILE` overrides it) is read only by **Load technology
-data** on the form and by the MCP tool `load_plant_technology_data`: PyPSA/technology-data `v0.15.0` (commit `07e43575`,
-`outputs/costs_2030.csv`; `inputs/technology_data_for_el_and_dh.xlsx`, DEA sheets `05 Gas turb. CC, steam extract.` and `52 OCGT - Natural gas`,
-2030 column; `inputs/technology_data_catalogue_for_energy_storage.xlsx`). CCGT: efficiency 0.58, 1108.7 EUR2025/kW, FOM 3.35 %, VOM
-5.61 EUR/MWh, 25 a, minimum load 40 %, secondary regulation 15 %/min. OCGT: 0.41, 581.4 EUR/kW, 1.78 %, 6.01 EUR/MWh, 25 a, 20 %, 30 %/min,
-start-up 43 EUR2015/MW (x 1.3358 = 57.4). Gas: 0.198 tCO2/MWh_th, 28.42 EUR/MWh_th. Values of the file without a published source: CCGT start-up cost
-60 EUR/MW, minimum up / down 4 h (OCGT 1 h), the H2 price (100 EUR/MWh_LHV). Part-load efficiency
-is off by default (opt-in per plant, below). LHV per Nm3: H2 10.78 (119.96 MJ/kg x 0.08988 kg/Nm3), CH4 35.8.
+**Technology values.** No plant type has a default for a number and the app ships none: a needed one that is missing (size, fuel price, a cost when the solver sizes the plant) is named in the
+error; a blank efficiency is 1, a blank lifetime infinite, every other blank switches its feature off. LHV per Nm3: H2 10.78, CH4 35.8 MJ.
 
 **Formulation.** Simple co-firing generator: `mc = ((1-s) c_g + s c_h)/eta + v`, carrier `co2_emissions = (1-s) e_g` (the app divides a
 generator's carrier factor by its efficiency). Turbine Link: `p_nom = P_el/eta`, `capital_cost = k_el eta`, `marginal_cost = v eta`,
@@ -809,8 +796,8 @@ the routes read the inflow column a dam refers to from the session `sessionId`, 
 generation, inflow, arrivals, turbined, spilled, start / end volume (m3), `balanceErrorM3`, `underWayAtEndM3`, release range (m3/s) and `waterValuePerM3`.
 
 *H2 derate:* no citable source (document + table / page + retrieval date) for a gas-turbine output or efficiency derate versus H2 volume share was
-available to this build, so none is entered: `fuels.h2_derate_efficiency_per_share` and `fuels.h2_derate_capacity_per_share` stay `0` (documented
-placeholders in `technologies.json`, 2026-10-29). Override per plant with an OEM or peer-reviewed figure and record its source there.
+available to this build, so none is entered: `fuels.h2_derate_efficiency_per_share` and `fuels.h2_derate_capacity_per_share` stay `0` when
+blank. State an OEM or peer-reviewed figure per plant.
 
 Merge / delete: `links-efficiency-pw` rows (several breakpoints per component) are exempt from the name-dedupe in `fragment_merge`, replaced by name on
 a merge and removed with their plant (`registry.delete_change`); `RAGNAROK_StartCosts` is a keyed sheet like `RAGNAROK_TimeUnits`. Tests:
@@ -999,7 +986,7 @@ A module is also an MCP surface: `test_mcp_coverage.py` fails when a `hooks.py` 
 | `network/expansion/` | the assets of the network for the expansion calculation; line expansion in rounds | `solve_loop` hook; `backend/component/network/expansion/iterative_expansion.py` |
 | `structure/horizon/stochastic/` | scenario overrides, collapse to the representative scenario, duals divided by the probability, `GlobalConstraint.mu` recovery | `set_scenarios` / `set_risk_preference` stay native |
 | `demand/flexible/` | shiftable and price-elastic rewiring (DR bus + Link + Store), `demandResponse` / `priceElastic` blocks; the common format for flexible demand (`flex.py`, `flex_network.py`, `flex_windows.py` for the solve of windows and periods, `flex_calls.py` for limits on calls) and its `flexDemand` block | declared, reported build steps; the old settings are read into the common format; `rows.py` writes the `dr_*` components into the workbook as visible rows (`/api/demand-response/apply`); `routes_flex.py` lists, sets, removes and previews resources (`/api/flex-demand`) ([flexible-demand.md](./flexible-demand.md)) |
-| `demand/ev/` | EV fleets at a fixed bus as energy storage, one-way smart charging or vehicle-to-grid: one `StorageUnit` `ev_<f>` (carrier `EV`) per fleet, like a BESS (chargers = `p_nom`, battery / chargers = `max_hours`, `p_min_pu` = -plugged-in share, `p_max_pu` = V2G share x plugged-in share, driving = negative `inflow`, degradation cost = `marginal_cost`); the `evFleets` block | `fleet.py` writes the row and the `storage_units-p_max_pu` / `-p_min_pu` / `-inflow` columns into the workbook (`/api/ev-fleet/apply`, MCP `apply_ev_fleets`); defaults in `defaults.json`, all flagged assumptions; the run only reads them back (`results.py`) |
+| `demand/ev/` | EV fleets at a fixed bus as energy storage, one-way smart charging or vehicle-to-grid: one `StorageUnit` `ev_<f>` (carrier `EV`) per fleet, like a BESS (chargers = `p_nom`, battery / chargers = `max_hours`, `p_min_pu` = -plugged-in share, `p_max_pu` = V2G share x plugged-in share, driving = negative `inflow`, degradation cost = `marginal_cost`); the `evFleets` block | `fleet.py` writes the row and the `storage_units-p_max_pu` / `-p_min_pu` / `-inflow` columns into the workbook (`/api/ev-fleet/apply`, MCP `apply_ev_fleets`); every required value is stated per fleet; the run only reads them back (`results.py`) |
 | `component/demand/p2x/rfnbo.py`, `component/generation/plants/cofiring.py`, `component/generation/plants/startcosts.py` | RFNBO matching, co-firing blend share, hot / warm / cold start-cost tiers | `constraints` hooks of the p2x and plants modules |
 | `market/fuel/` | fuel price series and VOM as time-varying marginal cost (`inputs.py`, `plan.py`), the fuel / VOM / carbon breakdown and ex-post LCOE (`report.py`); the `fuelCosts` block | `options.fuelCosts.enabled`; §5.15 |
 | `backend/run/engine/emission_charges/` | `thermal_basis_factor` (carrier `co2_emissions` / efficiency: the one factor function), `carrier_emission_factors`, `primary_energy_emissions`, `emissionsBreakdown` | `results/results/analytics/assets/details.py`, `results/results/analytics/analysis/analysis.py` and `run_statistics` call these |

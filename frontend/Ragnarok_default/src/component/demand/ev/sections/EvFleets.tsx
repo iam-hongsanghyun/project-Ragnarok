@@ -9,7 +9,7 @@
  */
 import React, { useState } from 'react';
 import type { EvFleetConfig, EvFleetSpec, WorkbookModel } from 'app/types';
-import { applyEvFleets, loadEvFleetExample, previewEvFleets, type EvFleetPreview } from 'component/demand/ev/api';
+import { applyEvFleets, previewEvFleets, type EvFleetPreview } from 'component/demand/ev/api';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 
 export interface EvFleetsSectionProps {
@@ -46,19 +46,11 @@ export function parseProfile(text: string): number[] | undefined | null {
   return (values.length === 24 || values.length === 168) && values.every(Number.isFinite) ? values : null;
 }
 
-/** The fields of `example` that `fleet` leaves blank, written into it. */
-export function fillBlanks(fleet: EvFleetSpec, example: Partial<EvFleetSpec>): EvFleetSpec {
-  const stated = Object.fromEntries(Object.entries(fleet).filter(([, v]) => v !== undefined && v !== null && v !== ''));
-  return { name: fleet.name, bus: fleet.bus, ...example, ...stated };
-}
-
-function FleetEditor({ fleet, buses, busy, onChange, onRemove, onLoadExample }: {
+function FleetEditor({ fleet, buses, onChange, onRemove }: {
   fleet: EvFleetSpec;
   buses: string[];
-  busy: boolean;
   onChange: (next: EvFleetSpec) => void;
   onRemove: () => void;
-  onLoadExample: () => void;
 }) {
   const [profileError, setProfileError] = useState<string | null>(null);
   const setNumber = (key: NumberField, raw: string) => {
@@ -82,8 +74,6 @@ function FleetEditor({ fleet, buses, busy, onChange, onRemove, onLoadExample }: 
         <label className="sg-setting-label">Fleet name</label>
         <input className="sg-text-input" value={fleet.name} onChange={(e) => onChange({ ...fleet, name: e.target.value })} aria-label="Fleet name" />
         <button type="button" className="tb-btn tb-btn--muted" onClick={onRemove}>Remove fleet</button>
-        <button type="button" className="tb-btn" disabled={busy} onClick={onLoadExample}>Load example fleet data</button>
-        <p className="sg-setting-hint">Fills the blank fields of this fleet with the example values shipped with Ragnarok. Check and change them for your fleet.</p>
       </div>
       <div className="sg-setting-row">
         <label className="sg-setting-label">Grid bus</label>
@@ -153,17 +143,6 @@ export function EvFleetsSection({ model, onSessionSync, onSessionReload }: EvFle
     while (taken.has(`fleet${n}`)) n += 1;
     setConfig({ fleets: [...fleets, { name: `fleet${n}`, bus: '' }] });
   };
-  const loadExample = async (i: number) => {
-    setBusy(true);
-    setError(null);
-    try {
-      setFleet(i, fillBlanks(fleets[i], await loadEvFleetExample()));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'The example data could not be loaded');
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const run = async (apply: boolean) => {
     setBusy(true);
@@ -203,10 +182,9 @@ export function EvFleetsSection({ model, onSessionSync, onSessionReload }: EvFle
       {fleets.length === 0 && <p className="sg-setting-hint">No fleet yet. Add one, then preview and apply.</p>}
       {fleets.map((fleet, i) => (
         <FleetEditor
-          key={i} fleet={fleet} buses={buses} busy={busy}
+          key={i} fleet={fleet} buses={buses}
           onChange={(next) => setFleet(i, next)}
           onRemove={() => setConfig({ fleets: fleets.filter((_, k) => k !== i) })}
-          onLoadExample={() => void loadExample(i)}
         />
       ))}
       <div className="forge-actions">

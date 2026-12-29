@@ -1,11 +1,8 @@
-"""The technology values of the P2X chains: which ones there are, what a blank one means, the data file a user may load, and unit helpers.
+"""The technology values of the P2X chains: which ones there are, what a blank one means, and unit helpers.
 
 A chain is built from the values the user states (``params``) and from nothing else. A blank value has its neutral meaning: an electrolyser or a synthesis
 without loss, no end of life, no other input. A value the chain cannot do without (a cost where the solver chooses the size, the nitrogen of ammonia) is refused
 by name (:func:`need`).
-
-``technologies.json`` holds example values with their sources. No calculation reads it: :func:`load_values` returns them as ``params`` when the user asks for them.
-``RAGNAROK_P2X_TECHNOLOGIES_FILE`` names another file of the same schema.
 
 Units are explicit strings on every value; the conversions the chains need are the few functions below, each documented with its units.
 
@@ -20,41 +17,12 @@ Algorithm (annualised fixed cost with FOM folded into the overnight cost):
 
 from __future__ import annotations
 
-import json
 import math
-import os
-from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
 from backend.app.hook_registry.table import use
 
 capital_recovery_factor = use("discounting.capital_recovery_factor")
-
-BUNDLED_FILE = Path(__file__).with_name("technologies.json")
-ENV_FILE = "RAGNAROK_P2X_TECHNOLOGIES_FILE"
-
-
-def technologies_path() -> Path:
-    """The data file in use: ``RAGNAROK_P2X_TECHNOLOGIES_FILE`` or the bundled one."""
-    named = os.environ.get(ENV_FILE, "").strip()
-    return Path(named).expanduser() if named else BUNDLED_FILE
-
-
-@lru_cache(maxsize=4)
-def _load(path: str, stamp: float) -> dict[str, Any]:
-    with open(path, encoding="utf-8") as fh:
-        data = json.load(fh)
-    if data.get("schema") != 1 or "technologies" not in data:
-        raise ValueError(f"{path}: not a P2X technologies file (schema 1 expected).")
-    return data
-
-
-def load_technologies() -> dict[str, Any]:
-    """The parsed data file (cached per path and modification time)."""
-    path = technologies_path()
-    return _load(str(path), path.stat().st_mtime)
-
 
 #: Heating values (kWh/kg, lower), density and hours: properties of pure substances and part of the formulas. The e-fuel is a mixture, so its own are inputs.
 CONSTANTS = {"h2_lhv_kwh_per_kg": 33.33, "nh3_lhv_kwh_per_kg": 5.17, "meoh_lhv_kwh_per_kg": 5.54, "meoh_density_t_per_m3": 0.79, "hours_per_year": 8760.0}
@@ -163,39 +131,6 @@ def form_entries(when: dict[str, dict[str, list[Any]]]) -> list[dict[str, Any]]:
     """The values for the form: key, label, unit, what a blank one means, and ``when`` they matter (``{technology: {field: [values]}}``)."""
     return [{"key": f"{t}.{n}", "technology": body["label"], "when": when.get(t, {}), **{k: v for k, v in p.items() if k != "neutral"}}
             for t, body in PARAMETERS.items() for n, p in body["parameters"].items()]
-
-
-def load_values(names: list[str] | None, currency_per_eur: float) -> dict[str, float]:
-    """The values of the data file as ``params`` of a chain, for ``names`` (``None``: every technology); costs times ``currency_per_eur``.
-
-    Raises:
-        ValueError: a name that is no technology.
-    """
-    data = load_technologies()
-    if unknown := sorted(set(names or []) - set(PARAMETERS)):
-        raise ValueError(f"Unknown P2X technology {', '.join(unknown)}. Options: {', '.join(PARAMETERS)}.")
-    out: dict[str, float] = {}
-    for tech in names or PARAMETERS:
-        group = (data["technologies"].get(tech) or {}).get("parameters") or {}
-        if tech == EFUEL:
-            K = data["constants"]
-            group = {"lhv": K["efuel_lhv_kwh_per_kg"], "density": K["efuel_density_t_per_m3"]}
-        for name, p in group.items():
-            if name in PARAMETERS[tech]["parameters"]:
-                out[f"{tech}.{name}"] = float(p["value"]) * (currency_per_eur if str(p.get("unit") or "").upper().startswith("EUR") else 1.0)
-    return out
-
-
-def catalogue() -> dict[str, Any]:
-    """The data file for the API: every value with its unit, source and cost year. Nothing is applied by asking for it."""
-    data = load_technologies()
-    return {
-        "schema": data["schema"], "title": data.get("title"), "file": str(technologies_path()), "basis": data["basis"], "sources": data["sources"],
-        "constants": {k: {n: x for n, x in v.items() if n != "verified"} for k, v in data["constants"].items()},
-        "technologies": {t: {**{k: v for k, v in body.items() if k != "parameters"},
-                             "parameters": {n: {k: v for k, v in p.items() if k != "verified"} for n, p in body["parameters"].items()}}
-                         for t, body in data["technologies"].items()},
-    }
 
 
 # ── conversions (every function states its units) ───────────────────────────────

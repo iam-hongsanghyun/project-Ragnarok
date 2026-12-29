@@ -1,14 +1,13 @@
 /**
  * EV fleet module (backend/component/demand/ev/routes.py): EVs at a fixed bus as storage units (smart charging, vehicle-to-grid).
  *
- *  - `GET  /api/ev-fleet/defaults?load=true`: the shipped example values as fields of a fleet, only when the user asks for them.
  *  - `POST /api/ev-fleet/preview` and `/apply`: the `ev_*` storage units and series columns the module writes.
  *
  * All read the SESSION workbook; the caller pushes the browser's working model first and reloads it after an apply.
  */
 import { API_BASE } from 'app/constants';
 import { DEFAULT_SESSION_ID } from 'app/session/api/session';
-import type { EvFleetConfig, EvFleetSpec } from 'app/types';
+import type { EvFleetConfig } from 'app/types';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(`${API_BASE}${path}`, init);
@@ -51,9 +50,6 @@ export interface EvFleetPreview {
 export interface EvFleetApplied extends Omit<EvFleetPreview, 'existing' | 'sheets'> {
   sheetsWritten: string[];
 }
-
-export const loadEvFleetExample = async (): Promise<Partial<EvFleetSpec>> =>
-  (await request<{ example: Partial<EvFleetSpec> }>(`/api/ev-fleet/defaults?load=true&session_id=${encodeURIComponent(DEFAULT_SESSION_ID)}`)).example;
 
 export const previewEvFleets = (config: EvFleetConfig) => post<EvFleetPreview>('/api/ev-fleet/preview', { config });
 

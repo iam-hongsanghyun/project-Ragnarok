@@ -1,7 +1,6 @@
 """Build plants: one plant-type picker, one endpoint per action (types, preview / apply, edit, delete, list, results).
 
 * ``GET  /api/build/plant/types``          the plant types, the part each belongs to, their fields (key / label / unit / default / advanced) and defaults
-* ``GET  /api/build/plant/technologies``   the technology data file (value, unit, source); with ``type`` also its values as a spec of that type, to load on request
 * ``GET  /api/build/plants``               the plants of the session model (one card each; components expandable)
 * ``POST /api/build/plant``                build a plant; ``apply=false`` previews, ``apply=true`` merges it into the session
 * ``POST /api/build/plant/edit``           re-derive a plant's components from its stored spec + a patch (preview / apply)
@@ -24,7 +23,6 @@ know only the types which that part registered (:mod:`.types`); an unknown part 
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
@@ -32,9 +30,8 @@ from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
 
-from . import catalog, registry, technologies, types
+from . import catalog, registry, types
 from . import results as plant_results
-from .fields import entry_matters
 from .stored_run import open_run
 
 model_store = use("session.model_store")
@@ -73,35 +70,7 @@ def plant_types(part: str | None = _PART) -> dict[str, Any]:
     except registry.PlantError as exc:
         raise _refuse(exc) from exc
     turbines = next((f["options"] for t in found for f in t["fields"] if f["key"] == "turbine"), [])
-    return {"types": found, "parts": types.parts(), "turbines": turbines, "technologiesFile": str(technologies.technologies_path())}
-
-
-@router.get("/api/build/plant/technologies")
-def plant_technologies(
-    type: str | None = Query(None, description="A plant type: the answer then has `spec`, the values as inputs of that type."),
-    choices: str | None = Query(None, description="JSON object with the choices of the plant that decide which values it takes, e.g. {\"turbine\": \"ccgt\"}."),
-    currency_per_eur: float | None = Query(None, description="Project currency for 1 EUR; the costs of the file are in EUR."),
-    session_id: str = "default",
-) -> dict[str, Any]:
-    """The plant technology data: every value with its unit, source and cost year. It is applied to nothing; ``spec`` is for the user to load into a plant."""
-    out = technologies.catalogue()
-    if type is None:
-        return out
-    try:
-        kind = types.get(type)
-        if kind.load is None:
-            raise registry.PlantError(f"There is no technology data for the type {type!r}.")
-        rate = technologies.eur_rate(project_currency.of_project(session_id).code, currency_per_eur)
-        chosen = json.loads(choices) if choices else {}
-        if not isinstance(chosen, dict):
-            raise registry.PlantError("choices must be a JSON object.")
-        chosen = {**kind.spec(), **chosen}
-        spec = {k: v for k, v in kind.load(chosen, rate).items() if k in chosen}
-        taken = {e["key"] for f in kind.fields for e in f.get("entries") or [] if entry_matters(e, chosen)}
-        spec["params"] = {k: v for k, v in spec.get("params", {}).items() if k in taken}
-    except ValueError as exc:
-        raise _refuse(exc) from exc
-    return {**out, "type": type, "spec": spec}
+    return {"types": found, "parts": types.parts(), "turbines": turbines}
 
 
 @router.get("/api/build/plants")

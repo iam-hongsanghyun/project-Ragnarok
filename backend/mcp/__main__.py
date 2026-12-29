@@ -14,7 +14,7 @@ Exposure mode is chosen by ``RAGNAROK_MCP_MODE`` (or ``--mode`` / ``--unified`` 
 
 * ``unified`` (default) — single unrestricted read/write ``call`` tool with runtime exposure switching.
 * ``both`` — all individual tools plus ``call``.
-* ``full`` — all 377 individual tools without ``call``.
+* ``full`` — all 373 individual tools without ``call``.
 
 Backend connection + guard config (see :mod:`backend.mcp.client` /
 :mod:`backend.mcp.server`): ``RAGNAROK_API_BASE``, ``RAGNAROK_SESSION_ID``,

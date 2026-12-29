@@ -52,9 +52,9 @@ def default_spec(type_id: str) -> dict[str, Any]:
 
 
 def list_types(part: str | None = None) -> list[dict[str, Any]]:
-    """The type catalogue for the picker: id, part, label, description, fields with defaults, whether technology data can be loaded. ``part``: only the types it registered."""
+    """The type catalogue for the picker: id, part, label, description, fields with defaults. ``part``: only the types it registered."""
     return [{"id": k.id, "part": k.part, "label": k.label, "description": k.description, "fields": k.fields, "defaults": k.spec(),
-             "loadable": k.load is not None, "portNote": k.port_note, "placeable": k.not_placeable is None} for k in types.of_part(part).values()]
+             "portNote": k.port_note, "placeable": k.not_placeable is None} for k in types.of_part(part).values()]
 
 
 def build_plant(type_id: str, spec_in: dict[str, Any] | None, model: dict[str, list[dict[str, Any]]], *, plant_id: str | None = None,

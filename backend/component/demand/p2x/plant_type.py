@@ -83,12 +83,8 @@ _WHEN: dict[str, dict[str, list[Any]]] = {
 }
 
 
-def _load(_: dict[str, Any], rate: float) -> dict[str, Any]:
-    return {"params": tech.load_values(None, rate)}
-
-
 def _upgrade(reg: dict[str, Any], model: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
-    """What a chain of version 1 was built with and its spec does not state: the parts it had by default, and the technology data."""
+    """What a chain of version 1 was built with and its spec does not state: the parts it had by default, and its technology values."""
     chain = next((c for c in rfnbo.registry_chains(model) if c["chainId"] == (reg.get("chainId") or reg.get("plantId"))), {})
     own = (reg.get("spec") or {}).get("chain")
     if isinstance(own, dict):
@@ -127,11 +123,10 @@ P2X = PlantType(
         field("productTankExtendable", "Let the solver size the product tank", "bool", False),
         field("productTankMwh", "Product tank size", "number", None, unit="MWh (LHV)", minimum=0, blank="must be stated with a product tank, unless the solver sizes it"),
         field("params", "Technology values", "params", {}, entries=tech.form_entries(_WHEN),
-           help="Costs, inputs and lifetimes of the parts of the chain. State what you know, or load the technology data and edit it."),
+           help="Costs, inputs and lifetimes of the parts of the chain. A value the plant needs and does not have is refused by name."),
         field("chain", "Chain spec overrides", "json", {}, advanced=True, help="Any key of the P2X chain spec (GET /api/p2x/chain/defaults)."),
     ],
     build=_build_p2x,
-    load=_load,
     upgrade=_upgrade,
     sheets=(chains.REGISTRY_SHEET,),
     read=plant_results.read_p2x,

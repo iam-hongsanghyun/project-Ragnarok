@@ -45,8 +45,7 @@
   "request": "build an electrolyser and ammonia chain",
   "expect": [
    "build_p2x_chain",
-   "preview_p2x_chain",
-   "list_p2x_technologies"
+   "preview_p2x_chain"
   ]
  },
  {

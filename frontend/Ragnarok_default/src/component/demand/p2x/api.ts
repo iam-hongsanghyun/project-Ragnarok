@@ -1,5 +1,5 @@
 /**
- * P2X HTTP client — `/api/p2x/*` (technologies, chain preview, RFNBO settings and checks, results).
+ * P2X HTTP client — `/api/p2x/*` (chain preview, RFNBO settings and checks, results).
  *
  * The backend does all the work; nothing here computes a cost. The chain is applied through the
  * ordinary fragment merge (`onApplyFragment`), so this client only previews.

@@ -26,6 +26,7 @@ import pytest
 from backend.tests import _base_model as base
 from backend.tests import _function_check as fc
 from backend.tests._plants_fixtures import stated as with_data
+from backend.tests._technology_values import PLANTS
 
 NEAR: dict[str, float] = {"rel": 1e-6, "abs": 1e-4}
 #: The cost breakdown of a run is in whole currency units, one rounding per line.
@@ -161,7 +162,7 @@ class Desk:
         return again
 
     def look(self, kind: str, spec: dict[str, Any], *, loaded: bool = True, **change: Any) -> dict[str, list[dict[str, Any]]]:
-        """The rows the route would write for the plant with this change; nothing is written. ``{}``: refused. ``loaded``: with the technology data."""
+        """The rows the route would write for the plant with this change; nothing is written. ``{}``: refused. ``loaded``: with the values of the test data."""
         spec = with_data(kind, spec | change) if loaded else spec | change
         r = self.part.client.post("/api/build/plant", json={"sessionId": self.source, "type": kind, "spec": spec})
         assert r.status_code in (200, 400), r.text
@@ -579,8 +580,8 @@ def test_plants_16(desk: Desk) -> None:
 
 
 def parameter(desk: Desk, technology: str, name: str) -> float:
-    """The value of the data file as the app shows it."""
-    return desk.part.api("GET", "/api/build/plant/technologies")["technologies"][technology]["parameters"][name]["value"]
+    """The value the tests state for it."""
+    return PLANTS[technology][name]
 
 
 def test_plants_17(desk: Desk) -> None:

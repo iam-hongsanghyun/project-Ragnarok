@@ -1,12 +1,10 @@
-"""P2X (power-to-X) tools: technology data, chain builder, LCOH / LCOA / LCOM results.
+"""P2X (power-to-X) tools: chain builder, LCOH / LCOA / LCOM results.
 
 Registered on the shared ``mcp`` object from :mod:`backend.mcp.server`. Thin wrappers over the REST API (``/api/p2x/*``) through the :class:`RagnarokClient`;
 nothing here imports ``backend.app``.
 
 Tools:
 
-* ``list_p2x_technologies`` - read-only: the technology data file (value, unit, source, cost year).
-* ``load_p2x_technology_data`` - read-only: the values of that file as ``params`` of a chain, for the user to edit.
 * ``preview_p2x_chain``     - read-only: what a chain spec would add to the working model (nothing is written).
 * ``get_p2x_results``       - read-only: LCOH, LCOA, LCOM, e-fuel cost, cost waterfall, RFNBO compliance of a stored run.
 * ``build_p2x_chain``       - WRITE (gated, confirm=true): merge the chain into the working model.
@@ -36,7 +34,7 @@ _SPEC_HELP = (
     "offtake {H2|NH3|MeOH|eFuel: {mode: none|flat|profile, tonnesPerYear | mw, profile}}, designatedGenerators [generator names for RFNBO matching], "
     "componentType process|link (default process: the synthesis, ASU and CO2-capture steps are PyPSA Process components; link = multi-port Links), "
     "params {'<technology>.<parameter>': value} in the project's currency (get_p2x_chain_defaults lists them with unit and what a blank one means). Nothing is filled in: a size, "
-    "choice or cost the chain needs is refused by name; ask the user, or offer load_p2x_technology_data."
+    "choice or cost the chain needs is refused by name; ask the user for it."
 )
 
 
@@ -47,40 +45,6 @@ async def _chain(spec: dict[str, Any] | None, apply: bool) -> dict[str, Any]:
 
 def _trim(res: dict[str, Any]) -> dict[str, Any]:
     return {k: res.get(k) for k in ("applied", "rowCounts", "summary", "warnings", "spec") if k in res}
-
-
-@mcp.tool(
-    annotations=_RO,
-    description=(
-        "P2X technology data, example values that no chain uses by itself (load_p2x_technology_data gives them as params): electrolysers (alkaline, PEM), H2 compression and storage (tank, salt cavern), "
-        "air separation, Haber-Bosch, methanol synthesis, Fischer-Tropsch, CO2 capture (DAC, point source), product tanks and water. Every "
-        "parameter has value, unit, source (document, locator, year), cost year and currency. "
-        "Optional 'technology' narrows to one key. Source: PyPSA/technology-data v0.15.0 (costs_2030.csv) and the "
-        "Danish Energy Agency renewable-fuels catalogue."
-    ),
-)
-async def list_p2x_technologies(technology: str | None = None) -> Any:
-    data = await get_client()._get("/api/p2x/technologies")
-    if technology:
-        techs = data.get("technologies") or {}
-        if technology not in techs:
-            return {"error": f"Unknown technology {technology!r}.", "options": sorted(techs)}
-        data = {**data, "technologies": {technology: techs[technology]}}
-    return data
-
-
-@mcp.tool(
-    annotations=_RO,
-    description=(
-        "Load technology data for a P2X chain: the example values of the technology file as `params` in the project's currency, to check with the user, edit and pass in the spec of preview_p2x_chain / build_p2x_chain. "
-        "Nothing reads that file by itself: call this only when the user asks for it. technologies = the ones the chain has, e.g. ['electrolyser_aec', 'h2_storage_tank', 'water']; default all. "
-        "currency_per_eur = the project's currency for 1 EUR, required unless the project is in EUR. It writes nothing into the model."
-    ),
-)
-async def load_p2x_technology_data(technologies: list[str] | None = None, currency_per_eur: float | None = None) -> Any:
-    client = get_client()
-    data = await client._get("/api/p2x/technologies", {"technology": ",".join(technologies) if technologies else "all", "currency_per_eur": currency_per_eur, "session_id": client.session_id})
-    return {k: data.get(k) for k in ("params", "basis", "file")}
 
 
 @mcp.tool(
@@ -186,11 +150,9 @@ async def check_rfnbo(config: dict[str, Any] | None = None) -> Any:
 # Tool areas (see catalogue.py).
 declare_areas({
     "get_p2x_chain_defaults": "p2x",
-    "load_p2x_technology_data": "p2x",
     "get_rfnbo_config": "p2x",
     "set_rfnbo_config": "p2x",
     "check_rfnbo": "p2x",
-    "list_p2x_technologies": "p2x",
     "preview_p2x_chain": "p2x",
     "get_p2x_results": "p2x",
     "build_p2x_chain": "p2x",

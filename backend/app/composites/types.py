@@ -39,7 +39,6 @@ class PlantType:
         fields: the flat spec, made with :func:`.fields.field`.
         build: ``(spec, ctx, bus, discount_rate) -> extra``: queue the rows on ``ctx``, return the type's own registry fields. The rate is ``None`` when neither the
             plant nor the project states one.
-        load: ``(spec, currency per EUR) -> spec patch``: the values of the technology data for this type, read only when the user asks to load them.
         upgrade: ``(registry, model) -> spec patch``: for a plant stored before version 2, the values it was built with and its spec does not state.
         not_placeable: why it cannot be copied onto buses or kept as a template; ``None``: it can.
         port_note: a sentence for the form where a connection is not what one expects.
@@ -60,7 +59,6 @@ class PlantType:
     description: str
     fields: list[dict[str, Any]]
     build: Callable[[Spec, Ctx, str, float | None], dict[str, Any]]
-    load: Callable[[Spec, float], Spec] | None = None
     upgrade: Callable[[dict[str, Any], dict[str, list[dict[str, Any]]]], Spec] | None = None
     not_placeable: str | None = None
     port_note: str | None = None

@@ -12,7 +12,7 @@ import { derivedLines, type PlantCard, type PlantChange } from 'app/composites/l
 import { connectionsOf, fragmentComponentRows, isElectricCarrier, isGasCarrier, isH2Carrier, portPhrase } from 'app/composites/logic/connections';
 import { carrierRenewableClass, stringValue } from 'app/utils/helpers';
 import {
-  fetchPlantTypes, loadTechnologyValues, previewPlant, previewPlantEdit,
+  fetchPlantTypes, previewPlant, previewPlantEdit,
   type PlantEntry, type PlantField, type PlantPreview, type PlantType,
 } from 'app/composites/api';
 import { ConnectionSchematic } from './ConnectionSchematic';
@@ -139,8 +139,6 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
   const [busy, setBusy] = useState(false);
   const [showAllBuses, setShowAllBuses] = useState(false);
   const [showOtherGens, setShowOtherGens] = useState(false);
-  const [perEur, setPerEur] = useState('');
-  const [loaded, setLoaded] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -159,7 +157,6 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
     setValues(startValues(type, editing, discountRate));
     setPreview(null);
     setError(null);
-    setLoaded(null);
   }, [type, editing, discountRate]);
 
   const { spec, error: formError } = useMemo(() => {
@@ -315,22 +312,6 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
   };
 
   const counts = preview ? Object.entries(preview.rowCounts).filter(([s]) => !s.startsWith('RAGNAROK')).map(([s, n]) => `${n} ${s}`).join(', ') : '';
-  const loadTechnology = async () => {
-    setBusy(true);
-    try {
-      const choices = Object.fromEntries(type.fields.filter((f) => f.kind === 'select' || f.kind === 'bool').map((f) => [f.key, values[f.key] === '' ? null : values[f.key]]));
-      const { params: own, ...rest } = await loadTechnologyValues(type.id, choices, perEur === '' ? null : Number(perEur));
-      const technologyValues = (own as Values | undefined) ?? {};
-      setValues((prev) => ({ ...prev, ...rest, ...(technology.length > 0 ? { params: { ...(prev.params as Values | undefined), ...technologyValues } } : {}) }));
-      setLoaded(`${Object.keys(rest).length + Object.keys(technologyValues).length} values loaded. They are inputs of this plant now: check and edit them.`);
-      setError(null);
-    } catch (e) {
-      setLoaded(null);
-      setError(e instanceof Error ? e.message : 'could not load the technology data');
-    } finally {
-      setBusy(false);
-    }
-  };
   const apply = async () => {
     if (!preview || busy) return;
     setBusy(true);
@@ -377,20 +358,9 @@ export function CompositeForm({ model, onApply, editing, onDoneEditing, discount
         )}
       </section>
 
-      {(technology.length > 0 || type.loadable) && (
+      {technology.length > 0 && (
         <section className="cmp-section" data-testid="technology-values">
           <h4>Technology values</h4>
-          {type.loadable && (
-            <>
-              <div className="cmp-actions">
-                <button className="ghost-button sm" type="button" onClick={loadTechnology} disabled={busy}>Load technology data</button>
-                <label className="cmp-field" htmlFor="cmp-per-eur"><span>Project currency for 1 EUR</span>
-                  <input id="cmp-per-eur" className="ss-input" type="number" min={0} step="any" value={perEur} placeholder="not needed in a EUR project" onChange={(e) => setPerEur(e.target.value)} /></label>
-              </div>
-              <p className="cmp-note">Nothing is filled in by itself. Loading writes the example values of the technology file into the fields of this form; its costs are in EUR.</p>
-              {loaded && <p className="cmp-note" role="status">{loaded}</p>}
-            </>
-          )}
           {technology.map((f) => <TechnologyValues key={f.key} field={f} values={values} onChange={(v) => set(f.key, v)} />)}
         </section>
       )}

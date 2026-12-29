@@ -37,13 +37,7 @@ def _load(client: TestClient, sid: str, model: dict[str, Any]) -> None:
 
 
 def test_technologies_and_defaults_endpoints(client: TestClient) -> None:
-    t = client.get("/api/p2x/technologies").json()
-    assert t["sources"]["technology-data"]["version"] == "v0.15.0"
-    p = t["technologies"]["haber_bosch"]["parameters"]["h2_input"]
-    assert p["unit"] == "MWh_H2/MWh_NH3" and p["source"]["locator"] and "verified" not in p and "default" not in p and "params" not in t
-    loaded = client.get("/api/p2x/technologies", params={"technology": "electrolyser_aec,water", "currency_per_eur": 2}).json()["params"]
-    assert loaded["water.supply_cost"] == pytest.approx(2 * 0.7285) and not any(k.startswith("asu") for k in loaded)
-    assert client.get("/api/p2x/technologies", params={"technology": "nope", "currency_per_eur": 1}).status_code == 400
+    assert client.get("/api/p2x/technologies").status_code == 404                         # the app ships no values
     _load(client, "p2x-d", night_gas_network())
     d = client.get("/api/p2x/chain/defaults", params={"session_id": "p2x-d"}).json()
     assert d["defaultAnchorBus"] == "grid" and d["products"] == ["H2", "NH3", "MeOH", "eFuel"]
@@ -136,7 +130,7 @@ def wired(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> RagnarokClient
 
 def test_mcp_tools_registered_with_read_only_flags() -> None:
     tools = {t.name: t for t in asyncio.run(server.mcp.list_tools())}
-    ro = {"list_p2x_technologies": True, "preview_p2x_chain": True, "get_p2x_results": True, "build_p2x_chain": False, "load_p2x_technology_data": True}
+    ro = {"preview_p2x_chain": True, "get_p2x_results": True, "build_p2x_chain": False}
     for name, read_only in ro.items():
         assert name in tools
         assert tools[name].annotations.readOnlyHint is read_only
@@ -144,11 +138,6 @@ def test_mcp_tools_registered_with_read_only_flags() -> None:
 
 def test_mcp_preview_is_read_only_and_build_is_gated(wired: RagnarokClient, client: TestClient) -> None:
     async def go() -> None:
-        techs = await p2x_tools.list_p2x_technologies("electrolyser_pem")
-        assert list(techs["technologies"]) == ["electrolyser_pem"]
-        assert "error" in await p2x_tools.list_p2x_technologies("nope")
-        values = (await p2x_tools.load_p2x_technology_data(["electrolyser_aec"], 1.0))["params"]
-        assert values["electrolyser_aec.fom"] == 4.0
         prev = await p2x_tools.preview_p2x_chain(stated(H2_SPEC))
         assert prev["applied"] is False and any(r["role"] == "electrolyser" for r in prev["summary"])
         gated = await p2x_tools.build_p2x_chain(stated(H2_SPEC))                 # guided autonomy: preview until confirm=true

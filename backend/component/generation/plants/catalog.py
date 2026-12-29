@@ -148,16 +148,11 @@ def _values(kind: str | None, hydrogen: bool) -> list[dict[str, Any]]:
     entries = [{**e, **({} if kind or e["technology"] == tech.FUELS else {"when": {"turbine": [e["technology"]]}})}
                for e in tech.form_entries(*([kind] if kind else TURBINES), tech.FUELS) if hydrogen or "h2" not in e["key"]]
     return [field("params", "Technology values", "params", {}, entries=entries,
-                  help="Costs, lifetime and operating limits of the unit. State what you know, or load the technology data and edit it.")]
-
-
-def _load(kind: str | None) -> Callable[[Spec, float], Spec]:
-    """The technology data of the turbine and the fuels as inputs of the plant."""
-    return lambda spec, rate: tech.load_values([kind or fields.choice(spec, "turbine", list(TURBINES), "the turbine"), tech.FUELS], rate)
+                  help="Costs, lifetime and operating limits of the unit. A value the plant needs and does not have is refused by name.")]
 
 
 def _upgrade(reg: dict[str, Any], _: dict[str, Any]) -> Spec:
-    """What a turbine plant of version 1 took from the technology data, as values of its spec."""
+    """What a turbine plant of version 1 took from the former technology data, as values of its spec."""
     P, kind = reg.get("parameters") or {}, str(reg.get("turbine") or reg.get("type"))
     found = reg.get("configurations") or {}
     derived = ("efficiency", "min_load", "start_up_cost") if found and not found.get("plain") else ()     # those follow from the configurations
@@ -282,7 +277,6 @@ CCGT = PlantType(
     description="Gas combined-cycle plant as a gas-to-electricity Link.",
     fields=[*common_fields("Electricity bus (power out)", "The electricity bus the turbine delivers its net output to. Blank = the first electricity bus."), *_GAS_PORT, *_values("ccgt", False), *_THERMAL, *_CONFIGURATIONS],
     build=_with_turbine(build_gas_turbine, "ccgt"),
-    load=_load("ccgt"),
     upgrade=_upgrade,
     prepare=_prepare_configured,
     merge=_merge_configured,
@@ -296,7 +290,6 @@ OCGT = PlantType(
     description="Open-cycle gas turbine as a gas-to-electricity Link.",
     fields=[*common_fields("Electricity bus (power out)", "The electricity bus the turbine delivers its net output to. Blank = the first electricity bus."), *_GAS_PORT, *_values("ocgt", False), *_THERMAL],
     build=_with_turbine(build_gas_turbine, "ocgt"),
-    load=_load("ocgt"),
     upgrade=_upgrade,
     supply_roles=SUPPLY_ROLES,
     read=results.read_thermal,
@@ -308,7 +301,6 @@ COFIRING_SIMPLE = PlantType(
     port_note="Gas and hydrogen are bought inside the generator's marginal cost, so there is no gas or H2 bus to connect: only the electricity bus.",
     fields=[*common_fields("Electricity bus (power out)", "The electricity bus the generator delivers to. Blank = the first electricity bus."), *_BLEND_SIMPLE, *_values(None, True), *_THERMAL],
     build=_with_turbine(build_cofiring_simple),
-    load=_load(None),
     upgrade=_upgrade,
     supply_roles=SUPPLY_ROLES,
     read=results.read_thermal,
@@ -319,7 +311,6 @@ COFIRING_NETWORK = PlantType(
     description="Gas bus and H2 bus feed a turbine-fuel bus; the solver chooses the blend within the limits (blend-share constraint).",
     fields=[*common_fields("Electricity bus (power out)", "The electricity bus the turbine delivers its net output to. Blank = the first electricity bus."), *_GAS_PORT, *_BLEND_NETWORK, *_values(None, True), *_THERMAL, *_CONFIGURATIONS],
     build=_with_turbine(build_cofiring_network),
-    load=_load(None),
     upgrade=_upgrade,
     prepare=_prepare_configured,
     merge=_merge_configured,

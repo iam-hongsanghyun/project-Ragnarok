@@ -40,17 +40,6 @@ def test_30_vol_percent_is_about_11_4_percent_of_the_energy() -> None:
         cf.vol_to_energy_share(1.2, LH, LG)
 
 
-def test_constants_carry_a_source_and_a_verified_flag() -> None:
-    cat = tech.catalogue()
-    for key in ("h2_lhv_mj_per_nm3", "ch4_lhv_mj_per_nm3"):
-        assert cat["constants"][key]["source"] and cat["constants"][key]["verified"] in ("file", "derived", "literature", "assumption")
-    for tname in ("ccgt", "ocgt"):
-        for name, p in cat["technologies"][tname]["parameters"].items():
-            assert p["source"]["document"] and p["verified"] in ("file", "derived", "literature", "assumption"), (tname, name)
-    assert cat["technologies"]["ccgt"]["parameters"]["efficiency"]["verified"] == "file"
-    assert cat["technologies"]["ccgt"]["parameters"]["min_up_time"]["verified"] == "assumption"
-
-
 def test_simple_mode_cost_and_emission_factors_against_a_hand_calculation() -> None:
     model, _built = add_plant(grid(), "cofiring_simple", {"turbine": "ccgt", "pNom": 150, "h2Share": 0.30, "h2ShareUnit": "vol",
                                                            "gasPrice": 30.0, "h2Price": 100.0})

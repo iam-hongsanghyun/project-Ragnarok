@@ -13,7 +13,6 @@ from numpy.testing import assert_allclose
 from backend.component.demand.ev import ev_movement, fleet
 from backend.component.demand.flexible import flex, flex_network
 from backend.component.demand.forecast import drivers, growth
-from backend.component.demand.p2x import technologies
 from backend.component.network.line_rating import on_log
 from backend.component.renewables.siting import availability, tables
 from backend.model.build import conversions
@@ -120,13 +119,6 @@ def test_a_first_day_there_is_not(per: str) -> None:
 
 
 # ── power-to-X and co-firing ──────────────────────────────────────────────────
-
-def test_loaded_costs_are_converted_and_a_stated_one_is_not() -> None:
-    one, many = (technologies.load_values(["electrolyser_aec"], rate) for rate in (1.0, 1500.0))
-    found = technologies.resolve_parameters({**many, "electrolyser_aec.capex": 600})["electrolyser_aec"]
-    assert found["capex"] == 600 and found["lifetime"] == one["electrolyser_aec.lifetime"]
-    assert_allclose(many["electrolyser_aec.capex"], 1500.0 * one["electrolyser_aec.capex"])
-
 
 TWO = {"enabled": True, "scenarios": [{"name": "low", "weight": 0.5}, {"name": "high", "weight": 0.5, "overrides": [
     {"sheet": "loads", "attribute": "p_set", "scopeType": "all", "scopeValue": "", "operation": "multiply", "value": 1.2}]}]}

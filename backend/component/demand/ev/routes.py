@@ -1,7 +1,6 @@
 """EV fleet module endpoints: EVs at a fixed bus as storage units (smart charging, vehicle-to-grid).
 
-* ``GET  /api/ev-fleet/defaults`` - the buses and the fleets the session workbook holds. With ``load=true`` also ``example``: the shipped
-  example values as fields of a fleet, for the user to take over and change. Nothing reads them by itself.
+* ``GET  /api/ev-fleet/defaults`` - the buses and the fleets the session workbook holds.
 * ``POST /api/ev-fleet/preview`` - the rows and series columns the module would write for ``config``. Read-only.
 * ``POST /api/ev-fleet/apply`` - write them (a ``storage_units`` row per fleet, the ``EV`` carrier and the
   ``storage_units-p_max_pu`` / ``-p_min_pu`` / ``-inflow`` columns); a config without fleets removes the module's rows.
@@ -45,11 +44,11 @@ def _compute(body: EvFleetBody) -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 @router.get("/api/ev-fleet/defaults")
-def ev_fleet_defaults(session_id: str = "default", load: bool = False) -> dict[str, Any]:
-    """The session's buses (for the fleet's ``bus``) and the fleets it holds; with ``load`` the example values as fields of a fleet."""
+def ev_fleet_defaults(session_id: str = "default") -> dict[str, Any]:
+    """The session's buses (for the fleet's ``bus``) and the fleets it holds."""
     model = model_store.load_full_model(session_id, static_only=True) or {}
     buses = [str(r.get("name")) for r in model.get("buses") or [] if isinstance(r, dict) and r.get("name") not in (None, "")]
-    return {"buses": buses, "fleets": sorted(ev_fleet.fleet_names(model)), **({"example": ev_fleet.example_fleet()} if load else {})}
+    return {"buses": buses, "fleets": sorted(ev_fleet.fleet_names(model))}
 
 
 @router.post("/api/ev-fleet/preview")

@@ -20,7 +20,7 @@ New here? Start with [user-manual.md](./user-manual.md) (§1 launches the app in
 | Document | For |
 |---|---|
 | [project-file.md](./project-file.md) | SQLite project (`project.db` v2) and solved run (`<run>.db`) file format and scripting guide |
-| [bifrost-agent.md](./bifrost-agent.md) | Bifrost MCP server: 377 tools, default unified `call` mode, runtime exposure switching, client setup |
+| [bifrost-agent.md](./bifrost-agent.md) | Bifrost MCP server: 373 tools, default unified `call` mode, runtime exposure switching, client setup |
 | [mcp-coverage.md](./mcp-coverage.md) | MCP reach audit: features mapped to screens, `/api` routes, MCP tools, and documented exclusions |
 | [ALGORITHM.md](./ALGORITHM.md) | Mathematical equations behind Ragnarok features and their assumptions |
 | [SUPPORT_MATRIX.md](./SUPPORT_MATRIX.md) | Generated PyPSA feature/attribute support matrix (`npm run generate:support-matrix`) |

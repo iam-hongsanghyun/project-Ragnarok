@@ -52,8 +52,8 @@ export interface PlantField {
 export interface PlantType { id: string;
   /** The part of the power system that registered the type: `generation`, `storage` or `demand`. */
   part?: string;
-  label: string; description: string; fields: PlantField[]; defaults: Record<string, unknown>; /** The technology file has values for the type, to load on request. */
-  loadable?: boolean; portNote?: string | null;
+  label: string; description: string; fields: PlantField[]; defaults: Record<string, unknown>;
+  portNote?: string | null;
   /** False for a type that belongs to one place (a hydro cascade): it cannot be copied onto other buses. */
   placeable?: boolean }
 
@@ -188,15 +188,6 @@ export async function fetchPlantResults(run: string, plant?: string, period?: nu
   if (period !== undefined && period !== null) q.set('period', String(period));
   if (part) q.set('part', part);
   return readJson<PlantResults>(await fetch(`${API_BASE}/api/build/plant/results/${encodeURIComponent(run)}?${q.toString()}`));
-}
-
-/**
- * `GET /api/build/plant/technologies?type=`: the example values of the technology file as inputs of a plant type. Only called when the user asks to load them.
- */
-export async function loadTechnologyValues(type: string, choices: Record<string, unknown>, currencyPerEur: number | null): Promise<Record<string, unknown>> {
-  const q = new URLSearchParams({ type, choices: JSON.stringify(choices), session_id: DEFAULT_SESSION_ID });
-  if (currencyPerEur !== null) q.set('currency_per_eur', String(currencyPerEur));
-  return (await readJson<{ spec: Record<string, unknown> }>(await fetch(`${API_BASE}/api/build/plant/technologies?${q.toString()}`))).spec;
 }
 
 /** One step of a cost waterfall. */

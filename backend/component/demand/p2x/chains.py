@@ -28,7 +28,7 @@ product at ``bus1`` and draws the other inputs through negative ``efficiency2`` 
     ASCII: eff1 = 1/h; eff2 = -e/h; eff3 = -m/h
 
 with ``h`` = MWh_H2 per MWh_product, ``e`` = MWh_el per MWh_product, ``m`` = t per MWh_product
-(the technology file's ``h2_input``, ``el_input``, ``n2_input`` / ``co2_input``).
+(the technology values ``h2_input``, ``el_input``, ``n2_input`` / ``co2_input``).
 
 Costs follow PyPSA's own split: every extendable component carries ``overnight_cost`` (currency per MW or MWh), ``fom_cost``
 (currency per MW or MWh per year), ``lifetime`` and ``discount_rate`` (the chain's rate, else that of Settings); ``capital_cost`` is
@@ -197,7 +197,7 @@ def build_chain(spec_in: dict[str, Any] | None, model: Model, *, project_rate: f
     """
     spec = _merge(default_spec(), spec_in)
     if spec.pop("currencyPerEur", None) not in (None, ""):
-        raise ValueError("currencyPerEur is no key of a chain: every value of params is in the currency of the project. The technology data is converted when it is loaded.")
+        raise ValueError("currencyPerEur is no key of a chain: every value of params is in the currency of the project.")
     warnings: list[str] = []
     cid = str(spec["chainId"] or "").strip()
     if not _NAME_RE.match(cid):

@@ -1,6 +1,5 @@
-"""P2X (power-to-X) use-case surface: technologies, chain builder, RFNBO checks, results.
+"""P2X (power-to-X) use-case surface: chain builder, RFNBO checks, results.
 
-* ``GET  /api/p2x/technologies``          the technology data file (value, unit, source, cost year); no calculation reads it
 * ``GET  /api/p2x/chain/defaults``        the default chain spec
 * ``POST /api/p2x/chain``                 build a chain; ``apply=false`` previews, ``apply=true`` merges it into the session
 * ``GET|PUT /api/p2x/rfnbo/config``       the session's RFNBO matching settings (a run option kept outside the workbook)
@@ -30,9 +29,7 @@ from . import results as p2x_results
 fragment_merge = use("session.fragment_merge")
 model_store = use("session.model_store")
 plant_routes = use("composites.routes")
-plant_technologies = use("composites.technologies")
 run_store = use("history.run_store")
-project_currency = use("project_settings.currency")
 register_options = use("options.register_options")
 
 router = APIRouter(tags=["p2x"])
@@ -82,24 +79,6 @@ def _session_model(session_id: str, *, full: bool = False) -> dict[str, list[dic
     if not model:
         raise HTTPException(status_code=400, detail="No working model in this session.")
     return model
-
-
-@router.get("/api/p2x/technologies")
-def get_technologies(
-    technology: str | None = Query(None, description="Comma-separated technologies: the answer then has `params`, their values as params of a chain (`all` = every one)."),
-    currency_per_eur: float | None = Query(None, description="Project currency for 1 EUR; the costs of the file are in EUR."),
-    session_id: str = "default",
-) -> dict[str, Any]:
-    """The P2X technology data: every value with its unit, source and cost year. It is applied to nothing; ``params`` is for the user to load into a chain."""
-    out = technologies.catalogue()
-    if technology is None:
-        return out
-    names = None if technology.strip() == "all" else [t.strip() for t in technology.split(",") if t.strip()]
-    try:
-        rate = plant_technologies.eur_rate(project_currency.of_project(session_id).code, currency_per_eur)
-        return {**out, "params": technologies.load_values(names, rate)}
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/api/p2x/chain/defaults")

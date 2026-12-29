@@ -261,7 +261,7 @@ def test_ev_fleets_are_read_back_as_entered_and_growth_limits_can_be_cleared(tmp
     async def go() -> None:
         await client.save_model({"snapshots": [{"snapshot": h} for h in hours], "buses": [{"name": "b"}], "carriers": [{"name": "gas"}]}, "m")
         assert (await ev_tools.get_ev_fleets())["config"] == {"fleets": []}
-        assert "availability" not in await ev_tools.get_ev_fleets() and len((await ev_tools.load_ev_fleet_data())["availability"]) == 24
+        assert "availability" not in await ev_tools.get_ev_fleets()
         await ev_tools.apply_ev_fleets(config=fleets)
         assert (await ev_tools.get_ev_fleets())["config"] == fleets
         await expansion_tools.set_carrier_growth_limit("gas", max_growth=100)

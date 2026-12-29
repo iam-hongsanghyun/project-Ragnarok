@@ -7,7 +7,7 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { WorkbookModel } from 'app/types';
 import type { PlantChange } from 'app/composites/logic/plants';
-import { fetchPlantTypes, loadTechnologyValues, previewPlant, type PlantField, type PlantType } from 'app/composites/api';
+import { fetchPlantTypes, previewPlant, type PlantField, type PlantType } from 'app/composites/api';
 import { CompositeForm, specFromValues } from './CompositeForm';
 import { button, click, mount, settle, type Mounted } from 'app/testing/dom';
 
@@ -15,7 +15,6 @@ jest.mock('app/composites/api');
 jest.mock('component/demand/p2x/api');
 const mockTypes = jest.mocked(fetchPlantTypes);
 const mockPreview = jest.mocked(previewPlant);
-const mockLoad = jest.mocked(loadTechnologyValues);
 
 const fields: PlantField[] = [
   { key: 'plantId', label: 'Plant name', kind: 'text', default: '', advanced: false },
@@ -92,26 +91,20 @@ describe('CompositeForm', () => {
     expect(onApply).toHaveBeenCalledWith(change, 'Added CCGT ccgt');
   });
 
-  it('fills in nothing by itself and writes the technology data into the fields when asked', async () => {
+  it('fills in nothing by itself, shows the values of the chosen turbine and names a missing one', async () => {
     const turbine: PlantField = { key: 'turbine', label: 'Turbine', kind: 'select', default: null, advanced: false, options: ['ccgt', 'ocgt'] };
-    mockTypes.mockResolvedValue([{ ...types[0], loadable: true, fields: [turbine, { ...fields[6], advanced: false }, valueField] }]);
+    mockTypes.mockResolvedValue([{ ...types[0], fields: [turbine, { ...fields[6], advanced: false }, valueField] }]);
     mockPreview.mockRejectedValue(new Error('State the gas price (gasPrice).'));
-    mockLoad.mockResolvedValue({ gasPrice: 35, params: { 'ccgt.capex': 900 } });
     mounted = await mount(<CompositeForm model={model} onApply={jest.fn<() => void>()} />);
     await settle();
     const root = mounted.container;
     const price = root.querySelector('#cmp-gasPrice') as HTMLInputElement;
     expect([price.value, (root.querySelector('#cmp-turbine') as HTMLSelectElement).value]).toEqual(['', '']);
-    expect(mockLoad).not.toHaveBeenCalled();
     expect(root.querySelector('#cmp-param-ccgt\\.capex')).toBeNull();                          // no turbine chosen yet
     await act(async () => { const s = root.querySelector('#cmp-turbine') as HTMLSelectElement; s.value = 'ccgt'; s.dispatchEvent(new Event('change', { bubbles: true })); });
-    await click(button(root, 'Load technology data'));
-    await settle();
-    expect(mockLoad).toHaveBeenCalledWith('ccgt', { turbine: 'ccgt' }, null);
-    expect(price.value).toBe('35');
-    expect((root.querySelector('#cmp-param-ccgt\\.capex') as HTMLInputElement).value).toBe('900');
-    expect(root.textContent).toContain('2 values loaded');
-    expect(root.textContent).not.toContain('Verified');
+    expect((root.querySelector('#cmp-param-ccgt\\.capex') as HTMLInputElement).value).toBe('');
+    expect(root.querySelector('#cmp-param-ocgt\\.capex')).toBeNull();
+    expect(root.textContent).not.toContain('Load technology data');
     await act(async () => { jest.advanceTimersByTime(300); });
     await settle();
     expect(root.textContent).toContain('State the gas price (gasPrice).');

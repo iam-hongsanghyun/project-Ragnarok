@@ -196,11 +196,8 @@ def test_what_is_blank_has_no_effect() -> None:
     assert [r["ev_city"] for r in model["storage_units-inflow"]] == [0.0] * 4
 
 
-def test_the_example_data_come_only_when_asked_for_and_as_fields_of_a_fleet() -> None:
+def test_the_defaults_route_names_buses_and_fleets_and_holds_no_values() -> None:
     assert ev_api.ev_fleet_defaults("no-such-session") == {"buses": [], "fleets": []}
-    example = ev_api.ev_fleet_defaults("no-such-session", load=True)["example"]
-    assert len(example["availability"]) == 24 and sum(example["driving"]) == pytest.approx(1.0)
-    assert ev.normalise_fleet({**{k: v for k, v in REQUIRED.items() if k not in ("cyclic", "driving")}, **example}, {"b"})["chargeEfficiency"] == example["chargeEfficiency"]
 
 
 def test_run_pypsa_reports_the_fleet_in_a_single_solve_and_a_rolling_run() -> None:
