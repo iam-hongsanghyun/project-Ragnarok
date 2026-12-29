@@ -13,6 +13,7 @@ from backend.run.engine import day_ahead, day_ahead_config
 from backend.run.engine.emission_charges import pollutants
 from backend.run.engine.network import build_network
 from backend.run.engine.network.time_units import ramp_config_rows
+from backend.run.engine.option_problems import option_problems
 from backend.run.engine.pathway import parse_pathway_config
 from backend.run.engine.results import run_pypsa
 from backend.run.engine.results.dispatch import electricity_bus_scope
@@ -24,7 +25,6 @@ from backend.run.engine.rolling import (
     resolve_rolling,
     rolling_windows,
 )
-from backend.run.engine.run_modes import option_problems
 
 SNAPS = [f"2030-01-01T0{h}:00:00" for h in range(4)]
 

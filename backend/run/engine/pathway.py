@@ -65,7 +65,7 @@ def parse_pathway_config(raw: dict[str, Any] | None) -> PathwayConfig:
     periods.sort(key=lambda row: row.period)
     rate = number(raw.get("socialDiscountRate"), None)
     if rate is not None and rate <= -1:
-      rate = None  # a run refuses it (run_modes.option_problems)
+      rate = None  # a run refuses it (option_problems.py)
     if rate is not None and periods:
       first = periods[0].period
       for row in periods:
