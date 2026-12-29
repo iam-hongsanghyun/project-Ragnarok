@@ -446,6 +446,8 @@ export interface LmpDecompositionConfig {
   /** Bus name used as the energy-price reference; only meaningful when
    *  `referenceMode === 'bus'`. */
   referenceBus: string;
+  /** Share of the capacity from which a branch counts as congested; absent = 0.99. */
+  congestedAt?: number | null;
 }
 
 /** Default ramp rate (fraction of p_nom per HOUR) for units without their own. The time-units module writes PyPSA's
@@ -721,6 +723,9 @@ export interface PriceFormationRow {
   renewableShare: number;
   /** Carrier of the price-setting (most expensive dispatched) generator. */
   marginalCarrier: string;
+  /** Carrier of the unit inside its limits that the price follows ('' = none); absent in older runs. */
+  setterCarrier?: string;
+  setterComponent?: string;
 }
 
 /** How often / at what price each carrier set the price. */
@@ -736,6 +741,8 @@ export interface PriceFormationResult {
   currency: string;
   series: PriceFormationRow[];
   marginalSummary: PriceFormationMarginalCarrier[];
+  setterSummary?: PriceFormationMarginalCarrier[];
+  hoursWithoutSetter?: number;
 }
 
 /** Run-length on/off segment of a committable unit's status. */
@@ -870,6 +877,18 @@ export interface PpaConfig {
   volumeType: 'generation' | 'flat';
   flatMW: number | null;
   strikePrice: number | null;
+  /** What the seller is paid; absent = cfd (strike less price). */
+  structure?: 'cfd' | 'floor' | 'cap' | 'collar';
+  capPrice?: number | null;
+  /** Price the contract settles at; absent = own bus of a unit, mean of all buses for a block. */
+  settlement?: 'default' | 'bus' | 'system';
+  settlementBus?: string;
+  includeStorage?: boolean;
+  /** 24 factors on the block by hour of the day; absent = the same all day. */
+  shape?: number[];
+  shapeWeekdaysOnly?: boolean;
+  /** Share of the hours in the peak block of the comparison; absent = 0.25. */
+  peakShare?: number | null;
 }
 
 /** PPA valuation result (PP1) — settlement vs spot, both sides. */
@@ -885,6 +904,9 @@ export interface PpaResult {
   /** CfD settlement to the seller (= contract − spot); buyer is its negative. */
   sellerNet: number;
   buyerNet: number;
+  structure?: PpaConfig['structure'];
+  capPrice?: number;
+  notes?: string[];
 }
 
 /** PPA opportunity explorer (DW4) — candidate contract shapes ranked by capture. */

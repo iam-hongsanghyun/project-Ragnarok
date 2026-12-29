@@ -114,6 +114,8 @@ TABLE: dict[str, str] = {
     "constraints.consistency_report": "backend.market.policy.constraints.constraint_checks:consistency_report",
     "constraints.limits_link": "backend.market.policy.constraints.limits_link",
     "constraints.parse_line": "backend.market.policy.constraints.constraint_dsl:parse_line",
+    "contracts.options": "backend.results.analysis.contracts.options",
+    "prices.options": "backend.results.analysis.prices.options",
     "contracts_analysis.hooks": "backend.results.analysis.contracts.hooks",
     "contracts_market.COSTS": "backend.market.market.contracts.tariff_rules:COSTS",
     "contracts_market.Due": "backend.market.market.contracts.contract_terms:Due",

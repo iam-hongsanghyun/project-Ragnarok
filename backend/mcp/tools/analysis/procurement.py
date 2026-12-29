@@ -14,7 +14,7 @@ from backend.mcp.server import _RO, get_client, mcp
 def _reference_week(mean: float, volatility_pct: float) -> list[float]:
     """168 hourly prices around ``mean``: lowest at 0 h, highest at 12 h, 15 % lower at the weekend; the screen's assumption without a run."""
     return [
-        max(0.0, mean * (0.85 if h >= 120 else 1.0) * (1 + volatility_pct / 100 * math.sin((h % 24 - 6) / 24 * 2 * math.pi)))
+        mean * (0.85 if h >= 120 else 1.0) * (1 + volatility_pct / 100 * math.sin((h % 24 - 6) / 24 * 2 * math.pi))
         for h in range(168)
     ]
 
@@ -28,7 +28,7 @@ def _hours(meta: dict[str, Any], count: int) -> list[int] | None:
 
 @mcp.tool(
     annotations=_RO,
-    description="Optimise a power-procurement hedging mix: CVaR-constrained least-cost blend of PPA / forward / retail instruments over a price series, plus the cost-vs-risk efficient frontier. Prices and results are in the project's currency. Stateless — supply prices (hourly currency/MWh) and load_mw (flat MW or hourly series), or run_name to use a stored run's own system price series (a snapshot of 2 h counts as two hours, so an hourly load_mw needs one value per hour of the run), or, when there is no run yet, reference_price={mean: 60, volatility_pct: 30}: an assumed week with a daily peak (not market data; say so); then load_shape_from_run=true gives the load the hourly shape of the run's total dispatch with load_mw as its mean. growth_pct scales the load (5 = +5 %). Instruments: ppa={'enabled':true,'strike':60,'maxMw':100, 'profile': optional hourly 0-1 list, else baseload}, forward={'enabled':true,'price':62,'maxMw':100}, retail={'enabled':true,'price':68}. stress=[{'label':'Price x2','multiplier':2}] adds price-stress scenarios. alpha is the CVaR tail level in [0.5,1). Set cvar_budget to solve the actual CVaR-CONSTRAINED optimum (least expected cost subject to tail risk ≤ budget); omit it and you get the portfolio of least expected cost plus the frontier. bootstrap/block_hours control the block-bootstrap scenario generator (sample count, default 200, and block length, default 24).",
+    description="Optimise a power-procurement hedging mix: CVaR-constrained least-cost blend of PPA / forward / retail instruments over a price series, plus the cost-vs-risk efficient frontier. Prices and results are in the project's currency. Stateless — supply prices (hourly currency/MWh) and load_mw (flat MW or hourly series), or run_name to use a stored run's own system price series (a snapshot of 2 h counts as two hours, so an hourly load_mw needs one value per hour of the run), or, when there is no run yet, reference_price={mean: 60, volatility_pct: 30}: an assumed week with a daily peak (not market data; say so); then load_shape_from_run=true gives the load the hourly shape of the run's total dispatch with load_mw as its mean. growth_pct scales the load (5 = +5 %). Instruments: ppa={'enabled':true,'strike':60,'maxMw':100, 'profile': optional hourly 0-1 list, else baseload}, forward={'enabled':true,'price':62,'maxMw':100}, retail={'enabled':true,'price':68}. others=[{name, kind: 'swap' | 'cap' | 'floor', strike, premium, minMw, maxMw, profile: hourly or 24 factors by hour of the day}] adds any other contract: a swap with a peak profile is a peak forward, a cap pays max(price - strike, 0) for a premium per MWh, a floor pays max(strike - price, 0); minMw below 0 lets the mix sell it (also in ppa and forward). load_mw may be below 0 (a net seller). hours = what each price stands for (default 1). stress=[{'label':'Price x2','multiplier':2,'adder':0}] adds price-stress scenarios. alpha is the CVaR tail level in [0,1). The result's notes say what was filled in. Set cvar_budget to solve the actual CVaR-CONSTRAINED optimum (least expected cost subject to tail risk ≤ budget); omit it and you get the portfolio of least expected cost plus the frontier. bootstrap/block_hours control the block-bootstrap scenario generator (sample count, default 200, and block length, default 24), seed its random draw (default 7).",
 )
 async def optimize_procurement(
     prices: list[float] | None = None,
@@ -46,13 +46,16 @@ async def optimize_procurement(
     load_shape_from_run: bool = False,
     growth_pct: float = 0.0,
     reference_price: dict[str, float] | None = None,
+    others: list[dict[str, Any]] | None = None,
+    seed: int | None = None,
+    hours: list[float] | None = None,
 ) -> Any:
     if load_mw is None:
         return {"error": "give load_mw: the contract volume, a flat MW or an hourly series."}
     if run_name:
         result = (await get_client().get_analytics(run_name)).get("result") or {}
         meta = result.get("runMeta") or {}
-        not_whole = f"the snapshots of run {run_name!r} do not stand for whole hours: give prices and load_mw as hourly series."
+        not_whole = f"the snapshots of run {run_name!r} do not stand for whole hours: give prices, load_mw and hours as series."
         if prices is None:
             series = result.get("systemPriceSeries") or []
             hours = _hours(meta, len(series))
@@ -94,10 +97,12 @@ async def optimize_procurement(
         ("cvarBudget", cvar_budget),
         ("bootstrap", bootstrap),
         ("blockHours", block_hours),
+        ("seed", seed),
+        ("hours", hours),
     ):
         if val is not None:
             req[key] = val
-    for key, val in (("ppa", ppa), ("forward", forward), ("retail", retail), ("stress", stress)):
+    for key, val in (("ppa", ppa), ("forward", forward), ("retail", retail), ("others", others), ("stress", stress)):
         if val is not None:
             req[key] = val
     return await get_client().optimize_procurement(req)

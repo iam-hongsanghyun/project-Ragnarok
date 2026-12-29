@@ -3,6 +3,7 @@
  * marginal price into an energy component and a congestion premium.
  */
 import React from 'react';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { LmpDecompositionConfig } from 'app/types';
 
 export interface LmpDecompositionSectionProps {
@@ -88,6 +89,15 @@ export function LmpDecompositionSection(props: LmpDecompositionSectionProps) {
               <p className="sg-setting-hint">Bus whose LMP is used as the energy-price reference.</p>
             </div>
           )}
+
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="rs-lmp-congested">Congested from (% of capacity)</label>
+            <NumberDraftInput
+              id="rs-lmp-congested" step={1} scale={100} className="sg-num-input" value={cfg.congestedAt} whenEmpty={0.99}
+              onCommit={(congestedAt) => set({ congestedAt })}
+            />
+            <p className="sg-setting-hint">Flow over capacity from which an hour of a line or link counts as congested. It changes the count of hours, not the prices or the rent.</p>
+          </div>
         </>
       )}
     </section>

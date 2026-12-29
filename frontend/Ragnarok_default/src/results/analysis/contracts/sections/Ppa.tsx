@@ -23,6 +23,12 @@ export interface PpaSectionProps {
 export function PpaSection(props: PpaSectionProps) {
   const cfg = props.ppaConfig;
   const owners = props.merchantOwners;
+  // The factors are kept as text while they are typed; 24 numbers make a shape, an empty field none.
+  const [shapeText, setShapeText] = React.useState((cfg.shape ?? []).join(' '));
+  const typed = shapeText.split(/[\s,;]+/).filter(Boolean).map(Number);
+  const shapeOk = typed.length === 0 || (typed.length === 24 && typed.every(Number.isFinite));
+  const structure = cfg.structure ?? 'cfd';
+  const settlement = cfg.settlement ?? 'default';
   const set = (patch: Partial<PpaConfig>) => props.onPpaConfigChange({ ...cfg, ...patch });
 
   return (
@@ -89,25 +95,80 @@ export function PpaSection(props: PpaSectionProps) {
                   ? `${owners.length} distinct value${owners.length === 1 ? '' : 's'} in “${props.ownerColumn || 'owner'}” (set in Company settings).`
                   : `No values found in “${props.ownerColumn || 'owner'}” — set the owner column in Company settings and tag assets in the Model grid.`}
               </p>
+              <label className="sg-setting-hint">
+                <input type="checkbox" checked={!!cfg.includeStorage} onChange={(e) => set({ includeStorage: e.target.checked || undefined })} /> Count the owner's storage units too
+              </label>
             </div>
           ) : (
             <div className="sg-setting-row">
               <label className="sg-setting-label" htmlFor="rs-ppa-mw">Block size (MW)</label>
               <NumberDraftInput
-                id="rs-ppa-mw" min={0} step={1} className="sg-num-input" value={cfg.flatMW} whenEmpty={unset.flatMW}
+                id="rs-ppa-mw" step={1} className="sg-num-input" value={cfg.flatMW} whenEmpty={unset.flatMW}
                 onCommit={(flatMW) => set({ flatMW })}
               />
-              <p className="sg-setting-hint">A constant round-the-clock block over every snapshot.</p>
+              <p className="sg-setting-hint">The block of every hour. Below 0 the owner is the buyer.</p>
+              <label className="sg-setting-label" htmlFor="rs-ppa-shape">Shape by hour of the day (24 factors, blank = the same all day)</label>
+              <input
+                id="rs-ppa-shape" type="text" className="sg-text-input" value={shapeText} placeholder="0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0"
+                onChange={(e) => {
+                  setShapeText(e.target.value);
+                  const v = e.target.value.split(/[\s,;]+/).filter(Boolean).map(Number);
+                  if (v.length === 0) set({ shape: undefined });
+                  else if (v.length === 24 && v.every(Number.isFinite)) set({ shape: v });
+                }}
+              />
+              {!shapeOk && <p className="sg-setting-hint">{typed.length} of 24 numbers: not applied yet, the last complete shape stays.</p>}
+              <label className="sg-setting-hint">
+                <input type="checkbox" checked={!!cfg.shapeWeekdaysOnly} onChange={(e) => set({ shapeWeekdaysOnly: e.target.checked || undefined })} /> Monday to Friday only
+              </label>
             </div>
           )}
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ppa-strike">Strike price (/MWh)</label>
             <NumberDraftInput
-              id="rs-ppa-strike" min={0} step={1} className="sg-num-input" value={cfg.strikePrice} whenEmpty={unset.strikePrice}
+              id="rs-ppa-strike" step={1} className="sg-num-input" value={cfg.strikePrice} whenEmpty={unset.strikePrice}
               onCommit={(strikePrice) => set({ strikePrice })}
             />
             <p className="sg-setting-hint">The contract price. Compared against the volume-weighted average spot price.</p>
+          </div>
+
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="rs-ppa-structure">What the contract pays</label>
+            <select id="rs-ppa-structure" className="sg-num-input" value={structure} onChange={(e) => set({ structure: e.target.value as PpaConfig['structure'] })}>
+              <option value="cfd">Strike less price, both ways (CfD)</option>
+              <option value="floor">Floor: only when the price is below the strike</option>
+              <option value="cap">Cap: the seller pays what the price is above the cap</option>
+              <option value="collar">Collar: floor at the strike and cap</option>
+            </select>
+            {(structure === 'cap' || structure === 'collar') && (
+              <>
+                <label className="sg-setting-label" htmlFor="rs-ppa-cap">Cap price (/MWh)</label>
+                <NumberDraftInput id="rs-ppa-cap" step={1} className="sg-num-input" value={cfg.capPrice} onCommit={(capPrice) => set({ capPrice })} />
+                {cfg.capPrice == null && <p className="sg-setting-hint">Needed: a run with this contract is refused without it.</p>}
+              </>
+            )}
+          </div>
+
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="rs-ppa-settlement">Settlement price</label>
+            <select id="rs-ppa-settlement" className="sg-num-input" value={settlement} onChange={(e) => set({ settlement: e.target.value as PpaConfig['settlement'] })}>
+              <option value="default">{cfg.volumeType === 'generation' ? 'Own bus of each unit' : 'Mean of all buses'}</option>
+              <option value="system">System price (electricity, load-weighted)</option>
+              <option value="bus">A bus</option>
+            </select>
+            {settlement === 'bus' && (
+              <input type="text" className="sg-text-input" placeholder="Bus name" value={cfg.settlementBus ?? ''} onChange={(e) => set({ settlementBus: e.target.value })} />
+            )}
+          </div>
+
+          <div className="sg-setting-row">
+            <label className="sg-setting-label" htmlFor="rs-ppa-peak">Peak block of the comparison (% of the hours)</label>
+            <NumberDraftInput
+              id="rs-ppa-peak" step={5} scale={100} className="sg-num-input" value={cfg.peakShare} whenEmpty={0.25}
+              onCommit={(peakShare) => set({ peakShare })}
+            />
+            <p className="sg-setting-hint">The comparison of shapes values the block in the hours of the highest price.</p>
           </div>
         </>
       )}

@@ -3116,3 +3116,29 @@ ASCII: `m = sum w*((p - b - v)*q - (p + a)*c); e[t] = e[t-1] + dt*(eta_c*c - q/e
 $q, c$: discharge and charge at the grid [MW], $w$: hours the snapshot stands for, $\Delta$: length of the step [h]. The battery is a price taker that knows the prices of the window.
 
 **Payback of a swap.** Investment over the operating cost saved, or (`paybackBasis` = `margin`) over the change of revenue at nodal prices less operating cost of the units taken out and put in.
+
+## Contracts and price setters
+
+`backend/results/analysis/contracts/` and `backend/results/analysis/prices/`.
+
+**PPA.** The payment to the seller over the run, with power $q_t$ [MW], hours $w_t$ [h], settlement price $\pi_t$, strike $K$ and cap $C$ [currency/MWh]:
+
+$$ S = \sum_t w_t\,q_t\,h(\pi_t), \quad h = K - \pi \text{ (cfd)}, \; (K-\pi)^+ \text{ (floor)}, \; -(\pi-C)^+ \text{ (cap)}, \; (K-\pi)^+ - (\pi-C)^+ \text{ (collar)} $$
+
+ASCII: `S = sum w*q*h(p); cfd K-p; floor max(K-p,0); cap -max(p-C,0); collar = floor + cap`
+
+$\pi_t$ is the price at the bus of each unit (or the mean of all buses for a block), at a stated bus, or the load-weighted price of the electricity buses. A block may have 24 factors by hour of the day.
+
+**Procurement.** Besides PPA, forward and retail, any number of contracts of $x$ MW between a least and a most value (below 0 = sold). With profile $g_t$, strike $K$ and premium $m$ [currency/MWh] the cost of scenario $s$ gains
+
+$$ x \sum_t h_t\,g_t\,\{K + m - P_{st} \;(\text{swap}), \;\; m - (P_{st}-K)^+ \;(\text{cap}), \;\; m - (K-P_{st})^+ \;(\text{floor})\} $$
+
+ASCII: `x * sum h*g*(K+m-P | m-max(P-K,0) | m-max(K-P,0))`, with $h_t$ the hours each price stands for. All are linear in $x$, so the mix stays one linear program.
+
+**Who sets the price.** `marginalCarrier` is the most expensive generator that runs. `setterCarrier` is a unit strictly inside its limits, since only such a unit could give one MWh more or less:
+
+$$ I_t = \{u : \underline p_{u,t} < p_{u,t} < \bar p_{u,t},\ p_{u,t} \ne 0\}, \qquad u^*_t = \arg\min_{g \in I_t} |c_{g,t} - \pi_{b(g),t}| $$
+
+ASCII: `I[t] = units with pmin < p < pmax and p != 0; setter = generator of I[t] with cost nearest to its price, else the storage unit, store or link of I[t] with the most power`
+
+An hour in which every unit is at a limit names none.

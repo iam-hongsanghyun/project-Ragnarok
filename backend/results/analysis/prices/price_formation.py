@@ -10,6 +10,16 @@ demand, the residual demand (demand − variable renewables), the renewable shar
 and the carrier of the price-setting generator (the most expensive dispatched
 unit). No re-optimisation — read straight off the solved network.
 
+A second reading, ``setterCarrier``, does not look at costs only: a unit that runs strictly inside its limits could give one MWh
+more or less, so the price follows it, whatever it is. Generators, storage and links count.
+
+Algorithm:
+    $$ I_t = \\{u : \\underline p_{u,t} + \\epsilon < p_{u,t} < \\bar p_{u,t} - \\epsilon,\\ |p_{u,t}| > \\epsilon\\}, \\qquad
+       u^*_t = \\arg\\min_{g \\in I_t} |c_{g,t} - \\pi_{b(g),t}| $$
+    ASCII: I[t] = units with pmin+eps < p < pmax-eps and |p| > eps; setter = the generator of I[t] whose cost c is nearest to the
+    price of its bus; without one, the storage unit, store or link of I[t] with the most power
+    p: power [MW]; pmin, pmax: its limits [MW]; c: cost with every charge [currency/MWh]; pi: price of the bus [currency/MWh].
+
 Variable renewables are identified structurally, by a time-varying ``p_max_pu``
 (weather-driven availability), so the split needs no carrier-name assumptions.
 """
@@ -18,6 +28,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import pypsa
 
@@ -30,6 +41,51 @@ system_price_series = use("results_engine.system_price_series")
 _log = logging.getLogger("pypsa.solver")
 
 _DISPATCH_EPS = 1e-3  # MW below which a generator is treated as off
+
+
+def _inside(p: pd.DataFrame, low: pd.DataFrame | float, high: pd.DataFrame) -> pd.DataFrame:
+    return (p > low + _DISPATCH_EPS) & (p < high - _DISPATCH_EPS) & (p.abs() > _DISPATCH_EPS)
+
+
+def price_setters(network: pypsa.Network, cost: pd.DataFrame) -> list[tuple[str, str]]:
+    """``(component, carrier)`` of the unit inside its limits that the price follows, by snapshot (``("", "")`` = none)."""
+    T = len(network.snapshots)
+    out = [("", "")] * T
+    # The last component written wins, so the generators come last.
+    for component, sheet, flow in (("Link", network.links, network.links_t.p0), ("Store", network.stores, network.stores_t.p),
+                                   ("StorageUnit", network.storage_units, network.storage_units_t.p)):
+        if sheet.empty or flow.empty:
+            continue
+        p = flow.reindex(columns=sheet.index).fillna(0.0)
+        if component == "Store":  # no power limit of its own: any power that is not 0 is inside
+            inside = p.abs() > _DISPATCH_EPS
+        else:
+            nom = sheet["p_nom_opt"]
+            low, high = (network.get_switchable_as_dense(component, a).reindex(columns=sheet.index) * nom for a in ("p_min_pu", "p_max_pu"))
+            inside = _inside(p, low, high)
+        size = p.abs().where(inside, -1.0).to_numpy(dtype=float)
+        best = size.argmax(axis=1)
+        for t in np.flatnonzero(size[np.arange(T), best] > 0):
+            out[t] = (component, str(sheet["carrier"].iloc[best[t]]))
+    gens = network.generators
+    p = network.generators_t.p.reindex(columns=gens.index).fillna(0.0)
+    low, high = (network.get_switchable_as_dense("Generator", a).reindex(columns=gens.index) * gens["p_nom_opt"] for a in ("p_min_pu", "p_max_pu"))
+    price = network.buses_t.marginal_price.reindex(columns=gens["bus"])
+    gap = (cost.reindex(columns=gens.index).to_numpy(dtype=float) - price.to_numpy(dtype=float))
+    gap = np.where(_inside(p, low, high).to_numpy() & np.isfinite(gap), np.abs(gap), np.inf)
+    best = gap.argmin(axis=1)
+    for t in np.flatnonzero(np.isfinite(gap[np.arange(T), best])):
+        out[t] = ("Generator", str(gens["carrier"].iloc[best[t]]))
+    return out
+
+
+def _summary(hours: dict[str, float], price_wsum: dict[str, float]) -> list[dict[str, Any]]:
+    # Hours a carrier sets the price and the mean price then, both by represented hours (a snapshot counts its weight).
+    total = sum(hours.values()) or 1.0
+    return [
+        {"carrier": c, "hours": round(h, 1), "shareOfHours": round(h / total, 4), "avgPrice": round(price_wsum.get(c, 0.0) / h, 2) if h > 0 else 0.0}
+        for c, h in sorted(hours.items(), key=lambda kv: kv[1], reverse=True)
+    ]
 
 
 def build_price_formation(network: pypsa.Network, *, currency: str) -> dict[str, Any] | None:
@@ -69,8 +125,8 @@ def build_price_formation(network: pypsa.Network, *, currency: str) -> dict[str,
 
     # Price-setting carrier: among generators actually running each snapshot, the
     # one with the highest effective marginal cost (the marginal unit in a
-    # merit-order dispatch). the carbon-pricing module's adder is added to marginal_cost here.
-    mc = emission_charges.add_adder(network, network.get_switchable_as_dense("Generator", "marginal_cost"))
+    # merit-order dispatch). The cost holds every charge on emissions, and of a cost curve the realised average.
+    mc = emission_charges.effective_marginal_cost(network)
     mc_running = mc.where(gen_p > _DISPATCH_EPS)  # NaN where the unit is off
     # idxmax(axis=1) raises on all-NaN rows (a snapshot with nothing running, e.g.
     # a window served entirely by storage) in modern pandas — guard per row.
@@ -82,7 +138,10 @@ def build_price_formation(network: pypsa.Network, *, currency: str) -> dict[str,
     rows: list[dict[str, Any]] = []
     marginal_hours: dict[str, float] = {}
     price_wsum: dict[str, float] = {}  # Σ w·price while the carrier is marginal
-    for ts in network.snapshots:
+    setters = price_setters(network, mc)
+    setter_hours: dict[str, float] = {}
+    setter_wsum: dict[str, float] = {}
+    for (component, setter), ts in zip(setters, network.snapshots):
         g = marg_gen.get(ts)
         marg_carrier = str(carrier.get(g, "")) if isinstance(g, str) else ""
         w = float(weights.get(ts, 1.0))
@@ -91,6 +150,11 @@ def build_price_formation(network: pypsa.Network, *, currency: str) -> dict[str,
             price_wsum[marg_carrier] = (
                 price_wsum.get(marg_carrier, 0.0) + w * float(price.get(ts, 0.0))
             )
+        if component:
+            key = setter or component
+            w_set = float(weights.get(ts, 1.0))
+            setter_hours[key] = setter_hours.get(key, 0.0) + w_set
+            setter_wsum[key] = setter_wsum.get(key, 0.0) + w_set * float(price.get(ts, 0.0))
         iso_text = use("utils.iso_text")
 
         # Pathway snapshots are (period, timestep) tuples: label by the ISO
@@ -104,25 +168,17 @@ def build_price_formation(network: pypsa.Network, *, currency: str) -> dict[str,
             "residualDemand": round(float(residual.get(ts, 0.0)), 1),
             "renewableShare": round(float(share.get(ts, 0.0)), 4),
             "marginalCarrier": marg_carrier,
+            "setterCarrier": setter or component,
+            "setterComponent": component,
         })
 
-    # Summary per price-setting carrier: hours marginal + the average price
-    # then. Both are on the represented-hours basis (a snapshot counts its
-    # weight), so avgPrice is the weight-weighted mean: Σ w·price / Σ w.
-    total_w = sum(marginal_hours.values()) or 1.0
-    summary = [
-        {
-            "carrier": c,
-            "hours": round(h, 1),
-            "shareOfHours": round(h / total_w, 4),
-            "avgPrice": round(price_wsum.get(c, 0.0) / h, 2) if h > 0 else 0.0,
-        }
-        for c, h in sorted(marginal_hours.items(), key=lambda kv: kv[1], reverse=True)
-    ]
+    summary = _summary(marginal_hours, price_wsum)
 
     _log.info("price formation: %d snapshots, %d price-setting carriers", len(rows), len(summary))
     return {
         "currency": currency,
         "series": rows,
         "marginalSummary": summary,
+        "setterSummary": _summary(setter_hours, setter_wsum),
+        "hoursWithoutSetter": round(float(weights.sum()) - sum(setter_hours.values()), 1),
     }

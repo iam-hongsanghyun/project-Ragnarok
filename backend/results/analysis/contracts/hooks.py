@@ -3,9 +3,24 @@ from __future__ import annotations
 
 from typing import Any
 
+from fastapi import HTTPException
+
 from backend.app.hook_registry import module_hooks as mh
 
+from .ppa import build_ppa, ppa_terms
+from .ppa_explorer import build_ppa_explorer
+
 MODULE = "market-studies"
+
+
+def _guard_ppa(ctx: mh.RunContext) -> None:
+    # A contract that cannot be read is refused before the solve, not after it.
+    cfg = ctx.options.get("ppaConfig") or {}
+    if cfg.get("enabled"):
+        try:
+            ppa_terms(cfg)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _ppa(ctx: mh.RunContext) -> dict[str, Any]:
@@ -13,9 +28,7 @@ def _ppa(ctx: mh.RunContext) -> dict[str, Any]:
     cfg = ctx.options.get("ppaConfig") or {}
     if not bool(cfg.get("enabled", False)):
         return {"ppa": None, "ppaExplorer": None}
-    from .ppa import build_ppa
-    from .ppa_explorer import build_ppa_explorer
-
+    terms = ppa_terms(cfg)
     owner = str(cfg.get("owner", "") or "")
     flat_mw = float(cfg.get("flatMW", 0.0) or 0.0)
     strike = float(cfg.get("strikePrice", 0.0) or 0.0)
@@ -27,6 +40,8 @@ def _ppa(ctx: mh.RunContext) -> dict[str, Any]:
         flat_mw=flat_mw,
         strike_price=strike,
         currency=ctx.currency,
+        terms=terms,
+        run_notes=ctx.notes,
     )
     explorer = build_ppa_explorer(
         ctx.network, ctx.model,
@@ -35,8 +50,10 @@ def _ppa(ctx: mh.RunContext) -> dict[str, Any]:
         flat_mw=flat_mw,
         strike_price=strike,
         currency=ctx.currency,
+        terms=terms,
     )
     return {"ppa": ppa, "ppaExplorer": explorer}
 
 
+mh.register("guard", "ppa-terms", _guard_ppa, module=MODULE, order=51)
 mh.register("study", "ppa", _ppa, module=MODULE, order=160, payload_keys=("ppa", "ppaExplorer"))
