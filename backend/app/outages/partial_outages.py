@@ -121,7 +121,10 @@ def refuse_blank(model: dict[str, Any], options: dict[str, Any]) -> None:
         assets = parts.Assets(model)
         names = [str(r.get("name")) for r in assets.rows("generators")
                  if parts.fails(assets, "generators", r) == parts.DEFAULT and (number(r.get("p_nom")) > 0 or is_on(r.get("p_nom_extendable")))]
-        rate, hours = (None if _blank(cfg.get(f)) else float(cfg[f]) for f in ("forcedOutageRate", "mttrHours"))
+        try:
+            rate, hours = (None if _blank(cfg.get(f)) else float(cfg[f]) for f in ("forcedOutageRate", "mttrHours"))
+        except (TypeError, ValueError):
+            continue  # a rate that cannot be read stays with the study
         unit_outage_rates(None, model, names, default_rate=rate, default_repair_hours=hours)
 
 

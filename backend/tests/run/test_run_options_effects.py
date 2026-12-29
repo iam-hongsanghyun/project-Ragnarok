@@ -16,6 +16,7 @@ from fastapi import HTTPException
 from backend.app.project_settings.config import load_system_defaults
 from backend.market.policy.constraints.constraint_dsl import apply_dsl_constraints
 from backend.run.engine.network import build_network
+from backend.run.scenarios import run_settings
 
 SCENARIO = {"discountRate": 0.0, "carbonPrice": 0.0}
 
@@ -120,8 +121,8 @@ def test_load_shedding_serves_excess_load_at_custom_voll() -> None:
     assert shed == pytest.approx(200.0)  # (500 − 400) MW × 2 h
 
 
-def test_load_shedding_cost_defaults_from_system_defaults() -> None:
-    default_voll = float(load_system_defaults()["load_shedding"]["marginal_cost"])
+def test_load_shedding_cost_defaults_from_the_project_settings() -> None:
+    default_voll = float(run_settings.BY_KEY["loadSheddingCost"].default)
     options = {"snapshotStart": 0, "snapshotCount": 2, "enableLoadShedding": True}
     n, _ = build_network(_model(2), SCENARIO, options)
     assert float(n.generators.at["b load shedding", "marginal_cost"]) == pytest.approx(default_voll)

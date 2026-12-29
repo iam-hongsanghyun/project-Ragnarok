@@ -21,7 +21,7 @@ def test_gas_mmbtu_to_mwh_thermal() -> None:
 
 def test_coal_oil_biomass_divide_by_energy_content() -> None:
     rows = {r["name"]: r for r in convert_fuel_prices(
-        {"coal_price": 120.0, "oil_price": 85.0, "biomass_price": 150.0})}
+        {"coal_price": 120.0, "coal_content": 6.978, "oil_price": 85.0, "oil_content": 1.699, "biomass_price": 150.0, "biomass_content": 4.9})}
     assert rows["coal"]["fuel_cost_thermal"] == pytest.approx(120.0 / 6.978, abs=1e-2)
     assert rows["oil"]["fuel_cost_thermal"] == pytest.approx(85.0 / 1.699, abs=1e-2)
     assert rows["biomass"]["fuel_cost_thermal"] == pytest.approx(150.0 / 4.900, abs=1e-2)
@@ -33,8 +33,8 @@ def test_uranium_passes_through_as_thermal() -> None:
 
 
 def test_an_empty_price_is_left_out_and_zero_counts() -> None:
-    rows = convert_fuel_prices({"gas_price": 0.0, "coal_price": 100.0, "oil_price": None, "biomass_price": -10.0})
-    assert {r["name"]: r["fuel_cost_thermal"] for r in rows} == {"gas": 0.0, "coal": 14.3308, "biomass": -2.0408}
+    rows = convert_fuel_prices({"gas_price": 0.0, "coal_price": 100.0, "coal_content": 5.0, "oil_price": None, "biomass_price": -10.0, "biomass_content": 4.0})
+    assert {r["name"]: r["fuel_cost_thermal"] for r in rows} == {"gas": 0.0, "coal": 20.0, "biomass": -2.5}
 
 
 def test_own_energy_content_and_own_fuels() -> None:
@@ -42,7 +42,7 @@ def test_own_energy_content_and_own_fuels() -> None:
     rows = convert_fuel_prices({"coal_price": 100.0, "coal_content": 5.0, "own_fuels": "lignite: 28 / 2.8, hydrogen: 90"})
     assert {r["name"]: r["fuel_cost_thermal"] for r in rows} == {"coal": 20.0, "lignite": 10.0, "hydrogen": 90.0}
     with pytest.raises(ValueError, match="two prices"):
-        convert_fuel_prices({"coal_price": 1.0, "own_fuels": "coal: 2"})
+        convert_fuel_prices({"coal_price": 1.0, "coal_content": 5.0, "own_fuels": "coal: 2"})
 
 
 def test_registered_and_global() -> None:
