@@ -351,6 +351,7 @@ def default_demand_response_config() -> dict[str, Any]:
         "elasticEnabled": False,
         "elasticFraction": None,
         "wtpMax": None,
+        "elasticTiers": 4,
     }
 
 

@@ -236,7 +236,7 @@ export function defaultPpaConfig(): PpaConfig {
 }
 
 export function defaultDemandResponseConfig(): DemandResponseConfig {
-  return { enabled: false, loads: [], shiftFraction: null, maxShiftHours: null, elasticEnabled: false, elasticFraction: null, wtpMax: null };
+  return { enabled: false, loads: [], shiftFraction: null, maxShiftHours: null, elasticEnabled: false, elasticFraction: null, wtpMax: null, elasticTiers: 4 };
 }
 
 export function defaultOwnerColumn(): string {
