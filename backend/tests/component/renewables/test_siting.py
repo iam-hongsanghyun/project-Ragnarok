@@ -14,6 +14,8 @@ from fastapi.testclient import TestClient
 from backend.app.main import app
 from backend.app.session import model_store
 from backend.component.renewables.siting import entry, weather
+from backend.component.renewables.siting.plan import Weather
+from backend.component.renewables.siting.potential import Place, PotentialError
 from backend.mcp import server
 from backend.mcp.client import Config, RagnarokClient
 from backend.mcp.tools.renewables import siting as tools
@@ -199,6 +201,20 @@ def test_the_zone_of_a_series_and_what_its_gaps_take_are_asked_for(client: TestC
     missing = post(client, "preview", p, stated(p, cut={}, availability={})).json()["missing"]
     assert any("availability.fill = other_year, between or none" in m for m in missing)
     assert post(client, "preview", p, stated(p, cut={}, availability={"fill": "between"})).json()["missing"] == []
+
+
+def test_wind_from_the_weather_takes_the_turbine_of_the_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fetch(_http: Any, *_at: Any) -> dict[str, Any]:
+        return {"time": ["2030-01-01T00:00", "2030-01-01T01:00", "2030-01-01T02:00"], "wind_ms": [2.0, 12.0, 30.0]}
+
+    monkeypatch.setattr(weather, "fetch_point", fetch)
+    monkeypatch.setattr(weather.limits, "of_session", lambda *_: None)
+    places = [Place(row=0, name="w", carrier="wind", mw=1.0, lat=37.0, lon=127.0)]
+    rule = {"source": "open-meteo", "dateFrom": "2030-01-01", "dateTo": "2030-01-01", "kinds": {"wind": "wind"}}
+    with pytest.raises(PotentialError, match=r"cut-in .*weather.cutIn.*rated .*weather.ratedSpeed.*cut-out .*weather.cutOut.*Siting"):
+        asyncio.run(weather.fill(places, Weather(**rule), "s"))
+    frame, _, _ = asyncio.run(weather.fill(places, Weather(**rule, cutIn=3, ratedSpeed=12, cutOut=25), "s"))
+    assert frame["0"].tolist() == [0.0, 1.0, 0.0]
 
 
 def test_a_grid_of_weather_and_the_limit_on_its_points(client: TestClient, sky: list[Any]) -> None:
