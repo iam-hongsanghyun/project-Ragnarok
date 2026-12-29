@@ -7,6 +7,8 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
+from .required_inputs import missing_inputs
+
 number = use("utils.number")
 schedule_problems = use("emission_charges.schedule_problems")
 parse_pathway_config = use("engine.parse_pathway_config")
@@ -16,8 +18,9 @@ SAMPLING_MODES = ("count", "gap", "average")
 SOLVER_TYPES = ("auto", "choose", "highs", "simplex", "ipm", "pdlp", "hipo")
 
 
-def option_problems(options: dict[str, Any]) -> list[str]:
-    """What the options state and a run could not use as stated: each used to be dropped or replaced without a word (empty = none)."""
+def option_problems(options: dict[str, Any], model: dict[str, Any] | None = None) -> list[str]:
+    """What the options state and a run could not use as stated, and what they lack (empty = none). ``model``: the workbook rows, for the inputs
+    that are needed only with some models."""
     problems = [f"Carbon price schedule, {p}" for p in schedule_problems(options.get("carbonPriceSchedule"))] if options.get("carbonPriceSchedule") else []
     pathway = options.get("pathwayConfig") or {}
     if parse_pathway_config(pathway).enabled:
@@ -46,10 +49,10 @@ def option_problems(options: dict[str, Any]) -> list[str]:
     method = options.get("solverType")
     if method not in (None, "") and str(method).lower() not in SOLVER_TYPES:
         problems.append(f"solverType {method!r} is not one of {', '.join(SOLVER_TYPES)}.")
-    return problems
+    return [*problems, *missing_inputs(options, model)]
 
 
-def refuse_unreadable_options(options: dict[str, Any]) -> None:
+def refuse_unreadable_options(options: dict[str, Any], model: dict[str, Any] | None = None) -> None:
     """Raise ``HTTPException(400)`` naming every option of :func:`option_problems`: a run cannot guess what was meant."""
-    if problems := option_problems(options):
+    if problems := option_problems(options, model):
         raise HTTPException(status_code=400, detail="The run was not started: " + " ".join(problems))

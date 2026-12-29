@@ -34,7 +34,6 @@ from backend.app.outages.outage_rates import PartialOutages
 
 #: States of a unit. OUT is 1, so a walk without a partial state can give True and False.
 UP, OUT, PARTIAL = 0, 1, 2
-_DEFAULT_MTTR_HOURS = 48.0
 
 
 def step_chances(rates: np.ndarray, repair_hours: np.ndarray, hours: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -182,7 +181,9 @@ def sample_outage_masks(
     if G == 0 or T == 0 or n_members <= 0:
         return np.ones((max(0, n_members), G, T), dtype=bool)
     for_rates = np.clip(for_rates, 0.0, 0.999999)
-    mttr_hours = np.where(mttr_hours > 0, mttr_hours, _DEFAULT_MTTR_HOURS)
+    if (bad := (for_rates > 0) & ~(mttr_hours > 0)).any():
+        raise ValueError(f"no mean time to repair above 0 h for {', '.join(str(names[g]) for g in np.flatnonzero(bad))}.")
+    mttr_hours = np.where(mttr_hours > 0, mttr_hours, 1.0)  # a row that never fails needs none
     counts = np.ones(G, dtype=int) if counts is None else np.asarray(counts, dtype=int)
     whole = partial is None and bool((counts == 1).all())
     left = np.empty((n_members, G, T), dtype=bool if whole else float)

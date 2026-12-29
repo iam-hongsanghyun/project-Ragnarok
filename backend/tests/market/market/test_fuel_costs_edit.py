@@ -46,12 +46,14 @@ def _sheet(name: str) -> list[dict[str, Any]]:
 
 def test_to_thermal_uses_the_importer_factors_and_names_valid_units() -> None:
     assert to_thermal("gas", 10.0, "MMBtu") == pytest.approx(10.0 * MMBTU_PER_MWH)
-    assert to_thermal("coal", 69.78, "tonne") == pytest.approx(10.0)       # 6.978 MWh/t
-    assert to_thermal("oil", 16.99, "bbl") == pytest.approx(10.0)          # 1.699 MWh/bbl
+    assert to_thermal("coal", 69.78, "tonne", 6.978) == pytest.approx(10.0)       # 6.978 MWh/t
+    assert to_thermal("oil", 16.99, "bbl", 1.699) == pytest.approx(10.0)          # 1.699 MWh/bbl
     assert to_thermal("gas", 12.0, "MWh_th") == 12.0
     assert native_unit("gas") == "MMBtu" and native_unit("hydrogen") is None
     with pytest.raises(ValueError, match=r"valid: MWh_th or MMBtu"):
         to_thermal("gas", 1.0, "tonne")
+    with pytest.raises(ValueError, match="how many MWh of heat one tonne holds"):
+        to_thermal("coal", 69.78, "tonne")
 
 
 # ── constants ───────────────────────────────────────────────────────────────────────

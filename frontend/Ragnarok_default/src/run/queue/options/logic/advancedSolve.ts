@@ -5,7 +5,7 @@
  */
 import type { RiskPreferenceOptions, IterativeExpansionOptions, CofiringLimits, CofiringOptions, AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 
-export const DEFAULT_RISK_PREFERENCE: RiskPreferenceOptions = { alpha: 0.95, omega: 0.5 };
+export const DEFAULT_RISK_PREFERENCE: RiskPreferenceOptions = { alpha: null, omega: null };
 
 export const DEFAULT_ITERATIVE_EXPANSION: IterativeExpansionOptions = {
   enabled: true, msqThreshold: 0.05, minIterations: 1, maxIterations: 10, fractionalLastUnitSize: false, links: [],

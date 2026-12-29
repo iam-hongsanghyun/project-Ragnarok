@@ -29,23 +29,17 @@ export interface FlowSideFeed {
   multiplier: number;
 }
 
-export type AssumptionStatus = 'verified' | 'uncalibrated' | 'placeholder';
-
 export interface AssumptionRow {
   key: string;
   value: number | string | boolean;
   unit: string;
   category: string;
-  status: AssumptionStatus;
   source: string;
   notes: string;
 }
 
 export interface FlowAssumptionsSummary {
   total: number;
-  verified: number;
-  uncalibrated: number;
-  placeholder: number;
 }
 
 export interface FlowAdjustment {
@@ -60,12 +54,14 @@ export interface FlowAdjustment {
 export interface FlowFeedbackRule {
   from: string;
   to: string;
-  damping: number;
+  /** Share passed on; absent = all of it. */
+  damping?: number;
   offset: number;
 }
 
 export interface FlowCheckRule {
-  kind: 'optimal' | 'zero_unserved' | 'max_emissions';
+  /** '' = not chosen yet; a run asks for it. */
+  kind: '' | 'optimal' | 'zero_unserved' | 'max_emissions';
   limit?: number;
 }
 

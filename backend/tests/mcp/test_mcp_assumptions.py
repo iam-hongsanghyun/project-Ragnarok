@@ -101,7 +101,7 @@ def _install(monkeypatch: pytest.MonkeyPatch, client: _FakeAssumptionsClient, au
     monkeypatch.setenv("RAGNAROK_MCP_AUTONOMY", autonomy)
 
 
-def test_get_assumptions_missing_sheet_filters_and_invalid_status(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_get_assumptions_missing_sheet_and_filter(monkeypatch: pytest.MonkeyPatch) -> None:
     _install(monkeypatch, _FakeAssumptionsClient(sheet_exists=False))
     empty = asyncio.run(workbook_tools.get_assumptions())
     assert empty["sheet"] == "RAGNAROK_Assumptions"
@@ -109,9 +109,6 @@ def test_get_assumptions_missing_sheet_filters_and_invalid_status(monkeypatch: p
     assert empty["filteredCount"] == 0
     assert empty["summary"] == {
         "total": 0,
-        "verified": 0,
-        "uncalibrated": 0,
-        "placeholder": 0,
         "categories": [],
     }
 
@@ -125,16 +122,8 @@ def test_get_assumptions_missing_sheet_filters_and_invalid_status(monkeypatch: p
     assert [r["key"] for r in by_cat["rows"]] == ["wacc_soe", "pd_mult"]
     assert by_cat["filteredCount"] == 2
     assert by_cat["summary"]["total"] == 3
-    assert by_cat["summary"]["verified"] == 1
-    assert by_cat["summary"]["uncalibrated"] == 1
-    assert by_cat["summary"]["placeholder"] == 1
+    assert all("status" not in r for r in by_cat["rows"])  # the column of an old project is ignored
     assert by_cat["summary"]["categories"] == ["Finance", "Policy", "finance"]
-
-    by_status = asyncio.run(workbook_tools.get_assumptions(status="verified"))
-    assert [r["key"] for r in by_status["rows"]] == ["wacc_soe"]
-
-    bad = asyncio.run(workbook_tools.get_assumptions(status="bogus"))
-    assert "Invalid assumption status" in bad["error"]
 
 
 def test_set_assumptions_upsert_remove_replace_preview_and_404_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -148,7 +137,7 @@ def test_set_assumptions_upsert_remove_replace_preview_and_404_fallback(monkeypa
     )
     assert created["status"] == "saved"
     assert created["count"] == 1
-    assert created["rows"][0]["status"] == "uncalibrated"
+    assert "status" not in created["rows"][0]
     assert any(c[0] == "save_model" for c in client.calls)
 
     # Upsert existing + append new + remove key.
@@ -156,11 +145,11 @@ def test_set_assumptions_upsert_remove_replace_preview_and_404_fallback(monkeypa
         workbook_tools.set_assumptions(
             rows=[
                 {"key": "r_f", "value": 0.04, "status": "verified", "source": "treasury"},
-                {"key": "temp", "value": 99, "status": "placeholder"},
+                {"key": "temp", "value": 99},
             ]
         )
     )
-    assert updated["count"] == 2
+    assert updated["count"] == 2 and all("status" not in r for r in client.rows)  # an old column is not written back
     assert {r["key"]: r["value"] for r in updated["rows"]} == {"r_f": 0.04, "temp": 99}
 
     removed = asyncio.run(workbook_tools.set_assumptions(remove_keys=["temp"]))
@@ -169,7 +158,7 @@ def test_set_assumptions_upsert_remove_replace_preview_and_404_fallback(monkeypa
     # Replace overwrites entire sheet.
     replaced = asyncio.run(
         workbook_tools.set_assumptions(
-            rows=[{"key": "carbon_price", "value": 50, "unit": "USD/t", "status": "verified"}],
+            rows=[{"key": "carbon_price", "value": 50, "unit": "USD/t"}],
             replace=True,
         )
     )
@@ -177,7 +166,6 @@ def test_set_assumptions_upsert_remove_replace_preview_and_404_fallback(monkeypa
 
     # Validation errors.
     assert "error" in asyncio.run(workbook_tools.set_assumptions(rows=[{"value": 1}]))
-    assert "error" in asyncio.run(workbook_tools.set_assumptions(rows=[{"key": "x", "status": "invalid"}]))
 
     # Preview under manual autonomy, auto-apply through unified `call`.
     _install(monkeypatch, client, autonomy="manual")
@@ -190,7 +178,7 @@ def test_set_assumptions_upsert_remove_replace_preview_and_404_fallback(monkeypa
     applied = asyncio.run(
         unified.dispatch_call(
             tool="set_assumptions",
-            arguments={"rows": [{"key": "carbon_price", "value": 80, "status": "verified"}]},
+            arguments={"rows": [{"key": "carbon_price", "value": 80}]},
         )
     )
     assert applied["status"] == "saved"

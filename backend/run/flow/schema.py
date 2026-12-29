@@ -10,8 +10,7 @@ APP_STATE_KEY = "ragnarok:flow:definition"
 
 #: Universal assumptions sheet stored inside ``project.db`` (section ``ragnarok``, table ``config_<i>``).
 ASSUMPTIONS_SHEET = "RAGNAROK_Assumptions"
-ASSUMPTION_COLUMNS: tuple[str, ...] = ("key", "value", "unit", "category", "status", "source", "notes")
-VALID_ASSUMPTION_STATUSES = frozenset({"verified", "uncalibrated", "placeholder"})
+ASSUMPTION_COLUMNS: tuple[str, ...] = ("key", "value", "unit", "category", "source", "notes")
 
 #: Matches ``${assumption:some_key}`` or ``@assumption:some_key`` inside strings.
 ASSUMPTION_REF_PATTERN = re.compile(
@@ -52,14 +51,11 @@ def normalize_assumption_row(row: dict[str, Any]) -> dict[str, Any] | None:
     key = str(row.get("key") or "").strip()
     if not key:
         return None
-    raw_status = str(row.get("status") or "uncalibrated").strip().lower()
-    status = raw_status if raw_status in VALID_ASSUMPTION_STATUSES else "uncalibrated"
     return {
         "key": key,
         "value": coerce_assumption_value(row.get("value")),
         "unit": str(row.get("unit") or "").strip(),
         "category": str(row.get("category") or "").strip(),
-        "status": status,
         "source": str(row.get("source") or "").strip(),
         "notes": str(row.get("notes") or "").strip(),
     }
@@ -76,14 +72,8 @@ def load_assumptions_map(rows: list[dict[str, Any]] | None) -> dict[str, dict[st
 
 
 def summarize_assumptions(rows: list[dict[str, Any]] | None) -> dict[str, int]:
-    """Count total assumptions and breakdown by status."""
-    amap = load_assumptions_map(rows)
-    counts = {"total": len(amap), "verified": 0, "uncalibrated": 0, "placeholder": 0}
-    for entry in amap.values():
-        st = entry["status"]
-        if st in counts:
-            counts[st] += 1
-    return counts
+    """Count of the assumptions."""
+    return {"total": len(load_assumptions_map(rows))}
 
 
 def extract_assumption_key(raw: Any) -> str | None:
@@ -157,10 +147,8 @@ def normalize_flow(raw: dict[str, Any]) -> dict[str, Any]:
             mode = str(raw_loop.get("mode") or "years")
             if mode not in VALID_LOOP_MODES:
                 raise FlowValidationError(f"Loop group {gid!r} has unknown mode {mode!r}.")
-            years_raw = raw_loop.get("years") if isinstance(raw_loop.get("years"), list) else [2027, 2030, 2035]
-            years = [int(y) for y in years_raw]
-            if mode == "years" and not years:
-                raise FlowValidationError(f"Loop group {gid!r} in 'years' mode needs at least one year.")
+            years_raw = raw_loop.get("years") if isinstance(raw_loop.get("years"), list) else []
+            years = [int(y) for y in years_raw]  # none stated: the Flow is kept, and a run asks for them
             max_iter = max(1, int(raw_loop.get("maxIterations") or 5))
             tol = float(raw_loop.get("tolerance") if raw_loop.get("tolerance") is not None else 0.01)
             loop_cfg = {
@@ -270,6 +258,44 @@ def normalize_flow(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def missing_inputs(flow: dict[str, Any], node_ids: set[str]) -> list[str]:
+    """What the boxes ``node_ids`` still need before they can run: one sentence each, with the box and the field."""
+    out: list[str] = []
+    groups = {g["id"]: g for g in flow["groups"]}
+    asked: set[str] = set()
+
+    def need(node: dict[str, Any], fields: list[tuple[str, Any]], where: str) -> None:
+        if blank := [name for name, value in fields if value is None or value == ""]:
+            out.append(f"{node['name']}: enter {', '.join(blank)} ({where}).")
+
+    for node in flow["nodes"]:
+        if node["id"] not in node_ids:
+            continue
+        group = groups[node["groupId"]]
+        loop = group if group["kind"] == "loop" else groups.get(group.get("parentLoopId") or "")
+        if loop and loop["id"] not in asked and loop["loop"]["mode"] == "years" and not loop["loop"]["years"]:
+            asked.add(loop["id"])
+            out.append(f"{loop['name']}: enter the years of the loop (Flow > process list > Loop years).")
+        params = node.get("params") or {}
+        if node["kind"] == "edit":
+            for i, adj in enumerate(params.get("adjustments") or [], start=1):
+                value = adj.get("assumptionKey") or adj.get("value")
+                need(node, [("sheet", adj.get("sheet")), ("column", adj.get("column")), ("value", value)], f"Box editor > override {i}")
+        elif node["kind"] == "extract":
+            fields = [("the source metric", params.get("source")), ("the variable name", params.get("targetVar"))]
+            if params.get("source") == "kpi":
+                fields.append(("the KPI name", params.get("metric")))
+            need(node, fields, "Box editor > Extract")
+        elif node["kind"] == "feedback":
+            for i, rule in enumerate(params.get("rules") or [], start=1):
+                need(node, [("from", rule.get("from")), ("to", rule.get("to"))], f"Box editor > carry rule {i}")
+        elif node["kind"] == "evaluate":
+            for chk in params.get("checks") or []:
+                if not chk.get("kind") or chk["kind"] == "max_emissions":
+                    need(node, [("the kind of check", chk.get("kind"))] if not chk.get("kind") else [("the limit in t", chk.get("limit"))], "Box editor > Automated checks")
+    return out
+
+
 def summarize_node_delta(node: dict[str, Any], assumptions: dict[str, dict[str, Any]] | None = None) -> list[str]:
     """Return short representative-value delta chips for a Flow box."""
     kind = node.get("kind", "")
@@ -331,8 +357,8 @@ def summarize_node_delta(node: dict[str, Any], assumptions: dict[str, dict[str, 
             if isinstance(ak, str) and ak.strip():
                 chips.append(f"{tk}: {fmt_val(tk, None)}")
     elif kind == "extract":
-        src = params.get("source") or "annual_budgets.dual"
-        var = params.get("targetVar") or "var"
+        src = params.get("source") or "?"
+        var = params.get("targetVar") or "?"
         off = params.get("offset") or 0
         off_str = f" + {off}" if off else ""
         chips.append(f"{var} ← {src}{off_str}")

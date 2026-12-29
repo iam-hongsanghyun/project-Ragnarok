@@ -95,7 +95,7 @@ def df_to_records(df: pd.DataFrame) -> list[dict[str, Any]]:
     return df.replace({np.nan: None}).to_dict(orient="records")
 
 
-def generate_snapshots(start: str, end: str, step_hours: float = 1.0) -> list[str]:
+def generate_snapshots(start: str, end: str, step_hours: float) -> list[str]:
     """Snapshot timestamps for ``[start, end]`` at ``step_hours`` (T1 retarget).
 
     Returns ``"YYYY-MM-DDTHH:MM:SS"`` strings (the app's canonical snapshot form).
@@ -206,17 +206,20 @@ def retarget_rows(
     rows: list[dict[str, Any]],
     index_col: str,
     new_snapshots: list[str],
-    fill: str = "tile",
+    fill: str | None = None,
 ) -> list[dict[str, Any]]:
     """Reindex wide series ``rows`` onto ``new_snapshots`` positionally (T1).
 
     Each new snapshot takes the source row at the same position; when the new
     window is longer, ``tile`` cycles the source (reuse a base year to fill future
-    years) and ``pad`` repeats the last row. Shorter windows truncate. The value
+    years) and ``pad`` repeats the last row; with neither, a longer window is a
+    ``ValueError``. Shorter windows truncate. The value
     columns carry over; the index column is set to the new snapshot.
     """
     out: list[dict[str, Any]] = []
     n_src = len(rows)
+    if fill is None and 0 < n_src < len(new_snapshots):
+        raise ValueError(f"the series has {n_src} rows and the new window {len(new_snapshots)}: state fill, tile (repeat the series) or pad (repeat its last row).")
     for i, snap in enumerate(new_snapshots):
         row: dict[str, Any] = {}
         if n_src:

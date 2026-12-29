@@ -42,11 +42,6 @@ const ELIGIBLE = ['generators', 'storage_units', 'stores', 'links'];
 
 const rowsOf = (model: WorkbookModel, sheet: string): GridRow[] => model[sheet] ?? [];
 
-const DEFAULT_POINTS: CurvePoint[] = [
-  { p: 0, mc: 10 },
-  { p: 100, mc: 40 },
-];
-
 // SVG viewBox geometry (user units; the element scales to its container width).
 const VBW = 440;
 const VBH = 250;
@@ -60,7 +55,7 @@ export function CostCurvePanel({ model, sheetsWithRows, currencySymbol, onApplyS
 
   const [sheet, setSheet] = usePersistedState<string>('ui:forge-costcurve-sheet', eligible[0] ?? '');
   const [filters, setFilters] = usePersistedState<AdjustFilter[]>('ui:forge-costcurve-filters', []);
-  const [points, setPoints] = usePersistedState<CurvePoint[]>('ui:forge-costcurve-points', DEFAULT_POINTS);
+  const [points, setPoints] = usePersistedState<CurvePoint[]>('ui:forge-costcurve-points', []);
   const [pMax, pMaxField] = useNumberSetting('ui:forge-costcurve-pmax', 100);
   // `quadratic`: closest convex quadratic (marginal_cost + marginal_cost_quadratic).
   // `piecewise`: breakpoints on the `<list>-<attr>-pw` sheets (PyPSA 1.3+, P10/P46).
@@ -138,10 +133,11 @@ export function CostCurvePanel({ model, sheetsWithRows, currencySymbol, onApplyS
     if (matched.length === 0) { onStatus('No rows match — adjust the filters first.'); return; }
     const nums = (key: string) => matched.map((r) => Number(r[key])).filter(Number.isFinite);
     const pnoms = nums('p_nom');
-    const nextPMax = pnoms.length ? Math.max(10, Math.max(...pnoms)) : 100;
+    const nextPMax = pnoms.length && Math.max(...pnoms) > 0 ? Math.max(...pnoms) : pMax;
     const c1s = nums('marginal_cost');
     const c2s = nums('marginal_cost_quadratic');
-    const c1 = c1s.length ? c1s.reduce((s, x) => s + x, 0) / c1s.length : 10;
+    if (c1s.length === 0) { onStatus('The matched rows state no marginal_cost: draw the curve instead.'); return; }
+    const c1 = c1s.reduce((s, x) => s + x, 0) / c1s.length;
     const c2 = c2s.length ? c2s.reduce((s, x) => s + x, 0) / c2s.length : 0;
     pMaxField.onCommit(nextPMax);
     setPoints([
@@ -151,12 +147,13 @@ export function CostCurvePanel({ model, sheetsWithRows, currencySymbol, onApplyS
     onStatus(`Loaded current cost from ${matched.length} matched row${matched.length === 1 ? '' : 's'} (max output ${Math.round(nextPMax)} MW).`);
   };
 
-  const resetCurve = () => setPoints([{ p: 0, mc: 10 }, { p: pMax, mc: 40 }]);
+  const resetCurve = () => setPoints([]);
 
   // ── Apply: two `set` adjustments through the tested Adjust engine ─────────
   const apply = async () => {
     if (!activeSheet) { onStatus('Pick a component first.'); return; }
     if (matches === 0) { onStatus('No rows match — nothing to write. Check the filters.'); return; }
+    if (points.length === 0) { onStatus('The curve is empty: click in the chart to add points, or load it from the selection.'); return; }
     const c1 = Number(fit.marginalCost.toFixed(6));
     const c2 = Number(fit.marginalCostQuadratic.toFixed(8));
     const adjustments: Adjustment[] = [

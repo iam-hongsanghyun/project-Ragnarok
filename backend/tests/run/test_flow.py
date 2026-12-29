@@ -250,6 +250,25 @@ def test_social_wacc_reannuitisation_and_checks() -> None:
     assert by_id["n-solve-a"]["socialCost"] < 1000.0
 
 
+def test_the_status_of_an_old_project_is_ignored_and_missing_inputs_stop_a_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    flow = _sample_loop_flow()
+    next(g for g in flow["groups"] if g["id"] == "grp-loop")["loop"]["years"] = []
+    normal = schema.normalize_flow(flow)  # an unfinished Flow can be kept
+    missing = schema.missing_inputs(normal, {n["id"] for n in normal["nodes"]})
+    assert any("enter the years of the loop" in m for m in missing), missing
+    mem: dict[str, dict[str, str]] = {}
+    model = {"buses": [{"name": "b"}], "RAGNAROK_Assumptions": [{"key": "k", "value": 1, "status": "verified"}]}
+    monkeypatch.setattr(store.model_store, "get_app_state", lambda sid: dict(mem.get(sid, {})))
+    monkeypatch.setattr(store.model_store, "set_app_state", lambda sid, patch, replace=False: mem.__setitem__(sid, {**mem.get(sid, {}), **patch}))
+    monkeypatch.setattr(store.model_store, "load_full_model", lambda sid: model)
+    monkeypatch.setattr(engine.model_store, "load_full_model", lambda sid: model)
+    client = TestClient(app)
+    assert client.put("/api/flow", json={"sessionId": "f", "flow": flow}).status_code == 200
+    assert "verified" not in client.get("/api/flow?session_id=f").text
+    r = client.post("/api/flow/run", json={"sessionId": "f", "dryRun": True})
+    assert r.status_code == 400 and "Loop years" in r.json()["detail"], r.text
+
+
 def test_flow_rest_api_roundtrip_and_import_export(monkeypatch: pytest.MonkeyPatch) -> None:
     # Isolate session state in memory for a fast, hermetic API test.
     mem_state: dict[str, dict[str, str]] = {}

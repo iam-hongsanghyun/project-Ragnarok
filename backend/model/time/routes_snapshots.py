@@ -1,6 +1,8 @@
 """``POST /api/session/snapshots/retarget``: the snapshots of the session regenerated over a window."""
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
@@ -16,13 +18,14 @@ class SnapshotRetarget(BaseModel):
 
     Regenerate the snapshot index over ``[start, end]`` at ``stepHours`` and
     reindex every temporal sheet onto it (``fill``: ``tile`` = cycle the source to
-    fill a longer window, ``pad`` = repeat the last value).
+    fill a longer window, ``pad`` = repeat the last value; needed only when a series
+    is shorter than the new window).
     """
 
     start: str
     end: str
-    stepHours: float = 1.0
-    fill: str = "tile"
+    stepHours: float
+    fill: Literal["tile", "pad"] | None = None
     sessionId: str = "default"
 
 
@@ -46,7 +49,10 @@ def retarget_snapshots(payload: SnapshotRetarget) -> dict:
         if not model_store.is_series_sheet(sheet, rows) or sheet in timeseries.LOG_TREE_SHEETS:
             continue
         index_col = timeseries.series_index_col(list(rows[0].keys()) if rows else ["snapshot"])
-        model[sheet] = timeseries.retarget_rows(rows, index_col, new_snaps, payload.fill)
+        try:
+            model[sheet] = timeseries.retarget_rows(rows, index_col, new_snaps, payload.fill)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"{sheet}: {exc}") from exc
         retargeted.append(sheet)
     model["snapshots"] = [{"snapshot": s} for s in new_snaps]
 

@@ -36,6 +36,7 @@ function loadSettings(): AppSettings {
         objectiveAutoScale: parsed.objectiveAutoScale ?? SETTINGS_DEFAULTS.objectiveAutoScale,
         advancedSolve: parsed.advancedSolve,
         limits: parsed.limits,
+        thresholds: parsed.thresholds,
         ...currencyPair(parsed.currencyCode, parsed.currencySymbol),
         enableLoadShedding: parsed.enableLoadShedding ?? SETTINGS_DEFAULTS.enableLoadShedding,
         loadSheddingCost: parsed.loadSheddingCost === undefined ? SETTINGS_DEFAULTS.loadSheddingCost : parsed.loadSheddingCost,

@@ -34,7 +34,7 @@ class SnapRequest(BaseModel):
     targetRows: list[dict[str, Any]] | None = Field(
         None, description="Inline bus rows (name, x = lon, y = lat) to derive the snap targets from (UI)."
     )
-    bufferKm: float = Field(50.0, ge=0)
+    bufferKm: float = Field(ge=0, description="Farthest bus a component may be connected to (km).")
     apply: bool = Field(False, description="Write the changed bus fields into the session sheet.")
 
 
@@ -92,10 +92,10 @@ class ConversionRequest(BaseModel):
     templateId: str
     anchorBus: str | None = None
     name: str | None = None
-    pNom: float = Field(100.0, description="MW, counted as the template's capacityBasis says: electricity for the gas plants that make power, else the input.")
+    pNom: float | None = Field(None, description="MW, needed unless extendable; counted as the template's capacityBasis says: electricity for the gas plants that make power, else the input.")
     extendable: bool = False
     discountRate: float | None = Field(None, description="Written to the new row as discount_rate (PyPSA annuitises overnight_cost with it). Required when extendable; the UI sends Settings -> Discount rate.")
-    values: dict[str, float | None] = Field({}, description="Numbers of the template to use instead of its own: efficiency, efficiency2, capitalCost, lifetime, fuelCost, co2, marginalCost, fomPct.")
+    values: dict[str, float | None] = Field({}, description="Numbers of the technology: efficiency (blank = 1), efficiency2, capitalCost, lifetime (blank = without end), fuelCost, co2, marginalCost, fomPct (blank = 0). One that is needed and left out is refused by name.")
     carrierBuses: dict[str, str] = Field({}, description="Bus to use for a carrier of the template (gas, hydrogen, heat). Blank = the first bus of that carrier, or a new one.")
     model: dict[str, list[dict[str, Any]]] | None = None
     apply: bool = Field(False, description="Merge the fragment into the session model.")

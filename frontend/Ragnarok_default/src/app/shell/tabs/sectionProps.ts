@@ -39,6 +39,7 @@ import type { DateFormat, SolveAcceptance, SolverType } from 'app/project_settin
 import type { BatchMode } from 'run/scenarios/ScenarioDiffTable';
 import type { AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 import type { Limits } from 'app/project_settings/logic/limits';
+import type { Thresholds } from 'app/project_settings/logic/thresholds';
 import type { ForgeViewProps } from 'tools/forge/ForgeView';
 import type { MarketSimViewProps } from 'market/structure/stages/market_clock/MarketSimView';
 import type { QueueViewProps } from 'run/queue/QueueView';
@@ -196,6 +197,8 @@ export interface SectionProps {
   onAdvancedSolveChange: (v: AdvancedSolveOptions) => void;
   limits?: Limits;
   onLimitsChange: (v: Limits) => void;
+  thresholds?: Thresholds;
+  onThresholdsChange: (v: Thresholds) => void;
   queuePollSeconds: number | null;
   onSolverThreadsChange: (v: number) => void;
   onSolverTypeChange: (v: SolverType) => void;

@@ -16,7 +16,7 @@ router = APIRouter(tags=["optimise"])
 
 
 class TemporalRequest(TransformBody):
-    method: str = "resample"
+    method: str
     offset: str | None = None
     dropLeapDay: bool = False
     stride: int | None = None

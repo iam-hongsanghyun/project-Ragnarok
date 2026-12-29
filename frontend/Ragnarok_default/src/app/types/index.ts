@@ -251,10 +251,10 @@ export interface DayAheadConfig {
   loadErrorPct: number;
   windErrorPct: number;
   solarErrorPct: number;
-  /** Correlation of an error with that of the hour before, 0 to 1. */
-  errorPersistence: number;
-  /** Correlation between assets of one kind, 0 to 1. */
-  errorCorrelation: number;
+  /** Correlation of an error with that of the hour before, 0 to 1; null = not stated, needed with an error above. */
+  errorPersistence: number | null;
+  /** Correlation between assets of one kind, 0 to 1; null = not stated, needed with an error above. */
+  errorCorrelation: number | null;
   seed: number;
   /** A committable unit with at least this minimum up time (h) keeps its day-ahead state. */
   slowMinUpHours: number;

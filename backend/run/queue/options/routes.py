@@ -55,8 +55,8 @@ def _o(path: str, type_: str, meaning: str, default: Any = None, *, allowed: lis
 register_options([
     RunOption(
         "options.rollingConfig.terminalSocPenalty", "number | null",
-        "Price of one MWh of terminal-SOC shortfall. null = auto: 2 x the highest generator cost (marginal_cost + carbon price, "
-        "load shedding left out), so the last window refills when it can, and at most 0.9 x discharge efficiency x the load-shedding cost, so it never sheds load to fill storage. The penalty is a solver-side term only; reported costs are "
+        "Price of one MWh of terminal-SOC shortfall. null = auto: thresholdSocPenaltyFactor x the highest generator cost (marginal_cost + carbon price, "
+        "load shedding left out), so the last window refills when it can, and at most thresholdSocPenaltyShedShare x discharge efficiency x the load-shedding cost, so it never sheds load to fill storage. The penalty is a solver-side term only; reported costs are "
         "recomputed from solved values and exclude it.",
         None, unit="currency/MWh", reader="backend/run/engine/rolling.py (auto_terminal_penalty)", source="api", group="rolling",
     ),
@@ -74,8 +74,8 @@ register_options([
     _o("options.logToConsole", "boolean", "Forward the solver log to the console.", None),
     _o("options.riskPreference", "object", "CVaR in stochastic mode: {alpha: 0<a<1, omega: 0..1} (n.set_risk_preference). 400 without stochasticConfig.", None, reader=_OO + ", " + _RES),
     _o("options.iterativeExpansion", "object", "Iterative transmission expansion: {enabled, msqThreshold=0.05, minIterations=1, maxIterations=10, lineUnitSize, lineThreshold, fractionalLastUnitSize, linkUnitSize{}, linkThreshold{}}.", None, reader="backend/component/network/expansion/iterative_expansion.py (run_iterative_expansion)"),
-    _o("options.riskPreference.alpha", "number", "CVaR confidence level: the objective weighs the worst (1 - alpha) share of scenario probability. 0 < alpha < 1.", 0.95, unit="probability 0-1", reader=_OO + " (apply_risk_preference)"),
-    _o("options.riskPreference.omega", "number", "Weight of the CVaR term against the expected cost: 0 = risk-neutral expected cost, 1 = pure CVaR. 0 <= omega <= 1.", 0.5, unit="weight 0-1", reader=_OO + " (apply_risk_preference)"),
+    _o("options.riskPreference.alpha", "number", "CVaR confidence level: the objective weighs the worst (1 - alpha) share of scenario probability. 0 < alpha < 1. Required with riskPreference.", None, unit="probability 0-1", reader=_OO + " (apply_risk_preference)"),
+    _o("options.riskPreference.omega", "number", "Weight of the CVaR term against the expected cost: 0 = risk-neutral expected cost, 1 = pure CVaR. 0 <= omega <= 1. Required with riskPreference.", None, unit="weight 0-1", reader=_OO + " (apply_risk_preference)"),
     _o("options.iterativeExpansion.enabled", "boolean", "Re-solve until the extendable lines' s_nom_opt settles (line reactances are rescaled after each LP).", False, reader=_IT),
     _o("options.iterativeExpansion.msqThreshold", "number", "Stop when the mean-square change of s_nom_opt between iterations is below this.", 0.05, unit="MVA^2", reader=_IT),
     _o("options.iterativeExpansion.minIterations", "integer", "Iterations always run before the threshold is tested.", 1, unit="iterations", reader=_IT),

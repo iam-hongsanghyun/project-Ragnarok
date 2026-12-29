@@ -179,7 +179,7 @@ Left (user-defined directories & loops)    Right (aligned boxes & branches insid
   restores the exact Flow and its cached run pointers.
 - **Universal assumptions binding (`RAGNAROK_Assumptions`)**:
   - `RAGNAROK_Assumptions` (`config_<i>`, static columns: `key`, `value`, `unit`, `category`,
-    `status` in `verified | uncalibrated | placeholder`, `source`, `notes`) holds shared project
+    `source`, `notes`) holds shared project
     assumptions inside the same `project.db`.
   - Flow nodes (`edit`, `policy`, `solve`, `evaluate`) can reference assumptions via:
     - `assumptionKey` on an `edit` adjustment row (or top-level convenience field on `policy`/`evaluate`),
@@ -189,7 +189,7 @@ Left (user-defined directories & loops)    Right (aligned boxes & branches insid
     `effective["inputHash"]`, so changing a single assumption immediately invalidates downstream
     cache status and refreshes outputs on the next Flow run. Flows without `RAGNAROK_Assumptions`
     remain backward compatible (the `"assumptions"` field is omitted from `effective`).
-  - `GET /api/flow` returns `assumptions` and `assumptionsSummary` (status counts); the UI edits
+  - `GET /api/flow` returns `assumptions` and `assumptionsSummary` (count and categories); the UI edits
     rows via `FlowAssumptionsPanel.tsx` backed by `GET`/`PATCH /api/session/sheet/RAGNAROK_Assumptions`
     and binds keys directly in `FlowNodeInspector.tsx`.
 - **MCP parity**: agents can inspect, author, branch, run, import, and export Flows through MCP

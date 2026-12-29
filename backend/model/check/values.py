@@ -13,9 +13,6 @@ from backend.app.hook_registry.table import use
 
 PLACEHOLDER_THRESHOLD = use("network_engine.PLACEHOLDER_THRESHOLD")
 
-#: Sizes outside this range slow the solver down (the screen's ``validation`` block in ``app_config.json``).
-MAGNITUDE_MAX = 1e7
-MAGNITUDE_MIN = 1e-6
 _SENSES = ("<=", ">=", "==", "<", ">")
 _NEVER_NEGATIVE = frozenset({
     "p_nom", "p_nom_min", "p_nom_max", "s_nom", "s_nom_min", "s_nom_max", "e_nom", "e_nom_min", "e_nom_max",
@@ -44,11 +41,13 @@ def _numeric_columns(sheet: str) -> list[str]:
             and not a["attribute"].startswith("bus") and a["attribute"] != "name"]
 
 
-def value_problems(model: dict[str, Any]) -> list[tuple[str, str, str]]:
+def value_problems(model: dict[str, Any], options: dict[str, Any] | None = None) -> list[tuple[str, str, str]]:
     """``(code, message, what to do)`` for each column with values that are very likely wrong."""
     component_sheets = use("engine.component_sheets")
     build_standard_types = use("engine.build_standard_types")
 
+    threshold = use("project_settings.threshold_of_run")  # sizes outside this range slow the solver down
+    most, least = threshold(options, "thresholdValueMax"), threshold(options, "thresholdValueMin")
     out: list[tuple[str, str, str]] = []
 
     def rows_of(sheet: str) -> list[dict[str, Any]]:
@@ -67,10 +66,10 @@ def value_problems(model: dict[str, Any]) -> list[tuple[str, str, str]]:
         for column in (c for c in _numeric_columns(sheet) if c in present):
             if column in _NEVER_NEGATIVE:
                 check(sheet, column, lambda v: v < 0, "negative_value", "a negative value", "Correct the sign.")
-            check(sheet, column, lambda v: MAGNITUDE_MAX < abs(v) < PLACEHOLDER_THRESHOLD, "very_large_value",
-                  f"above {MAGNITUDE_MAX:.0e}", "Check the unit. Very large numbers can slow the solver down or make it less exact.")
-            check(sheet, column, lambda v: 0 < abs(v) < MAGNITUDE_MIN, "very_small_value",
-                  f"not zero and below {MAGNITUDE_MIN:.0e}", "Check the unit. Very small numbers can make the solver less exact.")
+            check(sheet, column, lambda v: most < abs(v) < PLACEHOLDER_THRESHOLD, "very_large_value",
+                  f"above {most:.0e}", "Check the unit. Very large numbers can slow the solver down or make it less exact.")
+            check(sheet, column, lambda v: 0 < abs(v) < least, "very_small_value",
+                  f"not zero and below {least:.0e}", "Check the unit. Very small numbers can make the solver less exact.")
         for column in sorted(c for c in present if c.endswith("_pu")):
             check(sheet, column, lambda v: abs(v) > 1, "share_above_one", "beyond 1 (100 % of the capacity)",
                   "A per-unit value is a share of the capacity: give 0.4 for 40 %.")

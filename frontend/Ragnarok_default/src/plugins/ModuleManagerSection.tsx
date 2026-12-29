@@ -362,7 +362,8 @@ export function ConfigFieldRow({ fieldKey, field, value, onChange, carriers, mod
   }
 
   if (field.type === 'number' && field.min !== undefined && field.max !== undefined) {
-    const num = Number(resolved ?? field.default ?? field.min);
+    const stated = resolved ?? field.default;
+    const num = Number(stated ?? field.min); // where the handle stands while nothing is stated
     return (
       <div className="sg-module-config-row sg-module-config-row--slider">
         <span className="sg-module-config-label" title={labelTitle}>{label}</span>
@@ -377,7 +378,7 @@ export function ConfigFieldRow({ fieldKey, field, value, onChange, carriers, mod
             className="sg-module-config-slider"
           />
           <span className="sg-module-config-value">
-            {num}{field.unit ? <span className="sg-module-config-unit">{field.unit}</span> : null}
+            {stated === undefined || stated === null || stated === '' ? 'not set' : num}{field.unit ? <span className="sg-module-config-unit">{field.unit}</span> : null}
           </span>
         </div>
       </div>

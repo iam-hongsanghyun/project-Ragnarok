@@ -10,7 +10,7 @@
   "runWindow": {
     "initialMaxSnapshots": 1,
     "initialSnapshotStart": 0,
-    "defaultSnapshotEnd": 24,
+    "defaultSnapshotEnd": 1,
     "defaultSnapshotWeight": 1,
     "weightOptions": [
       1,

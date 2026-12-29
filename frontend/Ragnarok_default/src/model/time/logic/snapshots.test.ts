@@ -7,6 +7,7 @@ import {
   parseNaive,
   summariseSpec,
   validateSpec,
+  yearHours,
 } from './snapshots';
 
 describe('parseNaive', () => {
@@ -151,4 +152,10 @@ describe('summariseSpec', () => {
   test('an invalid spec summarises to null', () => {
     expect(summariseSpec({ start: 'nope', stepHours: 1, count: 3 })).toBeNull();
   });
+});
+
+test('one year is the calendar year from the start date', () => {
+  expect(yearHours('2030-01-01')).toBe(8760);
+  expect(yearHours('2028-01-01 00:00')).toBe(8784);
+  expect(yearHours('')).toBe(0);
 });

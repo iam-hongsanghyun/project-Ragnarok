@@ -9,6 +9,7 @@
 
 import type { AdvancedSolveOptions } from './advancedSolve';
 import type { Limits } from './limits';
+import type { Thresholds } from './thresholds';
 
 export type DateFormat = 'auto' | 'dmy' | 'mdy' | 'ymd';
 // HiGHS method (HiGHS is the default solver; advancedSolve.solverName picks another).
@@ -30,6 +31,8 @@ export interface AppSettings {
   advancedSolve?: AdvancedSolveOptions;
   /** Settings → Limits; an absent key = no limit. */
   limits?: Limits;
+  /** Settings → Thresholds; an absent key = its start value. */
+  thresholds?: Thresholds;
   dateFormat: DateFormat;
   solverThreads: number; // 0 = let HiGHS decide (all cores)
   solverType: SolverType;

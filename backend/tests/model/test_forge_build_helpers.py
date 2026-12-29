@@ -51,9 +51,20 @@ def _base() -> dict:
             "generators": [], "links": []}
 
 
+#: What the user enters for each technology.
+NUMBERS = {
+    "ccgt": {"efficiency": 0.55, "capitalCost": 40000, "lifetime": 30, "fuelCost": 25, "co2": 0.20},
+    "ocgt": {"efficiency": 0.39, "capitalCost": 25000, "lifetime": 30, "fuelCost": 25, "co2": 0.20},
+    "chp": {"efficiency": 0.40, "efficiency2": 0.45, "capitalCost": 60000, "lifetime": 25, "fuelCost": 25, "co2": 0.20},
+    "electrolyser": {"efficiency": 0.70, "capitalCost": 90000, "lifetime": 20},
+    "fuel_cell": {"efficiency": 0.50, "capitalCost": 90000, "lifetime": 20},
+    "heat_pump": {"efficiency": 3.0, "capitalCost": 60000, "lifetime": 20},
+}
+
+
 def _frag(template: str, model: dict | None = None, **kw):
     opts = {"anchor_bus": "elec", "p_nom": 100, "extendable": False, "name": None, **kw}
-    return conversions.build_conversion_fragment(conversions.get_template(template), model=model or _base(), **opts)["sheets"]
+    return conversions.build_conversion_fragment(conversions.with_values(conversions.get_template(template), NUMBERS[template]), model=model or _base(), **opts)["sheets"]
 
 
 def test_default_anchor_prefers_electricity_bus() -> None:
@@ -84,7 +95,7 @@ def test_ccgt_has_fuel_supply_and_gas_co2() -> None:
 @pytest.mark.parametrize("kind", ["ccgt", "ocgt"])
 def test_the_same_inputs_give_the_same_plant_as_composites(kind: str, extendable: bool) -> None:
     """Forge and Composites are one builder with one basis: every sheet is equal, the register rows too."""
-    t = conversions.get_template(kind)
+    t = NUMBERS[kind]
     spec = {"plantId": "unit", "pNom": 80, "extendable": extendable, "discountRate": 0.05, "efficiency": t["efficiency"], "gasPrice": t["fuelCost"], "bus": "elec",
             "params": {f"{kind}.capex": t["capitalCost"] / 1000, f"{kind}.fom": 0.0, f"{kind}.vom": 0.0, f"{kind}.lifetime": t["lifetime"], "fuels.gas_co2": t["co2"]}}
     forge = _frag(kind, p_nom=80, extendable=extendable, name="unit", discount_rate=0.05)
@@ -97,7 +108,7 @@ def test_chp_is_counted_by_its_electricity() -> None:
     link = _frag("chp", p_nom=80)["links"][0]
     assert link["p_nom"] * link["efficiency"] == pytest.approx(80)
     sized = _frag("chp", extendable=True, discount_rate=0.05)["links"][0]
-    assert sized["overnight_cost"] / sized["efficiency"] == pytest.approx(conversions.get_template("chp")["capitalCost"])
+    assert sized["overnight_cost"] / sized["efficiency"] == pytest.approx(NUMBERS["chp"]["capitalCost"])
 
 
 def test_a_plant_that_stands_in_the_model_is_not_rewritten(client) -> None:
@@ -108,7 +119,7 @@ def test_a_plant_that_stands_in_the_model_is_not_rewritten(client) -> None:
     model["generators"] = [{"name": "gas_supply", "bus": "gas", "carrier": "gas", "p_nom_extendable": True, "marginal_cost": 25}]
     model["links"] = [dict(old)]
     _load(client, "t-old", model)
-    r = client.post("/api/build/conversion", json={"sessionId": "t-old", "templateId": "ccgt", "apply": True})
+    r = client.post("/api/build/conversion", json={"sessionId": "t-old", "templateId": "ccgt", "pNom": 100, "values": NUMBERS["ccgt"], "apply": True})
     assert r.status_code == 200, r.text
     links = client.get("/api/session/sheet/links", params={"session_id": "t-old"}).json()["rows"]
     assert old.items() <= _by(links, "ccgt").items() and _by(links, "ccgt_2")["bus0"] == "gas"
@@ -124,7 +135,7 @@ def test_fuel_cell_is_counted_by_its_electricity() -> None:
     link = _frag("fuel_cell", p_nom=80)["links"][0]
     assert link["p_nom"] * link["efficiency"] == pytest.approx(80)  # PyPSA counts a Link at its input: p_nom = P / eta
     sized = _frag("fuel_cell", extendable=True, discount_rate=0.05)["links"][0]
-    assert sized["overnight_cost"] / sized["efficiency"] == pytest.approx(conversions.get_template("fuel_cell")["capitalCost"])
+    assert sized["overnight_cost"] / sized["efficiency"] == pytest.approx(NUMBERS["fuel_cell"]["capitalCost"])
 
 
 def test_chp_has_heat_coproduct() -> None:
@@ -149,6 +160,22 @@ def test_extendable_and_unknown_anchor() -> None:
     assert link["discount_rate"] == 0.05 and link["lifetime"] == 20 and "capital_cost" not in link
     with pytest.raises(ValueError):
         _frag("electrolyser", anchor_bus="nope")
+
+
+def test_a_missing_number_is_asked_for_and_a_blank_one_means_no_loss() -> None:
+    t = conversions.get_template("ccgt")
+    opts = {"anchor_bus": "elec", "extendable": False, "name": None, "model": _base()}
+    with pytest.raises(ValueError, match=r"values.capitalCost.*values.fuelCost.*Add conversion technology"):
+        conversions.build_conversion_fragment(conversions.with_values(t, {}), p_nom=100, **opts)
+    with pytest.raises(ValueError, match="enter the capacity"):
+        conversions.build_conversion_fragment(conversions.with_values(t, NUMBERS["ccgt"]), p_nom=None, **opts)
+    link = _frag_of("electrolyser", {"capitalCost": 90000, "lifetime": 20})
+    assert link["efficiency"] == 1.0
+
+
+def _frag_of(template: str, values: dict) -> dict:
+    t = conversions.with_values(conversions.get_template(template), values)
+    return conversions.build_conversion_fragment(t, anchor_bus="elec", p_nom=100, extendable=False, name=None, model=_base())["sheets"]["links"][0]
 
 
 # ── adjust (adjust.test.ts) ──────────────────────────────────────────────────
@@ -272,7 +299,7 @@ def test_conversion_endpoints(client) -> None:
     _load(client, sid, _base())
     listing = client.get("/api/build/conversions", params={"session_id": sid}).json()
     assert listing["total"] == 9 and listing["defaultAnchorBus"] == "elec"
-    r = client.post("/api/build/conversion", json={"sessionId": sid, "templateId": "electrolyser", "apply": True}).json()
+    r = client.post("/api/build/conversion", json={"sessionId": sid, "templateId": "electrolyser", "pNom": 100, "values": NUMBERS["electrolyser"], "apply": True}).json()
     assert r["applied"] is True and r["fragment"]["sheets"]["links"][0]["bus1"] == "H2"
     links = client.get("/api/session/sheet/links", params={"session_id": sid}).json()["rows"]
     assert links[0]["name"] == "electrolyser"

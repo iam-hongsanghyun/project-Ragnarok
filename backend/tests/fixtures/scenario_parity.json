@@ -32,11 +32,11 @@
      "scenarios": [
       {
        "assetSwapConfig": {
-        "addCapitalCost": 0,
+        "addCapitalCost": null,
         "addCarrier": "",
-        "addMarginalCost": 0,
-        "addStorageCapexPerMW": 20000,
-        "addStorageHours": 4,
+        "addMarginalCost": null,
+        "addStorageCapexPerMW": null,
+        "addStorageHours": null,
         "addStorageMW": 0,
         "enabled": false,
         "removeFilters": [],
@@ -45,12 +45,22 @@
        },
        "bidStrategyConfig": {
         "enabled": false,
-        "markup": 0.2,
+        "markup": null,
         "markupType": "percent",
-        "maxMarkup": 2.0,
+        "maxMarkup": null,
         "mode": "fixed",
         "owner": "",
         "steps": 8
+       },
+       "capacityMarketConfig": {
+        "credits": [],
+        "enabled": false,
+        "marginPct": null,
+        "mode": "clearing",
+        "payment": null,
+        "requirement": "peak",
+        "requirementMw": null,
+        "shortfallPrice": null
        },
        "carbonPrice": 0,
        "carbonPriceSchedule": [],
@@ -61,60 +71,77 @@
        "convergenceConfig": {
         "batchSize": 50,
         "enabled": false,
-        "forcedOutageRate": 0.05,
+        "forcedOutageRate": null,
         "maintenanceCarriers": [],
         "maintenanceEnabled": false,
-        "maintenanceWeeks": 3,
+        "maintenanceWeeks": null,
         "maxMembers": 2000,
-        "mttrHours": 48,
+        "mttrHours": null,
         "seed": 42,
         "targetMetric": "eue",
         "tolerance": 0.05
        },
        "correlatedSamplingConfig": {
         "enabled": false,
-        "inflowSensitivity": 0.2,
-        "inflowStd": 0.1,
-        "loadSensitivity": 0.15,
-        "loadStd": 0.05,
+        "inflowSensitivity": null,
+        "inflowStd": null,
+        "loadSensitivity": null,
+        "loadStd": null,
         "nMembers": 200,
-        "renewableSensitivity": 0.3,
-        "renewableStd": 0.1,
+        "renewableSensitivity": null,
+        "renewableStd": null,
         "seed": 42
+       },
+       "dayAheadConfig": {
+        "enabled": false,
+        "errorCorrelation": null,
+        "errorPersistence": null,
+        "intervalHours": null,
+        "knownHours": 0,
+        "loadErrorPct": 0,
+        "lookaheadHours": null,
+        "outages": "known",
+        "pricing": true,
+        "reserveHeldPct": 0,
+        "seed": 1,
+        "slowMinUpHours": 4,
+        "solarErrorPct": 0,
+        "storageBandPct": 25,
+        "windErrorPct": 0
        },
        "demandResponseConfig": {
         "elasticEnabled": false,
-        "elasticFraction": 0.2,
+        "elasticFraction": null,
         "enabled": false,
         "loads": [],
-        "maxShiftHours": 4,
-        "shiftFraction": 0.2,
-        "wtpMax": 200
+        "maxShiftHours": null,
+        "shiftFraction": null,
+        "wtpMax": null
        },
        "discountRate": 0,
        "elccConfig": {
         "carriers": [],
         "enabled": false,
-        "forcedOutageRate": 0.05,
-        "mttrHours": 48,
+        "forcedOutageRate": null,
+        "mttrHours": null,
         "nMembers": 200,
         "seed": 42
        },
        "enableLoadShedding": null,
        "essConfig": {
         "bus": "",
-        "capitalCostPerMW": 30000,
+        "capitalCostPerMW": null,
         "enabled": false,
-        "maxHours": 4,
-        "maxSizeMW": 100,
-        "minSizeMW": 10,
-        "roundTripEfficiency": 0.9,
+        "maxHours": null,
+        "maxSizeMW": null,
+        "minSizeMW": null,
+        "roundTripEfficiency": 1,
         "steps": 6
        },
        "financeConfig": {
         "gearing": 0,
-        "interestRate": 0.05,
-        "tenorYears": 15
+        "interestRate": null,
+        "tenorYears": null
        },
        "forceLp": false,
        "id": "scenario-base",
@@ -141,32 +168,32 @@
         "chargeQuantile": 0.25,
         "clearingModel": "singleSided",
         "demandBids": [],
-        "demandElasticFraction": 0.2,
-        "demandWtp": 120,
+        "demandElasticFraction": null,
+        "demandWtp": null,
         "dischargeQuantile": 0.75,
         "enabled": false,
         "engine": "stack",
         "pricing": "uniform",
-        "voll": 3000
+        "voll": null
        },
        "merchantConfig": {
         "enabled": false,
-        "flatPrice": 0,
+        "flatPrice": null,
         "owner": "",
         "priceSource": "lmp"
        },
        "mgaConfig": {
         "carriers": [],
         "enabled": false,
-        "slack": 0.05
+        "slack": null
        },
        "modelOverrides": [],
        "notes": "",
        "outageMcConfig": {
         "enabled": false,
-        "forcedOutageRate": 0.05,
+        "forcedOutageRate": null,
         "includeRenewableEnsemble": false,
-        "mttrHours": 48,
+        "mttrHours": null,
         "nMembers": 200,
         "physicalRiskSessionId": "",
         "physicalRiskUplift": false,
@@ -186,56 +213,29 @@
        },
        "ppaConfig": {
         "enabled": false,
-        "flatMW": 0,
+        "flatMW": null,
         "owner": "",
-        "strikePrice": 0,
+        "strikePrice": null,
         "volumeType": "generation"
        },
        "rampConfig": {
         "appliesTo": "all",
         "enabled": false,
-        "rampLimitDown": 0.5,
-        "rampLimitUp": 0.5
+        "rampLimitDown": null,
+        "rampLimitUp": null
        },
        "reserveConfig": {
         "enabled": false,
-        "fraction": 0.1,
+        "fraction": null,
         "providers": "all",
         "requirementType": "fraction",
         "reserveCost": 0
-       },
-       "dayAheadConfig": {
-        "enabled": false,
-        "intervalHours": null,
-        "lookaheadHours": null,
-        "loadErrorPct": 0,
-        "windErrorPct": 0,
-        "solarErrorPct": 0,
-        "errorPersistence": 0.9,
-        "errorCorrelation": 0.5,
-        "seed": 1,
-        "knownHours": 0,
-        "slowMinUpHours": 4,
-        "reserveHeldPct": 0,
-        "storageBandPct": 25,
-        "outages": "known",
-        "pricing": true
        },
        "retirementConfig": {
         "enabled": false,
         "rules": [],
         "units": "selected",
         "wholeUnits": false
-       },
-       "capacityMarketConfig": {
-        "credits": [],
-        "enabled": false,
-        "marginPct": null,
-        "mode": "clearing",
-        "payment": null,
-        "requirement": "peak",
-        "requirementMw": null,
-        "shortfallPrice": null
        },
        "rollingConfig": {
         "enabled": false,
@@ -276,12 +276,22 @@
        },
        "bidStrategyConfig": {
         "enabled": false,
-        "markup": 0.2,
+        "markup": null,
         "markupType": "percent",
-        "maxMarkup": 2.0,
+        "maxMarkup": null,
         "mode": "fixed",
         "owner": "",
         "steps": 8
+       },
+       "capacityMarketConfig": {
+        "credits": [],
+        "enabled": false,
+        "marginPct": null,
+        "mode": "clearing",
+        "payment": null,
+        "requirement": "peak",
+        "requirementMw": null,
+        "shortfallPrice": null
        },
        "carbonPrice": 55.5,
        "carbonPriceSchedule": [
@@ -320,26 +330,43 @@
        "convergenceConfig": {
         "batchSize": 50,
         "enabled": false,
-        "forcedOutageRate": 0.05,
+        "forcedOutageRate": null,
         "maintenanceCarriers": [],
         "maintenanceEnabled": false,
-        "maintenanceWeeks": 3,
+        "maintenanceWeeks": null,
         "maxMembers": 2000,
-        "mttrHours": 48,
+        "mttrHours": null,
         "seed": 42,
         "targetMetric": "eue",
         "tolerance": 0.05
        },
        "correlatedSamplingConfig": {
         "enabled": false,
-        "inflowSensitivity": 0.2,
-        "inflowStd": 0.1,
-        "loadSensitivity": 0.15,
-        "loadStd": 0.05,
+        "inflowSensitivity": null,
+        "inflowStd": null,
+        "loadSensitivity": null,
+        "loadStd": null,
         "nMembers": 200,
-        "renewableSensitivity": 0.3,
-        "renewableStd": 0.1,
+        "renewableSensitivity": null,
+        "renewableStd": null,
         "seed": 42
+       },
+       "dayAheadConfig": {
+        "enabled": false,
+        "errorCorrelation": null,
+        "errorPersistence": null,
+        "intervalHours": null,
+        "knownHours": 0,
+        "loadErrorPct": 0,
+        "lookaheadHours": null,
+        "outages": "known",
+        "pricing": true,
+        "reserveHeldPct": 0,
+        "seed": 1,
+        "slowMinUpHours": 4,
+        "solarErrorPct": 0,
+        "storageBandPct": 25,
+        "windErrorPct": 0
        },
        "demandResponseConfig": {
         "enabled": true,
@@ -397,13 +424,13 @@
         "chargeQuantile": 0.25,
         "clearingModel": "singleSided",
         "demandBids": [],
-        "demandElasticFraction": 0.2,
-        "demandWtp": 120,
+        "demandElasticFraction": null,
+        "demandWtp": null,
         "dischargeQuantile": 0.75,
         "enabled": true,
         "engine": "stack",
         "pricing": "payAsBid",
-        "voll": 3000
+        "voll": null
        },
        "merchantConfig": {
         "enabled": true,
@@ -420,7 +447,7 @@
        "mgaConfig": {
         "carriers": [],
         "enabled": false,
-        "slack": 0.05
+        "slack": null
        },
        "modelOverrides": [
         {
@@ -438,9 +465,9 @@
        "notes": "all the knobs",
        "outageMcConfig": {
         "enabled": false,
-        "forcedOutageRate": 0.05,
+        "forcedOutageRate": null,
         "includeRenewableEnsemble": false,
-        "mttrHours": 48,
+        "mttrHours": null,
         "nMembers": 200,
         "physicalRiskSessionId": "",
         "physicalRiskUplift": false,
@@ -472,56 +499,29 @@
        },
        "ppaConfig": {
         "enabled": false,
-        "flatMW": 0,
+        "flatMW": null,
         "owner": "",
-        "strikePrice": 0,
+        "strikePrice": null,
         "volumeType": "generation"
        },
        "rampConfig": {
         "appliesTo": "all",
         "enabled": false,
-        "rampLimitDown": 0.5,
-        "rampLimitUp": 0.5
+        "rampLimitDown": null,
+        "rampLimitUp": null
        },
        "reserveConfig": {
         "enabled": false,
-        "fraction": 0.1,
+        "fraction": null,
         "providers": "all",
         "requirementType": "fraction",
         "reserveCost": 0
-       },
-       "dayAheadConfig": {
-        "enabled": false,
-        "intervalHours": null,
-        "lookaheadHours": null,
-        "loadErrorPct": 0,
-        "windErrorPct": 0,
-        "solarErrorPct": 0,
-        "errorPersistence": 0.9,
-        "errorCorrelation": 0.5,
-        "seed": 1,
-        "knownHours": 0,
-        "slowMinUpHours": 4,
-        "reserveHeldPct": 0,
-        "storageBandPct": 25,
-        "outages": "known",
-        "pricing": true
        },
        "retirementConfig": {
         "enabled": false,
         "rules": [],
         "units": "selected",
         "wholeUnits": false
-       },
-       "capacityMarketConfig": {
-        "credits": [],
-        "enabled": false,
-        "marginPct": null,
-        "mode": "clearing",
-        "payment": null,
-        "requirement": "peak",
-        "requirementMw": null,
-        "shortfallPrice": null
        },
        "rollingConfig": {
         "enabled": true,
@@ -578,11 +578,11 @@
       },
       {
        "assetSwapConfig": {
-        "addCapitalCost": 0,
+        "addCapitalCost": null,
         "addCarrier": "",
-        "addMarginalCost": 0,
-        "addStorageCapexPerMW": 20000,
-        "addStorageHours": 4,
+        "addMarginalCost": null,
+        "addStorageCapexPerMW": null,
+        "addStorageHours": null,
         "addStorageMW": 0,
         "enabled": false,
         "removeFilters": [],
@@ -591,12 +591,22 @@
        },
        "bidStrategyConfig": {
         "enabled": false,
-        "markup": 0.2,
+        "markup": null,
         "markupType": "percent",
-        "maxMarkup": 2.0,
+        "maxMarkup": null,
         "mode": "fixed",
         "owner": "",
         "steps": 8
+       },
+       "capacityMarketConfig": {
+        "credits": [],
+        "enabled": false,
+        "marginPct": null,
+        "mode": "clearing",
+        "payment": null,
+        "requirement": "peak",
+        "requirementMw": null,
+        "shortfallPrice": null
        },
        "carbonPrice": 0,
        "carbonPriceSchedule": [],
@@ -607,60 +617,77 @@
        "convergenceConfig": {
         "batchSize": 50,
         "enabled": false,
-        "forcedOutageRate": 0.05,
+        "forcedOutageRate": null,
         "maintenanceCarriers": [],
         "maintenanceEnabled": false,
-        "maintenanceWeeks": 3,
+        "maintenanceWeeks": null,
         "maxMembers": 2000,
-        "mttrHours": 48,
+        "mttrHours": null,
         "seed": 42,
         "targetMetric": "eue",
         "tolerance": 0.05
        },
        "correlatedSamplingConfig": {
         "enabled": false,
-        "inflowSensitivity": 0.2,
-        "inflowStd": 0.1,
-        "loadSensitivity": 0.15,
-        "loadStd": 0.05,
+        "inflowSensitivity": null,
+        "inflowStd": null,
+        "loadSensitivity": null,
+        "loadStd": null,
         "nMembers": 200,
-        "renewableSensitivity": 0.3,
-        "renewableStd": 0.1,
+        "renewableSensitivity": null,
+        "renewableStd": null,
         "seed": 42
+       },
+       "dayAheadConfig": {
+        "enabled": false,
+        "errorCorrelation": null,
+        "errorPersistence": null,
+        "intervalHours": null,
+        "knownHours": 0,
+        "loadErrorPct": 0,
+        "lookaheadHours": null,
+        "outages": "known",
+        "pricing": true,
+        "reserveHeldPct": 0,
+        "seed": 1,
+        "slowMinUpHours": 4,
+        "solarErrorPct": 0,
+        "storageBandPct": 25,
+        "windErrorPct": 0
        },
        "demandResponseConfig": {
         "elasticEnabled": false,
-        "elasticFraction": 0.2,
+        "elasticFraction": null,
         "enabled": false,
         "loads": [],
-        "maxShiftHours": 4,
-        "shiftFraction": 0.2,
-        "wtpMax": 200
+        "maxShiftHours": null,
+        "shiftFraction": null,
+        "wtpMax": null
        },
        "discountRate": 0,
        "elccConfig": {
         "carriers": [],
         "enabled": false,
-        "forcedOutageRate": 0.05,
-        "mttrHours": 48,
+        "forcedOutageRate": null,
+        "mttrHours": null,
         "nMembers": 200,
         "seed": 42
        },
        "enableLoadShedding": null,
        "essConfig": {
         "bus": "",
-        "capitalCostPerMW": 30000,
+        "capitalCostPerMW": null,
         "enabled": false,
-        "maxHours": 4,
-        "maxSizeMW": 100,
-        "minSizeMW": 10,
-        "roundTripEfficiency": 0.9,
+        "maxHours": null,
+        "maxSizeMW": null,
+        "minSizeMW": null,
+        "roundTripEfficiency": 1,
         "steps": 6
        },
        "financeConfig": {
         "gearing": 0,
-        "interestRate": 0.05,
-        "tenorYears": 15
+        "interestRate": null,
+        "tenorYears": null
        },
        "forceLp": false,
        "id": "scenario-legacy",
@@ -687,13 +714,13 @@
         "chargeQuantile": 0.25,
         "clearingModel": "singleSided",
         "demandBids": [],
-        "demandElasticFraction": 0.2,
-        "demandWtp": 120,
+        "demandElasticFraction": null,
+        "demandWtp": null,
         "dischargeQuantile": 0.75,
         "enabled": true,
         "engine": "stack",
         "pricing": "uniform",
-        "voll": 3000
+        "voll": null
        },
        "merchantConfig": {
         "enabled": false,
@@ -702,15 +729,15 @@
        "mgaConfig": {
         "carriers": [],
         "enabled": false,
-        "slack": 0.05
+        "slack": null
        },
        "modelOverrides": [],
        "notes": "",
        "outageMcConfig": {
         "enabled": false,
-        "forcedOutageRate": 0.05,
+        "forcedOutageRate": null,
         "includeRenewableEnsemble": false,
-        "mttrHours": 48,
+        "mttrHours": null,
         "nMembers": 200,
         "physicalRiskSessionId": "",
         "physicalRiskUplift": false,
@@ -730,56 +757,29 @@
        },
        "ppaConfig": {
         "enabled": false,
-        "flatMW": 0,
+        "flatMW": null,
         "owner": "",
-        "strikePrice": 0,
+        "strikePrice": null,
         "volumeType": "generation"
        },
        "rampConfig": {
         "appliesTo": "all",
         "enabled": false,
-        "rampLimitDown": 0.5,
-        "rampLimitUp": 0.5
+        "rampLimitDown": null,
+        "rampLimitUp": null
        },
        "reserveConfig": {
         "enabled": false,
-        "fraction": 0.1,
+        "fraction": null,
         "providers": "all",
         "requirementType": "fraction",
         "reserveCost": 0
-       },
-       "dayAheadConfig": {
-        "enabled": false,
-        "intervalHours": null,
-        "lookaheadHours": null,
-        "loadErrorPct": 0,
-        "windErrorPct": 0,
-        "solarErrorPct": 0,
-        "errorPersistence": 0.9,
-        "errorCorrelation": 0.5,
-        "seed": 1,
-        "knownHours": 0,
-        "slowMinUpHours": 4,
-        "reserveHeldPct": 0,
-        "storageBandPct": 25,
-        "outages": "known",
-        "pricing": true
        },
        "retirementConfig": {
         "enabled": false,
         "rules": [],
         "units": "selected",
         "wholeUnits": false
-       },
-       "capacityMarketConfig": {
-        "credits": [],
-        "enabled": false,
-        "marginPct": null,
-        "mode": "clearing",
-        "payment": null,
-        "requirement": "peak",
-        "requirementMw": null,
-        "shortfallPrice": null
        },
        "rollingConfig": {
         "enabled": false,
@@ -1051,11 +1051,11 @@
      "scenario-base": {
       "options": {
        "assetSwapConfig": {
-        "addCapitalCost": 0,
+        "addCapitalCost": null,
         "addCarrier": "",
-        "addMarginalCost": 0,
-        "addStorageCapexPerMW": 20000,
-        "addStorageHours": 4,
+        "addMarginalCost": null,
+        "addStorageCapexPerMW": null,
+        "addStorageHours": null,
         "addStorageMW": 0,
         "enabled": false,
         "removeFilters": [],
@@ -1065,12 +1065,22 @@
        "backend": "pypsa",
        "bidStrategyConfig": {
         "enabled": false,
-        "markup": 0.2,
+        "markup": null,
         "markupType": "percent",
-        "maxMarkup": 2.0,
+        "maxMarkup": null,
         "mode": "fixed",
         "owner": "",
         "steps": 8
+       },
+       "capacityMarketConfig": {
+        "credits": [],
+        "enabled": false,
+        "marginPct": null,
+        "mode": "clearing",
+        "payment": null,
+        "requirement": "peak",
+        "requirementMw": null,
+        "shortfallPrice": null
        },
        "carbonPriceSchedule": [],
        "contingencyConfig": {
@@ -1079,61 +1089,78 @@
        "convergenceConfig": {
         "batchSize": 50,
         "enabled": false,
-        "forcedOutageRate": 0.05,
+        "forcedOutageRate": null,
         "maintenanceCarriers": [],
         "maintenanceEnabled": false,
-        "maintenanceWeeks": 3,
+        "maintenanceWeeks": null,
         "maxMembers": 2000,
-        "mttrHours": 48,
+        "mttrHours": null,
         "seed": 42,
         "targetMetric": "eue",
         "tolerance": 0.05
        },
        "correlatedSamplingConfig": {
         "enabled": false,
-        "inflowSensitivity": 0.2,
-        "inflowStd": 0.1,
-        "loadSensitivity": 0.15,
-        "loadStd": 0.05,
+        "inflowSensitivity": null,
+        "inflowStd": null,
+        "loadSensitivity": null,
+        "loadStd": null,
         "nMembers": 200,
-        "renewableSensitivity": 0.3,
-        "renewableStd": 0.1,
+        "renewableSensitivity": null,
+        "renewableStd": null,
         "seed": 42
        },
        "dateFormat": "dmy",
+       "dayAheadConfig": {
+        "enabled": false,
+        "errorCorrelation": null,
+        "errorPersistence": null,
+        "intervalHours": null,
+        "knownHours": 0,
+        "loadErrorPct": 0,
+        "lookaheadHours": null,
+        "outages": "known",
+        "pricing": true,
+        "reserveHeldPct": 0,
+        "seed": 1,
+        "slowMinUpHours": 4,
+        "solarErrorPct": 0,
+        "storageBandPct": 25,
+        "windErrorPct": 0
+       },
        "demandResponseConfig": {
         "elasticEnabled": false,
-        "elasticFraction": 0.2,
+        "elasticFraction": null,
         "enabled": false,
         "loads": [],
-        "maxShiftHours": 4,
-        "shiftFraction": 0.2,
-        "wtpMax": 200
+        "maxShiftHours": null,
+        "shiftFraction": null,
+        "wtpMax": null
        },
        "elccConfig": {
         "carriers": [],
         "enabled": false,
-        "forcedOutageRate": 0.05,
-        "mttrHours": 48,
+        "forcedOutageRate": null,
+        "mttrHours": null,
         "nMembers": 200,
         "seed": 42
        },
        "enableLoadShedding": true,
        "essConfig": {
         "bus": "",
-        "capitalCostPerMW": 30000,
+        "capitalCostPerMW": null,
         "enabled": false,
-        "maxHours": 4,
-        "maxSizeMW": 100,
-        "minSizeMW": 10,
-        "roundTripEfficiency": 0.9,
+        "maxHours": null,
+        "maxSizeMW": null,
+        "minSizeMW": null,
+        "roundTripEfficiency": 1,
         "steps": 6
        },
        "filename": "case.xlsx",
        "financeConfig": {
         "gearing": 0,
-        "interestRate": 0.05,
-        "tenorYears": 15
+        "interestRate": null,
+        "tenorYears": null
        },
        "forceLp": false,
        "lmpDecompositionConfig": {
@@ -1158,31 +1185,31 @@
         "chargeQuantile": 0.25,
         "clearingModel": "singleSided",
         "demandBids": [],
-        "demandElasticFraction": 0.2,
-        "demandWtp": 120,
+        "demandElasticFraction": null,
+        "demandWtp": null,
         "dischargeQuantile": 0.75,
         "enabled": false,
         "engine": "stack",
         "pricing": "uniform",
-        "voll": 3000
+        "voll": null
        },
        "merchantConfig": {
         "enabled": false,
-        "flatPrice": 0,
+        "flatPrice": null,
         "owner": "",
         "priceSource": "lmp"
        },
        "mgaConfig": {
         "carriers": [],
         "enabled": false,
-        "slack": 0.05
+        "slack": null
        },
        "objectiveAutoScale": true,
        "outageMcConfig": {
         "enabled": false,
-        "forcedOutageRate": 0.05,
+        "forcedOutageRate": null,
         "includeRenewableEnsemble": false,
-        "mttrHours": 48,
+        "mttrHours": null,
         "nMembers": 200,
         "physicalRiskSessionId": "",
         "physicalRiskUplift": false,
@@ -1202,56 +1229,29 @@
        },
        "ppaConfig": {
         "enabled": false,
-        "flatMW": 0,
+        "flatMW": null,
         "owner": "",
-        "strikePrice": 0,
+        "strikePrice": null,
         "volumeType": "generation"
        },
        "rampConfig": {
         "appliesTo": "all",
         "enabled": false,
-        "rampLimitDown": 0.5,
-        "rampLimitUp": 0.5
+        "rampLimitDown": null,
+        "rampLimitUp": null
        },
        "reserveConfig": {
         "enabled": false,
-        "fraction": 0.1,
+        "fraction": null,
         "providers": "all",
         "requirementType": "fraction",
         "reserveCost": 0
-       },
-       "dayAheadConfig": {
-        "enabled": false,
-        "intervalHours": null,
-        "lookaheadHours": null,
-        "loadErrorPct": 0,
-        "windErrorPct": 0,
-        "solarErrorPct": 0,
-        "errorPersistence": 0.9,
-        "errorCorrelation": 0.5,
-        "seed": 1,
-        "knownHours": 0,
-        "slowMinUpHours": 4,
-        "reserveHeldPct": 0,
-        "storageBandPct": 25,
-        "outages": "known",
-        "pricing": true
        },
        "retirementConfig": {
         "enabled": false,
         "rules": [],
         "units": "selected",
         "wholeUnits": false
-       },
-       "capacityMarketConfig": {
-        "credits": [],
-        "enabled": false,
-        "marginPct": null,
-        "mode": "clearing",
-        "payment": null,
-        "requirement": "peak",
-        "requirementMw": null,
-        "shortfallPrice": null
        },
        "rollingConfig": {
         "enabled": false,
@@ -1389,11 +1389,11 @@
      "scenario-legacy": {
       "options": {
        "assetSwapConfig": {
-        "addCapitalCost": 0,
+        "addCapitalCost": null,
         "addCarrier": "",
-        "addMarginalCost": 0,
-        "addStorageCapexPerMW": 20000,
-        "addStorageHours": 4,
+        "addMarginalCost": null,
+        "addStorageCapexPerMW": null,
+        "addStorageHours": null,
         "addStorageMW": 0,
         "enabled": false,
         "removeFilters": [],
@@ -1403,12 +1403,22 @@
        "backend": "pypsa",
        "bidStrategyConfig": {
         "enabled": false,
-        "markup": 0.2,
+        "markup": null,
         "markupType": "percent",
-        "maxMarkup": 2.0,
+        "maxMarkup": null,
         "mode": "fixed",
         "owner": "",
         "steps": 8
+       },
+       "capacityMarketConfig": {
+        "credits": [],
+        "enabled": false,
+        "marginPct": null,
+        "mode": "clearing",
+        "payment": null,
+        "requirement": "peak",
+        "requirementMw": null,
+        "shortfallPrice": null
        },
        "carbonPriceSchedule": [],
        "contingencyConfig": {
@@ -1417,61 +1427,78 @@
        "convergenceConfig": {
         "batchSize": 50,
         "enabled": false,
-        "forcedOutageRate": 0.05,
+        "forcedOutageRate": null,
         "maintenanceCarriers": [],
         "maintenanceEnabled": false,
-        "maintenanceWeeks": 3,
+        "maintenanceWeeks": null,
         "maxMembers": 2000,
-        "mttrHours": 48,
+        "mttrHours": null,
         "seed": 42,
         "targetMetric": "eue",
         "tolerance": 0.05
        },
        "correlatedSamplingConfig": {
         "enabled": false,
-        "inflowSensitivity": 0.2,
-        "inflowStd": 0.1,
-        "loadSensitivity": 0.15,
-        "loadStd": 0.05,
+        "inflowSensitivity": null,
+        "inflowStd": null,
+        "loadSensitivity": null,
+        "loadStd": null,
         "nMembers": 200,
-        "renewableSensitivity": 0.3,
-        "renewableStd": 0.1,
+        "renewableSensitivity": null,
+        "renewableStd": null,
         "seed": 42
        },
        "dateFormat": "dmy",
+       "dayAheadConfig": {
+        "enabled": false,
+        "errorCorrelation": null,
+        "errorPersistence": null,
+        "intervalHours": null,
+        "knownHours": 0,
+        "loadErrorPct": 0,
+        "lookaheadHours": null,
+        "outages": "known",
+        "pricing": true,
+        "reserveHeldPct": 0,
+        "seed": 1,
+        "slowMinUpHours": 4,
+        "solarErrorPct": 0,
+        "storageBandPct": 25,
+        "windErrorPct": 0
+       },
        "demandResponseConfig": {
         "elasticEnabled": false,
-        "elasticFraction": 0.2,
+        "elasticFraction": null,
         "enabled": false,
         "loads": [],
-        "maxShiftHours": 4,
-        "shiftFraction": 0.2,
-        "wtpMax": 200
+        "maxShiftHours": null,
+        "shiftFraction": null,
+        "wtpMax": null
        },
        "elccConfig": {
         "carriers": [],
         "enabled": false,
-        "forcedOutageRate": 0.05,
-        "mttrHours": 48,
+        "forcedOutageRate": null,
+        "mttrHours": null,
         "nMembers": 200,
         "seed": 42
        },
        "enableLoadShedding": true,
        "essConfig": {
         "bus": "",
-        "capitalCostPerMW": 30000,
+        "capitalCostPerMW": null,
         "enabled": false,
-        "maxHours": 4,
-        "maxSizeMW": 100,
-        "minSizeMW": 10,
-        "roundTripEfficiency": 0.9,
+        "maxHours": null,
+        "maxSizeMW": null,
+        "minSizeMW": null,
+        "roundTripEfficiency": 1,
         "steps": 6
        },
        "filename": "case.xlsx",
        "financeConfig": {
         "gearing": 0,
-        "interestRate": 0.05,
-        "tenorYears": 15
+        "interestRate": null,
+        "tenorYears": null
        },
        "forceLp": false,
        "lmpDecompositionConfig": {
@@ -1496,13 +1523,13 @@
         "chargeQuantile": 0.25,
         "clearingModel": "singleSided",
         "demandBids": [],
-        "demandElasticFraction": 0.2,
-        "demandWtp": 120,
+        "demandElasticFraction": null,
+        "demandWtp": null,
         "dischargeQuantile": 0.75,
         "enabled": true,
         "engine": "stack",
         "pricing": "uniform",
-        "voll": 3000
+        "voll": null
        },
        "merchantConfig": {
         "enabled": false,
@@ -1511,14 +1538,14 @@
        "mgaConfig": {
         "carriers": [],
         "enabled": false,
-        "slack": 0.05
+        "slack": null
        },
        "objectiveAutoScale": true,
        "outageMcConfig": {
         "enabled": false,
-        "forcedOutageRate": 0.05,
+        "forcedOutageRate": null,
         "includeRenewableEnsemble": false,
-        "mttrHours": 48,
+        "mttrHours": null,
         "nMembers": 200,
         "physicalRiskSessionId": "",
         "physicalRiskUplift": false,
@@ -1538,56 +1565,29 @@
        },
        "ppaConfig": {
         "enabled": false,
-        "flatMW": 0,
+        "flatMW": null,
         "owner": "",
-        "strikePrice": 0,
+        "strikePrice": null,
         "volumeType": "generation"
        },
        "rampConfig": {
         "appliesTo": "all",
         "enabled": false,
-        "rampLimitDown": 0.5,
-        "rampLimitUp": 0.5
+        "rampLimitDown": null,
+        "rampLimitUp": null
        },
        "reserveConfig": {
         "enabled": false,
-        "fraction": 0.1,
+        "fraction": null,
         "providers": "all",
         "requirementType": "fraction",
         "reserveCost": 0
-       },
-       "dayAheadConfig": {
-        "enabled": false,
-        "intervalHours": null,
-        "lookaheadHours": null,
-        "loadErrorPct": 0,
-        "windErrorPct": 0,
-        "solarErrorPct": 0,
-        "errorPersistence": 0.9,
-        "errorCorrelation": 0.5,
-        "seed": 1,
-        "knownHours": 0,
-        "slowMinUpHours": 4,
-        "reserveHeldPct": 0,
-        "storageBandPct": 25,
-        "outages": "known",
-        "pricing": true
        },
        "retirementConfig": {
         "enabled": false,
         "rules": [],
         "units": "selected",
         "wholeUnits": false
-       },
-       "capacityMarketConfig": {
-        "credits": [],
-        "enabled": false,
-        "marginPct": null,
-        "mode": "clearing",
-        "payment": null,
-        "requirement": "peak",
-        "requirementMw": null,
-        "shortfallPrice": null
        },
        "rollingConfig": {
         "enabled": false,
@@ -1739,12 +1739,22 @@
        "backend": "pypsa",
        "bidStrategyConfig": {
         "enabled": false,
-        "markup": 0.2,
+        "markup": null,
         "markupType": "percent",
-        "maxMarkup": 2.0,
+        "maxMarkup": null,
         "mode": "fixed",
         "owner": "",
         "steps": 8
+       },
+       "capacityMarketConfig": {
+        "credits": [],
+        "enabled": false,
+        "marginPct": null,
+        "mode": "clearing",
+        "payment": null,
+        "requirement": "peak",
+        "requirementMw": null,
+        "shortfallPrice": null
        },
        "carbonPriceSchedule": [
         {
@@ -1762,28 +1772,45 @@
        "convergenceConfig": {
         "batchSize": 50,
         "enabled": false,
-        "forcedOutageRate": 0.05,
+        "forcedOutageRate": null,
         "maintenanceCarriers": [],
         "maintenanceEnabled": false,
-        "maintenanceWeeks": 3,
+        "maintenanceWeeks": null,
         "maxMembers": 2000,
-        "mttrHours": 48,
+        "mttrHours": null,
         "seed": 42,
         "targetMetric": "eue",
         "tolerance": 0.05
        },
        "correlatedSamplingConfig": {
         "enabled": false,
-        "inflowSensitivity": 0.2,
-        "inflowStd": 0.1,
-        "loadSensitivity": 0.15,
-        "loadStd": 0.05,
+        "inflowSensitivity": null,
+        "inflowStd": null,
+        "loadSensitivity": null,
+        "loadStd": null,
         "nMembers": 200,
-        "renewableSensitivity": 0.3,
-        "renewableStd": 0.1,
+        "renewableSensitivity": null,
+        "renewableStd": null,
         "seed": 42
        },
        "dateFormat": "dmy",
+       "dayAheadConfig": {
+        "enabled": false,
+        "errorCorrelation": null,
+        "errorPersistence": null,
+        "intervalHours": null,
+        "knownHours": 0,
+        "loadErrorPct": 0,
+        "lookaheadHours": null,
+        "outages": "known",
+        "pricing": true,
+        "reserveHeldPct": 0,
+        "seed": 1,
+        "slowMinUpHours": 4,
+        "solarErrorPct": 0,
+        "storageBandPct": 25,
+        "windErrorPct": 0
+       },
        "demandResponseConfig": {
         "enabled": true,
         "loads": [
@@ -1838,13 +1865,13 @@
         "chargeQuantile": 0.25,
         "clearingModel": "singleSided",
         "demandBids": [],
-        "demandElasticFraction": 0.2,
-        "demandWtp": 120,
+        "demandElasticFraction": null,
+        "demandWtp": null,
         "dischargeQuantile": 0.75,
         "enabled": true,
         "engine": "stack",
         "pricing": "payAsBid",
-        "voll": 3000
+        "voll": null
        },
        "merchantConfig": {
         "enabled": true,
@@ -1861,7 +1888,7 @@
        "mgaConfig": {
         "carriers": [],
         "enabled": false,
-        "slack": 0.05
+        "slack": null
        },
        "modelOverrides": [
         {
@@ -1879,9 +1906,9 @@
        "objectiveAutoScale": true,
        "outageMcConfig": {
         "enabled": false,
-        "forcedOutageRate": 0.05,
+        "forcedOutageRate": null,
         "includeRenewableEnsemble": false,
-        "mttrHours": 48,
+        "mttrHours": null,
         "nMembers": 200,
         "physicalRiskSessionId": "",
         "physicalRiskUplift": false,
@@ -1913,56 +1940,29 @@
        },
        "ppaConfig": {
         "enabled": false,
-        "flatMW": 0,
+        "flatMW": null,
         "owner": "",
-        "strikePrice": 0,
+        "strikePrice": null,
         "volumeType": "generation"
        },
        "rampConfig": {
         "appliesTo": "all",
         "enabled": false,
-        "rampLimitDown": 0.5,
-        "rampLimitUp": 0.5
+        "rampLimitDown": null,
+        "rampLimitUp": null
        },
        "reserveConfig": {
         "enabled": false,
-        "fraction": 0.1,
+        "fraction": null,
         "providers": "all",
         "requirementType": "fraction",
         "reserveCost": 0
-       },
-       "dayAheadConfig": {
-        "enabled": false,
-        "intervalHours": null,
-        "lookaheadHours": null,
-        "loadErrorPct": 0,
-        "windErrorPct": 0,
-        "solarErrorPct": 0,
-        "errorPersistence": 0.9,
-        "errorCorrelation": 0.5,
-        "seed": 1,
-        "knownHours": 0,
-        "slowMinUpHours": 4,
-        "reserveHeldPct": 0,
-        "storageBandPct": 25,
-        "outages": "known",
-        "pricing": true
        },
        "retirementConfig": {
         "enabled": false,
         "rules": [],
         "units": "selected",
         "wholeUnits": false
-       },
-       "capacityMarketConfig": {
-        "credits": [],
-        "enabled": false,
-        "marginPct": null,
-        "mode": "clearing",
-        "payment": null,
-        "requirement": "peak",
-        "requirementMw": null,
-        "shortfallPrice": null
        },
        "rollingConfig": {
         "enabled": true,

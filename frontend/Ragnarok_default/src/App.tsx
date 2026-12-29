@@ -408,6 +408,7 @@ function AppInner() {
     onAdvancedSolveChange: (v) => updateSettings({ advancedSolve: v }),
     limits: settings.limits,
     onLimitsChange: (v) => updateSettings({ limits: v }),
+    onThresholdsChange: (v) => updateSettings({ thresholds: v }),
     queuePollSeconds: settings.queuePollSeconds,
     onSolverThreadsChange: (v) => updateSettings({ solverThreads: v }),
     onSolverTypeChange: (v) => updateSettings({ solverType: v }),

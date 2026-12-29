@@ -551,11 +551,11 @@ export function TablesPane({
   const [txOp, setTxOp] = usePersistedState<SeriesTransformOp>('ui:tables:series-transform:tx-op', 'scale');
   const [txFactor, txFactorField] = useNumberSetting('ui:tables:series-transform:tx-factor', 1);
   const [txDelta, txDeltaField] = useNumberSetting('ui:tables:series-transform:tx-delta', 0);
-  const [txShift, txShiftField] = useNumberSetting('ui:tables:series-transform:tx-shift', 1);
+  const [txShift, txShiftField] = useNumberSetting('ui:tables:series-transform:tx-shift', 0);
   const [txWrap, setTxWrap] = usePersistedState('ui:tables:series-transform:tx-wrap', true);
   const [txMin, setTxMin] = usePersistedState('ui:tables:series-transform:tx-min', '');
   const [txMax, setTxMax] = usePersistedState('ui:tables:series-transform:tx-max', '');
-  const [txGrowth, txGrowthField] = useNumberSetting('ui:tables:series-transform:tx-growth', 10);
+  const [txGrowth, txGrowthField] = useNumberSetting('ui:tables:series-transform:tx-growth', 0);
   const [txColumns, setTxColumns] = usePersistedState<string[]>('ui:tables:series-transform:tx-columns', []);
   const [txMode, setTxMode] = usePersistedState<'replace' | 'add'>('ui:tables:series-transform:tx-mode', 'replace');
   const [txBusy, setTxBusy] = useState(false);

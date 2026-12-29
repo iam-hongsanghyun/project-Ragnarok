@@ -34,35 +34,33 @@ def _carrier(name: str, fuel: bool = False) -> dict[str, Any]:
     return ep
 
 
-def _tpl(id_: str, label: str, description: str, link_carrier: str, input_: dict, output: dict,
-         efficiency: float, capital_cost: float, lifetime: float, **extra: Any) -> dict[str, Any]:
+def _tpl(id_: str, label: str, description: str, link_carrier: str, input_: dict, output: dict, **extra: Any) -> dict[str, Any]:
     return {
         "id": id_, "label": label, "description": description, "linkCarrier": link_carrier,
-        "input": input_, "output": output, "efficiency": efficiency,
-        "capitalCost": capital_cost, "lifetime": lifetime, "capacityBasis": "input", **extra,
+        "input": input_, "output": output, "capacityBasis": "input", **extra,
     }
 
 
+#: What each technology connects. It holds no numbers: every one is the user's (:func:`with_values`).
 CONVERSION_TEMPLATES: list[dict[str, Any]] = [
     _tpl("ccgt", "CCGT (gas → electricity)", "Combined-cycle gas turbine burning gas to make power.",
-         "CCGT", _carrier("gas", True), _power(), 0.55, 40000, 30, fuelCost=25, co2=0.20, capacityBasis="electricity", plantType="ccgt"),
-    _tpl("ocgt", "OCGT (gas → electricity)", "Open-cycle gas turbine — a cheaper, lower-efficiency peaker.",
-         "OCGT", _carrier("gas", True), _power(), 0.39, 25000, 30, fuelCost=25, co2=0.20, capacityBasis="electricity", plantType="ocgt"),
+         "CCGT", _carrier("gas", True), _power(), capacityBasis="electricity", plantType="ccgt"),
+    _tpl("ocgt", "OCGT (gas → electricity)", "Open-cycle gas turbine burning gas to make power.",
+         "OCGT", _carrier("gas", True), _power(), capacityBasis="electricity", plantType="ocgt"),
     _tpl("chp", "CHP (gas → electricity + heat)", "Gas combined heat & power; co-produces electricity and heat.",
-         "CHP", _carrier("gas", True), _power(), 0.40, 60000, 25,
-         output2=_carrier("heat"), efficiency2=0.45, fuelCost=25, co2=0.20, capacityBasis="electricity"),
+         "CHP", _carrier("gas", True), _power(), output2=_carrier("heat"), capacityBasis="electricity"),
     _tpl("electrolyser", "Electrolyser (electricity → hydrogen)", "Uses power to split water into hydrogen.",
-         "electrolysis", _power(), _carrier("hydrogen"), 0.70, 90000, 20),
+         "electrolysis", _power(), _carrier("hydrogen")),
     _tpl("fuel_cell", "Hydrogen fuel cell (hydrogen → electricity)", "Converts stored hydrogen back into power.",
-         "fuel cell", _carrier("hydrogen"), _power(), 0.50, 90000, 20, capacityBasis="electricity"),
+         "fuel cell", _carrier("hydrogen"), _power(), capacityBasis="electricity"),
     _tpl("heat_pump", "Heat pump (electricity → heat)", "Electric heat pump with a coefficient of performance above 1.",
-         "heat pump", _power(), _carrier("heat"), 3.0, 60000, 20),
+         "heat pump", _power(), _carrier("heat")),
     _tpl("resistive_heater", "Resistive heater (electricity → heat)", "Direct electric heating (power-to-heat).",
-         "resistive heater", _power(), _carrier("heat"), 0.99, 5000, 20),
+         "resistive heater", _power(), _carrier("heat")),
     _tpl("gas_boiler", "Gas boiler (gas → heat)", "Burns gas to make heat.",
-         "gas boiler", _carrier("gas", True), _carrier("heat"), 0.90, 5000, 20, fuelCost=25, co2=0.20),
+         "gas boiler", _carrier("gas", True), _carrier("heat")),
     _tpl("methanation", "Methanation (hydrogen → gas)", "Sabatier process converting hydrogen to synthetic gas.",
-         "methanation", _carrier("hydrogen"), _carrier("gas"), 0.60, 100000, 25),
+         "methanation", _carrier("hydrogen"), _carrier("gas")),
 ]
 
 
@@ -96,12 +94,12 @@ def get_template(template_id: str) -> dict[str, Any] | None:
     return next((t for t in CONVERSION_TEMPLATES if t["id"] == template_id), None)
 
 
-#: Numbers of a template a request may state itself, in the unit of the template.
+#: The numbers a request states. Blank: efficiency 1 (no loss), lifetime without end, CO2 and running costs 0; what has no such meaning is asked for (:func:`_needed`).
 NUMBERS = ("efficiency", "efficiency2", "capitalCost", "lifetime", "fuelCost", "co2", "marginalCost", "fomPct")
 
 
 def with_values(template: dict[str, Any], values: dict[str, Any] | None) -> dict[str, Any]:
-    """``template`` with the numbers of ``values`` in the place of its own. Raises ``ValueError`` for a name or value it does not take."""
+    """``template`` with the numbers of ``values``. Raises ``ValueError`` for a name or value it does not take."""
     stated = {k: v for k, v in (values or {}).items() if v is not None and v != ""}
     if unknown := sorted(set(stated) - set(NUMBERS)):
         raise ValueError(f"values takes {', '.join(NUMBERS)}; not {', '.join(unknown)}.")
@@ -110,9 +108,15 @@ def with_values(template: dict[str, Any], values: dict[str, Any] | None) -> dict
             raise ValueError(f"values.{key} {value!r} is not a number.")
     if "efficiency2" in stated and not template.get("output2"):
         raise ValueError(f"{template['id']} has one output, so it has no efficiency2.")
-    if not (stated.get("efficiency", template["efficiency"]) or 0) > 0 and template["capacityBasis"] == "electricity":
+    if not stated.get("efficiency", 1.0) > 0 and template["capacityBasis"] == "electricity":
         raise ValueError("values.efficiency must be above 0: the size and the cost are per MW of electricity and are divided by it.")
-    return {**template, **stated}
+    return {**template, "efficiency": 1.0, **stated}
+
+
+def _needed(template: dict[str, Any], asked: dict[str, str]) -> None:
+    """Raise ``ValueError`` for each value of ``asked`` (key -> what it is, with its unit) the request leaves empty."""
+    if missing := [f"{says} (values.{key})" for key, says in asked.items() if template.get(key) is None]:
+        raise ValueError(f"{template['label']}: enter {', '.join(missing)} in Build > Add conversion technology. Ragnarok has no value of its own for it.")
 
 
 def _composite_plant(template: dict[str, Any], *, anchor_bus: str, p_nom: float, extendable: bool, name: str | None, model: Model,
@@ -123,7 +127,7 @@ def _composite_plant(template: dict[str, Any], *, anchor_bus: str, p_nom: float,
         "plantId": next_plant_id((name or "").strip() or template["id"], model), "bus": anchor_bus, "pNom": p_nom, "extendable": extendable,
         "discountRate": discount_rate, "efficiency": template["efficiency"], "gasPrice": template["fuelCost"],
         "params": {f"{kind}.capex": template["capitalCost"] / 1000.0, f"{kind}.fom": template.get("fomPct") or 0.0, f"{kind}.vom": template.get("marginalCost") or 0.0,
-                   f"{kind}.lifetime": template["lifetime"], "fuels.gas_co2": template["co2"]},    # capex is per kW of electricity in the technology data
+                   f"{kind}.lifetime": template["lifetime"], "fuels.gas_co2": template.get("co2") or 0.0},    # capex is per kW of electricity in the technology data
     }
     if gas_bus:
         spec["gasBus"] = gas_bus
@@ -131,16 +135,17 @@ def _composite_plant(template: dict[str, Any], *, anchor_bus: str, p_nom: float,
 
 
 def build_conversion_fragment(
-    template: dict[str, Any], *, anchor_bus: str, p_nom: float, extendable: bool,
+    template: dict[str, Any], *, anchor_bus: str, p_nom: float | None, extendable: bool,
     name: str | None, model: Model, discount_rate: float | None = None, warnings: list[str] | None = None, carrier_buses: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Fragment (``{"sheets": ...}``) adding one conversion technology to ``model``.
 
     Reuses existing carrier buses / fuel supplies / carriers and emits only
     genuinely-new rows. An extendable conversion carries PyPSA's own cost columns: ``overnight_cost``
-    (the template's price), ``fom_cost`` (per year: ``fomPct`` % of it), ``lifetime`` and ``discount_rate``, with ``capital_cost`` left
+    (``capitalCost``), ``fom_cost`` (per year: ``fomPct`` % of it), ``lifetime`` and ``discount_rate``, with ``capital_cost`` left
     blank - PyPSA annuitises it. Raises ``ValueError`` if the anchor bus is unknown, or an extendable
-    conversion is asked for without a ``discount_rate`` (PyPSA refuses an overnight_cost without one).
+    conversion is asked for without a ``discount_rate`` (PyPSA refuses an overnight_cost without one), or a needed
+    number is not stated (:func:`_needed`).
 
     ``p_nom`` and the template's cost are per MW of the template's ``capacityBasis``. A template with a ``plantType`` becomes a composite plant with its
     register rows; what the builder has to say about it is added to ``warnings``. ``carrier_buses``: ``{carrier: bus}``, the bus to use for a carrier of the
@@ -157,6 +162,12 @@ def build_conversion_fragment(
             "An extendable conversion needs a discount rate: its overnight_cost is annuitised by PyPSA "
             "with the row's own discount_rate. Set Settings -> Discount rate (or pass discount_rate)."
         )
+    asked = {"efficiency2": "the efficiency of the second output"} if template.get("output2") else {}
+    if extendable:
+        asked["capitalCost"] = f"the capital cost (currency per MW of {template['capacityBasis']})"
+    elif p_nom is None:
+        raise ValueError(f"{template['label']}: enter the capacity (pNom, MW of {template['capacityBasis']}) in Build > Add conversion technology, or let the solver size it.")
+    _needed(template, asked)
     buses = model.get("buses") or []
     anchor = next((b for b in buses if cell_text(b.get("name")) == anchor_bus), None)
     if anchor is None:
@@ -170,6 +181,7 @@ def build_conversion_fragment(
         if bus not in known:
             raise ValueError(f"The bus {bus!r} for {carrier} is not in the model.")
     if template.get("plantType"):
+        _needed(template, {"capitalCost": "the capital cost (currency per MW of electricity)", "lifetime": "the lifetime (years)", "fuelCost": "the fuel price (currency per MWh of fuel)"})
         built = _composite_plant(template, anchor_bus=anchor_bus, p_nom=p_nom, extendable=extendable, name=name, model=model, discount_rate=discount_rate,
                                  gas_bus=carrier_buses.get("gas"))
         if warnings is not None:
@@ -228,10 +240,11 @@ def build_conversion_fragment(
             cell_text(g.get("bus")) == bus0 and _norm(g.get("carrier")) == _norm(fuel_carrier) for g in gens
         )
         if not has_supply:
+            _needed(template, {"fuelCost": f"the price of the {fuel_carrier} (currency per MWh of fuel), as the model has no supply of it"})
             new_gens.append({
                 "name": _unique_name(f"{_BUS_PREFIX.get(fuel_carrier, fuel_carrier)}_supply", taken_gen),
                 "bus": bus0, "carrier": fuel_carrier, "p_nom_extendable": True,
-                "capital_cost": 0, "marginal_cost": template.get("fuelCost") or 0,
+                "capital_cost": 0, "marginal_cost": template["fuelCost"],
             })
 
     taken_link = {cell_text(l.get("name")) for l in model.get("links") or []}
@@ -242,7 +255,7 @@ def build_conversion_fragment(
     per_input = template["efficiency"] if template["capacityBasis"] == "electricity" else 1.0   # MW of the basis per MW at the Link's input
     if bus2:
         link["bus2"] = bus2
-        link["efficiency2"] = template.get("efficiency2") or 0
+        link["efficiency2"] = template["efficiency2"]
     if extendable:
         link["p_nom_extendable"] = True
         link.update(fields.cost({"fom": template.get("fomPct") or 0.0}, float(discount_rate), template["capitalCost"] * per_input))

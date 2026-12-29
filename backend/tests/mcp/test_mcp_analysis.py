@@ -74,9 +74,9 @@ def _install(monkeypatch, autonomy: str = "guided") -> Recorder:
 
 def test_write_tools_preview_without_confirm_then_apply(monkeypatch) -> None:
     rec = _install(monkeypatch)
-    out = asyncio.run(build_tools.snap_to_buses("generators"))
+    out = asyncio.run(build_tools.snap_to_buses("generators", buffer_km=50))
     assert out["status"] == "preview" and "rows" not in out and rec.calls[-1][1]["apply"] is False
-    out = asyncio.run(build_tools.snap_to_buses("generators", confirm=True))
+    out = asyncio.run(build_tools.snap_to_buses("generators", buffer_km=50, confirm=True))
     assert out["assigned"] == 1 and rec.calls[-1][1]["apply"] is True
 
     adj = [{"sheet": "generators", "attribute": "p_nom", "action": "multiply", "amount": 50, "filters": []}]

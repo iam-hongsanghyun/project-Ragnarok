@@ -192,7 +192,7 @@ def resolve_discount_rate(
 
 
 def _fallback_rate() -> float:
-    return float(load_system_defaults().get("simulation", {}).get("migration_discount_rate", 0.05))
+    return float(use("project_settings.run_settings").reader().BY_KEY["discountRate"].default)  # the default of the Settings
 
 
 def _fallback_lifetime() -> float:

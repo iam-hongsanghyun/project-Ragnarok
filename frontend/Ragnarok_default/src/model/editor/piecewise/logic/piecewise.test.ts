@@ -4,7 +4,7 @@ import { applyConfigBundle } from 'app/constants/pypsa_schema';
 import { exportModelAsCsvFolderBytes, importCsvFolderZip } from 'model/editor/logic/csvFolder';
 import { buildProjectWorkbook, buildWorkbook, createEmptyWorkbook, parseProjectWorkbook, parseSheets, writeWorkbookToArrayBuffer } from 'app/workbook/workbook';
 import {
-  Breakpoint, baseAttribute, checkCurve, costAt, curveFromRows, curveShape, defaultCurve, longToNativeTable, nativeTableToLong,
+  Breakpoint, baseAttribute, checkCurve, costAt, curveFromRows, curveShape, emptyCurve, longToNativeTable, nativeTableToLong,
   piecewiseSheetName, portAttributes, priceAt, replaceCurve, replaceCurves, rowsFromCurve,
 } from './piecewise';
 import { parsePiecewiseSheetName } from 'app/workbook/sheetNames';
@@ -121,13 +121,8 @@ describe('cost maths', () => {
     // the same numbers as the backend parity test: g at 50 MW on a 100 MW unit costs 10 * 50
     expect(costAt(CONVEX, 0.5) * 100).toBeCloseTo(500, 9);
   });
-  test('default curves pass their own validation', () => {
-    const gen = piecewiseSpecFor('generators', 'marginal_cost')!;
-    expect(checkCurve(defaultCurve(gen), { perUnit: true, kind: 'cost' }).errors).toEqual([]);
-    const eff = piecewiseSpecFor('generators', 'efficiency')!;
-    expect(checkCurve(defaultCurve(eff), { perUnit: true, kind: 'efficiency' }).errors).toEqual([]);
-    const cap = piecewiseSpecFor('generators', 'capital_cost')!;
-    expect(checkCurve(defaultCurve(cap, 100), { perUnit: false, kind: 'cost' }).errors).toEqual([]);
+  test('a new curve is empty and is not written until its numbers are entered', () => {
+    expect(checkCurve(emptyCurve(), { perUnit: true, kind: 'cost' }).errors).toContain('Every breakpoint needs a numeric x and y.');
   });
 });
 

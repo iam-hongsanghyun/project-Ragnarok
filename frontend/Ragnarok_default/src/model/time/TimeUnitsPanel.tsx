@@ -11,7 +11,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { GridRow, Primitive, SheetName, WorkbookModel } from 'app/types';
 import {
-  TIME_UNITS_SHEET, getTimeUnits, previewTimeUnits,
+  TIME_UNITS_SHEET, UNLIMITED, getTimeUnits, previewTimeUnits,
   type TimeUnitPreviewRow, type TimeUnitsVocabulary,
 } from 'model/time/api/timeUnits';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
@@ -69,7 +69,7 @@ export function TimeUnitsPanel({ model, sheet, onUpdateRow, onDeleteRow, onBulkP
   const draftUnit = unitsFor(draftAttribute).includes(draft.unit) ? draft.unit : unitsFor(draftAttribute)[0] ?? '';
   const draftName = draft.name || names[0] || '';
   const draftValue = Number(draft.value);
-  const draftValid = draft.value.trim() !== '' && Number.isFinite(draftValue) && draftValue >= 0 && !!draftName && !!draftAttribute;
+  const draftValid = (draftUnit === UNLIMITED || (draft.value.trim() !== '' && Number.isFinite(draftValue) && draftValue >= 0)) && !!draftName && !!draftAttribute;
   const duplicate = rows.some(({ row }) => text(row.name) === draftName && text(row.attribute) === draftAttribute);
 
   const addRow = () => {
@@ -79,7 +79,7 @@ export function TimeUnitsPanel({ model, sheet, onUpdateRow, onDeleteRow, onBulkP
       { rowIndex: index, col: 'component', val: sheet },
       { rowIndex: index, col: 'name', val: draftName },
       { rowIndex: index, col: 'attribute', val: draftAttribute },
-      { rowIndex: index, col: 'value', val: draftValue },
+      { rowIndex: index, col: 'value', val: draftUnit === UNLIMITED ? '' : draftValue },
       { rowIndex: index, col: 'unit', val: draftUnit },
     ], 1);
     setDraft({ ...draft, value: '' });
@@ -114,7 +114,7 @@ export function TimeUnitsPanel({ model, sheet, onUpdateRow, onDeleteRow, onBulkP
         <p className="sg-setting-hint">
           PyPSA's ramp limits are a fraction of p_nom per <b>snapshot</b> and its minimum up / down times a number of
           <b> snapshots</b>. State them here in hours or per hour; the run converts them with the weights it uses
-          (ramp = min(1, rate × step), times = ceil(hours / step)). A row replaces the value typed in the component column.
+          (ramp = min(1, rate × step), times = ceil(hours / step)). A row replaces the value typed in the component column. With ramp-rate limits on in a run, a unit without a limit says so: unit <b>unlimited</b>.
         </p>
         {vocabError && <p className="sg-setting-hint" role="alert">{vocabError}</p>}
         {!vocab && !vocabError && <p className="sg-setting-hint">Loading…</p>}
@@ -136,7 +136,8 @@ export function TimeUnitsPanel({ model, sheet, onUpdateRow, onDeleteRow, onBulkP
                         <td>
                           <NumberDraftInput
                             aria-label={`${text(row.name)} ${attribute} value`}
-                            min={0} className="sg-num-input" placeholder="needed"
+                            min={0} className="sg-num-input" placeholder={text(row.unit) === UNLIMITED ? 'no limit' : 'needed'}
+                            disabled={text(row.unit) === UNLIMITED}
                             value={text(row.value).trim() === '' ? null : Number(row.value)}
                             onCommit={(v) => onUpdateRow(TIME_UNITS_SHEET, index, 'value', v ?? '')}
                           />
@@ -145,7 +146,10 @@ export function TimeUnitsPanel({ model, sheet, onUpdateRow, onDeleteRow, onBulkP
                           <select
                             aria-label={`${text(row.name)} ${attribute} unit`}
                             value={text(row.unit)}
-                            onChange={(e) => onUpdateRow(TIME_UNITS_SHEET, index, 'unit', e.target.value)}
+                            onChange={(e) => {
+                              onUpdateRow(TIME_UNITS_SHEET, index, 'unit', e.target.value);
+                              if (e.target.value === UNLIMITED) onUpdateRow(TIME_UNITS_SHEET, index, 'value', '');
+                            }}
                           >
                             {unitsFor(attribute).map((u) => <option key={u} value={u}>{u}</option>)}
                           </select>
@@ -181,8 +185,8 @@ export function TimeUnitsPanel({ model, sheet, onUpdateRow, onDeleteRow, onBulkP
                 {attributes.map((a) => <option key={a} value={a}>{a}</option>)}
               </select>
               <input
-                aria-label="Value" type="number" min={0} className="sg-num-input" placeholder={dimension(draftAttribute)}
-                value={draft.value} onChange={(e) => setDraft({ ...draft, value: e.target.value })}
+                aria-label="Value" type="number" min={0} className="sg-num-input" placeholder={draftUnit === UNLIMITED ? 'no limit' : dimension(draftAttribute)}
+                disabled={draftUnit === UNLIMITED} value={draftUnit === UNLIMITED ? '' : draft.value} onChange={(e) => setDraft({ ...draft, value: e.target.value })}
                 onKeyDown={(e) => { if (e.key === 'Enter') addRow(); }}
               />
               <select aria-label="Unit" value={draftUnit} onChange={(e) => setDraft({ ...draft, unit: e.target.value })}>

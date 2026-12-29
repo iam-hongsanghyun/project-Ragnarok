@@ -531,7 +531,7 @@ def build_network(
     # The weights are final here (window / sampling done), so the conversion uses what the solve will use.
     try:
         time_units.apply_to_network(
-            network, time_units.with_rows(model, time_units.ramp_config_rows(model, options.get("rampConfig"))), notes,
+            network, time_units.with_rows(model, time_units.ramp_config_rows(model, options.get("rampConfig"), options.get("controlSwitchesApplied"))), notes,
         )
     except ValueError as exc:
         from fastapi import HTTPException

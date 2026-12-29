@@ -14,8 +14,10 @@ from backend.app.hook_registry.table import use as from_table
 
 number = from_table("utils.number")
 shedding_mask = from_table("utils.shedding_mask")
+THRESHOLDS = from_table("project_settings.THRESHOLDS")
+threshold = from_table("project_settings.threshold_of_run")
 
-#: Length of a window (snapshots) when the run states none.
+#: Length of a window (snapshots) of a chain stage that states none: the default of the setting rollingWindowHours at a step of 1 h.
 WINDOW_SNAPSHOTS = 168
 #: ``n.meta`` key: ``(first row, end of the committed rows, end)`` of the day-ahead window whose share of each limit real time uses up.
 META_SHARE = "ragnarok_share_window"
@@ -67,8 +69,9 @@ def parse_rolling_config(raw: dict[str, Any] | None) -> RollingHorizonConfig:
         raise HTTPException(status_code=400, detail="rollingConfig.horizonHours must be > 0.")
     if o_hours is not None and (o_hours < 0 or (h_hours is not None and o_hours >= h_hours)):
         raise HTTPException(status_code=400, detail="rollingConfig.overlapHours must satisfy 0 <= overlap < horizon.")
-    horizon = max(1, int(number(raw.get("horizonSnapshots"), WINDOW_SNAPSHOTS)))
-    overlap = max(0, int(number(raw.get("overlapSnapshots"), 24)))
+    settings = from_table("project_settings.run_settings").reader().BY_KEY  # a run that states no window takes the defaults of the Settings
+    horizon = max(1, int(number(raw.get("horizonSnapshots"), settings["rollingWindowHours"].default)))
+    overlap = max(0, int(number(raw.get("overlapSnapshots"), settings["rollingOverlapHours"].default)))
     if h_hours is not None:  # provisional counts at a 1 h step; resolve_rolling redoes them with the run's weights
         horizon = max(1, math.ceil(h_hours - 1e-9))
         overlap = max(0, math.ceil((o_hours or 0.0) - 1e-9))
@@ -393,9 +396,7 @@ def rolling_maintenance_problem(network: Any) -> str | None:
 
 #: Auto penalty = this x the dearest operating cost, so refilling storage in the last window
 #: (cost = operating cost / charge efficiency) is always cheaper than paying the shortfall.
-AUTO_PENALTY_FACTOR = 2.0
-#: Auto penalty stays below this share of what a stored MWh saves when it avoids load shedding.
-AUTO_PENALTY_SHED_SHARE = 0.9
+AUTO_PENALTY_FACTOR = THRESHOLDS["thresholdSocPenaltyFactor"][2]
 
 
 def _energy_stores(network: Any) -> Any:
@@ -452,7 +453,7 @@ def operating_cost_range(network: Any) -> tuple[float, float | None]:
     return (float(real.max()) if len(real) else 0.0), (min(voll) if voll else None)
 
 
-def auto_terminal_penalty(network: Any) -> float:
+def auto_terminal_penalty(network: Any, options: dict[str, Any] | None = None) -> float:
     r"""Value of one stored MWh at the horizon end, between replacing it and shedding load for it.
 
     Energy left in storage at the end of the horizon would otherwise be worth nothing, so the last window dumps it,
@@ -461,17 +462,17 @@ def auto_terminal_penalty(network: Any) -> float:
     it gives way when the load needs the energy.
 
     Algorithm:
-        $$ \pi = \min\big(2\,\max_{g,t}(c_{g,t} + \kappa_{g,t}),\ 0.9\,\eta\,VOLL\big) $$
-        ASCII: penalty = min(2 * max over real generators of (marginal_cost + emission charges), 0.9 * eta * VOLL)
+        $$ \pi = \min\big(k\,\max_{g,t}(c_{g,t} + \kappa_{g,t}),\ s\,\eta\,VOLL\big) $$
+        ASCII: penalty = min(k * max over real generators of (marginal_cost + emission charges), s * eta * VOLL)
         c: marginal cost, kappa: emission charges per MWh, carbon and other pollutants (both currency/MWh, load-shedding generators left
         out); eta: lowest discharge efficiency (per unit); VOLL: lowest cost of the load-shedding generators
         (currency/MWh; price-elastic demand blocks are not lost load). Without load shedding the second term is
-        dropped. Floor 1.0 when no generator has a cost.
+        dropped. k, s and the price when no generator has a cost: Settings > Thresholds (``options.thresholds``).
     """
     dearest, voll = operating_cost_range(network)
-    penalty = AUTO_PENALTY_FACTOR * dearest if dearest > 0 else 1.0
+    penalty = threshold(options, "thresholdSocPenaltyFactor") * dearest if dearest > 0 else threshold(options, "thresholdSocPenaltyNoCost")
     if voll is not None:
-        penalty = min(penalty, AUTO_PENALTY_SHED_SHARE * _discharge_efficiency(network) * voll)
+        penalty = min(penalty, threshold(options, "thresholdSocPenaltyShedShare") * _discharge_efficiency(network) * voll)
     return penalty
 
 

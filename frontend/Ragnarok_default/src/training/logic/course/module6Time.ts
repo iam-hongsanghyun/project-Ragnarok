@@ -157,7 +157,7 @@ export const MODULE_6_TIME: TutorialStep[] = [
         buildStep: 'snapshots',
         title: 'Horizon — 1 day',
         tab: 'Build',
-        note: 'The list runs to 1 year (8,760 h). A day is what this module uses, because it is the '
+        note: 'The list runs to 1 year from the start date. A day is what this module uses, because it is the '
           + 'shortest horizon containing a full daily cycle and the longest you can still read row by row.',
       },
       {

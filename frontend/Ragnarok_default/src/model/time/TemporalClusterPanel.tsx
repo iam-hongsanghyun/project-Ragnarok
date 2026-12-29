@@ -31,10 +31,10 @@ export function temporalInputError(o: TemporalOptions): string | null {
 
 export function TemporalClusterPanel({ onTemporalPreview, onTemporalApply, onSetWeightingsFromSpacing, onStatus }: Props) {
   const [method, setMethod] = usePersistedState<TemporalMethod>('ui:forge:temporal-cluster:method', 'resample');
-  const [offset, setOffset] = usePersistedState('ui:forge:temporal-cluster:offset', '3h');
+  const [offset, setOffset] = usePersistedState('ui:forge:temporal-cluster:offset', '');
   const [dropLeapDay, setDropLeapDay] = usePersistedState('ui:forge:temporal-cluster:drop-leap-day', false);
-  const [stride, setStride] = usePersistedState('ui:forge:temporal-cluster:stride', '2');
-  const [segments, setSegments] = usePersistedState('ui:forge:temporal-cluster:segments', '24');
+  const [stride, setStride] = usePersistedState('ui:forge:temporal-cluster:stride', '');
+  const [segments, setSegments] = usePersistedState('ui:forge:temporal-cluster:segments', '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TemporalResult | null>(null);

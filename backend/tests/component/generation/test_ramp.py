@@ -260,16 +260,18 @@ def test_per_generator_rate_per_hour_is_converted_for_the_weights_in_use() -> No
     assert n.generators.at["g1", "ramp_limit_up"] == pytest.approx(0.5)
 
 
-# ── an emptied rate is no limit, 0 is a limit ──
+# ── a stated "no limit", and 0 as a limit ──
 
 
 @pytest.mark.parametrize(("rate", "cost"), [(None, 1200.0), (0.0, 6800.0)])
-def test_an_empty_rate_is_no_limit_and_zero_holds_the_output(rate: float | None, cost: float) -> None:
+def test_no_limit_as_stated_and_zero_holds_the_output(rate: float | None, cost: float) -> None:
     """Load 20 then 100 MW for an hour each; gas 100 MW at 10, a peaker at 80 per MWh.
 
-    Empty: gas follows, 120 MWh x 10 = 1 200. Zero: gas stays at 20 MW, 40 MWh x 10 + 80 MWh x 80 = 6 800.
+    Unlimited: gas follows, 120 MWh x 10 = 1 200. Zero: gas stays at 20 MW, 40 MWh x 10 + 80 MWh x 80 = 6 800.
     """
     model = _two_gen_swing_model(n_snaps=2, highs=(1,))
+    if rate is None:
+        model["RAGNAROK_TimeUnits"] = [{"component": "generators", "name": "g1", "attribute": a, "value": "", "unit": "unlimited"} for a in ("ramp_limit_up", "ramp_limit_down")]
     cfg = {"rampConfig": {"enabled": True, "rampLimitUp": rate, "rampLimitDown": rate, "appliesTo": "all"}}
     result = run_pypsa(model, SCENARIO, cfg)
     power = {name: [row["values"].get(name, 0.0) for row in result["generatorDispatchSeries"]] for name in ("g1", "peaker")}

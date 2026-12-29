@@ -83,7 +83,7 @@ class ConfigBundle:
     * ``capabilities`` — dict with ``backends`` (live solver-backend
       capability list) and ``mago`` (optional Mago extension status).
     * ``simulation_defaults`` — server-side simulation knobs (default
-      snapshot count, default snapshot weight). Backend authoritative:
+      snapshot weight). Backend authoritative:
       the browser applies them over its shipped run-window defaults at
       boot (``ConfigBootstrap``).
     * ``build_id`` + ``backend_version`` — for the frontend cache key.
@@ -197,7 +197,6 @@ def build_bundle(progress: ProgressCallback | None = None) -> ConfigBundle:
     """
     # Local imports to avoid circular deps at module-import time.
     available_backends = use("engines.registry_available_backends")
-    from .config import load_system_defaults
     from .mago_gate import mago_capability
     build_pypsa_schema = use("engine.build_pypsa_schema")
     build_standard_types = use("engine.build_standard_types")
@@ -221,11 +220,7 @@ def build_bundle(progress: ProgressCallback | None = None) -> ConfigBundle:
         "mago": mago,
     }
     tick("finalize")
-    sim_cfg = load_system_defaults().get("simulation", {})
-    simulation_defaults = {
-        "defaultSnapshotCount": int(sim_cfg.get("default_snapshot_count", 24)),
-        "defaultSnapshotWeight": float(sim_cfg.get("default_snapshot_weight", 1.0)),
-    }
+    simulation_defaults = {"defaultSnapshotWeight": 1.0}  # every snapshot counts; the run window is the whole model
     backend_version = _backend_version()
     return ConfigBundle(
         schema=schema,

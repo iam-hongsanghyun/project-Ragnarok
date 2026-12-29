@@ -18,9 +18,9 @@
  *    is unioned with the imported range (lexical sort on ISO-`T` strings)
  *    and temporal sheets are widened to cover the union. For snapshot
  *    hours the importer doesn't cover, columns are padded based on the
- *    temporal-sheet kind: `loads-p_set` constant-extends from the nearest
- *    known value (so the optimiser can still solve), `generators-p_max_pu`
- *    pads with 1.0 (no curtailment), everything else stays empty.
+ *    temporal-sheet kind: `generators-p_max_pu` pads with 1.0 (PyPSA's
+ *    own value: no limit), everything else stays empty, a demand too: the run
+ *    names the load and asks for it.
  *
  * Used by `App.handleApplyWorkbookFragment` when the user clicks
  * "Add to workbook" in the Data view.
@@ -165,12 +165,11 @@ function isTemporalSheet(name: string, rows: Array<Record<string, unknown>>): bo
   return false;
 }
 
-type PadMode = 'constant' | 'one' | 'empty';
+type PadMode = 'one' | 'empty';
 
 function padModeForSheet(sheet: string): PadMode {
   // `<componentSheet>-<attribute>`
   const [component, attribute] = sheet.split('-');
-  if (component === 'loads' && attribute === 'p_set') return 'constant';
   if (component === 'generators' && attribute === 'p_max_pu') return 'one';
   return 'empty';
 }
@@ -200,42 +199,6 @@ function indexBySnapshot(rows: Array<Record<string, unknown>>): Map<string, Reco
   return out;
 }
 
-/** Constant-extend: find the nearest defined value for `column` in `imported`
- *  relative to `snap`. Searches backwards then forwards in the sorted
- *  imported snapshot list. Returns null when the column has no values at all. */
-function nearestImportedValue(
-  imported: Map<string, Record<string, unknown>>,
-  importedSorted: string[],
-  snap: string,
-  column: string,
-): Primitive | null {
-  // Binary-walk for nearest above-or-equal.
-  let lo = 0;
-  let hi = importedSorted.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (importedSorted[mid] < snap) lo = mid + 1;
-    else hi = mid - 1;
-  }
-  const after = importedSorted[lo];
-  const before = importedSorted[lo - 1];
-  const candidates = [before, after].filter((s) => typeof s === 'string');
-  for (const cand of candidates) {
-    const row = imported.get(cand);
-    if (row && row[column] !== undefined && row[column] !== null && row[column] !== '') {
-      return row[column] as Primitive;
-    }
-  }
-  // Fall back to scanning (covers the case where the nearest two are missing).
-  for (const cand of importedSorted) {
-    const row = imported.get(cand);
-    if (row && row[column] !== undefined && row[column] !== null && row[column] !== '') {
-      return row[column] as Primitive;
-    }
-  }
-  return null;
-}
-
 function mergeTemporalSheet(
   existing: GridRow[],
   incoming: Array<Record<string, unknown>>,
@@ -244,7 +207,6 @@ function mergeTemporalSheet(
 ): GridRow[] {
   const existingMap = indexBySnapshot(existing);
   const incomingMap = indexBySnapshot(incoming);
-  const incomingSorted = Array.from(incomingMap.keys()).sort();
 
   const columnsExisting = new Set<string>();
   for (const r of existing) {
@@ -273,9 +235,6 @@ function mergeTemporalSheet(
       if (row[col] !== undefined) continue; // existing already filled
       if (padMode === 'one') {
         row[col] = 1.0;
-      } else if (padMode === 'constant') {
-        const pad = nearestImportedValue(incomingMap, incomingSorted, snap, col);
-        if (pad !== null) row[col] = pad;
       }
       // padMode 'empty' → column stays out
     }

@@ -122,6 +122,31 @@ def value_problem(scenario: dict[str, Any] | None) -> str | None:
     return f"{len(empty)} enabled constraint(s) have no value: {names}. Enter the value (0 is a value too) or set enabled=false."
 
 
+def missing_problem(model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> str | None:
+    """Inputs that a switched-on option needs and nobody entered."""
+    _, filled = use("scenarios.presets").fill_unset(scenario, options)
+    return " ".join(use("engine.missing_inputs")(filled, model)) or None
+
+
+def outage_problem(model: dict[str, Any] | None, options: dict[str, Any] | None) -> str | None:
+    """Generators without an outage rate or repair time in a study that draws outages."""
+    try:
+        use("outages_app.partial_outages").refuse_blank(model or {}, options or {})
+    except ValueError as exc:
+        return str(exc)
+    return None
+
+
+def ramp_problem(model: dict[str, Any] | None, options: dict[str, Any] | None) -> str | None:
+    """Units that state no ramp limit while the limits are on."""
+    opts = options or {}
+    try:
+        use("network_engine.time_units").ramp_config_rows(model or {}, opts.get("rampConfig"), opts.get("controlSwitchesApplied"))
+    except ValueError as exc:
+        return str(exc)
+    return None
+
+
 def run_input_problems(
     model: dict[str, Any] | None, scenario: dict[str, Any] | None, options: dict[str, Any] | None
 ) -> list[str]:
@@ -130,7 +155,8 @@ def run_input_problems(
 
     problems = [
         p
-        for p in (engine_problem(options), window_problem(options), dsl_problem(scenario), carrier_problem(model, scenario), value_problem(scenario))
+        for p in (engine_problem(options), window_problem(options), dsl_problem(scenario), carrier_problem(model, scenario), value_problem(scenario), ramp_problem(model, options),
+                  missing_problem(model, scenario, options), outage_problem(model, options))
         if p
     ]
     return problems

@@ -27,7 +27,6 @@ import pypsa
 from backend.app.hook_registry.table import use
 
 number = use("utils.number")
-load_system_defaults = use("project_settings.load_system_defaults")
 SUFFIX = use("utils.SUFFIX")
 shed_carrier = use("utils.shed_carrier")
 
@@ -105,7 +104,7 @@ def add_load_shedding(
         load_totals: unused, kept for the call signature (the size is :func:`system_peak_load`).
         notes: run-narrative collector.
         enable_load_shedding: toggle from Settings.
-        load_shedding_cost: VOLL in the selected currency per MWh (default ``system_defaults.json``).
+        load_shedding_cost: VOLL in the selected currency per MWh (``None`` = the default of the Settings).
         currency: currency symbol for the narrative note.
         bus_rows: rows of the buses sheet, for what a bus states itself (:func:`bus_settings`).
     """
@@ -113,8 +112,9 @@ def add_load_shedding(
     if not enable_load_shedding:
         notes.append("Load shedding disabled — infeasibility will surface as a solver error.")
         return
-    ls_cfg = load_system_defaults()["load_shedding"]
-    cost = float(load_shedding_cost) if load_shedding_cost is not None else float(ls_cfg["marginal_cost"])
+    if load_shedding_cost is None:
+        load_shedding_cost = use("project_settings.run_settings").reader().BY_KEY["loadSheddingCost"].default
+    cost = float(load_shedding_cost)
     p_nom = max(system_peak_load(network), 1.0)
     may, own_cost = bus_settings(bus_rows, notes)
     usual = set(energy_buses(network))

@@ -46,7 +46,7 @@ async def preview_time_units(scenario: dict[str, Any] | None = None, options: di
 
 @mcp.tool(annotations=_EDIT, description=(
     "Set the ramp rate (e.g. 2 % per minute) and minimum up / down times (hours, minutes, per minute) of generators, links and CCGT units. Upsert rows of RAGNAROK_TimeUnits: each {component, name, attribute, value, unit}. Examples: {component: 'links', name: 'ccgt', attribute: 'min_up_time', value: 4, unit: 'hours'}, "
-    "{component: 'generators', name: 'gas1', attribute: 'ramp_limit_up', value: 0.02, unit: 'per_minute'}. replace=true replaces the whole sheet. The conversion to PyPSA's "
+    "{component: 'generators', name: 'gas1', attribute: 'ramp_limit_up', value: 0.02, unit: 'per_minute'}. A ramp without a limit gets unit 'unlimited' and no value (needed when rampConfig is on and states no rate). replace=true replaces the whole sheet. The conversion to PyPSA's "
     "per-snapshot values happens at solve time with the run's weights."))
 async def set_time_units(rows: list[dict[str, Any]], replace: bool = False, confirm: bool = False) -> Any:
     if _needs_confirm(cheap=True) and not confirm:
@@ -91,13 +91,13 @@ async def make_noncyclic_for_rolling(confirm: bool = False) -> Any:
     annotations=ToolAnnotations(
         readOnlyHint=False, destructiveHint=True, openWorldHint=False
     ),
-    description="Change the time step / resolution (e.g. hourly to 3-hourly) and the date window: regenerate the snapshot index over [start,end] at step_hours and reindex every temporal sheet onto it. fill: 'tile' (cycle) or 'pad' (repeat last). Dates like '2030-01-01'.",
+    description="Change the time step / resolution (e.g. hourly to 3-hourly) and the date window: regenerate the snapshot index over [start,end] at step_hours and reindex every temporal sheet onto it. step_hours has no default. fill: 'tile' (cycle) or 'pad' (repeat last), needed only when the new window is longer than a series; without it that is an error. Dates like '2030-01-01'.",
 )
 async def retarget_snapshots(
     start: str,
     end: str,
-    step_hours: float = 1.0,
-    fill: str = "tile",
+    step_hours: float,
+    fill: str | None = None,
     confirm: bool = False,
 ) -> Any:
     client = get_client()

@@ -209,7 +209,7 @@ MODEL = {"buses": [{"name": "h2", "carrier": "hydrogen"}, {"name": "north", "car
 def test_a_conversion_takes_the_stated_numbers_and_bus() -> None:
     template = conversions.get_template("electrolyser")
     assert conversions.default_anchor_bus(MODEL) == "north"
-    own = conversions.with_values(template, {"efficiency": 0.5, "lifetime": 12})
+    own = conversions.with_values(template, {"efficiency": 0.5, "capitalCost": 1000, "lifetime": 12})
     carrier = template["output"]["carrier"]
     model = {**MODEL, "buses": [{**b, "carrier": carrier} if b["name"].startswith("h2") else b for b in MODEL["buses"]]}
     link = conversions.build_conversion_fragment(own, anchor_bus="north", p_nom=10, extendable=False, name=None, model=model,

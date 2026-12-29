@@ -61,6 +61,7 @@ import {
   type FlowPackage,
   type FlowPlan,
 } from './logic/types';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { FlowAssumptionsPanel } from './FlowAssumptionsPanel';
 import { FlowNodeInspector } from './FlowNodeInspector';
 
@@ -738,24 +739,41 @@ export function FlowView({ onModelReload, onQueueChanged }: FlowViewProps) {
                           </select>
                           {group.loop.mode === 'years' ? (
                             <input
+                              key={group.loop.years.join(', ')}
                               type="text"
                               className="flow-input flow-input--sm"
                               aria-label="Loop years"
-                              value={group.loop.years.join(', ')}
-                              onChange={(e) => {
+                              placeholder="years, e.g. 2030, 2035"
+                              defaultValue={group.loop.years.join(', ')}
+                              onBlur={(e) => {
                                 const yrs = e.target.value.split(/[,\s]+/).map((s) => Number(s)).filter((n) => Number.isInteger(n) && n > 0);
-                                if (yrs.length > 0) commitFlow(updateGroupLoop(flow, group.id, { years: yrs }));
+                                if (yrs.join() !== group.loop?.years.join()) commitFlow(updateGroupLoop(flow, group.id, { years: yrs }));
                               }}
                             />
                           ) : (
-                            <input
-                              type="number"
-                              step="0.005"
-                              className="flow-input flow-input--sm"
-                              aria-label="Convergence tolerance"
-                              value={group.loop.tolerance}
-                              onChange={(e) => commitFlow(updateGroupLoop(flow, group.id, { tolerance: Number(e.target.value) || 0.01 }))}
-                            />
+                            <>
+                              <NumberDraftInput
+                                min={0}
+                                step="0.005"
+                                className="flow-input flow-input--sm"
+                                aria-label="Convergence tolerance"
+                                title="Convergence tolerance"
+                                value={group.loop.tolerance}
+                                whenEmpty={0.01}
+                                onCommit={(v) => commitFlow(updateGroupLoop(flow, group.id, { tolerance: v ?? 0.01 }))}
+                              />
+                              <NumberDraftInput
+                                min={1}
+                                step={1}
+                                integer
+                                className="flow-input flow-input--sm"
+                                aria-label="Most iterations"
+                                title="Most iterations"
+                                value={group.loop.maxIterations}
+                                whenEmpty={5}
+                                onCommit={(v) => commitFlow(updateGroupLoop(flow, group.id, { maxIterations: v ?? 5 }))}
+                              />
+                            </>
                           )}
                         </div>
                       )}

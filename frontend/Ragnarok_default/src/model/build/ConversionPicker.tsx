@@ -20,10 +20,14 @@ import {
 } from 'model/build/api/build';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
-const NUMBERS: Array<[ConversionNumber, string]> = [
-  ['efficiency', 'Efficiency'], ['efficiency2', 'Efficiency of the second output'], ['capitalCost', 'Capital cost (currency per MW)'], ['fomPct', 'Fixed O&M (% of capital cost a year)'],
-  ['lifetime', 'Lifetime (years)'], ['marginalCost', 'Marginal cost (currency per MWh)'], ['fuelCost', 'Fuel price (currency per MWh of fuel)'], ['co2', 'CO2 of the fuel (t per MWh)'],
+/** `[key, label, what a blank field means]`. A needed number that is left blank is refused by name. */
+const NUMBERS: Array<[ConversionNumber, string, string]> = [
+  ['efficiency', 'Efficiency', '1'], ['efficiency2', 'Efficiency of the second output', 'needed'], ['capitalCost', 'Capital cost (currency per MW)', 'needed when sized by the solver'],
+  ['fomPct', 'Fixed O&M (% of capital cost a year)', '0'], ['lifetime', 'Lifetime (years)', 'without end'], ['marginalCost', 'Marginal cost (currency per MWh)', '0'],
+  ['fuelCost', 'Fuel price (currency per MWh of fuel)', 'needed without a supply in the model'], ['co2', 'CO2 of the fuel (t per MWh)', '0'],
 ];
+/** What CCGT and OCGT, built as composite plants, need in addition. */
+const PLANT_NEEDS: ConversionNumber[] = ['capitalCost', 'lifetime', 'fuelCost'];
 
 interface Props {
   model: WorkbookModel;
@@ -39,7 +43,7 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
   const [templateId, setTemplateId] = useState('');
   const [anchorBus, setAnchorBus] = useState<string>('');
   const [name, setName] = useState('');
-  const [pNom, setPNom] = useState<number | null>(100);
+  const [pNom, setPNom] = useState<number | null>(null);
   const [extendable, setExtendable] = useState(false);
   const [values, setValues] = useState<ConversionOptions['values']>({});
   const [carrierBuses, setCarrierBuses] = useState<Record<string, string>>({});
@@ -62,7 +66,7 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
   const [resolvedAnchor, setResolvedAnchor] = useState('');
   const anchor = busNames.includes(anchorBus) ? anchorBus : resolvedAnchor;
 
-  const options: ConversionOptions = { anchorBus: anchor, name, pNom: pNom ?? 0, extendable, discountRate, values, carrierBuses };
+  const options: ConversionOptions = { anchorBus: anchor, name, pNom, extendable, discountRate, values, carrierBuses };
 
   /** The capacity is empty and nobody else sets it. */
   const needsCapacity = pNom === null && !extendable;
@@ -72,7 +76,7 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
     if (!template || busNames.length === 0 || needsCapacity) { setPreview(null); return undefined; }
     let live = true;
     const timer = window.setTimeout(() => {
-      buildConversion(template.id, { anchorBus: busNames.includes(anchorBus) ? anchorBus : undefined, name, pNom: pNom ?? 0, extendable, discountRate, values, carrierBuses }, model)
+      buildConversion(template.id, { anchorBus: busNames.includes(anchorBus) ? anchorBus : undefined, name, pNom, extendable, discountRate, values, carrierBuses }, model)
         .then((built) => {
           if (!live) return;
           setResolvedAnchor(built.anchorBus);
@@ -158,9 +162,8 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
         </label>
       </div>
 
-      <details>
-        <summary>Own numbers and buses</summary>
-        <p className="conversion-picker__hint">Blank = the number of the template, an example in no particular currency.</p>
+      <details open>
+        <summary>Numbers and buses</summary>
         {carriers.map((carrier) => (
           <label key={carrier} className="conversion-picker__field">
             <span>Bus for {carrier}</span>
@@ -170,11 +173,11 @@ export function ConversionPicker({ model, busNames, discountRate, onApply }: Pro
             </select>
           </label>
         ))}
-        {!template.plantType && NUMBERS.filter(([key]) => (key !== 'efficiency2' || template.output2) && ((key !== 'fuelCost' && key !== 'co2') || template.input.fuel)).map(([key, label]) => (
+        {NUMBERS.filter(([key]) => (key !== 'efficiency2' || template.output2) && ((key !== 'fuelCost' && key !== 'co2') || template.input.fuel)).map(([key, label, blank]) => (
           <label key={key} className="conversion-picker__field">
             <span>{label}</span>
             <NumberDraftInput
-              className="ss-input" value={values?.[key] ?? null} placeholder={String(template[key] ?? 0)}
+              className="ss-input" value={values?.[key] ?? null} placeholder={template.plantType && PLANT_NEEDS.includes(key) ? 'needed' : blank}
               onCommit={(v) => { const { [key]: _old, ...rest } = values ?? {}; setValues(v === null ? rest : { ...rest, [key]: v }); }}
             />
           </label>

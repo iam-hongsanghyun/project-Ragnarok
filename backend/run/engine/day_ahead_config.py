@@ -7,12 +7,12 @@ from typing import Any
 
 OPTION_KEY = "dayAheadConfig"
 OUTAGES = ("known", "surprise")
-_NUMBERS = {
-    "loadErrorPct": 0.0, "windErrorPct": 0.0, "solarErrorPct": 0.0, "errorPersistence": 0.9, "errorCorrelation": 0.5, "seed": 1.0,
+_NUMBERS: dict[str, float | None] = {
+    "loadErrorPct": 0.0, "windErrorPct": 0.0, "solarErrorPct": 0.0, "errorPersistence": None, "errorCorrelation": None, "seed": 1.0,
     "knownHours": 0.0, "slowMinUpHours": 4.0, "reserveHeldPct": 0.0, "storageBandPct": 25.0,
 }
 _SHARES = ("errorPersistence", "errorCorrelation")
-#: Starting values a new project shows; every one is a setting.
+#: Starting values a new project shows; every one is a setting. The two shares are the user's: a run with forecast errors asks for them.
 DEFAULTS: dict[str, Any] = {"enabled": False, "intervalHours": None, "lookaheadHours": None, **_NUMBERS, "outages": "known", "pricing": True}
 
 
@@ -43,8 +43,8 @@ class Config:
     load_error: float = 0.0
     wind_error: float = 0.0
     solar_error: float = 0.0
-    persistence: float = 0.9
-    correlation: float = 0.5
+    persistence: float = 0.0
+    correlation: float = 0.0
     seed: int = 1
     slow_hours: float = 4.0
     reserve_held: float = 0.0
@@ -55,7 +55,8 @@ class Config:
 
 
 def parse(raw: Any) -> Config:
-    """``dayAheadConfig`` as a :class:`Config`. A field that is not stated has its starting value; a bad one is a ``ValueError``."""
+    """``dayAheadConfig`` as a :class:`Config`. A field that is not stated has its starting value; a bad one is a ``ValueError``, and so are forecast errors without
+    their persistence and correlation."""
     raw = {k: v for k, v in (raw or {}).items() if v is not None and v != ""}
     if not raw.get("enabled"):
         return Config()
@@ -93,13 +94,17 @@ def parse(raw: Any) -> Config:
         if isinstance(pct, bool) or not isinstance(pct, (int, float)) or not math.isfinite(pct) or pct < 0:
             raise ValueError(f"{OPTION_KEY}.carrierErrorPct of {carrier} must be a number of at least 0, got {pct!r}.")
         own.append((str(carrier), float(pct) / 100))
+    empty = [key for key in _SHARES if v[key] is None]
+    if empty and ((own and any(pct > 0 for _, pct in own)) or any(v[key] > 0 for key in ("loadErrorPct", "windErrorPct", "solarErrorPct"))):
+        raise ValueError(f"Day-ahead and real time: a forecast error is stated, so enter {' and '.join(empty)} too (0 to 1; 0 = every hour, or every asset, on its own). "
+                         f"Fields of {OPTION_KEY}; Ragnarok has no value of its own for them.")
     mode = str(raw.get("outages", DEFAULTS["outages"]))
     if mode not in OUTAGES:
         raise ValueError(f"{OPTION_KEY}.outages must be one of {', '.join(OUTAGES)}, got {mode!r}.")
     return Config(
         enabled=True, interval_hours=interval, lookahead_hours=number("lookaheadHours", None), known_hours=v["knownHours"],
         load_error=v["loadErrorPct"] / 100, wind_error=v["windErrorPct"] / 100, solar_error=v["solarErrorPct"] / 100,
-        persistence=v["errorPersistence"], correlation=v["errorCorrelation"], seed=int(v["seed"]), slow_hours=v["slowMinUpHours"],
+        persistence=v["errorPersistence"] or 0.0, correlation=v["errorCorrelation"] or 0.0, seed=int(v["seed"]), slow_hours=v["slowMinUpHours"],
         reserve_held=v["reserveHeldPct"] / 100, storage_band=v["storageBandPct"] / 100, surprise_outages=mode == "surprise",
         pricing=bool(raw.get("pricing", True)), carrier_error=tuple(sorted(own)),
     )

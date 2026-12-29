@@ -42,9 +42,6 @@ export async function fetchAssumptionsSheet(sessionId = DEFAULT_SESSION_ID): Pro
     value: (r.value ?? '') as number | string | boolean,
     unit: String(r.unit ?? ''),
     category: String(r.category ?? ''),
-    status: (['verified', 'uncalibrated', 'placeholder'].includes(String(r.status))
-      ? String(r.status)
-      : 'uncalibrated') as AssumptionRow['status'],
     source: String(r.source ?? ''),
     notes: String(r.notes ?? ''),
   }));
@@ -71,7 +68,6 @@ export async function saveAssumptionsSheet(
         value: row.value,
         unit: row.unit,
         category: row.category,
-        status: row.status,
         source: row.source,
         notes: row.notes,
       },

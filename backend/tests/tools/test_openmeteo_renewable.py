@@ -47,7 +47,7 @@ def test_solar_cf_handles_nan_as_zero() -> None:
 
 
 def test_wind_cf_power_curve_regions() -> None:
-    cf = wind_cf([0.0, 3.0, 7.5, 12.0, 20.0, 25.0, 26.0])
+    cf = wind_cf([0.0, 3.0, 7.5, 12.0, 20.0, 25.0, 26.0], cut_in=3, rated=12, cut_out=25)
     # below cut-in → 0; at cut-in → 0; rated..cut-out → 1; above cut-out → 0
     assert cf[0] == 0.0
     assert cf[1] == 0.0
@@ -59,9 +59,15 @@ def test_wind_cf_power_curve_regions() -> None:
 
 
 def test_wind_cf_is_monotonic_on_the_ramp() -> None:
-    ramp = wind_cf([3.0, 5.0, 7.0, 9.0, 11.0, 12.0])
+    ramp = wind_cf([3.0, 5.0, 7.0, 9.0, 11.0, 12.0], cut_in=3, rated=12, cut_out=25)
     assert ramp == sorted(ramp)
     assert all(0.0 <= x <= 1.0 for x in ramp)
+
+
+def test_a_turbine_without_its_curve_is_asked_for() -> None:
+    with pytest.raises(ValueError, match="cut-out wind speed"):
+        wind_cf([8.0], cut_in=3, rated=12)
+    assert solar_cf([500.0]) == [0.5]  # no performance ratio: no loss
 
 
 def test_mean_cf() -> None:

@@ -79,9 +79,11 @@ def test_stochastic_refuses_what_the_run_refuses_or_would_leave_out() -> None:
 
 def test_modes_that_exclude_each_other() -> None:
     state = rs.apply({}, {"stochasticConfig": STOCHASTIC})
-    refused(state, {"reserveConfig": {"enabled": True}}, "reserve", "stochastic")
+    refused(state, {"reserveConfig": {"enabled": True, "fraction": 0.1}}, "reserve", "stochastic")
+    refused({}, {"reserveConfig": {"enabled": True}}, "enter fraction", "reserveConfig")
     refused(state, {"securityConstrainedConfig": {"enabled": True}}, "SCLOPF")
-    refused(state, {"essConfig": {"enabled": True}}, "ESS")
+    refused(state, {"essConfig": {"enabled": True, "maxHours": 4, "capitalCostPerMW": 30000, "minSizeMW": 10, "maxSizeMW": 100}}, "ESS")
+    refused({}, {"essConfig": {"enabled": True, "maxHours": 4}}, "capitalCostPerMW", "maxSizeMW")
     both = rs.apply(state, {"stochasticConfig": {"enabled": False}, "securityConstrainedConfig": {"enabled": True, "branchOutages": ["L1"]}})
     assert options(both)["securityConstrainedConfig"] == {"enabled": True, "branchOutages": ["L1"]}
     refused(rs.apply({}, {"rolling": True}), {"stochasticConfig": STOCHASTIC}, "rolling horizon")
@@ -100,7 +102,7 @@ def test_route_and_a_project_saved_with_a_block_a_run_refuses(tmp_path: Path, mo
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     client = TestClient(app)
     model_store.save_model("modes", MODEL)
-    ok = client.put("/api/session/run-settings", json={"sessionId": "modes", "values": {"essConfig": {"enabled": True, "steps": 3}}})
+    ok = client.put("/api/session/run-settings", json={"sessionId": "modes", "values": {"essConfig": {"enabled": True, "maxHours": 4, "capitalCostPerMW": 30000, "minSizeMW": 10, "maxSizeMW": 100, "steps": 3}}})
     assert ok.status_code == 200, ok.text
     table = {r["setting"]: r for r in ok.json()["settings"]}
     assert table["essConfig"]["value"]["steps"] == 3 and table["essConfig"]["default"]["steps"] == 6
@@ -221,7 +223,7 @@ def test_reset_puts_every_setting_back() -> None:
     fresh = rs.apply({}, {}, labels=labels, reset=list(rs.BY_KEY))
     values = {"windowStart": "b", "windowEnd": "b", "carbonPrice": 9, "rolling": True, "rollingWindowHours": 5, "rollingOverlapHours": 1,
               "queuePollSeconds": 7, "limitResultRows": 5, "crossover": "off", "adequacyReadout": False,
-              "riskPreference": {"alpha": 0.9}, "discountRate": 0.2, "reserveConfig": {"enabled": True, "fraction": 0.5}}
+              "riskPreference": {"alpha": 0.9, "omega": 0.5}, "discountRate": 0.2, "reserveConfig": {"enabled": True, "fraction": 0.5}}
     changed = rs.apply(fresh, values, labels=labels)
     assert all(rs.read(changed, labels)[k] != rs.read(fresh, labels)[k] for k in values)
     back = rs.apply(changed, {}, labels=labels, reset=list(rs.BY_KEY))
@@ -239,8 +241,9 @@ def test_reset_puts_every_setting_back() -> None:
 def test_day_ahead_is_saved_and_checked_as_a_run_checks_it() -> None:
     refused({}, {"dayAheadConfig": {"enabled": True}}, "rolling horizon")
     refused({}, {"dayAheadConfig": {"enabled": True, "errorPersistence": 2}, "rolling": True}, "errorPersistence", "between 0 and 1")
-    state = rs.apply({}, {"rolling": True, "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.5}}, labels=["a", "b"])
-    assert options(state)["dayAheadConfig"] == {**presets.default_day_ahead_config(), "enabled": True, "loadErrorPct": 3.5}
+    state = rs.apply({}, {"rolling": True, "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.5, "errorPersistence": 0.9, "errorCorrelation": 0.5}}, labels=["a", "b"])
+    assert options(state)["dayAheadConfig"] == {**presets.default_day_ahead_config(), "enabled": True, "loadErrorPct": 3.5, "errorPersistence": 0.9, "errorCorrelation": 0.5}
+    refused({}, {"rolling": True, "dayAheadConfig": {"enabled": True, "loadErrorPct": 3.5}}, "errorPersistence and errorCorrelation")
     kept = rs.apply(state, {"dayAheadConfig": {"lookaheadHours": 6}})
     assert rs.read(kept)["dayAheadConfig"]["loadErrorPct"] == 3.5 and rs.read(kept)["dayAheadConfig"]["lookaheadHours"] == 6
 

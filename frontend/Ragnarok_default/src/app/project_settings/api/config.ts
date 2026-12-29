@@ -66,7 +66,6 @@ export interface NetworkImportPolicyBundle {
 }
 
 export interface SimulationDefaults {
-  defaultSnapshotCount: number;
   defaultSnapshotWeight: number;
 }
 
