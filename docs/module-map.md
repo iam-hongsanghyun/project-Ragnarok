@@ -349,6 +349,7 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `demand/flexible` | `market/reserves` | flexible demand holds reserve |
 | `demand/flexible` | `results/analytics` | its value at the prices of a stored run |
 | `demand/flexible` | `structure/stages` | the use of an earlier stage in a rolling run |
+| `demand/flexible` | `run/scenarios` | the project setting of the steps of the demand curve |
 | `demand/p2x` | `results/history` | result tables of a stored run |
 | `generation/plants` | `market/fuel`, `market/reserves` | a plant with operating configurations holds reserve, and its O&M is told apart from a fuel price on its Link |
 | `generation/plants` | `structure/stages` | the level of a dam follows the plan of an earlier stage |
@@ -366,6 +367,7 @@ the screen. A part registers with it, or hands over what it needs. Four files jo
 | `file/files` | `plugins` | a plugin can read a file format |
 | `file/files` | `results/history`, `run/scenarios` | a file with results becomes a stored run; the template states run settings |
 | `plugins` | `results/history` | a plugin can read a stored run |
+| `network/expansion` | `run/scenarios` | the project setting of the iterative expansion |
 | `policy/limits` | `results/analytics` | its report reads a stored run |
 | `policy/limits` | `structure/stages` | a limit is carried over from stage to stage |
 | `policy/support` | `market/companies`, `market/contracts` | the finance of a project under each choice of policies, the MW left of it, and its PPA partners |

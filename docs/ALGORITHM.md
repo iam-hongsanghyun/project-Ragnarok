@@ -83,8 +83,8 @@ Code: `backend/component/generation/plants/configurations.py` (what may be state
 `startConfiguration`, `availabilityBasis`, `configurationReserve` of the plant types `ccgt` and `cofiring_network`. Tests: `backend/tests/component/generation/test_plants_configurations*.py`.
 
 A plant can run as one gas turbine alone, one with the steam turbine, two with it, and so on. Each way is a configuration $k$ with its own range, fuel line, variable O&M, minimum
-times and ramp. The plant is in one of them, off, or on the way from one to another. There is no limit on their number, and no value is supplied: a blank that the plant needs is filled
-from the technology data or by the rule in the table, and the preview says so.
+times and ramp. The plant is in one of them, off, or on the way from one to another. There is no limit on their number, and no value is supplied: a blank that the plant needs
+is an error that names it.
 
 The plant stays **one** Link from the fuel bus to the electricity bus. So capacity, emissions, fuel contracts, outages, maintenance and reserve count it once, whatever the number of
 configurations. PyPSA would deliver $\eta p$; here the output is a variable of its own, which takes the place of $\eta p$ in the balance of the electricity bus.
@@ -100,7 +100,7 @@ configurations. PyPSA would deliver $\eta p$; here the output is a variable of i
 | $p_t$ | fuel | MW_th |
 | $\underline P_k$, $\overline P_k$ | `minMw`, `maxMw`; $\overline P = \max_k \overline P_k$ is the capacity | MW |
 | $F^0_k$, $b_k$ | fuel at no load, fuel per MW, from the two stated efficiencies or heat rates | MW_th, MW_th/MW |
-| $Q_{ab}$, $f_{ab}$ | output during the transition; blank = the lower of the two minimum outputs, 0 for a start or shutdown. Fuel per MW of it: the mean heat rate at minimum output of $a$ ($b$ for a start) | MW, MW_th/MW |
+| $Q_{ab}$, $f_{ab}$ | output during the transition; 0 for a start or shutdown when blank; between two configurations it must be stated when the transition takes time. Fuel per MW of it: the mean heat rate at minimum output of $a$ ($b$ for a start) | MW, MW_th/MW |
 | $E_{ab}$, $C_{ab}$ | `fuelMwhTh`, `cost` of one transition | MWh_th, currency |
 | $R_k$ | ramp in $k$ over one snapshot | MW |
 | $a_t$ | availability (`p_max_pu`: outage, rating) | per unit |
@@ -158,7 +158,7 @@ $$ \sum_t \sum_{ab} C_{ab}\, y_{ab,t} + \sum_t w_t \Big(\sum_k v_k P_{k,t} + \su
 
 ASCII: `sum C*y + sum w*(sum_k v[k]*P[k] + sum v*m*Q*W - c*p)`
 
-$C_{ab}$ is per transition and not weighted, like PyPSA's start-up cost. A blank $v_k$ is the plant's own, $c_t/\eta$. The start-up cost of the technology data is not used: the transitions from off state theirs.
+$C_{ab}$ is per transition and not weighted, like PyPSA's start-up cost. A blank $v_k$ is the plant's own, $c_t/\eta$. The start-up cost of the plant is not used: the transitions from off state theirs.
 
 **Before the run** the plant has been in `startConfiguration` for longer than any minimum time. Without one, a free first state $z_{k,-1} \in [0,1]$, $\sum = 1$, costs nothing. In a rolling window, and in
 both stages of a day-ahead run, all sums reach back into the stored rows: a transition, a minimum time and the ramp go on over the edge of a window.
@@ -3165,8 +3165,8 @@ $f_b$ [MW] after the outage, $S_b$ = `s_nom` [MVA] and $\rho$ = `contingencyConf
 **Line rating by month** (`backend/component/network/line_rating/on_log.py`). $\bar f_{l,t} = R_{l,m(t)} / S_l$, times the existing `s_max_pu` when
 composed; $R_{l,m}$ [MVA] the rating of month $m$. ASCII: `s_max_pu[l,t] = R[l, month of t] / s_nom[l]`.
 
-**Power-to-X costs in the currency of the project** (`backend/component/demand/p2x/technologies.py`). Every cost of the technology data is
-$c = x\, c_\mathrm{EUR}$, $x$ = `currencyPerEur`; a number stated in `params` is taken as it is. ASCII: `cost = currencyPerEur * cost_eur`.
+**Power-to-X costs in the currency of the project** (`backend/component/demand/p2x/technologies.py`). A cost in `params` is taken as it is. Loading the technology data writes
+$c = x\, c_\mathrm{EUR}$ there, $x$ = the project's currency for 1 EUR. ASCII: `cost = currencyPerEur * cost_eur`.
 
 ## Limits as the user writes them
 

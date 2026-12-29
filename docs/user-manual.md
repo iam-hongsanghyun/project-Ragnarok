@@ -365,7 +365,9 @@ lines, links, transformers).
 
 On the **Generators** step the right-hand panel starts with **Add a plant**: one picker for every kind of plant.
 Pick a type, a **bus** and a **capacity** (a fixed MW, or *Let the solver size it*), fill the few key fields, and press
-**Add**. Everything else is defaulted from the technology data files and sits behind **Advanced**. A live preview says what
+**Add**. No number is filled in for you: a value the plant needs and does not have (a fuel price, a cost when the solver sizes it) is named in
+red, a blank efficiency means no loss, a blank lifetime means no end, and every other blank switches its feature off. **Load technology data**
+writes the values of the data file into the fields, in the currency of the project, where you see and edit them. A live preview says what
 will be created ("Creates: 1 links, 1 generators, ...") and lists warnings before anything changes.
 
 | Type | What it makes | Key fields |
@@ -449,7 +451,7 @@ Choose *Hydro cascade*, give the electricity bus the dams use by default, and pr
 | Electricity bus | | the plant's bus |
 | Turbine capacity | MW | required |
 | Reservoir volume | m3 | a run-of-river dam that cannot hold water |
-| Energy per unit of water, **or** net head and efficiency | kWh/m3, or m and per unit | one of the two is required; a blank efficiency takes the value of the technology data file, shown with its source |
+| Energy per unit of water, **or** net head and efficiency | kWh/m3, or m and per unit | one of the two is required; a blank efficiency is 1 (no loss) |
 | Natural inflow | m3/s | only water from upstream |
 | Travel time to the downstream dam | whole hours | the water arrives at once |
 | Release before the start | m3/s | the river below the dam is empty when the run starts, and the preview warns that nothing arrives at first |
@@ -474,10 +476,9 @@ and the vol % equivalent)**, the CO2 emitted and the **CO2 avoided against the s
 (`e_g x H2 energy`). Fuel is valued at the nodal price of the plant's fuel bus, so a supplier shared by two plants is not booked
 on the one that created it. Results can be grouped by plant for any run with plants.
 
-**Data and sources.** `GET /api/build/plant/technologies` lists every parameter with its value, unit, source and a `verified`
-flag: `file` (read from PyPSA technology-data v0.15.0 or its DEA workbooks), `derived`, `literature` (recalled, not re-fetched) or
-`assumption` (CCGT start-up cost, minimum up / down times, the H2 price and the H2 derate are assumptions: replace them with
-plant data).
+**Data and sources.** `GET /api/build/plant/technologies` lists every parameter with its value, unit, and source
+(PyPSA technology-data v0.15.0 and its DEA workbooks). They reach a plant only through **Load technology data**, or the MCP tool
+`load_plant_technology_data`.
 
 ---
 
@@ -1740,9 +1741,8 @@ working model as ordinary components and reads the results from the P2X angle; t
 6. **Offtake**: tonnes per year (flat) or an uploaded profile (one value per snapshot, normalised to a mean of 1). A
    chain only runs for what is asked of it.
 7. **Designated renewable generators**: the RES the electrolyser is matched to (the PPA).
-8. **Parameters**: every technology parameter is editable and defaults from the data file. Hover a row for its source;
-   the chip says whether the value was read from the upstream file (`file`), derived, recalled from the literature
-   (`literature-recalled`, not re-verified) or a Ragnarok assumption.
+8. **Technology values**: the inputs of the technologies you chose, blank until you state them or press **Load technology
+   data**. LCOH, LCOA and LCOM need the cost of every component; one that is missing is named in the results.
 
 **Preview** shows the components that would be added, with sizes, efficiencies and overnight costs. **Apply to model**
 merges them (it is enabled only for the inputs you previewed). Costs use PyPSA's own split: each priced component carries an
@@ -1826,7 +1826,7 @@ uses only the series you upload; nothing touches the model until you add sites.
   `Asia/Seoul`). Everything is stored in UTC.
 - **Validate** reports timestamps that could not be read, duplicates (averaged), gaps per site, how the time
   zone was read, and unit problems (a capacity factor outside 0-1 is rejected, with a hint if it looks like a
-  percentage). **Gaps**: *Interpolate short gaps* fills holes up to 48 steps and drops the rest; *Drop*
+  percentage). **Gaps**: *Interpolate short gaps* fills holes up to the length in Settings > Calculation and drops the rest; *Drop*
   removes every timestamp with a hole. **Upload** stores the dataset on the server for this session; it is
   still there after a reload. Click a stored dataset to make it the active one; **Delete** removes it.
 - **Reference series** stores a load or price series (MW or currency per MWh) to correlate the sites with.
@@ -1841,7 +1841,7 @@ uses only the series you upload; nothing touches the model until you add sites.
 | Anomalies | Correlate hourly values with the diurnal and seasonal cycle removed, so two solar sites do not look alike only because the sun rises. Not offered on the diurnal bases |
 | Date range, Months only | Restrict the history, for example `6-8` for summer |
 | Clock = UTC + | Shifts the analysis clock so diurnal shapes follow local time |
-| Clusters | Number of clusters of the hierarchical clustering on 1 - correlation |
+| Clusters | Empty until you enter it: number of clusters of the hierarchical clustering on 1 - correlation |
 | Reference series | Correlate each site with the model's load, the system price of the active run, or an uploaded series; *same calendar hour, any year* matches a reference from another year |
 
 **Reading the results.**
@@ -2059,8 +2059,7 @@ one-day-per-year) sample scaled up.
 
 One bus over one March week of 2030: 120 MW of solar and 100 MW of wind (built 2029) and 400 MW of gas at 70 against
 150–205 MW of demand, so gas sets the price in every hour and no renewable output is spare. You read the alkaline
-electrolyser's data in **P2X > Chain designer > Technology parameters** (each row's source on hover, its `verified`
-flag as a chip), add a **P2X chain** from **Build > Generators > Add a plant** (solver-sized electrolyser, tank, a flat
+electrolyser's data after **Load technology data** in the plant form, add a **P2X chain** from **Build > Generators > Add a plant** (solver-sized electrolyser, tank, a flat
 30 MW hydrogen offtake, solar and wind designated through *Chain spec overrides*), and read **P2X > Results** for three
 runs: no matching, **P2X > RFNBO** monthly, and hourly.
 
@@ -2076,8 +2075,7 @@ What it establishes, each pinned by a test:
   so every electrolyser MWh is gas at the margin (21.4 kg CO2 per kg H2). Additionality is checked as a date test
   (36 months), which these plants pass.
 
-Money in the P2X results is in the technology data's EUR2025, labelled with the Settings currency symbol; no exchange rate
-is applied. The RFNBO settings are a session setting and are not in the checkpoint.
+Money in the P2X results is in the currency of the project: the technology data was loaded at 1 EUR = 1 unit of it. The RFNBO settings are a session setting and are not in the checkpoint.
 
 ### Module 19 — gas + H2 co-firing and CCGT operations
 

@@ -666,15 +666,16 @@ A use-case surface over the core model; no separate engine. Code: `backend/compo
 
 | Route | Purpose |
 |---|---|
-| `GET /api/p2x/technologies` | the technology data file: every parameter with value, unit, source (document, locator, year), cost year and currency, and a `verified` flag (`file`, `derived`, `literature-recalled`, `assumption`) |
-| `GET /api/p2x/chain/defaults` | the default chain spec, the products and the model's anchor bus |
+| `GET /api/p2x/technologies` | the technology data file: every parameter with value, unit, source (document, locator, year), cost year and currency; nothing of it is used by a build. With `technology` and `currency_per_eur` also `params`: the values of those technologies in the currency of the project, as inputs of a chain |
+| `GET /api/p2x/chain/defaults` | the empty chain spec, the technology values a chain takes (`parameters`), the products and the model's anchor bus |
 | `POST /api/p2x/chain` | build a chain from a spec; `apply=false` previews (fragment, component summary, warnings, row counts), `apply=true` merges the fragment into the session. `model` takes an inline model (UI mirror) for a preview |
 | `GET` / `PUT /api/p2x/rfnbo/config` | the session's RFNBO matching settings, stored outside the workbook (`<RAGNAROK_DATA_DIR>/p2x/rfnbo_<session>.json`) |
 | `POST /api/p2x/rfnbo/checks` | pre-solve additionality and geographic checks and what each candidate filter would drop |
 | `GET /api/p2x/results/{run}` | LCOH, LCOA, LCOM, e-fuel cost, cost waterfall, electrolyser CF and full-load hours, H2 SoC, compliance table, checks, Art. 4 alternatives. Query: `period` (pathway investment period), `electricity_cost` (`nodal` or `ppa`), `chain_id` |
 
-**Technology data.** Defaults are read from `technologies.json` (override the file with
-`RAGNAROK_P2X_TECHNOLOGIES_FILE`): PyPSA/technology-data `v0.15.0` (commit `07e43575`, `outputs/costs_2030.csv` and
+**Technology data.** No value has a default: sizes, choices and costs the chain needs are stated in its spec, and one that is missing is named in the error;
+a blank efficiency or input ratio is 1, a blank lifetime infinite, a blank consumption or loss 0. `technologies.json` (or the file of
+`RAGNAROK_P2X_TECHNOLOGIES_FILE`) is read only by **Load technology data** on the form and by the MCP tool `load_p2x_technology_data`: PyPSA/technology-data `v0.15.0` (commit `07e43575`, `outputs/costs_2030.csv` and
 `inputs/data_sheets_for_renewable_fuels.xlsx`, the Danish Energy Agency renewable-fuels catalogue), 2030 values,
 EUR2025 (the 100 MW electrolyser sheets are EUR2020 in the source and carry the converted value plus `rawValue`,
 `rawCostYear` and `priceIndex`). Constants: H2 33.33, NH3 5.17, MeOH 5.54 kWh/kg LHV.
@@ -725,7 +726,7 @@ One plant-type picker over the core model; no separate engine. Code: the builder
 | Route | Purpose |
 |---|---|
 | `GET /api/build/plant/types` | the plant types (`generator`, `bess`, `pumped_hydro`, `ccgt`, `ocgt`, `cofiring_simple`, `cofiring_network`, `p2x`, `hydro_cascade`) with their fields (key, label, kind, unit, default, `advanced`; a `table` field lists its `columns`), `part`, `placeable` and defaults. Query `part` (`generation`, `storage`, `demand`; also on the plants, templates and results, and in the body of a build or place): only that part's types |
-| `GET /api/build/plant/technologies` | the technology data file: every parameter with value, unit, source, cost year / currency and `verified` (`file`, `derived`, `literature`, `assumption`), the fuels and the LHV constants |
+| `GET /api/build/plant/technologies` | the technology data file: every parameter with value, unit, source, cost year / currency, the fuels and the LHV constants; nothing of it is used by a build. With `type`, `choices` (JSON) and `currency_per_eur` also `spec`: the values as fields of that plant type, in the currency of the project |
 | `GET /api/build/plants` | the plants of the session model (cards: type, bus, capacity, components) |
 | `POST /api/build/plant` | build a plant from `{type, spec}`; `apply=false` previews, `apply=true` merges into the session. `model` = inline model (UI mirror, stateless) |
 | `POST /api/build/plant/edit` | re-derive a plant from its stored spec + a patch: old rows removed, new ones merged, under the same id |
@@ -739,13 +740,15 @@ of rows whose `plant` column equals its id plus one `RAGNAROK_PLANTS` row (type,
 `build_network` copies `ANNOTATION_COLUMNS` onto the PyPSA frames, `export_to_netcdf` / `csv` / `excel`; the registry is Ragnarok-only
 (an imported plant is listed and deletable, not editable).
 
-**Technology data** (`RAGNAROK_PLANTS_TECHNOLOGIES_FILE` overrides the file): PyPSA/technology-data `v0.15.0` (commit `07e43575`,
+**Technology data.** No plant type has a default for a number: a needed one that is missing (size, fuel price, a cost when the solver sizes the plant) is named in the error; a blank
+efficiency is 1, a blank lifetime infinite, every other blank switches its feature off. The file (`RAGNAROK_PLANTS_TECHNOLOGIES_FILE` overrides it) is read only by **Load technology
+data** on the form and by the MCP tool `load_plant_technology_data`: PyPSA/technology-data `v0.15.0` (commit `07e43575`,
 `outputs/costs_2030.csv`; `inputs/technology_data_for_el_and_dh.xlsx`, DEA sheets `05 Gas turb. CC, steam extract.` and `52 OCGT - Natural gas`,
 2030 column; `inputs/technology_data_catalogue_for_energy_storage.xlsx`). CCGT: efficiency 0.58, 1108.7 EUR2025/kW, FOM 3.35 %, VOM
 5.61 EUR/MWh, 25 a, minimum load 40 %, secondary regulation 15 %/min. OCGT: 0.41, 581.4 EUR/kW, 1.78 %, 6.01 EUR/MWh, 25 a, 20 %, 30 %/min,
-start-up 43 EUR2015/MW (x 1.3358 = 57.4). Gas: 0.198 tCO2/MWh_th, 28.42 EUR/MWh_th. Assumptions (flagged `assumption`): CCGT start-up cost
-60 EUR/MW, minimum up / down 4 h (OCGT 1 h), the H2 price (100 EUR/MWh_LHV), the H2 derate (0 = a documented placeholder, see below). Part-load efficiency
-is off by default (opt-in per plant, below). LHV per Nm3: H2 10.78 (derived from 119.96 MJ/kg x 0.08988 kg/Nm3), CH4 35.8 (literature, recalled).
+start-up 43 EUR2015/MW (x 1.3358 = 57.4). Gas: 0.198 tCO2/MWh_th, 28.42 EUR/MWh_th. Values of the file without a published source: CCGT start-up cost
+60 EUR/MW, minimum up / down 4 h (OCGT 1 h), the H2 price (100 EUR/MWh_LHV). Part-load efficiency
+is off by default (opt-in per plant, below). LHV per Nm3: H2 10.78 (119.96 MJ/kg x 0.08988 kg/Nm3), CH4 35.8.
 
 **Formulation.** Simple co-firing generator: `mc = ((1-s) c_g + s c_h)/eta + v`, carrier `co2_emissions = (1-s) e_g` (the app divides a
 generator's carrier factor by its efficiency). Turbine Link: `p_nom = P_el/eta`, `capital_cost = k_el eta`, `marginal_cost = v eta`,
@@ -2437,9 +2440,9 @@ session is touched (idempotent; a dataset already present in the new folder is l
 column, one column per site); the site table (file `sitesFile` or JSON `sitesJson`) has `name, lat, lon,
 technology (solar|wind|other)`, optional `region`, `unit` (`cf` | `mw`) and `capacity_mw` (needed for `mw`).
 Validation: unparseable timestamps (more than 5 % rejects), duplicate timestamps (averaged), gaps per site
-(reported; `gapPolicy=interpolate` fills up to `maxInterpSteps`, default 48, linear in time, and drops what
-remains; `drop` removes every timestamp with a gap), time zone (`timezone`, an IANA name, default UTC: naive
-stamps are read in it and stored as UTC; stamps with an offset are converted as written), off-grid stamps
+(reported; `gapPolicy=interpolate` fills up to `maxInterpSteps`, blank = the setting `sitingScreeningConfig`, linear in time, and drops what
+remains; `drop` removes every timestamp with a gap), time zone (`timezone`, an IANA name, needed for naive
+stamps, which are read in it and stored as UTC; stamps with an offset are converted as written), off-grid stamps
 (averaged into the median step) and unit sanity (a series outside 0-1 after the MW / capacity division is an
 error with a hint, never silently clipped).
 
@@ -2508,7 +2511,7 @@ average-linkage (scipy) on $D=1-r$ with optimal leaf ordering. `scipy` is in `re
 
 **To the model.** Screening does not touch it. `POST /api/siting/potentials/from-screening` makes a potential of chosen sites (§14.3).
 
-**Limits** (environment variables, defaults): `RAGNAROK_SITING_MAX_CHART_POINTS` 500, `RAGNAROK_SITING_MAX_INTERP_STEPS` 48. Upload size, sites per dataset, sites per analysis
+**Limits** (environment variable, default): `RAGNAROK_SITING_MAX_CHART_POINTS` 500. The longest gap interpolated, thresholds and lag are the setting `sitingScreeningConfig`. Upload size, sites per dataset, sites per analysis
 (regions count as sites) and the longest lag are limited only by the user's own settings (§11.7).
 
 Tests: `test_screening_correlation.py` (analytical), `test_screening_regions.py` (region statistics: identical regions = 1,
