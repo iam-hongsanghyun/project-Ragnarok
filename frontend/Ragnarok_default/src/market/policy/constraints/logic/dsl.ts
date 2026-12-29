@@ -15,6 +15,15 @@
  */
 import { ConstraintSpec, ConstraintTerm, ConstraintTermKind } from 'app/types';
 
+/** A term as the text states it: what the shared type has, several conditions, and a variable or input of any component. */
+export interface StatedTerm extends ConstraintTerm {
+  /** Conditions that must all hold, e.g. gen(carrier=solar & region=north). */
+  where?: { column: string; values: string[] }[];
+  /** Kind 'of', e.g. link.p. */
+  component?: string;
+  attribute?: string;
+}
+
 const FUNC_ATOMS = new Set(['gen', 'cap', 'cf', 'emissions']);
 const BARE_ATOMS = new Set(['gen', 'cap', 'emissions', 'load_shed']);
 const SENSES = new Set(['<=', '>=', '==']);
@@ -51,8 +60,8 @@ function tokenize(s: string): Token[] | string {
   return tokens;
 }
 
-function parseLinexpr(tokens: Token[]): ConstraintTerm[] | string {
-  const terms: ConstraintTerm[] = [];
+function parseLinexpr(tokens: Token[]): StatedTerm[] | string {
+  const terms: StatedTerm[] = [];
   let i = 0;
   let sign = 1;
   const n = tokens.length;
@@ -139,7 +148,7 @@ function parseLinexpr(tokens: Token[]): ConstraintTerm[] | string {
         i += 1;
       }
       if (attribute !== undefined) {
-        const term: ConstraintTerm = { coef, kind: 'of', component: name, attribute };
+        const term: StatedTerm = { coef, kind: 'of', component: name, attribute };
         if (carrier !== undefined) term.carrier = carrier;
         if (column !== undefined) term.column = column;
         if (values !== undefined) term.values = values;
@@ -147,7 +156,7 @@ function parseLinexpr(tokens: Token[]): ConstraintTerm[] | string {
         terms.push(term);
       } else if (hasParen) {
         if (!FUNC_ATOMS.has(name)) return `'${name}(...)' is not a valid term`;
-        const term: ConstraintTerm = { coef, kind: name as ConstraintTermKind };
+        const term: StatedTerm = { coef, kind: name as ConstraintTermKind };
         if (carrier !== undefined) term.carrier = carrier;
         if (column !== undefined) term.column = column;
         if (values !== undefined) term.values = values;
