@@ -95,7 +95,7 @@ describe('ForgeView', () => {
       generators: [{ name: 'g1', bus: 'a', carrier: 'solar' }, { name: 'g2', bus: 'a', carrier: 'onwind' }, { name: 'g3', bus: 'a', carrier: 'roof' }],
       storage_units: [{ name: 's', bus: 'a', carrier: 'hydro' }],
     };
-    const attach = jest.fn(async (_request: unknown) => ({ attached: ['g1'], skipped: [], sites: 1 }));
+    const attach = jest.fn(async (_request: unknown) => ({ attached: ['g1'], skipped: [], sites: 1, notes: [] }));
     const open = async (tool: Operation, sheets: object = fleet) => {
       mounted = await mount(<ForgeView currencySymbol="$" tool={tool} model={sheets as never} onApplySheets={jest.fn()} onAttachRenewableProfiles={attach as never} />);
       return mounted.container;

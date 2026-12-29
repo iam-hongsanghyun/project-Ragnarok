@@ -182,7 +182,7 @@ def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> No
         present_value,
     )
     from backend.results.analysis.company.finance import (
-        _DEFAULT_LIFETIME,
+        DEFAULT_LIFETIME,
         _lifetime,
         project_irr,
     )
@@ -191,7 +191,7 @@ def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> No
     n.add("Bus", "b")
     n.add("Generator", "inf", bus="b")
     n.add("Generator", "long", bus="b", lifetime=10_000.0)
-    assert _lifetime(n.generators, "inf") == _DEFAULT_LIFETIME and _lifetime(pd.DataFrame(index=["x"]), "x") == _DEFAULT_LIFETIME
+    assert _lifetime(n.generators, "inf") == DEFAULT_LIFETIME and _lifetime(pd.DataFrame(index=["x"]), "x") == DEFAULT_LIFETIME
     assert _lifetime(n.generators, "long") == 10_000.0
     flows = [-1000.0] + [150.0] * 10_000  # a perpetuity: NPV = a / r - C, IRR = a / C
     np.testing.assert_allclose(present_value(0.1, flows), 500.0, rtol=1e-9)

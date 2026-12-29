@@ -244,11 +244,18 @@ def test_energy_is_added_to_the_original(api: TestClient) -> None:
     assert town() == [2 * v for v in LOAD]
 
 
-def test_what_is_refused_changes_nothing(api: TestClient) -> None:
+def test_a_series_goes_below_zero_as_stated(api: TestClient) -> None:
     load(api, "multiply", 4)
     load(api, "add", -300)
-    assert api.post("/api/function-log/remove", json={"sessionId": S, "function": "demand", "entry": log(api, "demand")[0]["id"]}).status_code == 400
-    assert town() == [60, 220, 380, 140] and len(log(api, "demand")) == 2
+    ok(api.post("/api/function-log/remove", json={"sessionId": S, "function": "demand", "entry": log(api, "demand")[0]["id"]}))
+    assert town() == [v - 300 for v in LOAD] and len(log(api, "demand")) == 1
+
+
+def test_what_is_refused_changes_nothing(api: TestClient) -> None:
+    load(api, "multiply", 4)
+    before = town()
+    assert api.post("/api/function-log/remove", json={"sessionId": S, "function": "demand", "entry": 999}).status_code >= 400
+    assert town() == before and len(log(api, "demand")) == 1
 
 
 def test_the_preview_says_what_is_applied(api: TestClient) -> None:

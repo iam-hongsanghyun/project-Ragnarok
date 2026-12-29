@@ -58,18 +58,18 @@ async def optimize_procurement(
         not_whole = f"the snapshots of run {run_name!r} do not stand for whole hours: give prices, load_mw and hours as series."
         if prices is None:
             series = result.get("systemPriceSeries") or []
-            hours = _hours(meta, len(series))
-            if hours is None:
+            whole = _hours(meta, len(series))
+            if whole is None:
                 return {"error": not_whole}
-            prices = [p["value"] for p, h in zip(series, hours) if p.get("value") is not None for _ in range(h)]
+            prices = [p["value"] for p, h in zip(series, whole) if p.get("value") is not None for _ in range(h)]
         if load_shape_from_run:
             if isinstance(load_mw, list):
                 return {"error": "load_shape_from_run needs load_mw as one number (the mean MW)."}
             dispatch = result.get("dispatchSeries") or []
-            hours = _hours(meta, len(dispatch))
-            if hours is None:
+            whole = _hours(meta, len(dispatch))
+            if whole is None:
                 return {"error": not_whole}
-            total = [p.get("total") or 0.0 for p, h in zip(dispatch, hours) for _ in range(h)]
+            total = [p.get("total") or 0.0 for p, h in zip(dispatch, whole) for _ in range(h)]
             total = [v for v in total if v > 0]
             if not total:
                 return {"error": f"run {run_name!r} has no dispatch series to take the load shape from."}

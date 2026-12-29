@@ -139,11 +139,11 @@ class FakeClient:
         self.calls.append(("revert_session", to_version))
         return {"undone": [4, 3]}
 
-    async def get_master_meta(self) -> dict:
+    async def get_master_meta(self, first_month=1) -> dict:
         self.calls.append(("get_master_meta",))
         return {"years": [2030, 2040]}
 
-    async def derive_from_master(self, years=None, filters=None, mode="deactivate") -> dict:
+    async def derive_from_master(self, years=None, filters=None, mode="deactivate", first_month=1) -> dict:
         self.calls.append(("derive_from_master", years, mode))
         return {"meta": {}, "report": {}}
 
