@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from backend.results.analysis.contracts.ppa import PpaTerms
 from backend.results.analysis.contracts.ppa_explorer import build_ppa_explorer
 from backend.run.engine.network import build_network
 
@@ -41,6 +42,7 @@ def test_explorer_ranks_shapes_by_capture_price() -> None:
     n.optimize(solver_name="highs")
     out = build_ppa_explorer(
         n, _model(), owner="Acme", owner_column="owner", flat_mw=10.0, strike_price=50.0, currency="$",
+        terms=PpaTerms(peak_share=0.25),
     )
     assert out is not None
     labels = [s["shape"] for s in out["shapes"]]

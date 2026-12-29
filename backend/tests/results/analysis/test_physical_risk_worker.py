@@ -24,12 +24,15 @@ from backend.results.analysis.climate_risk import worker as pr_worker
 from backend.results.analysis.climate_risk.entities import (
     Asset,
     CostBenefitResult,
+    HazardOptions,
     MeasureSpec,
     PhysicalRunOutput,
     Portfolio,
     Scenario,
+    ScenarioConfig,
     UncertaintyResult,
 )
+from backend.tests._fake_climada import CURVES
 
 # Echoing fake worker: captures the request next to itself, then writes a canned
 # result for the physical / uncertainty / cost_benefit modes of the contract.
@@ -203,7 +206,8 @@ def _portfolio() -> Portfolio:
                   vulnerabilityClass="thermal"),
             Asset(name="battery1", lat=35.2, lon=129.0, value=250_000.0,
                   vulnerabilityClass="grid"),
-        ]
+        ],
+        scenario=ScenarioConfig(anchorYears=[2030, 2040, 2050], hazard=HazardOptions(exposureRange=0.2), vulnerabilityOverrides={"thermal": CURVES, "grid": CURVES}),
     )
 
 
@@ -240,7 +244,8 @@ def test_physical_request_uses_worker_snake_case_contract(
         assert key in spec
     assert "vulnerabilityClass" not in spec
     assert spec["id"] == pf.assets[0].id
-    assert spec["vulnerability_class"] == "industrial_heavy"  # thermal borrows this class
+    assert spec["vulnerability_class"] == "thermal"
+    assert spec["tc_v_half"] == CURVES["tcVHalf"]
     assert len(spec["flood_mdr"]) == len(spec["flood_depth_m"])
     assert len(spec["eq_mdr"]) == len(spec["eq_mmi"])
 
@@ -311,6 +316,27 @@ def test_cost_benefit_measures_translated_both_ways(
     assert isinstance(result, CostBenefitResult)
     assert result.totClimateRisk == 5000.0  # tot_climate_risk
     assert result.measures[0].benefitCostRatio == 2.0  # benefit_cost_ratio
+
+
+@pytest.mark.parametrize(
+    ("kind", "perils", "change", "message"),
+    [
+        ("physical", ["tropical_cyclone"], {"vulnerabilityOverrides": {}}, "The damage curves of .*thermal.* are not given. Enter them in"),
+        ("physical", ["river_flood"], {"vulnerabilityOverrides": {"thermal": {"tcVHalf": 60.0}, "grid": {"tcVHalf": 60.0}}}, "The damage curves of .* are not given"),
+        ("physical", [], {}, "The perils are not given"),
+        ("physical", ["wildfire"], {}, "The steepness of the wildfire damage curve"),
+        ("uncertainty", ["tropical_cyclone"], {"hazard": HazardOptions()}, "At least one range of uncertainty"),
+        ("cost-benefit", ["tropical_cyclone"], {}, "At least one adaptation measure"),
+        ("supply-chain", ["tropical_cyclone"], {}, "The country of the suppliers of battery1, gasCC is not given"),
+        ("supply-chain", ["tropical_cyclone"], {"supplierCountry": "KOR"}, "The input-output table"),
+        ("supply-chain", ["tropical_cyclone"], {"supplierCountry": "KOR", "mriotType": "WIOD16"}, "The year of the input-output table"),
+    ],
+)
+def test_an_input_that_is_not_given_stops_the_run_by_name(kind: str, perils: list[str], change: dict, message: str) -> None:
+    pf = _portfolio()
+    pf.scenario = ScenarioConfig(**{**pf.scenario.model_dump(), **{k: v.model_dump() if isinstance(v, HazardOptions) else v for k, v in change.items()}})
+    with pytest.raises(ValueError, match=message):
+        pr_worker.build_request(kind, pf, perils, _SCENARIO, {})
 
 
 def test_partial_worker_result_keeps_failed_peril_detail(

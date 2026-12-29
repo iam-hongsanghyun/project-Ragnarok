@@ -36,7 +36,7 @@ def test_ess_business_case_size_sweep() -> None:
     res = run_pypsa(
         _model(), SCENARIO,
         {"essConfig": {"enabled": True, "maxHours": 4, "capitalCostPerMW": 30000,
-                       "minSizeMW": 10, "maxSizeMW": 60, "steps": 4, "roundTripEfficiency": 0.9}},
+                       "minSizeMW": 10, "maxSizeMW": 60, "steps": 4, "roundTripEfficiency": 0.9, "lifetimeYears": 15}},
     )
     ess = res["essBusinessCase"]
     assert ess is not None
@@ -76,7 +76,7 @@ def _solved_base(*, pathway: bool = False) -> Any:
 
 _ARGS: dict[str, Any] = {
     "bus": "b", "max_hours": 4, "capital_cost_per_mw": 30000, "min_size_mw": 10, "max_size_mw": 10,
-    "steps": 1, "round_trip_efficiency": 0.81, "discount_rate": 0.07, "currency": "$",
+    "steps": 1, "round_trip_efficiency": 0.81, "discount_rate": 0.07, "currency": "$", "lifetime_years": 15.0,
 }
 
 
@@ -110,9 +110,11 @@ def test_ess_costs_lifetime_and_standing_loss_inputs() -> None:
 
     base = _solved_base()
     ref = build_ess_business_case(base, **_ARGS)
-    assert ref is not None and any("No lifetime" in n for n in ref["notes"])
+    assert ref is not None
+    unstated = build_ess_business_case(base, **{**_ARGS, "lifetime_years": None})
+    assert unstated is None or not unstated["sizes"]  # no lifetime of its own
     with_costs = build_ess_business_case(
-        base, **_ARGS, fixed_om_per_mw_year=1000.0, lifetime_years=10.0, capital_cost_per_mwh=500.0,
+        base, **{**_ARGS, "lifetime_years": 10.0}, fixed_om_per_mw_year=1000.0, capital_cost_per_mwh=500.0,
     )
     assert with_costs is not None and with_costs["lifetimeYears"] == 10.0 and not with_costs["notes"]
     row = with_costs["sizes"][0]

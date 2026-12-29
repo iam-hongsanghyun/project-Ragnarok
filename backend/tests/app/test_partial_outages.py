@@ -171,7 +171,7 @@ def test_the_risk_uplift_leaves_room_for_the_partial_state() -> None:
     """0.4 out, 0.2 partly out, uplift 0.5: out at most 0.95 - 0.2. The load of 80 MW needs the whole unit, up 5 % of the time."""
     model = _small(forced_outage_rate={"a": 0.4}, **{k: {"a": v} for k, v in PARTIAL.items()})
     model["generators"] = model["generators"][:1]
-    cfg = {"enabled": True, "nMembers": 4000, "seed": 1, "mttrHours": 4.0, "forRateUplift": {"a": 0.5}}
+    cfg = {"enabled": True, "nMembers": 4000, "seed": 1, "mttrHours": 4.0, "forRateUplift": {"a": 0.5}, "maxTotalOutageRate": 0.95}
     model["generators"].append({"name": "sure", "bus": "b", "carrier": "gas", "p_nom": 20.0, "forced_outage_rate": 0.0, "marginal_cost": 5.0})
     res = run_pypsa(model, SCENARIO, {**OPTIONS, "outageMcConfig": cfg})  # partly out leaves 50 + 20 MW: short too
     assert res["outageMc"]["loleDistribution"]["mean"] == pytest.approx(8760 * 0.95, rel=0.01)

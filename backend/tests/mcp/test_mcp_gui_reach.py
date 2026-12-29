@@ -179,16 +179,3 @@ def test_a_vulnerability_override_changes_only_the_fields_it_states(monkeypatch:
     assert client.portfolio["scenario"]["vulnerabilityOverrides"] == {"solar": {"tcVHalf": 70.0, "floodMdr": 0.4}}
     asyncio.run(tool.physical_risk_set_scenario(vulnerability_overrides={"solar": {"floodMdr": None}}, session_id="s", confirm=True))
     assert client.portfolio["scenario"]["vulnerabilityOverrides"] == {"solar": {"tcVHalf": 70.0}}
-
-
-def test_the_assumed_price_week_is_the_one_of_the_screen() -> None:
-    """168 hours; the mean at 6 h, the peak at 12 h of a weekday, 15 % lower at the weekend; below zero where the volatility says so."""
-    import pytest
-
-    from backend.mcp.tools.analysis.procurement import _reference_week
-
-    week = _reference_week(60.0, 30.0)
-    assert len(week) == 168
-    assert week[6] == pytest.approx(60.0) and week[12] == pytest.approx(78.0) and week[0] == pytest.approx(42.0)
-    assert week[126] == pytest.approx(51.0)
-    assert min(_reference_week(60.0, 200.0)) == pytest.approx(-60.0)  # 60 x (1 - 2)

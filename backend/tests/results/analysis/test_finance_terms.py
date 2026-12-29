@@ -20,7 +20,9 @@ from backend.tests.results.analysis.test_ess import _ARGS, _solved_base
 
 def test_without_terms_the_flow_is_the_level_one() -> None:
     np.testing.assert_allclose(yearly_flows([AssetFlow(100.0, 30.0, 4.0)], FinanceTerms(), 4), [-100, 30, 30, 30, 30], rtol=1e-12)
-    assert finance_terms({"gearing": 0.5}) == FinanceTerms() and FinanceTerms().notes() == []
+    assert finance_terms({"gearing": 0.5, "interestRate": 0.05, "tenorYears": 10}) == FinanceTerms() and FinanceTerms().notes() == []
+    with pytest.raises(ValueError, match=r"The interest rate of the loan is not given. Enter it in"):
+        finance_terms({"gearing": 0.5})
 
 
 def test_tax_growth_and_salvage_by_hand() -> None:
@@ -82,7 +84,7 @@ def _companies(res: dict[str, Any], key: str) -> dict[str, dict[str, Any]]:
 
 
 def test_contract_price_other_income_links_and_hours_per_year() -> None:
-    res = run_pypsa(_model(), {"discountRate": 0.05}, {"financeConfig": {"hoursPerYear": 4, "priceColumn": "ppa", "incomeColumn": "grant"}})
+    res = run_pypsa(_model(), {"discountRate": 0.05}, {"financeConfig": {"hoursPerYear": 4, "priceColumn": "ppa", "incomeColumn": "grant", "defaultLifetimeYears": 25}})
     statement = _companies(res, "companyStatement")
     # 40 MW x 4 h x 70, not made yearly (4 h per year on a window of 4 h).
     assert statement["Acme"]["revenue"] == pytest.approx(40 * 4 * 70) and statement["Acme"]["otherIncome"] == pytest.approx(1000)
@@ -91,7 +93,7 @@ def test_contract_price_other_income_links_and_hours_per_year() -> None:
     finance = _companies(res, "companyFinance")
     assert finance["Warm"]["annualMargin"] == pytest.approx(4 * 1300 - 40)
     notes = " ".join(res["companyFinance"]["notes"])
-    assert "4 hours per year" in notes and "column ppa" in notes and "25 years used: hp" in notes
+    assert "4 hours per year" in notes and "column ppa" in notes and "Lifetime of 25 years, stated for all, used for: hp" in notes
     assert _companies(res, "companies")["Warm"]["converterCount"] == 1
 
 
@@ -109,7 +111,7 @@ def test_ess_grid_fees_and_one_way_efficiencies() -> None:
 
 def test_studies_run_with_sampled_blocks_and_rolling_prices() -> None:
     model = _model()
-    ess = {"enabled": True, "bus": "b", "maxHours": 1, "minSizeMW": 1, "maxSizeMW": 1, "steps": 1}
+    ess = {"enabled": True, "bus": "b", "maxHours": 1, "minSizeMW": 1, "maxSizeMW": 1, "steps": 1, "capitalCostPerMW": 1000, "lifetimeYears": 15}
     sampled = run_pypsa(model, {}, {"essConfig": ess, "bidStrategyConfig": {"enabled": True, "owner": "Acme", "markup": -0.1},
                                     "samplingConfig": {"enabled": True, "mode": "gap", "blockSize": 1, "gapSnapshots": 1}})
     assert sampled["essBusinessCase"] is not None and sampled["bidStrategy"] is not None

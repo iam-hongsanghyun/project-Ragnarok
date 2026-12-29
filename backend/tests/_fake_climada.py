@@ -16,6 +16,22 @@ from backend.results.analysis.climate_risk import worker
 from backend.results.analysis.climate_risk.entities import Portfolio, Run, Scenario
 from backend.results.analysis.climate_risk.store import PhysicalRiskStore
 
+#: Damage curves of one class, as a user enters them.
+CURVES: dict[str, Any] = {"tcVHalf": 74.7, "wfMaxMdd": 0.5, "floodMdr": [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7], "eqMdr": [0.0, 0.05, 0.1, 0.2, 0.4, 0.6]}
+#: What the runs of the tests need of a scenario; the app has a value for none of it.
+STATED: dict[str, Any] = {
+    "perils": ["tropical_cyclone"], "climate": "rcp45", "horizonYear": 2050, "anchorYears": [2030, 2040, 2050], "discountRate": 0.05, "sector": "utilities",
+    "supplierCountry": "KOR", "mriotType": "WIOD16", "mriotYear": 2010, "hazard": {"exposureRange": 0.2, "wfSteepness": 0.02, "wfMidpointK": 400.0},
+}
+
+
+def state(portfolio: dict[str, Any], **scenario: Any) -> dict[str, Any]:
+    """Enter :data:`STATED`, ``scenario`` and :data:`CURVES` for each class of the assets into a portfolio document."""
+    classes = {a["vulnerabilityClass"] for a in portfolio["assets"]}
+    portfolio["scenario"].update({**STATED, "vulnerabilityOverrides": {c: CURVES for c in classes}, **scenario})
+    return portfolio
+
+
 FACTOR = {"tropical_cyclone": 0.0120, "river_flood": 0.0085, "wildfire": 0.0060}
 
 

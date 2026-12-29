@@ -34,7 +34,7 @@ MC = {u: PRICE[u] / base.EFFICIENCY[u] + VOM[u] for u in PRICE}  # 37, 21, 29
 OFFERS = {u: (base.SIZE[u], MC[u]) for u in MC}
 PER_YEAR = 8760 / base.HOURS  # what the company statement makes of an amount of the run
 STRIKE, SWAP_MW = 32.0, 30.0
-PPA = {"ppaConfig": {"enabled": True, "owner": "South", "volumeType": "flat", "flatMW": SWAP_MW, "strikePrice": STRIKE}}
+PPA = {"ppaConfig": {"enabled": True, "owner": "South", "volumeType": "flat", "flatMW": SWAP_MW, "strikePrice": STRIKE, "peakShare": 0.25}}
 DEAR = {"enabled": True, "scenarios": [{"name": "cheap", "weight": 0.25}, {"name": "dear", "weight": 0.75}]}
 GAS_SERIES = (9.0, 12.0, 24.0, 18.0)
 
@@ -126,7 +126,7 @@ def run_sheet(part: check.Part, priced: str) -> dict[str, Any]:
 @pytest.fixture(scope="module")
 def run_carbon(part: check.Part, priced: str) -> dict[str, Any]:
     """The priced session with 20 per tonne: adders 15, 8 and 12, so 52, 29 and 41."""
-    return solve(part, priced, PPA | {"financeConfig": {"enabled": True}}, carbonPrice=20)
+    return solve(part, priced, PPA | {"financeConfig": {"enabled": True, "defaultLifetimeYears": 25}}, carbonPrice=20)
 
 
 @pytest.fixture(scope="module")

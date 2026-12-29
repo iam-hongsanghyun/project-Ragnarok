@@ -463,7 +463,7 @@
      "detail": "partly out for a share of the time, with the capacity that is left"
     }
    ],
-   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) state no forced_outage_rate: 0.06 used.",
+   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) have the forced outage rate of the study, 0.06.",
    "upliftApplied": {},
    "forRateUpliftNote": null
   },
@@ -474,8 +474,8 @@
    "achievedMembers": 90,
    "converged": false,
    "estimate": 516578.1567,
-   "ciLow": 500219.246,
-   "ciHigh": 532937.0673,
+   "ciLow": 500219.5466,
+   "ciHigh": 532936.7667,
    "unit": "MWh/yr",
    "trace": [
     {
@@ -537,7 +537,7 @@
     {
      "label": "EUE estimate",
      "value": "516,578.16 MWh/yr",
-     "detail": "95% CI [500,219.25, 532,937.07] MWh/yr"
+     "detail": "95% CI [500,219.55, 532,936.77] MWh/yr"
     },
     {
      "label": "Members drawn",
@@ -550,7 +550,7 @@
      "detail": "seed 7, batch size 30, no stop before 90 members"
     }
    ],
-   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) state no forced_outage_rate: 0.06 used. Did not reach the target relative standard error (0.00%) within maxMembers=90; the estimate's CI may still be wide."
+   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) have the forced outage rate of the study, 0.06. Did not reach the target relative standard error (0.00%) within maxMembers=90; the estimate's CI may still be wide."
   },
   "elcc": {
    "enabled": true,
@@ -578,7 +578,7 @@
      "detail": "nameplate 150.0 MW"
     }
    ],
-   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) state no forced_outage_rate: 0.06 used."
+   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) have the forced outage rate of the study, 0.06."
   }
  },
  "run partial, sample 1": {
@@ -702,7 +702,7 @@
      "detail": "partly out for a share of the time, with the capacity that is left"
     }
    ],
-   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) state no forced_outage_rate: 0.06 used.",
+   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) have the forced outage rate of the study, 0.06.",
    "upliftApplied": {},
    "forRateUpliftNote": null
   },
@@ -713,8 +713,8 @@
    "achievedMembers": 90,
    "converged": false,
    "estimate": 515092.8834,
-   "ciLow": 498733.9728,
-   "ciHigh": 531451.794,
+   "ciLow": 498734.2734,
+   "ciHigh": 531451.4934,
    "unit": "MWh/yr",
    "trace": [
     {
@@ -776,7 +776,7 @@
     {
      "label": "EUE estimate",
      "value": "515,092.88 MWh/yr",
-     "detail": "95% CI [498,733.97, 531,451.79] MWh/yr"
+     "detail": "95% CI [498,734.27, 531,451.49] MWh/yr"
     },
     {
      "label": "Members drawn",
@@ -789,7 +789,7 @@
      "detail": "seed 7, batch size 30, no stop before 90 members"
     }
    ],
-   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) state no forced_outage_rate: 0.06 used. Did not reach the target relative standard error (0.00%) within maxMembers=90; the estimate's CI may still be wide."
+   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) have the forced outage rate of the study, 0.06. Did not reach the target relative standard error (0.00%) within maxMembers=90; the estimate's CI may still be wide."
   },
   "elcc": {
    "enabled": true,
@@ -817,7 +817,7 @@
      "detail": "nameplate 150.0 MW"
     }
    ],
-   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) state no forced_outage_rate: 0.06 used."
+   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) have the forced outage rate of the study, 0.06."
   }
  },
  "chain full": {
@@ -1268,7 +1268,7 @@
      "detail": "seed 7, 60 Monte-Carlo members"
     }
    ],
-   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) state no forced_outage_rate: 0.06 used.",
+   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) have the forced outage rate of the study, 0.06.",
    "upliftApplied": {},
    "forRateUpliftNote": null
   },
@@ -1279,8 +1279,8 @@
    "achievedMembers": 90,
    "converged": false,
    "estimate": 499211.6643,
-   "ciLow": 483732.3595,
-   "ciHigh": 514690.969,
+   "ciLow": 483732.6439,
+   "ciHigh": 514690.6846,
    "unit": "MWh/yr",
    "trace": [
     {
@@ -1342,7 +1342,7 @@
     {
      "label": "EUE estimate",
      "value": "499,211.66 MWh/yr",
-     "detail": "95% CI [483,732.36, 514,690.97] MWh/yr"
+     "detail": "95% CI [483,732.64, 514,690.68] MWh/yr"
     },
     {
      "label": "Members drawn",
@@ -1355,7 +1355,7 @@
      "detail": "seed 7, batch size 30, no stop before 90 members"
     }
    ],
-   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) state no forced_outage_rate: 0.06 used. Did not reach the target relative standard error (0.00%) within maxMembers=90; the estimate's CI may still be wide."
+   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) have the forced outage rate of the study, 0.06. Did not reach the target relative standard error (0.00%) within maxMembers=90; the estimate's CI may still be wide."
   },
   "elcc": {
    "enabled": true,
@@ -1383,7 +1383,7 @@
      "detail": "nameplate 150.0 MW"
     }
    ],
-   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) state no forced_outage_rate: 0.06 used."
+   "note": "The demand and the generators of all buses are added up on one node, those of heat, fuel and hydrogen too. Electricity only is a setting of the outage Monte Carlo. 1 generator(s) have the forced outage rate of the study, 0.06."
   }
  },
  "study placement": {

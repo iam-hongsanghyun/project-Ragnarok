@@ -20,7 +20,7 @@ import pytest
 from backend.app.main import app
 from backend.app.session import session_store
 from backend.mcp import server
-from backend.mcp.client import Config, RagnarokClient
+from backend.mcp.client import Config, RagnarokAPIError, RagnarokClient
 from backend.mcp.tools.analysis import physical_risk as physical_risk_tools
 from backend.mcp.tools.results import results as results_tools
 from backend.results.analysis.climate_risk import store as physical_risk_store
@@ -78,6 +78,17 @@ def _load_model(client: RagnarokClient) -> None:
     assert resp is not None
 
 
+def _seed_stated() -> None:
+    """Seed the portfolio and state through the tools what the runs need."""
+    out = asyncio.run(physical_risk_tools.physical_risk_seed(default_value_per_mw=1_000_000.0))
+    assert out.get("sessionId"), out
+    curves = {"gas": _fake_climada.CURVES, "battery": _fake_climada.CURVES}
+    asyncio.run(physical_risk_tools.physical_risk_set_scenario(
+        perils=["tropical_cyclone"], climate="rcp45", horizon_year=2050, discount_rate=0.05, sector="utilities", supplier_country="KOR",
+        vulnerability_overrides=curves, hazard={"wfSteepness": 0.02, "wfMidpointK": 400.0},
+    ))
+
+
 # ── seed caches the session + returns assets ─────────────────────────────────
 def test_seed_caches_session_and_returns_assets(in_process_client: RagnarokClient) -> None:
     _load_model(in_process_client)
@@ -113,7 +124,7 @@ def test_libraries_lists_perils_and_classes(in_process_client: RagnarokClient) -
 # ── set_scenario round-trips through GET + PUT ───────────────────────────────
 def test_set_scenario_round_trips(in_process_client: RagnarokClient) -> None:
     _load_model(in_process_client)
-    asyncio.run(physical_risk_tools.physical_risk_seed())
+    _seed_stated()
 
     out = asyncio.run(
         physical_risk_tools.physical_risk_set_scenario(
@@ -137,19 +148,26 @@ def test_set_scenario_round_trips(in_process_client: RagnarokClient) -> None:
 
 def test_set_scenario_reaches_every_field_and_finance_runs(in_process_client: RagnarokClient) -> None:
     _load_model(in_process_client)
-    asyncio.run(physical_risk_tools.physical_risk_seed())
+    _seed_stated()
     asyncio.run(physical_risk_tools.physical_risk_set_scenario(
-        perils=["tropical_cyclone"], transition="net_zero_2050", anchor_years=[2030, 2050], discount_rate=0.08,
-        vulnerability_overrides={"thermal": {"tcVHalf": 60.0}, "grid": {"wfMaxMdd": 0.4}},
+        perils=["tropical_cyclone"], anchor_years=[2030, 2050], discount_rate=0.08,
+        vulnerability_overrides={"gas": {"tcVHalf": 60.0}, "grid": {"wfMaxMdd": 0.4}},
         financial_profile={"capex": 1e9, "annualEbitda": 1.2e8, "debtFraction": 0.6},
     ))
+    load = physical_risk_tools.physical_risk_load_library
+    with pytest.raises(RagnarokAPIError, match="The carbon price by year is not given"):
+        asyncio.run(physical_risk_tools.physical_risk_transition())
+    with pytest.raises(RagnarokAPIError, match="name one of"):
+        asyncio.run(load("everything"))
+    for library, item in (("carbon_prices", "net_zero_2050"), ("emission_factors", None), ("financing", None), ("rating_grids", "moodys_sp"), ("rating_spreads", None)):
+        assert "error" not in asyncio.run(load(library, item, confirm=True)), library
     scen = asyncio.run(physical_risk_tools.physical_risk_set_scenario(
-        vulnerability_overrides={"grid": None}, financial_profile={"horizonYears": 25, "debtFraction": None},
+        vulnerability_overrides={"grid": None}, financial_profile={"horizonYears": 25, "taxRate": None},
     ))["scenario"]
     assert (scen["transition"], scen["anchorYears"], scen["discountRate"]) == ("net_zero_2050", [2030, 2050], 0.08)
-    assert set(scen["vulnerabilityOverrides"]) == {"thermal"} and scen["vulnerabilityOverrides"]["thermal"]["tcVHalf"] == 60.0
+    assert set(scen["vulnerabilityOverrides"]) == {"gas", "battery"} and scen["vulnerabilityOverrides"]["gas"]["tcVHalf"] == 60.0
     profile = scen["financialProfile"]
-    assert (profile["capex"], profile["horizonYears"], profile["debtFraction"]) == (1e9, 25, None)
+    assert (profile["capex"], profile["horizonYears"], profile["taxRate"]) == (1e9, 25, None)
 
     cost = asyncio.run(physical_risk_tools.physical_risk_transition(discount_rate=0.03))
     assert cost["years"] and cost != asyncio.run(physical_risk_tools.physical_risk_transition())
@@ -161,9 +179,9 @@ def test_set_scenario_reaches_every_field_and_finance_runs(in_process_client: Ra
 
 def test_edit_assets_previews_then_changes_adds_and_removes(in_process_client: RagnarokClient) -> None:
     _load_model(in_process_client)
-    asyncio.run(physical_risk_tools.physical_risk_seed())
+    _seed_stated()
     edit = physical_risk_tools.physical_risk_edit_assets
-    wanted = {"assets": [{"name": "gasCC", "value": 5.0, "annualEmissionsTco2e": 10.0}, {"name": "sub", "lat": 36.0, "lon": 128.0}],
+    wanted = {"assets": [{"name": "gasCC", "value": 5.0, "annualEmissionsTco2e": 10.0}, {"name": "sub", "lat": 36.0, "lon": 128.0, "value": 7.0}],
               "remove": ["battery1"]}
     assert asyncio.run(edit(**wanted))["status"] == "preview"
     assert len(asyncio.run(physical_risk_tools.physical_risk_get_portfolio())["assets"]) == 2
@@ -177,7 +195,7 @@ def test_edit_assets_previews_then_changes_adds_and_removes(in_process_client: R
 
 def test_run_sends_the_options_of_each_kind(in_process_client: RagnarokClient) -> None:
     _load_model(in_process_client)
-    asyncio.run(physical_risk_tools.physical_risk_seed())
+    _seed_stated()
     measure = {"name": "Sea wall", "cost": 100.0, "damageReduction": 0.5}
     out = asyncio.run(physical_risk_tools.physical_risk_run(
         kind="cost-benefit", measures=[measure], peril="tropical_cyclone", discount_rate=0.02, poll_seconds=30.0))
@@ -190,7 +208,7 @@ def test_run_sends_the_options_of_each_kind(in_process_client: RagnarokClient) -
 # ── run polls to done and returns a result (fake worker) ─────────────────────
 def test_run_polls_to_done(in_process_client: RagnarokClient) -> None:
     _load_model(in_process_client)
-    asyncio.run(physical_risk_tools.physical_risk_seed())
+    _seed_stated()
     asyncio.run(physical_risk_tools.physical_risk_set_scenario(perils=["tropical_cyclone", "river_flood"]))
 
     out = asyncio.run(physical_risk_tools.physical_risk_run(poll_seconds=30.0))
@@ -209,7 +227,7 @@ def test_run_polls_to_done(in_process_client: RagnarokClient) -> None:
 
 def test_run_perils_override_scenario(in_process_client: RagnarokClient) -> None:
     _load_model(in_process_client)
-    asyncio.run(physical_risk_tools.physical_risk_seed())
+    _seed_stated()
     asyncio.run(physical_risk_tools.physical_risk_set_scenario(perils=["tropical_cyclone"]))
 
     out = asyncio.run(physical_risk_tools.physical_risk_run(perils=["wildfire"], poll_seconds=30.0))
@@ -223,7 +241,7 @@ def test_run_climada_cannot_do_returns_error_and_reason(
 ) -> None:
     _fake_climada.install(monkeypatch, failing=("tropical_cyclone",))
     _load_model(in_process_client)
-    asyncio.run(physical_risk_tools.physical_risk_seed())
+    _seed_stated()
     out = asyncio.run(physical_risk_tools.physical_risk_run(perils=["tropical_cyclone"], poll_seconds=30.0))
     assert out["status"] == "error" and "result" not in out
     assert "hazard file missing" in out["error"]

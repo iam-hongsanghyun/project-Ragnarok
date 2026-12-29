@@ -61,6 +61,23 @@ def _load_model() -> None:
     assert resp.status_code == 200, resp.text
 
 
+def _seed() -> str:
+    """A portfolio with everything a run needs entered."""
+    pf = client.post("/api/physical-risk/seed-from-model", json={"defaultValuePerMw": 1_000_000.0}).json()
+    put = client.put(f"/api/physical-risk/session/{pf['sessionId']}", json=_fake_climada.state(pf))
+    assert put.status_code == 200, put.text
+    return pf["sessionId"]
+
+
+def test_a_unit_without_a_value_is_named_and_not_valued(_session_dir: Path) -> None:
+    _load_model()
+    resp = client.post("/api/physical-risk/seed-from-model")
+    assert resp.status_code == 400
+    detail = resp.json()["detail"]
+    assert detail.startswith("The value at risk of battery1 is not given. Enter it in") and "gasCC" not in detail
+    assert "defaultValuePerMw" in detail
+
+
 def test_seed_from_model_maps_gen_and_storage(_session_dir: Path) -> None:
     _load_model()
     resp = client.post("/api/physical-risk/seed-from-model", json={"defaultValuePerMw": 1_000_000.0})
@@ -76,21 +93,21 @@ def test_seed_from_model_maps_gen_and_storage(_session_dir: Path) -> None:
     assert gen["lat"] == pytest.approx(37.5)   # bus y -> lat
     # capital_cost * p_nom = 800 * 400 = 320_000
     assert gen["value"] == pytest.approx(320_000.0)
-    assert gen["vulnerabilityClass"] == "thermal"
+    assert gen["vulnerabilityClass"] == "gas"  # the carrier, unless a class is named for it
     assert gen["carrier"] == "gas"
 
     sto = assets["battery1"]
     assert sto["kind"] == "storage"
     assert sto["lon"] == pytest.approx(129.0)
     assert sto["lat"] == pytest.approx(35.2)
-    # no capital_cost -> default_value_per_mw * p_nom = 1e6 * 100 = 1e8
+    # no cost of its own -> the stated value per MW * p_nom = 1e6 * 100 = 1e8
     assert sto["value"] == pytest.approx(1e8)
-    assert sto["vulnerabilityClass"] == "grid"
+    assert sto["vulnerabilityClass"] == "battery"
 
 
 def test_get_and_put_session_round_trips_an_edit(_session_dir: Path) -> None:
     _load_model()
-    sid = client.post("/api/physical-risk/seed-from-model").json()["sessionId"]
+    sid = _seed()
 
     got = client.get(f"/api/physical-risk/session/{sid}")
     assert got.status_code == 200
@@ -130,7 +147,7 @@ def test_libraries_lists_the_core_perils(_session_dir: Path) -> None:
 
 def test_submit_run_polls_to_done_with_output(_session_dir: Path) -> None:
     _load_model()
-    sid = client.post("/api/physical-risk/seed-from-model").json()["sessionId"]
+    sid = _seed()
     n_assets = len(client.get(f"/api/physical-risk/session/{sid}").json()["assets"])
 
     perils = ["tropical_cyclone", "river_flood"]
@@ -166,7 +183,7 @@ def test_submit_run_polls_to_done_with_output(_session_dir: Path) -> None:
 
 def test_submit_run_without_perils_is_400(_session_dir: Path) -> None:
     _load_model()
-    sid = client.post("/api/physical-risk/seed-from-model").json()["sessionId"]
+    sid = _seed()
     resp = client.post(f"/api/physical-risk/session/{sid}/run", json={"perils": []})
     assert resp.status_code == 400
 
@@ -182,7 +199,7 @@ def test_seed_negative_p_nom_clamps_value_not_crash() -> None:
         "buses": [{"name": "B1", "x": 127.0, "y": 37.5}],
         "generators": [{"name": "g", "bus": "B1", "carrier": "gas", "p_nom": -50}],
     }
-    portfolio, _notes = portfolio_from_model(model, default_value_per_mw=1e6, currency="USD")
+    portfolio, _notes = portfolio_from_model(model, value_per_mw=1e6, currency="USD")
     assert len(portfolio.assets) == 1
     assert portfolio.assets[0].value == 0.0
 
@@ -203,7 +220,7 @@ def test_seed_projected_or_nonfinite_coords_are_skipped_and_flagged() -> None:
             {"name": "g_ok", "bus": "B_ok", "carrier": "coal", "p_nom": 100},
         ],
     }
-    portfolio, notes = portfolio_from_model(model, default_value_per_mw=1e6, currency="USD")
+    portfolio, notes = portfolio_from_model(model, value_per_mw=1e6, currency="USD")
     placed = {a.name for a in portfolio.assets}
     assert placed == {"g_ok"}
     assert any("g_proj" in n for n in notes)

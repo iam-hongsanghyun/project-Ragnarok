@@ -71,9 +71,9 @@ def test_a_wind_unit_with_its_own_rate_is_drawn_with_its_profile() -> None:
     model: dict[str, Any] = {"generators": [{"name": "w", "carrier": "wind", "forced_outage_rate": 0.1}]}
     assert scope_of(n, {}, {}).follows_weather("w", "wind")
     assert not scope_of(n, {}, model).follows_weather("w", "wind")
-    out = build_outage_mc(n, {"outageMcConfig": {"enabled": True, "nMembers": 3, "electricityOnly": True}}, model=model)
+    out = build_outage_mc(n, {"outageMcConfig": {"enabled": True, "nMembers": 3, "electricityOnly": True, "forcedOutageRate": 0.05, "mttrHours": 48}}, model=model)
     assert {r["value"] for r in out["summary"] if r["label"] == "Thermal units sampled"} == {"3"}  # coal, w and the turbine
-    assert "1 generator(s) state no forced_outage_rate: 0.05 used." in out["note"]
+    assert "0.05" in out["note"]
 
 
 def test_partial_outages_of_wind_are_refused_only_where_a_chain_draws() -> None:
@@ -92,14 +92,14 @@ def test_values_that_cannot_be_used_are_named_and_not_replaced() -> None:
 
 
 def test_minimum_members_and_a_small_ensemble() -> None:
-    cfg = {"enabled": True, "batchSize": 2, "maxMembers": 40, "minMembers": 4, "tolerance": 10.0, "forcedOutageRate": 0.3}
+    cfg = {"enabled": True, "batchSize": 2, "maxMembers": 40, "minMembers": 4, "tolerance": 10.0, "forcedOutageRate": 0.3, "mttrHours": 48}
     assert build_convergence(_network(), {"convergenceConfig": cfg}, model={})["achievedMembers"] == 4
     assert build_convergence(_network(), {"convergenceConfig": {**cfg, "minMembers": None}}, model={})["achievedMembers"] == 40
 
 
 def test_elcc_names_a_carrier_that_is_not_there_and_river_plants_follow_the_inflow() -> None:
     n = _network()
-    out = build_elcc(n, {"elccConfig": {"enabled": True, "nMembers": 2, "carriers": ["wind", "geothermal"]}}, model={})
+    out = build_elcc(n, {"elccConfig": {"enabled": True, "nMembers": 2, "carriers": ["wind", "geothermal"], "forcedOutageRate": 0.05, "mttrHours": 48}}, model={})
     assert "geothermal" in out["note"]
     cfg = {"enabled": True, "nMembers": 5, "loadSensitivity": 0, "loadStd": 0, "renewableSensitivity": 0, "renewableStd": 0, "inflowSensitivity": 1.0, "inflowStd": 0.5}
     options = {"outageMcConfig": {"electricityOnly": True}, "correlatedSamplingConfig": cfg}

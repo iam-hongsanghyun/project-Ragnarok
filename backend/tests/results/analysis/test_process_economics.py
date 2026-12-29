@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 import pypsa
 
+from backend.results.analysis.company.cashflow import FinanceTerms
 from backend.results.analysis.company.finance import build_company_finance
 from backend.run.engine.results.market import build_generator_economics
 
@@ -71,7 +72,7 @@ def test_generator_economics_lists_process_with_analytic_values() -> None:
 def test_company_finance_includes_process_owner() -> None:
     n = _solved()
     model = {"processes": [{"name": "elz", "owner": "H2Co"}], "generators": [{"name": "g", "owner": "GasCo"}]}
-    out = build_company_finance(n, model, owner_column="owner", discount_rate=0.05, currency="$")
+    out = build_company_finance(n, model, owner_column="owner", discount_rate=0.05, currency="$", terms=FinanceTerms(default_lifetime=25))
     assert out is not None
     by_company = {c["company"]: c for c in out["companies"]}
     assert "H2Co" in by_company

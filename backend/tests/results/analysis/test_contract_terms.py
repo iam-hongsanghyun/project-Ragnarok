@@ -78,8 +78,11 @@ def test_other_instruments_pay_as_stated() -> None:
     assert bounds == [(-1.0, 1.0)] * 3
 
 
-def test_a_net_seller_and_a_short_load_are_calculated_and_named() -> None:
-    result = optimize(OptimizeRequest(prices=[10.0, 20.0, 30.0], loadMw=[-1.0, -2.0], alpha=0.0, bootstrap=0, forward={"enabled": True, "price": 25, "minMw": -1, "maxMw": 0}))
+def test_a_net_seller_is_calculated_and_a_short_load_refused() -> None:
+    result = optimize(OptimizeRequest(prices=[10.0, 20.0, 30.0], loadMw=[-1.0, -2.0, -1.5], alpha=0.0, bootstrap=0, forward={"enabled": True, "price": 25, "minMw": -1, "maxMw": 0}))
     # load -1, -2, -1.5: 10 + 40 + 45 of income; one MW sold forward at 25 earns 75 - 60 more
     np.testing.assert_allclose([result["baseline"]["expectedCost"], result["optimal"]["expectedCost"]], [-95.0, -110.0])
-    assert len(result["notes"]) == 2
+    assert len(result["notes"]) == 1
+    with pytest.raises(HTTPException) as short:
+        optimize(OptimizeRequest(prices=[10.0, 20.0, 30.0], loadMw=[1.0, 2.0], alpha=0.0, bootstrap=0))
+    assert short.value.status_code == 422
