@@ -52,23 +52,20 @@ share of the capacity that is left when partly out. Without such a unit nothing 
 app-layer coupling in ``backend/results/analysis/climate_risk/uplift.py`` from a Physical
 Risk portfolio's climate-damage run — see that module for the eai/value
 derivation), each matching thermal generator's resolved FOR is raised by its
-uplift fraction before sampling, clipped so the total never reaches certain
-outage:
-    $$ \\text{FOR}'_g = \\operatorname{clip}\\!\\left(\\text{FOR}_g + u_g,\\, 0,\\, 0.95\\right) $$
-    ASCII: FOR'[g] = clip(FOR[g] + u[g], 0, 0.95)
+uplift fraction before sampling, held at the highest total F the user states
+(``maxTotalOutageRate``; without one, a total of 1 or more is refused):
+    $$ \\text{FOR}'_g = \\operatorname{clip}\\!\\left(\\text{FOR}_g + u_g,\\, 0,\\, F\\right) $$
+    ASCII: FOR'[g] = clip(FOR[g] + u[g], 0, F)
 
-    A unit that is partly out a share q of the time has at most ``0.95 - q``, so that the shares of time still add up to less than 1.
+    A unit that is partly out a share q of the time has at most ``F - q``, so that the shares of time still add up to less than 1.
 
     Symbols: FOR_g = the generator's base forced-outage rate resolved above
-    (per-generator override or fallback), dimensionless in [0, 1); u_g =
-    physical-risk-derived uplift fraction for generator g, dimensionless in
-    [0, 0.5] (capped upstream); FOR'_g = effective FOR used by the sampler,
-    clipped to [0, 0.95] so a generator is never modelled as permanently
-    unavailable. This reinterprets a year of expected climate damage (as a
-    fraction of asset value) as additional forced unavailability — a
-    transparent, order-of-magnitude proxy, not an engineering fragility
-    curve; its provenance (session id, run id, perils) is always surfaced
-    alongside the result rather than silently baked into the FOR.
+    (per generator, or the rate of the study), dimensionless in [0, 1); u_g =
+    physical-risk-derived uplift fraction for generator g, dimensionless;
+    FOR'_g = effective FOR used by the sampler. This reads a year of expected
+    climate damage (as a fraction of asset value) as additional forced
+    unavailability; the session id, run id and perils it comes from are
+    shown with the result.
 
 **Reliability metrics with a distribution.** Given the (M, G, T) availability
 mask and each generator's rated MW, available generation per member/snapshot
@@ -102,15 +99,17 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+from backend.results.analysis import is_given, missing
 from backend.results.analysis.reliability.adequacy import (
     compute_adequacy,
     extract_storage_fleet,
     generate_renewable_ensemble,
     maintenance_available_pmax,
+    renewable_spread,
     reservoir_inflow,
     storage_dispatch,
 )
-from backend.results.analysis.reliability.scope import drawn_units, positive, scope_of
+from backend.results.analysis.reliability.scope import drawn_units, positive, scope_of, study_outages
 
 maintenance_schedule = use("outages_app.maintenance_schedule")
 sample_outage_masks = use("outages_app.sample_outage_masks")
@@ -124,15 +123,7 @@ _EPS = 1e-9
 
 _DEFAULT_N_MEMBERS = 200
 _DEFAULT_SEED = 42
-_DEFAULT_FOR = 0.05
-_DEFAULT_MTTR_HOURS = 48.0
-_N_HISTOGRAM_BINS = 12
-
-# Ceiling on the *total* (base + physical-risk uplift) forced-outage rate —
-# a generator is never modelled as permanently unavailable, however large the
-# upstream damage-ratio uplift (itself already capped at 0.5 — see
-# backend/results/analysis/climate_risk/uplift.py).
-_MAX_TOTAL_FOR = 0.95
+_DEFAULT_HISTOGRAM_BINS = 12
 
 
 def _snapshot_label(snapshot: Any) -> str:
@@ -186,7 +177,7 @@ def _distribution(values: np.ndarray) -> dict[str, float]:
     }
 
 
-def _eue_histogram(eue_per_member: np.ndarray, n_bins: int = _N_HISTOGRAM_BINS) -> list[dict[str, Any]]:
+def _eue_histogram(eue_per_member: np.ndarray, n_bins: int = _DEFAULT_HISTOGRAM_BINS) -> list[dict[str, Any]]:
     """Small histogram of per-member EUE (MWh) for the UI."""
     if eue_per_member.size == 0:
         return []
@@ -282,9 +273,11 @@ def build_outage_mc(
 
     n_members = positive(cfg.get("nMembers"), _DEFAULT_N_MEMBERS, "nMembers")
     seed = int(cfg.get("seed", _DEFAULT_SEED) if cfg.get("seed") is not None else _DEFAULT_SEED)
-    for_fallback = float(cfg.get("forcedOutageRate", _DEFAULT_FOR) if cfg.get("forcedOutageRate") is not None else _DEFAULT_FOR)
-    mttr_fallback = float(cfg.get("mttrHours", _DEFAULT_MTTR_HOURS) if cfg.get("mttrHours") is not None else _DEFAULT_MTTR_HOURS)
+    study_rate, study_repair = study_outages(cfg)
     include_renewable_ensemble = bool(cfg.get("includeRenewableEnsemble", False))
+    variability, autocorr = renewable_spread(cfg)
+    if include_renewable_ensemble and not is_given(cfg.get("readoutVariability")):
+        raise missing("The relative spread of the renewable profiles", "Results > Reliability > Outage Monte Carlo (outageMcConfig.readoutVariability)")
 
     scope = scope_of(network, options, model)
     gens = network.generators
@@ -325,7 +318,7 @@ def build_outage_mc(
         thermal_carrier_list.append(carrier)
 
     drawn = drawn_units(scope, thermal_names, thermal_cap_list, thermal_carrier_list, maintenance_available_pmax(network, draws=thermal_names),
-                        default_rate=for_fallback, default_repair_hours=mttr_fallback)
+                        study_rate=study_rate, study_repair_hours=study_repair, block="outageMcConfig")
     if not drawn.names:
         return None
     thermal_names, thermal_carrier_list, thermal_cap, thermal_pmax = drawn.names, drawn.carriers, drawn.capacity, drawn.pmax
@@ -340,8 +333,8 @@ def build_outage_mc(
     uplift_map = cfg.get("forRateUplift")
     uplift_applied: dict[str, float] = {}
     capped: list[str] = []
-    max_total = number(cfg.get("maxTotalOutageRate"), _MAX_TOTAL_FOR)
-    if not (0 < max_total < 1):
+    max_total = number(cfg["maxTotalOutageRate"]) if is_given(cfg.get("maxTotalOutageRate")) else None
+    if max_total is not None and not (0 < max_total < 1):
         raise ValueError(f"maxTotalOutageRate {max_total:g} must be above 0 and below 1: a unit that is always out has no repair")
     if isinstance(uplift_map, dict) and uplift_map:
         for i, name in enumerate(thermal_names):
@@ -352,8 +345,11 @@ def build_outage_mc(
             if uplift == 0.0:
                 continue
             wanted = for_rates[i] + uplift
-            highest = max_total if partial is None else max(0.0, max_total - partial.rate[i])
-            for_rates[i] = float(np.clip(wanted, 0.0, highest))
+            partly = 0.0 if partial is None else float(partial.rate[i])
+            if max_total is None and wanted + partly >= 1:
+                raise ValueError(f"the outage rate of {name} is {wanted + partly:.3g} with the physical-risk uplift: a unit that is always out has no repair. "
+                                 "State the highest total in Results > Reliability > Outage Monte Carlo (outageMcConfig.maxTotalOutageRate).")
+            for_rates[i] = max(wanted, 0.0) if max_total is None else float(np.clip(wanted, 0.0, max(0.0, max_total - partly)))
             if abs(for_rates[i] - wanted) > _EPS:
                 capped.append(f"{name} ({wanted:.3g} to {for_rates[i]:.3g})")
             uplift_applied[name] = uplift
@@ -373,7 +369,7 @@ def build_outage_mc(
 
     if include_renewable_ensemble and renewable_names:
         for i, (_name, cap, base) in enumerate(zip(renewable_names, renewable_caps, renewable_base_cf)):
-            ens = generate_renewable_ensemble(base, n_members=n_members, seed=seed + 1000 + i)
+            ens = generate_renewable_ensemble(base, n_members=n_members, variability=variability, autocorr=autocorr, seed=seed + 1000 + i)
             available += cap * ens
     else:
         available += renewable_deterministic[None, :]
@@ -408,7 +404,7 @@ def build_outage_mc(
         shortfall, short_flag, weights, annual_scale=annual_scale,
     )
 
-    eue_histogram = _eue_histogram(eue_per_member)
+    eue_histogram = _eue_histogram(eue_per_member, positive(cfg.get("histogramBins"), _DEFAULT_HISTOGRAM_BINS, "histogramBins"))
 
     summary = [
         {
@@ -451,8 +447,8 @@ def build_outage_mc(
         })
 
     notes: list[str] = list(scope.notes)
-    if drawn.assumed:
-        notes.append(f"{drawn.assumed} generator(s) state no forced_outage_rate: {for_fallback:g} used.")
+    if drawn.from_study:
+        notes.append(f"{drawn.from_study} generator(s) have the forced outage rate of the study, {study_rate:g}.")
     if capped:
         notes.append(f"Outage rate held at the highest total of {max_total:g}: {', '.join(capped)}.")
     if include_renewable_ensemble and not renewable_names:

@@ -224,8 +224,8 @@ def carrier_performance(
 
 
 def transition_risk(
-    statement: dict[str, Any], *, base_year: int = 2030, years: int = 20, base_price: float = 50.0,
-    escalation_pct: float = 5.0, stranded_threshold: float = 0.0, demand_growth_pct: float = 0.0,
+    statement: dict[str, Any], *, base_year: int, years: int, base_price: float,
+    escalation_pct: float = 0.0, stranded_threshold: float = 0.0, demand_growth_pct: float = 0.0,
     fuel_growth_pct: float = 0.0,
 ) -> dict[str, Any]:
     """Reprice carbon over a forward trajectory (R2), holding dispatch and revenue at the solved outcome.
@@ -365,7 +365,11 @@ def result_totals(result: dict[str, Any], system_peak_load_mw: float | None = No
     return out
 
 
-def summarise_dual_sheet(sheet: str, rows: list[Row], weights: Sequence[float], tolerance: float = 1e-6) -> dict[str, Any]:
+#: Smallest shadow price that marks a binding snapshot, where the run's ``lmpDecompositionConfig.priceTolerance`` states none (currency/MWh).
+DEFAULT_DUAL_TOLERANCE = 1e-6
+
+
+def summarise_dual_sheet(sheet: str, rows: list[Row], weights: Sequence[float], tolerance: float = DEFAULT_DUAL_TOLERANCE) -> dict[str, Any]:
     """Which assets bind in one ``<list>-mu_*`` dual sheet, when and at what shadow price.
 
     A dual with $|\\mu| > tolerance$ (currency/MWh) marks a binding snapshot. Per asset: binding
@@ -413,14 +417,14 @@ def summarise_dual_sheet(sheet: str, rows: list[Row], weights: Sequence[float], 
     return {"rows": out, "assetsChecked": len(assets)}
 
 
-def setpoint_duals(series: Series, weights: Sequence[float]) -> dict[str, Any]:
+def setpoint_duals(series: Series, weights: Sequence[float], tolerance: float = DEFAULT_DUAL_TOLERANCE) -> dict[str, Any]:
     """Ramp-limit / set-point duals (P30) over every dual sheet of ``series`` (one run or period)."""
     sheets = sorted(k for k, rows in series.items() if _DUAL_SHEET.match(k) and rows)
     rows: list[dict[str, Any]] = []
     checked = 0
     snapshots = 0
     for sheet in sheets:
-        summary = summarise_dual_sheet(sheet, series[sheet], weights)
+        summary = summarise_dual_sheet(sheet, series[sheet], weights, tolerance)
         rows.extend(summary["rows"])
         checked += summary["assetsChecked"]
         snapshots = max(snapshots, len(series[sheet]))

@@ -47,7 +47,7 @@ export function ReportDocument({
       ))}
 
       <section className="report-section report-caveats">
-        <h2>Assumptions and caveats</h2>
+        <h2>Notes</h2>
         <ul>
           {doc.caveats.map((caveat) => (
             <li key={caveat.slice(0, 48)}>{caveat}</li>

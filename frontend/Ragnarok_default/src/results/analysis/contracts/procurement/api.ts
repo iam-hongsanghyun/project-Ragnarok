@@ -12,19 +12,19 @@ import { SESSION_HEADER } from 'app/session/api/session';
 export interface OtherInstrument {
   name: string;
   kind: 'swap' | 'cap' | 'floor';
-  strike: number;
-  /** Paid for each MWh of the profile. */
-  premium: number;
+  strike: number | null;
+  /** Paid for each MWh of the profile; a cap or a floor needs one. */
+  premium: number | null;
   minMw: number;
-  maxMw: number;
+  maxMw: number | null;
   /** 24 factors by hour of the day, or one for each price; absent = all hours. */
   profile?: number[];
 }
 
 export interface ProcurementInstruments {
-  ppa: { enabled: boolean; strike: number; maxMw: number };
-  forward: { enabled: boolean; price: number; maxMw: number };
-  retail: { enabled: boolean; price: number };
+  ppa: { enabled: boolean; strike: number | null; maxMw: number | null };
+  forward: { enabled: boolean; price: number | null; maxMw: number | null };
+  retail: { enabled: boolean; price: number | null };
 }
 
 export interface ProcurementRequest {

@@ -76,6 +76,8 @@ describe('server-driven analysis cards', () => {
       summary: { companyCount: 1, strandedCount: 1, earliestStrandedYear: 2031, totalMarginAtRisk: 400 },
     });
     const statement = { currency: '$', carbonPrice: 50, companies: [] } as unknown as CompanyStatementResult;
+    expect(toMarkup(<TransitionRiskCard data={statement} runName="r" />)).toContain('Not given: horizon, base year');
+    localStorage.setItem('ui:card:transition-risk:default:params', JSON.stringify({ years: 2, baseYear: 2030 }));
     const html = toMarkup(<TransitionRiskCard data={statement} runName="r" />);
     expect(html).toContain('1 / 1');
     expect(html).toContain('2031');

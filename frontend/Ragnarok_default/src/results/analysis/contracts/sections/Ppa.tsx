@@ -8,10 +8,8 @@
 import React from 'react';
 import { PpaConfig } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultPpaConfig } from 'run/scenarios/logic/scenarios';
 
 /** What a field that is left empty stands for. */
-const unset = defaultPpaConfig();
 
 export interface PpaSectionProps {
   ppaConfig: PpaConfig;
@@ -103,7 +101,7 @@ export function PpaSection(props: PpaSectionProps) {
             <div className="sg-setting-row">
               <label className="sg-setting-label" htmlFor="rs-ppa-mw">Block size (MW)</label>
               <NumberDraftInput
-                id="rs-ppa-mw" step={1} className="sg-num-input" value={cfg.flatMW} whenEmpty={unset.flatMW}
+                id="rs-ppa-mw" step={1} className="sg-num-input" value={cfg.flatMW} placeholder="needed"
                 onCommit={(flatMW) => set({ flatMW })}
               />
               <p className="sg-setting-hint">The block of every hour. Below 0 the owner is the buyer.</p>
@@ -127,7 +125,7 @@ export function PpaSection(props: PpaSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ppa-strike">Strike price (/MWh)</label>
             <NumberDraftInput
-              id="rs-ppa-strike" step={1} className="sg-num-input" value={cfg.strikePrice} whenEmpty={unset.strikePrice}
+              id="rs-ppa-strike" step={1} className="sg-num-input" value={cfg.strikePrice} placeholder="needed"
               onCommit={(strikePrice) => set({ strikePrice })}
             />
             <p className="sg-setting-hint">The contract price. Compared against the volume-weighted average spot price.</p>
@@ -165,10 +163,10 @@ export function PpaSection(props: PpaSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ppa-peak">Peak block of the comparison (% of the hours)</label>
             <NumberDraftInput
-              id="rs-ppa-peak" step={5} scale={100} className="sg-num-input" value={cfg.peakShare} whenEmpty={0.25}
+              id="rs-ppa-peak" step={5} scale={100} className="sg-num-input" value={cfg.peakShare} placeholder="no peak block"
               onCommit={(peakShare) => set({ peakShare })}
             />
-            <p className="sg-setting-hint">The comparison of shapes values the block in the hours of the highest price.</p>
+            <p className="sg-setting-hint">The comparison of shapes values the block in the hours of the highest price. Empty: the comparison has no peak block.</p>
           </div>
         </>
       )}

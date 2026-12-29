@@ -40,14 +40,15 @@ system_price_series = use("results_engine.system_price_series")
 
 _log = logging.getLogger("pypsa.solver")
 
-_DISPATCH_EPS = 1e-3  # MW below which a generator is treated as off
+#: MW below which a unit counts as off, where ``lmpDecompositionConfig.offBelowMw`` states none.
+DEFAULT_OFF_BELOW_MW = 1e-3
 
 
-def _inside(p: pd.DataFrame, low: pd.DataFrame | float, high: pd.DataFrame) -> pd.DataFrame:
-    return (p > low + _DISPATCH_EPS) & (p < high - _DISPATCH_EPS) & (p.abs() > _DISPATCH_EPS)
+def _inside(p: pd.DataFrame, low: pd.DataFrame | float, high: pd.DataFrame, off_mw: float) -> pd.DataFrame:
+    return (p > low + off_mw) & (p < high - off_mw) & (p.abs() > off_mw)
 
 
-def price_setters(network: pypsa.Network, cost: pd.DataFrame) -> list[tuple[str, str]]:
+def price_setters(network: pypsa.Network, cost: pd.DataFrame, off_mw: float = DEFAULT_OFF_BELOW_MW) -> list[tuple[str, str]]:
     """``(component, carrier)`` of the unit inside its limits that the price follows, by snapshot (``("", "")`` = none)."""
     T = len(network.snapshots)
     out = [("", "")] * T
@@ -58,11 +59,11 @@ def price_setters(network: pypsa.Network, cost: pd.DataFrame) -> list[tuple[str,
             continue
         p = flow.reindex(columns=sheet.index).fillna(0.0)
         if component == "Store":  # no power limit of its own: any power that is not 0 is inside
-            inside = p.abs() > _DISPATCH_EPS
+            inside = p.abs() > off_mw
         else:
             nom = sheet["p_nom_opt"]
             low, high = (network.get_switchable_as_dense(component, a).reindex(columns=sheet.index) * nom for a in ("p_min_pu", "p_max_pu"))
-            inside = _inside(p, low, high)
+            inside = _inside(p, low, high, off_mw)
         size = p.abs().where(inside, -1.0).to_numpy(dtype=float)
         best = size.argmax(axis=1)
         for t in np.flatnonzero(size[np.arange(T), best] > 0):
@@ -72,7 +73,7 @@ def price_setters(network: pypsa.Network, cost: pd.DataFrame) -> list[tuple[str,
     low, high = (network.get_switchable_as_dense("Generator", a).reindex(columns=gens.index) * gens["p_nom_opt"] for a in ("p_min_pu", "p_max_pu"))
     price = network.buses_t.marginal_price.reindex(columns=gens["bus"])
     gap = (cost.reindex(columns=gens.index).to_numpy(dtype=float) - price.to_numpy(dtype=float))
-    gap = np.where(_inside(p, low, high).to_numpy() & np.isfinite(gap), np.abs(gap), np.inf)
+    gap = np.where(_inside(p, low, high, off_mw).to_numpy() & np.isfinite(gap), np.abs(gap), np.inf)
     best = gap.argmin(axis=1)
     for t in np.flatnonzero(np.isfinite(gap[np.arange(T), best])):
         out[t] = ("Generator", str(gens["carrier"].iloc[best[t]]))
@@ -88,11 +89,11 @@ def _summary(hours: dict[str, float], price_wsum: dict[str, float]) -> list[dict
     ]
 
 
-def build_price_formation(network: pypsa.Network, *, currency: str) -> dict[str, Any] | None:
+def build_price_formation(network: pypsa.Network, *, currency: str, off_mw: float = DEFAULT_OFF_BELOW_MW) -> dict[str, Any] | None:
     """Per-snapshot price / residual-demand / marginal-carrier table.
 
     Returns ``None`` when the run has no marginal prices (a non-LP run) or no
-    generators — there is no price to explain.
+    generators — there is no price to explain. ``off_mw``: output (MW) below which a unit counts as off.
     """
     mp = network.buses_t.marginal_price
     if mp is None or mp.empty or network.generators.empty:
@@ -121,13 +122,13 @@ def build_price_formation(network: pypsa.Network, *, currency: str) -> dict[str,
     vre_gen = gen_p[vre_gens].sum(axis=1) if vre_gens else pd.Series(0.0, index=network.snapshots)
     total_gen = gen_p.sum(axis=1)
     residual = demand - vre_gen
-    share = (vre_gen / total_gen).where(total_gen > _DISPATCH_EPS, 0.0)
+    share = (vre_gen / total_gen).where(total_gen > off_mw, 0.0)
 
     # Price-setting carrier: among generators actually running each snapshot, the
     # one with the highest effective marginal cost (the marginal unit in a
     # merit-order dispatch). The cost holds every charge on emissions, and of a cost curve the realised average.
     mc = emission_charges.effective_marginal_cost(network)
-    mc_running = mc.where(gen_p > _DISPATCH_EPS)  # NaN where the unit is off
+    mc_running = mc.where(gen_p > off_mw)  # NaN where the unit is off
     # idxmax(axis=1) raises on all-NaN rows (a snapshot with nothing running, e.g.
     # a window served entirely by storage) in modern pandas — guard per row.
     marg_gen = mc_running.apply(lambda r: r.idxmax() if r.notna().any() else None, axis=1)
@@ -138,7 +139,7 @@ def build_price_formation(network: pypsa.Network, *, currency: str) -> dict[str,
     rows: list[dict[str, Any]] = []
     marginal_hours: dict[str, float] = {}
     price_wsum: dict[str, float] = {}  # Σ w·price while the carrier is marginal
-    setters = price_setters(network, mc)
+    setters = price_setters(network, mc, off_mw)
     setter_hours: dict[str, float] = {}
     setter_wsum: dict[str, float] = {}
     for (component, setter), ts in zip(setters, network.snapshots):

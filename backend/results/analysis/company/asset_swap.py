@@ -30,7 +30,8 @@ from typing import Any
 import pypsa
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis.company.cashflow import DEFAULT_LIFETIME, FinanceTerms
+from backend.results.analysis import is_given, missing, required
+from backend.results.analysis.company.cashflow import FinanceTerms
 
 capital_recovery_factor = use("discounting.capital_recovery_factor")
 emission_charges = use("emission_charges.package")
@@ -125,6 +126,25 @@ def _norm_filters(remove_filters: list[dict[str, Any]] | None, remove_carrier: s
     return out
 
 
+_PLACE = "Results > Company > Asset swap (assetSwapConfig.{})"
+
+
+def check_swap_inputs(cfg: dict[str, Any], model: dict[str, Any]) -> None:
+    """Refuse a swap whose replacement or paired storage lacks a cost or its duration.
+
+    Raises:
+        ValueError: names the input and where to enter it.
+    """
+    carrier = str(cfg.get("addCarrier") or "").strip()
+    known = any(str(r.get("carrier", "")) == carrier for r in model.get("generators") or [])
+    if carrier and (cfg.get("useEnteredCosts") or not known):
+        for key, name in (("addCapitalCost", "The capital cost of the replacement (per MW and year)"), ("addMarginalCost", "The marginal cost of the replacement (per MWh)")):
+            required(cfg.get(key), name, _PLACE.format(key))
+    if is_given(cfg.get("addStorageMW")) and float(cfg["addStorageMW"]) > 0:
+        for key, name in (("addStorageHours", "The duration of the paired storage (h)"), ("addStorageCapexPerMW", "The capital cost of the paired storage (per MW and year)")):
+            required(cfg.get(key), name, _PLACE.format(key))
+
+
 def build_asset_swap(
     base_network: pypsa.Network,
     model: dict[str, list[dict[str, Any]]],
@@ -135,13 +155,13 @@ def build_asset_swap(
     remove_filters: list[dict[str, Any]] | None,
     remove_carrier: str,
     add_carrier: str,
-    add_capital_cost: float,
-    add_marginal_cost: float,
+    add_capital_cost: float | None,
+    add_marginal_cost: float | None,
     replace_ratio: float = 1.0,
     size_replacement: bool = False,
     add_storage_mw: float = 0.0,
-    add_storage_hours: float = 4.0,
-    add_storage_capex_per_mw: float = 0.0,
+    add_storage_hours: float | None = None,
+    add_storage_capex_per_mw: float | None = None,
     currency: str,
     emissions_factors: dict[str, float],
     solver_options: dict[str, Any] | None = None,
@@ -164,7 +184,7 @@ def build_asset_swap(
     ``payback_basis`` ``margin`` pays back from the change of margin of the units swapped, not from the operating cost of the system.
     A swap that gives no result says why in ``run_notes``.
     """
-    life_default, notes = lifetime_years or DEFAULT_LIFETIME, []
+    notes: list[str] = []
     hours_per_year = (terms or FinanceTerms()).hours_per_year
 
     def nothing(why: str) -> None:
@@ -195,6 +215,11 @@ def build_asset_swap(
     marg_cost = float(existing_add.get("marginal_cost") or 0.0) if existing_add else add_marginal_cost
     if existing_add:
         notes.append(f"Costs of the replacement are those of {existing_add.get('name')}, the first {add_carrier} unit of the model.")
+    try:
+        check_swap_inputs({"addCarrier": add_carrier, "useEnteredCosts": use_entered_costs, "addCapitalCost": add_capital_cost, "addMarginalCost": add_marginal_cost,
+                           "addStorageMW": add_storage_mw, "addStorageHours": add_storage_hours, "addStorageCapexPerMW": add_storage_capex_per_mw}, model)
+    except ValueError as exc:
+        return nothing(str(exc).rstrip("."))
     profile_ref = _profile_ref(model, add_carrier)
 
     # CAPEX. The panel's cost inputs are PER YEAR (/MW/yr), a module input; the rows this module
@@ -246,7 +271,8 @@ def build_asset_swap(
                 "p_nom_min": 0.0,
                 "p_nom_max": new_p,
             })
-            row.setdefault("lifetime", life_default)
+            if lifetime_years:
+                row.setdefault("lifetime", lifetime_years)
         else:
             added_capacity += new_p
         replacements.append(row)
@@ -349,12 +375,13 @@ def build_asset_swap(
         overnight_capex = float(sum(resolved))
     else:
         # PyPSA cannot back out an overnight cost from a per-horizon capital_cost without a
-        # discount_rate / lifetime: use the capital recovery factor at the run's rate over the default life.
-        if annualised_capex > 0:
-            notes.append(f"No overnight cost given: the investment is the yearly cost over {life_default:g} years at the project discount rate.")
-        overnight_capex = (
-            annualised_capex / capital_recovery_factor(discount_rate, life_default) if annualised_capex > 0 else 0.0
-        )
+        # discount_rate / lifetime: use the capital recovery factor at the run's rate over the stated life.
+        overnight_capex = 0.0
+        if annualised_capex > 0 and lifetime_years:
+            notes.append(f"No overnight cost given: the investment is the yearly cost over {lifetime_years:g} years at the project discount rate.")
+            overnight_capex = annualised_capex / capital_recovery_factor(discount_rate, lifetime_years)
+        elif annualised_capex > 0:
+            notes.append(f"No payback time. {missing('The lifetime of the replacement (years)', _PLACE.format('lifetimeYears'))}")
     # ``statistics.opex()`` integrates over the modelled window of H represented
     # hours, so the saving is a window total; a payback in YEARS needs the
     # annual saving: × 8760/H (or the hours per year the user states).

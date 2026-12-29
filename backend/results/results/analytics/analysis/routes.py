@@ -13,6 +13,7 @@ from . import analysis as card_analysis
 
 run_currency = use("utils.currency")
 run_store = use("history.run_store")
+number = use("utils.number")
 
 router = APIRouter(tags=["results-derived"])
 
@@ -46,10 +47,10 @@ def get_run_analysis(
     topic: str,
     period: int | None = Query(None, description="Pathway investment period; default the whole horizon."),
     source: str = Query("load", description="duration-curve: 'price' or 'load'."),
-    base_year: int = Query(2030, alias="baseYear", description="transition-risk: first year of the trajectory."),
-    years: int = Query(20, ge=1, description="transition-risk: horizon length in years."),
-    base_price: float = Query(50.0, alias="basePrice", description="transition-risk: carbon price in the base year (currency/tCO2)."),
-    escalation_pct: float = Query(5.0, alias="escalationPct", description="transition-risk: annual carbon-price escalation (%/yr)."),
+    base_year: int | None = Query(None, alias="baseYear", description="transition-risk (required there): first year of the trajectory."),
+    years: int | None = Query(None, ge=1, description="transition-risk (required there): horizon length in years."),
+    base_price: float | None = Query(None, alias="basePrice", description="transition-risk (required there): carbon price in the base year (currency/tCO2)."),
+    escalation_pct: float = Query(0.0, alias="escalationPct", description="transition-risk: annual carbon-price escalation (%/yr)."),
     stranded_threshold: float = Query(0.0, alias="strandedThreshold", description="transition-risk: net margin at or below this (currency/yr) is stranded."),
     demand_growth_pct: float = Query(0.0, alias="demandGrowthPct", description="transition-risk: annual demand growth (%/yr)."),
     fuel_growth_pct: float = Query(0.0, alias="fuelGrowthPct", description="transition-risk: annual fuel-price change (%/yr)."),
@@ -92,7 +93,9 @@ def get_run_analysis(
         weights = ((analytics.get("result") or {}).get("runMeta") or {}).get("snapshotWeights") if period is None else None
         if weights is None:
             weights = (stored_run.run_stats(name, period) or {}).get("weights") or []
-        body = card_analysis.setpoint_duals(series, weights)
+        body = card_analysis.setpoint_duals(
+            series, weights, number(((analytics.get("options") or {}).get("lmpDecompositionConfig") or {}).get("priceTolerance"), card_analysis.DEFAULT_DUAL_TOLERANCE),
+        )
         return {"run": name, "topic": topic, "period": period, **body}
     result = stored_run._period_result(name, period) if period is not None else (analytics.get("result") or {})
     if topic == "load-analysis":
@@ -117,6 +120,9 @@ def get_run_analysis(
         statement = result.get("companyStatement")
         if not statement:
             raise HTTPException(status_code=404, detail="This run has no company P&L (needs owner tags and an LP run).")
+        lacking = [label for label, v in (("the first year (baseYear)", base_year), ("the horizon in years (years)", years), ("the carbon price of the first year (basePrice)", base_price)) if v is None]
+        if lacking or base_year is None or years is None or base_price is None:
+            raise HTTPException(status_code=400, detail=f"Not given: {', '.join(lacking)}. Enter it on the transition-risk card.")
         body = card_analysis.transition_risk(
             statement, base_year=base_year, years=years, base_price=base_price, escalation_pct=escalation_pct,
             stranded_threshold=stranded_threshold, demand_growth_pct=demand_growth_pct, fuel_growth_pct=fuel_growth_pct,

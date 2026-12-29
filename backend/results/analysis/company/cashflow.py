@@ -1,7 +1,7 @@
 r"""The yearly flows of the company studies: what the user states about tax, growth, salvage, timing and the loan.
 
-Every term is optional. A term that is not stated leaves the flow as the studies always had it: the same margin every year, no
-tax, all built in year 0, nothing left at the end, a level repayment.
+A term that is not stated leaves the flow without it: the same margin every year, no tax, all built in year 0, nothing left at the
+end, a level repayment. The lifetime has no default: an asset without one, and without one stated for all, has no cash flow.
 
 Algorithm:
     $$ M_t = M\,(1+g)^{t-1}, \quad D_t = C/n_d \;(t \le n_d), \quad T_t = \tau\,B_t, \quad
@@ -21,23 +21,24 @@ from dataclasses import dataclass
 from typing import Any
 
 from backend.app.hook_registry.table import use
+from backend.results.analysis import is_given, required
 
 number = use("utils.number")
 capital_recovery_factor = use("discounting.capital_recovery_factor")
 present_value = use("discounting.present_value")
 HOURS_PER_YEAR = use("results_engine.HOURS_PER_YEAR")
 
-DEFAULT_LIFETIME = 25.0
 LOSSES = ("carry", "refund", "lost")
 REPAYMENTS = ("annuity", "equal", "bullet", "sculpted")
 
 
 @dataclass(frozen=True)
 class FinanceTerms:
-    """The stated terms (``options.financeConfig``); the defaults are what the studies did before there were terms."""
+    """The stated terms (``options.financeConfig``); a field that is not stated has no effect."""
 
     hours_per_year: float = HOURS_PER_YEAR
-    default_lifetime: float = DEFAULT_LIFETIME
+    #: Lifetime of an asset without one of its own (yr); ``None`` = not stated.
+    default_lifetime: float | None = None
     tax_rate: float = 0.0
     depreciation_years: float | None = None
     tax_losses: str = "carry"
@@ -81,9 +82,13 @@ def finance_terms(config: dict[str, Any] | None) -> FinanceTerms:
         raise ValueError(f"financeConfig.taxLosses {losses!r} is not one of {', '.join(LOSSES)}.")
     if repayment not in REPAYMENTS:
         raise ValueError(f"financeConfig.repayment {repayment!r} is not one of {', '.join(REPAYMENTS)}.")
-    hours, life = number(cfg.get("hoursPerYear"), HOURS_PER_YEAR), number(cfg.get("defaultLifetimeYears"), DEFAULT_LIFETIME)
-    if hours <= 0 or life <= 0:
+    hours = number(cfg.get("hoursPerYear"), HOURS_PER_YEAR)
+    life = number(cfg["defaultLifetimeYears"]) if is_given(cfg.get("defaultLifetimeYears")) else None
+    if hours <= 0 or (life is not None and life <= 0):
         raise ValueError("financeConfig.hoursPerYear and defaultLifetimeYears must be above 0: a yearly flow is divided by them.")
+    if number(cfg.get("gearing")) > 0:
+        for key, name in (("interestRate", "The interest rate of the loan"), ("tenorYears", "The tenor of the loan in years")):
+            required(cfg.get(key), name, f"Results > Company > Company finance (financeConfig.{key}); it is needed because the share of debt is above 0")
     years = cfg.get("depreciationYears")
     return FinanceTerms(
         hours_per_year=hours, default_lifetime=life, tax_rate=number(cfg.get("taxRate")),

@@ -894,10 +894,6 @@ def _build_caveats(ctx: dict[str, Any]) -> list[str]:
             f"A carbon price of {_fmt(ctx['scenario'].get('carbonPrice'), ctx['currency'] + '/tCO2e')} "
             f"is embedded in dispatch costs and prices."
         )
-    caveats.append(
-        "Model results are scenario outcomes under stated assumptions, not forecasts; "
-        "read ranges and comparisons, not point estimates."
-    )
     return caveats
 
 

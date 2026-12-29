@@ -39,24 +39,24 @@ Algorithm:
         ASCII: stop if se_n/|mean_n| < tolerance OR |mean_n| < eps OR n >= maxMembers
 
     Neither the relative-SE nor the zero-estimate branch may fire before a
-    minimum accumulated member count (``min(maxMembers, max(2*batchSize, 100))``)
+    minimum accumulated member count (``min(maxMembers, max(2*batchSize, minMembers))``)
     is reached: a single lucky batch can read exactly zero shortfall — tripping
     the zero floor on a genuinely inadequate system — and ``SE`` is undefined
     (0) for n < 2, which would make the relative test trivially true for
     ``batchSize`` 1. The floor never exceeds ``maxMembers`` so a small budget
     still converges once it is exhausted.
 
-    A 95% confidence interval on the converged (or exhausted) estimate uses
-    the normal approximation (valid for n in the hundreds-to-thousands the
-    batching produces):
-        $$ \\mathrm{CI}_{95\\%} = \\hat{\\mu}_n \\pm 1.96\\,\\mathrm{SE}_n $$
-        ASCII: ci = [mean_n - 1.96*se_n, mean_n + 1.96*se_n]
+    A two-sided confidence interval of level c on the converged (or exhausted)
+    estimate uses the normal approximation (valid for n in the
+    hundreds-to-thousands the batching produces):
+        $$ \\mathrm{CI}_{c} = \\hat{\\mu}_n \\pm \\Phi^{-1}\\!\\left(\\tfrac{1+c}{2}\\right)\\,\\mathrm{SE}_n $$
+        ASCII: ci = mean_n -/+ z*se_n, z = inverse normal cdf at (1+c)/2 (1.96 at c = 0.95)
 
     Symbols: n = accumulated member count; x_i = per-member EUE (MWh/yr) or
     LOLE (h/yr); $\\hat{\\mu}_n$ = running estimate; $s_n$ = running sample
     standard deviation (Bessel-corrected); $\\mathrm{SE}_n$ = standard error of
     the mean; tolerance = target relative SE (dimensionless); $\\varepsilon$ =
-    a small absolute floor (1e-6) below which the metric is treated as zero.
+    a small absolute floor (``zeroEstimate``) below which the metric is treated as zero.
 
 **B) Maintenance placement.** :func:`backend.app.outages.placement_study.place_maintenance`: one contiguous outage of ``maintenanceWeeks`` for each
 eligible unit, in the window with the lowest peak of net load plus what is already out. Its mask is multiplied with the forced-outage mask, so a unit can be
@@ -66,6 +66,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from statistics import NormalDist
 from typing import Any
 
 import numpy as np
@@ -73,6 +74,7 @@ import pypsa
 
 from backend.app.hook_registry.table import use
 from backend.app.outages.outage_rates import PartialOutages
+from backend.results.analysis import required
 from backend.results.analysis.reliability.adequacy import (
     StorageFleet,
     extract_storage_fleet,
@@ -84,7 +86,7 @@ from backend.results.analysis.reliability.outage_mc import (
     _per_member_metrics,
     _snapshot_label,
 )
-from backend.results.analysis.reliability.scope import drawn_units, positive, scope_of
+from backend.results.analysis.reliability.scope import drawn_units, positive, scope_of, study_outages
 
 maintenance_schedule = use("outages_app.maintenance_schedule")
 decided = use("outages_app.decided")
@@ -95,7 +97,8 @@ number = use("utils.number")
 
 _log = logging.getLogger("pypsa.solver")
 
-_ZERO_ESTIMATE_FLOOR = 1e-6
+_DEFAULT_ZERO_ESTIMATE = 1e-6
+_DEFAULT_CONFIDENCE = 0.95
 # Minimum accumulated members before ANY convergence stop branch may fire.
 # Guards against two premature-convergence traps: (a) a single lucky batch that
 # happens to draw zero shortfall trips the zero-estimate floor and reports a
@@ -110,15 +113,15 @@ _DEFAULT_TOLERANCE = 0.05
 _DEFAULT_BATCH_SIZE = 50
 _DEFAULT_MAX_MEMBERS = 2000
 _DEFAULT_SEED = 42
-_DEFAULT_FOR = 0.05
-_DEFAULT_MTTR_HOURS = 48.0
-
-_DEFAULT_MAINTENANCE_ENABLED = False
-_DEFAULT_MAINTENANCE_WEEKS = 3.0
 
 # Default carriers eligible for planned maintenance when maintenanceCarriers
 # is not supplied: anything NOT a variable renewable (mirrors outage_mc's /
 # reserves.py's "thermal" convention) is a candidate for scheduled outage.
+
+
+def maintenance_weeks_of(cfg: dict[str, Any]) -> float:
+    """Weeks of planned maintenance of each unit, which the user states when the maintenance is switched on."""
+    return required(cfg.get("maintenanceWeeks"), "The weeks of planned maintenance per unit", "Results > Reliability > Convergence (convergenceConfig.maintenanceWeeks)", "are")
 
 
 def _running_se(values: np.ndarray) -> tuple[float, float]:
@@ -162,6 +165,8 @@ def run_convergence_sampling(
     hours: np.ndarray | None = None,
     counts: np.ndarray | None = None,
     min_members: int = _MIN_STOP_MEMBERS,
+    zero_estimate: float = _DEFAULT_ZERO_ESTIMATE,
+    confidence: float = _DEFAULT_CONFIDENCE,
     hours_per_year: float = 8760.0,
 ) -> dict[str, Any]:
     """Draw the Markov forced-outage sampler in batches until SE stabilises.
@@ -198,6 +203,8 @@ def run_convergence_sampling(
         counts: Optional (G,) units in each row that fail one by one.
         min_members: Members drawn before a stop is allowed, whatever the error (never below two batches, never above ``max_members``).
         hours_per_year: Hours of the year that the window is scaled to.
+        zero_estimate: Estimate (in the unit of the metric) below which the relative error is not asked for.
+        confidence: Two-sided level of the confidence interval, in (0, 1).
 
     Returns:
         Dict with ``achievedMembers``, ``converged``, ``estimate``, ``ciLow``,
@@ -279,7 +286,7 @@ def run_convergence_sampling(
             # would trip the zero floor, and se is unreliable (0.0 for n<2).
             continue
 
-        if abs(mean) < _ZERO_ESTIMATE_FLOOR:
+        if abs(mean) < zero_estimate:
             converged = True
             break
         if se / abs(mean) < tolerance:
@@ -287,8 +294,9 @@ def run_convergence_sampling(
             break
 
     mean, se = _running_se(accumulated)
-    ci_low = mean - 1.96 * se
-    ci_high = mean + 1.96 * se
+    z = NormalDist().inv_cdf(0.5 + confidence / 2.0)
+    ci_low = mean - z * se
+    ci_high = mean + z * se
 
     return {
         "achievedMembers": int(achieved_members),
@@ -341,19 +349,14 @@ def build_convergence(
     max_members = positive(cfg.get("maxMembers"), _DEFAULT_MAX_MEMBERS, "maxMembers")
     min_members = int(number(cfg.get("minMembers"), _MIN_STOP_MEMBERS))
     seed = int(cfg.get("seed", _DEFAULT_SEED) if cfg.get("seed") is not None else _DEFAULT_SEED)
-    for_fallback = float(
-        cfg.get("forcedOutageRate", _DEFAULT_FOR) if cfg.get("forcedOutageRate") is not None else _DEFAULT_FOR
-    )
-    mttr_fallback = float(
-        cfg.get("mttrHours", _DEFAULT_MTTR_HOURS) if cfg.get("mttrHours") is not None else _DEFAULT_MTTR_HOURS
-    )
+    study_rate, study_repair = study_outages(cfg)
+    zero_estimate = number(cfg.get("zeroEstimate"), _DEFAULT_ZERO_ESTIMATE)
+    confidence = number(cfg.get("confidenceLevel"), _DEFAULT_CONFIDENCE)
+    if not 0 < confidence < 1:
+        raise ValueError(f"confidenceLevel {confidence:g} must be above 0 and below 1")
 
-    maintenance_enabled = bool(cfg.get("maintenanceEnabled", _DEFAULT_MAINTENANCE_ENABLED))
-    maintenance_weeks = float(
-        cfg.get("maintenanceWeeks", _DEFAULT_MAINTENANCE_WEEKS)
-        if cfg.get("maintenanceWeeks") is not None
-        else _DEFAULT_MAINTENANCE_WEEKS
-    )
+    maintenance_enabled = bool(cfg.get("maintenanceEnabled"))
+    maintenance_weeks = maintenance_weeks_of(cfg) if maintenance_enabled else 0.0
     requested_maintenance_carriers = cfg.get("maintenanceCarriers")
 
     scope = scope_of(network, options, model)
@@ -387,7 +390,7 @@ def build_convergence(
         thermal_carrier_list.append(carrier)
 
     drawn = drawn_units(scope, thermal_names, thermal_cap_list, thermal_carrier_list, maintenance_available_pmax(network, draws=thermal_names),
-                        default_rate=for_fallback, default_repair_hours=mttr_fallback)
+                        study_rate=study_rate, study_repair_hours=study_repair, block="convergenceConfig")
     if not drawn.names:
         return None
     n_generators = len(thermal_names)  # the maintenance is placed for these; the converters come after them
@@ -512,13 +515,14 @@ def build_convergence(
         max_members=max_members, seed=seed, modeled_hours=modeled_hours,
         planned_mask=planned_mask, storage_fleet=storage_fleet, partial=partial,
         hours=maintenance_schedule.step_hours(snapshots, weights), counts=drawn.counts, min_members=min_members, hours_per_year=scope.hours_per_year,
+        zero_estimate=zero_estimate, confidence=confidence,
     )
 
     summary = [
         {
             "label": f"{target_metric.upper()} estimate",
             "value": f"{result['estimate']:,.2f} {result['unit']}",
-            "detail": f"95% CI [{result['ciLow']:,.2f}, {result['ciHigh']:,.2f}] {result['unit']}",
+            "detail": f"{100 * confidence:.4g}% CI [{result['ciLow']:,.2f}, {result['ciHigh']:,.2f}] {result['unit']}",
         },
         {
             "label": "Members drawn",
@@ -535,7 +539,7 @@ def build_convergence(
         },
     ]
 
-    notes = [*scope.notes, *([f"{drawn.assumed} generator(s) state no forced_outage_rate: {for_fallback:g} used."] if drawn.assumed else [])]
+    notes = [*scope.notes, *([f"{drawn.from_study} generator(s) have the forced outage rate of the study, {study_rate:g}."] if drawn.from_study else [])]
     if not result["converged"]:
         notes.append(
             f"Did not reach the target relative standard error ({tolerance:.2%}) "

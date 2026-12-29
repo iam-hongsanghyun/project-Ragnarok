@@ -86,7 +86,7 @@ export function LmpDecompositionSection(props: LmpDecompositionSectionProps) {
                 onChange={(e) => set({ referenceBus: e.target.value })}
                 onBlur={(e) => set({ referenceBus: e.target.value.trim() })}
               />
-              <p className="sg-setting-hint">Bus whose LMP is used as the energy-price reference.</p>
+              <p className="sg-setting-hint">Bus whose LMP is the energy price. Needed: a run with this reference is refused without it.</p>
             </div>
           )}
 
@@ -100,6 +100,25 @@ export function LmpDecompositionSection(props: LmpDecompositionSectionProps) {
           </div>
         </>
       )}
+
+      <div className="sg-setting-divider" />
+      <p className="sg-setting-hint">These two also hold when the decomposition is off.</p>
+      <div className="sg-setting-row">
+        <label className="sg-setting-label">Price difference that counts as none (/MWh)</label>
+        <NumberDraftInput
+          className="sg-num-input" step={0.000001} value={cfg.priceTolerance ?? null} whenEmpty={0.000001}
+          onCommit={(priceTolerance) => set({ priceTolerance })}
+        />
+        <p className="sg-setting-hint">Below it all buses have one price and nothing is congested. The marginal limits of the Analytics cards use it too.</p>
+      </div>
+      <div className="sg-setting-row">
+        <label className="sg-setting-label">A unit counts as off below (MW)</label>
+        <NumberDraftInput
+          className="sg-num-input" step={0.001} value={cfg.offBelowMw ?? null} whenEmpty={0.001}
+          onCommit={(offBelowMw) => set({ offBelowMw })}
+        />
+        <p className="sg-setting-hint">Used to name the unit that sets the price.</p>
+      </div>
     </section>
   );
 }

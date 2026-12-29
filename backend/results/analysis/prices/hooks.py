@@ -7,7 +7,13 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from fastapi import HTTPException
+
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
+from backend.results.analysis import missing
+
+number = use("utils.number")
 
 _log = logging.getLogger(__name__)
 MODULE = "market-studies"
@@ -15,9 +21,10 @@ MODULE = "market-studies"
 
 def _price_formation(ctx: mh.RunContext) -> dict[str, Any]:
     """Price vs residual demand and the marginal (price-setting) carrier each snapshot; None on non-LP runs."""
-    from .price_formation import build_price_formation
+    from .price_formation import DEFAULT_OFF_BELOW_MW, build_price_formation
 
-    return {"priceFormation": build_price_formation(ctx.network, currency=ctx.currency)}
+    off = number((ctx.options.get("lmpDecompositionConfig") or {}).get("offBelowMw"), DEFAULT_OFF_BELOW_MW)
+    return {"priceFormation": build_price_formation(ctx.network, currency=ctx.currency, off_mw=off)}
 
 
 def _lmp_decomposition(ctx: mh.RunContext) -> dict[str, Any]:
@@ -36,6 +43,21 @@ def _lmp_decomposition(ctx: mh.RunContext) -> dict[str, Any]:
         return {"lmpDecomposition": None}
 
 
+def _guard_reference_bus(ctx: mh.RunContext) -> None:
+    """A decomposition against one bus needs that bus, and a bus of the model."""
+    from .lmp_decomposition import REFERENCE_BUS_PLACE
+
+    cfg = ctx.options.get("lmpDecompositionConfig") or {}
+    if not bool(cfg.get("enabled")) or str(cfg.get("referenceMode") or "").lower() != "bus":
+        return
+    bus = str(cfg.get("referenceBus") or "")
+    if not bus:
+        raise HTTPException(status_code=400, detail=str(missing("The reference bus", REFERENCE_BUS_PLACE)))
+    if bus not in {str(r.get("name")) for r in ctx.model.get("buses") or []}:
+        raise HTTPException(status_code=400, detail=f"The reference bus {bus!r} is not a bus of the model. Choose another in {REFERENCE_BUS_PLACE}.")
+
+
+mh.register("guard", "reference-bus", _guard_reference_bus, module=MODULE, order=35)
 mh.register("study", "price-formation", _price_formation, module=MODULE, order=150, payload_keys=("priceFormation",))
 mh.register("study", "lmp-decomposition", _lmp_decomposition, module=MODULE, order=185,
             payload_keys=("lmpDecomposition",))

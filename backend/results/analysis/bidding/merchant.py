@@ -30,6 +30,7 @@ import numpy as np
 import pypsa
 
 from backend.app.hook_registry.table import use
+from backend.results.analysis import required
 
 emission_charges = use("emission_charges.package")
 electricity_buses = use("utils.electricity_buses")
@@ -41,8 +42,6 @@ fixed_cost_table = use("results_engine.fixed_cost_table")
 
 _log = logging.getLogger("pypsa.solver")
 
-# The market node must be able to absorb / supply any owner volume at π(t).
-_MARKET_P_NOM = 1.0e7
 _MARKET_PREFIX = "__market_"
 
 
@@ -65,21 +64,46 @@ def owner_assets_from_model(
     return out
 
 
+_PRICE_PLACE = "Results > Bidding > Merchant (merchantConfig.{})"
+
+
+def check_price_input(cfg: dict[str, Any]) -> None:
+    """Refuse a study at a price of the user's own when neither the flat price nor a series is given."""
+    if str(cfg.get("priceSource") or "lmp") == "series" and not cfg.get("priceSeries"):
+        required(cfg.get("flatPrice"), "The price the assets sell at (per MWh)", _PRICE_PLACE.format("flatPrice or priceSeries"))
+
+
+def _market_mw(work: pypsa.Network) -> float:
+    """More power than the owner's assets can ever trade together (MW), so the market node is no limit."""
+    total = 1.0
+    for component, sheet in (("Generator", work.generators), ("StorageUnit", work.storage_units), ("Link", work.links)):
+        if len(sheet):
+            peak = max(float(work.get_switchable_as_dense(component, a).abs().max().max()) for a in ("p_max_pu", "p_min_pu"))
+            total += float(sheet["p_nom"].sum()) * max(1.0, peak)
+    if len(work.stores):  # a store has no power limit of its own: all its energy within the shortest step
+        total += float(work.stores["e_nom"].sum()) / float(work.snapshot_weightings["stores"].min() or 1.0)
+    return 2.0 * total
+
+
 def _price_by_bus(
     network: pypsa.Network,
     buses: list[str],
     *,
     price_source: str,
-    flat_price: float,
+    flat_price: float | None,
     price_series: list[float] | None,
 ) -> dict[str, list[float]] | None:
-    """π(t) per owner bus. ``None`` if LMPs were requested but unavailable."""
+    """π(t) per owner bus. ``None`` if LMPs were requested but unavailable.
+
+    Raises:
+        ValueError: a price of the user's own was chosen and none is given, or the series has another length than the run.
+    """
     n_snap = len(network.snapshots)
     if price_source == "series":
-        if price_series and len(price_series) == n_snap:
-            series = [float(v) for v in price_series]
-        else:
-            series = [float(flat_price)] * n_snap
+        check_price_input({"priceSource": price_source, "flatPrice": flat_price, "priceSeries": price_series})
+        if price_series and len(price_series) != n_snap:
+            raise ValueError(f"the price series has {len(price_series)} values and the run {n_snap} snapshots. Correct it in {_PRICE_PLACE.format('priceSeries')}.")
+        series = [float(v) for v in price_series] if price_series else [float(flat_price)] * n_snap  # type: ignore[arg-type]
         return {bus: list(series) for bus in buses}
     # LMP: the shadow price of each bus's energy balance from stage 1.
     mp = network.buses_t.marginal_price
@@ -100,11 +124,12 @@ def build_merchant(
     owner: str,
     owner_column: str = "owner",
     price_source: str,
-    flat_price: float,
+    flat_price: float | None,
     price_series: list[float] | None,
     currency: str,
     solver_options: dict[str, Any] | None = None,
     io_api: str = "direct",
+    run_notes: list[str] | None = None,
 ) -> dict[str, Any] | None:
     """Optimise one owner's assets against a price signal; return their economics.
 
@@ -120,6 +145,7 @@ def build_merchant(
         currency: Currency symbol (passthrough for the UI).
         solver_options: HiGHS options mirrored from the main solve.
         io_api: linopy IO api mirrored from the main solve.
+        run_notes: notes of the run; says there why no result came out.
 
     Returns:
         ``{owner, priceSource, currency, priceStats, assets, totals, notes}`` or
@@ -169,10 +195,15 @@ def build_merchant(
         *(str(network.storage_units.at[s, "bus"]) for s in own_storage),
         *store_buses,
     })
-    price = _price_by_bus(
-        network, buses,
-        price_source=price_source, flat_price=flat_price, price_series=price_series,
-    )
+    try:
+        price = _price_by_bus(
+            network, buses,
+            price_source=price_source, flat_price=flat_price, price_series=price_series,
+        )
+    except ValueError as exc:
+        if run_notes is not None:
+            run_notes.append(f"Merchant study: no result, {exc}")
+        return None
     if price is None:
         _log.warning("merchant: LMPs unavailable for owner %r — skipping", owner)
         return None
@@ -246,10 +277,11 @@ def build_merchant(
 
     # One price-taker market node per owner bus: a generator priced at π(t) that
     # can supply (owner buys) or absorb (owner sells, p < 0) any volume.
+    market_mw = _market_mw(work)
     for bus in buses:
         name = f"{_MARKET_PREFIX}{bus}"
         work.add("Generator", name, bus=bus, carrier="market",
-                 p_nom=_MARKET_P_NOM, p_min_pu=-1.0, p_max_pu=1.0)
+                 p_nom=market_mw, p_min_pu=-1.0, p_max_pu=1.0)
         work.generators_t.marginal_cost[name] = price[bus]
 
     try:

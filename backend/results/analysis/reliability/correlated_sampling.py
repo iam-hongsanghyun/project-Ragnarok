@@ -120,11 +120,13 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+from backend.results.analysis import is_given, missing
 from backend.results.analysis.reliability.adequacy import compute_adequacy, maintenance_available_pmax
-from backend.results.analysis.reliability.outage_mc import _distribution, _eue_histogram
+from backend.results.analysis.reliability.outage_mc import _DEFAULT_HISTOGRAM_BINS, _distribution, _eue_histogram
 from backend.results.analysis.reliability.scope import positive, scope_of
 
 is_shedding = use("utils.is_shedding")
+number = use("utils.number")
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -132,12 +134,14 @@ _EPS = 1e-9
 
 _DEFAULT_N_MEMBERS = 200
 _DEFAULT_SEED = 42
-_DEFAULT_LOAD_SENSITIVITY = 0.15
-_DEFAULT_RENEWABLE_SENSITIVITY = 0.3
-_DEFAULT_INFLOW_SENSITIVITY = 0.2
-_DEFAULT_LOAD_STD = 0.05
-_DEFAULT_RENEWABLE_STD = 0.1
-_DEFAULT_INFLOW_STD = 0.1
+#: What the study draws with; a blank one is 0, no response of that driver.
+_DRIVERS = ("loadSensitivity", "renewableSensitivity", "inflowSensitivity", "loadStd", "renewableStd", "inflowStd")
+
+
+def check_drivers(cfg: dict[str, Any]) -> None:
+    """Refuse a study with nothing to draw: at least one sensitivity or spread has to be given."""
+    if not any(is_given(cfg.get(k)) for k in _DRIVERS):
+        raise missing("Any sensitivity or spread of demand, renewables or inflow", f"Results > Reliability > Correlated sampling (correlatedSamplingConfig: {', '.join(_DRIVERS)})")
 
 
 def sample_driver_multipliers(
@@ -149,7 +153,7 @@ def sample_driver_multipliers(
 
     Args:
         cfg: ``correlatedSamplingConfig`` dict; reads sensitivity/std knobs
-            (missing keys fall back to the module defaults).
+            (a missing one is 0: the driver does not move).
         seed: RNG seed (one shared ``default_rng`` draws z and all three
             idiosyncratic noise vectors, in that order, for reproducibility).
         n_members: Number of Monte-Carlo members M.
@@ -178,12 +182,7 @@ def sample_driver_multipliers(
         }
     rng = np.random.default_rng(seed)
 
-    load_sensitivity = float(cfg.get("loadSensitivity", _DEFAULT_LOAD_SENSITIVITY) if cfg.get("loadSensitivity") is not None else _DEFAULT_LOAD_SENSITIVITY)
-    renewable_sensitivity = float(cfg.get("renewableSensitivity", _DEFAULT_RENEWABLE_SENSITIVITY) if cfg.get("renewableSensitivity") is not None else _DEFAULT_RENEWABLE_SENSITIVITY)
-    inflow_sensitivity = float(cfg.get("inflowSensitivity", _DEFAULT_INFLOW_SENSITIVITY) if cfg.get("inflowSensitivity") is not None else _DEFAULT_INFLOW_SENSITIVITY)
-    load_std = float(cfg.get("loadStd", _DEFAULT_LOAD_STD) if cfg.get("loadStd") is not None else _DEFAULT_LOAD_STD)
-    renewable_std = float(cfg.get("renewableStd", _DEFAULT_RENEWABLE_STD) if cfg.get("renewableStd") is not None else _DEFAULT_RENEWABLE_STD)
-    inflow_std = float(cfg.get("inflowStd", _DEFAULT_INFLOW_STD) if cfg.get("inflowStd") is not None else _DEFAULT_INFLOW_STD)
+    load_sensitivity, renewable_sensitivity, inflow_sensitivity, load_std, renewable_std, inflow_std = (number(cfg.get(k)) for k in _DRIVERS)
 
     z = rng.standard_normal(n_members)
     eps_load = rng.standard_normal(n_members)
@@ -254,6 +253,7 @@ def build_correlated_sampling(
     if T == 0 or len(network.loads) == 0:
         return None
 
+    check_drivers(cfg)
     n_members = positive(cfg.get("nMembers"), _DEFAULT_N_MEMBERS, "nMembers")
     scope = scope_of(network, options, model)
     inflow_carriers = {str(c) for c in cfg.get("inflowCarriers") or []}
@@ -382,7 +382,7 @@ def build_correlated_sampling(
 
     lole_dist = _distribution(lole_per_member)
     eue_dist = _distribution(eue_per_member)
-    eue_histogram = _eue_histogram(eue_per_member)
+    eue_histogram = _eue_histogram(eue_per_member, positive(((options or {}).get("outageMcConfig") or {}).get("histogramBins"), _DEFAULT_HISTOGRAM_BINS, "histogramBins"))
     driver_summary = _driver_summary(multipliers)
 
     summary = [

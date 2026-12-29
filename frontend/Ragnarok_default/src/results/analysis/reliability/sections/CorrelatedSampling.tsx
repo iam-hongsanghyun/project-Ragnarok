@@ -70,11 +70,12 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
           </div>
 
           <div className="sg-setting-divider" />
+          <p className="sg-setting-hint">An empty field is 0: that part does not move. At least one of the six has to be given.</p>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Demand sensitivity</label>
             <NumberDraftInput
-              className="sg-number-input" step={0.05} value={cfg.loadSensitivity} whenEmpty={unset.loadSensitivity}
+              className="sg-number-input" step={0.05} value={cfg.loadSensitivity} whenEmpty={0}
               onCommit={(loadSensitivity) => set({ loadSensitivity })}
             />
             <p className="sg-setting-hint">How strongly demand rises with the common stress factor (a cold snap).</p>
@@ -83,7 +84,7 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
           <div className="sg-setting-row">
             <label className="sg-setting-label">Demand idiosyncratic std</label>
             <NumberDraftInput
-              className="sg-number-input" min={0} step={0.01} value={cfg.loadStd} whenEmpty={unset.loadStd}
+              className="sg-number-input" min={0} step={0.01} value={cfg.loadStd} whenEmpty={0}
               onCommit={(loadStd) => set({ loadStd })}
             />
             <p className="sg-setting-hint">Independent (non-correlated) demand noise, std dev.</p>
@@ -92,7 +93,7 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
           <div className="sg-setting-row">
             <label className="sg-setting-label">Renewable CF sensitivity</label>
             <NumberDraftInput
-              className="sg-number-input" step={0.05} value={cfg.renewableSensitivity} whenEmpty={unset.renewableSensitivity}
+              className="sg-number-input" step={0.05} value={cfg.renewableSensitivity} whenEmpty={0}
               onCommit={(renewableSensitivity) => set({ renewableSensitivity })}
             />
             <p className="sg-setting-hint">How strongly renewable output falls with the common stress factor (calm wind/low sun).</p>
@@ -101,7 +102,7 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
           <div className="sg-setting-row">
             <label className="sg-setting-label">Renewable idiosyncratic std</label>
             <NumberDraftInput
-              className="sg-number-input" min={0} step={0.01} value={cfg.renewableStd} whenEmpty={unset.renewableStd}
+              className="sg-number-input" min={0} step={0.01} value={cfg.renewableStd} whenEmpty={0}
               onCommit={(renewableStd) => set({ renewableStd })}
             />
             <p className="sg-setting-hint">Independent (non-correlated) renewable capacity-factor noise, std dev.</p>
@@ -110,7 +111,7 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
           <div className="sg-setting-row">
             <label className="sg-setting-label">Hydro inflow sensitivity</label>
             <NumberDraftInput
-              className="sg-number-input" step={0.05} value={cfg.inflowSensitivity} whenEmpty={unset.inflowSensitivity}
+              className="sg-number-input" step={0.05} value={cfg.inflowSensitivity} whenEmpty={0}
               onCommit={(inflowSensitivity) => set({ inflowSensitivity })}
             />
             <p className="sg-setting-hint">How strongly hydro inflow falls with the common stress factor (dry spell).</p>
@@ -119,7 +120,7 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
           <div className="sg-setting-row">
             <label className="sg-setting-label">Hydro inflow idiosyncratic std</label>
             <NumberDraftInput
-              className="sg-number-input" min={0} step={0.01} value={cfg.inflowStd} whenEmpty={unset.inflowStd}
+              className="sg-number-input" min={0} step={0.01} value={cfg.inflowStd} whenEmpty={0}
               onCommit={(inflowStd) => set({ inflowStd })}
             />
             <p className="sg-setting-hint">Independent (non-correlated) hydro inflow noise, std dev.</p>

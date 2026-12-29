@@ -100,6 +100,7 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+from backend.results.analysis import missing
 
 run_currency = use("utils.currency")
 limits = use("project_settings.limits")
@@ -109,6 +110,7 @@ _snapshot_label = use("reliability._snapshot_label")
 _log = logging.getLogger("pypsa.solver")
 
 _EPS = 1e-9
+#: Largest price difference between buses that still counts as one price, where ``lmpDecompositionConfig.priceTolerance`` states none.
 _SPATIAL_SPREAD_EPS = 1e-6
 #: Share of the capacity from which a branch counts as congested, where ``lmpDecompositionConfig.congestedAt`` states none.
 _CONGESTION_UTILIZATION_THRESHOLD = 0.99
@@ -162,6 +164,10 @@ def _bus_load_matrix(network: pypsa.Network, snapshots: pd.Index, buses: list[st
     return by_bus.reindex(columns=buses, fill_value=0.0)
 
 
+#: Where the reference bus is entered, as the messages say it.
+REFERENCE_BUS_PLACE = "the settings of the LMP decomposition (lmpDecompositionConfig.referenceBus)"
+
+
 def _energy_component(
     lmp: pd.DataFrame,
     load: pd.DataFrame,
@@ -177,21 +183,23 @@ def _energy_component(
         reference_bus: Bus name for mode ``bus`` (ignored otherwise).
 
     Returns:
-        ``(energy_t, resolved_reference_bus)``. ``resolved_reference_bus`` is
-        ``None`` unless mode is ``bus`` and the bus was found (falls back to
-        ``load-weighted`` — returning ``None`` — if not).
+        ``(energy_t, reference_bus)``; the bus is ``None`` unless the mode is ``bus``.
+
+    Raises:
+        ValueError: the mode is ``bus`` and the bus is not given or has no price.
     """
     lmp_arr = lmp.to_numpy()
     if reference_mode == "min":
         return lmp_arr.min(axis=1), None
 
     if reference_mode == "bus":
-        if reference_bus and reference_bus in lmp.columns:
-            return lmp[reference_bus].to_numpy(), reference_bus
-        # Fall back to load-weighted; caller resets referenceBus to None.
-        reference_mode = "load-weighted"
+        if not reference_bus:
+            raise missing("The reference bus", REFERENCE_BUS_PLACE)
+        if reference_bus not in lmp.columns:
+            raise ValueError(f"The reference bus {reference_bus!r} has no price in this run. Choose another in {REFERENCE_BUS_PLACE}.")
+        return lmp[reference_bus].to_numpy(), reference_bus
 
-    # load-weighted (default + bus-mode fallback)
+    # load-weighted
     load_arr = load.to_numpy()
     total_load_t = load_arr.sum(axis=1)
     numer = (load_arr * lmp_arr).sum(axis=1)
@@ -347,34 +355,22 @@ def build_lmp_decomposition(
     labels = [_snapshot_label(s) for s in snapshots]
 
     reference_mode = str(cfg.get("referenceMode", _DEFAULT_REFERENCE_MODE) or _DEFAULT_REFERENCE_MODE).lower()
-    fell_back = ""
     if reference_mode not in _VALID_REFERENCE_MODES:
-        fell_back = f"The reference mode {reference_mode!r} is not one of {', '.join(_VALID_REFERENCE_MODES)}, so {_DEFAULT_REFERENCE_MODE} was used."
-        reference_mode = _DEFAULT_REFERENCE_MODE
+        raise ValueError(f"The reference mode {reference_mode!r} is not one of {', '.join(_VALID_REFERENCE_MODES)}.")
     congested_at = number(cfg.get("congestedAt"), _CONGESTION_UTILIZATION_THRESHOLD)
     requested_reference_bus = cfg.get("referenceBus")
     reference_bus_name = str(requested_reference_bus) if requested_reference_bus else None
 
     load = _bus_load_matrix(network, snapshots, buses)
 
-    energy_t, resolved_reference_bus = _energy_component(lmp, load, reference_mode, reference_bus_name)
-    if reference_mode == "bus" and resolved_reference_bus is None:
-        # Requested bus missing/empty — energy_t already fell back internally
-        # to load-weighted; echo the mode that was ACTUALLY used, per contract.
-        reference_mode = "load-weighted"
-        fell_back = (f"The reference bus {reference_bus_name!r} has no price in this run, so" if reference_bus_name else "No reference bus was chosen, so") + " the load-weighted mean was used."
-        reference_bus_name = None
-    elif reference_mode == "bus":
-        reference_bus_name = resolved_reference_bus
-    else:
-        reference_bus_name = None
+    energy_t, reference_bus_name = _energy_component(lmp, load, reference_mode, reference_bus_name)
 
     lmp_arr = lmp.to_numpy()  # (T, B)
     congestion_arr = lmp_arr - energy_t[:, None]  # (T, B)
 
     # ── Copper-plate detection: spatial spread of LMP across buses, every snapshot.
     spatial_spread = float(np.max(lmp_arr.max(axis=1) - lmp_arr.min(axis=1))) if T else 0.0
-    is_copperplate = spatial_spread < _SPATIAL_SPREAD_EPS
+    is_copperplate = spatial_spread < number(cfg.get("priceTolerance"), _SPATIAL_SPREAD_EPS)
 
     total_w = float(weights.sum())
     energy_price = _weighted_mean(energy_t, weights)
@@ -522,8 +518,6 @@ def build_lmp_decomposition(
             "component. " + note
         )
 
-    if fell_back:
-        note = f"{fell_back} {note}"
     if cut_note:
         note = f"{note} {cut_note}"
 

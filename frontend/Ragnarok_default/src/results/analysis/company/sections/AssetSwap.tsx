@@ -172,14 +172,14 @@ export function AssetSwapSection(props: AssetSwapSectionProps) {
                 <label className="sg-setting-label" htmlFor="rs-swap-capex">Replacement capital cost (/MW/yr)</label>
                 <NumberDraftInput
                   id="rs-swap-capex" step={1000} className="sg-num-input" value={cfg.addCapitalCost}
-                  whenEmpty={unset.addCapitalCost} onCommit={(addCapitalCost) => set({ addCapitalCost })}
+                  placeholder="needed" onCommit={(addCapitalCost) => set({ addCapitalCost })}
                 />
               </div>
               <div className="sg-setting-row">
                 <label className="sg-setting-label" htmlFor="rs-swap-mc">Replacement marginal cost (/MWh)</label>
                 <NumberDraftInput
                   id="rs-swap-mc" step={1} className="sg-num-input" value={cfg.addMarginalCost}
-                  whenEmpty={unset.addMarginalCost} onCommit={(addMarginalCost) => set({ addMarginalCost })}
+                  placeholder="needed" onCommit={(addMarginalCost) => set({ addMarginalCost })}
                 />
               </div>
             </>
@@ -216,9 +216,9 @@ export function AssetSwapSection(props: AssetSwapSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-swap-life">Replacement lifetime (years)</label>
             <NumberDraftInput
-              id="rs-swap-life" step={1} className="sg-num-input" placeholder="25" value={cfg.lifetimeYears} onCommit={(lifetimeYears) => set({ lifetimeYears })}
+              id="rs-swap-life" step={1} className="sg-num-input" placeholder="none" value={cfg.lifetimeYears} onCommit={(lifetimeYears) => set({ lifetimeYears })}
             />
-            <p className="sg-setting-hint">Where the model states none; also turns the yearly cost into the investment the payback uses.</p>
+            <p className="sg-setting-hint">Where the model states none; also turns the yearly cost into the investment the payback uses. With none, no payback is given.</p>
           </div>
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-swap-payback">Payback from</label>
@@ -243,14 +243,14 @@ export function AssetSwapSection(props: AssetSwapSectionProps) {
                 <label className="sg-setting-label" htmlFor="rs-swap-ess-hours">Storage duration (hours)</label>
                 <NumberDraftInput
                   id="rs-swap-ess-hours" min={0} step={0.25} className="sg-num-input" value={cfg.addStorageHours}
-                  whenEmpty={unset.addStorageHours} onCommit={(addStorageHours) => set({ addStorageHours })}
+                  placeholder="needed" onCommit={(addStorageHours) => set({ addStorageHours })}
                 />
               </div>
               <div className="sg-setting-row">
                 <label className="sg-setting-label" htmlFor="rs-swap-ess-capex">Storage capital cost (/MW/yr)</label>
                 <NumberDraftInput
                   id="rs-swap-ess-capex" step={1000} className="sg-num-input" value={cfg.addStorageCapexPerMW}
-                  whenEmpty={unset.addStorageCapexPerMW} onCommit={(addStorageCapexPerMW) => set({ addStorageCapexPerMW })}
+                  placeholder="needed" onCommit={(addStorageCapexPerMW) => set({ addStorageCapexPerMW })}
                 />
               </div>
               <div className="sg-setting-row">

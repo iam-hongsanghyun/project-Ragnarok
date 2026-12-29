@@ -36,23 +36,23 @@ class StressCase(BaseModel):
 
 class PpaInstrument(BaseModel):
     enabled: bool = False
-    strike: float = 0.0
+    strike: float | None = None
     minMw: float = 0.0
-    maxMw: float = 0.0
+    maxMw: float | None = None
     """Optional hourly capacity-factor profile (0–1); baseload (all 1s) if absent."""
     profile: list[float] | None = None
 
 
 class ForwardInstrument(BaseModel):
     enabled: bool = False
-    price: float = 0.0
+    price: float | None = None
     minMw: float = 0.0
-    maxMw: float = 0.0
+    maxMw: float | None = None
 
 
 class RetailInstrument(BaseModel):
     enabled: bool = False
-    price: float = 0.0
+    price: float | None = None
 
 
 class OtherInstrument(BaseModel):
@@ -60,11 +60,11 @@ class OtherInstrument(BaseModel):
 
     name: str = ""
     kind: Literal["swap", "cap", "floor"] = "swap"
-    strike: float = 0.0
-    premium: float = 0.0
-    """Paid for each MWh of the profile (currency/MWh), exercised or not."""
+    strike: float | None = None
+    premium: float | None = None
+    """Paid for each MWh of the profile (currency/MWh), exercised or not. A cap or a floor needs one; a swap has none unless stated."""
     minMw: float = 0.0
-    maxMw: float = 0.0
+    maxMw: float | None = None
     profile: list[float] | None = None
     """Hourly factors aligned to ``prices``; or 24 factors by hour of the day, repeated; absent = all hours."""
 
@@ -115,10 +115,9 @@ def optimize(req: OptimizeRequest) -> dict[str, Any]:
         load = np.asarray(req.loadMw, dtype=float)
         if load.size == 0:
             raise HTTPException(422, "loadMw is an empty series: give the contract volume.")
-        if load.size < T:  # pad a short load profile with its own mean
-            notes.append(f"The load has {load.size} hours and the prices {T}: the last {T - load.size} hours have the mean of the load, {load.mean():.4g} MW.")
-            load = np.pad(load, (0, T - load.size), constant_values=float(load.mean()))
-        elif load.size > T:
+        if load.size < T:
+            raise HTTPException(422, f"The load has {load.size} values and the prices {T}: give one value of loadMw for each price, or one number for all hours.")
+        if load.size > T:
             notes.append(f"The load has {load.size} hours and the prices {T}: the hours after the last price are not used.")
         load = load[:T]
     else:

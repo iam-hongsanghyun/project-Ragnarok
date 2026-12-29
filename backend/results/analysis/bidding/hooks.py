@@ -10,12 +10,29 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
+from backend.results.analysis import is_given, required
 
 refuse_with_core_modes = use("hook_registry.refuse_with_core_modes")
 limits = use("project_settings.limits")
 number = use("utils.number")
 
 MODULE = "market-studies"
+
+
+def _guard_inputs(ctx: mh.RunContext) -> None:
+    """A study that is switched on and lacks a value only the user can give is refused before the solve."""
+    from .merchant import check_price_input
+
+    try:
+        if (cfg := ctx.options.get("merchantConfig") or {}).get("enabled"):
+            check_price_input(cfg)
+        if (cfg := ctx.options.get("bidStrategyConfig") or {}).get("enabled"):
+            if str(cfg.get("mode") or "fixed") == "optimal":
+                required(cfg.get("maxMarkup"), "The highest markup to try", "Results > Bidding > Bid strategy (bidStrategyConfig.maxMarkup)")
+            else:
+                required(cfg.get("markup"), "The markup", "Results > Bidding > Bid strategy (bidStrategyConfig.markup)")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _guard_merchant(ctx: mh.RunContext) -> None:
@@ -58,8 +75,9 @@ def _merchant(ctx: mh.RunContext) -> dict[str, Any]:
         owner=str(cfg.get("owner", "") or ""),
         owner_column=ctx.owner_column,
         price_source=str(cfg.get("priceSource", "lmp") or "lmp"),
-        flat_price=float(cfg.get("flatPrice", 0.0) or 0.0),
+        flat_price=number(cfg["flatPrice"]) if is_given(cfg.get("flatPrice")) else None,
         price_series=cfg.get("priceSeries") or None,
+        run_notes=ctx.notes,
         currency=ctx.currency,
         solver_options=ctx.solver_options or {},
         io_api=ctx.io_api,
@@ -80,7 +98,7 @@ def _bid_strategy(ctx: mh.RunContext) -> dict[str, Any]:
         owner=str(cfg.get("owner", "") or ""),
         owner_column=ctx.owner_column,
         markup_type=str(cfg.get("markupType", "percent") or "percent"),
-        markup=float(cfg.get("markup", 0.0) or 0.0),
+        markup=number(cfg.get("markup")),
         currency=ctx.currency,
         run_notes=ctx.notes,
         solver_options=ctx.solver_options or {},
@@ -94,7 +112,7 @@ def _optimal_bid(ctx: mh.RunContext) -> dict[str, Any]:
     mode = str(cfg.get("mode", "fixed") or "fixed")
     if not bool(cfg.get("enabled", False)) or mode != "optimal":
         return {"optimalBid": None}
-    from .optimal_bid import build_optimal_bid
+    from .optimal_bid import DEFAULT_STEPS, build_optimal_bid
 
     return {"optimalBid": build_optimal_bid(
         ctx.network,
@@ -102,8 +120,8 @@ def _optimal_bid(ctx: mh.RunContext) -> dict[str, Any]:
         owner=str(cfg.get("owner", "") or ""),
         owner_column=ctx.owner_column,
         markup_type=str(cfg.get("markupType", "percent") or "percent"),
-        max_markup=number(cfg.get("maxMarkup"), 2.0),
-        steps=int(number(cfg.get("steps"), 8)),
+        max_markup=number(cfg.get("maxMarkup")),
+        steps=int(number(cfg.get("steps"), DEFAULT_STEPS)),
         max_steps=limits.of_run(ctx.options, "limitBidSteps"),
         min_markup=number(cfg.get("minMarkup")),
         currency=ctx.currency,
@@ -114,6 +132,7 @@ def _optimal_bid(ctx: mh.RunContext) -> dict[str, Any]:
 
 mh.register("guard", "merchant", _guard_merchant, module=MODULE, order=10)
 mh.register("guard", "bid-strategy", _guard_bid, module=MODULE, order=20)
+mh.register("guard", "bidding-inputs", _guard_inputs, module=MODULE, order=21)
 mh.register("build_step", "bid-carbon-curve", _bid_with_carbon_curve, module=MODULE, order=100)
 mh.register("study", "merchant", _merchant, module=MODULE, order=100, payload_keys=("merchant",))
 mh.register("study", "bid-strategy", _bid_strategy, module=MODULE, order=110, payload_keys=("bidStrategy",))

@@ -78,18 +78,18 @@ export function OutageMcSection(props: OutageMcSectionProps) {
             <label className="sg-setting-label">Forced outage rate (%)</label>
             <NumberDraftInput
               className="sg-number-input" min={0} max={100} step={0.5} scale={100} value={cfg.forcedOutageRate}
-              whenEmpty={unset.forcedOutageRate} onCommit={(forcedOutageRate) => set({ forcedOutageRate })}
+              placeholder="needed" onCommit={(forcedOutageRate) => set({ forcedOutageRate })}
             />
-            <p className="sg-setting-hint">EFOR fallback applied to generators without an explicit forced-outage rate.</p>
+            <p className="sg-setting-hint">Needed for units whose row states no rate of its own (column forced_outage_rate): the run is refused without it.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Mean time to repair (h)</label>
             <NumberDraftInput
-              className="sg-number-input" min={0} step={1} value={cfg.mttrHours} whenEmpty={unset.mttrHours}
+              className="sg-number-input" min={0} step={1} value={cfg.mttrHours} placeholder="needed"
               onCommit={(mttrHours) => set({ mttrHours })}
             />
-            <p className="sg-setting-hint">Average hours a unit stays down once it forces an outage.</p>
+            <p className="sg-setting-hint">Average hours a unit stays down once it forces an outage. Needed for units whose row states none (column mean_time_to_repair).</p>
           </div>
 
           <div className="sg-setting-row">
@@ -134,8 +134,8 @@ export function OutageMcSection(props: OutageMcSectionProps) {
             </div>
             <p className="sg-setting-hint">
               Opt-in: raises each generator's forced-outage rate by its Physical Risk portfolio's
-              damage ratio (expected annual impact / asset value, up to the cap below) from that
-              session's latest completed run. Provenance is reported alongside the outage-MC result.
+              damage ratio (expected annual impact / asset value) from that session's latest completed
+              run. The result names the units and the uplift of each.
             </p>
           </div>
 
@@ -144,18 +144,18 @@ export function OutageMcSection(props: OutageMcSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label">Highest uplift (%)</label>
             <NumberDraftInput
-              className="sg-number-input" step={5} scale={100} value={cfg.upliftCap ?? null} whenEmpty={0.5}
+              className="sg-number-input" step={5} scale={100} value={cfg.upliftCap ?? null} placeholder="no limit"
               onCommit={(upliftCap) => set({ upliftCap })}
             />
-            <p className="sg-setting-hint">A larger damage ratio is held here; the result says for which units.</p>
+            <p className="sg-setting-hint">A larger damage ratio is held here and the result says for which units. Empty: no limit.</p>
           </div>
           <div className="sg-setting-row">
             <label className="sg-setting-label">Highest total outage rate (%)</label>
             <NumberDraftInput
-              className="sg-number-input" step={1} scale={100} value={cfg.maxTotalOutageRate ?? null} whenEmpty={0.95}
+              className="sg-number-input" step={1} scale={100} value={cfg.maxTotalOutageRate ?? null} placeholder="no limit"
               onCommit={(maxTotalOutageRate) => set({ maxTotalOutageRate })}
             />
-            <p className="sg-setting-hint">Own rate plus uplift. Below 100, since a unit that is always out has no repair.</p>
+            <p className="sg-setting-hint">Own rate plus uplift. Empty: no limit; a unit that reaches 100 is always out.</p>
           </div>
             </>
           )}
@@ -218,10 +218,18 @@ export function OutageMcSection(props: OutageMcSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label">Readout: variability (%)</label>
             <NumberDraftInput
-              className="sg-number-input" step={1} scale={100} value={cfg.readoutVariability ?? null} whenEmpty={0.15}
+              className="sg-number-input" step={1} scale={100} value={cfg.readoutVariability ?? null} placeholder="none"
               onCommit={(readoutVariability) => set({ readoutVariability })}
             />
-            <p className="sg-setting-hint">Relative spread of those profiles around the base profile.</p>
+            <p className="sg-setting-hint">Relative spread of those profiles around the base profile. Empty: the base profile itself. The outage study with renewables needs it.</p>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Readout: hour-to-hour correlation</label>
+            <NumberDraftInput
+              className="sg-number-input" min={0} max={0.999} step={0.05} value={cfg.readoutAutocorrelation ?? null} whenEmpty={0}
+              onCommit={(readoutAutocorrelation) => set({ readoutAutocorrelation })}
+            />
+            <p className="sg-setting-hint">0: each hour is drawn on its own.</p>
           </div>
           <div className="sg-setting-row">
             <label className="sg-setting-label">Readout: random seed</label>
@@ -230,6 +238,14 @@ export function OutageMcSection(props: OutageMcSectionProps) {
               onCommit={(readoutSeed) => set({ readoutSeed })}
             />
             <p className="sg-setting-hint">Fixed seed makes the readout reproducible.</p>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Bars of the histograms</label>
+            <NumberDraftInput
+              className="sg-number-input" min={1} step={1} integer value={cfg.histogramBins ?? null} whenEmpty={12}
+              onCommit={(histogramBins) => set({ histogramBins })}
+            />
+            <p className="sg-setting-hint">Of unserved energy, in this study and in correlated sampling.</p>
           </div>
       <p className="sg-setting-hint">Which carriers follow the weather is stated in the column weather_driven of the carriers sheet; blank = the name contains solar, pv or wind. They have a profile and no random outages, unless the unit states an outage rate of its own.</p>
     </section>

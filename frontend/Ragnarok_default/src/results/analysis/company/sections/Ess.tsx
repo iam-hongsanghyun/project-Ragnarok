@@ -90,7 +90,7 @@ export function EssSection(props: EssSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-hours">Duration (hours)</label>
             <NumberDraftInput
-              id="rs-ess-hours" min={0} step={0.25} className="sg-num-input" value={cfg.maxHours} whenEmpty={unset.maxHours}
+              id="rs-ess-hours" min={0} step={0.25} className="sg-num-input" value={cfg.maxHours} placeholder="needed"
               onCommit={(maxHours) => set({ maxHours })}
             />
             <p className="sg-setting-hint">Energy capacity = power × duration (e.g. 4 h = a 4-hour battery).</p>
@@ -100,7 +100,7 @@ export function EssSection(props: EssSectionProps) {
             <label className="sg-setting-label" htmlFor="rs-ess-capex">Capital cost (/MW/yr)</label>
             <NumberDraftInput
               id="rs-ess-capex" step={1000} className="sg-num-input" value={cfg.capitalCostPerMW}
-              whenEmpty={unset.capitalCostPerMW} onCommit={(capitalCostPerMW) => set({ capitalCostPerMW })}
+              placeholder="this or the next one" onCommit={(capitalCostPerMW) => set({ capitalCostPerMW })}
             />
             <p className="sg-setting-hint">Annualised (per year), the same basis as every capital cost in the model; the overnight cost is derived from it over the lifetime below.</p>
           </div>
@@ -108,10 +108,10 @@ export function EssSection(props: EssSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-capex-mwh">Energy cost (/MWh/yr)</label>
             <NumberDraftInput
-              id="rs-ess-capex-mwh" step={500} className="sg-num-input" value={cfg.capitalCostPerMWh} whenEmpty={0}
+              id="rs-ess-capex-mwh" step={500} className="sg-num-input" value={cfg.capitalCostPerMWh} placeholder="this or the one above"
               onCommit={(capitalCostPerMWh) => set({ capitalCostPerMWh })}
             />
-            <p className="sg-setting-hint">Annualised capital cost of the energy capacity (power × duration), on top of the per-MW cost.</p>
+            <p className="sg-setting-hint">Annualised capital cost of the energy capacity (power × duration), on top of the per-MW cost. A run is refused with neither.</p>
           </div>
 
           <div className="sg-setting-row">
@@ -133,19 +133,19 @@ export function EssSection(props: EssSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-life">Lifetime (years)</label>
             <NumberDraftInput
-              id="rs-ess-life" min={1} step={1} className="sg-num-input" placeholder="15" value={cfg.lifetimeYears}
+              id="rs-ess-life" min={1} step={1} className="sg-num-input" placeholder="needed" value={cfg.lifetimeYears}
               onCommit={(lifetimeYears) => set({ lifetimeYears })}
             />
-            <p className="sg-setting-hint">Cash-flow horizon for NPV / IRR / payback. Blank uses 15 years, and the result says so.</p>
+            <p className="sg-setting-hint">Cash-flow horizon for NPV / IRR / payback.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-eff">Round-trip efficiency (%)</label>
             <NumberDraftInput
               id="rs-ess-eff" step={1} className="sg-num-input" scale={100} value={cfg.roundTripEfficiency}
-              whenEmpty={unset.roundTripEfficiency} onCommit={(roundTripEfficiency) => set({ roundTripEfficiency })}
+              whenEmpty={1} onCommit={(roundTripEfficiency) => set({ roundTripEfficiency })}
             />
-            <p className="sg-setting-hint">Used as entered; at 0 or below no case can be solved, and the run says so.</p>
+            <p className="sg-setting-hint">Empty: 100, no losses. At 0 or below no case can be solved, and the run says so.</p>
           </div>
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-eff-in">Charging efficiency (%)</label>
@@ -193,14 +193,14 @@ export function EssSection(props: EssSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-min">Min size (MW)</label>
             <NumberDraftInput
-              id="rs-ess-min" min={0} step={5} className="sg-num-input" value={cfg.minSizeMW} whenEmpty={unset.minSizeMW}
+              id="rs-ess-min" min={0} step={5} className="sg-num-input" value={cfg.minSizeMW} placeholder="needed"
               onCommit={(minSizeMW) => set({ minSizeMW })}
             />
           </div>
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-ess-max">Max size (MW)</label>
             <NumberDraftInput
-              id="rs-ess-max" min={0} step={10} className="sg-num-input" value={cfg.maxSizeMW} whenEmpty={unset.maxSizeMW}
+              id="rs-ess-max" min={0} step={10} className="sg-num-input" value={cfg.maxSizeMW} placeholder="needed"
               onCommit={(maxSizeMW) => set({ maxSizeMW })}
             />
           </div>

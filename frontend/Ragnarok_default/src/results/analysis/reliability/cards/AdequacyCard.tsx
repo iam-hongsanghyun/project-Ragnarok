@@ -1,8 +1,7 @@
 /**
  * AdequacyCard (A1+A2) — reliability under renewable variability.
  *
- * Leads with the metrics regulators use — LOLE (h/yr) against the "1 day in 10
- * years" ≈ 2.4 h/yr yardstick, or the standard the user states, and EENS (MWh/yr) — then plots the available-
+ * Leads with LOLE (h/yr), against the standard where the user states one, and EENS (MWh/yr) — then plots the available-
  * generation band (p10–p90 across the synthetic ensemble) against load, so the
  * hours where the band dips under demand (the loss-of-load risk) are visible.
  */
@@ -16,13 +15,11 @@ interface Props {
 }
 
 const num0 = (v: number) => Math.round(v).toLocaleString();
-const YARDSTICK = 2.4; // LOLE h/yr ≈ "1 day in 10 years", where the user states no standard
 
 export function AdequacyCard({ data }: Props) {
   const band = data.band;
-  const [stated, setStated] = usePersistedState<number | null>('ui:lole-standard-hours', null);
-  const standard = stated ?? YARDSTICK;
-  const meetsYardstick = data.lole <= standard;
+  const [standard, setStandard] = usePersistedState<number | null>('ui:lole-standard-hours', null);
+  const verdict = standard == null ? null : data.lole <= standard;
 
   const W = 520, H = 220, pad = { l: 52, r: 12, t: 12, b: 26 };
   const plotW = W - pad.l - pad.r, plotH = H - pad.t - pad.b;
@@ -42,9 +39,9 @@ export function AdequacyCard({ data }: Props) {
       <div className="econ-kpi-row">
         <div className="econ-kpi">
           <div className="econ-kpi-label">LOLE</div>
-          <div className={`econ-kpi-value${meetsYardstick ? ' econ-recovered' : ' econ-negative'}`}>{data.lole.toFixed(1)} h/yr</div>
-          <div className="econ-kpi-unit">{meetsYardstick ? 'within' : 'above'} the standard of{' '}
-            <NumberDraftInput className="sg-number-input" min={0} step={0.1} value={stated} whenEmpty={YARDSTICK} onCommit={setStated} /> h/yr</div>
+          <div className={`econ-kpi-value${verdict == null ? '' : verdict ? ' econ-recovered' : ' econ-negative'}`}>{data.lole.toFixed(1)} h/yr</div>
+          <div className="econ-kpi-unit">{verdict == null ? 'standard' : verdict ? 'within the standard of' : 'above the standard of'}{' '}
+            <NumberDraftInput className="sg-number-input" min={0} step={0.1} value={standard} placeholder="none" onCommit={setStandard} /> h/yr</div>
         </div>
         <div className="econ-kpi">
           <div className="econ-kpi-label">EENS</div>

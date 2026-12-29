@@ -25,6 +25,9 @@ limits = use("project_settings.limits")
 _log = logging.getLogger("pypsa.solver")
 
 
+DEFAULT_STEPS = 8  # markups of the sweep where ``bidStrategyConfig.steps`` states none
+
+
 def _system_avg_price(network: pypsa.Network) -> float | None:
     mp = network.buses_t.marginal_price
     if mp is None or mp.empty:

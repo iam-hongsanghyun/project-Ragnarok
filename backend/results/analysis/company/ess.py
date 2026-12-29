@@ -49,6 +49,7 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+from backend.results.analysis import is_given, missing, required
 from backend.results.analysis.company.cashflow import AssetFlow, FinanceTerms, yearly_flows
 from backend.results.analysis.company.finance import project_irr, rounded_payback
 
@@ -60,7 +61,7 @@ number = use("utils.number")
 
 _log = logging.getLogger("pypsa.solver")
 
-_DEFAULT_LIFETIME = 15.0
+DEFAULT_STEPS = 6  # sizes of the sweep where ``essConfig.steps`` states none
 _MARKET = "__ess_market"
 _EPS = 1e-9
 
@@ -69,17 +70,36 @@ _EPS = 1e-9
 _STATED = {"charge_efficiency": "chargeEfficiency", "discharge_efficiency": "dischargeEfficiency", "buy_adder": "buyAdder", "sell_deduction": "sellDeduction"}
 
 
+_PLACE = "Results > Company > Storage business case (essConfig.{})"
+#: The inputs without which there is no business case.
+_NEEDED = {key: (name, _PLACE.format(key)) for key, name in (
+    ("maxHours", "The storage duration (h)"), ("maxSizeMW", "The largest size to try (MW)"), ("lifetimeYears", "The lifetime of the storage (years)"),
+)}
+
+
+def check_ess_inputs(cfg: dict[str, Any]) -> None:
+    """Refuse a business case without its size, duration, lifetime or cost.
+
+    Raises:
+        ValueError: names the input and where to enter it.
+    """
+    for key, (name, where) in _NEEDED.items():
+        required(cfg.get(key), name, where)
+    if not is_given(cfg.get("capitalCostPerMW")) and not is_given(cfg.get("capitalCostPerMWh")):
+        raise missing("The capital cost of the storage (per MW and year, or per MWh and year)", _PLACE.format("capitalCostPerMW or capitalCostPerMWh"))
+
+
 def ess_cost_kwargs(cfg: dict[str, Any]) -> dict[str, Any]:
     """Keyword arguments for the cost / lifetime / loss inputs of ``essConfig``.
 
     The original keys (``bus``, ``maxHours``, ``capitalCostPerMW``, ``minSizeMW``,
     ``maxSizeMW``, ``steps``, ``roundTripEfficiency``) keep their meaning; these
-    are additive and every one is optional::
+    are additive::
 
         capitalCostPerMWh   annualised capital cost of energy capacity, per MWh per year
         fixedOmPerMWYear    fixed O&M, per MW per year
         variableCostPerMWh  cost per MWh discharged
-        lifetimeYears       project life (absent / 0: 15 y default, reported in ``notes``)
+        lifetimeYears       project life; required
         standingLoss        fraction of stored energy lost per hour (0-1)
     """
     def _num(key: str) -> float:
@@ -141,8 +161,7 @@ def build_ess_business_case(
             currency per MWh per year (0 = none).
         fixed_om_per_mw_year: fixed O&M, currency per MW per year.
         variable_cost_per_mwh: cost per MWh discharged (PyPSA ``marginal_cost``).
-        lifetime_years: project life; ``None`` / 0 uses ``_DEFAULT_LIFETIME``
-            and says so in ``notes``.
+        lifetime_years: project life; the study has no result without one.
         standing_loss: fraction of stored energy lost per hour (0-1).
         charge_efficiency, discharge_efficiency: replace the square root of the round trip, each where it is stated.
         buy_adder, sell_deduction: currency/MWh on top of the price for charging, off the price for discharging.
@@ -184,7 +203,7 @@ def build_ess_business_case(
     min_size_mw = max(0.0, float(min_size_mw))
     if max_size_mw <= 0:
         return nothing("the largest size is 0 MW")
-    n_steps = max(1, int(steps or 6))
+    n_steps = max(1, int(steps))
     if max_steps is not None and n_steps > max_steps:
         notes.append(f"Swept {max_steps} sizes instead of the {n_steps} asked for: {limits.name_of('limitEssSteps')} is {max_steps}.")
         n_steps = max_steps
@@ -196,11 +215,9 @@ def build_ess_business_case(
     if eta > 1:
         notes.append(f"The round-trip efficiency is {eta:.4g}, above 1: the store gives back more than it takes. Used as entered.")
     r = float(discount_rate or 0.0)
-    if lifetime_years and float(lifetime_years) > 0:
-        life = float(lifetime_years)
-    else:
-        life = _DEFAULT_LIFETIME
-        notes.append(f"No lifetime given: {life:g} years assumed.")
+    if not lifetime_years or not float(lifetime_years) > 0:
+        return nothing(str(missing(*_NEEDED["lifetimeYears"])))
+    life = float(lifetime_years)
     loss = float(standing_loss or 0.0)
     if loss > 1:
         return nothing("a standing loss above 1 per hour takes more than the store holds")
@@ -226,6 +243,8 @@ def build_ess_business_case(
     # One reduced network built from scratch: the chosen bus, a price-taker
     # market node and the battery, on positional snapshots carrying the base
     # run's weights. No component copying, so pathway runs are not a special case.
+    # Twice the largest battery: more than it can ever trade, so the market is no limit.
+    market_mw = 2.0 * max(max_size_mw, min_size_mw)
     try:
         net = pypsa.Network()
         net.set_snapshots(pd.RangeIndex(len(w_values)))
@@ -235,12 +254,12 @@ def build_ess_business_case(
         net.add("Bus", bus)
         net.add("Carrier", ["market", "battery"])
         if buy_adder or sell_deduction:  # two prices: one unit sells to the battery, one buys from it
-            net.add("Generator", _MARKET, bus=bus, carrier="market", p_nom=1.0e7, p_min_pu=0.0, p_max_pu=1.0)
-            net.add("Generator", _MARKET + "_out", bus=bus, carrier="market", p_nom=1.0e7, p_min_pu=-1.0, p_max_pu=0.0)
+            net.add("Generator", _MARKET, bus=bus, carrier="market", p_nom=market_mw, p_min_pu=0.0, p_max_pu=1.0)
+            net.add("Generator", _MARKET + "_out", bus=bus, carrier="market", p_nom=market_mw, p_min_pu=-1.0, p_max_pu=0.0)
             net.generators_t.marginal_cost[_MARKET] = pd.Series(buy_values, index=net.snapshots)
             net.generators_t.marginal_cost[_MARKET + "_out"] = pd.Series(sell_values, index=net.snapshots)
         else:
-            net.add("Generator", _MARKET, bus=bus, carrier="market", p_nom=1.0e7, p_min_pu=-1.0, p_max_pu=1.0)
+            net.add("Generator", _MARKET, bus=bus, carrier="market", p_nom=market_mw, p_min_pu=-1.0, p_max_pu=1.0)
             net.generators_t.marginal_cost[_MARKET] = pd.Series(price_values, index=net.snapshots)
         net.add(
             "StorageUnit", "ess", bus=bus, carrier="battery", p_nom=1.0, max_hours=hours_per_mw,
