@@ -31,8 +31,6 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not plan:
         return None
-    if ctx.stochastic is not None and ctx.stochastic.enabled:
-        raise HTTPException(status_code=400, detail="Co-firing blend-share limits cannot be combined with stochastic scenarios.")
 
     def contribute(n: Any, snapshots: Any) -> None:
         # H2 energy share of each fuel-network plant within [min, max], hourly or over the period.

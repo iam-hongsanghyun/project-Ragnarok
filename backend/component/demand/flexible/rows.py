@@ -161,6 +161,11 @@ def compute_rows(
     if shift["enabled"] or elastic["enabled"]:
         pathway = (options or {}).get("pathwayConfig")
         net, _ = build_components(base, {"pathwayConfig": pathway} if pathway else {})
+        filled = [f"{k} {v:g}" for on, k, v in (
+            (shift["enabled"], "shiftFraction", 0.2), (shift["enabled"], "maxShiftHours", 4.0),
+            (elastic["enabled"], "elasticFraction", 0.2), (elastic["enabled"], "wtpMax", 200.0)) if on and k not in cfg]
+        if filled:
+            notes.append(f"Not stated, so the default of the module counts: {', '.join(filled)}.")
         before = {c: set(map(str, net.components[c].static.index)) for c in ("buses", "links", "stores", "generators")}
         load_bus = {str(k): str(v) for k, v in net.loads["bus"].items()}
         apply_demand_response(net, notes, **shift)

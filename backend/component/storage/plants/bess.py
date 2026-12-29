@@ -42,6 +42,7 @@ def _build_bess(spec: dict[str, Any], ctx: Ctx, bus: str, r: float) -> dict[str,
     a_i, a_s = (1.0, 1.0) if life else (capital_recovery_factor(r, P["inverter_lifetime"]), capital_recovery_factor(r, P["storage_lifetime"]))
     overnight = P["inverter_capex"] * 1000.0 * a_i / a_s + P["storage_capex"] * 1000.0 * hours
     fom = P["inverter_capex"] * 1000.0 * P["inverter_fom"] / 100.0  # per MW and year; a run multiplies it by its own length
+    fom += P["storage_capex"] * 1000.0 * hours * num(spec.get("storageFom")) / 100.0
 
     ext = bool(spec.get("extendable"))
     cyclic = bool(spec.get("cyclicSoc", True))
@@ -90,6 +91,8 @@ BESS = PlantType(
            help="Only when not cyclic, and for a fixed size: written as state_of_charge_initial = share x power x duration (MWh). Blank = empty."),
         field("standingLoss", "Standing loss", "number", None, unit="per hour", minimum=0,
            help="PyPSA standing_loss: the share of the stored energy lost every hour. Blank = none."),
+        field("storageFom", "Fixed O&M of the storage part", "number", None, unit="% of its cost per year", advanced=True,
+           help="The technology data has a fixed O&M for the inverter only. Blank = none for the storage part."),
         field("params", "Parameter overrides", "json", {}, advanced=True),
     ],
     build=_build_bess,

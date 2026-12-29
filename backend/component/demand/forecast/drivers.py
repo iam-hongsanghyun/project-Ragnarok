@@ -21,8 +21,10 @@ h_t, e_t = unit-sum hourly shapes; s_c = column c's share of base energy.
 Shape templates (deterministic, documented):
     heat  h_t ∝ season_m · diurnal_h,  season_m = (1+cos(2π(m−1)/12))/2 (Jan=1,
           Jul=0), diurnal_h = 0.4 + 0.6·(morning 06–09 + evening 17–22 ridges)
+    The season peaks in January; with the peak month k it is (1+cos(2π(m−k)/12))/2.
     ev    e_t ∝ 1.0 overnight (22–06, home charging) + 0.5 midday (10–16, work)
           + 0.15 otherwise; season-flat.
+    Stated shapes take their place: ``heat_profile`` / ``ev_profile`` (24 weights by hour of day) and ``heat_months`` (12 weights by month).
 
 Pure over list-of-row dicts (the session sheet shape); unit-tested analytically.
 """
@@ -40,7 +42,33 @@ from backend.app.hook_registry.table import use
 series_index_col = use("session.series_index_col")
 shift_snapshot_year = use("session.shift_snapshot_year")
 
-HOURS_PER_YEAR = 8760.0
+load_system_defaults = use("project_settings.load_system_defaults")
+
+HOURS_PER_YEAR = float(load_system_defaults().get("simulation", {}).get("hours_in_year", 8760.0))
+
+
+def weights(values: Any, length: int, what: str) -> tuple[float, ...] | None:
+    """``length`` stated weights of 0 or more, one of them above 0; ``None`` when nothing is stated. Raises ``ValueError`` for anything else."""
+    if values in (None, "", [], ()):
+        return None
+    try:
+        out = tuple(float(v) for v in values)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{what} must hold numbers only.") from exc
+    if len(out) != length:
+        raise ValueError(f"{what} must list {length} values, not {len(out)}.")
+    if any(not math.isfinite(v) or v < 0 for v in out) or sum(out) <= 0:
+        raise ValueError(f"{what} must be 0 or more everywhere and above 0 somewhere: it says how energy is spread.")
+    return out
+
+
+def check_stamps(stamps: Any) -> None:
+    """Refuse snapshots without a date: a shape by hour and month cannot be placed on them."""
+    for s in stamps:
+        text = str(s)
+        date, _, clock = text.replace("T", " ", 1).partition(" ")
+        if not (date[:4].isdigit() and date[5:7].isdigit() and 1 <= int(date[5:7]) <= 12 and (not clock or clock[:2].isdigit())):
+            raise ValueError(f"The snapshot {text!r} is no date and time, so load that follows the hour of the day cannot be placed on it. Give dated snapshots.")
 
 
 def _month_hour(stamp: str) -> tuple[int, int]:
@@ -60,10 +88,10 @@ def _month_hour(stamp: str) -> tuple[int, int]:
     return max(1, min(12, month)), max(0, min(23, hour))
 
 
-def heat_shape_weight(month: int, hour: int) -> float:
+def heat_shape_weight(month: int, hour: int, peak_month: int = 1) -> float:
     """Unnormalised heat-electrification weight: winter-peaking seasonal factor
     times a morning/evening diurnal ridge."""
-    season = (1.0 + math.cos(2.0 * math.pi * (month - 1) / 12.0)) / 2.0  # Jan=1, Jul=0
+    season = (1.0 + math.cos(2.0 * math.pi * (month - peak_month) / 12.0)) / 2.0  # 1 in the peak month, 0 half a year away
     diurnal = 0.4
     if 6 <= hour <= 9 or 17 <= hour <= 22:
         diurnal = 1.0
@@ -80,6 +108,18 @@ def ev_shape_weight(hour: int) -> float:
     return 0.15
 
 
+def shapes(plan: dict[str, Any]) -> dict[str, Any]:
+    """The stated shapes of ``plan``, checked, as :func:`added_mw` takes them; only what is stated."""
+    peak = plan.get("heat_peak_month")
+    if peak is not None and (peak != int(peak) or not 1 <= peak <= 12):
+        raise ValueError(f"heat_peak_month {peak!r} is not a month from 1 to 12.")
+    found = {
+        "heat_profile": weights(plan.get("heat_profile"), 24, "heat_profile"), "heat_months": weights(plan.get("heat_months"), 12, "heat_months"),
+        "ev_profile": weights(plan.get("ev_profile"), 24, "ev_profile"), "heat_peak_month": None if peak is None else int(peak),
+    }
+    return {k: v for k, v in found.items() if v is not None}
+
+
 def driver_demand_forecast(
     rows: list[dict[str, Any]],
     *,
@@ -92,6 +132,7 @@ def driver_demand_forecast(
     ev_added_gwh: float = 0.0,
     snapshot_weight: float = 1.0,
     electric: list[str] | None = None,
+    **stated: Any,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Forecast a demand sheet to ``to_year`` from drivers.
 
@@ -104,6 +145,7 @@ def driver_demand_forecast(
             energy added by the target year (GWh/yr), window-scaled.
         snapshot_weight: Hours represented per row (aligns annual → window).
         electric: Columns that take the heat and EV energy; ``None`` = all.
+        **stated: Shapes of the added load (:func:`shapes`).
 
     Returns:
         ``(new_rows, meta)`` — snapshots re-dated to the target year, values
@@ -122,7 +164,9 @@ def driver_demand_forecast(
     heat_mwh = heat_added_gwh * 1000.0 * window_share
     ev_mwh = ev_added_gwh * 1000.0 * window_share
     stamps = [str(r.get(index_col, "")) for r in rows]
-    added = added_mw(tuple(stamps), heat_mwh, ev_mwh, snapshot_weight)
+    if heat_mwh > 0 or ev_mwh > 0:
+        check_stamps(stamps)
+    added = added_mw(tuple(stamps), heat_mwh, ev_mwh, snapshot_weight, **shapes(stated))
 
     new_rows: list[dict[str, Any]] = []
     for i, r in enumerate(rows):
@@ -162,11 +206,20 @@ def energy_shares(rows: list[dict[str, Any]], cols: list[str], electric: list[st
 
 
 @functools.lru_cache(maxsize=8)
-def added_mw(stamps: tuple[str, ...], heat_mwh: float, ev_mwh: float, snapshot_weight: float) -> np.ndarray:
+def added_mw(
+    stamps: tuple[str, ...], heat_mwh: float, ev_mwh: float, snapshot_weight: float, heat_profile: tuple[float, ...] | None = None,
+    heat_months: tuple[float, ...] | None = None, ev_profile: tuple[float, ...] | None = None, heat_peak_month: int = 1,
+) -> np.ndarray:
     """The heat and EV load of all columns together at each snapshot (MW); over the snapshots it is ``heat_mwh + ev_mwh``."""
     mh = [_month_hour(s) for s in stamps]
-    heat = np.array([heat_shape_weight(m, h) for m, h in mh])
-    ev = np.array([ev_shape_weight(h) for _, h in mh])
+    # A stated part takes the place of its half of the template: noon and the peak month are where the other half is alone.
+    season = [heat_months[m - 1] if heat_months else heat_shape_weight(m, 6, heat_peak_month) for m, _ in mh]
+    diurnal = [heat_profile[h] if heat_profile else heat_shape_weight(heat_peak_month, h, heat_peak_month) for _, h in mh]
+    heat = np.array(season) * np.array(diurnal)
+    ev = np.array([ev_profile[h] if ev_profile else ev_shape_weight(h) for _, h in mh])
+    for what, mwh, shape in (("heat", heat_mwh, heat), ("EV", ev_mwh, ev)):
+        if mwh > 0 and not shape.sum() > 0:
+            raise ValueError(f"The {what} shape is 0 in every snapshot of the model, so {mwh:,.6g} MWh have no hour to go to.")
     # The norms carry snapshot_weight (MWh per unit shape weight), so dividing by them alone yields MW that integrate to the MWh.
     out = np.zeros(len(stamps))
     if heat_mwh > 0:

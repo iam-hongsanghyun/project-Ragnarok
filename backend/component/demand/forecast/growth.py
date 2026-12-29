@@ -68,12 +68,13 @@ def estimate_growth_factor(
     from_year: int,
     to_year: int,
     method: str,
+    arima_order: list[int] | None = None,
 ) -> tuple[float, str]:
     """Fit a demand-growth trend on the series' annual totals and project the
     multiplicative factor from ``from_year`` to ``to_year`` (T1 forecast).
 
     ``regression`` = log-linear OLS (keyless), ``arima`` = statsmodels
-    ARIMA(1,1,0), ``prophet`` = Prophet — all on the annual totals. Needs ≥3
+    ARIMA of ``arima_order`` (p, d, q; ``None`` = 1, 1, 0), ``prophet`` = Prophet — all on the annual totals. Needs ≥3
     distinct years of history; raises :class:`ValueError` otherwise (the caller
     turns that into a 400 pointing the user at CAGR/linear).
 
@@ -81,6 +82,7 @@ def estimate_growth_factor(
         $$ f = \\hat{y}(t_\\text{to}) \\,/\\, \\hat{y}(t_\\text{from}) $$
         ASCII: factor = projected_total(to_year) / baseline_total(from_year).
     """
+    p, d, q = arima_order or (1, 1, 0)
     totals = annual_totals(rows_by_sheet)
     years = sorted(totals)
     if len(years) < 3:
@@ -107,13 +109,13 @@ def estimate_growth_factor(
         ser = pd.Series(y, index=pd.PeriodIndex([pd.Period(int(yr), freq="Y") for yr in years], freq="Y"))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # non-stationary starts / small-sample notes
-            fit = ARIMA(ser, order=(1, 1, 0)).fit()
+            fit = ARIMA(ser, order=(p, d, q)).fit()
             if to_year > years[-1]:
                 proj = float(fit.forecast(steps=to_year - years[-1]).iloc[-1])
             else:
                 proj = float(totals.get(to_year, y[-1]))
         factor = proj / base
-        note = "ARIMA(1,1,0) on annual totals"
+        note = f"ARIMA({p},{d},{q}) on annual totals"
     elif method == "prophet":
         import logging
 
@@ -128,4 +130,6 @@ def estimate_growth_factor(
         note = "Prophet on annual totals"
     else:
         raise ValueError(f"unknown forecast method: {method!r}")
-    return max(factor, 0.0), note
+    if factor < 0:
+        return 0.0, f"{note}; the trend falls below 0 by {to_year}, so the demand is 0"
+    return factor, note

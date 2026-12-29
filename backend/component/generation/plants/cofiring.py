@@ -177,7 +177,7 @@ def apply_cofiring_constraints(n: Any, plan: dict[str, Any] | None, snapshots: A
     if len(window) == 0:
         return
     link_p = n.model["Link-p"]
-    ldim = next(d for d in link_p.dims if d != "snapshot")
+    ldim = next(d for d in link_p.dims if d not in ("snapshot", "scenario"))  # with scenarios the limit holds in each of them
     w = n.snapshot_weightings["generators"].reindex(window).fillna(1.0).to_numpy(dtype=float)
     wx = xr.DataArray(w, coords={"snapshot": window}, dims=["snapshot"])
     known = n.snapshots[share_of(n, window).known]  # the rest of a day-ahead window, when this is real time

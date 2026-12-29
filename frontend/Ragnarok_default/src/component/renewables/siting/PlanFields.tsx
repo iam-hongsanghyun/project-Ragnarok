@@ -127,6 +127,9 @@ export function PlanFields({ potential, plan, onPlan, model, carriers, currency,
           </>
         )}
         <Line label="Hours the model's clock is ahead of UTC"><Num label="Hours ahead of UTC" value={availability.utcOffset} onChange={(utcOffset) => set('availability', { utcOffset })} /></Line>
+        <Line label="Hours a series has no value for">
+          <Choice label="Hours a series has no value for" value={availability.fill ?? ''} options={[['', 'Same date of another year, else the mean of the hour'], ['between', 'A line between the values around them'], ['none', 'Leave them empty']]} onChange={(fill) => set('availability', { fill })} />
+        </Line>
         <Line label="Places without a series">
           <Choice label="Places without a series" value={availability.missing} options={[['', 'Not stated'], ['leave_out', 'Leave them out'], ['flat', 'Same value all year']]} onChange={(missing) => set('availability', { missing })} />
         </Line>

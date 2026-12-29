@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
 from backend.app.log.book import Book
@@ -59,6 +59,10 @@ class DriverForecast(BaseModel):
     gdpElasticity: float = 0.5
     heatAddedGWh: float = 0.0
     evAddedGWh: float = 0.0
+    heatPeakMonth: int | None = None  # month the heat season peaks in; blank = January
+    heatMonths: list[float] | None = None  # 12 weights by month, in the place of the season
+    heatProfile: list[float] | None = None  # 24 weights by hour of day
+    evProfile: list[float] | None = None  # 24 weights by hour of day
     snapshotWeight: float = 1.0
     growSheets: list[str] | None = None  # default: loads-p_set
     mode: Literal["replace", "add"] = "replace"  # of the forecast that is applied already; add: on top of it
@@ -72,7 +76,9 @@ def driver_forecast_snapshots(payload: DriverForecast) -> dict:
         return on_log.drive(
             book, from_year=int(payload.fromYear), to_year=int(payload.toYear), sheets=payload.growSheets or ["loads-p_set"], mode=payload.mode,
             plan={"pop_growth_pct": payload.popGrowthPct, "gdp_growth_pct": payload.gdpGrowthPct, "gdp_elasticity": payload.gdpElasticity,
-                  "heat_added_gwh": payload.heatAddedGWh, "ev_added_gwh": payload.evAddedGWh},
+                  "heat_added_gwh": payload.heatAddedGWh, "ev_added_gwh": payload.evAddedGWh,
+                  **{k: v for k, v in (("heat_peak_month", payload.heatPeakMonth), ("heat_months", payload.heatMonths), ("heat_profile", payload.heatProfile),
+                                       ("ev_profile", payload.evProfile)) if v is not None}},
             step_hours=row_hours({"snapshots": book.rows("snapshots") or []}, payload.snapshotWeight), electric=lambda rows: electric_columns(book.model(), rows),
         )
 
@@ -94,6 +100,7 @@ class SnapshotForecast(BaseModel):
     toYear: int
     growthPct: float = 0.0
     method: str = "cagr"  # cagr | linear | regression | arima | prophet
+    arimaOrder: list[int] | None = Field(None, min_length=3, max_length=3)  # p, d, q of arima; blank = 1, 1, 0
     growSheets: list[str] | None = None  # default: demand (loads-p_set)
     mode: Literal["replace", "add"] = "replace"  # of the forecast that is applied already; add: on top of it
     sessionId: str = "default"
@@ -104,4 +111,5 @@ def forecast_snapshots(payload: SnapshotForecast) -> dict:
     """Project the session's series to ``toYear`` with demand growth (T1(b)). The answer has the year it started from and the factor."""
     method = payload.method if payload.method in ("cagr", "linear", *growth.STAT_METHODS) else "cagr"
     return store.changed(payload.sessionId, f"Forecast of the demand of {payload.toYear}", lambda book: on_log.grow(
-        book, from_year=int(payload.fromYear), to_year=int(payload.toYear), growth_pct=payload.growthPct, method=method, sheets=payload.growSheets or ["loads-p_set"], mode=payload.mode))
+        book, from_year=int(payload.fromYear), to_year=int(payload.toYear), growth_pct=payload.growthPct, method=method, sheets=payload.growSheets or ["loads-p_set"], mode=payload.mode,
+        arima_order=payload.arimaOrder))

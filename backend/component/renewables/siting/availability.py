@@ -22,7 +22,7 @@ from backend.app.hook_registry.table import use
 
 column_to_iso = use("utils.column_to_iso")
 
-HOW = {"exact": "their own time", "month_day_hour": "the same month, day and hour of another year", "hour_of_day": "the mean of their hour of the day"}
+HOW = {"exact": "their own time", "month_day_hour": "the same month, day and hour of another year", "hour_of_day": "the mean of their hour of the day", "between": "a line between the values before and after"}
 
 
 def times_of(labels: list[Any]) -> pd.DatetimeIndex:
@@ -51,7 +51,7 @@ class Aligned:
     unmatched: int = 0
 
 
-def align(series: pd.DataFrame, utc_offset: float, labels: list[Any]) -> Aligned:
+def align(series: pd.DataFrame, utc_offset: float, labels: list[Any], fill: str = "") -> Aligned:
     """Series with a UTC index on the snapshots of the model, see the module text.
 
     A file finer than an hour is averaged to hours when the snapshots are an hour or more apart.
@@ -60,6 +60,8 @@ def align(series: pd.DataFrame, utc_offset: float, labels: list[Any]) -> Aligned
         series: One column per place, 0-1, index in UTC without a zone. Blank values are looked for by the next rule.
         utc_offset: Hours the model's clock is ahead of UTC.
         labels: Snapshots of the model, in order; the same label may come in several investment periods.
+        fill: What a snapshot without a value of its own takes: blank = the rules of the module text, ``between`` = a line in time between the values
+            before and after it, ``none`` = nothing.
     """
     at = times_of(labels)
     frame = series.copy()
@@ -71,7 +73,12 @@ def align(series: pd.DataFrame, utc_offset: float, labels: list[Any]) -> Aligned
     values = frame.reindex(at).to_numpy(float, copy=True)
     counts = dict.fromkeys(HOW, 0)
     counts["exact"] = int(np.isfinite(values).sum())
-    for key in ("month_day_hour", "hour_of_day"):
+    if fill == "between" and len(frame):
+        known = frame.reindex(frame.index.union(at.dropna().unique())).interpolate("time", limit_area="inside").reindex(at).to_numpy(float)
+        found = ~np.isfinite(values) & np.isfinite(known)
+        values[found] = known[found]
+        counts["between"] = int(found.sum())
+    for key in () if fill else ("month_day_hour", "hour_of_day"):
         gaps = ~np.isfinite(values) & ~np.asarray(at.isna())[:, None]
         if not gaps.any():
             break

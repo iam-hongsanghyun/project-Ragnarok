@@ -30,6 +30,7 @@ from . import results as p2x_results
 fragment_merge = use("session.fragment_merge")
 model_store = use("session.model_store")
 run_store = use("history.run_store")
+project_currency = use("project_settings.currency")
 register_options = use("options.register_options")
 
 router = APIRouter(tags=["p2x"])
@@ -109,6 +110,10 @@ def build_chain(req: ChainRequest) -> dict[str, Any]:
     model = req.model if req.model is not None else _session_model(req.sessionId, full=req.apply)
     try:
         built = chains.build_chain(req.spec, model)
+        code = project_currency.of_project(req.sessionId).code
+        if code != "EUR" and built["spec"].get("currencyPerEur") in (None, ""):
+            built["warnings"].append(f"The technology costs are in EUR and the project is in {code}: they are written unconverted. State currencyPerEur "
+                                     f"({code} for 1 EUR), or your own costs in params.")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     fragment = built["fragment"]

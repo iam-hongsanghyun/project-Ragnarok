@@ -859,6 +859,8 @@ export interface CommitmentResult {
 /** N-1 contingency study mode — branch loading under each single outage. */
 export interface ContingencyConfig {
   enabled: boolean;
+  /** Rating after an outage as a share of `s_nom`; absent = 1. */
+  ratingFactor?: number;
 }
 
 /** MGA (modelling-to-generate-alternatives) — map the near-optimal capacity

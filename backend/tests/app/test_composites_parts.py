@@ -52,9 +52,27 @@ def _close(got: Any, want: Any, at: str = "") -> None:
         assert got == want, at
 
 
+#: Fields added after the baseline was taken. Blank they change no row, which is what the baseline shows.
+ADDED = ("storageFom", "currencyPerEur")
+
+
+def _as_before(value: Any) -> Any:
+    """``value`` with stored specs read and the added fields left out where they are blank."""
+    if isinstance(value, str) and value[:1] in ("{", "["):
+        try:
+            return _as_before(json.loads(value))
+        except ValueError:  # a text that only starts like one
+            return value
+    if isinstance(value, dict):
+        return {k: _as_before(v) for k, v in value.items() if not (k in ADDED and v is None)}
+    if isinstance(value, list):
+        return [_as_before(v) for v in value if not (isinstance(v, dict) and v.get("key") in ADDED and v["default"] is None)]
+    return value
+
+
 def test_without_a_part_the_types_are_as_before(client: TestClient) -> None:
     got = client.get("/api/build/plant/types").json()
-    assert [{k: v for k, v in t.items() if k != "part"} for t in got["types"] if t["id"] != "pumped_hydro"] == BEFORE["types"]  # the one type that is new
+    assert _as_before([{k: v for k, v in t.items() if k != "part"} for t in got["types"] if t["id"] != "pumped_hydro"]) == BEFORE["types"]  # the one type that is new
     assert got["turbines"] == ["ccgt", "ocgt"] and got["parts"] == list(PARTS)
 
 
@@ -66,7 +84,7 @@ def test_a_part_lists_only_its_types(client: TestClient, part: str) -> None:
 @pytest.mark.parametrize("name", case.CASES)
 def test_a_plant_through_its_part_gives_the_sheets_of_before(client: TestClient, name: str) -> None:
     got = case.sheets(client, name, part=case.CASES[name][0])
-    assert got == BEFORE["sheets"][name]
+    assert _as_before(got) == _as_before(BEFORE["sheets"][name])
 
 
 @pytest.mark.parametrize("name", case.CASES)

@@ -3121,3 +3121,26 @@ $$ f\,[\mathrm{t/MWh}] = f\,[u] \cdot m_u / e_u $$
 ASCII: f[t/MWh] = f[unit] * m / e
 
 m: tonnes in the mass of the unit (g 1e-6, kg 1e-3, lb 0.45359237e-3); e: MWh in its energy (MWh 1, GJ 1/3.6, MMBtu 0.29307107).
+
+## Shapes and ratings a user states for components
+
+**Electrified heat and EV energy of a driver forecast** (`backend/component/demand/forecast/drivers.py`). The energy $E$ [MWh] of a part goes to the
+snapshots $t$ by the weight $s_t$, with $\Delta$ the hours of a snapshot:
+
+$$ P_t = \frac{E}{\Delta} \frac{s_t}{\sum_u s_u}, \qquad s_t = a_{m(t)}\, b_{h(t)} $$
+
+ASCII: `P[t] = E / dt * s[t] / sum(s)`, `s[t] = a[month of t] * b[hour of t]`. For heat $a$ is `heat_months` (12 weights), else
+$(1 + \cos(2\pi (m - k)/12))/2$ with the peak month $k$ (`heat_peak_month`, 1 = January when not stated); $b$ is `heat_profile` or `ev_profile`
+(24 weights), else the template of the module. EV charging of a fleet size takes `home_profile` and `work_profile` in the same way.
+
+**Driving of an EV fleet by hour of the week** (`backend/component/demand/ev/fleet.py`). With 168 values $v_h$, hour 0 = Monday 00:00, the share of a
+day's driving in hour $h$ is $s_h = 7 v_h / \sum_k v_k$, so a week takes seven days of driving. ASCII: `s[h] = 7 * v[h] / sum(v)`.
+
+**Overload after an outage** (`backend/component/network/security/contingency.py`). Branch $b$ is overloaded when $|f_b| > \rho\, S_b$, with the flow
+$f_b$ [MW] after the outage, $S_b$ = `s_nom` [MVA] and $\rho$ = `contingencyConfig.ratingFactor` (1 when not stated). ASCII: `|f| > rho * s_nom`.
+
+**Line rating by month** (`backend/component/network/line_rating/on_log.py`). $\bar f_{l,t} = R_{l,m(t)} / S_l$, times the existing `s_max_pu` when
+composed; $R_{l,m}$ [MVA] the rating of month $m$. ASCII: `s_max_pu[l,t] = R[l, month of t] / s_nom[l]`.
+
+**Power-to-X costs in the currency of the project** (`backend/component/demand/p2x/technologies.py`). Every cost of the technology data is
+$c = x\, c_\mathrm{EUR}$, $x$ = `currencyPerEur`; a number stated in `params` is taken as it is. ASCII: `cost = currencyPerEur * cost_eur`.

@@ -429,7 +429,10 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "strategic.rivalOwner": (_S, None, "Optional second strategic owner (alternating best responses ~ Nash); '' = none."),
         "strategic.rounds": (_I, "rounds", "Best-response rounds with a rival."),
     },
-    "contingencyConfig": {"enabled": (_B, None, "Run the N-1 study.")},
+    "contingencyConfig": {
+        "enabled": (_B, None, "Run the N-1 study."),
+        "ratingFactor": (_N, "share of s_nom", "Rating after an outage: a branch is overloaded above ratingFactor x s_nom (1.2 = an emergency rating of 120 %). Optional; absent = 1."),
+    },
     "mgaConfig": {
         "enabled": (_B, None, "Run MGA after the optimum."),
         "slack": (_N, "fraction of optimal cost", "Alternatives stay within 1 + slack of the optimal cost. 0 is 0; a run without a slack is refused."),
@@ -516,6 +519,7 @@ _API_ONLY_PATH = {e.path for e in _API_ONLY}
 # What a missing nested default means; keys with no default in scenarios.ts (optional extras).
 _OPTIONAL_NO_DEFAULT = {
     "options.pathwayConfig.socialDiscountRate", "options.rampConfig.carriers", "options.dayAheadConfig.carrierErrorPct",
+    "options.contingencyConfig.ratingFactor",
     "options.essConfig.capitalCostPerMWh", "options.essConfig.fixedOmPerMWYear", "options.essConfig.variableCostPerMWh",
     "options.essConfig.lifetimeYears", "options.essConfig.standingLoss",
     "options.marketSimConfig.strategic", "options.marketSimConfig.bids", "options.marketSimConfig.markups",

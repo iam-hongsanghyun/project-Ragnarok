@@ -131,6 +131,30 @@ def per_hours(per: str) -> float | None:
     return hours if hours and hours > 0 else None
 
 
+_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def calendar_of(per: str) -> tuple[str, int, int] | None:
+    """``(period, month, day)`` of a ``per`` of the calendar; ``None`` when it is none.
+
+    ``day``, ``week``, ``month``, ``year``, or with another first day: ``week@thu``, ``month@15`` (1 to 28), ``year@04-01`` (a fiscal or contract
+    year). For a week ``day`` is the weekday, Monday 0."""
+    name, at, first = per.partition("@")
+    if name not in CALENDAR or (at and not first):
+        return None
+    if not first:
+        return name, 1, 0 if name == "week" else 1
+    if name == "week" and first[:3] in _DAYS:
+        return name, 1, _DAYS.index(first[:3])
+    if name == "month" and first.isdigit() and 1 <= int(first) <= 28:
+        return name, 1, int(first)
+    if name == "year" and re.fullmatch(r"\d{1,2}-\d{1,2}", first):
+        month, day = map(int, first.split("-"))
+        if 1 <= month <= 12 and 1 <= day <= pd.Period(year=2001, month=month, freq="M").days_in_month:
+            return name, month, day
+    return None
+
+
 def _by_hour(model: Model | None, sheet: str) -> dict[str, HourValues]:
     """A series sheet as ``{resource: {(period or None, snapshot): MW}}``. Blank cells are left out."""
     out: dict[str, HourValues] = {}
@@ -193,8 +217,9 @@ def check(r: FlexResource) -> None:
         raise ValueError(f"{who}: energy_mwh above 0 is needed ({meaning}).")
     if r.kind == REDUCE and r.cost is None:
         raise ValueError(f"{who}: cost is needed, per MWh reduced (0 is allowed).")
-    if r.per and r.per not in CALENDAR and per_hours(r.per) is None:
-        raise ValueError(f"{who}: per {r.per!r} is not {', '.join(CALENDAR)} or a number of hours such as 36h.")
+    if r.per and calendar_of(r.per) is None and per_hours(r.per) is None:
+        raise ValueError(f"{who}: per {r.per!r} is not {', '.join(CALENDAR)} or a number of hours such as 36h. "
+                         "A period may start on another day: week@thu, month@15 (1 to 28), year@04-01.")
     if r.per and r.energy_mwh is None and r.max_calls is None:
         raise ValueError(f"{who}: per {r.per} needs energy_mwh, the energy of each period, or for a reduction max_calls.")
     if r.in_calls:

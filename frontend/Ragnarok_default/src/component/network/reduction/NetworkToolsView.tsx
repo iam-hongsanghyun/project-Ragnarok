@@ -56,7 +56,7 @@ export interface NetworkToolProps {
   /** The transforms read the session workbook: push the working model first. */
   onSessionSync?: () => Promise<void>;
   /** P18 — write `lines-s_max_pu` from summer/winter MVA ratings (PyPSA apply_seasonal_rating). */
-  onApplySeasonalRating?: (opts: SeasonalRatingOptions) => Promise<SeasonalRatingResult>;
+  onApplySeasonalRating?(opts: SeasonalRatingOptions): Promise<SeasonalRatingResult>;
 }
 
 interface Props extends NetworkToolProps {

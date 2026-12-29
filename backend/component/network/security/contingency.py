@@ -24,15 +24,14 @@ from .power_flow import EMPTY_OPTIMISE_FIELDS
 
 build_full_outputs = use("results_engine.build_full_outputs")
 read_time = use("utils.read_time")
+number = use("utils.number")
 
 
 def _branch_s_nom(network: pypsa.Network, comp: str, name: str) -> float:
-    """Rating (MVA) for a passive branch identified by (component, name)."""
-    if comp == "Line" and name in network.lines.index:
-        return max(float(network.lines.at[name, "s_nom"]), 1.0)
-    if comp == "Transformer" and name in network.transformers.index:
-        return max(float(network.transformers.at[name, "s_nom"]), 1.0)
-    return 1.0
+    """Rating (MVA) for a passive branch identified by (component, name); 1 for a branch without one, which :func:`run_contingency` says."""
+    frame = {"Line": network.lines, "Transformer": network.transformers}.get(comp)
+    s_nom = float(frame.at[name, "s_nom"]) if frame is not None and name in frame.index else 0.0
+    return s_nom if s_nom > 0 else 1.0
 
 
 def run_contingency(
@@ -51,9 +50,18 @@ def run_contingency(
     integer position to evaluate instead of the peak-demand snapshot (PyPSA's
     ``lpf_contingency`` handles one snapshot per call) - and ``branchOutages``, a
     list of branch names (or ``"Transformer:name"``) to test instead of every
-    passive branch.
+    passive branch. ``ratingFactor`` is the rating after an outage as a share of ``s_nom`` (an emergency or seasonal
+    rating); a branch is overloaded above it. Loading stays in per cent of ``s_nom``.
     """
     config = config or {}
+    factor = 1.0 if config.get("ratingFactor") in (None, "") else number(config["ratingFactor"], None)
+    if factor is None or factor <= 0:
+        raise HTTPException(status_code=400, detail=f"contingencyConfig.ratingFactor {config['ratingFactor']!r} is not a number above 0 (1.2 = 120 % of s_nom).")
+    if factor != 1.0:
+        notes.append(f"N-1: a branch counts as overloaded above {factor * 100:g} % of its s_nom.")
+    unrated = [str(x) for frame in (network.lines, network.transformers) for x in frame.index if not float(frame.at[x, "s_nom"]) > 0]
+    if unrated:
+        notes.append(f"N-1: no rating (s_nom) on {', '.join(unrated[:5])}{' and others' if len(unrated) > 5 else ''}; 1 MVA is taken for their loading.")
     requested = config.get("snapshot")
     outage_subset = None
     if config.get("branchOutages"):
@@ -121,7 +129,7 @@ def run_contingency(
                     continue
                 comp, name = idx
                 pct = abs(float(flow)) / _branch_s_nom(network, comp, name) * 100.0
-                if pct > 100.0 + 1e-6:
+                if pct > 100.0 * factor + 1e-6:
                     overloads += 1
                 if pct > worst_pct:
                     worst_pct = pct

@@ -76,13 +76,19 @@ def parameter_defaults() -> dict[str, dict[str, float]]:
     }
 
 
-def resolve_parameters(overrides: dict[str, Any] | None) -> dict[str, dict[str, float]]:
-    """Defaults with dotted-key overrides applied (``"electrolyser_aec.capex": 600``).
+def resolve_parameters(overrides: dict[str, Any] | None, currency_per_eur: float = 1.0) -> dict[str, dict[str, float]]:
+    """Defaults, their costs times ``currency_per_eur``, with dotted-key overrides applied (``"electrolyser_aec.capex": 600``).
+
+    An override is in the currency of the project and is taken as it is.
 
     Raises:
         ValueError: an unknown technology or parameter, or a non-numeric value.
     """
     params = parameter_defaults()
+    for tech, body in load_technologies()["technologies"].items():
+        for name, p in body["parameters"].items():
+            if str(p.get("unit") or "").upper().startswith("EUR"):
+                params[tech][name] *= currency_per_eur
     for key, raw in (overrides or {}).items():
         tech, _, name = str(key).partition(".")
         if tech not in params or name not in params[tech]:

@@ -38,12 +38,12 @@ const FIELDS: { key: NumberField; label: string; hint: string; required?: boolea
 const cell = (v: unknown): string => (typeof v === 'number' ? String(Math.round(v * 1000) / 1000) : String(v ?? ''));
 const countNames = (by: Record<string, unknown[]>): number => Object.values(by).reduce((n, names) => n + names.length, 0);
 
-/** 24 comma- or space-separated numbers, or undefined when blank (the server default applies). */
+/** 24 (hour of day) or 168 (hour of the week from Monday 00:00) comma- or space-separated numbers, or undefined when blank (the server default applies). */
 export function parseProfile(text: string): number[] | undefined | null {
   const parts = text.split(/[\s,;]+/).filter(Boolean);
   if (parts.length === 0) return undefined;
   const values = parts.map(Number);
-  return values.length === 24 && values.every(Number.isFinite) ? values : null;
+  return (values.length === 24 || values.length === 168) && values.every(Number.isFinite) ? values : null;
 }
 
 function FleetEditor({ fleet, buses, defaults, onChange, onRemove }: {
@@ -62,7 +62,7 @@ function FleetEditor({ fleet, buses, defaults, onChange, onRemove }: {
   };
   const setProfile = (key: 'availability' | 'driving', raw: string) => {
     const parsed = parseProfile(raw);
-    if (parsed === null) { setProfileError(`${key}: enter 24 numbers, one per hour of day.`); return; }
+    if (parsed === null) { setProfileError(`${key}: enter 24 numbers, one per hour of day, or 168, one per hour of the week from Monday 00:00.`); return; }
     setProfileError(null);
     const next: EvFleetSpec = { ...fleet };
     if (parsed === undefined) delete next[key]; else next[key] = parsed;
@@ -115,7 +115,7 @@ function FleetEditor({ fleet, buses, defaults, onChange, onRemove }: {
             onBlur={(e) => setProfile(key, e.target.value)}
           />
           <p className="sg-setting-hint">
-            {key === 'availability' ? '24 values from 0 to 1 (hour 0 to 23): the share of the fleet at a charger.' : '24 values (hour 0 to 23): how a day\'s driving energy is spread; scaled to sum 1.'} Blank = the default, an assumption.
+            {key === 'availability' ? '24 values from 0 to 1 (hour 0 to 23): the share of the fleet at a charger.' : '24 values (hour 0 to 23): how a day\'s driving energy is spread; scaled to sum 1.'} Or 168 values, by hour of the week from Monday 00:00. Blank = the default, an assumption.
           </p>
         </div>
       ))}

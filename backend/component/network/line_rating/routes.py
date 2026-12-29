@@ -18,7 +18,7 @@ router = APIRouter(tags=["pypsa-io"])
 
 class SeasonalRatingRequest(BaseModel):
     sessionId: str
-    # {line: {"summer": MVA, "winter": MVA}}
+    # {line: {"summer": MVA, "winter": MVA}} or a rating for each month, {line: {"1": MVA, ... "12": MVA}}
     ratings: dict[str, dict[str, float]]
     summerMonths: list[int] | None = None  # default NH 4..9; SH e.g. [10,11,12,1,2,3]
     compose: bool = True
