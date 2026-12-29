@@ -132,14 +132,14 @@ def partial_outages(
         model: the run's workbook rows; ``None`` reads the network only.
         names: unit names.
         rates: share of time each unit is out in full, from :func:`unit_outage_rates`.
-        repair_hours: its mean time to repair (h), used where the partial one is blank.
+        repair_hours: its mean time to repair (h), used where the partial one is blank; NaN = it states none.
         sheet: where the units are, ``generators`` or ``links``.
 
     Raises:
         ValueError: a value that cannot be used, or values that contradict each other, naming the unit.
     """
     rate, capacity, repair = (stated(model, sheet, column, names, network) for column in PARTIAL_COLUMNS)
-    for name, f in zip(names, rates):
+    for name, f, full in zip(names, rates, repair_hours):
         q, a, hours, unit = rate[name], capacity[name], repair[name], f"{sheet} {name}"
         if not (pd.isna(q) or 0 <= q < 1):
             raise ValueError(f"{unit}: {PARTIAL_RATE_COLUMN} = {q:g} must be a share of time, 0 <= rate < 1 (5 % is 0.05).")
@@ -152,9 +152,11 @@ def partial_outages(
             raise ValueError(f"{unit}: a partial outage is described, but {PARTIAL_RATE_COLUMN} is blank. State it; 0 = no partial outages.")
         if q > 0 and pd.isna(a):
             raise ValueError(f"{unit}: {PARTIAL_RATE_COLUMN} = {q:g} needs {PARTIAL_CAPACITY_COLUMN}, the share of the capacity that is left.")
+        if q > 0 and pd.isna(hours) and np.isnan(full):
+            raise ValueError(f"{unit}: {PARTIAL_RATE_COLUMN} = {q:g} is stated, but {PARTIAL_REPAIR_COLUMN} and {REPAIR_COLUMN} are blank. Enter the mean length of a partial outage (h).")
         if q > 0 and f + q >= 1:
             raise ValueError(f"{unit}: {RATE_COLUMN} {f:g} and {PARTIAL_RATE_COLUMN} {q:g} add up to {f + q:g} of the time; together they must be below 1.")
     if not (rate > 0).any():
         return None
     return PartialOutages(rate.fillna(0.0).to_numpy(copy=True), capacity.fillna(1.0).to_numpy(copy=True),
-                          repair.fillna(pd.Series(repair_hours, index=names)).to_numpy(dtype=float, copy=True))
+                          repair.fillna(pd.Series(repair_hours, index=names)).fillna(1.0).to_numpy(dtype=float, copy=True))

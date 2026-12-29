@@ -28,7 +28,7 @@ parts.register(parts.Part(
     sheets=("generators", "links", "processes"),
     owns=_owns,
     fails=_fails,
-    settings=("defaultOutageRate", *parts.SAMPLING, *parts.PLACING),
-    note="A generator with a blank forced_outage_rate has the default rate; a link only fails when it states a rate, and a process never. The reliability studies "
-         "after a solve sample generators only and have default rates of their own (outageMcConfig, elccConfig, convergenceConfig).",
+    settings=(*parts.SAMPLING, *parts.PLACING),
+    note="In a chain a generator or a link only fails when it states forced_outage_rate and mean_time_to_repair (or a partial outage); without them it has no outage. A "
+         "process never fails. The reliability studies after a solve need a rate and a repair time for every generator: its own, or the one of the study (outageMcConfig, elccConfig, convergenceConfig).",
 ))

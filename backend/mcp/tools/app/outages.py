@@ -35,8 +35,8 @@ def _part(part: str | None) -> dict[str, str]:
 @mcp.tool(annotations=_RO, description=(
     "Outages and maintenance by part of the system: network, generation, renewables, storage (part blank = all four, and withoutPart: the assets that "
     "belong to none, as an electrolyser). Per part: note (what can and cannot be set there), settings (the chain settings that act on it, each one value for the whole "
-    "system: change them with set_chain_settings) and assets: component, name, carrier, fails (default: takes the default rate when it states none; stated: only when it "
-    "states one; never), columns (what set_outages may set for it), values, schedule (its dates)."))
+    "system: change them with set_chain_settings) and assets: component, name, carrier, fails (default: a dispatchable generator, which a chain fails only when it states an outage rate and a repair time and for which a study after a solve needs them; "
+    "stated: only when it states one; never), columns (what set_outages may set for it), values, schedule (its dates)."))
 async def get_outages(part: str | None = None) -> Any:
     return await _get("/api/outages", part)
 

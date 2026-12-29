@@ -71,19 +71,23 @@ class Tie:
     back: np.ndarray
 
 
-def failing_lines(model: dict[str, Any], settings: Settings) -> list[Any]:
-    """Lines and transformers that state a ``forced_outage_rate``, as units that can fail. Their own column ``mean_time_to_repair`` (h) or ``defaultRepairHours``."""
+def failing_lines(model: dict[str, Any]) -> list[Any]:
+    """Lines and transformers that state a ``forced_outage_rate``, as units that can fail, with their column ``mean_time_to_repair`` (h). One without the other is a 400."""
     out = []
     for sheet in _LINES:
         for r in model.get(sheet) or []:
-            if not isinstance(r, dict) or ms.blank(r.get("forced_outage_rate")) or not (ms.blank(r.get("active")) or is_on(r["active"])):
+            if not isinstance(r, dict) or all(ms.blank(r.get(c)) for c in ("forced_outage_rate", "mean_time_to_repair")) or not (ms.blank(r.get("active")) or is_on(r["active"])):
                 continue
             rate, repair = (_stated(r, column, sheet) for column in ("forced_outage_rate", "mean_time_to_repair"))
-            if rate is None or not 0.0 <= rate < 1.0:
+            if rate is None:
+                raise _bad(f"{sheet} {r.get('name')}: mean_time_to_repair is stated, but forced_outage_rate is blank. Enter the share of time it is out in that column of the sheet {sheet}; 0 = never.")
+            if not 0.0 <= rate < 1.0:
                 raise _bad(f"{sheet} {r.get('name')}: forced_outage_rate must be a share of time from 0 to below 1, got {r['forced_outage_rate']!r}.")
             if repair is not None and repair <= 0:
                 raise _bad(f"{sheet} {r.get('name')}: mean_time_to_repair must be above 0 h, got {r['mean_time_to_repair']!r}.")
-            out.append(samples.Unit(sheet, str(r.get("name")), rate, settings.default_repair_hours if repair is None else repair))
+            if rate > 0 and repair is None:
+                raise _bad(f"{sheet} {r.get('name')}: forced_outage_rate = {rate:g} is stated, but mean_time_to_repair is blank. Enter the mean length of an outage (h) in that column of the sheet {sheet}.")
+            out.append(samples.Unit(sheet, str(r.get("name")), rate, 1.0 if repair is None else repair))
     return out
 
 

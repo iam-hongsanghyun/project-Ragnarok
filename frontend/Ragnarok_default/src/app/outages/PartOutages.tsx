@@ -15,8 +15,8 @@ export interface PartOutagesProps {
 }
 
 const COLUMNS: { key: string; label: string; hint: string; choices?: string[] }[] = [
-  { key: 'forced_outage_rate', label: 'Outage rate', hint: 'Share of time out, 0 to below 1' },
-  { key: 'mean_time_to_repair', label: 'Repair (h)', hint: 'Mean length of an outage. Blank = the default' },
+  { key: 'forced_outage_rate', label: 'Outage rate', hint: 'Share of time out, 0 to below 1. Blank = no outage' },
+  { key: 'mean_time_to_repair', label: 'Repair (h)', hint: 'Mean length of an outage. Needed with an outage rate' },
   { key: 'outage_unit_mw', label: 'Unit size (MW)', hint: 'Size of one unit of a row that stands for several; they fail independently. Blank = one unit' },
   { key: 'partial_outage_rate', label: 'Partly out', hint: 'Share of time partly out. Blank = none' },
   { key: 'partial_outage_capacity_pu', label: 'Capacity left', hint: 'Share of the capacity while partly out, above 0 and below 1' },
@@ -27,7 +27,7 @@ const COLUMNS: { key: string; label: string; hint: string; choices?: string[] }[
   { key: 'maintenance_pu', label: 'Share out', hint: 'Share of the capacity out in maintenance, 0 to 1' },
   { key: 'maintenance_source', label: 'Source', hint: 'series: the outage is in p_max_pu. place: the placement gives dates. none: nothing. Blank = found out', choices: ['', 'series', 'place', 'none'] },
 ];
-const FAILS: Record<OutageAsset['fails'], string> = { default: 'yes; default rate if blank', stated: 'only with its own rate', never: 'no' };
+const FAILS: Record<OutageAsset['fails'], string> = { default: 'with its own rate; a study after a solve needs one', stated: 'only with its own rate', never: 'no' };
 
 const id = (a: OutageAsset) => `${a.component}/${a.name}`;
 const text = (value: Cell | undefined) => (value === null || value === undefined ? '' : String(value).toLowerCase() === 'true' ? 'true' : String(value).toLowerCase() === 'false' ? 'false' : String(value));

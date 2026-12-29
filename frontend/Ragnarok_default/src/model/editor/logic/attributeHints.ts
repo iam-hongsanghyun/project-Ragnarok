@@ -24,8 +24,8 @@ const MAINTENANCE_ATTRS = new Set([
 ]);
 /** Columns that PyPSA does not have; the app reads them wherever outages are sampled. */
 const OUTAGE_HINTS: Record<string, AttributeHint> = {
-  forced_outage_rate: { group: 'Forced outages', unit: 'p.u.', note: 'Share of time the unit is out in full, 0 to below 1. Blank = the default of the chain or the study.' },
-  mean_time_to_repair: { group: 'Forced outages', unit: 'h', note: 'Mean length of a full outage. Blank = the default of the chain or the study.' },
+  forced_outage_rate: { group: 'Forced outages', unit: 'p.u.', note: 'Share of time the unit is out in full, 0 to below 1. Blank = no outage in a chain; a study takes its own rate.' },
+  mean_time_to_repair: { group: 'Forced outages', unit: 'h', note: 'Mean length of a full outage. A chain needs it with forced_outage_rate; a study takes its own.' },
   partial_outage_rate: { group: 'Forced outages', unit: 'p.u.', note: 'Share of time the unit is partly out. Below 1 together with forced_outage_rate. Blank or 0 = never.' },
   partial_outage_capacity_pu: { group: 'Forced outages', unit: 'p.u.', note: 'Share of the capacity that is left during a partial outage, above 0 and below 1.' },
   partial_outage_repair_hours: { group: 'Forced outages', unit: 'h', note: 'Mean length of a partial outage. Blank = mean_time_to_repair.' },

@@ -110,7 +110,7 @@ class System:
     ) -> None:
         #: Units that can fail; lines and transformers only where PASA counts what they carry.
         self.failing = {(u.component, u.name): u for u in (
-            *outages.units(model, settings), *(pasa_network.failing_lines(model, settings) if settings.pasa_network != pasa_network.OFF else ()))}
+            *outages.units(model), *(pasa_network.failing_lines(model) if settings.pasa_network != pasa_network.OFF else ()))}
         self._stated = _stated_credits(model)
         n, _ = build_components(model)
         n.set_snapshots(run_times(model, options))
@@ -467,9 +467,11 @@ def _stated_credits(model: dict[str, Any]) -> dict[tuple[str, str], float]:
     return out
 
 
-def _measured(settings: Settings) -> tuple[str, str, str, float]:
+def measured(settings: Settings) -> tuple[str, str, str, float]:
     """``(key, name, unit, target)`` of what the reliability target measures."""
     if settings.reliability_measure != "eue":
+        if settings.lole_target is None:
+            raise HTTPException(status_code=400, detail="Reliability target: loleTarget (hours per year in which load may exceed the available power) is not stated. Enter it in the chain settings under Build to a reliability target.")
         return "lole", "LOLE", "h/yr", settings.lole_target
     if settings.eue_target is None:
         raise HTTPException(status_code=400, detail="Reliability target: reliabilityMeasure is eue, but eueTarget (MWh of unserved energy per year) is not stated. State it, or use lole.")
@@ -534,7 +536,7 @@ def search(build: Callable[[int, dict[str, Any] | None], Pass], settings: Settin
     Raises:
         RuntimeError: LT has no solution with the requirement, or nothing that it can build is firm.
     """
-    (key, measure, unit, target), rounds = _measured(settings), int(settings.max_rounds)
+    (key, measure, unit, target), rounds = measured(settings), int(settings.max_rounds)
     stated_as = "eueTarget" if key == "eue" else "loleTarget"
     passes: list[dict[int | None, dict[str, Any]]] = []
     costs: list[float | None] = []

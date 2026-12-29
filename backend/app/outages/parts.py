@@ -22,21 +22,18 @@ is_shedding = use("utils.is_shedding")
 Row = dict[str, Any]
 Key = tuple[str, str]  # (sheet, name)
 
-#: When an asset fails at random. DEFAULT: always, with the default rate where its own cell is blank. STATED: only when it states a rate. NEVER.
+#: When an asset can fail at random. DEFAULT: always; in a chain without outage data it has no outage, and a study after a solve asks for a rate. STATED: only when it
+#: states a rate. NEVER.
 DEFAULT, STATED, NEVER = "default", "stated", "never"
 
 #: Chain settings (keys of ``ragnarok:chain:settings``) by what they do. Each is one value for the whole system.
-SAMPLING = ("outages", "outageSamples", "outagePick", "outageSeed", "defaultRepairHours", "largeUnitWarnPct")
+SAMPLING = ("outages", "outageSamples", "outagePick", "outageSeed", "largeUnitWarnPct")
 PLACING = ("placeMethod", "placeSeconds", "zeroRunHours", "pasaReserve")
 
 
 class OutageSettings(Protocol):
     """The values :mod:`.units` and :mod:`.maintenance` read; the settings of the chain have them."""
 
-    @property
-    def default_outage_rate(self) -> float: ...
-    @property
-    def default_repair_hours(self) -> float: ...
     @property
     def large_unit_warn_pct(self) -> float: ...
     @property

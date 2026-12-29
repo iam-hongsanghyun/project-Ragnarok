@@ -696,7 +696,7 @@ itself: `gapWarnPct` (2), the gap above which the report warns.
 | `kind` | What it does | Settings (default) | Produces |
 |---|---|---|---|
 | `invest` (LT) | One LP, capacities free | `stepHours` (4), `multiYear` (false) | `capacities`, `yearly_limits`, `storage_level`, `storage_start`, all with prices |
-| `adequacy` (PASA) | Maintenance, outage samples, LOLE (§1.8, §1.9) | `samples` (200), `seed` (42), `maintenance` (`rule`, `milp`, `none`), `loleTarget` (3 h/yr), `defaultOutageRate` (0.05), `defaultRepairHours` (48) | `maintenance`, `outages`, `firm_capacity` |
+| `adequacy` (PASA) | Maintenance, outage samples, LOLE (§1.8, §1.9) | `samples` (200), `seed` (42), `maintenance` (`rule`, `milp`, `none`), `loleTarget` (h/yr, stated by the user) | `maintenance`, `outages`, `firm_capacity` |
 | `dispatch` (MT) | The whole year in one solve, capacities fixed | `stepHours` (3), `commitment` (`off`, `relaxed`, `full`) | `yearly_limits`, `storage_level`, `storage_start`; with prices unless `commitment` is `full` |
 | `rolling` (ST) | The year in windows | `stepHours` (1), `window` (`month`, `hours`), `windowHours` (168), `lookaheadHours` (72), `commitment` (`full`) | `yearly_limits`, `storage_level`, **without prices** |
 
@@ -814,7 +814,7 @@ The others come with the step that uses them, with screen and MCP in the same st
 | `outageSamples` ($K$) | Samples dispatched in ST | module | number | 10 | built (module) |
 | `outagePick` | Which samples ST solves: `first`, or from PASA's ranking `middle` or `groups` | module | - | `first` | built (module) |
 | `outageSeed` | Random seed of the samples | module | - | 42 | built (module) |
-| `defaultOutageRate`, `defaultRepairHours` | Used for a unit that states none | module | share, h | 0.05, 48 | built (module) |
+| (removed) `defaultOutageRate`, `defaultRepairHours` | A unit that states no outage data has no outage; one that states only a rate or only a repair time stops the run | - | - | - | removed |
 | `largeUnitWarnPct` | Single unit that triggers a warning | module | % of peak load | 10 | built (module) |
 | `zeroRunHours` | Run of zeros in `p_max_pu` that is read as maintenance | `adequacy` stage; each unit with `maintenance_source` | h | 24 | c |
 | `pasaReserve` | Keep the operating reserve free in LOLE, ranking and maintenance: `off` or `on` | module; `adequacy` stage | - | `off` | built (module) |
@@ -824,7 +824,7 @@ The others come with the step that uses them, with screen and MCP in the same st
 | `unitsOutPerPlant` | Units of one `plant` out together | `adequacy` stage; `group` rows | number | 1 | c |
 | `crewMaxUnits`, `crewMaxMw` | Units or MW out at the same time | `crew` rows | number, MW | none | c |
 | `adequacyLoop` | Build to the reliability target: `off` or `on` | module | - | `off` | built (module) |
-| `loleTarget` ($LOLE^{*}$) | Adequacy that PASA asks for | module | h per year | 3 | built (module) |
+| `loleTarget` ($LOLE^{*}$) | Adequacy that PASA asks for | module | h per year | not stated | built (module) |
 | `reliabilityMeasure`, `eueTarget` | `lole`: the target is `loleTarget`. `eue`: it is `eueTarget`, unserved energy | module | -, MWh per year | `lole`, not stated | built (module) |
 | `pasaPowerFactor` | MW that one MVA of a line or transformer carries in PASA | module | MW per MVA | 1 | built (module) |
 | `outageRankBy` | What PASA ranks outage samples by first: `unserved`, `hours` or `margin` | module | - | `unserved` | built (module) |
@@ -1204,7 +1204,7 @@ block of the Chain tab, MCP `get_maintenance_plan`, `place_maintenance`, `set_ma
 
 Built as: `backend/app/outages/samples.py` (draw, sheet, derating), `backend/app/outages/units.py` (which units fail), `figures.py` (mean, standard
 error, range), `runner.py` (one ST solve per sample), the *Forced outages* switch of the Chain tab, and the settings `outages`, `outageSamples`,
-`outageSeed`, `defaultOutageRate`, `defaultRepairHours`, `largeUnitWarnPct`. What differs from the method in §1.9 and the table below:
+`outageSeed`, `largeUnitWarnPct`. What differs from the method in §1.9 and the table below:
 
 - **One queue item, samples one after the other.** Separate items are only needed to solve side by side. They would need the status `waiting`, a
   shared parent and a step that gathers the results. Run time is therefore $K\,T_{ST}$.
