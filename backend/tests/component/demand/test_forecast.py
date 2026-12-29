@@ -52,6 +52,12 @@ def test_arima_needs_its_order_and_an_unknown_method_is_refused() -> None:
     assert client.post("/api/session/snapshots/forecast", json={"fromYear": 2022, "toYear": 2027, "method": "guess"}).status_code == 422
 
 
+def test_a_base_year_without_demand_is_refused_and_not_replaced_by_the_first_year() -> None:
+    for method in ("arima", "prophet"):
+        with pytest.raises(ValueError, match=r"no demand in 2010 \(fromYear\)"):
+            growth.estimate_growth_factor(_history(0.10), 2010, 2027, method, [1, 1, 0])
+
+
 def test_prophet_projects_growth() -> None:
     factor, note = growth.estimate_growth_factor(_history(0.10), 2022, 2027, "prophet")
     assert factor > 1.0
