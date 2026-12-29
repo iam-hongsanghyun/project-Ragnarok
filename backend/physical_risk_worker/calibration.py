@@ -88,10 +88,12 @@ def compute_calibration(request: dict[str, Any]) -> dict[str, Any]:
         target = observed / n_years  # observed annual-average loss
         from scipy.optimize import minimize_scalar
 
-        initial = float(assets[0].get("tc_v_half", 84.7))
+        stated = assets[0].get("tc_v_half")
+        initial = None if stated is None else float(stated)
+        highest = float((request.get("options") or {}).get("calibration_max_v_half") or 200.0)
         res = minimize_scalar(
             lambda v: (modelled_aai(v) - target) ** 2,
-            bounds=(25.7, 200.0),
+            bounds=(25.7, highest),  # from the wind speed where the Emanuel curve begins
             method="bounded",
         )
         calibrated = float(res.x)
@@ -105,7 +107,7 @@ def compute_calibration(request: dict[str, Any]) -> dict[str, Any]:
             "observed_annual_loss": target,
             "detail": (
                 f"{iso3} TC v_half calibrated to EM-DAT (observed ~{target:,.0f}/yr): "
-                f"{initial:.1f} → {calibrated:.1f} m/s" + "".join(f"; {n}" for n in notes)
+                + (f"{initial:.1f} → " if initial is not None else "") + f"{calibrated:.1f} m/s" + "".join(f"; {n}" for n in notes)
             ),
         }
     except Exception as exc:

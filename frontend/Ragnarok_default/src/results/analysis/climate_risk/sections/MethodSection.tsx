@@ -90,7 +90,7 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
         <div className="pane-header">
           <div>
             <h2>Method</h2>
-            <p className="chart-card p">Methodology and data provenance.</p>
+            <p className="chart-card p">How each number is computed, and the public data it reads.</p>
           </div>
         </div>
         <div className="analytics-empty">
@@ -136,10 +136,11 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
       </div>
 
       <div className="chart-card" style={{ marginBottom: 16 }}>
-        <h3>Impact functions (vulnerability classes)</h3>
+        <h3>Impact functions of the library</h3>
         <p>
-          Each asset maps to a vulnerability class (by sector default, or chosen explicitly on Assets). The class
-          carries the parameters each peril's damage function needs; edit them on the Vulnerability tab.
+          Each asset has a vulnerability class, and the class carries the parameters each peril's damage function
+          needs. A run uses the values entered on the Vulnerability tab only; the values below enter there when you load
+          them.
         </p>
         <div className="table-wrap">
           <table className="data-table">
@@ -202,7 +203,7 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
           </table>
         </div>
         <p className="sg-setting-hint">
-          Hazard availability was verified against the live CLIMADA Data API. CLIMADA computes every peril above from
+          CLIMADA computes every peril above from
           its listed source.
         </p>
       </div>
@@ -211,9 +212,9 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
         <h3>Transition (policy) risk</h3>
         <p>
           <code>emissions_i = reported Scope-1, else (value_i / 1e6) x sector_factor</code>;
-          <code> carbon_cost_i(t) = emissions_i x carbon_price(scenario, t)</code>, summed across assets and
-          discounted to NPV at the portfolio's discount rate. The carbon price is the NGFS Phase 5 shadow price for
-          the selected transition scenario, linearly interpolated between vendored trajectory anchors
+          <code> carbon_cost_i(t) = emissions_i x carbon_price(t)</code>, summed across assets and
+          discounted to NPV at the portfolio's discount rate. The carbon price is the path of the Scenarios
+          tab, linearly interpolated between its years; the NGFS Phase 5 shadow prices can be loaded there
           (backend/results/analysis/climate_risk/transition.py).
         </p>
       </div>
@@ -260,20 +261,12 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
               </tr>
               <tr>
                 <td>Emission factors</td>
-                <td>Sector-intensity heuristic</td>
-                <td>Order-of-magnitude proxy (tCO2e per million USD of asset value; Scenarios takes own factors and the exchange rate); reported Scope-1 preferred when an asset has it.</td>
+                <td>Scenarios tab, or loaded there from the library</td>
+                <td>tCO2e per million of asset value; reported Scope-1 is used in place of it when an asset has it.</td>
               </tr>
             </tbody>
           </table>
         </div>
-      </div>
-
-      <div className="chart-card">
-        <h3>Provenance caveat</h3>
-        <p className="sg-setting-hint">
-          Vulnerability-curve values (TC v-half, wildfire MDR, flood depth-damage, earthquake MMI) and sector
-          emission intensities are indicative MVP values, vendored verbatim from climaterisk's methodology libraries.
-        </p>
       </div>
 
       <div className="pane-header" style={{ marginTop: 24 }}>
@@ -315,12 +308,12 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
                 <td>{money(report.summary.totalValue)}</td>
               </tr>
               <tr>
-                <th>Transition scenario</th>
-                <td>{report.transition.scenario}</td>
-              </tr>
-              <tr>
                 <th>Transition NPV</th>
-                <td>{money(report.transition.totalNpv)} (discounted at {(report.transition.discountRate * 100).toFixed(1)}%)</td>
+                <td>
+                  {report.transition
+                    ? `${money(report.transition.totalNpv)} (discounted at ${(report.transition.discountRate * 100).toFixed(1)}%)`
+                    : report.transitionDetail ?? 'Not computed.'}
+                </td>
               </tr>
               {report.finance && (
                 <>

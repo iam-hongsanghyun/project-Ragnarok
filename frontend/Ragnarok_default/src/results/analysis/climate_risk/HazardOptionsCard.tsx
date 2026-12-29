@@ -77,17 +77,19 @@ export function HazardOptionsCard({ options, onChange }: Props) {
       </div>
       {choice('River-flood scenario', 'rfScenario', 'By the climate scenario (RCP 4.5 uses 6.0)', [['rcp26', 'RCP 2.6'], ['rcp60', 'RCP 6.0'], ['rcp85', 'RCP 8.5']])}
       {choice('River-flood years', 'rfYearRange', 'By the horizon', ['2010_2030', '2030_2050', '2050_2070', '2070_2090'].map((r): [string, string] => [r, r.replace('_', '-')]))}
-      {choice('Windstorm damage function', 'windstormImpf', 'Schwierz et al.', [['welker', 'Welker et al.']])}
+      {choice('Windstorm damage function', 'windstormImpf', 'Choose…', [['schwierz', 'Schwierz et al.'], ['welker', 'Welker et al.']])}
       <div className="sg-setting-row">
         <label className="sg-setting-label">Windstorm climate model</label>
-        <input aria-label="Windstorm climate model" value={o.windstormGcm ?? ''} placeholder="First one published" onChange={(e) => set({ windstormGcm: e.target.value || null })} />
+        <input aria-label="Windstorm climate model" value={o.windstormGcm ?? ''} placeholder="needed when several are published" onChange={(e) => set({ windstormGcm: e.target.value || null })} />
       </div>
       {number('Sea-level rise added to a surge (m)', 'seaLevelRiseM', 0)}
       {number('Distance between points of a line (degrees)', 'lineResolutionDeg', 0.02)}
       {number('Most points of one line', 'linePoints', 64, { integer: true, min: 1 })}
-      {number('Uncertainty of the asset value (± %)', 'exposureRange', 20, { scale: 100 })}
-      {number('Uncertainty of the damage curve (± %)', 'vulnerabilityRange', 10, { scale: 100 })}
-      {number('Uncertainty of the event frequency (± %)', 'frequencyRange', 15, { scale: 100 })}
+      {number('Uncertainty of the asset value (± %)', 'exposureRange', undefined, { scale: 100 })}
+      {number('Uncertainty of the damage curve (± %)', 'vulnerabilityRange', undefined, { scale: 100 })}
+      {number('Uncertainty of the event frequency (± %)', 'frequencyRange', undefined, { scale: 100 })}
+      {number('Samples of the uncertainty run', 'nSamples', 50, { integer: true, min: 2 })}
+      {number('Calibration: highest half-damage wind speed tried (m/s)', 'calibrationMaxVHalf', 200, { min: 26 })}
     </div>
   );
 }

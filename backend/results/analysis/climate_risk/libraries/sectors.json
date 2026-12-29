@@ -1,8 +1,8 @@
 {
   "_meta": {
-    "description": "Sector taxonomy. `default_vulnerability_class` selects the physical vulnerability curve set; `emission_intensity_tco2e_per_musd` is a coarse Scope-1 proxy used only when an asset reports no emissions.",
-    "provenance": "Emission intensities are ORDER-OF-MAGNITUDE HEURISTICS (tCO2e per $M asset value), not a substitute for reported Scope-1. Relative ordering reflects known sector carbon intensity (heavy industry ≫ services); absolute values are indicative pending a grounded derivation (EDGAR 2024 sector emissions ÷ economic output). See docs/METHODOLOGY.md.",
-    "emission_intensity_units": "tCO2e per million USD of asset value (Scope-1 proxy)"
+    "description": "Sector taxonomy. `default_vulnerability_class` selects the physical vulnerability curve set; `emission_intensity_tco2e_per_musd` is used when an asset reports no emissions, once the user has loaded it.",
+    "note": "tCO2e per million USD of asset value; reported Scope-1 emissions of an asset are used in place of it.",
+    "emission_intensity_units": "tCO2e per million USD of asset value"
   },
   "sectors": [
     {"id": "steel",             "label": "Steel",                  "default_vulnerability_class": "industrial_heavy", "emission_intensity_tco2e_per_musd": 1800.0},

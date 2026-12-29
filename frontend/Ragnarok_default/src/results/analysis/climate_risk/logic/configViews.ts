@@ -26,8 +26,6 @@ import { Portfolio } from './types';
 export interface VulnerabilityOverride {
   /** Name of a class of the user's own. */
   label?: string | null;
-  /** Library class that gives an own class the curves it does not state. */
-  basedOn?: string | null;
   tcVHalf?: number | null;
   wfMaxMdd?: number | null;
   floodMdr?: number[] | null;
@@ -62,6 +60,14 @@ export interface FinancialProfile {
   repayment?: 'annuity' | 'equal' | null;
   ratingSpreads?: Record<string, number> | null;
   customRatingThresholds?: { dscrMin: number; rating: string }[] | null;
+  /** DSCR-to-rating grids the premium is computed with, by id. */
+  ratingGrids?: Record<string, { label: string; source?: string; thresholds: { dscrMin: number; rating: string }[] }> | null;
+}
+
+/** Damage by intensity of a peril of the hazard catalog; the damage is a share of the class's largest one. */
+export interface DamageCurve {
+  intensity: number[];
+  damage: number[];
 }
 
 /** Options of the CLIMADA worker (backend `HazardOptions`); an empty one leaves it to the worker. */
@@ -79,27 +85,37 @@ export interface HazardOptions {
   exposureRange?: number | null;
   vulnerabilityRange?: number | null;
   frequencyRange?: number | null;
+  nSamples?: number | null;
+  calibrationMaxVHalf?: number | null;
+  wfSteepness?: number | null;
+  wfMidpointK?: number | null;
 }
 
 export interface ScenarioConfig {
   perils: string[];
   climate: string;
   transition: string;
-  horizonYear: number;
+  horizonYear: number | null;
   anchorYears: number[];
-  discountRate: number;
+  /** null = the rate of the project settings. */
+  discountRate: number | null;
   sector: string;
   vulnerabilityOverrides: Record<string, VulnerabilityOverride>;
   financialProfile?: FinancialProfile | null;
   /** Units of the project's currency for one USD of the carbon prices and sector factors. */
   usdRate?: number | null;
-  /** Own carbon-price path: year -> project currency per tCO2. */
+  /** Carbon-price path: year -> project currency per tCO2. */
   carbonPrices?: Record<string, number> | null;
-  /** Own emission factors: sector id -> tCO2e per million of the project's currency. */
+  /** Emission factors: sector id -> tCO2e per million of the project's currency. */
   sectorFactors?: Record<string, number> | null;
   transitionFromYear?: number | null;
   transitionToYear?: number | null;
   hazard?: HazardOptions | null;
+  catalogCurves?: Record<string, DamageCurve>;
+  /** ISO3 country of the suppliers of every asset without its own. */
+  supplierCountry?: string | null;
+  mriotType?: string | null;
+  mriotYear?: number | null;
 }
 
 /** The live Portfolio document — a superset of the checked-in `Portfolio` type. */
@@ -167,7 +183,7 @@ export interface ImpfPresetEntry {
   tcVHalf?: number;
   floodMdr?: number[];
   eqMdr?: number[];
-  provenance?: string;
+  source?: string;
 }
 
 export interface ImpactFunctionsLibrary {
@@ -224,6 +240,7 @@ export interface FinanceChannelsLibrary {
     ratingMethods?: Record<string, RatingMethodEntry>;
     [key: string]: unknown;
   };
+  generationDefaults?: { capacityFactorByFuel?: Record<string, unknown> };
   [key: string]: unknown;
 }
 
@@ -237,6 +254,8 @@ export interface FullLibraries {
   ngfsScenarios: NgfsScenariosLibrary;
   financeChannels: FinanceChannelsLibrary;
   dataSources: DataSourcesLibrary;
+  /** Curves of the catalog perils, with the unit of the intensity. */
+  hazardCurves?: { catalog: Record<string, DamageCurve & { unit: string }> };
 }
 
 async function asJson<T>(resp: Response): Promise<T> {
@@ -268,6 +287,20 @@ export async function saveFullSession(
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
     body: JSON.stringify(portfolio),
+  });
+  return asJson<FullPortfolio>(resp);
+}
+
+/** Write one library's values into the portfolio's inputs. The portfolio is saved first, so an edit still waiting is not lost. */
+export async function loadLibrary(
+  portfolio: FullPortfolio,
+  body: { library: string; item?: string; classes?: string[] },
+): Promise<FullPortfolio> {
+  await saveFullSession(portfolio.sessionId, portfolio);
+  const resp = await fetch(`${API_BASE}/api/physical-risk/session/${encodeURIComponent(portfolio.sessionId)}/load-library`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...SESSION_HEADER },
+    body: JSON.stringify(body),
   });
   return asJson<FullPortfolio>(resp);
 }
@@ -339,7 +372,9 @@ export interface ReportBundle {
   results: Record<string, unknown>;
   /** Why the latest run of a kind has no result, per kind. */
   errors: Partial<Record<ReportKind, string>>;
-  transition: TransitionReport;
+  transition: TransitionReport | null;
+  /** Why `transition` is null. */
+  transitionDetail: string | null;
   finance: FinanceReport | null;
   /** Why `finance` is null. */
   financeDetail: string | null;

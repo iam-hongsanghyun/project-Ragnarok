@@ -90,13 +90,13 @@ function PerilResultCard({ result, currencySymbol }: { result: PhysicalRunResult
 
 export function ResultsSection({ portfolio, libraries, run, submitting, onRun, currencySymbol }: Props) {
   const [perils, setPerils] = usePersistedState<string[]>('ui:physical-risk:results:perils', []);
-  const [scenario, setScenario] = usePersistedState<Scenario>('ui:physical-risk:results:scenario', { rcp: 'rcp45', horizon: 2050 });
+  const [scenario, setScenario] = usePersistedState<Scenario>('ui:physical-risk:results:scenario', { rcp: '', horizon: null });
 
   const running = run?.status === 'queued' || run?.status === 'running';
   const perilOptions = libraries?.perils.map((p) => ({ value: p.id, label: p.label })) ?? [];
   const known = libraries?.scenarios?.climate ?? [];
   // A stored scenario that the library does not list stays visible and selected.
-  const climates = known.some((c) => c.id === scenario.rcp) ? known : [{ id: scenario.rcp, label: scenario.rcp }, ...known];
+  const climates = !scenario.rcp || known.some((c) => c.id === scenario.rcp) ? known : [{ id: scenario.rcp, label: scenario.rcp }, ...known];
   const symbol = resultSymbol(run?.result, portfolio, currencySymbol);
 
   return (
@@ -126,6 +126,7 @@ export function ResultsSection({ portfolio, libraries, run, submitting, onRun, c
             value={scenario.rcp}
             onChange={(e) => setScenario((s) => ({ ...s, rcp: e.target.value }))}
           >
+            <option value="">As on the Scenarios tab</option>
             {climates.map((c) => (<option key={c.id} value={c.id}>{c.label}</option>))}
           </select>
         </div>
@@ -135,8 +136,8 @@ export function ResultsSection({ portfolio, libraries, run, submitting, onRun, c
             className="sg-number-input"
             step={5}
             value={scenario.horizon}
-            whenEmpty={scenario.horizon}
-            onCommit={(v) => { if (v !== null) setScenario((s) => ({ ...s, horizon: v })); }}
+            placeholder="as Scenarios"
+            onCommit={(horizon) => setScenario((s) => ({ ...s, horizon }))}
           />
         </div>
         <div className="sg-setting-row">

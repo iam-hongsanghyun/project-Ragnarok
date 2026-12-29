@@ -17,6 +17,8 @@ import { useToast } from 'app/components/Toast';
 import { RiskBarChart } from '../RiskBarChart';
 import { RUN_POLLING } from 'app/constants';
 import { PhysicalRiskSectionProps, resultSymbol } from 'results/analysis/climate_risk/logic/types';
+import { FullPortfolio, ScenarioConfig, saveFullSession } from 'results/analysis/climate_risk/logic/configViews';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { AnalysisRun, SupplyChainResult, formatMoney, pollAnalysisRun, submitAnalysisRun } from 'results/analysis/climate_risk/logic/financeViews';
 
 interface SectionCache {
@@ -25,7 +27,7 @@ interface SectionCache {
 }
 let cache: SectionCache | null = null;
 
-export function SupplyChainSection({ portfolio , currencySymbol }: PhysicalRiskSectionProps) {
+export function SupplyChainSection({ portfolio, onPortfolioChange, currencySymbol }: PhysicalRiskSectionProps) {
   const { showToast } = useToast();
   const sessionId = portfolio?.sessionId ?? null;
 
@@ -106,6 +108,7 @@ export function SupplyChainSection({ portfolio , currencySymbol }: PhysicalRiskS
     if (pollTimer.current) window.clearTimeout(pollTimer.current);
     setSubmitting(true);
     try {
+      await saveFullSession(portfolio.sessionId, portfolio as FullPortfolio); // the inputs above are the portfolio's
       const queued = await submitAnalysisRun<SupplyChainResult>(portfolio.sessionId, { kind: 'supply-chain' });
       if (!aliveRef.current) return;
       setRun(queued);
@@ -117,6 +120,17 @@ export function SupplyChainSection({ portfolio , currencySymbol }: PhysicalRiskS
       if (aliveRef.current) setSubmitting(false);
     }
   }, [portfolio, poll, showToast, persist]);
+
+  const scenario = (portfolio as FullPortfolio | null)?.scenario;
+  const patchScenario = (patch: Partial<ScenarioConfig>) => {
+    if (!portfolio) return;
+    onPortfolioChange({ ...portfolio, scenario: { ...scenario, ...patch } } as FullPortfolio);
+  };
+  const saveInputs = () => {
+    if (!portfolio) return;
+    void saveFullSession(portfolio.sessionId, portfolio as FullPortfolio)
+      .catch((err) => showToast(err instanceof Error ? err.message : 'Failed to save the inputs', 'error'));
+  };
 
   const running = run?.status === 'queued' || run?.status === 'running';
   const out = run?.status === 'done' ? run.result ?? null : null;
@@ -150,6 +164,33 @@ export function SupplyChainSection({ portfolio , currencySymbol }: PhysicalRiskS
         </div>
       )}
 
+      {portfolio && (
+        <div className="chart-card" style={{ marginBottom: 16 }} onBlur={saveInputs}>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Country of the suppliers (ISO3)</label>
+            <input
+              aria-label="Country of the suppliers (ISO3)" value={scenario?.supplierCountry ?? ''} placeholder="needed"
+              onChange={(e) => patchScenario({ supplierCountry: e.target.value.trim().toUpperCase() || null })}
+            />
+            <p className="sg-setting-hint">For every asset without a country of its own on the Assets tab. The yearly damage is taken as lost final demand there, in the sector of the asset.</p>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Input-output table</label>
+            <select aria-label="Input-output table" value={scenario?.mriotType ?? ''} onChange={(e) => patchScenario({ mriotType: e.target.value || null })}>
+              <option value="">Choose…</option>
+              {['WIOD16', 'OECD23', 'EXIOBASE3'].map((t) => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Year of the table</label>
+            <NumberDraftInput
+              className="sg-number-input" integer aria-label="Year of the table" placeholder="needed"
+              value={scenario?.mriotYear} onCommit={(mriotYear) => patchScenario({ mriotYear })}
+            />
+          </div>
+        </div>
+      )}
+
       {run?.status === 'error' && <p className="sg-error-text">{run.error ?? 'Run failed'}</p>}
 
       {out && (
@@ -180,7 +221,6 @@ export function SupplyChainSection({ portfolio , currencySymbol }: PhysicalRiskS
               <div className="econ-kpi-value">{out.amplification != null ? `${out.amplification.toFixed(2)}x` : '—'}</div>
             </div>
           </div>
-          {out.assumption && <p className="sg-setting-hint">{out.assumption}</p>}
           {out.bySector.length > 0 && (
             <div className="econ-body">
               <div className="econ-table-col" style={{ flex: '1 1 320px' }}>

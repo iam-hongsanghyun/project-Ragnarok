@@ -7,7 +7,7 @@ Design document: [optimisation-chain.md](optimisation-chain.md) (the chain stage
 
 - **2026-12-26 updates (all merged on `main`, `./build` synced):**
   - **Experimental functions switch** (`backend/data/config/experimental.json`, `Settings → Project defaults → showExperimental`, UI badges + MCP gating).
-  - **Flow** (`run/flow`, Experimental): graphical process groups, layered scenario tree, yearly feedback loops, snapping in-group drag, obstacle-avoiding SVG connectors, `.flow.json` import/export, and 6 MCP tools (374 total MCP tools, 0 uncovered `/api` ops).
+  - **Flow** (`run/flow`, Experimental): graphical process groups, layered scenario tree, yearly feedback loops, snapping in-group drag, obstacle-avoiding SVG connectors, `.flow.json` import/export, and 6 MCP tools (375 total MCP tools, 0 uncovered `/api` ops).
   - **Run Queue UX**: single-line horizontal-scroll rows, left-aligned metadata, right-pinned `⋮` button, multi-select + right-click single/batch context menu.
   - **Repo hygiene & CI**: `.github/workflows/ci.yml`, removed tracked Miniforge installer, synced `AGENTS.md`/`CLAUDE.md`, migrated vulnerable `xlsx 0.18.5` → `exceljs`, migrated CRA (`react-scripts 5`) + TS 4.9 → **Vite 6 + TypeScript 5.8 + Jest 29** (176/176 suites, 1,228 tests).
   - **Quality, scale, security & onboarding**: expanded Q1 native PyPSA 1.4 parity (+5 advanced cases), added fast 1,000-bus scale regression test, added `backend/app/security.py` (opt-in Bearer auth, loopback CORS, remote plugin-install guard), shipped **W1 Guided Model Wizard** on Welcome, and brought `backend/app/hook_registry/table.py` to 100% green (`test_hook_table.py`).

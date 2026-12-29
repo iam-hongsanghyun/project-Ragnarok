@@ -22,9 +22,6 @@ from typing import Any
 
 from physical_risk_worker import catalog
 from physical_risk_worker._dataapi import resilient_get_hazard
-from physical_risk_worker._params import (
-    TC_REF_YEARS as _TC_REF_YEARS,
-)
 from physical_risk_worker._params import flood_set, loss_curve, rcp_of, return_periods, ssp_of, tc_year
 
 
@@ -299,7 +296,7 @@ def _run_tropical_cyclone(
     from climada.util.api_client import Client
 
     notes: list[str] = []
-    ref_year = tc_year(max(anchor_years) if anchor_years else _TC_REF_YEARS[0], options, notes)
+    ref_year = tc_year(max(anchor_years), options, notes)
     rcp = rcp_of(climate_scenario, notes)
     iso3s = _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
     iso3 = _single_country_iso3(iso3s)
@@ -395,7 +392,7 @@ def _run_river_flood(
     from climada.util.api_client import Client
 
     notes: list[str] = []
-    target = max(anchor_years) if anchor_years else 2050
+    target = max(anchor_years)
     scenario, year_range = flood_set(climate_scenario, target, options, notes)
     iso3s = _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
     iso3 = _single_country_iso3(iso3s)
@@ -490,9 +487,12 @@ def _run_wildfire(
 
     # CLIMADA's published damage form: a logistic (sigmoid) response in brightness temperature
     # (ImpactFunc.from_sigmoid_impf), one per distinct class max. The per-class wf_max_mdd is the
-    # asymptote L; midpoint x0=325 K, steepness k over the WFseason intensity range. Replaces the
+    # asymptote L; midpoint x0 and steepness k are the request's. Replaces the
     # prior hand-rolled step ramp. (ImpfWildfire.from_sigmoid_impf is broken in petals 6.2 — its
     # constructor rejects the `id` the base classmethod passes — so we use the base sigmoid.)
+    k, x0 = (options or {}).get("wf_steepness"), (options or {}).get("wf_midpoint_k")
+    if k is None or x0 is None:
+        raise ValueError("the steepness and the midpoint of the wildfire damage curve are not given")
     maxes = sorted({round(float(a["wf_max_mdd"]), 3) for a in assets})
     id_by = {m: i + 1 for i, m in enumerate(maxes)}
     notes: list[str] = []
@@ -508,7 +508,7 @@ def _run_wildfire(
         impf_set = ImpactFuncSet(
             [
                 ImpactFunc.from_sigmoid_impf(
-                    intensity=(295.0, 500.0, 5.0), L=m, k=0.035, x0=325.0, haz_type=htype, impf_id=fid
+                    intensity=(295.0, 500.0, 5.0), L=m, k=float(k), x0=float(x0), haz_type=htype, impf_id=fid
                 )
                 for m, fid in id_by.items()
             ]
@@ -555,16 +555,16 @@ def _run_european_windstorm(
     models = [i.properties.get("gcm") for i in fut_infos]
     if asked and asked not in models:
         raise ValueError(f"no {ssp} windstorm set of the climate model '{asked}'; published: {', '.join(map(str, models))}")
+    if not asked and len(models) > 1:
+        raise ValueError(f"the climate model of the windstorm set is not given: state one of {', '.join(map(str, models))} (windstormGcm)")
     fut = fut_infos[models.index(asked) if asked else 0]
     gcm = fut.properties.get("gcm")
-    if not asked and len(models) > 1:
-        notes.append(f"climate model {gcm}, the first of {', '.join(map(str, models))}")
 
-    # Calibrated EU windstorm damage function: Schwierz et al. (default) or Welker et al.,
+    # Calibrated EU windstorm damage function: Schwierz et al. or Welker et al.,
     # both published/calibrated for WISC-style winter storms (haz_type WS, m/s, id 1).
-    which = str((options or {}).get("windstorm_impf") or "schwierz").lower()
+    which = str((options or {}).get("windstorm_impf") or "").lower()
     if which not in ("schwierz", "welker"):
-        raise ValueError(f"windstorm damage function '{which}' is not one of schwierz, welker")
+        raise ValueError(f"the windstorm damage function is {which!r}: state schwierz or welker (windstormImpf)")
     impf = ImpfStormEurope.from_welker() if which == "welker" else ImpfStormEurope.from_schwierz()
     impf_set = ImpactFuncSet([impf])
     exp, src_idx = _build_exposures(assets, "impf_WS", [1] * len(assets))
@@ -693,7 +693,7 @@ def _run_coastal_flood(
     import numpy as np
     from climada.entity import ImpactFunc, ImpactFuncSet
 
-    target = max(anchor_years) if anchor_years else 2050
+    target = max(anchor_years)
     iso3s = _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
     iso3 = _single_country_iso3(iso3s)
     region = iso3 or "global"
@@ -796,7 +796,7 @@ def _run_tc_surge(
     from physical_risk_worker.cost_benefit import _tc_hazard  # TC wind resolver (catalog-first)
 
     notes: list[str] = []
-    ref_year = tc_year(max(anchor_years) if anchor_years else _TC_REF_YEARS[0], options, notes)
+    ref_year = tc_year(max(anchor_years), options, notes)
     iso3s = _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
     iso3 = _single_country_iso3(iso3s)
     slr = float((options or {}).get("sea_level_rise_m") or 0.0)
@@ -852,82 +852,19 @@ def _run_tc_surge(
     }
 
 
-# Catalog-first perils that share one shape: load a locally-ingested hazard, apply an
-# indicative per-class ramp (max from wf_max_mdd), report the expected-annual metric. Not
+# Catalog-first perils that share one shape: load a locally-ingested hazard, apply the damage curve the
+# request states for the peril (scaled by each asset's wf_max_mdd), report the expected-annual metric. Not
 # in the CLIMADA Data API → require ingestion first. Damage perils report monetary AAI;
 # the yield/productivity perils report a value-equivalent loss flagged via result_kind.
-#   peril -> (haz_type, breakpoints, ramp(0..1), unit, scenario_key, hint, result_kind, metric_unit)
+#   peril -> (haz_type, unit, scenario_key, hint, result_kind, metric_unit)
 _CATALOG_PERILS: dict[str, Any] = {
-    "hail": (
-        "HL",
-        [0.0, 2.0, 4.0, 6.0, 8.0, 10.0],
-        [0.0, 0.0, 0.1, 0.3, 0.6, 1.0],
-        "cm",
-        None,
-        "ingest a hail hazard (e.g. MeteoSwiss MESHS) first.",
-        "monetary",
-        None,
-    ),
-    "landslide": (
-        "LS",
-        [0.0, 0.25, 0.5, 0.75, 1.0],
-        [0.0, 0.1, 0.3, 0.6, 1.0],
-        "probability",
-        "historical",
-        "ingest a landslide hazard (NASA COOLR) first.",
-        "monetary",
-        None,
-    ),
-    "tc_rain": (
-        "TR",
-        [0.0, 50.0, 100.0, 200.0, 400.0],
-        [0.0, 0.05, 0.2, 0.5, 0.9],
-        "mm",
-        None,
-        "ingest a TC-rainfall hazard (climada_petals TCRain) first.",
-        "monetary",
-        None,
-    ),
-    "drought": (
-        "DR",
-        [0.0, 1.0, 2.0, 3.0, 4.0],
-        [0.0, 0.1, 0.3, 0.6, 1.0],
-        "SPEI",
-        "historical",
-        "ingest a drought (SPEI) hazard first.",
-        "productivity",
-        "expected annual productivity loss",
-    ),
-    "crop_yield": (
-        "CY",
-        [0.0, 0.1, 0.2, 0.4, 0.6],
-        [0.0, 0.25, 0.5, 0.8, 1.0],
-        "yield-frac",
-        None,
-        "ingest a crop-yield (ISIMIP relative_cropyield) hazard first.",
-        "yield",
-        "expected annual yield loss",
-    ),
-    "low_flow": (
-        "LF",
-        [0.0, 0.25, 0.5, 0.75, 1.0],
-        [0.0, 0.1, 0.3, 0.6, 1.0],
-        "deficit",
-        "historical",
-        "ingest a low-flow (GloFAS) hazard first.",
-        "productivity",
-        "expected annual low-flow impact",
-    ),
-    "heatwave": (
-        "HW",
-        [0.0, 30.0, 35.0, 40.0, 45.0],
-        [0.0, 0.0, 0.1, 0.3, 0.6],
-        "degC",
-        None,
-        "ingest a heat (ERA5-HEAT/UTCI) hazard first.",
-        "productivity",
-        "expected annual heat-productivity loss",
-    ),
+    "hail": ("HL", "cm", None, "ingest a hail hazard (e.g. MeteoSwiss MESHS) first.", "monetary", None),
+    "landslide": ("LS", "probability", "historical", "ingest a landslide hazard (NASA COOLR) first.", "monetary", None),
+    "tc_rain": ("TR", "mm", None, "ingest a TC-rainfall hazard (climada_petals TCRain) first.", "monetary", None),
+    "drought": ("DR", "SPEI", "historical", "ingest a drought (SPEI) hazard first.", "productivity", "expected annual productivity loss"),
+    "crop_yield": ("CY", "yield-frac", None, "ingest a crop-yield (ISIMIP relative_cropyield) hazard first.", "yield", "expected annual yield loss"),
+    "low_flow": ("LF", "deficit", "historical", "ingest a low-flow (GloFAS) hazard first.", "productivity", "expected annual low-flow impact"),
+    "heatwave": ("HW", "degC", None, "ingest a heat (ERA5-HEAT/UTCI) hazard first.", "productivity", "expected annual heat-productivity loss"),
 }
 
 
@@ -938,13 +875,16 @@ def _run_catalog_peril(
     anchor_years: list[int],
     options: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Generic catalog-first damage peril (indicative per-class ramp; needs ingestion)."""
+    """Generic catalog-first damage peril with the curve ``options["catalog_curves"][peril]``; needs ingestion."""
     import numpy as np
     from climada.entity import ImpactFunc, ImpactFuncSet
 
-    haz_type, intens, shape, unit, scen_key, hint, result_kind, metric_unit = _CATALOG_PERILS[peril]
+    haz_type, unit, scen_key, hint, result_kind, metric_unit = _CATALOG_PERILS[peril]
+    curve = ((options or {}).get("catalog_curves") or {}).get(peril)
+    if not curve:
+        raise ValueError(f"no damage curve is given for {peril}")
     scenario = scen_key or climate_scenario
-    target = max(anchor_years) if anchor_years else 2050
+    target = max(anchor_years)
     iso3s = _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
     iso3 = _single_country_iso3(iso3s)
     region = iso3 or "global"
@@ -953,8 +893,8 @@ def _run_catalog_peril(
     if haz is None:
         raise ValueError(f"{peril} has no local hazard for this portfolio — {hint}")
 
-    intens_arr = np.array(intens, dtype=float)
-    shape_arr = np.array(shape, dtype=float)
+    intens_arr = np.array(curve["intensity"], dtype=float)
+    shape_arr = np.array(curve["damage"], dtype=float)
     maxes = sorted({round(float(a["wf_max_mdd"]), 3) for a in assets})
     id_by = {m: i + 1 for i, m in enumerate(maxes)}
     impf_set = ImpactFuncSet(
@@ -998,7 +938,7 @@ def _run_catalog_peril(
         },
         "result_kind": result_kind,
         "metric_unit": metric_unit,
-        "detail": f"{region} {peril} (local catalog; indicative {unit} ramp, {result_kind})",
+        "detail": f"{region} {peril} (local catalog; {unit} damage curve of the request, {result_kind})",
     }
 
 

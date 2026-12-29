@@ -13,19 +13,8 @@ from __future__ import annotations
 
 from typing import Any
 
-# Default vulnerability for modeled grid cells (residential class — mirrors
-# assets/libraries/impact_functions.json so a modeled run matches a residential portfolio).
-_DEFAULT_VULN: dict[str, Any] = {
-    "tc_v_half": 74.7,
-    "wf_max_mdd": 0.40,
-    "flood_depth_m": [0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
-    "flood_mdr": [0.0, 0.25, 0.40, 0.60, 0.75, 0.85, 0.92, 0.95],
-    "eq_mmi": [5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
-    "eq_mdr": [0.0, 0.03, 0.10, 0.30, 0.55, 0.85],
-}
 
-
-def _grid_to_assets(exp: Any, currency: str, vulnerability: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+def _grid_to_assets(exp: Any, currency: str, vulnerability: dict[str, Any]) -> list[dict[str, Any]]:
     """Turn a CLIMADA Exposures grid into the asset-dict list the peril runners consume."""
     import numpy as np
 
@@ -44,8 +33,7 @@ def _grid_to_assets(exp: Any, currency: str, vulnerability: dict[str, Any] | Non
             "lon": float(lon[i]),
             "value": float(val[i]),
             "currency": currency,
-            **_DEFAULT_VULN,
-            **(vulnerability or {}),
+            **vulnerability,
         }
         for i in range(len(val))
     ]
@@ -55,7 +43,7 @@ def compute_litpop_exposure(request: dict[str, Any]) -> dict[str, Any]:
     """Build a modeled country exposure and compute the chosen peril's impact on it.
 
     ``exposure_source`` selects the builder (litpop | blackmarble | gdp | raster | …) and
-    ``peril`` (default tropical_cyclone) selects which physical peril runs on the grid.
+    ``peril`` selects which physical peril runs on the grid; ``vulnerability`` holds the damage curves of its cells.
     """
     import numpy as np
     from physical_risk_worker.exposures import EXPOSURE_SOURCES, ExposureUnavailable, build_exposure
@@ -64,9 +52,11 @@ def compute_litpop_exposure(request: dict[str, Any]) -> dict[str, Any]:
     country = request.get("country")
     if not country:
         return {"status": "error", "detail": "no country (ISO3) specified for modeled exposure"}
+    if absent := [k for k in ("vulnerability", "peril") if not request.get(k)]:
+        return {"status": "error", "detail": f"the request of a modeled exposure does not state: {', '.join(absent)}"}
     source = str(request.get("exposure_source", "litpop"))
     source_label = EXPOSURE_SOURCES.get(source, {}).get("label", source)
-    peril = str(request.get("peril", "tropical_cyclone"))
+    peril = str(request["peril"])
     scenario = request["climate_scenario"]
     anchor = request["anchor_years"]
     options = request.get("options", {})
@@ -79,11 +69,11 @@ def compute_litpop_exposure(request: dict[str, Any]) -> dict[str, Any]:
         }
 
     try:
-        exp = build_exposure(source, country, res_arcsec=300)
+        exp = build_exposure(source, country, res_arcsec=int(request.get("res_arcsec") or 300))
     except ExposureUnavailable as exc:
         return {"status": "error", "source": source, "detail": exc.detail}
 
-    currency = exp.value_unit or str(request.get("currency") or "USD")
+    currency = str(exp.value_unit or request["currency"])
     total_value = float(np.nansum(np.asarray(exp.gdf["value"], dtype=float)))
     grid_assets = _grid_to_assets(exp, currency, request.get("vulnerability"))
     if not grid_assets:
@@ -122,6 +112,6 @@ def compute_litpop_exposure(request: dict[str, Any]) -> dict[str, Any]:
         "warn_levels": res.get("warn_levels"),
         "freq_curve": res.get("freq_curve"),
         "detail": f"{source_label} {country}: {len(grid_assets)} cells × {peril}; "
-        + ("own damage curves" if request.get("vulnerability") else "residential damage curves for every cell")
+        + "the damage curves of the request for every cell"
         + (f"; {res['detail']}" if res.get("detail") else ""),
     }

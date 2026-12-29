@@ -888,11 +888,12 @@ class RagnarokClient:
         return await self._get(f"/api/physical-risk/session/{sid}/run/{rid}")
 
     async def physical_risk_transition(
-        self, sid: str, scenario: str | None = None, discount_rate: float | None = None
+        self, sid: str, discount_rate: float | None = None
     ) -> Any:
-        return await self._post(
-            f"/api/physical-risk/session/{sid}/transition", _clean({"scenario": scenario, "discountRate": discount_rate}) or {}
-        )
+        return await self._post(f"/api/physical-risk/session/{sid}/transition", _clean({"discountRate": discount_rate}) or {})
+
+    async def physical_risk_load_library(self, sid: str, library: str, item: str | None = None, classes: list[str] | None = None) -> Any:
+        return await self._post(f"/api/physical-risk/session/{sid}/load-library", _clean({"library": library, "item": item, "classes": classes}))
 
     async def physical_risk_finance(self, sid: str, run_id: str, transition_cost: float | None = None) -> Any:
         return await self._post(

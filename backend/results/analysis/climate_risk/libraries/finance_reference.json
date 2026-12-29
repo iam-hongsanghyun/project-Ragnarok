@@ -1,7 +1,7 @@
 {
   "_meta": {
-    "description": "Reference framework for translating climate impact into project economics (NPV/IRR/DSCR) and a Climate Risk Premium (CRP). Every threshold/spread carries a citable source; financing defaults flagged 'model assumption' are starting points the user overrides per project/asset. The CRP is a counterfactual: the increase in credit spread / WACC from the no-climate baseline to the climate-stressed cashflow.",
-    "provenance": "DSCR→rating: selectable methodology (rating_methods) — default Moody's Global Infrastructure Finance (2021) + S&P Project Finance Criteria (2022), with indicative lender-conservative and sponsor-lenient variants and a user 'custom' grid. Rating→spread: Bloomberg US Corporate Bond Index 2020–2024 average (distressed levels for CC/C/D). Aligned with PLANiT crp-core so the two tools price consistently.",
+    "description": "Reference framework for translating climate impact into project economics (NPV/IRR/DSCR) and a Climate Risk Premium (CRP). Every threshold/spread carries a citable source; the values enter a calculation only after the user loads them into the financial profile. The CRP is a counterfactual: the increase in credit spread / WACC from the no-climate baseline to the climate-stressed cashflow.",
+    "provenance": "DSCR→rating: selectable methodology (rating_methods) — Moody's Global Infrastructure Finance (2021) + S&P Project Finance Criteria (2022), with lender-conservative and sponsor-lenient variants and a user 'custom' grid. Rating→spread: Bloomberg US Corporate Bond Index 2020–2024 average (distressed levels for CC/C/D). Aligned with PLANiT crp-core so the two tools price consistently.",
     "rating_methods_note": "rating_dscr_thresholds is retained as the back-compat default and equals rating_methods.moodys_sp.thresholds."
   },
   "rating_scale": ["AAA", "AA", "A", "BBB", "BB", "B", "CCC", "CC", "C", "D"],
@@ -25,7 +25,7 @@
       "short": "Moody's / S&P",
       "code": "Agency",
       "source": "Moody's Global Infrastructure Finance (2021) + S&P Project Finance Criteria (2022)",
-      "note": "Default. DSCR bands typical of rated infrastructure / project-finance debt.",
+      "note": "DSCR bands typical of rated infrastructure / project-finance debt.",
       "thresholds": [
         {"dscr_min": 2.5, "rating": "AAA"},
         {"dscr_min": 2.0, "rating": "AA"},
@@ -43,7 +43,7 @@
       "label": "Lender / banking case (conservative)",
       "short": "Lender (conservative)",
       "code": "Lender",
-      "source": "Indicative — stricter DSCR bands typical of project-finance lender base cases",
+      "source": "",
       "note": "Higher coverage required for each rating; downgrades climate-stressed cashflows sooner.",
       "thresholds": [
         {"dscr_min": 3.0, "rating": "AAA"},
@@ -62,7 +62,7 @@
       "label": "Sponsor / equity case (lenient)",
       "short": "Sponsor (lenient)",
       "code": "Sponsor",
-      "source": "Indicative — lower DSCR bands typical of sponsor base cases",
+      "source": "",
       "note": "Lower coverage tolerated for each rating; holds ratings under modest climate stress.",
       "thresholds": [
         {"dscr_min": 2.2, "rating": "AAA"},
@@ -91,11 +91,11 @@
     {"rating": "D", "spread_bps": 5000, "source": "Default / recovery-value pricing"}
   ],
   "financing_defaults": {
-    "horizon_years": {"value": 25, "source": "Typical infrastructure project life (model assumption)"},
-    "debt_fraction": {"value": 0.70, "source": "Typical project-finance leverage (model assumption)"},
-    "debt_tenor_years": {"value": 18, "source": "Typical PF debt tenor (model assumption)"},
-    "risk_free_rate": {"value": 0.03, "source": "10Y government bond yield, ~2024 (model assumption)"},
+    "horizon_years": {"value": 25},
+    "debt_fraction": {"value": 0.70},
+    "debt_tenor_years": {"value": 18},
+    "risk_free_rate": {"value": 0.03},
     "baseline_spread_bps": {"value": 150, "source": "Investment-grade BBB baseline (Bloomberg)"},
-    "baseline_equity_rate": {"value": 0.12, "source": "Infrastructure cost of equity estimate (model assumption)"}
+    "baseline_equity_rate": {"value": 0.12}
   }
 }

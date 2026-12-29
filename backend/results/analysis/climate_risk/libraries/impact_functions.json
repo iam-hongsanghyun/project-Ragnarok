@@ -1,7 +1,7 @@
 {
   "_meta": {
     "description": "Peril-agnostic vulnerability classes. Each class carries the parameters every physical engine needs: a tropical-cyclone Emanuel `tc_v_half` (wind speed in m/s at 50% mean damage — lower = more vulnerable) and a flood depth-damage curve (mean damage ratio vs water depth in metres). An asset picks one class; each peril engine reads the matching parameters.",
-    "provenance": "TC: Emanuel (2011) wind-damage form, ImpfTropCyclone.from_emanuel_usa(v_half=…); class v_half values are indicative (heavier structures less vulnerable). Flood: representative depth-damage ratios in the style of Huizinga et al. (2017, JRC global flood depth-damage functions). Earthquake: indicative MMI mean-damage-ratio curves differentiated by construction robustness (MMI 5–10). Indicative MVP values — see docs/METHODOLOGY.md."
+    "provenance": "TC: Emanuel (2011) wind-damage form, ImpfTropCyclone.from_emanuel_usa(v_half=…). Flood: representative depth-damage ratios in the style of Huizinga et al. (2017, JRC global flood depth-damage functions). Earthquake: MMI mean-damage-ratio curves differentiated by construction robustness (MMI 5–10). Indicative MVP values — see docs/METHODOLOGY.md."
   },
   "flood_depth_m": [0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
   "eq_mmi": [5.0, 6.0, 7.0, 8.0, 9.0, 10.0],

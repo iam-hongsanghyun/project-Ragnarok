@@ -1,10 +1,10 @@
 """Uncertainty + Sobol sensitivity for physical risk (CLIMADA ``ImpactCalc`` + SALib).
 
-Propagates three input uncertainties through repeated impact calculations; each range is a share up and down
-(request ``ranges``), the values here where none is stated:
-  - exposure value   (× U[0.8, 1.2])
-  - vulnerability    (Emanuel ``v_half`` × U[0.9, 1.1])
-  - hazard frequency (× U[0.85, 1.15])
+Propagates up to three input uncertainties through repeated impact calculations; each range is a share up and
+down (request ``ranges``), and an input without a range is taken as certain:
+  - exposure value   (x U[1 - share, 1 + share])
+  - vulnerability    (Emanuel ``v_half``, the same)
+  - hazard frequency (the same)
 
 Sampling is a Saltelli design (SALib — the same engine CLIMADA's ``unsequa`` uses), so
 the variance decomposition yields proper **Sobol** indices: first-order ``S1`` (each
@@ -21,27 +21,25 @@ from typing import Any
 from physical_risk_worker._params import tc_year
 from physical_risk_worker.cost_benefit import _tc_hazard  # reuse TC hazard resolver (catalog-first)
 from physical_risk_worker.physical import (
-    _TC_REF_YEARS,
     _per_asset_iso3,
     _single_country_iso3,
 )
 
-_PROBLEM = {
-    "num_vars": 3,
-    "names": ["exposure_value", "vulnerability", "hazard_frequency"],
-    "bounds": [[0.8, 1.2], [0.9, 1.1], [0.85, 1.15]],
-}
+_INPUTS = ("exposure_value", "vulnerability", "hazard_frequency")
 
 
 def problem_of(ranges: dict[str, float] | None) -> dict[str, Any]:
-    """The sampling problem with the stated share up and down of each input; an input without one keeps its own."""
+    """The sampling problem over the inputs with a stated share up and down; the others are not sampled."""
+    names = [n for n in _INPUTS if (ranges or {}).get(n)]
+    if not names:
+        raise ValueError("no range of uncertainty is given for the asset value, the damage curve or the event frequency")
     bounds = []
-    for name, own in zip(_PROBLEM["names"], _PROBLEM["bounds"], strict=True):
-        share = (ranges or {}).get(name)
-        bounds.append(own if share is None else [1.0 - float(share), 1.0 + float(share)])
-        if bounds[-1][0] >= bounds[-1][1] or bounds[-1][0] < 0:
+    for name in names:
+        share = float(ranges[name])  # type: ignore[index]
+        if not 0 < share <= 1:
             raise ValueError(f"the range of {name} must be above 0 and at most 1: the input is multiplied by 1 less and 1 plus it")
-    return {**_PROBLEM, "bounds": bounds}
+        bounds.append([1.0 - share, 1.0 + share])
+    return {"num_vars": len(names), "names": names, "bounds": bounds}
 
 
 def compute_uncertainty(request: dict[str, Any]) -> dict[str, Any]:
@@ -61,13 +59,13 @@ def compute_uncertainty(request: dict[str, Any]) -> dict[str, Any]:
         return {"status": "error", "detail": "portfolio has no assets"}
 
     # base_N drives the Saltelli design: evaluations = base_N*(D+2). A variance needs two of them.
-    base_n = max(2, int(request.get("n_samples", 16)))
+    base_n = max(2, int(request["n_samples"]))
     problem = problem_of(request.get("ranges"))
     notes: list[str] = []
     others = [p for p in request.get("perils") or [] if p != "tropical_cyclone"]
     if others:
         notes.append(f"calculated for tropical cyclone only, not for {', '.join(others)}")
-    ref_year = tc_year(max(anchor_years) if anchor_years else _TC_REF_YEARS[0], request.get("options"), notes)
+    ref_year = tc_year(max(anchor_years), request.get("options"), notes)
     iso3 = _single_country_iso3(
         _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
     )
@@ -131,10 +129,11 @@ def compute_uncertainty(request: dict[str, Any]) -> dict[str, Any]:
         return float(imp.aai_agg) * ff  # frequency scales AAI linearly
 
     param_values = sobol_sample.sample(problem, base_n, calc_second_order=False)
-    Y = np.array([evaluate(float(r[0]), float(r[1]), float(r[2])) for r in param_values])
+    names = problem["names"]
+    draws = [dict(zip(names, map(float, r), strict=True)) for r in param_values]
+    Y = np.array([evaluate(*(d.get(n, 1.0) for n in _INPUTS)) for d in draws])
 
     Si = sobol_analyze.analyze(problem, Y, calc_second_order=False, print_to_console=False)
-    names = _PROBLEM["names"]
     s1 = {n: float(max(0.0, v)) for n, v in zip(names, Si["S1"], strict=False)}
     st = {n: float(max(0.0, v)) for n, v in zip(names, Si["ST"], strict=False)}
 

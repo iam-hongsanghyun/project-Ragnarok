@@ -3,14 +3,13 @@
 Two access levels:
 
 * :func:`load_libraries` — the RAW parsed JSON (snake_case, ``_meta`` intact), keyed the
-  same way as climaterisk's ``data/libraries.py`` loader. The compute modules
-  (:mod:`..transition`, :mod:`..finance`, :mod:`..engine`) consume this, so the ported
-  math reads exactly the fields the upstream code reads.
+  same way as climaterisk's ``data/libraries.py`` loader. Only :mod:`..load_library` takes values
+  from it, when the user asks to load a library into the inputs; no calculation reads it.
 * :func:`libraries_payload` — the camelCased ``Libraries`` object served by
   ``GET /api/physical-risk/libraries``. Id-keyed dicts (scenario ids, fuel ids, rating
   method ids, …) keep their keys verbatim; only field-name keys are camelised.
 
-The JSON files are frozen, citable reference data — read-only at runtime and cached for
+The JSON files are frozen data — read-only at runtime and cached for
 the process lifetime.
 """
 from __future__ import annotations
@@ -29,6 +28,7 @@ _FILES = {
     "scenarios": "scenarios.json",
     "impact_functions": "impact_functions.json",
     "impf_presets": "impact_function_presets.json",
+    "hazard_curves": "hazard_curves.json",
     "carbon_prices": "ngfs_carbon_prices.json",
     "data_sources": "data_sources.json",
     "finance_reference": "finance_reference.json",
@@ -57,6 +57,7 @@ _ID_KEYED_FIELDS = {
     "rating_methods",
     "trajectories",
     "by_fuel",
+    "catalog",
 }
 
 
@@ -139,7 +140,7 @@ def libraries_payload() -> dict[str, Any]:
     """The ``Libraries`` object served by ``GET /api/physical-risk/libraries``.
 
     Keys: ``perils, scenarios, sectors, vulnerabilityClasses, impactFunctions,
-    ngfsScenarios, financeChannels, dataSources``. The finance reference framework
+    hazardCurves, ngfsScenarios, financeChannels, dataSources``. The finance reference framework
     (rating grids, spreads, financing defaults) is nested at ``financeChannels.reference``.
     """
     raw = load_libraries()
@@ -159,6 +160,7 @@ def libraries_payload() -> dict[str, Any]:
             "eqMmi": list(impf["eq_mmi"]),
             "presets": _camelize(raw["impf_presets"])["presets"],
         },
+        "hazardCurves": _camelize(raw["hazard_curves"], preserve_keys=False),
         "ngfsScenarios": _ngfs_scenarios(raw),
         "financeChannels": {
             **_camelize(raw["finance_channels"]),

@@ -1,7 +1,7 @@
 """Indirect (macro-economic) loss of the expected yearly damage, through an input-output table.
 
 The tropical-cyclone run gives the expected yearly direct loss of each asset. That loss is placed as
-lost final demand in the asset's own country and sector of a Multi-Regional Input-Output (MRIO) table
+lost final demand in the country of the asset's suppliers, which the user states, and the asset's sector of a Multi-Regional Input-Output (MRIO) table
 (WIOD16 / OECD23 / EXIOBASE3) and carried through the Leontief inverse once; the model is linear, so
 one solve for the yearly average equals the frequency-weighted sum over all events. The equation is in
 :func:`indirect_loss`.
@@ -20,11 +20,6 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import pandas as pd
-
-ASSUMPTION = (
-    "One unit of physical damage is taken as one unit of lost final demand of the asset's own sector "
-    "in its own country. This is an assumption, not a finding."
-)
 
 _SECTOR_FILE = Path(__file__).with_name("supplychain_sectors.json")
 # Name of each table's country codes in country_converter.
@@ -77,11 +72,11 @@ def place_losses(
     output: pd.Series,
     country_code: Callable[[str], str | None],
 ) -> tuple[pd.Series, list[str]]:
-    """Put each asset's yearly loss in its own (region, sector) of the table.
+    """Put each asset's yearly loss in the (region, sector) of the table its suppliers are in.
 
     Algorithm:
         $$\\Delta y_{r,s} = \\sum_{a \\in r} e_a\\,\\frac{x_{r,s}}{\\sum_{s' \\in S_a} x_{r,s'}}$$
-        ASCII: dy[r,s] = sum over assets a in r of e[a] * x[r,s] / sum(x[r, S_a])
+        ASCII: dy[r,s] = sum over assets a with suppliers in r of e[a] * x[r,s] / sum(x[r, S_a])
 
         Symbols:
             e_a    expected yearly direct loss of asset a [currency / year]
@@ -94,7 +89,7 @@ def place_losses(
     Args:
         assets: Portfolio assets (``name``, ``sector``).
         eai: Expected yearly loss per asset.
-        countries: ISO3 country per asset, ``None`` where the coordinates are in no country.
+        countries: ISO3 country of the suppliers of each asset.
         sector_names: Portfolio sector id -> table sector names (:func:`sector_tables`).
         output: The table's output ``x`` on its (region, sector) index.
         country_code: ISO3 -> the table's code for that country.
@@ -117,7 +112,7 @@ def place_losses(
         sector = str(asset.get("sector") or "")
         reason = None
         if iso3 is None:
-            reason = "no country found at the coordinates"
+            reason = "no supplier country is given"
         elif sector not in sector_names:
             reason = f"sector '{sector}' is not in the sector table"
         if reason is None:
@@ -184,10 +179,12 @@ def compute_supplychain(request: dict[str, Any]) -> dict[str, Any]:
     assets: list[dict[str, Any]] = request["assets"]
     scenario: str = request["climate_scenario"]
     anchor_years: list[int] = request["anchor_years"]
-    mriot_type: str = request.get("mriot_type", "WIOD16")
-    mriot_year = int(request.get("mriot_year", 2010))
+    mriot_type: str = request["mriot_type"]
+    mriot_year = int(request["mriot_year"])
     if not assets:
         return {"status": "error", "detail": "portfolio has no assets"}
+    if nowhere := [str(a["name"]) for a in assets if not a.get("supplier_country")]:
+        return {"status": "error", "detail": f"the country of the suppliers is not given for: {', '.join(nowhere)}"}
     tables = sector_tables()
     if mriot_type not in tables:
         return {
@@ -198,12 +195,12 @@ def compute_supplychain(request: dict[str, Any]) -> dict[str, Any]:
         import country_converter as coco
         from climada_petals.engine import get_mriot
         from physical_risk_worker._params import tc_year
-        from physical_risk_worker.physical import _TC_REF_YEARS, _per_asset_iso3
+        from physical_risk_worker.physical import _per_asset_iso3
     except Exception as exc:  # petals / optional deps missing
         return {"status": "error", "detail": f"supply-chain engine unavailable: {exc}"}
 
     hazard_notes: list[str] = []
-    ref_year = tc_year(max(anchor_years) if anchor_years else _TC_REF_YEARS[0], request.get("options"), hazard_notes)
+    ref_year = tc_year(max(anchor_years), request.get("options"), hazard_notes)
     countries = _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
     eai = _yearly_direct_loss(assets, countries, scenario, ref_year, hazard_notes)
 
@@ -219,10 +216,11 @@ def compute_supplychain(request: dict[str, Any]) -> dict[str, Any]:
             ),
         }
 
+    suppliers = [str(a["supplier_country"]).upper() for a in assets]
     dy, notes = place_losses(
         assets,
         eai,
-        countries,
+        suppliers,
         tables[mriot_type],
         mriot.x.iloc[:, 0],
         lambda iso3: coco.convert(iso3, src="ISO3", to=_COUNTRY_CODES[mriot_type], not_found=None),
@@ -252,7 +250,6 @@ def compute_supplychain(request: dict[str, Any]) -> dict[str, Any]:
         "mriot": f"{mriot_type} {mriot_year}",
         "currency": assets[0]["currency"],
         "unit": f"{assets[0]['currency']} per year",
-        "assumption": ASSUMPTION,
         "total_direct": total_direct,
         "direct_propagated": placed,
         "total_indirect": total_indirect,
@@ -260,8 +257,8 @@ def compute_supplychain(request: dict[str, Any]) -> dict[str, Any]:
         "by_sector": [{"sector": str(s).strip(), "indirect": float(v)} for s, v in by_sector.items()],
         "detail": ". ".join(
             [
-                f"Expected yearly tropical-cyclone loss ({where}, horizon {ref_year}) carried once through the "
-                f"{mriot_type} Leontief inverse; the indirect loss is the lost output of all countries, "
+                f"Expected yearly tropical-cyclone loss ({where}, horizon {ref_year}) taken as lost final demand of the "
+                f"asset's sector in the country of its suppliers ({', '.join(sorted(set(suppliers)))}) and carried once through the {mriot_type} Leontief inverse; the indirect loss is the lost output of all countries, "
                 "without the direct loss itself",
                 *notes,
             ]
