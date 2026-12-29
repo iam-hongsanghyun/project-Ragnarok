@@ -3,9 +3,7 @@
  * verbatim as top-level run options. Every key is optional: an empty object leaves
  * the solve call unchanged. Backend parser: backend/run/engine/optimise_options.py.
  */
-import type { RiskPreferenceOptions, IterativeExpansionOptions, CofiringLimits, CofiringOptions, AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
-
-export const DEFAULT_RISK_PREFERENCE: RiskPreferenceOptions = { alpha: null, omega: null };
+import type { IterativeExpansionOptions, CofiringLimits, CofiringOptions, AdvancedSolveOptions } from 'app/project_settings/logic/advancedSolve';
 
 export const DEFAULT_ITERATIVE_EXPANSION: IterativeExpansionOptions = {
   enabled: true, msqThreshold: 0.05, minIterations: 1, maxIterations: 10, fractionalLastUnitSize: false, links: [],
