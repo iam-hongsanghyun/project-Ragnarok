@@ -47,6 +47,12 @@ class RollingHorizonConfig:
     #: (:func:`month_windows`, :func:`optimize_windows`).
     window_mode: str = "hours"
     lookahead_hours: float = 0.0
+    #: Day of the month a month window starts on (1 to 28).
+    month_start_day: int = 1
+    #: Fixed-length windows start at this instant and at every whole number of steps before and after it; ``None`` = at the first snapshot.
+    anchor: pd.Timestamp | None = None
+    #: Rows the first fixed-length window commits when that is less than a step (:func:`resolve_rolling`); 0 = a whole step.
+    first_step: int = 0
     #: Snapshots the month windows look ahead, at the run's step (:func:`resolve_rolling`).
     lookahead_snapshots: int = 0
 
@@ -73,6 +79,15 @@ def parse_rolling_config(raw: dict[str, Any] | None) -> RollingHorizonConfig:
     look_days = 0.0 if raw.get("lookaheadDays") in (None, "") else float(number(raw.get("lookaheadDays"), 0.0))
     if look_days < 0:
         raise HTTPException(status_code=400, detail="rollingConfig.lookaheadDays must be >= 0.")
+    day = 1 if raw.get("monthStartDay") in (None, "") else number(raw.get("monthStartDay"), 0)
+    if day != int(day) or not 1 <= day <= 28:
+        raise HTTPException(status_code=400, detail="rollingConfig.monthStartDay must be a whole number from 1 to 28: a later day is not in every month.")
+    anchor = None
+    if raw.get("windowAnchor") not in (None, ""):
+        anchor = pd.to_datetime(str(raw["windowAnchor"]), errors="coerce")
+        if pd.isna(anchor):
+            raise HTTPException(status_code=400, detail=f"rollingConfig.windowAnchor {raw['windowAnchor']!r} is not a date (2030-01-07 or 2030-01-07T06:00).")
+        anchor = anchor.tz_localize(None) if anchor.tzinfo is not None else anchor
     terminal = raw.get("terminalSoc")
     penalty_raw = raw.get("terminalSocPenalty")
     penalty = None if penalty_raw in (None, "") else max(0.0, float(number(penalty_raw, 0.0)))
@@ -87,11 +102,38 @@ def parse_rolling_config(raw: dict[str, Any] | None) -> RollingHorizonConfig:
         overlap_hours=o_hours,
         window_mode=mode,
         lookahead_hours=look_days * 24.0,
+        month_start_day=int(day),
+        anchor=anchor,
     )
 
 
-def resolve_rolling(cfg: RollingHorizonConfig, step_hours: float, notes: list[str] | None = None) -> RollingHorizonConfig:
-    """Snapshot counts of a window given in hours, at the run's time step (hours between snapshots).
+def _aligned(cfg: RollingHorizonConfig, w: float, start: Any, notes: list[str] | None) -> RollingHorizonConfig:
+    r"""``cfg`` with the rows its first window commits, so that later windows start at the anchor or a whole number of steps from it.
+
+    Algorithm:
+        $$ a = \left\lceil \frac{(\tau - t_0) \bmod (S\,w)}{w} \right\rceil $$
+        ASCII: first = ceil(((anchor - t0) mod (S * w)) / w); 0 = the first snapshot is a start already
+
+        :math:`\tau`: anchor, :math:`t_0`: first snapshot, :math:`S`: step (rows), :math:`w`: hours of a row.
+    """
+    if cfg.anchor is None or cfg.window_mode == "month":
+        return cfg
+    try:
+        t0 = pd.Timestamp(start[-1] if isinstance(start, tuple) else start)
+    except (TypeError, ValueError):
+        t0 = pd.NaT
+    if start is None or isinstance(start, (int, float)) or pd.isna(t0):
+        raise HTTPException(status_code=400, detail="rollingConfig.windowAnchor needs dated snapshots.")
+    first = math.ceil(((cfg.anchor - t0).total_seconds() / 3600.0 % (cfg.step_snapshots * w)) / w - 1e-9) % cfg.step_snapshots
+    if notes is not None:
+        notes.append(f"Rolling horizon: windows start at {cfg.anchor:%Y-%m-%d %H:%M} and every {cfg.step_snapshots * w:g} h before and after it"
+                     + (f"; the first window settles the {first} snapshot(s) up to the first such start." if first else "."))
+    return replace(cfg, first_step=first)
+
+
+def resolve_rolling(cfg: RollingHorizonConfig, step_hours: float, notes: list[str] | None = None, *, start: Any = None) -> RollingHorizonConfig:
+    """Snapshot counts of a window given in hours, at the run's time step (hours between snapshots). ``start``: the first snapshot of the run,
+    needed where the windows have an anchor.
 
     $$ H_{snap} = \\lceil H_{h} / w \\rceil, \\qquad O_{snap} = \\lceil O_{h} / w \\rceil $$
 
@@ -103,12 +145,12 @@ def resolve_rolling(cfg: RollingHorizonConfig, step_hours: float, notes: list[st
         look = max(0, math.ceil(cfg.lookahead_hours / w - 1e-9))
         if notes is not None:
             notes.append(
-                f"Rolling horizon: one window per calendar month, each solved with {cfg.lookahead_hours:g} h "
+                f"Rolling horizon: one window per {'calendar month' if cfg.month_start_day == 1 else f'month from day {cfg.month_start_day} to the day before the next one'}, each solved with {cfg.lookahead_hours:g} h "
                 f"({look} snapshots) of the next month and committing its own month only."
             )
         return replace(cfg, lookahead_snapshots=look)
     if cfg.horizon_hours is None:
-        return cfg
+        return _aligned(cfg, w, start, notes)
     horizon = max(1, math.ceil(cfg.horizon_hours / w - 1e-9))
     overlap = max(0, math.ceil((cfg.overlap_hours or 0.0) / w - 1e-9))
     if overlap >= horizon:
@@ -122,10 +164,17 @@ def resolve_rolling(cfg: RollingHorizonConfig, step_hours: float, notes: list[st
             f"Rolling horizon: {cfg.horizon_hours:g} h window / {(cfg.overlap_hours or 0.0):g} h overlap = {horizon} / {overlap} snapshots "
             f"at a {w:g} h step (ceil(hours / step))."
         )
-    return out
+    return _aligned(out, w, start, notes)
 
 
-def month_windows(snapshots: Any, lookahead: int) -> list[tuple[int, int, int]]:
+def rolling_windows(cfg: RollingHorizonConfig, snapshots: Any) -> list[tuple[int, int, int]]:
+    """The windows of a run with the settings of :func:`resolve_rolling`: ``(start, commit_end, solve_end)`` positions."""
+    if cfg.window_mode == "month":
+        return month_windows(snapshots, cfg.lookahead_snapshots, cfg.month_start_day)
+    return fixed_windows(len(snapshots), cfg.horizon_snapshots, cfg.overlap_snapshots, cfg.first_step)
+
+
+def month_windows(snapshots: Any, lookahead: int, first_day: int = 1) -> list[tuple[int, int, int]]:
     r"""Calendar-month windows of a snapshot index: ``(start, commit_end, solve_end)`` positions.
 
     Algorithm:
@@ -133,10 +182,12 @@ def month_windows(snapshots: Any, lookahead: int) -> list[tuple[int, int, int]]:
         ASCII: window m solves rows s_m .. min(e_m + L, T) - 1 and commits rows s_m .. e_m - 1
         where s_m, e_m are the first row of month m and of the next month (positions), L the look-ahead in rows and
         T the number of rows. The committed ranges tile the run exactly once.
+        A month begins on day d (``first_day``): row t is in the month of the date t - (d - 1) days.
 
     Args:
         snapshots: the run's snapshots (datetime-like; a MultiIndex uses its last level).
         lookahead: rows of the next month each window also solves (not committed).
+        first_day: day of the month a window starts on, 1 to 28.
 
     Returns:
         One ``(start, commit_end, solve_end)`` per month present, in order.
@@ -151,7 +202,7 @@ def month_windows(snapshots: Any, lookahead: int) -> list[tuple[int, int, int]]:
         times = pd.DatetimeIndex(pd.to_datetime(idx))
     except Exception as exc:  # pragma: no cover - guarded by the HTTP error below
         raise HTTPException(status_code=400, detail="rollingConfig.window = 'month' needs dated snapshots.") from exc
-    keys = [(t.year, t.month) for t in times]
+    keys = [(t.year, t.month) for t in times - pd.Timedelta(days=first_day - 1)]
     total = len(keys)
     starts = [i for i in range(total) if i == 0 or keys[i] != keys[i - 1]]
     out = []
@@ -161,16 +212,18 @@ def month_windows(snapshots: Any, lookahead: int) -> list[tuple[int, int, int]]:
     return out
 
 
-def fixed_windows(total: int, horizon: int, overlap: int) -> list[tuple[int, int, int]]:
+def fixed_windows(total: int, horizon: int, overlap: int, first: int = 0) -> list[tuple[int, int, int]]:
     """Fixed-length windows over ``total`` rows: ``(start, commit_end, solve_end)`` positions.
 
     The same windows as PyPSA's ``optimize_with_rolling_horizon``: one starts every ``horizon - overlap`` rows and
     solves ``horizon`` rows; the next window re-solves the overlap, so only the rows before it are committed.
+    ``first`` > 0: the first window commits that many rows instead of ``horizon - overlap``, and looks ahead as far as the others.
     """
     step = horizon - overlap
     if step < 1:
         raise ValueError("overlap must be smaller than horizon")
-    return [(s, min(total, s + step), min(total, s + horizon)) for s in range(0, total, step)]
+    head = [(0, min(total, first), min(total, first + overlap))] if first > 0 and total > 0 else []
+    return head + [(s, min(total, s + step), min(total, s + horizon)) for s in range(max(0, first), total, step)]
 
 
 @dataclass(frozen=True)

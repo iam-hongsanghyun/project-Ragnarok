@@ -50,7 +50,23 @@ def dispatch_by_carrier(
 ELECTRICITY_CARRIERS = {"", "ac", "dc", "electricity", "elec", "power"}
 
 
-def is_electricity(carrier: object) -> bool:
+def electricity_flags(network: pypsa.Network) -> dict[str, bool]:
+    """What the column ``electricity`` of the carriers sheet says of a carrier (true or false), by name; a blank cell is left out and the name decides."""
+    carriers = network.carriers
+    if "electricity" not in carriers.columns:
+        return {}
+    out: dict[str, bool] = {}
+    for index, value in carriers["electricity"].items():
+        word = str(value).strip().lower()
+        if word in ("true", "1", "1.0", "yes") or word in ("false", "0", "0.0", "no"):
+            out[str(index[-1] if isinstance(index, tuple) else index)] = word in ("true", "1", "1.0", "yes")
+    return out
+
+
+def is_electricity(carrier: object, flags: dict[str, bool] | None = None) -> bool:
+    """Whether a bus with this carrier is electric: its flag of :func:`electricity_flags`, else its name (:data:`ELECTRICITY_CARRIERS`)."""
+    if flags and str(carrier) in flags:
+        return flags[str(carrier)]
     s = "" if carrier is None else str(carrier).strip().lower()
     return s in ("", "nan", "none") or s in ELECTRICITY_CARRIERS
 
@@ -59,7 +75,8 @@ def _electricity_bus_names(network: pypsa.Network) -> set[str]:
     buses = network.buses
     if "carrier" not in buses.columns:
         return {str(b) for b in buses.index}
-    return {str(b) for b, c in buses["carrier"].items() if is_electricity(c)}
+    flags = electricity_flags(network)
+    return {str(b) for b, c in buses["carrier"].items() if is_electricity(c, flags)}
 
 
 def electricity_bus_scope(network: pypsa.Network) -> set[str] | None:
@@ -79,7 +96,8 @@ def electricity_bus_scope(network: pypsa.Network) -> set[str] | None:
     buses = network.buses
     if buses.empty or "carrier" not in buses.columns:
         return None
-    if all(is_electricity(c) for c in buses["carrier"]):
+    flags = electricity_flags(network)
+    if all(is_electricity(c, flags) for c in buses["carrier"]):
         return None  # single-vector model — nothing to restrict
     elec = _electricity_bus_names(network)
     if not elec:

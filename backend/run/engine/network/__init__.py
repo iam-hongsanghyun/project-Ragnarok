@@ -616,6 +616,7 @@ def build_network(
         notes,
         enable_load_shedding=enable_load_shedding,
         load_shedding_cost=load_shedding_cost,
+        bus_rows=model.get("buses"),
         currency=currency,
     )
 
@@ -630,7 +631,7 @@ def build_network(
     )
 
     if rolling.enabled:
-        rolling = resolve_rolling(rolling, time_units.step_hours(network)[0], notes)
+        rolling = resolve_rolling(rolling, time_units.step_hours(network)[0], notes, start=network.snapshots[0] if len(network.snapshots) else None)
         # Rows each rolling window COMMITS (horizon - overlap): custom/DSL
         # budgets are apportioned by these hours so overlapping windows do not
         # each spend a full share (see ModelContext.window_fraction).

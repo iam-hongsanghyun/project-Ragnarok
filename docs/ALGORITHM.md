@@ -3083,3 +3083,41 @@ the best places first, or off all in proportion).
 
 **Example.** An area of 100 MW lies half on each side of the line between buses A and B: 50 MW each. At A a point of 60 MW (availability 0.30) and the half area (0.20) are cut at 100 MW: plant 1 holds
 60 + 40 MW with (60 x 0.30 + 40 x 0.20) / 100 = 0.26, plant 2 holds 10 MW with 0.20.
+
+## Settings of a run that replace a fixed rule
+
+Each of these is off, or as before, while its setting is blank.
+
+### Weights of the investment periods from a social discount rate
+
+`pathwayConfig.socialDiscountRate` (`backend/run/engine/pathway.py`). The typed objective weights are then not used, and the run notes state the computed ones.
+
+$$ \omega_p = \sum_{k=0}^{Y_p - 1} \frac{1}{(1+r)^{\,y_p - y_1 + k}} = v^{\,y_p - y_1}\,\frac{1 - v^{Y_p}}{1 - v}, \qquad v = \frac{1}{1+r} $$
+
+ASCII: omega[p] = v^(y[p] - y[1]) * (1 - v^Y[p]) / (1 - v), v = 1 / (1 + r); omega[p] = Y[p] at r = 0
+
+| symbol | meaning | unit |
+|---|---|---|
+| omega[p] | objective weight of period p | years |
+| y[p], y[1] | year of the period, of the first period | year |
+| Y[p] | years the period stands for (`yearsWeight`) | years |
+| r | social discount rate, above -1 | 1/year |
+
+### Where rolling windows start
+
+`rollingConfig.windowAnchor` and `rollingConfig.monthStartDay` (`backend/run/engine/rolling.py`). Every window after the first starts a whole number of steps from the anchor.
+
+$$ a = \left\lceil \frac{(\tau - t_0) \bmod (S\,w)}{w} \right\rceil $$
+
+ASCII: first = ceil(((anchor - t0) mod (S * w)) / w); the first window settles `first` rows, or a whole step when it is 0
+
+tau: anchor; t0: first snapshot of the run; S: step (window less overlap, rows); w: hours of a row. A month window with start day d takes the rows whose
+date less (d - 1) days is in the month.
+
+### Emission factors per GJ and MMBtu
+
+$$ f\,[\mathrm{t/MWh}] = f\,[u] \cdot m_u / e_u $$
+
+ASCII: f[t/MWh] = f[unit] * m / e
+
+m: tonnes in the mass of the unit (g 1e-6, kg 1e-3, lb 0.45359237e-3); e: MWh in its energy (MWh 1, GJ 1/3.6, MMBtu 0.29307107).

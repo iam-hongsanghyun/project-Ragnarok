@@ -283,6 +283,7 @@ TABLE: dict[str, str] = {
     "engine.resolve_rolling": "backend.run.engine.rolling:resolve_rolling",
     "engine.rolling_cyclic_problem": "backend.run.engine.rolling:rolling_cyclic_problem",
     "engine.rolling_maintenance_problem": "backend.run.engine.rolling:rolling_maintenance_problem",
+    "engine.rolling_windows": "backend.run.engine.rolling:rolling_windows",
     "engine.run_two_stage": "backend.run.engine.optimise_extras:run_two_stage",
     "engine.sample_block_indices": "backend.run.engine.sampling:sample_block_indices",
     "engine.sampling": "backend.run.engine.sampling",

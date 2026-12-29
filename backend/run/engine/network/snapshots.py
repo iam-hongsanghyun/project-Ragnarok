@@ -177,6 +177,11 @@ def _apply_pathway_config(
         + ", ".join(str(period) for period in periods)
         + "."
     )
+    if pathway.social_discount_rate is not None:
+        notes.append(
+            f"The objective weights of the periods come from the social discount rate of {pathway.social_discount_rate * 100:g} % a year, not from the typed ones: "
+            + ", ".join(f"{row.period}: {row.objective_weight:.6g}" for row in pathway.periods) + "."
+        )
 
 
 def _normalize_dynamic_snapshot_index_names(network: pypsa.Network) -> None:

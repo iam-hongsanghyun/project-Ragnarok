@@ -98,6 +98,8 @@ export interface PathwayConfig {
   snapshotMappingMode: SnapshotMappingMode;
   periods: PathwayPeriodConfig[];
   selectedPeriod: number | null;
+  /** Rate per year (0.03 = 3 %) that sets the objective weight of every period. Absent = the typed weights. */
+  socialDiscountRate?: number;
 }
 
 export interface RollingWindowSummary {
@@ -131,6 +133,10 @@ export interface RollingHorizonConfig {
   window?: 'hours' | 'month';
   /** Calendar-month windows: days of the next month each window also solves (re-solved by the next window). */
   lookaheadDays?: number;
+  /** Calendar-month windows: day of the month a window starts on (1-28). Absent = 1. */
+  monthStartDay?: number;
+  /** Fixed-length windows: a date at which a window starts; the others are whole steps away. Absent = the first snapshot. */
+  windowAnchor?: string;
 }
 
 /** Sampled snapshot blocks ("test run"): solve a reduced snapshot set,
@@ -460,6 +466,8 @@ export interface RampConfig {
   rampLimitDown: number | null;
   /** 'thermal' excludes variable renewables from the ramp limit. */
   appliesTo: 'all' | 'thermal';
+  /** Generator carriers the limit applies to, in the place of `appliesTo`. Absent or empty = `appliesTo` decides. */
+  carriers?: string[];
 }
 
 /** Power-flow study mode — solve network physics (pf/lpf) instead of an LP. */

@@ -158,10 +158,12 @@ def _pathway_options(
             "objectiveWeight / yearsWeight in the model's RAGNAROK_PathwayPeriods sheet). Re-deriving it would "
             "have to invent them, so it is refused: import the project file the run came from, or add the weights."
         )
+    rate = next((r.get("socialDiscountRate") for r in (model or {}).get("RAGNAROK_Pathway") or [] if isinstance(r, dict)), None)
     return {
         "enabled": True,
         "planningMode": "pathway",
         "snapshotMappingMode": "explicit_period_column",
+        **({"socialDiscountRate": rate} if rate not in (None, "") else {}),
         "periods": [
             {
                 "period": p,

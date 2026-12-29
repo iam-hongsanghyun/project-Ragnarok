@@ -180,6 +180,9 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "periods[].period": (_I, "year", "Period label (e.g. 2030); must equal the snapshots 'period' values."),
         "periods[].objectiveWeight": (_N, "-", "Weight of this period's cost in the objective."),
         "periods[].yearsWeight": (_N, "years", "Number of years the period represents (annuity/OPEX weighting)."),
+        "socialDiscountRate": (_N, "fraction per year", "Sets the objective weight of every period: the value at the first period of one unit of money in each year the period stands for, "
+                               "sum over k of (1+r)^-(period - first + k), k = 0 .. yearsWeight - 1 (0.03 = 3 %; 0 = the years themselves; above -1). The typed objectiveWeight is then not used, and the run notes show the weights. "
+                               "Optional; absent or null = the typed weights."),
         "selectedPeriod": (_I, "year", "UI cursor (which period is shown); the builder fills it with the first period when unset."),
     },
     "rollingConfig": {
@@ -224,6 +227,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "loadErrorPct": (_N, "% of the actual load", "Standard deviation of the load forecast error. A load with a column in the sheet RAGNAROK_ForecastLoad (MW per snapshot) uses that forecast instead."),
         "windErrorPct": (_N, "% of the actual output", "The same for generators whose carrier name contains wind; the sheet RAGNAROK_ForecastAvailability (share of capacity per snapshot, one column per generator) replaces it."),
         "solarErrorPct": (_N, "% of the actual output", "The same for generators whose carrier name contains solar or pv."),
+        "carrierErrorPct": ("object", "% of the actual output", "Error of the generators of a carrier, as {carrier: %}: any carrier, whatever its name. It takes the place of windErrorPct or solarErrorPct for that carrier. Optional; absent = none."),
         "errorPersistence": (_N, "0-1", "Correlation of an error with that of the hour before."),
         "errorCorrelation": (_N, "0-1", "Correlation between the errors of assets of one kind (loads, wind, solar)."),
         "seed": (_I, None, "Seed of the random errors."),
@@ -356,6 +360,7 @@ _FIELDS: dict[str, dict[str, tuple]] = {
         "rampLimitUp": (_N, "fraction of p_nom per hour", "Max upward ramp, 0.5 = 50%/h; 0 = the output cannot rise, null = no limit."),
         "rampLimitDown": (_N, "fraction of p_nom per hour", "Max downward ramp; 0 = the output cannot fall, null = no limit."),
         "appliesTo": (_S, None, "thermal excludes variable renewables.", ["all", "thermal"]),
+        "carriers": ("string[]", None, "Generator carriers the rate applies to, in the place of appliesTo. Optional; absent or empty = appliesTo decides."),
     },
     "elccConfig": {
         "enabled": (_B, None, "Compute ELCC."),
@@ -510,6 +515,7 @@ _API_ONLY_PATH = {e.path for e in _API_ONLY}
 
 # What a missing nested default means; keys with no default in scenarios.ts (optional extras).
 _OPTIONAL_NO_DEFAULT = {
+    "options.pathwayConfig.socialDiscountRate", "options.rampConfig.carriers", "options.dayAheadConfig.carrierErrorPct",
     "options.essConfig.capitalCostPerMWh", "options.essConfig.fixedOmPerMWYear", "options.essConfig.variableCostPerMWh",
     "options.essConfig.lifetimeYears", "options.essConfig.standingLoss",
     "options.marketSimConfig.strategic", "options.marketSimConfig.bids", "options.marketSimConfig.markups",

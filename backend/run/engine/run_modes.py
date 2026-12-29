@@ -137,6 +137,9 @@ def option_problems(options: dict[str, Any]) -> list[str]:
                     continue
                 if number(raw, None) is None:
                     problems.append(f"Investment periods, row {i + 1}: {key} {raw!r} is not a number.")
+        rate = pathway.get("socialDiscountRate")
+        if rate is not None and rate != "" and (number(rate, None) is None or number(rate) <= -1):
+            problems.append(f"Investment periods: socialDiscountRate {rate!r} is not a number above -1 (0.03 is 3 %; at -100 % a later year has no finite weight).")
     sampling = options.get("samplingConfig") or {}
     if sampling.get("enabled"):
         mode = sampling.get("mode")

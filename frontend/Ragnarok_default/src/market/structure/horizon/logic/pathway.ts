@@ -31,6 +31,13 @@ function primitiveNumber(value: Primitive, fallback: number | null = null): numb
   return fallback;
 }
 
+/** Objective weight of a period under a social discount rate: sum over its years k of (1 + r)^-(yearsAfterFirst + k). The backend's own rule (run/engine/pathway.py). */
+export function discountedWeight(rate: number, yearsAfterFirst: number, years: number): number {
+  if (rate === 0) return years;
+  const v = 1 / (1 + rate);
+  return (v ** yearsAfterFirst * (1 - v ** years)) / (1 - v);
+}
+
 export function readPathwayConfigFromModel(model: WorkbookModel): PathwayConfig {
   const configRow = (model[PATHWAY_CONFIG_SHEET] ?? [])[0] ?? {};
   const periods = (model[PATHWAY_PERIODS_SHEET] ?? [])
@@ -48,6 +55,7 @@ export function readPathwayConfigFromModel(model: WorkbookModel): PathwayConfig 
 
   const selected = primitiveNumber(configRow.selectedPeriod as Primitive, null);
   const enabled = primitiveBoolean(configRow.enabled as Primitive, periods.length > 0);
+  const rate = configRow.socialDiscountRate === '' ? null : primitiveNumber(configRow.socialDiscountRate as Primitive, null);
   return {
     planningMode: enabled ? 'pathway' : 'single_period',
     enabled,
@@ -57,6 +65,7 @@ export function readPathwayConfigFromModel(model: WorkbookModel): PathwayConfig 
         : 'explicit_period_column',
     periods,
     selectedPeriod: selected,
+    ...(rate !== null ? { socialDiscountRate: rate } : {}),
   };
 }
 
@@ -69,6 +78,7 @@ export function writePathwayConfigToModel(
     planningMode: config.planningMode,
     snapshotMappingMode: config.snapshotMappingMode,
     selectedPeriod: config.selectedPeriod,
+    ...(config.socialDiscountRate !== undefined ? { socialDiscountRate: config.socialDiscountRate } : {}),
   }];
   const periodRows: GridRow[] = config.periods.map((period) => ({
     period: period.period,

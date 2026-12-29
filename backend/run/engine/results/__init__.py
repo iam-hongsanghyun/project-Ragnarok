@@ -29,6 +29,7 @@ from .dispatch import (
     electricity_bus_scope,
     electricity_dispatch_by_carrier,
     electricity_dispatch_by_unit,
+    electricity_flags,
     is_electricity,
     metric_definitions,
     system_average_price,
@@ -76,8 +77,7 @@ mga_slack = use("engine.mga_slack")
 refuse_mode_combinations = use("engine.refuse_mode_combinations")
 refuse_unreadable_options = use("engine.refuse_unreadable_options")
 auto_terminal_penalty = use("engine.auto_terminal_penalty")
-fixed_windows = use("engine.fixed_windows")
-month_windows = use("engine.month_windows")
+windows_of = use("engine.rolling_windows")
 optimize_windows = use("engine.optimize_windows")
 STATE_BEFORE_WINDOW = use("engine.STATE_BEFORE_WINDOW")
 resolve_rolling = use("engine.resolve_rolling")
@@ -504,7 +504,7 @@ def run_pypsa(
     snapshot_weight = float(network.snapshot_weightings["objective"].iloc[0]) if snapshot_count else 1.0
 
     if rolling.enabled:
-        rolling = resolve_rolling(rolling, step_hours(network)[0])  # hours -> snapshot counts (noted in build_network)
+        rolling = resolve_rolling(rolling, step_hours(network)[0], start=network.snapshots[0] if snapshot_count else None)  # hours -> snapshot counts (noted in build_network)
         rolling_problem = _rolling_unsupported(network) or rolling_cyclic_problem(network) or rolling_maintenance_problem(network)
         if rolling_problem:
             raise HTTPException(status_code=400, detail=rolling_problem)
@@ -557,14 +557,10 @@ def run_pypsa(
     _t_solve = time.perf_counter()
     try:
         if rolling.enabled:
-            _windows = (
-                month_windows(network.snapshots, rolling.lookahead_snapshots)
-                if rolling.window_mode == "month"
-                else fixed_windows(len(network.snapshots), rolling.horizon_snapshots, rolling.overlap_snapshots)
-            )
+            _windows = windows_of(rolling, network.snapshots)
             rolling_windows = (
                 _month_window_summaries(network.snapshots, _windows)
-                if rolling.window_mode == "month"
+                if rolling.window_mode == "month" or rolling.first_step
                 else _rolling_window_summaries(
                     network.snapshots,
                     rolling.horizon_snapshots,
@@ -1367,7 +1363,7 @@ def _build_solved_payload(
     # is left out of the average and the >80 % count. A link is transmission
     # when both ends sit on buses of the same carrier.
     _bus_carrier = (
-        network.buses["carrier"].map(lambda c: "electricity" if is_electricity(c) else str(c))
+        network.buses["carrier"].map(lambda c, _flags=electricity_flags(network): "electricity" if is_electricity(c, _flags) else str(c))
         if "carrier" in network.buses.columns
         else None
     )

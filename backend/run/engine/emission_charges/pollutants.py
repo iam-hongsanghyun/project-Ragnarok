@@ -71,9 +71,13 @@ SHEETS = (SHEET, SHEET_FACTORS, SHEET_ABATEMENT)
 PLAN_KEY = "ragnarok_pollutants"
 
 FUEL, ELECTRIC = "fuel", "electric"
-#: unit -> (basis, tonnes in one of it)
+#: MWh in one GJ and in one MMBtu (10^6 Btu of 1055.05585262 J).
+MWH_PER_GJ, MWH_PER_MMBTU = 1.0 / 3.6, 1055.05585262e6 / 3.6e9
+#: unit -> (basis, t per MWh in one of it): f [t/MWh] = f [unit] * tonnes of the mass / MWh of the energy
 UNITS: dict[str, tuple[str, float]] = {
-    f"{mass}/MWh_{basis}": (basis, tonnes) for basis in (FUEL, ELECTRIC) for mass, tonnes in (("g", 1e-6), ("kg", 1e-3), ("t", 1.0))
+    f"{mass}/{energy}_{basis}": (basis, tonnes / mwh)
+    for energy, mwh in (("MWh", 1.0), ("GJ", MWH_PER_GJ), ("MMBtu", MWH_PER_MMBTU))
+    for basis in (FUEL, ELECTRIC) for mass, tonnes in (("g", 1e-6), ("kg", 1e-3), ("t", 1.0), ("lb", 0.45359237e-3))
 }
 _CO2 = ("co2", "co2e", "co₂", "co₂e", "co2_emissions")
 

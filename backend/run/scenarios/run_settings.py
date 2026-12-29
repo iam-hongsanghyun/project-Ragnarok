@@ -69,6 +69,8 @@ SPECS: tuple[Spec, ...] = (
          "What each MWh missing from the starting level at the end of the last window costs (rollingTerminalSoc). Blank = the run's own value."),
     Spec("rollingWindowMode", "choice", "", "hours", "Rolling windows: fixed hours (window / overlap) or one per calendar month starting on the 1st.", ("hours", "month")),
     Spec("rollingLookaheadDays", "number", "days", 0.0, "Calendar-month windows: days of the next month each window also solves (re-solved by the next)."),
+    Spec("rollingMonthStartDay", "number", "day", 1.0, "Calendar-month windows: day of the month a window starts on (1 to 28)."),
+    Spec("rollingWindowAnchor", "text", "date", None, "Fixed-hours windows: a date at which a window starts (2030-01-07T00:00); the others start a whole number of steps from it. Blank = at the first snapshot."),
     Spec("solverType", "choice", "", "auto", "HiGHS method.", ("auto", "simplex", "ipm", "pdlp", "hipo")),
     Spec("solverName", "text", "", "highs",
          "Solver: highs, tz-highs (HiGHS with a faster HiPO) or another installed one (describe_optimise_options lists them)."),
@@ -207,7 +209,8 @@ _SCENARIO_FIELDS = {
 }
 # The run controls of the rolling horizon: setting -> field of ``rollingConfig``.
 _ROLLING_FIELDS = {"rolling": "enabled", "rollingWindowHours": "horizonHours", "rollingOverlapHours": "overlapHours", "rollingTerminalSoc": "terminalSoc",
-                   "rollingTerminalSocPenalty": "terminalSocPenalty", "rollingWindowMode": "window", "rollingLookaheadDays": "lookaheadDays"}
+                   "rollingTerminalSocPenalty": "terminalSocPenalty", "rollingWindowMode": "window", "rollingLookaheadDays": "lookaheadDays",
+                   "rollingMonthStartDay": "monthStartDay", "rollingWindowAnchor": "windowAnchor"}
 
 
 def _json(state: dict[str, str], key: str) -> dict[str, Any]:
@@ -280,8 +283,8 @@ def coerce(key: str, value: Any) -> Any:
             x = float(value)
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail=f"Run setting {key}: {value!r} is not a number ({spec.unit}).") from None
-        if not math.isfinite(x) or x < 0:
-            raise HTTPException(status_code=400, detail=f"Run setting {key}: must be a finite number >= 0 ({spec.unit}).")
+        if not math.isfinite(x) or (x < 0 and key not in _MAY_BE_NEGATIVE):
+            raise HTTPException(status_code=400, detail=f"Run setting {key}: must be a finite number{'' if key in _MAY_BE_NEGATIVE else ' >= 0'} ({spec.unit}).")
         if key in LIMITS and x != int(x):
             raise HTTPException(status_code=400, detail=f"Run setting {key}: give a whole number ({spec.unit}), or 0 for no limit.")
         return int(x) if key == "solverThreads" or key in LIMITS else x
@@ -291,6 +294,10 @@ def coerce(key: str, value: Any) -> Any:
             raise HTTPException(status_code=400, detail=f"Run setting {key}: {value!r} is not one of {', '.join(spec.choices)}.")
         return text
     return str(value).strip()
+
+
+#: Number settings that may be below 0: a price paid for emitting, a rate that values the future above the present.
+_MAY_BE_NEGATIVE = frozenset({"carbonPrice", "discountRate"})
 
 
 def _label_index(labels: list[str], value: str, key: str) -> int:

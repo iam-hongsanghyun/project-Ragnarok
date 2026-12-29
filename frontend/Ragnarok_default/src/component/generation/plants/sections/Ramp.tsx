@@ -8,11 +8,19 @@ import { NumberDraftInput } from 'app/components/NumberDraftInput';
 export interface RampSectionProps {
   rampConfig: RampConfig;
   onRampConfigChange: (config: RampConfig) => void;
+  /** Carriers of the model's generators, to choose from. */
+  modelCarriers?: string[];
 }
 
 export function RampSection(props: RampSectionProps) {
   const cfg = props.rampConfig;
   const set = (patch: Partial<RampConfig>) => props.onRampConfigChange({ ...cfg, ...patch });
+
+  const chosen = cfg.carriers ?? [];
+  const setCarriers = (next: string[]) => {
+    const { carriers: _previous, ...rest } = cfg;
+    props.onRampConfigChange(next.length ? { ...rest, carriers: next } : rest);
+  };
 
   return (
     <section className="constraints-workspace-section">
@@ -50,7 +58,7 @@ export function RampSection(props: RampSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label">Ramp up limit (%/hour)</label>
             <NumberDraftInput
-              className="sg-number-input" min={0} max={100} step={1} scale={100} value={cfg.rampLimitUp} placeholder="no limit"
+              className="sg-number-input" min={0} step={1} scale={100} value={cfg.rampLimitUp} placeholder="no limit"
               onCommit={(rampLimitUp) => set({ rampLimitUp })}
             />
             <p className="sg-setting-hint">Max upward ramp, as a fraction of capacity per hour.</p>
@@ -59,7 +67,7 @@ export function RampSection(props: RampSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label">Ramp down limit (%/hour)</label>
             <NumberDraftInput
-              className="sg-number-input" min={0} max={100} step={1} scale={100} value={cfg.rampLimitDown} placeholder="no limit"
+              className="sg-number-input" min={0} step={1} scale={100} value={cfg.rampLimitDown} placeholder="no limit"
               onCommit={(rampLimitDown) => set({ rampLimitDown })}
             />
             <p className="sg-setting-hint">Max downward ramp, as a fraction of capacity per hour.</p>
@@ -69,24 +77,43 @@ export function RampSection(props: RampSectionProps) {
             <label className="sg-setting-label">Applies to</label>
             <div className="sg-btn-row">
               <button
-                className={`tb-btn sg-solver-btn${cfg.appliesTo === 'all' ? '' : ' tb-btn--muted'}`}
-                onClick={() => set({ appliesTo: 'all' })}
+                className={`tb-btn sg-solver-btn${!chosen.length && cfg.appliesTo === 'all' ? '' : ' tb-btn--muted'}`}
+                onClick={() => props.onRampConfigChange({ ...cfg, appliesTo: 'all', carriers: undefined })}
               >
                 All units
               </button>
               <button
-                className={`tb-btn sg-solver-btn${cfg.appliesTo === 'thermal' ? '' : ' tb-btn--muted'}`}
-                onClick={() => set({ appliesTo: 'thermal' })}
+                className={`tb-btn sg-solver-btn${!chosen.length && cfg.appliesTo === 'thermal' ? '' : ' tb-btn--muted'}`}
+                onClick={() => props.onRampConfigChange({ ...cfg, appliesTo: 'thermal', carriers: undefined })}
               >
                 Thermal only
               </button>
             </div>
             <p className="sg-setting-hint">
-              {cfg.appliesTo === 'thermal'
-                ? 'Variable renewables are excluded from the ramp limit.'
-                : 'Every generator is subject to the ramp limit.'}
+              {chosen.length
+                ? `Only generators of these carriers: ${chosen.join(', ')}.`
+                : cfg.appliesTo === 'thermal'
+                  ? 'Generators whose carrier name holds solar, pv or wind are left out. Choose carriers below for another set.'
+                  : 'Every generator is subject to the ramp limit.'}
             </p>
           </div>
+          {(props.modelCarriers ?? []).length > 0 && (
+            <div className="sg-setting-row">
+              <label className="sg-setting-label">Or these carriers</label>
+              <div className="sg-btn-row">
+                {[...new Set([...(props.modelCarriers ?? []), ...chosen])].map((c) => (
+                  <button
+                    key={c}
+                    aria-pressed={chosen.includes(c)}
+                    className={`tb-btn sg-solver-btn${chosen.includes(c) ? '' : ' tb-btn--muted'}`}
+                    onClick={() => setCarriers(chosen.includes(c) ? chosen.filter((x) => x !== c) : [...chosen, c])}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </>
       )}
     </section>
