@@ -22,16 +22,16 @@ async def get_auction_inputs(zone_column: str = "zone") -> Any:
 @mcp.tool(annotations=_EDIT, description=(
     "Set the offers, block offers, zone limits and reserve offers of the auction. A row changes the one with the same key (fields marked *) and keeps the fields it does not name, "
     "remove: true deletes it, replace=true makes each given list the whole sheet; a list left out stays as it is.\n"
-    "offers: {generator*, from*, to* (first and last snapshot, leave out = always), price* (currency/MWh), quantity (MW), basis: 'cost' = price is added to the unit's cost of the hour}. Every row that "
+    "offers: {generator*, from*, to* (first and last snapshot, leave out = always), price* (currency/MWh), quantity (MW), basis: 'cost' = price is added to the unit's cost of the hour, 'cost_share' = price is a share of that cost added to it (0.1 = cost + 10 %)}. Every row that "
     "covers an hour is one step. A unit without a row for an hour offers its free capacity at its cost (fuel and carbon included).\n"
-    "blocks: {name*, generator, price (currency/MWh), quantity (MW in each hour), from, to (first and last snapshot), repeat: 'daily', min_accept (0-1, leave out = all or nothing), "
+    "blocks: {name*, generator, price (currency/MWh), quantity (MW in each hour), from, to (first and last snapshot), repeat: 'daily' or 'weekly', min_accept (0-1, leave out = all or nothing), "
     "parent (accepted only when that block is), group (at most one of a group)}.\n"
     "limits: {from_zone*, to_zone*, capacity (MW), capacity_back (MW, leave out = the same)}, used with auction.zoneLimits='sheet'. The zone of a bus is a column of the buses sheet (edit_columns, set_component).\n"
-    "reserves: {product* (name of a reserve product of reserveConfig; the first is 'Reserve' unless it has a name), unit* (generator or storage unit), from*, to*, price* (currency per MW and hour, 0 or more), "
+    "reserves: {product* (name of a reserve product of reserveConfig; the first is 'Reserve' unless it has a name), unit* (generator or storage unit), from*, to*, price* (currency per MW and hour; one below 0 is bought in full), "
     "quantity (MW, leave out = all it can hold)}. The auction clears the products of reserveConfig with energy. A unit without a row offers at the reserveCost of the product (0 when blank); do not add the "
     "energy margin it gives up to the price, the clearing adds it. Storage units hold reserve only with auction.storage='cleared'.\n"
     "Prices and quantities come from the user; never invent one. A wrong row is refused with the reason and nothing is written. Switch the auction on with "
-    "set_run_settings({marketSimConfig: {enabled: true, engine: 'auction', auction: {network, hours, unitCommitment, ramps, storage, blockLoss, makeWhole}}})."))
+    "set_run_settings({marketSimConfig: {enabled: true, engine: 'auction', busCarriers: [bus carriers that are in the market; leave out = every bus], auction: {network, hours, unitCommitment, ramps, storage, blockLoss, makeWhole}}})."))
 async def set_auction_inputs(
     offers: list[dict[str, Any]] | None = None, blocks: list[dict[str, Any]] | None = None, limits: list[dict[str, Any]] | None = None,
     reserves: list[dict[str, Any]] | None = None,

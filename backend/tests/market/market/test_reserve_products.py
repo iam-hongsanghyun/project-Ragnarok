@@ -246,7 +246,7 @@ def test_one_product_adds_nothing_to_the_problem(monkeypatch: pytest.MonkeyPatch
 
 @pytest.mark.parametrize(("bad", "text"), [
     ([{"direction": "up"}], "give it a name"), ([_down(5), _down(6)], "another product has this name"), ([{"name": "Reserve", "direction": "up", "requirementMw": 1}], "has this name"),
-    ([_down(5, direction="sideways")], "up or down"), ([_down(5, size=4)], "unknown field(s) size"), ([_down(0)], "requirementMw > 0"), ([_down(5, requirementType="largestUnit")], "largest unit is an upward"),
+    ([_down(5, direction="sideways")], "up or down"), ([_down(5, size=4)], "unknown field(s) size"), ([_down(0)], "requirementMw > 0"), ([_down(5, providers="gas")], "providers must be one of all, thermal"),
     ([_down(5, requirementType="fraction")], "needs fraction"), ([_down(5, responseMinutes=0)], "responseMinutes must be > 0"), ([_down(5, windError="much")], "must be numbers"),
     ([_down(5, spinning=True)], "minStableLoad"), ("x", "list of products"), ([_down(5, providerSelector="carrier=none")], "down: no generator"),
 ])

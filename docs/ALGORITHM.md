@@ -3134,3 +3134,23 @@ ASCII: `c[y] = o[y] - r[y]`
 with $o_y$ the money that goes out and $r_y$ what a contract pays back, a policy loan repays with interest, or a guarantee fee brings in (all currency). `gross` (the default) counts $o_y$ alone.
 
 **A limit on the number of projects.** Each selected project uses 1 of the limit $n$, whatever its size, in the order of the bids. It cannot be combined with `pro_rata`, which cuts every project instead of choosing among them.
+
+## Market simulation and reserve settings as the user writes them
+
+`backend/market/market/rules/simulation.py`, `settings.py`, `backend/market/market/reserves/reserves.py`.
+
+**The price rule on a storage unit** (stack, and auction with `storage: rule`). With the stored energy $e \le E$ (MWh), $w_t$ hours per snapshot, inflow $f_t$ (MW), standing loss $\lambda_t$ (per hour), efficiencies $\eta^+_t, \eta^-_t$ and power limits $\bar c_t, \bar d_t$ (MW):
+
+$$ e \leftarrow \min(E,\ e(1-\lambda_t)^{w_t} + f_t w_t) $$
+
+$$ c = \min(\bar c_t,\ (E-e)/(\eta^+_t w_t)),\ e \leftarrow e + c\,\eta^+_t w_t \qquad d = \min(\bar d_t,\ e\,\eta^-_t/w_t),\ e \leftarrow e - d\,w_t/\eta^-_t $$
+
+ASCII: `e = min(E, e (1-loss)^w + f w); c = min(C, (E-e)/(ein w)), e += c ein w; d = min(D, e eout/w), e -= d w/eout`
+
+It charges at a price up to the charge quantile (when the spread pays for the losses) and discharges from the discharge quantile on. It starts with `state_of_charge_initial`, or, when it is cyclic, with the level it ends with. Spilled inflow is named in the notes.
+
+**Demand steps above the load.** Steps with shares $f_k$ of the load $L_t$ leave $\max(0, 1 - \sum_k f_k) L_t$ of firm demand; with $\sum_k f_k > 1$ up to $\sum_k f_k L_t$ is bought.
+
+**An offer as a share of the cost** (`basis` = `cost_share`): $b = c + s\,|c|$ with the unit's cost $c$ (currency/MWh) and the stated share $s$.
+
+**Reserve requirement.** The largest unit counts $c$ times (`largestUnitCount`, blank = 1), $R^{unit}_t = c \max_g P_g$, also with a size the run chooses. A carrier with a share $\epsilon_k$ in `carrierErrors` adds $\epsilon_k \sum_{g \in k} P_g \bar p_{g,t}$ (MW), whatever its name.

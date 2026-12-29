@@ -89,6 +89,27 @@ function UnitOffers({ cfg, model, set }: { cfg: MarketSimConfig; model?: Workboo
   );
 }
 
+/** A setting that the shared type does not list yet. */
+type MarketRules = MarketSimConfig & { busCarriers?: string[] };
+
+/** The buses that are in the market, by their carrier. None ticked: every bus. */
+function BusCarriers({ value, model, onChange }: { value: string[]; model?: WorkbookModel; onChange: (carriers: string[]) => void }) {
+  const inModel = ((model?.buses ?? []) as Array<{ carrier?: unknown }>).map((b) => String(b.carrier ?? '').trim() || 'AC');
+  const carriers = Array.from(new Set([...inModel, ...value])).sort();
+  if (carriers.length < 2 && !value.length) return null;
+  return (
+    <div className="sg-setting-row" role="group" aria-label="Bus carriers in the market">
+      <label className="sg-setting-label">Buses in the market</label>
+      {carriers.map((c) => (
+        <label key={c}><input type="checkbox" checked={value.includes(c)} onChange={(e) => onChange(e.target.checked ? [...value, c] : value.filter((x) => x !== c))} /> {c}</label>
+      ))}
+      <p className="sg-setting-hint">
+        {value.length ? 'Only buses of these carriers are cleared. What is connected to another bus is left out, and the results name it.' : 'None chosen: the load and supply of every bus are cleared, whatever its carrier.'}
+      </p>
+    </div>
+  );
+}
+
 export interface MarketSimulationSectionProps {
   model?: WorkbookModel;
   onSessionSync?: () => Promise<void>;
@@ -210,16 +231,16 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
               <label className="sg-setting-label">Elastic demand (share · willingness-to-pay)</label>
               <div className="sg-btn-row" style={{ gap: 8 }}>
                 <NumberDraftInput
-                  className="sg-number-input" min={0} max={1} step={0.05} value={cfg.demandElasticFraction}
+                  className="sg-number-input" min={0} step={0.05} value={cfg.demandElasticFraction}
                   whenEmpty={unset.demandElasticFraction} onCommit={(demandElasticFraction) => set({ demandElasticFraction })}
                 />
                 <NumberDraftInput
-                  className="sg-number-input" min={0} step={10} value={cfg.demandWtp} whenEmpty={unset.demandWtp}
+                  className="sg-number-input" step={10} value={cfg.demandWtp} whenEmpty={unset.demandWtp}
                   onCommit={(demandWtp) => set({ demandWtp })}
                 />
               </div>
               <p className="sg-setting-hint">
-                Fraction of load that is price-sensitive (0–1) and the per-MWh price above which it drops out.
+                Fraction of load that is price-sensitive and the per-MWh price above which it drops out. Steps that add up to more than 1 buy more than the load at a low price.
               </p>
             </div>
           )}
@@ -229,7 +250,7 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
               {(cfg.demandBids ?? []).map((step, idx) => (
                 <div className="sg-btn-row" style={{ gap: 8, marginBottom: 4 }} key={idx}>
                   <NumberDraftInput
-                    className="sg-number-input" min={0} max={1} step={0.05} placeholder="needed"
+                    className="sg-number-input" min={0} step={0.05} placeholder="needed"
                     value={step.fraction} title="share of load"
                     onCommit={(fraction) => {
                       const next = [...(cfg.demandBids ?? [])];
@@ -238,7 +259,7 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
                     }}
                   />
                   <NumberDraftInput
-                    className="sg-number-input" min={0} step={10} placeholder="needed"
+                    className="sg-number-input" step={10} placeholder="needed"
                     value={step.wtp} title="willingness to pay (per MWh)"
                     onCommit={(wtp) => {
                       const next = [...(cfg.demandBids ?? [])];
@@ -255,7 +276,7 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
               ))}
               <button
                 className="tb-btn tb-btn--muted"
-                onClick={() => set({ demandBids: [...(cfg.demandBids ?? []), { fraction: 0.1, wtp: 60 }] })}
+                onClick={() => set({ demandBids: [...(cfg.demandBids ?? []), { fraction: null, wtp: null }] })}
               >
                 + Add demand step
               </button>
@@ -287,11 +308,12 @@ export function MarketSimulationSection(props: MarketSimulationSectionProps) {
                 : 'Every dispatched unit is paid its own bid — inframarginal rent disappears.'}
             </p>
           </div>
+          <BusCarriers value={(cfg as MarketRules).busCarriers ?? []} model={props.model} onChange={(busCarriers) => set({ busCarriers } as Partial<MarketSimConfig>)} />
           <UnitOffers cfg={cfg} model={props.model} set={set} />
           <div className="sg-setting-row">
             <label className="sg-setting-label">Value of lost load (per MWh)</label>
             <NumberDraftInput
-              className="sg-number-input" min={0} step={100} value={cfg.voll} whenEmpty={unset.voll} onCommit={(voll) => set({ voll })}
+              className="sg-number-input" step={100} value={cfg.voll} whenEmpty={unset.voll} onCommit={(voll) => set({ voll })}
             />
             <p className="sg-setting-hint">Price applied in hours where demand cannot be met.</p>
           </div>

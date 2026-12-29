@@ -32,7 +32,8 @@ Storage rule (two passes): pass 1 clears without storage to get a price shape;
 storage then charges in hours priced at/below the charge quantile and
 discharges at/above the discharge quantile (chronologically, SoC-bounded);
 pass 2 re-clears with storage charge added to load and discharge as zero-bid
-supply.
+supply. The unit's own columns hold: start level or cycle, inflow, standing loss,
+efficiencies and power limits, all per snapshot (:func:`_storage_path`).
 
 Settlement:
     uniform      — every dispatched unit is paid the clearing price.
@@ -43,6 +44,7 @@ time-weighted mean over the snapshots.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -51,7 +53,7 @@ import pypsa
 
 from backend.app.hook_registry.table import use
 
-from . import auction_inputs
+from . import auction_inputs, settings
 
 emission_charges = use("emission_charges.package")
 products = use("reserves.products")
@@ -60,7 +62,7 @@ number = use("utils.number")
 _snapshot_label = use("results_engine._snapshot_label")
 backstop_names = use("utils.backstop_names")
 
-DEFAULT_VOLL = 3000.0  # €/MWh price applied to unserved energy
+DEFAULT_VOLL = 3000.0  # currency/MWh applied to unserved energy where none is stated; the run says so
 _EPS = 1e-9
 
 
@@ -213,37 +215,118 @@ def _storage_schedule(
     """Chronological price-threshold arbitrage. Positive = discharge (MW),
     negative = charge. Only acts when the spread beats round-trip losses.
 
-    Algorithm:
-        A snapshot represents $w_t$ hours (``weights``, default 1), so a power
-        $p$ (MW) moves $p\\,w_t$ MWh. With one-way efficiency
-        $\\eta=\\sqrt{\\eta_{rt}}$ and stored energy $e\\le E$ (MWh):
-            $$ c=\\min\\big(\\bar p,\\ (E-e)/(\\eta w_t)\\big),\\ e\\leftarrow e+c\\,\\eta w_t \\quad
-               d=\\min\\big(\\bar p,\\ e\\,\\eta/w_t\\big),\\ e\\leftarrow e-d\\,w_t/\\eta $$
-        ASCII: charge c=min(P,(E-e)/(eta*w)), e+=c*eta*w; discharge d=min(P,e*eta/w), e-=d*w/eta.
+    A unit that starts empty, with the same efficiency both ways ($\\eta=\\sqrt{\\eta_{rt}}$), no inflow and no standing loss:
+    :func:`_storage_path` with those values.
     """
-    if power_mw <= _EPS or energy_mwh <= _EPS or len(prices) == 0:
-        return np.zeros(len(prices))
-    w_arr = np.ones(len(prices)) if weights is None else np.asarray(weights, dtype=float)
-    eta = float(np.sqrt(eta_round))
-    lo = float(np.quantile(prices, q_charge))
-    hi = float(np.quantile(prices, q_discharge))
-    if hi * eta_round <= lo:  # spread can't pay for the losses — stay idle
-        return np.zeros(len(prices))
-    schedule = np.zeros(len(prices))
-    soc = 0.0
+    n = len(prices)
+    eta = np.full(n, float(np.sqrt(eta_round)))
+    return _storage_path(prices, np.ones(n) if weights is None else np.asarray(weights, dtype=float), energy_mwh, np.full(n, power_mw),
+                         np.full(n, power_mw), eta, eta, q_charge, q_discharge).schedule
+
+
+@dataclass(frozen=True)
+class _Path:
+    """What the price rule does with one storage unit."""
+
+    schedule: np.ndarray  # MW, positive = discharge
+    end: float  # MWh left after the last snapshot
+    spilled: float  # MWh of inflow that found no room
+    missing: float  # MWh that a negative inflow took and the unit did not have
+
+
+def _level(values: np.ndarray) -> float:
+    return float(values[0] if (values == values[0]).all() else values.mean())
+
+
+def _storage_path(
+    prices: np.ndarray, hours: np.ndarray, energy: float, charge: np.ndarray, discharge: np.ndarray, eta_in: np.ndarray, eta_out: np.ndarray,
+    q_charge: float, q_discharge: float, *, start: float = 0.0, inflow: np.ndarray | None = None, loss: np.ndarray | None = None,
+) -> _Path:
+    """The price rule on one storage unit, with its own limits per snapshot.
+
+    Algorithm:
+        A snapshot represents $w_t$ hours. With the stored energy $e\\le E$ (MWh), the inflow $f_t$ (MW), the standing loss $\\lambda_t$ (per hour),
+        the most it charges and discharges $\\bar c_t, \\bar d_t$ (MW), and the efficiencies $\\eta^+_t, \\eta^-_t$:
+            $$ e \\leftarrow \\min\\big(E,\\ e(1-\\lambda_t)^{w_t} + f_t w_t\\big) $$
+            $$ c=\\min\\big(\\bar c_t,\\ (E-e)/(\\eta^+_t w_t)\\big),\\ e\\leftarrow e+c\\,\\eta^+_t w_t \\quad
+               d=\\min\\big(\\bar d_t,\\ e\\,\\eta^-_t/w_t\\big),\\ e\\leftarrow e-d\\,w_t/\\eta^-_t $$
+        ASCII: e=min(E, e*(1-loss)^w + f*w); charge c=min(C,(E-e)/(ein*w)), e+=c*ein*w; discharge d=min(D,e*eout/w), e-=d*w/eout.
+        It charges at a price up to the quantile ``q_charge``, when the spread pays for the losses, and discharges from ``q_discharge`` on. Inflow above
+        the discharge of the hour that finds no room is spilled.
+    """
+    n = len(prices)
+    schedule = np.zeros(n)
+    if not n or energy <= _EPS:
+        return _Path(schedule, 0.0, 0.0, 0.0)
+    lo, hi = float(np.quantile(prices, q_charge)), float(np.quantile(prices, q_discharge))
+    pays = hi * _level(eta_in * eta_out) > lo
+    soc, spilled, missing = start, 0.0, 0.0
     for t, p in enumerate(prices):
-        w = float(w_arr[t])
+        w = float(hours[t])
         if w <= _EPS:
             continue
-        if p <= lo and soc < energy_mwh - _EPS:
-            take = min(power_mw, (energy_mwh - soc) / (eta * w))
+        if loss is not None:
+            soc *= (1.0 - float(loss[t])) ** w
+        if inflow is not None:
+            soc += float(inflow[t]) * w
+            if soc < 0.0:
+                missing, soc = missing - soc, 0.0
+        ein, eout = float(eta_in[t]), float(eta_out[t])
+        if p <= lo and pays and soc < energy - _EPS:
+            take = min(float(charge[t]), (energy - soc) / (ein * w)) if ein > 0 else float(charge[t])
             schedule[t] = -take
-            soc += take * eta * w  # charge-side losses
-        elif p >= hi and soc > _EPS:
-            give = min(power_mw, soc * eta / w)  # discharge-side losses
+            soc += take * ein * w  # charge-side losses
+        elif p >= hi and soc > _EPS and eout > 0:
+            give = min(float(discharge[t]), soc * eout / w)  # discharge-side losses
             schedule[t] = give
-            soc -= give * w / eta
-    return schedule
+            soc -= give * w / eout
+        if soc > energy:
+            spilled, soc = spilled + soc - energy, energy
+    return _Path(schedule, soc, spilled, missing)
+
+
+def storage_rule(network: pypsa.Network, prices: np.ndarray, weights: np.ndarray, power: np.ndarray, config: dict[str, Any]) -> tuple[np.ndarray, list[str]]:
+    """``(T, S)`` MW of every storage unit under the price rule, positive = discharge, and what to say about it.
+
+    ``prices``: (T, S), the price each unit sees; ``power``: its rating (MW). A cyclic unit starts with the level it ends with: the rule is repeated
+    from its own end level until both agree."""
+    su, names = network.storage_units, list(network.storage_units.index)
+    out, notes = np.zeros((len(prices), len(names))), []
+
+    def of(attribute: str, blank: float = 0.0) -> np.ndarray:
+        return network.get_switchable_as_dense("StorageUnit", attribute).reindex(columns=names).fillna(blank).to_numpy(dtype=float)
+
+    eta_in, eta_out, inflow, loss = of("efficiency_store", 1.0), of("efficiency_dispatch", 1.0), of("inflow"), of("standing_loss")
+    charge, discharge = np.clip(-of("p_min_pu", -1.0) * power, 0.0, None), np.clip(of("p_max_pu", 1.0) * power, 0.0, None)
+    q_charge, q_discharge = number(config.get("chargeQuantile"), 0.25), number(config.get("dischargeQuantile"), 0.75)
+    for i, name in enumerate(names):
+        if eta_in[:, i].min(initial=1.0) <= 0 or eta_out[:, i].min(initial=1.0) <= 0:
+            notes.append(f"Storage {name}: an efficiency of 0 or below is used as entered; what is charged or discharged at it is lost.")
+        energy = float(power[i] * su.at[name, "max_hours"])
+        cyclic, start = bool(su.at[name, "cyclic_state_of_charge"]), number(su.at[name, "state_of_charge_initial"], 0.0)
+        level = 0.0 if cyclic else min(start, energy)
+        if not cyclic and start > energy:
+            notes.append(f"Storage {name}: it starts with {start:g} MWh and holds {energy:g} MWh, so it starts full.")
+
+        def path(start: float, i: int = i, energy: float = energy) -> _Path:
+            return _storage_path(prices[:, i], weights, energy, charge[:, i], discharge[:, i], np.clip(eta_in[:, i], 0, None), np.clip(eta_out[:, i], 0, None),
+                                 q_charge, q_discharge, start=start, inflow=inflow[:, i], loss=loss[:, i])
+
+        found = path(level)
+        for _ in range(200 if cyclic else 0):
+            if abs(found.end - level) <= 1e-9 * max(1.0, energy):
+                break
+            level = found.end
+            found = path(level)
+        else:
+            if cyclic:
+                notes.append(f"Storage {name}: it starts with {level:,.1f} MWh and ends with {found.end:,.1f} MWh. The price rule found no level that returns.")
+        out[:, i] = found.schedule
+        if found.spilled > 1e-6:
+            notes.append(f"Storage {name}: {found.spilled:,.1f} MWh of inflow found no room under the price rule and are spilled.")
+        if found.missing > 1e-6:
+            notes.append(f"Storage {name}: its inflow is below 0 and takes {found.missing:,.1f} MWh that the unit did not hold. The price rule does not charge for it in time.")
+    return out, notes
 
 
 def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -251,10 +334,10 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
 
     ``config`` keys (all optional):
         pricing        — "uniform" (default) | "payAsBid"
-        voll           — €/MWh for unserved energy (default 3000)
-        bids           — {generator_name: bid €/MWh} overriding the
+        voll           — currency/MWh for unserved energy (3000 where none is stated, which the run says)
+        bids           — {generator_name: bid currency/MWh} overriding the
                          unit's cost, the same number in every snapshot
-        markups        — {generator_name: adder €/MWh} bid the unit's cost of each
+        markups        — {generator_name: adder currency/MWh} bid the unit's cost of each
                          snapshot plus the adder; wins over ``bids`` (B4)
         withheldMw     — {generator_name: MW withheld from every hour} (B4)
         chargeQuantile / dischargeQuantile — storage thresholds (0.25 / 0.75)
@@ -271,24 +354,17 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
     bid_overrides = {str(k): float(v) for k, v in (cfg.get("bids") or {}).items() if v is not None}
     markups = {str(k): float(v) for k, v in (cfg.get("markups") or {}).items() if v is not None}
     withheld = {str(k): float(v) for k, v in (cfg.get("withheldMw") or {}).items() if v is not None}
-    q_charge = number(cfg.get("chargeQuantile"), 0.25)
-    q_discharge = number(cfg.get("dischargeQuantile"), 0.75)
     # Clearing model: single-sided (fixed demand + VOLL) or two-sided (a share of
     # demand is price-elastic, bidding a willingness-to-pay).
     clearing_model = str(cfg.get("clearingModel") or "singleSided")
     # Demand curve for the two-sided auction: a base elastic block
     # (demandElasticFraction @ demandWtp) plus optional extra steps (demandBids:
     # [{fraction, wtp}, …]) → a stepped demand curve.
-    base_fraction = min(1.0, max(0.0, float(cfg.get("demandElasticFraction") or 0.0)))
+    # Steps that add up to more than the load leave no firm demand, and are more demand than the load.
     demand_wtp = number(cfg.get("demandWtp"), voll)
-    demand_steps: list[tuple[float, float]] = []
-    if base_fraction > _EPS:
-        demand_steps.append((base_fraction, demand_wtp))
-    for step in cfg.get("demandBids") or []:
-        frac = min(1.0, max(0.0, float(step.get("fraction") or 0.0)))
-        if frac > _EPS:
-            demand_steps.append((frac, float(step.get("wtp") or 0.0)))
-    total_elastic_fraction = min(1.0, sum(f for f, _ in demand_steps))
+    demand_steps = settings.demand_steps(cfg, voll)
+    total_elastic_fraction = sum(f for f, _ in demand_steps)
+    firm_share, whole_share = max(0.0, 1.0 - total_elastic_fraction), max(1.0, total_elastic_fraction)
     two_sided = clearing_model == "twoSided" and total_elastic_fraction > _EPS
     # Keep a representative WTP for reporting (highest-value step).
     demand_wtp = max((w for _, w in demand_steps), default=demand_wtp) if two_sided else demand_wtp
@@ -321,18 +397,23 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
     pmax = _as_series(network, network.generators_t, "p_max_pu", names,
                       gens.get("p_max_pu", pd.Series(1.0, index=gens.index))).to_numpy()
     avail = pmax * p_nom[None, :]
+    avail_before = avail.copy()
     for n, w in withheld.items():
         if n in names:
             avail[:, names.index(n)] = np.clip(avail[:, names.index(n)] - w, 0.0, None)
 
+    notes = settings.notes(cfg, names, avail_before)
+    notes += settings.not_in_the_stack(network)
     load = _load_profile(network).to_numpy()
+    if two_sided and whole_share > 1.0:
+        load = load * whole_share
 
     def _clear(demand: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Clear one demand profile under the chosen model. Returns
         (dispatch, price, unserved, curtailed, marginal)."""
         if two_sided:
-            firm = demand * (1.0 - total_elastic_fraction)
-            segments = [(demand * frac, wtp) for frac, wtp in demand_steps]
+            firm = demand * firm_share / whole_share
+            segments = [(demand * frac / whole_share, wtp) for frac, wtp in demand_steps]
             return _clear_two_sided(firm, segments, avail, bids, voll)
         d, p, u, m = _clear_market(demand, avail, bids, voll)
         return d, p, u, np.zeros(len(demand)), m
@@ -346,19 +427,12 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
     if len(su.index) and T:
         extra_load = np.zeros(T)
         extra_supply = np.zeros(T)
-        for s in su.index:
-            # Solved size (p_nom_opt) of an extendable unit in a solved network; PyPSA's own
-            # default max_hours (1 h) when the column or value is absent.
-            extendable = "p_nom_extendable" in su.columns and bool(su.at[s, "p_nom_extendable"])
-            use_opt = extendable and "p_nom_opt" in su.columns and getattr(network, "is_solved", False)
-            power = float(su.at[s, "p_nom_opt" if use_opt else "p_nom"])
-            hours = float(su.at[s, "max_hours"]) if "max_hours" in su.columns else 1.0
-            raw_sto = su.at[s, "efficiency_store"] if "efficiency_store" in su.columns else None
-            raw_dis = su.at[s, "efficiency_dispatch"] if "efficiency_dispatch" in su.columns else None
-            eta_store = 1.0 if pd.isna(raw_sto) else float(raw_sto)
-            eta_disp = 1.0 if pd.isna(raw_dis) else float(raw_dis)
-            sched = _storage_schedule(price, power, power * hours, eta_store * eta_disp,
-                                      q_charge, q_discharge, weights)
+        # Solved size (p_nom_opt) of an extendable unit in a solved network.
+        solved = su["p_nom_extendable"].astype(bool) & bool(getattr(network, "is_solved", False))
+        ratings = su["p_nom_opt"].where(solved, su["p_nom"]).to_numpy(dtype=float)
+        schedules, said = storage_rule(network, np.repeat(price[:, None], len(su.index), axis=1), weights, ratings, cfg)
+        notes += said
+        for s, sched in zip(su.index, schedules.T, strict=True):
             extra_load += np.clip(-sched, 0.0, None)
             extra_supply += np.clip(sched, 0.0, None)
             charged = float((np.clip(-sched, 0, None) * weights).sum())
@@ -442,13 +516,13 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
                 "marginal": bool(marginal[t_star] == g),
             })
             cum += cap
-        firm_star = float(load[t_star]) * (1.0 - elastic_fraction) if two_sided else float(load[t_star])
+        firm_star = float(load[t_star]) * firm_share / whole_share if two_sided else float(load[t_star])
         auction_book = {
             "hourLabel": labels[t_star], "timestamp": stamps[t_star],
             "clearingPrice": round(float(price[t_star]), 4),
             "clearedMW": round(float(dispatch[t_star].sum()), 3),
             "firmDemandMW": round(firm_star, 3),
-            "elasticDemandMW": round(float(load[t_star]) * elastic_fraction if two_sided else 0.0, 3),
+            "elasticDemandMW": round(float(load[t_star]) * elastic_fraction / whole_share if two_sided else 0.0, 3),
             "wtp": round(demand_wtp, 4) if two_sided else None,
             "unservedMW": round(float(unserved[t_star]), 3),
             "curtailedMW": round(float(curtailed[t_star]), 3),
@@ -482,6 +556,7 @@ def run_market_simulation(network: pypsa.Network, config: dict[str, Any] | None 
         "units": sorted(units, key=lambda u: -u["energyMWh"]),
         "storage": storage_rows,
         "auctionBook": auction_book,
+        "notes": notes,
     }
 
 
@@ -604,11 +679,13 @@ def run_market_sim_study(
         network.remove("Generator", backstop)
 
     whole, network = network, _present(network)
+    network, left_out = settings.on_carriers(network, config)
+    notes = [*notes, *left_out]
     auction = str(config.get("engine") or "stack") == "auction"
     if auction:
         from .auction import run_auction
 
-        sim = run_auction(network, config, model, reserve_cfg)
+        sim = run_auction(network, config, model, reserve_cfg, currency)
         for p in products.of(reserve_cfg) if network is not whole else []:  # the hourly reserve belongs to the results of the whole model
             for part, all_of in ((network.generators_t, (whole.generators_t, whole.generators)), (network.storage_units_t, (whole.storage_units_t, whole.storage_units))):
                 if p.attr in part:

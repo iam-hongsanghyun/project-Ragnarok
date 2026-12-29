@@ -457,7 +457,7 @@ def test_other_refusals_say_what_to_change() -> None:
         run_auction(n, cfg(unitCommitment=True), model(n))
     late = [{"name": "k", "generator": "a", "price": 1, "quantity": 1, "from": "2030-01-02 22:00", "to": "2030-01-03 03:00"}]
     r = run_auction(n, cfg(), model(n, blocks=late))
-    assert r["auction"]["blocks"] == [] and "k" in r["notes"][0]
+    assert r["auction"]["blocks"] == [] and any("Blocks not offered" in x and "k" in x for x in r["notes"])
 
 
 # ── the run, the settings and the API ────────────────────────────────────────

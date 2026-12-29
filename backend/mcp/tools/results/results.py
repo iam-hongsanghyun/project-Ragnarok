@@ -406,6 +406,8 @@ _ANALYTICS_REFERENCE: list[dict[str, Any]] = [
             "shortfallPrice": "penalty for missing reserve, currency per MW and hour; null = the requirement must hold",
             "reserveCost": "currency per MW and hour of reserve held, added to the objective (usually 0)",
             "windError, solarError": "shares of the available wind and solar output added to the requirement",
+            "carrierErrors": "{carrier: share}: the same for any carrier by its name; goes before windError and solarError",
+            "largestUnitCount": "how often the largest unit counts (2 = N-2 with two units of that size); blank = 1",
             "responseMinutes": "a generator holds at most what it ramps in this time; null = no such limit",
             "regionColumn": "a column of the buses sheet: one requirement and one price per region; blank = the whole system",
             "regions": "[{region, requirementType (also 'none'), fraction, requirementMw, windError, solarError, shortfallPrice}]: what differs from the product in a region",

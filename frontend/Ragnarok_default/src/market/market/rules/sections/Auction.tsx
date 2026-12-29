@@ -26,7 +26,7 @@ export const AUCTION_LISTS: { key: AuctionList; sheet: string; title: string; ad
       { key: 'quantity', label: 'Quantity (MW)', number: true },
       { key: 'from', label: 'From', hint: 'First snapshot, for example 2030-01-01 08:00. Blank: always.' },
       { key: 'to', label: 'To', hint: 'Last snapshot. Blank: no end.' },
-      { key: 'basis', label: 'Price is', options: [{ value: '', label: 'The offer' }, { value: 'cost', label: 'Added to the cost' }] },
+      { key: 'basis', label: 'Price is', options: [{ value: '', label: 'The offer' }, { value: 'cost', label: 'Added to the cost' }, { value: 'cost_share', label: 'Share of the cost, added (0.1 = +10 %)' }] },
     ],
   },
   {
@@ -39,7 +39,7 @@ export const AUCTION_LISTS: { key: AuctionList; sheet: string; title: string; ad
       { key: 'quantity', label: 'Quantity (MW)', number: true },
       { key: 'from', label: 'From', hint: 'First snapshot, for example 2030-01-01 08:00.' },
       { key: 'to', label: 'To', hint: 'Last snapshot.' },
-      { key: 'repeat', label: 'Repeat', options: [{ value: '', label: 'Once' }, { value: 'daily', label: 'Every day' }] },
+      { key: 'repeat', label: 'Repeat', options: [{ value: '', label: 'Once' }, { value: 'daily', label: 'Every day' }, { value: 'weekly', label: 'Every week' }] },
       { key: 'min_accept', label: 'Smallest share', hint: '0 to 1. Blank: all or nothing.', number: true },
       { key: 'parent', label: 'Only with block', hint: 'Accepted only when that block is.' },
       { key: 'group', label: 'One of group', hint: 'At most one block of a group is accepted.' },

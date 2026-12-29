@@ -30,8 +30,12 @@ def _guard_day_ahead(ctx: mh.RunContext) -> None:
 
 
 def _guard_demand_steps(ctx: mh.RunContext) -> None:
-    """A step of the demand curve needs its share of the load and its price; an empty one is not read as 0."""
+    """A word that no setting knows stops the run. A step of the demand curve needs its share of the load and its price; an empty one is not read as 0."""
+    from . import settings
+
     cfg = ctx.options.get("marketSimConfig") or {}
+    if cfg.get("enabled") and (wrong := settings.problems(cfg)):
+        raise HTTPException(status_code=400, detail=f"Market simulation: {'; '.join(wrong)}.")
     if not cfg.get("enabled") or cfg.get("clearingModel") != "twoSided":
         return
     for i, step in enumerate(cfg.get("demandBids") or [], start=1):

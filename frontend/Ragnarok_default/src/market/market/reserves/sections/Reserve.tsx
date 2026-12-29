@@ -3,7 +3,7 @@
  */
 import React from 'react';
 import { ReserveConfig, StochasticConfig, WorkbookModel } from 'app/types';
-import { FlexDemandHolds, OptionalNumber, ReserveProducts } from './Products';
+import { FlexDemandHolds, MoreRequirement, OptionalNumber, ReserveProducts, type MoreReserve } from './Products';
 import { ReserveRegions } from './Regions';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { defaultReserveConfig } from 'run/scenarios/logic/scenarios';
@@ -125,7 +125,7 @@ export function ReserveSection(props: ReserveSectionProps) {
             <div className="sg-setting-row">
               <label className="sg-setting-label">Fraction of demand (%)</label>
               <NumberDraftInput
-                className="sg-number-input" min={0} max={100} step={1} scale={100} value={cfg.fraction} whenEmpty={unset.fraction}
+                className="sg-number-input" min={0} step={1} scale={100} value={cfg.fraction} whenEmpty={unset.fraction}
                 onCommit={(fraction) => set({ fraction })}
               />
               <p className="sg-setting-hint">Share of demand held as spinning reserve.</p>
@@ -150,7 +150,7 @@ export function ReserveSection(props: ReserveSectionProps) {
             </div>
             <p className="sg-setting-hint">
               {cfg.providers === 'thermal'
-                ? 'Variable renewables are excluded from eligible reserve providers.'
+                ? 'Generators whose carrier name is that of a variable renewable hold no reserve. For another choice use the provider selector.'
                 : 'Any generator with spare headroom can hold reserve.'}
             </p>
           </div>
@@ -182,7 +182,7 @@ export function ReserveSection(props: ReserveSectionProps) {
               </button>
               <button
                 className={`tb-btn sg-solver-btn${spinning ? '' : ' tb-btn--muted'}`}
-                onClick={() => set({ spinning: true, minStableLoad: cfg.minStableLoad ?? 0.4 })}
+                onClick={() => set({ spinning: true })}
               >
                 On
               </button>
@@ -198,7 +198,7 @@ export function ReserveSection(props: ReserveSectionProps) {
             <div className="sg-setting-row">
               <label className="sg-setting-label">Minimum stable load (%)</label>
               <NumberDraftInput
-                className="sg-number-input" min={1} max={99} step={1} scale={100} value={cfg.minStableLoad} placeholder="needed"
+                className="sg-number-input" min={0} max={100} step="any" scale={100} value={cfg.minStableLoad} placeholder="needed"
                 onCommit={(minStableLoad) => set({ minStableLoad })}
               />
               <p className="sg-setting-hint">
@@ -237,7 +237,7 @@ export function ReserveSection(props: ReserveSectionProps) {
             <div className="sg-setting-row">
               <label className="sg-setting-label">Reserve duration (h)</label>
               <NumberDraftInput
-                className="sg-number-input" min={0.25} step={0.25} value={cfg.reserveDurationHours} whenEmpty={1}
+                className="sg-number-input" min={0} step="any" value={cfg.reserveDurationHours} whenEmpty={1}
                 onCommit={(reserveDurationHours) => set({ reserveDurationHours })}
               />
               <p className="sg-setting-hint">Hours a storage unit must be able to sustain the reserve it holds.</p>
@@ -268,6 +268,7 @@ export function ReserveSection(props: ReserveSectionProps) {
           <OptionalNumber label="Wind forecast error (%)" percent value={cfg.windError} hint="Share of the available wind output, added to the requirement. Blank = none."
             onChange={(windError) => set({ windError })} />
           <OptionalNumber label="Solar forecast error (%)" percent value={cfg.solarError} onChange={(solarError) => set({ solarError })} />
+          <MoreRequirement value={cfg as MoreReserve} unit={cfg.requirementType === 'largestUnit' || cfg.requirementType === 'both'} onChange={(patch) => set(patch as Partial<ReserveConfig>)} />
           <OptionalNumber label="Response time (min)" value={cfg.responseMinutes} placeholder="no ramp limit"
             hint="A generator holds at most what it ramps in this time. Blank = no ramp limit on the reserve." onChange={(responseMinutes) => set({ responseMinutes })} />
           <ReserveRegions value={cfg} buses={props.model?.buses} onChange={set} />
