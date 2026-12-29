@@ -87,7 +87,10 @@ def hand_off(ctx: Any, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         r["periods"] = [p for p in years if (r["component"], r["name"]) not in absent[p]]
     capex = expansion_results_and_cost(n)[1].capex_by_period
     fixed = {p: sum(r["value"] * _fixed_cost(n, r) for r in rows if p in r["periods"]) for p in years}
-    limits, energy = _limits(n, years), _energy(n, years, absent)
+    by_use = (ctx.options.get("chainStage") or {}).get("splitLimits") != "years"
+    limits, energy = _limits(n, years, solved=by_use), _energy(n, years, absent, solved=by_use)
+    if text := not_divided(n):
+        ctx.notes.append(text)
     more = investment_periods.divide(n, ctx.model or {}, ctx.scenario or {}, years, absent, ctx.emissions_factors)
     return [{
         "period": p.period, "weight": p.weight, "years": p.years, "fixedCost": fixed[p.period],
@@ -121,6 +124,21 @@ def by_years(model: dict[str, Any], options: dict[str, Any], scenario: dict[str,
 def _fixed_cost(n: Any, row: dict[str, Any]) -> float:
     static = n.components[row["component"]].static
     return number(static.at[row["name"], "fom_cost"]) if "fom_cost" in static.columns else 0.0
+
+
+def not_divided(n: Any) -> str | None:
+    """Which global constraints each year keeps with the number that is stated for all periods, as text."""
+    from .capacities import _INVESTMENT_ONLY  # it imports this module
+
+    kept = []
+    for name, row in n.global_constraints.iterrows():
+        if number(row.get("investment_period"), None) is not None or str(row.get("type")) in _INVESTMENT_ONLY:
+            continue
+        if str(row.get("type")) not in _USE:
+            kept.append(f"{name} (type {row.get('type')})")
+        elif not math.isfinite(float(row["constant"])):
+            kept.append(f"{name} (no finite limit)")
+    return f"Limits over all periods that are not divided, so every year keeps the number that is stated: {', '.join(kept)}." if kept else None
 
 
 def _limits(n: Any, years: dict[int, float], *, solved: bool = True) -> dict[int, dict[str, float]]:

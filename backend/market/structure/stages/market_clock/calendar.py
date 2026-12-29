@@ -126,10 +126,12 @@ def days_of(sheets: Tables, year: int, settings: dict[str, Any]) -> list[tuple[s
         return [(d, s[0], s[-1], 1.0) for d, s in spans.items()]
     out = []
     for i, p in enumerate(settings["periods"], start=1):
-        inside = [d for d in spans if p["from"] <= d[5:] <= p["to"]]
+        over = p["to"] < p["from"]  # over the new year: the last days and the first days of the same year, each on its own date
+        inside = [d for d in spans if (d[5:] >= p["from"] or d[5:] <= p["to"] if over else p["from"] <= d[5:] <= p["to"])]
         first, last = (when(f"{year:04d}-{_real_day(p[k], year)}") for k in ("from", "to"))
-        if len(inside) != (last - first).days + 1:
-            raise ExchangeError(f"snapshots: period {i} ({p['from']} to {p['to']}) has {len(inside)} of its {(last - first).days + 1} days in {year}")
+        want = (last - first).days + 1 + ((365 + calendar.isleap(year)) if over else 0)
+        if len(inside) != want:
+            raise ExchangeError(f"snapshots: period {i} ({p['from']} to {p['to']}) has {len(inside)} of its {want} days in {year}")
         out += [(d, spans[d][0], spans[d][-1], p["weight"]) for d in inside]
     return sorted(out)
 

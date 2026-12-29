@@ -69,7 +69,7 @@ def candidates(model: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     limits: list[dict[str, Any]] = []
     for r in model.get("global_constraints") or []:
         if r.get("type") in ("primary_energy", "operational_limit"):
-            unit = "tCO2" if r["type"] == "primary_energy" else "MWh"
+            unit = "tCO2" if r["type"] == "primary_energy" and str(r.get("carrier_attribute") or "co2_emissions") == "co2_emissions" else "MWh"
             limits.append({"name": str(r.get("name")), "unit": unit, "total": r.get("constant"), "source": "global_constraints"})
     for r in model.get("generators") or []:
         for column in ("e_sum_max", "e_sum_min"):

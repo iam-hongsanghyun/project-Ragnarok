@@ -39,7 +39,8 @@ from backend.market.structure.stages.chain import settings as chain_settings
 
 from . import limits
 from .demand import Demand, mw_quantity, of_kind
-from .settings import Market, number
+from .settings import SHEET as MARKET
+from .settings import Market, number, unknown
 from .window import Window, of_step, rows_at
 
 app_state = use("project_settings.app_state")
@@ -117,6 +118,10 @@ class Supply:
     on_cost: dict[str, pd.DataFrame] = field(default_factory=dict)
     #: Limits over more than the day that it holds by a plan.
     limits: list[limits.Limit] = field(default_factory=list)
+    #: What was applied in the place of what is stated, or left as the user may not expect it. A run says each once.
+    applied: list[str] = field(default_factory=list)
+    #: How the fuel price of a link with several supplies is found (``fuel_price_rule``).
+    fuel_price_rule: str = "dearest_used"
     #: How many of the notes are about the building of the network and not about the market.
     told: int = 0
     #: The part of ``cost`` that is carbon (currency/MWh) and the emissions (t/MWh) of the generators whose carbon is a payment of its own.
@@ -203,7 +208,7 @@ def _assets(tables: Tables, model: dict[str, Any], window: Window) -> list[Row]:
                 raise ExchangeError(f"state_assets, row {i}: {name} is neither in {sheet} nor in RAGNAROK_SimProjects")
             if sheet != "generators":
                 raise ExchangeError(f"state_assets, row {i}: {name} was built from a project, which is a generator, but component is {sheet}")
-            out.append(_built(name, held, projects[project], model, window, i))
+            out.append(_built(name, held, {**projects[project], "_mw": held["mw"]}, model, window, i))
         if out:
             model[sheet] = out
     return state
@@ -222,6 +227,7 @@ def _built(name: str, held: Row, project: Row, model: dict[str, Any], window: Wi
         "name": name, "bus": project["bus"], "carrier": project["carrier"], "active": True, "p_nom": number(held["mw"], f"state_assets, row {i} ({name}): mw", least=0),
         "marginal_cost": number(project["variable_cost"], f"{where}: variable_cost"),
     }
+    row = _technical(name, project, model, where) | row
     like = project.get("availability_like")
     if is_blank(like):
         if is_blank(project.get("availability")):
@@ -235,6 +241,48 @@ def _built(name: str, held: Row, project: Row, model: dict[str, Any], window: Wi
     if static is None:
         raise ExchangeError(f"{where}: availability_like names {like}, which is not in generators")
     return {**row, "p_max_pu": 1.0 if is_blank(static.get("p_max_pu")) else number(static["p_max_pu"], f"generators ({like}): p_max_pu")}
+
+
+#: Costs of a whole plant, not of a MWh: a copy of another size has them in proportion to its MW.
+_BY_SIZE = ("start_up_cost", "shut_down_cost", "stand_by_cost")
+#: What a project states itself, and what is about the plant it copies and not about its kind.
+_OWN = ("name", "bus", "carrier", "active", "p_nom", "p_nom_min", "p_nom_max", "p_nom_set", "p_nom_mod", "marginal_cost", "owner", "build_year", "lifetime", "p_init",
+        "up_time_before", "down_time_before", "retire_year", "maintainable", "p_set", "p_max_pu", "capacity_credit", "_unlisted")
+
+
+def _technical(name: str, project: Row, model: dict[str, Any], where: str) -> Row:
+    r"""Everything but the costs and the place of the generator ``technical_like`` names: ramps, minimum output, on/off, efficiency, outage rate and their series.
+
+    Algorithm:
+        $$ K_{new} = K_{like}\,\frac{P_{new}}{P_{like}} $$
+        ASCII: K_new = K_like * P_new / P_like
+
+        :math:`K`: cost of a start, of a stop (currency) or of an hour on (currency/h), :math:`P`: size (MW). All else is copied as it is.
+    """
+    like = project.get("technical_like")
+    if is_blank(like):
+        return {}
+    static = next((g for g in model.get("generators") or [] if str(g.get("name")) == str(like)), None)
+    if static is None:
+        raise ExchangeError(f"{where}: technical_like names {like}, which is not in generators")
+    share = 0.0
+    if any(not is_blank(static.get(c)) for c in _BY_SIZE) or any(str(like) in (model.get(f"generators-{c}") or [{}])[0] for c in _BY_SIZE):
+        size = 0.0 if is_blank(static.get("p_nom")) else number(static["p_nom"], f"generators ({like}): p_nom")
+        if size <= 0:
+            raise ExchangeError(f"{where}: technical_like names {like}, which has a cost of being on and no size (p_nom), so its cost per MW is not known")
+        share = number(project["_mw"], f"{where}: mw") / size
+    out = {k: v for k, v in static.items() if k not in _OWN and not is_blank(v)}
+    for c in _BY_SIZE:
+        if c in out:
+            out[c] = number(out[c], f"generators ({like}): {c}") * share
+    for sheet in [k for k in model if k.startswith("generators-") and not k.endswith("-pw")]:
+        column = sheet.removeprefix("generators-")
+        rows = model[sheet] or []
+        if column in _OWN or not rows or str(like) not in rows[0]:
+            continue
+        factor = share if column in _BY_SIZE else None
+        model[sheet] = [{**r, name: r[str(like)] if factor is None or is_blank(r[str(like)]) else number(r[str(like)], f"{sheet} ({like})") * factor} for r in rows]
+    return out
 
 
 def _dates(time: str, where: str) -> tuple[pd.Timestamp, pd.Timestamp]:
@@ -321,9 +369,10 @@ def _at_cost(name: str, given: np.ndarray, s: Supply, market: Market) -> np.ndar
 def _offers(tables: Tables, step: Row, s: Supply, market: Market, *, at_cost: bool = False) -> None:
     """Limit units to what they offer and, with ``offer_rule = offer``, dispatch them by its price.
 
-    ``at_cost``: a unit without a price offers its own variable cost; without it such a unit stops the day.
+    ``at_cost``: a unit without a price offers its own variable cost (also ``missing_price``); without it such a unit stops the day.
     """
     n, w = s.n, s.window
+    at_cost = at_cost or market.missing_price == "at_cost"
     quantity: dict[str, np.ndarray] = {}
     price: dict[str, np.ndarray] = {}
     units = set(s.generators)
@@ -331,7 +380,8 @@ def _offers(tables: Tables, step: Row, s: Supply, market: Market, *, at_cost: bo
         name = str(row["subject"])
         if name not in units:
             if name in s.plant_links() or name in n.storage_units.index or name in n.stores.index:
-                raise ExchangeError(f"{where}: only a generator can make an offer; {name} is dispatched by its cost")
+                raise ExchangeError(f"{where}: only a generator can make an offer; {name} is dispatched by its cost, because what it sells is worth what its fuel or its "
+                                    "stored energy costs in that hour, which the dispatch finds")
             raise ExchangeError(f"{where}: {name} is no generator that runs and delivers electricity")
         at = rows_at(w, row.get("time"), f"{where}: time")
         q = quantity.setdefault(name, np.full(w.days, np.nan))
@@ -353,18 +403,24 @@ def _offers(tables: Tables, step: Row, s: Supply, market: Market, *, at_cost: bo
             if at_cost:
                 given = _at_cost(name, given, s, market)
             if np.isnan(given).any():
-                raise ExchangeError(f"decisions: {name} has no offer with a price for {w.day_labels[int(np.isnan(given).argmax())]}, and offer_rule is offer")
+                raise ExchangeError(f"decisions: {name} has no offer with a price for {w.day_labels[int(np.isnan(given).argmax())]}, and offer_rule is offer. "
+                                    "missing_price = at_cost in RAGNAROK_SimMarket lets such a unit offer its cost")
             _put(n, "generators", "marginal_cost", name, given[same_hour], s.sns)
-        columns = [c for c in ("start_up_cost", "shut_down_cost", "stand_by_cost") if c in n.generators]
+        columns = [c for c in ("start_up_cost", "shut_down_cost", "stand_by_cost") if c in n.generators] if market.offer_covers == "all" else []
         n.generators.loc[sorted(units), columns] = 0.0
         for c in columns:
             if c in n.generators_t:
                 n.generators_t[c] = n.generators_t[c].drop(columns=[x for x in n.generators_t[c].columns if x in units])
     most, least = s.dense("Generator", "p_max_pu"), s.dense("Generator", "p_min_pu")
+    if market.missing_offer == "none":
+        for name in sorted(units) if market.offer_rule == "offer" else list(quantity):
+            q = quantity.setdefault(name, np.full(w.days, np.nan))
+            q[np.isnan(q)] = 0.0
+    lifted = []
     for name, q in quantity.items():
         size = float(n.generators.at[name, "p_nom"])
         share = np.divide(np.concatenate([q, np.full(len(s.sns) - w.days, np.nan)]), size, out=np.zeros(len(s.sns)), where=size > 0)
-        limit = np.fmin(most[name].to_numpy(), share)  # an hour without an offer keeps what the unit can give
+        limit = np.fmin(most[name].to_numpy(), share)  # an hour without an offer keeps what the unit can give, if ``missing_offer`` is not ``none``
         if (limit >= most[name].to_numpy() - 1e-12).all():
             continue
         _put(n, "generators", "p_max_pu", name, limit, s.sns)
@@ -377,6 +433,9 @@ def _offers(tables: Tables, step: Row, s: Supply, market: Market, *, at_cost: bo
             old = s.dense("Generator", "ramp_limit_down")[name].to_numpy()
             if not np.isnan(old).all():
                 _put(n, "generators", "ramp_limit_down", name, np.where(less, np.nan, old), s.sns)
+                lifted.append(name)
+    if lifted:
+        s.applied.append(f"the offers of {', '.join(lifted)} fall faster than ramp_limit_down, which is lifted in those hours: a withdrawn quantity acts like an outage")
 
 
 def _same_hour(w: Window) -> np.ndarray:
@@ -491,8 +550,8 @@ def _carbon(n: pypsa.Network, tables: Tables, step: Row, state: list[Row], year:
     return pd.DataFrame(out, index=n.snapshots, dtype=float)
 
 
-def _start(n: pypsa.Network, tables: Tables, w: Window) -> None:
-    """The state the day before left. Without one the sheets' own start values hold (the first day)."""
+def _start(n: pypsa.Network, tables: Tables, w: Window, said: list[str]) -> None:
+    """The state the day before left. Without one the sheets' own start values hold (the first day). ``said`` gets what could not be kept as it is stated."""
     rows = {str(r["asset"]): (i, r) for i, r in enumerate(tables.get("state_operation") or [], start=1)}
     if not rows:
         return
@@ -507,7 +566,10 @@ def _start(n: pypsa.Network, tables: Tables, w: Window) -> None:
                     continue  # new: it starts as its sheet says
                 column = "state_of_charge_initial" if component == "storage_units" else "e_initial"
                 room = float(static.at[name, "p_nom"] * static.at[name, "max_hours"]) if component == "storage_units" else float(static.at[name, "e_nom"])
-                static.at[name, column] = min(number(held["mwh"], f"{where}: mwh"), room)  # a storage that became smaller holds less
+                level = number(held["mwh"], f"{where}: mwh")
+                if level > room + 1e-6 * max(1.0, room):
+                    said.append(f"{name} held {level:g} MWh, which is more than it can hold now ({room:g} MWh): it begins the day full, and the rest is lost")
+                static.at[name, column] = min(level, room)  # a storage that became smaller holds less
                 continue
             if not static.at[name, "active"]:
                 continue
@@ -516,31 +578,39 @@ def _start(n: pypsa.Network, tables: Tables, w: Window) -> None:
                 if on is None:  # new: off, and free to start
                     static.loc[[name], ["up_time_before", "down_time_before"]] = [0, int(max(static.at[name, "min_down_time"], 1))]
                     static.at[name, "p_init"] = 0.0
+                    said.append(f"{name} has no row with on in state_operation: it begins switched off and may start at once")
                     continue
                 if is_blank(held.get("hours")):
                     raise ExchangeError(f"{where}: hours is blank, so its minimum up and down times cannot be kept")
                 rows_before = max(1, round(number(held["hours"], f"{where}: hours", least=0) / step))
                 static.loc[[name], ["up_time_before", "down_time_before"]] = [rows_before, 0] if on else [0, rows_before]
             if not is_blank(held.get("mw")):
-                static.at[name, "p_init"] = min(number(held["mw"], f"{where}: mw"), float(static.at[name, size]))
-                _free_first_ramp(n, component, str(name), w.first - w.taken.start)
+                before, most = number(held["mw"], f"{where}: mw"), float(static.at[name, size])
+                if before > most + 1e-6 * max(1.0, most):
+                    said.append(f"{name} gave {before:g} MW before the day, which is more than its size now ({most:g} MW): its ramps count from {most:g} MW")
+                static.at[name, "p_init"] = min(before, most)
+                if free := _free_first_ramp(n, component, str(name), w.first - w.taken.start):
+                    said.append(f"{' and '.join(free)} of {name} is lifted in the first hour of a day that its last output cannot reach by it, as after an outage")
 
 
-def _free_first_ramp(n: pypsa.Network, component: str, name: str, row: int) -> None:
+def _free_first_ramp(n: pypsa.Network, component: str, name: str, row: int) -> list[str]:
     """Lift a ramp limit in the first solved row where the unit cannot keep to it from its last output, as at the first and last row of an outage.
 
-    An outage from the first row of the year has no row before it that would tell that it begins there.
+    An outage from the first row of the year has no row before it that would tell that it begins there. Returns the limits that were lifted.
     """
     static = n.components[component].static
     size, last = float(static.at[name, "p_nom"]), float(static.at[name, "p_init"])
     at = {a: float(n.get_switchable_as_dense(component, a)[name].iloc[row]) for a in ("p_max_pu", "p_min_pu", "ramp_limit_up", "ramp_limit_down") if a in static}
     least = 0.0 if bool(static.at[name, "committable"]) else at["p_min_pu"] * size  # a unit that may be off need not reach its minimum
     down, up = at.get("ramp_limit_down", np.nan), at.get("ramp_limit_up", np.nan)
+    lifted = []
     for attr, held in (("ramp_limit_down", last - down * size > at["p_max_pu"] * size + 1e-9), ("ramp_limit_up", last + up * size < least - 1e-9)):
         if held:  # False without a limit, which is NaN
             values = n.get_switchable_as_dense(component, attr)[name].to_numpy(dtype=float).copy()
             values[row] = np.nan
             _put(n, component, attr, name, values, n.snapshots)
+            lifted.append(attr)
+    return lifted
 
 
 def _refuse(n: pypsa.Network, tables: Tables) -> None:
@@ -603,6 +673,23 @@ def unheld(tables: Tables, planning: bool = False, years: tuple[int, int] | None
             out.append(f"no simulated day holds {len(silent)} limit(s) over a longer time ({', '.join(where)}), because they have no plan. An optimised MT makes one, and the days follow it")
     if left := [k for k in (*LONG_LIMITS, *OTHER_DEMAND) if tables.get(k) and k not in LIMIT_SHEETS]:
         out.append(f"no simulated day holds what is stated in {', '.join(left)}")
+    if names := unknown(tables.get(MARKET) or []):
+        out.append(f"no part of the market reads {', '.join(names)} in {MARKET}: check the spelling")
+    return out + blanks(tables)
+
+
+def blanks(tables: Tables) -> list[str]:
+    """Blank cells of series that count as something, as in PyPSA: said once in a run."""
+    out = []
+    rows = tables.get("snapshots") or []
+    if empty := sum(all(is_blank(r.get(c)) for c in ("generators", "objective")) for r in rows):
+        out.append(f"no length is stated for {empty} of {len(rows)} rows of snapshots (column generators or objective): each counts as 1 h")
+    own = {str(r.get("name")): r.get("p_set") for r in tables.get("loads") or []}
+    series = tables.get("loads-p_set") or []
+    for name in [c for c in (series[0] if series else ()) if c in own]:
+        if empty := sum(is_blank(r.get(name)) for r in series):
+            out.append(f"no load is stated for {name} in {empty} of {len(series)} rows of loads-p_set: it has its p_set in loads there, "
+                       f"{0.0 if is_blank(own[name]) else own[name]} MW")
     return out
 
 
@@ -655,13 +742,13 @@ def build(tables: Tables, step: Row, market: Market, window: Window, *, period: 
     for name, parts in series.items():
         for attr, values in parts.items():
             _put(n, "generators", attr, name, values, sns)
-    s = Supply(n, window, sns, model, ctx, lambda *_: None, electric, pd.DataFrame(), whose, notes, limits=held, told=told)
+    s = Supply(n, window, sns, model, ctx, lambda *_: None, electric, pd.DataFrame(), whose, notes, limits=held, told=told, fuel_price_rule=market.fuel_price_rule)
     listed = {("generators", g) for g in s.generators} | {(c, str(x)) for c in ("storage_units", "stores") for x in n.components[c].static.index}
     if missing := [k for k in unlisted if k in listed]:
         raise ExchangeError(f"state_assets: no row for {missing[0][1]} ({missing[0][0]}, row {unlisted[missing[0]]})")
     s.cost = charge(n, tables, step, state, window.day, period=period).loc[sns]
     s.carbon, s.co2 = (x.loc[sns] for x in _own_by_row(n, tables, step, state, window.day, period))
-    _start(n, tables, window)
+    _start(n, tables, window, s.applied)
     _offers(tables, step, s, market, at_cost=at_cost)
     _on_site(tables, step, s, state, demand)
     _limit_shedding(s, demand)

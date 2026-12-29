@@ -17,6 +17,7 @@ from backend.app.exchange import Part, Row, Tables
 from backend.app.hook_registry.table import use
 from backend.market.policy.support.policy_choice import Matcher
 
+from ..market_dispatch.demand import in_mw
 from . import pack
 from .settings import DECIDING, STAGES
 from .state import opening_rows
@@ -115,7 +116,7 @@ def not_connected(actors: str) -> str:
 
 def table_actors(sheets: Tables) -> Part:
     """Decisions the user wrote down beforehand. A step without rows decides nothing."""
-    rows = opening_rows(sheets, "decisions")
+    rows = [in_mw(r) for r in opening_rows(sheets, "decisions")]
 
     def run(tables: Tables, step: Row) -> Tables:
         return {"decisions": [dict(r) for r in rows if r["step"] == step["step"]]}

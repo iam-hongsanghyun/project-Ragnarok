@@ -423,6 +423,12 @@
     "unit": "-",
     "need": "no",
     "meaning": "Order when the limit of a policy is shared out by `priority`. A smaller number comes first. Needed when there is such a policy"
+   },
+   {
+    "name": "technical_like",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Copies the technical values of this generator and their series: ramps, minimum output, on/off with its times and costs, efficiency, outage rate. Costs of a start and of being on are in proportion to the MW. `variable_cost`, `availability` and `availability_like` count before it. Blank = none of them"
    }
   ]
  },
@@ -1237,6 +1243,18 @@
     "unit": "-",
     "need": "no",
     "meaning": "Source"
+   },
+   {
+    "name": "weight",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Column of the generators that says how much each unit counts, such as an inertia constant: the rule is then about the sum of on or output times this value. Blank = 1 each"
+   },
+   {
+    "name": "include_links",
+    "unit": "-",
+    "need": "no",
+    "meaning": "Yes = `units` also picks the links that turn a fuel into electricity; their MW are those at the electric bus. Blank = no"
    }
   ]
  },

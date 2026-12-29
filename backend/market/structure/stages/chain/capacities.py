@@ -60,6 +60,7 @@ def read(ctx: mh.RunContext) -> dict[str, Any]:
     else:
         sized = expansion_results_and_cost(n)[1]
         cost = sized.capex + sized.fom
+    ctx.notes.extend((ctx.options.get("chainStage") or {}).get("said") or [])
     ctx.notes.append(f"LT: capacities chosen for {len(rows)} asset(s). They are stored with the run.")
     return {PAYLOAD_KEY: {"rows": rows, "investment": cost, **({"periods": given} if given else {})}}
 

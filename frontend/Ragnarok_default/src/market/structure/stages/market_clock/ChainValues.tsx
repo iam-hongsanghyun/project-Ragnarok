@@ -15,7 +15,7 @@ export function ChainValues({ settings, onOpenChain }: { settings: ChainSetting[
           {settings.map((s) => (
             <tr key={s.key} title={s.meaning}>
               <td>{s.label}</td>
-              <td>{String(stated[s.key] ?? s.startingValue)}{s.key in stated ? '' : ' (starting value)'}</td>
+              <td>{String(stated[s.key] ?? s.startingValue ?? 'not stated')}{s.key in stated ? '' : ' (starting value)'}</td>
               <td>{s.unit}</td>
             </tr>
           ))}

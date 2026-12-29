@@ -45,6 +45,12 @@ def _guard(ctx: mh.RunContext) -> None:
         )
 
 
+def _price_cap(ctx: mh.RunContext) -> None:
+    """Before any limit is held: the stated highest price, for every module that follows a plan."""
+    if ctx.network is not None:
+        paths.state_price_cap(ctx.network, chain_settings.of_run(ctx.options))
+
+
 def _storage_deviation(net: Any, rows: int, *, plan: paths.Path, component: str, unit: str, ends: pd.DatetimeIndex) -> dict[str, Any]:
     level = net.storage_units_t.state_of_charge if component == "StorageUnit" else net.stores_t.e
     return paths.deviation(plan, pd.Series(level[plan.name].to_numpy()[:rows], index=ends[:rows]), unit)
@@ -67,11 +73,14 @@ def _prepare(ctx: mh.RunContext) -> Callable[[Any, Any], None] | None:
         return None
     ends = paths.end_instants(n.snapshots)
     _, voll = operating_cost_range(n)
+    most = math.inf if voll is None else settings.price_cap_share * voll
+    if settings.price_cap is not None:
+        most = settings.price_cap
     storages: list[tuple[paths.Path, str, float]] = []
     for plan in (p for p in plans if p.kind == paths.STORAGE):
         component, eta = paths.storage_component(n, plan)
         paths.check_covers(plan, ends[-1])
-        storages.append((plan, component, math.inf if voll is None else settings.price_cap_share * eta * voll))
+        storages.append((plan, component, most * eta))
         ctx.state.setdefault("chain_path_deviations", []).append(functools.partial(_storage_deviation, plan=plan, component=component, unit=paths.storage_unit(n, plan.name), ends=ends))
     ctx.notes.append(f"{paths.SHEET}: each window follows the plan of " + ", ".join(_how(p) for p in plans) + ".")
     for plan, _, _ in storages:
@@ -118,6 +127,7 @@ outage_parts.register_reader("settings", lambda state: chain_settings.table(chai
 # The project's chain settings are written into the run's options, so a stored run shows the numbers it was solved with.
 mh.register("submit", "chain-settings", chain_settings.freeze, module=MODULE, order=55)
 mh.register("guard", "chain-paths-guard", _guard, module=MODULE, order=32)
+mh.register("constraints", "chain-price-cap", _price_cap, module=MODULE, order=5)
 mh.register("constraints", "chain-paths", _prepare, module=MODULE, order=37)
 mh.register("post_solve", "chain-paths-report", _report, module=MODULE, order=90, payload_keys=(paths.FOLLOW_KEY, mt_update.UPDATES_KEY))
 mh.register("post_solve", "chain-hand-over", pathway.use_and_levels, module=MODULE, order=92, payload_keys=(pathway.HAND_OVER,))

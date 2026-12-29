@@ -14,8 +14,9 @@ stays between regions are the bottlenecks. Parts without any tie between them ar
 
 **What can pass** (MW). Lines and transformers: ``s_nom * s_max_pu``, both ways. Links between two electric buses: ``p_nom * p_max_pu * efficiency`` into
 ``bus1`` and ``p_nom * -p_min_pu`` into ``bus0`` when ``p_min_pu`` is below 0. Losses are not taken from the sending side, voltage angles are left
-out and reactive power is not counted (1 MVA = 1 MW), so the shortfall is a lower estimate. A link fails like any unit when it states a rate; planned
-outages in the schedule count. Lines and transformers never fail. A link whose power counts as generation (from a fuel) or that belongs to a store is no tie.
+out, so the shortfall is a lower estimate. The setting ``pasaPowerFactor`` says how many MW one MVA carries (1 at first). A link, a line or a transformer
+fails like any unit when it states ``forced_outage_rate`` (and ``mean_time_to_repair``); one that states none never fails. Planned
+outages in the schedule count. ST does not take lines out, so the ranking of outage samples leaves their outages out. A link whose power counts as generation (from a fuel) or that belongs to a store is no tie.
 """
 from __future__ import annotations
 
@@ -34,6 +35,8 @@ from backend.results.analysis.reliability.region_cuts import Shortfall, Ties
 EPS_MW = use("reliability.EPS_MW")
 ms = use("outages_app.maintenance_schedule")
 store_link_pairs = use("utils.store_link_pairs")
+is_on = use("utils.is_on")
+samples = use("outages_app.samples")
 
 OFF, COLUMN, AUTO = "off", "column", "auto"
 _LINES = {"lines": "Line", "transformers": "Transformer"}
@@ -68,8 +71,33 @@ class Tie:
     back: np.ndarray
 
 
-def ties(n: Any, electric: set[str], generating: set[tuple[str, str]]) -> list[Tie]:
-    """Every asset that joins two electric buses, planned outages taken off. ``generating``: links that count as generation."""
+def failing_lines(model: dict[str, Any], settings: Settings) -> list[Any]:
+    """Lines and transformers that state a ``forced_outage_rate``, as units that can fail. Their own column ``mean_time_to_repair`` (h) or ``defaultRepairHours``."""
+    out = []
+    for sheet in _LINES:
+        for r in model.get(sheet) or []:
+            if not isinstance(r, dict) or ms.blank(r.get("forced_outage_rate")) or not (ms.blank(r.get("active")) or is_on(r["active"])):
+                continue
+            rate, repair = (_stated(r, column, sheet) for column in ("forced_outage_rate", "mean_time_to_repair"))
+            if rate is None or not 0.0 <= rate < 1.0:
+                raise _bad(f"{sheet} {r.get('name')}: forced_outage_rate must be a share of time from 0 to below 1, got {r['forced_outage_rate']!r}.")
+            if repair is not None and repair <= 0:
+                raise _bad(f"{sheet} {r.get('name')}: mean_time_to_repair must be above 0 h, got {r['mean_time_to_repair']!r}.")
+            out.append(samples.Unit(sheet, str(r.get("name")), rate, settings.default_repair_hours if repair is None else repair))
+    return out
+
+
+def _stated(row: dict[str, Any], column: str, sheet: str) -> float | None:
+    if ms.blank(row.get(column)):
+        return None
+    try:
+        return float(row[column])
+    except (TypeError, ValueError):
+        raise _bad(f"{sheet} {row.get('name')}: {column} must be a number, got {row[column]!r}.") from None
+
+
+def ties(n: Any, electric: set[str], generating: set[tuple[str, str]], power_factor: float = 1.0) -> list[Tie]:
+    """Every asset that joins two electric buses, planned outages taken off. ``generating``: links that count as generation. ``power_factor``: MW per MVA."""
     out = []
     for sheet, component in _LINES.items():
         static = n.components[sheet].static
@@ -78,7 +106,7 @@ def ties(n: Any, electric: set[str], generating: set[tuple[str, str]]) -> list[T
         limit = n.get_switchable_as_dense(component, "s_max_pu")
         for name, row in static[static["active"].astype(bool)].iterrows():
             if row["bus0"] in electric and row["bus1"] in electric and row["bus0"] != row["bus1"]:
-                mw = float(row["s_nom"]) * limit[name].to_numpy(dtype=float)
+                mw = float(row["s_nom"]) * power_factor * limit[name].to_numpy(dtype=float)
                 out.append(Tie(sheet, str(name), str(row["bus0"]), str(row["bus1"]), mw, mw))
     links = n.links
     if len(links):
@@ -195,7 +223,7 @@ def make(n: Any, model: dict[str, Any], settings: Settings, electric: set[str], 
         fleet: storage.
     """
     check(model, settings)
-    found = ties(n, electric, set(power))
+    found = ties(n, electric, set(power), settings.pasa_power_factor)
     loads = n.loads[n.loads["bus"].isin(electric) & n.loads["active"].astype(bool)]
     demand = n.get_switchable_as_dense("Load", "p_set")[loads.index].T.groupby(loads["bus"].astype(str)).sum().T
     stores = list(zip(fleet_buses(n, fleet), fleet.discharge_mw.max(axis=1, initial=0.0)))

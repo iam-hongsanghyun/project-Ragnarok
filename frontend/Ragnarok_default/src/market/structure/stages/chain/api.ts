@@ -23,8 +23,9 @@ export type ChainSettings = Record<string, SettingValue>;
 export interface ChainSetting {
   key: string;
   label: string;
-  value: SettingValue;
-  startingValue: SettingValue;
+  /** `value` and `startingValue` null = not stated: nothing is applied. */
+  value: SettingValue | null;
+  startingValue: SettingValue | null;
   isSet: boolean;
   unit: string;
   meaning: string;
@@ -184,8 +185,8 @@ export interface ChainRunRow {
 }
 
 export interface ChainFigures {
-  /** Load shedding and the penalty of missing reserve included. */
-  cost: number;
+  /** Load shedding and the penalty of missing reserve included; null when the run states none. */
+  cost: number | null;
   sheddingCost: number;
   shedMwh: number;
   emissionsTco2: number | null;
@@ -225,6 +226,8 @@ export type OutageSample = { [K in keyof ChainFigures]: number | null } & {
   /** PASA's one-bus test: unserved energy (MWh per year) and smallest reserve margin (MW). */
   unservedMwh?: number | null;
   marginMw?: number | null;
+  /** Hours per year in which something is missing in that test. */
+  shortHours?: number | null;
 };
 
 export interface ChainOutages {
@@ -240,7 +243,10 @@ export interface ChainOutages {
   reserve?: PasaReserve | null;
   /** Null on one bus, or when nothing was ranked. */
   network?: PasaNetwork | null;
-  /** The sample whose result is stored as the ST run: cost nearest the mean. */
+  /** Which sample is shown, and what PASA ranked by first; missing in older runs: nearest the mean, unserved energy. */
+  show?: 'mean' | 'median' | 'highest' | 'lowest';
+  rankBy?: 'unserved' | 'hours' | 'margin';
+  /** The sample whose result is stored as the ST run. */
   shown?: number;
   /** Samples without a solution. */
   failed: number[];
@@ -255,6 +261,8 @@ export interface AdequacyFigures {
   /** What it built, by the capacity credits; null when no credits were needed. */
   firmMw: number | null;
   lole: number;
+  /** Unserved energy (MWh per year), when the target is on it. */
+  eue?: number;
   standardError: number | null;
   shortfallMw: number;
 }
@@ -277,6 +285,9 @@ export interface ChainAdequacy {
   target: number;
   /** Measured on the capacities the chain went on with; in a pathway the highest of the periods. */
   lole: number;
+  /** What the target is on; missing = `lole`. */
+  measure?: 'lole' | 'eue';
+  eue?: number;
   /** The pass the chain went on with. */
   used: number;
   passes: AdequacyPass[];

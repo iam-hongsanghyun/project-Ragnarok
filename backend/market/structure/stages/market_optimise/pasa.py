@@ -82,16 +82,17 @@ def _place(tables: Tables, step: Row, window: Window, settings: Any, year: int) 
         raise ExchangeError(f"PASA, maintenance of {year}: {exc.detail}") from exc
     held = {(str(r["component"]), str(r["asset"])): r for r in state}
     out: list[Row] = []
+    nothing: list[str] = []
     for row in (r for r in plan["rows"] if _key(r) not in before):
         where = (str(row["component"]), str(row["name"]))
         if is_blank(row["start"]):
             reason = next((u["reason"] for u in plan["units"] if (u["component"], u["name"]) == where), "")
-            raise ExchangeError(f"{where[0]} ({where[1]}): maintainable is on, but there is nothing to place ({reason}), and the days would not know it. "
-                                f"Set maintainable to false in {where[0]}")
+            nothing.append(f"{where[1]} ({where[0]}): maintainable is on, but there is nothing to place ({reason}), so it has no outage.")
+            continue
         if where not in held:
             raise ExchangeError(f"state_assets: no row for {where[1]} ({where[0]}), which needs maintenance")
         out += _decisions(row, held[where], step, plan["method"])
-    said = [str(x) for x in plan["notes"]]
+    said = [*(str(x) for x in plan["notes"]), *nothing]
     built = [str(r["asset"]) for r in state if r["status"] == "running" and not is_blank(r.get("project")) and (str(r["component"]), str(r["asset"])) not in
              {(s, str(x.get("name"))) for s in schedule.COMPONENTS for x in tables.get(s) or []}]
     if built:

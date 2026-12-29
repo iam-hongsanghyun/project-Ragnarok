@@ -37,6 +37,9 @@ rows_of = from_table("exchange.rows_of")
 find = from_table("project_finance.find")
 
 
+_as_bool = from_table("network_engine._as_bool")
+
+
 def yearly_use(tables: Tables, demand: Cells, year: int, known: int) -> float:
     """MWh of a demand in ``year`` as far as it is known in ``known``."""
     name = str(demand.row["demand"])
@@ -98,7 +101,7 @@ def loads(tables: Tables, settings: Settings, year: int, known: int, series: Tab
     own = {str(r["snapshot"]): r for r in series.get("loads-p_set") or []}
     for c in rows_of(tables, "loads"):
         name = str(c.row.get("name") or "")
-        if name and str(c.row.get("active", "")).strip().lower() not in ("false", "0", "0.0"):
+        if name and _as_bool(c.row.get("active"), True):
             varies = bool(own) and name in next(iter(own.values()))
             put(c.text("bus"), np.array([Cells(f"loads-p_set ({t})", i, own.get(t, {})).number_in(name) for i, t in enumerate(labels, start=1)]) if varies
                 else np.full(len(labels), c.optional("p_set", 0.0)))

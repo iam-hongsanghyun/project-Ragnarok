@@ -15,6 +15,11 @@ Algorithm:
     $$ \sum_{i \in F} \kappa_i P_i \ge R^{(k+1)}, \qquad R^{(k+1)} = \max\Big(R^{(k)},\ \sum_{i \in F} \kappa_i \hat P_i^{(k)} + \Delta R^{(k)}\Big) $$
     ASCII: sum_i kappa[i]*P[i] >= R_next; R_next = max(R, sum_i kappa[i]*P_hat[i] + dR)
 
+    With the setting ``reliabilityMeasure`` = ``eue`` the target is on energy, and :math:`EUE` takes the place of :math:`LOLE` everywhere above:
+
+    $$ EUE = \frac{8760}{\sum_t w_t}\sum_t w_t\,\frac{1}{N}\sum_{n=1}^{N}\max(L_t - G_{n,t},\,0) $$
+    ASCII: EUE = 8760/sum(w) * sum_t w[t] * mean over samples of max(L - G, 0)  (MWh per year; target eueTarget)
+
     :math:`G_{n,t}`: available power in sample ``n``, storage included (MW), :math:`L_t`: load (MW), :math:`w_t`: snapshot weight (h),
     :math:`LOLE^*`: target (h per year), :math:`\Delta R`: shortfall (MW of firm capacity), :math:`F`: the assets LT can size,
     :math:`P_i` / :math:`\hat P_i`: capacity of asset ``i`` / the one LT chose (MW), :math:`\kappa_i`: capacity credit (per unit),
@@ -26,6 +31,7 @@ Algorithm:
 **Credits.** A unit that can be switched on: ``(1 - f) * a``, with ``f`` its forced outage rate and ``a`` its mean ``p_max_pu`` in the hours
 at risk. Wind, solar and storage units: the firm MW that a block of :math:`\Delta R` MW of it replaces, by the search of the ELCC study,
 which halves its range ``credit_steps`` times.
+An asset with a number in the column ``capacity_credit`` (MW per MW) has that credit, whatever its kind.
 Stores with links, lines and transformers: 0. They still count in what is measured.
 
 **Size of one unit.** A row fails as one block unless ``outage_unit_mw`` says how large one unit is. More MW of such a row do not help in the hours
@@ -51,6 +57,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
@@ -101,7 +108,10 @@ class System:
         self, model: dict[str, Any], options: dict[str, Any], settings: Settings,
         drawn: Iterable[dict[tuple[str, str], np.ndarray]] | None = None, measure: bool = True,
     ) -> None:
-        self.failing = {(u.component, u.name): u for u in outages.units(model, settings)}
+        #: Units that can fail; lines and transformers only where PASA counts what they carry.
+        self.failing = {(u.component, u.name): u for u in (
+            *outages.units(model, settings), *(pasa_network.failing_lines(model, settings) if settings.pasa_network != pasa_network.OFF else ()))}
+        self._stated = _stated_credits(model)
         n, _ = build_components(model)
         n.set_snapshots(run_times(model, options))
         for sheet, attr in NOMINAL.items():
@@ -220,8 +230,8 @@ class System:
             self._by_region if power is None else power, None if at is None else fleet, at, firm=firm, reserve=self.reserve,
             held=None if at is None else self._held(fleet), detail=detail, limit=limit)
 
-    def _lole_missing(self, missing: np.ndarray) -> float:
-        return self._lole(self.load[None, :] - missing)
+    def _risk_missing(self, missing: np.ndarray) -> float:
+        return self._risk(self.load[None, :] - missing)
 
     def margin(self) -> np.ndarray:
         """``(N, T)`` power above load without storage (MW), the reserve taken off; with regions that of the worst cut."""
@@ -304,28 +314,43 @@ class System:
     def _lole(self, available: np.ndarray) -> float:
         return float(compute_adequacy(available, self.load, self.weights)["lole"])
 
+    def _risk(self, available: np.ndarray) -> float:
+        """What the target measures: LOLE (h per year) or EUE (MWh per year)."""
+        return self._eue(available) if self.settings.reliability_measure == "eue" else self._lole(available)
+
+    def _eue(self, available: np.ndarray) -> float:
+        short = np.maximum(self.load[None, :] - available, 0.0)
+        return float(short.mean(axis=0) @ self.weights) * 8760.0 / float(self.weights.sum())
+
+    def eue(self) -> tuple[float, float | None]:
+        """EUE and its standard error over the samples (MWh per year; ``None`` for one sample)."""
+        _, each = _per_member_metrics(self.available, self.load, self.weights, annual_scale=8760.0 / float(self.weights.sum()))
+        return self._eue(self.available), float(each.std(ddof=1) / math.sqrt(len(each))) if len(each) > 1 else None
+
     def lole(self) -> tuple[float, float | None]:
         """LOLE and its standard error over the samples (h per year; ``None`` for one sample)."""
         each, _ = _per_member_metrics(self.available, self.load, self.weights, annual_scale=8760.0 / float(self.weights.sum()))
         return self._lole(self.available), float(each.std(ddof=1) / math.sqrt(len(each))) if len(each) > 1 else None
 
     def _firm(self, block: float, lole: float, **search: Any) -> float:
-        """Smallest firm MW, at most ``block``, that brings LOLE to ``lole`` or below."""
+        """Smallest firm MW, at most ``block``, that brings the measure (:meth:`_risk`) to ``lole`` or below."""
         if self.regions is not None:
             if len(self.fleet):
-                return smallest_firm_block(lambda f: self._lole_missing(self._measure(firm=f).missing), block, lole, tolerance_hours=0.0, **search)
+                return smallest_firm_block(lambda f: self._risk_missing(self._measure(firm=f).missing), block, lole, tolerance_hours=0.0, **search)
             missing = -self.margin()
-            return smallest_firm_block(lambda f: self._lole_missing(missing - f), block, lole, tolerance_hours=0.0, **search)
+            return smallest_firm_block(lambda f: self._risk_missing(missing - f), block, lole, tolerance_hours=0.0, **search)
+        if self.settings.reliability_measure == "eue":
+            return smallest_firm_block(lambda f: self._eue(self._with_storage(self.generation + f, self.fleet)), block, lole, tolerance_hours=0.0, **search)
         return _elcc_for_carrier(
             self.generation, self.load, self.weights, float(self.weights.sum()), block, lole, tolerance_hours=0.0,
             storage_fn=(lambda g: self._storage(g, self.fleet)) if len(self.fleet) else None, **search,
         )
 
     def shortfall(self, target: float) -> float:
-        r"""Firm capacity that is missing (MW): $\Delta R$ of the module docstring. ASCII: dR; 0 when LOLE is at the target or below.
+        r"""Firm capacity that is missing (MW): $\Delta R$ of the module docstring. ASCII: dR; 0 when the measure is at the target or below.
 
         Args:
-            target: the LOLE asked for (h per year).
+            target: the LOLE (h per year) or EUE (MWh per year) asked for.
         """
         # The deepest shortfall without storage is enough in every hour of every sample.
         return self._firm(float(max(0.0, -self.margin().min(initial=0.0))), target)
@@ -339,6 +364,10 @@ class System:
         """
         n, steps = self.network, int(self.settings.credit_steps)
         risk = (self.available < self.load[None, :] - 1e-9).mean(axis=0) * self.weights
+        searched = [a for a in assets if a not in self._stated]
+        if len(searched) < len(assets):
+            found = iter(self.credits(searched, block) if searched else [])
+            return [{"component": s, "name": name, "credit": self._stated[s, name], "stated": True} if (s, name) in self._stated else next(found) for s, name in assets]
         if self.regions is not None:
             return self._credits_in_regions(assets, block, risk)
         out = []
@@ -348,7 +377,7 @@ class System:
                 power = self.per_mw[sheet, name]
                 if sheet == "generators" and is_variable_renewable(str(n.generators.at[name, "carrier"])):
                     with_block = self._with_storage(self.generation + block * power, self.fleet)
-                    credit = self._firm(block, self._lole(with_block), max_iters=steps) / block
+                    credit = self._firm(block, self._risk(with_block), max_iters=steps) / block
                 else:
                     unit = self.failing.get((sheet, name))
                     credit = (1.0 - (unit.mean_out if unit else 0.0)) * float(np.average(power, weights=risk if risk.any() else None))
@@ -357,7 +386,7 @@ class System:
                 n.storage_units.at[name, "p_nom_opt"] = before + block
                 larger = extract_storage_fleet(n)
                 n.storage_units.at[name, "p_nom_opt"] = before
-                credit = self._firm(block, self._lole(self._with_storage(self.generation, larger)), max_iters=steps) / block
+                credit = self._firm(block, self._risk(self._with_storage(self.generation, larger)), max_iters=steps) / block
             out.append({"component": sheet, "name": name, "credit": max(0.0, credit)})
         return out
 
@@ -376,7 +405,7 @@ class System:
         joins = {(t.component, t.name): t for t in regions.ties if regions.between(t)}
 
         def worth(**change: Any) -> float:
-            return self._firm(block, self._lole_missing(self._measure(**change).missing), max_iters=steps) / block
+            return self._firm(block, self._risk_missing(self._measure(**change).missing), max_iters=steps) / block
 
         out = []
         for sheet, name in assets:
@@ -416,8 +445,35 @@ class System:
         if tie.component == "links":
             high, low = (self.network.get_switchable_as_dense(kind, f"p_{x}_pu")[tie.name].to_numpy(dtype=float) for x in ("max", "min"))
             return up * float(row["efficiency"]) * np.clip(high, 0.0, None), up * np.clip(-low, 0.0, None)
-        limit = self.network.get_switchable_as_dense(kind, "s_max_pu")[tie.name].to_numpy(dtype=float)
+        limit = self.settings.pasa_power_factor * self.network.get_switchable_as_dense(kind, "s_max_pu")[tie.name].to_numpy(dtype=float)
         return up * limit, up * limit
+
+
+def _stated_credits(model: dict[str, Any]) -> dict[tuple[str, str], float]:
+    """The column ``capacity_credit`` of the component sheets (firm MW per MW). A cell that is not a number is a 400."""
+    out: dict[tuple[str, str], float] = {}
+    for sheet in (*NOMINAL, "processes"):
+        for r in model.get(sheet) or []:
+            raw = r.get("capacity_credit") if isinstance(r, dict) else None
+            if ms.blank(raw):
+                continue
+            try:
+                value = math.nan if isinstance(raw, bool) else float(raw)
+            except (TypeError, ValueError):
+                value = math.nan
+            if not math.isfinite(value):
+                raise HTTPException(status_code=400, detail=f"{sheet} {r.get('name')}: capacity_credit must be a number, got {raw!r}.")
+            out[sheet, str(r.get("name"))] = value
+    return out
+
+
+def _measured(settings: Settings) -> tuple[str, str, str, float]:
+    """``(key, name, unit, target)`` of what the reliability target measures."""
+    if settings.reliability_measure != "eue":
+        return "lole", "LOLE", "h/yr", settings.lole_target
+    if settings.eue_target is None:
+        raise HTTPException(status_code=400, detail="Reliability target: reliabilityMeasure is eue, but eueTarget (MWh of unserved energy per year) is not stated. State it, or use lole.")
+    return "eue", "EUE", "MWh/yr", settings.eue_target
 
 
 @dataclass
@@ -465,7 +521,7 @@ def search(build: Callable[[int, dict[str, Any] | None], Pass], settings: Settin
     Args:
         build: ``build(k, firm) -> Pass``: LT with the requirement ``firm`` (``None`` in the first pass), then PASA's maintenance. ``firm``:
             ``{need, credits}``; over periods ``{periods: [{period, need, credits}]}``, with the periods that have one.
-        settings: ``lole_target`` (h per year), ``max_rounds``, ``tolerance_mw`` (MW), ``tolerance_pct`` (% of peak load).
+        settings: ``lole_target`` (h per year), or ``eue_target`` (MWh per year) with ``reliability_measure`` = ``eue``; ``max_rounds``, ``tolerance_mw`` (MW), ``tolerance_pct`` (% of peak load).
         pays: a capacity market takes its price from this requirement, so ``firm`` also has the credits of the assets that stand (``fixed``). They are not in
             the row of LT.
 
@@ -478,7 +534,8 @@ def search(build: Callable[[int, dict[str, Any] | None], Pass], settings: Settin
     Raises:
         RuntimeError: LT has no solution with the requirement, or nothing that it can build is firm.
     """
-    target, rounds = settings.lole_target, int(settings.max_rounds)
+    (key, measure, unit, target), rounds = _measured(settings), int(settings.max_rounds)
+    stated_as = "eueTarget" if key == "eue" else "loleTarget"
     passes: list[dict[int | None, dict[str, Any]]] = []
     costs: list[float | None] = []
     asked: dict[int | None, dict[str, Any]] = {}
@@ -497,30 +554,33 @@ def search(build: Callable[[int, dict[str, Any] | None], Pass], settings: Settin
             if not asked or "infeasible" not in str(exc).lower():
                 raise
             need = " and ".join(f"{a['need']:,.6g} MW of firm capacity{_in(p)}" for p, a in asked.items())
-            last = "; ".join(f"{f['lole']:g} h/yr{_in(p)} and lacks {f['shortfallMw']:,.6g} MW" for p, f in passes[-1].items() if p in asked)
+            last = "; ".join(f"{f[key]:g} {unit}{_in(p)} and lacks {f['shortfallMw']:,.6g} MW" for p, f in passes[-1].items() if p in asked)
             raise RuntimeError(
-                f"The LOLE target of {target:g} h/yr cannot be reached: LT has no solution with {need} from the assets it "
-                f"can size. The build before it has a LOLE of {last}. Raise the upper limits of "
-                f"the capacities, make more assets extendable, or raise loleTarget. ({exc})"
+                f"The {measure} target of {target:g} {unit} cannot be reached: LT has no solution with {need} from the assets it "
+                f"can size. The build before it has {'an' if key == 'eue' else 'a'} {measure} of {last}. Raise the upper limits of "
+                f"the capacities, make more assets extendable, or raise {stated_as}. ({exc})"
             ) from exc
         systems: dict[int | None, Any] = made.system if isinstance(made.system, dict) else {None: made.system}
         rows = {p: [r for r in made.rows if p is None or p in r["periods"]] for p in systems}
         seen: dict[int | None, dict[str, Any]] = {}
         for p, system in systems.items():
             lole, error = system.lole()
+            energy = {}
+            if key == "eue":
+                energy["eue"], error = system.eue()
             seen[p] = {
                 "requiredMw": asked[p]["need"] if p in asked else None, "firmMw": _firm_mw(asked[p]["credits"], rows[p]) if p in asked else None,
-                "lole": lole, "standardError": error, "shortfallMw": system.shortfall(target),
+                "lole": lole, **energy, "standardError": error, "shortfallMw": system.shortfall(target),
             }
             _log.info("LT and PASA, pass %d%s: LOLE %.3f h/yr, %.1f MW short", k + 1, _in(p), lole, seen[p]["shortfallMw"])
         passes.append(seen)
         costs.append(made.investment)
-        rank = sorted((max(0.0, f["lole"] - target) for f in seen.values()), reverse=True)
+        rank = sorted((max(0.0, f[key] - target) for f in seen.values()), reverse=True)
         if best is None or rank < best[0]:
             best = (rank, k, made)
         missing = [
             p for p, f in seen.items()
-            if f["lole"] > target and f["shortfallMw"] >= max(settings.tolerance_mw, settings.tolerance_pct / 100.0 * systems[p].peak)
+            if f[key] > target and f["shortfallMw"] >= max(settings.tolerance_mw, settings.tolerance_pct / 100.0 * systems[p].peak)
         ]
         if not missing:
             status, best = "tolerance" if rank[0] > 0 else "met", (rank, k, made)
@@ -538,9 +598,9 @@ def search(build: Callable[[int, dict[str, Any] | None], Pass], settings: Settin
                 credits = systems[p].credits([(r["component"], r["name"]) for r in rows[p]], f["shortfallMw"])
                 if not any(c["credit"] > 0 for c in credits):
                     raise RuntimeError(
-                        f"The LOLE target of {target:g} h/yr cannot be reached: the build has a LOLE of {f['lole']:g} h/yr{_in(p)} and lacks "
+                        f"The {measure} target of {target:g} {unit} cannot be reached: the build has {'an' if key == 'eue' else 'a'} {measure} of {f[key]:g} {unit}{_in(p)} and lacks "
                         f"{f['shortfallMw']:,.6g} MW, and no asset "
-                        "that LT can size gives power in the hours at risk. Make a dispatchable unit or a storage unit extendable, or raise loleTarget."
+                        f"that LT can size gives power in the hours at risk. Make a dispatchable unit or a storage unit extendable, or raise {stated_as}."
                     )
                 asked[p] = {"need": 0.0, "credits": credits, **({"fixed": systems[p].standing(rows[p], f["shortfallMw"])} if pays else {})}
                 f["firmMw"] = _firm_mw(credits, rows[p])
@@ -550,7 +610,8 @@ def search(build: Callable[[int, dict[str, Any] | None], Pass], settings: Settin
     final = passes[used]
     systems = made.system if isinstance(made.system, dict) else {None: made.system}
     report = {
-        "status": status, "met": all(f["lole"] <= target for f in final.values()), "target": target, "lole": max(f["lole"] for f in final.values()),
+        "status": status, "met": all(f[key] <= target for f in final.values()), "target": target, "lole": max(f["lole"] for f in final.values()), "measure": key,
+        **({"eue": max(f["eue"] for f in final.values())} if key == "eue" else {}),
         "network": None if None not in systems else systems[None].network_about(),
         "reserve": max((s.share.about() for s in systems.values()), key=lambda r: r["peakMw"]),
         "used": used + 1, "samples": int(settings.lole_samples), "seed": int(settings.lole_seed), "peakLoadMw": max(s.peak for s in systems.values()),
@@ -563,7 +624,7 @@ def search(build: Callable[[int, dict[str, Any] | None], Pass], settings: Settin
         {"pass": i, "investment": cost, "periods": [{"period": p, **f} for p, f in seen.items()]} for i, (seen, cost) in enumerate(zip(passes, costs), start=1)
     ]
     report["credits"] = [{"period": p, **c} for p, a in asked.items() for c in a["credits"]]
-    report["periods"] = [{"period": p, **f, "met": f["lole"] <= target, "peakLoadMw": systems[p].peak, "network": systems[p].network_about()} for p, f in final.items()]
+    report["periods"] = [{"period": p, **f, "met": f[key] <= target, "peakLoadMw": systems[p].peak, "network": systems[p].network_about()} for p, f in final.items()]
     return report, made
 
 

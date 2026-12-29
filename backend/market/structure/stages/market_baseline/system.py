@@ -160,7 +160,9 @@ def build_year(tables: Tables, settings: Settings, fleet: Fleet, years: list[int
     series = year_of_series(tables, settings, year)
     load = loads(tables, settings, year, known, series)
     total = sum(load.values())
-    hours = choose(tables, settings, year, series, np.nan_to_num(np.asarray(total)), every)
+    less = settings.names("peak_less_carriers")
+    rank = np.nan_to_num(np.asarray(total)) - _available(tables, series, fleet, year, less) if less else None
+    hours = choose(tables, settings, year, series, np.nan_to_num(np.asarray(total)), every, rank)
     if np.isnan(np.asarray(total)[hours.take]).any():
         label = series["snapshots"][int(hours.take[np.isnan(np.asarray(total)[hours.take])][0])]["snapshot"]
         raise ExchangeError(f"{FIXED}: no row at {label}, which the investment solve needs. Solve only periods that the run had")
@@ -213,6 +215,35 @@ def build_year(tables: Tables, settings: Settings, fleet: Fleet, years: list[int
     return YearSystem(year, n, hours, float(peak.max()), float(peak[hours.take].max()), carbon, paid, rate, np.searchsorted(unique, hours.take), notes)
 
 
+def _available(tables: Tables, series: Tables, fleet: Fleet, year: int, carriers: list[str]) -> np.ndarray:
+    r"""What the generators of ``carriers`` that stand in ``year`` could give (MW), on every row of the year.
+
+    Algorithm:
+        $$ N_t = L_t - \sum_{g:\, k_g \in K} \bar p_{g,t} P_g $$
+        ASCII: N[t] = L[t] - sum over the carriers of pmax[g,t]*P[g];  the ``peak_days`` are those of the highest N
+
+        :math:`N`: net load, :math:`L`: load, :math:`P`: size (MW), :math:`\bar p`: available share, :math:`k_g`: carrier, :math:`K`: ``peak_less_carriers``.
+    """
+    varies = {str(r["snapshot"]): r for r in series.get("generators-p_max_pu") or []}
+    labels = [str(r["snapshot"]) for r in series["snapshots"]]
+    projects = {str(p.row["project"]): p for p in rows_of(tables, PROJECTS)}
+    out = np.zeros(len(labels))
+    known = {str(c.row.get("name")): c for c in rows_of(tables, "generators")}
+    plants = [(name, c, c, "p_max_pu", "p_nom") for name, c in known.items()]
+    for a in fleet.rows:
+        if a["component"] == "generators" and str(a["asset"]) not in known and (p := projects.get(str(a.get("project")))):
+            like = known.get(str(p.row.get("availability_like")))
+            plants.append((str(a["asset"]), p, p if like is None else like, "availability" if like is None else "p_max_pu", ""))
+    for name, plant, source, column, size in plants:
+        if str(plant.row.get("carrier")) not in carriers:
+            continue
+        shape = str(source.row.get("name", ""))
+        share = (np.array([Cells(f"generators-p_max_pu ({t})", i, varies.get(t, {})).number_in(shape) for i, t in enumerate(labels, start=1)])
+                 if varies and shape in next(iter(varies.values())) else source.optional(column, 1.0))
+        out += share * fleet.mw(name, "generators", year, plant.optional(size, 0.0) if size else None)
+    return out
+
+
 def _network(model: dict[str, Any], options: dict[str, Any], year: int) -> pypsa.Network:
     try:
         n, _ = build_network(model, {}, options)
@@ -223,13 +254,22 @@ def _network(model: dict[str, Any], options: dict[str, Any], year: int) -> pypsa
     return n
 
 
+def _part(fuel: np.ndarray, rule: str) -> np.ndarray:
+    """The part of each supply (columns) in the fuel of a link, by row: all of the cheapest or dearest one, or the same of each."""
+    if rule == "mean":
+        return np.full(fuel.shape, 1 / fuel.shape[1])
+    out = np.zeros(fuel.shape)
+    out[np.arange(len(fuel)), fuel.argmin(axis=1) if rule == "cheapest" else fuel.argmax(axis=1)] = 1.0
+    return out
+
+
 def unit_values(tables: Tables, settings: Settings, year: int, assets: list[Row]) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, str]]:
     """What a MWh of every plant costs and emits in a year, without any charge of a policy: one yardstick for all ways.
 
     Returns:
         Running cost (currency/MWh) and emissions (t/MWh), rows by snapshot label and columns by asset, and the carrier of each plant (a link between two
         places is none). A plant that is a link
-        from fuel to electricity counts per MWh it gives, with the cheapest fuel of its bus.
+        from fuel to electricity counts per MWh it gives, with the cheapest fuel of its bus, or as ``fuel_of_links`` says: what each supply gave is no result of a run.
     """
     series = year_of_series(tables, settings, year)
     labels = [str(r["snapshot"]) for r in series["snapshots"]]
@@ -251,10 +291,9 @@ def unit_values(tables: Tables, settings: Settings, year: int, assets: list[Row]
             if row["bus0"] not in grid and row["bus1"] in grid:
                 carriers[x], behind = str(row["carrier"]), list(n.generators.index[n.generators["bus"] == row["bus0"]])
             each = eff[x].to_numpy(float) if behind else np.ones(len(labels))
-            at = fuel[behind].to_numpy(float).argmin(axis=1) if behind else None
-            rows = np.arange(len(labels))
-            cost[x] = (own[x].to_numpy(float) + (fuel[behind].to_numpy(float)[rows, at] if behind else 0)) / each
-            out[x] = rate[behind].to_numpy(float)[rows, at] / each if behind else np.zeros(len(labels))
+            part = _part(fuel[behind].to_numpy(float), settings.chosen("fuel_of_links", "cheapest")) if behind else np.zeros((len(labels), 0))
+            cost[x] = (own[x].to_numpy(float) + (part * fuel[behind].to_numpy(float)).sum(axis=1)) / each
+            out[x] = (part * rate[behind].to_numpy(float)).sum(axis=1) / each
     if len(n.storage_units):
         own = dense("StorageUnit", "marginal_cost")
         for x in n.storage_units.index:

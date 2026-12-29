@@ -59,6 +59,8 @@ def test_a_new_project_shows_what_a_plan_can_name_and_the_starting_settings() ->
         "outages": "off", "outageSamples": 10.0, "outagePick": "first", "outageSeed": 42.0, "defaultOutageRate": 0.05, "defaultRepairHours": 48.0, "largeUnitWarnPct": 10.0,
         "adequacyLoop": "off", "loleTarget": 3.0, "loleSamples": 200.0, "loleSeed": 42.0, "maxRounds": 4.0, "toleranceMw": 1.0, "tolerancePct": 0.1,
         "creditSteps": 10.0, "carryLimits": "off", "carryStorage": "off",
+        "priceCap": None, "unusedLimit": "hours", "negativeWaterValues": "zero", "pasaPowerFactor": 1.0, "outageRankBy": "unserved", "outageShown": "mean",
+        "reliabilityMeasure": "lole", "eueTarget": None, "splitLimits": "use",
             "mtUpdate": "off", "mtUpdateWindows": 4.0, "mtUpdatePct": 5.0, "mtUpdateOutPct": 5.0,
     }
     assert not any(s["isSet"] for s in got["settings"])
@@ -99,7 +101,7 @@ def test_a_preview_writes_nothing_and_an_unknown_name_is_said() -> None:
 
 
 @pytest.mark.parametrize("body", [
-    {"rows": []}, {"method": "hard"}, {"rows": POINTS, "method": "soft"}, {"rows": POINTS, "band": 1.0}, {"rows": [{"time": MID, "value": "x", "price": 1}]},
+    {"rows": []}, {"method": "hard"}, {"rows": POINTS, "method": "soft"}, {"rows": POINTS, "band": -0.1}, {"rows": [{"time": MID, "value": "x", "price": 1}]},
     {"rows": [{"time": MID, "value": 1}]}, {"kind": "other", "rows": POINTS},
 ])
 def test_an_unreadable_plan_is_refused(body: dict[str, Any]) -> None:
@@ -124,7 +126,7 @@ def test_settings_are_stored_in_the_project_and_cleared_with_null() -> None:
     assert (after["band"]["value"], after["band"]["isSet"], after["priceCapShare"]["value"]) == (0.25, False, 0.8)
 
 
-@pytest.mark.parametrize("values", [{"band": 1}, {"band": -0.1}, {"band": True}, {"method": "soft"}, {"nope": 1}, {"priceFloor": "x"}, {"priceCapShare": 1.0}])
+@pytest.mark.parametrize("values", [{"band": -0.1}, {"band": True}, {"method": "soft"}, {"nope": 1}, {"priceFloor": "x"}, {"priceCapShare": -0.5}, {"eueTarget": "low"}, {"outageShown": "best"}])
 def test_a_bad_setting_is_refused(values: dict[str, Any]) -> None:
     assert client.post("/api/chain/settings", json={"values": values}).status_code == 400
 
@@ -136,7 +138,7 @@ def test_submit_keeps_the_settings_with_the_run_and_a_stated_option_wins() -> No
     assert out["options"][settings.OPTION_KEY] == settings.with_starting_values({"method": "price", "band": 0.5})
     assert settings.freeze({"model": _model(limit=True), "options": {}}) == {"model": _model(limit=True), "options": {}}
     with pytest.raises(HTTPException):
-        settings.freeze({"model": model, "options": {settings.OPTION_KEY: {"band": 2}}})
+        settings.freeze({"model": model, "options": {settings.OPTION_KEY: {"band": -2}}})
 
 
 def test_the_settings_decide_the_run() -> None:

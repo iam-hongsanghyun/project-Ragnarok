@@ -174,7 +174,7 @@ class Answer:
 
 
 def solve(
-    n: Any, outcomes: list[tuple[str, float, Read]], follow: list[str], without: dict[str, str], borders: list[pd.Timestamp], inside: list[bool], *, stay: float,
+    n: Any, outcomes: list[tuple[str, float, Read]], follow: list[str], without: dict[str, str], borders: list[pd.Timestamp], inside: list[bool], *, stay: float, negative: str = "zero",
     options: sddp.Options, start: pd.Timestamp, end: pd.Timestamp, progress: Callable[[int, float], None] | None = None,
 ) -> Answer:
     """Water values and cuts for the storages of one MT run.
@@ -187,6 +187,7 @@ def solve(
         borders: where one stage ends and the next begins, each a snapshot of the run.
         inside: borders that lie inside a stage of the user, where a window of ST ends; the inflow outcome is the same on both sides.
         stay: chance that the outcome of a stage goes on in the next one.
+        negative: ``zero`` plans a value of stored energy below 0 as 0, ``keep`` keeps it. The report has the lowest one either way (``lowest``). The cuts always have it.
         options: the settings of the solver.
         start: start of the run.
         end: end of the run.
@@ -226,13 +227,15 @@ def solve(
         first = _initial(n, name)
         seen = np.maximum(sim.values[:, back_columns[i * len(shown):(i + 1) * len(shown)]], 0.0)
         level = np.column_stack([np.full(len(share), first), seen])
-        worth = np.maximum(sim.duals[:, back_rows[i * len(following):(i + 1) * len(following)]] * factors[name], 0.0)
+        worth = sim.duals[:, back_rows[i * len(following):(i + 1) * len(following)]] * factors[name]
         worth[:, -1] = 0.0  # nothing comes after the run
+        lowest = float(worth.min())
+        worth = worth if negative == "keep" else np.maximum(worth, 0.0)
         value, mean = share @ worth, share @ level
         p10, p90 = _quantiles(level, share, (0.1, 0.9))
         storages.append({
             "name": name, "unit": unit, "reason": without.get(name), "times": [t.isoformat() for t in times], "value": value.tolist(),
-            "valueLow": worth.min(axis=0).tolist(), "valueHigh": worth.max(axis=0).tolist(), "level": mean.tolist(), "levelLow": level.min(axis=0).tolist(),
+            "valueLow": worth.min(axis=0).tolist(), "valueHigh": worth.max(axis=0).tolist(), "lowest": min(lowest, 0.0), "level": mean.tolist(), "levelLow": level.min(axis=0).tolist(),
             "levelP10": p10.tolist(), "levelP90": p90.tolist(), "levelHigh": level.max(axis=0).tolist(), "capacity": _capacity(n, name),
         })
         if name in follow:

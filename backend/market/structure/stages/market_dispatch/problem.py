@@ -17,6 +17,12 @@ Algorithm:
 
     When :math:`x^M` fits the grid and the rules at the same cost it is itself the actual dispatch: nothing in a larger set is cheaper.
 
+    With ``market_schedule_limits`` = ``links`` there is one hub for each area that lines and transformers join, so :math:`X` also has the limits and losses of
+    the links between areas:
+
+    $$ p_{l,t} \in [\underline p_l, \overline p_l], \qquad \text{arrives} = \eta_l\,p_{l,t} \qquad (l \text{ between two areas}) $$
+    ASCII: pmin[l] <= p[l,t] <= pmax[l], and eta[l]*p[l,t] arrives
+
     :math:`C`: cost of the day and its look-ahead (currency), :math:`w`: length of a row (h), :math:`x`: MW and on/off.
 """
 
@@ -54,6 +60,22 @@ _ROOM = 1e-6
 Values = dict[str, pd.DataFrame]
 
 
+def _areas(n: Any, buses: list[str]) -> dict[str, str]:
+    """The hub of each electric bus: one for all the buses that running lines and transformers join, whatever they can carry."""
+    lead = {b: b for b in buses}
+
+    def top(b: str) -> str:
+        while lead[b] != b:
+            b = lead[b]
+        return b
+
+    for static in (n.lines, n.transformers):
+        for a, b, runs in zip(static["bus0"].astype(str), static["bus1"].astype(str), static["active"].astype(bool), strict=True):
+            if runs and a in lead and b in lead:
+                lead[max(top(a), top(b))] = min(top(a), top(b))
+    return {b: f"{HUB} of {top(b)}" for b in buses}
+
+
 class Problem:
     """The problem of a day in ``s.n.model``."""
 
@@ -64,9 +86,11 @@ class Problem:
         n = s.n
         if hub:
             buses = sorted(s.electric)
-            n.add("Bus", HUB)
             self.hub = [f"{HUB} {b}" for b in buses]
-            n.add("Link", self.hub, bus0=buses, bus1=HUB, p_nom=0.0, p_min_pu=-1.0, p_max_pu=1.0)
+            if self.hub[0] not in n.links.index:  # a second problem of the same day has it already
+                place = _areas(n, buses) if market.market_schedule_limits == "links" else dict.fromkeys(buses, HUB)
+                n.add("Bus", list(dict.fromkeys(place.values())))
+                n.add("Link", self.hub, bus0=buses, bus1=[place[b] for b in buses], p_nom=0.0, p_min_pu=-1.0, p_max_pu=1.0)
         begun = time.perf_counter()
         n.optimize.create_model(s.sns, include_objective_constant=False)
         try:
@@ -177,6 +201,11 @@ class Problem:
     def _release(self, old: dict[str, tuple[Any, Any]]) -> None:
         for name, (lower, upper) in old.items():
             self.m.variables[name].update(lower=lower, upper=upper)
+
+    @property
+    def whole(self) -> bool:
+        """Whether it has on/off decisions."""
+        return bool(self._whole())
 
     def _whole(self) -> list[str]:
         return [*self.m.binaries, *self.m.integers]

@@ -784,10 +784,14 @@ The others come with the step that uses them, with screen and MCP in the same st
 | Name | What it sets | Where | Unit | Starting value | State |
 |---|---|---|---|---|---|
 | `method` | How a run follows a plan (§1.6) | module; each plan; each link | - | `target` | built (module, plan) |
-| `band` ($\delta$) | Width between the two prices of `target` | module; each plan; each link | share of the price, 0 to below 1 | 0.25 | built (module, plan) |
+| `band` ($\delta$) | Width between the two prices of `target` | module; each plan; each link | share of the price, 0 or more | 0.25 | built (module, plan) |
 | `price` | The plan's own price $\lambda_b$, $v_s$ | each point of a plan | currency per MWh or tCO2 | from the stage before | built |
 | `priceFloor` | Price of leaving a plan whose price is 0 | module | currency per MWh or tCO2 | 0.01 | built |
-| `priceCapShare` | Highest price, as a share of what avoided load shedding is worth | module | share, 0 to below 1 | 0.9 | built |
+| `priceCapShare` | Highest price, as a share of what avoided load shedding is worth | module | share, 0 or more | 0.9 | built |
+| `priceCap` | Highest price itself; it goes before `priceCapShare` | module | currency per unit | not stated | built (module) |
+| `unusedLimit` | How a plan spreads what MT leaves unused of a `<=` limit: `hours`, or `use` (in proportion to the use) | module | - | `hours` | built (module) |
+| `splitLimits` | How a limit over several investment periods is divided: by `use` in LT, or by `years` | module | - | `use` | built (module) |
+| `negativeWaterValues` | A stored unit worth less than 0: planned as 0 (`zero`) or with its value (`keep`) | module | - | `zero` | built (module) |
 | `mtUpdate` | Make the plan again while ST runs (§1.11): `off`, `every`, `deviation` or `both` | module | - | `off` | built (module) |
 | `mtUpdateWindows` | After how many windows (`every`, `both`) | module | number | 4 | built (module) |
 | `mtUpdatePct` | Distance to a plan above which it is made again (`deviation`, `both`) | module | % of the plan's largest value | 5 | built (module) |
@@ -821,6 +825,10 @@ The others come with the step that uses them, with screen and MCP in the same st
 | `crewMaxUnits`, `crewMaxMw` | Units or MW out at the same time | `crew` rows | number, MW | none | c |
 | `adequacyLoop` | Build to the reliability target: `off` or `on` | module | - | `off` | built (module) |
 | `loleTarget` ($LOLE^{*}$) | Adequacy that PASA asks for | module | h per year | 3 | built (module) |
+| `reliabilityMeasure`, `eueTarget` | `lole`: the target is `loleTarget`. `eue`: it is `eueTarget`, unserved energy | module | -, MWh per year | `lole`, not stated | built (module) |
+| `pasaPowerFactor` | MW that one MVA of a line or transformer carries in PASA | module | MW per MVA | 1 | built (module) |
+| `outageRankBy` | What PASA ranks outage samples by first: `unserved`, `hours` or `margin` | module | - | `unserved` | built (module) |
+| `outageShown` | The sample stored as the ST run, by cost: nearest the `mean`, `median`, `highest`, `lowest` | module | - | `mean` | built (module) |
 | `maxRounds` | Most times LT is solved again; 0 = only measure | module | number | 4 | built (module) |
 | `toleranceMw`, `tolerancePct` | $\Delta R$ below which the loop is done; the larger one counts | module | MW, % of peak load | 1, 0.1 | built (module) |
 | `creditSteps` | Halvings of the search for one capacity credit (wind, solar, storage units); $n$ steps find it to $2^{-n}$ | module | number | 10 | built (module) |

@@ -117,7 +117,7 @@ def _year(run: str, bundle: dict[str, Any], chain: dict[str, Any]) -> dict[str, 
     return {
         "run": run, "mtRun": mt_name, "cost": None if failed else cost, "shedMwh": None if failed else shed, "emissionsTco2": None if failed else emitted,
         "reserveShortMwh": None if failed else missing,
-        "mtCost": mt_cost, "gapPercent": None if failed or mt_cost is None else _percent(cost - mt_cost, mt_cost),
+        "mtCost": mt_cost, "gapPercent": None if failed or mt_cost is None or cost is None else _percent(cost - mt_cost, mt_cost),
     }
 
 
@@ -148,7 +148,7 @@ def _periods(run: str, bundle: dict[str, Any], chain: dict[str, Any]) -> dict[st
         lt_result = lt_bundle.get("result") or {}
         lt_cost = figures.of_result(lt_result)["cost"]
         if not total_cost(lt_result)[1] and not any(str(c.get("label")).startswith("Fixed O&M") for c in lt_result.get("costBreakdown") or []):  # a run stored before its cost table had the fixed cost per MW
-            lt_cost += sum(p["weight"] * p["fixedCost"] for p in chain["periods"])
+            lt_cost = None if lt_cost is None else lt_cost + sum(p["weight"] * p["fixedCost"] for p in chain["periods"])
     return {
         "period": chain["period"]["period"], "rows": rows, "total": total, "ltCost": lt_cost, "limitsNote": None if chain.get("capacities") else pathway.BY_YEARS,
         "atMostPercent": None if total is None or lt_cost is None else _percent(total - lt_cost, lt_cost),
@@ -180,8 +180,8 @@ def compare(run: str, settings: paths.Settings) -> dict[str, Any]:
     spread = (drawn or {}).get("spread")
     failed = bool(stopped) or bool(drawn and drawn["failed"])
     # With outage samples, what ST costs and sheds is the mean over them.
-    cost, shed = (spread["cost"]["mean"], spread["shedMwh"]["mean"]) if spread else (st["cost"], st["shedMwh"])
-    gap = _percent(cost - mt["cost"], mt["cost"]) if mt and not failed else None
+    cost, shed = (spread["cost"] and spread["cost"]["mean"], spread["shedMwh"]["mean"]) if spread else (st["cost"], st["shedMwh"])
+    gap = _percent(cost - mt["cost"], mt["cost"]) if mt and not failed and None not in (cost, mt["cost"]) else None
     sized = _sized(chain, None if failed else cost)
     hint = reserve_hint((bundle.get("options") or {}).get("reserveConfig"))
     warnings = []
@@ -319,20 +319,22 @@ def _sddp(made: dict[str, Any], *, points: bool) -> dict[str, Any] | None:
 
 
 def _missed(adequacy: dict[str, Any] | None) -> list[str]:
-    """Why the LOLE target is not met, when it is not."""
+    """Why the reliability target is not met, when it is not."""
     if not adequacy or adequacy["met"]:
         return []
     years = adequacy.get("periods")
     short = None if years else adequacy["passes"][adequacy["used"] - 1]["shortfallMw"]
+    eue = adequacy.get("measure") == "eue"
+    key, name, unit = ("eue", "EUE", "MWh/yr") if eue else ("lole", "LOLE", "h/yr")
     why = {
         "tolerance": "That is below the tolerance (toleranceMw, tolerancePct), so the loop ended.",
         "fixed": f"No asset{' that exists there' if years else ''} is extendable, so LT could not build more.",
-        "rounds": f"LT was solved again {len(adequacy['passes']) - 1} time(s), the most that maxRounds allows; the pass with the lowest LOLE {'in its worst period ' if years else ''}was used.",
+        "rounds": f"LT was solved again {len(adequacy['passes']) - 1} time(s), the most that maxRounds allows; the pass with the lowest {name} {'in its worst period ' if years else ''}was used.",
     }[adequacy["status"]]
     if years:
-        lacking = "; ".join(f"{y['period']}: LOLE {y['lole']:g} h/yr, {y['shortfallMw']:,.6g} MW of firm capacity missing" for y in years if not y["met"])
-        return [f"The reliability target of {adequacy['target']:g} h/yr is not met in every period. {lacking}. {why}"]
-    return [f"The reliability target is not met: LOLE is {adequacy['lole']:g} h/yr, the target {adequacy['target']:g} h/yr, and {short:,.6g} MW of firm capacity are missing. {why}"]
+        lacking = "; ".join(f"{y['period']}: {name} {y[key]:g} {unit}, {y['shortfallMw']:,.6g} MW of firm capacity missing" for y in years if not y["met"])
+        return [f"The reliability target of {adequacy['target']:g} {unit} is not met in every period. {lacking}. {why}"]
+    return [f"The reliability target is not met: {name} is {adequacy[key]:g} {unit}, the target {adequacy['target']:g} {unit}, and {short:,.6g} MW of firm capacity are missing. {why}"]
 
 
 def _outages(chain: dict[str, Any]) -> dict[str, Any] | None:
@@ -361,7 +363,7 @@ def _sized(chain: dict[str, Any], st_cost: float | None) -> dict[str, Any] | Non
     lt = figures.of_result(bundle.get("result") or {}) if bundle else {}
     return {
         "run": name, **lt, "stepHours": stage.get("stepHours"), "commitment": stage.get("commitment"), "capacities": chosen["rows"],
-        "investment": chosen["investment"], "chainCost": total, "atMostPercent": _percent(total - lt["cost"], lt["cost"]) if lt and total is not None and not chain.get("period") else None,
+        "investment": chosen["investment"], "chainCost": total, "atMostPercent": _percent(total - lt["cost"], lt["cost"]) if lt and lt["cost"] is not None and total is not None and not chain.get("period") else None,
     }
 
 

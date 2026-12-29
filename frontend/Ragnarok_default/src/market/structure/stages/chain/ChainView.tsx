@@ -89,9 +89,9 @@ function SettingsTable({ specs, stated, onChange }: {
                   )
                   : s.text
                     ? <TextField label={s.label} value={value} onCommit={(v) => onChange(s.key, v)} />
-                    : <NumberField label={s.label} value={value} bounds={s} onCommit={(v) => onChange(s.key, v)} />}
+                    : <NumberField label={s.label} value={value} bounds={s} placeholder={s.startingValue === null ? 'not stated' : undefined} onCommit={(v) => onChange(s.key, v)} />}
                 {isSet
-                  ? <button type="button" className="chain-link" onClick={() => onChange(s.key, null)}>Back to {String(s.startingValue) || 'blank'}</button>
+                  ? <button type="button" className="chain-link" onClick={() => onChange(s.key, null)}>Back to {String(s.startingValue ?? '') || 'blank'}</button>
                   : <span className="chain-muted"> starting value</span>}
               </td>
               <td className="chain-muted">{s.unit}</td>
@@ -493,16 +493,23 @@ function Capacities({ lt, periods, toTarget, currency, busy, onApply }: { lt: Ch
   );
 }
 
+const SHOWN: Record<NonNullable<ChainOutages['show']>, string> = {
+  mean: 'the one with cost nearest the mean', median: 'the one with the median cost', highest: 'the one with the highest cost', lowest: 'the one with the lowest cost',
+};
+const RANKED: Record<NonNullable<ChainOutages['rankBy']>, string> = {
+  unserved: 'unserved energy, then by the smallest reserve margin', hours: 'the hours in which something is missing, then by unserved energy', margin: 'the smallest reserve margin, then by unserved energy',
+};
+
 const ENDED: Record<ChainAdequacy['status'], string> = {
   met: 'The target is met.',
   tolerance: 'The target is not met, but less is missing than the tolerance.',
-  rounds: 'The target is not met: the most LT runs were used. The chain went on with the pass that has the lowest LOLE.',
+  rounds: 'The target is not met: the most LT runs were used. The chain went on with the pass that is nearest the target.',
   fixed: 'The target is not met: no asset is extendable, so nothing could be built.',
 };
 
 /** What differs when there are several investment periods. */
 const ENDED_YEARS: Partial<Record<ChainAdequacy['status'], string>> = {
-  rounds: 'The target is not met in every period: the most LT runs were used. The chain went on with the pass whose worst period has the lowest LOLE.',
+  rounds: 'The target is not met in every period: the most LT runs were used. The chain went on with the pass whose worst period is nearest the target.',
   fixed: 'The target is not met in every period: no asset that exists where capacity is missing is extendable.',
 };
 
@@ -511,18 +518,21 @@ function Adequacy({ adequacy, currency }: { adequacy: ChainAdequacy; currency: s
   const cell = (n: number | null | undefined) => (n == null ? '-' : grouped(n));
   const years = adequacy.periods;
   const missed = years?.filter((y) => !y.met) ?? [];
+  const energy = adequacy.measure === 'eue';
+  const measured = (y: { lole?: number; eue?: number }) => (energy ? y.eue : y.lole);
+  const [name, unit] = energy ? ['Unserved energy', 'MWh per year'] : ['LOLE', 'h per year'];
   return (
     <>
       <h4>Reliability target</h4>
       <p className="chain-note">
-        LOLE {years ? years.map((y) => `${grouped(y.lole)} in ${y.period}`).join(', ') : grouped(adequacy.lole)} h per year, target {grouped(adequacy.target)}{years && ' in every period'}, after {adequacy.passes.length} pass(es) of LT and PASA. {(years && ENDED_YEARS[adequacy.status]) ?? ENDED[adequacy.status]}
+        {name} {years ? years.map((y) => `${cell(measured(y))} in ${y.period}`).join(', ') : cell(measured(adequacy))} {unit}, target {grouped(adequacy.target)}{years && ' in every period'}, after {adequacy.passes.length} pass(es) of LT and PASA. {(years && ENDED_YEARS[adequacy.status]) ?? ENDED[adequacy.status]}
         {missed.length > 0 && ` Missing: ${missed.map((y) => `${grouped(y.shortfallMw)} MW of firm capacity in ${y.period}`).join(', ')}.`}
         {' '}It is measured on the capacities below, with {adequacy.samples} outage sample(s), seed {adequacy.seed}.{adequacy.reserve && ` ${adequacy.reserve.note}`}
       </p>
       <table className="chain-table">
         <thead>
           <tr>
-            <th>Pass</th>{years && <th>Period</th>}<th>Firm capacity asked of LT (MW)</th><th>Firm capacity built (MW)</th><th>LOLE (h per year)</th><th>Standard error</th>
+            <th>Pass</th>{years && <th>Period</th>}<th>Firm capacity asked of LT (MW)</th><th>Firm capacity built (MW)</th><th>{name} ({unit})</th><th>Standard error</th>
             <th>Still missing (MW)</th><th>Investment ({currency})</th>
           </tr>
         </thead>
@@ -530,7 +540,7 @@ function Adequacy({ adequacy, currency }: { adequacy: ChainAdequacy; currency: s
           {adequacy.passes.flatMap((p) => (p.periods ?? [p]).map((y: Partial<AdequacyFigures> & { period?: number }, i) => (
             <tr key={`${p.pass}/${y.period ?? ''}`}>
               <td>{i === 0 && <>{p.pass}{p.pass === adequacy.used ? ' (used)' : ''}</>}</td>{years && <td>{y.period}</td>}
-              <td>{cell(y.requiredMw)}</td><td>{cell(y.firmMw)}</td><td>{cell(y.lole)}</td>
+              <td>{cell(y.requiredMw)}</td><td>{cell(y.firmMw)}</td><td>{cell(measured(y))}</td>
               <td>{cell(y.standardError)}</td><td>{cell(y.shortfallMw)}</td><td>{i === 0 && cell(p.investment)}</td>
             </tr>
           )))}
@@ -591,13 +601,13 @@ function Outages({ outages, currency }: { outages: ChainOutages; currency: strin
         </table>
       )}
       <p className="chain-note">
-        The ST run above is sample {outages.shown}, the one with cost nearest the mean: hourly results show one year that can happen.
+        The ST run above is sample {outages.shown}, {SHOWN[outages.show ?? 'mean']}: hourly results show one year that can happen.
         {samples.length === 1 && ' One sample is an example, not an average.'}
         {' '}ST knows the outages inside its own window, so a long window prepares for them.
       </p>
       <p className="chain-note">
         {ranked
-          ? <>PASA ranked {outages.ranked} samples by unserved energy, then by the smallest reserve margin, {outages.network ? `with ${outages.network.regions.length} regions` : 'with the system as one bus'}. {PICKED[outages.pick ?? 'first']}{outages.reserve && ` ${outages.reserve.note}`}</>
+          ? <>PASA ranked {outages.ranked} samples by {RANKED[outages.rankBy ?? 'unserved']}, {outages.network ? `with ${outages.network.regions.length} regions` : 'with the system as one bus'}. {PICKED[outages.pick ?? 'first']}{outages.reserve && ` ${outages.reserve.note}`}</>
           : PICKED.first}
       </p>
       {outages.network && <NetworkResult network={outages.network} />}

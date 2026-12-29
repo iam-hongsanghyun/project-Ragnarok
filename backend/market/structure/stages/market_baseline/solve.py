@@ -77,6 +77,7 @@ class Task:
     every_hour: bool = False
     only_lines: bool = False  # plants and projects are given; a plan that is late already is due as soon as it can be
     free: frozenset[str] = frozenset()  # lines whose stated plan is not the least
+    known: int | None = None  # the year whose knowledge holds for all ``years``; ``None``: one year is seen from ``first``, several each as it will be known
     caps: list[tuple[dict[str, float], float]] = field(default_factory=list)  # sum of weight * MW of the lines decided in ``first`` <= the number
 
 
@@ -136,14 +137,27 @@ def _open(task: Task) -> _Open:
     size = {name: 0.0 if task.only_lines else f.left(p) for name, p in projects.items()}
     policy = task.policy if (task.only_lines and not settings.has("project_cost")) or settings.word("project_cost") == "policy" else ""
     decide = list(range(task.first, task.years[-1] + 1))
-    costs = {k: v for k, v in project_costs(task.tables, decide, policy, size).items() if k[1] + projects[k[0]].whole("lead_years") <= task.years[-1]}
+    dropped: list[str] = []
+    costs = {k: v for k, v in project_costs(task.tables, decide, policy, size, dropped).items() if k[1] + projects[k[0]].whole("lead_years") <= task.years[-1]}
     long = [n for (n, v), c in costs.items() if v + projects[n].whole("lead_years") + c.life <= task.years[-1]]
     notes = [f"{long[0]} would pass its life of {costs[long[0], task.first].life} years: from then on it costs its fixed cost only, and it keeps running, as in the simulation"] if long else []
+    notes += dropped + grid_links(task.tables)
     wide = lines(task.tables)
     price = {(name, v): line_cost(spec, task.tables, policy, v) for name, spec in wide.items() for v in range(task.first, task.years[-1] + 1 - spec.whole("lead_years", 1))}
     totals = Totals(task.tables)
     held = totals.queue(f.rows, waiting_in_order(f.rows, task.years[-1]), task.years[-1])[0] if totals else []
     return _Open(settings, f, costs, size, projects, wide, {}, 0, notes + totals.exceeded(held, task.first), totals, held, price)
+
+
+def grid_links(tables: Tables) -> list[str]:
+    """A note on the links that turn a fuel into electricity and have no owner: without one they are run, but nobody can close them."""
+    if tables.get("state_assets") or tables.get("RAGNAROK_Sim_state_assets"):
+        return []
+    from ..market_clock.state import plant_links
+
+    plants = plant_links(tables)
+    bare = [str(c.row["name"]) for c in rows_of(tables, "links") if str(c.row.get("name")) in plants and not c.has("owner")]
+    return [f"links: {', '.join(bare)} turn a fuel into electricity and have no owner: they run, and are not among the plants that can close"] if bare else []
 
 
 def _plan(task: Task, o: _Open) -> dict[tuple[str, int], float]:
@@ -182,7 +196,7 @@ class _Model:
         known = {name: next(c.actor for (n, _), c in o.costs.items() if n == name) for name, _ in o.costs}
         self.builders = known
         # What is decided for a year is decided on what is known when deciding; the whole-period way knows all that will ever be known.
-        see = (lambda y: y) if len(years) > 1 or task.all_fixed else (lambda y: task.first)
+        see = (lambda y: task.known) if task.known is not None else (lambda y: y) if len(years) > 1 or task.all_fixed else (lambda y: task.first)
         self.parts = [build_year(task.tables, o.settings, o.fleet, years, y, see(y), task.policy, known, task.every_hour) for y in years]
         o.retirable, o.notice = _retirable(task.tables, o.settings, o.fleet, self.parts[0].n, task.only_lines, years[-1])
         self.of = np.concatenate([np.full(len(p.at), i) for i, p in enumerate(self.parts)])  # solved row -> number of its year
@@ -256,10 +270,11 @@ class _Model:
             n.generators_t["marginal_cost"] = pd.DataFrame(self.dense("generators", "marginal_cost") + carbon, index=axis, columns=n.generators.index)
         hours = np.concatenate([p.hours.hours for p in self.parts])
         n.snapshot_weightings = pd.DataFrame({"objective": self.weight * self.beta[self.of], "stores": hours, "generators": self.weight}, index=axis)
-        if len(n.storage_units):
-            n.storage_units["cyclic_state_of_charge"] = True
-        if len(n.stores):
-            n.stores["e_cyclic"] = True
+        if self.o.settings.chosen("storage_cycle", "all") == "all":
+            if len(n.storage_units):
+                n.storage_units["cyclic_state_of_charge"] = True
+            if len(n.stores):
+                n.stores["e_cyclic"] = True
         return n
 
     def _scale(self, n: Any, sheet: str, column: str, attrs: tuple[str, ...], axis: pd.Index) -> None:
@@ -456,18 +471,41 @@ class _Model:
             m.add_constraints(m.variables[label].sel(name=name).isel(snapshot=rows) - mw * a * self.z[name, y] >= 0, name=f"least {name} {y}")
 
     def _storage(self, m: linopy.Model) -> None:
-        """PyPSA links each row to the row before it. Here the row before the first of a period is the last of the same period."""
+        r"""PyPSA links each row to the row before it. Here the row before the first of a period is the last of the same period.
+
+        With ``storage_cycle`` = ``as_stated`` a storage whose row is not cyclic begins at its stated level and carries its energy from year to year:
+
+        Algorithm:
+            $$ e_{s,0} = e^0_s + \Delta_{s,0}, \qquad e_{s,t} = (1-\sigma_s)^{h_t} e_{s,t-1} + \Delta_{s,t} \quad (t > 0) $$
+            ASCII: e[0] = e0 + d[0];  e[t] = (1 - loss)^h * e[t-1] + d[t], also from the last row of a year to the first of the next
+
+            :math:`e`: level (MWh), :math:`e^0`: ``state_of_charge_initial`` or ``e_initial``, :math:`\Delta`: what goes in less what comes out (MWh), :math:`\sigma`: loss per hour.
+        """
         n = self.n
         start = np.cumsum([0, *(len(p.at) for p in self.parts)])
         before = np.concatenate([p.hours.before + s for p, s in zip(self.parts, start)])
+        if not self.task.every_hour and self.o.settings.word("time") == "periods":
+            loose = [*n.storage_units.index[~n.storage_units["cyclic_state_of_charge"].astype(bool)], *n.stores.index[~n.stores["e_cyclic"].astype(bool)]]
+            if loose:
+                raise ExchangeError(f"{SETTINGS}: storage_cycle is as_stated and {loose[0]} is not cyclic, but periods do not follow one on another, so no level can go "
+                                    "from one to the next. Use time = all, or a cyclic storage")
         if (before == np.roll(np.arange(len(before)), 1)).all():
             return
         h = xr.DataArray(n.snapshot_weightings["stores"].to_numpy(), dims="snapshot", coords={"snapshot": n.snapshots})
 
-        def kept(level: Any, names: Any, loss: str, static: Any) -> Any:
+        def kept(level: Any, names: Any, loss: str, static: Any, cyclic: str, first: str) -> tuple[Any, Any]:
+            """The level less what is left of the one before, and the level it begins with in the first row."""
             stand = xr.DataArray(1 - static[loss].to_numpy(float), dims="name", coords={"name": names}) ** h
             past = level.isel(snapshot=before).assign_coords(snapshot=n.snapshots)
-            return level - past * stand
+            turns = static[cyclic].to_numpy(bool)
+            begin = xr.DataArray(np.zeros((len(n.snapshots), len(names))), dims=("snapshot", "name"), coords={"snapshot": n.snapshots, "name": names})
+            if turns.all():
+                return level - past * stand, begin
+            begin[0] = np.where(turns, 0.0, static[first].to_numpy(float))
+            cycle = xr.DataArray(turns.astype(float), dims="name", coords={"name": names})
+            follows = xr.DataArray((np.arange(len(n.snapshots)) > 0).astype(float), dims="snapshot", coords={"snapshot": n.snapshots})
+            row_before = level.isel(snapshot=np.maximum(np.arange(len(n.snapshots)) - 1, 0)).assign_coords(snapshot=n.snapshots)
+            return level - past * (stand * cycle) - row_before * (stand * (1 - cycle) * follows), begin
 
         units = n.storage_units.index[n.storage_units["active"].astype(bool)] if len(n.storage_units) else []
         if len(units):
@@ -476,18 +514,20 @@ class _Model:
             m.remove_constraints("StorageUnit-energy_balance")
             eff = {k: xr.DataArray(s[k].to_numpy(float), dims="name", coords={"name": units}) for k in ("efficiency_store", "efficiency_dispatch")}
             v = {k: m.variables[f"StorageUnit-{k}"].sel(name=units) for k in ("state_of_charge", "p_store", "p_dispatch")}
-            left = kept(v["state_of_charge"], units, "standing_loss", s) - v["p_store"] * (eff["efficiency_store"] * h) + v["p_dispatch"] * (h / eff["efficiency_dispatch"])
+            left, begin = kept(v["state_of_charge"], units, "standing_loss", s, "cyclic_state_of_charge", "state_of_charge_initial")
+            left = left - v["p_store"] * (eff["efficiency_store"] * h) + v["p_dispatch"] * (h / eff["efficiency_dispatch"])
             inflow = xr.DataArray(self.dense("storage_units", "inflow")[:, [self.names("storage_units").index(u) for u in units]], dims=("snapshot", "name"),
                                   coords={"snapshot": n.snapshots, "name": units})
             if "StorageUnit-spill" in m.variables:
                 left = left + m.variables["StorageUnit-spill"] * h
-            m.add_constraints(left == inflow * h, name="storage unit balance by period")
+            m.add_constraints(left == inflow * h + begin, name="storage unit balance by period")
         stores = n.stores.index[n.stores["active"].astype(bool)] if len(n.stores) else []
         if len(stores):
             self._no_series("stores", ("standing_loss",))
             m.remove_constraints("Store-energy_balance")
-            left = kept(m.variables["Store-e"].sel(name=stores), stores, "standing_loss", n.stores.loc[stores]) + m.variables["Store-p"].sel(name=stores) * h
-            m.add_constraints(left == 0, name="store balance by period")
+            left, begin = kept(m.variables["Store-e"].sel(name=stores), stores, "standing_loss", n.stores.loc[stores], "e_cyclic", "e_initial")
+            left = left + m.variables["Store-p"].sel(name=stores) * h
+            m.add_constraints(left == begin, name="store balance by period")
 
     def _no_series(self, sheet: str, attrs: tuple[str, ...]) -> None:
         for attr in attrs:

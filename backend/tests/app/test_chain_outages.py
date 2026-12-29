@@ -274,7 +274,7 @@ def test_settings_preview_and_mcp(store: Path, monkeypatch: pytest.MonkeyPatch) 
         assert (await chain_tools.preview_chain(options=dict(BASE)))["outages"] == {"mode": "off", "samples": 10.0, "pick": "first", "seed": 42.0, "units": []}
         await chain_tools.set_chain_settings({"outages": "samples", "outageSamples": 2, "defaultOutageRate": 0.1}, confirm=True)
         shown = {s["key"]: s["value"] for s in (await chain_tools.get_chain_paths())["settings"] if s["group"] == "outages"}
-        assert shown == {"outages": "samples", "outageSamples": 2, "outagePick": "first", "outageSeed": 42, "defaultOutageRate": 0.1, "defaultRepairHours": 48, "largeUnitWarnPct": 10}
+        assert shown == {"outages": "samples", "outageSamples": 2, "outagePick": "first", "outageRankBy": "unserved", "outageShown": "mean", "outageSeed": 42, "defaultOutageRate": 0.1, "defaultRepairHours": 48, "largeUnitWarnPct": 10}
         seen = (await chain_tools.preview_chain(options=dict(BASE)))["outages"]
         assert seen["samples"] == 2 and seen["units"][0] == {"component": "generators", "name": "D", "rate": 0.1, "repairHours": 48.0, "units": 1}
 

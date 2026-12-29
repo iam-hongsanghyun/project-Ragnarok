@@ -259,11 +259,11 @@ def test_a_wide_tie_gives_what_one_bus_gives(extra: dict[str, Any], more: list[d
 def test_ranking_uses_the_regions(monkeypatch: pytest.MonkeyPatch) -> None:
     given = STATES[-2:]
     monkeypatch.setattr("backend.app.outages.samples.shares_out", lambda *_, sample, **__: given[sample - 1])
-    unserved, margin, _, network = ranking.measure(_model(), {}, _set(), 2)
+    unserved, margin, hours, _, network = ranking.measure(_model(), {}, _set(), 2)
     # Up: the south has 40 MW to spare, the whole 60. Out: 20 MW missing.
-    assert unserved == pytest.approx([0, 20 * 8760]) and margin == pytest.approx([40, -20])
+    assert unserved == pytest.approx([0, 20 * 8760]) and margin == pytest.approx([40, -20]) and hours == pytest.approx([0, 8760])
     assert network is not None and network["regions"][1]["lole"] == pytest.approx(4380)
-    assert ranking.measure(_model(), {}, _set(pasaNetwork="off"), 2)[3] is None
+    assert ranking.measure(_model(), {}, _set(pasaNetwork="off"), 2)[4] is None
 
 
 # ── regions ──────────────────────────────────────────────────────────────────

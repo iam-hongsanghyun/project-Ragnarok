@@ -26,6 +26,7 @@ KEYS = ("cost", "sheddingCost", "shedMwh", "emissionsTco2", "averagePrice", "res
 def of_result(result: dict[str, Any]) -> dict[str, Any]:
     """Cost, shed load, emissions, average price and missing reserve of a run result (or of its light analytics bundle).
 
+    ``cost`` is ``None`` when the result holds none, never 0. ``shedMwh`` is 0 below :data:`NOISE` of the energy supplied.
     ``reserveShortMwh`` is ``None`` when the run had no reserve, or one without a shortfall price: nothing can be missing then."""
     supply = {"shed": 0.0, "all": 0.0}
     for row in (result.get("statistics") or {}).get("rows") or []:
@@ -35,7 +36,7 @@ def of_result(result: dict[str, Any]) -> dict[str, Any]:
             supply["shed"] += energy if row.get("carrier") == shed_carrier() else 0.0
     costs = {str(c.get("label")): float(c.get("value") or 0.0) for c in result.get("costBreakdown") or []}
     return {
-        "cost": total_cost(result)[0] or 0.0, "sheddingCost": costs.get("Load shedding", 0.0),
+        "cost": total_cost(result)[0], "sheddingCost": costs.get("Load shedding", 0.0),
         "shedMwh": supply["shed"] if supply["shed"] > NOISE * supply["all"] else 0.0,
         "emissionsTco2": (result.get("emissionsBreakdown") or {}).get("totalTco2"),
         "averagePrice": (result.get("runMeta") or {}).get("averageSystemPrice"),
@@ -54,6 +55,29 @@ def failed_window(result: dict[str, Any]) -> tuple[int, int] | None:
     windows = (result.get("rolling") or {}).get("windows") or []
     at = next((i for i, w in enumerate(windows, start=1) if w.get("status") == "failed"), None)
     return None if at is None else (at, len(windows))
+
+
+def shown(solved: list[dict[str, Any]], rule: str = "mean") -> int:
+    r"""The number of the outage sample whose result is kept in full (setting ``outageShown``).
+
+    Algorithm:
+        $$ k^{*} = \operatorname*{arg\,min}_k |C_k - \bar C| \ (\text{mean}), \qquad C_{k^{*}} = C_{(\lceil K/2 \rceil)} \ (\text{median}), \qquad
+           k^{*} = \operatorname*{arg\,max}_k C_k,\ \operatorname*{arg\,min}_k C_k \ (\text{highest, lowest}) $$
+        ASCII: mean: least |C[k] - mean(C)|; median: the ceil(K/2)-th smallest cost; highest: max C; lowest: min C. A tie goes to the first sample.
+
+        :math:`C_k`: cost of sample ``k`` (currency), :math:`K`: number of samples.
+
+    A sample whose result has no cost cannot be ranked; when none has one, the first sample is shown.
+    """
+    costs = [s for s in solved if s["cost"] is not None]
+    if not costs:
+        return int(solved[0]["sample"])
+    if rule == "median":
+        return int(sorted(costs, key=lambda s: s["cost"])[(len(costs) + 1) // 2 - 1]["sample"])
+    if rule in ("highest", "lowest"):
+        return int((max if rule == "highest" else min)(costs, key=lambda s: s["cost"])["sample"])
+    mean = math.fsum(s["cost"] for s in costs) / len(costs)
+    return int(min(costs, key=lambda s: abs(s["cost"] - mean))["sample"])
 
 
 def spread(samples: list[dict[str, Any]]) -> dict[str, dict[str, float | None] | None]:

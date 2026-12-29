@@ -12,6 +12,7 @@ from backend.app.exchange import Row, Tables
 from backend.app.hook_registry.table import use
 
 from .day import Day, solve_day
+from .demand import in_mw
 from .settings import date_of
 
 model_store = use("session.model_store")
@@ -23,7 +24,7 @@ router = APIRouter(prefix="/api/market/dispatch", tags=["market"])
 
 #: A project states the opening of a state table in a sheet with this prefix.
 _OPENING = "RAGNAROK_Sim_"
-_SIZE = {"generators": "p_nom", "storage_units": "p_nom", "stores": "e_nom"}
+_SIZE = {"generators": "p_nom", "storage_units": "p_nom", "stores": "e_nom", "links": "p_nom"}
 
 
 class DispatchRequest(BaseModel):
@@ -35,11 +36,13 @@ class DispatchRequest(BaseModel):
 
 
 def first_assets(tables: Tables) -> list[Row]:
-    """``state_assets`` of a trial: every plant of the sheets runs at its size."""
-    out = []
+    """``state_assets`` of a trial: every plant of the sheets runs at its size, links that turn a fuel into electricity too. Other links are the grid."""
+    from ..market_clock.state import plant_links  # the clock imports the dispatch
+
+    out, burners = [], plant_links(tables)
     for sheet, size in _SIZE.items():
         for r in tables.get(sheet) or []:
-            if is_blank(r.get("name")) or str(r.get("active", "")).strip().lower() in ("false", "0", "0.0"):
+            if is_blank(r.get("name")) or (sheet == "links" and str(r["name"]) not in burners) or str(r.get("active", "")).strip().lower() in ("false", "0", "0.0"):
                 continue
             out.append({
                 "asset": str(r["name"]), "component": sheet, "actor": "-" if is_blank(r.get("owner")) else r["owner"], "status": "running",
@@ -95,7 +98,7 @@ def try_day(req: DispatchRequest) -> dict[str, Any]:
         step = {**step_of_day(tables, req.day), **({"policy": req.policy} if req.policy else {})}
         if not tables.get("state_assets"):
             tables["state_assets"] = first_assets(tables)
-        tables["decisions"] = [{"step": 1, **r} for r in tables.get("decisions") or []]
+        tables["decisions"] = [{"step": 1, **in_mw(r)} for r in tables.get("decisions") or []]
         day = solve_day(tables, step, compare_rules=req.compareRules)
     except ValueError as exc:  # a missing or unfitting value: the text names table, row and column
         raise HTTPException(422, str(exc)) from exc

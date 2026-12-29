@@ -11,6 +11,15 @@ Algorithm:
     the cheapest setter that runs and can give one MW more, then of the cheapest one that can be used at all. An hour with lost load has the price of lost
     load (``shortage_sets_price``).
 
+    ``price_setting`` = ``dearest`` takes the dearest unit of :math:`S` that runs, held up or not: :math:`SMP_t = \max_{g \in S:\, p_{g,t} > 0} \pi_{g,t}`
+    (ASCII: max of pi[g,t] over the setters with p[g,t] > 0), and goes on as above when none runs.
+
+    ``price_setting`` = ``balance`` takes what one MWh more of load would cost the schedule without the grid, with on/off as solved, so storage, imports and the
+    shortage value set the price too and ``price_setters`` has no part in it:
+
+    $$ SMP_t = \frac{1}{w_t}\,\frac{\partial C^M}{\partial L_t} $$
+    ASCII: SMP[t] = (dC/dL[t]) / w[t], the dual of the balance of the hub
+
     The price of a unit is its offer, or its cost with a stated part of what it costs to be on (``commitment_in_price``):
 
     $$ \pi_{g,t} = c_{g,t} + \frac{z_g}{p_{g,t}} + \frac{K_g}{\sum_{\tau \in B} w_\tau p_{g,\tau}} $$
@@ -18,7 +27,8 @@ Algorithm:
 
     :math:`p`: output (MW), :math:`\underline P`: minimum load (MW), :math:`u`: on, :math:`\rho^\pm`: ramp limits (MW per row), :math:`c`: variable cost or offer
     (currency/MWh), :math:`z`: no-load cost (currency/h), :math:`K`: start cost (currency), :math:`B`: the solved rows from the start to the next stop,
-    :math:`w`: length of a row (h). A run that began before the day has no start cost left in it.
+    :math:`w`: length of a row (h), :math:`C^M`: cost of the schedule without the grid (currency), :math:`L`: load (MW). A run that began before the day has no start cost
+    left in it. Under offers a start and no-load cost is in the price only where the offer does not cover it (``offer_covers`` = ``energy``).
 """
 
 from __future__ import annotations
@@ -80,9 +90,10 @@ def smp(f: Fleet, p: pd.DataFrame, on: pd.DataFrame, starts: pd.DataFrame, lost:
     if not may:
         raise ExchangeError(f"{SHEET} (price_setters): no running unit has one of the carriers {', '.join(market.price_setters or ())}")
     how = market.commitment_in_price
-    if how is None or market.offer_rule == "offer":
+    covered = market.offer_rule == "offer" and market.offer_covers == "all"
+    if how is None or covered:
         costly = [g for g in may if (f.no_load[g] > 0).any() or (f.start_cost[g] > 0).any()]
-        if costly and market.offer_rule == "cost":
+        if costly and not covered:
             raise ExchangeError(f"{SHEET}: state commitment_in_price (none, no_load or no_load_and_start), because {costly[0]} has a start or no-load cost")
         how = "none"
     price = (f.price + on_cost(f, p, on, starts, hours, how))[may]
@@ -95,7 +106,7 @@ def smp(f: Fleet, p: pd.DataFrame, on: pd.DataFrame, starts: pd.DataFrame, lost:
     room = np.fmin(most, reach) - give
     runs = give > _EPS
     choices = (
-        (price.where(runs & (give > floor + _EPS)), "max"),
+        (price.where(runs & (give > (0.0 if market.price_setting == "dearest" else floor) + _EPS)), "max"),
         (price.where(runs & (room > _EPS)), "min"),
         (price.where(most > _EPS), "min"),
     )

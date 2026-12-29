@@ -2060,6 +2060,17 @@ third is priced out; paid as offered the hour costs $30 \cdot 40 + 100 \cdot 35 
 for 4 h at 80 in place of coal at 40, so the rule costs $4 \cdot 30 \cdot (80-40) = 4{,}800$ and the price stays 40. A unit of 60 MW for 4 h with a start of 1,200 and 300/h at 20/MWh sets 20, 25 or 30.
 Days solved in turn equal `optimize_windows` with the same window, with unit commitment, ramps, storage and wind, hour by hour within $2 \cdot 10^{-5}$ MW.
 
+### Rules the user can choose for a day
+
+`RAGNAROK_SimMarket`; without a row a day is as described above. Tests with values by hand: `test_market_dispatch_open_rules.py`.
+
+- `price_setting` = `balance`: $SMP_t = \frac{1}{w_t}\,\partial C^M / \partial L_t$, the dual of the market balance. ASCII: `SMP[t] = (dC/dL[t]) / w[t]`. A shortage sets `shortage_value`, a battery what its energy cost over its efficiency.
+- `price_setting` = `dearest`: $SMP_t = \max_{g:\,p_{g,t}>0} \pi_{g,t}$, a unit held up by its minimum included. ASCII: `max pi[g,t] where p[g,t] > 0`.
+- `fuel_price_rule` = `mean_used`: $\pi^F_t = \sum_i f_{i,t} c_{i,t} / \sum_i f_{i,t}$. ASCII: `sum(f*c)/sum(f)`; $f$: MW of a supply, $c$: its price (currency/MWh of fuel).
+- `market_schedule_limits` = `links`: one hub for each area that lines join; between areas $\underline p_l \le p_{l,t} \le \overline p_l$ and $\eta_l p_{l,t}$ arrives. ASCII: `pmin <= p <= pmax`, `eta*p` arrives.
+- `weight` of a must-run rule: $\sum_g h_g u_{g,t} \ge v$ (on) or $\sum_g h_g p_{g,t} \ge v$ (MW). ASCII: `sum h*u >= v`, `sum h*p >= v`; $h_g$: the value in the named column.
+- `technical_like` of a project: start, stop and no-load cost $K_{new} = K_{like} P_{new} / P_{like}$. ASCII: `K_new = K_like * P_new / P_like`; $P$: size (MW).
+
 ## Price outlook without a daily market
 
 Code: `backend/market/structure/stages/market_price_outlook/`. Where neither a simulated day (ST) nor a stated price serves a project, its yearly decision rests on a price worked out from costs and the market structure. A project decided in year $Y$ with a lead of $L$ years sells from $y = Y + L$, and only these years are looked at.
@@ -2178,6 +2189,13 @@ not change when it is widened. Plants built from projects do not close before th
 Checked by hand (`backend/tests/market/structure/test_market_baseline.py`): a project of 180,485 per MW and year that saves 876,000 is decided two years ahead and once; use that falls from 100 to 10 MW after the decision leaves 40 of 50 MW idle in `yearly` and builds 10 in
 `whole`; a line whose MW saves 350,400 a year is widened by exactly the 40 MW that are short at 90 % of that cost and not at 101 %; without surprises both ways decide the same.
 
+### Settings of the baselines
+
+`RAGNAROK_SimBaseline`; tests `test_market_open_rules.py`.
+
+- `storage_cycle` = `as_stated`: a storage that is not cyclic has $e_0 = e^0 + \Delta_0$ and $e_t = (1-\sigma)^{h_t} e_{t-1} + \Delta_t$, also over the end of a year. ASCII: `e[0] = e0 + d[0]; e[t] = (1-loss)^h * e[t-1] + d[t]`. $e$: level (MWh), $\Delta$: in less out (MWh), $\sigma$: loss per hour.
+- `peak_less_carriers`: `peak_days` are those with the highest $N_t = L_t - \sum_g \bar p_{g,t} P_g$. ASCII: `N[t] = L[t] - sum(pmax[g,t]*P[g])` over the named carriers.
+
 ## Optimised stages in a run of the market
 
 `backend/market/structure/stages/market_optimise`. Each of LT, PASA, MT and ST is off, optimised or simulated, in any combination. An optimised stage is solved for the least cost of the whole
@@ -2260,6 +2278,9 @@ A contract for difference, a tariff, a certificate and a capacity payment move m
 **Checked by hand** (`backend/tests/market/structure/test_market_optimise_*.py`). Coal at 10 and gas at 50 serve 50 MW for four days, and coal may give 2,400 of the 4,800 MWh: the plan ends at 2,400 with the price 40, and four days, simulated under
 either price rule or optimised, use 2,400. Over a new year with 1,200 MWh a year, two days use 1,200 on each side. A lake of 960 MWh is kept for the dear days. Three simulated days with cost offers and an
 optimised ST with windows of a day give the same dispatch and cost, with a unit that has starts and minimum times. Loads of 100 and 50 MW at 10 and 40 give one price of 20.
+
+One price of an optimised ST under `uniform` (`optimised_price`): $\sum_b L_b \lambda_b / \sum_b L_b$ (`load_mean`), $\frac{1}{|B|}\sum_b \lambda_b$ (`plain_mean`), $\max_b \lambda_b$ (`highest`) or
+$\lambda_{b^*}$ (`bus`). ASCII: `sum(L*price)/sum(L)`; `mean(price)`; `max(price)`; the price at `optimised_price_bus`.
 
 ## Market clock
 
@@ -2473,6 +2494,8 @@ there is; demand that could move or be reduced; a store without a link to an ele
 
 Checked by hand: S uses 210 MW and has 100 MW and a line of 100 MW, so with 200 MW out it lacks 10 MW while N has power to spare; without the 300 MW of N the system lacks 10 of 310 MW; 10 % margin on
 231 MW leaves 31; a battery of 60 MWh halves a shortage of 10 MW over 12 h. In the three-year run the load that the real dispatch loses is what PASA found before.
+
+**Margin in MW.** The load of the test is $(1+m)L_{r,t} + M\,L_{r,t}/\sum_q L_{q,t}$. ASCII: `(1+m)*L + M*L/sum(L)`. $m$: `pasa_margin`; $M$ (MW): `pasa_margin_mw`, plus the size of the largest generator that runs with `pasa_margin_largest`.
 
 ## Market ledger
 

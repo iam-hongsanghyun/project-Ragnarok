@@ -38,7 +38,7 @@ def _bounds(n: Any, start: pd.Timestamp | None, end: pd.Timestamp | None) -> tup
 
 def limit_path_rows(
     n: Any, name: str, use_per_mwh: pd.Series, total: float, dual: float, *, sense: str = "<=", component: str = "Generator",
-    unit: str = "MWh", start: pd.Timestamp | None = None, end: pd.Timestamp | None = None,
+    unit: str = "MWh", start: pd.Timestamp | None = None, end: pd.Timestamp | None = None, unused: str = "hours",
 ) -> list[dict[str, Any]]:
     r"""The plan of one limit over ``start`` .. ``end``.
 
@@ -46,6 +46,11 @@ def limit_path_rows(
        A(t) = \sum_{t' \le t} w_{t'} \sum_g a_g p_{g,t'} $$
     ASCII: A(t) = cumulative use up to t. <=: A + (B - A(T)) * H(t)/H(T), so what the plan leaves unused is spread evenly.
     >=: A * B / A(T), so use beyond the floor is not asked for. ==: A.
+
+    With ``unused`` = ``use`` a ``<=`` limit is spread in proportion to the use instead (evenly when nothing is used):
+
+    $$ \hat A(t) = A(t)\,\frac{B}{A(T)} \ (\le) $$
+    ASCII: <=: A * B / A(T)
 
     Args:
         n: a solved network.
@@ -58,13 +63,15 @@ def limit_path_rows(
         unit: ``MWh`` or ``tCO2``.
         start: first instant of the limit; ``None`` = start of the run.
         end: last instant of the limit; ``None`` = end of the run. A time step that goes past it counts up to it.
+        unused: ``hours`` or ``use`` (setting ``unusedLimit``).
     """
     p = (n.storage_units_t.p_dispatch if component == "StorageUnit" else n.generators_t.p).reindex(columns=use_per_mwh.index).fillna(0.0)
-    return use_path_rows(n, name, p.to_numpy(dtype=float) @ use_per_mwh.to_numpy(dtype=float), total, dual, sense=sense, unit=unit, start=start, end=end)
+    return use_path_rows(n, name, p.to_numpy(dtype=float) @ use_per_mwh.to_numpy(dtype=float), total, dual, sense=sense, unit=unit, start=start, end=end, unused=unused)
 
 
 def use_path_rows(
     n: Any, name: str, per_hour: np.ndarray, total: float, dual: float, *, sense: str, unit: str, start: pd.Timestamp | None = None, end: pd.Timestamp | None = None,
+    unused: str = "hours",
 ) -> list[dict[str, Any]]:
     """:func:`limit_path_rows` for a use given per snapshot (``unit`` per hour), whatever it is made of."""
     begins = pd.DatetimeIndex(n.snapshots)
@@ -73,7 +80,9 @@ def use_path_rows(
     inside[0] |= bool(begins[0] < start < ends[0])  # a coarse first step can begin before the run does
     w = n.snapshot_weightings["generators"].to_numpy(dtype=float)[inside]
     use = (per_hour[inside] * w).cumsum()
-    if sense == "<=":
+    if sense == "<=" and unused == "use" and use[-1] > 0:
+        values = np.minimum(use * (total / use[-1]), total)
+    elif sense == "<=":
         values = np.minimum(use + max(total - use[-1], 0.0) * w.cumsum() / w.sum(), total)
     elif sense == ">=":
         values = use * (total / use[-1] if use[-1] > 0 else 0.0)
@@ -86,11 +95,12 @@ def use_path_rows(
 
 
 def storage_path_rows(
-    n: Any, name: str, *, start: pd.Timestamp | None = None, end: pd.Timestamp | None = None, unit: str = "MWh",
+    n: Any, name: str, *, start: pd.Timestamp | None = None, end: pd.Timestamp | None = None, unit: str = "MWh", negative: str = "zero",
 ) -> list[dict[str, Any]]:
     """The level of one storage unit or store and the value of a stored MWh (water value).
 
-    ``unit``: what the storage counts in; the value is per this unit.
+    ``unit``: what the storage counts in; the value is per this unit. ``negative``: ``zero`` plans a value below 0 as 0, ``keep`` keeps it
+    (setting ``negativeWaterValues``; :func:`below_zero` says how low it goes).
 
     The value at an instant is the dual of the energy balance of the snapshot that FOLLOWS: what the energy is worth
     to the rest of the run (positive = the cost one more stored MWh saves). At the end of the run it is 0, or for a
@@ -99,9 +109,17 @@ def storage_path_rows(
     is_unit = name in n.storage_units.index
     static, dynamic = (n.storage_units, n.storage_units_t) if is_unit else (n.stores, n.stores_t)
     level = np.maximum((dynamic.state_of_charge if is_unit else dynamic.e)[name].to_numpy(dtype=float), 0.0)
-    dual = np.maximum(dynamic.mu_energy_balance[name].to_numpy(dtype=float), 0.0)
+    dual = dynamic.mu_energy_balance[name].to_numpy(dtype=float)
+    dual = dual if negative == "keep" else np.maximum(dual, 0.0)
     cyclic = bool(static.at[name, "cyclic_state_of_charge" if is_unit else "e_cyclic"])
     worth = np.append(dual[1:], dual[0] if cyclic else 0.0)
     initial = level[-1] if cyclic else float(static.at[name, "state_of_charge_initial" if is_unit else "e_initial"])
     start, ends, _ = _bounds(n, start, end)
     return _rows(STORAGE, name, unit, start, ends, (initial, dual[0]), level, worth)
+
+
+def below_zero(n: Any, name: str) -> float:
+    """The lowest value of a stored unit in the solved run (currency per unit); 0 when none is below 0 by more than solver noise."""
+    frame = (n.storage_units_t if name in n.storage_units.index else n.stores_t).mu_energy_balance
+    lowest = float(np.nanmin(frame[name].to_numpy(dtype=float))) if name in frame and len(frame) else 0.0
+    return lowest if lowest < -1e-6 else 0.0

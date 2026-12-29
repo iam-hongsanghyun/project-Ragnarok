@@ -81,6 +81,8 @@ _SKIPPED = (
     "outageMcConfig", "correlatedSamplingConfig", "elccConfig", "convergenceConfig", "lmpDecompositionConfig", "merchantConfig",
     "bidStrategyConfig", "assetSwapConfig", "essConfig", "ppaConfig",
 )
+#: Ways to solve in parts. A coarse stage solves its window once.
+_WHOLE = {"rollingConfig": "rolling windows", "dayAheadConfig": "day-ahead and real time", "twoStage": "two stages (commitment, then dispatch)"}
 _COMMITMENT = ("committable", "p_min_pu", "ramp_limit_start_up", "ramp_limit_shut_down", "min_up_time", "min_down_time", "up_time_before", "down_time_before")
 
 
@@ -270,6 +272,7 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
     project = chain_settings.stored(app_state.from_rows(rows)) if isinstance(rows, list) else {}
     s = chain_settings.to_settings(project | chain_settings.clean(options.get(chain_settings.OPTION_KEY) or {}))
     years = bool(periods.of(options))
+    said: list[str] = []
     if lt:
         if years:
             model, options = periods.with_period_column(periods.for_lt(model, carry_storage=s.carry_storage == "on"), options)
@@ -277,7 +280,10 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
             times = pd.DatetimeIndex(parse_snapshot_labels([str(r.get("snapshot")) for r in model["snapshots"]]))
         elif not capacities.free(model) and not retirement.is_on(options):
             raise _bad("no asset is extendable and no unit may retire, so LT has nothing to choose.")
+        waiting = maintenance.needs(model)
         model = _without_undated_maintenance(model)
+        if waiting:
+            said.append(f"Maintenance without dates is not in this LT run: {', '.join(waiting)}. With PASA in the chain it gets its dates on the capacities chosen here.")
     check(model, options, sizes=lt)
     step_hours, commitment = (s.lt_step_hours, s.lt_commitment) if lt else (s.step_hours, s.commitment)
 
@@ -320,14 +326,18 @@ def prepare(data: dict[str, Any]) -> dict[str, Any]:
         model = {**model, inflow_scenarios.SERIES: inflow_scenarios.to_rows(frames, [str(r["snapshot"]) for r in model["snapshots"]])}
     borders = _borders(s, options, run, fine_step, _instants(model["snapshots"]), end, again=bool(raw.get("state"))) if future else []
     skipped = [key for key in _SKIPPED if is_on((options.get(key) or {}).get("enabled"))]
-    for key in (*skipped, "rollingConfig", "dayAheadConfig", "twoStage"):
+    modes = [label for key, label in _WHOLE.items() if is_on((options.get(key) or {}).get("enabled"))]
+    if modes or skipped:
+        said.append("This run solves the whole window at once, so what the run settings ask for is not done in it: " + ", ".join([*modes, *skipped]) + ".")
+    for key in (*skipped, *_WHOLE):
         options[key] = {**(options.get(key) or {}), "enabled": False}
     count = len(model["snapshots"])
     options.update({
         "snapshotStart": 0, "snapshotEnd": count, "snapshotCount": count, "runLabel": f"LT capacities ({step:g} h)" if lt else f"MT plan ({step:g} h)",
         OPTION_KEY: {
             "kind": raw["kind"], "stepHours": step, "commitment": commitment, "minStorageHours": s.min_storage_hours, "windowHours": window,
-            "runStart": run[0].isoformat(), "runEnd": end.isoformat(), "skipped": skipped,
+            "runStart": run[0].isoformat(), "runEnd": end.isoformat(), "skipped": skipped, "said": said,
+            "unusedLimit": s.unused_limit, "negativeWaterValues": s.negative_water_values, "splitLimits": s.split_limits,
             "cascades": s.cascade_plans == "on" or future, **({"inflow": inflow} if inflow else {}), **({"sddp": _sddp_option(s, borders)} if future else {}),
             **({"firm": raw["firm"]} if lt and raw.get("firm") else {}), **({"state": raw["state"]} if raw.get("state") else {}),
         },
@@ -360,6 +370,7 @@ def make_plan(ctx: mh.RunContext) -> dict[str, Any]:
         rows, left_out, more["water"], lps = _over_scenarios(ctx, stage, water_values.Solved(0.0, rows, spare), left_out)
         if own is not None:
             rows, more["cuts"], more["sddp"] = _future_cost(ctx, stage, rows, more["water"], {inflow_scenarios.MODEL: own, **lps})
+    ctx.notes.extend(stage.get("said") or [])
     plans = len({(r["kind"], r["name"]) for r in rows})
     ctx.notes.append(
         f"MT plan: {plans} plan(s) made from this run ({stage['stepHours']:g} h steps, unit commitment {stage['commitment']}). "
@@ -440,7 +451,7 @@ def _future_cost(
     try:
         found = sddp_model.solve(
             ctx.network, [(called[k], p, lps[k]) for k, p in chance.items()], follow, without, [pd.Timestamp(t) for t in given["borders"]], given["inside"],
-            stay=given["persistence"], options=sddp.Options(**given["options"]), start=pd.Timestamp(stage["runStart"]), end=pd.Timestamp(stage["runEnd"]),
+            stay=given["persistence"], negative=stage.get("negativeWaterValues") or "zero", options=sddp.Options(**given["options"]), start=pd.Timestamp(stage["runStart"]), end=pd.Timestamp(stage["runEnd"]),
             progress=lambda i, bound: solve_progress.detail(f"SDDP iteration {i}, lower bound {bound:,.6g}"),
         )
     except sddp.SddpError as exc:
@@ -454,6 +465,9 @@ def _future_cost(
         f"simulated {report['mean']:,.6g}" + ("" if report["exact"] else f" ± {report['halfWidth']:,.6g} ({100 * report['confidence']:g} %)")
         + f". ST gets {report['cuts']} cuts for {', '.join(follow) or 'no storage'}."
     )
+    if lows := [f"{s['name']} (down to {s['lowest']:,.6g})" for s in report["storages"] if s.get("lowest", 0.0) < -1e-6]:
+        ctx.notes.append("SDDP: stored water is worth less than nothing on some paths for " + ", ".join(lows)
+                         + ("." if stage.get("negativeWaterValues") == "keep" else ". The plan has 0 there; the setting negativeWaterValues = keep keeps them."))
     if report["missed"] > figures.NOISE * max(1.0, abs(report["mean"])):
         ctx.notes.append("SDDP: some simulated paths could not start a stage from the level they had and paid the penalty for it. Raise sddpPenalty or the iterations, "
                          "or switch load shedding on.")
@@ -484,17 +498,25 @@ def _plan_rows(ctx: mh.RunContext, stage: dict[str, Any]) -> tuple[list[dict[str
             rows += handoff.limit_path_rows(
                 n, b.name, period_budgets.budget_factors(n, b), b.value, float(n.model.constraints[constraint].dual),
                 sense=b.sense, component=b.component, unit=b.unit, start=lo, end=hi,
+                unused=stage.get("unusedLimit") or "hours",
             )
     for maker in ctx.state.get(STATE_PLAN_MAKERS) or []:
         made, without = maker(stage)
         rows += made
         left_out += without
+    negative = stage.get("negativeWaterValues") or "zero"
+    lows: list[str] = []
     for name in [*n.storage_units.index, *n.stores.index]:
         reason, has_value = _short_storage(n, name, float(stage["minStorageHours"]), cascades=bool(stage.get("cascades")))
         if reason:
             left_out.append(f"{name}: {reason}")
         if reason is None or (has_value and (stage.get("inflow") or stage.get("scenario"))):
-            (spare if reason else rows).extend(handoff.storage_path_rows(n, name, start=start, end=end, unit=storage_unit(n, name)))
+            (spare if reason else rows).extend(handoff.storage_path_rows(n, name, start=start, end=end, unit=storage_unit(n, name), negative=negative))
+            if (low := handoff.below_zero(n, name)) and not (stage.get("sddp") and not reason):
+                lows.append(f"{name} (down to {low:,.6g})")
+    if lows:
+        ctx.notes.append("MT plan: stored energy is worth less than nothing at some times for " + ", ".join(lows)
+                         + (". The plan keeps these values (negativeWaterValues)." if negative == "keep" else ". The plan has 0 there; the setting negativeWaterValues = keep keeps them."))
     return rows, left_out, spare
 
 
@@ -513,7 +535,7 @@ def _short_storage(n: Any, name: str, min_hours: float, *, cascades: bool) -> tu
     row = (n.storage_units if unit else n.stores).loc[name]
     if not bool(row.get("active", True)):
         return "not active", False
-    if not unit and name.startswith("drstore_"):  # its level is counted another way in a rolling run (component/demand/flexible/flex_windows.py)
+    if not unit and name.startswith("drstore_") and f"drlink_{name.removeprefix('drstore_')}" in n.links.index:  # the pair of a load that moves; its level is counted another way in a rolling run (component/demand/flexible/flex_windows.py)
         return "moves a load in time and is not a storage. State a period (per) for how often it closes", False
     if not unit and name not in _energy_stores(n).index:
         if float(row["e_nom"]) <= 0:

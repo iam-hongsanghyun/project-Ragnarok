@@ -28,6 +28,8 @@ OWNER = "baseline"
 NAMES: dict[str, tuple[str, ...] | None] = {
     "time": ("all", "periods"), "peak_days": None, "series_year": None, "demand": ("uses", "run"), "retirement": ("whole", "none"), "retire_years": None,
     "project_cost": ("policy", "no_policy"), "discount_rate": None, "last_year": None, "mip_gap": None, "curtailed_carriers": (),
+    "peak_dates": (), "peak_less_carriers": (), "storage_cycle": ("all", "as_stated"), "fuel_of_links": ("cheapest", "dearest", "mean"), "foresight_years": None,
+    "system_cost_parts": (),
 }
 
 
@@ -47,6 +49,14 @@ class Settings:
 
     def word(self, name: str, why: str = "") -> str:
         return self._row(name, why).text("value", NAMES[name] or ())
+
+    def chosen(self, name: str, otherwise: str) -> str:
+        """A word that may be left out."""
+        return self.word(name) if self.has(name) else otherwise
+
+    def names(self, name: str) -> list[str]:
+        """A list with commas between; empty when it is not stated."""
+        return [x.strip() for x in self.word(name).split(",") if x.strip()] if self.has(name) else []
 
     def number(self, name: str, low: float | None = None, high: float | None = None, why: str = "") -> float:
         return self._row(name, why).number_in("value", low, high)

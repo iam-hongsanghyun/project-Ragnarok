@@ -46,7 +46,7 @@ def test_the_ranking_of_a_case_by_hand(monkeypatch: pytest.MonkeyPatch) -> None:
     assert margin == pytest.approx([40, -20, -20, -40, 40])
     assert list(ranking.order(unserved, margin) + 1) == [4, 3, 2, 1, 5]  # equal samples in the order of their numbers
     one, ranked, *_ = ranking.choose(_model(), {}, _settings(outagePick="middle", outageSamples=1, loleSamples=5))
-    assert ranked == 5 and one == [{"sample": 2, "rank": 3, "unservedMwh": pytest.approx(20 * 8760 / 4), "marginMw": pytest.approx(-20)}]
+    assert ranked == 5 and one == [{"sample": 2, "rank": 3, "unservedMwh": pytest.approx(20 * 8760 / 4), "marginMw": pytest.approx(-20), "shortHours": pytest.approx(8760 / 4)}]
 
 
 def test_storage_fills_the_shortfall_but_not_the_margin(monkeypatch: pytest.MonkeyPatch) -> None:

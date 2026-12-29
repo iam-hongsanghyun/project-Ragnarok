@@ -23,6 +23,7 @@ finish_lines = use("project_finance.finish_lines")
 is_held = use("project_finance.is_held")
 PROJECTS = use("project_finance.PROJECTS")
 in_years = use("project_finance.in_years")
+_as_bool = use("network_engine._as_bool")
 yearly_rows = use("build_limits.yearly_rows")
 
 #: Component sheets whose rows are plants, with the column of their size.
@@ -30,7 +31,7 @@ PLANTS = {"generators": "p_nom", "storage_units": "p_nom", "links": "p_nom"}
 
 
 def _off(row: Row) -> bool:
-    return str(row.get("active", "")).strip().lower() in ("false", "0", "0.0")
+    return not _as_bool(row.get("active"), True)
 
 
 def opening(tables: Tables) -> list[Row]:
@@ -40,7 +41,7 @@ def opening(tables: Tables) -> list[Row]:
             rows = [{k: v for k, v in r.items() if not is_blank(v)} for r in tables[name]]
             check(ASSETS, rows)
             return rows
-    out: list[Row] = []
+    out: list[Row] = []  # a link without an owner is the grid: :func:`backend.market.structure.stages.market_baseline.solve.grid_links` says which
     for sheet, size in PLANTS.items():
         for c in rows_of(tables, sheet):
             if not c.has("name") or _off(c.row) or (sheet == "links" and not c.has("owner")):

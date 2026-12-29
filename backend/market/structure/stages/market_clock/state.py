@@ -26,6 +26,8 @@ blank_error = use("exchange.blank_error")
 number = use("exchange.number")
 end_year = use("retirement_app.end_year")
 AGE = use("retirement_app.AGE")
+STATED = use("retirement_app.STATED")
+_as_bool = use("network_engine._as_bool")
 RULE_COLUMN = use("retirement_app.RULE_COLUMN")
 
 OPENING = "RAGNAROK_Sim_"
@@ -51,7 +53,7 @@ def opening_rows(sheets: Tables, name: str) -> list[Row]:
 
 
 def _is_off(row: Row) -> bool:
-    return str(row.get("active", "")).strip().lower() in ("false", "0", "0.0")
+    return not _as_bool(row.get("active"), True)
 
 
 def _electric(sheets: Tables) -> set[str]:
@@ -66,7 +68,12 @@ def plant_links(sheets: Tables) -> set[str]:
 
 
 def _end(row: Row) -> Row:
-    """The year in which a plant closes by its age. One without a ``build_year`` has no known age."""
+    """The year in which a plant closes: ``retire_year`` of its row, else by its age. One without a ``build_year`` has no known age."""
+    if not is_blank(row.get("retire_year")):
+        try:
+            return {"retire_year": int(float(row["retire_year"])), RULE_COLUMN: STATED}
+        except (TypeError, ValueError):
+            raise ExchangeError(f"{row.get('name')}: retire_year is {row['retire_year']!r}, not a year") from None
     end = None if is_blank(row.get("build_year")) else end_year(row)
     return {} if end is None else {"retire_year": math.ceil(end), RULE_COLUMN: AGE}
 
@@ -75,7 +82,8 @@ def assets_of(sheets: Tables) -> list[Row]:
     """``state_assets`` at the start: every plant of the model, running, with its ``owner``, and the lines and links that have an owner.
 
     A link from a fuel to an electric bus is a plant and needs one. A supply of fuel sells no electricity: it needs none, and with one it is still no
-    plant its owner makes offers for. A row with ``build_year`` and ``lifetime`` closes at the end of its life (:mod:`backend.app.retirement.age`).
+    plant its owner makes offers for. A row with ``build_year`` and ``lifetime`` closes at the end of its life (:mod:`backend.app.retirement.age`), one with
+    ``retire_year`` on the first day of that year whatever its age.
     """
     out: list[Row] = []
     electric, burners = _electric(sheets), plant_links(sheets)
