@@ -16,6 +16,7 @@ from backend.app.outages import parts
 from backend.app.outages.outage_rates import (
     PARTIAL_COLUMNS,
     PARTIAL_RATE_COLUMN,
+    NotStatedError,
     partial_outages,
     stated,
     unit_outage_rates,
@@ -113,7 +114,10 @@ def write(model: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, list[d
 
 
 def refuse_blank(model: dict[str, Any], options: dict[str, Any]) -> None:
-    """Stop a study that draws outages when a generator that can fail has no rate, or no repair time, of its own and the study states none (``ValueError``)."""
+    """Stop a study that draws outages when a generator that can fail has no rate, or no repair time, of its own and the study states none (``ValueError``).
+
+    A value that is stated and wrong is not looked at here: the study says so in the notes of the run.
+    """
     for key in _STUDIES:
         cfg = options.get(key) or {}
         if not cfg.get("enabled"):
@@ -123,9 +127,11 @@ def refuse_blank(model: dict[str, Any], options: dict[str, Any]) -> None:
                  if parts.fails(assets, "generators", r) == parts.DEFAULT and (number(r.get("p_nom")) > 0 or is_on(r.get("p_nom_extendable")))]
         try:
             rate, hours = (None if _blank(cfg.get(f)) else float(cfg[f]) for f in ("forcedOutageRate", "mttrHours"))
+            unit_outage_rates(None, model, names, default_rate=rate, default_repair_hours=hours)
+        except NotStatedError:
+            raise
         except (TypeError, ValueError):
-            continue  # a rate that cannot be read stays with the study
-        unit_outage_rates(None, model, names, default_rate=rate, default_repair_hours=hours)
+            continue  # a value that cannot be used stays with the study
 
 
 def guard(ctx: mh.RunContext) -> None:

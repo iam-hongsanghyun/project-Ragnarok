@@ -556,13 +556,14 @@ def test_conversion_template_writes_overnight_fom_lifetime_and_rate_with_capital
 
     model = {"buses": [{"name": "elec", "carrier": "AC"}], "carriers": [{"name": "AC"}], "generators": [], "links": [],
              "snapshots": [{"snapshot": f"2030-01-01T{h:02d}:00"} for h in range(24)]}
+    pump = conversions.with_values(conversions.get_template("heat_pump"), {"efficiency": 3.0, "capitalCost": 60000, "lifetime": 20})
     link = conversions.build_conversion_fragment(
-        conversions.get_template("heat_pump"), anchor_bus="elec", p_nom=0, extendable=True, name=None, model=model, discount_rate=0.06,
+        pump, anchor_bus="elec", p_nom=0, extendable=True, name=None, model=model, discount_rate=0.06,
     )["sheets"]["links"][0]
     assert link["overnight_cost"] == 60000 and link["discount_rate"] == 0.06 and link["lifetime"] == 20
     assert "capital_cost" not in link and link["fom_cost"] == 0.0
     with pytest.raises(ValueError, match="discount rate"):
-        conversions.build_conversion_fragment(conversions.get_template("heat_pump"), anchor_bus="elec", p_nom=0, extendable=True, name=None, model=model)
+        conversions.build_conversion_fragment(pump, anchor_bus="elec", p_nom=0, extendable=True, name=None, model=model)
 
 
 def test_plant_fom_cost_is_written_per_year_whatever_the_snapshots() -> None:

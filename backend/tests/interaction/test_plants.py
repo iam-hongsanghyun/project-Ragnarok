@@ -1380,36 +1380,42 @@ def test_plants_98(desk: Desk) -> None:
     """The entry of a conversion makes the plant that the builder makes of it: CCGT and OCGT, of a fixed size and sized by the solver."""
     for template, eta, capex in (("ccgt", 0.55, 40), ("ocgt", 0.39, 25)):
         for extendable in (False, True):
-            body = {"templateId": template, "anchorBus": "grid", "name": "unit", "pNom": 44, "extendable": extendable, "discountRate": 0.07}
+            body = {"templateId": template, "anchorBus": "grid", "name": "unit", "pNom": 44, "extendable": extendable, "discountRate": 0.07,
+                    "values": {"efficiency": eta, "capitalCost": capex * 1000, "lifetime": 30, "fuelCost": 25, "co2": 0.2}}
             made = desk.post(desk.source, "conversion", **body)["fragment"]["sheets"]
             spec = {"plantId": "unit", "bus": "grid", "pNom": 44, "extendable": extendable, "discountRate": 0.07, "efficiency": eta, "gasPrice": 25,
                     "params": {f"{template}.{k}": v for k, v in (("capex", capex), ("fom", 0), ("vom", 0), ("lifetime", 30))} | {"fuels.gas_co2": 0.2}}
             assert {s: [filled(r) for r in rows] for s, rows in made.items()} == desk.look(template, spec)
             assert (made["links"][0]["p_nom"], made["links"][0]["overnight_cost"]) == near((0 if extendable else 44 / eta, capex * 1000 * eta))
+    ccgt = {"efficiency": 0.55, "capitalCost": 40000, "lifetime": 30, "fuelCost": 25, "co2": 0.2}
     session = desk.copy("conversion")
-    desk.part.tool_with(session, "add_conversion", template_id="ccgt", anchor_bus="grid", name="unit", p_nom=44, discount_rate=0.07)
+    desk.part.tool_with(session, "add_conversion", template_id="ccgt", anchor_bus="grid", name="unit", p_nom=44, discount_rate=0.07, values=ccgt)
     for each in (session, desk.opened(session)):
         assert desk.plants(each, part="generation") == ["unit"]
         assert desk.row(each, "links", "unit")["p_nom"] == near(44 / 0.55)
-    zero = desk.part.client.post("/api/build/conversion", json={"sessionId": desk.source, "templateId": "ccgt", "anchorBus": "grid", "pNom": 0})
+    zero = desk.part.client.post("/api/build/conversion", json={"sessionId": desk.source, "templateId": "ccgt", "anchorBus": "grid", "pNom": 0, "values": ccgt})
     assert zero.status_code == 400
-    assert desk.post(desk.source, "conversion", templateId="ccgt", anchorBus="grid", discountRate=0.07)["fragment"]["sheets"]["links"][0]["p_nom"] == near(100 / 0.55)
+    for left_out in ({"values": ccgt}, {"pNom": 44}):  # no size, no numbers: asked for by name
+        r = desk.part.client.post("/api/build/conversion", json={"sessionId": desk.source, "templateId": "ccgt", "anchorBus": "grid", "discountRate": 0.07} | left_out)
+        assert r.status_code == 400 and "Add conversion technology" in r.json()["detail"]
 
 
 def test_plants_99(desk: Desk) -> None:
     """The builder has no fuel cell, so the rule is stated here: 50 MW at 0.5 are 100 MW of hydrogen, 90000 per MW of electricity are 45000 per MW of hydrogen."""
+    numbers = {"efficiency": 0.5, "capitalCost": 90000, "lifetime": 20}
+
     def cell(**change: Any) -> dict[str, Any]:
-        body = {"templateId": "fuel_cell", "anchorBus": "grid", "name": "cell", "pNom": 50, "discountRate": 0.07} | change
+        body = {"templateId": "fuel_cell", "anchorBus": "grid", "name": "cell", "pNom": 50, "discountRate": 0.07, "values": numbers} | change
         return desk.post(desk.source, "conversion", **body)["fragment"]["sheets"]["links"][0]
 
     assert (cell()["p_nom"], cell()["efficiency"], cell()["bus1"]) == (100, 0.5, "grid")
     grown = cell(extendable=True)
     assert (grown["overnight_cost"], grown["discount_rate"], grown["lifetime"]) == (45000, 0.07, 20)
     session = desk.copy("cell")
-    desk.part.tool_with(session, "add_conversion", template_id="fuel_cell", anchor_bus="grid", name="cell", p_nom=50, discount_rate=0.07)
+    desk.part.tool_with(session, "add_conversion", template_id="fuel_cell", anchor_bus="grid", name="cell", p_nom=50, discount_rate=0.07, values=numbers)
     for each in (session, desk.opened(session)):
         assert desk.row(each, "links", "cell")["p_nom"] == 100
-    assert desk.part.client.post("/api/build/conversion", json={"sessionId": desk.source, "templateId": "fuel_cell", "anchorBus": "grid", "extendable": True}).status_code == 400
+    assert desk.part.client.post("/api/build/conversion", json={"sessionId": desk.source, "templateId": "fuel_cell", "anchorBus": "grid", "extendable": True, "values": numbers}).status_code == 400
 
 
 def test_plants_100(desk: Desk) -> None:
