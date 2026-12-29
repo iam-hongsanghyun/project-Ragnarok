@@ -79,18 +79,18 @@ export function ElccSection(props: ElccSectionProps) {
             <label className="sg-setting-label">Forced outage rate (%)</label>
             <NumberDraftInput
               className="sg-number-input" min={0} max={100} step={0.5} scale={100} value={cfg.forcedOutageRate}
-              whenEmpty={unset.forcedOutageRate} onCommit={(forcedOutageRate) => set({ forcedOutageRate })}
+              placeholder="needed" onCommit={(forcedOutageRate) => set({ forcedOutageRate })}
             />
-            <p className="sg-setting-hint">EFOR fallback applied to generators without an explicit forced-outage rate — the outage backdrop against which ELCC is measured.</p>
+            <p className="sg-setting-hint">The outages against which ELCC is measured. Needed for units whose row states no rate of its own (column forced_outage_rate): the run is refused without it.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Mean time to repair (h)</label>
             <NumberDraftInput
-              className="sg-number-input" min={0} step={1} value={cfg.mttrHours} whenEmpty={unset.mttrHours}
+              className="sg-number-input" min={0} step={1} value={cfg.mttrHours} placeholder="needed"
               onCommit={(mttrHours) => set({ mttrHours })}
             />
-            <p className="sg-setting-hint">Average hours a unit stays down once it forces an outage.</p>
+            <p className="sg-setting-hint">Average hours a unit stays down once it forces an outage. Needed for units whose row states none (column mean_time_to_repair).</p>
           </div>
 
           <div className="sg-setting-row">
@@ -100,6 +100,15 @@ export function ElccSection(props: ElccSectionProps) {
               onCommit={(toleranceHours) => set({ toleranceHours })}
             />
             <p className="sg-setting-hint">Loss of load above the baseline that still counts as the same reliability.</p>
+          </div>
+
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Steps of the search</label>
+            <NumberDraftInput
+              className="sg-number-input" min={1} step={1} integer value={cfg.maxIterations ?? null} whenEmpty={20}
+              onCommit={(maxIterations) => set({ maxIterations })}
+            />
+            <p className="sg-setting-hint">The firm MW is found by halving a range; each step halves what is left of it.</p>
           </div>
 
           <div className="sg-setting-divider" />

@@ -18,7 +18,7 @@ import { usePersistedState } from 'app/hooks/usePersistedState';
 import { FullPortfolio } from 'results/analysis/climate_risk/logic/configViews';
 import { useToast } from 'app/components/Toast';
 import { DEFAULT_PHYSICAL_RISK_SESSION_ID, saveSession, seedFromModel } from 'results/analysis/climate_risk/api';
-import { Asset, Libraries, Portfolio } from 'results/analysis/climate_risk/logic/types';
+import { Asset, Portfolio } from 'results/analysis/climate_risk/logic/types';
 
 // NumberDraftInput commits on every keystroke, so a full-portfolio PUT per
 // character would flood the server and race out of order. Coalesce edits into a
@@ -33,16 +33,14 @@ interface SeedSettings {
   classOfCarrier: Record<string, string>;
 }
 const SEED_NOT_SET: SeedSettings = { valueBasis: 'auto', valuePerMw: null, components: ['generators', 'storage_units'], classOfCarrier: {} };
-const VALUE_PER_MW_NOT_SET = 1_000_000;
 const COMPONENTS = ['generators', 'storage_units', 'stores', 'links', 'lines', 'transformers'];
 
 interface Props {
   portfolio: Portfolio | null;
   onPortfolioChange: (portfolio: Portfolio | null) => void;
-  libraries: Libraries | null;
 }
 
-export function AssetsSection({ portfolio, onPortfolioChange, libraries }: Props) {
+export function AssetsSection({ portfolio, onPortfolioChange }: Props) {
   const { showToast } = useToast();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -115,11 +113,10 @@ export function AssetsSection({ portfolio, onPortfolioChange, libraries }: Props
   );
 
   const ownClasses = (portfolio as FullPortfolio | null)?.scenario?.vulnerabilityOverrides ?? {};
-  const libraryClasses = libraries?.vulnerabilityClasses ?? [];
-  const vclassOptions = [
-    ...libraryClasses.map((v) => ({ value: v.id, label: v.label })),
-    ...Object.entries(ownClasses).filter(([id]) => !libraryClasses.some((v) => v.id === id)).map(([id, o]) => ({ value: id, label: o.label ?? id })),
-  ];
+  const labelOf = (id: string) => ownClasses[id]?.label ?? id;
+  const vclassOptions = Array.from(new Set([
+    ...Object.keys(ownClasses), ...(portfolio?.assets ?? []).map((a) => a.vulnerabilityClass),
+  ])).filter(Boolean).map((id) => ({ value: id, label: labelOf(id) }));
   const carriers = Array.from(new Set((portfolio?.assets ?? []).map((a) => a.carrier).filter(Boolean)));
 
   return (
@@ -162,10 +159,9 @@ export function AssetsSection({ portfolio, onPortfolioChange, libraries }: Props
             className="sg-number-input"
             aria-label="Value per MW"
             value={seed.valuePerMw}
-            whenEmpty={VALUE_PER_MW_NOT_SET}
             onCommit={(valuePerMw) => setSeed((s) => ({ ...s, valuePerMw }))}
           />
-          <p className="sg-setting-hint">per MW (per MWh of a store)</p>
+          <p className="sg-setting-hint">per MW (per MWh of a store). A unit without a cost in its sheet needs it; the load stops and names such units.</p>
         </div>
         <div className="sg-setting-row">
           <label className="sg-setting-label">Vulnerability class of a carrier</label>
@@ -180,7 +176,7 @@ export function AssetsSection({ portfolio, onPortfolioChange, libraries }: Props
               setCarrier('');
             }}
           />
-          <p className="sg-setting-hint">Type the carrier, then choose its class. A carrier without one goes by the words in its name.</p>
+          <p className="sg-setting-hint">Type the carrier, then choose its class. A carrier without one gets a class with its own name.</p>
         </div>
         {Object.entries(seed.classOfCarrier).map(([c, v]) => (
           <div className="sg-setting-row" key={c}>
@@ -217,6 +213,9 @@ export function AssetsSection({ portfolio, onPortfolioChange, libraries }: Props
                 <th>Lon</th>
                 <th>Value</th>
                 <th>Vulnerability class</th>
+                <th>Sector</th>
+                <th>Emissions (tCO2e/yr)</th>
+                <th>Suppliers in (ISO3)</th>
               </tr>
             </thead>
             <tbody>
@@ -240,6 +239,19 @@ export function AssetsSection({ portfolio, onPortfolioChange, libraries }: Props
                       value={asset.vulnerabilityClass}
                       options={vclassOptions.length > 0 ? vclassOptions : [asset.vulnerabilityClass]}
                       onChange={(v) => patch(asset.id, { vulnerabilityClass: v })}
+                    />
+                  </td>
+                  <td><input aria-label={`Sector of ${asset.name}`} value={asset.sector ?? ''} onChange={(e) => patch(asset.id, { sector: e.target.value })} style={{ width: 110 }} /></td>
+                  <td>
+                    <NumberDraftInput
+                      aria-label={`Emissions of ${asset.name}`} value={asset.annualEmissionsTco2e} min={0}
+                      onCommit={(annualEmissionsTco2e) => patch(asset.id, { annualEmissionsTco2e })}
+                    />
+                  </td>
+                  <td>
+                    <input
+                      aria-label={`Country of the suppliers of ${asset.name}`} value={asset.supplierCountry ?? ''} style={{ width: 60 }}
+                      onChange={(e) => patch(asset.id, { supplierCountry: e.target.value.trim().toUpperCase() || null })}
                     />
                   </td>
                 </tr>

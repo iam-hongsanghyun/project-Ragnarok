@@ -9,10 +9,8 @@
 import React from 'react';
 import { FinanceConfig } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultFinanceConfig } from 'run/scenarios/logic/scenarios';
 
 /** What a field that is left empty stands for. */
-const unset = defaultFinanceConfig();
 
 export interface CompanySectionProps {
   ownerColumn: string;
@@ -76,8 +74,7 @@ export function CompanySection(props: CompanySectionProps) {
           dispatch, revenue (system marginal price) and capex over the asset
           lifetime, discounted at the run's discount rate. Optionally add debt to
           also report DSCR (debt-service coverage). Leave gearing at 0 for an
-          all-equity view. A field left empty keeps the value shown in grey; the
-          cards name what was used.
+          all-equity view. An empty field stands for the text in grey.
         </p>
       </header>
 
@@ -89,10 +86,11 @@ export function CompanySection(props: CompanySectionProps) {
         <p className="sg-setting-hint">A window total is made yearly with these hours over the hours of the window: 8784 for a leap year, the hours of the window for a window that is the whole period.</p>
       </div>
       <div className="sg-setting-row">
-        <label className="sg-setting-label" htmlFor="rs-fin-life">Lifetime where none is given (years)</label>
+        <label className="sg-setting-label" htmlFor="rs-fin-life">Lifetime of assets that state none (years)</label>
         <NumberDraftInput
-          id="rs-fin-life" step={1} className="sg-num-input" placeholder="25" value={fin.defaultLifetimeYears} onCommit={(defaultLifetimeYears) => setFin({ defaultLifetimeYears })}
+          id="rs-fin-life" step={1} className="sg-num-input" placeholder="none" value={fin.defaultLifetimeYears} onCommit={(defaultLifetimeYears) => setFin({ defaultLifetimeYears })}
         />
+        <p className="sg-setting-hint">Empty: only the lifetime column of the asset sheets counts. A company with an asset that has no lifetime is left out, and the result names the asset.</p>
       </div>
       <div className="sg-setting-row">
         <label className="sg-setting-label" htmlFor="rs-fin-tax">Tax rate (%)</label>
@@ -153,7 +151,7 @@ export function CompanySection(props: CompanySectionProps) {
         <label className="sg-setting-label" htmlFor="rs-fin-gearing">Debt gearing (%)</label>
         <NumberDraftInput
           id="rs-fin-gearing" min={0} step={5} className="sg-num-input" scale={100} value={fin.gearing}
-          whenEmpty={unset.gearing} onCommit={(gearing) => setFin({ gearing })}
+          whenEmpty={0} onCommit={(gearing) => setFin({ gearing })}
         />
         <p className="sg-setting-hint">Share of overnight capex financed by debt. 0 = all-equity (no DSCR). Above 100 % borrows more than the investment.</p>
       </div>
@@ -164,13 +162,13 @@ export function CompanySection(props: CompanySectionProps) {
             <label className="sg-setting-label" htmlFor="rs-fin-interest">Interest rate (%)</label>
             <NumberDraftInput
               id="rs-fin-interest" min={0} step={0.25} className="sg-num-input" scale={100} value={fin.interestRate}
-              whenEmpty={unset.interestRate} onCommit={(interestRate) => setFin({ interestRate })}
+              placeholder="needed" onCommit={(interestRate) => setFin({ interestRate })}
             />
           </div>
           <div className="sg-setting-row">
             <label className="sg-setting-label" htmlFor="rs-fin-tenor">Debt tenor (years)</label>
             <NumberDraftInput
-              id="rs-fin-tenor" min={1} step={1} className="sg-num-input" integer value={fin.tenorYears} whenEmpty={unset.tenorYears}
+              id="rs-fin-tenor" min={1} step={1} className="sg-num-input" integer value={fin.tenorYears} placeholder="needed"
               onCommit={(tenorYears) => setFin({ tenorYears })}
             />
           </div>

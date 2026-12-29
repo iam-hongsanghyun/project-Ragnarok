@@ -100,7 +100,7 @@ def test_route_and_a_project_saved_with_a_block_a_run_refuses(tmp_path: Path, mo
     monkeypatch.setattr(session_store, "SESSION_DIR", tmp_path / "session")
     client = TestClient(app)
     model_store.save_model("modes", MODEL)
-    ok = client.put("/api/session/run-settings", json={"sessionId": "modes", "values": {"essConfig": {"enabled": True, "steps": 3}}})
+    ok = client.put("/api/session/run-settings", json={"sessionId": "modes", "values": {"essConfig": {"enabled": True, "steps": 3, "lifetimeYears": 15}}})
     assert ok.status_code == 200, ok.text
     table = {r["setting"]: r for r in ok.json()["settings"]}
     assert table["essConfig"]["value"]["steps"] == 3 and table["essConfig"]["default"]["steps"] == 6

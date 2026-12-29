@@ -1,4 +1,4 @@
-"""The run options of the PPA study that have no default: blank keeps the contract as it is without them."""
+"""The settings of the PPA study beyond those of the presets: each entry says what a blank one means."""
 from __future__ import annotations
 
 from typing import Any
@@ -22,5 +22,5 @@ OPTIONS: list[dict[str, Any]] = [
     _o("includeStorage", "boolean", "With volumeType generation: the owner's storage units count too (discharge less charge). Absent = generators only."),
     _o("shape", "number[]", "24 factors on the block, one for each hour of the day from 0 h, for a peak or an own block. Absent = the same block all day.", "factor"),
     _o("shapeWeekdaysOnly", "boolean", "The block is delivered from Monday to Friday only. Absent = every day."),
-    _o("peakShare", "number", "Share of the hours in the peak block of the comparison of shapes (the hours of the highest price). Absent = 0.25.", "fraction"),
+    _o("peakShare", "number", "Share of the hours in the peak block of the comparison of shapes (the hours of the highest price). Absent = no peak block in the comparison.", "fraction"),
 ]

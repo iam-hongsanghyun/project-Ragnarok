@@ -35,13 +35,17 @@ from pathlib import Path
 from typing import Any
 
 from backend.app.hook_registry.table import use
+from backend.results.analysis import listed, missing, required
 
 from .entities import (
+    EQ_MMI,
+    FLOOD_DEPTH_M,
     AssetImpact,
     CalibrationResult,
     CostBenefitResult,
     ForecastResult,
     FreqCurve,
+    HazardOptions,
     MeasureResult,
     MeasureSpec,
     PhysicalRunOutput,
@@ -53,7 +57,6 @@ from .entities import (
     UncertaintyPerilBand,
     UncertaintyResult,
 )
-from .libraries import _ENERGY_CLASS_BASE, load_libraries
 
 environ_for_other_python = use("env_file.environ_for_other_python")
 REPO_ROOT = use("paths.REPO_ROOT")
@@ -71,6 +74,7 @@ _DEFAULT_TIMEOUT_S = 900.0
 _DEFAULT_HAZARD_DB = _REPO_ROOT / "data" / "hazard_db"
 
 # Our run kind -> the worker request ``mode`` (physical is the worker's default: no mode).
+_DEFAULT_SAMPLES = 50  # base number of the Sobol design where ``hazard.nSamples`` states none
 _KIND_MODE: dict[str, str | None] = {
     "physical": None,
     "uncertainty": "uncertainty",
@@ -158,71 +162,93 @@ def unavailable_reason() -> str | None:
 # ── request translation (our camelCase -> worker snake_case) ──────────────────
 
 
-def _resolve_asset_specs(portfolio: Portfolio) -> list[dict[str, Any]]:
-    """Resolve each asset's vulnerability class into concrete per-peril curve params.
+# What a run reads of the class curves, by kind (the kinds that model a tropical cyclone) and by peril of a physical run.
+_CYCLONE_KINDS = ("uncertainty", "cost-benefit", "supply-chain", "forecast")
+_CURVES_OF_PERIL: dict[str, tuple[str, ...]] = {
+    "tropical_cyclone": ("tcVHalf",), "river_flood": ("floodMdr",), "coastal_flood": ("floodMdr",), "tc_surge": ("floodMdr",),
+    "wildfire": ("wfMaxMdd",), "earthquake": ("eqMdr",), "european_windstorm": (),
+}
+_CURVE_NAMES = {
+    "tcVHalf": "half-damage wind speed (tcVHalf)", "floodMdr": "flood damage curve (floodMdr)",
+    "wfMaxMdd": "largest damage (wfMaxMdd)", "eqMdr": "earthquake damage curve (eqMdr)",
+}
+#: Perils whose data is of the past or has no climate scenario, and those without a year.
+_NO_CLIMATE = frozenset({"earthquake", "wildfire", "landslide", "drought", "low_flow"})
+_NO_YEAR = frozenset({"earthquake", "wildfire", "european_windstorm"})
+_VULNERABILITY = "Results > Climate risk > Vulnerability (vulnerabilityOverrides)"
+_HAZARD = "Results > Climate risk > Scenarios > Hazard data and method (hazard.{})"
 
-    Faithful port of climaterisk ``engines/base.py::resolve_asset_specs``: the
-    backend resolves the library curves (plus any studio overrides) here, so the
-    CLIMADA worker needs no access to the methodology library. Energy-flavoured
-    classes (thermal/renewable/...) borrow their curves from the vendored building
-    class they are based on (see ``libraries._ENERGY_CLASS_BASE``); overrides may
-    be keyed by either the asset's class id or the base building-class id.
+
+def _needed_curves(kind: str, perils: list[str]) -> list[str]:
+    """The class curves a run reads; a catalog peril scales its own curve by the largest damage of the class."""
+    if kind in _CYCLONE_KINDS:
+        return ["tcVHalf"]
+    if kind != "physical":
+        return []
+    return sorted({c for p in perils for c in _CURVES_OF_PERIL.get(p, ("wfMaxMdd",))})
+
+
+def _resolve_asset_specs(portfolio: Portfolio, needed: list[str]) -> list[dict[str, Any]]:
+    """The assets as the worker reads them, each with the damage curves the user stated for its class.
+
+    Raises:
+        ValueError: a class lacks a curve in ``needed``; the message names each class and curve.
     """
-    libs = load_libraries()
-    impf = libs["impact_functions"]
-    classes = {c["id"]: c for c in impf["classes"]}
-    flood_depth_m = [float(x) for x in impf["flood_depth_m"]]
-    eq_mmi = [float(x) for x in impf["eq_mmi"]]
-    sector_default = {
-        s["id"]: s["default_vulnerability_class"] for s in libs["sectors"]["sectors"]
+    curves = portfolio.scenario.vulnerabilityOverrides
+    if needed and (unclassed := [a.name for a in portfolio.assets if not a.vulnerabilityClass]):
+        raise missing(f"The vulnerability class of {listed(unclassed)}", "Results > Climate risk > Assets (vulnerabilityClass)")
+    lacking = {
+        name: [c for c in needed if getattr(curves.get(name), c, None) in (None, [])]
+        for name in ({a.vulnerabilityClass for a in portfolio.assets} if needed else ())
     }
-    fallback = impf["classes"][0]
-
-    overrides = portfolio.scenario.vulnerabilityOverrides
+    if any(lacking.values()):
+        what = "; ".join(f"class '{n}': {', '.join(_CURVE_NAMES[c] for c in cs)}" for n, cs in sorted(lacking.items()) if cs)
+        raise missing(f"The damage curves of {what}", _VULNERABILITY, "are")
+    for name in {a.vulnerabilityClass for a in portfolio.assets}:
+        own = curves.get(name)
+        for key, grid in (("floodMdr", FLOOD_DEPTH_M), ("eqMdr", EQ_MMI)):
+            if key in needed and own is not None and len(getattr(own, key)) != len(grid):
+                raise ValueError(f"The {_CURVE_NAMES[key]} of class '{name}' has {len(getattr(own, key))} points and needs {len(grid)}, at {', '.join(f'{g:g}' for g in grid)}.")
     hazard = portfolio.scenario.hazard
     footprint = {
         k: v for k, v in (("footprint_res_deg", hazard.lineResolutionDeg), ("footprint_max_points", hazard.linePoints)) if v is not None
     } if hazard else {}
     specs: list[dict[str, Any]] = []
     for a in portfolio.assets:
-        vc_id = a.vulnerabilityClass or sector_default.get(a.sector, fallback["id"])
-        own = overrides.get(vc_id)
-        known = vc_id in classes or vc_id in _ENERGY_CLASS_BASE
-        if not known and own is None:
-            raise WorkerError(f"asset '{a.name}' has the vulnerability class '{vc_id}', which has no curves: state them under Vulnerability")
-        if not known and own.basedOn is None and None in (own.tcVHalf, own.wfMaxMdd, own.floodMdr, own.eqMdr):
-            raise WorkerError(f"the own vulnerability class '{vc_id}' does not state every curve and names no class it is based on")
-        origin = vc_id if known else own.basedOn or fallback["id"]
-        base_id = _ENERGY_CLASS_BASE.get(origin, (origin, ""))[0]
-        if base_id not in classes:
-            raise WorkerError(f"the vulnerability class '{vc_id}' is based on '{origin}', which is not in the library")
-        vc = classes[base_id]
-        ov = overrides.get(vc_id) or overrides.get(vc["id"])
-        tc_v_half = float(ov.tcVHalf) if ov and ov.tcVHalf is not None else float(vc["tc_v_half"])
-        wf = float(ov.wfMaxMdd) if ov and ov.wfMaxMdd is not None else float(vc["wf_max_mdd"])
-        fmdr = [float(x) for x in (ov.floodMdr if ov and ov.floodMdr else vc["flood_mdr"])]
-        emdr = [float(x) for x in (ov.eqMdr if ov and ov.eqMdr else vc["eq_mdr"])]
+        own = curves.get(a.vulnerabilityClass)
         specs.append(
             {
                 "id": a.id,
                 "name": a.name,
                 "lat": a.lat,
                 "lon": a.lon,
-                "sector": a.sector,
+                "sector": a.sector or portfolio.scenario.sector,
+                "supplier_country": a.supplierCountry or portfolio.scenario.supplierCountry,
                 "value": a.value,
                 "currency": portfolio.currency,
-                "vulnerability_class": vc["id"] if known else vc_id,
-                "tc_v_half": tc_v_half,
-                "wf_max_mdd": wf,
-                "flood_depth_m": flood_depth_m,
-                "flood_mdr": fmdr,
-                "eq_mmi": eq_mmi,
-                "eq_mdr": emdr,
+                "vulnerability_class": a.vulnerabilityClass,
+                "tc_v_half": own.tcVHalf if own else None,
+                "wf_max_mdd": own.wfMaxMdd if own else None,
+                "flood_depth_m": list(FLOOD_DEPTH_M),
+                "flood_mdr": own.floodMdr if own else None,
+                "eq_mmi": list(EQ_MMI),
+                "eq_mdr": own.eqMdr if own else None,
                 "geometry": a.geometry,
                 **(footprint if a.geometry else {}),
             }
         )
     return specs
+
+
+def _climate(kind: str, perils: list[str], portfolio: Portfolio, scenario: Scenario) -> dict[str, Any]:
+    """The climate scenario and the years of the run; needed unless every peril is one without them."""
+    place = "Results > Climate risk > Scenarios ({})"
+    cyclone = kind in _CYCLONE_KINDS
+    if not scenario.rcp and (cyclone or set(perils) - _NO_CLIMATE):
+        raise missing("The climate scenario", place.format("climate"))
+    if scenario.horizon is None and (cyclone or set(perils) - _NO_YEAR):
+        raise missing("The horizon year", place.format("horizonYear"))
+    return {"climate_scenario": scenario.rcp, "anchor_years": _anchor_years(portfolio, scenario)}
 
 
 def _anchor_years(portfolio: Portfolio, scenario: Scenario) -> list[int]:
@@ -231,6 +257,8 @@ def _anchor_years(portfolio: Portfolio, scenario: Scenario) -> list[int]:
     The worker targets ``max(anchor_years)``, so intermediate portfolio anchors are
     kept only up to the requested horizon.
     """
+    if scenario.horizon is None:
+        return []
     years = {int(y) for y in portfolio.scenario.anchorYears if int(y) <= scenario.horizon}
     years.add(int(scenario.horizon))
     return sorted(years)
@@ -256,20 +284,37 @@ def _measures_snake(measures: list[Any]) -> list[dict[str, Any]]:
 
 def hazard_options(portfolio: Portfolio) -> dict[str, Any]:
     """The worker's ``options``: only what the user states."""
-    h = portfolio.scenario.hazard
-    if h is None:
-        return {}
+    h = portfolio.scenario.hazard or HazardOptions()
     stated = {
         "return_periods": h.returnPeriods, "tc_future_method": h.tcFutureMethod, "tc_ref_year": h.tcRefYear, "rf_scenario": h.rfScenario,
         "rf_year_range": h.rfYearRange, "windstorm_impf": h.windstormImpf, "windstorm_gcm": h.windstormGcm, "sea_level_rise_m": h.seaLevelRiseM,
+        "wf_steepness": h.wfSteepness, "wf_midpoint_k": h.wfMidpointK, "calibration_max_v_half": h.calibrationMaxVHalf,
+        "catalog_curves": {n: c.model_dump() for n, c in portfolio.scenario.catalogCurves.items()},
     }
-    return {k: v for k, v in stated.items() if v not in (None, "", [])}
+    return {k: v for k, v in stated.items() if v not in (None, "", [], {})}
+
+
+def _check_peril_inputs(portfolio: Portfolio, perils: list[str]) -> None:
+    """Refuse a physical run whose perils lack an input of their own, beside the class curves."""
+    if not perils:
+        raise missing("The perils", "Results > Climate risk > Scenarios (perils)", "are")
+    h = portfolio.scenario.hazard or HazardOptions()
+    if "wildfire" in perils:
+        required(h.wfSteepness, "The steepness of the wildfire damage curve (1/K)", _HAZARD.format("wfSteepness"))
+        required(h.wfMidpointK, "The temperature at half the largest wildfire damage (K)", _HAZARD.format("wfMidpointK"))
+    if "european_windstorm" in perils and not h.windstormImpf:
+        raise missing("The windstorm damage function (schwierz or welker)", _HAZARD.format("windstormImpf"))
+    if bare := [p for p in perils if p not in _CURVES_OF_PERIL and p not in portfolio.scenario.catalogCurves]:
+        raise missing(f"The damage curve of {listed(bare)}", "Results > Climate risk > Vulnerability (catalogCurves)")
 
 
 def _uncertainty_ranges(portfolio: Portfolio) -> dict[str, float]:
     h = portfolio.scenario.hazard
     pairs = (("exposure_value", h.exposureRange), ("vulnerability", h.vulnerabilityRange), ("hazard_frequency", h.frequencyRange)) if h else ()
-    return {k: v for k, v in pairs if v is not None}
+    ranges = {k: v for k, v in pairs if v}
+    if not ranges:
+        raise missing("At least one range of uncertainty (asset value, damage curve or event frequency)", _HAZARD.format("exposureRange, vulnerabilityRange, frequencyRange"))
+    return ranges
 
 
 def build_request(
@@ -279,52 +324,61 @@ def build_request(
     scenario: Scenario,
     options: dict[str, Any],
 ) -> dict[str, Any]:
-    """The worker ``request.json`` body for one run (snake_case, engines/base.py shapes)."""
-    assets = _resolve_asset_specs(portfolio)
-    anchor_years = _anchor_years(portfolio, scenario)
+    """The worker ``request.json`` body for one run (snake_case, engines/base.py shapes).
+
+    Raises:
+        ValueError: an input the run needs is not given; the message names it and where to enter it.
+    """
+    assets = _resolve_asset_specs(portfolio, _needed_curves(kind, perils))
+    hazard = portfolio.scenario.hazard or HazardOptions()
     request: dict[str, Any] = {"session_id": portfolio.sessionId, "assets": assets}
     worker_mode = _KIND_MODE.get(kind)
     if worker_mode is not None:
         request["mode"] = worker_mode
 
     if kind == "physical":
+        _check_peril_inputs(portfolio, perils)
         request.update(
             perils=list(perils),
-            climate_scenario=scenario.rcp,
-            anchor_years=anchor_years,
+            **_climate(kind, perils, portfolio, scenario),
             options=hazard_options(portfolio),
         )
     elif kind == "uncertainty":
         request.update(
-            climate_scenario=scenario.rcp,
-            anchor_years=anchor_years,
-            n_samples=int(options.get("nSamples", 50)),
+            **_climate(kind, perils, portfolio, scenario),
+            n_samples=int(options.get("nSamples") or hazard.nSamples or _DEFAULT_SAMPLES),
             perils=list(perils),
             options=hazard_options(portfolio),
             ranges=_uncertainty_ranges(portfolio),
         )
     elif kind == "cost-benefit":
+        if not options.get("measures"):
+            raise missing("At least one adaptation measure", "Results > Climate risk > Adaptation (measures: name, cost, damageReduction)")
         request.update(
             peril=options.get("peril") or (perils[0] if perils else "tropical_cyclone"),
-            climate_scenario=scenario.rcp,
-            anchor_years=anchor_years,
-            discount_rate=float(options.get("discountRate", 0.05)),
+            **_climate(kind, perils, portfolio, scenario),
+            discount_rate=required(options.get("discountRate"), "The discount rate", "Settings > Discount rate, or Results > Climate risk > Scenarios (discountRate)"),
             discount_schedule=None,
             options=hazard_options(portfolio),
             measures=_measures_snake(list(options.get("measures") or [])),
         )
     elif kind == "supply-chain":
+        place = "Results > Climate risk > Supply chain ({})"
+        if nowhere := [a["name"] for a in assets if not a["supplier_country"]]:
+            raise missing(f"The country of the suppliers of {listed(nowhere)}", place.format("supplierCountry, ISO3") + ", for all assets or for each one")
+        table = options.get("mriotType") or portfolio.scenario.mriotType
+        if not table:
+            raise missing("The input-output table (WIOD16, OECD23 or EXIOBASE3)", place.format("mriotType"))
         request.update(
-            climate_scenario=scenario.rcp,
-            anchor_years=anchor_years,
-            mriot_type=str(options.get("mriotType", "WIOD16")),
-            mriot_year=int(options.get("mriotYear", 2010)),
+            **_climate(kind, perils, portfolio, scenario),
+            mriot_type=str(table),
+            mriot_year=int(required(options.get("mriotYear") or portfolio.scenario.mriotYear, "The year of the input-output table", place.format("mriotYear"))),
             options=hazard_options(portfolio),
             max_sectors=limits.of_run(options, "limitResultRows"),
             limit_names={k: limits.name_of(k) for k in ("limitResultRows",)},
         )
     elif kind == "calibration":
-        request.update(climate_scenario=scenario.rcp, anchor_years=anchor_years)
+        request.update(options=hazard_options(portfolio))
     elif kind == "forecast":
         pass  # forecast uses the live feed: session_id + assets only
     else:
@@ -450,7 +504,7 @@ def _parse_cost_benefit(data: dict[str, Any], portfolio: Portfolio) -> CostBenef
         status=str(data.get("status", "ok")),
         peril=str(data.get("peril", "tropical_cyclone")),
         futureYear=data.get("future_year"),
-        discountRate=0.05 if data.get("discount_rate") is None else float(data["discount_rate"]),
+        discountRate=_number(data, "discount_rate"),
         currency=portfolio.currency,
         totClimateRisk=_number(data, "tot_climate_risk"),
         measures=[
@@ -472,7 +526,6 @@ def _parse_supply_chain(data: dict[str, Any], portfolio: Portfolio) -> SupplyCha
         mriot=str(data.get("mriot", "")),
         currency=portfolio.currency,
         unit=data.get("unit"),
-        assumption=data.get("assumption"),
         totalDirect=_number(data, "total_direct"),
         directPropagated=data.get("direct_propagated"),
         totalIndirect=_number(data, "total_indirect"),
@@ -491,7 +544,7 @@ def _parse_calibration(data: dict[str, Any]) -> CalibrationResult:
         peril=str(data.get("peril", "tropical_cyclone")),
         country=str(data.get("country", "")),
         param=str(data.get("param", "v_half")),
-        initial=_number(data, "initial"),
+        initial=data.get("initial"),
         calibrated=_number(data, "calibrated"),
         observedAnnualLoss=_number(data, "observed_annual_loss"),
         detail=data.get("detail"),

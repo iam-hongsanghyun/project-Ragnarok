@@ -106,7 +106,7 @@ export function pivotValueAttributes(sheet: string): PivotAttrOpt[] {
 export function pivotDimensionFields(sheet: string, model: WorkbookModel): string[] {
   const rows = model[sheet] ?? [];
   const keys = new Set<string>();
-  for (const r of rows.slice(0, 200)) for (const k of Object.keys(r)) keys.add(k);
+  for (const r of rows) for (const k of Object.keys(r)) keys.add(k);
   // Stable, useful order: carrier/bus/type first, then the rest alphabetically.
   const lead = ['carrier', 'bus', 'bus0', 'bus1', 'type'].filter((k) => keys.has(k));
   const rest = Array.from(keys).filter((k) => !lead.includes(k)).sort();

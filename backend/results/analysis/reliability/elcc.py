@@ -93,7 +93,7 @@ from backend.results.analysis.reliability.adequacy import (
     reservoir_inflow,
     storage_dispatch,
 )
-from backend.results.analysis.reliability.scope import drawn_units, positive, scope_of
+from backend.results.analysis.reliability.scope import drawn_units, positive, scope_of, study_outages
 
 maintenance_schedule = use("outages_app.maintenance_schedule")
 sample_outage_masks = use("outages_app.sample_outage_masks")
@@ -107,8 +107,6 @@ _EPS = 1e-9
 
 _DEFAULT_N_MEMBERS = 200
 _DEFAULT_SEED = 42
-_DEFAULT_FOR = 0.05
-_DEFAULT_MTTR_HOURS = 48.0
 _DEFAULT_TOLERANCE_HOURS = 0.05
 _MAX_BISECTION_ITERS = 20
 
@@ -283,12 +281,8 @@ def build_elcc(
     n_members = positive(cfg.get("nMembers"), _DEFAULT_N_MEMBERS, "nMembers")
     tolerance_hours = number(cfg.get("toleranceHours"), _DEFAULT_TOLERANCE_HOURS)
     seed = int(cfg.get("seed", _DEFAULT_SEED) if cfg.get("seed") is not None else _DEFAULT_SEED)
-    for_fallback = float(
-        cfg.get("forcedOutageRate", _DEFAULT_FOR) if cfg.get("forcedOutageRate") is not None else _DEFAULT_FOR
-    )
-    mttr_fallback = float(
-        cfg.get("mttrHours", _DEFAULT_MTTR_HOURS) if cfg.get("mttrHours") is not None else _DEFAULT_MTTR_HOURS
-    )
+    max_iters = positive(cfg.get("maxIterations"), _MAX_BISECTION_ITERS, "maxIterations")
+    study_rate, study_repair = study_outages(cfg)
 
     scope = scope_of(network, options, model)
     gens = network.generators
@@ -337,7 +331,7 @@ def build_elcc(
     # worth its power AND its energy, not its nameplate MW at every snapshot.
     fleet = scope.fleet(extract_storage_fleet(network))
     drawn = drawn_units(scope, thermal_names, thermal_cap_list, thermal_carrier_list, maintenance_available_pmax(network, draws=thermal_names),
-                        default_rate=for_fallback, default_repair_hours=mttr_fallback)
+                        study_rate=study_rate, study_repair_hours=study_repair, block="elccConfig")
     thermal_names, thermal_carrier_list, thermal_cap_list = drawn.names, drawn.carriers, list(drawn.capacity)
     storage_carrier_list = list(fleet.carriers)
 
@@ -440,7 +434,7 @@ def build_elcc(
         )
         elcc_mw = _elcc_for_carrier(
             gen_without, load, weights, modeled_hours, nameplate, baseline_lole,
-            storage_fn=storage_fn, tolerance_hours=tolerance_hours, hours_per_year=scope.hours_per_year,
+            storage_fn=storage_fn, tolerance_hours=tolerance_hours, max_iters=max_iters, hours_per_year=scope.hours_per_year,
         )
         elcc_pct = 100.0 * elcc_mw / nameplate if nameplate > _EPS else 0.0
         by_carrier.append(
@@ -474,7 +468,7 @@ def build_elcc(
             }
         )
 
-    notes = [*scope.notes, *([f"{drawn.assumed} generator(s) state no forced_outage_rate: {for_fallback:g} used."] if drawn.assumed else [])]
+    notes = [*scope.notes, *([f"{drawn.from_study} generator(s) have the forced outage rate of the study, {study_rate:g}."] if drawn.from_study else [])]
     if not thermal_names:
         notes.append(
             "No thermal generator was found to sample forced outages over — "

@@ -225,14 +225,12 @@ def test_bus_mode_pins_energy_to_reference_bus() -> None:
     np.testing.assert_allclose(bus_by_name["B"]["congestion"], 70.0, rtol=1e-6, atol=1e-6)
 
 
-def test_bus_mode_falls_back_to_load_weighted_when_bus_missing() -> None:
+def test_a_reference_bus_that_is_not_given_or_unknown_is_refused() -> None:
     network = _solve(_congested_two_bus_model(n_snaps=1))
-    result = build_lmp_decomposition(network, _lmp_options(referenceMode="bus", referenceBus="does-not-exist"))
-    assert result is not None
-    assert result["referenceMode"] == "load-weighted"
-    assert result["referenceBus"] is None
-    expected_energy = (30.0 * 10.0 + 120.0 * 80.0) / 150.0
-    np.testing.assert_allclose(result["totals"]["energyPrice"], expected_energy, rtol=1e-6, atol=1e-6)
+    with pytest.raises(ValueError, match=r"The reference bus is not given. Enter it in"):
+        build_lmp_decomposition(network, _lmp_options(referenceMode="bus", referenceBus=""))
+    with pytest.raises(ValueError, match="'does-not-exist' has no price"):
+        build_lmp_decomposition(network, _lmp_options(referenceMode="bus", referenceBus="does-not-exist"))
 
 
 # ── Copper-plate case ────────────────────────────────────────────────────────

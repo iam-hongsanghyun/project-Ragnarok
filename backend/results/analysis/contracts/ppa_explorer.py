@@ -28,7 +28,7 @@ from backend.results.analysis.contracts.ppa import PpaTerms, build_ppa, seller_p
 
 
 def _peak_block(
-    network: pypsa.Network, flat_mw: float, strike: float, quantile: float = 0.75, terms: PpaTerms | None = None
+    network: pypsa.Network, flat_mw: float, strike: float, quantile: float, terms: PpaTerms | None = None
 ) -> dict[str, Any] | None:
     """A flat block delivered only in the top-``(1-quantile)`` price hours.
 
@@ -120,7 +120,8 @@ def build_ppa_explorer(
         build_ppa(network, model, owner=owner, owner_column=owner_column,
                   volume_type="flat", flat_mw=flat_mw, strike_price=strike, currency=currency, terms=all_day),
     )
-    _add(f"Peak block (top {terms.peak_share:.0%} hours)", _peak_block(network, flat_mw, strike, 1.0 - terms.peak_share, terms))
+    if terms.peak_share is not None:
+        _add(f"Peak block (top {terms.peak_share:.0%} hours)", _peak_block(network, flat_mw, strike, 1.0 - terms.peak_share, terms))
     if terms.shape or terms.shape_weekdays:
         _add(
             "Block by hour of the day",

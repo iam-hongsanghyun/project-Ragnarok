@@ -88,7 +88,7 @@ def _system(max_hours: float) -> pypsa.Network:
 
 
 def _elcc_pct(n: pypsa.Network, carrier: str) -> float:
-    res = build_elcc(n, {"elccConfig": {"enabled": True, "nMembers": 100, "carriers": [carrier]}})
+    res = build_elcc(n, {"elccConfig": {"enabled": True, "nMembers": 100, "carriers": [carrier], "forcedOutageRate": 0.05, "mttrHours": 48}})
     assert res is not None
     return next(r["elccPct"] for r in res["byCarrier"] if r["carrier"] == carrier)
 
@@ -107,7 +107,7 @@ def test_elcc_rises_with_battery_duration(systems: dict[float, pypsa.Network]) -
 def test_adequacy_and_outage_mc_count_storage_energy(systems: dict[float, pypsa.Network]) -> None:
     eens = {h: build_adequacy(n)["eens"] for h, n in systems.items()}
     assert eens[0.25] > eens[1.0] > eens[8.0]
-    cfg = {"outageMcConfig": {"enabled": True, "nMembers": 50, "seed": 3}}
+    cfg = {"outageMcConfig": {"enabled": True, "nMembers": 50, "seed": 3, "forcedOutageRate": 0.05, "mttrHours": 48}}
     lole = {h: build_outage_mc(n, cfg)["loleDistribution"]["mean"] for h, n in systems.items()}
     assert lole[0.25] >= lole[1.0] >= lole[8.0]
     assert lole[0.25] > lole[8.0]
@@ -202,7 +202,7 @@ def _hydro(inflow: float, *, as_store: bool) -> pypsa.Network:
 
 
 def test_inflow_lowers_lole_and_a_store_equals_a_storage_unit() -> None:
-    cfg = {"outageMcConfig": {"enabled": True, "nMembers": 50, "seed": 3}}
+    cfg = {"outageMcConfig": {"enabled": True, "nMembers": 50, "seed": 3, "forcedOutageRate": 0.05, "mttrHours": 48}}
     lole = {(i, s): build_outage_mc(_hydro(i, as_store=s), cfg)["loleDistribution"]["mean"] for i, s in ((0.0, False), (20.0, False), (20.0, True))}
     assert 0 < lole[20.0, False] < lole[0.0, False]
     # The river and its outflow are water, not MW on the grid: they do not count as generation.

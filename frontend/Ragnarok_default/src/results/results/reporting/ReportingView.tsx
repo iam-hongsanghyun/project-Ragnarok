@@ -25,7 +25,7 @@ export function ReportingView() {
   const [perspectives, setPerspectives] = React.useState<ReportPerspective[]>([]);
   const [runs, setRuns] = React.useState<ReportRunOption[]>([]);
   const [runName, setRunName] = usePersistedState<string>('ui:reporting:run-name', '');
-  const [perspective, setPerspective] = usePersistedState<string>('ui:reporting:perspective', 'policy-maker');
+  const [perspective, setPerspective] = usePersistedState<string>('ui:reporting:perspective', '');
   const [layout, setLayout] = usePersistedState<ReportLayout>('ui:reporting:layout', 'document');
   const [doc, setDoc] = React.useState<ReportDocumentPayload | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -37,9 +37,8 @@ export function ReportingView() {
       .then((list) => {
         if (!live) return;
         setPerspectives(list);
-        if (list.length && !list.some((p) => p.id === 'policy-maker')) {
-          setPerspective(list[0].id);
-        }
+        // The first of the list is shown until another is picked.
+        if (list.length) setPerspective((current) => (list.some((p) => p.id === current) ? current : list[0].id));
       })
       .catch((e) => { if (live) setError(e instanceof Error ? e.message : String(e)); });
     fetchReportRuns()

@@ -4,6 +4,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from fastapi import HTTPException
+
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
 
@@ -21,7 +23,7 @@ def _adequacy(ctx: mh.RunContext) -> dict[str, Any]:
     Never raises into the solve: any failure (e.g. pathway snapshots are (period, timestep) tuples) degrades
     to a run note, like the Monte Carlo extras below.
     """
-    from .adequacy import build_adequacy
+    from .adequacy import build_adequacy, renewable_spread
     from .scope import positive, scope_of
 
     if ctx.options.get("adequacyReadout", True) is False:
@@ -29,9 +31,10 @@ def _adequacy(ctx: mh.RunContext) -> dict[str, Any]:
     number = use("utils.number")
     cfg = ctx.options.get("outageMcConfig") or {}
     try:
+        variability, autocorr = renewable_spread(cfg)
         return {"adequacy": build_adequacy(
             ctx.network, max_rows=limits.of_run(ctx.options, "limitResultRows"), scope=scope_of(ctx.network, ctx.options, ctx.model),
-            members=positive(cfg.get("readoutMembers"), 200, "readoutMembers"), variability=number(cfg.get("readoutVariability"), 0.15),
+            members=positive(cfg.get("readoutMembers"), 200, "readoutMembers"), variability=variability, autocorr=autocorr,
             seed=int(number(cfg.get("readoutSeed"), 11)),
         )}
     except Exception as exc:  # noqa: BLE001 - never sink the run over an adequacy extra
@@ -65,6 +68,29 @@ def _optional_mc(config_key: str, payload_key: str, builder_name: str, module_na
     return run
 
 
+def _guard_study_inputs(ctx: mh.RunContext) -> None:
+    """A study that is switched on and lacks a value only the user can give is refused before the solve."""
+    from .convergence import maintenance_weeks_of
+    from .correlated_sampling import check_drivers
+    from .scope import check_outage_inputs
+
+    def on(block: str) -> dict[str, Any] | None:
+        cfg = ctx.options.get(block) or {}
+        return cfg if cfg.get("enabled") else None
+
+    try:
+        for block in ("outageMcConfig", "elccConfig", "convergenceConfig"):
+            if cfg := on(block):
+                check_outage_inputs(ctx.model, cfg, block)
+        if (cfg := on("convergenceConfig")) and cfg.get("maintenanceEnabled"):
+            maintenance_weeks_of(cfg)
+        if cfg := on("correlatedSamplingConfig"):
+            check_drivers(cfg)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+mh.register("guard", "reliability-inputs", _guard_study_inputs, module=MODULE, order=34)
 mh.register("guard", "partial-outages", _guard_partial_outages, module=MODULE, order=33)
 mh.register("study", "adequacy", _adequacy, module=MODULE, order=180, payload_keys=("adequacy",))
 # Thermal forced-outage Monte Carlo: outage-aware LOLE/EUE with a distribution across members.

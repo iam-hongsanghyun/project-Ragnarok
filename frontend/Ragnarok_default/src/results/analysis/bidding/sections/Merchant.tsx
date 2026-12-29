@@ -14,10 +14,8 @@ import {
   StochasticConfig,
 } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { defaultMerchantConfig } from 'run/scenarios/logic/scenarios';
 
 /** What a field that is left empty stands for. */
-const unset = defaultMerchantConfig();
 
 export interface MerchantSectionProps {
   merchantConfig: MerchantConfig;
@@ -138,7 +136,7 @@ export function MerchantSection(props: MerchantSectionProps) {
             <div className="sg-setting-row">
               <label className="sg-setting-label" htmlFor="rs-merchant-price">Fixed price (/MWh)</label>
               <NumberDraftInput
-                id="rs-merchant-price" step={1} className="sg-num-input" value={cfg.flatPrice} whenEmpty={unset.flatPrice}
+                id="rs-merchant-price" step={1} className="sg-num-input" value={cfg.flatPrice} placeholder="needed"
                 onCommit={(flatPrice) => set({ flatPrice })}
               />
             </div>

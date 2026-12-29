@@ -826,12 +826,12 @@ Recipes:
 | `physical_risk_finance` | W | Compute the Climate Risk Premium (finance) for a DONE physical run  |
 | `physical_risk_get_portfolio` | R | The physical-risk portfolio (assets + scenario config) for a session |
 | `physical_risk_get_run` | R | Poll one physical-risk run by id (a pure status read) |
-| `physical_risk_libraries` | R | The physical-risk methodology libraries: perils, climate/NGFS scenarios, vulnerability classes, impact functions and finance reference  |
+| `physical_risk_libraries` | R | What the physical-risk inputs can name: perils (with the unit of the intensity where a peril takes one curve for every class), climate scen… |
 | `physical_risk_report` | R | The physical-risk report bundle for a session: portfolio, latest result per run kind, transition and (when available) finance |
 | `physical_risk_run` | W | Submit a physical-risk analysis (kind: physical (default) \| uncertainty \| cost-benefit \| supply-chain \| calibration \| forecast) for the see… |
 | `physical_risk_seed` | W+confirm | Start a physical climate-risk analysis (flood, heatwave, wildfire damage to assets): seed a physical-risk portfolio from the CURRENT workin… |
-| `physical_risk_set_scenario` | W+confirm | Update the portfolio's scenario in place: set any of perils (peril ids), climate (RCP/SSP id), horizon_year, sector, transition (NGFS scena… |
-| `physical_risk_transition` | W | Compute the portfolio's transition (NGFS carbon-cost) risk  |
+| `physical_risk_set_scenario` | W+confirm | Update the portfolio's scenario in place: set any of perils (peril ids), climate (RCP/SSP id), horizon_year, sector, transition (name of th… |
+| `physical_risk_transition` | W | Compute the portfolio's transition (carbon-cost) risk: emissions x the carbon prices of the scenario |
 
 Recipes:
 

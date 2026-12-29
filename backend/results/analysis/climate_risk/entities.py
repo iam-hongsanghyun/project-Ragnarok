@@ -33,20 +33,6 @@ class Peril(StrEnum):
     WINDSTORM = "windstorm"
 
 
-class VulnerabilityClass(StrEnum):
-    """Physical vulnerability class — maps to a per-peril damage-curve set.
-
-    Energy-asset flavoured (the portfolio is seeded from a PyPSA network), with a
-    generic default that always resolves.
-    """
-
-    THERMAL = "thermal"
-    RENEWABLE = "renewable"
-    HYDRO = "hydro"
-    GRID = "grid"
-    DEFAULT = "default"
-
-
 class RunStatus(StrEnum):
     """Lifecycle of a submitted physical-risk run."""
 
@@ -56,6 +42,11 @@ class RunStatus(StrEnum):
     ERROR = "error"
 
 
+#: Water depth (m) of each point of a flood curve (``floodMdr``), and intensity (MMI) of each point of an earthquake curve (``eqMdr``).
+FLOOD_DEPTH_M = (0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0)
+EQ_MMI = (5.0, 6.0, 7.0, 8.0, 9.0, 10.0)
+
+
 class RatingThreshold(BaseModel):
     """One row of a DSCR-to-rating grid: a rating applies when DSCR >= ``dscrMin``."""
 
@@ -63,12 +54,20 @@ class RatingThreshold(BaseModel):
     rating: str = Field(description="Credit rating label, e.g. 'AA'.")
 
 
+class RatingGrid(BaseModel):
+    """One DSCR-to-rating grid of the user."""
+
+    label: str = ""
+    source: str = ""
+    thresholds: list[RatingThreshold]
+
+
 class FinancialProfile(BaseModel):
     """Project economics for the climate-risk-premium engine.
 
-    Used as a portfolio-level default (``Portfolio.scenario.financialProfile``) and
-    optionally overridden per asset. Unset fields fall back to the cited
-    ``finance_reference.json`` financing defaults. Ported from climaterisk
+    Stated for the portfolio (``Portfolio.scenario.financialProfile``) and
+    optionally per asset; an asset takes what it does not state from the portfolio.
+    A field that is needed and stated in neither stops the calculation with its name. Ported from climaterisk
     ``core/entities.py::FinancialProfile`` (fields camelCased).
     """
 
@@ -91,17 +90,19 @@ class FinancialProfile(BaseModel):
         default=None, description="How the debt is repaid: a level payment (annuity, also when None) or equal parts of the principal."
     )
     ratingSpreads: dict[str, float] | None = Field(
-        default=None, description="Credit spread (bps) by rating, over the library's; needed for each rating of an own scale."
+        default=None, description="Credit spread (bps) by rating; needed for each rating the calculation reaches."
     )
     ratingMethod: str | None = Field(
         default=None,
-        description="Single DSCR-to-rating methodology id (primary). Superseded by "
-        "ratingMethods when set. None uses the library default.",
+        description="Id of the grid in ratingGrids that rates, or 'custom'. Superseded by ratingMethods.",
     )
     ratingMethods: list[str] | None = Field(
         default=None,
-        description="Methodology ids to compare (from finance reference ratingMethods, plus "
-        "'custom'). The first is the primary used for the headline and per-asset ratings.",
+        description="Ids of the grids to compare (from ratingGrids, plus 'custom'). The first is the primary used for "
+        "the headline and per-asset ratings. None = every grid that is stated.",
+    )
+    ratingGrids: dict[str, RatingGrid] | None = Field(
+        default=None, description="DSCR-to-rating grids of the user, by id."
     )
     customRatingThresholds: list[RatingThreshold] | None = Field(
         default=None, description="User-defined DSCR-to-rating grid, used when 'custom' selected."
@@ -116,9 +117,6 @@ class FinancialProfile(BaseModel):
     powerPrice: float | None = Field(default=None, description="Realised price per MWh.")
     capacityFactor: float | None = Field(
         default=None, ge=0.0, le=1.0, description="Baseline (no-stress) capacity factor."
-    )
-    plantFuel: str | None = Field(
-        default=None, description="Fuel/type (coal, lng, nuclear, ...) — seeds a default CF."
     )
     fixedOpex: float | None = Field(default=None, ge=0.0, description="Annual fixed O&M.")
     opexPerMwh: float | None = Field(default=None, description="Variable O&M per MWh.")
@@ -148,24 +146,27 @@ class Asset(BaseModel):
     kind: str = Field(default="generator", description="'generator' | 'storage' | 'link' | 'line' | 'transformer' | 'store'.")
     lat: float = Field(ge=-90.0, le=90.0)
     lon: float = Field(ge=-180.0, le=180.0)
-    value: float = Field(default=0.0, ge=0.0, description="Asset value at risk, in the currency of the project.")
+    value: float = Field(ge=0.0, description="Asset value at risk, in the currency of the project.")
     vulnerabilityClass: str = Field(
-        default=VulnerabilityClass.DEFAULT.value,
-        description="Vulnerability-class id (peril-agnostic).",
+        default="",
+        description="Vulnerability class: the name of the damage curves in the scenario's vulnerabilityOverrides.",
     )
     carrier: str = Field(default="", description="Source PyPSA carrier (provenance).")
     geometry: dict[str, Any] | None = Field(
         default=None, description="GeoJSON footprint (a line between two buses); None = the point lat/lon."
     )
     sector: str = Field(
-        default="utilities",
-        description="Sector id (libraries.sectors) — drives the emissions proxy and the "
-        "supply-chain grouping. PyPSA-seeded assets are power assets, hence 'utilities'.",
+        default="",
+        description="Sector id (libraries.sectors): its emission factor and its place in the input-output table. "
+        "Blank = the sector of the scenario.",
+    )
+    supplierCountry: str | None = Field(
+        default=None, description="ISO3 country of the asset's suppliers, for the supply-chain run. None = the scenario's."
     )
     annualEmissionsTco2e: float | None = Field(
         default=None,
-        description="Reported Scope-1 emissions (tCO2e/yr), below 0 for a net removal; if None, proxied from the sector "
-        "emission intensity in the transition run.",
+        description="Reported Scope-1 emissions (tCO2e/yr), below 0 for a net removal; if None, asset value x the factor "
+        "of its sector (scenario.sectorFactors).",
     )
     financialProfile: FinancialProfile | None = Field(
         default=None, description="Per-asset climate-risk-premium override (optional)."
@@ -173,13 +174,12 @@ class Asset(BaseModel):
 
 
 class VulnerabilityOverride(BaseModel):
-    """User edits to a vulnerability class (impact-function studio), or a class of the user's own.
+    """The damage curves of one vulnerability class, as entered.
 
-    Unset fields fall back to the bundled library curve values; those of an own class to the class it is ``basedOn``.
+    A run needs the curves of its perils for each class of the assets; one that is not stated stops the run with its name.
     """
 
-    label: str | None = Field(default=None, description="Name of an own class.")
-    basedOn: str | None = Field(default=None, description="Library class that gives an own class the curves it does not state.")
+    label: str | None = Field(default=None, description="Name of the class.")
 
     tcVHalf: float | None = Field(default=None, gt=0.0)
     wfMaxMdd: float | None = Field(default=None, ge=0.0, le=1.0)
@@ -189,8 +189,21 @@ class VulnerabilityOverride(BaseModel):
     )
 
 
+class DamageCurve(BaseModel):
+    """Damage of a peril by its intensity, as a share of the class's largest damage (``wfMaxMdd``)."""
+
+    intensity: list[float] = Field(min_length=2)
+    damage: list[float] = Field(min_length=2)
+
+    @model_validator(mode="after")
+    def _same_length(self) -> DamageCurve:
+        if len(self.intensity) != len(self.damage):
+            raise ValueError("a damage curve needs one damage for each intensity")
+        return self
+
+
 class HazardOptions(BaseModel):
-    """What the CLIMADA worker reads besides the scenario and the years. None = the worker's own way, named in the result."""
+    """What the CLIMADA worker reads besides the scenario and the years. Each entry says what None means."""
 
     returnPeriods: list[float] | None = Field(default=None, description="Return periods of the loss curve (years). None = 10, 25, 50, 100, 250.")
     tcFutureMethod: Literal["data", "knutson"] | None = Field(
@@ -199,14 +212,18 @@ class HazardOptions(BaseModel):
     tcRefYear: int | None = Field(default=None, description="Year of the cyclone set: 2040, 2060 or 2080. None = the nearest to the horizon.")
     rfScenario: str | None = Field(default=None, description="Scenario of the river-flood set: rcp26, rcp60 or rcp85. None = the mapped one.")
     rfYearRange: str | None = Field(default=None, description="Years of the river-flood set, as 2030_2050. None = those of the horizon.")
-    windstormImpf: str | None = Field(default=None, description="Windstorm damage function: schwierz (also when None) or welker.")
-    windstormGcm: str | None = Field(default=None, description="Climate model of the windstorm set. None = the first one published.")
+    windstormImpf: str | None = Field(default=None, description="Windstorm damage function: schwierz or welker. Needed for a European windstorm.")
+    windstormGcm: str | None = Field(default=None, description="Climate model of the windstorm set. Needed when more than one is published; the message names them.")
     seaLevelRiseM: float | None = Field(default=None, description="Sea-level rise added to a cyclone surge (m).")
     lineResolutionDeg: float | None = Field(default=None, gt=0.0, description="Distance between the points of a line (degrees). None = 0.02.")
     linePoints: int | None = Field(default=None, ge=1, description="Most points of one line. None = 64.")
-    exposureRange: float | None = Field(default=None, description="Uncertainty: share up and down of the asset value. None = 0.2.")
-    vulnerabilityRange: float | None = Field(default=None, description="Uncertainty: share up and down of the damage curve. None = 0.1.")
-    frequencyRange: float | None = Field(default=None, description="Uncertainty: share up and down of the event frequency. None = 0.15.")
+    exposureRange: float | None = Field(default=None, description="Uncertainty: share up and down of the asset value. None = certain.")
+    vulnerabilityRange: float | None = Field(default=None, description="Uncertainty: share up and down of the damage curve. None = certain.")
+    frequencyRange: float | None = Field(default=None, description="Uncertainty: share up and down of the event frequency. None = certain.")
+    nSamples: int | None = Field(default=None, ge=2, description="Uncertainty: base number of the Sobol design. None = 50.")
+    calibrationMaxVHalf: float | None = Field(default=None, gt=25.7, description="Calibration: highest half-damage wind speed tried (m/s). None = 200.")
+    wfSteepness: float | None = Field(default=None, gt=0.0, description="Steepness of the wildfire damage curve (1/K). Needed for a wildfire.")
+    wfMidpointK: float | None = Field(default=None, gt=0.0, description="Brightness temperature at half the largest wildfire damage (K). Needed for a wildfire.")
 
 
 class ScenarioConfig(BaseModel):
@@ -217,34 +234,38 @@ class ScenarioConfig(BaseModel):
     """
 
     perils: list[str] = Field(
-        default_factory=lambda: [Peril.TROPICAL_CYCLONE.value],
+        default_factory=list,
         description="Selected peril ids (libraries.perils).",
     )
-    climate: str = Field(default="rcp45", description="Climate scenario id (RCP/SSP).")
+    climate: str = Field(default="", description="Climate scenario id (RCP/SSP).")
     transition: str = Field(
-        default="net_zero_2050", description="NGFS transition scenario id (carbon prices)."
+        default="", description="Name of the carbon-price path, for the report; a name only."
     )
-    horizonYear: int = Field(default=2050, description="Future horizon the run targets.")
-    anchorYears: list[int] = Field(default_factory=lambda: [2030, 2040, 2050])
-    discountRate: float = Field(default=0.05, gt=-1.0)
-    usdRate: float | None = Field(
-        default=None, gt=0.0,
-        description="Units of the project's currency for one USD of the carbon prices (USD2010) and sector factors. None = 1.",
-    )
+    horizonYear: int | None = Field(default=None, description="Future horizon the run targets.")
+    anchorYears: list[int] = Field(default_factory=list)
+    discountRate: float | None = Field(default=None, gt=-1.0, description="None = the discount rate of the project (Settings).")
     carbonPrices: dict[int, float] | None = Field(
-        default=None, description="Own carbon-price path: year -> project currency per tCO2, linear in between. None = the NGFS path."
+        default=None, description="Carbon-price path: year -> project currency per tCO2, linear in between."
     )
     sectorFactors: dict[str, float] | None = Field(
-        default=None, description="Own emission factors: sector id -> tCO2e per year and million of the project's currency."
+        default=None, description="Emission factors: sector id -> tCO2e per year and million of the project's currency."
     )
+    catalogCurves: dict[str, DamageCurve] = Field(
+        default_factory=dict, description="Damage curve of a peril that is read from the local hazard catalog: peril id -> curve."
+    )
+    supplierCountry: str | None = Field(
+        default=None, description="ISO3 country of the suppliers of every asset that states none, for the supply-chain run."
+    )
+    mriotType: str | None = Field(default=None, description="Input-output table of the supply-chain run: WIOD16, OECD23 or EXIOBASE3.")
+    mriotYear: int | None = Field(default=None, description="Year of the input-output table.")
     transitionFromYear: int | None = Field(default=None, description="First year of the carbon costs. None = first of the price path.")
     transitionToYear: int | None = Field(default=None, description="Last year of the carbon costs. None = last of the price path.")
     hazard: HazardOptions | None = Field(default=None, description="Options of the CLIMADA worker.")
     sector: str = Field(
-        default="utilities", description="Default sector id for assets that carry none."
+        default="", description="Sector id for assets that carry none."
     )
     vulnerabilityOverrides: dict[str, VulnerabilityOverride] = Field(
-        default_factory=dict, description="Per-class curve overrides (class id -> override)."
+        default_factory=dict, description="Damage curves by vulnerability class (class id -> curves)."
     )
     financialProfile: FinancialProfile | None = Field(
         default=None, description="Portfolio-level CRP project economics."
@@ -337,8 +358,8 @@ class PhysicalRunOutput(BaseModel):
 class Scenario(BaseModel):
     """The scenario context a run is evaluated under."""
 
-    rcp: str = "rcp45"
-    horizon: int = 2050
+    rcp: str = ""
+    horizon: int | None = None
 
 
 # ── worker-gated run kinds (request params + result shapes) ───────────────────
@@ -351,7 +372,7 @@ class MeasureSpec(BaseModel):
     """A user-defined adaptation measure (cost-benefit input; base.py ``MeasureSpec``)."""
 
     name: str
-    cost: float = Field(default=0.0)
+    cost: float
     damageReduction: float = Field(default=0.0, le=1.0, description="Fractional MDD cut; below 0 = more damage.")
     hazardFreqCutoff: float = Field(default=0.0, ge=0.0)
     riskTransfAttach: float = Field(default=0.0, ge=0.0, description="Insurance deductible.")
@@ -407,7 +428,7 @@ class CostBenefitResult(BaseModel):
     status: str = "ok"
     peril: str = "tropical_cyclone"
     futureYear: int | None = None
-    discountRate: float = 0.05
+    discountRate: float
     currency: str
     totClimateRisk: float = Field(default=0.0, description="NPV of unaverted climate risk.")
     measures: list[MeasureResult] = Field(default_factory=list)
@@ -429,9 +450,6 @@ class SupplyChainResult(BaseModel):
     mriot: str = ""
     currency: str
     unit: str | None = Field(default=None, description="Unit of every loss here, e.g. 'USD per year'.")
-    assumption: str | None = Field(
-        default=None, description="How the direct damage enters the I/O table (stated, not derived)."
-    )
     totalDirect: float = Field(
         default=0.0, description="Expected yearly direct loss of the portfolio, currency per year."
     )
@@ -458,7 +476,7 @@ class CalibrationResult(BaseModel):
     peril: str = "tropical_cyclone"
     country: str = ""
     param: str = "v_half"
-    initial: float = 0.0
+    initial: float | None = None
     calibrated: float = 0.0
     observedAnnualLoss: float = 0.0
     detail: str | None = None

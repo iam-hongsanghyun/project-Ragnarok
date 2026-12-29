@@ -6,9 +6,12 @@ from typing import Any
 from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
+from backend.app.hook_registry.table import use
 
-from .ppa import build_ppa, ppa_terms
+from .ppa import build_ppa, check_ppa_inputs, ppa_terms
 from .ppa_explorer import build_ppa_explorer
+
+number = use("utils.number")
 
 MODULE = "market-studies"
 
@@ -19,6 +22,7 @@ def _guard_ppa(ctx: mh.RunContext) -> None:
     if cfg.get("enabled"):
         try:
             ppa_terms(cfg)
+            check_ppa_inputs(cfg)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -30,8 +34,12 @@ def _ppa(ctx: mh.RunContext) -> dict[str, Any]:
         return {"ppa": None, "ppaExplorer": None}
     terms = ppa_terms(cfg)
     owner = str(cfg.get("owner", "") or "")
-    flat_mw = float(cfg.get("flatMW", 0.0) or 0.0)
-    strike = float(cfg.get("strikePrice", 0.0) or 0.0)
+    flat_mw = number(cfg.get("flatMW"))
+    try:
+        strike = check_ppa_inputs(cfg)
+    except ValueError as exc:  # stated also where the run did not go through the guard
+        ctx.notes.append(f"PPA: no result. {exc}")
+        return {"ppa": None, "ppaExplorer": None}
     ppa = build_ppa(
         ctx.network, ctx.model,
         owner=owner,

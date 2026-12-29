@@ -1,8 +1,8 @@
 /**
  * TransitionRiskCard (R2) - how a rising carbon price erodes each company.
  *
- * Set a forward carbon-price trajectory (base price, escalation, horizon, demand and fuel
- * growth) and a stranding threshold; the server (`GET /api/runs/{name}/analysis/transition-risk`)
+ * Enter a forward carbon-price trajectory (base price, base year, horizon; escalation, demand and
+ * fuel growth are 0 unless entered) and a stranding threshold; the server (`GET /api/runs/{name}/analysis/transition-risk`)
  * reprices each company's P&L statement year by year and returns the net-margin path, the first
  * stranded year and the cumulative margin-at-risk. Dispatch and revenue are held at the solved
  * outcome - this isolates the carbon-cost burden. The card holds the inputs and plots the answer.
@@ -25,31 +25,34 @@ interface Props {
   instanceId?: string;
 }
 
-const DEFAULT_PARAMS: TransitionRiskQuery = {
-  baseYear: 2030,
-  years: 20,
-  basePrice: 50,
-  escalationPct: 5,
+type Params = { [K in keyof TransitionRiskQuery]: number | null };
+
+/** What an empty field stands for; null = it has to be given. */
+const UNSET: Params = {
+  baseYear: null,
+  years: null,
+  basePrice: null,
+  escalationPct: 0,
   strandedThreshold: 0,
   demandGrowthPct: 0,
   fuelGrowthPct: 0,
 };
 
-type Params = { [K in keyof TransitionRiskQuery]: number | null };
 
 /** Wait this long after the last edit before asking the server (inputs fire per keystroke). */
 const EDIT_DEBOUNCE_MS = 300;
+
+/** The inputs without which nothing is calculated. */
+const NEEDED: [keyof TransitionRiskQuery, string][] = [['basePrice', 'base price'], ['years', 'horizon'], ['baseYear', 'base year']];
 
 const PALETTE = ['#4e79a7', '#e15759', '#59a14f', '#edc948', '#b07aa1', '#f28e2b', '#76b7b2', '#ff9da7'];
 const money = (v: number, cur: string) => `${v < 0 ? '−' : ''}${cur}${Math.abs(Math.round(v)).toLocaleString()}`;
 
 export function TransitionRiskCard({ data, runName, period = null, instanceId = 'default' }: Props) {
   const cur = data.currency || '';
-  const start: TransitionRiskQuery = {
-    ...DEFAULT_PARAMS,
-    basePrice: data.carbonPrice || DEFAULT_PARAMS.basePrice, // the run's own price; the number of the card only where the run has none
-  };
-  const [params, setParams] = usePersistedState<Params>(`ui:card:transition-risk:${instanceId}:params`, start);
+  // The carbon price of the run itself, where it had one, is the base price until another is entered.
+  const start: Params = { ...UNSET, basePrice: data.carbonPrice || null };
+  const [params, setParams] = usePersistedState<Params>(`ui:card:transition-risk:${instanceId}:params`, UNSET);
   const set = (patch: Partial<Params>) => setParams((p) => ({ ...p, ...patch }));
 
   const [asked, setAsked] = React.useState(params);
@@ -58,11 +61,11 @@ export function TransitionRiskCard({ data, runName, period = null, instanceId = 
     return () => window.clearTimeout(t);
   }, [params]);
 
-  // An emptied field stands for the number the card starts with, which it shows in grey.
-  const inUse = Object.fromEntries((Object.keys(start) as (keyof TransitionRiskQuery)[]).map((k) => [k, asked[k] ?? start[k]])) as unknown as TransitionRiskQuery;
+  const inUse = Object.fromEntries((Object.keys(start) as (keyof TransitionRiskQuery)[]).map((k) => [k, asked[k] ?? start[k]])) as unknown as Params;
+  const lacking = NEEDED.filter(([k]) => inUse[k] == null).map(([, name]) => name);
 
   const { data: result, loading, error } = useAsync(
-    runName ? `${runName}|transition-risk|${period ?? ''}|${JSON.stringify(inUse)}` : null,
+    runName && lacking.length === 0 ? `${runName}|transition-risk|${period ?? ''}|${JSON.stringify(inUse)}` : null,
     () => fetchRunAnalysis(runName as string, 'transition-risk', { period, ...inUse }),
   );
   const summary = result?.summary;
@@ -73,7 +76,7 @@ export function TransitionRiskCard({ data, runName, period = null, instanceId = 
       {/* Trajectory controls */}
       <div className="tr-controls">
         <label>Base price {cur}
-          <NumberDraftInput step={5} value={params.basePrice} whenEmpty={start.basePrice}
+          <NumberDraftInput step={5} value={params.basePrice} whenEmpty={start.basePrice} {...(start.basePrice == null ? { placeholder: 'needed' } : {})}
             onCommit={(basePrice) => set({ basePrice })} />
         </label>
         <label>Escalation %/yr
@@ -81,11 +84,11 @@ export function TransitionRiskCard({ data, runName, period = null, instanceId = 
             onCommit={(escalationPct) => set({ escalationPct })} />
         </label>
         <label>Horizon (yr)
-          <NumberDraftInput min={1} step={1} integer value={params.years} whenEmpty={start.years}
+          <NumberDraftInput min={1} step={1} integer value={params.years} placeholder="needed"
             onCommit={(years) => set({ years })} />
         </label>
         <label>Base year
-          <NumberDraftInput step={1} integer value={params.baseYear} whenEmpty={start.baseYear}
+          <NumberDraftInput step={1} integer value={params.baseYear} placeholder="needed"
             onCommit={(baseYear) => set({ baseYear })} />
         </label>
         <label>Demand %/yr
@@ -103,9 +106,10 @@ export function TransitionRiskCard({ data, runName, period = null, instanceId = 
       </div>
 
       {!runName && <p className="dashboard-cell-missing">Transition risk needs a stored run.</p>}
+      {runName && lacking.length > 0 && <p className="dashboard-cell-missing">Not given: {lacking.join(', ')}. Enter it above.</p>}
       {error && <p className="dashboard-cell-missing" role="alert">Could not load the transition risk: {error}</p>}
-      {runName && !result && !error && <p className="dashboard-cell-missing" aria-busy="true">Loading transition risk…</p>}
-      {result && summary && (
+      {runName && lacking.length === 0 && !result && !error && <p className="dashboard-cell-missing" aria-busy="true">Loading transition risk…</p>}
+      {lacking.length === 0 && result && summary && (
         <div aria-busy={loading}>
           <div className="econ-kpi-row">
             <div className="econ-kpi">

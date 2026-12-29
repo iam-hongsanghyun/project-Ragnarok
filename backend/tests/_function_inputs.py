@@ -232,7 +232,7 @@ def make_files(part: Part, session: str) -> None:
 FIRST_RUN = {
     "carbonPrice": 10, "loadShedding": True,
     "reserveConfig": {"enabled": True, "fraction": 0.05},
-    "outageMcConfig": {"enabled": True, "nMembers": 5}, "elccConfig": {"enabled": True, "nMembers": 5}, "correlatedSamplingConfig": {"enabled": True, "nMembers": 5},
+    "outageMcConfig": {"enabled": True, "nMembers": 5, "forcedOutageRate": 0.05, "mttrHours": 48}, "elccConfig": {"enabled": True, "nMembers": 5, "forcedOutageRate": 0.05, "mttrHours": 48}, "correlatedSamplingConfig": {"enabled": True, "nMembers": 5, "loadStd": 0.05},
     "convergenceConfig": {"enabled": True, "batchSize": 5, "maxMembers": 10}, "lmpDecompositionConfig": {"enabled": True},
 }
 

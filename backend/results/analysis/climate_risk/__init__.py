@@ -9,6 +9,6 @@ The public JSON contract (shared with the frontend, matched field-for-field):
 
 * :class:`~.entities.Asset`, :class:`~.entities.Portfolio`
 * :class:`~.entities.Run`, :class:`~.entities.PhysicalRunOutput`
-* :class:`~.entities.Peril`, :class:`~.entities.VulnerabilityClass`
+* :class:`~.entities.Peril`
 """
 from __future__ import annotations

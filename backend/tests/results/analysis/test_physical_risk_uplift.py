@@ -27,7 +27,6 @@ from backend.results.analysis.climate_risk.entities import Portfolio, Scenario
 from backend.results.analysis.climate_risk.store import PhysicalRiskStore
 from backend.results.analysis.climate_risk.uplift import (
     _PHYSICAL_RUN_KIND,
-    _UPLIFT_CAP,
     apply_physical_risk_uplift,
     compute_for_rate_uplift,
 )
@@ -144,9 +143,11 @@ def test_compute_uplift_is_capped() -> None:
     result = _FakeRunOutput([_FakePerilResult("wildfire", [_FakeImpact("a1", 50_000.0)])])
     fake_store = _FakeStore(_FakePortfolio([asset]), result)
 
-    uplift, note = compute_for_rate_uplift(fake_store, "sid")
-    assert uplift["g0"] == pytest.approx(_UPLIFT_CAP)
-    assert f"{_UPLIFT_CAP:.0%}" in note
+    uplift, note = compute_for_rate_uplift(fake_store, "sid", cap=0.5)
+    assert uplift["g0"] == pytest.approx(0.5)
+    assert "50%" in note
+    free, note = compute_for_rate_uplift(fake_store, "sid")  # no limit stated: none
+    assert free["g0"] == pytest.approx(5.0) and "held at" not in note
 
 
 def test_compute_uplift_missing_session_returns_empty_with_note() -> None:

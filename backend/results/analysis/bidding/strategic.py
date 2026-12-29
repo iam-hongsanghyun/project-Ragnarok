@@ -32,14 +32,27 @@ import numpy as np
 import pypsa
 
 from backend.app.hook_registry.table import use
+from backend.results.analysis import required
 
 number = use("utils.number")
 run_market_simulation = use("rules.run_market_simulation")
 
+#: Defaults of the two settings of the search; how far it goes (``maxAdder``, ``maxWithholdPct``) has none.
 _DEF_STEPS = 12
-_DEF_MAX_ADDER = 100.0
-_DEF_MAX_WITHHOLD = 0.5
 _DEF_ROUNDS = 4
+
+_PLACE = "the strategic bidding of the market simulation (marketSimConfig.strategic.{})"
+
+
+def highest_level(config: dict[str, Any]) -> float:
+    """The end of the search: the highest adder (currency/MWh), or the largest share of the capacity withheld.
+
+    Raises:
+        ValueError: it is not given; the message says where to enter it.
+    """
+    if str(config.get("strategy")) == "withhold":
+        return required(config.get("maxWithholdPct"), "The largest share of the capacity to withhold", _PLACE.format("maxWithholdPct"))
+    return required(config.get("maxAdder"), "The highest adder on the bids (per MWh)", _PLACE.format("maxAdder"))
 
 # The B2 simulation-config keys carried into the strategic baseline — the full
 # market design (demand curve, storage thresholds, bid/withhold overrides) must
@@ -145,9 +158,7 @@ def build_strategic_bidding(
 
     strategy = "withhold" if str(config.get("strategy")) == "withhold" else "markup"
     steps = max(2, int(number(config.get("steps"), _DEF_STEPS)))
-    max_level = (number(config.get("maxWithholdPct"), _DEF_MAX_WITHHOLD) if strategy == "withhold"
-                 else number(config.get("maxAdder"), _DEF_MAX_ADDER))
-    levels = np.linspace(0.0, max_level, steps + 1)
+    levels = np.linspace(0.0, highest_level(config), steps + 1)
 
     # The simulated-market baseline the strategy is measured against: the user's
     # full B2 config with ONE deliberate override — uniform settlement

@@ -2,7 +2,7 @@
  * Procurement surface (PP2) — a use-case tool, not a config panel.
  *
  * Goal → instruments → risk budget → answer, computed live against a price
- * series (your last run's cleared prices, or a stated reference assumption).
+ * series (your last run's cleared prices, or a series you enter).
  * The question it answers: "How do I cover my load at the least expected cost
  * without my worst-case bill blowing past a budget?" — solved as a
  * CVaR-constrained mix of spot + PPA + forward + retail, with the full
@@ -24,9 +24,11 @@ import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
 /** What the form starts with, and what a field that is left empty stands for. */
 const START = {
-  refMean: 60, refVol: 40, loadMw: 100, growthPct: 0,
-  bootstrap: 200, seed: 7, stressMultiplier: 2, stressAdder: 0,
-  inst: { ppa: { enabled: true, strike: 60, maxMw: 100 }, forward: { enabled: false, price: 62, maxMw: 100 }, retail: { enabled: false, price: 68 } },
+  growthPct: 0, stressMultiplier: 1, stressAdder: 0,
+  alpha: 0.95, bootstrap: 200, blockHours: 24, seed: 7, frontierPoints: 8,
+};
+const NO_INSTRUMENTS: InstrumentState = {
+  ppa: { enabled: false, strike: null, maxMw: null }, forward: { enabled: false, price: null, maxMw: null }, retail: { enabled: false, price: null },
 };
 
 export interface ProcurementSectionProps {
@@ -62,19 +64,10 @@ const LABELS: Record<string, string> = {
   retail: 'Retail tariff',
 };
 
-// A stated reference price when no run exists yet: a weekly (168 h) shape with a
-// daily peak, scaled by the user's mean and volatility. Clearly an assumption —
-// labelled as such in the UI — not fabricated market data.
-function referenceSeries(mean: number, volatilityPct: number): number[] {
-  const vol = volatilityPct / 100;
-  const out: number[] = [];
-  for (let h = 0; h < 168; h++) {
-    const hour = h % 24;
-    const daily = Math.sin(((hour - 6) / 24) * 2 * Math.PI); // trough ~06:00, peak ~18:00
-    const weekend = h >= 120 ? 0.85 : 1.0;
-    out.push(mean * weekend * (1 + vol * daily));
-  }
-  return out;
+/** The numbers of a text, separated by spaces, commas, semicolons or lines; null where a part is no number. */
+export function typedPrices(text: string): number[] | null {
+  const parts = text.split(/[\s,;]+/).filter(Boolean).map(Number);
+  return parts.every(Number.isFinite) ? parts : null;
 }
 
 export function ProcurementSection(props: ProcurementSectionProps) {
@@ -90,13 +83,12 @@ export function ProcurementSection(props: ProcurementSectionProps) {
   }, [props.priceSeries, props.loadShape, props.snapshotHours]);
   const haveRun = runPrices.length >= 2;
 
-  const [storedSource, setSource] = usePersistedState<'run' | 'reference'>('ui:procurement:source', haveRun ? 'run' : 'reference');
-  // A saved 'run' source falls back to the reference series when no run is loaded.
-  const source: 'run' | 'reference' = storedSource === 'run' && !haveRun ? 'reference' : storedSource;
-  const [refMeanField, setRefMean] = usePersistedState<number | null>('ui:procurement:ref-mean', 60);
-  const [refVolField, setRefVol] = usePersistedState<number | null>('ui:procurement:ref-vol', 40);
-  const [loadMwField, setLoadMw] = usePersistedState<number | null>('ui:procurement:load-mw', 100);
-  const [growthPctField, setGrowthPct] = usePersistedState<number | null>('ui:procurement:growth-pct', 0);
+  const [storedSource, setSource] = usePersistedState<'run' | 'own'>('ui:procurement:source', 'run');
+  const source: 'run' | 'own' = storedSource === 'run' ? 'run' : 'own';
+  const [ownText, setOwnText] = usePersistedState('ui:procurement:own-prices', '');
+  const ownPrices = React.useMemo(() => typedPrices(ownText), [ownText]);
+  const [loadMw, setLoadMw] = usePersistedState<number | null>('ui:procurement:load-mw', null);
+  const [growthPctField, setGrowthPct] = usePersistedState<number | null>('ui:procurement:growth-pct', null);
   const [loadShaped, setLoadShaped] = usePersistedState('ui:procurement:load-shaped', false);
 
   // Normalised run load shape (mean 1), aligned to the price series length.
@@ -108,17 +100,17 @@ export function ProcurementSection(props: ProcurementSectionProps) {
   }, [runLoad]);
   const canShape = source === 'run' && !!loadShape;
 
-  const [inst, setInst] = usePersistedState<InstrumentState>('ui:procurement:inst', START.inst);
-  // An empty field stands for the number the form starts with, which it shows in grey.
-  const [refMean, refVol, loadMw, growthPct] = [refMeanField ?? START.refMean, refVolField ?? START.refVol, loadMwField ?? START.loadMw, growthPctField ?? START.growthPct];
-  const [alpha, setAlpha] = usePersistedState<number>('ui:procurement:alpha', 0.95);
+  const [inst, setInst] = usePersistedState<InstrumentState>('ui:procurement:inst', NO_INSTRUMENTS);
+  const growthPct = growthPctField ?? START.growthPct;
+  const [alpha, setAlpha] = usePersistedState<number>('ui:procurement:alpha', START.alpha);
   const [budgetFrac, setBudgetFrac] = usePersistedState('ui:procurement:budget-frac', 1); // 0 = min risk, 1 = min cost
-  const [stress2x, setStress2x] = usePersistedState('ui:procurement:stress2x', true);
+  const [stress2x, setStress2x] = usePersistedState('ui:procurement:stress2x', false);
 
   const [others, setOthers] = usePersistedState<OtherState[]>('ui:procurement:others', []);
   const [bootstrap, setBootstrap] = usePersistedState<number | null>('ui:procurement:bootstrap', null);
   const [blockHours, setBlockHours] = usePersistedState<number | null>('ui:procurement:block-hours', null);
   const [seed, setSeed] = usePersistedState<number | null>('ui:procurement:seed', null);
+  const [frontierPoints, setFrontierPoints] = usePersistedState<number | null>('ui:procurement:frontier-points', null);
   const [stressMultiplier, setStressMultiplier] = usePersistedState<number | null>('ui:procurement:stress-multiplier', null);
   const [stressAdder, setStressAdder] = usePersistedState<number | null>('ui:procurement:stress-adder', null);
   const setOther = (i: number, patch: Partial<OtherState>) => setOthers((s) => s.map((o, k) => (k === i ? { ...o, ...patch } : o)));
@@ -127,17 +119,31 @@ export function ProcurementSection(props: ProcurementSectionProps) {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  const prices = source === 'run' ? runPrices : referenceSeries(refMean, refVol);
+  const prices = source === 'run' ? runPrices : ownPrices ?? [];
   const avgPrice = prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : 0;
   const anyInstrument = inst.ppa.enabled || inst.forward.enabled || inst.retail.enabled || others.length > 0;
-  // The block of a short series is shorter, or every sample would be the series itself.
-  const blockWhenEmpty = prices.length >= 48 ? 24 : 6;
+  /** What the calculation needs and nobody entered. */
+  const lacking = [
+    prices.length < 2 && 'prices',
+    loadMw == null && 'load to cover',
+    inst.ppa.enabled && inst.ppa.strike == null && 'strike price of the PPA',
+    inst.ppa.enabled && inst.ppa.maxMw == null && 'largest MW of the PPA',
+    inst.forward.enabled && inst.forward.price == null && 'price of the forward',
+    inst.forward.enabled && inst.forward.maxMw == null && 'largest MW of the forward',
+    inst.retail.enabled && inst.retail.price == null && 'price of the retail tariff',
+    ...others.flatMap((o, i) => [
+      o.strike == null && `strike price of ${o.name || `${o.kind} ${i + 1}`}`,
+      o.kind !== 'swap' && o.premium == null && `premium of ${o.name || `${o.kind} ${i + 1}`}`,
+      o.maxMw == null && `most MW of ${o.name || `${o.kind} ${i + 1}`}`,
+    ]),
+  ].filter((v): v is string => typeof v === 'string');
   const stress = { multiplier: stressMultiplier ?? START.stressMultiplier, adder: stressAdder ?? START.stressAdder };
   const stressLabel = `Price ×${stress.multiplier}${stress.adder ? ` ${stress.adder > 0 ? '+' : '−'} ${Math.abs(stress.adder)}` : ''} stress`;
 
   // Effective load: flat volume (optionally shaped by the run's load profile),
   // scaled by the demand-growth factor.
-  const effectiveLoad = React.useMemo((): number | number[] => {
+  const effectiveLoad = React.useMemo((): number | number[] | null => {
+    if (loadMw == null) return null;
     const g = 1 + growthPct / 100;
     if (loadShaped && canShape && loadShape) {
       return loadShape.slice(0, prices.length).map((s) => loadMw * s * g);
@@ -146,7 +152,7 @@ export function ProcurementSection(props: ProcurementSectionProps) {
   }, [loadShaped, canShape, loadShape, prices.length, loadMw, growthPct]);
 
   const runOptimize = React.useCallback(async (cvarBudget: number | null) => {
-    if (prices.length < 2 || !anyInstrument) return;
+    if (effectiveLoad === null || lacking.length > 0 || !anyInstrument) return;
     setBusy(true);
     setError(null);
     try {
@@ -154,18 +160,19 @@ export function ProcurementSection(props: ProcurementSectionProps) {
         prices,
         hours: source === 'run' ? runHours : undefined,
         loadMw: effectiveLoad,
-        ppa: { ...inst.ppa, strike: inst.ppa.strike ?? START.inst.ppa.strike, maxMw: inst.ppa.maxMw ?? START.inst.ppa.maxMw },
-        forward: { ...inst.forward, price: inst.forward.price ?? START.inst.forward.price, maxMw: inst.forward.maxMw ?? START.inst.forward.maxMw },
-        retail: { ...inst.retail, price: inst.retail.price ?? START.inst.retail.price },
+        ppa: inst.ppa,
+        forward: inst.forward,
+        retail: inst.retail,
         alpha,
         cvarBudget,
         others: others.map((o) => ({
-          name: o.name, kind: o.kind, strike: o.strike ?? 0, premium: o.premium ?? 0, minMw: o.minMw ?? 0, maxMw: o.maxMw ?? 0,
+          name: o.name, kind: o.kind, strike: o.strike, premium: o.premium, minMw: o.minMw ?? 0, maxMw: o.maxMw,
           profile: o.fromHour == null && o.toHour == null ? undefined : hoursOfDay(o.fromHour ?? 0, o.toHour ?? 24),
         })),
         bootstrap: bootstrap ?? START.bootstrap,
-        blockHours: blockHours ?? blockWhenEmpty,
+        blockHours: blockHours ?? START.blockHours,
         seed: seed ?? START.seed,
+        frontierPoints: frontierPoints ?? START.frontierPoints,
         stress: stress2x ? [{ label: stressLabel, ...stress }] : [],
       });
       setResult(res);
@@ -175,8 +182,8 @@ export function ProcurementSection(props: ProcurementSectionProps) {
     } finally {
       setBusy(false);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- stress and its label follow from the two numbers
-  }, [prices, source, runHours, effectiveLoad, inst, others, alpha, bootstrap, blockHours, blockWhenEmpty, seed, stress2x, stressMultiplier, stressAdder, anyInstrument]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- stress and its label follow from the two numbers, `lacking` from the inputs
+  }, [prices, source, runHours, effectiveLoad, inst, others, alpha, bootstrap, blockHours, seed, frontierPoints, stress2x, stressMultiplier, stressAdder, anyInstrument]);
 
   // Translate the frontier slider (0..1) into an absolute CVaR budget once a
   // frontier exists; 1.0 means "no budget" (pure min expected cost).
@@ -223,53 +230,41 @@ export function ProcurementSection(props: ProcurementSectionProps) {
             Last run's prices
           </button>
           <button
-            className={`tb-btn sg-solver-btn${source === 'reference' ? '' : ' tb-btn--muted'}`}
-            onClick={() => setSource('reference')}
+            className={`tb-btn sg-solver-btn${source === 'own' ? '' : ' tb-btn--muted'}`}
+            onClick={() => setSource('own')}
           >
-            Reference assumption
+            Own series
           </button>
         </div>
         {source === 'run' ? (
           <p className="sg-setting-hint">
             {haveRun
               ? `Using ${runPrices.length} ${runHours ? 'snapshots' : 'h'} of cleared prices from your last run · average ${c}${avgPrice.toFixed(1)}/MWh.`
-              : 'No run yet — run a market simulation or an optimisation to hedge against real cleared prices.'}
+              : 'No run yet — run a market simulation or an optimisation, or enter a price series.'}
           </p>
         ) : (
-          <p className="sg-setting-hint">
-            A stated weekly price shape (daily peak) — an assumption for exploring,
-            not market data. Average {c}{avgPrice.toFixed(1)}/MWh.
-          </p>
+          <>
+            <textarea
+              className="sg-text-input" rows={4} aria-label="Own prices" value={ownText}
+              placeholder="One price per hour, separated by spaces, commas or lines"
+              onChange={(e) => setOwnText(e.target.value)}
+            />
+            <p className="sg-setting-hint">
+              {ownPrices === null
+                ? 'A part of the text is not a number.'
+                : ownPrices.length >= 2 ? `${ownPrices.length} hours · average ${c}${avgPrice.toFixed(1)}/MWh.` : 'At least two hourly prices are needed.'}
+            </p>
+          </>
         )}
       </div>
-
-      {source === 'reference' && (
-        <div className="sg-setting-row">
-          <label className="sg-setting-label">Reference price (mean · volatility %)</label>
-          <div className="sg-btn-row" style={{ gap: 8 }}>
-            <NumberDraftInput
-              className="sg-number-input" step={5}
-              value={refMeanField}
-              whenEmpty={START.refMean}
-              onCommit={setRefMean}
-            />
-            <NumberDraftInput
-              className="sg-number-input" step={5}
-              value={refVolField}
-              whenEmpty={START.refVol}
-              onCommit={setRefVol}
-            />
-          </div>
-        </div>
-      )}
 
       <div className="sg-setting-row">
         <label className="sg-setting-label">Load to cover (MW) · demand growth %</label>
         <div className="sg-btn-row" style={{ gap: 8 }}>
           <NumberDraftInput
             className="sg-number-input" step={10}
-            value={loadMwField}
-            whenEmpty={START.loadMw}
+            value={loadMw}
+            placeholder="needed"
               onCommit={setLoadMw}
           />
           <NumberDraftInput
@@ -333,11 +328,11 @@ export function ProcurementSection(props: ProcurementSectionProps) {
           <div className="sg-btn-row" style={{ gap: 8 }}>
             <NumberDraftInput className="sg-number-input" step={1}
               value={inst.ppa.strike} title="Strike price (per MWh)"
-              whenEmpty={START.inst.ppa.strike}
+              placeholder="needed"
               onCommit={(strike) => setInst((s) => ({ ...s, ppa: { ...s.ppa, strike } }))} />
             <NumberDraftInput className="sg-number-input" min={0} step={10}
               value={inst.ppa.maxMw} title="Max contract MW"
-              whenEmpty={START.inst.ppa.maxMw}
+              placeholder="needed"
               onCommit={(maxMw) => setInst((s) => ({ ...s, ppa: { ...s.ppa, maxMw } }))} />
           </div>
         )}
@@ -357,11 +352,11 @@ export function ProcurementSection(props: ProcurementSectionProps) {
           <div className="sg-btn-row" style={{ gap: 8 }}>
             <NumberDraftInput className="sg-number-input" step={1}
               value={inst.forward.price} title="Forward price (per MWh)"
-              whenEmpty={START.inst.forward.price}
+              placeholder="needed"
               onCommit={(price) => setInst((s) => ({ ...s, forward: { ...s.forward, price } }))} />
             <NumberDraftInput className="sg-number-input" min={0} step={10}
               value={inst.forward.maxMw} title="Max block MW"
-              whenEmpty={START.inst.forward.maxMw}
+              placeholder="needed"
               onCommit={(maxMw) => setInst((s) => ({ ...s, forward: { ...s.forward, maxMw } }))} />
           </div>
         )}
@@ -381,7 +376,7 @@ export function ProcurementSection(props: ProcurementSectionProps) {
           <div className="sg-btn-row" style={{ gap: 8 }}>
             <NumberDraftInput className="sg-number-input" step={1}
               value={inst.retail.price} title="Full-requirements rate (per MWh)"
-              whenEmpty={START.inst.retail.price}
+              placeholder="needed"
               onCommit={(price) => setInst((s) => ({ ...s, retail: { ...s.retail, price } }))} />
           </div>
         )}
@@ -401,7 +396,7 @@ export function ProcurementSection(props: ProcurementSectionProps) {
             {OTHER_FIELDS.map(([key, label]) => (
               <label key={key} className="sg-setting-hint">
                 {label}
-                <NumberDraftInput className="sg-number-input" value={o[key]} whenEmpty={key === 'fromHour' ? 0 : key === 'toHour' ? 24 : 0} onCommit={(v) => setOther(i, { [key]: v })} />
+                <NumberDraftInput className="sg-number-input" value={o[key]} {...(key === 'strike' || key === 'maxMw' || (key === 'premium' && o.kind !== 'swap') ? { placeholder: 'needed' } : { whenEmpty: key === 'toHour' ? 24 : 0 })} onCommit={(v) => setOther(i, { [key]: v })} />
               </label>
             ))}
             <button className="tb-btn" onClick={() => setOthers((s) => s.filter((_, k) => k !== i))}>Remove</button>
@@ -429,7 +424,7 @@ export function ProcurementSection(props: ProcurementSectionProps) {
           ))}
           <NumberDraftInput
             className="sg-number-input" scale={100} min={0} max={99.99} step={1} aria-label="Tail level in %"
-            value={alpha} whenEmpty={0.95} onCommit={(v) => setAlpha(v ?? 0.95)}
+            value={alpha} whenEmpty={START.alpha} onCommit={(v) => setAlpha(v ?? START.alpha)}
           />
         </div>
         <p className="sg-setting-hint">
@@ -456,20 +451,22 @@ export function ProcurementSection(props: ProcurementSectionProps) {
         <label className="sg-setting-label">Price scenarios</label>
         <div className="sg-btn-row" style={{ gap: 8 }}>
           <label className="sg-setting-hint">Samples<NumberDraftInput className="sg-number-input" integer min={0} value={bootstrap} whenEmpty={START.bootstrap} onCommit={setBootstrap} /></label>
-          <label className="sg-setting-hint">Block (h)<NumberDraftInput className="sg-number-input" integer min={1} value={blockHours} whenEmpty={blockWhenEmpty} onCommit={setBlockHours} /></label>
+          <label className="sg-setting-hint">Block (h)<NumberDraftInput className="sg-number-input" integer min={1} value={blockHours} whenEmpty={START.blockHours} onCommit={setBlockHours} /></label>
           <label className="sg-setting-hint">Seed<NumberDraftInput className="sg-number-input" integer min={0} value={seed} whenEmpty={START.seed} onCommit={setSeed} /></label>
+          <label className="sg-setting-hint">Points of the frontier<NumberDraftInput className="sg-number-input" integer min={2} value={frontierPoints} whenEmpty={START.frontierPoints} onCommit={setFrontierPoints} /></label>
         </div>
-        <p className="sg-setting-hint">Each sample puts blocks of the price series together at random; longer blocks keep more of its order.</p>
+        <p className="sg-setting-hint">Each sample puts blocks of the price series together at random; longer blocks keep more of its order, and a block as long as the series gives the series itself.</p>
       </div>
 
       <div className="sg-setting-row">
         <button
           className="tb-btn tb-btn--active"
-          disabled={busy || prices.length < 2 || !anyInstrument}
+          disabled={busy || lacking.length > 0 || !anyInstrument}
           onClick={() => { setBudgetFrac(1); runOptimize(null); }}
         >
           {busy ? 'Optimising…' : 'Find the optimal mix →'}
         </button>
+        {lacking.length > 0 && <p className="sg-setting-hint">Not given: {lacking.join(', ')}.</p>}
         {!anyInstrument && <p className="sg-setting-hint">Enable at least one instrument.</p>}
         {error && <p className="sg-setting-hint" style={{ color: 'var(--danger, #dc2626)' }}>{error}</p>}
       </div>

@@ -569,14 +569,14 @@ def _build_branch_group(
         if not name or not _wants(names, name):
             continue
         input_cap = number_value(row.get(capacity_attr))
-        capacity = max(_static_or_input(c.static, sheet, name, f"{capacity_attr}_opt", input_cap), 1.0)
+        capacity = _static_or_input(c.static, sheet, name, f"{capacity_attr}_opt", input_cap)
         flow_s, loading_s, losses_s = [], [], []
         peak_flow = peak_loading = 0.0
         for i, stamp in enumerate(c.snapshots):
             p0 = _series_value(p0_series, i, name)
             p1 = _series_value(p1_series, i, name)
             flow = max(abs(p0), abs(p1))
-            loading = flow / capacity * 100
+            loading = flow / capacity * 100 if capacity > 0 else 0.0  # no rating, no loading
             peak_flow = max(peak_flow, flow)
             peak_loading = max(peak_loading, loading)
             flow_s.append({"label": c.labels[i], "timestamp": stamp, "p0": p0, "p1": p1})

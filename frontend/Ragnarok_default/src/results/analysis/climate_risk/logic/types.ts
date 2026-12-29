@@ -20,6 +20,10 @@ export interface Asset {
   value: number;
   vulnerabilityClass: string;
   carrier: string;
+  sector?: string;
+  /** ISO3 country of its suppliers; null = the scenario's. */
+  supplierCountry?: string | null;
+  annualEmissionsTco2e?: number | null;
 }
 
 export interface Portfolio {
@@ -58,7 +62,7 @@ export interface PhysicalRunOutput {
 
 export interface Scenario {
   rcp: string;
-  horizon: number;
+  horizon: number | null;
 }
 
 export interface Run {
@@ -75,7 +79,6 @@ export interface LibraryEntry {
 
 export interface Libraries {
   perils: LibraryEntry[];
-  vulnerabilityClasses: LibraryEntry[];
   scenarios?: { climate: LibraryEntry[] };
 }
 

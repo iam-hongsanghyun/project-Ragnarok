@@ -31,9 +31,6 @@ const KIND_LABEL: Record<string, string> = {
   supplyChain: 'supply-chain',
 };
 
-// Represent flood MDR at a few depths, same selection climaterisk used.
-const SHOW_DEPTHS = [0.5, 1, 2, 3];
-
 // Module-scope cache so switching away from Method and back doesn't re-fetch
 // (and doesn't flash empty while it does) — keyed by session id.
 const reportCache = new Map<string, ReportBundle>();
@@ -90,7 +87,7 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
         <div className="pane-header">
           <div>
             <h2>Method</h2>
-            <p className="chart-card p">Methodology and data provenance.</p>
+            <p className="chart-card p">How each number is computed, and the public data it reads.</p>
           </div>
         </div>
         <div className="analytics-empty">
@@ -100,9 +97,6 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
     );
   }
 
-  const classes = libraries.vulnerabilityClasses;
-  const depths = libraries.impactFunctions.floodDepthM;
-  const depthIdx = SHOW_DEPTHS.map((d) => depths.indexOf(d)).filter((i) => i >= 0);
   const money = (v: number) => `${currencySymbol}${Math.round(v).toLocaleString()}`;
 
   return (
@@ -136,37 +130,15 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
       </div>
 
       <div className="chart-card" style={{ marginBottom: 16 }}>
-        <h3>Impact functions (vulnerability classes)</h3>
+        <h3>Impact functions</h3>
         <p>
-          Each asset maps to a vulnerability class (by sector default, or chosen explicitly on Assets). The class
-          carries the parameters each peril's damage function needs; edit them on the Vulnerability tab.
+          Each asset has a vulnerability class, and the class carries the parameters each peril's damage function
+          needs. A run uses the values entered on the Vulnerability tab only.
         </p>
-        <div className="table-wrap">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Class</th>
-                <th>TC v-half (m/s)</th>
-                <th>Wildfire max MDR</th>
-                {depthIdx.map((i) => <th key={i}>Flood MDR @ {depths[i]}m</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {classes.map((c) => (
-                <tr key={c.id}>
-                  <td>{c.label}</td>
-                  <td>{c.tcVHalf}</td>
-                  <td>{c.wfMaxMdd.toFixed(2)}</td>
-                  {depthIdx.map((i) => <td key={i}>{c.floodMdr[i]?.toFixed(2)}</td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
         <p className="sg-setting-hint">
           TC: Emanuel (2011) wind-damage curve; v-half is the wind speed (m/s) at 50% mean damage (lower = more
           vulnerable). Wildfire: step function on brightness temperature rising to the class max MDR. Flood:
-          depth-damage curve (mean damage ratio vs water depth), Huizinga (2017) style. Lower v-half and higher MDR
+          depth-damage curve (mean damage ratio vs water depth). Lower v-half and higher MDR
           mean a more vulnerable asset.
         </p>
       </div>
@@ -202,7 +174,7 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
           </table>
         </div>
         <p className="sg-setting-hint">
-          Hazard availability was verified against the live CLIMADA Data API. CLIMADA computes every peril above from
+          CLIMADA computes every peril above from
           its listed source.
         </p>
       </div>
@@ -211,9 +183,9 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
         <h3>Transition (policy) risk</h3>
         <p>
           <code>emissions_i = reported Scope-1, else (value_i / 1e6) x sector_factor</code>;
-          <code> carbon_cost_i(t) = emissions_i x carbon_price(scenario, t)</code>, summed across assets and
-          discounted to NPV at the portfolio's discount rate. The carbon price is the NGFS Phase 5 shadow price for
-          the selected transition scenario, linearly interpolated between vendored trajectory anchors
+          <code> carbon_cost_i(t) = emissions_i x carbon_price(t)</code>, summed across assets and
+          discounted to NPV at the portfolio's discount rate. The carbon price is the path of the Scenarios
+          tab, linearly interpolated between its years
           (backend/results/analysis/climate_risk/transition.py).
         </p>
       </div>
@@ -225,7 +197,7 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
           twice — baseline and climate-stressed (EBITDA reduced by physical AAI plus transition carbon cost, or for
           a <code>power_gen</code> profile, generation rebuilt through operational channels: dispatch penalty,
           forced-outage rate, capacity/water derate, heat efficiency loss). Debt-service coverage (DSCR) sets a
-          credit rating from a cited DSCR-to-rating grid; the climate risk premium (CRP, in bps) is the credit-spread
+          credit rating from the DSCR-to-rating grid of the profile; the climate risk premium (CRP, in bps) is the credit-spread
           difference between the two ratings (backend/results/analysis/climate_risk/finance.py). Only computed when the
           portfolio's scenario carries a financial profile with CAPEX set (Finance tab).
         </p>
@@ -251,29 +223,21 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
               <tr>
                 <td>TC vulnerability</td>
                 <td>Emanuel (2011); windstorm: Schwierz et al.</td>
-                <td>Calibrated impact functions; presets from Eberenz et al. (2021) regional calibration.</td>
+                <td>Form of the damage functions; the numbers are those of the Vulnerability tab.</td>
               </tr>
               <tr>
                 <td>Carbon price</td>
-                <td>NGFS Phase 5 ({libraries.ngfsScenarios.source || 'IIASA'})</td>
-                <td>{libraries.ngfsScenarios.model}, {libraries.ngfsScenarios.units}, frozen trajectory snapshot.</td>
+                <td>Scenarios tab</td>
+                <td>The path entered there, per tCO2.</td>
               </tr>
               <tr>
                 <td>Emission factors</td>
-                <td>Sector-intensity heuristic</td>
-                <td>Order-of-magnitude proxy (tCO2e per million USD of asset value; Scenarios takes own factors and the exchange rate); reported Scope-1 preferred when an asset has it.</td>
+                <td>Scenarios tab</td>
+                <td>tCO2e per million of asset value; reported Scope-1 is used in place of it when an asset has it.</td>
               </tr>
             </tbody>
           </table>
         </div>
-      </div>
-
-      <div className="chart-card">
-        <h3>Provenance caveat</h3>
-        <p className="sg-setting-hint">
-          Vulnerability-curve values (TC v-half, wildfire MDR, flood depth-damage, earthquake MMI) and sector
-          emission intensities are indicative MVP values, vendored verbatim from climaterisk's methodology libraries.
-        </p>
       </div>
 
       <div className="pane-header" style={{ marginTop: 24 }}>
@@ -315,12 +279,12 @@ export function MethodSection({ portfolio , currencySymbol }: PhysicalRiskSectio
                 <td>{money(report.summary.totalValue)}</td>
               </tr>
               <tr>
-                <th>Transition scenario</th>
-                <td>{report.transition.scenario}</td>
-              </tr>
-              <tr>
                 <th>Transition NPV</th>
-                <td>{money(report.transition.totalNpv)} (discounted at {(report.transition.discountRate * 100).toFixed(1)}%)</td>
+                <td>
+                  {report.transition
+                    ? `${money(report.transition.totalNpv)} (discounted at ${(report.transition.discountRate * 100).toFixed(1)}%)`
+                    : report.transitionDetail ?? 'Not computed.'}
+                </td>
               </tr>
               {report.finance && (
                 <>

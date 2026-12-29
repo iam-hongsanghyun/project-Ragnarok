@@ -4,7 +4,7 @@
  * Two panels, ported from the standalone climaterisk app's Finance tab (real
  * math on both — `backend/results/analysis/climate_risk/{transition,finance}.py`):
  *
- *  (a) Transition risk — "Run transition" against the portfolio's stored NGFS
+ *  (a) Transition risk — "Run transition" against the portfolio's stored
  *      scenario, rendering the NPV KPI, an annual-carbon-cost-by-year chart
  *      and a per-asset table. Synchronous (no queued/poll lifecycle).
  *  (b) Climate risk premium (finance) — needs a DONE physical run (the `run`
@@ -38,7 +38,7 @@ import { KeyNumberRows } from '../KeyNumberRows';
 import { TransitionCostChart } from '../TransitionCostChart';
 import { SearchableMultiSelect } from 'app/components/SearchableMultiSelect';
 import { PhysicalRiskSectionProps } from 'results/analysis/climate_risk/logic/types';
-import { FullLibraries, FullPortfolio, getFullLibraries } from 'results/analysis/climate_risk/logic/configViews';
+import { FullPortfolio } from 'results/analysis/climate_risk/logic/configViews';
 import {
   FinanceResult,
   TransitionResult,
@@ -70,14 +70,6 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
   useEffect(() => {
     aliveRef.current = true;
     return () => { aliveRef.current = false; };
-  }, []);
-
-  const [libraries, setLibraries] = useState<FullLibraries | null>(null);
-  useEffect(() => {
-    void getFullLibraries()
-      .then((libs) => { if (aliveRef.current) setLibraries(libs); })
-      .catch((err) => { showToast(err instanceof Error ? err.message : 'Failed to load libraries', 'error'); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const sessionId = portfolio?.sessionId ?? null;
@@ -204,33 +196,23 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
   const profile = fullPortfolio?.scenario.financialProfile ?? {};
   const money = (v: number) => formatMoney(v, currencySymbol);
   const isPower = profile.financialModel === 'power_gen';
-  const genReady = profile.capacityMw != null && profile.powerPrice != null && (profile.capacityFactor != null || !!profile.plantFuel);
-  const financeReady = physicalRunDone && profile.capex != null && (isPower ? genReady : profile.annualEbitda != null);
-
-  const defaults = (libraries?.financeChannels.reference.financingDefaults ?? {}) as Record<string, { value?: number }>;
-  const numField = (label: string, key: string, step: string, whenEmpty?: number) => (
+  const numField = (label: string, key: string, step: string) => (
     <div className="sg-setting-row" key={key}>
       <label className="sg-setting-label">{label}</label>
       <input
         type="number"
         step={step}
         className="sg-number-input"
-        placeholder={whenEmpty === undefined ? undefined : String(whenEmpty)}
         value={(profile as Record<string, unknown>)[key] as number | undefined ?? ''}
         onChange={(e) => patchProfile({ [key]: e.target.value === '' ? null : Number(e.target.value) })}
       />
     </div>
   );
 
-  // The full DSCR-to-rating methodology catalog (backend `finance_reference.json::rating_methods`,
-  // served at `financeChannels.reference.ratingMethods` — no client-side catalog). The multi-select
-  // patches `financialProfile.ratingMethods` (drives `finance.methodsCompared` server-side, per
-  // `finance.py::selected_method_ids`); the table also filters the already-fetched result
-  // client-side so narrowing the selection updates the display before the next re-run.
+  // The DSCR-to-rating grids of the profile; the selection also filters the result on screen before the next run.
   const ratingMethodOptions = useMemo(() => {
-    const catalog = libraries?.financeChannels.reference.ratingMethods ?? {};
-    return [...Object.entries(catalog).map(([id, m]) => ({ value: id, label: m.label })), { value: 'custom', label: 'Own grid (below)' }];
-  }, [libraries]);
+    return [...Object.entries(profile.ratingGrids ?? {}).map(([id, g]) => ({ value: id, label: g.label || id })), { value: 'custom', label: 'Own grid (below)' }];
+  }, [profile.ratingGrids]);
   const selectedMethodIds = useMemo(() => profile.ratingMethods ?? [], [profile.ratingMethods]);
   const visibleMethods = useMemo(() => {
     if (!finance) return [];
@@ -265,7 +247,7 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
             <div className="chart-card-header">
               <div>
                 <h3>Transition risk</h3>
-                <p>NGFS carbon-cost passthrough under the portfolio&apos;s stored transition scenario.</p>
+                <p>Carbon-cost passthrough at the carbon prices of the Scenarios tab.</p>
               </div>
               <button className="tb-btn tb-btn--primary" onClick={() => void doRunTransition()} disabled={transitionBusy}>
                 {transitionBusy ? 'Running…' : 'Run transition'}
@@ -300,7 +282,7 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
                 </div>
                 <div className="econ-body">
                   <div className="econ-table-col" style={{ flex: '1 1 320px' }}>
-                    <p className="econ-section-label">Annual carbon cost by year — {transition.scenario.replace(/_/g, ' ')}</p>
+                    <p className="econ-section-label">Annual carbon cost by year</p>
                     <TransitionCostChart years={transition.years} values={transition.totalCostByYear} formatValue={money} />
                   </div>
                   <div className="econ-table-col" style={{ flex: '1 1 320px' }}>
@@ -320,7 +302,7 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
                             <tr key={a.assetId}>
                               <td>{a.name}</td>
                               <td>{a.emissionsTco2e.toLocaleString()}</td>
-                              <td>{a.emissionsSource === 'reported' ? 'Reported' : 'Sector proxy'}</td>
+                              <td>{a.emissionsSource === 'reported' ? 'Reported' : 'Sector factor'}</td>
                               <td>{money(a.npv)}</td>
                             </tr>
                           ))}
@@ -347,7 +329,7 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
               <button
                 className="tb-btn tb-btn--primary"
                 onClick={() => void doRunFinance()}
-                disabled={financeBusy || !financeReady}
+                disabled={financeBusy || !physicalRunDone}
               >
                 {financeBusy ? 'Computing…' : 'Compute climate risk premium'}
               </button>
@@ -358,13 +340,6 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
             )}
             {!physicalRunDone && run?.status !== 'error' && (
               <p className="sg-setting-hint">Run a physical-risk analysis first (Results tab).</p>
-            )}
-            {physicalRunDone && !financeReady && (
-              <p className="sg-setting-hint">
-                {isPower
-                  ? 'Enter CAPEX + capacity (MW) + price + capacity factor (or fuel) below.'
-                  : 'Enter CAPEX + annual EBITDA below.'}
-              </p>
             )}
             {financeErr && <p className="sg-error-text">{financeErr}</p>}
 
@@ -385,13 +360,11 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
                 values={selectedMethodIds}
                 options={ratingMethodOptions}
                 onChange={(next) => patchProfile({ ratingMethods: next.length > 0 ? next : null })}
-                placeholder="All methodologies (library default)"
+                placeholder="All grids of the profile"
               />
             </div>
             <p className="sg-setting-hint">
-              Selecting methodologies here re-computes them server-side on the next "Compute climate
-              risk premium" click; the comparison table below also filters the current result to the
-              selection (the full set is always computed server-side).
+              The premium is computed for the grids of this profile: its rating grids and your own grid below.
             </p>
             {numField(`CAPEX (${currencySymbol})`, 'capex', '1000000')}
             {!isPower && numField(`Annual EBITDA (${currencySymbol})`, 'annualEbitda', '1000000')}
@@ -409,10 +382,10 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
               </>
             )}
 
-            <p className="econ-section-label" style={{ marginTop: 12 }}>Financing, tax and rating (an empty field uses the grey value)</p>
-            {numField('Years of the project', 'horizonYears', '1', defaults.horizonYears?.value)}
-            {numField('Debt share of CAPEX', 'debtFraction', '0.05', defaults.debtFraction?.value)}
-            {numField('Loan tenor (years)', 'debtTenorYears', '1', defaults.debtTenorYears?.value)}
+            <p className="econ-section-label" style={{ marginTop: 12 }}>Financing, tax and rating</p>
+            {numField('Years of the project', 'horizonYears', '1')}
+            {numField('Debt share of CAPEX', 'debtFraction', '0.05')}
+            {numField('Loan tenor (years)', 'debtTenorYears', '1')}
             <div className="sg-setting-row">
               <label className="sg-setting-label">Repayment</label>
               <select
@@ -424,12 +397,12 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
                 <option value="equal">Equal parts of the principal</option>
               </select>
             </div>
-            {numField('Risk-free rate', 'riskFreeRate', '0.005', defaults.riskFreeRate?.value)}
-            {numField('Credit spread today (bps)', 'baselineSpreadBps', '10', defaults.baselineSpreadBps?.value)}
-            {numField('Return on equity', 'baselineEquityRate', '0.005', defaults.baselineEquityRate?.value)}
-            {numField('Tax rate', 'taxRate', '0.01', 0)}
+            {numField('Risk-free rate', 'riskFreeRate', '0.005')}
+            {numField('Credit spread today (bps)', 'baselineSpreadBps', '10')}
+            {numField('Return on equity', 'baselineEquityRate', '0.005')}
+            {numField('Tax rate', 'taxRate', '0.01')}
             {numField('Depreciation (years, empty = years of the project)', 'depreciationYears', '1')}
-            {numField('EBITDA growth per year', 'ebitdaGrowth', '0.005', 0)}
+            {numField('EBITDA growth per year', 'ebitdaGrowth', '0.005')}
             <p className="econ-section-label">Own rating grid (method &quot;Own grid&quot;): the lowest DSCR of each rating</p>
             <KeyNumberRows
               values={Object.fromEntries((profile.customRatingThresholds ?? []).map((t) => [t.rating, t.dscrMin]))}
@@ -439,7 +412,7 @@ export function FinanceSection({ portfolio, onPortfolioChange, run , currencySym
               keyLabel="Rating"
               valueLabel="Lowest DSCR"
             />
-            <p className="econ-section-label">Credit spread by rating (over the library&apos;s; needed for a rating it does not have)</p>
+            <p className="econ-section-label">Credit spread of each rating (needed for every rating the result can have)</p>
             <KeyNumberRows
               values={profile.ratingSpreads}
               onChange={(next) => patchProfile({ ratingSpreads: next })}

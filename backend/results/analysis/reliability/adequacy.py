@@ -82,12 +82,18 @@ def maintenance_available_pmax(network: pypsa.Network, *, draws: Collection[str]
     return out
 
 
+def renewable_spread(cfg: dict[str, Any]) -> tuple[float, float]:
+    """``(relative spread, correlation from step to step)`` of the renewable profiles as ``outageMcConfig`` states them; blank = 0, the profile as it is."""
+    number = use("utils.number")
+    return number(cfg.get("readoutVariability")), number(cfg.get("readoutAutocorrelation"))
+
+
 def generate_renewable_ensemble(
     base: np.ndarray,
     *,
     n_members: int = 200,
-    variability: float = 0.15,
-    autocorr: float = 0.8,
+    variability: float,
+    autocorr: float = 0.0,
     seed: int = 11,
     cap: float = 1.0,
 ) -> np.ndarray:
@@ -97,7 +103,7 @@ def generate_renewable_ensemble(
         base: Base CF series (T,), values in [0, cap].
         n_members: Number of ensemble members M.
         variability: Perturbation scale (0 = identical to base; 0.3 ≈ ±30%).
-        autocorr: AR(1) lag-1 correlation of the multiplicative noise (0–1).
+        autocorr: AR(1) lag-1 correlation of the multiplicative noise, 0 <= rho < 1; 0 = every step on its own.
         seed: RNG seed (reproducible).
         cap: Upper clip for CF (1.0 by default).
 
@@ -121,8 +127,10 @@ def generate_renewable_ensemble(
     if T == 0 or n_members <= 0:
         return np.zeros((max(0, n_members), T))
     rng = np.random.default_rng(seed)
-    rho = float(min(0.999, max(0.0, autocorr)))
-    innov_std = np.sqrt(max(1e-12, 1.0 - rho * rho))  # unit stationary variance
+    rho = float(autocorr)
+    if not 0 <= rho < 1:
+        raise ValueError(f"the correlation of the renewable spread from step to step is {rho:g}: it must be 0 or above and below 1")
+    innov_std = np.sqrt(1.0 - rho * rho)  # unit stationary variance
     # Filling (M, T) row by row consumes the stream exactly as M*T scalar draws would.
     e = rng.standard_normal((n_members, T))
     e[:, 1:] *= innov_std
@@ -616,7 +624,8 @@ def build_adequacy(
     network: pypsa.Network,
     *,
     members: int = 200,
-    variability: float = 0.15,
+    variability: float = 0.0,
+    autocorr: float = 0.0,
     seed: int = 11,
     max_rows: int | None = None,
     scope: Scope | None = None,
@@ -631,6 +640,7 @@ def build_adequacy(
     Returns ``None`` when there is no load or no renewable (time-varying)
     generator — there's no stochastic availability to study. ``max_rows`` cuts the
     list of worst periods (Settings > Limits > Result table rows; ``None`` = all).
+    ``variability`` 0 = the profiles as they are, so LOLE and EENS are those of the model's own year.
     ``scope``: the buses and carriers that count (:mod:`.scope`); ``None`` = all buses on one node.
     """
     if not getattr(network, "is_solved", False):
@@ -678,7 +688,7 @@ def build_adequacy(
     total_renewable_cap = 0.0
     for i, (_name, cap, base) in enumerate(renewables):
         ens = generate_renewable_ensemble(
-            base, n_members=members, variability=variability, seed=seed + i,
+            base, n_members=members, variability=variability, autocorr=autocorr, seed=seed + i,
         )
         available += cap * ens
         total_renewable_cap += cap

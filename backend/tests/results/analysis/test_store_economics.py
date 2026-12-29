@@ -15,6 +15,7 @@ import pytest
 
 from backend.app.discounting import capital_recovery_factor
 from backend.results.analysis.bidding.merchant import build_merchant
+from backend.results.analysis.company.cashflow import FinanceTerms
 from backend.results.analysis.company.company import build_company_breakdown
 from backend.results.analysis.company.company_statement import build_company_statement
 from backend.results.analysis.company.finance import build_company_finance
@@ -67,7 +68,7 @@ def test_store_with_links_counts_in_company_finance_and_statement() -> None:
     assert stmt is not None
     row = stmt["companies"][0]
     assert row["revenue"] == pytest.approx(window_revenue * annualise, rel=1e-6)
-    fin = build_company_finance(n, _model("stores"), owner_column="owner", discount_rate=0.05, currency="$")
+    fin = build_company_finance(n, _model("stores"), owner_column="owner", discount_rate=0.05, currency="$", terms=FinanceTerms(default_lifetime=25))
     assert fin is not None
     assert fin["companies"][0]["annualMargin"] == pytest.approx(row["grossMargin"], rel=1e-9)
     comp = build_company_breakdown(
@@ -93,7 +94,7 @@ def test_finance_and_statement_charge_storage_capex_by_one_rule() -> None:
            
         )
         fin = build_company_finance(
-            n, _model("storage_units"), owner_column="owner", discount_rate=0.05, currency="$",
+            n, _model("storage_units"), owner_column="owner", discount_rate=0.05, currency="$", terms=FinanceTerms(default_lifetime=25),
         )
         assert stmt is not None
         statement_capex = stmt["companies"][0]["capexAnnual"]

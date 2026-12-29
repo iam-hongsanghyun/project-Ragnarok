@@ -27,6 +27,7 @@ import pandas as pd
 import pypsa
 
 from backend.app.hook_registry.table import use
+from backend.results.analysis import is_given, required
 
 _owner_generators = use("bidding._owner_generators")
 electricity_bus_scope = use("results_engine.electricity_bus_scope")
@@ -51,7 +52,8 @@ class PpaTerms:
     #: 24 factors on the block, one for each hour of the day; empty = the same block all day.
     shape: tuple[float, ...] = ()
     shape_weekdays: bool = False
-    peak_share: float = 0.25
+    #: Share of the hours in the peak block of the comparison; ``None`` = not stated, no peak block.
+    peak_share: float | None = None
 
 
 def ppa_terms(config: dict[str, Any] | None) -> PpaTerms:
@@ -69,11 +71,28 @@ def ppa_terms(config: dict[str, Any] | None) -> PpaTerms:
         raise ValueError("A PPA settled at a named bus needs ppaConfig.settlementBus.")
     if shape and len(shape) != 24:
         raise ValueError(f"ppaConfig.shape has {len(shape)} values: it needs 24, one for each hour of the day.")
+    share = number(cfg["peakShare"]) if is_given(cfg.get("peakShare")) else None
+    if share is not None and not 0 < share <= 1:
+        raise ValueError(f"ppaConfig.peakShare is {share:g}: it is a share of the hours, above 0 and at most 1.")
     return PpaTerms(
         structure=structure, cap_price=None if cap in (None, "") else number(cap), settlement=settlement,
         settlement_bus=str(cfg.get("settlementBus") or "").strip(), include_storage=bool(cfg.get("includeStorage")),
-        shape=shape, shape_weekdays=bool(cfg.get("shapeWeekdaysOnly")), peak_share=number(cfg.get("peakShare"), 0.25),
+        shape=shape, shape_weekdays=bool(cfg.get("shapeWeekdaysOnly")), peak_share=share,
     )
+
+
+def check_ppa_inputs(cfg: dict[str, Any]) -> float:
+    """The strike price, once everything the contract needs is there.
+
+    Raises:
+        ValueError: names the missing input and where to enter it.
+    """
+    place = "Results > Contracts > PPA (ppaConfig.{})"
+    if str(cfg.get("volumeType") or "generation") == "flat":
+        required(cfg.get("flatMW"), "The block of the contract (MW)", place.format("flatMW"))
+    if str(cfg.get("structure") or "cfd") == "cap" and not is_given(cfg.get("strikePrice")):
+        return 0.0  # a cap pays above capPrice only: the strike is no part of it
+    return required(cfg.get("strikePrice"), "The strike price (per MWh)", place.format("strikePrice"))
 
 
 def seller_payment(price: np.ndarray, strike: float, terms: PpaTerms) -> np.ndarray:

@@ -136,7 +136,7 @@ export function BiddingSection(props: BiddingSectionProps) {
                 className="sg-num-input"
                 scale={cfg.markupType === 'percent' ? 100 : 1}
                 value={cfg.markup}
-                whenEmpty={unset.markup}
+                placeholder="needed"
                 onCommit={(markup) => set({ markup })}
               />
               <p className="sg-setting-hint">
@@ -157,7 +157,7 @@ export function BiddingSection(props: BiddingSectionProps) {
                   className="sg-num-input"
                   scale={cfg.markupType === 'percent' ? 100 : 1}
                   value={cfg.maxMarkup}
-                  whenEmpty={unset.maxMarkup}
+                  placeholder="needed"
                   onCommit={(maxMarkup) => set({ maxMarkup })}
                 />
                 <p className="sg-setting-hint">Upper bound of the markup sweep.</p>

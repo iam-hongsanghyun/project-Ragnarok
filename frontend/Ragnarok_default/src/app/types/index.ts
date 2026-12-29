@@ -376,18 +376,22 @@ export interface OutageMcConfig {
   physicalRiskUplift: boolean;
   /** Physical Risk tab session id to source the damage ratios from. */
   physicalRiskSessionId: string;
-  /** Highest damage-ratio uplift of one unit; absent = 0.5. */
+  /** Highest damage-ratio uplift of one unit; absent = no limit. */
   upliftCap?: number | null;
-  /** Highest own rate plus uplift; absent = 0.95. */
+  /** Highest own rate plus uplift; absent = no limit. */
   maxTotalOutageRate?: number | null;
   /** For every reliability study: demand and units of the electricity buses only. */
   electricityOnly?: boolean;
   /** For every reliability study: hours a window is scaled to; absent = 8760. */
   hoursPerYear?: number | null;
-  /** Adequacy readout: members, spread of the profiles, seed; absent = 200, 0.15, 11. */
+  /** Adequacy readout: members (absent = 200), spread of the profiles (absent = none), seed (absent = 11). */
   readoutMembers?: number | null;
   readoutVariability?: number | null;
   readoutSeed?: number | null;
+  /** Hour-to-hour correlation of those profiles (0-1); absent = 0. */
+  readoutAutocorrelation?: number | null;
+  /** Bars of the histogram of unserved energy; absent = 12. */
+  histogramBins?: number | null;
 }
 
 /** Correlated multi-driver Monte-Carlo reliability run — a common weather-driven
@@ -430,6 +434,8 @@ export interface ElccConfig {
   mttrHours: number | null;
   /** Loss of load above the baseline that counts as equal, h/year; absent = 0.05. */
   toleranceHours?: number | null;
+  /** Steps of the search for the firm MW; absent = 20. */
+  maxIterations?: number | null;
   /** Carriers to evaluate; empty = auto (variable renewables + storage). */
   carriers: string[];
 }
@@ -448,6 +454,10 @@ export interface ConvergenceConfig {
   batchSize: number | null;
   /** No stop before this many samples; absent = 100. */
   minMembers?: number | null;
+  /** Metric below which the estimate counts as zero; absent = 0.000001. */
+  zeroEstimate?: number | null;
+  /** Level of the confidence interval (0-1); absent = 0.95. */
+  confidenceLevel?: number | null;
   /** Hard cap on total samples even if not converged. */
   maxMembers: number | null;
   seed: number | null;
@@ -474,6 +484,10 @@ export interface LmpDecompositionConfig {
   referenceBus: string;
   /** Share of the capacity from which a branch counts as congested; absent = 0.99. */
   congestedAt?: number | null;
+  /** Price difference between buses that counts as none (currency/MWh); absent = 0.000001. */
+  priceTolerance?: number | null;
+  /** Output below which a unit counts as off in the price setting (MW). */
+  offBelowMw?: number | null;
 }
 
 /** Default ramp rate (fraction of p_nom per HOUR) for units without their own. The time-units module writes PyPSA's
@@ -917,7 +931,7 @@ export interface PpaConfig {
   /** 24 factors on the block by hour of the day; absent = the same all day. */
   shape?: number[];
   shapeWeekdaysOnly?: boolean;
-  /** Share of the hours in the peak block of the comparison; absent = 0.25. */
+  /** Share of the hours in the peak block of the comparison; absent = no peak block. */
   peakShare?: number | null;
 }
 
@@ -1090,7 +1104,7 @@ export interface EssConfig {
   fixedOmPerMWYear?: number | null;
   /** Cost per MWh discharged. */
   variableCostPerMWh?: number | null;
-  /** Project life in years; absent = the backend's 15-year default (reported in the result notes). */
+  /** Project life in years; the run is refused without it. */
   lifetimeYears?: number | null;
   /** Fraction of stored energy lost per hour (0-1). */
   standingLoss?: number | null;

@@ -1,6 +1,6 @@
 /**
  * A small table of name -> number that the user fills (a price per year, a factor per sector, a spread per rating).
- * An emptied table is stored as `null`, so the library's values apply again.
+ * An emptied table is stored as `null`.
  */
 import React, { useState } from 'react';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';

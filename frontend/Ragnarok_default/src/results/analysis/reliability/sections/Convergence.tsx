@@ -113,6 +113,22 @@ export function ConvergenceSection(props: ConvergenceSectionProps) {
           </div>
 
           <div className="sg-setting-row">
+            <label className="sg-setting-label">Counts as zero below</label>
+            <NumberDraftInput
+              className="sg-number-input" step={0.000001} value={cfg.zeroEstimate ?? null} whenEmpty={0.000001}
+              onCommit={(zeroEstimate) => set({ zeroEstimate })}
+            />
+            <p className="sg-setting-hint">Value of the metric below which it counts as zero, so that a system without outages of load stops.</p>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Confidence level (%)</label>
+            <NumberDraftInput
+              className="sg-number-input" min={0} max={99.99} step={1} scale={100} value={cfg.confidenceLevel ?? null} whenEmpty={0.95}
+              onCommit={(confidenceLevel) => set({ confidenceLevel })}
+            />
+            <p className="sg-setting-hint">Of the interval given with the result.</p>
+          </div>
+          <div className="sg-setting-row">
             <label className="sg-setting-label">Random seed</label>
             <NumberDraftInput
               className="sg-number-input" step={1} value={cfg.seed} whenEmpty={unset.seed} onCommit={(seed) => set({ seed })}
@@ -125,18 +141,18 @@ export function ConvergenceSection(props: ConvergenceSectionProps) {
             <label className="sg-setting-label">Forced outage rate (%)</label>
             <NumberDraftInput
               className="sg-number-input" min={0} max={100} step={0.5} scale={100} value={cfg.forcedOutageRate}
-              whenEmpty={unset.forcedOutageRate} onCommit={(forcedOutageRate) => set({ forcedOutageRate })}
+              placeholder="needed" onCommit={(forcedOutageRate) => set({ forcedOutageRate })}
             />
-            <p className="sg-setting-hint">EFOR fallback applied to generators without an explicit forced-outage rate.</p>
+            <p className="sg-setting-hint">Needed for units whose row states no rate of its own (column forced_outage_rate): the run is refused without it.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Mean time to repair (h)</label>
             <NumberDraftInput
-              className="sg-number-input" min={0} step={1} value={cfg.mttrHours} whenEmpty={unset.mttrHours}
+              className="sg-number-input" min={0} step={1} value={cfg.mttrHours} placeholder="needed"
               onCommit={(mttrHours) => set({ mttrHours })}
             />
-            <p className="sg-setting-hint">Average hours a unit stays down once it forces an outage.</p>
+            <p className="sg-setting-hint">Average hours a unit stays down once it forces an outage. Needed for units whose row states none (column mean_time_to_repair).</p>
           </div>
 
           <div className="sg-setting-divider" />
@@ -164,7 +180,7 @@ export function ConvergenceSection(props: ConvergenceSectionProps) {
               <div className="sg-setting-row">
                 <label className="sg-setting-label">Maintenance length (weeks)</label>
                 <NumberDraftInput
-                  className="sg-number-input" min={0} step={1} value={cfg.maintenanceWeeks} whenEmpty={unset.maintenanceWeeks}
+                  className="sg-number-input" min={0} step={1} value={cfg.maintenanceWeeks} placeholder="needed"
                   onCommit={(maintenanceWeeks) => set({ maintenanceWeeks })}
                 />
                 <p className="sg-setting-hint">Duration of each planned maintenance outage. 0.5 is 3.5 days.</p>

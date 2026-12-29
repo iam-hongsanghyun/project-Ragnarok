@@ -2,9 +2,8 @@
 
 REAL math, ported from climaterisk ``finance/{core,channels,models,service}.py`` into one
 module (section-per-source below), adapted to this package's camelCase entities. Pure
-functions, no I/O, no CLIMADA. The reference grids (DSCR-to-rating, rating-to-spread) and
-financing defaults come from the vendored ``finance_reference.json`` / ``finance_channels.json``
-so every number is citable and overridable. Discounting, IRR, annuity and WACC are in ``backend/app/discounting``.
+functions, no I/O, no CLIMADA. Every number (financing terms, DSCR-to-rating grids, rating-to-spread) is
+the user's, from the financial profile. Discounting, IRR, annuity and WACC are in ``backend/app/discounting``.
 
 Algorithm (annual project, the standard project-finance skeleton):
     $$NPV = \\sum_{t=1}^{N} \\frac{E_t - T_t}{(1+wacc)^t} - CAPEX, \\quad E_t = EBITDA (1+g)^{t-1}, \\quad
@@ -36,6 +35,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from backend.app.hook_registry.table import use
+from backend.results.analysis import listed, missing, required
 
 from .entities import FinancialProfile, PhysicalRunOutput, Portfolio
 
@@ -126,16 +126,16 @@ class FinanceResult(BaseModel):
 
 @dataclass
 class ResolvedProfile:
-    """Fully-resolved project economics for one entity (no None fields)."""
+    """Fully-resolved project economics for one entity (no None fields); the debt terms count only with a share of debt."""
 
     capex: float
     annual_ebitda: float
-    horizon_years: int = 25
-    debt_fraction: float = 0.70
-    debt_tenor_years: int = 18
-    risk_free_rate: float = 0.03
-    baseline_spread_bps: float = 150.0
-    baseline_equity_rate: float = 0.12
+    horizon_years: int
+    debt_fraction: float
+    debt_tenor_years: int
+    risk_free_rate: float
+    baseline_spread_bps: float
+    baseline_equity_rate: float
     tax_rate: float = 0.0
     depreciation_years: float | None = None
     ebitda_growth: float = 0.0
@@ -159,7 +159,8 @@ def spread_from_rating(rating: str, spreads: list[dict[str, Any]]) -> float:
     """Credit spread (bps) for a rating from the ``rating_spreads_bps`` table."""
     table = {row["rating"]: float(row["spread_bps"]) for row in spreads}
     if rating not in table:
-        raise ValueError(f"The rating '{rating}' has no credit spread: state it in the financial profile (ratingSpreads, in bps).")
+        raise ValueError(f"The rating '{rating}' has no credit spread: "
+                         "enter it in " + _PLACE.format("ratingSpreads, in bps") + ".")
     return table[rating]
 
 
@@ -390,12 +391,12 @@ def power_gen_pair(
 # ── service (climaterisk finance/service.py) ──────────────────────────────────
 
 
-def _defaults(ref: dict[str, Any]) -> dict[str, float]:
-    return {k: float(v["value"]) for k, v in ref["financing_defaults"].items()}
+_PLACE = "Results > Climate risk > Finance (financialProfile.{})"
+_CUSTOM = "custom"
 
 
 def _pick(attr: str, *sources: FinancialProfile | None) -> Any:
-    """First non-None value of ``attr`` across the profiles (override, then fallback)."""
+    """First non-None value of ``attr`` across the profiles (asset, then portfolio)."""
     for s in sources:
         v = getattr(s, attr, None) if s else None
         if v is not None:
@@ -403,170 +404,105 @@ def _pick(attr: str, *sources: FinancialProfile | None) -> Any:
     return None
 
 
-def resolve_profile(
-    primary: FinancialProfile | None,
-    fallback: FinancialProfile | None,
-    ref: dict[str, Any],
-) -> ResolvedProfile:
-    """Field-by-field: per-asset override, then portfolio default, then cited defaults."""
-    d = _defaults(ref)
+def resolve_profile(primary: FinancialProfile | None, fallback: FinancialProfile | None) -> ResolvedProfile:
+    """Field-by-field: the asset's own value, then the portfolio's.
 
-    def pick(attr: str, default: float) -> float:
-        v = _pick(attr, primary, fallback)
-        return float(v) if v is not None else float(default)
+    Raises:
+        ValueError: a field the calculation needs is in neither. The debt terms are needed only with a share of debt.
+    """
 
+    def need(attr: str, name: str) -> float:
+        return required(_pick(attr, primary, fallback), name, _PLACE.format(attr))
+
+    debt = need("debtFraction", "The share of debt")
     return ResolvedProfile(
-        capex=pick("capex", 0.0),
-        annual_ebitda=pick("annualEbitda", 0.0),
-        horizon_years=int(pick("horizonYears", d["horizon_years"])),
-        debt_fraction=pick("debtFraction", d["debt_fraction"]),
-        debt_tenor_years=int(pick("debtTenorYears", d["debt_tenor_years"])),
-        risk_free_rate=pick("riskFreeRate", d["risk_free_rate"]),
-        baseline_spread_bps=pick("baselineSpreadBps", d["baseline_spread_bps"]),
-        baseline_equity_rate=pick("baselineEquityRate", d["baseline_equity_rate"]),
-        tax_rate=pick("taxRate", 0.0),
+        capex=need("capex", "The CAPEX"),
+        annual_ebitda=float(_pick("annualEbitda", primary, fallback) or 0.0),  # checked where the model reads it
+        horizon_years=int(need("horizonYears", "The horizon in years")),
+        debt_fraction=debt,
+        debt_tenor_years=int(need("debtTenorYears", "The tenor of the debt in years")) if debt else 1,
+        risk_free_rate=need("riskFreeRate", "The risk-free rate") if debt else 0.0,
+        baseline_spread_bps=need("baselineSpreadBps", "The credit spread of the debt (bps)") if debt else 0.0,
+        baseline_equity_rate=need("baselineEquityRate", "The cost of equity"),
+        tax_rate=float(_pick("taxRate", primary, fallback) or 0.0),
         depreciation_years=_pick("depreciationYears", primary, fallback),
-        ebitda_growth=pick("ebitdaGrowth", 0.0),
+        ebitda_growth=float(_pick("ebitdaGrowth", primary, fallback) or 0.0),
         repayment=_pick("repayment", primary, fallback) or "annuity",
     )
 
 
-def resolve_generation(
-    primary: FinancialProfile | None,
-    fallback: FinancialProfile | None,
-    channels_ref: dict[str, Any],
-) -> GenerationInputs | None:
-    """Build generation economics (override, fallback, then fuel/library defaults).
+def resolve_generation(primary: FinancialProfile | None, fallback: FinancialProfile | None) -> GenerationInputs:
+    """The generation economics of the asset, then of the portfolio.
 
-    Returns None if capacity, price or capacity factor cannot be resolved (so the caller
-    falls back to the generic model).
+    Raises:
+        ValueError: the capacity, the price, the capacity factor or an operating cost is in neither.
     """
-    gd = channels_ref.get("generation_defaults", {})
-    cap = _pick("capacityMw", primary, fallback)
-    price = _pick("powerPrice", primary, fallback)
-    cf = _pick("capacityFactor", primary, fallback)
-    if cf is None:
-        fuel = _pick("plantFuel", primary, fallback)
-        if fuel:
-            cf = gd.get("capacity_factor_by_fuel", {}).get(fuel)
-    if cap is None or price is None or cf is None:
-        return None
-    var = _pick("opexPerMwh", primary, fallback)
-    if var is None:
-        var = float(gd.get("opex_per_mwh", {}).get("value", 0.0))
+
+    def need(attr: str, name: str) -> float:
+        return required(_pick(attr, primary, fallback), name, _PLACE.format(attr))
+
     return GenerationInputs(
-        capacity_mw=float(cap),
-        power_price=float(price),
-        capacity_factor=float(cf),
-        fixed_opex=float(_pick("fixedOpex", primary, fallback) or 0.0),
-        opex_per_mwh=float(var),
+        capacity_mw=need("capacityMw", "The capacity (MW)"),
+        power_price=need("powerPrice", "The power price (per MWh)"),
+        capacity_factor=need("capacityFactor", "The capacity factor"),
+        fixed_opex=need("fixedOpex", "The fixed operating cost (per year)"),
+        opex_per_mwh=need("opexPerMwh", "The operating cost (per MWh)"),
     )
 
 
-def resolve_channels(
-    primary: FinancialProfile | None,
-    fallback: FinancialProfile | None,
-    channels_ref: dict[str, Any],
-) -> ChannelMagnitudes:
-    """Resolve stressed-scenario channel magnitudes (override, fallback, cited defaults)."""
-    ch = channels_ref.get("channels", {})
-
-    def resolve(attr: str, group: str, key: str) -> float:
-        v = _pick(attr, primary, fallback)
-        if v is not None:
-            return float(v)
-        return float(ch.get(group, {}).get(key, 0.0))
-
+def resolve_channels(primary: FinancialProfile | None, fallback: FinancialProfile | None) -> ChannelMagnitudes:
+    """The stress channels of the asset, then of the portfolio; one that is not stated is off."""
     return ChannelMagnitudes(
-        dispatch_penalty=resolve("dispatchPenalty", "dispatch", "default_penalty"),
-        outage_rate=resolve("outageRate", "outage", "default_rate"),
-        capacity_derate=resolve("capacityDerate", "water_derate", "default_derate"),
-        efficiency_loss=resolve("efficiencyLoss", "efficiency", "default_loss"),
+        dispatch_penalty=float(_pick("dispatchPenalty", primary, fallback) or 0.0),
+        outage_rate=float(_pick("outageRate", primary, fallback) or 0.0),
+        capacity_derate=float(_pick("capacityDerate", primary, fallback) or 0.0),
+        efficiency_loss=float(_pick("efficiencyLoss", primary, fallback) or 0.0),
     )
 
 
 def ebitda_pair(
     primary: FinancialProfile | None,
     fallback: FinancialProfile | None,
-    core_profile: ResolvedProfile,
     annual_aai: float,
     carbon_cost: float,
-    channels_ref: dict[str, Any],
-    notes: list[str] | None = None,
-    whose: str = "The portfolio",
 ) -> EbitdaPair:
     """Produce the (baseline, stressed) EBITDA pair via the selected asset financial model.
 
-    ``power_gen`` builds EBITDA from generation and stresses the capacity factor; any other
-    model (or incomplete generation inputs, said in ``notes``) is ``generic``.
+    ``power_gen`` builds EBITDA from generation and stresses the capacity factor; ``generic`` (also when
+    none is named) lowers the stated EBITDA by the yearly climate loss.
     """
     model = _pick("financialModel", primary, fallback) or GENERIC
     if model == POWER_GEN:
-        gen = resolve_generation(primary, fallback, channels_ref)
-        if gen is not None:
-            ch = resolve_channels(primary, fallback, channels_ref)
-            return power_gen_pair(gen, ch, annual_aai=annual_aai, carbon_cost=carbon_cost)
-        if notes is not None:
-            notes.append(f"{whose} asks for the power-generation model but states no capacity, price or capacity factor: the generic one is used.")
-    elif model != GENERIC:
-        raise ValueError(f"The financial model '{model}' is not one of {GENERIC}, {POWER_GEN}.")
-    return generic_pair(core_profile.annual_ebitda, annual_aai + carbon_cost)
-
-
-def selected_method_ids(profile: FinancialProfile | None, ref: dict[str, Any]) -> list[str]:
-    """Ordered methodology ids to compare (multi-select, single, else library default)."""
-    default_id = str(ref.get("default_rating_method", "moodys_sp"))
-    if profile and profile.ratingMethods:
-        ids = [m for m in profile.ratingMethods if m]
-        if ids:
-            return ids
-    if profile and profile.ratingMethod:
-        return [profile.ratingMethod]
-    return [default_id]
-
-
-def resolve_rating_method(
-    profile: FinancialProfile | None, ref: dict[str, Any], method_id: str
-) -> dict[str, Any]:
-    """Resolve one methodology id to its DSCR-to-rating grid plus display metadata.
-
-    'custom' uses the profile's editable grid; an unknown id is refused.
-    """
-    methods: dict[str, Any] = ref.get("rating_methods", {})
-    if method_id == "custom":
-        thresholds = (
-            [{"dscr_min": t.dscrMin, "rating": t.rating} for t in profile.customRatingThresholds]
-            if profile and profile.customRatingThresholds
-            else list(ref.get("rating_dscr_thresholds", []))
+        return power_gen_pair(
+            resolve_generation(primary, fallback), resolve_channels(primary, fallback), annual_aai=annual_aai, carbon_cost=carbon_cost,
         )
-        return {
-            "method": "custom",
-            "label": "Custom (user-defined)",
-            "code": "Custom",
-            "source": "User-defined DSCR-to-rating grid",
-            "thresholds": thresholds,
-        }
+    if model != GENERIC:
+        raise ValueError(f"The financial model '{model}' is not one of {GENERIC}, {POWER_GEN}.")
+    ebitda = required(_pick("annualEbitda", primary, fallback), "The yearly EBITDA", "Results > Climate risk > Finance (financialProfile.annualEbitda)")
+    return generic_pair(ebitda, annual_aai + carbon_cost)
 
-    if methods and method_id not in methods:
-        raise ValueError(f"The rating method '{method_id}' is not known: use one of {', '.join([*methods, 'custom'])}.")
-    method = methods.get(method_id)
-    if method is not None:
-        resolved_id = method_id
-        return {
-            "method": resolved_id,
-            "label": method.get("label", resolved_id),
-            "code": method.get("code", method.get("short", resolved_id)),
-            "source": method.get("source", ""),
-            "thresholds": method["thresholds"],
-        }
-    # Last-resort fallback for older libraries without rating_methods.
-    return {
-        "method": "moodys_sp",
-        "label": "Moody's / S&P",
-        "code": "Agency",
-        "source": "",
-        "thresholds": ref["rating_dscr_thresholds"],
+
+def rating_methods(profile: FinancialProfile) -> list[dict[str, Any]]:
+    """The DSCR-to-rating grids to compare, the primary first: those the profile selects, else every one it states.
+
+    Raises:
+        ValueError: no grid is stated, or a selected one is not.
+    """
+    grids: dict[str, dict[str, Any]] = {
+        key: {"method": key, "label": g.label or key, "code": key, "source": g.source, "thresholds": [{"dscr_min": t.dscrMin, "rating": t.rating} for t in g.thresholds]}
+        for key, g in (profile.ratingGrids or {}).items() if g.thresholds
     }
+    if profile.customRatingThresholds:
+        grids[_CUSTOM] = {
+            "method": _CUSTOM, "label": "Custom (user-defined)", "code": "Custom", "source": "",
+            "thresholds": [{"dscr_min": t.dscrMin, "rating": t.rating} for t in profile.customRatingThresholds],
+        }
+    if not grids:
+        raise missing("The DSCR-to-rating grid", _PLACE.format("ratingGrids or customRatingThresholds"))
+    chosen = [m for m in profile.ratingMethods or [] if m] or ([profile.ratingMethod] if profile.ratingMethod else list(grids))
+    if unknown := [m for m in chosen if m not in grids]:
+        raise missing(f"The DSCR-to-rating grid {listed(unknown)}", _PLACE.format("ratingGrids") + f"; stated are {', '.join(grids)}")
+    return [grids[m] for m in chosen]
 
 
 def per_asset_aai(run_output: PhysicalRunOutput) -> dict[str, float]:
@@ -591,53 +527,41 @@ def _camel_thresholds(thresholds: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-def compute_finance(
-    portfolio: Portfolio,
-    run_output: PhysicalRunOutput,
-    transition_annual_cost: float,
-    ref: dict[str, Any],
-    channels_ref: dict[str, Any] | None = None,
-) -> FinanceResult:
-    """Portfolio-level + per-asset-override climate-risk-premium assessment for a run.
+def compute_finance(portfolio: Portfolio, run_output: PhysicalRunOutput, transition_annual_cost: float) -> FinanceResult:
+    """Portfolio-level + per-asset climate-risk-premium assessment for a run, from the stated financial profile alone.
 
-    ``channels_ref`` is the ``finance_channels`` library, needed only by the power-generation
-    model; the generic model ignores it.
+    Raises:
+        ValueError: the profile lacks a value the calculation needs; the message names it and where to enter it.
     """
-    channels_ref = channels_ref or {}
     aai = per_asset_aai(run_output)
     total_physical = sum(aai.values())
-    port_ep = portfolio.scenario.financialProfile
+    port_ep = portfolio.scenario.financialProfile or FinancialProfile()
     transition = transition_annual_cost
     notes: list[str] = []
-    if port_ep and port_ep.ratingSpreads:
-        ref = {**ref, "rating_spreads_bps": [*ref["rating_spreads_bps"], *({"rating": r, "spread_bps": s} for r, s in port_ep.ratingSpreads.items())]}
-    port_profile = resolve_profile(port_ep, None, ref)
+    spreads = [{"rating": r, "spread_bps": s} for r, s in (port_ep.ratingSpreads or {}).items()]
+    port_profile = resolve_profile(port_ep, None)
 
     # The asset financial model decides the (baseline, stressed) EBITDA pair — generic
     # (EBITDA - AAI - carbon) or power_gen (generation through the operational channels).
     # Compute it once; the rating methodology only changes the DSCR-to-rating grid downstream.
-    port_pair = ebitda_pair(port_ep, None, port_profile, total_physical, transition, channels_ref, notes)
+    port_pair = ebitda_pair(port_ep, None, total_physical, transition)
 
     # The user may select several DSCR-to-rating "house views" to compare. Assess the
-    # portfolio under each (swapping the grid into an effective ref); the first selected
-    # method is the primary used for the headline and per-asset ratings.
-    method_ids = selected_method_ids(port_ep, ref)
-    methods_compared: list[MethodComparison] = []
-    for mid in method_ids:
-        r = resolve_rating_method(port_ep, ref, mid)
-        eff = {**ref, "rating_dscr_thresholds": r["thresholds"]}
-        methods_compared.append(
-            MethodComparison(
-                method=r["method"],
-                label=r["label"],
-                code=r["code"],
-                source=r["source"],
-                scenario=assess_ebitda(port_profile, port_pair.baseline, port_pair.stressed, eff),
-            )
+    # portfolio under each; the first one is the primary used for the headline and per-asset ratings.
+    methods = rating_methods(port_ep)
+    methods_compared = [
+        MethodComparison(
+            method=r["method"],
+            label=r["label"],
+            code=r["code"],
+            source=r["source"],
+            scenario=assess_ebitda(port_profile, port_pair.baseline, port_pair.stressed, {"rating_dscr_thresholds": r["thresholds"], "rating_spreads_bps": spreads}),
         )
+        for r in methods
+    ]
 
-    primary = resolve_rating_method(port_ep, ref, method_ids[0])
-    eff_ref = {**ref, "rating_dscr_thresholds": primary["thresholds"]}
+    primary = methods[0]
+    eff_ref = {"rating_dscr_thresholds": primary["thresholds"], "rating_spreads_bps": spreads}
     portfolio_result = methods_compared[0].scenario
 
     not_modelled = [b.peril for b in run_output.perils if not b.modelled]
@@ -657,11 +581,9 @@ def compute_finance(
             continue  # its damage is unknown: named in the detail, not assessed as zero
         if a.financialProfile is None:
             continue  # only assets with their own profile get a per-asset CRP (primary method)
-        a_profile = resolve_profile(a.financialProfile, port_ep, ref)
+        a_profile = resolve_profile(a.financialProfile, port_ep)
         # Per-asset carbon is not split out of the portfolio total yet -> 0 here.
-        a_pair = ebitda_pair(
-            a.financialProfile, port_ep, a_profile, aai[a.id], 0.0, channels_ref, notes, a.name
-        )
+        a_pair = ebitda_pair(a.financialProfile, port_ep, aai[a.id], 0.0)
         res = assess_ebitda(a_profile, a_pair.baseline, a_pair.stressed, eff_ref)
         per_asset.append(
             AssetFinance(

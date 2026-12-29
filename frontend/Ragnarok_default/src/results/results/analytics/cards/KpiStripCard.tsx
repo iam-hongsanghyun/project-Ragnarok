@@ -8,7 +8,7 @@
 import React from 'react';
 import { fetchRunKpis, RunKpis } from 'results/results/analytics/api/resultsDerived';
 import { useAsync } from 'app/hooks/useAsync';
-import { useNumberSetting } from 'app/hooks/useNumberSetting';
+import { usePersistedState } from 'app/hooks/usePersistedState';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 
 interface KpiCardProps {
@@ -37,7 +37,7 @@ interface Props {
 }
 
 /** `greenFrom`: the renewable share (%) from which its tile is green. */
-export function KpiStrip({ kpis, greenFrom = 50 }: { kpis: RunKpis; greenFrom?: number }) {
+export function KpiStrip({ kpis, greenFrom = null }: { kpis: RunKpis; greenFrom?: number | null }) {
   const cur = kpis.currencySymbol;
   const weight = kpis.snapshotWeightHours ?? 0;
   return (
@@ -54,7 +54,7 @@ export function KpiStrip({ kpis, greenFrom = 50 }: { kpis: RunKpis; greenFrom?: 
         unit={kpis.renewableSharePct !== null && (kpis.notClassifiedSharePct ?? 0) > 0
           ? `${(kpis.notClassifiedSharePct ?? 0).toFixed(1)}% Not classified`
           : ''}
-        green={kpis.renewableSharePct !== null && kpis.renewableSharePct >= greenFrom && !(kpis.notClassifiedSharePct ?? 0)}
+        green={greenFrom !== null && kpis.renewableSharePct !== null && kpis.renewableSharePct >= greenFrom && !(kpis.notClassifiedSharePct ?? 0)}
       />
       <KpiCard label="Emissions"    value={kpis.emissions ?? '—'} unit="" />
       <KpiCard label="Snapshots"    value={String(kpis.snapshotCount ?? '—')} unit={`× ${Number(weight.toFixed(2))}h`} />
@@ -63,7 +63,7 @@ export function KpiStrip({ kpis, greenFrom = 50 }: { kpis: RunKpis; greenFrom?: 
 }
 
 export function KpiStripCard({ currencySymbol, runName, period = null }: Props) {
-  const [greenFrom, greenFromField] = useNumberSetting('ui:kpi:renewable-target', 50);
+  const [greenFrom, setGreenFrom] = usePersistedState<number | null>('ui:kpi:renewable-target', null);
   const { data, loading, error } = useAsync(
     runName ? `${runName}|${currencySymbol}|${period ?? ''}` : null,
     () => fetchRunKpis(runName as string, period),
@@ -76,7 +76,7 @@ export function KpiStripCard({ currencySymbol, runName, period = null }: Props) 
       <KpiStrip kpis={data.kpis} greenFrom={greenFrom} />
       <label className="sg-setting-hint">
         The Renewables tile is green from{' '}
-        <NumberDraftInput className="forge-number" aria-label="Renewable share target (%)" style={{ width: 70 }} {...greenFromField} /> %
+        <NumberDraftInput className="forge-number" aria-label="Renewable share target (%)" style={{ width: 70 }} placeholder="none" value={greenFrom} onCommit={setGreenFrom} /> %
       </label>
     </>
   );

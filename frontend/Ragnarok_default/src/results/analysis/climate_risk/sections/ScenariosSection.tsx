@@ -23,9 +23,6 @@ import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { HazardOptionsCard } from '../HazardOptionsCard';
 import { KeyNumberRows } from '../KeyNumberRows';
 
-/** The rate the server uses for a scenario without one (`entities.py`). */
-const DISCOUNT_RATE_NOT_SET = 0.05;
-
 const SAVE_DEBOUNCE_MS = 500;
 
 export function ScenariosSection({ portfolio, onPortfolioChange }: PhysicalRiskSectionProps) {
@@ -102,7 +99,6 @@ export function ScenariosSection({ portfolio, onPortfolioChange }: PhysicalRiskS
   const scenario = full.scenario;
   const perilOptions = (libraries?.perils ?? []).map((p) => ({ value: p.id, label: p.label }));
   const climateOptions = (libraries?.scenarios.climate ?? []).map((c) => ({ value: c.id, label: c.label }));
-  const transitionOptions = (libraries?.scenarios.transition ?? []).map((t) => ({ value: t.id, label: t.label }));
   const sectorOptions = (libraries?.sectors ?? []).map((s) => ({ value: s.id, label: s.label }));
   const anchorYearChoices = libraries?.scenarios.anchorYears ?? scenario.anchorYears;
 
@@ -138,55 +134,43 @@ export function ScenariosSection({ portfolio, onPortfolioChange }: PhysicalRiskS
           <label className="sg-setting-label">Climate scenario (RCP / SSP)</label>
           <SearchableSelect
             value={scenario.climate}
-            options={climateOptions.length > 0 ? climateOptions : [scenario.climate]}
+            options={climateOptions.length > 0 ? climateOptions : [scenario.climate].filter(Boolean)}
+            placeholder="Choose…"
             onChange={(v) => patchScenario({ climate: v })}
           />
         </div>
       </div>
 
       <div className="chart-card" style={{ marginBottom: 16 }}>
-        <h3>Transition — policy pathway</h3>
-        <div className="sg-setting-row">
-          <label className="sg-setting-label">NGFS scenario</label>
-          <SearchableSelect
-            value={scenario.transition}
-            options={transitionOptions.length > 0 ? transitionOptions : [scenario.transition]}
-            onChange={(v) => patchScenario({ transition: v })}
-          />
-        </div>
+        <h3>Transition — discounting and sector</h3>
         <div className="sg-setting-row">
           <label className="sg-setting-label">Discount rate</label>
           <NumberDraftInput
             className="sg-number-input"
             step={0.005}
             value={scenario.discountRate}
-            whenEmpty={DISCOUNT_RATE_NOT_SET}
-            onCommit={(v) => patchScenario({ discountRate: v ?? DISCOUNT_RATE_NOT_SET })}
+            placeholder="as the project"
+            onCommit={(discountRate) => patchScenario({ discountRate })}
           />
         </div>
         <div className="sg-setting-row">
           <label className="sg-setting-label">Default sector</label>
           <SearchableSelect
             value={scenario.sector}
-            options={sectorOptions.length > 0 ? sectorOptions : [scenario.sector]}
+            options={sectorOptions.length > 0 ? sectorOptions : [scenario.sector].filter(Boolean)}
+            placeholder="None"
             onChange={(v) => patchScenario({ sector: v })}
           />
-          <p className="sg-setting-hint">Used for assets that carry no sector of their own (drives the emissions proxy).</p>
+          <p className="sg-setting-hint">Used for assets that carry no sector of their own (it picks their emission factor).</p>
         </div>
       </div>
 
       <div className="chart-card" style={{ marginBottom: 16 }}>
         <h3>Transition — prices, factors and years</h3>
         <div className="sg-setting-row">
-          <label className="sg-setting-label">{full.currency} per USD</label>
-          <NumberDraftInput
-            className="sg-number-input"
-            aria-label={`${full.currency} per USD`}
-            value={scenario.usdRate}
-            whenEmpty={1}
-            onCommit={(v) => patchScenario({ usdRate: v !== null && v > 0 ? v : null })}
-          />
-          <p className="sg-setting-hint">The NGFS prices are in USD of 2010 and the sector factors per million USD. State the rate that belongs to that price year.</p>
+          <label className="sg-setting-label">Name of the price path</label>
+          <input aria-label="Name of the price path" value={scenario.transition ?? ''} onChange={(e) => patchScenario({ transition: e.target.value })} />
+          <p className="sg-setting-hint">Shown in the report; it changes no number.</p>
         </div>
         <div className="sg-setting-row">
           <label className="sg-setting-label">First and last year</label>
@@ -199,7 +183,7 @@ export function ScenariosSection({ portfolio, onPortfolioChange }: PhysicalRiskS
             value={scenario.transitionToYear} onCommit={(v) => patchScenario({ transitionToYear: v })}
           />
         </div>
-        <p className="econ-section-label">Own carbon-price path (used in place of the NGFS scenario; straight lines between the years)</p>
+        <p className="econ-section-label">Carbon-price path (needed for the transition risk; straight lines between the years)</p>
         <KeyNumberRows
           values={scenario.carbonPrices}
           onChange={(next) => patchScenario({ carbonPrices: next })}
@@ -207,7 +191,7 @@ export function ScenariosSection({ portfolio, onPortfolioChange }: PhysicalRiskS
           valueLabel={`${full.currency} per tCO2`}
           checkKey={(k) => (/^\d{1,4}$/.test(k) ? null : 'A year is a whole number.')}
         />
-        <p className="econ-section-label">Own emission factors (over the library&apos;s)</p>
+        <p className="econ-section-label">Emission factor of each sector (for assets without reported emissions)</p>
         <KeyNumberRows
           values={scenario.sectorFactors}
           onChange={(next) => patchScenario({ sectorFactors: next })}
@@ -227,8 +211,9 @@ export function ScenariosSection({ portfolio, onPortfolioChange }: PhysicalRiskS
             className="sg-number-input"
             step={5}
             value={scenario.horizonYear}
-            whenEmpty={scenario.horizonYear}
-            onCommit={(v) => { if (v !== null) patchScenario({ horizonYear: v }); }}
+            integer
+            placeholder="needed"
+            onCommit={(horizonYear) => patchScenario({ horizonYear })}
           />
         </div>
         <div className="sg-setting-row">

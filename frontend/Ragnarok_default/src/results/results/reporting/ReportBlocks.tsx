@@ -39,7 +39,7 @@ function buildOption(chart: ReportChart, theme: ChartTheme) {
       key: s.key,
       label: s.label,
       color: seriesColor(theme, s.color, i),
-      values: s.values.map((v) => v ?? 0),
+      values: s.values.map((v) => v ?? NaN),
     }));
     return buildGroupedBarOption({
       labels,

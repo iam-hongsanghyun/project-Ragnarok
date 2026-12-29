@@ -1,4 +1,4 @@
-"""The run options of the company studies that have no default: blank keeps what the study does without them.
+"""The settings of the company studies beyond those of the presets: each entry says what a blank one means.
 
 They are fields of ``options.financeConfig``, ``essConfig`` and ``assetSwapConfig``, so they are saved with the project and set by
 the MCP tool ``set_run_settings`` like the rest of those blocks.
@@ -20,7 +20,7 @@ def _o(path: str, kind: str, meaning: str, unit: str | None = None, allowed: lis
 OPTIONS: list[dict[str, Any]] = [
     _o("financeConfig.hoursPerYear", "number", "Hours a window total is made yearly with: x hoursPerYear / hours of the window. Absent = 8760; 8784 for a leap year; the hours of the "
        "window itself for a window that is the whole period. Read by company finance, company statement, ESS business case and asset swap.", "hours"),
-    _o("financeConfig.defaultLifetimeYears", "number", "Lifetime of an asset whose lifetime is blank or infinite. Absent = 25; the result notes name the assets.", "years"),
+    _o("financeConfig.defaultLifetimeYears", "number", "Lifetime of an asset whose lifetime is blank or infinite. Absent = none: a company with such an asset has no cash flow, and the notes name the asset.", "years"),
     _o("financeConfig.taxRate", "number", "Tax on the yearly margin less depreciation, in company finance and the ESS business case. Absent = 0, before tax.", "fraction"),
     _o("financeConfig.depreciationYears", "number", "Years of straight-line depreciation. Absent = the asset's lifetime.", "years"),
     _o("financeConfig.taxLosses", "string", "A year with a loss: carry = set against later years; refund = tax comes back; lost = nothing. Absent = carry.", allowed=list(LOSSES)),
@@ -44,7 +44,7 @@ OPTIONS: list[dict[str, Any]] = [
     _o("assetSwapConfig.storageCarrier", "string", "Carrier of the paired storage. Absent = battery."),
     _o("assetSwapConfig.storageRoundTripEfficiency", "number", "Round-trip efficiency of the paired storage. Absent = 1, no losses.", "fraction"),
     _o("assetSwapConfig.storageCyclic", "boolean", "The paired storage ends as full as it starts. Absent = true."),
-    _o("assetSwapConfig.lifetimeYears", "number", "Lifetime of the replacement where the model states none, also used to turn its yearly cost into an investment. Absent = 25.", "years"),
+    _o("assetSwapConfig.lifetimeYears", "number", "Lifetime of the replacement where the model states none, also used to turn its yearly cost into an investment. Absent = infinite, and no payback time.", "years"),
     _o("assetSwapConfig.paybackBasis", "string", "What pays the investment back: operating = the operating cost saved; margin = the change of revenue at nodal prices less operating cost of the "
        "retired and added units. Absent = operating.", allowed=["operating", "margin"]),
 ]

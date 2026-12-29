@@ -110,7 +110,7 @@ def _solve(options: dict[str, Any]) -> dict[str, Any]:
 
 
 def test_ess_bid_and_finance(client: TestClient) -> None:
-    ess = {"essConfig": {"enabled": True, "maxHours": 2, "capitalCostPerMW": 10, "minSizeMW": 1, "maxSizeMW": 15, "steps": 15}}
+    ess = {"essConfig": {"enabled": True, "maxHours": 2, "capitalCostPerMW": 10, "minSizeMW": 1, "maxSizeMW": 15, "steps": 15, "lifetimeYears": 15}}
     bid = {"bidStrategyConfig": {"enabled": True, "mode": "optimal", "owner": "Acme", "markupType": "percent", "maxMarkup": 1.0, "steps": 22}}
     r1, r2 = _solve(ess), _solve(bid)
     assert len(r1["essBusinessCase"]["sizes"]) == 15
@@ -182,7 +182,6 @@ def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> No
         present_value,
     )
     from backend.results.analysis.company.finance import (
-        DEFAULT_LIFETIME,
         _lifetime,
         project_irr,
     )
@@ -191,7 +190,7 @@ def test_finance_takes_a_lifetime_that_never_ends_and_keeps_the_fallback() -> No
     n.add("Bus", "b")
     n.add("Generator", "inf", bus="b")
     n.add("Generator", "long", bus="b", lifetime=10_000.0)
-    assert _lifetime(n.generators, "inf") == DEFAULT_LIFETIME and _lifetime(pd.DataFrame(index=["x"]), "x") == DEFAULT_LIFETIME
+    assert _lifetime(n.generators, "inf") == np.inf and _lifetime(pd.DataFrame(index=["x"]), "x") == np.inf and _lifetime(n.generators, "inf", 30.0) == 30.0
     assert _lifetime(n.generators, "long") == 10_000.0
     flows = [-1000.0] + [150.0] * 10_000  # a perpetuity: NPV = a / r - C, IRR = a / C
     np.testing.assert_allclose(present_value(0.1, flows), 500.0, rtol=1e-9)
@@ -355,7 +354,8 @@ def test_frontiers_and_columns_have_no_cap(client: TestClient) -> None:
 def test_climate_risk_run(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     from backend.results.analysis.climate_risk import routes as router
     from backend.results.analysis.climate_risk import worker
-    from backend.results.analysis.climate_risk.entities import Portfolio, Scenario
+    from backend.results.analysis.climate_risk.entities import Portfolio, Scenario, ScenarioConfig
+    from backend.tests._fake_climada import state
 
     seen: dict[str, Any] = {}
     real = router.store.submit_run
@@ -366,11 +366,12 @@ def test_climate_risk_run(client: TestClient, monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(router.store, "submit_run", submit)
     model_store.save_model(SID, {**_model(), "buses": [{"name": "b", "x": 127.0, "y": 37.0}]})
-    sid = client.post("/api/physical-risk/seed-from-model").json()["sessionId"]
+    sid = client.post("/api/physical-risk/seed-from-model", json={"defaultValuePerMw": 1e6}).json()["sessionId"]
+    client.put(f"/api/physical-risk/session/{sid}", json=state(client.get(f"/api/physical-risk/session/{sid}").json()))
     _set(client, limitResultRows=9)
     r = client.post(f"/api/physical-risk/session/{sid}/run", json={"kind": "uncertainty", "perils": ["tropical_cyclone"], "nSamples": 300})
     assert r.status_code == 200, r.text
     assert seen["nSamples"] == 300 and seen["limits"] == {"limitResultRows": 9}
-    pf = Portfolio(sessionId="s", currency="USD", assets=[])
+    pf = Portfolio(sessionId="s", currency="USD", assets=[], scenario=ScenarioConfig(supplierCountry="KOR", mriotType="WIOD16", mriotYear=2010))
     asked = worker.build_request("supply-chain", pf, ["tropical_cyclone"], Scenario(rcp="rcp45", horizon=2050), seen)
     assert asked["max_sectors"] == 9 and "max_events" not in asked and "Result table rows" in asked["limit_names"]["limitResultRows"]

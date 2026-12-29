@@ -32,6 +32,7 @@ import pytest
 
 from backend.results.analysis.bidding.merchant import build_merchant
 from backend.results.analysis.company.asset_swap import build_asset_swap
+from backend.results.analysis.company.cashflow import FinanceTerms
 from backend.results.analysis.company.company_statement import build_company_statement
 from backend.results.analysis.company.ess import build_ess_business_case
 from backend.results.analysis.company.finance import build_company_finance, project_irr
@@ -78,7 +79,7 @@ def _half_year_market(
 def test_finance_annual_margin_is_window_margin_times_two() -> None:
     n, model = _half_year_market()
     res = build_company_finance(
-        n, model, owner_column="owner", discount_rate=0.0, currency="€",
+        n, model, owner_column="owner", discount_rate=0.0, currency="€", terms=FinanceTerms(default_lifetime=25),
     )
     assert res is not None
     acme = next(c for c in res["companies"] if c["company"] == "Acme")
@@ -87,7 +88,7 @@ def test_finance_annual_margin_is_window_margin_times_two() -> None:
     window_margin = (50.0 - 10.0) * 80.0 * H_HALF_YEAR
     np.testing.assert_allclose(acme["annualMargin"], 2.0 * window_margin,
                                rtol=1e-9, atol=1e-2)
-    # r = 0, default 25-yr life, no capex (g_own carries no cost):
+    # r = 0, a stated life of 25 years, no capex (g_own carries no cost):
     # NPV = 25 × annual margin — the annualised margin flows into the cashflow.
     assert acme["horizonYears"] == 25
     np.testing.assert_allclose(acme["overnightCapex"], 0.0, rtol=0, atol=1e-9)
@@ -98,7 +99,7 @@ def test_finance_annual_margin_is_window_margin_times_two() -> None:
 def test_finance_opex_prices_time_varying_marginal_cost() -> None:
     n, model = _half_year_market(time_varying_cost=True)
     res = build_company_finance(
-        n, model, owner_column="owner", discount_rate=0.0, currency="€",
+        n, model, owner_column="owner", discount_rate=0.0, currency="€", terms=FinanceTerms(default_lifetime=25),
     )
     assert res is not None
     acme = next(c for c in res["companies"] if c["company"] == "Acme")
@@ -273,7 +274,7 @@ def test_asset_swap_payback_uses_annualized_savings() -> None:
         base, model, scenario, {}, build_network,
         remove_filters=[{"field": "carrier", "values": ["coal"]}],
         remove_carrier="", add_carrier="wind",
-        add_capital_cost=36_500.0, add_marginal_cost=0.0,
+        add_capital_cost=36_500.0, add_marginal_cost=0.0, lifetime_years=25.0,
         currency="€", emissions_factors={"coal": 0.3},
     )
     assert res is not None
@@ -318,7 +319,7 @@ def test_ess_npv_annualizes_window_revenue_but_reports_window_totals() -> None:
     res = build_ess_business_case(
         n, bus="b", max_hours=2190.0, capital_cost_per_mw=100_000.0,
         min_size_mw=10.0, max_size_mw=10.0, steps=1,
-        round_trip_efficiency=1.0, discount_rate=0.0, currency="€",
+        round_trip_efficiency=1.0, discount_rate=0.0, currency="€", lifetime_years=15.0,
     )
     assert res is not None
     assert len(res["sizes"]) == 1

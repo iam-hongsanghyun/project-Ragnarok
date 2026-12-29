@@ -36,6 +36,7 @@ Algorithm:
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -44,8 +45,8 @@ import numpy as np
 import pypsa
 
 from backend.app.hook_registry.table import use
+from backend.results.analysis import missing
 from backend.results.analysis.company.cashflow import (
-    DEFAULT_LIFETIME,
     AssetFlow,
     FinanceTerms,
     cover_ratios,
@@ -97,9 +98,14 @@ def _stated_lifetime(df, name: str) -> float | None:
     return None
 
 
-def _lifetime(df, name: str, default: float = DEFAULT_LIFETIME) -> float:
+def _lifetime(df, name: str, default: float | None = None) -> float:
+    """The asset's own lifetime, else the one the user stated for all (``default``); infinite when neither is given."""
     stated = _stated_lifetime(df, name)
-    return default if stated is None else stated
+    return stated if stated is not None else math.inf if default is None else default
+
+
+#: Where a lifetime is entered.
+LIFETIME_PLACE = "the column lifetime of its sheet, or for all assets in Results > Company > Company finance (financeConfig.defaultLifetimeYears)"
 
 
 def unit_numbers(model: dict[str, list[dict[str, Any]]], sheet: str, column: str) -> dict[str, float]:
@@ -228,7 +234,7 @@ def storage_assets(
     *,
     storage_units: Iterable[str] = (),
     stores: Iterable[str] = (),
-    default_lifetime: float = DEFAULT_LIFETIME,
+    default_lifetime: float | None = None,
 ) -> list[StorageAsset]:
     """Window revenue / cost / capex of the named storage, one rule for every consumer.
 
@@ -367,6 +373,7 @@ def build_company_finance(
     capacity: dict[tuple[str, str], float] | None = None,
     avoidable: set[tuple[str, str]] | None = None,
     terms: FinanceTerms | None = None,
+    run_notes: list[str] | None = None,
 ) -> dict[str, Any] | None:
     """Per-company project-finance metrics from the solved network.
 
@@ -384,6 +391,7 @@ def build_company_finance(
         avoidable: units that could have retired, ``(sheet, name)``. Their investment is sunk, so it is no cash flow here, and what they cost to keep is
             paid every year out of the margin.
         terms: What the user stated about tax, growth, salvage, timing, prices and the repayment; ``None`` = nothing.
+        run_notes: notes of the run; names the assets without a lifetime when no company is left to show.
 
     Returns:
         ``{ownerColumn, currency, discountRate, companies: [...]}`` or ``None``
@@ -432,6 +440,7 @@ def build_company_finance(
     assets: dict[str, list[AssetFlow]] = {}
     no_price: list[str] = []
     no_life: list[str] = []
+    endless: dict[str, list[str]] = {}  # assets of a company without a lifetime: no yearly cash flow can end
     part_life: list[str] = []
     own_price = unit_numbers(model, "generators", terms.price_column)
     built: dict[tuple[str, str], int] = {}
@@ -456,6 +465,8 @@ def build_company_finance(
         margin += income.pop(key, 0.0) + other_income.pop(key, 0.0) - fom
         if _stated_lifetime(network.components[key[0]].static, key[1]) is None:
             no_life.append(key[1])
+            if not math.isfinite(life):
+                endless.setdefault(company, []).append(key[1])
         elif life != round(life):
             part_life.append(key[1])
         annual_capex -= fom
@@ -464,7 +475,7 @@ def build_company_finance(
         if overnight == overnight:
             c = overnight
         else:
-            c = annual_capex / capital_recovery_factor(r, life) if annual_capex > 0 else 0.0
+            c = annual_capex / capital_recovery_factor(r, life) if annual_capex > 0 and math.isfinite(life) else 0.0
         assets.setdefault(company, []).append(AssetFlow(c, margin, life, max(0, built.get(key, first_year) - first_year)))
 
     # Dense marginal cost: a time-varying series (workbook `generators-
@@ -532,8 +543,16 @@ def build_company_finance(
 
     companies: list[dict[str, Any]] = []
     notes: list[str] = terms.notes()
-    if no_life:
-        notes.append(f"No finite lifetime given, {terms.default_lifetime:g} years used: {named(no_life)}.")
+    if no_life and terms.default_lifetime is not None:
+        notes.append(f"Lifetime of {terms.default_lifetime:g} years, stated for all, used for: {named(no_life)}.")
+    if endless:
+        lacking = (f"{missing('The lifetime of ' + named(n for v in endless.values() for n in v), LIFETIME_PLACE)} "
+                   f"No NPV, IRR, payback or DSCR for: {named(endless)}.")
+        notes.append(lacking)
+        if run_notes is not None:
+            run_notes.append(f"Company finance: {lacking}")
+        for company in endless:
+            assets.pop(company, None)
     if part_life:
         notes.append(f"Cash flows are yearly, so the lifetime is rounded to whole years: {named(part_life)}.")
     if no_price:

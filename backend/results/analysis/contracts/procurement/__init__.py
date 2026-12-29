@@ -40,6 +40,10 @@ from typing import Any
 import numpy as np
 from scipy.optimize import linprog
 
+from backend.results.analysis import required
+
+_PLACE = "Results > Contracts > Procurement"
+
 
 def empirical_cvar(costs: np.ndarray, alpha: float) -> float:
     """CVaR_alpha = mean of the worst ``(1 − alpha)`` share of scenario costs."""
@@ -85,10 +89,25 @@ def generate_scenarios(
 KINDS = ("swap", "cap", "floor")
 
 
-def _of_length(values: Any, T: int) -> np.ndarray:
-    """An hourly series of ``T`` values; what is missing at the end is the mean of the rest, one value holds for all hours."""
-    out = np.asarray(values, dtype=float)[:T]
-    return np.pad(out, (0, T - len(out)), constant_values=float(out.mean() if len(out) else 1.0)) if len(out) < T else out
+def _profile(values: Any, T: int, name: str) -> np.ndarray:
+    """The hourly factors of an instrument; none given = 1 in every hour, one value holds for all hours.
+
+    Raises:
+        ValueError: the series is shorter than the prices.
+    """
+    if values is None or len(values) == 0:
+        return np.ones(T)
+    out = np.asarray(values, dtype=float)
+    if len(out) == 1:
+        return np.full(T, float(out[0]))
+    if len(out) < T:
+        raise ValueError(f"The profile of {name} has {len(out)} values and the prices {T}: give one value for each price, or 24 by hour of the day.")
+    return out[:T]
+
+
+def _bounds(instrument: dict[str, Any], name: str) -> tuple[float, float]:
+    """``(least, most)`` MW of an instrument; the most has to be given, the least is 0 unless stated."""
+    return float(instrument.get("minMw") or 0.0), required(instrument.get("maxMw"), f"The largest volume of {name} (MW)", _PLACE)
 
 
 def _cost_coefficients(
@@ -112,31 +131,34 @@ def _cost_coefficients(
 
     ppa = instruments.get("ppa") or {}
     if ppa.get("enabled"):
-        profile = _of_length(ppa.get("profile") or np.ones(T), T)
-        strike = float(ppa.get("strike") or 0.0)
+        profile = _profile(ppa.get("profile"), T, "the PPA")
+        strike = required(ppa.get("strike"), "The strike price of the PPA (per MWh)", _PLACE)
         coeffs.append((strike - scenario_prices) @ (profile * h))  # (S,)
         names.append("ppa")
-        bounds.append((float(ppa.get("minMw") or 0.0), float(ppa.get("maxMw") or 0.0)))
+        bounds.append(_bounds(ppa, "the PPA"))
 
     fwd = instruments.get("forward") or {}
     if fwd.get("enabled"):
-        price = float(fwd.get("price") or 0.0)
+        price = required(fwd.get("price"), "The price of the forward (per MWh)", _PLACE)
         coeffs.append(price * float(h.sum()) - scenario_prices @ h)
         names.append("forward")
-        bounds.append((float(fwd.get("minMw") or 0.0), float(fwd.get("maxMw") or 0.0)))
+        bounds.append(_bounds(fwd, "the forward"))
 
     retail = instruments.get("retail") or {}
     if retail.get("enabled"):
-        rate = float(retail.get("price") or 0.0)
+        rate = required(retail.get("price"), "The price of the retail tariff (per MWh)", _PLACE)
         coeffs.append(rate * float(load.sum()) - spot_cost)
         names.append("retail")
         bounds.append((0.0, 1.0))  # share of load
 
     for i, other in enumerate(instruments.get("others") or []):
-        profile = _of_length(other.get("profile") or np.ones(T), T)
-        strike, premium, kind = float(other.get("strike") or 0.0), float(other.get("premium") or 0.0), str(other.get("kind") or "swap")
+        kind = str(other.get("kind") or "swap")
         if kind not in KINDS:
             raise ValueError(f"instrument kind {kind!r} is not one of {', '.join(KINDS)}.")
+        name = str(other.get("name") or f"{kind} {i + 1}")
+        profile = _profile(other.get("profile"), T, name)
+        strike = required(other.get("strike"), f"The strike price of {name} (per MWh)", _PLACE)
+        premium = float(other.get("premium") or 0.0) if kind == "swap" else required(other.get("premium"), f"The premium of {name} (per MWh)", _PLACE)
         if kind == "swap":
             per_mwh = strike + premium - scenario_prices
         elif kind == "cap":
@@ -144,9 +166,8 @@ def _cost_coefficients(
         else:
             per_mwh = premium - np.maximum(strike - scenario_prices, 0.0)
         coeffs.append(per_mwh @ (profile * h))
-        name = str(other.get("name") or f"{kind} {i + 1}")
         names.append(name if name not in names else f"{name} ({i + 1})")
-        bounds.append((float(other.get("minMw") or 0.0), float(other.get("maxMw") or 0.0)))
+        bounds.append(_bounds(other, name))
 
     crossed = [n for n, (low, high) in zip(names, bounds) if low > high]
     if crossed:

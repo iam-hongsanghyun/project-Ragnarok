@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
+from backend.results.analysis import is_given
 
 from .cashflow import finance_terms
 from .company import _owner_map
@@ -29,8 +30,27 @@ def _guard_ess(ctx: mh.RunContext) -> None:
                            works_with=("rolling horizon", "security-constrained", "sampled-block"))
 
 
+def _stated_number(cfg: dict[str, Any], key: str) -> float | None:
+    """A number of a config; ``None`` where the user left it blank."""
+    return number(cfg[key]) if is_given(cfg.get(key)) else None
+
+
+def _guard_inputs(ctx: mh.RunContext) -> None:
+    """A study that is switched on and lacks a value only the user can give is refused before the solve."""
+    from .asset_swap import check_swap_inputs
+    from .ess import check_ess_inputs
+
+    try:
+        if (cfg := ctx.options.get("essConfig") or {}).get("enabled"):
+            check_ess_inputs(cfg)
+        if (cfg := ctx.options.get("assetSwapConfig") or {}).get("enabled"):
+            check_swap_inputs(cfg, ctx.model or {})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 def _guard_finance(ctx: mh.RunContext) -> None:
-    # A word no method stands for is refused before the solve: another method is never used in its place.
+    # A word no method stands for, and a loan without its rate or tenor, are refused before the solve.
     try:
         finance_terms(ctx.options.get("financeConfig"))
     except ValueError as exc:
@@ -55,13 +75,13 @@ def _asset_swap(ctx: mh.RunContext) -> dict[str, Any]:
         remove_filters=cfg.get("removeFilters") or None,
         remove_carrier=str(cfg.get("removeCarrier", "") or ""),
         add_carrier=str(cfg.get("addCarrier", "") or ""),
-        add_capital_cost=float(cfg.get("addCapitalCost", 0.0) or 0.0),
-        add_marginal_cost=float(cfg.get("addMarginalCost", 0.0) or 0.0),
+        add_capital_cost=_stated_number(cfg, "addCapitalCost"),
+        add_marginal_cost=_stated_number(cfg, "addMarginalCost"),
         replace_ratio=number(cfg.get("replaceRatio"), 1.0),
         size_replacement=bool(cfg.get("sizeReplacement", False)),
         add_storage_mw=float(cfg.get("addStorageMW", 0.0) or 0.0),
-        add_storage_hours=number(cfg.get("addStorageHours"), 4.0),
-        add_storage_capex_per_mw=float(cfg.get("addStorageCapexPerMW", 0.0) or 0.0),
+        add_storage_hours=_stated_number(cfg, "addStorageHours"),
+        add_storage_capex_per_mw=_stated_number(cfg, "addStorageCapexPerMW"),
         currency=ctx.currency,
         emissions_factors=ctx.emissions_factors,
         solver_options=ctx.solver_options or {},
@@ -82,17 +102,23 @@ def _ess(ctx: mh.RunContext) -> dict[str, Any]:
     cfg = ctx.options.get("essConfig") or {}
     if not bool(cfg.get("enabled", False)):
         return {"essBusinessCase": None}
-    from .ess import build_ess_business_case, ess_cost_kwargs
+    from .ess import DEFAULT_STEPS, build_ess_business_case, check_ess_inputs, ess_cost_kwargs
+
+    try:
+        check_ess_inputs(cfg)
+    except ValueError as exc:  # stated also where the run did not go through the guard
+        ctx.notes.append(f"ESS business case: no result. {exc}")
+        return {"essBusinessCase": None}
 
     return {"essBusinessCase": build_ess_business_case(
         ctx.network,
         bus=str(cfg.get("bus", "") or ""),
-        max_hours=number(cfg.get("maxHours"), 4.0),
-        capital_cost_per_mw=float(cfg.get("capitalCostPerMW", 0.0) or 0.0),
-        min_size_mw=float(cfg.get("minSizeMW", 0.0) or 0.0),
-        max_size_mw=float(cfg.get("maxSizeMW", 0.0) or 0.0),
-        steps=int(cfg.get("steps", 6) or 6),
-        round_trip_efficiency=number(cfg.get("roundTripEfficiency"), 0.9),
+        max_hours=number(cfg.get("maxHours")),
+        capital_cost_per_mw=number(cfg.get("capitalCostPerMW")),
+        min_size_mw=number(cfg.get("minSizeMW")),
+        max_size_mw=number(cfg.get("maxSizeMW")),
+        steps=int(number(cfg.get("steps"), DEFAULT_STEPS)),
+        round_trip_efficiency=number(cfg.get("roundTripEfficiency"), 1.0),
         discount_rate=float(ctx.scenario.get("discountRate", 0.0) or 0.0),
         currency=ctx.currency,
         solver_options=ctx.solver_options or {},
@@ -157,6 +183,7 @@ def _company_finance(ctx: mh.RunContext) -> dict[str, Any]:
         debt=ctx.options.get("financeConfig") or None,
         terms=finance_terms(ctx.options.get("financeConfig")),
         max_years=limits.of_run(ctx.options, "limitFinanceYears"),
+        run_notes=ctx.notes,
         capacity={(r["component"], r["name"]): r["incomePerYear"] for r in market["rows"]} if market and market["price"] is not None else None,
         avoidable={(r["component"], r["name"]) for r in retired["rows"]} if retired else None,
     )}
@@ -181,6 +208,7 @@ def _company_statement(ctx: mh.RunContext) -> dict[str, Any]:
 mh.register("guard", "asset-swap", _guard_asset_swap, module=MODULE, order=30)
 mh.register("guard", "ess", _guard_ess, module=MODULE, order=40)
 mh.register("guard", "finance-terms", _guard_finance, module=MODULE, order=50)
+mh.register("guard", "company-inputs", _guard_inputs, module=MODULE, order=51)
 mh.register("study", "asset-swap", _asset_swap, module=MODULE, order=120, payload_keys=("assetSwap",))
 mh.register("study", "ess", _ess, module=MODULE, order=130, payload_keys=("essBusinessCase",))
 mh.register("study", "company-breakdown", _company_breakdown, module=MODULE, order=140, payload_keys=("companies",))

@@ -13,32 +13,9 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from .entities import Asset, Portfolio, VulnerabilityClass
+from backend.results.analysis import listed, missing
 
-# carrier substring -> vulnerability class. First match wins; DEFAULT otherwise.
-# Keeps the fuel taxonomy small and obvious — refined by the real library later.
-_CARRIER_CLASS_RULES: tuple[tuple[str, str], ...] = (
-    ("wind", VulnerabilityClass.RENEWABLE.value),
-    ("solar", VulnerabilityClass.RENEWABLE.value),
-    ("pv", VulnerabilityClass.RENEWABLE.value),
-    ("hydro", VulnerabilityClass.HYDRO.value),
-    ("ror", VulnerabilityClass.HYDRO.value),
-    ("run_of_river", VulnerabilityClass.HYDRO.value),
-    ("coal", VulnerabilityClass.THERMAL.value),
-    ("lignite", VulnerabilityClass.THERMAL.value),
-    ("gas", VulnerabilityClass.THERMAL.value),
-    ("ocgt", VulnerabilityClass.THERMAL.value),
-    ("ccgt", VulnerabilityClass.THERMAL.value),
-    ("oil", VulnerabilityClass.THERMAL.value),
-    ("nuclear", VulnerabilityClass.THERMAL.value),
-    ("biomass", VulnerabilityClass.THERMAL.value),
-    ("geothermal", VulnerabilityClass.THERMAL.value),
-    ("battery", VulnerabilityClass.GRID.value),
-    ("storage", VulnerabilityClass.GRID.value),
-    ("h2", VulnerabilityClass.GRID.value),
-    ("hydrogen", VulnerabilityClass.GRID.value),
-)
-
+from .entities import Asset, Portfolio
 
 # Component sheet -> (kind of its assets, size column).
 COMPONENTS: dict[str, tuple[str, str]] = {
@@ -57,14 +34,8 @@ VALUE_BASES: dict[str, tuple[str, ...]] = {
 
 
 def vulnerability_class_for(carrier: str, of_carrier: Mapping[str, str] | None = None) -> str:
-    """The class of a carrier: the one stated in ``of_carrier``, else by the words in its name (DEFAULT when unmatched)."""
-    if of_carrier and carrier in of_carrier:
-        return of_carrier[carrier]
-    c = (carrier or "").strip().lower()
-    for needle, vclass in _CARRIER_CLASS_RULES:
-        if needle in c:
-            return vclass
-    return VulnerabilityClass.DEFAULT.value
+    """The class of a carrier: the one stated in ``of_carrier``, else a class with the name of the carrier."""
+    return (of_carrier or {}).get(carrier) or carrier
 
 
 def _num(value: Any) -> float | None:
@@ -101,12 +72,12 @@ def _bus_coords(model: dict[str, list[dict[str, Any]]]) -> dict[str, tuple[float
     return coords
 
 
-def _asset_value(row: dict[str, Any], default_value_per_mw: float, basis: str = "auto", size: str = "p_nom") -> tuple[float, str]:
+def _asset_value(row: dict[str, Any], value_per_mw: float | None, basis: str = "auto", size: str = "p_nom") -> tuple[float | None, str]:
     """``(value at risk, where it comes from)``.
 
     With ``auto`` it is ``overnight_cost * p_nom`` (the upfront price, PyPSA's own column) when present and > 0, else
-    ``capital_cost * p_nom``, else ``default_value_per_mw * p_nom``. Falls back to 0 when p_nom is missing or
-    negative (a negative rating is meaningless for value-at-risk, and a negative
+    ``capital_cost * p_nom``, else the value per MW the user stated; without one the value is ``None``, not known.
+    It is 0 when p_nom is missing or negative (a negative rating is meaningless for value-at-risk, and a negative
     value would violate ``Asset.value``'s ``ge=0`` bound).
     """
     nominal = max(0.0, _num(row.get(size)) or 0.0)
@@ -116,7 +87,7 @@ def _asset_value(row: dict[str, Any], default_value_per_mw: float, basis: str = 
         cost = _num(row.get(column))
         if cost is not None and cost > 0:
             return round(cost * nominal, 2), column
-    return round(max(0.0, default_value_per_mw) * nominal, 2), "per_mw"
+    return (None, "") if value_per_mw is None else (round(max(0.0, value_per_mw) * nominal, 2), "per_mw")
 
 
 def _assets_from_sheet(
@@ -124,11 +95,12 @@ def _assets_from_sheet(
     sheet: str,
     coords: dict[str, tuple[float, float]],
     *,
-    default_value_per_mw: float,
+    value_per_mw: float | None,
     basis: str,
     of_carrier: Mapping[str, str] | None,
     used: Counter[str],
     notes: list[str],
+    no_value: list[str],
 ) -> list[Asset]:
     """Build one Asset per row of ``sheet`` that has a resolvable bus location."""
     assets: list[Asset] = []
@@ -146,7 +118,10 @@ def _assets_from_sheet(
         lon, lat = (sum(e[i] for e in ends) / len(ends) for i in (0, 1))
         line = {"type": "LineString", "coordinates": [list(e) for e in ends]} if len(set(ends)) > 1 else None
         carrier = str(row.get("carrier", "")).strip()
-        value, source = _asset_value(row, default_value_per_mw, basis, size)
+        value, source = _asset_value(row, value_per_mw, basis, size)
+        if value is None:
+            no_value.append(name)
+            continue
         try:
             asset = Asset(
                 name=name,
@@ -171,7 +146,7 @@ def _assets_from_sheet(
 def portfolio_from_model(
     model: dict[str, list[dict[str, Any]]],
     *,
-    default_value_per_mw: float,
+    value_per_mw: float | None = None,
     currency: str,
     basis: str = "auto",
     of_carrier: Mapping[str, str] | None = None,
@@ -181,6 +156,9 @@ def portfolio_from_model(
 
     One :class:`Asset` per unit of ``components``. Returns the portfolio plus a list of human-readable notes: what each
     value was read from, and the units that could not be placed.
+
+    Raises:
+        ValueError: units with a size have no value; the message names them and where to enter it.
     """
     if wrong := [c for c in components if c not in COMPONENTS]:
         raise ValueError(f"{', '.join(wrong)} cannot be assets; use {', '.join(COMPONENTS)}")
@@ -190,14 +168,19 @@ def portfolio_from_model(
     notes: list[str] = []
     assets: list[Asset] = []
     used: Counter[str] = Counter()
+    no_value: list[str] = []
     for sheet in components:
         assets += _assets_from_sheet(
             model, sheet, coords,
-            default_value_per_mw=default_value_per_mw, basis=basis, of_carrier=of_carrier, used=used, notes=notes,
+            value_per_mw=value_per_mw, basis=basis, of_carrier=of_carrier, used=used, notes=notes, no_value=no_value,
         )
+    if no_value:
+        columns = " or ".join(VALUE_BASES[basis])
+        raise missing(f"The value at risk of {listed(no_value)}", (f"the column {columns} of its sheet, or as " if columns else "")
+                      + "one value per MW for all of them in Results > Climate risk > Assets (defaultValuePerMw)")
     said = {
         "overnight_cost": "overnight_cost x size", "capital_cost": "capital_cost x size, which is a yearly cost and not a value",
-        "per_mw": f"{default_value_per_mw:,.0f} {currency} per MW (or MWh of a store)", "no size": "0, because the sheet gives no size",
+        "per_mw": f"{value_per_mw or 0.0:,.0f} {currency} per MW (or MWh of a store)", "no size": "0, because the sheet gives no size",
     }
     notes[:0] = [f"Value of {n} asset(s): {said[source]}." for source, n in used.items()]
     return Portfolio(currency=currency, assets=assets, notes=notes), notes

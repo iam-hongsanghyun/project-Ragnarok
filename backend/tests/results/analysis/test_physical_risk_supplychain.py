@@ -86,7 +86,7 @@ def test_a_country_without_its_own_region_is_named() -> None:
 @pytest.mark.parametrize(
     ("sector", "country", "x", "words"),
     [
-        ("steel", None, X, "no country"),
+        ("steel", None, X, "no supplier country"),
         ("typo", "KOR", X, "sector 'typo'"),
         ("gone", "KOR", X, "'Nowhere'"),
         ("idle", "KOR", X, "no output"),
@@ -112,8 +112,8 @@ def test_every_portfolio_sector_is_in_every_table() -> None:
 
 
 def _request(**kw: Any) -> dict[str, Any]:
-    asset = {"name": "a", "currency": "USD", "sector": "steel"}
-    return {"assets": [asset, asset], "climate_scenario": "rcp45", "anchor_years": [2040], **kw}
+    asset = {"name": "a", "currency": "USD", "sector": "steel", "supplier_country": "KOR"}
+    return {"assets": [asset, asset], "climate_scenario": "rcp45", "anchor_years": [2040], "mriot_type": "WIOD16", "mriot_year": 2010, **kw}
 
 
 def test_an_unknown_table_is_refused() -> None:
@@ -121,11 +121,16 @@ def test_an_unknown_table_is_refused() -> None:
     assert out["status"] == "error" and "EORA26" in out["detail"] and "WIOD16" in out["detail"]
 
 
-def test_the_result_carries_unit_and_assumption() -> None:
+def test_no_country_of_the_suppliers_stops_with_the_names() -> None:
+    out = compute_supplychain(_request(assets=[{"name": "a", "currency": "USD", "sector": "steel"}]))
+    assert out["status"] == "error" and "country of the suppliers is not given for: a" in out["detail"]
+
+
+def test_the_result_carries_its_unit() -> None:
     body = {
-        "status": "ok", "mriot": "WIOD16 2010", "currency": "USD", "unit": "USD per year", "assumption": "x",
+        "status": "ok", "mriot": "WIOD16 2010", "currency": "USD", "unit": "USD per year",
         "total_direct": 10.0, "direct_propagated": 8.0, "total_indirect": 4.0, "amplification": 0.5,
         "by_sector": [{"sector": "Steel", "indirect": 4.0}],
     }
     out = worker.parse_result("supply-chain", json.loads(json.dumps(body)), Portfolio(sessionId="s", currency="USD", assets=[]))
-    assert (out.unit, out.assumption, out.directPropagated, out.amplification) == ("USD per year", "x", 8.0, 0.5)
+    assert (out.unit, out.directPropagated, out.amplification) == ("USD per year", 8.0, 0.5)

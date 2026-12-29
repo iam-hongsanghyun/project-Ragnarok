@@ -166,8 +166,6 @@ export interface SupplyChainResult {
   currency: string;
   /** Unit of every loss here, e.g. 'USD per year'. */
   unit?: string | null;
-  /** How the direct damage enters the input-output table. */
-  assumption?: string | null;
   /** Expected yearly direct loss of the portfolio. */
   totalDirect: number;
   /** Part of `totalDirect` placed in the table; null = not reported. */
@@ -214,7 +212,7 @@ export interface CalibrationResult {
   peril: string;
   country: string;
   param: string;
-  initial: number;
+  initial: number | null;
   calibrated: number;
   observedAnnualLoss: number;
   detail?: string | null;
@@ -231,7 +229,7 @@ export interface AnalysisRun<T> {
 export interface SubmitAnalysisRunRequest {
   kind: 'supply-chain' | 'forecast' | 'calibration';
   perils?: string[];
-  scenario?: { rcp: string; horizon: number } | null;
+  scenario?: { rcp: string; horizon: number | null } | null;
   mriotType?: string;
   mriotYear?: number;
 }

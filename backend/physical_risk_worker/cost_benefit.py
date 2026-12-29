@@ -20,7 +20,6 @@ from physical_risk_worker import catalog
 from physical_risk_worker._dataapi import resilient_get_hazard
 from physical_risk_worker._params import rcp_of, tc_year
 from physical_risk_worker.physical import (
-    _TC_REF_YEARS,
     _build_exposures,
     _per_asset_iso3,
     _single_country_iso3,
@@ -66,7 +65,7 @@ def _build_measure(spec: dict[str, Any]):  # type: ignore[no-untyped-def]
     return Measure(
         name=spec["name"],
         haz_type="TC",
-        cost=float(spec.get("cost", 0.0)),
+        cost=float(spec["cost"]),
         mdd_impact=(1.0 - r, 0.0),
         paa_impact=(1.0, 0.0),
         hazard_freq_cutoff=float(spec.get("hazard_freq_cutoff", 0.0)),
@@ -86,7 +85,7 @@ def compute_cost_benefit(request: dict[str, Any]) -> dict[str, Any]:
     assets: list[dict[str, Any]] = request["assets"]
     scenario: str = request["climate_scenario"]
     anchor_years: list[int] = request["anchor_years"]
-    discount_rate = float(request.get("discount_rate", 0.05))
+    discount_rate = float(request["discount_rate"])
     measures: list[dict[str, Any]] = request.get("measures", [])
     if not measures:
         return {"status": "error", "detail": "no adaptation measures provided", "measures": []}
@@ -94,7 +93,7 @@ def compute_cost_benefit(request: dict[str, Any]) -> dict[str, Any]:
     notes: list[str] = []
     if (asked := request.get("peril") or "tropical_cyclone") != "tropical_cyclone":
         notes.append(f"measures are calculated for tropical cyclone only, not for {asked}")
-    target = max(anchor_years) if anchor_years else _TC_REF_YEARS[0]
+    target = max(anchor_years)
     ref_year = tc_year(target, request.get("options"), notes)
     iso3 = _single_country_iso3(
         _per_asset_iso3([a["lat"] for a in assets], [a["lon"] for a in assets])
@@ -140,7 +139,7 @@ def compute_cost_benefit(request: dict[str, Any]) -> dict[str, Any]:
     for m in measures:
         name = m["name"]
         benefit = float(cb.benefit.get(name, 0.0))
-        cost = float(m.get("cost", 0.0))
+        cost = float(m["cost"])
         out_measures.append(
             {
                 "name": name,
