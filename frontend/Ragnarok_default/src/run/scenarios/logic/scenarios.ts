@@ -89,7 +89,7 @@ export function defaultSclopfConfig(): SecurityConstrainedConfig {
 }
 
 export function defaultReserveConfig(): ReserveConfig {
-  return { enabled: false, requirementType: 'fraction', fraction: 0.1, providers: 'all', reserveCost: 0 };
+  return { enabled: false, requirementType: 'fraction', fraction: null, providers: 'all', reserveCost: 0 };
 }
 
 /** The numbers are blank: a run asks for them, because none of them has a usual value. */
@@ -114,8 +114,8 @@ export function defaultDayAheadConfig(): DayAheadConfig {
     loadErrorPct: 0,
     windErrorPct: 0,
     solarErrorPct: 0,
-    errorPersistence: 0.9,
-    errorCorrelation: 0.5,
+    errorPersistence: null,
+    errorCorrelation: null,
     seed: 1,
     knownHours: 0,
     slowMinUpHours: 4,
@@ -131,8 +131,8 @@ export function defaultOutageMcConfig(): OutageMcConfig {
     enabled: false,
     nMembers: 200,
     seed: 42,
-    forcedOutageRate: 0.05,
-    mttrHours: 48,
+    forcedOutageRate: null,
+    mttrHours: null,
     includeRenewableEnsemble: false,
     physicalRiskUplift: false,
     physicalRiskSessionId: '',
@@ -144,12 +144,12 @@ export function defaultCorrelatedSamplingConfig(): CorrelatedSamplingConfig {
     enabled: false,
     nMembers: 200,
     seed: 42,
-    loadSensitivity: 0.15,
-    renewableSensitivity: 0.3,
-    inflowSensitivity: 0.2,
-    loadStd: 0.05,
-    renewableStd: 0.1,
-    inflowStd: 0.1,
+    loadSensitivity: null,
+    renewableSensitivity: null,
+    inflowSensitivity: null,
+    loadStd: null,
+    renewableStd: null,
+    inflowStd: null,
   };
 }
 
@@ -162,8 +162,8 @@ export function defaultElccConfig(): ElccConfig {
     enabled: false,
     nMembers: 200,
     seed: 42,
-    forcedOutageRate: 0.05,
-    mttrHours: 48,
+    forcedOutageRate: null,
+    mttrHours: null,
     carriers: [],
   };
 }
@@ -176,10 +176,10 @@ export function defaultConvergenceConfig(): ConvergenceConfig {
     batchSize: 50,
     maxMembers: 2000,
     seed: 42,
-    forcedOutageRate: 0.05,
-    mttrHours: 48,
+    forcedOutageRate: null,
+    mttrHours: null,
     maintenanceEnabled: false,
-    maintenanceWeeks: 3,
+    maintenanceWeeks: null,
     maintenanceCarriers: [],
   };
 }
@@ -198,8 +198,8 @@ export function defaultAuctionConfig(): AuctionConfig {
 
 export function defaultMarketSimConfig(): MarketSimConfig {
   return {
-    enabled: false, pricing: 'uniform', voll: 3000, chargeQuantile: 0.25, dischargeQuantile: 0.75,
-    clearingModel: 'singleSided', demandElasticFraction: 0.2, demandWtp: 120, demandBids: [],
+    enabled: false, pricing: 'uniform', voll: null, chargeQuantile: null, dischargeQuantile: null,
+    clearingModel: 'singleSided', demandElasticFraction: null, demandWtp: null, demandBids: [],
     engine: 'stack', auction: {
       network: 'single', zoneColumn: 'zone', zoneLimits: 'lines', hours: 24, unitCommitment: false, ramps: false,
       storage: 'rule', blockLoss: 'mark', makeWhole: false, mipGap: 0.0001,
@@ -212,31 +212,31 @@ export function defaultContingencyConfig(): ContingencyConfig {
 }
 
 export function defaultMgaConfig(): MgaConfig {
-  return { enabled: false, slack: 0.05, carriers: [] };
+  return { enabled: false, slack: null, carriers: [] };
 }
 
 export function defaultMerchantConfig(): MerchantConfig {
-  return { enabled: false, owner: '', priceSource: 'lmp', flatPrice: 0 };
+  return { enabled: false, owner: '', priceSource: 'lmp', flatPrice: null };
 }
 
 export function defaultBidStrategyConfig(): BidStrategyConfig {
-  return { enabled: false, mode: 'fixed', owner: '', markupType: 'percent', markup: 0.2, maxMarkup: 2.0, steps: 8 };
+  return { enabled: false, mode: 'fixed', owner: '', markupType: 'percent', markup: null, maxMarkup: null, steps: 8 };
 }
 
 export function defaultAssetSwapConfig(): AssetSwapConfig {
-  return { enabled: false, removeFilters: [], addCarrier: '', addCapitalCost: 0, addMarginalCost: 0, replaceRatio: 1, sizeReplacement: false, addStorageMW: 0, addStorageHours: 4, addStorageCapexPerMW: 20000 };
+  return { enabled: false, removeFilters: [], addCarrier: '', addCapitalCost: null, addMarginalCost: null, replaceRatio: 1, sizeReplacement: false, addStorageMW: 0, addStorageHours: null, addStorageCapexPerMW: null };
 }
 
 export function defaultEssConfig(): EssConfig {
-  return { enabled: false, bus: '', maxHours: 4, capitalCostPerMW: 30000, minSizeMW: 10, maxSizeMW: 100, steps: 6, roundTripEfficiency: 0.9 };
+  return { enabled: false, bus: '', maxHours: null, capitalCostPerMW: null, minSizeMW: null, maxSizeMW: null, steps: 6, roundTripEfficiency: 1 };
 }
 
 export function defaultPpaConfig(): PpaConfig {
-  return { enabled: false, owner: '', volumeType: 'generation', flatMW: 0, strikePrice: 0 };
+  return { enabled: false, owner: '', volumeType: 'generation', flatMW: null, strikePrice: null };
 }
 
 export function defaultDemandResponseConfig(): DemandResponseConfig {
-  return { enabled: false, loads: [], shiftFraction: null, maxShiftHours: null, elasticEnabled: false, elasticFraction: null, wtpMax: null, elasticTiers: 4 };
+  return { enabled: false, loads: [], shiftFraction: null, maxShiftHours: null, elasticEnabled: false, elasticFraction: null, wtpMax: null };
 }
 
 export function defaultOwnerColumn(): string {
@@ -244,7 +244,7 @@ export function defaultOwnerColumn(): string {
 }
 
 export function defaultFinanceConfig(): FinanceConfig {
-  return { gearing: 0, interestRate: 0.05, tenorYears: 15 };
+  return { gearing: 0, interestRate: null, tenorYears: null };
 }
 
 function cloneStochasticConfig(config: StochasticConfig): StochasticConfig {

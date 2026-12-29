@@ -279,7 +279,7 @@ def test_an_edit_of_the_whole_model_and_other_snapshots(s: Session) -> None:
     assert [p["kind"] for p in part(s, "storage")["points"]] == ["typed"]
     go(s, storage=0)
     assert s.cell("storage_units", "battery", "max_hours") == 3 and coal(s) == 2 * SIZE["coal"]
-    s.post("session/snapshots/retarget", start="2030-06-01 00:00", end="2030-06-01 12:00", stepHours=2)
+    s.post("session/snapshots/retarget", start="2030-06-01 00:00", end="2030-06-01 12:00", stepHours=2, fill="tile")
     found = part(s, "generation")
     assert found["points"][-1]["kind"] == "rebuilt"
     refused = s.api.post("/api/function-log/tree/go", json={"sessionId": s.name, "places": [{"function": "generation", "point": found["points"][0]["id"]}]})

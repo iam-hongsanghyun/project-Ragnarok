@@ -111,7 +111,7 @@ def test_ess_grid_fees_and_one_way_efficiencies() -> None:
 
 def test_studies_run_with_sampled_blocks_and_rolling_prices() -> None:
     model = _model()
-    ess = {"enabled": True, "bus": "b", "maxHours": 1, "minSizeMW": 1, "maxSizeMW": 1, "steps": 1, "capitalCostPerMW": 1000, "lifetimeYears": 15}
+    ess = {"enabled": True, "bus": "b", "maxHours": 1, "capitalCostPerMW": 30000, "minSizeMW": 1, "maxSizeMW": 1, "steps": 1, "lifetimeYears": 15}
     sampled = run_pypsa(model, {}, {"essConfig": ess, "bidStrategyConfig": {"enabled": True, "owner": "Acme", "markup": -0.1},
                                     "samplingConfig": {"enabled": True, "mode": "gap", "blockSize": 1, "gapSnapshots": 1}})
     assert sampled["essBusinessCase"] is not None and sampled["bidStrategy"] is not None

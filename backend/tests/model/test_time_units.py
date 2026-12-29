@@ -218,6 +218,22 @@ def test_ramp_config_writes_default_rows_for_thermal_only_and_never_over_an_expl
     assert tu.ramp_config_rows(m, {"enabled": False, "rampLimitUp": 0.5}) == []
 
 
+def test_ramp_config_lists_the_units_that_state_no_limit() -> None:
+    m = _model(4)
+    with pytest.raises(ValueError, match=r"ramp_limit_up: g1, peaker; ramp_limit_down: g1, peaker.*Time units"):
+        tu.ramp_config_rows(m, {"enabled": True})
+    m[tu.SHEET] = [
+        *_rows(("ramp_limit_up", 0.3, "per_hour"), ("ramp_limit_down", None, "unlimited")),
+        *({"component": "generators", "name": "peaker", "attribute": a, "value": "", "unit": "unlimited"} for a in ("ramp_limit_up", "ramp_limit_down")),
+    ]
+    assert tu.ramp_config_rows(m, {"enabled": True}) == []
+    n, notes = build_network(m, SCENARIO, {"rampConfig": {"enabled": True}})
+    assert n.generators.at["g1", "ramp_limit_up"] == pytest.approx(0.3)
+    assert n.generators.loc["peaker", ["ramp_limit_up", "ramp_limit_down"]].isna().all()
+    assert any("no limit, as stated" in x for x in notes)
+    assert build_network(_model(4), SCENARIO, {})[0].generators["ramp_limit_up"].isna().all()  # the option off: PyPSA's blank
+
+
 def test_ramp_config_run_option_reaches_the_native_columns() -> None:
     n, notes = build_network(_model(4), SCENARIO, {"rampConfig": {"enabled": True, "rampLimitUp": 0.5, "rampLimitDown": 0.25, "appliesTo": "all"}})
     assert n.generators.at["g1", "ramp_limit_up"] == pytest.approx(0.5)

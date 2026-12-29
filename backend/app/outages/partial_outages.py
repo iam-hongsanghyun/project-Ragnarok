@@ -12,9 +12,11 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry import module_hooks as mh
 from backend.app.hook_registry.table import use
+from backend.app.outages import parts
 from backend.app.outages.outage_rates import (
     PARTIAL_COLUMNS,
     PARTIAL_RATE_COLUMN,
+    NotStatedError,
     partial_outages,
     stated,
     unit_outage_rates,
@@ -22,11 +24,12 @@ from backend.app.outages.outage_rates import (
 from backend.app.outages.samples import COMPONENTS
 
 weather_driven = use("utils.weather_driven")
+is_on = use("utils.is_on")
 is_shedding = use("utils.is_shedding")
+number = use("utils.number")
 
 #: Run options that sample outages with a rate of their own for units that state none.
 _STUDIES = ("outageMcConfig", "elccConfig", "convergenceConfig")
-_STUDY_RATE = 0.05
 
 
 def _blank(value: Any) -> bool:
@@ -110,16 +113,39 @@ def write(model: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, list[d
     return out
 
 
+def refuse_blank(model: dict[str, Any], options: dict[str, Any]) -> None:
+    """Stop a study that draws outages when a generator that can fail has no rate, or no repair time, of its own and the study states none (``ValueError``).
+
+    A value that is stated and wrong is not looked at here: the study says so in the notes of the run.
+    """
+    for key in _STUDIES:
+        cfg = options.get(key) or {}
+        if not cfg.get("enabled"):
+            continue
+        assets = parts.Assets(model)
+        names = [str(r.get("name")) for r in assets.rows("generators")
+                 if parts.fails(assets, "generators", r) == parts.DEFAULT and (number(r.get("p_nom")) > 0 or is_on(r.get("p_nom_extendable")))]
+        try:
+            rate, hours = (None if _blank(cfg.get(f)) else float(cfg[f]) for f in ("forcedOutageRate", "mttrHours"))
+            unit_outage_rates(None, model, names, default_rate=rate, default_repair_hours=hours)
+        except NotStatedError:
+            raise
+        except (TypeError, ValueError):
+            continue  # a value that cannot be used stays with the study
+
+
 def guard(ctx: mh.RunContext) -> None:
     """Stop a run whose partial outages cannot be used, before anything is built. Without partial outages it does nothing."""
+    try:
+        refuse_blank(ctx.model, ctx.options)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
     if not described(ctx.model):
         return
     studies = [ctx.options.get(k) or {} for k in _STUDIES]
-    rates = [_STUDY_RATE if c.get("forcedOutageRate") is None else float(c["forcedOutageRate"]) for c in studies if c.get("enabled")]
+    rates = [float(c["forcedOutageRate"]) for c in studies if c.get("enabled") and not _blank(c.get("forcedOutageRate"))]
     chain = ctx.options.get("chainSettings") or {}
     draws = chain.get("outages", "off") != "off" or chain.get("adequacyLoop") == "on"
-    if chain.get("defaultOutageRate") is not None and draws:
-        rates.append(float(chain["defaultOutageRate"]))
     try:
         check(ctx.model, rates, chain=draws)
     except ValueError as exc:

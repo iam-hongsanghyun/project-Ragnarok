@@ -237,7 +237,7 @@ def test_bad_data_stops_the_run_with_the_reason(columns: dict[str, Any], text: s
 
 def test_the_rate_a_study_gives_counts_too() -> None:
     model = _small(partial_outage_rate={"a": 0.6}, partial_outage_capacity_pu={"a": 0.5})
-    cfg = {"enabled": True, "nMembers": 10, "forcedOutageRate": 0.5}
+    cfg = {"enabled": True, "nMembers": 10, "forcedOutageRate": 0.5, "mttrHours": 48}
     run_pypsa(model, SCENARIO, OPTIONS)
     with pytest.raises(HTTPException, match=r"add up to 1.1 of the time"):
         run_pypsa(model, SCENARIO, {**OPTIONS, "outageMcConfig": cfg})

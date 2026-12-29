@@ -39,8 +39,8 @@ async def merge_fragment(fragment: dict[str, Any], confirm: bool = False) -> Any
 
 
 _OUTAGE_NOTES = {
-    "forced_outage_rate": "Ragnarok column. Share of time the unit is out in full, 0 to below 1; blank = the default of the chain or the study.",
-    "mean_time_to_repair": "Ragnarok column. Mean length of a full outage (h); blank = the default of the chain or the study.",
+    "forced_outage_rate": "Ragnarok column. Share of time the unit is out in full, 0 to below 1; blank = not stated: a study then needs one value for all in its settings.",
+    "mean_time_to_repair": "Ragnarok column. Mean length of a full outage (h); blank = not stated: a study then needs one value for all in its settings.",
     "outage_unit_mw": "Ragnarok column. MW of one unit, for a row that stands for several.",
     "partial_outage_rate": "Ragnarok column. Share of time the unit is partly out, below 1 together with forced_outage_rate; blank or 0 = never (set_partial_outages).",
     "partial_outage_capacity_pu": "Ragnarok column. Share of the capacity left in a partial outage, above 0 and below 1.",
@@ -351,27 +351,12 @@ async def remove_component(
 
 
 _ASSUMPTIONS_SHEET = "RAGNAROK_Assumptions"
-_ASSUMPTION_COLS = ("key", "value", "unit", "category", "status", "source", "notes")
-_VALID_ASSUMPTION_STATUSES = ("verified", "uncalibrated", "placeholder")
+_ASSUMPTION_COLS = ("key", "value", "unit", "category", "source", "notes")
 
 
 def _summarize_assumptions(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    counts = dict.fromkeys(_VALID_ASSUMPTION_STATUSES, 0)
-    categories: set[str] = set()
-    for row in rows:
-        st = str(row.get("status") or "uncalibrated").strip().lower()
-        if st in counts:
-            counts[st] += 1
-        cat = str(row.get("category") or "").strip()
-        if cat:
-            categories.add(cat)
-    return {
-        "total": len(rows),
-        "verified": counts["verified"],
-        "uncalibrated": counts["uncalibrated"],
-        "placeholder": counts["placeholder"],
-        "categories": sorted(categories),
-    }
+    categories = {str(row.get("category") or "").strip() for row in rows} - {""}
+    return {"total": len(rows), "categories": sorted(categories)}
 
 
 async def _read_assumption_rows(client: Any) -> list[dict[str, Any]]:
@@ -382,37 +367,27 @@ async def _read_assumption_rows(client: Any) -> list[dict[str, Any]]:
             return []
         raise
     rows = page.get("rows") if isinstance(page, dict) else []
-    return [dict(r) for r in (rows or []) if isinstance(r, dict)]
+    # An old project can still hold a status column: it is not read and not written back.
+    return [{k: v for k, v in r.items() if k != "status"} for r in (rows or []) if isinstance(r, dict)]
 
 
 @mcp.tool(
     annotations=_RO,
     description=(
         "Read universal project assumptions from the RAGNAROK_Assumptions sheet in project.db "
-        "(key, value, unit, category, status: verified|uncalibrated|placeholder, source, notes). "
-        "Optional category (case-insensitive) and status filters narrow the returned rows while "
+        "(key, value, unit, category, source, notes). "
+        "The optional category filter (case-insensitive) narrows the returned rows while "
         "summary always reflects the full sheet."
     ),
 )
 async def get_assumptions(
     category: str | None = None,
-    status: str | None = None,
 ) -> Any:
-    status_filter = status.strip().lower() if isinstance(status, str) and status.strip() else None
-    if status_filter is not None and status_filter not in _VALID_ASSUMPTION_STATUSES:
-        return {
-            "error": (
-                f"Invalid assumption status {status!r}. "
-                f"Expected one of: {', '.join(_VALID_ASSUMPTION_STATUSES)}."
-            )
-        }
     cat_filter = category.strip().lower() if isinstance(category, str) and category.strip() else None
     all_rows = await _read_assumption_rows(get_client())
     filtered: list[dict[str, Any]] = []
     for row in all_rows:
         if cat_filter is not None and str(row.get("category") or "").strip().lower() != cat_filter:
-            continue
-        if status_filter is not None and str(row.get("status") or "uncalibrated").strip().lower() != status_filter:
             continue
         filtered.append(row)
     return {
@@ -427,8 +402,7 @@ async def get_assumptions(
     annotations=_EDIT,
     description=(
         "Upsert, remove, or replace rows in RAGNAROK_Assumptions (stored inside project.db). "
-        "Each row needs a non-empty 'key' and may set 'value', 'unit', 'category', "
-        "'status' (verified|uncalibrated|placeholder; defaults to uncalibrated), 'source', and 'notes'. "
+        "Each row needs a non-empty 'key' and may set 'value', 'unit', 'category', 'source', and 'notes'. "
         "Updating an assumption invalidates cached Flow nodes that bind to that key. "
         "Set replace=true to overwrite the full sheet; remove_keys deletes named keys."
     ),
@@ -447,15 +421,6 @@ async def set_assumptions(
         key = str(raw.get("key") or "").strip()
         if not key:
             return {"error": f"rows[{idx}] is missing a non-empty 'key'."}
-        raw_status = raw.get("status")
-        st = str(raw_status).strip().lower() if raw_status is not None and str(raw_status).strip() else "uncalibrated"
-        if st not in _VALID_ASSUMPTION_STATUSES:
-            return {
-                "error": (
-                    f"rows[{idx}] ({key!r}) has invalid status {raw_status!r}. "
-                    f"Expected one of: {', '.join(_VALID_ASSUMPTION_STATUSES)}."
-                )
-            }
         val = raw.get("value")
         norm_val: Any = val if isinstance(val, (bool, int, float, str)) else ("" if val is None else str(val))
         clean_row: dict[str, Any] = {
@@ -463,7 +428,6 @@ async def set_assumptions(
             "value": norm_val,
             "unit": str(raw.get("unit") or "") if raw.get("unit") is not None else "",
             "category": str(raw.get("category") or "") if raw.get("category") is not None else "",
-            "status": st,
             "source": str(raw.get("source") or "") if raw.get("source") is not None else "",
             "notes": str(raw.get("notes") or "") if raw.get("notes") is not None else "",
         }

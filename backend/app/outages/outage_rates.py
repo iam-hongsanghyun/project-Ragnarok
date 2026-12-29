@@ -1,6 +1,7 @@
 """Forced-outage rate and repair time per generator, read once for every adequacy study.
 
-Two optional columns of the ``generators`` sheet set them per unit; a blank cell takes the study's own default:
+Two optional columns of the ``generators`` sheet set them per unit; a blank cell takes the value that the study states for all, and is an
+error where it states none:
 
 * ``forced_outage_rate``  - share of time the unit is on forced outage, per unit, ``0 <= f < 1`` (0.05 = 5 %).
   A stated 0 means the unit never fails.
@@ -71,13 +72,25 @@ def stated(model: dict[str, Any] | None, sheet: str, column: str, names: list[st
     return out
 
 
+class NotStatedError(ValueError):
+    """Units that state neither a value of their own nor get one from the study."""
+
+
+def blank_message(sheet: str, column: str, names: list[str]) -> str:
+    """What is missing, for which units, and where it is entered."""
+    what, field = {RATE_COLUMN: ("no forced outage rate (share of time; 0 = never out)", "forcedOutageRate"),
+                   REPAIR_COLUMN: ("no repair time (hours)", "mttrHours")}[column]
+    return (f"These {sheet} state {what}: {', '.join(names)}. Enter it per unit in the column {column} of the {sheet} sheet, "
+            f"or one value for all in the settings of the study ({field}).")
+
+
 def unit_outage_rates(
     network: pypsa.Network | None,
     model: dict[str, Any] | None,
     names: list[str],
     *,
-    default_rate: float,
-    default_repair_hours: float,
+    default_rate: float | None,
+    default_repair_hours: float | None,
     sheet: str = "generators",
 ) -> tuple[np.ndarray, np.ndarray]:
     """``(forced outage rate, mean time to repair in hours)`` of ``names``, in that order (own arrays, writable).
@@ -86,12 +99,13 @@ def unit_outage_rates(
         network: the (solved) network; ``None`` reads the model only.
         model: the run's workbook rows; ``None`` reads the network only.
         names: unit names.
-        default_rate: rate of a unit with a blank cell (per unit).
-        default_repair_hours: repair time of a unit with a blank cell (h).
+        default_rate: rate of a unit with a blank cell (per unit); ``None`` = none is stated.
+        default_repair_hours: repair time of a unit with a blank cell (h); ``None`` = none is stated.
         sheet: where the units are, ``generators`` or ``links``.
 
     Raises:
-        ValueError: a rate outside [0, 1) or a repair time that is not positive, naming the unit.
+        ValueError: a rate outside [0, 1) or a repair time that is not positive, naming the unit; units with neither a value nor a
+            default. A unit that never fails (rate 0) needs no repair time.
     """
     rate = stated(model, sheet, RATE_COLUMN, names, network)
     repair = stated(model, sheet, REPAIR_COLUMN, names, network)
@@ -99,6 +113,14 @@ def unit_outage_rates(
         raise ValueError(f"{sheet} {name}: {RATE_COLUMN} = {v:g} must be a share of time, 0 <= rate < 1 (5 % is 0.05).")
     for name, v in repair[repair.notna() & ~((repair > 0) & np.isfinite(repair))].items():
         raise ValueError(f"{sheet} {name}: {REPAIR_COLUMN} = {v:g} must be hours > 0.")
+    if default_rate is None:
+        if blank := list(rate.index[rate.isna()]):
+            raise NotStatedError(blank_message(sheet, RATE_COLUMN, blank))
+        default_rate = 0.0
+    if default_repair_hours is None:
+        if blank := list(repair.index[repair.isna() & (rate.fillna(default_rate) > 0)]):
+            raise NotStatedError(blank_message(sheet, REPAIR_COLUMN, blank))
+        default_repair_hours = 1.0  # never used: every unit that can fail has its own
     return rate.fillna(default_rate).to_numpy(dtype=float, copy=True), repair.fillna(default_repair_hours).to_numpy(dtype=float, copy=True)
 
 

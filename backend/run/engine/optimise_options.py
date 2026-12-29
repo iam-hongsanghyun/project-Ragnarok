@@ -366,9 +366,15 @@ def parse_optimise_options(options: dict[str, Any] | None, *, require_installed:
     thresholds = options.get("meshedThresholds")
     risk = options.get("riskPreference") or {}
     alpha = omega = None
-    if risk and risk.get("alpha") is not None:
-        alpha = float(risk["alpha"])
-        omega = float(risk.get("omega", 0.5))
+    if risk:
+        empty = [says for key, says in (("alpha", "alpha (confidence level, 0 to 1)"), ("omega", "omega (weight of the CVaR term, 0 to 1)"))
+                 if risk.get(key) in (None, "")]
+        if empty:
+            raise HTTPException(
+                status_code=400,
+                detail=f"CVaR risk preference: enter {' and '.join(empty)}. It is empty in riskPreference, and Ragnarok has no value of its own for it.",
+            )
+        alpha, omega = float(risk["alpha"]), float(risk["omega"])
         if not 0.0 < alpha < 1.0 or not 0.0 <= omega <= 1.0:
             raise HTTPException(
                 status_code=400, detail="riskPreference needs 0 < alpha < 1 and 0 <= omega <= 1."
@@ -441,9 +447,9 @@ def apply_risk_preference(network: Any, opts: OptimiseOptions) -> str | None:
             status_code=400,
             detail="riskPreference needs stochastic mode (at least two weighted scenarios).",
         )
-    network.set_risk_preference(alpha=opts.risk_alpha, omega=opts.risk_omega if opts.risk_omega is not None else 0.5)
+    network.set_risk_preference(alpha=opts.risk_alpha, omega=opts.risk_omega)
     return (
-        f"CVaR risk preference applied: alpha={opts.risk_alpha:g}, omega={opts.risk_omega if opts.risk_omega is not None else 0.5:g}."
+        f"CVaR risk preference applied: alpha={opts.risk_alpha:g}, omega={opts.risk_omega:g}."
     )
 
 

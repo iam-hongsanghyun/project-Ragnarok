@@ -749,7 +749,7 @@ class RagnarokClient:
         return await self._request("DELETE", f"/api/modules/{module_id}")
 
     async def retarget_snapshots(
-        self, start: str, end: str, step_hours: float = 1.0, fill: str = "tile"
+        self, start: str, end: str, step_hours: float, fill: str | None = None
     ) -> Any:
         return await self._post(
             "/api/session/snapshots/retarget",

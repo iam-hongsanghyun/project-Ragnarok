@@ -13,7 +13,7 @@ import {
   PYPSA_STANDARD_LINE_TYPES,
   PYPSA_STANDARD_TRANSFORMER_TYPES,
 } from 'app/constants/pypsa_standard_types';
-import { VALIDATION_CONFIG } from 'app/constants';
+import { readThreshold } from 'app/project_settings/logic/thresholds';
 
 type Row = Record<string, Primitive>;
 
@@ -381,6 +381,8 @@ function addMagnitudeIssues(
 }
 
 export function useModelIssues(model: WorkbookModel): ModelIssue[] {
+  const valueMax = readThreshold('thresholdValueMax');
+  const valueMin = readThreshold('thresholdValueMin');
   return useMemo(() => {
     const issues: ModelIssue[] = [];
     const busNames = new Set((model.buses ?? []).map((row) => stringValue(row.name).trim()).filter(Boolean));
@@ -410,7 +412,7 @@ export function useModelIssues(model: WorkbookModel): ModelIssue[] {
       addRequiredFieldIssues(sheet, rows, issues);
       addBusReferenceIssues(sheet, rows, busNames, issues);
       addStaticValueIssues(sheet, rows, carrierNames, issues);
-      addMagnitudeIssues(sheet, rows, issues, VALIDATION_CONFIG.magnitudeMax, VALIDATION_CONFIG.magnitudeMin);
+      addMagnitudeIssues(sheet, rows, issues, valueMax, valueMin);
       if (sheet === 'lines') {
         addTypeReferenceIssues(sheet, rows, lineTypeNames, 'line_types', issues);
       } else if (sheet === 'transformers') {
@@ -425,7 +427,7 @@ export function useModelIssues(model: WorkbookModel): ModelIssue[] {
     }
 
     return issues;
-  }, [model]);
+  }, [model, valueMax, valueMin]);
 }
 
 /**

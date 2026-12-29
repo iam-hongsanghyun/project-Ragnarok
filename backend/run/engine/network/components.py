@@ -246,6 +246,10 @@ def _apply_ts_sheet(
             blanks = 0
             for col in data.columns:
                 hole = data[col].isna() & covered
+                if hole.any() and list_name == "loads" and attr == "p_set" and not number(static_values.get(col), 0.0):
+                    first = hole[hole].index[0]
+                    raise ValueError(f"loads-p_set: {col} has no demand in {int(hole.sum())} of {len(hole)} snapshots (the first is {first}). "
+                                     "Enter the demand in the sheet loads-p_set (0 = none), or one value for all in p_set of the sheet loads.")
                 if hole.any():
                     blanks += int(hole.sum())
                     data.loc[hole, col] = static_values.get(col)

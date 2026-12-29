@@ -10,6 +10,9 @@ import { DEFAULT_SESSION_ID } from 'app/session/api/session';
 
 export const TIME_UNITS_SHEET = 'RAGNAROK_TimeUnits';
 
+/** Unit of a ramp row that says there is no limit; its value is blank. */
+export const UNLIMITED = 'unlimited';
+
 /** One row of the sheet. `value` is in `unit`; blank cells read back as `null`. */
 export interface TimeUnitRow {
   component: string;

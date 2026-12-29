@@ -26,18 +26,10 @@ export interface ConversionTemplate {
   input: ConversionEndpoint;
   output: ConversionEndpoint;
   output2?: ConversionEndpoint;
-  efficiency: number;
-  efficiency2?: number;
-  capitalCost: number;
-  /** What one MW of capacity and of `capitalCost` is counted by: the electricity a gas plant makes, or what goes into the conversion. */
+  /** What one MW of capacity and of the capital cost is counted by: the electricity a gas plant makes, or what goes into the conversion. */
   capacityBasis: 'electricity' | 'input';
   /** Set when the template becomes a composite plant of this type. */
   plantType?: string;
-  lifetime?: number;
-  fuelCost?: number;
-  co2?: number;
-  marginalCost?: number;
-  fomPct?: number;
 }
 
 export interface ConversionList {
@@ -53,8 +45,8 @@ export type ConversionNumber = 'efficiency' | 'efficiency2' | 'capitalCost' | 'l
 
 /** `anchorBus` is optional: the backend then picks the default electricity bus of `model`.
  *  `discountRate` is written to an extendable row as PyPSA's `discount_rate` (Settings -> Discount rate). */
-export interface ConversionOptions { anchorBus?: string; name?: string; pNom: number; extendable: boolean; discountRate?: number;
-  /** Numbers to use in the place of the template's. */
+export interface ConversionOptions { anchorBus?: string; name?: string; pNom: number | null; extendable: boolean; discountRate?: number;
+  /** The numbers of the technology: the templates hold none. */
   values?: Partial<Record<ConversionNumber, number>>;
   /** `{carrier: bus}`; without one the first bus of the carrier, or a new one. */
   carrierBuses?: Record<string, string>;

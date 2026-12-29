@@ -21,8 +21,8 @@ VALUES = {
     "solverName": "highs", "crossover": "off", "fixedLimitsAsBounds": True, "transmissionLosses": True, "linearizedUnitCommitment": True, "committableBigM": 5000,
     "cycleBasisMethod": "paton", "computeInfeasibilities": True, "twoStage": True, "adequacyReadout": False, "flexDemandFixed": True,
     "riskPreference": {"alpha": 0.9, "omega": 0.25},
-    "iterativeExpansion": {"maxIterations": 4, "links": [{"link": "dc", "unitSize": 500, "threshold": 0.3}]},
-    "cofiringConfig": {"maxShare": 0.3},
+    "iterativeExpansion": {"enabled": True, "maxIterations": 4, "links": [{"link": "dc", "unitSize": 500, "threshold": 0.3}]},
+    "cofiringConfig": {"enabled": True, "maxShare": 0.3},
     "piecewiseOptions": [{"component": "Generator", "attribute": "marginal_cost", "method": "lp"}],
 }
 
@@ -36,7 +36,7 @@ def _interface(rel: str, name: str) -> set[str]:
 @needs_frontend
 def test_every_screen_setting_can_be_read_and_set_by_an_agent() -> None:
     # showExperimental is a user-only Settings approval gate that agents must not toggle themselves.
-    screen = _interface("app/project_settings/logic/types.ts", "AppSettings") - {"advancedSolve", "limits", "showExperimental"}
+    screen = _interface("app/project_settings/logic/types.ts", "AppSettings") - {"advancedSolve", "limits", "thresholds", "showExperimental"}
     assert screen <= set(rs._SETTINGS_FIELDS.values())
     assert _interface("app/project_settings/logic/advancedSolve.ts", "AdvancedSolveOptions") == set(rs.ADVANCED_FIELDS)
     assert set(rs.ADVANCED_FIELDS) == set(sp.ADVANCED_OPTION_KEYS)
@@ -74,7 +74,7 @@ def test_an_empty_object_switches_a_setting_off_and_bad_ones_are_refused() -> No
     options = rs.payload_defaults(state)[1]
     assert not {"riskPreference", "piecewiseOptions", "twoStage", "committableBigM"} & set(options)
     for bad in ({"riskPreference": {"beta": 1}}, {"riskPreference": {"alpha": 7}}, {"riskPreference": "{"},
-                {"solverName": "nonsense"}, {"piecewiseOptions": {"component": "Generator"}}):
+                {"solverName": "nonsense"}, {"iterativeExpansion": {"maxIterations": 4}}, {"riskPreference": {"alpha": 0.9}}, {"piecewiseOptions": {"component": "Generator"}}):
         with pytest.raises(HTTPException) as err:
             rs.apply({}, bad)
         assert err.value.status_code == 400, bad

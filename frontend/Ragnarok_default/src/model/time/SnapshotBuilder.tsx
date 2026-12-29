@@ -20,6 +20,7 @@ import {
   countForHorizon,
   summariseSpec,
   validateSpec,
+  yearHours,
 } from 'model/time/logic/snapshots';
 import { useDialog } from 'app/components/Dialog';
 
@@ -33,11 +34,11 @@ interface Props {
   onSetWeightingsFromSpacing?: () => Promise<void> | void;
 }
 
-const DEFAULT_START = '2030-01-01 00:00';
+const START_EXAMPLE = '2030-01-01 00:00';
 
 export function SnapshotBuilder({ existingCount, onGenerate, onSetWeightingsFromSpacing }: Props) {
   const { confirm } = useDialog();
-  const [start, setStart] = usePersistedState('ui:snapshot-builder:start', DEFAULT_START);
+  const [start, setStart] = usePersistedState('ui:snapshot-builder:start', '');
   const [resolutionId, setResolutionId] = usePersistedState('ui:snapshot-builder:resolution', '1h');
   const [horizonId, setHorizonId] = usePersistedState('ui:snapshot-builder:horizon', '1d');
   const [customCount, setCustomCount] = usePersistedState('ui:snapshot-builder:custom-count', '24');
@@ -50,9 +51,9 @@ export function SnapshotBuilder({ existingCount, onGenerate, onSetWeightingsFrom
     : RESOLUTIONS.find((r) => r.id === resolutionId) ?? RESOLUTIONS[2];
   const horizon = HORIZONS.find((h) => h.id === horizonId) ?? HORIZONS[0];
 
-  const count = horizon.hours === null
+  const count = horizon.id === 'custom'
     ? Number.parseInt(customCount, 10)
-    : countForHorizon(horizon.hours, resolution.hours);
+    : countForHorizon(horizon.hours ?? yearHours(start), resolution.hours);
 
   const spec = { start, stepHours: resolution.hours, count: Number.isFinite(count) ? count : 0 };
   const problem = validateSpec(spec);
@@ -89,7 +90,7 @@ export function SnapshotBuilder({ existingCount, onGenerate, onSetWeightingsFrom
             type="text"
             value={start}
             onChange={(e) => setStart(e.target.value)}
-            placeholder={DEFAULT_START}
+            placeholder={`e.g. ${START_EXAMPLE}`}
             spellCheck={false}
           />
         </label>
@@ -116,7 +117,7 @@ export function SnapshotBuilder({ existingCount, onGenerate, onSetWeightingsFrom
           </select>
         </label>
 
-        {horizon.hours === null && (
+        {horizon.id === 'custom' && (
           <label className="snapshot-builder__field snapshot-builder__field--narrow">
             <span>Count</span>
             <input

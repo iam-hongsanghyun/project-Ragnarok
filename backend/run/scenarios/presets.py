@@ -178,7 +178,7 @@ def default_sclopf_config() -> dict[str, Any]:
 
 
 def default_reserve_config() -> dict[str, Any]:
-    return {"enabled": False, "requirementType": "fraction", "fraction": 0.1, "providers": "all", "reserveCost": 0}
+    return {"enabled": False, "requirementType": "fraction", "fraction": None, "providers": "all", "reserveCost": 0}
 
 
 def default_day_ahead_config() -> dict[str, Any]:
@@ -201,8 +201,8 @@ def default_outage_mc_config() -> dict[str, Any]:
         "enabled": False,
         "nMembers": 200,
         "seed": 42,
-        "forcedOutageRate": 0.05,
-        "mttrHours": 48,
+        "forcedOutageRate": None,
+        "mttrHours": None,
         "includeRenewableEnsemble": False,
         "physicalRiskUplift": False,
         "physicalRiskSessionId": "",
@@ -214,12 +214,12 @@ def default_correlated_sampling_config() -> dict[str, Any]:
         "enabled": False,
         "nMembers": 200,
         "seed": 42,
-        "loadSensitivity": 0.15,
-        "renewableSensitivity": 0.3,
-        "inflowSensitivity": 0.2,
-        "loadStd": 0.05,
-        "renewableStd": 0.1,
-        "inflowStd": 0.1,
+        "loadSensitivity": None,
+        "renewableSensitivity": None,
+        "inflowSensitivity": None,
+        "loadStd": None,
+        "renewableStd": None,
+        "inflowStd": None,
     }
 
 
@@ -228,7 +228,7 @@ def default_ramp_config() -> dict[str, Any]:
 
 
 def default_elcc_config() -> dict[str, Any]:
-    return {"enabled": False, "nMembers": 200, "seed": 42, "forcedOutageRate": 0.05, "mttrHours": 48, "carriers": []}
+    return {"enabled": False, "nMembers": 200, "seed": 42, "forcedOutageRate": None, "mttrHours": None, "carriers": []}
 
 
 def default_convergence_config() -> dict[str, Any]:
@@ -239,10 +239,10 @@ def default_convergence_config() -> dict[str, Any]:
         "batchSize": 50,
         "maxMembers": 2000,
         "seed": 42,
-        "forcedOutageRate": 0.05,
-        "mttrHours": 48,
+        "forcedOutageRate": None,
+        "mttrHours": None,
         "maintenanceEnabled": False,
-        "maintenanceWeeks": 3,
+        "maintenanceWeeks": None,
         "maintenanceCarriers": [],
     }
 
@@ -274,12 +274,12 @@ def default_market_sim_config() -> dict[str, Any]:
     return {
         "enabled": False,
         "pricing": "uniform",
-        "voll": 3000,
-        "chargeQuantile": 0.25,
-        "dischargeQuantile": 0.75,
+        "voll": None,
+        "chargeQuantile": None,
+        "dischargeQuantile": None,
         "clearingModel": "singleSided",
-        "demandElasticFraction": 0.2,
-        "demandWtp": 120,
+        "demandElasticFraction": None,
+        "demandWtp": None,
         "demandBids": [],
         "engine": "stack",
         "auction": default_auction_config(),
@@ -291,11 +291,11 @@ def default_contingency_config() -> dict[str, Any]:
 
 
 def default_mga_config() -> dict[str, Any]:
-    return {"enabled": False, "slack": 0.05, "carriers": []}
+    return {"enabled": False, "slack": None, "carriers": []}
 
 
 def default_merchant_config() -> dict[str, Any]:
-    return {"enabled": False, "owner": "", "priceSource": "lmp", "flatPrice": 0}
+    return {"enabled": False, "owner": "", "priceSource": "lmp", "flatPrice": None}
 
 
 def default_bid_strategy_config() -> dict[str, Any]:
@@ -304,8 +304,8 @@ def default_bid_strategy_config() -> dict[str, Any]:
         "mode": "fixed",
         "owner": "",
         "markupType": "percent",
-        "markup": 0.2,
-        "maxMarkup": 2.0,
+        "markup": None,
+        "maxMarkup": None,
         "steps": 8,
     }
 
@@ -315,13 +315,13 @@ def default_asset_swap_config() -> dict[str, Any]:
         "enabled": False,
         "removeFilters": [],
         "addCarrier": "",
-        "addCapitalCost": 0,
-        "addMarginalCost": 0,
+        "addCapitalCost": None,
+        "addMarginalCost": None,
         "replaceRatio": 1,
         "sizeReplacement": False,
         "addStorageMW": 0,
-        "addStorageHours": 4,
-        "addStorageCapexPerMW": 20000,
+        "addStorageHours": None,
+        "addStorageCapexPerMW": None,
     }
 
 
@@ -329,17 +329,17 @@ def default_ess_config() -> dict[str, Any]:
     return {
         "enabled": False,
         "bus": "",
-        "maxHours": 4,
-        "capitalCostPerMW": 30000,
-        "minSizeMW": 10,
-        "maxSizeMW": 100,
+        "maxHours": None,
+        "capitalCostPerMW": None,
+        "minSizeMW": None,
+        "maxSizeMW": None,
         "steps": 6,
-        "roundTripEfficiency": 0.9,
+        "roundTripEfficiency": 1,
     }
 
 
 def default_ppa_config() -> dict[str, Any]:
-    return {"enabled": False, "owner": "", "volumeType": "generation", "flatMW": 0, "strikePrice": 0}
+    return {"enabled": False, "owner": "", "volumeType": "generation", "flatMW": None, "strikePrice": None}
 
 
 def default_demand_response_config() -> dict[str, Any]:
@@ -351,7 +351,6 @@ def default_demand_response_config() -> dict[str, Any]:
         "elasticEnabled": False,
         "elasticFraction": None,
         "wtpMax": None,
-        "elasticTiers": 4,
     }
 
 
@@ -360,7 +359,7 @@ def default_owner_column() -> str:
 
 
 def default_finance_config() -> dict[str, Any]:
-    return {"gearing": 0, "interestRate": 0.05, "tenorYears": 15}
+    return {"gearing": 0, "interestRate": None, "tenorYears": None}
 
 
 # ── normalise / clone ────────────────────────────────────────────────────────
@@ -529,24 +528,20 @@ CONFIG_BLOCKS: dict[str, tuple[Callable[[], dict[str, Any]], Callable[[dict[str,
 }
 
 
-#: Number fields of a mode block where empty says something of its own: a run without a slack is refused, and a ramp
-#: rate that is empty is no limit (0 = the output cannot change).
-_EMPTY_SAYS = {"mgaConfig": ("slack",), "rampConfig": ("rampLimitUp", "rampLimitDown")}
-
-
 def fill_unset(scenario: dict[str, Any] | None, options: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, Any]]:
     """``(scenario, options)`` of a run with every emptied field (``None``) at its default, as if it was never filled in.
 
     A number field the user empties is stored as ``None``. That is "not set", never 0: the run then uses what a new
-    project holds for it. A field whose default is itself empty stays ``None``, and so do the fields of ``_EMPTY_SAYS``.
+    project holds for it. A field whose default is itself empty stays ``None``: a run that needs it asks for it
+    (:mod:`backend.run.engine.required_inputs`).
     A key that is absent stays absent: each reader has its own default for it.
     """
     from . import run_settings
 
-    def filled(block: dict[str, Any], default: dict[str, Any], keep: tuple[str, ...] = ()) -> dict[str, Any]:
+    def filled(block: dict[str, Any], default: dict[str, Any]) -> dict[str, Any]:
         out = dict(block)
         for key, value in block.items():
-            if value is None and key not in keep and default.get(key) is not None:
+            if value is None and default.get(key) is not None:
                 out[key] = default[key]
             elif isinstance(value, dict) and isinstance(default.get(key), dict):
                 out[key] = filled(value, default[key])
@@ -558,7 +553,7 @@ def fill_unset(scenario: dict[str, Any] | None, options: dict[str, Any] | None) 
             sc[key] = run_settings.BY_KEY[key].default
     for key, (default, _) in CONFIG_BLOCKS.items():
         if isinstance(opts.get(key), dict):
-            opts[key] = filled(opts[key], default(), _EMPTY_SAYS.get(key, ()))
+            opts[key] = filled(opts[key], default())
     return sc, opts
 
 

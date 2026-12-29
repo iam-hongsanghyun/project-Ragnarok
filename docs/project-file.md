@@ -84,7 +84,7 @@ PyPSA's default.
 | Sheet | Holds |
 |---|---|
 | `RAGNAROK_Schema` | `{"ragnarok_schema_version": 5}`. **Without it, Ragnarok treats the model as an old file and rewrites its cost columns on first open.** The builders in §7 add it. |
-| `RAGNAROK_Assumptions` | Universal project assumptions table (`config_<i>`, static): `key`, `value`, `unit`, `category`, `status` (`verified` \| `uncalibrated` \| `placeholder`), `source`, `notes`. Referenced by Flow nodes (`assumptionKey`, `assumptionBindings`, `${assumption:<key>}`, or `@assumption:<key>`) and edited in `Run → Flow → Assumptions` or via `GET`/`PATCH /api/session/sheet/RAGNAROK_Assumptions`. |
+| `RAGNAROK_Assumptions` | Universal project assumptions table (`config_<i>`, static): `key`, `value`, `unit`, `category`, `source`, `notes`. Referenced by Flow nodes (`assumptionKey`, `assumptionBindings`, `${assumption:<key>}`, or `@assumption:<key>`) and edited in `Run → Flow → Assumptions` or via `GET`/`PATCH /api/session/sheet/RAGNAROK_Assumptions`. |
 | `RAGNAROK_Scenarios` | One row per saved scenario: `id`, `label`, `active`, `notes`, `json` (its run options) |
 | `RAGNAROK_Pathway`, `RAGNAROK_PathwayPeriods`, `RAGNAROK_Rolling` | Multi-period and rolling-horizon set-up |
 | `RAGNAROK_CustomDSL` | Custom constraints |
@@ -285,6 +285,7 @@ value leaves a setting as it is; `reset` lists settings to put back to their def
 | `queuePollSeconds` | s | Queue screen refresh |
 | `solverType`, `solverThreads`, `solveAcceptance`, `objectiveAutoScale` | auto/simplex/ipm/pdlp/hipo, threads, lenient/strict, true/false | Solver |
 | `limitSitingCandidates`, `limitEssSteps`, `limitBidSteps`, `limitFinanceYears`, `limitCompareRuns`, `limitDemandYears`, `limitDatasetSites`, `limitMatrixSites`, `limitStructureSites`, `limitLagHours`, `limitMatrixBranches`, `limitMgaCarriers`, `limitResultRows`, `limitStatisticsTimes`, `limitChartSeries`, `limitUploadMb`, `limitRunFileMb`, `limitJournalEntries`, `limitJournalMb`, `limitUndoSteps` | whole number | Settings → Limits; blank = no limit, 0 clears one |
+| `thresholdSupplyGapShare`, `thresholdSupplyGapMw`, `thresholdSocPenaltyFactor`, `thresholdSocPenaltyShedShare`, `thresholdSocPenaltyNoCost`, `thresholdCongestedPct`, `thresholdValueMax`, `thresholdValueMin` | share, MW, times, share, currency/MWh, %, -, - | Settings > Thresholds: where a check speaks up, and the terms of the automatic price of stored energy; blank = the start value |
 | `currencyCode`, `currencySymbol` | text | The project's one currency (*Currency* below). Stating one of the two sets the other with it |
 | `dateFormat` | text | How dates are read |
 

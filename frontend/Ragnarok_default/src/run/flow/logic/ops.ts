@@ -41,7 +41,7 @@ export function insertGroup(
     collapsed: false,
     parentLoopId: kind === 'loop' ? null : (opts.parentLoopId ?? null),
     loop: kind === 'loop'
-      ? { mode: 'years', years: [2027, 2030, 2035], metric: null, tolerance: 0.01, maxIterations: 5 }
+      ? { mode: 'years', years: [], metric: null, tolerance: 0.01, maxIterations: 5 }
       : null,
   };
   const at = Math.max(0, Math.min(index, flow.groups.length));
@@ -150,15 +150,15 @@ export function addNodeInGroup(
 export function defaultParamsForKind(kind: FlowNodeKind): Record<string, unknown> {
   switch (kind) {
     case 'edit':
-      return { adjustments: [{ sheet: 'generators', column: 'discount_rate', carrier: '', op: 'set', value: 0.05 }] };
+      return { adjustments: [{ sheet: '', column: '', carrier: '', op: 'set', value: '' }] };
     case 'policy':
-      return { carbonPrice: 0 };
+      return {};
     case 'extract':
-      return { source: 'annual_budgets.dual', targetVar: 'common_carbon_price', offset: 0, multiplier: 1.0 };
+      return { offset: 0, multiplier: 1.0 };
     case 'feedback':
-      return { rules: [{ from: 'p_nom_opt', to: 'p_nom', damping: 1.0, offset: 0 }] };
+      return { rules: [{ from: '', to: '', damping: 1.0, offset: 0 }] };
     case 'evaluate':
-      return { sourceNodeIds: [], socialWacc: null, checks: [{ kind: 'optimal' }] };
+      return { sourceNodeIds: [], checks: [] };
     default:
       return {};
   }
@@ -931,8 +931,8 @@ export function summarizeNodeDelta(node: FlowNode, assumptions: readonly Assumpt
       if (ak) chips.push(`${tk}: ${fmtVal(tk, undefined)}`);
     }
   } else if (node.kind === 'extract') {
-    const src = String(p.source ?? 'annual_budgets.dual');
-    const target = String(p.targetVar ?? 'var');
+    const src = String(p.source ?? '?');
+    const target = String(p.targetVar ?? '?');
     const off = typeof p.offset === 'number' && p.offset !== 0 ? ` + ${p.offset}` : '';
     chips.push(`${target} ← ${src}${off}`);
   } else if (node.kind === 'feedback') {

@@ -15,7 +15,7 @@ from backend.mcp.server import _MUT, _apply_model, _needs_confirm, _outcome, get
     description="Reduce the number of snapshots (representative days, resampling, downsampling) to speed up a run, with PyPSA's native temporal clustering and replace the working model. method: resample (offset like '3h' or '1D', optional drop_leap_day, aggregation_rules), downsample (stride >= 2) or segment (num_segments contiguous TSAM segments via tsam 4.1.1, installed in the backend; solver names the MIP solver tsam uses, default highs). Snapshot weightings keep annual energy and cost correct. This is the VISIBLE way to change the resolution (the run option snapshotWeight > 1 is refused): resample writes the reduced snapshots, the weightings and block-mean series into the workbook; downsample is PyPSA's point sampling (every stride-th snapshot, weight x stride). Without confirm=true it returns the snapshots, buses and weighted hours before and after; nothing is written.",
 )
 async def temporal_cluster(
-    method: str = "resample",
+    method: str,
     offset: str | None = None,
     stride: int | None = None,
     num_segments: int | None = None,

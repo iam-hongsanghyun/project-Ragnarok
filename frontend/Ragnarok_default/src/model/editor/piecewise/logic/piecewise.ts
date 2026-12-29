@@ -245,12 +245,8 @@ export function costAt(pts: Breakpoint[], x: number): number {
   return total;
 }
 
-/** A sensible starting curve for a spec: 3 convex breakpoints (per-unit) or sized from `nominal`. */
-export function defaultCurve(spec: PiecewiseSpec, nominal = 100): Breakpoint[] {
-  if (spec.kind === 'efficiency') return [{ x: 0, y: 0 }, { x: 0.5, y: 0.9 }, { x: 1, y: 0.8 }];
-  if (spec.x.endsWith('_pu')) return [{ x: 0, y: 0 }, { x: 0.5, y: 10 }, { x: 1, y: 40 }];
-  return [{ x: 0, y: 0 }, { x: nominal / 2, y: 1e5 }, { x: nominal, y: 2e5 }];
-}
+/** Two empty breakpoints for the user to fill; {@link checkCurve} asks for their numbers before a curve is written. */
+export const emptyCurve = (): Breakpoint[] => [{ x: Number.NaN, y: Number.NaN }, { x: Number.NaN, y: Number.NaN }];
 
 // ── PyPSA-native CSV layout (wide, three header rows) <-> long rows ────────────
 

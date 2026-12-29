@@ -266,6 +266,7 @@ def refusals(scenario: dict[str, Any], options: dict[str, Any], model: dict[str,
     found += mode_conflicts(modes)
     if modes.mga_enabled:
         attempt(use("engine.mga_slack"), options["mgaConfig"])
+    found += use("engine.missing_inputs")(options, model)
     attempt(refuse_stochastic_constraints, modes.stochastic, scenario)
     attempt(refuse_reserve, options.get("reserveConfig") or {}, modes.stochastic)
     attempt(lambda: parse_optimise_options(options, require_installed=False))

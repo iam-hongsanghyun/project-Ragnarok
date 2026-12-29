@@ -254,5 +254,5 @@ def test_a_run_gives_an_emptied_number_its_default_and_leaves_zero_alone() -> No
     assert scenario == {"carbonPrice": 0.0, "discountRate": 0.05}
     assert options["samplingConfig"] == {"blockSize": sp.default_sampling_config()["blockSize"]}
     assert options["reserveConfig"] == {"fraction": 0}
-    # Empty says something of its own here: no ramp limit, and a near-optimal run that is refused.
+    # Without a value of its own Ragnarok leaves it empty, and the run asks for it.
     assert options["rampConfig"] == {"rampLimitUp": None, "rampLimitDown": 0} and options["mgaConfig"] == {"slack": None}

@@ -16,9 +16,9 @@ Merge rules:
   into ``fuel / efficiency + VOM`` at run time);
 * ``RAGNAROK_Provenance`` gains one row per fetch;
 * with ``snapshots``, the ``snapshots`` sheet becomes the sorted union and every
-  temporal sheet is widened to it — ``loads-p_set`` constant-extends from the
-  nearest imported value, ``generators-p_max_pu`` pads with 1.0, others stay
-  empty.
+  temporal sheet is widened to it — ``generators-p_max_pu`` pads with 1.0 (PyPSA's
+  own value: no limit), all others stay empty, a demand too: a run stops at a load
+  with an empty hour and names it.
 
 Unlike the TS original, a renamed component is also renamed in the temporal
 columns of the same fragment, so its profile follows it.
@@ -28,7 +28,6 @@ Pure functions.
 
 from __future__ import annotations
 
-import bisect
 from typing import Any
 
 from .timeseries import is_series_sheet_name
@@ -64,8 +63,6 @@ def _is_temporal(sheet: str, rows: Rows) -> bool:
 
 def _pad_mode(sheet: str) -> str:
     component, _, attribute = sheet.partition("-")
-    if component == "loads" and attribute == "p_set":
-        return "constant"
     if component == "generators" and attribute == "p_max_pu":
         return "one"
     return "empty"
@@ -136,26 +133,9 @@ def _index_by_snapshot(rows: Rows) -> dict[str, dict[str, Any]]:
     }
 
 
-def _nearest(
-    imported: dict[str, dict[str, Any]], ordered: list[str], snap: str, col: str
-) -> Any:
-    lo = bisect.bisect_left(ordered, snap)
-    for cand in (
-        ordered[lo - 1] if lo > 0 else None,
-        ordered[lo] if lo < len(ordered) else None,
-    ):
-        if cand is not None and _filled(imported[cand].get(col)):
-            return imported[cand][col]
-    for cand in ordered:
-        if _filled(imported[cand].get(col)):
-            return imported[cand][col]
-    return None
-
-
 def _merge_temporal(existing: Rows, incoming: Rows, union: list[str], pad: str) -> Rows:
     e_map = _index_by_snapshot(existing)
     i_map = _index_by_snapshot(incoming)
-    i_sorted = sorted(i_map)
     e_cols = {k for r in existing for k in r if k != "snapshot"}
     i_cols = {k for r in incoming for k in r if k != "snapshot"}
     out: Rows = []
@@ -173,10 +153,6 @@ def _merge_temporal(existing: Rows, incoming: Rows, union: list[str], pad: str) 
                 continue
             elif pad == "one":
                 row[col] = 1.0
-            elif pad == "constant":
-                v = _nearest(i_map, i_sorted, snap, col)
-                if v is not None:
-                    row[col] = v
         out.append(row)
     return out
 

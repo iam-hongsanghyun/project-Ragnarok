@@ -52,7 +52,7 @@ export const HORIZONS: Horizon[] = [
   { id: '3d', label: '3 days', hours: 72 },
   { id: '1w', label: '1 week', hours: 168 },
   { id: '4w', label: '4 weeks', hours: 672 },
-  { id: '1y', label: '1 year (8760 h)', hours: 8760 },
+  { id: '1y', label: '1 year (from the start date)', hours: null },
   { id: 'custom', label: 'Custom count', hours: null },
 ];
 
@@ -120,6 +120,15 @@ export function formatDisplay(ms: number): string {
 export function countForHorizon(horizonHours: number, stepHours: number): number {
   if (!(stepHours > 0) || !(horizonHours > 0)) return 0;
   return Math.max(1, Math.round(horizonHours / stepHours));
+}
+
+/** Hours of the calendar year that begins at `start` (8784 when it holds a 29 February); 0 when `start` is not a date. */
+export function yearHours(start: string): number {
+  const from = parseNaive(start);
+  if (from === null) return 0;
+  const next = new Date(from);
+  next.setUTCFullYear(next.getUTCFullYear() + 1);
+  return (next.getTime() - from) / 3_600_000;
 }
 
 export interface SpecProblem {

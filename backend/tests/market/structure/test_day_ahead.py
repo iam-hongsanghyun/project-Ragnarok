@@ -188,7 +188,7 @@ def test_a_limit_over_the_run_gets_the_same_share() -> None:
 def test_errors_never_make_one_window_cheaper(seed: int) -> None:
     """One day-ahead window over the run, real time to its end: whatever real time does, the solve that knows everything could do."""
     best = _total(_run(_system(), hours=12))
-    res = _run(_system(), {"loadErrorPct": 10, "windErrorPct": 25, "seed": seed}, hours=12)
+    res = _run(_system(), {"loadErrorPct": 10, "windErrorPct": 25, "errorPersistence": 0.9, "errorCorrelation": 0.5, "seed": seed}, hours=12)
     assert _total(res) >= best * (1 - 1e-4)
     assert res["dayAhead"]["forecast"]["load"]["meanAbsoluteErrorMw"] > 0
     assert res["dayAhead"]["cost"]["realTime"] == pytest.approx(_total(res), rel=1e-4)
@@ -221,7 +221,7 @@ def test_the_held_reserve_serves_the_error() -> None:
 def test_a_load_of_whole_numbers_takes_a_forecast_with_decimals() -> None:
     model = _model([60, 60, 60, 60, 60, 60])
     model["loads-p_set"] = [{**r, "L": 60} for r in model["loads-p_set"]]
-    got = _run(model, {"loadErrorPct": 5, "seed": 3})
+    got = _run(model, {"loadErrorPct": 5, "errorPersistence": 0.9, "errorCorrelation": 0.5, "seed": 3})
     assert sum(_p(got, name)[0] for name in got["outputs"]["series"]["generators-p"][0] if name != "snapshot") == pytest.approx(60)
 
 

@@ -14,8 +14,10 @@ from backend.app.hook_registry.table import use
 from .schema import (
     ASSUMPTION_REF_PATTERN,
     ASSUMPTIONS_SHEET,
+    FlowValidationError,
     extract_assumption_key,
     load_assumptions_map,
+    missing_inputs,
     summarize_node_delta,
 )
 
@@ -60,8 +62,8 @@ def _iterations_of_loop(loop_group: dict[str, Any] | None) -> list[str]:
         return ["default"]
     cfg = loop_group["loop"]
     if cfg.get("mode") == "years":
-        return [str(y) for y in (cfg.get("years") or [2027])]
-    return [f"iter-{i + 1}" for i in range(int(cfg.get("maxIterations") or 3))]
+        return [str(y) for y in cfg["years"]]
+    return [f"iter-{i + 1}" for i in range(cfg["maxIterations"])]
 
 
 def _ancestors(flow: dict[str, Any], node_id: str) -> list[dict[str, Any]]:
@@ -133,7 +135,7 @@ def _resolve_params_with_side_feeds(
 
 
 def load_session_assumption_rows(session_id: str) -> list[dict[str, Any]]:
-    """Read raw ``RAGNAROK_Assumptions`` rows for ``session_id`` (``[]`` when absent)."""
+    """Read the ``RAGNAROK_Assumptions`` rows for ``session_id`` (``[]`` when absent). The ``status`` column of an old project is left out."""
     try:
         page = model_store.get_sheet_page(session_id, ASSUMPTIONS_SHEET, offset=0, limit=100_000)
     except Exception:  # noqa: BLE001
@@ -141,7 +143,7 @@ def load_session_assumption_rows(session_id: str) -> list[dict[str, Any]]:
     if not isinstance(page, dict):
         return []
     rows = page.get("rows")
-    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+    return [{k: v for k, v in r.items() if k != "status"} for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
 
 
 def load_session_assumptions(session_id: str) -> dict[str, dict[str, Any]]:
@@ -380,7 +382,7 @@ def apply_adjustments_to_model(
 
 
 def annuity_factor(rate: float, lifetime: float) -> float:
-    """Capital recovery factor ``r / (1 - (1 + r)^(-n))`` (``1 / n`` when ``r == 0``)."""
+    """Capital recovery factor ``r / (1 - (1 + r)^(-n))`` (``1 / n`` when ``r == 0``); ``r`` for a lifetime without end."""
     if lifetime <= 0:
         return 0.0
     if abs(rate) < 1e-12:
@@ -390,7 +392,7 @@ def annuity_factor(rate: float, lifetime: float) -> float:
 
 def extract_from_run(run_name: str, params: dict[str, Any]) -> dict[str, Any]:
     """Extract a scalar or yearly schedule from a stored run for side-feed wiring."""
-    source = str(params.get("source") or "annual_budgets.dual")
+    source = str(params.get("source") or "")
     offset = float(params.get("offset") or 0.0)
     mult = float(params.get("multiplier") if params.get("multiplier") is not None else 1.0)
     budget_filter = str(params.get("budgetName") or "").strip()
@@ -418,8 +420,7 @@ def extract_from_run(run_name: str, params: dict[str, Any]) -> dict[str, Any]:
     elif source == "co2_emissions":
         raw = _read_summary_metric(result, ("co2_emissions", "total_emissions", "emissions_tonnes"))
     elif source == "kpi":
-        metric = str(params.get("metric") or "total_cost")
-        raw = _read_summary_metric(result, (metric,))
+        raw = _read_summary_metric(result, (str(params.get("metric") or ""),))
 
     value = raw * mult + offset if isinstance(raw, (int, float)) else None
     return {
@@ -427,7 +428,7 @@ def extract_from_run(run_name: str, params: dict[str, Any]) -> dict[str, Any]:
         "runName": run_name,
         "raw": raw,
         "value": value,
-        "targetVar": str(params.get("targetVar") or "extracted"),
+        "targetVar": str(params.get("targetVar") or ""),
     }
 
 
@@ -504,7 +505,8 @@ def evaluate_collect(
             total_cost = summary.get("total_cost")
             capex = summary.get("capital_cost")
             inv_wacc = summary.get("investor_wacc")
-            lifetime = summary.get("lifetime", 25.0)
+            lifetime = summary.get("lifetime")
+            years = math.inf if lifetime is None else float(lifetime)  # not stated = no end of life
             emissions = summary.get("co2_emissions")
 
             social_cost = total_cost
@@ -514,8 +516,8 @@ def evaluate_collect(
                 and isinstance(inv_wacc, (int, float))
                 and isinstance(total_cost, (int, float))
             ):
-                inv_crf = annuity_factor(float(inv_wacc), float(lifetime))
-                soc_crf = annuity_factor(float(social_wacc), float(lifetime))
+                inv_crf = annuity_factor(float(inv_wacc), years)
+                soc_crf = annuity_factor(float(social_wacc), years)
                 if inv_crf > 0:
                     re_capex = capex * (soc_crf / inv_crf)
                     social_cost = total_cost - capex + re_capex
@@ -569,6 +571,27 @@ def evaluate_collect(
     }
 
 
+def _boxes_of(flow: dict[str, Any], target_node_ids: list[str] | None) -> set[str]:
+    """The requested boxes with all their ancestors and side-feed dependencies; no target = every box."""
+    by_id = _node_map(flow)
+    if not target_node_ids:
+        return set(by_id)
+    needed: set[str] = set()
+    stack = list(target_node_ids)
+    while stack:
+        nid = stack.pop()
+        if nid in needed or nid not in by_id:
+            continue
+        needed.add(nid)
+        node = by_id[nid]
+        if node.get("parentId"):
+            stack.append(node["parentId"])
+        stack.extend(sf["fromNodeId"] for sf in node.get("sideFeeds") or [])
+        if node["kind"] == "evaluate":
+            stack.extend((node.get("params") or {}).get("sourceNodeIds") or [])
+    return needed
+
+
 def plan_flow(
     flow: dict[str, Any],
     *,
@@ -578,27 +601,8 @@ def plan_flow(
 ) -> dict[str, Any]:
     """Compute topological execution plan, representative deltas, and cached vs. stale status."""
     amap = assumptions or {}
-    ordered = _topological_nodes(flow)
-    target_set = set(target_node_ids) if target_node_ids else None
-    if target_set is not None:
-        # Include all ancestors and side-feed dependencies of requested targets.
-        by_id = _node_map(flow)
-        needed: set[str] = set()
-        stack = list(target_set)
-        while stack:
-            nid = stack.pop()
-            if nid in needed or nid not in by_id:
-                continue
-            needed.add(nid)
-            node = by_id[nid]
-            if node.get("parentId"):
-                stack.append(node["parentId"])
-            for sf in node.get("sideFeeds") or []:
-                stack.append(sf["fromNodeId"])
-            if node["kind"] == "evaluate":
-                for sid in (node.get("params") or {}).get("sourceNodeIds") or []:
-                    stack.append(sid)
-        ordered = [n for n in ordered if n["id"] in needed]
+    needed = _boxes_of(flow, target_node_ids)
+    ordered = [n for n in _topological_nodes(flow) if n["id"] in needed]
 
     variables: dict[str, Any] = {}
     steps: list[dict[str, Any]] = []
@@ -615,8 +619,7 @@ def plan_flow(
                 and cached_entry.get("status") in ("done", "cached")
             )
             if node["kind"] == "extract" and isinstance(cached_entry, dict) and cached_entry.get("extracted") is not None:
-                var_name = str((node.get("params") or {}).get("targetVar") or "extracted")
-                variables[var_name] = cached_entry["extracted"]
+                variables[str((node.get("params") or {}).get("targetVar") or "")] = cached_entry["extracted"]
             step_entry: dict[str, Any] = {
                 "nodeId": node["id"],
                 "name": node["name"],
@@ -654,9 +657,19 @@ def execute_flow(
     dry_run: bool = False,
     assumptions: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Execute stale Flow steps (queueing PyPSA solves for ``solve`` nodes, extracting, carrying, evaluating)."""
+    """Execute stale Flow steps (queueing PyPSA solves for ``solve`` nodes, extracting, carrying, evaluating).
+
+    Raises:
+        FlowValidationError: a box needs a value that is not entered; the message names the box and the field.
+    """
     amap = load_session_assumptions(session_id) if assumptions is None else assumptions
     plan = plan_flow(flow, target_node_ids=target_node_ids, force=force, assumptions=amap)
+    problems = missing_inputs(flow, _boxes_of(flow, target_node_ids))
+    unknown = sorted({k for s in plan["steps"] for k, v in (s.get("resolvedAssumptions") or {}).items() if v == {"__missing__": True}})
+    if unknown:
+        problems.append(f"The assumption(s) {', '.join(unknown)} are used, but not in the table: add them in Flow > Assumptions.")
+    if problems:
+        raise FlowValidationError(" ".join(problems))
     base_model = model_store.load_full_model(session_id) or {}
     by_id = _node_map(flow)
     variables: dict[str, Any] = dict(plan["variables"])
@@ -722,9 +735,9 @@ def execute_flow(
                 if isinstance(c, dict):
                     run_name = c.get("runName")
             extracted = extract_from_run(run_name, node.get("params") or {}) if run_name else {
-                "source": (node.get("params") or {}).get("source", "annual_budgets.dual"),
+                "source": node["params"]["source"],
                 "value": None,
-                "targetVar": (node.get("params") or {}).get("targetVar", "extracted"),
+                "targetVar": node["params"]["targetVar"],
             }
             if extracted["value"] is not None:
                 variables[extracted["targetVar"]] = extracted["value"]

@@ -70,7 +70,7 @@ def test_wind_at_the_hub() -> None:
     """8 m/s at 100 m was 8 * 0.1^(1/7) at the 10 m of the source; at the hub that is times 10^0.2."""
     at_hub = use("upstream.at_hub")
     np.testing.assert_allclose(at_hub([8.0], 10.0, 100.0, 0.2), [8.0 * 0.1 ** (1 / 7) * 10**0.2], rtol=1e-12)
-    np.testing.assert_allclose(at_hub([8.0], 10.0), [8.0], rtol=1e-12)
+    np.testing.assert_allclose(at_hub([8.0], 10.0), [8.0 * 0.1 ** (1 / 7)], rtol=1e-12)  # no hub height: the speed at the measured height
     with pytest.raises(ValueError):
         at_hub([8.0], 10.0, 0.0)
 

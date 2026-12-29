@@ -118,11 +118,10 @@ def test_snapshots_union_and_temporal_padding() -> None:
         "2024-01-01T02:00:00": 0.7,
     }
     loads = {r["snapshot"]: r for r in out["loads-p_set"]}
-    # existing load profile is kept; the new load constant-extends
+    # existing load profile is kept; the new load stays empty where the import has no demand, and a run asks for it
     assert loads["2024-01-01T00:00:00"] == {
         "snapshot": "2024-01-01T00:00:00",
         "load1": 10,
-        "load2": 5,
     }
     assert loads["2024-01-01T01:00:00"]["load1"] == 12
     assert "load1" not in loads["2024-01-01T02:00:00"]

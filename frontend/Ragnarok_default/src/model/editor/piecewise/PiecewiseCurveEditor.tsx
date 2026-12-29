@@ -21,7 +21,7 @@ import {
   costAt,
   curveFromRows,
   curveNames,
-  defaultCurve,
+  emptyCurve,
   piecewiseSheetName,
   portAttributes,
   priceAt,
@@ -58,11 +58,7 @@ export function PiecewiseCurveEditor({ model, sheetsWithRows, currencySymbol, on
   const [sheet, setSheet] = usePersistedState<string>('ui:forge-pw-sheet', capable[0] ?? '');
   const [attrChoice, setAttrChoice] = usePersistedState<string>('ui:forge-pw-attr', 'marginal_cost');
   const [filters, setFilters] = usePersistedState<AdjustFilter[]>('ui:forge-pw-filters', []);
-  const [points, setPoints] = usePersistedState<Breakpoint[]>('ui:forge-pw-points', [
-    { x: 0, y: 0 },
-    { x: 0.5, y: 10 },
-    { x: 1, y: 40 },
-  ]);
+  const [points, setPoints] = usePersistedState<Breakpoint[]>('ui:forge-pw-points', emptyCurve());
 
   const activeSheet = capable.includes(sheet) ? sheet : (capable[0] ?? '');
   const rows = useMemo(() => rowsOf(model, activeSheet), [model, activeSheet]);
@@ -106,10 +102,7 @@ export function PiecewiseCurveEditor({ model, sheetsWithRows, currencySymbol, on
 
   const setPoint = (i: number, patch: Partial<Breakpoint>) =>
     setPoints(points.map((p, idx) => (idx === i ? { ...p, ...patch } : p)));
-  const addPoint = () => {
-    const last = [...points].sort((a, b) => a.x - b.x).slice(-1)[0];
-    setPoints([...points, { x: last ? (perUnit ? Math.min(1, last.x + 0.1) : last.x * 1.5 || 1) : 0, y: last?.y ?? 0 }]);
-  };
+  const addPoint = () => setPoints([...points, { x: Number.NaN, y: Number.NaN }]);
 
   const loadFromSelection = () => {
     const first = names.find((n) => withCurve.has(n));
@@ -121,11 +114,7 @@ export function PiecewiseCurveEditor({ model, sheetsWithRows, currencySymbol, on
         return;
       }
     }
-    if (spec) {
-      const nominals = matched.map((r) => Number(r[spec.x])).filter(Number.isFinite);
-      setPoints(defaultCurve(spec, nominals.length ? Math.max(1, Math.max(...nominals)) : 100));
-      onStatus('No curve on the matched rows yet — loaded a starting curve.');
-    }
+    onStatus('No curve on the matched rows yet: enter the breakpoints.');
   };
 
   const apply = () => {
@@ -232,7 +221,7 @@ export function PiecewiseCurveEditor({ model, sheetsWithRows, currencySymbol, on
             <button type="button" className="tb-btn tb-btn--muted forge-adjust-addfilter" onClick={() => setFilters([...filters, { column: '', value: '' }])}>
               + Add filter
             </button>
-            <button type="button" className="tb-btn tb-btn--muted" onClick={loadFromSelection} title="Load the curve of the first matched row that has one, else a starting curve">
+            <button type="button" className="tb-btn tb-btn--muted" onClick={loadFromSelection} title="Load the curve of the first matched row that has one">
               Load from selection
             </button>
           </div>
@@ -274,7 +263,7 @@ export function PiecewiseCurveEditor({ model, sheetsWithRows, currencySymbol, on
               <div className="forge-adjust-row">
                 <button type="button" className="tb-btn tb-btn--muted" onClick={addPoint}>+ Add breakpoint</button>
                 <button type="button" className="tb-btn tb-btn--muted" onClick={() => setPoints([...points].sort((a, b) => a.x - b.x))}>Sort by x</button>
-                <button type="button" className="tb-btn tb-btn--muted" onClick={() => setPoints(defaultCurve(spec))}>Reset</button>
+                <button type="button" className="tb-btn tb-btn--muted" onClick={() => setPoints(emptyCurve())}>Reset</button>
               </div>
 
               <div className="forge-costcurve-chartwrap">

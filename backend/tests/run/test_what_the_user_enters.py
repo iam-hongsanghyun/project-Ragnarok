@@ -116,9 +116,9 @@ def test_a_water_bus_sheds_only_when_it_says_so() -> None:
 
 def test_a_default_ramp_applies_to_the_carriers_that_are_named() -> None:
     model = {"generators": [{"name": n, "carrier": n} for n in ("coal", "gas", "wind")]}
-    cfg = {"enabled": True, "rampLimitUp": 1.5, "rampLimitDown": None, "appliesTo": "thermal"}
-    assert [r["name"] for r in ramp_config_rows(model, cfg)] == ["coal", "gas"]
-    assert [(r["name"], r["value"]) for r in ramp_config_rows(model, {**cfg, "carriers": ["wind", "coal"]})] == [("coal", 1.5), ("wind", 1.5)]
+    cfg = {"enabled": True, "rampLimitUp": 1.5, "rampLimitDown": 2, "appliesTo": "thermal"}
+    assert [r["name"] for r in ramp_config_rows(model, cfg) if r["attribute"] == "ramp_limit_up"] == ["coal", "gas"]
+    assert [(r["name"], r["value"]) for r in ramp_config_rows(model, {**cfg, "carriers": ["wind", "coal"]}) if r["attribute"] == "ramp_limit_up"] == [("coal", 1.5), ("wind", 1.5)]
 
 
 def test_a_forecast_error_for_any_carrier() -> None:
@@ -128,7 +128,7 @@ def test_a_forecast_error_for_any_carrier() -> None:
     n.add("Generator", ["w", "s", "tide", "coal"], bus="b", carrier=["wind", "solar", "tidal", "coal"], p_nom=100.0)
     for name in ("w", "s", "tide"):
         n.generators_t.p_max_pu[name] = 0.5
-    cfg = day_ahead_config.parse({"enabled": True, "windErrorPct": 10, "solarErrorPct": 20, "carrierErrorPct": {"tidal": 5, "solar": 0}})
+    cfg = day_ahead_config.parse({"enabled": True, "windErrorPct": 10, "solarErrorPct": 20, "carrierErrorPct": {"tidal": 5, "solar": 0}, "errorPersistence": 0.9, "errorCorrelation": 0.5})
     assert day_ahead.error_groups(n, cfg) == [("wind", 0.1, ["w"]), ("solar", 0.0, ["s"]), ("tidal", 0.05, ["tide"])]
     _load, share = day_ahead.forecasts(n, {}, cfg)
     hours = np.ones(4)

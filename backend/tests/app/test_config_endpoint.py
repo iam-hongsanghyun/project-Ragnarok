@@ -49,7 +49,6 @@ def test_config_bundle_contract():
     # Simulation defaults are populated.
     sim = body["simulation_defaults"]
     assert "maxSnapshots" not in sim  # removed: it was never enforced anywhere
-    assert sim["defaultSnapshotCount"] > 0
     assert sim["defaultSnapshotWeight"] > 0
     # Capabilities carries solver backends list plus optional Mago status.
     caps = body["capabilities"]

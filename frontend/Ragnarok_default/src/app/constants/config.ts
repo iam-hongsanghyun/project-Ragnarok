@@ -80,13 +80,9 @@ export const RUN_WINDOW = APP_CONFIG.runWindow;
  * leave the shipped default in place.
  */
 export function applySimulationDefaults(
-  defaults: { defaultSnapshotCount?: number; defaultSnapshotWeight?: number } | undefined,
+  defaults: { defaultSnapshotWeight?: number } | undefined,
 ): void {
-  const count = defaults?.defaultSnapshotCount;
   const weight = defaults?.defaultSnapshotWeight;
-  if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
-    RUN_WINDOW.defaultSnapshotEnd = Math.floor(count);
-  }
   if (typeof weight === 'number' && Number.isFinite(weight) && weight > 0) {
     RUN_WINDOW.defaultSnapshotWeight = weight;
   }

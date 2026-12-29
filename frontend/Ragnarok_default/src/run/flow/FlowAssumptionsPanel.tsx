@@ -2,13 +2,12 @@
  * Assumptions editor panel for ``RAGNAROK_Assumptions`` inside the Flow view.
  *
  * Lets users add, edit, filter, and delete universal project assumptions
- * (`key`, `value`, `unit`, `category`, `status`, `source`, `notes`) with
- * `verified | uncalibrated | placeholder` status badges. Saving persists to
+ * (`key`, `value`, `unit`, `category`, `source`, `notes`). Saving persists to
  * the session's `RAGNAROK_Assumptions` sheet (stored inside `project.db`) and
  * triggers a Flow plan refresh so cache hashes immediately reflect changes.
  */
 import React, { useMemo, useState } from 'react';
-import type { AssumptionRow, AssumptionStatus } from './logic/types';
+import type { AssumptionRow } from './logic/types';
 
 export interface FlowAssumptionsPanelProps {
   assumptions: AssumptionRow[];
@@ -16,26 +15,6 @@ export interface FlowAssumptionsPanelProps {
   onSave: (rows: AssumptionRow[]) => Promise<void>;
   onClose: () => void;
 }
-
-const STATUS_OPTIONS: AssumptionStatus[] = ['verified', 'uncalibrated', 'placeholder'];
-
-const STATUS_BADGE_STYLE: Record<AssumptionStatus, React.CSSProperties> = {
-  verified: {
-    background: 'rgba(16, 185, 129, 0.14)',
-    color: '#047857',
-    border: '1px solid rgba(16, 185, 129, 0.35)',
-  },
-  uncalibrated: {
-    background: 'rgba(245, 158, 11, 0.14)',
-    color: '#b45309',
-    border: '1px solid rgba(245, 158, 11, 0.35)',
-  },
-  placeholder: {
-    background: 'rgba(100, 116, 139, 0.14)',
-    color: '#475569',
-    border: '1px solid rgba(100, 116, 139, 0.35)',
-  },
-};
 
 function parseTypedValue(raw: string): number | string | boolean {
   const trimmed = raw.trim();
@@ -54,7 +33,6 @@ export function FlowAssumptionsPanel({
 }: FlowAssumptionsPanelProps) {
   const [draft, setDraft] = useState<AssumptionRow[]>(() => assumptions.map((r) => ({ ...r })));
   const [filterText, setFilterText] = useState('');
-  const [filterStatus, setFilterStatus] = useState<'all' | AssumptionStatus>('all');
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState('');
 
@@ -64,12 +42,6 @@ export function FlowAssumptionsPanel({
       setDraft(assumptions.map((r) => ({ ...r })));
     }
   }, [assumptions, dirty]);
-
-  const counts = useMemo(() => {
-    const out = { total: draft.length, verified: 0, uncalibrated: 0, placeholder: 0 };
-    for (const r of draft) out[r.status] += 1;
-    return out;
-  }, [draft]);
 
   const duplicateKeys = useMemo(() => {
     const seen = new Set<string>();
@@ -87,7 +59,6 @@ export function FlowAssumptionsPanel({
     const q = filterText.trim().toLowerCase();
     return draft
       .map((r, idx) => ({ r, idx }))
-      .filter(({ r }) => (filterStatus === 'all' || r.status === filterStatus))
       .filter(({ r }) => (
         !q
         || r.key.toLowerCase().includes(q)
@@ -96,7 +67,7 @@ export function FlowAssumptionsPanel({
         || r.notes.toLowerCase().includes(q)
       ))
       .map(({ idx }) => idx);
-  }, [draft, filterStatus, filterText]);
+  }, [draft, filterText]);
 
   const updateRow = (idx: number, patch: Partial<AssumptionRow>) => {
     setDraft((prev) => prev.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
@@ -112,7 +83,6 @@ export function FlowAssumptionsPanel({
         value: '',
         unit: '',
         category: '',
-        status: 'uncalibrated',
         source: '',
         notes: '',
       },
@@ -156,24 +126,6 @@ export function FlowAssumptionsPanel({
       <div className="flow-inspector-head" style={{ flexWrap: 'wrap', gap: 8 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <strong>Assumptions (RAGNAROK_Assumptions)</strong>
-          <span
-            data-assumption-count="verified"
-            style={{ ...STATUS_BADGE_STYLE.verified, fontSize: 11, padding: '1px 7px', borderRadius: 999 }}
-          >
-            {counts.verified} verified
-          </span>
-          <span
-            data-assumption-count="uncalibrated"
-            style={{ ...STATUS_BADGE_STYLE.uncalibrated, fontSize: 11, padding: '1px 7px', borderRadius: 999 }}
-          >
-            {counts.uncalibrated} uncalibrated
-          </span>
-          <span
-            data-assumption-count="placeholder"
-            style={{ ...STATUS_BADGE_STYLE.placeholder, fontSize: 11, padding: '1px 7px', borderRadius: 999 }}
-          >
-            {counts.placeholder} placeholder
-          </span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <input
@@ -185,16 +137,6 @@ export function FlowAssumptionsPanel({
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
           />
-          <select
-            className="flow-input flow-input--sm"
-            style={{ width: 120 }}
-            aria-label="Filter assumption status"
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value as 'all' | AssumptionStatus)}
-          >
-            <option value="all">All statuses</option>
-            {STATUS_OPTIONS.map((st) => <option key={st} value={st}>{st}</option>)}
-          </select>
           <button type="button" className="tb-btn" data-assumption-add onClick={addRow}>
             + Add assumption
           </button>
@@ -236,7 +178,6 @@ export function FlowAssumptionsPanel({
                 <th>Value</th>
                 <th>Unit</th>
                 <th>Category</th>
-                <th>Status</th>
                 <th>Source</th>
                 <th>Notes</th>
                 <th aria-label="Actions" />
@@ -290,24 +231,11 @@ export function FlowAssumptionsPanel({
                       />
                     </td>
                     <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <select
-                          className="flow-input flow-input--sm"
-                          aria-label={`Assumption status ${idx + 1}`}
-                          value={row.status}
-                          style={STATUS_BADGE_STYLE[row.status]}
-                          onChange={(e) => updateRow(idx, { status: e.target.value as AssumptionStatus })}
-                        >
-                          {STATUS_OPTIONS.map((st) => <option key={st} value={st}>{st}</option>)}
-                        </select>
-                      </div>
-                    </td>
-                    <td>
                       <input
                         type="text"
                         className="flow-input flow-input--sm"
                         aria-label={`Assumption source ${idx + 1}`}
-                        placeholder="IEA / internal"
+                        placeholder="Source"
                         value={row.source}
                         onChange={(e) => updateRow(idx, { source: e.target.value })}
                       />

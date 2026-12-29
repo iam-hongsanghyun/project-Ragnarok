@@ -314,17 +314,18 @@ def derive_imported_result(
             opt = pd.to_numeric(static_df.at[name, opt_attr], errors="coerce")
             if pd.notna(opt) and float(opt) > 0.0:
                 return float(opt)
-        return float(static_df.at[name, nominal_attr])
+        nominal = pd.to_numeric(static_df.at[name, nominal_attr], errors="coerce")
+        return float(nominal) if pd.notna(nominal) and float(nominal) > 0.0 else float("inf")  # no capacity carries nothing: loading 0
 
     line_loading = []
     for link in (network.links.index if not network.links_t.p0.empty else []):
-        peak = float((network.links_t.p0[link].abs() / max(_rating(network.links, link, "p_nom"), 1.0) * 100.0).max())
+        peak = float((network.links_t.p0[link].abs() / _rating(network.links, link, "p_nom") * 100.0).max())
         line_loading.append({"label": link, "value": peak})
     for line in (network.lines.index if not network.lines_t.p0.empty else []):
-        peak = float((network.lines_t.p0[line].abs() / max(_rating(network.lines, line, "s_nom"), 1.0) * 100.0).max())
+        peak = float((network.lines_t.p0[line].abs() / _rating(network.lines, line, "s_nom") * 100.0).max())
         line_loading.append({"label": line, "value": peak})
     for transformer in (network.transformers.index if not network.transformers_t.p0.empty else []):
-        peak = float((network.transformers_t.p0[transformer].abs() / max(_rating(network.transformers, transformer, "s_nom"), 1.0) * 100.0).max())
+        peak = float((network.transformers_t.p0[transformer].abs() / _rating(network.transformers, transformer, "s_nom") * 100.0).max())
         line_loading.append({"label": transformer, "value": peak})
 
     total_emissions = sum(emission_totals.values())
@@ -336,6 +337,7 @@ def derive_imported_result(
     peak_price = float(price_series.max()) if len(price_series) else 0.0
     peak_net_load = round(float(load_dispatch.max())) if len(load_dispatch) else 0
 
+    congested = use("project_settings.threshold_of_run")(options, "thresholdCongestedPct")
     summary = [
         {"label": "Generator capacity", "value": f"{round(generator_capacity):,} MW",
          "detail": f"{len(network.generators)} generators (installed nameplate)"},
@@ -355,7 +357,7 @@ def derive_imported_result(
          )},
         {"label": "Transmission stress",
          "value": f"{round(sum(x['value'] for x in line_loading) / len(line_loading) if line_loading else 0):,}%",
-         "detail": f"{sum(1 for x in line_loading if x['value'] > 80.0)} corridors above 80%"},
+         "detail": f"{sum(1 for x in line_loading if x['value'] > congested)} corridors above {congested:g}%"},
     ]
 
     notes = [

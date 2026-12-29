@@ -90,14 +90,17 @@ def post_run_flow(body: RunFlowBody) -> dict[str, Any]:
     """Execute stale steps of the saved Flow (or selected targets), persisting updated cache."""
     flow = store.load_flow(body.sessionId)
     amap = engine.load_session_assumptions(body.sessionId)
-    outcome = engine.execute_flow(
-        body.sessionId,
-        flow,
-        target_node_ids=body.targetNodeIds,
-        force=body.force,
-        dry_run=body.dryRun,
-        assumptions=amap,
-    )
+    try:
+        outcome = engine.execute_flow(
+            body.sessionId,
+            flow,
+            target_node_ids=body.targetNodeIds,
+            force=body.force,
+            dry_run=body.dryRun,
+            assumptions=amap,
+        )
+    except schema.FlowValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     store.save_flow(body.sessionId, outcome["flow"])
     return outcome
 

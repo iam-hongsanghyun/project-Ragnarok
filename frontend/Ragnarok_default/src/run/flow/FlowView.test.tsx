@@ -227,11 +227,11 @@ describe('FlowView UI', () => {
     expect(buttons).toContain('Assumptions (0)');
   });
 
-  it('renders FlowAssumptionsPanel status badges, edits rows, saves, and formats assumption chips', async () => {
+  it('edits assumption rows in FlowAssumptionsPanel, saves, and formats assumption chips', async () => {
     const initial: AssumptionRow[] = [
-      { key: 'wacc_solar', value: 0.05, unit: 'fraction', category: 'finance', status: 'verified', source: 'IEA', notes: '' },
-      { key: 'co2_price', value: 80, unit: 'EUR/t', category: 'policy', status: 'uncalibrated', source: 'Draft', notes: '' },
-      { key: 'social_wacc', value: 0.035, unit: 'fraction', category: 'finance', status: 'placeholder', source: '', notes: '' },
+      { key: 'wacc_solar', value: 0.05, unit: 'fraction', category: 'finance', source: 'IEA', notes: '' },
+      { key: 'co2_price', value: 80, unit: 'EUR/t', category: 'policy', source: 'Draft', notes: '' },
+      { key: 'social_wacc', value: 0.035, unit: 'fraction', category: 'finance', source: '', notes: '' },
     ];
     const onSave = jest.fn(async (_rows: AssumptionRow[]) => {});
     const onClose = jest.fn();
@@ -245,9 +245,6 @@ describe('FlowView UI', () => {
     );
     await settle();
 
-    expect(document.querySelector('[data-assumption-count="verified"]')?.textContent).toContain('1 verified');
-    expect(document.querySelector('[data-assumption-count="uncalibrated"]')?.textContent).toContain('1 uncalibrated');
-    expect(document.querySelector('[data-assumption-count="placeholder"]')?.textContent).toContain('1 placeholder');
     expect(document.querySelectorAll('[data-assumption-row]').length).toBe(3);
 
     // Add a new row, fill key/value, save.

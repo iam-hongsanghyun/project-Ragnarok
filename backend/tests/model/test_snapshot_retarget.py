@@ -82,7 +82,7 @@ def test_retarget_endpoint_reindexes_series_and_snapshots(_session_dir: Path) ->
 def test_retarget_bad_window_is_400(_session_dir: Path) -> None:
     _load()
     assert client.post("/api/session/snapshots/retarget", json={
-        "sessionId": "default", "start": "not-a-date", "end": "also-bad",
+        "sessionId": "default", "start": "not-a-date", "end": "also-bad", "stepHours": 1,
     }).status_code == 400
 
 

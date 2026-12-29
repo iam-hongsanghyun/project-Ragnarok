@@ -194,8 +194,8 @@ def test_every_default_key_has_a_reference_entry_and_vice_versa() -> None:
 
 def test_reference_default_matches_the_preset_default() -> None:
     by_path = {e.path: e for e in ref.all_entries()}
-    assert by_path["options.essConfig.maxHours"].default == 4
-    assert by_path["options.marketSimConfig.voll"].default == 3000
+    assert by_path["options.essConfig.steps"].default == 6
+    assert by_path["options.essConfig.maxHours"].default is None  # a size, a cost or a price has no value of Ragnarok's own
     assert by_path["options.essConfig"].default == sp.default_ess_config()
 
 

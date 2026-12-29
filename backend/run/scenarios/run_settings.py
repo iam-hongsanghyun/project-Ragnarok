@@ -27,6 +27,9 @@ run_currency = use("utils.currency")
 app_state = use("project_settings.app_state")
 LIMITS = use("project_settings.LIMITS")
 module_configs = use("project_settings.module_configs")
+THRESHOLDS = use("project_settings.THRESHOLDS")
+#: Settings that live in an object of their own inside the Settings object: the object and its keys.
+_GROUPS = {"limits": LIMITS, "thresholds": THRESHOLDS}
 
 fill_unset = presets.fill_unset
 
@@ -169,6 +172,7 @@ SPECS: tuple[Spec, ...] = (
     Spec("ownerColumn", "text", "", "owner", "Column of generators and storage that names the owner, for the company studies."),
     *(Spec(key, "number", unit, None, f"{meaning} Blank = no limit; set 0 to clear it.") for key, (_, unit, meaning) in LIMITS.items()),
     *(Spec(key, "object", "", module_configs.default(key), module_configs.text(key)) for key in module_configs.MODULE_CONFIGS),
+    *(Spec(key, "number", unit, default, meaning) for key, (_, unit, default, meaning) in THRESHOLDS.items()),
 )
 BY_KEY = {s.key: s for s in SPECS}
 #: A setting that is gone: a workbook that still has its row opens, and setting it says why there is nothing to set.
@@ -198,10 +202,9 @@ _OBJECT_KEYS: dict[str, frozenset[str]] = {
 }
 # What the screen fills in for a partly stated object (frontend run/queue/options/logic/advancedSolve.ts DEFAULT_*).
 _OBJECT_DEFAULTS: dict[str, dict[str, Any]] = {
-    "riskPreference": {"alpha": 0.95, "omega": 0.5},
-    "iterativeExpansion": {"enabled": True, "msqThreshold": 0.05, "minIterations": 1, "maxIterations": 10,
+    "iterativeExpansion": {"msqThreshold": 0.05, "minIterations": 1, "maxIterations": 10,
                            "fractionalLastUnitSize": False, "links": []},
-    "cofiringConfig": {"enabled": True, "plants": [], "minShare": None, "maxShare": None, "unit": "energy",
+    "cofiringConfig": {"plants": [], "minShare": None, "maxShare": None, "unit": "energy",
                        "scope": "hourly", "perPlant": {}},
 }
 # Fields the live scenario in the controls also carries (it is applied first on load, so it must agree).
@@ -249,6 +252,8 @@ def _coerce_object(key: str, value: Any) -> Any:
             raise HTTPException(status_code=400, detail=f"Run setting {key}: unknown field(s) {', '.join(unknown)}; "
                                 f"valid: {', '.join(sorted(_OBJECT_KEYS[key]))}.")
     if value and key in _OBJECT_DEFAULTS:
+        if not isinstance(value.get("enabled"), bool):
+            raise HTTPException(status_code=400, detail=f"Run setting {key}: state enabled (true or false).")
         value = {**_OBJECT_DEFAULTS[key], **value}
     options = advanced_options({key: value})
     if options:
@@ -350,7 +355,7 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
     settings, controls = _json(state, SETTINGS_KEY), _json(state, CONTROLS_KEY)
     rolling = controls.get("rollingConfig") if isinstance(controls.get("rollingConfig"), dict) else {}
     advanced = settings.get("advancedSolve") if isinstance(settings.get("advancedSolve"), dict) else {}
-    limits = settings.get("limits") if isinstance(settings.get("limits"), dict) else {}
+    groups = {g: settings.get(g) if isinstance(settings.get(g), dict) else {} for g in _GROUPS}
     live = controls.get("scenario") if isinstance(controls.get("scenario"), dict) else {}
     labels = labels or []
     out: dict[str, Any] = {}
@@ -358,8 +363,8 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
         k = spec.key
         if k in run_modes.MODE_KEYS:
             out[k] = _stored_mode(controls, k)
-        elif k in LIMITS:
-            out[k] = limits.get(k)
+        elif group := _group_of(k):
+            out[k] = groups[group].get(k)
         elif k in ADVANCED_FIELDS:
             out[k] = advanced.get(k)
         elif k in _SETTINGS_FIELDS:
@@ -381,6 +386,11 @@ def read(state: dict[str, str] | None, labels: list[str] | None = None) -> dict[
     return out
 
 
+def _group_of(key: str) -> str | None:
+    """The object of the Settings object that holds ``key`` (limits, thresholds), or ``None``."""
+    return next((g for g, keys in _GROUPS.items() if key in keys), None)
+
+
 def _reset(names: list[str], labels: list[str]) -> tuple[dict[str, Any], set[str]]:
     """``(values, blanks)`` that put these settings back: the stated default, the whole window, else nothing stored."""
     unknown = [n for n in names if n not in BY_KEY]
@@ -392,7 +402,7 @@ def _reset(names: list[str], labels: list[str]) -> tuple[dict[str, Any], set[str
         if name in ("windowStart", "windowEnd"):
             if labels:
                 values[name] = labels[0 if name == "windowStart" else -1]
-        elif name in LIMITS or name in ADVANCED_FIELDS or BY_KEY[name].default is None:
+        elif _group_of(name) or name in ADVANCED_FIELDS or BY_KEY[name].default is None:
             blanks.add(name)
         else:
             values[name] = {} if name in run_modes.MODE_KEYS else BY_KEY[name].default
@@ -402,7 +412,7 @@ def _reset(names: list[str], labels: list[str]) -> tuple[dict[str, Any], set[str
 def _blank_out(settings: dict[str, Any], blanks: set[str]) -> None:
     """Take settings without a stated default out of the Settings object, as an empty box on the screen does."""
     for name in blanks:
-        group = "limits" if name in LIMITS else "advancedSolve" if name in ADVANCED_FIELDS else None
+        group = "advancedSolve" if name in ADVANCED_FIELDS else _group_of(name)
         if group is None:
             settings.pop(_SETTINGS_FIELDS.get(name, name), None)
         elif isinstance(settings.get(group), dict):
@@ -450,12 +460,12 @@ def apply(
         if k in run_modes.MODE_KEYS:
             modes[k] = run_modes.merged(k, _stored_mode(controls, k), v)
             touched_controls = True
-        elif k in LIMITS:
-            limits = dict(settings.get("limits") or {}) if isinstance(settings.get("limits"), dict) else {}
-            limits.pop(k, None)
-            if v:  # 0 = no limit: kept out of the settings, as a blank box is
-                limits[k] = v
-            settings["limits"] = limits
+        elif group := _group_of(k):
+            held = dict(settings.get(group) or {}) if isinstance(settings.get(group), dict) else {}
+            held.pop(k, None)
+            if v or group != "limits":  # a limit of 0 = no limit: kept out of the settings, as a blank box is
+                held[k] = v
+            settings[group] = held
             touched_settings = True
         elif k in ADVANCED_FIELDS:
             advanced = dict(settings.get("advancedSolve") or {}) if isinstance(settings.get("advancedSolve"), dict) else {}
@@ -672,11 +682,11 @@ def advanced_options(adv: Any) -> dict[str, Any]:
 
 
 def settings_options(state: dict[str, str] | None) -> dict[str, Any]:
-    """The run options that come from Settings rather than from a scenario (solver, acceptance, Advanced, currency, load shedding, limits)."""
+    """The run options that come from Settings rather than from a scenario (solver, acceptance, Advanced, currency, load shedding, limits, thresholds)."""
     settings = _json(state or {}, SETTINGS_KEY)
     return {**{k: settings[k] for k in _SETTINGS_OPTION_KEYS if settings.get(k) is not None},
             run_currency.OPTION_KEY: project_currency.of_state(state).symbol,
-            **({"limits": settings["limits"]} if settings.get("limits") else {}),
+            **{group: settings[group] for group in _GROUPS if settings.get(group)},
             **{k: settings[k] for k in module_configs.IN_A_RUN if settings.get(k)},
             **advanced_options(settings.get("advancedSolve"))}
 

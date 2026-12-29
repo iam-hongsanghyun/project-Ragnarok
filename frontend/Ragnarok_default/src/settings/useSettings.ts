@@ -38,6 +38,7 @@ function loadSettings(): AppSettings {
         limits: parsed.limits,
         networkConfig: parsed.networkConfig,
         sitingScreeningConfig: parsed.sitingScreeningConfig,
+        thresholds: parsed.thresholds,
         ...currencyPair(parsed.currencyCode, parsed.currencySymbol),
         enableLoadShedding: parsed.enableLoadShedding ?? SETTINGS_DEFAULTS.enableLoadShedding,
         loadSheddingCost: parsed.loadSheddingCost === undefined ? SETTINGS_DEFAULTS.loadSheddingCost : parsed.loadSheddingCost,

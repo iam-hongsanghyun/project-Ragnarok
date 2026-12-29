@@ -81,7 +81,7 @@ export function FlowNodeInspector({
         <option value="">Manual value</option>
         {assumptions.map((a) => (
           <option key={a.key} value={a.key}>
-            @{a.key} = {String(a.value)}{a.unit ? ` ${a.unit}` : ''} [{a.status}]
+            @{a.key} = {String(a.value)}{a.unit ? ` ${a.unit}` : ''}
           </option>
         ))}
       </select>
@@ -182,7 +182,7 @@ export function FlowNodeInspector({
               className="tb-btn"
               onClick={() => setParam('adjustments', [
                 ...adjustments,
-                { sheet: 'generators', column: 'discount_rate', carrier: '', op: 'set', value: 0.05 },
+                { sheet: '', column: '', carrier: '', op: 'set', value: '' },
               ])}
             >
               + Add override
@@ -240,8 +240,7 @@ export function FlowNodeInspector({
                 placeholder={adj.assumptionKey ? `@${adj.assumptionKey}` : 'value'}
                 value={adj.assumptionKey && amap.has(adj.assumptionKey) ? String(amap.get(adj.assumptionKey)?.value ?? '') : adj.value}
                 onChange={(e) => {
-                  const n = Number(e.target.value);
-                  const next = adjustments.map((r, i) => (i === idx ? { ...r, value: Number.isFinite(n) ? n : e.target.value } : r));
+                  const next = adjustments.map((r, i) => (i === idx ? { ...r, value: numOrNull(e.target.value) ?? '' } : r));
                   setParam('adjustments', next);
                 }}
               />
@@ -374,9 +373,10 @@ export function FlowNodeInspector({
               <label>Source metric</label>
               <select
                 className="flow-input"
-                value={String(p.source ?? 'annual_budgets.dual')}
+                value={String(p.source ?? '')}
                 onChange={(e) => setParam('source', e.target.value)}
               >
+                <option value="">Choose a metric</option>
                 <option value="annual_budgets.dual">CO₂ cap marginal price (annual_budgets.dual)</option>
                 <option value="total_cost">Total system cost</option>
                 <option value="co2_emissions">CO₂ emissions</option>
@@ -388,10 +388,23 @@ export function FlowNodeInspector({
               <input
                 type="text"
                 className="flow-input"
-                value={String(p.targetVar ?? 'common_carbon_price')}
+                placeholder="e.g. common_carbon_price"
+                value={String(p.targetVar ?? '')}
                 onChange={(e) => setParam('targetVar', e.target.value)}
               />
             </div>
+            {p.source === 'kpi' && (
+              <div className="flow-field">
+                <label>KPI name</label>
+                <input
+                  type="text"
+                  className="flow-input"
+                  aria-label="KPI name"
+                  value={String(p.metric ?? '')}
+                  onChange={(e) => setParam('metric', e.target.value)}
+                />
+              </div>
+            )}
           </div>
           <div className="flow-field-row">
             <div className="flow-field">
@@ -427,7 +440,7 @@ export function FlowNodeInspector({
               className="tb-btn"
               onClick={() => setParam('rules', [
                 ...feedbackRules,
-                { from: 'p_nom_opt', to: 'p_nom', damping: 1.0, offset: 0 },
+                { from: '', to: '', damping: 1.0, offset: 0 },
               ])}
             >
               + Add carry rule
@@ -453,9 +466,10 @@ export function FlowNodeInspector({
                 type="number"
                 step="0.05"
                 className="flow-input"
-                title="Damping factor ψ (1 = full pass-through)"
-                value={rule.damping}
-                onChange={(e) => setParam('rules', feedbackRules.map((r, i) => (i === idx ? { ...r, damping: Number(e.target.value) || 0 } : r)))}
+                title="Damping factor ψ (1 or empty = full pass-through)"
+                placeholder="1"
+                value={rule.damping ?? ''}
+                onChange={(e) => setParam('rules', feedbackRules.map((r, i) => (i === idx ? { ...r, damping: numOrNull(e.target.value) ?? undefined } : r)))}
               />
               <button
                 type="button"
@@ -526,7 +540,7 @@ export function FlowNodeInspector({
             <button
               type="button"
               className="tb-btn"
-              onClick={() => setParam('checks', [...checks, { kind: 'zero_unserved' }])}
+              onClick={() => setParam('checks', [...checks, { kind: '' }])}
             >
               + Add check
             </button>
@@ -538,6 +552,7 @@ export function FlowNodeInspector({
                 value={chk.kind}
                 onChange={(e) => setParam('checks', checks.map((c, i) => (i === idx ? { ...c, kind: e.target.value as FlowCheckRule['kind'] } : c)))}
               >
+                <option value="">Choose a check</option>
                 <option value="optimal">Solved / optimal</option>
                 <option value="zero_unserved">Zero unserved energy</option>
                 <option value="max_emissions">Max CO₂ emissions</option>
@@ -575,7 +590,7 @@ export function FlowNodeInspector({
               ...node.sideFeeds,
               {
                 fromNodeId: extractNodes[0]?.id ?? '',
-                varName: String((extractNodes[0]?.params?.targetVar as string) || 'common_carbon_price'),
+                varName: String(extractNodes[0]?.params?.targetVar ?? ''),
                 targetParam: node.kind === 'evaluate' ? 'carbonValuationPrice' : 'carbonPrice',
                 offset: 0,
                 multiplier: 1,

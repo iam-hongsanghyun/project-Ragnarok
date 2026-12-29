@@ -180,8 +180,8 @@ def _solve_rejected(status: str, condition: str, *, strict: bool) -> bool:
 # interior-point run without crossover handing back a not-actually-solved point
 # where dispatch is a fraction of load (0.1–1% of demand "served" was observed
 # on a reduced 5-bus full-year model) yet linopy reports status='ok'.
-_SUPPLY_GAP_REL_TOL = 0.01
-_SUPPLY_GAP_ABS_TOL_MW = 1.0
+# Both numbers are settings of the project (Settings > Thresholds).
+threshold = use("project_settings.threshold_of_run")
 
 
 def _bus_deficit(network: Any) -> pd.Series:
@@ -224,7 +224,7 @@ def _bus_deficit(network: Any) -> pd.Series:
     return pd.Series(np.clip(out, 0.0, None).sum(axis=0), index=snaps)
 
 
-def _supply_gap(network: Any) -> tuple[int, int, Any, Any, float] | None:
+def _supply_gap(network: Any, options: dict[str, Any] | None = None) -> tuple[int, int, Any, Any, float] | None:
     """Snapshots whose recorded supply falls materially short of load, or None.
 
     Under-supplied load violates the energy balance, so it can never be a real
@@ -257,8 +257,9 @@ def _supply_gap(network: Any) -> tuple[int, int, Any, Any, float] | None:
     if hasattr(network, "stores_t") and not network.stores_t.p.empty:
         supply = supply.add(network.stores_t.p.clip(lower=0.0).sum(axis=1), fill_value=0.0)
     supply = supply.reindex(load.index).fillna(0.0)
-    required = (load * (1.0 - _SUPPLY_GAP_REL_TOL) - _SUPPLY_GAP_ABS_TOL_MW).clip(lower=0.0)
-    suspect = (supply < required) & (load > _SUPPLY_GAP_ABS_TOL_MW)
+    share, least_mw = threshold(options, "thresholdSupplyGapShare"), threshold(options, "thresholdSupplyGapMw")
+    required = (load * (1.0 - share) - least_mw).clip(lower=0.0)
+    suspect = (supply < required) & (load > least_mw)
     if suspect.any() and any(len(network.components[c].static) for c in ("links", "processes") if c in network.components.keys()):  # noqa: SIM118
         supply = (load - _bus_deficit(network)).clip(lower=0.0).where(suspect, supply)
         suspect &= supply < required
@@ -318,7 +319,7 @@ def _rolling_unsupported(network: Any) -> str | None:
     )
 
 
-def _rolling_suspect_note(network: Any) -> str | None:
+def _rolling_suspect_note(network: Any, options: dict[str, Any] | None = None) -> str | None:
     """Describe snapshots an ACCEPTED rolling window left without supply, or None.
 
     A window the solver rejects stops the run (``optimize_windows``). This covers
@@ -327,7 +328,7 @@ def _rolling_suspect_note(network: Any) -> str | None:
     single-shot modes this only downgrades the run — the windows that DID solve
     are still usable — so it is reported rather than raised.
     """
-    gap = _supply_gap(network)
+    gap = _supply_gap(network, options)
     if gap is None:
         return None
     count, _total, first, last, served = gap
@@ -463,7 +464,7 @@ def run_pypsa(
         options.get("ownerColumn") or (options.get("merchantConfig") or {}).get("ownerColumn") or "owner"
     )
     refuse_mode_combinations(modes)
-    refuse_unreadable_options(options)
+    refuse_unreadable_options(options, model)
     # Module guards: the study modules (merchant, bid strategy, asset swap, ESS) layer on the plain optimise
     # path and refuse the modes that skip or reshape it - see backend/app/hook_registry/module_hooks.py (kind "guard").
     ctx = module_hooks.RunContext(
@@ -580,7 +581,7 @@ def run_pypsa(
                         _terminal_targets,
                         rolling.terminal_soc_penalty
                         if rolling.terminal_soc_penalty is not None
-                        else auto_terminal_penalty(network),
+                        else auto_terminal_penalty(network, options),
                         network.snapshots[-1],
                         notes,
                         every=modes.day_ahead.enabled,
@@ -617,7 +618,7 @@ def run_pypsa(
                     rolling_suspect += f" It stopped in {ctx.state[day_ahead.STATE_KEY].failed}."
             else:
                 # Every window was accepted; an interior-point window may still hold an all-zero point.
-                rolling_suspect = _rolling_suspect_note(network)
+                rolling_suspect = _rolling_suspect_note(network, options)
             if _failure is not None and first_window_failed:
                 solve_status, solve_condition = _failure.status, _failure.condition
             elif rolling_suspect:
@@ -732,7 +733,7 @@ def run_pypsa(
         # `_rolling_suspect_note`, but its windows solve independently, so the
         # ones that did solve remain usable and it degrades instead of raising.
         if not rolling.enabled:
-            gap = _supply_gap(network)
+            gap = _supply_gap(network, options)
             if gap is not None:
                 count, total, first, last, served = gap
                 # WHY the load is unserved comes before HOW the solver reported it.
@@ -1342,9 +1343,9 @@ def _build_solved_payload(
         if opt_attr in static.columns:
             opt = static.at[name, opt_attr]
             if pd.notna(opt) and float(opt) > 0.0:
-                return max(float(opt), 1.0)
+                return float(opt)
         nom = static.at[name, nom_attr]
-        return max(float(nom) if pd.notna(nom) else 0.0, 1.0)
+        return float(nom) if pd.notna(nom) and float(nom) > 0.0 else math.inf  # no capacity carries nothing: loading 0
 
     line_loading = []
     for line in network.lines.index if not network.lines_t.p0.empty else []:
@@ -1401,6 +1402,7 @@ def _build_solved_payload(
     if pathway_run:
         _gen_cap_detail += "; largest per-period fleet (assets active in each investment period)"
         _storage_detail += "; largest per-period fleet"
+    congested = threshold(options, "thresholdCongestedPct")
     summary = [
         {"label": "Generator capacity", "value": f"{round(generator_capacity):,} MW", "detail": _gen_cap_detail},
         {"label": "Storage capacity", "value": f"{round(storage_capacity):,} MW", "detail": _storage_detail},
@@ -1413,7 +1415,7 @@ def _build_solved_payload(
             if carbon_price_series.nunique(dropna=False) > 1
             else f"Carbon price {float(carbon_price_series.iloc[0]):.0f} {currency}/t"
         )},
-        {"label": "Transmission stress", "value": f"{round(np.mean([x['value'] for x in stress_rows]) if stress_rows else 0):,}%", "detail": f"{sum(1 for x in stress_rows if x['value'] > 80.0)} corridors above 80%"},
+        {"label": "Transmission stress", "value": f"{round(np.mean([x['value'] for x in stress_rows]) if stress_rows else 0):,}%", "detail": f"{sum(1 for x in stress_rows if x['value'] > congested)} corridors above {congested:g}%"},
     ]
 
     # Unit-commitment status note

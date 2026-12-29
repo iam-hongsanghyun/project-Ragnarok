@@ -23,6 +23,7 @@ attribute                                   value                             un
 ``ramp_limit_start_up`` / ``_shut_down``    fraction of p_nom per time unit   ``per_hour`` / ``per_minute``
 ``min_up_time`` / ``min_down_time``         duration                          ``hours`` / ``minutes``
 ``up_time_before`` / ``down_time_before``   duration                          ``hours`` / ``minutes``
+a ramp without a limit                      (blank)                           ``unlimited``
 ==========================================  ================================  ==========================
 
 Algorithm:
@@ -77,7 +78,12 @@ TIME_UNITS: dict[str, float] = {"hours": 1.0, "minutes": 1.0 / 60.0}
 _PYPSA_TIME_DEFAULT = {"min_up_time": 0, "min_down_time": 0, "up_time_before": 1, "down_time_before": 0}
 DEFAULT_UNIT = {**{a: "per_hour" for a in RAMP_ATTRS}, **{a: "hours" for a in TIME_ATTRS}}
 
+#: The unit of a ramp row that says "no limit"; its value is blank. ``inf`` or ``unlimited`` as the value means the same.
+UNLIMITED = "unlimited"
+
 _EPS = 1e-9
+
+
 @dataclass(frozen=True)
 class TimeRow:
     component: str
@@ -87,7 +93,9 @@ class TimeRow:
     unit: str
 
     def per_base(self) -> float:
-        """The value in per hour (ramps) or hours (times)."""
+        """The value in per hour (ramps; infinite without a limit) or hours (times)."""
+        if self.unit == UNLIMITED:
+            return math.inf
         table = RATE_UNITS if self.attribute in RAMP_ATTRS else TIME_UNITS
         return self.value * table[self.unit]
 
@@ -100,6 +108,16 @@ def _num(value: Any) -> float | None:
     except (TypeError, ValueError):
         return None
     return None if math.isnan(out) else out
+
+
+def _no_limit(value: Any, unit: str = "") -> bool:
+    """Whether a ramp cell says that there is no limit."""
+    return unit == UNLIMITED or str(value).strip().lower() == UNLIMITED or _num(value) == math.inf
+
+
+def as_dicts(rows: list[TimeRow]) -> list[dict[str, Any]]:
+    """The rows as the sheet holds them; the value of a ramp without a limit is ``None``."""
+    return [{**r.__dict__, "value": None if r.unit == UNLIMITED else r.value} for r in rows]
 
 
 def read_rows(model: dict[str, Any]) -> list[TimeRow]:
@@ -118,16 +136,18 @@ def read_rows(model: dict[str, Any]) -> list[TimeRow]:
             continue
         unit = str(row.get("unit") or "").strip() or DEFAULT_UNIT.get(attr, "")
         where = f"row {i + 1}"
+        if attr in RAMP_ATTRS and _no_limit(row.get("value"), unit):
+            value, unit = math.inf, UNLIMITED
         if comp not in COMPONENTS:
             problems.append(f"{where}: component {comp!r} must be one of {', '.join(COMPONENTS)}")
         elif attr not in RAMP_ATTRS + TIME_ATTRS:
             problems.append(f"{where}: attribute {attr!r} must be one of {', '.join(RAMP_ATTRS + TIME_ATTRS)}")
-        elif unit not in (RATE_UNITS if attr in RAMP_ATTRS else TIME_UNITS):
-            allowed = RATE_UNITS if attr in RAMP_ATTRS else TIME_UNITS
+        elif unit not in ((*RATE_UNITS, UNLIMITED) if attr in RAMP_ATTRS else TIME_UNITS):
+            allowed = (*RATE_UNITS, UNLIMITED) if attr in RAMP_ATTRS else TIME_UNITS
             problems.append(f"{where}: unit {unit!r} for {attr} must be one of {', '.join(allowed)}")
         elif not name:
             problems.append(f"{where}: no name")
-        elif value is None or value < 0:
+        elif value is None or value < 0 or (math.isinf(value) and unit != UNLIMITED):
             problems.append(f"{where}: value must be a number >= 0")
         elif (comp, name, attr) in seen:
             problems.append(f"{where}: {comp}.{name}.{attr} appears twice")
@@ -139,14 +159,18 @@ def read_rows(model: dict[str, Any]) -> list[TimeRow]:
     return out
 
 
-def ramp_config_rows(model: dict[str, Any], cfg: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """Rows the ``rampConfig`` run option stands for: a default rate (fraction of p_nom per HOUR) per generator.
+def ramp_config_rows(model: dict[str, Any], cfg: dict[str, Any] | None, switched_off: list[Any] | None = None) -> list[dict[str, Any]]:
+    """Rows the ``rampConfig`` run option stands for: the stated rate (fraction of p_nom per HOUR) per generator.
 
     ``rampConfig = {enabled, rampLimitUp, rampLimitDown, appliesTo}`` is a convenience that fills the module's
     rows for every supply generator (``appliesTo = "thermal"``: variable renewables excluded; ``carriers``: only these, whatever
     ``appliesTo`` says) that has no value of its
-    own for that attribute: neither a row nor a number typed in the component column (a generator's own value wins). Load-shedding backstops are never given a ramp. Returns the rows to ADD (empty when the
+    own for that attribute: neither a row, nor a number typed in the component column, nor a time series (a generator's own value wins). Load-shedding backstops are never given a ramp. Returns the rows to ADD (empty when the
     option is off); the caller writes them into the workbook or declares them in the run notes.
+
+    A unit that has no value of its own, with no rate in ``cfg`` either, is a ``ValueError`` that lists the units: with the option on, a
+    unit without a limit says so (unit ``unlimited``). ``switched_off``: what the control panel switched off for this run; a ramp it
+    took away needs no value.
     """
     if not cfg or not bool(cfg.get("enabled")):
         return []
@@ -157,6 +181,10 @@ def ramp_config_rows(model: dict[str, Any], cfg: dict[str, Any] | None) -> list[
     down = _num(cfg.get("rampLimitDown"))
     out: list[dict[str, Any]] = []
     is_shedding = use("utils.is_shedding")
+    off = {(str(n), a) for e in switched_off or [] if isinstance(e, dict) and e.get("component") == "generators"
+           for n in e.get("names") or [] for a in e.get("attributes") or []}
+    series = {attr: {c for r in (model.get(f"generators-{attr}") or [])[:1] for c in r} for attr in ("ramp_limit_up", "ramp_limit_down")}
+    missing: dict[str, list[str]] = {}
 
     for g in model.get("generators") or []:
         if not isinstance(g, dict) or not str(g.get("name", "")).strip():
@@ -166,8 +194,20 @@ def ramp_config_rows(model: dict[str, Any], cfg: dict[str, Any] | None) -> list[
         if is_shedding(name, carrier) or (str(carrier or "") not in named if named else applies == "thermal" and is_variable_renewable(carrier)):
             continue
         for attr, rate in (("ramp_limit_up", up), ("ramp_limit_down", down)):
-            if rate is not None and ("generators", name, attr) not in existing and _num(g.get(attr)) is None:
+            if ("generators", name, attr) in existing or _num(g.get(attr)) is not None or name in series[attr] or (name, attr) in off:
+                continue
+            if rate is None:
+                missing.setdefault(attr, []).append(name)
+            else:
                 out.append({"component": "generators", "name": name, "attribute": attr, "value": rate, "unit": "per_hour"})
+    if missing:
+        fields = {"ramp_limit_up": "rampLimitUp", "ramp_limit_down": "rampLimitDown"}
+        raise ValueError(
+            "Ramp-rate limits are on, and these generators state no limit: "
+            + "; ".join(f"{attr}: {', '.join(names)}" for attr, names in missing.items())
+            + f". Enter one rate for all in Ramp-rate limits (rampConfig.{' / '.join(fields[a] for a in missing)}, share of capacity per hour), or one per unit "
+            f"under Time units ({SHEET}); a unit without a limit gets the unit {UNLIMITED!r} there."
+        )
     return out
 
 
@@ -227,6 +267,7 @@ def apply_to_network(network: pypsa.Network, model: dict[str, Any], notes: list[
     table: list[dict[str, Any]] = []
     rounding: list[str] = []
     missing: list[str] = []
+    unlimited: list[str] = []
     overridden = 0
     for r in rows:
         frame = network.components[r.component].static
@@ -247,6 +288,9 @@ def apply_to_network(network: pypsa.Network, model: dict[str, Any], notes: list[
             frame[r.attribute] = frame[r.attribute].round().astype(int)
         else:
             frame.loc[r.name, r.attribute] = value
+        if r.unit == UNLIMITED:  # nothing to convert: PyPSA has no limit where the cell is blank
+            unlimited.append(f"{r.component}.{r.name}.{r.attribute}")
+            continue
         if note:
             rounding.append(note)
         table.append({
@@ -259,6 +303,10 @@ def apply_to_network(network: pypsa.Network, model: dict[str, Any], notes: list[
     if missing:
         raise ValueError(f"{SHEET} names components that are not in the model: {', '.join(sorted(set(missing)))}")
     network.meta[META_KEY] = table
+    if unlimited:
+        notes.append(f"Time units: no limit, as stated: {', '.join(unlimited)}.")
+    if not table:
+        return []
     shown = "; ".join(
         f"{t['component']}.{t['name']}.{t['attribute']} {t['value']:g} {t['unit']} -> "
         + ("blank (>= 1 of p_nom per snapshot)" if t["blank"] else f"{t['pypsaValue']:g}")
@@ -285,7 +333,9 @@ def preview(model: dict[str, Any], scenario: dict[str, Any] | None, options: dic
     from . import build_network
 
     network, _notes = build_network(model, scenario or {}, options or {})
-    return list(network.meta.get(META_KEY) or [])
+    step, _ = step_hours(network)
+    free = [{**r, "stepHours": step, "pypsaValue": None, "blank": True, "note": ""} for r in as_dicts(read_rows(model)) if r["unit"] == UNLIMITED]
+    return [*(network.meta.get(META_KEY) or []), *free]
 
 
 def set_rows(model: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:

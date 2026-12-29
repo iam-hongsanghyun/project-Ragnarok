@@ -328,7 +328,7 @@ The server has 373 tools in 18 areas (mode: R read-only, W+confirm preview then 
 | `consistency_check` | R | Run PyPSA's n.consistency_check on the working model (no solve): returns errors (strict failures such as maintenance/phase-shift/scenario-i… |
 | `derive_series` | R | Derive a chart-ready series from a sheet of the WORKING model (inputs |
 | `describe_component` | R | Describe a PyPSA component's full attribute schema (name, type, unit, default, required, description) |
-| `get_assumptions` | R | Read universal project assumptions from the RAGNAROK_Assumptions sheet in project.db (key, value, unit, category, status: verified\|uncalibr… |
+| `get_assumptions` | R | Read universal project assumptions from the RAGNAROK_Assumptions sheet in project.db (key, value, unit, category, source, notes) |
 | `get_distinct_values` | R | Sorted distinct non-empty values of one column in a working-model sheet (master=true: in the master model)  |
 | `get_series_window` | R | A windowed, downsampled slice of an INPUT time-series sheet in the working session (e.g. one asset's year of a demand or p_max_pu sheet) |
 | `get_sheet_page` | R | Return one page of a sheet's rows (static or time-series) |
@@ -475,7 +475,7 @@ Recipes:
 | `edit_plant` | W+confirm | Edit a CCGT / OCGT / BESS battery / co-firing plant or hydro cascade (change capacity, bus, efficiency, hydrogen share, dams) |
 | `get_plant_results` | R | Results of a stored run grouped by plant id (server-side groupby): per plant the generation, capacity factor, full-load hours, starts (solv… |
 | `list_composite_templates` | R | List the saved composite templates (RAGNAROK_CompositeTemplates): name, plant type and the stored spec of each |
-| `list_conversions` | R | The sector-coupling conversion templates (CCGT, OCGT, CHP, electrolyser, fuel cell, heat pump, resistive heater, gas boiler, methanation) w… |
+| `list_conversions` | R | The sector-coupling conversion templates (CCGT, OCGT, CHP, electrolyser, fuel cell, heat pump, resistive heater, gas boiler, methanation):… |
 | `list_plant_types` | R | List the plant types add_plant accepts (CCGT, OCGT gas turbine, BESS battery, pumped hydro, generator, gas + hydrogen co-firing, P2X, hydro… |
 | `list_plants` | R | List of the power plants in the working model (which plants are in it): one card each with plantId, type (ccgt, ocgt, bess, generator, cofi… |
 | `place_composite` | W+confirm | Place a composite (CCGT, OCGT, BESS, co-firing plant, P2X chain |

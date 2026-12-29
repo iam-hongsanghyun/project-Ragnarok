@@ -10,6 +10,7 @@
 import type { AdvancedSolveOptions } from './advancedSolve';
 import type { Limits } from './limits';
 import type { NetworkConfig, SitingScreeningConfig } from './moduleConfigs';
+import type { Thresholds } from './thresholds';
 
 export type DateFormat = 'auto' | 'dmy' | 'mdy' | 'ymd';
 // HiGHS method (HiGHS is the default solver; advancedSolve.solverName picks another).
@@ -34,6 +35,8 @@ export interface AppSettings {
   /** Settings → Calculation; an absent field = its default (moduleConfigs.ts). */
   networkConfig?: Partial<NetworkConfig>;
   sitingScreeningConfig?: Partial<SitingScreeningConfig>;
+  /** Settings → Thresholds; an absent key = its start value. */
+  thresholds?: Thresholds;
   dateFormat: DateFormat;
   solverThreads: number; // 0 = let HiGHS decide (all cores)
   solverType: SolverType;
