@@ -8,10 +8,10 @@ from typing import Any
 
 import pytest
 
-from backend.paths import BACKEND_DIR
 from backend.app.project_settings import app_state
 from backend.app.session import session_store as ss
 from backend.app.session import sqlite_store as sq
+from backend.paths import BACKEND_DIR
 from backend.run.flow import engine as flow_engine
 from backend.run.flow import schema as flow_schema
 from backend.run.flow import store as flow_store
