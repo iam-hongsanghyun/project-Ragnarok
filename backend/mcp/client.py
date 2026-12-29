@@ -1269,10 +1269,13 @@ class RagnarokClient:
         return await self._post(f"/api/pypsa-earth/build/{job_id}/stop")
 
     # ── BEGIN analysis block (WA7/WA8): server-side results + Forge/Build helpers ─
-    async def compare_runs(self, runs: list[str], topics: list[str] | None = None) -> Any:
+    async def compare_runs(self, runs: list[str], topics: list[str] | None = None, metrics: list[str] | None = None,
+                           groupby: str | None = None, max_points: int | None = None) -> Any:
         return await self._get(
             "/api/results/compare",
-            {"runs": ",".join(runs), "topics": ",".join(topics) if topics else None, "session_id": self.session_id},
+            {"runs": ",".join(runs), "topics": ",".join(topics) if topics else None, "session_id": self.session_id,
+             **({"metrics": ",".join(metrics)} if metrics else {}), **({"groupby": groupby} if groupby else {}),
+             **({"maxPoints": max_points} if max_points is not None else {})},
         )
 
     async def get_kpis(self, run_name: str, period: int | None = None) -> Any:
@@ -1460,6 +1463,7 @@ class RagnarokClient:
         out = await self._upload(f"/api/import/{kind}", data, filename, params)
         if isinstance(out, dict) and out.get("status") == "setting_up":
             raise RagnarokSettingUp(out)
+        self.last_import_notes: list[str] = list((out or {}).get("notes") or [])
         return (out or {}).get("model") or {}
 
     async def export_pypsa_native(

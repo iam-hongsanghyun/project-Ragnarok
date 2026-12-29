@@ -131,12 +131,10 @@ def test_downsample_point_max_min(_session_dir: Path) -> None:
     np.testing.assert_allclose([r["g1"] for r in mn["rows"]], [0.0, 2.0, 4.0, 6.0, 8.0])
 
 
-def test_invalid_agg_falls_back_to_mean(_session_dir: Path) -> None:
+def test_an_unknown_agg_is_refused(_session_dir: Path) -> None:
     session_store.save_model("default", _model(10))
-    win = session_store.get_series_window(
-        "default", "generators-p_max_pu", max_points=5, agg="bogus"  # type: ignore[arg-type]
-    )
-    assert win is not None and win["agg"] == "mean"
+    with pytest.raises(ValueError, match="'bogus' is not known"):
+        session_store.get_series_window("default", "generators-p_max_pu", max_points=5, agg="bogus")  # type: ignore[arg-type]
 
 
 def test_series_window_on_static_returns_none(_session_dir: Path) -> None:

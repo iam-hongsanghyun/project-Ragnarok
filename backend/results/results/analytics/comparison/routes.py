@@ -27,6 +27,7 @@ def compare_runs(
     topics: str | None = Query(None, description=f"Comma-separated subset of {list(run_comparison.COMPARISON_TOPICS)}; default kpi,generation-mix."),
     metrics: str | None = Query(None, description=f"For topic 'statistics': comma-separated subset of {list(run_collection.COMPARISON_METRICS)}; default {list(run_collection.DEFAULT_METRICS)}."),
     groupby: str = Query("carrier", description="For topic 'statistics': PyPSA grouper (carrier, bus_carrier, bus, ...)."),
+    max_points: int = Query(run_comparison.DEFAULT_TS_POINTS, alias="maxPoints", ge=0, description="For topic 'generation-time': most points of each series; every n-th snapshot is kept (dispatchStride). 0 = every snapshot."),
     session_id: str = Query("default", description="Session whose Settings > Limits apply."),
 ) -> dict[str, Any]:
     """Side-by-side comparison data for stored runs (the Analytics -> Comparison matrix).
@@ -46,7 +47,7 @@ def compare_runs(
     unknown = [t for t in chosen if t not in run_comparison.COMPARISON_TOPICS]
     if unknown:
         raise HTTPException(status_code=400, detail=f"Unknown topics {unknown}. Options: {list(run_comparison.COMPARISON_TOPICS)}.")
-    items = [run_comparison.run_comparison_entry(n, stored_run._analytics(n), chosen) for n in names]
+    items = [run_comparison.run_comparison_entry(n, stored_run._analytics(n), chosen, max_points) for n in names]
     out: dict[str, Any] = {"items": items, "total": len(items), "topics": chosen}
     if "statistics" in chosen:
         bundles = {}
@@ -61,5 +62,5 @@ def compare_runs(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         for item in items:
             item["statistics"] = stats["runs"].get(item["name"], {})
-        out["statistics"] = {k: stats[k] for k in ("mode", "metrics", "groupby", "units")}
+        out["statistics"] = {k: stats[k] for k in ("mode", "metrics", "groupby", "units", "notes")}
     return out

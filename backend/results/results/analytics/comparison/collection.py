@@ -25,8 +25,8 @@ from backend.app.hook_registry.table import use
 
 network_from_outputs = use("results_engine.network_from_outputs")
 
-#: Metrics offered in the comparison (a subset of ``n.statistics`` that is
-#: meaningful side by side), with the unit each reports.
+#: Metrics offered in the comparison (those of ``n.statistics`` with one number per
+#: component and carrier), with the unit each reports.
 COMPARISON_METRICS: dict[str, str] = {
     "optimal_capacity": "MW",
     "installed_capacity": "MW",
@@ -37,6 +37,12 @@ COMPARISON_METRICS: dict[str, str] = {
     "opex": "currency",
     "revenue": "currency",
     "capacity_factor": "-",
+    "expanded_capacity": "MW",
+    "energy_balance": "MWh",
+    "transmission": "MWh",
+    "installed_capex": "currency/yr",
+    "expanded_capex": "currency/yr",
+    "market_value": "currency/MWh",
 }
 DEFAULT_METRICS: tuple[str, ...] = ("optimal_capacity", "supply", "capex", "opex")
 _ROUND = 4
@@ -111,7 +117,7 @@ def collection_statistics(
 
     Returns:
         ``{"mode": "collection"|"per-network", "metrics": [...], "groupby": ...,
-        "units": {metric: unit}, "runs": {run: {metric: [{component, carrier, value}]}}}``.
+        "units": {metric: unit}, "notes": [...], "runs": {run: {metric: [{component, carrier, value}]}}}``.
 
     Raises:
         ValueError: an unknown metric.
@@ -122,6 +128,7 @@ def collection_statistics(
         raise ValueError(f"Unknown statistics metric(s) {unknown}. Options: {list(COMPARISON_METRICS)}.")
     networks = {name: _rebuild(b) for name, b in bundles.items()}
     per_run: dict[str, dict[str, list[dict[str, Any]]]] = {name: {} for name in networks}
+    notes: list[str] = []
     mode = "collection"
     try:
         collection = pypsa.NetworkCollection(networks)
@@ -145,8 +152,9 @@ def collection_statistics(
             for name, net in networks.items():
                 try:
                     single = getattr(net.statistics, metric)(groupby=groupby, drop_zero=False, round=_ROUND)
-                except Exception:  # noqa: BLE001 - metric not defined for this run (e.g. no priced flows)
+                except Exception as exc:  # noqa: BLE001 - metric not defined for this run (e.g. no priced flows)
                     per_run[name][metric] = []
+                    notes.append(f"{metric} of {name} has no rows: PyPSA could not evaluate it ({exc}).")
                     continue
                 if isinstance(single, pd.DataFrame):
                     single = single.sum(axis=1)
@@ -160,5 +168,6 @@ def collection_statistics(
         "metrics": chosen,
         "groupby": groupby,
         "units": {m: COMPARISON_METRICS[m] for m in chosen},
+        "notes": notes,
         "runs": per_run,
     }

@@ -24,7 +24,7 @@ SID = "default"
 SNAPS = [f"2030-01-01T{h:02d}:00:00" for h in range(4)]
 KEYS = ["limitSitingCandidates", "limitEssSteps", "limitBidSteps", "limitFinanceYears", "limitCompareRuns", "limitDemandYears",
         "limitDatasetSites", "limitMatrixSites", "limitStructureSites", "limitLagHours", "limitMatrixBranches",
-        "limitMgaCarriers", "limitResultRows", "limitStatisticsTimes", "limitChartSeries", "limitUploadMb",
+        "limitMgaCarriers", "limitResultRows", "limitStatisticsTimes", "limitChartSeries", "limitUploadMb", "limitUnzippedMb",
         "limitRunFileMb", "limitJournalEntries", "limitJournalMb", "limitUndoSteps"]
 
 
@@ -208,7 +208,7 @@ def test_compare_runs(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> No
     from backend.results.results.analytics.stored_run import stored_run
 
     monkeypatch.setattr(stored_run, "_analytics", lambda name: {"result": {}})
-    monkeypatch.setattr(run_comparison, "run_comparison_entry", lambda name, analytics, topics: {"name": name})
+    monkeypatch.setattr(run_comparison, "run_comparison_entry", lambda name, analytics, topics, max_points: {"name": name})
     q = {"runs": ",".join(f"r{i}" for i in range(7))}
     assert client.get("/api/results/compare", params=q).json()["total"] == 7
     _set(client, limitCompareRuns=3)

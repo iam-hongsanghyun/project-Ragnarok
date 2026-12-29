@@ -236,7 +236,7 @@ def pandapower_python() -> Path | None:
 
 def _net_from_dump(dump: dict[str, Any]) -> SimpleNamespace:
     """Rebuild the duck-typed pandapower net PyPSA's importer reads (DataFrames by table name)."""
-    net = SimpleNamespace(f_hz=float(dump["f_hz"]))
+    net = SimpleNamespace(f_hz=float(dump["f_hz"]), renamed={})
     for name, split in dump["tables"].items():
         df = pd.DataFrame(split["data"], columns=split["columns"])
         df = df.set_index("index")
@@ -249,6 +249,8 @@ def _net_from_dump(dump: dict[str, Any]) -> SimpleNamespace:
             dup = names.duplicated(keep=False) & ~blank
             fallback = pd.Series([f"{name} {i}" for i in df.index], index=df.index, dtype=object)
             df["name"] = names.where(~(blank | dup), fallback)
+            if (blank | dup).any():
+                net.renamed[name] = int((blank | dup).sum())
         setattr(net, name, df)
     return net
 
@@ -292,6 +294,10 @@ def network_from_pandapower_json(
     n.import_from_pandapower_net(
         net, extra_line_data=extra_line_data, use_pandapower_index=use_pandapower_index
     )
+    if net.renamed and not use_pandapower_index:
+        n.meta = {**(n.meta or {}), "ragnarok_import_notes": [
+            "PyPSA needs one name per component. Rows without a name or with a repeated one are named after their table and index (load 3): "
+            + ", ".join(f"{count} in {table}" for table, count in net.renamed.items()) + "."]}
     return n
 
 

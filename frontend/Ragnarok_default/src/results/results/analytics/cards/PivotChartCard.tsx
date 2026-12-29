@@ -38,7 +38,7 @@ const AGG_OPTIONS = [
   { value: 'min', label: 'Min' },
   { value: 'count', label: 'Count' },
 ];
-const NUMERIC_OPS: PivotFilterOp[] = ['>', '>=', '<', '<=', '='];
+const NUMERIC_OPS: PivotFilterOp[] = ['>', '>=', '<', '<=', '=', '!='];
 // Chart types that need a time axis (offered only for series value attributes).
 const SERIES_ONLY: PivotChartType[] = ['line', 'area', 'duration', 'daily-profile'];
 // Chart types that carry a stack control.
@@ -421,7 +421,7 @@ export function PivotChartCard({
         <div className="pivot-filters">
           {active.filters.map((f, i) => {
             const numeric = f.scope === 'value' || (f.field && pivotFieldNumeric(active.sheet, model, f.field));
-            const ops = numeric ? NUMERIC_OPS : ['in' as PivotFilterOp];
+            const ops = numeric ? NUMERIC_OPS : (['in', 'not in'] as PivotFilterOp[]);
             return (
               <div className="pivot-filter-row" key={i}>
                 <SearchableSelect
@@ -441,10 +441,10 @@ export function PivotChartCard({
                 <SearchableSelect
                   className="pivot-filter-op"
                   value={f.op}
-                  options={ops.map((o) => ({ value: o, label: o === 'in' ? 'is one of' : o }))}
+                  options={ops.map((o) => ({ value: o, label: o === 'in' ? 'is one of' : o === 'not in' ? 'is none of' : o }))}
                   onChange={(v) => updateFilter(i, { ...f, op: v as PivotFilterOp })}
                 />
-                {f.op === 'in' ? (
+                {f.op === 'in' || f.op === 'not in' ? (
                   <SearchableMultiSelect
                     className="pivot-filter-val"
                     values={f.values ?? []}

@@ -251,15 +251,18 @@ def get_series(
 ) -> dict:
     """Return a windowed, downsampled slice of a time-series sheet."""
     cols = [c.strip() for c in columns.split(",") if c.strip()] if columns else None
-    window = model_store.get_series_window(
-        session_id,
-        name,
-        start=start,
-        end=end,
-        columns=cols,
-        max_points=max_points,
-        agg=agg,  # type: ignore[arg-type]  (validated inside the store)
-    )
+    try:
+        window = model_store.get_series_window(
+            session_id,
+            name,
+            start=start,
+            end=end,
+            columns=cols,
+            max_points=max_points,
+            agg=agg,  # type: ignore[arg-type]  (validated inside the store)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if window is None:
         raise HTTPException(
             status_code=404, detail=f"Time-series sheet {name!r} not found in session."

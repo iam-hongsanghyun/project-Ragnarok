@@ -94,7 +94,8 @@ async def import_pypsa_native(
         await client.save_model(model, filename=src.name)
     else:
         await client.merge_sheets(model)
-    return {"status": "applied", "mode": "replace" if replace else "merge", "kind": kind,
+    notes = getattr(client, "last_import_notes", None)
+    return {"status": "applied", "mode": "replace" if replace else "merge", "kind": kind, **({"notes": notes} if notes else {}),
             "sheets": sorted(model), "rowsPerSheet": {name: len(rows) for name, rows in model.items()}, "source": src.name}
 
 

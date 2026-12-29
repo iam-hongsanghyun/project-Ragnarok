@@ -174,7 +174,7 @@ async def get_sheet_stats(name: str, columns: str | None = None) -> Any:
 
 @mcp.tool(
     annotations=_RO,
-    description="A windowed, downsampled slice of an INPUT time-series sheet in the working session (e.g. one asset's year of a demand or p_max_pu sheet). columns is comma-separated (omit for all); max_points caps returned points so an 8760-row sheet never enters context whole; agg is mean|min|max|sum. Prefer this over get_sheet_page for time-series.",
+    description="A windowed, downsampled slice of an INPUT time-series sheet in the working session (e.g. one asset's year of a demand or p_max_pu sheet). columns is comma-separated (omit for all); max_points caps returned points so an 8760-row sheet never enters context whole; agg is mean|point|min|max (another one is refused). Prefer this over get_sheet_page for time-series.",
 )
 async def get_series_window(
     name: str,

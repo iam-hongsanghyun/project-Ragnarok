@@ -77,7 +77,7 @@ export function importQuery(kind: PypsaImportKind, o: PypsaImportOptions): strin
 }
 
 export type ImportOutcome =
-  | { status: 'ok'; model: WorkbookModel }
+  | { status: 'ok'; model: WorkbookModel; notes?: string[] }
   | { status: 'setting_up'; detail: string; retryAfterSeconds: number };
 
 /** One import attempt. A 202 comes back as `setting_up` so the caller can wait and retry. */
@@ -92,8 +92,8 @@ export async function postPypsaImport(
     return { status: 'setting_up', detail: body.detail ?? 'Preparing the pandapower environment.', retryAfterSeconds: body.retryAfterSeconds ?? 10 };
   }
   if (!resp.ok) throw new Error(await errorDetail(resp, 'Import failed'));
-  const body = (await resp.json()) as { model: WorkbookModel };
-  return { status: 'ok', model: body.model };
+  const body = (await resp.json()) as { model: WorkbookModel; notes?: string[] };
+  return { status: 'ok', model: body.model, ...(body.notes?.length ? { notes: body.notes } : {}) };
 }
 
 export interface ModelSummaryRow { sheet: string; rows: number }

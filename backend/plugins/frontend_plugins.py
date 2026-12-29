@@ -19,6 +19,8 @@ from fastapi import HTTPException
 
 from backend.app.hook_registry.table import use
 
+limits = use("project_settings.limits")
+
 plugins = use("plugins.plugins")
 
 #: The browser's key: a JSON list of ``{id, name, version, description, manifest, files}``.
@@ -50,9 +52,9 @@ def parse_package(data: bytes) -> dict[str, Any]:
         archive = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
         raise _bad("Uploaded file is not a valid .zip.") from None
-    limit = plugins.MAX_PLUGIN_UNZIPPED_BYTES
+    limit, why = limits.unzipped_bytes(plugins.MAX_PLUGIN_UNZIPPED_BYTES)
     if limit > 0 and sum(info.file_size for info in archive.infolist()) > limit:
-        raise HTTPException(status_code=413, detail=f"Plugin .zip expands to more than {limit // (1024 * 1024)} MB "
+        raise HTTPException(status_code=413, detail=f"Plugin .zip expands to more than {limit // (1024 * 1024)} MB: {why} "
                             "(RAGNAROK_MAX_PLUGIN_UNZIPPED_MB, 0 = off).")
     names = [n for n in archive.namelist() if not n.endswith("/")]
     if any(n.rsplit("/", 1)[-1] == "plugin.py" for n in names):

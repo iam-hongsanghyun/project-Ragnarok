@@ -593,11 +593,8 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
               <label className="sg-setting-label">Local UTC offset (hours)</label>
               <NumberDraftInput
                 className="forge-number"
-                min={-12}
-                max={14}
-                step={1}
+                step={0.25}
                 value={renewOffset}
-                integer
                 whenEmpty={suggestedOffset}
                 onCommit={setRenewOffset}
               />
@@ -611,8 +608,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
               <label className="sg-setting-label">Solar performance ratio</label>
               <NumberDraftInput
                 className="forge-number"
-                min={0.1}
-                max={1}
+                step={0.05}
                 {...renewPrField}
               />
               <p className="sg-setting-hint">Flat derate on solar CF (inverter / soiling / temperature).</p>
@@ -680,7 +676,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
             </div>
             <div className="sg-setting-row">
               <label className="sg-setting-label">Step (hours)</label>
-              <NumberDraftInput className="forge-number" min={1} integer {...tStepField} />
+              <NumberDraftInput className="forge-number" min={0} step={0.25} {...tStepField} />
             </div>
             <div className="sg-setting-row">
               <label className="sg-setting-label">Fill longer windows</label>
@@ -725,8 +721,8 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
             <div className="sg-setting-row">
               <label className="sg-setting-label">Target capacity factor · UTC offset (h)</label>
               <div className="sg-btn-row" style={{ gap: 8 }}>
-                <NumberDraftInput className="forge-number" min={0} max={1} step={0.05} {...hiCfField} />
-                <NumberDraftInput className="forge-number" min={-12} max={14} step={1} integer {...hiUtcField} />
+                <NumberDraftInput className="forge-number" min={0} step={0.05} {...hiCfField} />
+                <NumberDraftInput className="forge-number" step={0.25} {...hiUtcField} />
               </div>
               <p className="sg-setting-hint">Hydro CF is typically 0.3–0.5. Daily values repeat across each day's hours.</p>
             </div>
@@ -773,8 +769,8 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
             <div className="sg-setting-row">
               <label className="sg-setting-label">From year → to year</label>
               <div className="sg-btn-row" style={{ gap: 8 }}>
-                <NumberDraftInput className="forge-number" min={1900} max={2100} integer {...fFromField} />
-                <NumberDraftInput className="forge-number" min={1900} max={2100} integer {...fToField} />
+                <NumberDraftInput className="forge-number" integer {...fFromField} />
+                <NumberDraftInput className="forge-number" integer {...fToField} />
               </div>
             </div>
             <div className="sg-setting-row">
@@ -782,7 +778,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
               <div className="sg-btn-row" style={{ gap: 8 }}>
                 <NumberDraftInput className="forge-number" step={0.1} {...dPopField} />
                 <NumberDraftInput className="forge-number" step={0.1} {...dGdpField} />
-                <NumberDraftInput className="forge-number" min={0} max={1} step={0.1} {...dElasField} />
+                <NumberDraftInput className="forge-number" step={0.1} {...dElasField} />
               </div>
               <p className="sg-setting-hint">
                 Macro factor ×{(((1 + dPop / 100) ** Math.max(0, fTo - fFrom)) * ((1 + (dElas * dGdp) / 100) ** Math.max(0, fTo - fFrom))).toFixed(3)} by {fTo} (scales the base profile, shape unchanged).
@@ -791,8 +787,8 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
             <div className="sg-setting-row">
               <label className="sg-setting-label">Electrified heat · EV charging (GWh/yr added by {fTo})</label>
               <div className="sg-btn-row" style={{ gap: 8 }}>
-                <NumberDraftInput className="forge-number" min={0} step={10} {...dHeatField} />
-                <NumberDraftInput className="forge-number" min={0} step={10} {...dEvField} />
+                <NumberDraftInput className="forge-number" step={10} {...dHeatField} />
+                <NumberDraftInput className="forge-number" step={10} {...dEvField} />
               </div>
               <p className="sg-setting-hint">Heat lands winter-heavy on morning/evening hours; EV lands overnight with a midday work bump — split across loads by their size.</p>
             </div>
@@ -813,8 +809,8 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
             <div className="sg-setting-row">
               <label className="sg-setting-label">From year → to year</label>
               <div className="sg-btn-row" style={{ gap: 8 }}>
-                <NumberDraftInput className="forge-number" min={1900} max={2100} integer {...fFromField} />
-                <NumberDraftInput className="forge-number" min={1900} max={2100} integer {...fToField} />
+                <NumberDraftInput className="forge-number" integer {...fFromField} />
+                <NumberDraftInput className="forge-number" integer {...fToField} />
               </div>
               <p className="sg-setting-hint">Snapshots move by {fTo - fFrom} year(s).</p>
             </div>

@@ -2004,12 +2004,12 @@ setting in the refusal or in the note.
 | `limitStatisticsTimes` | `POST /api/statistics/query` with `aggregateTime: false` | averaged into this many steps, said in `notes` |
 | `limitChartSeries` | the screen's charts (LMP by bus, transition risk, input analyser, screening profiles and lags) | the chart says how many it leaves out |
 | `limitUploadMb` | screening dataset, Siting potential, plugin zip, plugin data file, module zip | 413 |
+| `limitUnzippedMb` | plugin zip, screen plug-in package, module zip, after unzipping | 413 / 400. Blank = the server's guard: `RAGNAROK_MAX_PLUGIN_UNZIPPED_MB` (500), `RAGNAROK_MAX_MODULE_UNZIPPED_MB` (200) |
 | `limitRunFileMb` | stored-run cards that load the whole run (`_bundle` in `results/results/analytics/stored_run/stored_run.py`) | 413. Blank on a server with little memory can run it out of memory (a 2.7 GB run on 8 GB did) |
 | `limitJournalEntries`, `limitJournalMb` | `journal.py` after each edit | the oldest entries, or their undo copies, are removed; `notes` of `GET /api/session/journal`. Blank keeps everything, so the undo copies grow on disk |
 | `limitUndoSteps` | the screen's Undo button | the oldest steps are forgotten |
 
-Not settings: `RAGNAROK_MAX_PLUGIN_UNZIPPED_MB` (500) and `RAGNAROK_MAX_MODULE_UNZIPPED_MB` (200) guard against a zip bomb (0 = off),
-and `RAGNAROK_SITING_MAX_CHART_POINTS` only thins what a screening chart draws (`downsampledFrom` says so).
+Not a setting: `RAGNAROK_SITING_MAX_CHART_POINTS` only thins what a screening chart draws (`downsampledFrom` says so).
 
 Tests: `test_limits.py`.
 

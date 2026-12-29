@@ -155,8 +155,8 @@ function integratedUnit(rawUnit: string, integrates: boolean): string {
 function passComponentFilters(dim: GridRow, filters: PivotFilter[]): boolean {
   for (const f of filters) {
     if (f.scope !== 'component' || !f.field) continue;
-    if (f.op === 'in') {
-      if (f.values && f.values.length && !f.values.includes(stringValue(dim[f.field]))) return false;
+    if (f.op === 'in' || f.op === 'not in') {
+      if (f.values && f.values.length && f.values.includes(stringValue(dim[f.field])) !== (f.op === 'in')) return false;
     } else if (f.value != null) {
       const v = numberValue(dim[f.field]);
       if (f.op === '>' && !(v > f.value)) return false;
@@ -164,6 +164,7 @@ function passComponentFilters(dim: GridRow, filters: PivotFilter[]): boolean {
       if (f.op === '<' && !(v < f.value)) return false;
       if (f.op === '<=' && !(v <= f.value)) return false;
       if (f.op === '=' && !(v === f.value)) return false;
+      if (f.op === '!=' && v === f.value) return false;
     }
   }
   return true;
@@ -173,12 +174,13 @@ function passComponentFilters(dim: GridRow, filters: PivotFilter[]): boolean {
  *  group that snapshot. Categorical (`in`) value-filters are ignored. */
 function passValueFilters(val: number, filters: PivotFilter[]): boolean {
   for (const f of filters) {
-    if (f.scope !== 'value' || f.value == null || f.op === 'in') continue;
+    if (f.scope !== 'value' || f.value == null || f.op === 'in' || f.op === 'not in') continue;
     if (f.op === '>' && !(val > f.value)) return false;
     if (f.op === '>=' && !(val >= f.value)) return false;
     if (f.op === '<' && !(val < f.value)) return false;
     if (f.op === '<=' && !(val <= f.value)) return false;
     if (f.op === '=' && !(val === f.value)) return false;
+    if (f.op === '!=' && val === f.value) return false;
   }
   return true;
 }

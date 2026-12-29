@@ -32,10 +32,10 @@ from ..assets.time_window import TIMEFRAMES, bucket_positions, rows_with_hours, 
 AGGREGATES = ("sum", "mean", "max", "min", "count")
 #: What a chart type of the card returns: rows over time, rows by hour of day, a share per group, a table of categories, points, ranked values.
 CHART_TYPES = ("line", "area", "bar", "daily-profile", "donut", "grouped-bar", "hbar", "scatter", "duration")
-FILTER_OPS = ("in", ">", ">=", "<", "<=", "=")
+FILTER_OPS = ("in", "not in", ">", ">=", "<", "<=", "=", "!=")
 
 _COMPARE: dict[str, Callable[[float, float], bool]] = {
-    ">": lambda a, b: a > b, ">=": lambda a, b: a >= b, "<": lambda a, b: a < b, "<=": lambda a, b: a <= b, "=": lambda a, b: a == b,
+    ">": lambda a, b: a > b, ">=": lambda a, b: a >= b, "<": lambda a, b: a < b, "<=": lambda a, b: a <= b, "=": lambda a, b: a == b, "!=": lambda a, b: a != b,
 }
 # Row keys of a series sheet that are the time / identity index, never a component.
 _INDEX_KEYS = {"snapshot", "name", "datetime", "timestep", "index", "label", "period", "total"}
@@ -185,8 +185,8 @@ class Pivot:
         for f in self.spec.filters:
             if f["scope"] != "component" or not f.get("field"):
                 continue
-            if f["op"] == "in":
-                if f.get("values") and _text(row.get(f["field"])) not in f["values"]:
+            if f["op"] in ("in", "not in"):
+                if f.get("values") and (_text(row.get(f["field"])) in f["values"]) != (f["op"] == "in"):
                     return False
             elif f.get("value") is not None and not _COMPARE[f["op"]](number_value(row.get(f["field"])), float(f["value"])):
                 return False
@@ -195,7 +195,7 @@ class Pivot:
     def _keeps_value(self, value: float) -> bool:
         """The per-snapshot thresholds."""
         return all(_COMPARE[f["op"]](value, float(f["value"])) for f in self.spec.filters
-                   if f["scope"] == "value" and f.get("value") is not None and f["op"] != "in")
+                   if f["scope"] == "value" and f.get("value") is not None and f["op"] not in ("in", "not in"))
 
     def _group(self, row: Row, name: str, fields: list[str]) -> str:
         return " · ".join(_text(row.get(f)) or "Unknown" for f in fields) if fields else name

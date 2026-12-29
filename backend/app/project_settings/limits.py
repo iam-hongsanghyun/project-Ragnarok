@@ -33,6 +33,7 @@ LIMITS: dict[str, tuple[str, str, str]] = {
     "limitStatisticsTimes": ("Statistics time steps", "steps", "Most time columns of one n.statistics time series; a longer one is averaged into this many and says so."),
     "limitChartSeries": ("Series in one chart", "series", "Most lines or bar groups drawn in one chart (buses, companies, sites, input columns); the chart says how many it leaves out. Screen only."),
     "limitUploadMb": ("Uploaded file size", "MB", "Largest screening dataset, Siting potential, plugin, plugin data file or tab module accepted; a larger file is refused."),
+    "limitUnzippedMb": ("Unzipped plugin size", "MB", "Largest size a plugin or tab module may unzip to; a larger one is refused. Blank keeps the guard of the server (500 MB for a plugin, 200 MB for a tab module)."),
     "limitRunFileMb": ("Run file loaded whole", "MB", "Largest stored run a result card loads whole; a card of a larger run is refused. Keeps a server with little memory running."),
     "limitJournalEntries": ("Edit history entries", "entries", "Most edits kept in the Journal; the oldest are removed when a new edit is made."),
     "limitJournalMb": ("Edit history size", "MB", "Most disk space of the Journal's undo copies; the oldest edits can then no longer be undone."),
@@ -67,6 +68,14 @@ def of_request(key: str) -> int | None:
     actor_context = use("events.actor_context")
 
     return of_session(actor_context.current().session_id or "default", key)
+
+
+def unzipped_bytes(server_guard: int) -> tuple[int, str]:
+    """Most bytes a package may unzip to and what sets it: the user's ``limitUnzippedMb``, else the guard of the server (0 = none)."""
+    cap = of_request("limitUnzippedMb")
+    if cap is not None:
+        return cap * 1024 * 1024, f"{name_of('limitUnzippedMb')} is {cap} MB"
+    return server_guard, f"the server's guard is {server_guard // (1024 * 1024)} MB; {name_of('limitUnzippedMb')} sets another one"
 
 
 def head(rows: list[Any], cap: int | None, key: str, what: str) -> tuple[list[Any], str]:

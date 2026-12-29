@@ -19,6 +19,7 @@
  */
 import React, { useMemo, useState } from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import type { EChartsCoreOption } from 'echarts/core';
 import { MixItem, SummaryItem } from 'app/types';
 import type { ComparisonEntry, ComparisonTopicId, LabelledValue } from 'results/results/analytics/api/resultsDerived';
@@ -159,7 +160,7 @@ function categoryCellOption(items: CategoryItem[], colorOf: Map<string, string>,
   return buildDonutOption({ data, unit, theme: readChartTheme() });
 }
 
-/** `entry.dispatchSeries` arrives already strided by the server (<= 600 points). */
+/** `entry.dispatchSeries` arrives already strided by the server (`maxPoints`). */
 function generationTimeOption(entry: ComparisonEntry, colorOf: Map<string, string>, settings: TopicSettings): EChartsCoreOption | null {
   const points = entry.dispatchSeries ?? [];
   if (points.length === 0) return null;
@@ -325,7 +326,7 @@ function TopicRow({ topic, scenarios, status, settings, onSettings, currencySymb
 
 // ── Matrix ──────────────────────────────────────────────────────────────────
 
-export function ComparisonMatrix({ scenarios, status, activeRunName, currencySymbol, enabled, onToggleTopic, onReorder }: {
+export function ComparisonMatrix({ scenarios, status, activeRunName, currencySymbol, enabled, onToggleTopic, onReorder, maxPoints = null, onMaxPoints }: {
   scenarios: ComparisonScenario[];
   status: ComparisonStatus;
   activeRunName: string | null;
@@ -333,6 +334,9 @@ export function ComparisonMatrix({ scenarios, status, activeRunName, currencySym
   enabled: string[];
   onToggleTopic: (id: string) => void;
   onReorder: (names: string[]) => void;
+  /** Most points of each line over time; null = 600, 0 = every snapshot. */
+  maxPoints?: number | null;
+  onMaxPoints?: (v: number | null) => void;
 }) {
   const [settings, setSettings] = usePersistedState<Record<string, TopicSettings>>('ui:comparison:topic-settings', Object.fromEntries(TOPICS.map((t) => [t.id, t.defaults])));
   const [dragName, setDragName] = useState<string | null>(null);
@@ -366,6 +370,12 @@ export function ComparisonMatrix({ scenarios, status, activeRunName, currencySym
             onClick={() => onToggleTopic(t.id)}
           >{t.title}</button>
         ))}
+        {onMaxPoints && enabledSet.has('generation-time') && (
+          <label className="cmp-check" title="Every n-th snapshot is drawn so that a line has at most this many points. 0 draws every snapshot.">
+            Points per line
+            <NumberDraftInput className="forge-number" min={0} integer whenEmpty={600} value={maxPoints} onCommit={onMaxPoints} style={{ width: 80 }} />
+          </label>
+        )}
       </div>
 
       <div className={wide ? 'cmp-scroll' : undefined}>

@@ -7,7 +7,7 @@ import { SETTINGS_CONFIG } from 'app/constants';
 export type LimitKey =
   | 'limitSitingCandidates' | 'limitEssSteps' | 'limitBidSteps' | 'limitFinanceYears' | 'limitCompareRuns' | 'limitDemandYears'
   | 'limitDatasetSites' | 'limitMatrixSites' | 'limitStructureSites' | 'limitLagHours' | 'limitMatrixBranches'
-  | 'limitMgaCarriers' | 'limitResultRows' | 'limitStatisticsTimes' | 'limitChartSeries' | 'limitUploadMb'
+  | 'limitMgaCarriers' | 'limitResultRows' | 'limitStatisticsTimes' | 'limitChartSeries' | 'limitUploadMb' | 'limitUnzippedMb'
   | 'limitRunFileMb' | 'limitJournalEntries' | 'limitJournalMb' | 'limitUndoSteps';
 
 /** Absent key = no limit. */
@@ -30,6 +30,7 @@ export const LIMIT_FIELDS: Array<{ key: LimitKey; label: string; unit: string; h
   { key: 'limitStatisticsTimes', label: 'Statistics time steps', unit: 'steps', hint: 'Most time steps of one statistics time series. A longer one is averaged into this many and says so.' },
   { key: 'limitChartSeries', label: 'Series in one chart', unit: 'series', hint: 'Most lines or bar groups in one chart: buses, companies, sites, input columns. The chart says how many it leaves out.' },
   { key: 'limitUploadMb', label: 'Uploaded file size', unit: 'MB', hint: 'Largest screening dataset, Siting potential, plugin, plugin data file or tab module. A larger file is refused.' },
+  { key: 'limitUnzippedMb', label: 'Unzipped plugin size', unit: 'MB', hint: 'Largest size a plugin or tab module may unzip to. Blank keeps the guard of the server: 500 MB for a plugin, 200 MB for a tab module.' },
   { key: 'limitRunFileMb', label: 'Run file loaded whole', unit: 'MB', hint: 'Largest stored run a result card loads whole. A card of a larger run is refused. Use it when the server has little memory.' },
   { key: 'limitJournalEntries', label: 'Edit history entries', unit: 'entries', hint: 'Most edits kept in the Journal. The oldest are removed when a new edit is made.' },
   { key: 'limitJournalMb', label: 'Edit history size', unit: 'MB', hint: 'Most disk space of the Journal\'s undo copies. The oldest edits can then no longer be undone.' },
