@@ -453,7 +453,7 @@ SETTING_OF: dict[str, str] = {name: function for function, names in {
 
 #: Values of the settings that are more than one number. All others get one that is not their default.
 SETTING_VALUES: dict[str, Any] = {
-    "windowStart": "2030-06-01T02:00:00", "windowEnd": "2030-06-01T04:00:00", "currencyCode": "KRW", "currencySymbol": "W", "solverName": "highs", "ownerColumn": "company", "backend": "pypsa",
+    "windowStart": "2030-06-01T02:00:00", "windowEnd": "2030-06-01T04:00:00", "rollingWindowAnchor": "2030-06-01T02:00:00", "currencyCode": "KRW", "currencySymbol": "W", "solverName": "highs", "ownerColumn": "company", "backend": "pypsa",
     "riskPreference": {"alpha": 0.913, "omega": 0.37}, "iterativeExpansion": {"enabled": True, "maxIterations": 7}, "cofiringConfig": {"enabled": True, "maxShare": 0.317},
     "piecewiseOptions": [{"component": "Generator", "attribute": "marginal_cost", "method": "lp"}],
     "pathwayConfig": {"enabled": True, "planningMode": "pathway", "snapshotMappingMode": "repeat_all_snapshots", "periods": [{"period": 2030, "objectiveWeight": 1, "yearsWeight": 7}]},
@@ -512,7 +512,7 @@ SETTING_NEEDS: dict[str, dict[str, Any]] = {
 #: The name of a setting in the input of a run, where it is another one.
 RUN_NAME = {
     "loadShedding": "enableLoadShedding", "windowStart": "snapshotStart", "windowEnd": "snapshotEnd", "rollingWindowHours": "horizonHours", "rollingOverlapHours": "overlapHours",
-    "rollingTerminalSoc": "terminalSoc", "rollingTerminalSocPenalty": "terminalSocPenalty", "rollingWindowMode": "window", "rollingLookaheadDays": "lookaheadDays",
+    "rollingTerminalSoc": "terminalSoc", "rollingTerminalSocPenalty": "terminalSocPenalty", "rollingWindowMode": "window", "rollingLookaheadDays": "lookaheadDays", "rollingWindowAnchor": "windowAnchor", "rollingMonthStartDay": "monthStartDay",
 }
 #: The value there, where it is another one: a time is the number of its snapshot, rolling is a switch of its own block.
 RUN_VALUE: dict[str, Any] = {"windowStart": 1, "windowEnd": 3, "twoStage": {"enabled": True}}

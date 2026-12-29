@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from backend.paths import BACKEND_DIR
 from backend.app.project_settings import app_state
 from backend.app.session import session_store as ss
 from backend.app.session import sqlite_store as sq
@@ -15,7 +16,7 @@ from backend.run.flow import engine as flow_engine
 from backend.run.flow import schema as flow_schema
 from backend.run.flow import store as flow_store
 
-EXAMPLES_DIR = Path(__file__).resolve().parents[2] / "data" / "examples"
+EXAMPLES_DIR = BACKEND_DIR / "data" / "examples"
 EXPECTED_PREFIX = {"pypsa": "pypsa_", "ragnarok": "config_", "other": "other_"}
 FORBIDDEN_SAMPLE = {
     "ragnarok:secret:eia": "sk-secret-value",
