@@ -2313,8 +2313,11 @@ together (`combine_fragments`) into one result
 `{source_id, dataset_ids, country_iso, preview, fragment}`. The frontend holds
 the fragment in React state until the user clicks Add to workbook — no second
 network call. Error mapping: unknown dataset → 404, dataset marked unavailable
-→ 503, missing required API key (`PermissionError`) → 400, any other fetch
-failure → 502.
+→ 503, missing required API key (`PermissionError`) or a setting that is not
+given (`ValueError`, named in the message) → 400, any other fetch failure → 502.
+
+**Nothing is filled in.** A `Filter` with `required` has no value until the user
+gives one (`entries.require`); a column the source does not have stays empty.
 
 **Secrets** are layered (values never leave the server): environment variables
 `RAGNAROK_SECRET_<NAME>` provide the importer secret `<name>` (lowercased);
@@ -2329,7 +2332,7 @@ repository, the pinned commit, the calendar year and the file paths; a new year 
 | Source | Choice | Editions |
 |---|---|---|
 | `kpg193` | `version` | v2.0.0 of 2022-2025 (`latest` is 2025), v1.5 |
-| `kpg193_bpesd11` | `year` | 2024-2038 (default 2024, the base year) |
+| `kpg193_bpesd11` | `year` | 2024-2038 |
 
 For the yearly editions:
 
@@ -2343,7 +2346,7 @@ For the yearly editions:
 - Names are English. Plants have only Korean names in the source, so they have ids (`gen_<n>`, `psh_<unit id>`).
 - The preview notes list what the source has and the import leaves out.
 
-v1.5 is imported as before, and the KOR/2023 starter pack is pinned to it.
+In v1.5 a unit with `status` 0 comes with `active` = false. The KOR/2023 starter pack is pinned to it.
 
 ### 14.1 Demand database — `/api/demand-db/*` (D2)
 

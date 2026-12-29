@@ -458,7 +458,7 @@ A folder moves with everything in it unless the table says otherwise.
 | `plants/` | Plant templates | `model/plants/` |
 | `plugins.py` | Backend plugin system | `core/extensions/` |
 | `procurement/` | Purchase portfolio optimiser | `studies/procurement/` |
-| `project_template.py` | Small template project | `model/project_file/template.py` |
+| `project_template.py` | Empty project template | `model/project_file/template.py` |
 | `project_workbook.py` | Reads and writes the project Excel file | `model/project_file/workbook.py` |
 | `pypsa_schema_builder.py` | Builds the component schema from PyPSA | `backend/pypsa/pypsa_schema_builder.py`: about PyPSA only, and the engine already imports it |
 | `reporting.py` | Report documents | `studies/reporting/__init__.py` (the code stays one file, like `procurement`) |
@@ -864,7 +864,7 @@ They are switched on through run options and read through `get_study_result`. Th
 | 3 | **Tests that stop testing.** 77 test files use `backend.app.main`; at least 7 of them replace parts of it with `setattr`. If the code leaves `main.py` and `main` only re-exports it, the replacement no longer takes effect. | `backend/tests` | Change those tests to the new module in the same step |
 | 4 | Imports by text | `backend.app.main:app` in `run.ps1`, `run.command`, `serve.ps1`, `serve.command`, `.claude/launch.json`, `backends_registry.py:40` and `:322`, `mcp/autostart.py:229` and `:376`. `backend.app.chain.one_period` in `chain/runner.py:329`. `backend.app.pypsa_schema_builder` in `frontend/.../scripts/generate-support-matrix.mjs:114` | `main.py` stays. `one_period` is changed (2.8). The schema builder is now `backend.pypsa.pypsa_schema_builder` (2.10); the `.mjs` script is changed with the screen files |
 | 5 | Core rule reads a fixed position in the path | `test_module_hooks.py`: `m.split(".")[2]` would give the group, not the module | Step 0.2, done: `_feature_of` gives `group/feature` for a grouped module, so step 2.4 writes the allowlist rows as `modules/carbon_pricing` and so on |
-| 6 | Data files beside the code | `ev_fleet/defaults.json`, `plants/technologies.json`, `p2x/technologies.json`, `physical_risk/libraries/`, `importers/databases/osm/line_types.json`, `importers/databases/wri_gppd/carrier_map.json`, `starter_packs/` | Move with the folder. The starter-pack path needs an edit |
+| 6 | Data files beside the code | `ev_fleet/defaults.json`, `plants/technologies.json`, `p2x/technologies.json`, `physical_risk/libraries/`, `starter_packs/` | Move with the folder. The starter-pack path needs an edit |
 | 7 | Circular imports | `routers/chain.py`, `routers/pypsa_io.py` and `chain/one_period.py` import `main`, which imports them | `chain` and `one_period` no longer import `main` (step 3.2) and `pypsa_io` (3.3) |
 | 8 | Code outside the app uses these paths | `example_plugins/ragnarok-region-analyzer` imports `backend.app.run_store`. `docs/plugin.md` names `backend.pypsa.network`, `backend.pypsa.network.serialize` and `main._network_to_model_json`. Plugins a user installed may do the same. | Keep those paths working |
 | 9 | Plugin loader | `plugins.py:225` loads a plugin by file path from the data folder | Not affected, except by risk 2 |

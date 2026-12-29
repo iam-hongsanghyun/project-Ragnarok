@@ -65,6 +65,7 @@ describe('ForgeView', () => {
   });
 
   it('rounds in the session, not in the browser', async () => {
+    window.localStorage.setItem('ui:forge-decimals', '1');
     const calls: string[] = [];
     const before = globalThis.fetch;
     globalThis.fetch = (async (url: string, init?: { body?: string }) => {
@@ -89,6 +90,24 @@ describe('ForgeView', () => {
     }
   });
 
+  it('does not round before the decimals are given', async () => {
+    const root = await show();
+    await click(Array.from(root.querySelectorAll('.forge-check')).find((l) => l.textContent === 'x')?.querySelector('input') as HTMLElement);
+    expect(root.textContent).toContain('Not given: decimals.');
+    expect((button(root, 'Apply') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it.each([
+    ['evDemand', 'Not given: fleet size; kWh per vehicle and day; home-charging share.'],
+    ['driverForecast', 'Not given: from year; to year.'],
+    ['forecast', 'Not given: from year; to year; method.'],
+    ['retarget', 'Not given: start; end; step (hours); how to fill a longer window.'],
+    ['hydroInflow', 'Not given: hydro carriers; first day; last day; target capacity factor.'],
+    ['renewable', 'Not given: weather source; first day; last day; solar or wind carriers.'],
+  ])('%s names what is not given', async (tool, message) => {
+    expect((await show(tool as Operation)).textContent).toContain(message);
+  });
+
   describe('the carriers and the UTC offset of the weather profiles', () => {
     const fleet = {
       buses: [{ name: 'a', x: 127, y: 37 }],
@@ -102,15 +121,29 @@ describe('ForgeView', () => {
     };
     const stored = (key: string) => JSON.parse(window.localStorage.getItem(key) ?? 'null');
 
-    it('suggests from the names while nothing is picked, and stores no pick', async () => {
+    const window2019 = () => {
+      for (const [key, value] of Object.entries({ 'renew-source': 'pvgis', 'renew-from': '2019-01-01', 'renew-to': '2019-01-02', 'wind-cut-in': 3, 'wind-rated': 12, 'wind-cut-out': 25 })) {
+        window.localStorage.setItem(`ui:forge:${key}`, JSON.stringify(value));
+      }
+    };
+
+    it('uses the suggestion of the names only when the user takes it', async () => {
+      window2019();
       const root = await open('renewable');
-      expect(root.textContent).toContain('Suggested from the names');
+      expect(root.textContent).toContain('The names suggest: solar.');
+      expect((button(root, /^Attach to 0/) as HTMLButtonElement).disabled).toBe(true);
+      await click(button(root, 'Use the suggestion') as HTMLElement);
+      await click(button(root, 'Use the suggestion') as HTMLElement);
+      expect([stored('ui:forge:solar-carriers'), stored('ui:forge:wind-carriers')]).toEqual([['solar'], ['onwind']]);
       await click(button(root, /^Attach to 2/) as HTMLElement);
-      expect(attach.mock.calls[0][0]).toMatchObject({ solarCarriers: ['solar'], windCarriers: ['onwind'], utcOffset: 8 });
-      expect([stored('ui:forge:solar-carriers'), stored('ui:forge:wind-carriers'), stored('ui:forge:renew-offset')]).toEqual([null, null, null]);
+      expect(attach.mock.calls[0][0]).toMatchObject({
+        solarCarriers: ['solar'], windCarriers: ['onwind'], utcOffset: 0, performanceRatio: 1, source: 'pvgis',
+        turbine: { hubHeight: null, windShear: null, cutIn: 3, ratedSpeed: 12, cutOut: 25 },
+      });
     });
 
     it('keeps the pick of the user when it opens again and when the model changes', async () => {
+      window2019();
       window.localStorage.setItem('ui:forge:solar-carriers', '["roof"]');
       window.localStorage.setItem('ui:forge:wind-carriers', '[]');
       window.localStorage.setItem('ui:forge:renew-offset', '9');
@@ -121,12 +154,12 @@ describe('ForgeView', () => {
         <ForgeView currencySymbol="$" tool="renewable" model={{ ...fleet, generators: [...fleet.generators, { name: 'g4', bus: 'a', carrier: 'pv' }] } as never}
           onApplySheets={jest.fn()} onAttachRenewableProfiles={attach as never} />,
       );
-      expect(root.textContent).toContain('Your pick. The names suggest: pv, solar.');
+      expect(root.textContent).toContain('The names suggest: pv, solar.');
       await click(button(root, /^Attach to 1/) as HTMLElement);
       expect(attach.mock.calls[0][0]).toMatchObject({ solarCarriers: ['roof'], windCarriers: [], utcOffset: 9 });
       expect(stored('ui:forge:hydro-carriers')).toEqual([]);
       await click(button(root, 'Use the suggestion') as HTMLElement);
-      expect(stored('ui:forge:solar-carriers')).toBeNull();
+      expect(stored('ui:forge:solar-carriers')).toEqual(['pv', 'solar']);
     });
   });
 });

@@ -74,8 +74,8 @@ async def revert_adjustments(
     ),
     description=(
         "Increase or decrease the total installed capacity of a carrier (e.g. all gas, wind or solar generators) to a target (MW), distributed across that "
-        "carrier's units of one component: generators (default), storage_units, links, stores (MWh), lines or transformers (MVA). method: 'proportional' (keep current ratios) | 'equal' | "
-        "'custom' (per-generator MW in `shares`, must sum to target_mw). mode: 'cap' "
+        "carrier's units of one component: component (required): generators, storage_units, links, stores (MWh), lines or transformers (MVA). method (required): 'proportional' (keep current ratios) | 'equal' | "
+        "'custom' (per-generator MW in `shares`, must sum to target_mw). mode (required): 'cap' "
         "writes p_nom_max and marks units extendable — built capacity is bounded AT the "
         "target; 'fix' writes p_nom and marks units non-extendable — installed capacity "
         "EQUALS the target. The original values are kept in the log of the function that owns the generators: another target for the carrier, of either mode, replaces "
@@ -86,11 +86,11 @@ async def revert_adjustments(
 async def adjust_carrier_capacity(
     carrier: str,
     target_mw: float,
-    method: str = "proportional",
-    mode: str = "cap",
+    method: str | None = None,
+    mode: str | None = None,
     shares: dict[str, float] | None = None,
     confirm: bool = False,
-    component: str = "generators",
+    component: str | None = None,
 ) -> Any:
     client = get_client()
     args: dict[str, Any] = {
@@ -129,8 +129,8 @@ async def adjust_carrier_capacity(
         "{column: 'country', op: 'eq', value: 'DE', join: {component: 'buses', ref_column: 'bus'}} keeps the generators "
         "whose bus is in DE); then 'edit' {op, amount}: set (to amount) | add (amount) | multiply (amount is the factor: 1.2 = +20%) | "
         "derive (static only: coefficient * source_attr + constant, defaults 1 and 0). For op 'add' on a time series also "
-        "unit: 'mw' (amount at every snapshot, default) | 'mwh' (energy over the whole window), scope: 'each' (every series gets the "
-        "amount, default) | 'total' (the amount is the change of the group), split of a total: 'proportional' (to energy, default) | 'equal'. "
+        "unit (required): 'mw' (amount at every snapshot) | 'mwh' (energy over the whole window), scope (required): 'each' (every series gets the "
+        "amount) | 'total' (the amount is the change of the group), split, required for a total: 'proportional' (to energy) | 'equal'. "
         "temporal=true edits the '{target}-{attribute}' time-series sheet instead. "
         "This is the ONLY way to do 'raise marginal_cost 20% on every coal generator' "
         "in one call. Without confirm=true it returns a real preview (match count + "

@@ -110,7 +110,7 @@ export function useForgeActions({
       method: 'proportional' | 'equal' | 'custom';
       mode: 'cap' | 'fix';
       shares?: Record<string, number>;
-      component?: string;
+      component: string;
     }) => {
       await putStaticModel(prepareModelForBackend(model));
       const resp = await fetch(`${API_BASE}/api/transform/scale-carrier-capacity`, {
@@ -123,7 +123,7 @@ export function useForgeActions({
           method: opts.method,
           mode: opts.mode,
           shares: opts.shares ?? null,
-          component: opts.component ?? 'generators',
+          component: opts.component,
         }),
       });
       if (!resp.ok) {

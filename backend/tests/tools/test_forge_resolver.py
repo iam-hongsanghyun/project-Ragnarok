@@ -156,7 +156,7 @@ def test_temporal_multiply_builds_scale_step() -> None:
 
 def test_temporal_add_builds_offset_step() -> None:
     action = fr.resolve_temporal(
-        _model(), "loads", "p_set", ["L2"], fr.Edit(op="add", amount=5)
+        _model(), "loads", "p_set", ["L2"], fr.Edit(op="add", amount=5, unit="mw", scope="each")
     )
     assert action["steps"] == [("offset", {"columns": ["L2"], "delta": 5.0})]
 
@@ -205,7 +205,7 @@ def test_temporal_missing_series_sheet_raises() -> None:
     model = _model()
     del model["loads-p_set"]
     with pytest.raises(fr.ForgeQueryError):
-        fr.resolve_temporal(model, "loads", "p_set", ["L1"], fr.Edit(op="add", amount=1))
+        fr.resolve_temporal(model, "loads", "p_set", ["L1"], fr.Edit(op="add", amount=1, unit="mw", scope="each"))
 
 
 def test_temporal_columns_intersected_with_present() -> None:
@@ -232,13 +232,13 @@ def test_preview_static_before_after() -> None:
 
 def test_preview_temporal_reports_energies() -> None:
     # E over the 2 hourly snapshots: L1 = 22 MWh, L3 = 66 MWh. Adding 1 MW at
-    # every snapshot (default unit/scope) adds 2 MWh to each.
+    # every snapshot adds 2 MWh to each.
     out = fr.preview(
         _model(),
         fr.Query(target="loads", attribute="p_set", temporal=True,
                  filters=[fr.Filter(column="province", op="eq", value="Seoul",
                                     join=fr.JoinPath(component="buses", ref_column="bus"))],
-                 edit=fr.Edit(op="add", amount=1)),
+                 edit=fr.Edit(op="add", amount=1, unit="mw", scope="each")),
     )
     assert out["temporal"] is True
     assert out["seriesSheet"] == "loads-p_set"
@@ -256,7 +256,7 @@ def test_preview_says_that_a_series_goes_below_zero() -> None:
         _model(),
         fr.Query(target="loads", attribute="p_set", temporal=True,
                  filters=[fr.Filter(column="name", op="eq", value="L1")],
-                 edit=fr.Edit(op="add", amount=-11)),  # L1 min is 10 MW
+                 edit=fr.Edit(op="add", amount=-11, unit="mw", scope="each")),  # L1 min is 10 MW
     )
     assert out["matched"] == 1
     assert out["seriesColumnsPresent"] == 1
@@ -349,9 +349,9 @@ def test_add_mwh_zero_energy_column_falls_back_to_offset() -> None:
 
 def test_amounts_below_zero_are_written_and_named() -> None:
     # min(L1) = 10 MW, E(L1) = 22 MWh
-    plan = fr.plan_temporal(_model(), "loads", "p_set", ["L1"], fr.Edit(op="add", amount=-11, unit="mw"))
+    plan = fr.plan_temporal(_model(), "loads", "p_set", ["L1"], fr.Edit(op="add", amount=-11, unit="mw", scope="each"))
     assert plan.columns[0].value == -11 and "below zero" in plan.warnings[0]
-    plan = fr.plan_temporal(_model(), "loads", "p_set", ["L1"], fr.Edit(op="add", amount=-33, unit="mwh"))
+    plan = fr.plan_temporal(_model(), "loads", "p_set", ["L1"], fr.Edit(op="add", amount=-33, unit="mwh", scope="each"))
     assert plan.columns[0].value == pytest.approx(-0.5) and "exceeds" in plan.warnings[0]
 
 
@@ -359,12 +359,12 @@ def test_energy_counts_the_weightings_of_the_snapshots() -> None:
     """L1 = 10 and 12 MW for 2 h and 5 h: 80 MWh, by hand."""
     model = _model()
     model["snapshots"] = [{"snapshot": r["snapshot"], "generators": h} for r, h in zip(model["loads-p_set"], (2.0, 5.0), strict=True)]
-    plan = fr.plan_temporal(model, "loads", "p_set", ["L1"], fr.Edit(op="add", amount=8, unit="mwh"))
+    plan = fr.plan_temporal(model, "loads", "p_set", ["L1"], fr.Edit(op="add", amount=8, unit="mwh", scope="each"))
     assert plan.columns[0].e_before == pytest.approx(80.0)
     assert plan.columns[0].value == pytest.approx(1.1)
     for row in model["loads-p_set"]:
         row["L1"] = 0.0
-    plan = fr.plan_temporal(model, "loads", "p_set", ["L1"], fr.Edit(op="add", amount=70, unit="mwh"))
+    plan = fr.plan_temporal(model, "loads", "p_set", ["L1"], fr.Edit(op="add", amount=70, unit="mwh", scope="each"))
     assert (plan.columns[0].kind, plan.columns[0].value) == ("offset", pytest.approx(10.0))
 
 
@@ -381,9 +381,9 @@ def test_add_proportional_on_zero_energy_group_raises() -> None:
 
 def test_add_unknown_unit_scope_split_rejected() -> None:
     for bad in (
-        fr.Edit(op="add", amount=1, unit="kw"),
-        fr.Edit(op="add", amount=1, scope="some"),
-        fr.Edit(op="add", amount=1, scope="total", split="fibonacci"),
+        fr.Edit(op="add", amount=1, unit="kw", scope="each"),
+        fr.Edit(op="add", amount=1, unit="mw", scope="some"),
+        fr.Edit(op="add", amount=1, unit="mw", scope="total", split="fibonacci"),
     ):
         with pytest.raises(fr.ForgeQueryError):
             fr.resolve_temporal(_model(), "loads", "p_set", ["L1"], bad)

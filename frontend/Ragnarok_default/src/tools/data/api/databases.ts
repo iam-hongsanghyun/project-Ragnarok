@@ -30,6 +30,8 @@ export interface FilterSchema {
   label: string;
   kind: FilterKind;
   default?: unknown;
+  /** The user has to state it: a fetch without it is refused by name. */
+  required?: boolean;
   options?: FilterOption[];
   /** Numeric min for `number` / `range`; ISO YYYY-MM-DD for `date`. */
   min?: number | string;

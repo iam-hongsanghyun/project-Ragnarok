@@ -96,7 +96,7 @@ export function FileToolbar(props: FileToolbarProps) {
             className="tb-btn"
             href={`${API_BASE}/api/project-file/template?format=xlsx`}
             download="ragnarok_template.xlsx"
-            title="A small model that runs as it is: fill in your data, run settings (RAGNAROK_RunSettings) and period limits (RAGNAROK_PeriodBudgets), then Import Project and Run"
+            title="Every input sheet with its columns, empty: fill in your data, run settings (RAGNAROK_RunSettings) and period limits (RAGNAROK_PeriodBudgets), then Import Project and Run"
           >
             Project template (.xlsx)
           </a>

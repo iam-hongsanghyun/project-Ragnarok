@@ -79,7 +79,7 @@ AREAS: dict[str, Area] = {
             "hydro inflow pypsa-earth api key source health fetch",
             (
                 (
-                    "a runnable model for a country",
+                    "a model for a country from the datasets of a pack",
                     (
                         "list_starter_packs",
                         "build_starter_pack",

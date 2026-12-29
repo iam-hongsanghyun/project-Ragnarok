@@ -82,9 +82,9 @@ export async function getMasterDistinct(
 
 /** Filter the master (years + attribute filters) and REPLACE the working model.
  *  Excluded components are marked `active = false` (PyPSA skips them in the
- *  solve) rather than deleted, unless mode 'remove' is requested. */
+ *  solve) rather than deleted, with mode 'deactivate', and left out with 'remove'. */
 export async function deriveFromMaster(
-  opts: { years?: number[]; filters?: MasterFilter[]; mode?: 'deactivate' | 'remove'; firstMonth?: number; sessionId?: string } = {},
+  opts: { years?: number[]; filters?: MasterFilter[]; mode: 'deactivate' | 'remove'; firstMonth?: number; sessionId?: string },
 ): Promise<{ meta: SessionMeta; report: DeriveReport }> {
   const resp = await fetch(`${API_BASE}/api/session/master/derive`, {
     method: 'POST',
@@ -92,7 +92,7 @@ export async function deriveFromMaster(
     body: JSON.stringify({
       years: opts.years ?? null,
       filters: opts.filters ?? [],
-      mode: opts.mode ?? 'deactivate',
+      mode: opts.mode,
       firstMonth: opts.firstMonth ?? 1,
       sessionId: opts.sessionId ?? DEFAULT_SESSION_ID,
     }),

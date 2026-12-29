@@ -20,15 +20,17 @@ class ScaleCarrierCapacityRequest(BaseModel):
     sessionId: str
     carrier: str
     targetMw: float
-    method: str = "proportional"  # proportional | equal | custom
-    mode: str = "cap"             # cap → p_nom_max (extendable) | fix → p_nom
+    method: str | None = None  # required: proportional | equal | custom
+    mode: str | None = None    # required: cap → p_nom_max (extendable) | fix → p_nom
     shares: dict[str, float] | None = None
-    component: str = "generators"  # or storage_units, links, stores, lines, transformers
+    component: str | None = None  # required: generators, storage_units, links, stores, lines, transformers
 
 
 @router.post("/scale-carrier-capacity")
 async def scale_carrier_capacity_endpoint(req: ScaleCarrierCapacityRequest) -> dict[str, Any]:
     """Adjust a carrier's total capacity to a target and return the new model. The target is an entry of the log: another one for the carrier takes its place."""
+    if missing := [name for name in ("component", "method", "mode") if not getattr(req, name)]:
+        raise HTTPException(status_code=400, detail=f"Capacity of a carrier: not given: {', '.join(missing)}. Choose it in Tools > Forge, Capacity target (over MCP: adjust_carrier_capacity).")
     model = loaded_model(req.sessionId)
     book = store.opened(req.sessionId)
     try:

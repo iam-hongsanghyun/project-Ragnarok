@@ -22,12 +22,12 @@ async def get_master_meta(first_month: int = 1) -> Any:
 
 @mcp.tool(
     annotations=_MUT,
-    description="Derive this session's working model from its stored multi-year MASTER by keeping only selected 'years' and applying attribute 'filters' ([{sheet, column, values}]). mode 'deactivate' (default) marks excluded components inactive; 'remove' hard-deletes them. first_month (1-12): the month a year starts in, 4 keeps April to March; get_master_meta(first_month=...) lists the years counted so. REPLACES the working model (get_master_meta first). This is the pathway-model assembly step.",
+    description="Derive this session's working model from its stored multi-year MASTER by keeping only selected 'years' and applying attribute 'filters' ([{sheet, column, values}]). mode is required: 'deactivate' marks excluded components inactive; 'remove' hard-deletes them. first_month (1-12): the month a year starts in, 4 keeps April to March; get_master_meta(first_month=...) lists the years counted so. REPLACES the working model (get_master_meta first). This is the pathway-model assembly step.",
 )
 async def derive_from_master(
     years: list[int] | None = None,
     filters: list[dict[str, Any]] | None = None,
-    mode: str = "deactivate",
+    mode: str | None = None,
     confirm: bool = False,
     first_month: int = 1,
 ) -> Any:

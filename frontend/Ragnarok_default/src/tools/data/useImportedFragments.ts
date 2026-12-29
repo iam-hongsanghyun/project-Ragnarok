@@ -83,7 +83,7 @@ export function useImportedFragments({
     [clearHistory, setModel, requestStaticResync, setStatus, showToast, modelRef, refreshSeriesCounts],
   );
 
-  // Welcome → "Country starter pack" (W2): assemble a runnable workbook from a
+  // Welcome → "Country starter pack" (W2): assemble a workbook from a
   // recipe (importers run server-side) and merge the fragment into the editor.
   const handleLoadStarterPack = useCallback(async (iso3: string, year: string | number) => {
     try {

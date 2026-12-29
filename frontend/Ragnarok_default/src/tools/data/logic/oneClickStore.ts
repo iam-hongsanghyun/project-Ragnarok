@@ -14,7 +14,7 @@
  * `ready` until the Data view is present to apply its fragment, then `consume()`
  * returns the store to idle.
  */
-import type { StarterPackBuild } from 'tools/data/api/starterPacks';
+import type { DatasetChoice, StarterPackBuild } from 'tools/data/api/starterPacks';
 import { buildLocationModel } from 'tools/data/api/starterPacks';
 
 export type OneClickStatus = 'idle' | 'building' | 'ready' | 'error';
@@ -60,7 +60,7 @@ export const oneClickStore = {
   },
 
   /** Kick off a one-click build for a country. Supersedes any in-flight build. */
-  start(countryIso: string, countryName: string): void {
+  start(countryIso: string, countryName: string, choice: DatasetChoice): void {
     _seq += 1;
     const seq = _seq;
     _state = {
@@ -68,7 +68,7 @@ export const oneClickStore = {
       startedAt: Date.now(), build: null, error: null,
     };
     emit();
-    buildLocationModel(countryIso)
+    buildLocationModel(countryIso, choice)
       .then((build) => {
         if (_state.seq !== seq) return; // superseded by a newer build / reset
         _state = { ..._state, status: 'ready', build, error: null };

@@ -106,7 +106,7 @@ def test_temporal_join_add(_session_dir: Path) -> None:
         "temporal": True,
         "filters": [{"column": "province", "op": "eq", "value": "Seoul",
                      "join": {"component": "buses", "ref_column": "bus"}}],
-        "edit": {"op": "add", "amount": 5.0},
+        "edit": {"op": "add", "amount": 5.0, "unit": "mw", "scope": "each"},
     }
     applied = client.post("/api/forge/query/apply", json=body)
     assert applied.status_code == 200, applied.text
@@ -223,10 +223,23 @@ def test_energy_is_added_by_the_weightings_of_the_snapshots(_session_dir: Path) 
     _load((2.0, 5.0))
     body = {
         "sessionId": "default", "target": "loads", "attribute": "p_set", "temporal": True,
-        "filters": [{"column": "name", "op": "eq", "value": "L1"}], "edit": {"op": "add", "amount": 8.0, "unit": "mwh"},
+        "filters": [{"column": "name", "op": "eq", "value": "L1"}], "edit": {"op": "add", "amount": 8.0, "unit": "mwh", "scope": "each"},
     }
     assert client.post("/api/forge/query/apply", json=body).status_code == 200
     assert [r["L1"] for r in _load_series()] == pytest.approx([11.0, 13.2])
+
+
+def test_an_edit_that_says_too_little_is_refused_by_name(_session_dir: Path) -> None:
+    _load()
+    base = {"sessionId": "default", "target": "loads", "attribute": "p_set", "temporal": True, "filters": []}
+    for edit, said in (({"op": "multiply"}, "amount"), ({"op": "add", "amount": 5}, "unit, scope"), ({"op": "add", "amount": 5, "unit": "mw", "scope": "total"}, "split")):
+        for path in ("preview", "apply"):
+            answer = client.post(f"/api/forge/query/{path}", json={**base, "edit": edit})
+            if path == "apply" or answer.status_code != 200:
+                assert answer.status_code == 400 and f"not given: {said}. Enter it in" in answer.json()["detail"]
+            else:
+                assert any(f"not given: {said}" in w for w in answer.json()["warnings"])
+    assert [r["L1"] for r in _load_series()] == [10.0, 12.0]
 
 
 def test_temporal_derive_rejected(_session_dir: Path) -> None:

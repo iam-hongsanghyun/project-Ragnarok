@@ -24,10 +24,10 @@ def scale_carrier_capacity(
     *,
     carrier: str,
     target_mw: float,
-    method: str = "proportional",
-    mode: str = "cap",
+    method: str,
+    mode: str,
     shares: dict[str, float] | None = None,
-    component: str = "generators",
+    component: str,
 ) -> dict[str, Any]:
     """Distribute a carrier's total capacity to ``target_mw`` across its units.
 
@@ -38,8 +38,8 @@ def scale_carrier_capacity(
 
     Distribution ``method``:
       * ``proportional`` — each generator keeps its share of the current total,
-        ``p_nom_i · target / Σ p_nom``. If the carrier currently sums to zero
-        (nothing to scale), falls back to an equal split.
+        ``p_nom_i · target / Σ p_nom``. Refused where the carrier currently sums to
+        zero, as there are no shares.
       * ``equal`` — ``target / n`` to each of the carrier's ``n`` generators.
       * ``custom`` — explicit per-generator MW from ``shares`` (keyed by
         generator name); the values must sum to ``target_mw``.
@@ -95,11 +95,11 @@ def scale_carrier_capacity(
         if target_mw > 0 and abs(s - target_mw) > 1e-6 * max(1.0, target_mw):
             raise HTTPException(status_code=400, detail=f"shares sum to {s:g} MW but target is {target_mw:g} MW.")
         values = [provided[str(g.get("name"))] for g in cgens]
-    elif method == "equal" or current_total <= 0:
-        if method == "proportional":
-            notes.append("Carrier capacity is currently 0 — distributed equally.")
+    elif method == "equal":
         share = target_mw / len(cgens)
         values = [share] * len(cgens)
+    elif current_total <= 0:
+        raise HTTPException(status_code=400, detail=f"The {component} with carrier '{carrier}' have no capacity, so there are no shares to scale. Choose equal or custom.")
     else:  # proportional
         values = [_p(g) * target_mw / current_total for g in cgens]
 

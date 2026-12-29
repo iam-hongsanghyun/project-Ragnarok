@@ -41,7 +41,7 @@ def fetched(day: str) -> list[str]:
 
 async def weather(_http: Any, _lat: float, _lon: float, day: str, _to: str, source: str) -> dict[str, Any]:
     times = fetched(day)
-    return {"time": times, "ghi": [500.0] * len(times), "wind_ms": [30.0 if source == "pvgis" else 12.0] * len(times)}  # above cut-out: 0; rated: 1
+    return {"time": times, "ghi": [500.0] * len(times), "wind_ms": [40.0 if source == "pvgis" else 12.0] * len(times)}  # above cut-out: 0; rated: 1
 
 
 async def discharge(_http: Any, _lat: float, _lon: float, day: str, _to: str) -> dict[str, Any]:
@@ -68,23 +68,34 @@ def put(api: TestClient, model: dict[str, Any]) -> None:
     ok(api.post("/api/session/model", json={"model": copy.deepcopy(model), "sessionId": S}))
 
 
+#: What the two transforms ask for besides their window.
+STATED = {
+    "transform/renewable-profiles": {"source": "open-meteo", "windCarriers": ["wind"], "cutIn": 3, "ratedSpeed": 12, "cutOut": 25},
+    "transform/hydro-inflow": {"targetCapacityFactor": 0.4, "hydroCarriers": ["hydro"]},
+}
+
+
 def post(api: TestClient, path: str, **body: Any) -> dict[str, Any]:
+    body = {**STATED.get(path, {}), **body}
     return ok(api.post(f"/api/{path}", json={"sessionId": S, **body}))
 
 
 @pytest.fixture(params=["route", "mcp"])
 def attach(request: pytest.FixtureRequest, api: TestClient) -> Attach:
-    """``attach(sheet, day, level)``: ``level`` is another weather or another capacity factor, so other values."""
-    def by_route(sheet: str, day: str = TIMES[0][:10], level: int = 0) -> dict[str, Any]:
+    """``attach(sheet, day, level)``: ``level`` is another weather or another capacity factor, so other values. ``picked``: the carriers of the project."""
+    def by_route(sheet: str, day: str = TIMES[0][:10], level: int = 0, picked: bool = False) -> dict[str, Any]:
         if sheet == WIND:
-            return post(api, "transform/renewable-profiles", dateFrom=day, dateTo=day, source=["open-meteo", "pvgis"][level])
-        return post(api, "transform/hydro-inflow", dateFrom=day, dateTo=day, targetCapacityFactor=[0.4, 0.2][level])
+            return post(api, "transform/renewable-profiles", dateFrom=day, dateTo=day, source=["open-meteo", "pvgis"][level], **({"windCarriers": None} if picked else {}))
+        return post(api, "transform/hydro-inflow", dateFrom=day, dateTo=day, targetCapacityFactor=[0.4, 0.2][level], **({"hydroCarriers": None} if picked else {}))
 
-    def by_mcp(sheet: str, day: str = TIMES[0][:10], level: int = 0) -> dict[str, Any]:
+    def by_mcp(sheet: str, day: str = TIMES[0][:10], level: int = 0, picked: bool = False) -> dict[str, Any]:
         if sheet == WIND:
-            out = asyncio.run(importers.attach_renewable_profiles(date_from=day, date_to=day, source=["open-meteo", "pvgis"][level], confirm=True))
+            out = asyncio.run(importers.attach_renewable_profiles(
+                date_from=day, date_to=day, source=["open-meteo", "pvgis"][level], wind_carriers=None if picked else ["wind"],
+                cut_in=3, rated_speed=12, cut_out=25, snapshots="window", confirm=True))
         else:
-            out = asyncio.run(importers.attach_hydro_inflow(date_from=day, date_to=day, target_capacity_factor=[0.4, 0.2][level], confirm=True))
+            out = asyncio.run(importers.attach_hydro_inflow(
+                date_from=day, date_to=day, target_capacity_factor=[0.4, 0.2][level], hydro_carriers=None if picked else ["hydro"], snapshots="window", confirm=True))
         assert out["status"] == "applied"
         return out
 
@@ -143,7 +154,7 @@ def test_attached_twice_is_once_and_the_first_original_comes_back(api: TestClien
 @pytest.mark.parametrize("opened_again", [False, True])
 @pytest.mark.parametrize("before", ["blank", "own"])
 def test_another_period_goes_with_its_entry(api: TestClient, attach: Attach, before: str, opened_again: bool, request: pytest.FixtureRequest) -> None:
-    """The route adds the period to the snapshots, MCP puts it in their place; both are taken back, weightings and the log of these included."""
+    """The period is added to the snapshots, or (the MCP calls here) put in their place; both are taken back, weightings and the log of these included."""
     put(api, own(WIND) if before == "own" else MODEL)
     first = model()
     post(api, "forge/adjust", adjustments=[{"sheet": "snapshots", "attribute": "objective", "action": "multiply", "amount": 300, "filters": []}], apply=True)
@@ -256,15 +267,25 @@ def test_to_any_point_with_periods_of_their_own(api: TestClient) -> None:
     assert state() == states[first, 0]
 
 
-def test_the_carriers_picked_in_the_project_are_used_and_a_guess_is_said(api: TestClient, attach: Attach) -> None:
-    named = attach(WIND)
-    assert named["attached"] == ["wind"] and named["guessedCarriers"] == {"wind": "wind"}
-    assert attach(INFLOW)["guessedCarriers"] == ["hydro"]
+def test_the_carriers_picked_in_the_project_are_used_and_none_is_guessed(api: TestClient, attach: Attach) -> None:
+    for sheet, said in ((WIND, "the solar or the wind carriers"), (INFLOW, "the hydro carriers")):
+        with pytest.raises(Exception, match=said):
+            attach(sheet, picked=True)
     # The user picked another carrier as solar, no wind and a storage of another name.
     put(api, {**MODEL, "storage_units": [{"name": "dam", "bus": "grid", "carrier": "lake", "p_nom": 10}]})
     carrier = next(g["carrier"] for g in MODEL["generators"] if g["name"] != "wind")
     model_store.set_app_state(S, {"ui:forge:solar-carriers": f'["{carrier}"]', "ui:forge:wind-carriers": "[]", "ui:forge:hydro-carriers": '["lake"]'}, replace=False)
-    picked = attach(WIND)
-    assert "wind" not in picked["attached"] and picked["attached"] and picked["guessedCarriers"] == {}
-    dam = attach(INFLOW)
-    assert dam["attached"] == ["dam"] and dam["guessedCarriers"] == []
+    picked = attach(WIND, picked=True)
+    assert "wind" not in picked["attached"] and picked["attached"]
+    assert attach(INFLOW, picked=True)["attached"] == ["dam"]
+
+
+def test_a_missing_input_is_refused_by_name(api: TestClient) -> None:
+    for path, given, said in (
+        ("renewable-profiles", {}, ["the weather source", "the first day", "the last day", "carriers"]),
+        ("renewable-profiles", {"source": "pvgis", "dateFrom": "2019-01-01", "dateTo": "2019-01-01", "windCarriers": ["wind"], "hubHeight": 100}, ["windShear", "cutIn", "ratedSpeed", "cutOut"]),
+        ("hydro-inflow", {"hydroCarriers": ["hydro"]}, ["the first day", "the last day", "targetCapacityFactor"]),
+    ):
+        answer = api.post(f"/api/transform/{path}", json={"sessionId": S, **given})
+        assert answer.status_code == 400
+        assert all(word in answer.json()["detail"] for word in [*said, "Enter it in Tools > Forge"])

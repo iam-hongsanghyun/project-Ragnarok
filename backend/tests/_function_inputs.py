@@ -425,7 +425,7 @@ def a_template(part: Part, session: str) -> str:
 def a_master(part: Part, session: str) -> dict[str, Any]:
     """A larger model kept beside the working one; the call that asked for it then works on it."""
     part.api("POST", "/api/session/master/import", files={"file": ("model.xlsx", file_of(part, "model.xlsx").read_bytes())}, params={"session_id": session})
-    return {}
+    return {"mode": "deactivate"}
 
 
 def a_limit(part: Part, session: str) -> str:
@@ -541,7 +541,7 @@ ROUTES: dict[str, dict[str, Any]] = {
     "GET /api/session/sheet/{name}/stats": {"path": {"name": "generators"}},
     "GET /api/session/sheet/{name}/distinct": {"path": {"name": "generators"}, "params": {"column": "carrier"}},
     "GET /api/session/sheet/{name}/derive": {"path": {"name": "loads-p_set"}, "params": {"mode": "duration", "column": "town"}},
-    "GET /api/session/master/distinct": {"params": lambda part, session: a_master(part, session) | {"sheet": "generators", "column": "carrier"}},
+    "GET /api/session/master/distinct": {"params": lambda part, session: (a_master(part, session) and {}) | {"sheet": "generators", "column": "carrier"}},
     "GET /api/results/compare": {"params": {"runs": f"{RUN},{RUN_2}"}},
     "GET /api/build/plant/results/{run}": {"path": {"run": RUN}},
     "GET /api/p2x/results/{run}": {"path": {"run": RUN}},
@@ -607,7 +607,7 @@ ROUTES: dict[str, dict[str, Any]] = {
     "POST /api/plugins/{plugin_id}/files": of_file("note.txt"),
     "POST /api/modules/install-path": {"json": {"path": path_of("tab")}},
     "POST /api/modules/{module_id}/enabled": {"json": {"enabled": False}},
-    "POST /api/import/run": {"json": {"dataset_ids": ["worldbank_demand"]}},
+    "POST /api/import/run": {"json": {"dataset_ids": ["worldbank_demand"], "filters": {"year": 2020}}},
     "POST /api/market/baseline/decide": {"json": {"way": "whole", "year": 2030}},
     "POST /api/market/capacity-limits/plan": {"json": {"choice": {"mw": 50}}},
     "POST /api/market/contracts/plan": {"json": CHOSEN["contract"]}, "POST /api/market/policies/plan": {"json": CHOSEN["policy"]},
@@ -650,7 +650,7 @@ ROUTES: dict[str, dict[str, Any]] = {
     "POST /api/transform/merge": {"json": {"otherSessionId": lambda part, _session: market(part)}},
     "POST /api/transform/sample": {"json": {"options": {"samplingConfig": {"enabled": True, "mode": "count", "blockSize": 1, "blockCount": 2, "gapSnapshots": 1}}}},
     "POST /api/forge/round": {"json": {"sheet": "generators", "decimals": 1}},
-    "POST /api/transform/scale-carrier-capacity": {"json": {"targetMw": 400}},
+    "POST /api/transform/scale-carrier-capacity": {"json": {"targetMw": 400, "component": "generators", "method": "proportional", "mode": "cap"}},
     "POST /api/transform/seasonal-rating": {"json": {"ratings": {"tie": {"summer": 0.9, "winter": 1.0}}}},
     "POST /api/transform/slice": {"json": {"start": 0, "end": 3}},
     "POST /api/transform/temporal": {"json": {"method": "resample", "offset": "4h"}},
@@ -672,14 +672,14 @@ TOOLS: dict[str, dict[str, Any]] = {
     "get_assumptions": {}, "set_assumptions": {"rows": [{"key": "discount_rate", "value": 0.06, "unit": "fraction", "status": "verified"}]},
     "clear_sheet": {"sheet": "loads"}, "round_values": {"sheet": "generators", "decimals": 1}, "import_series_file": {"sheet": "loads-p_set", "path": path_of("series.csv")},
     "seed_series_sheet": {"sheet": "generators-p_max_pu", "value": 0.5, "replace": True}, "transform_series": {"sheet": "loads-p_set", "op": "scale", "factor": 1.1},
-    "ev_reshape_demand": {"fleet_size": 1000}, "cluster_network": {"n_clusters": 1}, "cluster_network_hac": {"n_clusters": 1}, "adjust_carrier_capacity": {"target_mw": 400},
+    "ev_reshape_demand": {"fleet_size": 1000}, "cluster_network": {"n_clusters": 1}, "cluster_network_hac": {"n_clusters": 1}, "adjust_carrier_capacity": {"target_mw": 400, "component": "generators", "method": "proportional", "mode": "cap"},
     "add_bus": {"name": "west"}, "add_generator": {"name": "g_new", "p_nom": 10}, "add_load": {"name": "l_new", "p_set": 5}, "add_line": {"name": "tie_new", "s_nom": 100},
     "add_storage": {"name": "s_new", "p_nom": 10}, "set_snapshots": {"start": "2030-06-01 00:00", "count": 3, "step_hours": 2}, "add_component": {"name": "g_new", "attributes": {"bus": "grid"}},
     "set_component": {"name": "gas", "attributes": {"p_nom": 210}}, "remove_component": {"names": ["gas"]}, "snap_to_buses": {"sheet": "generators"},
     "set_app_state": {"state": {"ragnarok:check": "7"}}, "set_run_settings": {"values": {"discountRate": 0.07}}, "build_project_file": {"model": {"buses": [{"name": "grid"}]}},
     "submit_solve": {"staged": True}, "submit_scenario": {"staged": True}, "submit_scenarios": {"scenario_ids": lambda part, session: [a_scenario(part, session)], "staged": True},
     "submit_chain": {"staged": True}, "revert_session": {"to_version": an_edit_to_go_back}, "set_queue_concurrency": {"value": 1},
-    "rename_run": {"name": RUN, "new_name": "second"}, "delete_run": {"name": "second"}, "get_demand_db_slice": {"country": "KOR"}, "import_dataset": {"dataset_ids": ["worldbank_demand"]},
+    "rename_run": {"name": RUN, "new_name": "second"}, "delete_run": {"name": "second"}, "get_demand_db_slice": {"country": "KOR"}, "import_dataset": {"dataset_ids": ["worldbank_demand"], "filters": {"year": 2020}},
     "import_network": {"path": path_of("model.nc")}, "import_project": {"path": path_of("project.db")}, "import_result": {"path": path_of("run.xlsx")}, "import_master": {"path": path_of("model.xlsx")},
     "derive_from_master": a_master, "import_pypsa_native": {"path": path_of("pypsa.xlsx"), "kind": "pypsa-excel"},  # type: ignore[dict-item]
     "install_plugin": {"path": path_of("plugin.zip")}, "install_frontend_plugin": {"path": path_of("screen.zip")}, "uninstall_frontend_plugin": {"plugin_id": a_screen_plugin},

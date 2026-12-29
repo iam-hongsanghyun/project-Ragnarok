@@ -5,6 +5,8 @@ both clipped to a valid [0, 1] availability factor.
 """
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 from shapely.geometry import box
 
@@ -16,6 +18,9 @@ from backend.app.upstream.conversion import (
 )
 from backend.tools.data.databases.openmeteo_renewable import build
 from backend.tools.data.protocol import ConvertOptions, Database, FetchResult, Region
+
+#: The breaks of the power curve (m/s), stated by the user.
+TURBINE = {"cut_in": 3.0, "rated_speed": 12.0, "cut_out": 25.0}
 
 
 def _point(lat: float = 35.0, lon: float = -110.0) -> dict:
@@ -30,7 +35,7 @@ def _point(lat: float = 35.0, lon: float = -110.0) -> dict:
 
 def _result(techs: list[str], points: list[dict] | None = None) -> FetchResult:
     region = Region("USA", "United States", box(-120.0, 30.0, -100.0, 40.0))
-    filters = {"technologies": techs, "capacity_mw": 100.0, "performance_ratio": 0.9}
+    filters = {"technologies": techs, "capacity_mw": 100.0, "performance_ratio": 0.9, **TURBINE}
     return FetchResult(
         "openmeteo_renewable", region, filters, {"points": points or [_point()]}
     )
@@ -104,6 +109,21 @@ def test_to_sheets_builds_runnable_renewable_fragment() -> None:
     assert frag.provenance is not None
 
 
+def test_without_a_capacity_only_the_profiles_are_written() -> None:
+    result = _result(["solar", "wind"])
+    del result.filters["capacity_mw"]
+    db = build()
+    frag = db.to_sheets(result, ConvertOptions())
+    assert set(frag.sheets) == {"generators-p_max_pu"}
+    assert any("No capacity is given" in n for n in db.preview(result).notes)
+
+
+def test_wind_without_its_turbine_is_refused_by_name() -> None:
+    stated = {"technologies": ["wind"], "date_from": "2023-01-01", "date_to": "2023-01-02", "cut_in": 3.0}
+    with pytest.raises(ValueError, match=r"not given: Rated wind speed.*Cut-out wind speed"):
+        asyncio.run(build().fetch(_result([]).region, stated, None))
+
+
 def test_to_sheets_respects_technology_selection() -> None:
     frag = build().to_sheets(_result(["solar"]), ConvertOptions())
     assert [g["name"] for g in frag.sheets["generators"]] == ["solar_USA"]
@@ -165,10 +185,8 @@ def test_module_conforms_to_database_protocol() -> None:
 # ── attach-to-fleet transform logic ─────────────────────────────────────────────
 def test_resolve_targets_uses_gen_then_bus_coord_and_skips_non_renewable() -> None:
     from backend.tools.data.databases.openmeteo_renewable.attach import (
-        classify,
         resolve_targets,
     )
-    assert classify("solar") == "solar" and classify("onwind") == "wind" and classify("gas") is None
 
     model = {
         "buses": [
@@ -182,7 +200,7 @@ def test_resolve_targets_uses_gen_then_bus_coord_and_skips_non_renewable() -> No
             {"name": "solar2", "carrier": "solar", "bus": "b2"},                          # no coord → skipped
         ],
     }
-    targets, skipped = resolve_targets(model)
+    targets, skipped = resolve_targets(model, ["solar"], ["onwind"])
     by = {t[0]: t for t in targets}
     assert set(by) == {"solar1", "wind1"}
     assert by["solar1"][1:] == ("solar", 20.0, 10.0)   # (kind, lat, lon) from own x/y
@@ -200,7 +218,7 @@ def test_build_profile_rows_attaches_cf_per_generator() -> None:
         point_key(20.0, 10.0): {"time": ["2022-01-01T00:00", "2022-01-01T01:00"], "ghi": [1000.0, 0.0], "wind_ms": [0.0, 0.0]},
         point_key(37.5, 127.0): {"time": ["2022-01-01T00:00", "2022-01-01T01:00"], "ghi": [0.0, 0.0], "wind_ms": [12.0, 0.0]},
     }
-    rows, snapshots, attached = build_profile_rows(targets, point_by_key, performance_ratio=0.9)
+    rows, snapshots, attached = build_profile_rows(targets, point_by_key, 0.9, 0, "open-meteo", TURBINE)
     assert set(attached) == {"solar1", "wind1"}
     assert snapshots == ["2022-01-01T00:00:00", "2022-01-01T01:00:00"]
     assert rows[0]["solar1"] == 0.9   # GHI 1000 × PR 0.9
@@ -218,8 +236,6 @@ class _FakeHttp:
 
 
 def test_pvgis_adapter_parses_time_ghi_wind() -> None:
-    import asyncio
-
     from backend.app.upstream.sources import pvgis
 
     payload = {"outputs": {"hourly": [
@@ -236,8 +252,6 @@ def test_pvgis_clamps_out_of_range_year_and_restamps() -> None:
     """Requesting 2022 (out of PVGIS's 2005–2020 range) fetches the nearest
     available year and re-stamps the timestamps back to 2022 so snapshots match
     the requested window — instead of the raw 400 the API returns."""
-    import asyncio
-
     from backend.app.upstream.sources import pvgis
 
     # A real fetch would return 2020 data (the clamped year); re-stamp → 2022.
@@ -252,8 +266,6 @@ def test_pvgis_clamps_out_of_range_year_and_restamps() -> None:
 
 
 def test_nasa_power_adapter_parses_and_handles_missing() -> None:
-    import asyncio
-
     from backend.app.upstream.sources import nasa_power
 
     payload = {"properties": {"parameter": {
@@ -283,19 +295,13 @@ def test_cache_snap_and_roundtrip(tmp_path, monkeypatch) -> None:
 
 
 def test_a_given_list_is_exactly_the_carriers_of_that_technology() -> None:
-    from backend.tools.data.databases.openmeteo_renewable.attach import (
-        guessed_kinds,
-        resolve_targets,
-    )
+    from backend.tools.data.databases.openmeteo_renewable.attach import resolve_targets
 
     place = {"bus": "b", "x": 1.0, "y": 2.0}
     model = {"generators": [{"name": c, "carrier": c, **place} for c in ("onwind", "offwind", "solar", "roof", "gas")]}
 
-    def kinds(solar: list[str] | None, wind: list[str] | None) -> dict[str, str]:
+    def kinds(solar: list[str], wind: list[str]) -> dict[str, str]:
         return {name: kind for name, kind, _, _ in resolve_targets(model, solar, wind)[0]}
 
-    assert kinds(None, None) == {"onwind": "wind", "offwind": "wind", "solar": "solar"}
-    assert kinds(["roof"], ["onwind"]) == {"roof": "solar", "onwind": "wind"}  # offwind and solar were left out, whatever their names
-    assert kinds([], ["onwind"]) == {"onwind": "wind"}
-    assert kinds(["roof"], None) == {"roof": "solar", "onwind": "wind", "offwind": "wind"}
-    assert guessed_kinds(model, ["roof"], None) == {"offwind": "wind", "onwind": "wind"} and guessed_kinds(model, [], []) == {}
+    assert kinds([], []) == {}  # no carrier is guessed from its name
+    assert kinds(["roof"], ["onwind"]) == {"roof": "solar", "onwind": "wind"}

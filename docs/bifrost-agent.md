@@ -351,9 +351,9 @@ Recipes:
 |---|---|---|
 | `attach_hydro_inflow` | W+confirm | Fetch GloFAS river-discharge-shaped inflow (keyless Open-Meteo Flood API) for the model's hydro storage units and attach it as storage_unit… |
 | `attach_renewable_profiles` | W+confirm | Fetch weather-derived capacity-factor profiles for the model's existing solar/wind fleet and attach them, aligning the snapshot axis to the… |
-| `build_starter_pack` | W+confirm | Assemble a runnable workbook for a country + year from its starter-pack recipe and load it |
+| `build_starter_pack` | W+confirm | Assemble a workbook for a country + year from its starter-pack recipe and load it |
 | `delete_import_secret` | W+confirm | Remove a stored importer API key |
-| `get_demand_db_slice` | R | Hourly load of one series from the self-hosted demand database for year_from..year_to (UTC years) |
+| `get_demand_db_slice` | R | Hourly load of one series from the self-hosted demand database for year_from..year_to (UTC years |
 | `get_import_provenance` | R | Recent data imports from the persistent provenance log (source, dataset, country, filters, time), newest first |
 | `import_dataset` | W+confirm | Import one source's datasets for a country and merge them into the working model |
 | `import_demand_db` | W+confirm | Import one series from the self-hosted demand database into the working model: a national bus, a Load and an hourly loads-p_set series over… |
@@ -363,9 +363,9 @@ Recipes:
 | `list_import_databases` | R | The flat dataset registry: one entry per importable dataset across every source (id, source, kind, filters) |
 | `list_import_secrets` | R | Names of the API keys the backend holds for importers (stored on the server or set in its environment) |
 | `list_importers` | R | List the data-import sources Ragnarok knows, with their per-country datasets and filters |
-| `list_starter_packs` | R | Country starter-pack recipes (country → years) that build_starter_pack can assemble |
+| `list_starter_packs` | R | Country starter-pack recipes (country → years) that build_starter_pack can assemble, each with its steps: the datasets and every setting it… |
 | `merge_fragment` | W+confirm | Merge a WorkbookFragment (one you wrote: {sheets: {sheet: rows}, snapshots: [labels]}) into the working model with the GUI's 'Add to workbo… |
-| `one_click_model` | W+confirm | One-click: import a country's power plants, network and demand: assemble a runnable model for a country from keyless global sources (OSM ne… |
+| `one_click_model` | W+confirm | Put a country's power plants, network and demand together in one call: fetch the datasets you name for one country and load them as the wor… |
 | `pypsa_earth_apply` | W+confirm | Load a finished PyPSA-Earth build into Ragnarok |
 | `pypsa_earth_build` | W+confirm | Start a PyPSA-Earth build for a country (country_iso is ISO-3, like 'DEU'): runs the snakemake workflow in the background (can take hours,… |
 | `pypsa_earth_build_status` | R | Status of one PyPSA-Earth build job (queued / running / done / error / stopped, phase, detail) |
@@ -377,7 +377,7 @@ Recipes:
 
 Recipes:
 
-- a runnable model for a country: list_starter_packs -> build_starter_pack -> build_starter_pack(confirm=true) -> check_model
+- a model for a country from the datasets of a pack: list_starter_packs -> build_starter_pack -> build_starter_pack(confirm=true) -> check_model
 - build a model from data, check it and solve: list_starter_packs -> build_starter_pack(confirm=true) -> check_model -> validate_model -> submit_solve(confirm=true) -> get_kpis
 - pick datasets for a country yourself: list_importers -> list_import_databases -> import_dataset -> import_dataset(confirm=true)
 - add weather-based solar and wind profiles to the fleet: attach_renewable_profiles -> attach_renewable_profiles(confirm=true) -> check_model
@@ -397,7 +397,7 @@ Recipes:
 | `export_run` | W | Export a STORED run to a file on disk |
 | `export_workbook` | W | Save / export the CURRENT working model to an Excel workbook (.xlsx), input-only  |
 | `get_master_meta` | R | Metadata for the multi-year MASTER model stored in this session (its sheets and the calendar 'years' it spans), or {} if none is stored |
-| `get_project_template` | W | Write the Ragnarok project TEMPLATE to disk: a small model that runs as it is (two regions, 6-hourly, Jan-Feb 2030, monthly rolling windows… |
+| `get_project_template` | W | Write the Ragnarok project TEMPLATE to disk: every input sheet a person or agent fills in, with its columns and without values - the model… |
 | `import_master` | W+confirm | Store a multi-year project (.zip/.xlsx on disk) as the MASTER model  |
 | `import_network` | W+confirm | Import a PyPSA-native netCDF (.nc) or HDF5 (.h5) file from disk INTO the working model (format inferred from the extension) |
 | `import_project` | W+confirm | Import a Ragnarok project from disk: a project file .db (model + every app setting |

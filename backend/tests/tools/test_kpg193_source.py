@@ -78,7 +78,18 @@ class Source:
         return httpx.Response(404)
 
 
+#: What each dataset asks for besides its edition.
+STATED: dict[str, dict[str, Any]] = {
+    "network": {"cost_factor": 1, "committable": True},
+    "capacity": {"storage_losses": "pump"},
+    "demand": {"profile_start": "2024-01-01", "profile_days": 1},
+    "renewables": {"profile_start": "2024-01-01", "profile_days": 1},
+}
+
+
 def _run(source: Source, dataset: str, prefix: str = "kpg193", **filters: Any) -> tuple[Any, Any]:
+    filters = {**STATED[dataset], **filters}
+
     async def go() -> Any:
         http = AsyncClientWrapper()
         await http.aclose()
@@ -186,7 +197,8 @@ def test_the_static_load_is_the_demand_of_the_hour_not_the_net_load(prefix: str,
 def test_status_is_commitment_for_units_and_service_for_circuits() -> None:
     network = _fetch(Source(), "network", version="v2_0_0_2025")
     # All three units have status 0 in the case: they do not run in its hour, but they have capacity.
-    assert [(g["name"], g["p_nom"], g["p_max_pu"]) for g in network["generators"]] == [("gen_1", 725, 1), ("gen_2", 725, 1), ("gen_3", 874.2, 1)]
+    assert [(g["name"], g["p_nom"]) for g in network["generators"]] == [("gen_1", 725), ("gen_2", 725), ("gen_3", 874.2)]
+    assert not any(k in g for g in network["generators"] for k in ("p_max_pu", "control"))  # the source states none
     assert not any(k in g for g in network["generators"] for k in ("p_set", "q_set", "p_nom_min"))
     assert network["generators"][0]["start_up_cost"] == pytest.approx(52790.06481)
     pairs = [(r["bus0"], r["bus1"]) for r in network["lines"]]
@@ -279,19 +291,30 @@ def test_the_choices_of_the_two_sources() -> None:
     assert bpesd11["source_label"] == "KPG193 BPESD11"
     assert [d["short_name"] for d in bpesd11["datasets"]] == [d["short_name"] for d in sources["kpg193"]["datasets"]]
     assert [o["value"] for o in bpesd11["common_filters"][0]["options"]] == [str(y) for y in range(2024, 2039)]
-    assert family.KPG193.resolve({}) is family.KPG193.resolve({"version": "latest"}) is family.V2_YEARS[-1]
+    assert family.KPG193.resolve({"version": "latest"}) is family.V2_YEARS[-1]
     assert family.KPG193.resolve({"version": "kpg193_v1_5", "renewable_year": "2022"}) is family.V1_5
-    assert family.BPESD11.resolve({}).calendar_year == 2024
+    assert family.BPESD11.resolve({"year": 2024}).calendar_year == 2024
+    for source, said in ((family.KPG193, "Dataset version and year"), (family.BPESD11, "not given")):
+        with pytest.raises(ValueError, match=said):
+            source.resolve({})
     with pytest.raises(RuntimeError, match="Available: v2_0_0_2025"):
         family.KPG193.resolve({"version": "v3"})
     with pytest.raises(RuntimeError, match="renewable year"):
         family.KPG193.resolve({"version": "v2_0_0_2025", "renewable_year": "2022"})
 
 
+@pytest.mark.parametrize(("dataset", "said"), [
+    ("network", "Currency factor"), ("capacity", "Pumped-storage losses"), ("demand", "Profile start.*Profile length"), ("renewables", "Profile start.*Profile length")])
+def test_a_missing_setting_is_refused_by_name(monkeypatch: pytest.MonkeyPatch, dataset: str, said: str) -> None:
+    monkeypatch.setitem(STATED, dataset, {})
+    with pytest.raises(ValueError, match=f"not given: {said}.*Enter it in Data import"):
+        _fetch(Source(), dataset, version="v2_0_0_2025")
+
+
 def test_the_starter_pack_stays_on_v1_5() -> None:
     recipe = load_recipe("KOR", 2023)
     assert recipe is not None
-    assert [s["filters"] for s in recipe["steps"]] == [V1_5] * 4
+    assert [s["filters"]["version"] for s in recipe["steps"]] == ["v1_5"] * 4
 
 
 @pytest.mark.parametrize(("prefix", "edition"), [("kpg193", V1_5), *YEARLY])

@@ -30,8 +30,8 @@ class AdjustFilterModel(BaseModel):
 class AdjustmentModel(BaseModel):
     sheet: str
     attribute: str
-    action: str = Field("multiply", pattern="^(multiply|add|set)$")
-    amount: float = 100.0
+    action: str = Field(pattern="^(multiply|add|set)$")
+    amount: float
     filters: list[AdjustFilterModel] = []
 
 

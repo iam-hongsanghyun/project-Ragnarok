@@ -129,9 +129,9 @@ def guide() -> dict:
 
 @router.get("/template")
 def template(format: str = Query("xlsx")) -> Response:
-    """The project template: a small model that runs as it is, with every sheet a person fills in - the model, the
-    run settings (``RAGNAROK_RunSettings``) and period limits (``RAGNAROK_PeriodBudgets``). ``format`` = xlsx (fill
-    in Excel) or db (a project file)."""
+    """The project template: every input sheet with its columns and without values - the model, the run settings
+    (``RAGNAROK_RunSettings``) and period limits (``RAGNAROK_PeriodBudgets``). ``format`` = xlsx (fill in Excel) or db
+    (a project file)."""
     from . import template as project_template
 
     fmt = format.lower().strip()

@@ -29,7 +29,7 @@ def test_registry_lists_expected_modules():
         "eia_demand", "entsoe_load", "entsoe_capacity", "entsoe_generation_profile",
         "entsoe_price",
         "openelectricity_demand", "openelectricity_renewable",
-        "elexon_demand", "elexon_renewable", "renewables_ninja", "climatewatch_policy",
+        "elexon_demand", "elexon_renewable", "renewables_ninja", "climatewatch_policy", "climatewatch_co2_limit",
         "openmeteo_renewable", "pvgis_renewable", "nasa_power_renewable",
         "openmeteo_demand", "fuel_prices", "ember_history", "demand_db",
     }
@@ -176,7 +176,7 @@ def test_eia_granularity_options_span_three_levels():
     assert "US48" in values            # national
     assert {"CAL", "TEX", "MIDW"} <= values  # regions
     assert {"PJM", "CISO"} <= values   # balancing authorities
-    assert resp["default"] == "US48"
+    assert resp["default"] is None  # the user names the level
 
 
 def test_entsoe_declares_byok_and_eu_coverage():
@@ -526,7 +526,7 @@ def test_ember_history_maps_fuels_and_converts_twh():
     from backend.tools.data.databases.ember_history import map_fuel, rows_from_payload
 
     assert map_fuel("Bioenergy") == "biomass"
-    assert map_fuel("Other fossil") == "oil"
+    assert map_fuel("Other fossil") == "other_fossil"
     assert map_fuel("Wind") == "wind"
     assert map_fuel("Mystery Fuel") == "mystery_fuel"  # unknown → sanitized passthrough
 
@@ -574,13 +574,14 @@ def test_location_model_threads_secrets_without_crashing(monkeypatch):
 
     c = TestClient(app, raise_server_exceptions=False)
 
-    # No body at all (the exact call the Data-view button makes) must not 500.
-    r0 = c.post("/api/import/location-model/KOR")
+    # No body at all names no dataset: refused, not a 500.
+    assert c.post("/api/import/location-model/KOR").status_code == 400
+    r0 = c.post("/api/import/location-model/KOR", json={"datasets": ["osm"]})
     assert r0.status_code == 200, r0.text
     assert r0.json()["dataset_ids"] == ["osm"]
 
     # A BYOK secret in the body is threaded through to the fetch context.
-    r1 = c.post("/api/import/location-model/KOR", json={"secrets": {"eia_key": "abc"}})
+    r1 = c.post("/api/import/location-model/KOR", json={"datasets": ["osm"], "secrets": {"eia_key": "abc"}})
     assert r1.status_code == 200, r1.text
     assert captured["secrets"].get("eia_key") == "abc"
 

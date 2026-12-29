@@ -49,7 +49,7 @@ def test_resolve_env_requires_a_snakefile(tmp_path: Path, monkeypatch: pytest.Mo
 
 def test_build_job_fails_cleanly_when_not_configured(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("RAGNAROK_PYPSA_EARTH_DIR", raising=False)
-    job = client.post("/api/pypsa-earth/build", json={"countryIso": "NGA", "countryName": "Nigeria"}).json()
+    job = client.post("/api/pypsa-earth/build", json={"countryIso": "NGA", "countryName": "Nigeria", "horizonYear": 2030, "clusters": 10}).json()
     assert job["status"] in ("queued", "running")
     job_id = job["jobId"]
     # Poll — each request drives the app's event loop, letting the queued
@@ -187,20 +187,33 @@ def test_preflight_ok_when_env_present(tmp_path: Path, monkeypatch: pytest.Monke
 
 
 def test_build_overlay_pins_country_clusters_and_run(monkeypatch: pytest.MonkeyPatch) -> None:
-    req = pe.BuildRequest(countryIso="KOR", countryName="South Korea", horizonYear=2033, clusters=12)
+    req = pe.BuildRequest(countryIso="KOR", countryName="South Korea", horizonYear=2035, clusters=12, lineLimit="copt")
     overlay = pe._build_overlay(req, "KR")
     assert overlay["countries"] == ["KR"]
     assert overlay["run"]["name"] == "ragnarok_KR"
     assert overlay["scenario"]["clusters"] == [12]
     # All four wildcards pinned so the output filename is deterministic.
     assert overlay["scenario"]["simpl"] == [""] and overlay["scenario"]["ll"] == ["copt"]
-    assert overlay["costs"]["year"] == 2035  # snapped to the 5-year cost grid
+    assert overlay["costs"]["year"] == 2035
+    assert overlay["scenario"]["opts"] == [""]  # no option unless the user states one
 
 
 def test_target_is_the_prepared_network_not_the_solved_one() -> None:
     # networks/<run>/elec_s{simpl}_{clusters}_ec_l{ll}_{opts}.nc — pre-solve
     # (results/… would run PyPSA-Earth's own solve, on restricted Gurobi).
-    assert pe._target_for("KR", 10) == "networks/ragnarok_KR/elec_s_10_ec_lcopt_Co2L-3h.nc"
+    req = pe.BuildRequest(countryIso="KOR", horizonYear=2030, clusters=10, lineLimit="copt", opts="Co2L-3h")
+    assert pe._target_for("KR", req) == "networks/ragnarok_KR/elec_s_10_ec_lcopt_Co2L-3h.nc"
+
+
+@pytest.mark.parametrize(("body", "said"), [
+    ({}, "not given: Horizon year [horizonYear]; Clusters [clusters]"),
+    ({"horizonYear": 2033, "clusters": 5}, "no cost file for 2033"),
+    ({"horizonYear": 2030, "clusters": 5, "lineLimit": "../x"}, "line limit"),
+    ({"horizonYear": 2030, "clusters": 5, "opts": "a/b"}, "options"),
+])
+def test_build_refuses_a_request_by_name(body: dict, said: str) -> None:
+    answer = client.post("/api/pypsa-earth/build", json={"countryIso": "KOR", **body})
+    assert answer.status_code == 400 and said in answer.json()["detail"]
 
 
 def test_snakemake_argv_includes_configfile(monkeypatch: pytest.MonkeyPatch) -> None:

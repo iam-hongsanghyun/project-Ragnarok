@@ -22,7 +22,6 @@ import {
   type PypsaEarthAvailability,
 } from 'tools/data/api/pypsaEarth';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
-import { useNumberSetting } from 'app/hooks/useNumberSetting';
 
 interface Props {
   selectedCountry: { iso: string; name: string } | null;
@@ -37,8 +36,10 @@ const isActive = (s: BuildJobStatus['status'] | undefined) => s === 'queued' || 
 
 export function PypsaEarthPanel({ selectedCountry, applyFragment }: Props) {
   const [avail, setAvail] = useState<PypsaEarthAvailability | null>(null);
-  const [horizon, horizonField] = useNumberSetting('ui:pypsa-earth:horizon', 2030);
-  const [clusters, clustersField] = useNumberSetting('ui:pypsa-earth:clusters', 10);
+  const [horizon, setHorizon] = usePersistedState<number | null>('ui:pypsa-earth:horizon', null);
+  const [clusters, setClusters] = usePersistedState<number | null>('ui:pypsa-earth:clusters', null);
+  const [lineLimit, setLineLimit] = usePersistedState('ui:pypsa-earth:line-limit', 'v1.0');
+  const [opts, setOpts] = usePersistedState('ui:pypsa-earth:opts', '');
   const [jobId, setJobId] = usePersistedState<string | null>(KEY_JOB, null);
   const [appliedIds, setAppliedIds] = usePersistedState<string[]>(KEY_APPLIED, []);
   const [job, setJob] = useState<BuildJobStatus | null>(null);
@@ -111,10 +112,14 @@ export function PypsaEarthPanel({ selectedCountry, applyFragment }: Props) {
   const build = async () => {
     if (!selectedCountry) return;
     setError(null);
+    if (horizon === null || clusters === null) {
+      setError(`Not given: ${[horizon === null ? 'horizon year' : '', clusters === null ? 'clusters' : ''].filter(Boolean).join(', ')}.`);
+      return;
+    }
     try {
       const s = await startBuild({
         countryIso: selectedCountry.iso, countryName: selectedCountry.name,
-        horizonYear: horizon, clusters,
+        horizonYear: horizon, clusters, lineLimit: lineLimit.trim(), opts: opts.trim(),
       });
       setJob(s);
       setJobId(s.jobId);
@@ -214,16 +219,25 @@ conda env create -f envs/environment.yaml   # ~20-30 min
           <>
             <div className="pe-panel__row">
               <label>Horizon year
-                <NumberDraftInput className="ss-input" integer {...horizonField}
+                <NumberDraftInput className="ss-input" integer value={horizon} onCommit={setHorizon}
                   disabled={active} />
               </label>
               <label>Clusters (buses)
-                <NumberDraftInput className="ss-input" min={1} integer {...clustersField}
+                <NumberDraftInput className="ss-input" min={1} integer value={clusters} onCommit={setClusters}
                   disabled={active} />
               </label>
             </div>
+            <div className="pe-panel__row">
+              <label>Line limit (ll)
+                <input type="text" className="ss-input" value={lineLimit} disabled={active} onChange={(e) => setLineLimit(e.target.value)} />
+              </label>
+              <label>Options (opts)
+                <input type="text" className="ss-input" value={opts} disabled={active} onChange={(e) => setOpts(e.target.value)} />
+              </label>
+            </div>
             <p className="sg-setting-hint">
-              Technology costs come from the cost file nearest to the horizon: PyPSA-Earth has one for every fifth year from 2020 to 2050. An empty field uses the number in grey.
+              The horizon year and the number of clusters are required. PyPSA-Earth has a cost file for every fifth year from 2020 to 2050.
+              Line limit and options are its own wildcards: v1.0 = no line expansion, copt = expansion at cost; options such as Co2L-3h (CO2 limit, 3-hourly), empty = none.
             </p>
             <div className="pe-panel__actions">
               <button className="run-button" disabled={!selectedCountry || active} onClick={build}>

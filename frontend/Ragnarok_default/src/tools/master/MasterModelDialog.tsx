@@ -6,10 +6,9 @@
  * being edited). Deriving filters it — calendar years applied to snapshots and
  * every temporal sheet, plus generic attribute filters (component → column →
  * values) — and REPLACES the working model with the result, after an explicit
- * confirm. Excluded components are NOT deleted: they get PyPSA's native
- * `active = false` (the solve skips them, the rows stay editable), and
- * components outside their build_year/lifetime window are deactivated the same
- * way. Uses the RunDialog visual language (modal-card + validation-report).
+ * confirm. The user chooses what happens to excluded components and to those
+ * outside their build_year/lifetime window: PyPSA's native `active = false` (the
+ * solve skips them, the rows stay editable), or removal. Uses the RunDialog visual language (modal-card + validation-report).
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePersistedState } from 'app/hooks/usePersistedState';
@@ -57,6 +56,8 @@ export function MasterModelDialog({ open, onClose, onDerived, showToast }: Maste
   const [years, setYears] = useState<number[]>([]);
   /** Month in which a year starts; 1: calendar years. */
   const [firstMonth, setFirstMonth] = usePersistedState<number>('ui:master:first-month', 1);
+  /** What happens to an excluded component; empty until the user chooses. */
+  const [mode, setMode] = usePersistedState<'' | 'deactivate' | 'remove'>('ui:master:mode', '');
   const [filters, setFilters] = useState<FilterDraft[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -134,9 +135,13 @@ export function MasterModelDialog({ open, onClose, onDerived, showToast }: Maste
       showToast('Select at least one year.', 'error');
       return;
     }
+    if (!mode) {
+      showToast('Not given: what happens to excluded components. Choose deactivate or remove.', 'error');
+      return;
+    }
     const activeFilters = filters.filter((f) => f.sheet && f.column && f.values.length > 0);
     const ok = await confirm(
-      'Deriving replaces the current working model with the filtered result (excluded components are kept but marked active = false). The master itself is untouched, so you can re-derive with different filters at any time.',
+      `Deriving replaces the current working model with the filtered result (excluded components are ${mode === 'remove' ? 'removed' : 'kept but marked active = false'}). The master itself is untouched, so you can re-derive with different filters at any time.`,
       { title: 'Replace working model?', confirmText: 'Derive & replace', danger: true },
     );
     if (!ok) return;
@@ -146,6 +151,7 @@ export function MasterModelDialog({ open, onClose, onDerived, showToast }: Maste
         // Sending no years keeps every year (masters without parseable dates).
         years: allYears.length > 0 ? years : undefined,
         filters: activeFilters.map(({ sheet, column, values }) => ({ sheet, column, values })),
+        mode,
         firstMonth,
       });
       await onDerived(report, meta.filename);
@@ -245,8 +251,7 @@ export function MasterModelDialog({ open, onClose, onDerived, showToast }: Maste
                   <p className="master-dialog-note">
                     {firstMonth > 1 ? `${MONTHS[firstMonth - 1]} to ${MONTHS[firstMonth - 2]}, named after the year it starts in. ` : ''}
                     Snapshots and every temporal sheet keep only the selected years. Components
-                    whose build_year / lifetime window misses every selected year are marked
-                    active = false (kept in the tables, skipped by the solve).
+                    whose build_year / lifetime window misses every selected year are excluded.
                   </p>
                 </div>
               )}
@@ -300,13 +305,23 @@ export function MasterModelDialog({ open, onClose, onDerived, showToast }: Maste
                 </div>
                 <p className="master-dialog-note">
                   Each filter selects the rows of a sheet whose column value is among the picked
-                  values; everything else is marked active = false rather than deleted. Buses and
-                  carriers have no active flag in PyPSA, so filtering them deactivates the
+                  values; everything else is excluded. Buses and
+                  carriers have no active flag in PyPSA, so filtering them excludes the
                   components attached to them (generators, loads, lines, links, …) instead.
                 </p>
               </div>
 
               <div className="validation-section">
+                <div className="master-dialog-row">
+                  <label className="master-dialog-note">
+                    Excluded components are{' '}
+                    <select value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
+                      <option value="">select</option>
+                      <option value="deactivate">deactivated (kept, active = false)</option>
+                      <option value="remove">removed</option>
+                    </select>
+                  </label>
+                </div>
                 <div className="master-dialog-row master-dialog-actions">
                   <button className="tb-btn tb-btn--active" disabled={!!busy} onClick={handleDerive}>
                     {busy ?? 'Derive working model'}
