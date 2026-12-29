@@ -191,7 +191,7 @@ function Result({ result }: { result: GameResult }) {
                 {p.error ? <td colSpan={companies.length + 3}>{p.error}</td> : (
                   <>
                     {p.companies.map((c) => <td key={c.company} className="num">{num(c.markup, 2)}, {c.payoff == null ? '-' : num(c.payoff)}</td>)}
-                    <td className="num">{prices(p)}</td><td className="num">{num(p.cost ?? 0)}</td><td className="num">{num(p.lost_mwh ?? 0, 1)}</td>
+                    <td className="num">{prices(p)}</td><td className="num">{p.cost == null ? 'not known' : num(p.cost)}</td><td className="num">{num(p.lost_mwh ?? 0, 1)}</td>
                   </>
                 )}
               </tr>

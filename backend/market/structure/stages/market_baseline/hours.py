@@ -20,7 +20,7 @@ import numpy as np
 from backend.app.exchange import Tables
 from backend.app.hook_registry.table import use
 
-from .inputs import PERIODS, Settings, hours_in_year
+from .inputs import PERIODS, SETTINGS, Settings, hours_in_year
 
 ExchangeError = use("exchange.ExchangeError")
 rows_of = use("exchange.rows_of")
@@ -42,7 +42,8 @@ def lengths(series: Tables) -> np.ndarray:
     return np.array([c.optional("generators", 1.0, 0) for c in rows_of(series, "snapshots")])
 
 
-def choose(tables: Tables, settings: Settings, year: int, series: Tables, load: np.ndarray, every: bool = False) -> Hours:
+def choose(tables: Tables, settings: Settings, year: int, series: Tables, load: np.ndarray, every: bool = False,
+           rank: np.ndarray | None = None) -> Hours:
     """The rows to solve.
 
     Args:
@@ -51,6 +52,7 @@ def choose(tables: Tables, settings: Settings, year: int, series: Tables, load: 
         year: the simulated year.
         series: its time series.
         load: demand of the whole system on every row (MW).
+        rank: what the ``peak_days`` are the highest of (MW); ``None``: ``load``.
         every: all hours, whatever the setting says (to check the periods).
     """
     labels = [str(r["snapshot"]) for r in series["snapshots"]]
@@ -58,7 +60,7 @@ def choose(tables: Tables, settings: Settings, year: int, series: Tables, load: 
         raise ExchangeError(f"snapshots: the rows of {year} are not in order, or one is there twice")
     h, H = lengths(series), hours_in_year(year)
     if every or settings.word("time") == "all":
-        notes = [] if abs(h.sum() - H) < 25 else [f"{year}: the snapshots hold {h.sum():g} h, which stand for the {H:g} h of the year"]
+        notes = [] if abs(h.sum() - H) < 1e-6 * H else [f"{year}: the snapshots hold {h.sum():g} h, which stand for the {H:g} h of the year"]
         n = len(labels)
         return Hours(np.arange(n), h, h * H / h.sum(), np.roll(np.arange(n), 1), tuple(notes))
 
@@ -73,9 +75,10 @@ def choose(tables: Tables, settings: Settings, year: int, series: Tables, load: 
     used: dict[str, int] = {}
     for c in rows:
         first, last, weight = c.text("from"), c.text("to"), c.number_in("weight")
-        inside = [d for d in days if first <= d <= last]
-        want = (np.datetime64(f"2032-{last}") - np.datetime64(f"2032-{first}")).astype(int) + 1 if first <= last else 0  # a leap year knows every day
-        want -= int(first <= "02-29" <= last and H < 8784)
+        over = last < first  # over the new year: the last days of the year, then its first ones
+        inside = [d for d in days if d >= first] + [d for d in days if d <= last] if over else [d for d in days if first <= d <= last]
+        want = (np.datetime64(f"2032-{last}") - np.datetime64(f"2032-{first}")).astype(int) + 1 + 366 * over  # a leap year knows every day
+        want -= int((first <= "02-29" or last >= "02-29" if over else first <= "02-29" <= last) and H < 8784)
         if want < 1 or len(inside) != want:
             raise c.stop(f"{first} to {last} has {len(inside)} of its {want} days in the snapshots of {year}")
         if weight <= 0:
@@ -87,8 +90,12 @@ def choose(tables: Tables, settings: Settings, year: int, series: Tables, load: 
         total += weight * len(inside)
     if abs(total - H / 24) > 1.01:
         raise ExchangeError(f"{PERIODS}: the days stand for {total:g} days; they must stand for the {H / 24:g} days of a year")
-    peak = settings.whole("peak_days", 0, "time is periods")
-    highest = sorted(days, key=lambda d: (-max(load[i] for i in days[d]), d))[:peak]
+    stated = list(dict.fromkeys(settings.names("peak_dates")))
+    if lost := [d for d in stated if d not in days]:
+        raise ExchangeError(f"{SETTINGS}: peak_dates names {lost[0]}, which is no day (MM-DD) of the snapshots of {year}")
+    peak = settings.whole("peak_days", 0, "time is periods") if settings.has("peak_days") or not stated else 0
+    by = load if rank is None else rank
+    highest = stated + sorted((d for d in days if d not in stated), key=lambda d: (-max(by[i] for i in days[d]), d))[:peak]
     extra = float(sum(h[days[d]].sum() for d in highest))
     scale = (H - extra) / sum(w * h[b].sum() for b, w in blocks)
     blocks = [(b, w * scale) for b, w in blocks] + [(days[d], 1.0) for d in highest]

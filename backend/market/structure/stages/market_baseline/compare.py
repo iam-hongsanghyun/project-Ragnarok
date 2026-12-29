@@ -71,6 +71,8 @@ MEASURES = {
     "lines_mw": ("MW", "Capacity added to lines"),
 }
 _PRICES = ("price", "price_plain")
+#: What ``system_cost`` adds up where ``system_cost_parts`` does not say it.
+SYSTEM_COST = ("running_cost", "commitment_cost", "old_plants_cost", "new_plants_cost", "lines_cost", "shortage_cost")
 MEANING = {
     "foresight": ("yearly", "whole", "What it costs not to know the future: the same optimiser and costs, once with only what is known in each year and once with all years"),
     "actors": ("actors", "yearly", "What the cost of money, institutions and separate interests add: the same knowledge, once decided by one planner and once by the actors"),
@@ -242,7 +244,15 @@ def figures(run: Results, year: int, settings: Settings) -> tuple[dict[str, Any]
     if len(paid):
         amount = paid["amount"].to_numpy(float) * np.where(paid["daily"], scale, 1.0)
         out["consumer_payments"] = float(amount[paid["payer"].isin(owners).to_numpy()].sum() - amount[paid["receiver"].isin(owners).to_numpy()].sum())
-    out["system_cost"] = sum(out[k] for k in ("running_cost", "commitment_cost", "old_plants_cost", "new_plants_cost", "lines_cost", "shortage_cost"))
+    parts = settings.names("system_cost_parts") or list(SYSTEM_COST)
+    for k in parts:
+        if k == "system_cost" or MEASURES.get(k, ("",))[0] != "currency":
+            raise ExchangeError(f"RAGNAROK_SimBaseline: system_cost_parts names {k!r}; it can hold {', '.join(m for m, (u, _) in MEASURES.items() if u == 'currency' and m != 'system_cost')}")
+        if k not in out:
+            raise ExchangeError(f"RAGNAROK_SimBaseline: system_cost_parts names {k}, which {run.name} has no figure of in {year}")
+    if set(parts) != set(SYSTEM_COST):
+        notes.append(f"{run.name}: system_cost is the sum of {', '.join(parts)}, as system_cost_parts states")
+    out["system_cost"] = sum(out[k] for k in parts)
     return {**{k: float(out[k]) for k in MEASURES if k in out}, "capacity_mw": capacity, "generation_mwh": made}, notes
 
 

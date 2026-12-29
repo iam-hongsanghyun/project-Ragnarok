@@ -49,12 +49,22 @@ def decide_year(tables: Tables, year: int, policy: str = "", span: int = 1) -> t
 
     ``span``: years that the step covers. All of them are decided in ``year``, with what is known then: the target years are solved in order, and what was decided for
     an earlier one holds in the next.
+
+    With ``foresight_years`` = N the years ``year`` to ``year`` + N - 1 are solved together with what is known in ``year``, later ones reduced by ``discount_rate``, and the
+    decisions of this step are taken from that one answer. What takes N years or more to come online is not chosen.
     """
     settings, fixed, answers = settings_of(tables), {}, {}
     last = settings.whole("last_year", 1)  # the same end as way 1, which decides nothing that comes online later
     leads: dict[tuple[str, str], int] = {("build", str(p.row["project"])): p.whole("lead_years") for p in rows_of(tables, PROJECTS)}
     leads |= {("expand_line", name): c.whole("lead_years", 1) for name, c in lines(tables).items()}
     now = range(year, year + span)
+    if settings.has("foresight_years"):
+        ahead = list(range(year, min(year + max(settings.whole("foresight_years", 1), span) - 1, last) + 1))
+        if not ahead:
+            return {}, {}
+        answer = solve(Task(tables, year, ahead, policy, settings.number("discount_rate", 0, why="foresight_years is stated") if len(ahead) > 1 else 0.0, known=year))
+        notice = settings.whole("retire_years", 0) if settings.word("retirement") == "whole" else 0
+        return {k: mw for k, mw in answer.choice.items() if k[2] - (notice if k[0] == "retire" else 0) in now}, {year: answer}
     for target in sorted({y + n for y in now for n in _leads(tables, settings) if y + n <= last}):
         answer = solve(Task(tables, year, [target], policy, fixed=dict(fixed)))
         answers[target] = answer

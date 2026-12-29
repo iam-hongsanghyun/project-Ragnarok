@@ -76,6 +76,7 @@ _OF_A_DAY = tuple(t for part in ("market_dispatch", "market_ledger") for t in WR
 #: What LT changes of the state; ``short`` is what PASA found after it.
 _DECIDED = ("state_assets", "state_loans", "state_loan_payments", "state_grid", *policy_choice.STATES)
 #: What a step that is no stage is called in a message.
+APPLIED = "dispatch: "
 SAID = {OPEN: "begin of", END: "end of"}
 #: ``(first year, last year) -> prices, dispatch and step`` (the days with their weights): what a finance part looks back at.
 History = Callable[[int, int], Tables]
@@ -107,6 +108,7 @@ class Simulation:
             self._sheets = optimised.without_needs(sheets)
         self.state = state or opening(sheets)
         self._opening_seen = opening_rows(sheets, "seen")
+        self._said: list[str] = []  # remarks of the step being done, for its notes
         self._year: tuple[int, dict[float | None, tuple[Tables, Shapes]]] | None = None
         self._stood_for = "ST" in self._stages and any(e.like is not None for e in self.plan)
 
@@ -118,7 +120,7 @@ class Simulation:
         """Do the next step and move the state on."""
         index = self.state["next"]
         entry = self.plan[index]
-        done = Done(index, entry, {})
+        done, self._said = Done(index, entry, {}), []
         state = {**self.state, "tables": dict(self.state["tables"]), "next": index + 1}
         if entry.early and "decided" not in state:
             state["decided"] = {"base": {k: state[k] for k in ("tables", "books", "short", "standing")}, "years": {}}
@@ -128,8 +130,8 @@ class Simulation:
             raise ExchangeError(f"{SAID.get(entry.stage, entry.stage)} {entry.start[:10]} (step {entry.number}): {exc}") from exc
         if entry.early:
             self._keep(entry, state, index)
-        fresh = [n for n in done.notes if n not in state["notes"]]
-        state["notes"] = state["notes"] + [n for n in fresh if n.startswith("no ") or optimised.is_note(n)]
+        fresh = [n for n in dict.fromkeys([*done.notes, *self._said]) if n not in state["notes"]]
+        state["notes"] = state["notes"] + [n for n in fresh if n.startswith(("no ", APPLIED)) or optimised.is_note(n)]
         done.notes = fresh
         self.state = state
         _log.info("market run: %s %s, %s", entry.stage, entry.start[:10], {k: len(v) for k, v in done.results.items()})
@@ -165,6 +167,9 @@ class Simulation:
         if entry.stage not in ("LT", OPEN, "ST"):
             return None
         after_days = "ST" in (self._stages if entry.stages is None else entry.stages)
+        own = step_hours(self._settings, "LT")
+        if after_days and entry.stage != "ST" and own is not None and own != step_hours(self._settings, "ST"):
+            self._said.append(f"no use is made of the {own:g} h time steps of LT: it sees the prices of the days, so its series have the time steps of ST")
         return step_hours(self._settings, "ST" if entry.stage == "ST" or after_days else "LT")
 
     def _tables(self, entry: Entry, state: dict[str, Any], step: Row) -> Tables:
@@ -192,6 +197,8 @@ class Simulation:
         if any(r["name"] == "under_construction" for r in more):
             own = [r for r in own if r["name"] != "under_construction"]
         rows = own + more
+        if lost := seen.replaced(first, rows):
+            self._said.append(f"no stated opening value is seen where the run works one out for the same time: {', '.join(lost)}")
         check_table("seen", rows)
         seen.check(tables, step, rows)
         return rows
@@ -547,7 +554,17 @@ class Simulation:
                 said.extend(texts)
             return found
 
-        dispatch, ledger = (solve, settle) if "ST" in self._solved else (self._parts.dispatch, self._parts.ledger)
+        def day_of(given: Tables, at: Row) -> Tables:
+            """The connected dispatch, with what it applied in the place of what is stated where it says so (its attribute ``with_notes``)."""
+            part = self._parts.dispatch
+            if (told := getattr(part, "with_notes", None)) is None:
+                return part(given, at)  # type: ignore[misc]
+            found, texts = told(given, at)
+            if said is not None:
+                said.extend(f"{APPLIED}{t}" for t in texts)
+            return found
+
+        dispatch, ledger = (solve, settle) if "ST" in self._solved else (None if self._parts.dispatch is None else day_of, self._parts.ledger)
         assert dispatch is not None and ledger is not None
         try:
             supply = self._part("market_dispatch", dispatch, tables, step, state)

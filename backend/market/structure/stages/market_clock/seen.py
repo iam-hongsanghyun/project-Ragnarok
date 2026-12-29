@@ -301,6 +301,15 @@ def gather(tables: Tables, step: Row, past: dict[str, Any], opening: list[Row], 
     return out
 
 
+def replaced(opening: list[Row], shown: list[Row]) -> list[str]:
+    """The names of the user's opening rows of which the run shows another value for the same actor, item and time."""
+    def key(r: Row) -> tuple[Any, ...]:
+        return r["actor"], r["name"], _key(r.get("item")), _key(r.get("time"))
+
+    now = {key(r): r["value"] for r in shown}
+    return sorted({str(r["name"]) for r in opening if key(r) in now and now[key(r)] != r["value"]})
+
+
 def _yesterday(tables: Tables, day: dict[str, Any]) -> list[Row]:
     """Output per snapshot to the owner, 0 for a plant that has just come online, what it could not sell, and to all what the generators sold."""
     out = [_row(ALL, "sold_mw", None, t, mw, "MW") for t, mw in day["sold"].items()]

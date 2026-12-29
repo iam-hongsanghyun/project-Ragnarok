@@ -59,8 +59,8 @@ class Cost:
         return self.fixed + (self.capital if age < self.life else 0.0)
 
 
-def project_cost(tables: Tables, project: Cells, year: int, policy: str, mw: float | None = None) -> Cost | None:
-    """The cost for a decision of ``year``; ``None`` when the project can give no energy."""
+def project_cost(tables: Tables, project: Cells, year: int, policy: str, mw: float | None = None, said: list[str] | None = None) -> Cost | None:
+    """The cost for a decision of ``year``; ``None`` when the project can give no energy, with the reason in ``said``."""
     energy = HOURS * History(tables).yearly_availability(project)
     best: Cost | None = None
     for actor, kind in actors_of(tables, project):
@@ -71,6 +71,8 @@ def project_cost(tables: Tables, project: Cells, year: int, policy: str, mw: flo
             whole = yearly_cost(terms, price) / float(terms.index(0))
         except NoAnswer as why:
             _log.warning("market baseline: %s cannot be built: %s", project.row["project"], why)
+            if said is not None:
+                said.append(f"{project.row['project']} is left out from {year} on, because no yearly cost of it is known: {why}")
             return None
         except LoanTermsError as why:
             raise finance_row(case).stop(f"{case.name}: {why}") from why
@@ -79,7 +81,7 @@ def project_cost(tables: Tables, project: Cells, year: int, policy: str, mw: flo
     return best
 
 
-def project_costs(tables: Tables, years: list[int], policy: str, size: dict[str, float]) -> dict[tuple[str, int], Cost]:
+def project_costs(tables: Tables, years: list[int], policy: str, size: dict[str, float], said: list[str] | None = None) -> dict[tuple[str, int], Cost]:
     """``(project, year of decision) -> cost`` for the projects with MW left. Years with the same terms are worked out once."""
     out: dict[tuple[str, int], Cost] = {}
     for p in rows_of(tables, PROJECTS):
@@ -87,7 +89,7 @@ def project_costs(tables: Tables, years: list[int], policy: str, size: dict[str,
         if size.get(name, 0) <= 0:
             continue
         for year in years:
-            found = project_cost(tables, p, year, policy, size[name])
+            found = project_cost(tables, p, year, policy, size[name], said)
             if found is None:
                 break
             out[name, year] = found

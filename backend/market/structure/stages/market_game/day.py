@@ -74,7 +74,8 @@ class Day:
     def _figures(self, tables: Tables) -> dict[str, Any]:
         """Mean price by place (currency/MWh), evaluated cost of the actual dispatch (currency) and load not served (MWh)."""
         hours = dict(window(tables, self.step))
-        cost = sum(r["mw"] * (r.get("cost") or 0.0) * hours[str(r["snapshot"])] + (r.get("commitment_cost") or 0.0) for r in tables["dispatch"])
+        blank = any(r["mw"] and is_blank(r.get("cost")) for r in tables["dispatch"])  # then nobody knows the sum
+        cost = None if blank else sum(r["mw"] * (r.get("cost") or 0.0) * hours[str(r["snapshot"])] + (r.get("commitment_cost") or 0.0) for r in tables["dispatch"])
         lost = sum(r["actual"] * hours[str(r["snapshot"])] for r in tables.get("shortage", []) if r["what"] == "load")
         return {"price": figures(tables, self.step)["price"], "cost": cost, "lost_mwh": lost}
 

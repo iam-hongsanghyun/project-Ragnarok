@@ -35,7 +35,8 @@ export interface GameCount {
 export interface Profile {
   companies: { company: string; markup: number; payoff: number | null }[];
   price?: Record<string, number>;
-  cost?: number;
+  /** Missing or null when a unit that runs has no cost. */
+  cost?: number | null;
   lost_mwh?: number;
   error?: string;
 }

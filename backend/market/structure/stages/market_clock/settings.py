@@ -86,8 +86,6 @@ def _period(i: int, row: Any) -> dict[str, Any]:
         except ValueError:
             raise SettingsError(f"periods, row {i}: {key} is {text!r}, not a day such as 01-31") from None
         out[key] = text
-    if out["to"] < out["from"]:
-        raise SettingsError(f"periods, row {i}: to is before from")
     try:
         out["weight"] = float(row.get("weight"))  # type: ignore[arg-type]
     except (TypeError, ValueError):
