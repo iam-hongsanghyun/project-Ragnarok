@@ -17,6 +17,7 @@ here imports ``backend.app``.
 from __future__ import annotations
 
 import functools
+import inspect
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -30,10 +31,12 @@ from .client import RagnarokClient
 from .experimental import (
     attach_warning,
     disabled_response,
-    enabled_experimental_options,
     entry_for_study,
     entry_for_tool,
+    experimental_run_uses,
     is_experimental_enabled,
+    read_saved_run_options,
+    refused_run,
 )
 from .tool_order import TOOL_ORDER
 
@@ -233,23 +236,72 @@ def _wrap_experimental_tool(name: str, orig_fn: Any, entry: dict[str, Any]) -> A
     return wrapped
 
 
-def _wrap_submit_solve(orig_fn: Any) -> Any:
+async def _solve_uses(client: Any, given: dict[str, Any]) -> list[tuple[str, list[Any]]]:
+    return [("", experimental_run_uses(given.get("options"), await read_saved_run_options(client)))]
+
+
+async def _scenario_uses(client: Any, given: dict[str, Any]) -> list[tuple[str, list[Any]]]:
+    """What each saved scenario of the call would use; an unknown id is left to the tool's own error."""
+    ids = [given["scenario_id"]] if given.get("scenario_id") else list(given.get("scenario_ids") or [])
+    if not given.get("scenario_id"):
+        known = [s["id"] for s in (await client.list_scenarios()).get("scenarios", [])]
+        ids = [i for i in ids if i in known] or ([] if ids else known)
+    saved = await read_saved_run_options(client)
+    out = []
+    for scenario_id in ids:
+        body = await client.resolve_scenario(
+            scenario_id, ui_options=given.get("solver_options"), carbon_schedule_id=given.get("carbon_schedule_id"),
+            options_patch=given.get("options_patch"), run_label=None,
+        )
+        out.append((f" (scenario '{scenario_id}')", experimental_run_uses(body["options"], saved)))
+    return out
+
+
+async def _export_uses(client: Any, given: dict[str, Any]) -> list[tuple[str, list[Any]]]:
+    if not given.get("scenario_id"):
+        return await _solve_uses(client, given)
+    body = await client.resolve_scenario(given["scenario_id"])
+    run_options = {**body["options"], **(given.get("options") or {})}
+    return [(f" (scenario '{given['scenario_id']}')", experimental_run_uses(run_options, await read_saved_run_options(client)))]
+
+
+async def _queue_item_uses(client: Any, given: dict[str, Any]) -> list[tuple[str, list[Any]]]:
+    """What a kept queue item would use: its options were completed when it was submitted, so saved settings add nothing."""
+    item_id = given.get("item_id")
+    item = next((j for j in (await client.get_queue()).get("jobs", []) if j.get("id") == item_id), {})
+    on = item.get("optionsOn")
+    if on is None:  # queued before the options were recorded: only the three flags of the card are known
+        on = [key for flag, key in (("rolling", "rollingConfig"), ("pathway", "pathwayConfig"), ("chain", "chainRun")) if item.get(flag)]
+    run_options: dict[str, Any] = dict.fromkeys((k for k in on if k != "chainSettings"), True)
+    run_options["modelOverrides"] = [{"sheet": sheet} for sheet in item.get("overrideSheets") or []]
+    return [(f" (queue item {item_id})", experimental_run_uses(run_options, {}))]
+
+
+#: The tools that start a run (or build its problem) from options, and how to read what the run would use.
+_RUN_TOOLS: dict[str, Any] = {
+    "submit_solve": _solve_uses,
+    "submit_scenario": _scenario_uses,
+    "submit_scenarios": _scenario_uses,
+    "export_lp": _export_uses,
+    "rerun_queue_item": _queue_item_uses,
+}
+
+
+def _wrap_run_tool(name: str, orig_fn: Any, uses_of: Any) -> Any:
+    """Refuse a run that would use an experimental function while they are off; one refused scenario means none is queued."""
+    signature = inspect.signature(orig_fn)
+
     @functools.wraps(orig_fn)
     async def wrapped(*args: Any, **kwargs: Any) -> Any:
-        opts = kwargs.get("options") if "options" in kwargs else (args[1] if len(args) > 1 else None)
-        exp_opts = enabled_experimental_options(opts)
-        if not exp_opts:
-            return await orig_fn(*args, **kwargs)
-        entries = [entry for _, entry in exp_opts]
-        if not await is_experimental_enabled(get_client()):
-            names = ", ".join(k for k, _ in exp_opts)
-            return disabled_response(
-                tool="submit_solve",
-                entries=entries,
-                subject=f"Experimental run option(s) {names}",
-            )
+        client = get_client()
+        runs = [(where, uses) for where, uses in await uses_of(client, signature.bind(*args, **kwargs).arguments) if uses]
+        if runs and not await is_experimental_enabled(client):
+            refused = [refused_run(name, uses, where) for where, uses in runs]
+            if len(refused) == 1:
+                return refused[0]
+            return {**refused_run(name, [u for _, uses in runs for u in uses], "".join(where for where, _ in runs)), "refused": refused}
         result = await orig_fn(*args, **kwargs)
-        return attach_warning(result, entries)
+        return attach_warning(result, [entry for _, uses in runs for _, _, entry in uses]) if runs else result
 
     return wrapped
 
@@ -282,8 +334,8 @@ def _apply_experimental_guards() -> None:
         entry = entry_for_tool(name)
         if entry is not None:
             wrapped = _wrap_experimental_tool(name, tool.fn, entry)
-        elif name == "submit_solve":
-            wrapped = _wrap_submit_solve(tool.fn)
+        elif name in _RUN_TOOLS:
+            wrapped = _wrap_run_tool(name, tool.fn, _RUN_TOOLS[name])
         elif name == "get_study_result":
             wrapped = _wrap_get_study_result(tool.fn)
         else:
