@@ -120,7 +120,7 @@ FLEET = {"name": "cars", "bus": "grid", "vehicles": 1013, "batteryKWh": 40, "cha
 
 NUMBERS: tuple[Number, ...] = (
     Number("app/session", "capacity of a unit", "set_component", {"component": "Generator", "name": "gas", "attributes": {"p_nom": 211.5}}, 211.5, sheet("generators"), built=(211.5,)),
-    Number("app/composites", "power of a battery plant", "add_plant", {"type": "bess", "spec": {"plantId": "b", "bus": "grid", "pNom": 23.7, "maxHours": 2}}, 23.7,
+    Number("app/composites", "power of a battery plant", "add_plant", {"type": "bess", "spec": {"plantId": "b", "bus": "grid", "pNom": 23.7, "maxHours": 2, "cyclicSoc": True}}, 23.7,
            {"list_plants": {}, "GET /api/build/plants": {}, **sheet("storage_units")}, built=(23.7,)),
     Number("app/expansion", "limit of new capacity", "set_capacity_limit", {"mw": 57.3}, 57.3, {"get_capacity_limits": {}, "POST /api/market/capacity-limits": {}}, session=inputs.market),
     Number("app/discounting", "cost of a unit spread over its years", "set_component", {"component": "Generator", "name": "gas", "attributes": {"overnight_cost": 123457.0, "discount_rate": 0.0731}},
@@ -164,7 +164,7 @@ NUMBERS: tuple[Number, ...] = (
     Number("demand/forecast", "growth of the demand", "forecast_demand", {"from_year": 2030, "to_year": 2031, "growth_pct": 3.7, "method": "cagr"}, 1.037, stored=None),
     Number("demand/flexible", "power of a demand that moves in time", "set_flex_demand", {**inputs.SHIFT, "p_max_mw": 431.7, "energy_mwh": 21.3}, 431.7, {"list_flex_demand": {}, "GET /api/flex-demand": {}}, built=(431.7, 21.3)),
     Number("demand/ev", "vehicles of a fleet", "apply_ev_fleets", {"config": {"fleets": [FLEET]}}, 10.13, sheet("storage_units"), built=(40.52,)),
-    Number("demand/p2x", "power of an electrolyser", "build_p2x_chain", {"spec": {"anchorBus": "grid", "electrolyser": {"tech": "aec", "extendable": False, "applyAvailability": False, "pNom": 41.3}}}, 41.3, sheet("links"), built=(41.3,)),
+    Number("demand/p2x", "power of an electrolyser", "build_p2x_chain", {"spec": {"anchorBus": "grid", "products": ["H2"], "storage": {"type": "none"}, "electrolyser": {"tech": "aec", "extendable": False, "applyAvailability": False, "pNom": 41.3}}}, 41.3, sheet("links"), built=(41.3,)),
     Number("demand/p2x", "share of green hydrogen settings", "set_rfnbo_config", {"config": {"enabled": True, "temporal": "monthly", "additionalityMonths": 1379}}, 1379, {"get_rfnbo_config": {}, "GET /api/p2x/rfnbo/config": {}}),
     Number("market/fuel", "price of a fuel", "set_fuel_price", {"carrier": "gas", "price": 21.7}, 21.7, {"get_fuel_inputs": {}, "GET /api/fuel-costs/inputs": {}}, built=(W * 21.7 / base.EFFICIENCY["gas"],)),
     Number("market/fuel", "variable cost of a unit", "set_vom", {"component": "Generator", "name": "gas", "vom": 3.3}, 3.3, {"get_fuel_inputs": {}, "GET /api/fuel-costs/inputs": {}}, built=(W * 3.3,)),
