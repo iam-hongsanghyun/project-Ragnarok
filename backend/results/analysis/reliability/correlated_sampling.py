@@ -122,8 +122,8 @@ import pypsa
 from backend.app.hook_registry.table import use
 from backend.results.analysis.reliability.adequacy import compute_adequacy, maintenance_available_pmax
 from backend.results.analysis.reliability.outage_mc import _distribution, _eue_histogram
+from backend.results.analysis.reliability.scope import positive, scope_of
 
-is_variable_renewable = use("utils.is_variable_renewable")
 is_shedding = use("utils.is_shedding")
 
 _log = logging.getLogger("pypsa.solver")
@@ -226,6 +226,7 @@ def _driver_summary(multipliers: dict[str, np.ndarray]) -> list[dict[str, Any]]:
 def build_correlated_sampling(
     network: pypsa.Network,
     options: dict[str, Any] | None,
+    model: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Correlated multi-driver Monte Carlo, post-process, over a solved network.
 
@@ -236,6 +237,7 @@ def build_correlated_sampling(
     Args:
         network: solved ``pypsa.Network``.
         options: run options; reads the ``correlatedSamplingConfig`` block.
+        model: the run's workbook rows, for the flags of the carriers.
 
     Returns:
         The ``"correlatedSampling"`` payload dict (see module docstring for
@@ -252,32 +254,37 @@ def build_correlated_sampling(
     if T == 0 or len(network.loads) == 0:
         return None
 
-    n_members = int(cfg.get("nMembers", _DEFAULT_N_MEMBERS) or _DEFAULT_N_MEMBERS)
+    n_members = positive(cfg.get("nMembers"), _DEFAULT_N_MEMBERS, "nMembers")
+    scope = scope_of(network, options, model)
+    inflow_carriers = {str(c) for c in cfg.get("inflowCarriers") or []}
     seed = int(cfg.get("seed", _DEFAULT_SEED) if cfg.get("seed") is not None else _DEFAULT_SEED)
-    if n_members <= 0:
-        return None
 
     weights = network.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0).to_numpy()
-    load = network.get_switchable_as_dense("Load", "p_set").sum(axis=1).reindex(snapshots).fillna(0.0).to_numpy()
+    load = scope.load()
 
     gens = network.generators
     pmax = maintenance_available_pmax(network)  # with the maintenance that the solve placed
     cap_col = "p_nom_opt" if "p_nom_opt" in gens.columns else "p_nom"
 
     firm = np.zeros(T)
+    for _link, _carrier, mw, profile in scope.converters():
+        firm += mw * profile
+    river_units: list[tuple[str, float, np.ndarray]] = []  # generators whose output follows the inflow (``inflowCarriers``)
     renewable_names: list[str] = []
     renewable_caps: list[float] = []
     renewable_base_cf: list[np.ndarray] = []
 
     for g in gens.index:
         name = str(g)
-        if is_shedding(name):
+        if is_shedding(name) or scope.leaves_out(name):
             continue
         carrier = str(gens.at[g, "carrier"]) if "carrier" in gens.columns else ""
         cap = float(gens.at[g, cap_col]) if cap_col in gens.columns else 0.0
         if cap <= 0:
             continue
-        if is_variable_renewable(carrier):
+        if carrier in inflow_carriers:
+            river_units.append((name, cap, pmax[g].to_numpy()))
+        elif scope.weather(carrier):
             renewable_names.append(name)
             renewable_caps.append(cap)
             renewable_base_cf.append(pmax[g].to_numpy())
@@ -311,6 +318,8 @@ def build_correlated_sampling(
         dispatch_frame = network.storage_units_t.p if hasattr(network.storage_units_t, "p") else pd.DataFrame()
         for s in network.storage_units.index:
             name = str(s)
+            if scope.buses is not None and str(network.storage_units.at[s, "bus"]) not in scope.buses:
+                continue
             if name in dispatch_frame.columns:
                 dispatch = dispatch_frame[name].reindex(snapshots).fillna(0.0).to_numpy()
             else:
@@ -338,6 +347,10 @@ def build_correlated_sampling(
     for cap, base in zip(renewable_caps, renewable_base_cf):
         renewable_avail += cap * np.minimum(1.0, cf_mult[:, None] * base[None, :])
 
+    for name, cap, base in river_units:
+        hydro_names.append(name)
+        renewable_avail += cap * np.minimum(1.0, inflow_mult[:, None] * base[None, :])
+
     # Available generation per member/snapshot: firm (deterministic) + stressed
     # renewables (nameplate-capped) + stressed hydro + inflow-less storage
     # discharge (deterministic, unscaled). Load: stressed demand.
@@ -354,7 +367,7 @@ def build_correlated_sampling(
     # so the ensemble-aggregate LOLE/EENS reflect a representative demand level
     # while the per-member metrics below use each member's own stressed load
     # (the actual point of this study).
-    metrics = compute_adequacy(available, load, weights, modeled_hours=modeled_hours)
+    metrics = compute_adequacy(available, load, weights, modeled_hours=modeled_hours, hours_per_year=scope.hours_per_year)
     annual_scale = metrics["annualScale"]
 
     # Per-member LOLE/EUE, computed inline rather than via outage_mc's
@@ -400,13 +413,14 @@ def build_correlated_sampling(
         },
     ]
 
-    note = None
+    notes = list(scope.notes)
     if not renewable_names and not hydro_names:
-        note = (
+        notes.append(
             "No time-varying renewable generator or inflow-bearing storage unit "
             "was found — only demand was stressed; renewable CF and hydro inflow "
             "multipliers had nothing to scale."
         )
+    note = " ".join(notes) or None
 
     _log.info(
         "correlated_sampling: %d members, %d renewables, %d hydro units, "

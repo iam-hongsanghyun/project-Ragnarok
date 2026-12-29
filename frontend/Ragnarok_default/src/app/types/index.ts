@@ -368,6 +368,18 @@ export interface OutageMcConfig {
   physicalRiskUplift: boolean;
   /** Physical Risk tab session id to source the damage ratios from. */
   physicalRiskSessionId: string;
+  /** Highest damage-ratio uplift of one unit; absent = 0.5. */
+  upliftCap?: number | null;
+  /** Highest own rate plus uplift; absent = 0.95. */
+  maxTotalOutageRate?: number | null;
+  /** For every reliability study: demand and units of the electricity buses only. */
+  electricityOnly?: boolean;
+  /** For every reliability study: hours a window is scaled to; absent = 8760. */
+  hoursPerYear?: number | null;
+  /** Adequacy readout: members, spread of the profiles, seed; absent = 200, 0.15, 11. */
+  readoutMembers?: number | null;
+  readoutVariability?: number | null;
+  readoutSeed?: number | null;
 }
 
 /** Correlated multi-driver Monte-Carlo reliability run — a common weather-driven
@@ -391,6 +403,8 @@ export interface CorrelatedSamplingConfig {
   renewableStd: number | null;
   /** Idiosyncratic (independent) hydro inflow noise, std dev. */
   inflowStd: number | null;
+  /** Generator carriers whose output follows the inflow. */
+  inflowCarriers?: string[];
 }
 
 /** Effective Load-Carrying Capability (ELCC / capacity credit) — the perfectly-
@@ -406,6 +420,8 @@ export interface ElccConfig {
   forcedOutageRate: number | null;
   /** Mean time to repair, hours. */
   mttrHours: number | null;
+  /** Loss of load above the baseline that counts as equal, h/year; absent = 0.05. */
+  toleranceHours?: number | null;
   /** Carriers to evaluate; empty = auto (variable renewables + storage). */
   carriers: string[];
 }
@@ -422,6 +438,8 @@ export interface ConvergenceConfig {
   tolerance: number | null;
   /** Samples drawn per batch. */
   batchSize: number | null;
+  /** No stop before this many samples; absent = 100. */
+  minMembers?: number | null;
   /** Hard cap on total samples even if not converged. */
   maxMembers: number | null;
   seed: number | null;
@@ -1416,6 +1434,7 @@ export interface AdequacyResult {
   eens: number;
   worstPeriods: { snapshot: number; lolp: number; meanShortfallMW: number }[];
   band: { timestamp: string; load: number; p10: number; p50: number; p90: number }[];
+  notes?: string[];
 }
 
 /** Consolidated per-company annual P&L statement (revenue → … → net margin). */

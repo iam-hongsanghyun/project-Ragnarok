@@ -37,6 +37,7 @@ import pypsa
 from scipy.signal import lfilter
 
 from backend.app.hook_registry.table import use
+from backend.results.analysis.reliability.scope import Scope
 
 before_outages = use("outages_app.before_outages")
 limits = use("project_settings.limits")
@@ -204,7 +205,9 @@ class StorageFleet:
 
     def without_carriers(self, carriers: set[str]) -> StorageFleet:
         """The fleet minus every unit whose carrier is in ``carriers``."""
-        keep = np.array([c not in carriers for c in self.carriers], dtype=bool)
+        return self._kept(np.array([c not in carriers for c in self.carriers], dtype=bool))
+
+    def _kept(self, keep: np.ndarray) -> StorageFleet:
         return StorageFleet(
             tuple(n for n, k in zip(self.names, keep) if k),
             tuple(c for c, k in zip(self.carriers, keep) if k),
@@ -213,6 +216,10 @@ class StorageFleet:
             self.initial_soc_mwh[keep],
             None if self.inflow_mw is None else self.inflow_mw[keep],
         )
+
+    def without_names(self, names: set[str]) -> StorageFleet:
+        """The fleet minus the units named."""
+        return self._kept(np.array([n not in names for n in self.names], dtype=bool))
 
     def nameplate_by_carrier(self) -> dict[str, float]:
         """Peak grid-side discharge power (MW) summed per carrier."""
@@ -560,11 +567,12 @@ def compute_adequacy(
     weights: np.ndarray,     # (T,) snapshot weights (h)
     *,
     modeled_hours: float | None = None,
+    hours_per_year: float = 8760.0,
 ) -> dict[str, Any]:
     """Loss-of-load metrics from an availability ensemble.
 
     LOLP per snapshot is the share of members short; LOLE weights it by hours
-    and annualises (scales the modeled window up to 8760 h). EENS is the
+    and annualises (scales the modeled window up to ``hours_per_year``). EENS is the
     expected unserved energy across members.
     """
     available = np.asarray(available, dtype=float)
@@ -581,7 +589,7 @@ def compute_adequacy(
 
     window_hours = float((weights).sum()) if weights.size else float(T)
     total = float(modeled_hours) if modeled_hours else window_hours
-    annual_scale = 8760.0 / total if total > 0 else 1.0
+    annual_scale = hours_per_year / total if total > 0 else 1.0
 
     lole_window = float((lolp * weights).sum())          # hours in the modeled window
     lole = lole_window * annual_scale                    # scaled to a year
@@ -611,6 +619,7 @@ def build_adequacy(
     variability: float = 0.15,
     seed: int = 11,
     max_rows: int | None = None,
+    scope: Scope | None = None,
 ) -> dict[str, Any] | None:
     """Resource-adequacy study over a stochastic renewable ensemble.
 
@@ -622,6 +631,7 @@ def build_adequacy(
     Returns ``None`` when there is no load or no renewable (time-varying)
     generator — there's no stochastic availability to study. ``max_rows`` cuts the
     list of worst periods (Settings > Limits > Result table rows; ``None`` = all).
+    ``scope``: the buses and carriers that count (:mod:`.scope`); ``None`` = all buses on one node.
     """
     if not getattr(network, "is_solved", False):
         return None
@@ -630,7 +640,8 @@ def build_adequacy(
     if T == 0 or len(network.loads) == 0:
         return None
 
-    load = network.get_switchable_as_dense("Load", "p_set").sum(axis=1).to_numpy()
+    scope = scope or Scope(network, {})
+    load = scope.load()
     weights = network.snapshot_weightings["objective"].to_numpy()
 
     gens = network.generators
@@ -647,7 +658,7 @@ def build_adequacy(
             # stochastic renewable (it carries a time-varying p_max_pu column)
             # adds ~peak-load fake capacity per bus and zeroes LOLE/EENS.
             continue
-        if name in not_power:
+        if name in not_power or scope.leaves_out(name):
             continue  # water of a reservoir: counted by the storage kernel
         cap = float(gens.at[g, "p_nom_opt"]) if "p_nom_opt" in gens.columns else float(gens.at[g, "p_nom"])
         if cap <= 0:
@@ -659,6 +670,8 @@ def build_adequacy(
 
     if not renewables:
         return None
+    for _link, _carrier, mw, profile in scope.converters():
+        firm += mw * profile
 
     # Available generation per member = firm + Σ renewable capacity · ensemble CF.
     available = np.tile(firm, (members, 1))
@@ -672,11 +685,11 @@ def build_adequacy(
 
     # Storage serves shortfall on the shared SOC-limited kernel (power, energy,
     # efficiency and recharge-from-surplus limits), not as unlimited firm MW.
-    fleet = extract_storage_fleet(network)
+    fleet = scope.fleet(extract_storage_fleet(network))
     if len(fleet):
         available = available + storage_dispatch(available, load, weights, fleet)
 
-    metrics = compute_adequacy(available, load, weights, modeled_hours=float(weights.sum()))
+    metrics = compute_adequacy(available, load, weights, modeled_hours=float(weights.sum()), hours_per_year=scope.hours_per_year)
 
     # A representative available-vs-load band for the card (p10/p50/p90 of total
     # available each snapshot), plus timestamps.
@@ -708,6 +721,6 @@ def build_adequacy(
         "lole": metrics["lole"],
         "eens": metrics["eens"],
         "worstPeriods": worst,
-        "notes": [cut] if cut else [],
+        "notes": [*scope.notes, *([cut] if cut else [])],
         "band": band,
     }

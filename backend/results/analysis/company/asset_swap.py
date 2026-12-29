@@ -31,7 +31,6 @@ import pypsa
 
 from backend.app.hook_registry.table import use
 from backend.results.analysis.company.cashflow import DEFAULT_LIFETIME, FinanceTerms
-from backend.results.analysis.company.finance import named
 
 capital_recovery_factor = use("discounting.capital_recovery_factor")
 emission_charges = use("emission_charges.package")

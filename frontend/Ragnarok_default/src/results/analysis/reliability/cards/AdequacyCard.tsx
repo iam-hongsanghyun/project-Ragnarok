@@ -2,23 +2,27 @@
  * AdequacyCard (A1+A2) — reliability under renewable variability.
  *
  * Leads with the metrics regulators use — LOLE (h/yr) against the "1 day in 10
- * years" ≈ 2.4 h/yr yardstick, and EENS (MWh/yr) — then plots the available-
+ * years" ≈ 2.4 h/yr yardstick, or the standard the user states, and EENS (MWh/yr) — then plots the available-
  * generation band (p10–p90 across the synthetic ensemble) against load, so the
  * hours where the band dips under demand (the loss-of-load risk) are visible.
  */
 import React from 'react';
 import { AdequacyResult } from 'app/types';
+import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { usePersistedState } from 'app/hooks/usePersistedState';
 
 interface Props {
   data: AdequacyResult;
 }
 
 const num0 = (v: number) => Math.round(v).toLocaleString();
-const YARDSTICK = 2.4; // LOLE h/yr ≈ "1 day in 10 years"
+const YARDSTICK = 2.4; // LOLE h/yr ≈ "1 day in 10 years", where the user states no standard
 
 export function AdequacyCard({ data }: Props) {
   const band = data.band;
-  const meetsYardstick = data.lole <= YARDSTICK;
+  const [stated, setStated] = usePersistedState<number | null>('ui:lole-standard-hours', null);
+  const standard = stated ?? YARDSTICK;
+  const meetsYardstick = data.lole <= standard;
 
   const W = 520, H = 220, pad = { l: 52, r: 12, t: 12, b: 26 };
   const plotW = W - pad.l - pad.r, plotH = H - pad.t - pad.b;
@@ -39,7 +43,8 @@ export function AdequacyCard({ data }: Props) {
         <div className="econ-kpi">
           <div className="econ-kpi-label">LOLE</div>
           <div className={`econ-kpi-value${meetsYardstick ? ' econ-recovered' : ' econ-negative'}`}>{data.lole.toFixed(1)} h/yr</div>
-          <div className="econ-kpi-unit">{meetsYardstick ? 'within' : 'above'} the ≈{YARDSTICK} h/yr standard</div>
+          <div className="econ-kpi-unit">{meetsYardstick ? 'within' : 'above'} the standard of{' '}
+            <NumberDraftInput className="sg-number-input" min={0} step={0.1} value={stated} whenEmpty={YARDSTICK} onCommit={setStated} /> h/yr</div>
         </div>
         <div className="econ-kpi">
           <div className="econ-kpi-label">EENS</div>
@@ -80,6 +85,7 @@ export function AdequacyCard({ data }: Props) {
         shape-preserving). LOLE weights the per-snapshot loss-of-load probability by hours and scales
         to a year; EENS is the expected unserved energy. Firm capacity is treated as always available.
       </p>
+      {(data.notes ?? []).map((n) => <p key={n} className="econ-footnote">{n}</p>)}
     </div>
   );
 }

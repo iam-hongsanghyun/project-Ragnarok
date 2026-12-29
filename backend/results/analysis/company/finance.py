@@ -44,7 +44,14 @@ import numpy as np
 import pypsa
 
 from backend.app.hook_registry.table import use
-from backend.results.analysis.company.cashflow import DEFAULT_LIFETIME, AssetFlow, FinanceTerms, cover_ratios, debt_service, yearly_flows
+from backend.results.analysis.company.cashflow import (
+    DEFAULT_LIFETIME,
+    AssetFlow,
+    FinanceTerms,
+    cover_ratios,
+    debt_service,
+    yearly_flows,
+)
 
 carbon_pricing = use("carbon_pricing.package")
 limits = use("project_settings.limits")

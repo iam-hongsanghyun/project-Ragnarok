@@ -6,7 +6,14 @@ from typing import Any
 import numpy as np
 import pytest
 
-from backend.results.analysis.company.cashflow import AssetFlow, FinanceTerms, cover_ratios, debt_service, finance_terms, yearly_flows
+from backend.results.analysis.company.cashflow import (
+    AssetFlow,
+    FinanceTerms,
+    cover_ratios,
+    debt_service,
+    finance_terms,
+    yearly_flows,
+)
 from backend.run.engine.results import run_pypsa
 from backend.tests.results.analysis.test_ess import _ARGS, _solved_base
 

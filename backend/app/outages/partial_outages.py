@@ -21,7 +21,7 @@ from backend.app.outages.outage_rates import (
 )
 from backend.app.outages.samples import COMPONENTS
 
-is_variable_renewable = use("utils.is_variable_renewable")
+weather_driven = use("utils.weather_driven")
 is_shedding = use("utils.is_shedding")
 
 #: Run options that sample outages with a rate of their own for units that state none.
@@ -42,14 +42,16 @@ def described(model: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def check(model: dict[str, Any], default_rates: Iterable[float] = ()) -> None:
+def check(model: dict[str, Any], default_rates: Iterable[float] = (), *, chain: bool = False) -> None:
     """Refuse partial outages that cannot be read, contradict each other or stand where nothing fails (``ValueError``, naming the unit).
 
     Args:
         model: the workbook rows.
+        chain: the run is a chain that draws outages. It draws none for weather-driven units, so theirs are refused there; the
+            reliability studies draw them, times the profile.
         default_rates: the outage rates that this run gives to generators with a blank ``forced_outage_rate`` (share of time).
     """
-    rows = described(model)
+    rows, weather = described(model), weather_driven(model.get("carriers"))
     for row in rows:
         unit = f"{row['component']} {row['name']}"
         if row["component"] not in COMPONENTS:
@@ -61,9 +63,11 @@ def check(model: dict[str, Any], default_rates: Iterable[float] = ()) -> None:
         rate = stated(model, sheet, PARTIAL_RATE_COLUMN, names)
         for row in model[sheet]:
             name, carrier = str(row.get("name") or ""), str(row.get("carrier") or "")
-            if sheet == "generators" and name in names and rate[name] > 0 and (is_variable_renewable(carrier) or is_shedding(name, carrier)):
-                raise ValueError(f"generators {name}: {PARTIAL_RATE_COLUMN} is stated, but {'wind and solar have' if is_variable_renewable(carrier) else 'load shedding has'} "
-                                 "no forced outages here. Clear it, and put a lower availability into p_max_pu.")
+            if sheet == "generators" and name in names and rate[name] > 0 and (is_shedding(name, carrier) or (chain and weather(carrier))):
+                raise ValueError(f"generators {name}: {PARTIAL_RATE_COLUMN} is stated, but "
+                                 + ("load shedding is not a plant and cannot fail. Clear it." if is_shedding(name, carrier) else
+                                    "a chain draws no forced outages for wind, solar and other weather-driven units, so it would be left out. Switch the outages of the "
+                                    "chain off, or clear it and put a lower availability into p_max_pu."))
         for default in {0.0, *(default_rates if sheet == "generators" else ())}:
             rates, repairs = unit_outage_rates(None, model, names, default_rate=default, default_repair_hours=1.0, sheet=sheet)
             partial_outages(None, model, names, rates, repairs, sheet=sheet)
@@ -113,9 +117,10 @@ def guard(ctx: mh.RunContext) -> None:
     studies = [ctx.options.get(k) or {} for k in _STUDIES]
     rates = [_STUDY_RATE if c.get("forcedOutageRate") is None else float(c["forcedOutageRate"]) for c in studies if c.get("enabled")]
     chain = ctx.options.get("chainSettings") or {}
-    if chain.get("defaultOutageRate") is not None and (chain.get("outages", "off") != "off" or chain.get("adequacyLoop") == "on"):
+    draws = chain.get("outages", "off") != "off" or chain.get("adequacyLoop") == "on"
+    if chain.get("defaultOutageRate") is not None and draws:
         rates.append(float(chain["defaultOutageRate"]))
     try:
-        check(ctx.model, rates)
+        check(ctx.model, rates, chain=draws)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Partial outages: {exc}") from None

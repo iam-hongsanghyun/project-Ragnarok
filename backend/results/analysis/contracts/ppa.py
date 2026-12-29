@@ -1,4 +1,4 @@
-"""PPA contract modeler (PP1) — value a power purchase agreement against a run.
+r"""PPA contract modeler (PP1) — value a power purchase agreement against a run.
 
 Attach a PPA to an owner's generation (or a flat MW block, or a block with a shape by hour of the day) and value it against the
 run's spot price (LMP): the energy, the spot value, the contract value at the strike, and the net settlement from both sides. The

@@ -1,7 +1,7 @@
 /**
  * Correlated multi-driver Monte Carlo section — reliability run mode.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { CorrelatedSamplingConfig } from 'app/types';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { defaultCorrelatedSamplingConfig } from 'run/scenarios/logic/scenarios';
@@ -17,6 +17,7 @@ export interface CorrelatedSamplingSectionProps {
 export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps) {
   const cfg = props.correlatedSamplingConfig;
   const set = (patch: Partial<CorrelatedSamplingConfig>) => props.onCorrelatedSamplingConfigChange({ ...cfg, ...patch });
+  const [carriersText, setCarriersText] = useState(() => (cfg.inflowCarriers ?? []).join(', '));
 
   return (
     <section className="constraints-workspace-section">
@@ -54,7 +55,7 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
           <div className="sg-setting-row">
             <label className="sg-setting-label">Monte-Carlo samples</label>
             <NumberDraftInput
-              className="sg-number-input" min={50} step={50} value={cfg.nMembers} whenEmpty={unset.nMembers}
+              className="sg-number-input" min={1} step={50} integer value={cfg.nMembers} whenEmpty={unset.nMembers}
               onCommit={(nMembers) => set({ nMembers })}
             />
             <p className="sg-setting-hint">Number of synthetic years drawn from the correlated stress distribution.</p>
@@ -73,7 +74,7 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
           <div className="sg-setting-row">
             <label className="sg-setting-label">Demand sensitivity</label>
             <NumberDraftInput
-              className="sg-number-input" min={0} step={0.05} value={cfg.loadSensitivity} whenEmpty={unset.loadSensitivity}
+              className="sg-number-input" step={0.05} value={cfg.loadSensitivity} whenEmpty={unset.loadSensitivity}
               onCommit={(loadSensitivity) => set({ loadSensitivity })}
             />
             <p className="sg-setting-hint">How strongly demand rises with the common stress factor (a cold snap).</p>
@@ -91,7 +92,7 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
           <div className="sg-setting-row">
             <label className="sg-setting-label">Renewable CF sensitivity</label>
             <NumberDraftInput
-              className="sg-number-input" min={0} step={0.05} value={cfg.renewableSensitivity} whenEmpty={unset.renewableSensitivity}
+              className="sg-number-input" step={0.05} value={cfg.renewableSensitivity} whenEmpty={unset.renewableSensitivity}
               onCommit={(renewableSensitivity) => set({ renewableSensitivity })}
             />
             <p className="sg-setting-hint">How strongly renewable output falls with the common stress factor (calm wind/low sun).</p>
@@ -109,7 +110,7 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
           <div className="sg-setting-row">
             <label className="sg-setting-label">Hydro inflow sensitivity</label>
             <NumberDraftInput
-              className="sg-number-input" min={0} step={0.05} value={cfg.inflowSensitivity} whenEmpty={unset.inflowSensitivity}
+              className="sg-number-input" step={0.05} value={cfg.inflowSensitivity} whenEmpty={unset.inflowSensitivity}
               onCommit={(inflowSensitivity) => set({ inflowSensitivity })}
             />
             <p className="sg-setting-hint">How strongly hydro inflow falls with the common stress factor (dry spell).</p>
@@ -122,6 +123,16 @@ export function CorrelatedSamplingSection(props: CorrelatedSamplingSectionProps)
               onCommit={(inflowStd) => set({ inflowStd })}
             />
             <p className="sg-setting-hint">Independent (non-correlated) hydro inflow noise, std dev.</p>
+          </div>
+
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Generators that follow the inflow</label>
+            <input
+              type="text" className="sg-text-input" value={carriersText} placeholder="None"
+              onChange={(e) => setCarriersText(e.target.value)}
+              onBlur={(e) => set({ inflowCarriers: e.target.value.split(',').map((c) => c.trim()).filter((c) => c.length > 0) })}
+            />
+            <p className="sg-setting-hint">Comma-separated carriers, for example run-of-river. Storage units with an inflow always follow it.</p>
           </div>
         </>
       )}

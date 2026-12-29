@@ -36,8 +36,8 @@ Algorithm — damage-ratio-as-availability-loss:
 
     Symbols: eai_{a,p} = expected annual impact of peril p on asset a, in the
     run's currency (same currency as ``value``); value_a = asset value at
-    risk (currency, from the run-time portfolio snapshot); f_cap = 0.5
-    (dimensionless, [0,1]) — a conservative ceiling so one hazard-heavy asset
+    risk (currency, from the run-time portfolio snapshot); f_cap = ``upliftCap``, 0.5 when
+    blank (dimensionless, [0,1]) — a conservative ceiling so one hazard-heavy asset
     cannot alone force FOR to 1; f_a = per-asset uplift fraction,
     dimensionless in [0, f_cap].
 
@@ -79,7 +79,7 @@ _PHYSICAL_RUN_KIND = "physical"
 
 # Ceiling on the per-asset damage-ratio-derived uplift fraction (dimensionless,
 # [0, 1]) — keeps one hazard-heavy asset from single-handedly pushing FOR to 1.
-# The final clip to a total (base + uplift) FOR of 0.95 happens in outage_mc.py.
+# The final clip to a total (base + uplift) FOR (``maxTotalOutageRate``, 0.95 when blank) happens in outage_mc.py.
 _UPLIFT_CAP = 0.5
 
 
@@ -88,6 +88,7 @@ def compute_for_rate_uplift(
     session_id: str,
     *,
     asset_names: dict[str, str] | None = None,
+    cap: float = _UPLIFT_CAP,
 ) -> tuple[dict[str, float], str]:
     """Compute per-generator FOR uplift fractions from a physical-risk run.
 
@@ -100,11 +101,12 @@ def compute_for_rate_uplift(
         asset_names: optional ``{asset_id: asset_name}`` override (tests use
             this to avoid depending on ``store``'s asset shape); when omitted
             it's read from the run-time portfolio's generator-kind assets.
+        cap: highest uplift of one unit (``outageMcConfig.upliftCap``).
 
     Returns:
         ``(uplift_by_name, note)`` — ``uplift_by_name`` maps a PyPSA generator
         name (the physical-risk asset's ``name``, which is seeded 1:1 from the
-        model) to its uplift fraction in ``[0, _UPLIFT_CAP]``. Only
+        model) to its uplift fraction in ``[0, cap]``. Only
         generator-kind assets contribute (a storage asset sharing a
         generator's name is ignored), asset values are taken from the SAME
         portfolio snapshot the run was computed on when the store exposes it
@@ -188,6 +190,7 @@ def compute_for_rate_uplift(
 
     uplift_by_name: dict[str, float] = {}
     skipped_zero_value: list[str] = []
+    held: list[str] = []
     for asset_id, eai in eai_by_asset.items():
         name = asset_names.get(asset_id)
         if not name:
@@ -199,7 +202,9 @@ def compute_for_rate_uplift(
             skipped_zero_value.append(name)
             continue
         fraction = eai / value
-        uplift_by_name[name] = min(_UPLIFT_CAP, max(0.0, fraction))
+        if fraction > cap:
+            held.append(f"{name} ({fraction:.0%})")
+        uplift_by_name[name] = min(cap, max(0.0, fraction))
 
     skipped_note = (
         f" Skipped zero-value asset(s) [{', '.join(sorted(skipped_zero_value))}] — "
@@ -217,7 +222,7 @@ def compute_for_rate_uplift(
     note = (
         f"forced-outage uplift derived from physical-risk session {session_id!r}, "
         f"perils [{', '.join(peril_labels)}] "
-        f"(damage-ratio capped at {_UPLIFT_CAP:.0%}).{skipped_note}{missing_note}"
+        f"(damage-ratio capped at {cap:.0%}{': ' + ', '.join(sorted(held)) if held else ''}).{skipped_note}{missing_note}"
     )
     return uplift_by_name, note
 
@@ -262,7 +267,7 @@ def apply_physical_risk_uplift(options: dict[str, Any] | None) -> dict[str, Any]
     # for unit tests without pulling in the physical-risk package at all.
     from .store import store as physical_risk_store
 
-    uplift_by_name, note = compute_for_rate_uplift(physical_risk_store, session_id.strip())
+    uplift_by_name, note = compute_for_rate_uplift(physical_risk_store, session_id.strip(), cap=_UPLIFT_CAP if cfg.get("upliftCap") is None else float(cfg["upliftCap"]))
     if uplift_by_name:
         cfg["forRateUplift"] = uplift_by_name
     else:

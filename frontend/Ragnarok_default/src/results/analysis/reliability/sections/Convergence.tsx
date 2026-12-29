@@ -79,16 +79,16 @@ export function ConvergenceSection(props: ConvergenceSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label">Tolerance (%)</label>
             <NumberDraftInput
-              className="sg-number-input" min={0.5} max={100} step={0.5} scale={100} value={cfg.tolerance} whenEmpty={unset.tolerance}
+              className="sg-number-input" step={0.5} scale={100} value={cfg.tolerance} whenEmpty={unset.tolerance}
               onCommit={(tolerance) => set({ tolerance })}
             />
-            <p className="sg-setting-hint">Relative standard error at which sampling stops.</p>
+            <p className="sg-setting-hint">Relative standard error at which sampling stops. 0: all of the members below are drawn.</p>
           </div>
 
           <div className="sg-setting-row">
             <label className="sg-setting-label">Batch size</label>
             <NumberDraftInput
-              className="sg-number-input" min={10} step={10} value={cfg.batchSize} whenEmpty={unset.batchSize}
+              className="sg-number-input" min={1} step={10} integer value={cfg.batchSize} whenEmpty={unset.batchSize}
               onCommit={(batchSize) => set({ batchSize })}
             />
             <p className="sg-setting-hint">Samples drawn per batch before re-checking convergence.</p>
@@ -97,10 +97,19 @@ export function ConvergenceSection(props: ConvergenceSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label">Max members</label>
             <NumberDraftInput
-              className="sg-number-input" min={50} step={50} value={cfg.maxMembers} whenEmpty={unset.maxMembers}
+              className="sg-number-input" min={1} step={50} integer value={cfg.maxMembers} whenEmpty={unset.maxMembers}
               onCommit={(maxMembers) => set({ maxMembers })}
             />
             <p className="sg-setting-hint">Hard cap on total samples even if the metric hasn't converged.</p>
+          </div>
+
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Min members</label>
+            <NumberDraftInput
+              className="sg-number-input" min={1} step={10} integer value={cfg.minMembers ?? null} whenEmpty={100}
+              onCommit={(minMembers) => set({ minMembers })}
+            />
+            <p className="sg-setting-hint">No stop before this many samples: an early standard error can be small by chance. Two batches are always drawn.</p>
           </div>
 
           <div className="sg-setting-row">
@@ -155,10 +164,10 @@ export function ConvergenceSection(props: ConvergenceSectionProps) {
               <div className="sg-setting-row">
                 <label className="sg-setting-label">Maintenance length (weeks)</label>
                 <NumberDraftInput
-                  className="sg-number-input" min={1} max={52} step={1} value={cfg.maintenanceWeeks} whenEmpty={unset.maintenanceWeeks}
+                  className="sg-number-input" min={0} step={1} value={cfg.maintenanceWeeks} whenEmpty={unset.maintenanceWeeks}
                   onCommit={(maintenanceWeeks) => set({ maintenanceWeeks })}
                 />
-                <p className="sg-setting-hint">Duration of each planned maintenance outage.</p>
+                <p className="sg-setting-hint">Duration of each planned maintenance outage. 0.5 is 3.5 days.</p>
               </div>
 
               <div className="sg-setting-row">

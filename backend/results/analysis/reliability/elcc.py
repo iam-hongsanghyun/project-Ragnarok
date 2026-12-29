@@ -93,14 +93,12 @@ from backend.results.analysis.reliability.adequacy import (
     reservoir_inflow,
     storage_dispatch,
 )
+from backend.results.analysis.reliability.scope import drawn_units, positive, scope_of
 
 maintenance_schedule = use("outages_app.maintenance_schedule")
-partial_outages = use("outages_app.outage_rates_partial_outages")
-unit_counts = use("outages_app.unit_counts")
-unit_outage_rates = use("outages_app.unit_outage_rates")
 sample_outage_masks = use("outages_app.sample_outage_masks")
-is_variable_renewable = use("utils.is_variable_renewable")
 is_shedding = use("utils.is_shedding")
+number = use("utils.number")
 carrier_color = use("engine.carrier_color")
 
 _log = logging.getLogger("pypsa.solver")
@@ -120,6 +118,7 @@ def _lole_of(
     load: np.ndarray,
     weights: np.ndarray,
     modeled_hours: float,
+    hours_per_year: float = 8760.0,
 ) -> float:
     """Thin wrapper: LOLE (h/yr) of an availability ensemble via ``compute_adequacy``.
 
@@ -132,7 +131,7 @@ def _lole_of(
     Returns:
         Annualised loss-of-load expectation, hours/year.
     """
-    return float(compute_adequacy(available, load, weights, modeled_hours=modeled_hours)["lole"])
+    return float(compute_adequacy(available, load, weights, modeled_hours=modeled_hours, hours_per_year=hours_per_year)["lole"])
 
 
 def smallest_firm_block(
@@ -195,6 +194,7 @@ def _elcc_for_carrier(
     tolerance_hours: float = _DEFAULT_TOLERANCE_HOURS,
     max_iters: int = _MAX_BISECTION_ITERS,
     storage_fn: Callable[[np.ndarray], np.ndarray] | None = None,
+    hours_per_year: float = 8760.0,
 ) -> float:
     """Bisect the firm MW block that restores baseline LOLE.
 
@@ -243,7 +243,7 @@ def _elcc_for_carrier(
         generation = available_without + f
         if storage_fn is not None:
             generation = generation + storage_fn(generation)
-        return _lole_of(generation, load, weights, modeled_hours)
+        return _lole_of(generation, load, weights, modeled_hours, hours_per_year)
 
     return smallest_firm_block(lole_at, nameplate_mw, baseline_lole, tolerance_hours=tolerance_hours, max_iters=max_iters)
 
@@ -280,7 +280,8 @@ def build_elcc(
     if T == 0 or len(network.loads) == 0:
         return None
 
-    n_members = int(cfg.get("nMembers", _DEFAULT_N_MEMBERS) or _DEFAULT_N_MEMBERS)
+    n_members = positive(cfg.get("nMembers"), _DEFAULT_N_MEMBERS, "nMembers")
+    tolerance_hours = number(cfg.get("toleranceHours"), _DEFAULT_TOLERANCE_HOURS)
     seed = int(cfg.get("seed", _DEFAULT_SEED) if cfg.get("seed") is not None else _DEFAULT_SEED)
     for_fallback = float(
         cfg.get("forcedOutageRate", _DEFAULT_FOR) if cfg.get("forcedOutageRate") is not None else _DEFAULT_FOR
@@ -288,9 +289,8 @@ def build_elcc(
     mttr_fallback = float(
         cfg.get("mttrHours", _DEFAULT_MTTR_HOURS) if cfg.get("mttrHours") is not None else _DEFAULT_MTTR_HOURS
     )
-    if n_members <= 0:
-        return None
 
+    scope = scope_of(network, options, model)
     gens = network.generators
     if len(gens) == 0:
         return None
@@ -316,13 +316,13 @@ def build_elcc(
     _, not_power = reservoir_inflow(network)
     for g in gens.index:
         name = str(g)
-        if is_shedding(name) or name in not_power:  # water of a reservoir is counted by the storage kernel
+        if is_shedding(name) or name in not_power or scope.leaves_out(name):  # water of a reservoir is counted by the storage kernel
             continue
         carrier = str(gens.at[g, "carrier"]) if "carrier" in gens.columns else ""
         cap = float(gens.at[g, cap_col]) if cap_col in gens.columns else 0.0
         if cap <= 0:
             continue
-        if is_variable_renewable(carrier):
+        if scope.follows_weather(name, carrier):
             renewable_names.append(name)
             renewable_caps.append(cap)
             renewable_base_cf.append(pmax[g].to_numpy())
@@ -335,7 +335,10 @@ def build_elcc(
     # Storage (StorageUnit, and Store + Link charger/discharger) is dispatched by
     # the shared SOC-limited kernel against each member's shortfall — a unit is
     # worth its power AND its energy, not its nameplate MW at every snapshot.
-    fleet = extract_storage_fleet(network)
+    fleet = scope.fleet(extract_storage_fleet(network))
+    drawn = drawn_units(scope, thermal_names, thermal_cap_list, thermal_carrier_list, maintenance_available_pmax(network, draws=thermal_names),
+                        default_rate=for_fallback, default_repair_hours=mttr_fallback)
+    thermal_names, thermal_carrier_list, thermal_cap_list = drawn.names, drawn.carriers, list(drawn.capacity)
     storage_carrier_list = list(fleet.carriers)
 
     all_carriers_present = sorted(
@@ -347,6 +350,9 @@ def build_elcc(
     requested_carriers = cfg.get("carriers")
     if requested_carriers:
         target_carriers = [c for c in requested_carriers if c in all_carriers_present]
+        missing = [c for c in requested_carriers if c not in all_carriers_present]
+        if missing:
+            scope.notes.append(f"No capacity of these carriers, so no capacity credit: {', '.join(missing)}.")
     else:
         # Default: variable-renewable carriers present, plus storage carriers
         # if present. Evaluating a thermal carrier is allowed (via an explicit
@@ -356,25 +362,21 @@ def build_elcc(
             set(renewable_carrier_list) | set(storage_carrier_list)
         )
     if not target_carriers:
-        return None
+        raise ValueError(" ".join(scope.notes) or "the model has no weather-driven carrier and no storage: name the carriers")
 
     weights = network.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0).to_numpy()
-    load = network.get_switchable_as_dense("Load", "p_set").sum(axis=1).reindex(snapshots).fillna(0.0).to_numpy()
+    load = scope.load()
     modeled_hours = float(weights.sum())
 
     # ── Build the full-system availability ensemble (M, T), identical
     # construction to outage_mc.build_outage_mc: thermal units under a shared
     # Markov outage mask, renewables at solved (deterministic) availability. ──
-    thermal_cap = np.asarray(thermal_cap_list, dtype=float)
-    for_rates, mttr_hours = unit_outage_rates(
-        network, model, thermal_names, default_rate=for_fallback, default_repair_hours=mttr_fallback
-    )
-    thermal_pmax = maintenance_available_pmax(network, draws=thermal_names)[thermal_names].to_numpy() if thermal_names else np.zeros((T, 0))
+    thermal_cap, thermal_pmax = drawn.capacity, drawn.pmax
 
     if thermal_names:
-        mask = sample_outage_masks(thermal_names, for_rates, mttr_hours, maintenance_schedule.step_hours(snapshots, weights), n_members=n_members, seed=seed,
-                                   counts=unit_counts(network, model, thermal_names, thermal_cap),
-                                   partial=partial_outages(network, model, thermal_names, for_rates, mttr_hours))  # (M, G, T)
+        mask = sample_outage_masks(thermal_names, drawn.rates, drawn.repair_hours, maintenance_schedule.step_hours(snapshots, weights), n_members=n_members, seed=seed,
+                                   counts=drawn.counts,
+                                   partial=drawn.partial)  # (M, G, T)
         thermal_contrib = np.einsum("g,tg,mgt->mt", thermal_cap, thermal_pmax, mask)  # (M, T)
     else:
         thermal_contrib = np.zeros((n_members, T))
@@ -392,7 +394,7 @@ def build_elcc(
     available_full = available_gen
     if len(fleet):
         available_full = available_gen + storage_dispatch(available_gen, load, weights, fleet)
-    baseline_lole = _lole_of(available_full, load, weights, modeled_hours)
+    baseline_lole = _lole_of(available_full, load, weights, modeled_hours, scope.hours_per_year)
 
     # Per-carrier nameplate: thermal + renewable + storage members of that
     # carrier (a carrier may in principle span component types).
@@ -438,7 +440,7 @@ def build_elcc(
         )
         elcc_mw = _elcc_for_carrier(
             gen_without, load, weights, modeled_hours, nameplate, baseline_lole,
-            storage_fn=storage_fn,
+            storage_fn=storage_fn, tolerance_hours=tolerance_hours, hours_per_year=scope.hours_per_year,
         )
         elcc_pct = 100.0 * elcc_mw / nameplate if nameplate > _EPS else 0.0
         by_carrier.append(
@@ -472,13 +474,14 @@ def build_elcc(
             }
         )
 
-    note = None
+    notes = [*scope.notes, *([f"{drawn.assumed} generator(s) state no forced_outage_rate: {for_fallback:g} used."] if drawn.assumed else [])]
     if not thermal_names:
-        note = (
+        notes.append(
             "No thermal generator was found to sample forced outages over — "
             "the reliability backdrop reflects only the modelled resources' "
             "own (renewable/storage) availability."
         )
+    note = " ".join(notes) or None
 
     _log.info(
         "elcc: %d members, baseline LOLE=%.2f h/yr, %d carrier(s) evaluated: %s",

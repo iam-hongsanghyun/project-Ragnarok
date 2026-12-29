@@ -84,16 +84,14 @@ from backend.results.analysis.reliability.outage_mc import (
     _per_member_metrics,
     _snapshot_label,
 )
+from backend.results.analysis.reliability.scope import drawn_units, positive, scope_of
 
 maintenance_schedule = use("outages_app.maintenance_schedule")
-partial_outages = use("outages_app.outage_rates_partial_outages")
-unit_counts = use("outages_app.unit_counts")
-unit_outage_rates = use("outages_app.unit_outage_rates")
 decided = use("outages_app.decided")
 place_maintenance = use("outages_app.place_maintenance")
 sample_outage_masks = use("outages_app.sample_outage_masks")
-is_variable_renewable = use("utils.is_variable_renewable")
 is_shedding = use("utils.is_shedding")
+number = use("utils.number")
 
 _log = logging.getLogger("pypsa.solver")
 
@@ -163,6 +161,8 @@ def run_convergence_sampling(
     storage_fleet: StorageFleet | None = None,
     hours: np.ndarray | None = None,
     counts: np.ndarray | None = None,
+    min_members: int = _MIN_STOP_MEMBERS,
+    hours_per_year: float = 8760.0,
 ) -> dict[str, Any]:
     """Draw the Markov forced-outage sampler in batches until SE stabilises.
 
@@ -196,6 +196,8 @@ def run_convergence_sampling(
         hours: Optional (T,) length of each step by the clock (h); ``None`` =
             ``weights``.
         counts: Optional (G,) units in each row that fail one by one.
+        min_members: Members drawn before a stop is allowed, whatever the error (never below two batches, never above ``max_members``).
+        hours_per_year: Hours of the year that the window is scaled to.
 
     Returns:
         Dict with ``achievedMembers``, ``converged``, ``estimate``, ``ciLow``,
@@ -214,7 +216,7 @@ def run_convergence_sampling(
         target_metric = _DEFAULT_TARGET_METRIC
     unit = "MWh/yr" if target_metric == "eue" else "h/yr"
 
-    annual_scale = 8760.0 / modeled_hours if modeled_hours > 0 else 1.0
+    annual_scale = hours_per_year / modeled_hours if modeled_hours > 0 else 1.0
 
     G = thermal_cap.shape[0]
     T = weights.shape[0]
@@ -238,7 +240,7 @@ def run_convergence_sampling(
     # No stop branch may fire before this many members have accumulated (but
     # never more than the member budget, so a small run still converges on its
     # full budget). See _MIN_STOP_MEMBERS.
-    min_stop = min(max_members, max(2 * batch_size, _MIN_STOP_MEMBERS))
+    min_stop = min(max_members, max(2 * batch_size, min_members))
 
     while achieved_members < max_members:
         remaining = max_members - achieved_members
@@ -333,11 +335,11 @@ def build_convergence(
 
     target_metric = str(cfg.get("targetMetric", _DEFAULT_TARGET_METRIC) or _DEFAULT_TARGET_METRIC).lower()
     if target_metric not in ("eue", "lole"):
-        target_metric = _DEFAULT_TARGET_METRIC
-    tolerance = float(cfg.get("tolerance", _DEFAULT_TOLERANCE) if cfg.get("tolerance") is not None else _DEFAULT_TOLERANCE)
-    tolerance = tolerance if tolerance > 0 else _DEFAULT_TOLERANCE
-    batch_size = int(cfg.get("batchSize", _DEFAULT_BATCH_SIZE) or _DEFAULT_BATCH_SIZE)
-    max_members = int(cfg.get("maxMembers", _DEFAULT_MAX_MEMBERS) or _DEFAULT_MAX_MEMBERS)
+        raise ValueError(f"targetMetric {target_metric!r} is not eue or lole")
+    tolerance = number(cfg.get("tolerance"), _DEFAULT_TOLERANCE)  # 0 or below: all of maxMembers are drawn
+    batch_size = positive(cfg.get("batchSize"), _DEFAULT_BATCH_SIZE, "batchSize")
+    max_members = positive(cfg.get("maxMembers"), _DEFAULT_MAX_MEMBERS, "maxMembers")
+    min_members = int(number(cfg.get("minMembers"), _MIN_STOP_MEMBERS))
     seed = int(cfg.get("seed", _DEFAULT_SEED) if cfg.get("seed") is not None else _DEFAULT_SEED)
     for_fallback = float(
         cfg.get("forcedOutageRate", _DEFAULT_FOR) if cfg.get("forcedOutageRate") is not None else _DEFAULT_FOR
@@ -354,9 +356,7 @@ def build_convergence(
     )
     requested_maintenance_carriers = cfg.get("maintenanceCarriers")
 
-    if batch_size <= 0 or max_members <= 0:
-        return None
-
+    scope = scope_of(network, options, model)
     gens = network.generators
     if len(gens) == 0:
         return None
@@ -373,33 +373,30 @@ def build_convergence(
     _, not_power = reservoir_inflow(network)
     for g in gens.index:
         name = str(g)
-        if is_shedding(name) or name in not_power:  # water of a reservoir is counted by the storage kernel
+        if is_shedding(name) or name in not_power or scope.leaves_out(name):  # water of a reservoir is counted by the storage kernel
             continue
         carrier = str(gens.at[g, "carrier"]) if "carrier" in gens.columns else ""
         cap = float(gens.at[g, cap_col]) if cap_col in gens.columns else 0.0
         if cap <= 0:
             continue
-        if is_variable_renewable(carrier):
+        if scope.follows_weather(name, carrier):
             renewable_floor += cap * pmax[g].to_numpy()
             continue
         thermal_names.append(name)
         thermal_cap_list.append(cap)
         thermal_carrier_list.append(carrier)
 
-    if not thermal_names:
+    drawn = drawn_units(scope, thermal_names, thermal_cap_list, thermal_carrier_list, maintenance_available_pmax(network, draws=thermal_names),
+                        default_rate=for_fallback, default_repair_hours=mttr_fallback)
+    if not drawn.names:
         return None
-
-    thermal_cap = np.asarray(thermal_cap_list, dtype=float)
-    for_rates, mttr_hours = unit_outage_rates(
-        network, model, thermal_names, default_rate=for_fallback, default_repair_hours=mttr_fallback
-    )
-    partial = partial_outages(network, model, thermal_names, for_rates, mttr_hours)
+    n_generators = len(thermal_names)  # the maintenance is placed for these; the converters come after them
+    thermal_names, thermal_carrier_list, thermal_cap, thermal_pmax = drawn.names, drawn.carriers, drawn.capacity, drawn.pmax
+    for_rates, mttr_hours, partial = drawn.rates, drawn.repair_hours, drawn.partial
 
     weights = network.snapshot_weightings["generators"].reindex(snapshots).fillna(1.0).to_numpy()
-    load = network.get_switchable_as_dense("Load", "p_set").sum(axis=1).reindex(snapshots).fillna(0.0).to_numpy()
+    load = scope.load()
     modeled_hours = float(weights.sum())
-
-    thermal_pmax = maintenance_available_pmax(network, draws=thermal_names)[thermal_names].to_numpy()  # (T, G)
 
     # ── Optional maintenance placement ──────────────────────────────────────
     maintenance_payload: dict[str, Any] | None = None
@@ -407,17 +404,17 @@ def build_convergence(
     if maintenance_enabled:
         if requested_maintenance_carriers:
             eligible_idx = [
-                i for i, c in enumerate(thermal_carrier_list) if c in requested_maintenance_carriers
+                i for i, c in enumerate(thermal_carrier_list[:n_generators]) if c in requested_maintenance_carriers
             ]
         else:
-            eligible_idx = list(range(len(thermal_names)))
+            eligible_idx = list(range(n_generators))
 
         if eligible_idx:
             net_load = load - renewable_floor
             eligible_names = [thermal_names[i] for i in eligible_idx]
             eligible_caps = thermal_cap[eligible_idx]
-            is_decided, out = decided(network, model, thermal_names)
-            already_out_mw = thermal_cap @ out
+            is_decided, out = decided(network, model, thermal_names[:n_generators])
+            already_out_mw = thermal_cap[:n_generators] @ out
             eligible_mask, schedule = place_maintenance(
                 eligible_names, eligible_caps, net_load, weights,
                 maintenance_weeks=maintenance_weeks, is_decided=is_decided[eligible_idx], already_out_mw=already_out_mw,
@@ -507,14 +504,14 @@ def build_convergence(
     # (adequacy.storage_dispatch), per sampled member. It is deliberately not
     # folded into `renewable_floor`, which also drives the maintenance
     # placement's net-load heuristic.
-    storage_fleet = extract_storage_fleet(network)
+    storage_fleet = scope.fleet(extract_storage_fleet(network))
 
     result = run_convergence_sampling(
         thermal_names, for_rates, mttr_hours, weights, load, thermal_cap, thermal_pmax, renewable_floor,
         target_metric=target_metric, tolerance=tolerance, batch_size=batch_size,
         max_members=max_members, seed=seed, modeled_hours=modeled_hours,
         planned_mask=planned_mask, storage_fleet=storage_fleet, partial=partial,
-        hours=maintenance_schedule.step_hours(snapshots, weights), counts=unit_counts(network, model, thermal_names, thermal_cap),
+        hours=maintenance_schedule.step_hours(snapshots, weights), counts=drawn.counts, min_members=min_members, hours_per_year=scope.hours_per_year,
     )
 
     summary = [
@@ -534,16 +531,17 @@ def build_convergence(
         {
             "label": "Thermal units sampled",
             "value": str(len(thermal_names)),
-            "detail": f"seed {seed}, batch size {batch_size}",
+            "detail": f"seed {seed}, batch size {batch_size}, no stop before {min(max_members, max(2 * batch_size, min_members))} members",
         },
     ]
 
-    note = None
+    notes = [*scope.notes, *([f"{drawn.assumed} generator(s) state no forced_outage_rate: {for_fallback:g} used."] if drawn.assumed else [])]
     if not result["converged"]:
-        note = (
+        notes.append(
             f"Did not reach the target relative standard error ({tolerance:.2%}) "
             f"within maxMembers={max_members}; the estimate's CI may still be wide."
         )
+    note = " ".join(notes) or None
 
     _log.info(
         "convergence: metric=%s members=%d converged=%s estimate=%.3f %s (CI [%.3f, %.3f])",

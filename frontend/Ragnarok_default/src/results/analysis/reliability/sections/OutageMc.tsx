@@ -60,7 +60,7 @@ export function OutageMcSection(props: OutageMcSectionProps) {
           <div className="sg-setting-row">
             <label className="sg-setting-label">Monte-Carlo samples</label>
             <NumberDraftInput
-              className="sg-number-input" min={50} step={50} value={cfg.nMembers} whenEmpty={unset.nMembers}
+              className="sg-number-input" min={1} step={50} integer value={cfg.nMembers} whenEmpty={unset.nMembers}
               onCommit={(nMembers) => set({ nMembers })}
             />
             <p className="sg-setting-hint">Number of synthetic years drawn from the outage/repair distribution.</p>
@@ -134,10 +134,31 @@ export function OutageMcSection(props: OutageMcSectionProps) {
             </div>
             <p className="sg-setting-hint">
               Opt-in: raises each generator's forced-outage rate by its Physical Risk portfolio's
-              damage ratio (expected annual impact / asset value, capped at 50%) from that
+              damage ratio (expected annual impact / asset value, up to the cap below) from that
               session's latest completed run. Provenance is reported alongside the outage-MC result.
             </p>
           </div>
+
+          {cfg.physicalRiskUplift && (
+            <>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Highest uplift (%)</label>
+            <NumberDraftInput
+              className="sg-number-input" step={5} scale={100} value={cfg.upliftCap ?? null} whenEmpty={0.5}
+              onCommit={(upliftCap) => set({ upliftCap })}
+            />
+            <p className="sg-setting-hint">A larger damage ratio is held here; the result says for which units.</p>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Highest total outage rate (%)</label>
+            <NumberDraftInput
+              className="sg-number-input" step={1} scale={100} value={cfg.maxTotalOutageRate ?? null} whenEmpty={0.95}
+              onCommit={(maxTotalOutageRate) => set({ maxTotalOutageRate })}
+            />
+            <p className="sg-setting-hint">Own rate plus uplift. Below 100, since a unit that is always out has no repair.</p>
+          </div>
+            </>
+          )}
 
           {cfg.physicalRiskUplift && (
             <div className="sg-setting-row">
@@ -166,6 +187,51 @@ export function OutageMcSection(props: OutageMcSectionProps) {
           )}
         </>
       )}
+
+      <div className="sg-setting-divider" />
+      <h4 className="sg-setting-group">For every reliability study</h4>
+      <p className="sg-setting-hint">These hold for the adequacy readout, this study, ELCC, correlated sampling and convergence sampling, also when this study is off.</p>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Demand and units</label>
+            <div className="sg-btn-row">
+              <button className={`tb-btn sg-solver-btn${!cfg.electricityOnly ? '' : ' tb-btn--muted'}`} onClick={() => set({ electricityOnly: false })}>All buses</button>
+              <button className={`tb-btn sg-solver-btn${cfg.electricityOnly ? '' : ' tb-btn--muted'}`} onClick={() => set({ electricityOnly: true })}>Electricity only</button>
+            </div>
+            <p className="sg-setting-hint">All buses: demand and generators of heat, fuel and hydrogen are added to those of electricity on one node. Electricity only: links that bring another carrier to an electricity bus count as units, with the outage columns of the links sheet.</p>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Hours of a year</label>
+            <NumberDraftInput
+              className="sg-number-input" step={24} value={cfg.hoursPerYear ?? null} whenEmpty={8760}
+              onCommit={(hoursPerYear) => set({ hoursPerYear })}
+            />
+            <p className="sg-setting-hint">A shorter window is scaled to this many hours.</p>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Readout: ensemble members</label>
+            <NumberDraftInput
+              className="sg-number-input" min={1} step={50} integer value={cfg.readoutMembers ?? null} whenEmpty={200}
+              onCommit={(readoutMembers) => set({ readoutMembers })}
+            />
+            <p className="sg-setting-hint">Renewable profiles drawn for the adequacy readout that every run has.</p>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Readout: variability (%)</label>
+            <NumberDraftInput
+              className="sg-number-input" step={1} scale={100} value={cfg.readoutVariability ?? null} whenEmpty={0.15}
+              onCommit={(readoutVariability) => set({ readoutVariability })}
+            />
+            <p className="sg-setting-hint">Relative spread of those profiles around the base profile.</p>
+          </div>
+          <div className="sg-setting-row">
+            <label className="sg-setting-label">Readout: random seed</label>
+            <NumberDraftInput
+              className="sg-number-input" step={1} integer value={cfg.readoutSeed ?? null} whenEmpty={11}
+              onCommit={(readoutSeed) => set({ readoutSeed })}
+            />
+            <p className="sg-setting-hint">Fixed seed makes the readout reproducible.</p>
+          </div>
+      <p className="sg-setting-hint">Which carriers follow the weather is stated in the column weather_driven of the carriers sheet; blank = the name contains solar, pv or wind. They have a profile and no random outages, unless the unit states an outage rate of its own.</p>
     </section>
   );
 }

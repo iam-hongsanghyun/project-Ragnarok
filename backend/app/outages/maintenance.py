@@ -32,7 +32,7 @@ from backend.app.outages import parts, pasa
 is_on = use("utils.is_on")
 electric_buses = use("utils.electric_buses")
 electric_share = use("utils.electric_share")
-is_variable_renewable = use("utils.is_variable_renewable")
+weather_driven = use("utils.weather_driven")
 build_components = use("network_engine.build_components")
 
 RULES_SHEET = "RAGNAROK_MaintenanceRules"
@@ -107,7 +107,8 @@ class _System:
 
         loads = [x for x in n.loads.index if n.loads.at[x, "bus"] in electric]
         net = n.get_switchable_as_dense("Load", "p_set")[loads].sum(axis=1).to_numpy(dtype=float)
-        wind = [g for g in n.generators.index if is_variable_renewable(str(n.generators.at[g, "carrier"])) and n.generators.at[g, "bus"] in electric]
+        driven = weather_driven(model.get("carriers"))
+        wind = [g for g in n.generators.index if driven(str(n.generators.at[g, "carrier"])) and n.generators.at[g, "bus"] in electric]
         if wind:
             net = net - (n.get_switchable_as_dense("Generator", "p_max_pu")[wind] * n.generators.loc[wind, "p_nom"]).sum(axis=1).to_numpy(dtype=float)
         reserve = parts.reader("reserve")
@@ -133,7 +134,7 @@ class _System:
                 share = min(1.0, max(0.0, _number(row.get("maintenance_pu"), 1.0)))
                 need = is_on(row.get("maintainable")) and duration > 0 and events > 0 and share > 0
                 zero, zeros = np.zeros(len(self.days), dtype=bool), 0.0
-                weather = is_variable_renewable(str(row.get("carrier") or ""))
+                weather = driven(str(row.get("carrier") or ""))
                 if name in series.columns and (said == "series" or not weather):
                     values = series[name].to_numpy(dtype=float)
                     zeros = _longest_zero(values, hours)

@@ -3142,3 +3142,15 @@ $$ I_t = \{u : \underline p_{u,t} < p_{u,t} < \bar p_{u,t},\ p_{u,t} \ne 0\}, \q
 ASCII: `I[t] = units with pmin < p < pmax and p != 0; setter = generator of I[t] with cost nearest to its price, else the storage unit, store or link of I[t] with the most power`
 
 An hour in which every unit is at a limit names none.
+
+## What the reliability studies count
+
+Code: `backend/results/analysis/reliability/scope.py`. Settings: Outage Monte Carlo, "For every reliability study" (`options.outageMcConfig`), and the column `weather_driven` of the `carriers` sheet.
+
+A unit of a weather-driven carrier has its profile only. A unit that states an outage rate is drawn, and keeps its profile. With *Electricity only*, demand and generators of other buses are left out, and a link that brings another carrier to an electricity bus is a unit of its own:
+
+$$ A_{m,t} = \sum_{g} P_g\, a_{g,t}\, u_{m,g,t} + \sum_{l} P_l\, a_{l,t}\, u_{m,l,t} \sum_{b \in B^{el}} \eta_{l,b}, \qquad \mathrm{LOLE} = \frac{H}{\sum_t w_t} \sum_t w_t\, \Pr\left(A_{m,t} < D_t\right) $$
+
+ASCII: `A[m,t] = sum_g P[g]*a[g,t]*u[m,g,t] + sum_l P[l]*a[l,t]*u[m,l,t]*sum_b eta[l,b]`; `LOLE = H / sum(w) * sum_t w[t]*Pr(A[m,t] < D[t])`
+
+Symbols: `A` available power (MW), `P` capacity (MW), `a` availability (per unit), `u` share of the unit that is up in member `m` (1 without a stated rate for links), `eta` efficiency to electricity bus `b` (per unit), `D` demand that counts (MW), `w` hours of snapshot `t`, `H` hours of a year (`hoursPerYear`, 8760 when blank).
