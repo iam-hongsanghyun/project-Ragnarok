@@ -50,12 +50,12 @@ def post(api: TestClient, path: str, **body: Any) -> dict[str, Any]:
 
 def target_by_route(api: TestClient, mw: float, method: str = "proportional", mode: str = "cap") -> None:
     """As the screen does it: the model of the answer replaces the one of the session."""
-    answer = post(api, "transform/scale-carrier-capacity", carrier="gas", targetMw=mw, method=method, mode=mode)
+    answer = post(api, "transform/scale-carrier-capacity", carrier="gas", component="generators", targetMw=mw, method=method, mode=mode)
     post(api, "session/model", model=answer["model"])
 
 
 def target_by_tool(_api: TestClient, mw: float, method: str = "proportional", mode: str = "cap") -> None:
-    assert asyncio.run(forge_tools.adjust_carrier_capacity("gas", mw, method, mode, confirm=True))["status"] == "applied"
+    assert asyncio.run(forge_tools.adjust_carrier_capacity("gas", mw, method=method, mode=mode, component="generators", confirm=True))["status"] == "applied"
 
 
 def round_by_route(api: TestClient, sheet: str, decimals: int, op: str = "round", columns: list[str] | None = None) -> dict[str, Any]:
@@ -128,11 +128,11 @@ def test_the_answer_keeps_its_keys_and_writes_nothing(api: TestClient) -> None:
     before = model()
     target_by_route(api, 50)
     now = model()
-    answer = post(api, "transform/scale-carrier-capacity", carrier="gas", targetMw=70)
+    answer = post(api, "transform/scale-carrier-capacity", carrier="gas", component="generators", targetMw=70, method="proportional", mode="cap")
     assert {"model", "carrier", "targetMw", "method", "mode", "before", "after", "perUnit", "notes"} <= set(answer)
     assert (answer["before"], answer["after"]) == (pytest.approx(50), pytest.approx(70))  # before: what the model shows
     assert model() == now != before
-    assert api.post("/api/transform/scale-carrier-capacity", json={"sessionId": S, "carrier": "gas", "targetMw": 5, "method": "no"}).status_code == 400
+    assert api.post("/api/transform/scale-carrier-capacity", json={"sessionId": S, "carrier": "gas", "component": "generators", "targetMw": 5, "method": "no", "mode": "cap"}).status_code == 400
 
 
 def test_another_operation_stays_under_the_target(api: TestClient) -> None:

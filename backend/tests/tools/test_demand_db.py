@@ -106,9 +106,9 @@ def test_validate_rejects_bad_rows_and_reports_reasons():
     df.loc[5, "timestamp"] = pd.Timestamp("2023-01-01T05:30:00Z")  # not on the hour
     dup = df.iloc[[0]].copy()
     dup["load_mw"] = 11.0
-    clean, rejected = store.validate_frame(pd.concat([df, dup], ignore_index=True))
+    clean, rejected = store.validate_frame(pd.concat([df, dup], ignore_index=True), checks=store.Checks(highest_mw=1e6))
     assert clean["load_mw"].tolist() == [11.0, 20.0]  # duplicate: last wins
-    assert rejected == {"non_finite": 1, "negative": 1, "implausible": 1, "not_on_the_hour": 1, "duplicate_timestamp": 1}
+    assert rejected == {"non_finite": 1, "negative": 1, "above_highest": 1, "not_on_the_hour": 1, "duplicate_timestamp": 1}
 
 
 def test_validate_schema_drift_fails_loudly():

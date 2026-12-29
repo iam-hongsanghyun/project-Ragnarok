@@ -2,8 +2,8 @@
 
 Fetches hourly ERA5 weather (global, keyless, cached) at one or more points in the
 selected region and converts it to wind / solar **capacity-factor** profiles,
-landing a complete, runnable renewable fragment per point: a bus, a solar and/or
-wind generator on it, and their ``generators-p_max_pu`` series.
+landing the ``generators-p_max_pu`` series per point, and with a capacity the user
+states a bus and a solar and/or wind generator on it.
 
 The general, any-coordinate complement to the curated per-country packs (KPG193).
 Source: Open-Meteo Archive API — CC-BY, no key, global ERA5. Weather→CF maths in
@@ -24,7 +24,7 @@ from shapely.geometry import Point
 
 from backend.app.hook_registry.table import use
 from backend.tools.data.context import ImportContext
-from backend.tools.data.entries import number, text
+from backend.tools.data.entries import check, number, require, stated, text
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -65,8 +65,8 @@ _SOURCES: dict[str, dict[str, Any]] = {
         "version_hint": "Archive API (ERA5)",
         "description": (
             "Hourly wind & solar capacity factors for any coordinate on Earth, derived "
-            "from Open-Meteo's keyless global ERA5 reanalysis (cached). Lands a bus + "
-            "solar/wind generator(s) with weather-driven p_max_pu profiles."
+            "from Open-Meteo's keyless global ERA5 reanalysis (cached). Lands p_max_pu "
+            "profiles, and with the capacity you state a bus + solar/wind generator(s)."
         ),
     },
     "pvgis": {
@@ -81,8 +81,8 @@ _SOURCES: dict[str, dict[str, Any]] = {
         "description": (
             "Hourly wind & solar capacity factors from the EU JRC's keyless PVGIS "
             "hourly radiation service (data 2005–2020; later years are mapped onto the "
-            "nearest available year). Strongest over Europe, Africa and Asia. Lands a "
-            "bus + solar/wind generator(s) with weather-driven p_max_pu profiles."
+            "nearest available year). Strongest over Europe, Africa and Asia. Lands "
+            "p_max_pu profiles, and with the capacity you state a bus + solar/wind generator(s)."
         ),
     },
     "nasa-power": {
@@ -96,8 +96,8 @@ _SOURCES: dict[str, dict[str, Any]] = {
         "version_hint": "POWER Hourly (MERRA-2)",
         "description": (
             "Hourly wind & solar capacity factors from NASA's keyless POWER service "
-            "(MERRA-2 reanalysis), global coverage. Lands a bus + solar/wind "
-            "generator(s) with weather-driven p_max_pu profiles."
+            "(MERRA-2 reanalysis), global coverage. Lands p_max_pu profiles, "
+            "and with the capacity you state a bus + solar/wind generator(s)."
         ),
     },
 }
@@ -105,23 +105,42 @@ _SOURCES: dict[str, dict[str, Any]] = {
 
 #: The turbine: the breaks of the power curve, and how the wind is brought to the hub.
 TURBINE_FILTERS = [
-    Filter(id="hub_height", label="Hub height", kind="number", default=100.0, min=0.0, step=10.0, unit="m",
-           description="The wind of the source is brought to this height with the shear exponent."),
-    Filter(id="wind_shear", label="Wind shear exponent", kind="number", default=None, step=0.01,
-           description="Exponent of the power law of the wind over height. Empty: 1/7."),
-    Filter(id="cut_in", label="Cut-in wind speed", kind="number", default=3.0, min=0.0, step=0.5, unit="m/s",
-           description="Below it the turbine stands still."),
-    Filter(id="rated_speed", label="Rated wind speed", kind="number", default=12.0, min=0.0, step=0.5, unit="m/s",
-           description="From here on the turbine gives its full capacity."),
-    Filter(id="cut_out", label="Cut-out wind speed", kind="number", default=25.0, min=0.0, step=0.5, unit="m/s",
-           description="Above it the turbine is switched off."),
+    Filter(id="hub_height", label="Hub height", kind="number", min=0.0, step=10.0, unit="m",
+           description="The wind of the source is brought to this height with the shear exponent. Empty: the height of the source."),
+    Filter(id="wind_shear", label="Wind shear exponent", kind="number", step=0.01,
+           description="Exponent of the power law of the wind over height. Needed when the hub is not at the height of the source."),
+    Filter(id="cut_in", label="Cut-in wind speed", kind="number", min=0.0, step=0.5, unit="m/s",
+           description="Below it the turbine stands still. Needed for wind."),
+    Filter(id="rated_speed", label="Rated wind speed", kind="number", min=0.0, step=0.5, unit="m/s",
+           description="From here on the turbine gives its full capacity. Needed for wind."),
+    Filter(id="cut_out", label="Cut-out wind speed", kind="number", min=0.0, step=0.5, unit="m/s",
+           description="Above it the turbine is switched off. Needed for wind."),
 ]
 
 
+def turbine_gaps(turbine: dict[str, Any], source: str) -> list[str]:
+    """What is not stated of a turbine (ids of :data:`TURBINE_FILTERS`) and its capacity factor cannot do without."""
+    hub = stated(turbine, "hub_height")
+    needed = ["cut_in", "rated_speed", "cut_out", *(["wind_shear"] if hub is not None and hub != WIND_HEIGHT[source] else [])]
+    return [k for k in needed if stated(turbine, k) is None]
+
+
 def turbine_cf(speeds: list[Any], source: str, turbine: dict[str, Any]) -> list[float]:
-    """Capacity factors of the turbine that ``turbine`` states (the ids of :data:`TURBINE_FILTERS`; what is not there takes its default)."""
-    hub = at_hub(speeds, WIND_HEIGHT[source], number(turbine, "hub_height", 100.0), number(turbine, "wind_shear", 1.0 / 7.0))
-    return wind_cf(hub, number(turbine, "cut_in", 3.0), number(turbine, "rated_speed", 12.0), number(turbine, "cut_out", 25.0))
+    """Capacity factors of the turbine that ``turbine`` states (the ids of :data:`TURBINE_FILTERS`).
+
+    Raises:
+        ValueError: a value the power curve needs is not stated.
+    """
+    if gaps := turbine_gaps(turbine, source):
+        raise ValueError(f"The wind turbine is not given: {', '.join(gaps)}.")
+    measured = WIND_HEIGHT[source]
+    # At the height of the source the shear has no effect.
+    hub = at_hub(speeds, measured, number(turbine, "hub_height", measured), number(turbine, "wind_shear", 0.0))
+    return wind_cf(hub, number(turbine, "cut_in", 0.0), number(turbine, "rated_speed", 0.0), number(turbine, "cut_out", 0.0))
+
+
+#: Said when a weather importer has no plant size to write.
+NO_CAPACITY = "No capacity is given: only the profiles are written. A run uses a profile when a generator with the name of its column is in the model."
 
 
 def weather_notes(points: list[dict[str, Any]]) -> list[str]:
@@ -151,10 +170,10 @@ def _meta_for(source_key: str) -> DatabaseMeta:
         country_coverage="global",
         requires_secrets=[],  # keyless
         filters=[
-            Filter(id="date_from", label="From", kind="date", default="2019-01-01",
+            Filter(id="date_from", label="From", kind="date", required=True,
                    description="Weather window start. Reanalyses have a multi-day lag and "
                                "recent dates can miss irradiance; PVGIS covers 2005–2020."),
-            Filter(id="date_to", label="To", kind="date", default="2019-01-31",
+            Filter(id="date_to", label="To", kind="date", required=True,
                    description="Weather window end."),
             Filter(id="utc_offset", label="Local UTC offset (hours)", kind="number",
                    default=0, step=0.25, unit="h",
@@ -162,15 +181,16 @@ def _meta_for(source_key: str) -> DatabaseMeta:
                                "profile lines up with local demand (e.g. 9 for UTC+9, 5.5 for UTC+5:30). "
                                "Weather is always fetched in UTC."),
             Filter(id="technologies", label="Technologies", kind="multiselect",
-                   default=["solar", "wind"], options=_TECHS),
+                   options=_TECHS, description="None picked: both."),
             Filter(id="grid_points", label="Sample points", kind="number",
                    default=1, min=1, step=1,
                    description="1 = region centroid; >1 samples a grid across the region "
                                "for spatial variation (one renewable site per point)."),
             Filter(id="capacity_mw", label="Capacity per generator (MW)", kind="number",
-                   default=100.0, min=0.0, step=10.0, unit="MW"),
+                   min=0.0, step=10.0, unit="MW",
+                   description="Needed to add plants. Empty: only the profiles are written, no bus and no generator."),
             Filter(id="performance_ratio", label="Solar performance ratio", kind="number",
-                   default=0.9, min=0.0, step=0.05),
+                   min=0.0, step=0.05, description="Losses of the installation. Empty: 1, no loss."),
             *TURBINE_FILTERS,
             Filter(id="solar_carrier", label="Solar carrier", kind="text", default="solar",
                    description="Carrier name of the solar generators, and the start of their names."),
@@ -255,9 +275,11 @@ class OpenMeteoRenewable:
     async def fetch(
         self, region: Region, filters: dict[str, Any], ctx: ImportContext
     ) -> FetchResult:
-        pts = _sample_points(region.polygon, int(filters.get("grid_points") or 1))
-        date_from = str(filters.get("date_from") or "2019-01-01")
-        date_to = str(filters.get("date_to") or "2019-01-31")
+        check(self.meta, filters)
+        if "wind" in _techs(filters):
+            require(self.meta, filters, *turbine_gaps(filters, self._source), why="Wind needs the turbine; pick solar alone in Technologies to leave wind out.")
+        pts = _sample_points(region.polygon, int(number(filters, "grid_points", 1)))
+        date_from, date_to = str(filters["date_from"]), str(filters["date_to"])
         fetched = await asyncio.gather(
             *[fetch_point(ctx.http, lat, lon, date_from, date_to, self._source) for lat, lon in pts]
         )
@@ -268,8 +290,9 @@ class OpenMeteoRenewable:
         points = result.payload.get("points") or []
         times = points[0]["time"] if points else []
         techs = _techs(result.filters)
-        pr = number(result.filters, "performance_ratio", 0.9)
-        counts = {"hours": len(times), "sites": len(points), "generators": len(points) * len(techs)}
+        pr = number(result.filters, "performance_ratio", 1.0)
+        plants = stated(result.filters, "capacity_mw") is not None
+        counts = {"hours": len(times), "sites": len(points), "generators" if plants else "profiles": len(points) * len(techs)}
         notes = [f"{len(points)} site(s), {len(times)} hourly points."]
         if "solar" in techs:
             allcf = [c for pt in points for c in solar_cf(pt.get("ghi") or [], pr)]
@@ -280,6 +303,8 @@ class OpenMeteoRenewable:
             if allcf:
                 notes.append(f"Wind mean CF ≈ {mean_cf(allcf):.2f}.")
         notes += weather_notes(points)
+        if not plants:
+            notes.append(NO_CAPACITY)
         return PreviewSummary(
             counts=counts,
             samples={"sites": [{"lat": pt["lat"], "lon": pt["lon"]} for pt in points[:8]]},
@@ -292,8 +317,8 @@ class OpenMeteoRenewable:
         iso = text(result.filters, "site_name", _iso(result.region))
         solar, wind = text(result.filters, "solar_carrier", "solar"), text(result.filters, "wind_carrier", "wind")
         offset = number(result.filters, "utc_offset", 0.0)
-        pr = number(result.filters, "performance_ratio", 0.9)
-        capacity = number(result.filters, "capacity_mw", 100.0)
+        pr = number(result.filters, "performance_ratio", 1.0)
+        capacity = stated(result.filters, "capacity_mw")
         multi = len(points) > 1
 
         times = points[0]["time"] if points else []
@@ -314,19 +339,19 @@ class OpenMeteoRenewable:
                 gen = f"{solar}_{iso}{suffix}"
                 series_by_gen[gen] = solar_cf(pt["ghi"], pr)
                 gen_rows.append({"name": gen, "bus": bus, "carrier": solar,
-                                 "p_nom": capacity, "marginal_cost": 0.0, "x": lon, "y": lat})
+                                 "p_nom": capacity, "x": lon, "y": lat})
                 made = True
             if "wind" in techs and (pt.get("wind_ms") or []):
                 gen = f"{wind}_{iso}{suffix}" if wind != solar else f"{wind}_wind_{iso}{suffix}"
                 series_by_gen[gen] = turbine_cf(pt["wind_ms"], self._source, result.filters)
                 gen_rows.append({"name": gen, "bus": bus, "carrier": wind,
-                                 "p_nom": capacity, "marginal_cost": 0.0, "x": lon, "y": lat})
+                                 "p_nom": capacity, "x": lon, "y": lat})
                 made = True
             if made:
                 bus_rows.append({"name": bus, "carrier": "AC", "x": lon, "y": lat})
                 for c in (g["carrier"] for g in gen_rows if g["bus"] == bus):
                     if c not in carrier_seen:
-                        carriers.append({"name": c, "co2_emissions": 0.0})
+                        carriers.append({"name": c})
                         carrier_seen.add(c)
 
         frag = WorkbookFragment()
@@ -341,9 +366,10 @@ class OpenMeteoRenewable:
                     row[gen] = round(cf[i], 4)
             p_max_pu_rows.append(row)
 
-        frag.sheets["carriers"] = carriers
-        frag.sheets["buses"] = bus_rows
-        frag.sheets["generators"] = gen_rows
+        if capacity is not None:
+            frag.sheets["carriers"] = carriers
+            frag.sheets["buses"] = bus_rows
+            frag.sheets["generators"] = gen_rows
         frag.sheets["generators-p_max_pu"] = p_max_pu_rows
         frag.snapshots = snapshots
 

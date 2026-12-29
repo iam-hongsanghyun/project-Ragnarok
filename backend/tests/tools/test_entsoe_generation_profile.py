@@ -1,6 +1,7 @@
 """ENTSO-E measured renewable profiles: A75 parsing + capacity-factor build."""
 from __future__ import annotations
 
+import pytest
 from shapely.geometry import box
 
 from backend.tools.data.databases.entsoe_generation_profile import (
@@ -39,10 +40,10 @@ def test_parse_generation_xml_reads_per_psrtype_and_skips_consumption() -> None:
     assert vals == [50.0, 100.0]
 
 
-def _result(gen_hourly: dict, capacity: dict) -> FetchResult:
+def _result(gen_hourly: dict, capacity: dict, **filters: str) -> FetchResult:
     region = Region("FRA", "France", box(-5.0, 42.0, 8.0, 51.0))
     return FetchResult(
-        "entsoe_generation_profile", region, {},
+        "entsoe_generation_profile", region, filters,
         {"iso": "FRA", "eic": "10YFR", "zone_name": "France",
          "date_from": "2023-01-01", "date_to": "2023-01-01",
          "gen_hourly": gen_hourly, "capacity": capacity},
@@ -63,15 +64,14 @@ def test_capacity_factor_from_installed_capacity() -> None:
     assert frag.snapshots == ["2023-01-01 00:00", "2023-01-01 01:00"]
 
 
-def test_peak_normalization_when_capacity_missing() -> None:
+def test_a_capacity_that_is_not_published_is_stated_by_the_user() -> None:
     db = EntsoeGenerationProfile()
-    result = _result(
-        {"B19": [("2023-01-01 00:00", 40.0), ("2023-01-01 01:00", 80.0)]},
-        {},  # no A68 capacity → normalise by the window peak (80)
-    )
-    frag = db.to_sheets(result, ConvertOptions())
+    hours = {"B19": [("2023-01-01 00:00", 40.0), ("2023-01-01 01:00", 80.0)]}
+    with pytest.raises(ValueError, match="not given: Capacity by carrier"):
+        db.to_sheets(_result(hours, {}), ConvertOptions())
+    frag = db.to_sheets(_result(hours, {}, own_capacity="onwind = 160"), ConvertOptions())
     rows = frag.sheets["generators-p_max_pu"]
-    assert [r["gen_FRA_onwind"] for r in rows] == [0.5, 1.0]
+    assert [r["gen_FRA_onwind"] for r in rows] == [0.25, 0.5]
     assert frag.sheets["generators"][0]["carrier"] == "onwind"
 
 

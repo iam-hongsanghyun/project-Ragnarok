@@ -175,7 +175,7 @@ META = DatabaseMeta(
             description="OpenStreetMap asks for the unit; some tags only have a number.",
         ),
         Filter(
-            id="mixed_sources", label="Plants with several sources", kind="select", default="first",
+            id="mixed_sources", label="Plants with several sources", kind="select", default="all",
             options=[{"value": "first", "label": "The first one is the carrier"}, {"value": "all", "label": "One carrier of all, such as coal+biomass"}],
         ),
         Filter(
@@ -199,7 +199,7 @@ def _notes(plants: list[dict[str, Any]], untagged: int, filters: dict[str, Any],
     return [
         *([f"{untagged} plant(s) without a capacity tag left out by the minimum capacity."] if untagged else []),
         *([f"{len(unread)} capacity tag(s) not read, such as {unread[0]!r}: p_nom is empty."] if unread else []),
-        *([f"{several} plant(s) state several sources; the first one is the carrier."] if several and filters.get("mixed_sources") != "all" else []),
+        *([f"{several} plant(s) state several sources; the first one is the carrier."] if several and filters.get("mixed_sources") == "first" else []),
         *region_note(region.polygon, filters),
     ]
 
@@ -210,11 +210,11 @@ class OsmPowerPlants:
     async def fetch(
         self, region: Region, filters: dict[str, Any], ctx: ImportContext
     ) -> FetchResult:
-        query = _build_query(region.polygon, every_part=filters.get("region_parts") == "all")
+        query = _build_query(region.polygon, every_part=filters.get("region_parts") != "largest")
         text = await ctx.http.post_text(_overpass_url(), data={"data": query})
         payload = json.loads(text)
         raw = len(payload.get("elements") or [])
-        plants = _parse_plants(payload, str(filters.get("unitless") or ""), filters.get("mixed_sources") == "all")
+        plants = _parse_plants(payload, str(filters.get("unitless") or ""), filters.get("mixed_sources") != "first")
 
         min_mw = number(filters, "min_capacity_mw", 0.0)
         wanted = {str(s).lower() for s in (filters.get("sources") or []) if s}
@@ -223,7 +223,7 @@ class OsmPowerPlants:
 
         kept: list[dict[str, Any]] = []
         for p in plants:
-            if wanted and p["carrier"] not in wanted and not (filters.get("mixed_sources") == "all" and wanted & set(p["sources"])):
+            if wanted and p["carrier"] not in wanted and not (filters.get("mixed_sources") != "first" and wanted & set(p["sources"])):
                 continue
             if min_mw > 0 and p["p_nom"] is None and not filters.get("keep_untagged"):
                 untagged += 1
@@ -252,9 +252,8 @@ class OsmPowerPlants:
             })
             generators.append({
                 "name": gen_name, "bus": bus_name,
-                "carrier": p["carrier"], "control": "PV",
+                "carrier": p["carrier"],
                 "p_nom": (p["p_nom"] if p["p_nom"] is not None else ""),
-                "p_min_pu": 0, "p_max_pu": 1,
                 "osm_id": p["osm_id"], "source": "OSM",
             })
             if p["carrier"]:

@@ -14,11 +14,11 @@ equals ``target_cf × p_nom`` —
     $$ \\text{inflow}_{u,t} = \\bar{P}_u \\; c \\; \\frac{d_t}{\\overline{d}} $$
     ASCII: inflow[u,t] = p_nom * cf * discharge[t] / mean(discharge)
 
-Symbols: c = target capacity factor [-] (hydro typically 0.3–0.5), d_t = daily
-discharge expanded to hours [m³/s]. A zero/dry discharge series falls back to a
-flat ``cf × p_nom`` with a note. Daily values are repeated across the day
+Symbols: c = target capacity factor [-], the user's input; d_t = daily
+discharge expanded to hours [m³/s]. A unit whose river carries no water in the
+window gets no inflow, with a note. Daily values are repeated across the day
 (inflow is slow-moving); labels can be shifted to local time like the weather
-profiles. PHS/pumped units are excluded by default (no natural inflow).
+profiles.
 """
 from __future__ import annotations
 
@@ -34,30 +34,19 @@ snap = use("upstream.snap")
 
 _FLOOD_URL = "https://flood-api.open-meteo.com/v1/flood"
 
-HYDRO_HINTS = ("hydro", "ror", "reservoir", "water")
-EXCLUDE_HINTS = ("phs", "pump")  # pumped storage has no natural inflow
-
-
-def is_hydro_carrier(carrier: str) -> bool:
-    cl = str(carrier or "").lower()
-    if any(h in cl for h in EXCLUDE_HINTS):
-        return False
-    return any(h in cl for h in HYDRO_HINTS)
-
 
 def resolve_hydro_targets(
     model: dict[str, list[dict[str, Any]]],
-    hydro_carriers: list[str] | None = None,
+    hydro_carriers: list[str],
 ) -> tuple[list[tuple[str, float, float, float]], list[str]]:
     """Hydro storage units to attach: ``([(name, p_nom, lat, lon)], skipped)``.
 
-    ``hydro_carriers`` that are given are exactly the ones used (an empty list: none);
-    ``None`` leaves it to the names (:func:`is_hydro_carrier`). Coordinate
+    ``hydro_carriers`` are exactly the ones used (an empty list: none). Coordinate
     resolution follows the I4 chain: unit x/y → its bus's x/y.
     """
     units = model.get("storage_units") or []
     buses = {str(b.get("name")): b for b in (model.get("buses") or [])}
-    explicit = None if hydro_carriers is None else {str(c).lower() for c in hydro_carriers}
+    picked = {str(c).lower() for c in hydro_carriers}
 
     targets: list[tuple[str, float, float, float]] = []
     skipped: list[str] = []
@@ -66,10 +55,7 @@ def resolve_hydro_targets(
         if not name:
             continue
         carrier = str(u.get("carrier") or "")
-        if explicit is not None:
-            if carrier.lower() not in explicit:
-                continue
-        elif not is_hydro_carrier(carrier):
+        if carrier.lower() not in picked:
             continue
         p_nom = _num(u.get("p_nom")) or 0.0
         if p_nom <= 0:
@@ -106,14 +92,14 @@ def build_inflow_rows(
     targets: list[tuple[str, float, float, float]],
     discharge_by_key: dict[str, dict[str, Any]],
     *,
-    target_cf: float = 0.35,
+    target_cf: float,
     utc_offset: float = 0,
 ) -> tuple[list[dict[str, Any]], list[str], list[str], list[str]]:
     """Assemble ``storage_units-inflow`` rows (hourly, MW).
 
     Returns ``(rows, snapshots, attached, notes)``. Daily discharge repeats
     across each day's 24 hours; each unit's series is scaled to a window-mean of
-    ``target_cf × p_nom`` (flat fallback when the series is dry).
+    ``target_cf × p_nom``; one without water in the window is left out.
     """
     cf = float(target_cf)
     series: dict[str, list[float]] = {}
@@ -132,8 +118,7 @@ def build_inflow_rows(
         if mean_d > 1e-9:
             series[name] = [p_nom * cf * v / mean_d for v in d]
         else:
-            series[name] = [p_nom * cf] * len(days)
-            notes.append(f"{name}: dry/zero discharge series — flat inflow at cf {cf:g}.")
+            notes.append(f"{name}: the source has no discharge above 0 there in this window, so it gets no inflow.")
 
     snapshots: list[str] = []
     rows: list[dict[str, Any]] = []

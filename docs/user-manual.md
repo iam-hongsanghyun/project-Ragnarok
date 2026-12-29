@@ -142,8 +142,6 @@ A project or a link from an older menu opens the same page at its new place.
 **Settings** holds the settings of the app itself: API keys, appearance, project defaults, limits and sessions.
 Every function is always in its menu. A tab module you install under **Plugins > External modules** appears in the part it names, otherwise under **Tools**.
 
-**Welcome screen — Guided Model Wizard:** On the Welcome page, click **Guided Model Wizard** to walk through six steps (Region & Year → Modelling Question → Time Horizon & Resolution → Scope & Technology Focus → Policy & Economics Defaults → Review & Provenance). Every parameter is tagged as **Wizard default** or **User edited** before building a ready-to-run workbook and applying the chosen run controls.
-
 Analytics, and the Results menu with it, shows a badge with the number of validation errors and warnings after a
 validation. Plugins shows the number of installed plugins.
 

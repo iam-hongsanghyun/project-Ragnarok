@@ -44,7 +44,7 @@ def query(api: TestClient, op: str, amount: float, *, name: str | None = None, t
 
 
 def load(api: TestClient, op: str, amount: float, **more: Any) -> dict[str, Any]:
-    return query(api, op, amount, target="loads", attribute="p_set", **more)
+    return query(api, op, amount, target="loads", attribute="p_set", **(({"unit": "mw", "scope": "each"} if op == "add" else {}) | more))
 
 
 def sizes(session: str = S) -> dict[str, Any]:
@@ -236,7 +236,7 @@ def test_a_series_and_an_hour_typed_in_it(api: TestClient) -> None:
 def test_energy_is_added_to_the_original(api: TestClient) -> None:
     """LOAD is 1000 MWh over the four snapshots of two hours."""
     load(api, "add", 500, unit="mwh")
-    load(api, "add", 250, unit="mwh", scope="total")
+    load(api, "add", 250, unit="mwh", scope="total", split="proportional")
     assert town() == pytest.approx([1.25 * v for v in LOAD])
     load(api, "multiply", 2)
     first = log(api, "demand")[0]["id"]

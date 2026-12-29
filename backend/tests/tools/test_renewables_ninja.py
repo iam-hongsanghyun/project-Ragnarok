@@ -48,4 +48,4 @@ def test_fetch_without_token_raises_permission_error() -> None:
     db = RenewablesNinja()
     ctx = ImportContext(secrets={}, http=None)  # no key
     with pytest.raises(PermissionError):
-        asyncio.run(db.fetch(_region(), {"technologies": ["solar"]}, ctx))
+        asyncio.run(db.fetch(_region(), {"technologies": ["solar"], "date_from": "2019-01-01", "date_to": "2019-01-02", "dataset": "merra2", "tilt": 35, "azimuth": 180}, ctx))

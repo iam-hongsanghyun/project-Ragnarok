@@ -37,9 +37,12 @@ export interface BuildJobStatus {
 export interface BuildRequest {
   countryIso: string;
   countryName?: string;
-  horizonYear?: number;
-  clusters?: number;
-  carriers?: string[];
+  horizonYear: number;
+  clusters: number;
+  /** PyPSA-Earth's `ll` wildcard: how far lines may be expanded; v1.0 = not at all. */
+  lineLimit: string;
+  /** PyPSA-Earth's `opts` wildcard, such as Co2L-3h; empty = none. */
+  opts: string;
 }
 
 async function j<T>(resp: Response): Promise<T> {

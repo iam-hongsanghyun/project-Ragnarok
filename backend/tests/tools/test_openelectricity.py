@@ -89,7 +89,7 @@ def test_demand_dataset_builds_load_series() -> None:
     assert frag.snapshots == ["2023-12-31T14:00:00", "2023-12-31T15:00:00"]  # UTC
 
 
-def test_renewable_dataset_peak_normalises_solar_and_wind() -> None:
+def test_renewable_dataset_divides_solar_and_wind_by_the_stated_capacity() -> None:
     body = {"data": [{"metric": "power", "results": [
         {"name": "solar", "columns": {"fueltech_group": "solar"},
          "data": [["2024-01-01T00:00:00+10:00", 0.0], ["2024-01-01T01:00:00+10:00", 4000.0]]},
@@ -99,11 +99,12 @@ def test_renewable_dataset_peak_normalises_solar_and_wind() -> None:
          "data": [["2024-01-01T00:00:00+10:00", 9000.0], ["2024-01-01T01:00:00+10:00", 9000.0]]},
     ]}]}
     db = OpenElectricityRenewable()
-    result = asyncio.run(db.fetch(_region(), {"network": "NEM", "date_from": "2024-01-01", "date_to": "2024-01-02"}, _ctx(body)))
+    result = asyncio.run(db.fetch(_region(), {"network": "NEM", "date_from": "2024-01-01", "date_to": "2024-01-02",
+                                            "own_capacity": "solar = 8000, wind = 6000"}, _ctx(body)))
     frag = db.to_sheets(result, ConvertOptions())
     gens = {g["name"]: g for g in frag.sheets["generators"]}
     assert set(gens) == {"NEM_solar", "NEM_wind"}  # coal is not a VRE profile
-    assert gens["NEM_solar"]["p_nom"] == 4000.0
+    assert gens["NEM_solar"]["p_nom"] == 8000.0
     rows = frag.sheets["generators-p_max_pu"]
-    assert [r["NEM_solar"] for r in rows] == [0.0, 1.0]      # 0/4000, 4000/4000
-    assert [r["NEM_wind"] for r in rows] == [0.5, 1.0]       # 1500/3000, 3000/3000
+    assert [r["NEM_solar"] for r in rows] == [0.0, 0.5]      # 0/8000, 4000/8000
+    assert [r["NEM_wind"] for r in rows] == [0.25, 0.5]     # 1500/6000, 3000/6000

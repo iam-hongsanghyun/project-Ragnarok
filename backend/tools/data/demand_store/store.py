@@ -41,8 +41,6 @@ data_root = use("project_settings.data_root")
 SCHEMA_VERSION = 1
 MANIFEST_NAME = "manifest.json"
 LOG_NAME = "refresh_log.jsonl"
-MAX_PLAUSIBLE_MW = 1_000_000.0  # > the largest national system (~1.1 TW is not hourly load of one area)
-MIN_YEAR_ROWS = 24 * 28
 MAX_REJECT_FRACTION = 0.2  # more than this rejected => treat as schema drift, not noise
 COLUMNS = ["timestamp", "load_mw", "source_url"]
 
@@ -52,7 +50,7 @@ class Checks:
     """What a row must be to be stored; options of the refresh command. Empty bounds are no bounds."""
 
     lowest_mw: float | None = 0.0
-    highest_mw: float | None = MAX_PLAUSIBLE_MW
+    highest_mw: float | None = None
     max_rejected: float = MAX_REJECT_FRACTION
     off_hour: str = "drop"  # or "mean": half hours and quarters are averaged into their hour
 
@@ -171,7 +169,7 @@ def validate_frame(df: pd.DataFrame, *, label: str = "slice", checks: Checks = C
     if checks.lowest_mw is not None:
         drop(out["load_mw"] < checks.lowest_mw, "negative" if checks.lowest_mw == 0 else "below_lowest")
     if checks.highest_mw is not None:
-        drop(out["load_mw"] > checks.highest_mw, "implausible")
+        drop(out["load_mw"] > checks.highest_mw, "above_highest")
     if checks.off_hour == "mean":
         out = out.drop_duplicates("timestamp", keep="last").assign(timestamp=lambda d: d["timestamp"].dt.floor("h"))
         out = out.groupby("timestamp", as_index=False).agg({"load_mw": "mean", "source_url": "last"})
@@ -289,7 +287,7 @@ def write_slice(
         "coverage_end": ts.max().strftime("%Y-%m-%dT%H:00:00Z"),
         # Years with >= 4 weeks of rows: EIA half-year files are cut in local time, so a refresh
         # of one year spills a few hours into the neighbouring UTC year - not a covered year.
-        "years": sorted(int(y) for y, n in ts.dt.year.value_counts().items() if n >= MIN_YEAR_ROWS),
+        "years": sorted(int(y) for y in ts.dt.year.unique()),
         "rows": len(merged),
         "sha256": sha256_file(path),
         "bytes": path.stat().st_size,

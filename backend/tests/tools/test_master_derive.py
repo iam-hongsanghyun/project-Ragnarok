@@ -67,7 +67,7 @@ def test_active_sheets_from_schema() -> None:
 
 
 def test_derive_year_filter_trims_snapshots_and_series() -> None:
-    derived, report = model_derive.derive_model(_master_model(), years=[2030])
+    derived, report = model_derive.derive_model(_master_model(), years=[2030], mode="deactivate")
     assert [r["snapshot"] for r in derived["snapshots"]] == [f"2030-06-01 {h:02d}:00" for h in range(3)]
     assert len(derived["generators-p_max_pu"]) == 3
     assert report["years"] == [2030]
@@ -75,7 +75,7 @@ def test_derive_year_filter_trims_snapshots_and_series() -> None:
 
 
 def test_derive_vintage_deactivates_by_build_year() -> None:
-    derived, report = model_derive.derive_model(_master_model(), years=[2030])
+    derived, report = model_derive.derive_model(_master_model(), years=[2030], mode="deactivate")
     gens = derived["generators"]
     assert len(gens) == 3  # nothing deleted
     # g_new is built in 2031 → inactive in a 2030 model; g_gas retired 2025 → inactive.
@@ -86,14 +86,14 @@ def test_derive_vintage_deactivates_by_build_year() -> None:
     assert set(derived["generators-p_max_pu"][0]) == {"snapshot", "g_wind", "g_new"}
     assert report["excluded"]["generators"] == 2
     # In 2031 the new build exists but the retired gas plant still doesn't.
-    derived31, _ = model_derive.derive_model(_master_model(), years=[2031])
+    derived31, _ = model_derive.derive_model(_master_model(), years=[2031], mode="deactivate")
     assert _by_name(derived31["generators"], "g_new")["active"] is True
     assert _by_name(derived31["generators"], "g_gas")["active"] is False
 
 
 def test_derive_bus_filter_keeps_buses_and_deactivates_dependants() -> None:
     flt = [{"sheet": "buses", "column": "country", "values": ["KR"]}]
-    derived, report = model_derive.derive_model(_master_model(), filters=flt)
+    derived, report = model_derive.derive_model(_master_model(), filters=flt, mode="deactivate")
     # Buses have no PyPSA active flag: all rows stay, even the filtered-out one.
     assert {b["name"] for b in derived["buses"]} == {"B1", "B2", "B3"}
     assert all("active" not in b for b in derived["buses"])
@@ -107,7 +107,7 @@ def test_derive_bus_filter_keeps_buses_and_deactivates_dependants() -> None:
 
 def test_derive_carrier_filter_cascades_only_when_carriers_filtered() -> None:
     flt = [{"sheet": "carriers", "column": "name", "values": ["wind", "solar"]}]
-    derived, _ = model_derive.derive_model(_master_model(), filters=flt)
+    derived, _ = model_derive.derive_model(_master_model(), filters=flt, mode="deactivate")
     gens = derived["generators"]
     assert _by_name(gens, "g_gas")["active"] is False
     assert _by_name(gens, "g_wind")["active"] is True
@@ -115,21 +115,21 @@ def test_derive_carrier_filter_cascades_only_when_carriers_filtered() -> None:
     # Carrier rows themselves stay (no active flag in PyPSA).
     assert {c["name"] for c in derived["carriers"]} == {"wind", "gas", "solar"}
     # Without a carriers filter, carrier values are not policed.
-    derived2, _ = model_derive.derive_model(_master_model())
+    derived2, _ = model_derive.derive_model(_master_model(), mode="deactivate")
     assert all("active" not in g or g["active"] for g in derived2["generators"])
 
 
 def test_derive_preserves_existing_inactive_rows() -> None:
     m = _master_model()
     m["generators"][0]["active"] = "FALSE"  # Excel-style string survives round-trips
-    derived, _ = model_derive.derive_model(m, years=[2030])
+    derived, _ = model_derive.derive_model(m, years=[2030], mode="deactivate")
     assert _by_name(derived["generators"], "g_wind")["active"] is False
 
 
 def test_an_unclear_active_cell_is_named_and_a_numeric_zero_is_read() -> None:
     m = _master_model()
     m["generators"][0]["active"], m["generators"][2]["active"] = "0.0", "maybe"
-    derived, report = model_derive.derive_model(m, years=[2031])
+    derived, report = model_derive.derive_model(m, years=[2031], mode="deactivate")
     assert _by_name(derived["generators"], "g_wind")["active"] is False
     assert _by_name(derived["generators"], "g_new")["active"] is True
     assert report["unreadActive"] == {"generators": ["g_new"]}
@@ -141,13 +141,13 @@ def test_a_year_starts_in_the_month_the_user_names() -> None:
     m["snapshots"] = [{"snapshot": s} for s in ("2030-03-31 23:00", "2030-04-01 00:00", "2031-01-15 00:00", "2031-04-01 00:00")]
     m.pop("generators-p_max_pu")
     assert model_derive.snapshot_years(m, 4) == [2029, 2030, 2031]
-    derived, _ = model_derive.derive_model(m, years=[2030], first_month=4)
+    derived, _ = model_derive.derive_model(m, years=[2030], first_month=4, mode="deactivate")
     assert [r["snapshot"] for r in derived["snapshots"]] == ["2030-04-01 00:00", "2031-01-15 00:00"]
 
 
 def test_derive_numeric_value_matching() -> None:
     flt = [{"sheet": "buses", "column": "v_nom", "values": ["380.0"]}]
-    derived, _report = model_derive.derive_model(_master_model(), filters=flt)
+    derived, _report = model_derive.derive_model(_master_model(), filters=flt, mode="deactivate")
     # B2 (220 kV) is excluded → its generators are deactivated via the cascade.
     gens = derived["generators"]
     assert _by_name(gens, "g_gas")["active"] is False
@@ -171,9 +171,9 @@ def test_derive_remove_mode_deletes_and_prunes_series() -> None:
 
 def test_derive_rejects_empty_selection() -> None:
     with pytest.raises(ValueError, match="leave no snapshots"):
-        model_derive.derive_model(_master_model(), years=[1999])
+        model_derive.derive_model(_master_model(), years=[1999], mode="deactivate")
     with pytest.raises(ValueError, match="No master model"):
-        model_derive.derive_model({})
+        model_derive.derive_model({}, mode="deactivate")
 
 
 # ── HTTP: /api/session/master ───────────────────────────────────────────────────
@@ -202,6 +202,7 @@ def test_master_lifecycle_meta_distinct_derive_clear(_session_dir: Path) -> None
     resp = client.post("/api/session/master/derive", json={
         "years": [2030],
         "filters": [{"sheet": "buses", "column": "country", "values": ["KR"]}],
+        "mode": "deactivate",
     })
     assert resp.status_code == 200
     body = resp.json()
@@ -226,6 +227,11 @@ def test_master_lifecycle_meta_distinct_derive_clear(_session_dir: Path) -> None
 
 
 def test_derive_400_when_no_master(_session_dir: Path) -> None:
-    resp = client.post("/api/session/master/derive", json={"years": [2030]})
+    resp = client.post("/api/session/master/derive", json={"years": [2030], "mode": "deactivate"})
     assert resp.status_code == 400
     assert "master" in resp.json()["detail"].lower()
+
+
+def test_the_mode_is_the_users_choice() -> None:
+    answer = client.post("/api/session/master/derive", json={"years": [2030]})
+    assert answer.status_code == 400 and "not given: mode" in answer.json()["detail"]

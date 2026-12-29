@@ -73,6 +73,13 @@ class BuildSecretsPayload(BaseModel):
     secrets: dict[str, str] = {}
 
 
+class LocationModelPayload(BuildSecretsPayload):
+    """The datasets to put together, and the settings of each (dataset id -> filters)."""
+
+    datasets: list[str] = []
+    filters: dict[str, dict[str, Any]] = {}
+
+
 class ImportRunRequest(BaseModel):
     # Datasets of one source to fetch together (Country → Database → Datasets).
     dataset_ids: list[str] = []
@@ -117,19 +124,16 @@ def import_provenance(limit: int = 50) -> dict[str, Any]:
 
 
 @router.post("/location-model/{iso3}")
-async def build_location_model(iso3: str, payload: BuildSecretsPayload | None = None) -> dict[str, Any]:
-    """One-click: assemble a runnable model for any country (I1).
-
-    Auto-composes the keyless global importers (OSM network + power plants, WRI
-    fleet, World Bank demand) for the country and folds them into one workbook —
-    the "pick a location → runnable model" path, no API keys needed.
-    """
+async def build_location_model(iso3: str, payload: LocationModelPayload | None = None) -> dict[str, Any]:
+    """Fetch the datasets the user names for one country, each with its own settings, and fold them into one workbook (I1)."""
     from . import starter_packs
 
     dbs = registered_databases()
-    recipe = starter_packs.auto_recipe(iso3, dbs)
-    if not recipe["steps"]:
-        raise HTTPException(status_code=404, detail=f"No keyless datasets cover {iso3.upper()}.")
+    asked = payload or LocationModelPayload()
+    try:
+        recipe = starter_packs.own_recipe(iso3, dbs, asked.datasets, asked.filters)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     await _ensure_boundaries_warm()
     try:
@@ -146,7 +150,7 @@ async def build_location_model(iso3: str, payload: BuildSecretsPayload | None = 
         fragment, dataset_ids, previews = await starter_packs.build_from_recipe(
             recipe, dbs=dbs, region=region, ctx=ctx, options=ConvertOptions(), combine=combine_fragments,
         )
-    except PermissionError as exc:
+    except (PermissionError, ValueError) as exc:  # a missing key, or a setting that is missing or cannot be read
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"location-model build failed: {exc}") from exc
@@ -162,7 +166,7 @@ async def build_location_model(iso3: str, payload: BuildSecretsPayload | None = 
 
 @router.post("/starter-packs/{iso3}/{year}/build")
 async def build_starter_pack(iso3: str, year: str, payload: BuildSecretsPayload | None = None) -> dict[str, Any]:
-    """Assemble a runnable workbook for a country/year from its recipe (W2).
+    """Assemble a workbook for a country/year from its recipe (W2).
 
     Runs each recipe step's importer(s) for the country and folds every fragment
     into one workbook — the "state a country + year, get a model" path.
@@ -192,7 +196,7 @@ async def build_starter_pack(iso3: str, year: str, payload: BuildSecretsPayload 
         )
     except KeyError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
-    except PermissionError as exc:
+    except (PermissionError, ValueError) as exc:  # a missing key, or a setting that is missing or cannot be read
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"starter-pack build failed: {exc}") from exc
@@ -358,7 +362,6 @@ async def run_import(payload: ImportRunRequest) -> dict[str, Any]:
     options = ConvertOptions(
         create_buses_for_plants=bool(opts_dict.get("create_buses_for_plants", True)),
         plant_bus_suffix=str(opts_dict.get("plant_bus_suffix", "_bus")),
-        plant_bus_snap_km=float(opts_dict.get("plant_bus_snap_km", 25.0)),
     )
 
     # Server-held keys (gitignored .env) under the browser's BYOK keys — a key

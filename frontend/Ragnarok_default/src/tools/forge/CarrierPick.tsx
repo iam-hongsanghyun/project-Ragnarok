@@ -1,4 +1,4 @@
-/** The carriers a Forge tool works on: the user's pick, or the suggestion from the names while nothing is picked. */
+/** The carriers a Forge tool works on: the user's pick. The names suggest one, which the user can take. */
 import React, { useEffect, useRef, useState } from 'react';
 
 /**
@@ -73,9 +73,6 @@ function SearchableMultiSelect({
 /** `null` = nothing picked yet; an empty list is a pick too (none of them). */
 export type CarrierPick = string[] | null;
 
-/** What the tool works on, and what the screen shows. */
-export const carriersInUse = (pick: CarrierPick, suggested: string[]): string[] => pick ?? suggested;
-
 export function CarrierPickField({ pick, suggested, options, onPick, placeholder }: {
   pick: CarrierPick;
   /** The carriers whose names look right. */
@@ -84,17 +81,14 @@ export function CarrierPickField({ pick, suggested, options, onPick, placeholder
   onPick: (pick: CarrierPick) => void;
   placeholder: string;
 }) {
-  const differs = pick !== null && [...pick].sort().join('|') !== [...suggested].sort().join('|');
+  const differs = suggested.length > 0 && [...(pick ?? [])].sort().join('|') !== [...suggested].sort().join('|');
   return (
     <div>
-      <SearchableMultiSelect options={options} selected={carriersInUse(pick, suggested)} onChange={onPick} placeholder={placeholder} />
-      {pick === null && suggested.length > 0 && (
-        <p className="sg-setting-hint">Suggested from the names. Change the list to pick your own; your pick is kept with the project.</p>
-      )}
+      <SearchableMultiSelect options={options} selected={pick ?? []} onChange={onPick} placeholder={placeholder} />
       {differs && (
         <p className="sg-setting-hint">
-          Your pick. The names suggest: {suggested.join(', ') || 'none'}.{' '}
-          <button type="button" className="tb-btn tb-btn--muted" onClick={() => onPick(null)}>Use the suggestion</button>
+          The names suggest: {suggested.join(', ')}.{' '}
+          <button type="button" className="tb-btn tb-btn--muted" onClick={() => onPick(suggested)}>Use the suggestion</button>
         </p>
       )}
     </div>

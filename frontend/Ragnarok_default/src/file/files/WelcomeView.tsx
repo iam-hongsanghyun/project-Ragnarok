@@ -14,18 +14,15 @@ import { WorkspaceTab } from 'app/types';
 import { RagnarokLogo } from 'app/shell/RagnarokLogo';
 import { ExampleMeta, listExamples } from './project_file/api';
 import { StarterPack, listStarterPacks } from 'tools/data/api/starterPacks';
-import { GuidedModelWizard, type WizardBuildResult } from './wizard/GuidedModelWizard';
 
 interface Props {
   onNavigate: (tab: WorkspaceTab) => void;
-  /** Start a brand-new empty model (and jump into the guided builder). */
+  /** Start a brand-new empty model (and go to Build). */
   onStartScratch?: () => void;
   /** Load a bundled example into the session by id. */
   onLoadExample?: (id: string) => void | Promise<void>;
-  /** Build a country starter pack (recipe-assembled runnable workbook). */
+  /** Build a country starter pack (a workbook assembled from its recipe). */
   onLoadStarterPack?: (iso3: string, year: string | number) => void | Promise<void>;
-  /** Complete the Guided Model-Builder Wizard (W1): load fragment + apply run-control defaults. */
-  onCompleteWizard?: (result: WizardBuildResult) => void | Promise<void>;
 }
 
 interface Tile {
@@ -92,13 +89,12 @@ const TILES: Tile[] = [
   },
 ];
 
-type PickMode = null | 'example' | 'starter' | 'wizard';
+type PickMode = null | 'example' | 'starter';
 
-function StartChooser({ onStartScratch, onLoadExample, onLoadStarterPack, onCompleteWizard }: {
+function StartChooser({ onStartScratch, onLoadExample, onLoadStarterPack }: {
   onStartScratch?: () => void;
   onLoadExample?: (id: string) => void | Promise<void>;
   onLoadStarterPack?: (iso3: string, year: string | number) => void | Promise<void>;
-  onCompleteWizard?: (result: WizardBuildResult) => void | Promise<void>;
 }) {
   const [picking, setPicking] = useState<PickMode>(null);
   const [examples, setExamples] = useState<ExampleMeta[] | null>(null);
@@ -106,6 +102,8 @@ function StartChooser({ onStartScratch, onLoadExample, onLoadStarterPack, onComp
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
+  /** The pack whose contents are shown; it is built only with its own button. */
+  const [openPack, setOpenPack] = useState<string | null>(null);
 
   useEffect(() => {
     if (picking === 'example' && !examples) {
@@ -148,33 +146,19 @@ function StartChooser({ onStartScratch, onLoadExample, onLoadStarterPack, onComp
           {/* `data-tour` is the stable hook the Training walkthrough rings. */}
           <button type="button" data-tour="start-scratch" className="welcome-start-card" onClick={onStartScratch}>
             <span className="welcome-start-card__title">Start from scratch</span>
-            <span className="welcome-start-card__blurb">Start with an empty model and build it out in the guided builder.</span>
+            <span className="welcome-start-card__blurb">Start with an empty model and build it on the map or in the tables.</span>
           </button>
           <button type="button" className="welcome-start-card" onClick={() => setPicking('example')}>
             <span className="welcome-start-card__title">Start with an example</span>
             <span className="welcome-start-card__blurb">Open a ready-made network that already solves, as a reference or a starting point.</span>
           </button>
-          {onCompleteWizard && (
-            <button type="button" className="welcome-start-card" onClick={() => setPicking('wizard')}>
-              <span className="welcome-start-card__title">Guided Model Wizard</span>
-              <span className="welcome-start-card__blurb">Answer 6 short questions (region, goal, horizon, policy) to assemble a runnable model with transparent defaults.</span>
-            </button>
-          )}
           {onLoadStarterPack && (
             <button type="button" className="welcome-start-card" onClick={() => setPicking('starter')}>
               <span className="welcome-start-card__title">Start with a country pack</span>
-              <span className="welcome-start-card__blurb">Select a country and year — Ragnarok assembles a runnable model from open data (network, demand, renewables).</span>
+              <span className="welcome-start-card__blurb">Select a country and year, see the datasets and settings of the pack, and build a model from them.</span>
             </button>
           )}
         </div>
-      ) : picking === 'wizard' && onCompleteWizard ? (
-        <GuidedModelWizard
-          onCancel={() => setPicking(null)}
-          onComplete={async (result) => {
-            await onCompleteWizard(result);
-            setPicking(null);
-          }}
-        />
       ) : picking === 'example' ? (
         <div className="welcome-examples">
           <button type="button" className="welcome-back" onClick={() => setPicking(null)}>Back</button>
@@ -205,13 +189,27 @@ function StartChooser({ onStartScratch, onLoadExample, onLoadStarterPack, onComp
             {(packs ?? []).map((p) => {
               const key = `${p.iso3}/${p.year}`;
               return (
-                <button key={key} type="button" className="welcome-example-card"
-                  disabled={loadingId !== null} onClick={() => void pickPack(p)}>
-                  <span className="welcome-example-card__title">
-                    {p.label || key}{loadingId === key ? ' · building…' : ''}
-                  </span>
-                  {p.description && <span className="welcome-example-card__blurb">{p.description}</span>}
-                </button>
+                <React.Fragment key={key}>
+                  <button type="button" className="welcome-example-card" aria-expanded={openPack === key}
+                    onClick={() => setOpenPack(openPack === key ? null : key)}>
+                    <span className="welcome-example-card__title">{p.label || key}</span>
+                    {p.description && <span className="welcome-example-card__blurb">{p.description}</span>}
+                  </button>
+                  {openPack === key && (
+                    <div className="welcome-pack">
+                      <p className="welcome-examples-note">The pack fetches these datasets with these settings and adds them to the workbook:</p>
+                      {(p.steps ?? []).map((step, i) => (
+                        <p key={i} className="welcome-examples-note">
+                          <b>{step.datasets.join(', ')}</b>
+                          {Object.entries(step.filters ?? {}).map(([id, value]) => ` · ${id}: ${typeof value === 'string' ? value || 'empty' : JSON.stringify(value)}`)}
+                        </p>
+                      ))}
+                      <button type="button" className="run-button" disabled={loadingId !== null} onClick={() => void pickPack(p)}>
+                        {loadingId === key ? 'Building…' : 'Build this pack'}
+                      </button>
+                    </div>
+                  )}
+                </React.Fragment>
               );
             })}
           </div>
@@ -221,7 +219,7 @@ function StartChooser({ onStartScratch, onLoadExample, onLoadStarterPack, onComp
   );
 }
 
-export function WelcomeView({ onNavigate, onStartScratch, onLoadExample, onLoadStarterPack, onCompleteWizard }: Props) {
+export function WelcomeView({ onNavigate, onStartScratch, onLoadExample, onLoadStarterPack }: Props) {
   return (
     <div className="view welcome-view">
       <div className="welcome-content">
@@ -235,12 +233,11 @@ export function WelcomeView({ onNavigate, onStartScratch, onLoadExample, onLoadS
           </p>
         </header>
 
-        {(onStartScratch || onLoadExample || onLoadStarterPack || onCompleteWizard) && (
+        {(onStartScratch || onLoadExample || onLoadStarterPack) && (
           <StartChooser
             onStartScratch={onStartScratch}
             onLoadExample={onLoadExample}
             onLoadStarterPack={onLoadStarterPack}
-            onCompleteWizard={onCompleteWizard}
           />
         )}
 

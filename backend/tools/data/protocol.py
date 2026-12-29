@@ -45,6 +45,8 @@ class Filter:
     step: float | None = None
     unit: str | None = None
     description: str | None = None
+    #: The import cannot run without it: an empty field is an error that names it (``entries.check``).
+    required: bool = False
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -65,6 +67,8 @@ class Filter:
             out["unit"] = self.unit
         if self.description is not None:
             out["description"] = self.description
+        if self.required:
+            out["required"] = True
         return out
 
 
@@ -188,7 +192,6 @@ class ConvertOptions:
 
     create_buses_for_plants: bool = True
     plant_bus_suffix: str = "_bus"
-    plant_bus_snap_km: float = 25.0
 
 
 @dataclass(frozen=True)

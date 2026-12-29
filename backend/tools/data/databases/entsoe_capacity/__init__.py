@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from backend.tools.data.context import ImportContext
-from backend.tools.data.entries import number
+from backend.tools.data.entries import need
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -48,8 +48,6 @@ from ..entsoe_load import (
     national_bus_name,
     zone_of,
 )
-
-_DEFAULT_YEAR = "2023"
 
 
 def _parse_capacity_xml(xml_text: str) -> dict[str, float]:
@@ -115,7 +113,7 @@ META = DatabaseMeta(
     filters=[
         Filter(
             id="capacity_year", label="Capacity year", kind="number",
-            default=int(_DEFAULT_YEAR), step=1,
+            step=1, required=True,
             description="Reference year for the installed-capacity snapshot.",
         ),
         ZONE_FILTER,
@@ -127,9 +125,9 @@ class EntsoeCapacity:
     meta = META
 
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
+        y = int(need(META, filters, "capacity_year"))
         token = ctx.require_secret("entsoe_key")
         eic, zone_name = zone_of(region.country_iso, filters)
-        y = int(number(filters, "capacity_year", int(_DEFAULT_YEAR)))
         params = {
             "securityToken": token,
             "documentType": "A68",
@@ -171,10 +169,7 @@ class EntsoeCapacity:
                 "name": _slug(f"gen_{iso}_{carrier}", f"gen_{iso}_{psr}"),
                 "bus": bus,
                 "carrier": carrier,
-                "control": "PV",
                 "p_nom": mw,
-                "p_min_pu": 0,
-                "p_max_pu": 1,
                 "source": f"ENTSO-E A68 ({result.payload['year']})",
             })
         return out

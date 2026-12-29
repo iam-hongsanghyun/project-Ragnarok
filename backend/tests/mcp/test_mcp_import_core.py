@@ -65,7 +65,7 @@ def buses() -> list[str]:
 
 @pytest.mark.parametrize("fetch", [
     lambda **k: importers_tools.import_dataset("KOR", ["plants"], **k),
-    lambda **k: importers_tools.one_click_model("KOR", **k),
+    lambda **k: importers_tools.one_click_model("KOR", ["plants"], **k),
     lambda **k: importers_tools.build_starter_pack("KOR", "2030", **k),
 ])
 def test_preview_only_reports_the_data_and_writes_nothing(fetch: Any) -> None:
@@ -75,9 +75,9 @@ def test_preview_only_reports_the_data_and_writes_nothing(fetch: Any) -> None:
 
 
 def test_one_click_model_adds_or_replaces() -> None:
-    assert run(importers_tools.one_click_model("KOR", confirm=True, replace=False))["mode"] == "merge"
+    assert run(importers_tools.one_click_model("KOR", datasets=["plants"], confirm=True, replace=False))["mode"] == "merge"
     assert buses() == ["old", "new"]
-    assert run(importers_tools.one_click_model("KOR", confirm=True))["mode"] == "replace"
+    assert run(importers_tools.one_click_model("KOR", datasets=["plants"], confirm=True))["mode"] == "replace"
     assert buses() == ["new"]
 
 

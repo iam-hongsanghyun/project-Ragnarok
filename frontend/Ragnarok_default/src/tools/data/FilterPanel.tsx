@@ -116,7 +116,7 @@ function MultiselectDropdown({
   const allSelected = options.length > 0 && options.every((o) => selected.includes(o.value));
   const noneSelected = selected.length === 0;
   const summary = noneSelected
-    ? `All (${options.length})`
+    ? filter.required ? 'Select' : `All (${options.length})`
     : allSelected
       ? `All (${options.length})`
       : selected.length <= 3
@@ -394,6 +394,7 @@ function FilterRow({
       <label className="data-import-filter__label">
         <span>{filter.label}</span>
         {filter.unit ? <span className="data-import-filter__unit"> ({filter.unit})</span> : null}
+        {filter.required ? <span className="data-import-filter__unit"> required</span> : null}
         {filter.description && <InfoTooltip text={filter.description} label={filter.label} />}
       </label>
       <FilterInput filter={filter} value={value} onChange={(v) => onChange(filter.id, v)} />

@@ -21,20 +21,6 @@ from . import _shift_label, turbine_cf
 snap = use("upstream.snap")
 solar_cf = use("upstream.solar_cf")
 
-# Carrier-name hints when the user doesn't pass explicit carrier sets.
-_SOLAR_HINTS = ("solar", "pv")
-_WIND_HINTS = ("wind", "onwind", "offwind")
-
-
-def classify(carrier: str) -> str | None:
-    """Map a carrier name to ``solar`` / ``wind`` by substring hint, else None."""
-    c = str(carrier or "").lower()
-    if any(h in c for h in _WIND_HINTS):
-        return "wind"
-    if any(h in c for h in _SOLAR_HINTS):
-        return "solar"
-    return None
-
 
 def _num(v: Any) -> float | None:
     try:
@@ -62,38 +48,23 @@ def point_key(lat: float, lon: float) -> str:
     return f"{snap(lat)},{snap(lon)}"
 
 
-def carrier_kind(carrier: str, solar_carriers: list[str] | None, wind_carriers: list[str] | None) -> tuple[str | None, bool]:
-    """``(solar | wind | None, whether the name decided it)``: the lists that are given decide; a name only where none is."""
-    picked = {"solar": solar_carriers, "wind": wind_carriers}
-    for kind, carriers in picked.items():
-        if carriers is not None and carrier.lower() in {str(c).lower() for c in carriers}:
-            return kind, False
-    guess = classify(carrier)
-    return (guess, True) if guess is not None and picked[guess] is None else (None, False)
-
-
-def guessed_kinds(
-    model: dict[str, list[dict[str, Any]]], solar_carriers: list[str] | None, wind_carriers: list[str] | None
-) -> dict[str, str]:
-    """``{carrier: solar | wind}`` of the generator carriers whose name decided, so the answer can say so."""
-    out: dict[str, str] = {}
-    for carrier in sorted({str(g.get("carrier") or "") for g in model.get("generators") or []}):
-        kind, by_name = carrier_kind(carrier, solar_carriers, wind_carriers)
-        if kind is not None and by_name:
-            out[carrier] = kind
-    return out
+def carrier_kind(carrier: str, solar_carriers: list[str], wind_carriers: list[str]) -> str | None:
+    """``solar`` or ``wind`` when the carrier is in the list of that technology, else ``None``."""
+    for kind, carriers in (("solar", solar_carriers), ("wind", wind_carriers)):
+        if carrier.lower() in {str(c).lower() for c in carriers}:
+            return kind
+    return None
 
 
 def resolve_targets(
     model: dict[str, list[dict[str, Any]]],
-    solar_carriers: list[str] | None = None,
-    wind_carriers: list[str] | None = None,
+    solar_carriers: list[str],
+    wind_carriers: list[str],
 ) -> tuple[list[tuple[str, str, float, float]], list[str]]:
     """Renewable generators to attach + those skipped for want of a coordinate.
 
-    Returns ``([(gen_name, kind, lat, lon)], [skipped_gen_name])``. A list that is given is exactly
-    the carriers of that technology (an empty one: none); ``None`` leaves that technology to the names
-    (:func:`carrier_kind`).
+    Returns ``([(gen_name, kind, lat, lon)], [skipped_gen_name])``. The lists are exactly the carriers of each
+    technology (an empty one: none).
     """
     gens = model.get("generators") or []
     buses = {str(b.get("name")): b for b in (model.get("buses") or [])}
@@ -103,7 +74,7 @@ def resolve_targets(
         name = str(g.get("name") or "")
         if not name:
             continue
-        kind, _ = carrier_kind(str(g.get("carrier") or ""), solar_carriers, wind_carriers)
+        kind = carrier_kind(str(g.get("carrier") or ""), solar_carriers, wind_carriers)
         if kind is None:
             continue
         lat, lon = _coord(g, buses)
@@ -117,7 +88,7 @@ def resolve_targets(
 def build_profile_rows(
     targets: list[tuple[str, str, float, float]],
     point_by_key: dict[str, dict[str, Any]],
-    performance_ratio: float = 0.9,
+    performance_ratio: float = 1.0,
     utc_offset: float = 0,
     source: str = "open-meteo",
     turbine: dict[str, Any] | None = None,

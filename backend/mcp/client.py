@@ -36,11 +36,6 @@ _RETRY_STATUS = {502, 503, 504}
 _MAX_RETRIES = 2
 #: names the working session on every call: a route without a session in its body reads its limits from it
 _SESSION_HEADER = "X-Ragnarok-Session"
-# ``build_network`` requires ``scenario.discountRate`` and the GUI fills it from
-# Settings. Format-conversion exports have no Settings to read, so they fall back
-# to the default of the run settings
-# (``backend/run/scenarios/run_settings.py``, ``discountRate``).
-DEFAULT_DISCOUNT_RATE = 0.05
 
 
 class RagnarokAPIError(RuntimeError):
@@ -811,8 +806,8 @@ class RagnarokClient:
             timeout=self._until_done(),
         )
 
-    async def one_click_model(self, iso3: str) -> Any:
-        return await self._request("POST", f"/api/import/location-model/{iso3}", json={}, timeout=self._until_done())
+    async def one_click_model(self, iso3: str, datasets: list[str] | None = None, filters: dict[str, dict[str, Any]] | None = None) -> Any:
+        return await self._request("POST", f"/api/import/location-model/{iso3}", json={"datasets": datasets or [], "filters": filters or {}}, timeout=self._until_done())
 
     async def build_starter_pack(self, iso3: str, year: str) -> Any:
         return await self._request("POST", f"/api/import/starter-packs/{iso3}/{year}/build", json={}, timeout=self._until_done())
@@ -965,7 +960,6 @@ class RagnarokClient:
         straight back — and it cannot disagree with what a run would solve.
         """
         scenario = dict(scenario or {})
-        scenario.setdefault("discountRate", DEFAULT_DISCOUNT_RATE)
         if fmt == "project":
             body = {
                 "result": result or {},
@@ -1473,7 +1467,6 @@ class RagnarokClient:
     ) -> tuple[bytes, str | None]:
         """Bytes of the working model as PyPSA Excel (``pypsa-excel``) or CSV-folder zip (``pypsa-csv``)."""
         scenario = dict(scenario or {})
-        scenario.setdefault("discountRate", DEFAULT_DISCOUNT_RATE)
         body = {"sessionId": self.session_id, "scenario": scenario, "options": options or {}}
         return await self._request_bytes("POST", f"/api/export/{kind}", json=body)
 
@@ -1556,7 +1549,7 @@ class RagnarokClient:
         return await self._get("/api/demand-db/coverage")
 
     async def demand_db_slice(
-        self, series: str | None, country: str | None, year_from: int, year_to: int | None
+        self, series: str | None, country: str | None, year_from: int | None, year_to: int | None
     ) -> Any:
         """``GET /api/demand-db/slice`` - one series' hourly load for a year window."""
         return await self._get(

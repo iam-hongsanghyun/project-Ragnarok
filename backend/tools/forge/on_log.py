@@ -167,8 +167,8 @@ def apply(book: Book, query: fr.Query, mode: str) -> dict[str, Any]:
     amounts: dict[str, float]
     if query.temporal:
         steps = fr.plan_temporal(plan.base, query.target, query.attribute, plan.matched, edit)
-        parameters: dict[str, Any] = {"series": True, "amount": tidy(float(edit.amount or 0.0))}
-        amounts = {c.column: float(edit.amount or 0.0) for c in steps.columns}
+        parameters: dict[str, Any] = {"series": True, "amount": tidy(float(edit.amount))}
+        amounts = {c.column: float(edit.amount) for c in steps.columns}
         if edit.op == "add":
             parameters |= {"unit": edit.unit, "scope": edit.scope, "split": edit.split, "step_hours": steps.dt_hours}
             # The log counts every row as ``step_hours`` long, so an energy is written as the one that gives the same values there.
@@ -178,8 +178,8 @@ def apply(book: Book, query: fr.Query, mode: str) -> dict[str, Any]:
         ops = fr.resolve_static_ops(plan.base, query.target, query.attribute, plan.matched, edit)
         at = {i: n for n, i in book.names(plan.sheet).items()}
         derived = edit.op == "derive"
-        parameters = {"source_attr": edit.source_attr, "coefficient": edit.coefficient, "constant": edit.constant} if derived else {"amount": tidy(float(edit.amount or 0.0))}
-        amounts = {at[op["row"]]: float(op["value"] if derived else edit.amount or 0.0) for op in ops}
+        parameters = {"source_attr": edit.source_attr, "coefficient": edit.coefficient, "constant": edit.constant} if derived else {"amount": tidy(float(edit.amount))}
+        amounts = {at[op["row"]]: float(op["value"] if derived else edit.amount) for op in ops}
         answer = {"matched": len(plan.matched), "temporal": False, "sheet": query.target, "changed": len(ops)}
     ids, _changed = _file(book, edit.op, plan.sheet, plan.column, amounts, parameters, _words(query), mode, [])
     return {**answer, "log": book.view(ids=ids)}
@@ -203,7 +203,7 @@ kinds.register(TARGET, lambda v, a, p: np.minimum(v, a) if p.get("lowered") else
 kinds.register(EXTENDABLE, lambda v, a, _p: np.full_like(v, a), lambda p: "= yes" if p["mode"] == "cap" else "= no", switch=True)
 
 
-def capacity(book: Book, *, carrier: str, target_mw: float, method: str, mode: str, shares: dict[str, float] | None, component: str = "generators") -> dict[str, Any]:
+def capacity(book: Book, *, carrier: str, target_mw: float, method: str, mode: str, shares: dict[str, float] | None, component: str) -> dict[str, Any]:
     """Set the capacity of a carrier in place of the target it has: the shares come from the values without that target, also when it was of the other ``mode``.
 
     Returns the answer of :func:`.carrier_capacity.scale_carrier_capacity` without ``model`` (``before``: the present values), and ``log``.

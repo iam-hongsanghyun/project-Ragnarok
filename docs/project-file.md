@@ -210,7 +210,7 @@ Assemble the model as `{sheet: rows}` (§3), optionally with settings
 | Write a `.db` from a model, without touching the working project | `build_project_file(model, dest, app_state)` |
 | Open a `.db` as the working project | `import_project(path)` |
 | Save the working project as a `.db` | `export_project_file(dest)` |
-| Start from a runnable example | `get_project_template(dest, format)` (§9) |
+| Start from the empty template | `get_project_template(dest, format)` (§9) |
 | Read or change how it runs | `get_run_settings`, `set_run_settings` (§8) |
 | Read or change any other setting | `get_app_state`, `set_app_state` (every key of §5) |
 | Run it with its own settings | `submit_solve` with no options |
@@ -382,8 +382,8 @@ The limit's own total stays hard with every method. The run notes say how far th
 ## 9. The template
 
 `GET /api/project-file/template?format=xlsx` (Model → More formats… → **Project template**, or MCP
-`get_project_template`) is a small model that runs as it is: two regions, 6-hourly over January-February 2030,
-gas, solar and a hydro plant with monthly limits, solved in monthly rolling windows. It has every sheet a person
-fills in - the model sheets, `RAGNAROK_RunSettings`, `RAGNAROK_PeriodBudgets` - and a `README` sheet. Replace the
-data and settings, then **Import Project** and **Run**: the run uses exactly what the file states. `format=db` gives
-the same project as a project file.
+`get_project_template`) has every sheet a person fills in, with its columns and without a row: the model
+sheets and `RAGNAROK_PeriodBudgets`. `RAGNAROK_RunSettings` lists the run settings with the values of the project
+Settings, `RAGNAROK_Schema` the format, and `README` says what each sheet is for. Enter the data and settings, then
+**Import Project** and **Run**: the run uses exactly what the file states. `format=db` gives the same empty project
+as a project file.

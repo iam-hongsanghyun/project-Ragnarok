@@ -90,9 +90,9 @@ class Edit:
     #          'total' — the amount is the change of the GROUP total, divided
     #   split  how a 'total' amount divides across the matched series:
     #          'proportional' (by current period energy) or 'equal'
-    unit: str = "mw"
-    scope: str = "each"
-    split: str = "proportional"
+    unit: str | None = None
+    scope: str | None = None
+    split: str | None = None
 
 
 @dataclass
@@ -220,17 +220,34 @@ def name_to_index(model: dict[str, list[dict]], target: str) -> dict[str, int]:
     return out
 
 
+def check_edit(edit: Edit, temporal: bool) -> None:
+    """Refuse an edit that leaves out what it needs.
+
+    Raises:
+        ForgeQueryError: names the missing inputs.
+    """
+    missing = ["amount"] if edit.op in ("set", "add", "multiply") and edit.amount is None else []
+    if edit.op == "derive" and not edit.source_attr:
+        missing.append("source attribute")
+    if temporal and edit.op == "add":
+        missing += [name for name in ("unit", "scope") if not getattr(edit, name)]
+        if edit.scope == "total" and not edit.split:
+            missing.append("split")
+    if missing:
+        raise ForgeQueryError(f"Query & Edit: not given: {', '.join(missing)}. Enter it in Tools > Forge, Query & Edit (over MCP: forge_query, edit).")
+
+
 # ── edit maths ──────────────────────────────────────────────────────────────────
 
 def apply_edit(current: float | None, row: dict[str, Any], edit: Edit) -> float:
     """New scalar value for a static cell. ``multiply``/``add`` callers must skip
     rows whose ``current`` is ``None`` (see :func:`resolve_static_ops`)."""
     if edit.op == "set":
-        return float(edit.amount or 0.0)
+        return float(edit.amount)
     if edit.op == "add":
-        return (current or 0.0) + float(edit.amount or 0.0)
+        return (current or 0.0) + float(edit.amount)
     if edit.op == "multiply":
-        return (current or 0.0) * float(edit.amount or 0.0)
+        return (current or 0.0) * float(edit.amount)
     if edit.op == "derive":
         if not edit.source_attr:
             raise ForgeQueryError("Derive needs a source attribute.")
@@ -247,6 +264,7 @@ def resolve_static_ops(
     ``multiply``/``add`` skip a row whose attribute isn't a finite number (a blank
     stays blank rather than becoming a spurious 0); ``set``/``derive`` always write.
     """
+    check_edit(edit, temporal=False)
     idx = name_to_index(model, target)
     rows = model.get(target) or []
     ops: list[dict[str, Any]] = []
@@ -453,6 +471,7 @@ def plan_temporal(
         raise ForgeQueryError("Derive-from-attribute is supported for static attributes only.")
     if edit.op not in EDIT_OPS:
         raise ForgeQueryError(f"Unknown edit op {edit.op!r}.")
+    check_edit(edit, temporal=True)
     sheet = series_sheet_name(target, attribute)
     rows = model.get(sheet)
     if not rows:
@@ -471,7 +490,7 @@ def plan_temporal(
     stats = _column_stats(rows, present, hours)
     e_by_col = {c: stats[c][3] for c in present}
     warnings: list[str] = []
-    amount = float(edit.amount or 0.0)
+    amount = float(edit.amount)
     plans: list[ColumnPlan] = []
 
     if edit.op == "multiply":
@@ -487,7 +506,7 @@ def plan_temporal(
             raise ForgeQueryError(f"Unknown add unit {edit.unit!r} (expected mw|mwh).")
         if edit.scope not in ADD_SCOPES:
             raise ForgeQueryError(f"Unknown add scope {edit.scope!r} (expected each|total).")
-        if edit.split not in ADD_SPLITS:
+        if edit.scope == "total" and edit.split not in ADD_SPLITS:
             raise ForgeQueryError(
                 f"Unknown add split {edit.split!r} (expected proportional|equal)."
             )
@@ -628,6 +647,7 @@ def preview(
             "warnings": warnings,
         }
 
+    check_edit(query.edit, temporal=False)
     idx = name_to_index(model, query.target)
     rows, shown = model.get(query.target) or [], now.get(query.target) or []
     for n in names[:_SAMPLE]:

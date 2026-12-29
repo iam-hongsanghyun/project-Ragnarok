@@ -15,7 +15,6 @@ import os
 import re
 from collections import Counter
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 from shapely.geometry import Point
@@ -39,7 +38,6 @@ _DEFAULT_URL = (
     "/master/output_database/global_power_plant_database.csv"
 )
 _NAME_RE = re.compile(r"[^A-Za-z0-9_]+")
-_CARRIER_MAP_PATH = Path(__file__).resolve().parent / "carrier_map.json"
 
 # Module-local CSV cache (one process = one download).
 _CACHED_CSV: bytes | None = None
@@ -47,21 +45,6 @@ _CACHED_CSV: bytes | None = None
 
 def _csv_url() -> str:
     return os.environ.get("RAGNAROK_WRI_GPPD_URL", _DEFAULT_URL)
-
-
-def _carrier_mapping() -> dict[str, str]:
-    raw = json.loads(_CARRIER_MAP_PATH.read_text(encoding="utf-8"))
-    return dict(raw.get("fuel_to_carrier", {}))
-
-
-def _map_fuel(fuel: str | None, mapping: dict[str, str]) -> str:
-    if not fuel:
-        return "Other"
-    key = str(fuel).strip().lower()
-    for src, target in mapping.items():
-        if src.strip().lower() == key:
-            return target
-    return "Other"
 
 
 def _slug(raw: str | None, fallback: str = "asset") -> str:
@@ -115,8 +98,8 @@ META = DatabaseMeta(
     filters=[
         Filter(id="fuels", label="Fuels", kind="multiselect", default=[], options=[
             {"value": c, "label": c} for c in
-            ["Coal", "Gas", "Oil", "Nuclear", "Hydro", "Wind", "Solar",
-             "Biomass", "Geothermal", "Waste", "Storage", "Other"]
+            ["Coal", "Gas", "Oil", "Nuclear", "Hydro", "Wind", "Solar", "Biomass", "Geothermal", "Waste",
+             "Storage", "Cogeneration", "Petcoke", "Wave and Tidal", "Other"]
         ], description="Leave empty to include every carrier."),
         Filter(id="min_capacity_mw", label="Min capacity", kind="number", default=0, min=0, step=10, unit="MW"),
         Filter(id="max_capacity_mw", label="Max capacity", kind="number", default=None, min=0, step=50, unit="MW",
@@ -126,7 +109,7 @@ META = DatabaseMeta(
         Filter(id="owner_contains", label="Owner contains", kind="text", default="",
                description="Substring filter on the owner column (case-insensitive)."),
         Filter(id="carrier_map", label="Fuels under your own carrier names", kind="text", default="",
-               description="Fuel of the database = carrier, such as Petcoke = oil, Wave and Tidal = marine, Coal = coal. Without an entry petcoke is Coal, wave and tidal is Hydro, and a fuel not known here is Other."),
+               description="Fuel of the database = carrier, such as Petcoke = oil, Wave and Tidal = marine, Coal = coal. Without an entry the fuel keeps the name of the database."),
         Filter(id="own_fuels", label="Further carriers to include", kind="text", default="",
                description="Names of your own carriers, between commas, beside the fuels chosen above."),
     ],
@@ -145,13 +128,10 @@ class WriGppd:
 
         polygon = region.polygon
         minx, miny, maxx, maxy = region.bbox
-        said = pairs(filters, "carrier_map")
-        mapping = {**said, **{k: v for k, v in _carrier_mapping().items() if k.lower() not in {s.lower() for s in said}}}
+        mapping = {k.lower(): v for k, v in pairs(filters, "carrier_map").items()}
         wanted = {str(c).lower() for c in (filters.get("fuels") or []) if c}
         wanted |= {c.strip().lower() for c in str(filters.get("own_fuels") or "").split(",") if c.strip()}
         left: Counter[str] = Counter()
-        unknown: Counter[str] = Counter()
-        known = {k.strip().lower() for k in mapping}
         min_mw = _to_float(filters.get("min_capacity_mw"))
         max_mw = _to_float(filters.get("max_capacity_mw"))
         yr_from = _to_int(filters.get("commissioned_from"))
@@ -186,18 +166,16 @@ class WriGppd:
             if owner_q and owner_q not in owner.lower():
                 continue
             primary_fuel = (row.get("primary_fuel") or "").strip()
-            carrier = _map_fuel(primary_fuel, mapping)
+            carrier = mapping.get(primary_fuel.lower(), primary_fuel)
             if wanted and carrier.lower() not in wanted:
                 continue
-            if primary_fuel.lower() not in known:
-                unknown[primary_fuel or "(no fuel stated)"] += 1
             plants.append({
                 "name": (row.get("name") or "").strip() or row.get("gppd_idnr", "plant"),
                 "capacity_mw": cap, "lat": lat, "lon": lon,
                 "primary_fuel": primary_fuel, "carrier": carrier,
                 "raw": dict(row),
             })
-        return FetchResult(META.id, region, dict(filters), {"plants": plants, "left": +left, "unknown": unknown})
+        return FetchResult(META.id, region, dict(filters), {"plants": plants, "left": +left})
 
     def preview(self, result: FetchResult) -> PreviewSummary:
         plants = result.payload["plants"]
@@ -227,7 +205,7 @@ class WriGppd:
             ]},
             notes=[f"{len(plants)} plants matched.",
                    *(f"{n} plant(s) {why} left out." for why, n in result.payload.get("left", {}).items()),
-                   *(f"{n} plant(s) of fuel {fuel!r} are written as Other; name a carrier for it in the settings." for fuel, n in result.payload.get("unknown", {}).items())],
+                   *([f"{blank} plant(s) have no fuel in the database: their carrier is empty."] if (blank := sum(not p["carrier"] for p in plants)) else [])],
             overlay=overlay,
         )
 
@@ -258,7 +236,7 @@ class WriGppd:
                 gen[col] = val
             gen["source"] = "WRI GPPD"
             gen_rows.append(gen)
-            if carrier not in used:
+            if carrier and carrier not in used:
                 used.add(carrier)
                 carrier_rows.append({"name": carrier})
         if gen_rows:

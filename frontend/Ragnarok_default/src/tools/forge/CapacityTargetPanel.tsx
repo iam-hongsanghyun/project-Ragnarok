@@ -16,6 +16,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { WorkbookModel } from 'app/types';
 import { usePersistedState } from 'app/hooks/usePersistedState';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
+import { Missing, missingOf } from './given';
 import { SearchableSelect } from 'app/components/SearchableSelect';
 
 export interface ScaleCarrierCapacityResult {
@@ -37,7 +38,7 @@ interface Props {
     method: 'proportional' | 'equal' | 'custom';
     mode: 'cap' | 'fix';
     shares?: Record<string, number>;
-    component?: string;
+    component: string;
   }) => Promise<ScaleCarrierCapacityResult>;
   onStatus: (msg: string) => void;
 }
@@ -61,9 +62,9 @@ const num = (v: unknown): number => {
 };
 
 export function CapacityTargetPanel({ model, onScaleCarrierCapacity, onStatus }: Props) {
-  const [picked, setPicked] = usePersistedState<string>('ui:forge-captarget-component', 'generators');
-  const component = picked in COMPONENTS ? picked : 'generators';
-  const { size, unit, label } = COMPONENTS[component];
+  const [picked, setPicked] = usePersistedState<string>('ui:forge-captarget-component', '');
+  const component = picked in COMPONENTS ? picked : '';
+  const { size, unit, label } = COMPONENTS[component] ?? { size: 'p_nom', unit: 'MW', label: '' };
   // `?? []` would mint a new array every render on a model without the sheet,
   // invalidating every downstream memo; memoise so the identity is stable.
   const generators = useMemo(() => model[component] ?? [], [model, component]);
@@ -73,14 +74,14 @@ export function CapacityTargetPanel({ model, onScaleCarrierCapacity, onStatus }:
     [generators],
   );
 
-  const [carrier, setCarrier] = usePersistedState<string>('ui:forge-captarget-carrier', carriers[0] ?? '');
-  const [target, setTarget] = usePersistedState<number>('ui:forge-captarget-mw', 0);
-  const [method, setMethod] = usePersistedState<Method>('ui:forge-captarget-method', 'proportional');
-  const [mode, setMode] = usePersistedState<Mode>('ui:forge-captarget-mode', 'cap');
+  const [carrier, setCarrier] = usePersistedState<string>('ui:forge-captarget-carrier', '');
+  const [target, setTarget] = usePersistedState<number | null>('ui:forge-captarget-mw', null);
+  const [method, setMethod] = usePersistedState<Method | ''>('ui:forge-captarget-method', '');
+  const [mode, setMode] = usePersistedState<Mode | ''>('ui:forge-captarget-mode', '');
   const [shares, setShares] = usePersistedState<Record<string, number>>('ui:forge:capacity-target:shares', {});
   const [busy, setBusy] = useState(false);
 
-  const activeCarrier = carriers.includes(carrier) ? carrier : (carriers[0] ?? '');
+  const activeCarrier = carriers.includes(carrier) ? carrier : '';
   const carrierGens = useMemo(
     () => generators.filter((g) => String(g.carrier ?? '') === activeCarrier),
     [generators, activeCarrier],
@@ -108,11 +109,12 @@ export function CapacityTargetPanel({ model, onScaleCarrierCapacity, onStatus }:
     () => carrierGens.reduce((s, g) => s + num(shares[String(g.name)]), 0),
     [shares, carrierGens],
   );
-  const customValid = method !== 'custom' || Math.abs(shareSum - target) <= 1e-6 * Math.max(1, target);
-  const canApply = !!activeCarrier && carrierGens.length > 0 && customValid && !busy;
+  const customValid = method !== 'custom' || target === null || Math.abs(shareSum - target) <= 1e-6 * Math.max(1, target);
+  const missing = missingOf({ component, carrier: activeCarrier, 'target capacity': target, distribute: method, 'write as': mode });
+  const canApply = missing.length === 0 && carrierGens.length > 0 && customValid && !busy;
 
   const apply = async () => {
-    if (!canApply) return;
+    if (!canApply || target === null || !method || !mode) return;
     setBusy(true);
     try {
       const r = await onScaleCarrierCapacity({
@@ -152,9 +154,10 @@ export function CapacityTargetPanel({ model, onScaleCarrierCapacity, onStatus }:
       <div className="sg-setting-row">
         <label className="sg-setting-label">Component</label>
         <select className="forge-adjust-select" value={component} onChange={(e) => setPicked(e.target.value)}>
+          <option value="">Select a component</option>
           {Object.entries(COMPONENTS).map(([sheet, c]) => <option key={sheet} value={sheet}>{c.label}</option>)}
         </select>
-        {carriers.length === 0 && <span className="sg-setting-hint" style={{ margin: 0 }}>None with a carrier in this model.</span>}
+        {component && carriers.length === 0 && <span className="sg-setting-hint" style={{ margin: 0 }}>None with a carrier in this model.</span>}
       </div>
 
       <div className="sg-setting-row">
@@ -169,9 +172,9 @@ export function CapacityTargetPanel({ model, onScaleCarrierCapacity, onStatus }:
           }))}
           onChange={setCarrier}
         />
-        <span className="sg-setting-hint" style={{ margin: 0 }}>
+        {activeCarrier && <span className="sg-setting-hint" style={{ margin: 0 }}>
           {carrierGens.length} of {label.toLowerCase()} · currently {currentTotal.toFixed(1)} {unit}
-        </span>
+        </span>}
       </div>
 
       <div className="sg-setting-row">
@@ -179,7 +182,7 @@ export function CapacityTargetPanel({ model, onScaleCarrierCapacity, onStatus }:
         <NumberDraftInput
           className="forge-number" min={0} step={100}
           value={target}
-          onCommit={(value) => setTarget(value ?? 0)}
+          onCommit={setTarget}
           style={{ width: 120 }}
         />
       </div>
@@ -187,6 +190,7 @@ export function CapacityTargetPanel({ model, onScaleCarrierCapacity, onStatus }:
       <div className="sg-setting-row">
         <label className="sg-setting-label">Distribute</label>
         <select className="forge-adjust-select" value={method} onChange={(e) => setMethod(e.target.value as Method)}>
+          <option value="">Select</option>
           <option value="proportional">Proportional to current capacity</option>
           <option value="equal">Equal across units</option>
           <option value="custom">User-defined per unit</option>
@@ -196,6 +200,7 @@ export function CapacityTargetPanel({ model, onScaleCarrierCapacity, onStatus }:
       <div className="sg-setting-row">
         <label className="sg-setting-label">Write as</label>
         <select className="forge-adjust-select" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+          <option value="">Select</option>
           <option value="cap">Expansion limit ({size}_max, extendable — up to target)</option>
           <option value="fix">Fixed capacity ({size} — exactly target)</option>
         </select>
@@ -219,15 +224,16 @@ export function CapacityTargetPanel({ model, onScaleCarrierCapacity, onStatus }:
             );
           })}
           <p className="sg-setting-hint" style={{ color: customValid ? undefined : 'var(--warning, #b45309)' }}>
-            Per-unit total: {shareSum.toFixed(1)} {unit} {customValid ? '=' : '≠'} target {target.toFixed(1)} {unit}
+            Per-unit total: {shareSum.toFixed(1)} {unit} {customValid ? '=' : '≠'} target {target === null ? 'not given' : `${target.toFixed(1)} ${unit}`}
           </p>
         </div>
       )}
 
       <div className="forge-adjust-actions">
         <button type="button" className="primary-button" onClick={apply} disabled={!canApply}>
-          {busy ? 'Applying…' : `Set ${activeCarrier || 'carrier'} to ${target.toFixed(0)} ${unit}`}
+          {busy ? 'Applying…' : `Set ${activeCarrier || 'carrier'} to ${target === null ? '…' : target.toFixed(0)} ${unit}`}
         </button>
+        <Missing names={missing} />
       </div>
     </section>
   );

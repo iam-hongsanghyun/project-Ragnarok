@@ -126,8 +126,10 @@ def test_entsoe_price_zone_map() -> None:
     assert price_segments("NOR", "NO3", "2024-01-01", "2024-01-02")[0][0] == "10YNO-3--------J"
     assert price_segments("SWE", "SE4", "2024-01-01", "2024-01-02")[0][0] == "10Y1001A1001A47J"
     assert price_segments("ITA", "IT-SUD", "2024-01-01", "2024-01-02")[0][0] == "10Y1001A1001A788"
-    # auto defaults: DK1, SEM (not the control-area codes)
-    assert price_segments("DNK", "auto", "2024-01-01", "2024-01-02")[0][0] == "10YDK-1--------W"
+    # several zones: the user names one; a single zone is used (SEM, not the control-area code)
+    for iso in ("DNK", "ITA", "NOR", "SWE"):
+        with pytest.raises(ValueError, match=r"several price zones.*Pick one as Price zone"):
+            price_segments(iso, "auto", "2024-01-01", "2024-01-02")
     assert price_segments("IRL", None, "2024-01-01", "2024-01-02")[0][0] == "10Y1001A1001A59C"
     # DE-LU only from 2018-10-01; DE-AT-LU before; a straddling window splits
     assert price_segments("DEU", "auto", "2018-01-01", "2018-02-01")[0][1] == "DE-AT-LU"
@@ -186,7 +188,7 @@ def test_eia_exact_multiple_of_page_size_stops_at_total() -> None:
 
     ctx = ImportContext(secrets={"eia_key": "k"}, http=_Http())
     asyncio.run(eia_demand.EiaDemand().fetch(
-        Region("USA", "US", box(-125, 25, -66, 49)), {"respondent": "US48"}, ctx))
+        Region("USA", "US", box(-125, 25, -66, 49)), {"respondent": "US48", "date_from": "2023-01-01", "date_to": "2023-01-02"}, ctx))
     assert calls == [0]  # a full last page must not trigger a second request
 
 
@@ -211,7 +213,7 @@ def test_ninja_epoch_ms_keys_become_utc_stamps() -> None:
     assert _series({"data": {"2019-01-01 05:00": {"electricity": 0.5}}}) == [("2019-01-01 05:00", 0.5)]
 
 
-def test_ninja_pv_azimuth_faces_equator() -> None:
+def test_ninja_sends_the_angles_the_user_states() -> None:
     import asyncio
 
     from backend.tools.data.context import ImportContext
@@ -225,10 +227,11 @@ def test_ninja_pv_azimuth_faces_equator() -> None:
             return {"data": {}}
 
     ctx = ImportContext(secrets={"renewables_ninja_key": "k"}, http=_Http())
-    for poly, azim in ((box(10, 40, 12, 42), 180), (box(140, -40, 142, -38), 0)):
+    stated = {"technologies": ["solar"], "date_from": "2019-01-01", "date_to": "2019-01-02", "dataset": "merra2", "tilt": 30}
+    for poly, azim in ((box(10, 40, 12, 42), 170), (box(140, -40, 142, -38), 0)):
         seen.clear()
-        asyncio.run(RenewablesNinja().fetch(Region("XXX", "X", poly), {"technologies": ["solar"]}, ctx))
-        assert seen[0]["azim"] == azim
+        asyncio.run(RenewablesNinja().fetch(Region("XXX", "X", poly), {**stated, "azimuth": azim}, ctx))
+        assert (seen[0]["azim"], seen[0]["tilt"]) == (azim, 30)
 
 
 def test_nasa_power_requests_utc_time_standard() -> None:
@@ -263,23 +266,23 @@ def _cw_ctx(pages):
 def test_climatewatch_follows_pagination_scales_cap_and_warns_on_co2e() -> None:
     import asyncio
 
-    from backend.tools.data.databases.climatewatch_policy import ClimateWatchPolicy
+    from backend.tools.data.databases.climatewatch_policy import ClimateWatchLimit
 
     p1 = {"data": [{"sector": "Energy", "gas": "CO2", "emissions": [{"year": 2022, "value": 1.0}]}],
           "meta": {"next_page": 2}}
     p2 = {"data": [{"sector": "Electricity/Heat", "gas": "All GHG",
                     "emissions": [{"year": 2022, "value": 100.0}]}], "meta": {"next_page": None}}
     ctx, calls = _cw_ctx([p1, p2])
-    db = ClimateWatchPolicy()
+    db = ClimateWatchLimit()
     res = asyncio.run(db.fetch(Region("DEU", "G", box(5, 47, 15, 55)),
-                               {"sector": "electricity", "base_year": 2022, "reduction_pct": 50,
+                               {"sector": "electricity", "gas": "All GHG", "base_year": 2022, "target_year": 2030, "reduction_pct": 50,
                                 "window_hours": 876}, ctx))
     assert calls == [1, 2]
     gc = db.to_sheets(res, ConvertOptions()).sheets["global_constraints"][0]
     # 100 Mt * 50 % = 50 Mt/yr; 876 h window = 10 % of a year -> 5 Mt
     assert gc["constant"] == pytest.approx(5_000_000.0)
     assert "All GHG" in gc["source"]
-    assert any("CO₂e" in n for n in db.preview(res).notes)
+    assert any("CO₂ equivalents" in n for n in db.preview(res).notes)
 
 
 def test_natural_earth_iso_preferred_over_adm0() -> None:

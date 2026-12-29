@@ -48,9 +48,10 @@ class EditModel(BaseModel):
     constant: float = 0.0
     # Temporal `add` semantics (ignored otherwise): MW-per-snapshot vs
     # MWh-over-period, applied to each matched series or split across them.
-    unit: Literal["mw", "mwh"] = "mw"
-    scope: Literal["each", "total"] = "each"
-    split: Literal["proportional", "equal"] = "proportional"
+    # Needed for a temporal add; the split only with scope total.
+    unit: Literal["mw", "mwh"] | None = None
+    scope: Literal["each", "total"] | None = None
+    split: Literal["proportional", "equal"] | None = None
 
 
 class QueryEditRequest(BaseModel):

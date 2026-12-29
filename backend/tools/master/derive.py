@@ -128,7 +128,7 @@ def derive_model(
     years: list[int] | None = None,
     filters: list[dict[str, Any]] | None = None,
     vintage: bool = True,
-    mode: DeriveMode = "deactivate",
+    mode: DeriveMode,
     active_capable: frozenset[str] | None = None,
     first_month: int = 1,
 ) -> tuple[dict[str, list[dict[str, Any]]], dict[str, Any]]:
@@ -142,7 +142,7 @@ def derive_model(
             ``values``. ANDed when a sheet appears in several filters.
         vintage: Exclude components whose ``build_year``/``lifetime`` window
             misses every selected year (only applies when years are selected).
-        mode: ``"deactivate"`` (default) writes ``active = False`` on excluded
+        mode: ``"deactivate"`` writes ``active = False`` on excluded
             components — PyPSA skips them in the solve, the rows stay. Sheets
             without an ``active`` attribute (buses, carriers) always keep their
             rows; exclusion cascades to the components that reference them.

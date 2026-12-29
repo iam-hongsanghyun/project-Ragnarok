@@ -5,7 +5,11 @@ import asyncio
 from types import SimpleNamespace
 from typing import Any
 
+from fastapi.testclient import TestClient
+
+from backend.app.main import app
 from backend.tools.data import starter_packs
+from backend.tools.data.registry import registered_databases
 
 
 def test_list_recipes_finds_kor() -> None:
@@ -79,48 +83,30 @@ def test_build_from_recipe_unknown_dataset_raises() -> None:
         assert "missing" in str(e)
 
 
-def test_auto_recipe_composes_keyless_globals() -> None:
-    from backend.tools.data.registry import registered_databases
+def test_a_model_of_the_users_own_datasets() -> None:
+    dbs = {"a": SimpleNamespace(meta=SimpleNamespace(available=True, country_coverage="global")),
+           "b": SimpleNamespace(meta=SimpleNamespace(available=True, country_coverage=("KOR",)))}
+    recipe = starter_packs.own_recipe("kor", dbs, ["b", "a"], {"a": {"year": 2023}})
+    assert recipe["iso3"] == "KOR"
+    assert recipe["steps"] == [{"datasets": ["b"], "filters": {}}, {"datasets": ["a"], "filters": {"year": 2023}}]
 
+
+def test_every_setting_a_pack_uses_is_stated_in_its_steps() -> None:
+    """A pack states what its datasets require, and the list shows it."""
     dbs = registered_databases()
-    recipe = starter_packs.auto_recipe("DEU", dbs)
-    slots = [s["slot"] for s in recipe["steps"]]
-    # The keyless global set (OSM network/plants, WRI fleet, World Bank demand)
-    # covers any country → all four slots present.
-    assert slots == ["network", "power_plants", "fleet", "demand"]
-    assert recipe["iso3"] == "DEU" and recipe["year"] == "auto"
+    for pack in starter_packs.list_recipes():
+        for step in pack["steps"]:
+            for did in step["datasets"]:
+                asked = {f.id for f in dbs[did].meta.filters if f.required}
+                assert asked <= set(step["filters"]), (pack["iso3"], did)
 
 
-def test_auto_recipe_drops_absent_datasets() -> None:
-    class _Meta:
-        available = True
-        country_coverage = "global"
-
-    class _DB:
-        meta = _Meta()
-
-    # Only osm registered → only the network slot survives.
-    recipe = starter_packs.auto_recipe("FRA", {"osm": _DB()})
-    assert [s["slot"] for s in recipe["steps"]] == ["network"]
-
-
-def test_auto_recipe_respects_country_coverage() -> None:
-    class _Meta:
-        available = True
-        country_coverage = ("KOR",)  # only Korea
-
-    class _DB:
-        meta = _Meta()
-
-    assert starter_packs.auto_recipe("USA", {"osm": _DB()})["steps"] == []
-    assert [s["slot"] for s in starter_packs.auto_recipe("KOR", {"osm": _DB()})["steps"]] == ["network"]
+def test_a_model_without_datasets_is_refused() -> None:
+    answer = TestClient(app).post("/api/import/location-model/DEU", json={})
+    assert answer.status_code == 400 and "osm" in answer.json()["detail"]
 
 
 def test_list_endpoint() -> None:
-    from fastapi.testclient import TestClient
-
-    from backend.app.main import app
-
     c = TestClient(app)
     r = c.get("/api/import/starter-packs")
     assert r.status_code == 200

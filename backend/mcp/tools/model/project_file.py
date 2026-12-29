@@ -160,7 +160,7 @@ async def export_project_file(dest: str | None = None) -> Any:
 
 @mcp.tool(
     annotations=_EXPORT_ANN,
-    description="Write the Ragnarok project TEMPLATE to disk: a small model that runs as it is (two regions, 6-hourly, Jan-Feb 2030, monthly rolling windows) with every sheet a person or agent fills in - the model sheets, RAGNAROK_RunSettings (window, carbon price, discount rate, load shedding, rolling horizon, solver, currency, modules) and RAGNAROK_PeriodBudgets (monthly / yearly energy or CO2 limits). format = xlsx (fill in Excel) or db (a project file). Replace the data and settings, then import_project and submit_solve: it runs with the settings the file states.",
+    description="Write the Ragnarok project TEMPLATE to disk: every input sheet a person or agent fills in, with its columns and without values - the model sheets, RAGNAROK_RunSettings (window, carbon price, discount rate, load shedding, rolling horizon, solver, currency, modules; a blank value = the project Settings) and RAGNAROK_PeriodBudgets (monthly / yearly energy or CO2 limits). format = xlsx (fill in Excel) or db (a project file). Fill in the data and settings, then import_project and submit_solve: it runs with the settings the file states. A bundled example that runs as it is: list_examples, load_example.",
 )
 async def get_project_template(dest: str | None = None, format: str = "xlsx") -> Any:  # noqa: A002
     fmt = format.lower().strip()

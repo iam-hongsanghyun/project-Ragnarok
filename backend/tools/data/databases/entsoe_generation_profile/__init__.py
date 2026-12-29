@@ -13,9 +13,9 @@ Two ENTSO-E requests, same free ``entsoe_key`` token as the sibling datasets:
     documentType = A68, processType = A33, in_Domain = <EIC>   (14.1.A —
         Installed Capacity per Production Type, for the same year)
 
-Capacity factor = clip(hourly_generation / installed_capacity, 0, 1). When a
-carrier has generation but no published capacity we fall back to normalising by
-its own window peak (a shape, not an absolute CF) and say so in the preview.
+Capacity factor = clip(hourly_generation / installed_capacity, 0, 1). A
+carrier with generation, no published capacity and none stated by the user is
+left out, and the preview says so.
 
 Lands one aggregate Generator per variable-renewable carrier
 (``gen_<iso>_<carrier>``, matching the installed-capacity dataset so the two
@@ -23,13 +23,14 @@ attach cleanly) on the shared national bus, plus its ``generators-p_max_pu``.
 """
 from __future__ import annotations
 
+import dataclasses
 import json
 import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 from typing import Any
 
 from backend.tools.data.context import ImportContext
-from backend.tools.data.entries import RESOLUTION_FILTER, by_step, number, pairs, step_note
+from backend.tools.data.entries import OWN_CAPACITY, RESOLUTION_FILTER, by_step, capacities, check, pairs, step_note
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -60,9 +61,6 @@ from ..entsoe_load import (
     national_bus_row,
     zone_of,
 )
-
-# Variable-renewable production types that have a meaningful availability profile.
-_VRE_PSRTYPES = ("B16", "B18", "B19", "B11")  # solar, offwind, onwind, hydro RoR
 
 
 def _parse_generation_xml(xml_text: str) -> dict[str, list[tuple[datetime, float]]]:
@@ -117,16 +115,17 @@ META = DatabaseMeta(
     country_coverage=ENTSOE_COVERAGE,
     requires_secrets=["entsoe_key"],
     filters=[
-        Filter(id="date_from", label="From", kind="date", default="2023-01-01",
+        Filter(id="date_from", label="From", kind="date", required=True,
                description="Start of the hourly window (inclusive, UTC)."),
-        Filter(id="date_to", label="To", kind="date", default="2023-01-07",
+        Filter(id="date_to", label="To", kind="date", required=True,
                description="End of the hourly window (inclusive, UTC). Keep it short — "
                            "hourly generation is large; ENTSO-E caps a request at one year."),
-        Filter(id="profile_types", label="Production types", kind="multiselect", default=list(_VRE_PSRTYPES),
+        Filter(id="profile_types", label="Production types", kind="multiselect", required=True,
                options=[{"value": code, "label": name.replace("_", " ")} for code, name in PSRTYPE_CARRIER.items()],
                description="The types whose measured generation becomes a profile."),
-        Filter(id="own_capacity", label="Capacity by carrier (MW)", kind="text", default="",
-               description="Carrier = MW, such as onwind = 58000. Without an entry the published capacity of the first year of the window counts, or the peak where none is published."),
+        dataclasses.replace(OWN_CAPACITY, required=False,
+                            description="Carrier = MW, such as onwind = 58000. Without an entry the published capacity of the first year of the window counts; "
+                                        "a type with neither is left out."),
         Filter(id="above_one", label="Keep values above 1", kind="toggle", default=False,
                description="Generation above the capacity gives a value above 1. Off: it is cut to 1, and the note says how often."),
         ZONE_FILTER,
@@ -151,11 +150,11 @@ class EntsoeGenerationProfile:
             raise RuntimeError(f"ENTSO-E {what} request failed ({msg}).") from None
 
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
+        check(META, filters)
         token = ctx.require_secret("entsoe_key")
         eic, zone_name = zone_of(region.country_iso, filters)
-        types = filters.get("profile_types") or (_VRE_PSRTYPES if "profile_types" not in filters else tuple(PSRTYPE_CARRIER))
-        date_from = str(filters.get("date_from") or "2023-01-01")
-        date_to = str(filters.get("date_to") or "2023-01-07")
+        types = filters["profile_types"]
+        date_from, date_to = str(filters["date_from"]), str(filters["date_to"])
         year = int(date_from[:4])
 
         gen_xml = await self._get(ctx, {
@@ -165,7 +164,7 @@ class EntsoeGenerationProfile:
             "periodEnd": _to_period(date_to, end=True),
         }, "generation")
         # Installed capacity for the same year normalises generation → CF. A
-        # missing/failed capacity call degrades to peak-normalisation per carrier.
+        # missing/failed capacity call leaves the capacities the user states.
         capacity: dict[str, float] = {}
         try:
             cap_xml = await self._get(ctx, {
@@ -202,23 +201,22 @@ class EntsoeGenerationProfile:
         snapshots: list[str] = sorted({s for series in gen_hourly.values() for s, _ in series})
         cf_by_gen: dict[str, dict[str, float]] = {}
         gen_rows: list[dict] = []
-        notes: list[str] = []
+        name_of = {psr: PSRTYPE_CARRIER.get(psr, psr) for psr in gen_hourly}
+        found, notes = capacities(META, result.filters, list(name_of.values()), {c: float(capacity.get(psr) or 0.0) for psr, c in name_of.items()})
         for psr, series in gen_hourly.items():
-            carrier = PSRTYPE_CARRIER.get(psr, psr)
-            cap = number(own, carrier, float(capacity.get(psr) or 0.0))
-            peak = max((mw for _, mw in series), default=0.0)
-            denom = cap if cap > 0 else peak
-            if denom <= 0:
+            carrier = name_of[psr]
+            if carrier not in found:
                 continue
+            denom = found[carrier]
             name = _slug(f"gen_{iso}_{carrier}", f"gen_{iso}_{psr}")
             cf_by_gen[name] = {s: max(0.0, mw / denom if above else min(1.0, mw / denom)) for s, mw in series}
             over, under = sum(mw > denom for _, mw in series), sum(mw < 0 for _, mw in series)
             gen_rows.append({
                 "name": name, "bus": bus, "carrier": carrier,
-                "p_nom": round(denom, 3), "p_min_pu": 0, "p_max_pu": 1,
+                "p_nom": denom,
                 "source": f"ENTSO-E A75/A68 ({result.payload['date_from']}→{result.payload['date_to']})",
             })
-            basis = "the capacity you state" if carrier in own else "installed capacity" if cap > 0 else "window peak (no A68 capacity)"
+            basis = "the capacity you state" if carrier in own else "installed capacity"
             mean_cf = sum(cf_by_gen[name].values()) / len(cf_by_gen[name]) if cf_by_gen[name] else 0.0
             notes.append(f"{carrier}: mean CF ≈ {mean_cf:.2f} (÷ {basis}).")
             if over:

@@ -15,7 +15,7 @@ from backend.app.hook_registry.table import use
 from backend.tools.data.combine import combine_fragments, combine_previews
 from backend.tools.data.context import ImportContext
 from backend.tools.data.databases import kpg193, osm, osm_powerplants, wri_gppd
-from backend.tools.data.databases.climatewatch_policy import ClimateWatchPolicy
+from backend.tools.data.databases.climatewatch_policy import ClimateWatchLimit
 from backend.tools.data.databases.elexon import ElexonDemand, ElexonRenewable
 from backend.tools.data.databases.ember_history import rows_from_payload
 from backend.tools.data.databases.entsoe_generation_profile import EntsoeGenerationProfile
@@ -60,8 +60,8 @@ def test_entries_keep_zero_and_refuse_what_cannot_be_read() -> None:
 
 def test_hourly_mean_or_as_published() -> None:
     points = [(datetime(2030, 1, 1, 0, 0), 10.0), (datetime(2030, 1, 1, 0, 30), 20.0)]
-    assert by_step(points, {}) == [("2030-01-01T00:00:00", 15.0)]
-    published = by_step(points, {"resolution": "published"})
+    assert by_step(points, {"resolution": "hour"}) == [("2030-01-01T00:00:00", 15.0)]
+    published = by_step(points, {})
     assert published == [("2030-01-01T00:00:00", 10.0), ("2030-01-01T00:30:00", 20.0)]
     assert "0.5 h" in step_note([s for s, _ in published])[0]
 
@@ -83,36 +83,36 @@ def test_the_turbine_the_user_states() -> None:
 
 def test_demand_follows_the_mean_response_of_the_points() -> None:
     """Points at 28 and 8 degrees, comfort 18: 0.5 + (0.03 * 10 + 0.02 * 10) / 2 = 0.75; both at 18: 0.5. Mean 1: 1.2 and 0.8."""
-    np.testing.assert_allclose(mean_shape([[28.0, 18.0], [8.0, 18.0]]), [1.2, 0.8], rtol=1e-12)
+    np.testing.assert_allclose(mean_shape([[28.0, 18.0], [8.0, 18.0]], 0.5, 0.03, 0.02, 18.0), [1.2, 0.8], rtol=1e-12)
 
 
 def test_climate_target_for_each_period() -> None:
     body = {"data": [{"sector": "Industry", "gas": "CO2", "emissions": [{"year": 2020, "value": 100.0}]}]}
-    asked = {"other_sector": "Industry", "base_year": 2022, "by_period": "2030: 40, 2040: 110"}
-    db = ClimateWatchPolicy()
+    asked = {"other_sector": "Industry", "base_year": 2020, "by_period": "2030: 40, 2040: 110"}
+    db = ClimateWatchLimit()
     result = fetch(db, asked, body)
     rows = db.to_sheets(result, ConvertOptions()).sheets["global_constraints"]
     assert [(r["investment_period"], r["constant"]) for r in rows] == [(2030, pytest.approx(60e6)), (2040, pytest.approx(-10e6))]
     said = " ".join(db.preview(result).notes)
-    assert "baseline is 2020" in said and "below 0" in said
+    assert "below 0" in said
     with pytest.raises(ValueError, match="It has: Industry"):
-        fetch(db, {"other_sector": "Ships"}, body)
+        fetch(db, {**asked, "other_sector": "Ships"}, body)
     with pytest.raises(ValueError, match="no time to emit"):
-        db.preview(fetch(db, {**asked, "by_period": "", "window_hours": 0}, body))
+        db.preview(fetch(db, {**asked, "by_period": "", "target_year": 2030, "reduction_pct": 40, "window_hours": 0}, body))
 
 
 def test_half_hours_of_great_britain() -> None:
     body = {"data": [{"startTime": f"2024-01-01T00:{m}:00Z", "initialDemandOutturn": v} for m, v in (("00", 10), ("30", 30))]}
-    db = ElexonDemand()
-    assert [r["GBR_demand"] for r in db.to_sheets(fetch(db, {}, body), ConvertOptions()).sheets["loads-p_set"]] == [20.0]
-    assert [r["GBR_demand"] for r in db.to_sheets(fetch(db, {"resolution": "published"}, body), ConvertOptions()).sheets["loads-p_set"]] == [10.0, 30.0]
+    db, day = ElexonDemand(), {"date_from": "2024-01-01", "date_to": "2024-01-01"}
+    assert [r["GBR_demand"] for r in db.to_sheets(fetch(db, {**day, "resolution": "hour"}, body), ConvertOptions()).sheets["loads-p_set"]] == [20.0]
+    assert [r["GBR_demand"] for r in db.to_sheets(fetch(db, day, body), ConvertOptions()).sheets["loads-p_set"]] == [10.0, 30.0]
 
 
 def test_own_capacity_and_fuel_type_of_great_britain() -> None:
     body = {"data": [{"startTime": "2024-01-01T00:00:00Z", "data": [{"psrType": "Wind Onshore", "quantity": 5}, {"psrType": "Nuclear", "quantity": 4}]}]}
     db = ElexonRenewable()
     frag = db.to_sheets(fetch(db, {"date_from": "2024-01-01", "date_to": "2024-01-01", "own_capacity": "onwind = 20", "carrier_map": "Nuclear = nuclear"}, body), ConvertOptions())
-    assert frag.sheets["generators-p_max_pu"][0] == {"snapshot": "2024-01-01T00:00:00", "GBR_onwind": 0.25, "GBR_nuclear": 1.0}
+    assert frag.sheets["generators-p_max_pu"][0] == {"snapshot": "2024-01-01T00:00:00", "GBR_onwind": 0.25}  # nuclear has no capacity and is left out
 
 
 def test_generation_above_the_capacity_is_said_or_kept() -> None:
@@ -133,15 +133,15 @@ def test_a_zone_by_its_own_code() -> None:
 
 def test_ember_fuel_under_an_own_name() -> None:
     data = [{"series": "Other fossil", "date": "2023-01", "generation_twh": 1.0, "is_aggregate_series": False}]
-    assert {r["carrier"] for r in rows_from_payload(data)} == {"oil"}
+    assert {r["carrier"] for r in rows_from_payload(data)} == {"other_fossil"}
     assert {r["carrier"] for r in rows_from_payload(data, {"other fossil": "gas"})} == {"gas"}
 
 
-def test_the_replaced_year_is_said() -> None:
+def test_a_year_without_data_is_said_and_not_replaced() -> None:
     db = WorldBankDemand()
     result = FetchResult("w", LAND, {"year": 2030}, {"kwh": {2014: 8760.0}, "pop": {2014: 1000.0}, "year": 2030})
     preview = db.preview(result)
-    assert "2014, the latest year" in " ".join(preview.notes) and preview.counts["loads"] == 1
+    assert "No data for 2030" in " ".join(preview.notes) and preview.counts["loads"] == 0
 
 
 def test_wri_carriers_and_what_was_left_out() -> None:
@@ -152,9 +152,9 @@ def test_wri_carriers_and_what_was_left_out() -> None:
         result = fetch(wri_gppd.build(), {"carrier_map": "petcoke = oil"}, body)
     finally:
         wri_gppd._CACHED_CSV = None
-    assert [p["carrier"] for p in result.payload["plants"]] == ["oil", "Other"]
+    assert [p["carrier"] for p in result.payload["plants"]] == ["oil", "Peat"]
     said = " ".join(wri_gppd.build().preview(result).notes)
-    assert "without coordinates" in said and "without a capacity" in said and "'Peat'" in said
+    assert "without coordinates" in said and "without a capacity" in said
 
 
 def test_plants_of_openstreetmap() -> None:
@@ -163,7 +163,7 @@ def test_plants_of_openstreetmap() -> None:
 
     body = {"elements": [plant(1, **{"plant:source": "coal;biomass", "plant:output:electricity": "500"}), plant(2, **{"plant:source": "wind"})]}
     db = osm_powerplants.build()
-    plain = fetch(db, {}, body)
+    plain = fetch(db, {"mixed_sources": "first"}, body)
     assert [(p["carrier"], p["p_nom"]) for p in plain.payload["plants"]] == [("coal", None), ("wind", None)]
     said = " ".join(db.preview(plain).notes)
     assert "'500'" in said and "several sources" in said
@@ -176,7 +176,7 @@ def test_islands_are_asked_for_or_said_to_be_left_out() -> None:
     land = MultiPolygon([box(0, 50, 2, 52), box(5, 50, 6, 51)])
     assert osm.build_query(land, False, True).count('"power"="line"') == 1
     assert osm.build_query(land, False, True, every_part=True).count('"power"="line"') == 2
-    assert "1 other part(s)" in osm.region_note(land, {})[0] and not osm.region_note(land, {"region_parts": "all"})
+    assert "1 other part(s)" in osm.region_note(land, {"region_parts": "largest"})[0] and not osm.region_note(land, {})
 
 
 def test_own_line_types_and_lines_left_out() -> None:
@@ -184,7 +184,7 @@ def test_own_line_types_and_lines_left_out() -> None:
             "geometry": [{"lat": 51.0, "lon": 1.0}, {"lat": 51.0, "lon": 1.5}]}
     short = {**line, "id": 8, "nodes": [3, 4], "geometry": [{"lat": 51.0, "lon": 1.0}, {"lat": 51.0, "lon": 1.001}]}
     db = osm.build()
-    result = fetch(db, {"line_types": "154 = my type"}, {"elements": [line, short]})
+    result = fetch(db, {"line_types": "154 = my type", "add_line_endings": True, "cluster_substations": True, "cluster_eps_km": 0.5, "snap_max_km": 1}, {"elements": [line, short]})
     assert [r["type"] for r in result.payload["sheets"]["lines"]] == ["my type"]
     assert "same bus" in " ".join(db.preview(result).notes)
 
@@ -193,10 +193,10 @@ def test_kpg193_costs_in_the_project_currency() -> None:
     """c1 = 50, c2 = 0.1, start 1000 in the source's currency, 0.7 of the project's for one: 35, 0.07 and 700."""
     unit = ([{"bus": 1, "Pmax": 100, "Pmin": 40, "status": 1, "gen_fuel": "coal"}], [{"c1": 50, "c2": 0.1, "startup": 1000, "shutdown": 0}], [{}])
     plain = kpg193._build_thermal_generators(*unit)[0]
-    assert (plain["marginal_cost"], plain["committable"], "marginal_cost_quadratic" in plain) == (50, True, False)
-    stated = kpg193._build_thermal_generators(*unit, options={"cost_factor": 0.7, "quadratic_costs": True, "committable": False})[0]
+    assert (plain["marginal_cost"], plain["committable"], "marginal_cost_quadratic" in plain) == (50, False, False)
+    stated = kpg193._build_thermal_generators(*unit, options={"cost_factor": 0.7, "quadratic_costs": True, "committable": True})[0]
     np.testing.assert_allclose([stated["marginal_cost"], stated["marginal_cost_quadratic"], stated["start_up_cost"]], [35.0, 0.07, 700.0], rtol=1e-12)
-    assert stated["committable"] is False
+    assert stated["committable"] is True
 
 
 def test_pumped_storage_losses_both_ways_generate_the_same_energy() -> None:
@@ -214,7 +214,7 @@ def test_the_window_of_the_profiles_is_said() -> None:
     said = " ".join(family.window_notes(asked, edition, family._resolve_profile_window(asked, edition)))
     assert "2019" in said and "5 days asked" in said
     with pytest.raises(ValueError, match="at least 1 day"):
-        family._resolve_profile_window({"profile_days": 0}, edition)
+        family._resolve_profile_window({**asked, "profile_days": 0}, edition)
 
 
 def test_two_datasets_that_disagree_are_named() -> None:

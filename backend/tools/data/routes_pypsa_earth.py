@@ -148,9 +148,12 @@ class BuildRequest(BaseModel):
 
     countryIso: str
     countryName: str = ""
-    horizonYear: int = 2030
-    carriers: list[str] = ["solar", "onwind", "offwind-ac", "OCGT"]
-    clusters: int = 10
+    horizonYear: int | None = None  # required: the year of the cost file
+    clusters: int | None = None  # required: number of buses
+    #: PyPSA-Earth's ``ll`` wildcard: how far lines may be expanded. v1.0: the present volume, so no expansion.
+    lineLimit: str = "v1.0"
+    #: PyPSA-Earth's ``opts`` wildcard, such as Co2L-3h (CO2 limit, 3-hourly). Empty: no option.
+    opts: str = ""
     sessionId: str = "default"
 
 
@@ -175,14 +178,34 @@ def ingest_network(path: str | Path) -> dict[str, list[dict[str, Any]]]:
     return fixed_cost.from_run(network_to_model(network), network)
 
 
-# The scenario wildcards we pin in the per-request config overlay. Pinning all
-# four makes the output filename deterministic, so the target can be derived.
-_SIMPL, _LL, _OPTS = "", "copt", "Co2L-3h"
+# The scenario wildcards go into the per-request config overlay. Stating all four
+# makes the output filename deterministic, so the target can be derived.
+_LL = re.compile(r"(v|c)([0-9.]+|opt)|copt|vopt")
+_OPTS = re.compile(r"[-+a-zA-Z0-9.]*")
+
+#: Years technology-data has a cost file for.
+COST_YEARS = tuple(range(2020, 2051, 5))
 
 
-def _snap_cost_year(year: int) -> int:
-    """Snap to the 5-year grid technology-data ships cost files for (2020–2050)."""
-    return min(2050, max(2020, round(year / 5.0) * 5))
+def check_request(req: BuildRequest) -> None:
+    """Refuse a request with a missing or unreadable input.
+
+    Raises:
+        ValueError: names what is missing or wrong and where to enter it.
+    """
+    missing = [label for label, value in (
+        ("Country [countryIso]", req.countryIso.strip()), ("Horizon year [horizonYear]", req.horizonYear), ("Clusters [clusters]", req.clusters),
+    ) if value in ("", None)]
+    if missing:
+        raise ValueError(f"PyPSA-Earth build: not given: {'; '.join(missing)}. Enter it in Data import, PyPSA-Earth (over MCP: pypsa_earth_build).")
+    if req.horizonYear not in COST_YEARS:
+        raise ValueError(f"PyPSA-Earth build: there is no cost file for {req.horizonYear}. Horizon years: {', '.join(map(str, COST_YEARS))}.")
+    if req.clusters is None or req.clusters < 1:
+        raise ValueError(f"PyPSA-Earth build: clusters is 1 or more, not {req.clusters}.")
+    if not _LL.fullmatch(req.lineLimit):
+        raise ValueError(f"PyPSA-Earth build: line limit {req.lineLimit!r} is not one of PyPSA-Earth's, such as v1.0, v1.25, vopt, c1.0 or copt.")
+    if not _OPTS.fullmatch(req.opts):
+        raise ValueError(f"PyPSA-Earth build: options {req.opts!r} are letters, digits, dots, plus and minus signs, such as Co2L-3h.")
 
 
 def _build_overlay(req: BuildRequest, iso2: str) -> dict[str, Any]:
@@ -193,15 +216,15 @@ def _build_overlay(req: BuildRequest, iso2: str) -> dict[str, Any]:
         "run": {"name": f"ragnarok_{iso2}"},  # results/ragnarok_<iso2>/… per country
         "countries": [iso2],
         "scenario": {
-            "simpl": [_SIMPL], "ll": [_LL],
-            "clusters": [int(req.clusters)], "opts": [_OPTS],
+            "simpl": [""], "ll": [req.lineLimit],
+            "clusters": [req.clusters], "opts": [req.opts],
         },
-        "costs": {"year": _snap_cost_year(int(req.horizonYear))},
+        "costs": {"year": req.horizonYear},
     }
 
 
-def _target_for(iso2: str, clusters: int) -> str:
-    """The PREPARED-network file the pinned scenario produces
+def _target_for(iso2: str, req: BuildRequest) -> str:
+    """The PREPARED-network file the scenario produces
     (``networks/<run>/elec_s{simpl}_{clusters}_ec_l{ll}_{opts}.nc``).
 
     Deliberately the pre-solve stage: ``results/…`` would be the SOLVED network,
@@ -209,7 +232,7 @@ def _target_for(iso2: str, clusters: int) -> str:
     real country model can exceed its size limits). Ragnarok solves the ingested
     network itself with HiGHS, so the prepared network is the right hand-off.
     """
-    return f"networks/ragnarok_{iso2}/elec_s{_SIMPL}_{clusters}_ec_l{_LL}_{_OPTS}.nc"
+    return f"networks/ragnarok_{iso2}/elec_s_{req.clusters}_ec_l{req.lineLimit}_{req.opts}.nc"
 
 
 def _runner_prefix() -> list[str]:
@@ -486,10 +509,10 @@ def _run_workflow_and_ingest(env: Path, req: BuildRequest, job_id: str) -> dict[
     import yaml
 
     (env / configfile).write_text(yaml.safe_dump(overlay, sort_keys=False), encoding="utf-8")
-    target = _target_for(iso2, int(req.clusters))
+    target = _target_for(iso2, req)
     argv = _snakemake_argv(target, configfile)
     _set(job_id, phase="checking environment",
-         detail=f"Verifying the pypsa-earth conda env… (countries=[{iso2}], clusters={req.clusters}, cost file {_snap_cost_year(int(req.horizonYear))} for horizon {req.horizonYear})")
+         detail=f"Verifying the pypsa-earth conda env… (countries=[{iso2}], clusters={req.clusters}, cost file {req.horizonYear})")
     _preflight(env, argv)
 
     _set(job_id, phase="running PyPSA-Earth workflow", progress=0,
@@ -618,8 +641,10 @@ def configure(req: ConfigureRequest) -> dict[str, Any]:
 @router.post("/build")
 async def start_build(req: BuildRequest) -> dict[str, Any]:
     """Queue a PyPSA-Earth build; returns a ``jobId`` to poll."""
-    if not req.countryIso.strip():
-        raise HTTPException(status_code=400, detail="A country is required.")
+    try:
+        check_request(req)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     job_id = uuid.uuid4().hex[:12]
     _JOBS[job_id] = {
         "jobId": job_id, "status": "queued", "phase": "queued",

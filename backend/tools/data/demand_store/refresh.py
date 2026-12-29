@@ -503,7 +503,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="print what would be fetched; touch nothing")
     ap.add_argument("--opsd-version", default=OPSD_DEFAULT_VERSION)
     ap.add_argument("--lowest-mw", type=float, default=0.0, help="rows below are not stored (default 0); -inf keeps net load below 0")
-    ap.add_argument("--highest-mw", type=float, default=store.MAX_PLAUSIBLE_MW, help="rows above are not stored; inf keeps all")
+    ap.add_argument("--highest-mw", type=float, default=None, help="rows above are not stored (default: no upper bound)")
     ap.add_argument("--off-hour", choices=("drop", "mean"), default="drop", help="rows between the hours: left out, or averaged into their hour")
     ap.add_argument("--max-rejected", type=float, default=store.MAX_REJECT_FRACTION, help="share of rows left out above which a file is refused")
     ap.add_argument("--json", action="store_true", help="print the full report as JSON")

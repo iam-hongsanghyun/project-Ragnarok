@@ -24,7 +24,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from backend.tools.data.context import ImportContext
-from backend.tools.data.entries import text
+from backend.tools.data.entries import check, empty, require, text
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -130,22 +130,21 @@ META = DatabaseMeta(
     filters=[
         Filter(
             id="respondent", label="Granularity / coverage area", kind="select",
-            default="US48",
             options=_respondent_options(),
             description=(
                 "Which EIA-930 demand series to pull. The data is collected per "
                 "balancing authority (sub-national operational regions, not "
                 "states); EIA also publishes 13 regional aggregates and a US48 "
                 "national total. Pick the granularity: national, region, or "
-                "balancing authority."
+                "balancing authority. Needed unless another code is typed below."
             ),
         ),
         Filter(id="own_respondent", label="Another respondent code", kind="text", default="",
                description="Any respondent of EIA-930 by its code, such as PSCO or AZPS; used in place of the area above."),
-        Filter(id="date_from", label="From", kind="date", default="2023-01-01",
+        Filter(id="date_from", label="From", kind="date", required=True,
                min="2015-07-01",
                description="Start of the hourly window (inclusive)."),
-        Filter(id="date_to", label="To", kind="date", default="2023-01-07",
+        Filter(id="date_to", label="To", kind="date", required=True,
                min="2015-07-01",
                description="End of the hourly window (inclusive). Keep it short — hourly data is large."),
     ],
@@ -213,6 +212,9 @@ class EiaDemand:
     meta = META
 
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
+        if empty(filters, "own_respondent") and empty(filters, "balancing_authority"):
+            require(META, filters, "respondent", "date_from", "date_to")
+        check(META, filters)
         # BYOK: this raises PermissionError (→ HTTP 400 with an actionable
         # message) when the user hasn't entered their key.
         api_key = ctx.require_secret("eia_key")
@@ -221,10 +223,8 @@ class EiaDemand:
         respondent = text(filters, "own_respondent").upper() or str(
             filters.get("respondent")
             or filters.get("balancing_authority")
-            or "US48"
         )
-        date_from = str(filters.get("date_from") or "2023-01-01")
-        date_to = str(filters.get("date_to") or "2023-01-07")
+        date_from, date_to = str(filters["date_from"]), str(filters["date_to"])
         start, end = _period_window(date_from, date_to)
         params = {
             "api_key": api_key,

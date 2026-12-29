@@ -575,9 +575,9 @@ def test_expansion_31(app: App) -> None:
 def test_expansion_32(app: App) -> None:
     """Capacity of a carrier up to a target -> bound of its unit -> room: 90 - 60. At what stands there is no room, and a target below it is the size."""
     session = base.copy(app.part, app.base, "scaled")
-    asked = {"sessionId": session, "carrier": "gas", "mode": "cap"}
+    asked = {"sessionId": session, "carrier": "gas", "component": "generators", "method": "proportional", "mode": "cap"}
     unit = {mw: next(g for g in app.part.api("POST", "/api/transform/scale-carrier-capacity", asked | {"targetMw": mw})["model"]["generators"] if g["name"] == "gas") for mw in (90, 60, 0)}
     assert {mw: (g["p_nom"], g["p_nom_max"]) for mw, g in unit.items()} == {90: (60, 90), 60: (60, 60), 0: (0, 0)}
-    app.tool(session, "adjust_carrier_capacity", carrier="gas", target_mw=90, mode="cap")
+    app.tool(session, "adjust_carrier_capacity", carrier="gas", target_mw=90, component="generators", method="proportional", mode="cap")
     [gas] = app.room(session)["candidates"]
     assert (gas["size"], gas["most"], gas["room"]) == (60, 90, 90 - 60)

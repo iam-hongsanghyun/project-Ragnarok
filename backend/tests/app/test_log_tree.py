@@ -38,7 +38,7 @@ def s(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Session]:
 
 def change(s: Session, amount: float, op: str = "multiply", name: str | None = "coal", target: str = "generators", mode: str = "add") -> None:
     s.post("forge/query/apply", target=target, attribute="p_set" if target == "loads" else "p_nom", temporal=target == "loads", mode=mode,
-           filters=[{"column": "name", "op": "eq", "value": name}] if name else [], edit={"op": op, "amount": amount})
+           filters=[{"column": "name", "op": "eq", "value": name}] if name else [], edit={"op": op, "amount": amount} | ({"unit": "mw", "scope": "each"} if target == "loads" and op == "add" else {}))
 
 
 def part(s: Session, function: str) -> dict[str, Any]:

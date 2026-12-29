@@ -22,6 +22,7 @@ import pandas as pd
 from backend.tools.data import demand_store
 from backend.tools.data.context import ImportContext
 from backend.tools.data.demand_store import catalogue, parsers, store
+from backend.tools.data.entries import check, need, stated
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -60,8 +61,7 @@ def build_meta() -> DatabaseMeta:
         if e.get("iso3"):
             countries.add(e["iso3"])
     all_years = sorted({y for e in slices.values() for y in e.get("years", [])})
-    lo, hi = (all_years[0], all_years[-1]) if all_years else (2015, 2020)
-    default_year = 2019 if lo <= 2019 <= hi else hi
+    lo, hi = (all_years[0], all_years[-1]) if all_years else (None, None)
     available = bool(slices)
     return DatabaseMeta(
         id="demand_db",
@@ -78,7 +78,7 @@ def build_meta() -> DatabaseMeta:
             "Power System Data (EU, 2015 to Sep 2020), US balancing-authority demand from EIA-930, "
             "and ENTSO-E where a token was used at refresh time. All in MW, UTC, hour-beginning. "
             "Lands as a national bus + a Load + an hourly loads-p_set series. Pick the year window; "
-            "short gaps are linearly interpolated (and counted in the preview)."
+            "gaps are interpolated only when you ask for it (and counted in the preview)."
         ),
         targets=["buses", "loads", "loads-p_set", "carriers"],
         country_coverage=sorted(countries) if countries else _FALLBACK_COUNTRIES,
@@ -88,12 +88,12 @@ def build_meta() -> DatabaseMeta:
         filters=[
             Filter(id="series", label="Series", kind="select", default="auto", options=options,
                    description="source/area slice stored in the snapshot; 'auto' picks the national series for the selected country with most coverage of the years asked."),
-            Filter(id="year_from", label="From year", kind="number", default=default_year, min=lo, max=hi, step=1,
+            Filter(id="year_from", label="From year", kind="number", min=lo, max=hi, step=1, required=True,
                    description="First UTC calendar year (inclusive)."),
-            Filter(id="year_to", label="To year", kind="number", default=default_year, min=lo, max=hi, step=1,
-                   description="Last UTC calendar year (inclusive)."),
-            Filter(id="fill_gaps", label="Interpolate gaps", kind="toggle", default=True,
-                   description="Fill missing hours inside the window by linear interpolation so the snapshot axis is regular; edge gaps are trimmed."),
+            Filter(id="year_to", label="To year", kind="number", min=lo, max=hi, step=1,
+                   description="Last UTC calendar year (inclusive). Empty: the first year alone."),
+            Filter(id="fill_gaps", label="Interpolate gaps", kind="toggle", default=False,
+                   description="Fill missing hours inside the window by linear interpolation so the snapshot axis is regular; edge gaps are trimmed. Off: the hours the source has."),
         ],
     )
 
@@ -123,8 +123,9 @@ class DemandDb:
         meta = self.meta
         if not meta.available:
             raise RuntimeError(meta.unavailable_reason or _NO_SNAPSHOT)
-        y0 = int(filters.get("year_from") or 2019)
-        y1 = int(filters.get("year_to") or y0)
+        check(meta, filters)
+        y0 = int(need(meta, filters, "year_from"))
+        y1 = int(stated(filters, "year_to") or y0)
         if y1 < y0:
             raise ValueError(f"year_to {y1} is before year_from {y0}")
         try:
@@ -138,8 +139,8 @@ class DemandDb:
                 f"{key} has no hours in {y0}-{y1}; stored years: {entry.get('years')} "
                 f"({entry['coverage_start'][:10]} .. {entry['coverage_end'][:10]})."
             )
-        fill = filters.get("fill_gaps", True)
-        fill = fill if isinstance(fill, bool) else str(fill).lower() not in ("0", "false", "no")
+        fill = filters.get("fill_gaps", False)
+        fill = fill if isinstance(fill, bool) else str(fill).lower() in ("1", "true", "yes")
         frame, filled = regularise(raw, fill)
         return FetchResult(
             meta.id, region, dict(filters),

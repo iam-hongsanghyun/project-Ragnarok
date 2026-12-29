@@ -170,9 +170,9 @@ export function buildRequest(args: {
   filters: QueryFilterState[];
   op: EditOp;
   amount: string;
-  unit: AddUnit;
-  scope: AddScope;
-  split: AddSplit;
+  unit?: AddUnit;
+  scope?: AddScope;
+  split?: AddSplit;
   derive: DeriveState;
 }): QueryEditRequest {
   let edit: QueryEditWire;

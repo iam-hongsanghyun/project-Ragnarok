@@ -27,6 +27,7 @@ import {
   PYPSA_COMPONENTS,
   PypsaComponentSchema,
 } from 'app/constants/pypsa_schema';
+import { Missing, missingOf } from './given';
 import { getLog, type LogEntry } from 'app/log/api';
 import { notesOf, when } from 'app/log/PartLog';
 import { getSheetDistinct } from 'app/session/api/session';
@@ -119,9 +120,9 @@ interface Spec {
   filters: QueryFilterState[];
   op: EditOp;
   amount: string;
-  unit: AddUnit;
-  scope: AddScope;
-  split: AddSplit;
+  unit?: AddUnit;
+  scope?: AddScope;
+  split?: AddSplit;
   derive: DeriveState;
   /** Missing in projects saved before the log. */
   mode?: LogMode;
@@ -133,10 +134,7 @@ const BLANK_SPEC: Spec = {
   temporalPref: false,
   filters: [],
   op: 'multiply',
-  amount: '100',
-  unit: 'mw',
-  scope: 'each',
-  split: 'proportional',
+  amount: '',
   derive: { source_attr: '', coefficient: 1, constant: 0 },
 };
 
@@ -250,8 +248,12 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
     }),
   });
 
-  const ready = !!spec.target && !!spec.attribute
-    && (effectiveOp === 'derive' ? !!spec.derive.source_attr : spec.amount.trim() !== '');
+  const missing = missingOf({
+    component: spec.target, attribute: spec.attribute,
+    ...(effectiveOp === 'derive' ? { 'source attribute': spec.derive.source_attr } : { amount: spec.amount.trim() }),
+    ...(temporal && effectiveOp === 'add' ? { unit: spec.unit, scope: spec.scope, ...(spec.scope === 'total' ? { division: spec.split } : {}) } : {}),
+  });
+  const ready = missing.length === 0;
 
   const runPreview = async () => {
     setBusy(true); setError(null);
@@ -366,7 +368,7 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
           className="forge-adjust-select forge-adjust-action"
           value={effectiveOp}
           options={opChoices}
-          onChange={(v) => { patch({ op: v as EditOp, amount: v === 'multiply' ? '100' : '0' }); setPreview(null); }}
+          onChange={(v) => { patch({ op: v as EditOp, amount: '' }); setPreview(null); }}
         />
         {effectiveOp === 'derive' ? (
           <div className="sg-btn-row" style={{ gap: 6, alignItems: 'center' }}>
@@ -396,20 +398,23 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
               <>
                 <SearchableSelect
                   className="forge-adjust-select"
-                  value={spec.unit}
+                  value={spec.unit ?? ''}
+                  placeholder="unit"
                   options={ADD_UNITS}
                   onChange={(v) => { patch({ unit: v as AddUnit }); setPreview(null); }}
                 />
                 <SearchableSelect
                   className="forge-adjust-select"
-                  value={spec.scope}
+                  value={spec.scope ?? ''}
+                  placeholder="to which"
                   options={ADD_SCOPES}
                   onChange={(v) => { patch({ scope: v as AddScope }); setPreview(null); }}
                 />
                 {spec.scope === 'total' && (
                   <SearchableSelect
                     className="forge-adjust-select"
-                    value={spec.split}
+                    value={spec.split ?? ''}
+                    placeholder="divided how"
                     options={ADD_SPLITS}
                     onChange={(v) => { patch({ split: v as AddSplit }); setPreview(null); }}
                   />
@@ -447,6 +452,7 @@ export function AdjustQueryPanel({ model, sheetsWithRows, onPreview, onApply, on
       <div className="forge-actions">
         <button className="tb-btn" onClick={runPreview} disabled={!ready || busy}>{busy ? 'Working…' : 'Preview'}</button>
         <button className="run-button" onClick={runApply} disabled={!ready || busy}>Apply</button>
+        <Missing names={missing} />
       </div>
 
       {error && <p className="forge-status" style={{ color: 'var(--danger, #dc2626)' }}>{error}</p>}

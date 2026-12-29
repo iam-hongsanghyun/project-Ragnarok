@@ -32,13 +32,12 @@ from typing import Any
 
 from backend.app.hook_registry.table import use
 from backend.tools.data.context import ImportContext
-from backend.tools.data.entries import number
+from backend.tools.data.entries import empty, number
 from backend.tools.data.protocol import DatabaseMeta, FetchResult, Filter, Provenance
 
 UpstreamNotFound = use("upstream.UpstreamNotFound")
 
 PROFILE_FETCH_CONCURRENCY = 6  # polite parallelism against raw.githubusercontent
-PROFILE_DAYS_DEFAULT = 7
 
 # ── Editions ─────────────────────────────────────────────────────────────────
 
@@ -91,9 +90,10 @@ class Source:
     checked: tuple[Edition, ...]  # editions the source-health check asks for
 
     def resolve(self, filters: dict[str, Any]) -> Edition:
-        """The edition that the filters name; without a choice, the default one."""
+        """The edition that the filters name."""
         key = self.edition_filter.id
-        wanted = str(filters.get(key) or "latest").strip().lower()
+        self.refuse_empty(filters, self.edition_filter)
+        wanted = str(filters[key]).strip().lower()
         if wanted == "latest":
             found = self.default
         else:
@@ -111,6 +111,14 @@ class Source:
             )
         return found
 
+    def refuse_empty(self, filters: dict[str, Any], *fields: Filter) -> None:
+        """Raise when one of these settings is not given: the four datasets share them."""
+        if missing := [f"{f.label} [{f.id}]" for f in fields if empty(filters, f.id)]:
+            raise ValueError(
+                f"{self.name}: not given: {'; '.join(missing)}. Enter it in Data import, in the settings of {self.source_label} "
+                "(over MCP: import_dataset, filters)."
+            )
+
     def required_file_urls(self) -> list[str]:
         """One file of each kind that the four datasets read, for the editions of ``checked``."""
         return [url for edition in self.checked for url in edition.file_urls()]
@@ -122,7 +130,7 @@ class Source:
                 id="profile_start",
                 label="Profile start (month and day)",
                 kind="date",
-                default=f"{self.default.calendar_year}-01-01",
+                required=True,
                 description=(
                     "First day of the hourly window. Only the month and the day count: the hours carry the calendar "
                     "year of the chosen dataset (v1.5 days are labelled 2024). 29 February is there in leap years."
@@ -132,7 +140,7 @@ class Source:
                 id="profile_days",
                 label="Profile length",
                 kind="number",
-                default=PROFILE_DAYS_DEFAULT,
+                required=True,
                 min=1,
                 max=days,
                 step=1,
@@ -264,7 +272,7 @@ KPG193 = Source(
         id="version",
         label="Dataset version and year",
         kind="select",
-        default="latest",
+        required=True,
         options=[
             {"value": "latest", "label": f"newest ({V2_YEARS[-1].label})"},
             *({"value": e.choice, "label": e.label} for e in reversed(V2_YEARS)),
@@ -291,7 +299,7 @@ BPESD11 = Source(
         id="year",
         label="Network year",
         kind="select",
-        default=BPESD11_YEARS[0].choice,
+        required=True,
         options=[
             {"value": e.choice, "label": e.label + (" (base year)" if e is BPESD11_YEARS[0] else "")}
             for e in BPESD11_YEARS
@@ -580,7 +588,7 @@ def window_notes(filters: dict[str, Any], edition: Edition, window: list[int]) -
     asked = str(filters.get("profile_start") or "").strip()
     if asked and date.fromisoformat(asked).year != edition.calendar_year:
         out.append(f"The files carry the calendar year {edition.calendar_year}: the start is the same month and day in that year, not {asked[:4]}.")
-    days = int(number(filters, "profile_days", PROFILE_DAYS_DEFAULT))
+    days = int(number(filters, "profile_days", math.nan))
     if len(window) < days:
         out.append(f"{days} days asked, {len(window)} there: the dataset ends with the year.")
     return out
@@ -592,7 +600,9 @@ def _resolve_profile_window(filters: dict[str, Any], edition: Edition) -> list[i
     The month and day of the start count, the year is the edition's. The window ends with the dataset.
     """
     year = edition.calendar_year
-    raw = str(filters.get("profile_start") or f"{year}-01-01").strip()
+    owner = next(s for s in (KPG193, BPESD11) if s.name == edition.source)
+    owner.refuse_empty(filters, *owner.filters_for_profiles())
+    raw = str(filters["profile_start"]).strip()
     asked = date.fromisoformat(raw)
     try:
         start = asked.replace(year=year)
@@ -600,7 +610,7 @@ def _resolve_profile_window(filters: dict[str, Any], edition: Edition) -> list[i
         raise ValueError(f"{edition.source} {edition.label}: {year} has no 29 February") from None
     first = min(edition.days, start.timetuple().tm_yday)
 
-    n_days = int(number(filters, "profile_days", PROFILE_DAYS_DEFAULT))
+    n_days = int(number(filters, "profile_days", math.nan))
     if n_days < 1:
         raise ValueError(f"Profile length: {n_days} days is no window; at least 1 day.")
     last = min(edition.days, first + n_days - 1)
@@ -783,7 +793,7 @@ def _build_thermal_generators(
     """
     said = options or {}
     factor = number(said, "cost_factor", 1.0)
-    committable = said.get("committable") is not False
+    committable = said.get("committable") is True
     # Positional join: each block has the same row count and ordering.
     n = len(gen_rows)
     out: list[dict[str, Any]] = []
@@ -802,12 +812,10 @@ def _build_thermal_generators(
         out.append({
             "name": f"gen_{i + 1}",
             "bus": _int_str(g.get("bus")),
-            "control": "PV",
             "carrier": carrier,
             "p_nom": pmax,
             "p_nom_min": pmin,
             "p_min_pu": (pmin / pmax if pmax > 0 else 0),
-            "p_max_pu": (_num(g.get("status")) or 1),
             "p_set": _num(g.get("Pg")),
             "q_set": _num(g.get("Qg")),
             "marginal_cost": _num(c.get("c1")) * factor,
@@ -836,16 +844,9 @@ def _build_renewable_generators(
         out.append({
             "name": f"gen_{r['carrier']}_{r['bus']}",
             "bus": r["bus"],
-            "control": "PV",
             "carrier": r["carrier"],
             "p_nom": r["p_nom"],
             "p_nom_min": r["p_nom_min"],
-            "p_min_pu": 0,
-            "p_max_pu": 1,
-            "p_set": 0,
-            "q_set": 0,
-            "marginal_cost": 0,
-            "committable": False,
             "source": source,
         })
     return out
@@ -911,14 +912,10 @@ def _build_lines(
             "name": b["name"],
             "bus0": b["bus0"],
             "bus1": b["bus1"],
-            "type": "",
             "x": b["x_ohm"],
             "r": b["r_ohm"],
             "b": b["b_siemens"],
             "s_nom": b["s_nom"],
-            "length": 1,
-            "num_parallel": 1,
-            "s_max_pu": 1,
             "v_nom": b["v_nom_0"],
             "source": source,
         })
@@ -936,17 +933,12 @@ def _build_transformers(
             "name": b["name"],
             "bus0": b["bus0"],
             "bus1": b["bus1"],
-            "type": "",
-            "model": "t",
             "x": b["x_pu_snom"],
             "r": b["r_pu_snom"],
-            "g": 0,
             "b": b["b_pu_snom"],
             "s_nom": b["s_nom"],
             "tap_ratio": b["tap_ratio"],
-            "tap_side": 0,
             "phase_shift": b["phase_shift"],
-            "s_max_pu": 1,
             "source": source,
         })
     return out
@@ -1008,8 +1000,6 @@ def _set_line_lengths(
 ) -> None:
     """Write the length (km) of the line table on ``rows``; without a table the length is not stated."""
     if line_rows is None:
-        for r in rows:
-            r.pop("length", None)
         return
     if len(line_rows) != len(branch_rows):
         raise ValueError(f"{source}: {len(branch_rows)} branches in the case, {len(line_rows)} in the line metadata")
@@ -1052,12 +1042,9 @@ def _build_storage_units(
             "carrier": "PHS",
             "p_nom": turbine,
             "p_min_pu": -pump / turbine,
-            "p_max_pu": 1,
             "max_hours": stored / power[r["group_id"]] / out_way,
             "efficiency_store": efficiency / out_way,
             "efficiency_dispatch": out_way,
-            "cyclic_state_of_charge": True,
-            "marginal_cost": 0,
             "kpg193_group_id": _int_str(r.get("group_id")),
             "source": source,
         })
@@ -1083,8 +1070,8 @@ class Fleet:
     notes: list[str]
 
 
-async def fetch_fleet(ctx: ImportContext, edition: Edition, filters: dict[str, Any] | None = None) -> Fleet:
-    """Solar, wind and hydro generators by bus, and the pumped-storage units."""
+async def fetch_fleet(ctx: ImportContext, edition: Edition, losses: str | None = None) -> Fleet:
+    """Solar, wind and hydro generators by bus. With ``losses`` (``pump`` or ``both``) also the pumped-storage units."""
     rows: list[dict[str, Any]] = []
     notes: list[str] = []
     units = _csv_rows(await fetch_text(ctx, edition, "units")) if "units" in edition.paths else []
@@ -1100,16 +1087,16 @@ async def fetch_fleet(ctx: ImportContext, edition: Edition, filters: dict[str, A
         rows.extend(found)
     source = edition.source
     generators = [_without_operating_point(g) for g in _build_renewable_generators(rows, f"{source} (renewables CSV)")]
-    if not edition.operating_point_case:
+    if not edition.operating_point_case or losses is None:
         return Fleet(generators, [], notes)
     groups = _csv_rows(await fetch_text(ctx, edition, "groups"))
-    both_ways = (filters or {}).get("storage_losses") == "both"
+    both_ways = losses == "both"
     storage = _build_storage_units(units, groups, source, both_ways)
     notes.append(
         f"Pumped storage: {len(storage)} units, {sum(s['p_nom'] for s in storage):,.0f} MW of turbines, "
         f"{sum(s['p_nom'] * s['max_hours'] for s in storage):,.0f} MWh in the reservoirs. The round-trip efficiency is "
-        f"{'split evenly over pumping and generation' if both_ways else 'put on pumping'}, and "
-        "the level at the end of the horizon equals the level at its start (the source states no starting level)."
+        f"{'split evenly over pumping and generation' if both_ways else 'put on pumping'}. "
+        "The source states no starting level and no level at the end: enter state_of_charge_initial or cyclic_state_of_charge on the storage units."
     )
     if edition.hydro_from_units:
         notes.append(

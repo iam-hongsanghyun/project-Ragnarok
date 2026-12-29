@@ -307,7 +307,7 @@ export function DataImportView({ applyFragment, afterImport }: Props) {
     if (oneClick.status === 'ready' && oneClick.build) {
       applyFragment(
         oneClick.build.fragment,
-        oneClick.build.label || 'One-click model',
+        oneClick.build.label || 'Model',
         oneClick.countryName || '',
       );
       oneClickStore.consume();
@@ -368,14 +368,18 @@ export function DataImportView({ applyFragment, afterImport }: Props) {
           {selectedCountry && (
             <div className="data-import-oneclick" role="group">
               <div>
-                <b>One-click model</b> — assemble a runnable {selectedCountry.name} model from open,
-                keyless data (OSM network + plants, WRI fleet, World Bank demand) in a single step.
+                <b>Build in one step</b> — fetch the ticked datasets for {selectedCountry.name} with the settings on the right,
+                put them together and add them to the workbook, without the preview.{' '}
+                {entries.length === 0 && 'Tick the datasets first.'}
               </div>
               <button
                 type="button"
                 className="primary-button"
-                disabled={oneClick.status === 'building'}
-                onClick={() => oneClickStore.start(selectedCountry.iso, selectedCountry.name)}
+                disabled={oneClick.status === 'building' || entries.length === 0}
+                onClick={() => oneClickStore.start(selectedCountry.iso, selectedCountry.name, {
+                  datasets: entries.flatMap((e) => e.datasetIds),
+                  filters: Object.fromEntries(entries.flatMap((e) => e.datasetIds.map((id) => [id, e.values]))),
+                })}
               >
                 {oneClick.status === 'building'
                   ? `Building ${oneClick.countryName ?? ''} model…`
@@ -387,8 +391,7 @@ export function DataImportView({ applyFragment, afterImport }: Props) {
                     <div className="oneclick-bar__fill" />
                   </div>
                   <div className="oneclick-progress__text">
-                    Fetching open data for <b>{oneClick.countryName}</b> — OSM network &amp; power
-                    plants, WRI fleet, World Bank demand.{' '}
+                    Fetching data for <b>{oneClick.countryName}</b>.{' '}
                     <span className="oneclick-progress__elapsed">{buildElapsedSec}s elapsed</span>
                   </div>
                   <div className="oneclick-progress__hint">

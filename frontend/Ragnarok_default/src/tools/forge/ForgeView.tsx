@@ -14,7 +14,7 @@
 import React, { useMemo, useState } from 'react';
 import type { GridRow, WorkbookModel } from 'app/types';
 import { usePersistedState } from 'app/hooks/usePersistedState';
-import { FORGE_CONFIG, VALIDATION_CONFIG } from 'app/constants';
+import { VALIDATION_CONFIG } from 'app/constants';
 import { LeftRail, ViewPanel } from 'app/components/primitives';
 import { NumberDraftInput } from 'app/components/NumberDraftInput';
 import { forgeRound } from 'tools/forge/api/forge';
@@ -32,7 +32,8 @@ import { AppliedDemand } from './AppliedDemand';
 import type { LogMode } from './logic/queryEdit';
 import type { QueryApplyResult, QueryEditRequest, QueryPreview } from 'tools/forge/logic/queryEdit';
 import { useNumberSetting } from 'app/hooks/useNumberSetting';
-import { CarrierPickField, carriersInUse, type CarrierPick } from './CarrierPick';
+import { CarrierPickField, type CarrierPick } from './CarrierPick';
+import { Missing, missingOf, useGivenNumber, NumberRow, useGivenNumbers } from './given';
 
 export interface ForgeViewProps extends NetworkToolProps {
   /** Symbol of the project's currency. */
@@ -53,7 +54,7 @@ export interface ForgeViewProps extends NetworkToolProps {
     method: 'proportional' | 'equal' | 'custom';
     mode: 'cap' | 'fix';
     shares?: Record<string, number>;
-    component?: string;
+    component: string;
   }) => Promise<ScaleCarrierCapacityResult>;
   /** Server-side clean-ups read the session workbook: push the working model first, pull the session back after. */
   onSessionSync?: () => Promise<void>;
@@ -76,16 +77,17 @@ export interface ForgeViewProps extends NetworkToolProps {
   }) => Promise<{ snapshots: number; retargeted: string[] }>;
   /** T1(b) — project the series to a future year (grow demand, re-date). */
   onForecastSnapshots?: (opts: {
-    fromYear: number; toYear: number; growthPct: number; method: string; mode: LogMode;
+    fromYear: number; toYear: number; growthPct: number; method: string; mode: LogMode; arimaOrder?: number[];
   }) => Promise<{ fromYear: number; toYear: number; growthFactor: number; grown: string[]; note?: string }>;
   /** I3 — driver-based demand forecast (evolve the demand SHAPE from drivers). */
   onDriverForecast?: (opts: {
     fromYear: number; toYear: number; popGrowthPct: number; gdpGrowthPct: number;
     gdpElasticity: number; heatAddedGWh: number; evAddedGWh: number; mode: LogMode;
+    heatProfile?: number[]; heatMonths?: number[]; evProfile?: number[];
   }) => Promise<{ fromYear: number; toYear: number; snapshots: number; macroFactor: number; heatAddedMwh: number; evAddedMwh: number }>;
   /** M4 — EV-fleet demand reshaping (home overnight / work daytime charging). */
   onEvDemand?: (opts: {
-    fleetSize: number; kwhPerVehicleDay: number; homeChargingShare: number; mode: LogMode;
+    fleetSize: number; kwhPerVehicleDay: number; homeChargingShare: number; mode: LogMode; homeProfile?: number[]; workProfile?: number[];
   }) => Promise<{ rows: number; addedMwh: number; homeMwh: number; workMwh: number }>;
   /** I4 — attach GloFAS discharge-shaped hydro inflow to storage units. */
   onAttachHydroInflow?: (opts: {
@@ -94,13 +96,13 @@ export interface ForgeViewProps extends NetworkToolProps {
   }) => Promise<{ attached: string[]; skipped: string[]; sites: number; notes: string[] }>;
 }
 
-/** Hub height (m), shear exponent (null: 1/7) and the breaks of the power curve (m/s). */
+/** Hub height (m; null: the height of the source), shear exponent (needed at another height) and the breaks of the power curve (m/s). */
 export interface TurbineSetting {
-  hubHeight: number;
+  hubHeight: number | null;
   windShear: number | null;
-  cutIn: number;
-  ratedSpeed: number;
-  cutOut: number;
+  cutIn: number | null;
+  ratedSpeed: number | null;
+  cutOut: number | null;
 }
 
 export interface AttachProfilesResult {
@@ -136,7 +138,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
   const [roundSheet, setRoundSheet] = usePersistedState<string>('ui:forge:round-sheet', '');
   const [roundAttrs, setRoundAttrs] = usePersistedState<string[]>('ui:forge:round-attrs', []);
   const [roundOp, setRoundOp] = usePersistedState<RoundOp>('ui:forge:round-op', 'round');
-  const [decimals, decimalsField] = useNumberSetting('ui:forge-decimals', FORGE_CONFIG.defaultRoundDecimals);
+  const [decimals, decimalsField] = useGivenNumber('ui:forge-decimals');
 
   const activeRoundSheet = roundSheet && sheetsWithRows.includes(roundSheet) ? roundSheet : (sheetsWithRows[0] ?? '');
   const roundCols = useMemo(
@@ -145,7 +147,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
   );
   const selectedRoundAttrs = roundAttrs.filter((a) => roundCols.includes(a));
   const roundPreview = useMemo(() => {
-    if (!activeRoundSheet || selectedRoundAttrs.length === 0) return 0;
+    if (!activeRoundSheet || selectedRoundAttrs.length === 0 || decimals === null) return 0;
     return cellsToRound(rowsOf(model, activeRoundSheet), selectedRoundAttrs, roundOp, decimals);
   }, [model, activeRoundSheet, selectedRoundAttrs, roundOp, decimals]);
 
@@ -154,7 +156,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
 
   const [roundBusy, setRoundBusy] = useState(false);
   const applyRound = async () => {
-    if (!onSessionSync || !onSessionReload) return;
+    if (!onSessionSync || !onSessionReload || decimals === null) return;
     setRoundBusy(true);
     try {
       await onSessionSync();
@@ -170,16 +172,15 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
   };
 
   // ── Operation 5: Attach renewable profiles (Open-Meteo, by coordinate) ────
-  // Mirrors the backend's carrier classifier: name a generator's tech by its
-  // carrier, wind hints taking priority over solar.
+  // What the name of a carrier suggests; it is used only when the user takes the suggestion.
   const autoClassify = (carrier: string): 'solar' | 'wind' | null => {
     const c = carrier.toLowerCase();
     if (/wind|onwind|offwind/.test(c)) return 'wind';
     if (/solar|pv/.test(c)) return 'solar';
     return null;
   };
-  // Distinct generator carriers + how many generators carry each — the user can
-  // override the auto guess per carrier (answers "which is wind, which is PV?").
+  // Distinct generator carriers + how many generators carry each — the user picks
+  // the technology per carrier.
   const genCarriers = useMemo(() => {
     const counts = new Map<string, number>();
     for (const g of rowsOf(model, 'generators')) {
@@ -195,8 +196,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
     () => new Map(genCarriers.map((c) => [c.carrier, c.count])),
     [genCarriers],
   );
-  // Representative fleet longitude → a suggested UTC offset (≈ lon / 15), so
-  // snapshots default to local time instead of UTC.
+  // Representative fleet longitude → the UTC offset the hint names (≈ lon / 15).
   const fleetLon = useMemo(() => {
     const buses = new Map(rowsOf(model, 'buses').map((b) => [String(b.name), b]));
     const lons: number[] = [];
@@ -210,32 +210,38 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
   }, [model]);
   const suggestedOffset = fleetLon == null ? 0 : Math.max(-12, Math.min(14, Math.round(fleetLon / 15)));
 
-  const [renewSource, setRenewSource] = usePersistedState<'open-meteo' | 'pvgis' | 'nasa-power'>('ui:forge:renew-source', 'open-meteo');
-  const [renewFrom, setRenewFrom] = usePersistedState('ui:forge:renew-from', '2019-01-01');
-  const [renewTo, setRenewTo] = usePersistedState('ui:forge:renew-to', '2019-01-31');
-  const [renewPr, renewPrField] = useNumberSetting('ui:forge:renew-pr', 0.9);
-  const [hubHeight, hubHeightField] = useNumberSetting('ui:forge:wind-hub-height', 100);
+  const [renewSource, setRenewSource] = usePersistedState<'' | 'open-meteo' | 'pvgis' | 'nasa-power'>('ui:forge:renew-source', '');
+  const [renewFrom, setRenewFrom] = usePersistedState('ui:forge:renew-from', '');
+  const [renewTo, setRenewTo] = usePersistedState('ui:forge:renew-to', '');
+  const [renewPr, renewPrField] = useNumberSetting('ui:forge:renew-pr', 1);
+  const [hubHeight, hubHeightField] = useGivenNumber('ui:forge:wind-hub-height');
   const [windShear, setWindShear] = usePersistedState<number | null>('ui:forge:wind-shear', null);
-  const [cutIn, cutInField] = useNumberSetting('ui:forge:wind-cut-in', 3);
-  const [ratedSpeed, ratedSpeedField] = useNumberSetting('ui:forge:wind-rated', 12);
-  const [cutOut, cutOutField] = useNumberSetting('ui:forge:wind-cut-out', 25);
-  // Null = not set: the offset suggested from the fleet applies.
-  const [renewOffset, setRenewOffset] = usePersistedState<number | null>('ui:forge:renew-offset', null);
+  const [cutIn, cutInField] = useGivenNumber('ui:forge:wind-cut-in');
+  const [ratedSpeed, ratedSpeedField] = useGivenNumber('ui:forge:wind-rated');
+  const [cutOut, cutOutField] = useGivenNumber('ui:forge:wind-cut-out');
+  const [renewOffset, renewOffsetField] = useNumberSetting('ui:forge:renew-offset', 0);
   const [renewBusy, setRenewBusy] = useState(false);
   const [renewResult, setRenewResult] = useState<AttachProfilesResult | null>(null);
   const [renewError, setRenewError] = useState<string | null>(null);
-  // Which carriers are solar and which are wind: the user's pick, saved with the project. The names only suggest one while
-  // nothing is picked, and never write over it. A carrier picked for one technology is not suggested for the other.
+  // Which carriers are solar and which are wind: the user's pick, saved with the project. The names only suggest one,
+  // which the user can take. A carrier picked for one technology is not suggested for the other.
   const [solarPick, setSolarPick] = usePersistedState<CarrierPick>('ui:forge:solar-carriers', null);
   const [windPick, setWindPick] = usePersistedState<CarrierPick>('ui:forge:wind-carriers', null);
   const suggest = (tech: 'solar' | 'wind', other: CarrierPick) =>
     genCarriers.filter((c) => c.auto === tech && !other?.includes(c.carrier)).map((c) => c.carrier);
   const suggestedSolar = suggest('solar', windPick);
   const suggestedWind = suggest('wind', solarPick);
-  const solarCarriers = carriersInUse(solarPick, suggestedSolar);
-  const windCarriers = carriersInUse(windPick, suggestedWind);
+  const solarCarriers = solarPick ?? [];
+  const windCarriers = windPick ?? [];
 
   const renewableGenCount = Array.from(new Set([...solarCarriers, ...windCarriers])).reduce((n, c) => n + (countByCarrier.get(c) ?? 0), 0);
+
+  const windPicked = windCarriers.some((c) => countByCarrier.has(c));
+  const renewMissing = missingOf({
+    'weather source': renewSource, 'first day': renewFrom, 'last day': renewTo,
+    'solar or wind carriers': renewableGenCount || null,
+    ...(windPicked ? { 'cut-in speed': cutIn, 'rated speed': ratedSpeed, 'cut-out speed': cutOut } : {}),
+  });
 
   const runAttachProfiles = async () => {
     if (!onAttachRenewableProfiles) return;
@@ -245,7 +251,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
     try {
       const res = await onAttachRenewableProfiles({
         dateFrom: renewFrom, dateTo: renewTo, performanceRatio: renewPr, source: renewSource,
-        utcOffset: renewOffset ?? suggestedOffset, solarCarriers, windCarriers,
+        utcOffset: renewOffset, solarCarriers, windCarriers,
         turbine: { hubHeight, windShear, cutIn, ratedSpeed, cutOut },
       });
       setRenewResult(res);
@@ -258,29 +264,29 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
   };
 
   // ── Operation 6/7: Temporal — retarget window + forecast to a future year ──
-  const [tStart, setTStart] = usePersistedState('ui:forge:t-start', '2025-01-01');
-  const [tEnd, setTEnd] = usePersistedState('ui:forge:t-end', '2025-12-31 23:00');
-  const [tStep, tStepField] = useNumberSetting('ui:forge:t-step', 1);
-  const [tFill, setTFill] = usePersistedState<'tile' | 'pad'>('ui:forge:t-fill', 'tile');
-  const [fFrom, fFromField] = useNumberSetting('ui:forge:forecast-from', 2025);
-  const [fTo, fToField] = useNumberSetting('ui:forge:forecast-to', 2035);
-  const [fGrowth, fGrowthField] = useNumberSetting('ui:forge:forecast-growth', 2);
-  const [fMethod, setFMethod] = usePersistedState<'cagr' | 'linear' | 'regression' | 'arima' | 'prophet'>('ui:forge:forecast-method', 'cagr');
+  const [tStart, setTStart] = usePersistedState('ui:forge:t-start', '');
+  const [tEnd, setTEnd] = usePersistedState('ui:forge:t-end', '');
+  const [tStep, tStepField] = useGivenNumber('ui:forge:t-step');
+  const [tFill, setTFill] = usePersistedState<'' | 'tile' | 'pad'>('ui:forge:t-fill', '');
+  const [fFrom, fFromField] = useGivenNumber('ui:forge:forecast-from');
+  const [fTo, fToField] = useGivenNumber('ui:forge:forecast-to');
+  const [fGrowth, fGrowthField] = useGivenNumber('ui:forge:forecast-growth');
+  const [fMethod, setFMethod] = usePersistedState<'' | 'cagr' | 'linear' | 'regression' | 'arima' | 'prophet'>('ui:forge:forecast-method', '');
   const [fMode, setFMode] = usePersistedState<LogMode>('ui:forge:forecast-mode', 'replace');
   const [evMode, setEvMode] = usePersistedState<LogMode>('ui:forge:ev-mode', 'replace');
   const [tempBusy, setTempBusy] = useState(false);
   const [tempError, setTempError] = useState<string | null>(null);
   // I3 driver-forecast inputs.
-  const [dPop, dPopField] = useNumberSetting('ui:forge:demand-pop', 0.5);
-  const [dGdp, dGdpField] = useNumberSetting('ui:forge:demand-gdp', 2.0);
-  const [dElas, dElasField] = useNumberSetting('ui:forge:demand-elasticity', 0.5);
+  const [dPop, dPopField] = useNumberSetting('ui:forge:demand-pop', 0);
+  const [dGdp, dGdpField] = useNumberSetting('ui:forge:demand-gdp', 0);
+  const [dElas, dElasField] = useGivenNumber('ui:forge:demand-elasticity');
   const [dHeat, dHeatField] = useNumberSetting('ui:forge:demand-heat', 0);
   const [dEv, dEvField] = useNumberSetting('ui:forge:demand-ev', 0);
 
   // I4 hydro-inflow inputs.
-  const [hiFrom, setHiFrom] = usePersistedState('ui:forge:hydro-inflow-from', '2019-01-01');
-  const [hiTo, setHiTo] = usePersistedState('ui:forge:hydro-inflow-to', '2019-12-31');
-  const [hiCf, hiCfField] = useNumberSetting('ui:forge:hydro-inflow-cf', 0.35);
+  const [hiFrom, setHiFrom] = usePersistedState('ui:forge:hydro-inflow-from', '');
+  const [hiTo, setHiTo] = usePersistedState('ui:forge:hydro-inflow-to', '');
+  const [hiCf, hiCfField] = useGivenNumber('ui:forge:hydro-inflow-cf');
   const [hiUtc, hiUtcField] = useNumberSetting('ui:forge:hydro-inflow-utc', 0);
   const [hiResult, setHiResult] = useState<string | null>(null);
   // Distinct carriers present on the storage_units sheet — the picker options.
@@ -292,17 +298,18 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [model]);
-  // The user picks which storage carriers count as hydro; hydro-like names are suggested until then (pumped storage is not).
+  // The user picks which storage carriers count as hydro; hydro-like names are suggested (pumped storage is not).
   const [hydroPick, setHydroPick] = usePersistedState<CarrierPick>('ui:forge:hydro-carriers', null);
   const suggestedHydro = storageCarriers.filter((c) => {
     const cl = c.toLowerCase();
     if (cl.includes('phs') || cl.includes('pump')) return false;
     return ['hydro', 'ror', 'reservoir', 'water'].some((h) => cl.includes(h));
   });
-  const hydroCarriers = carriersInUse(hydroPick, suggestedHydro);
+  const hydroCarriers = hydroPick ?? [];
 
+  const hydroMissing = missingOf({ 'hydro carriers': hydroCarriers.length || null, 'first day': hiFrom, 'last day': hiTo, 'target capacity factor': hiCf });
   const runHydroInflow = async () => {
-    if (!onAttachHydroInflow) return;
+    if (!onAttachHydroInflow || hiCf === null) return;
     setTempBusy(true); setTempError(null); setHiResult(null);
     try {
       const r = await onAttachHydroInflow({
@@ -318,27 +325,50 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
   };
 
   // M4 EV-demand inputs.
-  const [evFleet, evFleetField] = useNumberSetting('ui:forge:ev-fleet', 100000);
-  const [evKwh, evKwhField] = useNumberSetting('ui:forge:ev-kwh', 7);
-  const [evHome, evHomeField] = useNumberSetting('ui:forge:ev-home', 0.7);
+  const [evFleet, evFleetField] = useGivenNumber('ui:forge:ev-fleet');
+  const [evKwh, evKwhField] = useGivenNumber('ui:forge:ev-kwh');
+  const [evHome, evHomeField] = useGivenNumber('ui:forge:ev-home');
 
+  const [evHomeHours, evHomeHoursField] = useGivenNumbers('ui:forge:ev-home-profile', 24);
+  const [evWorkHours, evWorkHoursField] = useGivenNumbers('ui:forge:ev-work-profile', 24);
+  // A profile is needed only where a share of the fleet charges.
+  const atHome = evHome !== null && evHome > 0;
+  const atWork = evHome !== null && evHome < 1;
+
+  const evMissing = missingOf({
+    'fleet size': evFleet, 'kWh per vehicle and day': evKwh, 'home-charging share': evHome,
+    ...(atHome ? { 'charging at home by hour': evHomeHours } : {}), ...(atWork ? { 'charging at work by hour': evWorkHours } : {}),
+  });
   const runEvDemand = async () => {
-    if (!onEvDemand) return;
+    if (!onEvDemand || evFleet === null || evKwh === null || evHome === null) return;
     setTempBusy(true); setTempError(null);
     try {
-      await onEvDemand({ fleetSize: evFleet, kwhPerVehicleDay: evKwh, homeChargingShare: evHome, mode: evMode });
+      await onEvDemand({ fleetSize: evFleet, kwhPerVehicleDay: evKwh, homeChargingShare: evHome, mode: evMode,
+        ...(atHome && evHomeHours ? { homeProfile: evHomeHours } : {}), ...(atWork && evWorkHours ? { workProfile: evWorkHours } : {}) });
     } catch (e) {
       setTempError(e instanceof Error ? e.message : 'EV demand failed.');
     } finally { setTempBusy(false); }
   };
 
+  // The elasticity acts on the growth of GDP alone, so it is needed only with one.
+  const years = fFrom !== null && fTo !== null ? Math.max(0, fTo - fFrom) : null;
+  const yearsMissing = { 'from year': fFrom, 'to year': fTo };
+  const [heatHours, heatHoursField] = useGivenNumbers('ui:forge:heat-profile', 24);
+  const [heatMonths, heatMonthsField] = useGivenNumbers('ui:forge:heat-months', 12);
+  const [evHours, evHoursField] = useGivenNumbers('ui:forge:driver-ev-profile', 24);
+  const driverMissing = missingOf({
+    ...yearsMissing, ...(dGdp !== 0 ? { 'GDP elasticity': dElas } : {}),
+    ...(dHeat !== 0 ? { 'heat by hour': heatHours, 'heat by month': heatMonths } : {}), ...(dEv !== 0 ? { 'EV charging by hour': evHours } : {}),
+  });
+  const macroFactor = years === null ? null : ((1 + dPop / 100) ** years) * ((1 + ((dElas ?? 0) * dGdp) / 100) ** years);
   const runDriverForecast = async () => {
-    if (!onDriverForecast) return;
+    if (!onDriverForecast || fFrom === null || fTo === null) return;
     setTempBusy(true); setTempError(null);
     try {
       const r = await onDriverForecast({
         fromYear: fFrom, toYear: fTo, popGrowthPct: dPop, gdpGrowthPct: dGdp,
-        gdpElasticity: dElas, heatAddedGWh: dHeat, evAddedGWh: dEv, mode: fMode,
+        gdpElasticity: dElas ?? 0, heatAddedGWh: dHeat, evAddedGWh: dEv, mode: fMode,
+        ...(dHeat !== 0 && heatHours && heatMonths ? { heatProfile: heatHours, heatMonths } : {}), ...(dEv !== 0 && evHours ? { evProfile: evHours } : {}),
       });
       setStatus(`Demand evolved from ${r.fromYear} to ${r.toYear}: macro factor ×${r.macroFactor}.`);
     } catch (e) {
@@ -346,8 +376,9 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
     } finally { setTempBusy(false); }
   };
 
+  const retargetMissing = missingOf({ start: tStart, end: tEnd, 'step (hours)': tStep, 'how to fill a longer window': tFill });
   const runRetarget = async () => {
-    if (!onRetargetSnapshots) return;
+    if (!onRetargetSnapshots || tStep === null) return;
     setTempBusy(true); setTempError(null);
     try {
       const r = await onRetargetSnapshots({ start: tStart, end: tEnd, stepHours: tStep, fill: tFill });
@@ -357,11 +388,16 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
     } finally { setTempBusy(false); }
   };
 
+  const byRate = fMethod === 'cagr' || fMethod === 'linear';
+  const [arimaOrder, arimaOrderField] = useGivenNumbers('ui:forge:arima-order', 3);
+  const forecastMissing = missingOf({
+    ...yearsMissing, method: fMethod, ...(byRate ? { 'demand growth': fGrowth } : {}), ...(fMethod === 'arima' ? { 'ARIMA order': arimaOrder } : {}),
+  });
   const runForecast = async () => {
-    if (!onForecastSnapshots) return;
+    if (!onForecastSnapshots || fFrom === null || fTo === null) return;
     setTempBusy(true); setTempError(null);
     try {
-      const r = await onForecastSnapshots({ fromYear: fFrom, toYear: fTo, growthPct: fGrowth, method: fMethod, mode: fMode });
+      const r = await onForecastSnapshots({ fromYear: fFrom, toYear: fTo, growthPct: fGrowth ?? 0, method: fMethod, mode: fMode, ...(fMethod === 'arima' && arimaOrder ? { arimaOrder } : {}) });
       const how = r.note ? ` (${r.note})` : '';
       setStatus(`Projected from ${r.fromYear} to ${r.toYear}: demand ×${r.growthFactor} on ${r.grown.length} sheet(s)${how}.`);
     } catch (e) {
@@ -374,7 +410,8 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
   const findings = useMemo<ForgeFinding[] | null>(() => {
     // 'adjust' / 'costcurve' have no pre-scan; their preview is the match count.
     if (!validated || operation === 'adjust' || operation === 'costcurve') return null;
-    return operation === 'round'
+    if (operation === 'round' && decimals === null) return null;
+    return operation === 'round' && decimals !== null
       ? roundFindings(model, decimals, VALIDATION_CONFIG.magnitudeMax, VALIDATION_CONFIG.magnitudeMin)
       : snapFindings(model);
   }, [validated, operation, model, decimals]);
@@ -519,7 +556,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
             <div className="forge-actions">
               <button
                 className="run-button"
-                disabled={selectedRoundAttrs.length === 0 || roundBusy || !onSessionSync || !onSessionReload}
+                disabled={selectedRoundAttrs.length === 0 || decimals === null || roundBusy || !onSessionSync || !onSessionReload}
                 onClick={() => { void applyRound(); }}
               >
                 {roundBusy ? 'Applying…' : 'Apply'}
@@ -527,6 +564,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
               <span className="sg-setting-hint">
                 {selectedRoundAttrs.length === 0
                   ? 'Select at least one attribute.'
+                  : decimals === null ? 'Not given: decimals.'
                   : `${roundPreview} cell${roundPreview === 1 ? ' is' : 's are'} not rounded so now.`}
               </span>
             </div>
@@ -592,6 +630,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                 value={renewSource}
                 onChange={(e) => setRenewSource(e.target.value as typeof renewSource)}
               >
+                <option value="">Select a source</option>
                 <option value="open-meteo">Open-Meteo (ERA5, global)</option>
                 <option value="pvgis">PVGIS (EU JRC — Europe/Africa/Asia)</option>
                 <option value="nasa-power">NASA POWER (global)</option>
@@ -605,7 +644,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                 <input id="forge-renew-from" type="date" className="forge-number" value={renewFrom} onChange={(e) => setRenewFrom(e.target.value)} />
                 <input type="date" className="forge-number" value={renewTo} onChange={(e) => setRenewTo(e.target.value)} />
               </div>
-              <p className="sg-setting-hint">Reanalyses lag by days and recent dates can miss irradiance; PVGIS covers 2005–2020. 2019 is a safe default.</p>
+              <p className="sg-setting-hint">Reanalyses lag by days and recent dates can miss irradiance; PVGIS covers 2005–2020.</p>
             </div>
 
             <div className="sg-setting-row">
@@ -613,13 +652,11 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
               <NumberDraftInput
                 className="forge-number"
                 step={0.25}
-                value={renewOffset}
-                whenEmpty={suggestedOffset}
-                onCommit={setRenewOffset}
+                {...renewOffsetField}
               />
               <p className="sg-setting-hint">
                 Weather is fetched in UTC; this shifts snapshots to local time so the diurnal profile lines up with local demand.
-                {fleetLon != null && ` Empty = suggested from the fleet: ${suggestedOffset >= 0 ? '+' : ''}${suggestedOffset}.`}
+                {fleetLon != null && ` The longitude of the fleet is that of ${suggestedOffset >= 0 ? '+' : ''}${suggestedOffset}.`}
               </p>
             </div>
 
@@ -630,27 +667,26 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                 step={0.05}
                 {...renewPrField}
               />
-              <p className="sg-setting-hint">Flat derate on solar CF (inverter / soiling / temperature).</p>
+              <p className="sg-setting-hint">Losses of the installation (inverter, soiling, temperature). 1 = no loss.</p>
             </div>
 
             <div className="sg-setting-row">
               <label className="sg-setting-label">Wind turbine</label>
               <div className="sg-btn-row" style={{ gap: 8 }}>
                 <label className="sg-setting-hint">Hub height (m)<NumberDraftInput className="forge-number" min={0} step={10} {...hubHeightField} /></label>
-                <label className="sg-setting-hint">Shear exponent<NumberDraftInput className="forge-number" step={0.01} value={windShear} whenEmpty={0.1429} onCommit={setWindShear} /></label>
+                <label className="sg-setting-hint">Shear exponent<NumberDraftInput className="forge-number" step={0.01} value={windShear} onCommit={setWindShear} /></label>
                 <label className="sg-setting-hint">Cut-in (m/s)<NumberDraftInput className="forge-number" min={0} step={0.5} {...cutInField} /></label>
                 <label className="sg-setting-hint">Rated (m/s)<NumberDraftInput className="forge-number" min={0} step={0.5} {...ratedSpeedField} /></label>
                 <label className="sg-setting-hint">Cut-out (m/s)<NumberDraftInput className="forge-number" min={0} step={0.5} {...cutOutField} /></label>
               </div>
-              <p className="sg-setting-hint">The wind is brought to the hub height; the output rises with its cube from cut-in to rated, and is 0 above cut-out.</p>
+              <p className="sg-setting-hint">The wind is brought to the hub height; the output rises with its cube from cut-in to rated, and is 0 above cut-out. Without a hub height the wind at the height of the source is used; another height needs the shear exponent.</p>
             </div>
 
             {carrierNames.length > 0 && (
               <div className="sg-setting-row">
                 <label className="sg-setting-label">Carrier → technology</label>
                 <p className="sg-setting-hint">
-                  Pick which carriers are solar and which are wind. Names suggest a list until you pick
-                  (<code>wind/onwind/offwind</code> → wind, <code>solar/pv</code> → solar). Carriers in neither list are skipped.
+                  Pick which carriers are solar and which are wind. Carriers in neither list are skipped.
                 </p>
                 <div className="forge-carrier-picker">
                   <div className="forge-carrier-picker__row">
@@ -669,12 +705,12 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
             <div className="forge-actions">
               <button
                 className="run-button"
-                disabled={renewableGenCount < 1 || renewBusy || !onAttachRenewableProfiles}
+                disabled={renewMissing.length > 0 || renewBusy || !onAttachRenewableProfiles}
                 onClick={runAttachProfiles}
               >
                 {renewBusy ? 'Fetching weather…' : `Attach to ${renewableGenCount} renewable generator${renewableGenCount === 1 ? '' : 's'}`}
               </button>
-              {renewableGenCount < 1 && <span className="sg-setting-hint">No generators classified as solar/wind. Set a carrier above.</span>}
+              <Missing names={renewMissing} />
             </div>
 
             {renewError && <p className="forge-status" style={{ color: 'var(--danger, #dc2626)' }}>{renewError}</p>}
@@ -718,9 +754,10 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
               </div>
             </div>
             <div className="forge-actions">
-              <button className="run-button" disabled={tempBusy || !onRetargetSnapshots} onClick={runRetarget}>
+              <button className="run-button" disabled={tempBusy || !onRetargetSnapshots || retargetMissing.length > 0} onClick={runRetarget}>
                 {tempBusy ? 'Retargeting…' : 'Retarget snapshots'}
               </button>
+              <Missing names={retargetMissing} />
             </div>
             {tempError && <p className="forge-status" style={{ color: 'var(--danger, #dc2626)' }}>{tempError}</p>}
           </section>
@@ -756,13 +793,14 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                 <NumberDraftInput className="forge-number" min={0} step={0.05} {...hiCfField} />
                 <NumberDraftInput className="forge-number" step={0.25} {...hiUtcField} />
               </div>
-              <p className="sg-setting-hint">Hydro CF is typically 0.3–0.5. Daily values repeat across each day's hours.</p>
+              <p className="sg-setting-hint">The mean inflow of the window over p_nom. Daily values repeat across each day's hours.</p>
             </div>
             <p className="sg-setting-hint">Attaching again replaces the earlier inflow. The series of before is kept: take the entry out under Storage, Log.</p>
             <div className="forge-actions">
-              <button className="run-button" disabled={tempBusy || !onAttachHydroInflow || hydroCarriers.length === 0} onClick={runHydroInflow}>
+              <button className="run-button" disabled={tempBusy || !onAttachHydroInflow || hydroMissing.length > 0} onClick={runHydroInflow}>
                 {tempBusy ? 'Attaching…' : 'Attach hydro inflow'}
               </button>
+              <Missing names={hydroMissing} />
             </div>
             {hiResult && <p className="forge-status">{hiResult}</p>}
             {tempError && <p className="forge-status" style={{ color: 'var(--danger, #dc2626)' }}>{tempError}</p>}
@@ -771,7 +809,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
           <section className="forge-section">
             <header className="forge-section-header">
               <h3>EV fleet demand</h3>
-              <p>Add an EV fleet's charging load onto the demand series, region-aware: the home-charging share lands <em>overnight</em> on home-heavy regions, workplace charging lands in <em>office hours</em> — the energy follows the fleet's location by time of day. Region home/work shares default to each load's size (per-region shares via the API).</p>
+              <p>Add an EV fleet's charging load onto the demand series, region-aware: the home-charging share lands on home-heavy regions, the rest at the workplaces, each in the hours you give. Region home/work shares default to each load's size (per-region shares via the API).</p>
             </header>
             <div className="sg-setting-row">
               <label className="sg-setting-label">Fleet size · kWh/vehicle/day · home-charging share</label>
@@ -780,15 +818,18 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                 <NumberDraftInput className="forge-number" min={0} step={0.5} {...evKwhField} />
                 <NumberDraftInput className="forge-number" min={0} max={1} step={0.05} {...evHomeField} />
               </div>
-              <p className="sg-setting-hint">
-                ≈{Math.round((evFleet * evKwh) / 1000).toLocaleString()} MWh/day of charging; {Math.round(evHome * 100)}% overnight at home, the rest at work.
-              </p>
+              {evFleet !== null && evKwh !== null && evHome !== null && <p className="sg-setting-hint">
+                ≈{Math.round((evFleet * evKwh) / 1000).toLocaleString()} MWh/day of charging; {Math.round(evHome * 100)}% at home, the rest at work.
+              </p>}
             </div>
+            {atHome && <NumberRow label="Charging at home by hour" hint="24 weights, from 00:00. Only their proportions count." {...evHomeHoursField} />}
+            {atWork && <NumberRow label="Charging at work by hour" hint="24 weights, from 00:00. Only their proportions count." {...evWorkHoursField} />}
             <AppliedDemand model={model} kind="ev_load" mode={evMode} onMode={setEvMode} />
             <div className="forge-actions">
-              <button className="run-button" disabled={tempBusy || !onEvDemand} onClick={runEvDemand}>
+              <button className="run-button" disabled={tempBusy || !onEvDemand || evMissing.length > 0} onClick={runEvDemand}>
                 {tempBusy ? 'Applying…' : 'Add EV fleet load'}
               </button>
+              <Missing names={evMissing} />
             </div>
             {tempError && <p className="forge-status" style={{ color: 'var(--danger, #dc2626)' }}>{tempError}</p>}
           </section>
@@ -796,7 +837,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
           <section className="forge-section">
             <header className="forge-section-header">
               <h3>Driver-based demand forecast</h3>
-              <p>Evolve the demand <em>shape</em>, not just its level: population and GDP scale the base profile, while electrified heat (winter-peaking, morning/evening) and EV charging (overnight + midday work) add load with their own hourly patterns. A decade out the peak can move to a winter evening — which uniform growth can't produce. A load with one number instead of a series grows with population and GDP only.</p>
+              <p>Evolve the demand <em>shape</em>, not just its level: population and GDP scale the base profile, while electrified heat and EV charging add load with the hourly patterns you give. The peak can move to another hour or season, which uniform growth can't produce. A load with one number instead of a series grows with population and GDP only.</p>
             </header>
             <div className="sg-setting-row">
               <label className="sg-setting-label">From year → to year</label>
@@ -812,23 +853,27 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                 <NumberDraftInput className="forge-number" step={0.1} {...dGdpField} />
                 <NumberDraftInput className="forge-number" step={0.1} {...dElasField} />
               </div>
-              <p className="sg-setting-hint">
-                Macro factor ×{(((1 + dPop / 100) ** Math.max(0, fTo - fFrom)) * ((1 + (dElas * dGdp) / 100) ** Math.max(0, fTo - fFrom))).toFixed(3)} by {fTo} (scales the base profile, shape unchanged).
-              </p>
+              {macroFactor !== null && driverMissing.length === 0 && <p className="sg-setting-hint">
+                Macro factor ×{macroFactor.toFixed(3)} by {fTo} (scales the base profile, shape unchanged).
+              </p>}
             </div>
             <div className="sg-setting-row">
-              <label className="sg-setting-label">Electrified heat · EV charging (GWh/yr added by {fTo})</label>
+              <label className="sg-setting-label">Electrified heat · EV charging (GWh/yr added by {fTo ?? 'the last year'})</label>
               <div className="sg-btn-row" style={{ gap: 8 }}>
                 <NumberDraftInput className="forge-number" step={10} {...dHeatField} />
                 <NumberDraftInput className="forge-number" step={10} {...dEvField} />
               </div>
-              <p className="sg-setting-hint">Heat lands winter-heavy on morning/evening hours; EV lands overnight with a midday work bump — split across loads by their size.</p>
+              <p className="sg-setting-hint">0 adds nothing. The energy is spread over the hours by the weights you give and split across loads by their size.</p>
             </div>
+            {dHeat !== 0 && <NumberRow label="Heat by hour" hint="24 weights, from 00:00. Only their proportions count." {...heatHoursField} />}
+            {dHeat !== 0 && <NumberRow label="Heat by month" hint="12 weights, from January. Only their proportions count." {...heatMonthsField} />}
+            {dEv !== 0 && <NumberRow label="EV charging by hour" hint="24 weights, from 00:00. Only their proportions count." {...evHoursField} />}
             <AppliedDemand model={model} kind="forecast" mode={fMode} onMode={setFMode} />
             <div className="forge-actions">
-              <button className="run-button" disabled={tempBusy || fTo < fFrom || !onDriverForecast} onClick={runDriverForecast}>
-                {tempBusy ? 'Evolving…' : `Evolve demand to ${fTo}`}
+              <button className="run-button" disabled={tempBusy || driverMissing.length > 0 || (fTo ?? 0) < (fFrom ?? 0) || !onDriverForecast} onClick={runDriverForecast}>
+                {tempBusy ? 'Evolving…' : `Evolve demand to ${fTo ?? '…'}`}
               </button>
+              <Missing names={driverMissing} />
             </div>
             {tempError && <p className="forge-status" style={{ color: 'var(--danger, #dc2626)' }}>{tempError}</p>}
           </section>
@@ -844,7 +889,7 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                 <NumberDraftInput className="forge-number" integer {...fFromField} />
                 <NumberDraftInput className="forge-number" integer {...fToField} />
               </div>
-              <p className="sg-setting-hint">Snapshots move by {fTo - fFrom} year(s).</p>
+              {fFrom !== null && fTo !== null && <p className="sg-setting-hint">Snapshots move by {fTo - fFrom} year(s).</p>}
             </div>
             <div className="sg-setting-row">
               <label className="sg-setting-label">Method</label>
@@ -853,28 +898,30 @@ export function ForgeView({ model, currencySymbol, onApplySheets, onQueryEditPre
                   <button key={id} className={`tb-btn sg-solver-btn${fMethod === id ? '' : ' tb-btn--muted'}`} onClick={() => setFMethod(id)}>{label}</button>
                 ))}
               </div>
-              <p className="sg-setting-hint">
-                {fMethod === 'cagr' || fMethod === 'linear'
+              {fMethod && <p className="sg-setting-hint">
+                {byRate
                   ? 'You set the growth rate below.'
                   : 'Growth is estimated from your series’ annual history — no rate needed.'}
-              </p>
+              </p>}
             </div>
-            {(fMethod === 'cagr' || fMethod === 'linear') && (
+            {fMethod === 'arima' && <NumberRow label="ARIMA order" hint="p, d, q: terms of the past values, differences, terms of the past errors." {...arimaOrderField} />}
+            {byRate && (
               <div className="sg-setting-row">
                 <label className="sg-setting-label">Demand growth (%/yr)</label>
                 <NumberDraftInput className="forge-number" step={0.5} {...fGrowthField} />
-                <p className="sg-setting-hint">
+                {fGrowth !== null && years !== null && <p className="sg-setting-hint">
                   {fMethod === 'cagr'
-                    ? `Demand ×${(((1 + fGrowth / 100) ** Math.max(0, fTo - fFrom))).toFixed(3)} by ${fTo}.`
-                    : `Demand ×${(1 + (fGrowth / 100) * Math.max(0, fTo - fFrom)).toFixed(3)} by ${fTo}.`}
-                </p>
+                    ? `Demand ×${((1 + fGrowth / 100) ** years).toFixed(3)} by ${fTo}.`
+                    : `Demand ×${(1 + (fGrowth / 100) * years).toFixed(3)} by ${fTo}.`}
+                </p>}
               </div>
             )}
             <AppliedDemand model={model} kind="forecast" mode={fMode} onMode={setFMode} />
             <div className="forge-actions">
-              <button className="run-button" disabled={tempBusy || fTo < fFrom || !onForecastSnapshots} onClick={runForecast}>
-                {tempBusy ? 'Projecting…' : `Project to ${fTo}`}
+              <button className="run-button" disabled={tempBusy || forecastMissing.length > 0 || (fTo ?? 0) < (fFrom ?? 0) || !onForecastSnapshots} onClick={runForecast}>
+                {tempBusy ? 'Projecting…' : `Project to ${fTo ?? '…'}`}
               </button>
+              <Missing names={forecastMissing} />
             </div>
             {tempError && <p className="forge-status" style={{ color: 'var(--danger, #dc2626)' }}>{tempError}</p>}
           </section>

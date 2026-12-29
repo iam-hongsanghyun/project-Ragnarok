@@ -109,7 +109,7 @@ class DeriveRequest(BaseModel):
 
     ``years`` — calendar years to keep (empty/omitted = all years).
     ``filters`` — ``[{sheet, column, values}]`` attribute filters.
-    ``mode`` — ``deactivate`` (default) marks excluded components
+    ``mode`` — required. ``deactivate`` marks excluded components
     ``active = False`` (PyPSA skips them in the solve, rows stay);
     ``remove`` hard-deletes them. Components outside their
     ``build_year``/``lifetime`` window for every selected year are always
@@ -118,7 +118,7 @@ class DeriveRequest(BaseModel):
 
     years: list[int] | None = None
     filters: list[dict[str, Any]] | None = None
-    mode: str = "deactivate"
+    mode: str | None = None
     #: Month (1-12) in which a year starts: 4 keeps April to March for a selected year.
     firstMonth: int = 1
     sessionId: str = "default"
@@ -128,13 +128,17 @@ class DeriveRequest(BaseModel):
 async def derive_working_model(payload: DeriveRequest) -> dict:
     """Filter the master and REPLACE the session's working model with the result."""
 
+    if payload.mode not in ("deactivate", "remove"):
+        raise HTTPException(status_code=400, detail=(
+            f"Working model from the master: {'not given: mode' if payload.mode is None else f'unknown mode {payload.mode!r}'}. Choose deactivate (the rows stay, "
+            "inactive) or remove, in Tools > Master model (over MCP: derive_from_master)."))
+
     def _derive() -> dict[str, Any]:
         master = model_store.load_full_model(master_id(payload.sessionId))
         if not master:
             raise ValueError("No master model stored — import one first.")
-        mode = "remove" if payload.mode == "remove" else "deactivate"
         derived, report = model_derive.derive_model(
-            master, years=payload.years, filters=payload.filters, mode=mode, first_month=payload.firstMonth
+            master, years=payload.years, filters=payload.filters, mode=payload.mode, first_month=payload.firstMonth
         )
         master_meta = model_store.get_meta(master_id(payload.sessionId)) or {}
         meta = model_store.save_model(

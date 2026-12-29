@@ -97,12 +97,37 @@ def test_guide_is_the_spec(client) -> None:
     assert body["path"] == "docs/project-file.md" and "_app_state" in body["markdown"]
 
 
-# ── template -> open -> run as it is ─────────────────────────────────────────────
+# ── the template ─────────────────────────────────────────────────────────────────
 
 
-def test_template_opens_and_runs_with_the_settings_it_states(client) -> None:
-    """The xlsx template, imported like a user's file, carries its run settings and monthly limits into the run:
-    rolling 744 h windows, and the hydro plant's January (40 000 MWh) and February (30 000 MWh) budgets hold."""
+def test_the_template_has_columns_and_no_value(client) -> None:
+    """Every input sheet stands there without a row; the run settings show the values of the project Settings."""
+    import io
+
+    import pandas as pd
+
+    from backend.file.files.project_file.template import SHEETS
+
+    resp = client.get("/api/project-file/template?format=xlsx")
+    assert resp.status_code == 200
+    sheets = pd.read_excel(io.BytesIO(resp.content), sheet_name=None)
+    for name, columns in SHEETS.items():
+        assert list(sheets[name].columns) == list(columns) and sheets[name].empty
+    assert set(sheets) - set(SHEETS) == {"README", "RAGNAROK_RunSettings", "RAGNAROK_Schema"}
+
+
+def test_the_template_as_a_project_file_opens_empty(client) -> None:
+    resp = client.get("/api/project-file/template?format=db")
+    assert resp.status_code == 200 and resp.content.startswith(b"SQLite format 3")
+    opened = client.post("/api/project-file?session_id=tpl", files={"file": ("t.db", resp.content)})
+    assert opened.status_code == 200, opened.text
+    assert not any((model_store.load_full_model("tpl") or {}).get(s) for s in ("buses", "generators", "loads"))
+
+
+def test_a_filled_template_runs_with_the_settings_it_states(client) -> None:
+    """The template with the user's rows: rolling windows of 2 h and a gas budget of 120 MWh over the 4 hours of 50 MW reach the run."""
+    import io
+
     import pandas as pd
 
     from backend.app.session.payloads import RunPayload
@@ -110,29 +135,28 @@ def test_template_opens_and_runs_with_the_settings_it_states(client) -> None:
     from backend.run.engine.results import run_pypsa
     from backend.run.queue.submit import _resolve_payload_model
 
-    resp = client.get("/api/project-file/template?format=xlsx")
-    assert resp.status_code == 200
-    bundle = project_workbook.import_bundle_from_upload(resp.content, "ragnarok_template.xlsx")
-    model = bundle["model"]
-    assert "RAGNAROK_RunSettings" in model and "RAGNAROK_PeriodBudgets" in model and "README" not in model
-    model_store.save_model("tpl", model, filename="ragnarok_template.xlsx")
-    stored = model_store.load_full_model("tpl")
-    assert "RAGNAROK_RunSettings" not in stored and "RAGNAROK_PeriodBudgets" in stored
+    sheets = pd.read_excel(io.BytesIO(client.get("/api/project-file/template?format=xlsx").content), sheet_name=None)
+    filled = _model()
+    filled["generators"].append({"name": "oil", "bus": "zone", "carrier": "oil", "p_nom": 100.0, "marginal_cost": 90.0})
+    filled["RAGNAROK_PeriodBudgets"] = [{"name": "gas", "measure": "energy", "carrier": "gas", "period": "2030-01", "sense": "<=", "value": 120}]
+    stated = {"rolling": True, "rollingWindowHours": 2, "rollingOverlapHours": 0, "currencyCode": "USD", "discountRate": 0.05}
+    rows = sheets["RAGNAROK_RunSettings"].astype(object)
+    rows["value"] = [stated.get(k, v) for k, v in zip(rows["setting"], rows["value"])]
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        for name, frame in {**sheets, **{k: pd.DataFrame(v) for k, v in filled.items()}, "RAGNAROK_RunSettings": rows}.items():
+            frame.to_excel(writer, sheet_name=name, index=False)
+    model = project_workbook.import_bundle_from_upload(buf.getvalue(), "mine.xlsx")["model"]
+    assert "README" not in model
+    model_store.save_model("tpl", model, filename="mine.xlsx")
 
     settings = {r["setting"]: r["value"] for r in client.get("/api/session/run-settings?session_id=tpl").json()["settings"]}
-    assert settings["rolling"] is True and settings["rollingWindowHours"] == 744 and settings["currencyCode"] == "USD"
-
+    assert (settings["rolling"], settings["rollingWindowHours"], settings["currencyCode"]) == (True, 2, "USD")
     payload = _resolve_payload_model(RunPayload(sessionId="tpl", scenario={}, options={}))
-    assert payload.options["rollingConfig"]["enabled"] is True
-    assert payload.options["rollingConfig"]["horizonSnapshots"] == 124  # 744 h / 6 h
-    res = run_pypsa(payload.model, payload.scenario, payload.options)  # exactly what the file states
-    frame = pd.DataFrame(res["outputs"]["series"]["generators-p"])
-    frame["month"] = pd.to_datetime(frame["snapshot"]).dt.strftime("%Y-%m")
-    hydro = {m: float(g["hydro_north"].sum() * 6) for m, g in frame.groupby("month")}
-    assert hydro["2030-01"] <= 40_000 * (1 + 1e-6) and hydro["2030-02"] <= 30_000 * (1 + 1e-6)
-    gas_t = float(frame["gas_north"].sum() * 6) * 0.2 / 0.5
-    assert gas_t <= 250_000 * (1 + 1e-6)  # the whole-run CO2 budget
-    assert hydro["2030-01"] == pytest.approx(40_000, rel=1e-6)  # cheap hydro uses its whole monthly budget
+    assert payload.options["rollingConfig"]["enabled"] is True and payload.options["rollingConfig"]["horizonSnapshots"] == 2
+    res = run_pypsa(payload.model, payload.scenario, payload.options)
+    made = pd.DataFrame(res["outputs"]["series"]["generators-p"])
+    assert (made["gas"].sum(), made["oil"].sum()) == (pytest.approx(120), pytest.approx(80))
 
 
 def test_run_settings_round_trip_and_validation(client) -> None:

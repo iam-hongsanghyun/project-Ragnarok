@@ -738,8 +738,10 @@ def test_transform_series_other_ops_unaffected(monkeypatch) -> None:
 def test_attach_profiles_replaces_the_snapshots(monkeypatch) -> None:
     # The server writes the series and the snapshot axis, through the log: the tool saves nothing itself.
     fake = _install(monkeypatch, "auto")
-    for tool, name in ((importers_tools.attach_renewable_profiles, "attach_renewable_profiles"), (importers_tools.attach_hydro_inflow, "attach_hydro_inflow")):
-        out = asyncio.run(tool())
+    day = {"date_from": "2019-01-01", "date_to": "2019-01-01", "snapshots": "window"}
+    for tool, name, more in ((importers_tools.attach_renewable_profiles, "attach_renewable_profiles", {"source": "pvgis"}),
+                             (importers_tools.attach_hydro_inflow, "attach_hydro_inflow", {"target_capacity_factor": 0.4})):
+        out = asyncio.run(tool(**day, **more))
         assert out["status"] == "applied" and out["snapshotCount"] == 2
         assert next(c for c in fake.calls if c[0] == name)[1]["snapshots"] == "window"
     assert not fake.called("merge_sheets")
@@ -747,7 +749,7 @@ def test_attach_profiles_replaces_the_snapshots(monkeypatch) -> None:
 
 def test_attach_profiles_source_selectable(monkeypatch) -> None:
     fake = _install(monkeypatch, "auto")
-    asyncio.run(importers_tools.attach_renewable_profiles(source="pvgis"))
+    asyncio.run(importers_tools.attach_renewable_profiles(date_from="2019-01-01", date_to="2019-01-01", source="pvgis"))
     call = next(c for c in fake.calls if c[0] == "attach_renewable_profiles")
     assert call[1]["source"] == "pvgis"
 

@@ -7,12 +7,14 @@ history as extra columns. No API key.
 """
 from __future__ import annotations
 
+import calendar
 import json
 import re
 from datetime import UTC, datetime
 from typing import Any
 
 from backend.tools.data.context import ImportContext
+from backend.tools.data.entries import check, need, text
 from backend.tools.data.protocol import (
     ConvertOptions,
     Database,
@@ -55,8 +57,8 @@ META = DatabaseMeta(
     country_coverage="global",
     filters=[
         Filter(
-            id="year", label="Year", kind="number", default=2014, step=1,
-            description="World Bank data lags 2-3 years; older years are most complete.",
+            id="year", label="Year", kind="number", step=1, required=True,
+            description="World Bank data lags 2-3 years. A year without data is refused, with the years there are.",
         ),
         Filter(
             id="load_name", label="Load name", kind="text",
@@ -88,13 +90,14 @@ def _annual_avg_mw(kwh_pc: dict[int, float], pop: dict[int, float], year: int) -
     k, p = kwh_pc.get(year), pop.get(year)
     if k is None or p is None or p <= 0:
         return None
-    return k * p / 8760.0 / 1000.0  # kWh → MWh → MW
+    return k * p / (8784.0 if calendar.isleap(year) else 8760.0) / 1000.0  # kWh → MWh → MW
 
 
 class WorldBankDemand:
     meta = META
 
     async def fetch(self, region: Region, filters: dict[str, Any], ctx: ImportContext) -> FetchResult:
+        check(META, filters)
         notes: list[str] = []
         try:
             kwh = await _fetch_indicator(ctx.http, region.country_iso, "EG.USE.ELEC.KH.PC")
@@ -104,18 +107,18 @@ class WorldBankDemand:
                                notes=[f"World Bank fetch failed: {exc}"])
         if not kwh:
             notes.append(f"No EG.USE.ELEC.KH.PC data for {region.country_iso}.")
+        else:
+            year, years = int(need(META, filters, "year")), sorted(set(kwh) & set(pop))
+            if year not in years:
+                raise ValueError(f"World Bank has no consumption of {region.country_iso} for {year}. Years: {', '.join(map(str, years)) or 'none'}.")
         return FetchResult(META.id, region, dict(filters), {"kwh": kwh, "pop": pop}, notes=notes)
-
-    def _latest_year(self, kwh: dict[int, float], pop: dict[int, float]) -> int:
-        overlap = set(kwh) & set(pop)
-        return max(overlap) if overlap else datetime.now(UTC).year - 3
 
     def preview(self, result: FetchResult) -> PreviewSummary:
         kwh = result.payload["kwh"]
         pop = result.payload["pop"]
         if not kwh:
             return PreviewSummary(counts={"loads": 0}, notes=result.notes or ["No annual demand data available."])
-        year = int(result.filters.get("year") or self._latest_year(kwh, pop))
+        year = int(need(META, result.filters, "year"))
         years = sorted(set(kwh) & set(pop))
         history = [
             {
@@ -127,16 +130,10 @@ class WorldBankDemand:
             for y in years
         ]
         mw = _annual_avg_mw(kwh, pop, year)
-        asked = year
-        if mw is None and years:  # as to_sheets does
-            year, mw = years[-1], _annual_avg_mw(kwh, pop, years[-1])
         counts: dict[str, int] = {"loads": 1 if mw else 0}
         if mw is not None:
             counts[f"annual_avg_mw_{year}"] = round(mw)
-        note = (f"{year}: {round(mw, 1)} MW average load" if mw is not None
-                else f"No data for {year}, nor for any other year.")
-        if year != asked:
-            note = f"No data for {asked}: the load is that of {year}, the latest year there is. {note}"
+        note = f"{year}: {round(mw, 1)} MW average load" if mw is not None else f"No data for {year}."
         return PreviewSummary(counts=counts, samples={"history": history}, notes=[note])
 
     def to_sheets(self, result: FetchResult, options: ConvertOptions) -> WorkbookFragment:
@@ -156,18 +153,12 @@ class WorldBankDemand:
         if not kwh:
             frag.provenance = prov({"loads": 0})
             return frag
-        requested = int(result.filters.get("year") or self._latest_year(kwh, pop))
-        chosen = requested
-        mw = _annual_avg_mw(kwh, pop, requested)
-        if mw is None:
-            years = sorted(set(kwh) & set(pop))
-            if years:
-                chosen = years[-1]
-                mw = _annual_avg_mw(kwh, pop, chosen)
+        chosen = int(need(META, result.filters, "year"))
+        mw = _annual_avg_mw(kwh, pop, chosen)
         if mw is None:
             frag.provenance = prov({"loads": 0})
             return frag
-        base = str(result.filters.get("load_name") or "national_load")
+        base = text(result.filters, "load_name", "national_load")
         row: dict[str, Any] = {
             "name": _slug(f"{base}_{result.region.country_iso}", "load"),
             "p_set": round(mw, 4),

@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+import pytest
 from shapely.geometry import box
 
 from backend.tools.data.context import ImportContext
@@ -51,14 +52,14 @@ def test_demand_dataset_builds_hourly_load() -> None:
         {"startTime": "2024-01-01T01:00:00Z", "initialDemandOutturn": 24000},
     ]}
     db = ElexonDemand()
-    result = asyncio.run(db.fetch(_region(), {"date_from": "2024-01-01", "date_to": "2024-01-01"}, _ctx(body)))
+    result = asyncio.run(db.fetch(_region(), {"date_from": "2024-01-01", "date_to": "2024-01-01", "resolution": "hour"}, _ctx(body)))
     frag = db.to_sheets(result, ConvertOptions())
     assert frag.sheets["buses"][0]["name"] == "GBR"
     assert frag.sheets["loads"][0]["name"] == "GBR_demand"
     assert [r["GBR_demand"] for r in frag.sheets["loads-p_set"]] == [21000.0, 24000.0]
 
 
-def test_renewable_dataset_peak_normalises_and_filters_psrtypes() -> None:
+def test_renewable_dataset_divides_by_the_stated_capacity_and_filters_psrtypes() -> None:
     body = {"data": [
         {"startTime": "2024-01-01T00:00:00Z", "data": [
             {"psrType": "Solar", "quantity": 500}, {"psrType": "Wind Onshore", "quantity": 1000},
@@ -69,10 +70,14 @@ def test_renewable_dataset_peak_normalises_and_filters_psrtypes() -> None:
         ]},
     ]}
     db = ElexonRenewable()
-    result = asyncio.run(db.fetch(_region(), {"date_from": "2024-01-01", "date_to": "2024-01-01"}, _ctx(body)))
+    window = {"date_from": "2024-01-01", "date_to": "2024-01-01", "resolution": "hour"}
+    with pytest.raises(ValueError, match="not given: Capacity by carrier"):
+        asyncio.run(db.fetch(_region(), window, _ctx(body)))
+    result = asyncio.run(db.fetch(_region(), {**window, "own_capacity": "solar = 2000, onwind = 4000"}, _ctx(body)))
     frag = db.to_sheets(result, ConvertOptions())
     gens = {g["name"]: g for g in frag.sheets["generators"]}
     assert set(gens) == {"GBR_solar", "GBR_onwind"}  # gas ignored
     rows = frag.sheets["generators-p_max_pu"]
-    assert [r["GBR_solar"] for r in rows] == [0.5, 1.0]
-    assert [r["GBR_onwind"] for r in rows] == [0.5, 1.0]
+    assert [r["GBR_solar"] for r in rows] == [0.25, 0.5]
+    assert [r["GBR_onwind"] for r in rows] == [0.25, 0.5]
+    assert gens["GBR_solar"]["p_nom"] == 2000.0
