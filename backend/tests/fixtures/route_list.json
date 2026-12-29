@@ -740,6 +740,8 @@
   "get_log_point",
   "go_to_log_point",
   "name_log_branch",
+  "get_assumptions",
+  "set_assumptions",
   "get_flow",
   "save_flow",
   "plan_flow",

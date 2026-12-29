@@ -1,6 +1,6 @@
 # Plan: Flow — graphical project process and layered scenario tree
 
-Status: **Phase 1 & Phase 2 built on branch `feat/flow` (Experimental); Phase 3 (custom Python `.flow.zip` hooks) planned.**
+Status: **Phase 1 & Phase 2 built, on main (Experimental); Phase 3 (custom Python `.flow.zip` hooks) planned.**
 Registered as an **Experimental** function in `backend/data/config/experimental.json` (see [plan-experimental.md](./plan-experimental.md)) until confirmed by a user or project.
 
 ## Why
