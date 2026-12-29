@@ -274,9 +274,9 @@ def default_market_sim_config() -> dict[str, Any]:
     return {
         "enabled": False,
         "pricing": "uniform",
-        "voll": None,  # empty: the load-shedding cost of the project (fill_unset)
-        "chargeQuantile": 0.25,
-        "dischargeQuantile": 0.75,
+        "voll": None,
+        "chargeQuantile": None,
+        "dischargeQuantile": None,
         "clearingModel": "singleSided",
         "demandElasticFraction": None,
         "demandWtp": None,
@@ -533,7 +533,7 @@ def fill_unset(scenario: dict[str, Any] | None, options: dict[str, Any] | None) 
 
     A number field the user empties is stored as ``None``. That is "not set", never 0: the run then uses what a new
     project holds for it. A field whose default is itself empty stays ``None``: a run that needs it asks for it
-    (:mod:`backend.run.engine.required_inputs`). The market simulation takes its value of lost load from the project's setting.
+    (:mod:`backend.run.engine.required_inputs`).
     A key that is absent stays absent: each reader has its own default for it.
     """
     from . import run_settings
@@ -554,10 +554,6 @@ def fill_unset(scenario: dict[str, Any] | None, options: dict[str, Any] | None) 
     for key, (default, _) in CONFIG_BLOCKS.items():
         if isinstance(opts.get(key), dict):
             opts[key] = filled(opts[key], default())
-    sim = opts.get("marketSimConfig")
-    if isinstance(sim, dict) and sim.get("enabled") and sim.get("voll") is None:
-        cost = opts.get("loadSheddingCost")
-        opts["marketSimConfig"] = {**sim, "voll": run_settings.BY_KEY["loadSheddingCost"].default if cost is None else cost}
     return sc, opts
 
 

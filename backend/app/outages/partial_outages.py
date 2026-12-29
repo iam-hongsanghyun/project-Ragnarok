@@ -146,8 +146,6 @@ def guard(ctx: mh.RunContext) -> None:
     rates = [float(c["forcedOutageRate"]) for c in studies if c.get("enabled") and not _blank(c.get("forcedOutageRate"))]
     chain = ctx.options.get("chainSettings") or {}
     draws = chain.get("outages", "off") != "off" or chain.get("adequacyLoop") == "on"
-    if chain.get("defaultOutageRate") is not None and draws:
-        rates.append(float(chain["defaultOutageRate"]))
     try:
         check(ctx.model, rates, chain=draws)
     except ValueError as exc:

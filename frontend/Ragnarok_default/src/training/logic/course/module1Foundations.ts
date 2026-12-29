@@ -308,7 +308,7 @@ export const MODULE_1_FOUNDATIONS: TutorialStep[] = [
         buildStep: 'snapshots',
         title: 'Horizon',
         tab: 'Build',
-        note: 'How much time to cover. Pick "1 year" and read the summary: 8760 snapshots (8784 in a leap year), with a warning '
+        note: 'How much time to cover. Pick "1 year" and read the summary: 8760 snapshots, with a warning '
           + 'about solve time. Then set it back — you want 3 snapshots in the next step.',
       },
       {

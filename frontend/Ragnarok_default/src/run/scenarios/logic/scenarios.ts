@@ -198,7 +198,7 @@ export function defaultAuctionConfig(): AuctionConfig {
 
 export function defaultMarketSimConfig(): MarketSimConfig {
   return {
-    enabled: false, pricing: 'uniform', voll: null, chargeQuantile: 0.25, dischargeQuantile: 0.75,
+    enabled: false, pricing: 'uniform', voll: null, chargeQuantile: null, dischargeQuantile: null,
     clearingModel: 'singleSided', demandElasticFraction: null, demandWtp: null, demandBids: [],
     engine: 'stack', auction: {
       network: 'single', zoneColumn: 'zone', zoneLimits: 'lines', hours: 24, unitCommitment: false, ramps: false,
