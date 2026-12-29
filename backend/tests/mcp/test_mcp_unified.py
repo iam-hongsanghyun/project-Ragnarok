@@ -72,7 +72,7 @@ def test_resolve_server_modes_preserve_full_registry() -> None:
     assert full_mcp is server.mcp
     assert len(full_tools) == 377
     assert [t.name for t in unified_tools] == ["call"]
-    assert len(both_tools) == 375
+    assert len(both_tools) == 378
     assert "call" in {t.name for t in both_tools}
     # Original global server must remain untouched.
     assert "call" not in {t.name for t in asyncio.run(server.mcp.list_tools())}
@@ -294,9 +294,9 @@ def test_runtime_exposure_switching_both_unified_and_full(monkeypatch: pytest.Mo
     assert expanded["previousMode"] == "unified"
     assert expanded["changed"] is True
     assert expanded["notified"] is True
-    assert expanded["exposedCount"] == 375
+    assert expanded["exposedCount"] == 378
     assert ctx.session.count == 1
-    assert len(asyncio.run(unified_mcp.list_tools())) == 375
+    assert len(asyncio.run(unified_mcp.list_tools())) == 378
 
     # Invoke a newly exposed individual tool directly on the server.
     world = asyncio.run(unified_mcp._tool_manager.call_tool("get_world_state", {}))

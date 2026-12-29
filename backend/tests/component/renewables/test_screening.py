@@ -132,7 +132,7 @@ def test_duplicates_averaged_and_bad_timestamps_trimmed() -> None:
     raw["timestamp"] = raw["timestamp"].astype(str)
     dup = pd.concat([raw, raw.iloc[[10]].assign(S1=0.99)], ignore_index=True)
     dup.loc[5, "timestamp"] = "not a date"
-    grid, _, rep = build(ds.read_table(dup.to_csv(index=False).encode(), "w.csv"), layout="wide", sites_df=SITES)
+    grid, _, rep = build(ds.read_table(dup.to_csv(index=False).encode(), "w.csv"), layout="wide", sites_df=SITES, gap_policy="interpolate")
     assert rep["duplicates"]["count"] == 1 and rep["timestamps"]["unparseable"] == 1
     assert_allclose(grid["S1"].iloc[10], (wide["S1"].iloc[10] + 0.99) / 2, atol=1e-12)
     junk = pd.DataFrame({"timestamp": ["x"] * 50, "S1": [0.1] * 50})
@@ -410,6 +410,7 @@ def test_thresholds_and_window_lengths_come_from_the_settings(client: TestClient
 
     assert seen() == (0.05, 96, 48, True)  # 100 worst hours, of the 96 there are
     changed = {"lowThreshold": 0.2, "worstN": 7, "maxLagHours": 5, "frontierPoints": 0}
+    model_store.save_model("default", {"buses": [{"name": "b"}]})  # the settings are those of a project
     model_store.set_app_state("default", run_settings.apply({}, {"sitingScreeningConfig": changed}))
     assert seen() == (0.2, 7, 5, False)
 
@@ -532,7 +533,7 @@ def test_region_dataset_upload_with_centroid_polygon_and_validation(client: Test
         {"type": "Feature", "properties": {"name": "mid"}, "geometry": square},
         {"type": "Feature", "properties": {"name": "nowhere"}, "geometry": square}]}
     files = {"file": ("r.csv", _csv(reg), "text/csv")}
-    form = {"kind": "regions", "name": "zones", "sitesJson": json.dumps(table), "geojson": json.dumps(gj)}
+    form = {"kind": "regions", "name": "zones", "timezone": "UTC", "defaultUnit": "cf", "sitesJson": json.dumps(table), "geojson": json.dumps(gj)}
     resp = client.post(f"{BASE}/datasets", files=files, data=form)
     assert resp.status_code == 200, resp.text
     meta = resp.json()
@@ -558,7 +559,7 @@ def test_region_dataset_upload_with_centroid_polygon_and_validation(client: Test
     r = client.post(f"{BASE}/datasets", files={"file": ("r.csv", _csv(reg.assign(extra=0.1)), "text/csv")}, data=form)
     assert r.status_code == 422 and "not in the region table" in r.text
     badtable = [{"name": "north", "geometry": {"type": "Point", "coordinates": [1, 2]}}, {"name": "mid"}, {"name": "south"}]
-    r = client.post(f"{BASE}/datasets", files={"file": ("r.csv", _csv(reg), "text/csv")}, data={"kind": "regions", "sitesJson": json.dumps(badtable)})
+    r = client.post(f"{BASE}/datasets", files={"file": ("r.csv", _csv(reg), "text/csv")}, data=form | {"sitesJson": json.dumps(badtable)})
     assert r.status_code == 422 and "Polygon" in r.text
     v = client.post(f"{BASE}/validate", files={"file": ("r.csv", _csv(reg), "text/csv")}, data=form).json()
     assert v["ok"] is True and v["siteCount"] == 3
