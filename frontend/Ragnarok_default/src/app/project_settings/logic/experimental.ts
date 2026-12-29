@@ -119,6 +119,7 @@ const DEFAULT_EXPERIMENTAL_CONFIG: ExperimentalConfig = {
         'RAGNAROK_ChainPaths', 'RAGNAROK_WaterCuts',
         'RAGNAROK_InflowScenarios', 'RAGNAROK_InflowSeries', 'RAGNAROK_OutageSamples',
       ],
+      options: ['chainRun', 'chainStage', 'chainSettings'],
       studies: ['chain-mt-plan', 'chain-lt-capacities', 'chain-follow', 'chain-updates', 'chain-hand-over'],
     },
     {
@@ -178,6 +179,233 @@ const DEFAULT_EXPERIMENTAL_CONFIG: ExperimentalConfig = {
       label: 'Flow (graphical scenario tree)',
       reason: 'Graphical project process, layered scenario tree, and yearly feedback loops are not yet user-confirmed.',
     },
+    {
+      id: 'component-composites',
+      function: 'model/composites',
+      items: ['Composites'],
+      label: 'Composite plants',
+      reason: 'Building plants from composites, templates and conversions is not yet user-confirmed.',
+      sheets: ['RAGNAROK_Composites', 'RAGNAROK_CompositeTemplates', 'RAGNAROK_PLANTS'],
+    },
+    {
+      id: 'generation-plants',
+      function: 'generation/plants',
+      items: ['generation/plants/composites', 'ramp', 'cofiring'],
+      label: 'Power plants (CCGT, OCGT, ramp limits, co-firing)',
+      reason: 'Building power plants as units, default ramp limits and gas + H2 co-firing is not yet user-confirmed.',
+      sheets: ['RAGNAROK_StartCosts'],
+      options: ['rampConfig', 'cofiringConfig'],
+      studies: ['ramp'],
+    },
+    {
+      id: 'generation-outages',
+      function: 'generation/outages',
+      items: ['generationOutages', 'relaxMaintenance'],
+      label: 'Outages and maintenance',
+      reason: 'Outage rates, maintenance placing and dates, and partial outages are not yet user-confirmed.',
+      sheets: ['RAGNAROK_MaintenanceRules', 'RAGNAROK_MaintenanceSchedule'],
+      studies: ['maintenance'],
+    },
+    {
+      id: 'generation-retirement',
+      function: 'generation/retirement',
+      items: ['retirement'],
+      label: 'Economic retirement',
+      reason: 'Economic retirement of units is not yet user-confirmed.',
+      options: ['retirementConfig'],
+      studies: ['retirement'],
+    },
+    {
+      id: 'generation-expansion',
+      function: 'generation/expansion',
+      items: ['generationExpansion'],
+      label: 'Expansion of power plants',
+      reason: 'Expansion room and growth limits are not yet user-confirmed.',
+    },
+    {
+      id: 'renewables-siting',
+      function: 'renewables/siting',
+      items: ['Siting', 'forge:renewable'],
+      label: 'Siting and screening of renewables',
+      reason: 'Siting potentials, site screening and weather profiles are not yet user-confirmed.',
+      sheets: ['RAGNAROK_SitingPotential'],
+    },
+    {
+      id: 'renewables-outages',
+      function: 'renewables/outages',
+      items: ['renewablesOutages'],
+      label: 'Maintenance of wind and solar',
+      reason: 'Maintenance of wind and solar plants is not yet user-confirmed.',
+    },
+    {
+      id: 'renewables-retirement',
+      function: 'renewables/retirement',
+      items: ['retirement'],
+      label: 'Economic retirement of wind and solar',
+      reason: 'Economic retirement of wind and solar is not yet user-confirmed.',
+    },
+    {
+      id: 'renewables-expansion',
+      function: 'renewables/expansion',
+      items: ['renewablesExpansion'],
+      label: 'Expansion of wind and solar',
+      reason: 'Expansion of wind and solar is not yet user-confirmed.',
+    },
+    {
+      id: 'storage-plants',
+      function: 'storage/plants',
+      items: ['storage/plants/composites', 'forge:hydroInflow'],
+      label: 'Storage plants and hydro inflow',
+      reason: 'Building batteries and hydro cascades as units, and inflow of reservoirs is not yet user-confirmed.',
+    },
+    {
+      id: 'storage-outages',
+      function: 'storage/outages',
+      items: ['storageOutages'],
+      label: 'Outages and maintenance of storage',
+      reason: 'Outages and maintenance of storage are not yet user-confirmed.',
+    },
+    {
+      id: 'storage-retirement',
+      function: 'storage/retirement',
+      items: ['retirement'],
+      label: 'Economic retirement of storage',
+      reason: 'Economic retirement of storage is not yet user-confirmed.',
+    },
+    {
+      id: 'storage-expansion',
+      function: 'storage/expansion',
+      items: ['storageExpansion'],
+      label: 'Expansion of storage',
+      reason: 'Expansion of storage is not yet user-confirmed.',
+    },
+    {
+      id: 'demand-p2x',
+      function: 'demand/p2x',
+      items: ['demand/p2x/composites'],
+      label: 'Power-to-X',
+      reason: 'Power-to-X chains, their results and the RFNBO rules are not yet user-confirmed.',
+      sheets: ['RAGNAROK_P2X'],
+      options: ['rfnboConfig'],
+    },
+    {
+      id: 'demand-ev',
+      function: 'demand/ev',
+      items: ['evFleets', 'forge:evDemand'],
+      label: 'EV fleets',
+      reason: 'EV fleets, their charging and vehicle-to-grid are not yet user-confirmed.',
+      studies: ['ev-fleet'],
+    },
+    {
+      id: 'demand-flexible',
+      function: 'demand/flexible',
+      items: ['demandResponse', 'flexibilityValue'],
+      label: 'Flexible demand',
+      reason: 'Demand response, flexible demand resources and the value of flexibility are not yet user-confirmed.',
+      sheets: ['RAGNAROK_FlexDemand', 'RAGNAROK_FlexDemandMin', 'RAGNAROK_FlexDemandMax'],
+      options: ['demandResponseConfig', 'flexDemandFixed'],
+      studies: ['demand-response', 'flex-demand'],
+    },
+    {
+      id: 'demand-forecast',
+      function: 'demand/forecast',
+      items: ['forge:forecast', 'forge:driverForecast'],
+      label: 'Demand forecast',
+      reason: 'The demand forecast by growth or by drivers is not yet user-confirmed.',
+    },
+    {
+      id: 'network-reduction',
+      function: 'network/reduction',
+      items: ['forge:cluster', 'forge:sliceNetwork'],
+      label: 'Network reduction',
+      reason: 'Clustering and slicing of the network is not yet user-confirmed.',
+    },
+    {
+      id: 'network-line-rating',
+      function: 'network/line_rating',
+      items: ['forge:seasonalRating'],
+      label: 'Seasonal line rating',
+      reason: 'Rating of lines by season is not yet user-confirmed.',
+    },
+    {
+      id: 'network-security',
+      function: 'network/security',
+      items: ['sclopf', 'powerflow', 'contingency'],
+      label: 'Network security (SCLOPF, power flow, N-1)',
+      reason: 'Security-constrained dispatch, power flow, N-1 contingency and phase shifters are not yet user-confirmed.',
+      options: ['securityConstrainedConfig', 'powerFlowConfig', 'contingencyConfig'],
+      studies: ['security-constrained', 'power-flow', 'contingency', 'phase-shifters'],
+    },
+    {
+      id: 'network-outages',
+      function: 'network/outages',
+      items: ['networkOutages'],
+      label: 'Outages of the network',
+      reason: 'Outages of lines, transformers and links are not yet user-confirmed.',
+    },
+    {
+      id: 'network-expansion',
+      function: 'network/expansion',
+      items: ['iterativeExpansion', 'networkExpansion'],
+      label: 'Expansion of the network',
+      reason: 'Expansion of the network and its iterative solve is not yet user-confirmed.',
+      options: ['iterativeExpansion'],
+    },
+    {
+      id: 'market-fuel',
+      function: 'market/fuel',
+      items: ['fuelContracts'],
+      label: 'Fuel costs and fuel contracts',
+      reason: 'Fuel prices, variable O&M and fuel contracts are not yet user-confirmed.',
+      sheets: ['RAGNAROK_FuelPrices', 'RAGNAROK_FuelPriceScenarios', 'RAGNAROK_VariableOM', 'RAGNAROK_FuelContracts'],
+      options: ['fuelCosts'],
+      studies: ['fuel-costs', 'fuel-contracts'],
+    },
+    {
+      id: 'market-capacity',
+      function: 'market/capacity',
+      items: ['capacityMarket'],
+      label: 'Capacity market',
+      reason: 'The capacity market is not yet user-confirmed.',
+      options: ['capacityMarketConfig'],
+      studies: ['capacity-market'],
+    },
+    {
+      id: 'structure-day-ahead',
+      function: 'structure/day_ahead',
+      items: ['dayAhead'],
+      label: 'Day-ahead and real time',
+      reason: 'The day-ahead plan against real time is not yet user-confirmed.',
+      sheets: ['RAGNAROK_ForecastLoad', 'RAGNAROK_ForecastAvailability'],
+      options: ['dayAheadConfig'],
+      studies: ['day-ahead'],
+    },
+    {
+      id: 'structure-horizon',
+      function: 'structure/horizon',
+      items: ['window', 'planning', 'rolling', 'stochastic', 'riskTwoStage', 'mga'],
+      label: 'Horizon (window, pathway, rolling, stochastic, MGA)',
+      reason: 'The horizon functions (window, multi-year planning, rolling, sampling, stochastic, risk, two-stage, near-optimal) are not yet user-confirmed.',
+      sheets: ['RAGNAROK_Pathway', 'RAGNAROK_Rolling', 'RAGNAROK_Sampling'],
+      options: ['pathwayConfig', 'rollingConfig', 'samplingConfig', 'stochasticConfig', 'riskPreference', 'twoStage', 'mgaConfig'],
+      studies: ['pathway', 'rolling', 'stochastic', 'near-optimal'],
+    },
+    {
+      id: 'policy-pollutants',
+      function: 'policy/carbon',
+      items: ['pollutants'],
+      label: 'Pollutants (SOx, NOx, dust)',
+      reason: 'Pollutant prices, limits, abatement and the emissions breakdown are not yet user-confirmed.',
+      sheets: ['RAGNAROK_Pollutants', 'RAGNAROK_EmissionFactors', 'RAGNAROK_Abatement'],
+      studies: ['pollutants', 'emissions-breakdown'],
+    },
+    {
+      id: 'policy-control-switches',
+      function: 'policy/constraints',
+      items: ['ControlPanel'],
+      label: 'Control switches',
+      reason: 'The control panel and its switches are not yet user-confirmed.',
+    },
   ],
   confirmed: [],
 };
@@ -215,6 +443,23 @@ export function isExperimentalFunction(fnId: string, itemIds: readonly string[])
   return itemIds.length > 0 && itemIds.every((id) => isExperimentalItem(fnId, id));
 }
 
+/** A row that says `enabled: false`: the app keeps the sheets of the horizon settings also while they are off. */
+function isSwitchedOffRow(row: unknown): boolean {
+  if (!row || typeof row !== 'object' || !('enabled' in row)) return false;
+  const { enabled } = row as { enabled: unknown };
+  return !enabled || ['false', '0', 'no'].includes(String(enabled).trim().toLowerCase());
+}
+
+/** Whether a run option is on; the same rule as `option_is_on` in `backend/mcp/experimental.py`. */
+function optionIsOn(key: string, value: unknown): boolean {
+  if (!value || typeof value !== 'object') return Boolean(value);
+  const block = value as { enabled?: unknown; parts?: Record<string, { enabled?: unknown } | null> };
+  if (block.enabled === true) return true;
+  if (block.parts && typeof block.parts === 'object' && Object.values(block.parts).some((p) => p?.enabled === true)) return true;
+  // A block without a switch of its own (`chainStage`, `riskPreference`) is on when it states anything.
+  return !('enabled' in block) && !key.endsWith('Config') && Object.keys(block).length > 0;
+}
+
 /**
  * Experimental entries already used by the open project: non-empty experimental
  * sheets in `model`, enabled experimental run options, or an open experimental tab.
@@ -229,14 +474,11 @@ export function experimentalEntriesUsedByProject(
     const hasSheet = Boolean(
       model && entry.sheets?.some((sheet) => {
         const rows = model[sheet];
-        return Array.isArray(rows) && rows.length > 0;
+        return Array.isArray(rows) && rows.some((row) => !isSwitchedOffRow(row));
       }),
     );
     const hasOption = Boolean(
-      runOptions && entry.options?.some((key) => {
-        const opt = runOptions[key];
-        return Boolean(opt && typeof opt === 'object' && (opt as { enabled?: boolean }).enabled === true);
-      }),
+      runOptions && entry.options?.some((key) => optionIsOn(key, runOptions[key])),
     );
     const onTab = Boolean(
       openTab && (entry.items.includes(openTab) || entry.function === openTab),

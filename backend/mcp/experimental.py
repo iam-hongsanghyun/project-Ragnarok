@@ -86,6 +86,23 @@ def experimental_study_ids() -> frozenset[str]:
     )
 
 
+def option_is_on(key: str, value: Any) -> bool:
+    """Whether a ``submit_solve`` option switches its function on.
+
+    A block is on by its own ``enabled`` or that of one of its ``parts`` (``retirementConfig``). A block that has no such
+    switch (``chainStage``, ``chainSettings``, ``riskPreference``) is on when it states anything; a ``...Config`` block
+    without ``enabled`` is off, as the run reads it.
+    """
+    if not isinstance(value, dict):
+        return bool(value)
+    if value.get("enabled") is True:
+        return True
+    parts = value.get("parts")
+    if isinstance(parts, dict) and any(isinstance(p, dict) and p.get("enabled") is True for p in parts.values()):
+        return True
+    return bool(value) and "enabled" not in value and not key.endswith("Config")
+
+
 def enabled_experimental_options(options: dict[str, Any] | None) -> list[tuple[str, dict[str, Any]]]:
     """Return ``[(option_key, entry), ...]`` for experimental options enabled in ``options``."""
     if not isinstance(options, dict):
@@ -95,8 +112,7 @@ def enabled_experimental_options(options: dict[str, Any] | None) -> list[tuple[s
         entry = entry_for_option(key)
         if entry is None:
             continue
-        enabled = val.get("enabled") is True if isinstance(val, dict) else bool(val)
-        if enabled:
+        if option_is_on(key, val):
             found.append((key, entry))
     return found
 

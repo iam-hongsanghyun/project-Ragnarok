@@ -81,7 +81,7 @@ export function viewsOnOffer(
         .map((p) => ({ ...p, views: [...functions(id, p.id), ...ofPart(p.id)] }))
         .filter((p) => showExperimental || p.views.length > 0),
       views: [...functions(id), ...(parts.length > 0 ? [] : ofPart(id))],
-    })),
+    })).filter((g) => showExperimental || viewsOf(g).length > 0),
     single: RIGHT_PARTS.flatMap((id) => FUNCTIONS.filter((f) => f.id === id).map(entryOf)).filter(keep),
   };
 }
